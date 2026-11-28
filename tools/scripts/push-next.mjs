@@ -65,8 +65,46 @@ const defaultCiRuns = ({ cwd, remote, branch }) => {
   }
 };
 
-/** The completed CI run of the pushed head that did not end in `success`, or undefined when none did. */
-export const failedCiRun = (runs) => runs?.find((run) => run.status === 'completed' && run.conclusion !== 'success');
+/** The newest (highest databaseId) of `runs`, undefined when there is none. */
+const newestRun = (runs) => runs.reduce((a, b) => (!a || b.databaseId > a.databaseId ? b : a), undefined);
+
+const defaultWatch = ({ cwd, id }) =>
+  spawnSync('gh', ['run', 'watch', String(id), '--exit-status'], { cwd, stdio: 'ignore' }).status;
+
+/**
+ * Judges the newest CI run of the pushed head: `{ ok: true }` when it succeeded or no run exists,
+ * otherwise `{ ok: false, message }`. With `wait` an unfinished run is watched to its end first.
+ */
+export const ciGate = ({ runs, reread, wait = false, watch, remote, branch }) => {
+  if (!runs)
+    return {
+      ok: false,
+      message: `${CI_WORKFLOW} runs of ${remote}/${branch} could not be read (gh or git ls-remote failed); nothing pushed.`,
+    };
+  let run = newestRun(runs);
+  if (run && run.status !== 'completed' && wait) {
+    watch(run.databaseId);
+    const again = reread();
+    run = again && newestRun(again);
+    if (!again)
+      return {
+        ok: false,
+        message: `${CI_WORKFLOW} runs of ${remote}/${branch} could not be read after waiting; nothing pushed.`,
+      };
+  }
+  if (!run) return { ok: true };
+  if (run.status !== 'completed')
+    return {
+      ok: false,
+      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} is ${run.status} (${run.url}); nothing pushed. Wait for it or pass --wait.`,
+    };
+  if (run.conclusion !== 'success')
+    return {
+      ok: false,
+      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} ended ${run.conclusion || 'without a conclusion'} (${run.url}); nothing pushed. Fix it before pushing on top.`,
+    };
+  return { ok: true };
+};
 
 /** The file the pre-push hook reads: it holds the sha whose push suite ended ok. */
 export const suiteStampPath = (cwd) =>
@@ -86,6 +124,8 @@ export const pushNext = ({
   log = console.error,
   suite = defaultSuite,
   ciRuns = defaultCiRuns,
+  wait = false,
+  watch = defaultWatch,
 }) => {
   const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).stdout.trim();
   for (const line of uncommittedDesignRecordLines({ cwd })) log(line);
@@ -98,11 +138,16 @@ export const pushNext = ({
     log(
       `push-next: the mirror has ${verdict ? 'an error verdict' : 'no verdict'} for ${sha.slice(0, 12)}; only the pre-push suite checks it.`,
     );
-  const failed = failedCiRun(ciRuns({ cwd, remote, branch }));
-  if (failed) {
-    log(
-      `push-next: ${CI_WORKFLOW} run ${failed.databaseId} of ${remote}/${branch} ended ${failed.conclusion || 'without a conclusion'} (${failed.url}); nothing pushed. Fix it before pushing on top.`,
-    );
+  const gate = ciGate({
+    runs: ciRuns({ cwd, remote, branch }),
+    reread: () => ciRuns({ cwd, remote, branch }),
+    wait,
+    watch: (id) => watch({ cwd, id }),
+    remote,
+    branch,
+  });
+  if (!gate.ok) {
+    log(`push-next: ${gate.message}`);
     return 1;
   }
   if (dryRun) {
@@ -138,5 +183,11 @@ export const pushNext = ({
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  process.exit(pushNext({ cwd: resolve(import.meta.dirname, '../..'), dryRun: process.argv.includes('--dry-run') }));
+  process.exit(
+    pushNext({
+      cwd: resolve(import.meta.dirname, '../..'),
+      dryRun: process.argv.includes('--dry-run'),
+      wait: process.argv.includes('--wait'),
+    }),
+  );
 }

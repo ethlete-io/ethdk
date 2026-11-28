@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { gitSpawn } from './git-test-env.mjs';
-import { pushNext, suiteStampPath } from './push-next.mjs';
+import { pushNext as realPushNext, suiteStampPath } from './push-next.mjs';
 import { claimSlot, readSlot, releasedLine, SLOT_REF, SLOT_TTL_MS } from './push-slot.mjs';
+
+const pushNext = (options) => realPushNext({ ciRuns: () => [], ...options });
 
 for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete process.env[key];
 process.env['ETHLETE_MIRROR_DIR'] = join(tmpdir(), 'push-next-no-mirror');
@@ -233,7 +235,7 @@ test('a completed CI run of origin/next that is not success refuses the push; su
       suite: () => 0,
       holder: 'mac',
       log: (l) => lines.push(l),
-      ciRuns: () => capturedRuns(conclusion),
+      ciRuns: () => capturedRuns(conclusion).filter((r) => r.workflowName === 'CI (Next)'),
     });
     assert.equal(code, 1, conclusion);
     assert.notEqual(originRef(origin, 'refs/heads/next'), sha);
@@ -245,8 +247,73 @@ test('a completed CI run of origin/next that is not success refuses the push; su
     suite: () => 0,
     holder: 'mac',
     log: () => undefined,
-    ciRuns: () => capturedRuns('success'),
+    ciRuns: () => capturedRuns('success').filter((r) => r.workflowName === 'CI (Next)'),
   });
   assert.equal(code, 0);
   assert.equal(originRef(origin, 'refs/heads/next'), sha);
+});
+
+const ciRun = (overrides) => ({
+  conclusion: '',
+  databaseId: 46149853627,
+  headSha: 'a0fa553fc8a46ad3deb69d6add91dea4d0ef89a2',
+  status: 'queued',
+  url: 'https://github.com/ethlete-io/ethdk/actions/runs/46149853627',
+  workflowName: 'CI (Next)',
+  ...overrides,
+});
+
+const gated = (t, options) => {
+  const { origin, mac, sha } = setup(t);
+  const lines = [];
+  const code = pushNext({ cwd: mac, suite: () => 0, holder: 'mac', log: (l) => lines.push(l), ...options });
+  return { code, lines, pushed: originRef(origin, 'refs/heads/next') === sha };
+};
+
+test('a queued or in_progress CI run refuses the push and names run and url', (t) => {
+  for (const status of ['queued', 'in_progress', 'waiting']) {
+    const { code, lines, pushed } = gated(t, { ciRuns: () => [ciRun({ status })] });
+    assert.equal(code, 1, status);
+    assert.equal(pushed, false);
+    assert.match(lines.at(-1), new RegExp(`run 46149853627 .* is ${status} \\(https://github\\.com/.*46149853627\\)`));
+  }
+});
+
+test('an unreadable gh or git ls-remote refuses the push', (t) => {
+  const { code, lines, pushed } = gated(t, { ciRuns: () => undefined });
+  assert.equal(code, 1);
+  assert.equal(pushed, false);
+  assert.match(lines.at(-1), /could not be read/);
+});
+
+test('no CI (Next) run for the sha passes', (t) => {
+  assert.equal(gated(t, { ciRuns: () => [] }).pushed, true);
+});
+
+test('of several runs for the sha the newest decides', (t) => {
+  const old = ciRun({ databaseId: 1, status: 'completed', conclusion: 'failure' });
+  const fresh = ciRun({ databaseId: 2, status: 'completed', conclusion: 'success' });
+  assert.equal(gated(t, { ciRuns: () => [old, fresh] }).pushed, true);
+  assert.equal(gated(t, { ciRuns: () => [fresh, old, { ...old, databaseId: 3 }] }).code, 1);
+});
+
+test('--wait watches the unfinished run, then applies the verdict', (t) => {
+  for (const [conclusion, pushed] of [
+    ['success', true],
+    ['failure', false],
+  ]) {
+    const watched = [];
+    let finished = false;
+    const result = gated(t, {
+      wait: true,
+      ciRuns: () => [finished ? ciRun({ status: 'completed', conclusion }) : ciRun({ status: 'in_progress' })],
+      watch: ({ id }) => {
+        watched.push(id);
+        finished = true;
+      },
+    });
+    assert.deepEqual(watched, [46149853627]);
+    assert.equal(result.pushed, pushed, conclusion);
+    assert.equal(result.code, pushed ? 0 : 1);
+  }
 });
