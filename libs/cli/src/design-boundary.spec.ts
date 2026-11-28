@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'os';
 import { dirname, join, relative, sep } from 'path';
 import ts from 'typescript';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const NON_LITERAL_LOADS_ALLOWED = new Set<string>([
   'studio/src/lib/design/browser.ts',
@@ -39,7 +39,7 @@ interface Load {
 
 const loadsOf = (file: string): Load[] => {
   const loads: Load[] = [];
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
 
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
@@ -200,6 +200,10 @@ describe('the boundary between libs/cli, libs/cli-core and libs/studio', () => {
     ...sourceFiles(join(layout.root, 'cli-core', 'src')),
     ...sourceFiles(designDirOf(layout)),
   ];
+
+  // Parsing every file of the three libs (about 1000 files, 7 MB) is the honest cost of the checks: about 4 s
+  // at a fifth of a core, beyond the 5-s test timeout on a loaded runner.
+  beforeAll(() => files.forEach((file) => localLoadsOf(layout, file)), 60_000);
 
   it('keeps CLI and CLI core files from importing design', () => {
     expect(outsideImportsOfDesign(layout, files)).toEqual([]);
