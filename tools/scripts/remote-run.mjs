@@ -287,18 +287,28 @@ const SSH_OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=30', '-o'
 
 const withoutHeartbeat = (chunk) => (chunk.includes(0) ? chunk.filter((byte) => byte !== 0) : chunk);
 
+const MISSING_BINARY_EXIT = 127;
+
 const git = (args, options = {}) => spawnSync('git', args, { encoding: 'utf8', ...options });
 
 const runSsh = (host, script, { onData } = {}) =>
   new Promise((resolve) => {
     const child = spawnWithParent('ssh', [...SSH_OPTIONS, host.ssh, host.shell], { stdio: ['pipe', 'pipe', 'pipe'] });
-    child.stdout.on('data', (chunk) => onData?.(withoutHeartbeat(chunk), process.stdout));
+    let sawOutput = false;
+    child.stdout.on('data', (chunk) => {
+      sawOutput = true;
+      onData?.(withoutHeartbeat(chunk), process.stdout);
+    });
     child.stderr.on('data', (chunk) => onData?.(chunk, process.stderr));
     child.on('error', (error) => {
       process.stderr.write(`[remote-run] ssh failed: ${error.message}\n`);
       resolve(255);
     });
-    child.on('close', (code, signal) => resolve(code ?? (signal ? 255 : 1)));
+    child.on('close', (code, signal) => {
+      const missing = code === MISSING_BINARY_EXIT && !sawOutput;
+      if (missing) process.stderr.write('[remote-run] ssh failed: command not found\n');
+      resolve(missing ? 255 : (code ?? (signal ? 255 : 1)));
+    });
     child.stdin.end(script);
   });
 
@@ -334,7 +344,13 @@ const runScp = (args) =>
     let stderr = '';
     child.stderr.on('data', (chunk) => (stderr += chunk));
     child.on('error', (error) => resolve({ status: 255, stderr: error.message }));
-    child.on('close', (code, signal) => resolve({ status: code ?? (signal ? 255 : 1), stderr }));
+    child.on('close', (code, signal) =>
+      resolve(
+        code === MISSING_BINARY_EXIT
+          ? { status: 255, stderr: 'command not found' }
+          : { status: code ?? (signal ? 255 : 1), stderr },
+      ),
+    );
   });
 
 export const remoteRun = async (opts) => {

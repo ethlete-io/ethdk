@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -8,6 +8,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -73,15 +74,17 @@ fi
   return dir;
 };
 
-const run = (args, env = {}) => {
+const run = (args, env = {}, { without = [] } = {}) => {
   const dir = stubDir();
+  for (const name of without) rmSync(join(dir, name));
+  if (without.length) symlinkSync(execSync('command -v bash', { encoding: 'utf8' }).trim(), join(dir, 'bash'));
   const stubLog = join(dir, 'calls.log');
   const log = join(dir, 'run.log');
   mkdirSync(join(dir, 'runs'));
   const result = spawnSync(process.execPath, [SCRIPT, ...args.map((a) => (a === '$LOG' ? log : a))], {
     encoding: 'utf8',
     env: gitEnv({
-      PATH: `${dir}:${process.env.PATH}`,
+      PATH: without.length ? `${dir}:${dirname(process.execPath)}` : `${dir}:${process.env.PATH}`,
       STUB_LOG: stubLog,
       TMPDIR: dir,
       RUN_REGISTRY_DIR: join(dir, 'runs'),
@@ -163,6 +166,16 @@ test('exits with NO_VERDICT_EXIT when the suite never reported an exit code', ()
   assert.match(dropped.stderr, /mirror init failed \(exit 255\)/);
 
   assert.equal(run(['--host', 'rack', '--', 'yarn test'], { FAKE_SUITE_CODE: '127' }).status, 127);
+});
+
+test('a missing ssh or scp exits NO_VERDICT_EXIT with 255, as before the sh gate', () => {
+  const noSsh = run(['--host', 'mac', '--', 'yarn test'], {}, { without: ['ssh'] });
+  assert.equal(noSsh.status, NO_VERDICT_EXIT);
+  assert.match(noSsh.stderr, /ssh failed: .*mirror init failed \(exit 255\)/s);
+
+  const noScp = run(['--host', 'mac', '--', 'yarn test'], {}, { without: ['scp'] });
+  assert.equal(noScp.status, NO_VERDICT_EXIT);
+  assert.match(noScp.stderr, /scp failed: command not found \(exit 255\)/);
 });
 
 test('sends no bundle when the commit is an ancestor of a ref the remote mirror has', () => {
