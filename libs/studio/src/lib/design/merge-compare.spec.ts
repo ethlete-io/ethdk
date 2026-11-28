@@ -1,9 +1,10 @@
 import { cpSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { compareMerge, drawnPair, PictureOf } from './merge-compare';
 import { looksTheSame } from './system/sketch/change-box';
+import { comparePixelPair } from './system/sketch/pixel-pair';
 import { encodePng } from './system/part-compare';
 import { readConfig } from './design-config';
 import { resolveProduct } from './system/resolve-product';
@@ -56,6 +57,10 @@ const loadWith =
       : { default: { note: 'n', render: () => null, ...module } };
 
 describe('compareMerge', () => {
+  // The first pixel pair starts a worker that transpiles its sources through jiti: about 1 CPU-s with a cold
+  // jiti cache, as on CI, beyond the 5-s test timeout on a loaded runner.
+  beforeAll(() => comparePixelPair(Buffer.from('a'), Buffer.from('b')).catch(() => undefined), 60_000);
+
   it('splits the states of each user by whether a pixel changes, with the outlines of the target', async () => {
     const { product, sketch } = sketchOn('components', 'card');
     const compared = await compareMerge({
