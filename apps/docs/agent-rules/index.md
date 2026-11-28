@@ -154,8 +154,8 @@ Prettier rewrites them and `check` reports drift on every run:
 ## Hooks
 
 Hooks run commands on the developer's machine, so none are emitted by default - opt in
-per hook. The one exception is [`design-live-check`](#design-live-check): a repo with
-`.ethlete/design/config.json` gets it without listing it.
+per hook. The design hooks are not part of this package: the Ethlete Studio Claude plugin ships them with
+the design MCP server (Studio's **Agent verbinden** command shows the install line).
 
 ```json
 {
@@ -230,21 +230,16 @@ the user knows whether the task is judgment-heavy. Two calls pass untouched, bec
 would change nothing: a fork, which always inherits the parent model, and an agent type whose
 own definition under `.claude/agents/` sets a model.
 
-### `design-live-check`
+### `background-commands`
 
-Claude Code only. After each `Edit`, `Write` or `MultiEdit` of a `.ts`, `.css` or `.html` file under
-`.ethlete/design/`, it runs `et design lint <file>`: the static design rules of the part or sketch variant the
-file belongs to, and eslint on it - no draw and no type check. Each finding goes back to the agent at once, one
-line each with what to change, so a sketch never reaches a human with open findings. A clean file stays silent.
+Claude Code only. A Bash call that runs a wait loop (an `until` or `while` loop whose body runs `sleep`) in
+the foreground gets `run_in_background: true`, so the wait no longer holds the session until the Bash timeout.
+A Bash call from a subagent gets `export ET_AGENT_ID=<id>;` prepended, so `agent-sessions stop-own` can tell
+sibling subagents apart.
 
-It runs `et` the way the `ethlete-design` server in `.mcp.json` does, with `lint` in place of `mcp`, else
-`node_modules/.bin/et`; a repo with neither gets no check. Besides the rules `et design check` runs, the live
-check flags an `et-surface--*` or `et-color--*` class outside foundations (`THEME-CLASS`: a part takes its
-surface from `data-et-auto-surface` and its colour from the inherited theme), and a page that calls
-`anchoredDialog()` while the product has a `components/anchored-dialog` part (`PAGE-ANCHORED-DIALOG`).
-
-`sync` registers it in every repo that has `.ethlete/design/config.json`, whether `hooks` lists it or not. A
-repo that adds its design system after the last `sync` gets it at the next one.
+A config that still lists `background-design-commands` gets this hook, and `design-live-check` is dropped:
+both design hooks moved into the Ethlete Studio Claude plugin. The next `sync` removes their old scripts and
+registrations.
 
 Hooks can be turned off per machine - see the local config below.
 

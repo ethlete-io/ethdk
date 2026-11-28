@@ -35,7 +35,7 @@
   "hooks": [
     "context-warning",
     "subagent-model-policy",
-    "background-design-commands",
+    "background-commands",
     "git-safety",
     "builder-idle-check",
     "human-wait-check",

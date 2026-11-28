@@ -1,0 +1,16 @@
+{
+  "name": "ethlete-studio",
+  "owner": {
+    "name": "ethlete"
+  },
+  "metadata": {
+    "description": "Ethlete Studio for Claude Code"
+  },
+  "plugins": [
+    {
+      "name": "ethlete-studio",
+      "source": "./ethlete-studio",
+      "description": "Ethlete Studio design tools for a repository with a .ethlete/design folder, and the hooks that keep long design runs in the background"
+    }
+  ]
+}

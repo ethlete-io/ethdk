@@ -31,22 +31,22 @@
         ]
       },
       {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/ethlete/design-live-check.py\" --agent claude",
-            "timeout": 60
-          }
-        ]
-      },
-      {
         "matcher": "Skill",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/ethlete/away-mode.py\" --agent claude",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/apps/ethlete-studio/claude-plugin/ethlete-studio/hooks/design-live-check.py\"",
+            "timeout": 60
           }
         ]
       }
@@ -149,7 +149,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/ethlete/background-design-commands.py\" --agent claude",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/ethlete/git-safety.py\" --agent claude",
             "timeout": 10
           }
         ]
@@ -159,7 +159,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/ethlete/git-safety.py\" --agent claude",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/ethlete/background-commands.py\" --agent claude",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/apps/ethlete-studio/claude-plugin/ethlete-studio/hooks/background-design-commands.py\"",
             "timeout": 10
           }
         ]

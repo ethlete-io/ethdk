@@ -6,8 +6,8 @@ After an Edit, Write or MultiEdit of a `.ts`, `.css` or `.html` file under `.eth
 No draw, no type check. A finding comes back to the agent as a blocking message, one line each, so it fixes
 the file before it hands the design to a human. A clean file stays silent.
 
-It runs `et` the way the repo's `ethlete-design` MCP server in `.mcp.json` does, with `lint` in place
-of `mcp`, else `node_modules/.bin/et`. A repo with neither gets no check.
+It runs the design tool the way the repo's own `ethlete-design` MCP server in `.mcp.json` does, with `lint`
+in place of `mcp`, else through this plugin's `scripts/design.mjs` launcher, which finds Studio's design tool.
 
 Can be disabled per machine via a gitignored ethlete-agents.config.local.json at the repo
 root: {"disableHooks": true} or {"disableHooks": ["design-live-check"]}.
@@ -26,6 +26,7 @@ TOOLS = frozenset(("Edit", "Write", "MultiEdit"))
 DESIGN_DIR = os.path.join(".ethlete", "design")
 CHECKED_EXTENSIONS = (".ts", ".mts", ".css", ".html")
 RUN_SECONDS = 50
+LAUNCHER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "design.mjs")
 
 
 def agent_name(argv):
@@ -78,8 +79,7 @@ def lint_command_of(root):
         words = [design["command"], *[str(arg) for arg in args]]
         if words[-1] == "mcp":
             return [*words[:-1], "lint"]
-    local = os.path.join(root, "node_modules", ".bin", "et")
-    return [local, "design", "lint"] if os.path.isfile(local) else None
+    return ["node", LAUNCHER, "design", "lint"] if os.path.isfile(LAUNCHER) else None
 
 
 def message_of(relative, findings):

@@ -269,7 +269,7 @@ per hook in the config:
 
 ```json
 {
-  "hooks": ["context-warning", "subagent-model-policy", "background-design-commands", "git-safety", "away-mode"]
+  "hooks": ["context-warning", "subagent-model-policy", "background-commands", "git-safety", "away-mode"]
 }
 ```
 
@@ -330,6 +330,12 @@ Available hooks:
   A call that names `fable` asks the user - it is the most expensive option, and only the
   user knows whether the task is judgment-heavy. A fork and an agent type whose own
   definition sets a model both pass untouched, because `model` would change nothing there.
+
+- **`background-commands`** (Claude Code only) - a foreground wait loop (`until`/`while` with
+  `sleep`) gets `run_in_background: true`, and a subagent's Bash call gets
+  `export ET_AGENT_ID=<id>;` prepended for `agent-sessions stop-own`. A config that still lists
+  `background-design-commands` gets this hook; the design hooks moved into the Ethlete Studio
+  Claude plugin.
 
 - **`builder-idle-check`** (Claude Code only) - a `Stop` hook for the builder session (the
   one that ran the `builder-agent` skill or `/handoff resume builder-...`). When a turn ends

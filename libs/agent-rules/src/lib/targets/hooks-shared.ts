@@ -53,16 +53,10 @@ export const KNOWN_HOOKS: Record<string, HookDefinition> = {
     timeout: 10,
     agents: ['claude'],
   },
-  'background-design-commands': {
+  'background-commands': {
     events: [{ event: 'PreToolUse', matcher: 'Bash' }],
-    file: 'background-design-commands.py',
+    file: 'background-commands.py',
     timeout: 10,
-    agents: ['claude'],
-  },
-  'design-live-check': {
-    events: [{ event: 'PostToolUse', matcher: 'Edit|Write|MultiEdit' }],
-    file: 'design-live-check.py',
-    timeout: 60,
     agents: ['claude'],
   },
   'builder-idle-check': {
@@ -84,6 +78,15 @@ export const KNOWN_HOOKS: Record<string, HookDefinition> = {
     timeout: 10,
     agents: ['claude'],
   },
+};
+
+/**
+ * Hook names a config may still list after the hook was renamed (the new name) or moved out of the
+ * package (`null`: the Ethlete Studio Claude plugin ships the design hooks now).
+ */
+export const MOVED_HOOKS: Record<string, string | null> = {
+  'background-design-commands': 'background-commands',
+  'design-live-check': null,
 };
 
 /** Drops the hooks whose event the agent does not have, so neither script nor entry is emitted. */

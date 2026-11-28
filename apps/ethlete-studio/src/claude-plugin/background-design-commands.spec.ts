@@ -1,16 +1,29 @@
 import { execFileSync } from 'child_process';
-import { mkdtempSync, writeFileSync } from 'fs';
+import { mkdtempSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
-const hookPath = resolve(__dirname, '../../content/hooks/background-design-commands.py');
+const madeDirs: string[] = [];
+
+const tempDir = (prefix: string) => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+
+  madeDirs.push(dir);
+
+  return dir;
+};
+
+afterEach(() => {
+  for (const dir of madeDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const hookPath = resolve(__dirname, '../../claude-plugin/ethlete-studio/hooks/background-design-commands.py');
 
 type HookOutput = {
   hookSpecificOutput: {
     permissionDecision: string;
     permissionDecisionReason: string;
-    updatedInput?: Record<string, unknown>;
   };
 };
 
@@ -18,11 +31,10 @@ const runHook = (options: {
   command: string;
   background?: boolean;
   toolName?: string;
-  agentId?: string;
   localConfig?: Record<string, unknown>;
 }) => {
-  const { command, background, toolName = 'Bash', localConfig, agentId } = options;
-  const root = mkdtempSync(join(tmpdir(), 'agent-rules-background-design-'));
+  const { command, background, toolName = 'Bash', localConfig } = options;
+  const root = tempDir('studio-background-design-');
 
   if (localConfig) {
     writeFileSync(join(root, 'ethlete-agents.config.local.json'), JSON.stringify(localConfig), 'utf8');
@@ -35,7 +47,6 @@ const runHook = (options: {
       cwd: root,
       hook_event_name: 'PreToolUse',
       tool_name: toolName,
-      ...(agentId === undefined ? {} : { agent_id: agentId }),
       tool_input: { command, ...(background === undefined ? {} : { run_in_background: background }) },
     }),
   });
@@ -54,31 +65,16 @@ describe('background-design-commands', () => {
     ['design sketch ready', 'yarn design sketch ready studio components-card'],
     ['design harness', 'yarn design harness studio'],
     ['studio:e2e', 'npx nx run ethlete-studio:studio:e2e'],
-  ])('moves %s from the foreground into the background', (name, command) => {
+  ])('sends %s in the foreground back for the background', (name, command) => {
     const result = runHook({ command });
 
-    expect(result?.hookSpecificOutput.permissionDecision).toBe('allow');
-    expect(result?.hookSpecificOutput.updatedInput?.['run_in_background']).toBe(true);
-    expect(result?.hookSpecificOutput.updatedInput?.['command']).toBe(command);
+    expect(result?.hookSpecificOutput.permissionDecision).toBe('deny');
     expect(result?.hookSpecificOutput.permissionDecisionReason).toContain(name);
     expect(result?.hookSpecificOutput.permissionDecisionReason).toContain('run_in_background: true');
   });
 
-  it('stamps a sub-agent Bash command with its id and leaves the main session alone', () => {
-    const stamped = runHook({ command: 'yarn test', agentId: 'a1b2c3' });
-
-    expect(stamped?.hookSpecificOutput.updatedInput?.['command']).toBe('export ET_AGENT_ID=a1b2c3; yarn test');
-    expect(stamped?.hookSpecificOutput.permissionDecision).toBeUndefined();
+  it('leaves a sub-agent call to the agent-rules hook that stamps it', () => {
     expect(runHook({ command: 'yarn test' })).toBeNull();
-  });
-
-  it('stamps and backgrounds one command in a single rewrite', () => {
-    const result = runHook({ command: 'yarn design check', agentId: 'a1b2c3' });
-
-    expect(result?.hookSpecificOutput.updatedInput).toEqual({
-      command: 'export ET_AGENT_ID=a1b2c3; yarn design check',
-      run_in_background: true,
-    });
   });
 
   it.each([
@@ -88,8 +84,11 @@ describe('background-design-commands', () => {
     'node dist/libs/design/src/bin.js design check',
     'node dist/libs/design/src/bin.js design sketch ready studio foo',
     'npx nx studio:e2e ethlete-studio',
-  ])('moves the %s form into the background', (command) => {
-    expect(decisionOf({ command })).toBe('allow');
+    'node "/opt/Ethlete Studio/cli-runtime/src/bin.js" design check --product p --part x',
+    'node /home/me/.claude/plugins/ethlete-studio/scripts/design.mjs design ready studio',
+    'et design check',
+  ])('sends the %s form back for the background', (command) => {
+    expect(decisionOf({ command })).toBe('deny');
   });
 
   it.each([
@@ -140,36 +139,12 @@ describe('background-design-commands', () => {
     'cat <<EOF\nhello\nEOF\nyarn design harness studio',
     'timeout 600 yarn design check',
     'yarn studio:e2e --help',
-  ])('still moves the command-position form %s', (command) => {
-    expect(decisionOf({ command })).toBe('allow');
+  ])('still sends the command-position form %s back', (command) => {
+    expect(decisionOf({ command })).toBe('deny');
   });
 
-  it.each([
-    ['an until loop', 'until grep -q "Ready in" dev.log; do sleep 0.5; done'],
-    [
-      'a multi-line until loop',
-      'until [ "$(gh run view 1 --json status -q .status)" = "completed" ]\ndo\n  sleep 60\ndone; echo ok',
-    ],
-    ['a while loop', 'while ! curl -sf localhost:4400 >/dev/null; do sleep 1; done'],
-    ['a while true loop', 'cd /repo && while true; do gh run list --limit 1; /usr/bin/sleep 30; done'],
-  ])('moves %s that sleeps into the background', (_name, command) => {
-    const result = runHook({ command });
-
-    expect(result?.hookSpecificOutput.permissionDecision).toBe('allow');
-    expect(result?.hookSpecificOutput.updatedInput?.['run_in_background']).toBe(true);
-    expect(result?.hookSpecificOutput.updatedInput?.['command']).toBe(command);
-    expect(result?.hookSpecificOutput.permissionDecisionReason).toContain('completion notice');
-  });
-
-  it.each([
-    ['a loop already in the background', { command: 'until test -f x; do sleep 1; done', background: true }],
-    ['a loop without sleep', { command: 'while read -r line; do echo "$line"; done < file.txt' }],
-    ['a for loop that sleeps', { command: 'for i in 1 2 3; do curl -s localhost; sleep 1; done' }],
-    ['a sleep after a finished loop', { command: 'while read -r l; do echo "$l"; done < f; sleep 1' }],
-    ['a loop inside quoted text', { command: 'git commit -m "until x; do sleep 1; done"' }],
-    ['a plain sleep', { command: 'sleep 2 && echo done' }],
-  ])('leaves %s alone', (_name, options) => {
-    expect(decisionOf(options)).toBeNull();
+  it('leaves a wait loop to the agent-rules hook', () => {
+    expect(decisionOf({ command: 'until test -f x; do sleep 1; done' })).toBeNull();
   });
 
   it('ignores tools other than Bash', () => {

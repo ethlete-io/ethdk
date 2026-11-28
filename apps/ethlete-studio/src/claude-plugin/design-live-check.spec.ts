@@ -1,12 +1,25 @@
 import { spawnSync } from 'child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CONFIG_FILE_NAME } from './config';
-import { sync } from './sync';
+import { afterEach, describe, expect, it } from 'vitest';
 
-const hookPath = resolve(__dirname, '../../content/hooks/design-live-check.py');
+const madeDirs: string[] = [];
+
+const tempDir = (prefix: string) => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+
+  madeDirs.push(dir);
+
+  return dir;
+};
+
+afterEach(() => {
+  for (const dir of madeDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const pluginRoot = resolve(__dirname, '../../claude-plugin/ethlete-studio');
+const hookPath = join(pluginRoot, 'hooks/design-live-check.py');
 
 const FAKE_ET = `#!/usr/bin/env python3
 import sys
@@ -18,8 +31,16 @@ if "#fff" in text:
     sys.exit(1)
 `;
 
-const repo = (options: { mcp?: boolean; bin?: boolean; localConfig?: Record<string, unknown> } = {}) => {
-  const root = mkdtempSync(join(tmpdir(), 'agent-rules-design-live-check-'));
+const FAKE_DESIGN = `const { readFileSync } = require('fs');
+const file = process.argv.at(-1);
+if (readFileSync(file, 'utf8').includes('#fff')) {
+  console.log('HARD-CODED-COLOUR ' + file + ': #fff outside foundations - use a foundations token');
+  process.exit(1);
+}
+`;
+
+const repo = (options: { mcp?: boolean; localConfig?: Record<string, unknown> } = {}) => {
+  const root = tempDir('studio-design-live-check-');
   const et = join(root, 'fake-et.py');
 
   writeFileSync(et, FAKE_ET);
@@ -32,11 +53,7 @@ const repo = (options: { mcp?: boolean; bin?: boolean; localConfig?: Record<stri
       JSON.stringify({ mcpServers: { 'ethlete-design': { command: 'python3', args: [et, 'design', 'mcp'] } } }),
     );
 
-  if (options.bin) {
-    mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
-    writeFileSync(join(root, 'node_modules/.bin/et'), FAKE_ET);
-    chmodSync(join(root, 'node_modules/.bin/et'), 0o755);
-  }
+  writeFileSync(join(root, 'fake-design.cjs'), FAKE_DESIGN);
 
   if (options.localConfig)
     writeFileSync(join(root, 'ethlete-agents.config.local.json'), JSON.stringify(options.localConfig));
@@ -44,14 +61,14 @@ const repo = (options: { mcp?: boolean; bin?: boolean; localConfig?: Record<stri
   return root;
 };
 
-const runHook = (options: { root: string; file: string; content: string; toolName?: string }) => {
-  const { root, file, content, toolName = 'Edit' } = options;
+const runHook = (options: { root: string; file: string; content: string; toolName?: string; design?: string }) => {
+  const { root, file, content, toolName = 'Edit', design = join(root, 'missing-design.cjs') } = options;
 
   writeFileSync(join(root, file), content);
 
   const run = spawnSync('python3', [hookPath, '--agent', 'claude'], {
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: root, ETHLETE_STUDIO_DESIGN: design },
     input: JSON.stringify({
       cwd: root,
       hook_event_name: 'PostToolUse',
@@ -92,8 +109,10 @@ describe('design-live-check', () => {
     expect(readFileSync(join(root, `${CSS}.argv`), 'utf8')).toBe(`design lint ${join(root, CSS)}`);
   });
 
-  it('falls back to the installed et without a design server', () => {
-    expect(runHook({ root: repo({ mcp: false, bin: true }), file: CSS, content: '#fff' }).code).toBe(2);
+  it("runs Studio's design tool through the plugin launcher without a design server of the repo", () => {
+    const root = repo({ mcp: false });
+
+    expect(runHook({ root, file: CSS, content: '#fff', design: join(root, 'fake-design.cjs') }).code).toBe(2);
     expect(runHook({ root: repo({ mcp: false }), file: CSS, content: '#fff' }).code).toBe(0);
   });
 
@@ -109,43 +128,15 @@ describe('design-live-check', () => {
   });
 });
 
-describe('design-live-check in a synced design repo', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  const syncedDesignRepo = () => {
-    const root = repo();
-
-    cpSync(
-      resolve(__dirname, '../../../../tools/scripts/clean-slate-run/overlays/tomflix/.ethlete/design/config.json'),
-      join(root, '.ethlete/design/config.json'),
-    );
-    writeFileSync(
-      join(root, CONFIG_FILE_NAME),
-      JSON.stringify({ targets: ['claude', 'codex'], hooks: ['context-warning', 'subagent-model-policy'] }),
-    );
-    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: {} }));
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    sync({ root });
-
-    return root;
-  };
-
-  const postWriteCommandsOf = (root: string) => {
-    const settings = JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8')) as {
-      hooks?: Record<string, { matcher?: string; hooks: { command: string }[] }[]>;
+describe('design-live-check in the plugin', () => {
+  it('is the PostToolUse write hook of the plugin and hands findings back', () => {
+    const hooks = JSON.parse(readFileSync(join(pluginRoot, 'hooks/hooks.json'), 'utf8')) as {
+      hooks: Record<string, { matcher?: string; hooks: { command: string }[] }[]>;
     };
-
-    return (settings.hooks?.['PostToolUse'] ?? [])
+    const [command] = (hooks.hooks['PostToolUse'] ?? [])
       .filter((group) => new RegExp(`^(${group.matcher ?? '.*'})$`).test('Write'))
       .flatMap((group) => group.hooks.map((hook) => hook.command));
-  };
-
-  it('runs on a design file write without the repo listing the hook', () => {
-    const root = syncedDesignRepo();
-    const [command] = postWriteCommandsOf(root);
+    const root = repo();
 
     expect(command).toContain('design-live-check.py');
 
@@ -153,7 +144,7 @@ describe('design-live-check in a synced design repo', () => {
     const run = spawnSync('bash', ['-c', command ?? 'false'], {
       cwd: root,
       encoding: 'utf8',
-      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root, CLAUDE_PLUGIN_ROOT: pluginRoot },
       input: JSON.stringify({
         cwd: root,
         hook_event_name: 'PostToolUse',
@@ -164,16 +155,5 @@ describe('design-live-check in a synced design repo', () => {
 
     expect(run.status).toBe(2);
     expect(run.stderr).toContain('HARD-CODED-COLOUR');
-  });
-
-  it('stays off in a repo without a design system', () => {
-    const root = mkdtempSync(join(tmpdir(), 'agent-rules-no-design-'));
-
-    writeFileSync(join(root, CONFIG_FILE_NAME), JSON.stringify({ targets: ['claude'], hooks: ['context-warning'] }));
-    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: {} }));
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    sync({ root });
-
-    expect(postWriteCommandsOf(root)).toEqual([]);
   });
 });
