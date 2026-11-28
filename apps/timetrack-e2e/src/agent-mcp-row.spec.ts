@@ -17,5 +17,6 @@ test.describe('the agent setup row', () => {
     await expect(row).toContainText('codex mcp add timetrack -- node /opt/Timetrack/resources/timetrack-mcp.mjs');
     await expect(row).not.toContainText('/path/to');
     await expect(row).not.toContainText('SDK checkout');
+    expect(await row.locator('code').allInnerTexts()).not.toContainEqual(expect.stringMatching(/[^\x20-\x7e]/));
   });
 });

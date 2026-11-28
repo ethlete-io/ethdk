@@ -2,4 +2,4 @@
 'timetrack-app': patch
 ---
 
-Show the agent setup command with non-breaking hyphens, so it no longer breaks inside `src-tauri`. The copied command keeps plain hyphens.
+Keep the agent setup command from breaking inside a word such as `src-tauri`; it wraps only after a `/` or a space and stays plain ASCII, so text selected by hand runs in a shell.
