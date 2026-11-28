@@ -28,10 +28,10 @@
     "at": "2026-11-23T09:06:57.343Z"
   },
   "components/bracket": {
-    "hash": "012f20cb99db1cea",
-    "variant": "new",
-    "decidedBy": "builder",
-    "at": "2026-11-20T22:57:34.823Z"
+    "hash": "493a09cc23820f72",
+    "variant": "a",
+    "decidedBy": "auto: no visible change",
+    "at": "2026-11-28T13:36:51.408Z"
   },
   "components/breadcrumb": "d71ad4a5424d2747",
   "components/button": {
