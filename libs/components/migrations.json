@@ -215,6 +215,15 @@
       "description": "Rename the component state tokens to one pattern (--et-<component>[-<part>][-<variant>]-<state>[-<property>]), e.g. --et-select-option-background-hover to --et-select-option-hover.",
       "generator": "@ethlete/components:migrate-state-token-names",
       "docs": "/core/theming"
+    },
+    {
+      "name": "bracket-entry-point",
+      "version": "1.0.0-next.106",
+      "kind": "auto",
+      "level": "required",
+      "description": "Move @ethlete/bracket imports to @ethlete/components/bracket and remove @ethlete/bracket, which is no longer published, from package.json.",
+      "generator": "@ethlete/components:migrate-bracket-entry-point",
+      "docs": "/bracket/index"
     }
   ]
 }

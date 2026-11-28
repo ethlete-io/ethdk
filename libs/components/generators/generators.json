@@ -11,6 +11,11 @@
       "schema": "./migrate-bracket-default-cards/schema.json",
       "description": "Spread BRACKET_DEFAULT_CARDS into provideBracketConfig and report brackets without one"
     },
+    "migrate-bracket-entry-point": {
+      "factory": "./migrate-bracket-entry-point/migration",
+      "schema": "./migrate-bracket-entry-point/schema.json",
+      "description": "Import the bracket engine from @ethlete/components/bracket and remove @ethlete/bracket from package.json"
+    },
     "migrate-bracket-ethlete-renames": {
       "factory": "./migrate-bracket-ethlete-renames/migration",
       "schema": "./migrate-bracket-ethlete-renames/schema.json",
