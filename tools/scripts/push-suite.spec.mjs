@@ -397,6 +397,60 @@ test('push:suite stops at the checks step when a range only a pre-push check ref
   }
 });
 
+const GOOD_CHANGESET = '---\n"@ethlete/query": patch\n---\n\nFix a thing.\n';
+const BAD_CHANGESET = '---\n"@ethlete/not-a-package": patch\n---\n\nFix a thing.\n';
+
+const preChecksOf = (repo) => {
+  const run = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { preChecksStep } from ${JSON.stringify(join(import.meta.dirname, 'push-suite.mjs'))};
+       console.log(JSON.stringify(await preChecksStep('HEAD~1..HEAD')));`,
+    ],
+    { encoding: 'utf8', env: gitEnv({ PUSH_SUITE_REPO: repo, PUSH_SUITE_EXPORT: '' }), timeout: 120_000 },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  return JSON.parse(run.stdout.trim().split('\n').at(-1));
+};
+
+const changesetFixture = (committed) => {
+  const repo = checksFixture({ workflow: false });
+  mkdirSync(join(repo, '.changeset'));
+  writeFileSync(join(repo, '.changeset/committed.md'), committed);
+  sh(repo, 'git', ['add', '.changeset']);
+  sh(repo, 'git', ['commit', '-q', '-m', 'changeset']);
+  return repo;
+};
+
+test('pre-push checks read the pushed commit: uncommitted changesets and script edits in the tree do not block', () => {
+  const repo = changesetFixture(GOOD_CHANGESET);
+  try {
+    writeFileSync(join(repo, '.changeset/wip.md'), BAD_CHANGESET);
+    const script = join(repo, 'tools/scripts/lint-changesets.js');
+    writeFileSync(script, readFileSync(script, 'utf8').replace("  '@ethlete/query',\n", ''));
+
+    const result = preChecksOf(repo);
+
+    assert.deepEqual([result.status, result.names], [0, []], result.output);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('pre-push checks still fail on a bad changeset committed in the pushed sha', () => {
+  const repo = changesetFixture(BAD_CHANGESET);
+  try {
+    const result = preChecksOf(repo);
+
+    assert.deepEqual(result.names, ['lint:changesets']);
+    assert.match(result.output, /not-a-package/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 const ROOT = '/home/tom/dev/app-a';
 const SAMPLE = [
   { pid: 100, ppid: 1, cpu: 0, cwd: ROOT, args: 'node /usr/bin/yarn push:suite' },

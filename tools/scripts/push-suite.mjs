@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -138,32 +138,52 @@ const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' })
 
 const seconds = (ms) => `${(ms / 1000).toFixed(0)} s`;
 
+/** Checks out `sha` into a new temp clone of `repo` (shared objects, own index) and links the installed dependencies. */
+export const cloneCommit = async (repo, sha) => {
+  const { linkInstalledDependencies } = await import('./commit-export.mjs');
+  const dir = mkdtempSync(join(tmpdir(), `push-checks-${sha.slice(0, 12)}-`));
+  const clone = spawnSync('git', ['clone', '-q', '--shared', '--no-checkout', repo, dir], { encoding: 'utf8' });
+  const checkout =
+    clone.status === 0
+      ? spawnSync('git', ['-c', 'core.hooksPath=/dev/null', 'checkout', '-q', '--detach', sha], {
+          cwd: dir,
+          encoding: 'utf8',
+        })
+      : clone;
+  if (checkout.status !== 0) return { dir, error: checkout.stderr.trim() || `git exited ${checkout.status}` };
+  linkInstalledDependencies(repo, dir);
+  return { dir };
+};
+
 export const preChecksStep = async (range) => {
   const [from, to = 'HEAD'] = range.split('..');
   const [base, head] = [from, to].map((rev) => git('rev-parse', rev));
   if (base.status !== 0 || head.status !== 0)
     return { status: 1, output: (base.stderr || head.stderr).trim(), names: ['range'] };
-  const lines = [];
-  const format = spawnSync(
-    process.execPath,
-    [join(root, '.husky/format-check-committed.mjs'), base.stdout.trim(), head.stdout.trim()],
-    {
-      cwd: root,
+  const [baseSha, headSha] = [base.stdout.trim(), head.stdout.trim()];
+  const { dir, error } = await cloneCommit(root, headSha);
+  try {
+    if (error) return { status: 1, output: error, names: ['checkout'] };
+    const lines = [];
+    const format = spawnSync(process.execPath, [join(dir, '.husky/format-check-committed.mjs'), baseSha, headSha], {
+      cwd: dir,
       encoding: 'utf8',
-    },
-  );
-  if (format.status !== 0) lines.push('pre-push: format check failed:', `${format.stdout}${format.stderr}`.trim());
-  const { scopeSelfLinks, scopeSelfLinksMessage } = await import('./commit-export.mjs');
-  const selfLinks = scopeSelfLinks(root);
-  if (selfLinks.length) lines.push(scopeSelfLinksMessage(selfLinks));
-  const { runChecks } = await import('./pre-push-checks.mjs');
-  const failed = runChecks(base.stdout.trim(), head.stdout.trim(), { cwd: root, log: (line) => lines.push(line) });
-  const names = [
-    ...(format.status === 0 ? [] : ['format']),
-    ...(selfLinks.length ? ['node_modules-self-links'] : []),
-    ...failed.map((item) => item.check),
-  ];
-  return { status: names.length ? 1 : 0, output: lines.join('\n'), names };
+    });
+    if (format.status !== 0) lines.push('pre-push: format check failed:', `${format.stdout}${format.stderr}`.trim());
+    const { scopeSelfLinks, scopeSelfLinksMessage } = await import('./commit-export.mjs');
+    const selfLinks = scopeSelfLinks(root);
+    if (selfLinks.length) lines.push(scopeSelfLinksMessage(selfLinks));
+    const { runChecks } = await import('./pre-push-checks.mjs');
+    const failed = runChecks(baseSha, headSha, { cwd: dir, log: (line) => lines.push(line) });
+    const names = [
+      ...(format.status === 0 ? [] : ['format']),
+      ...(selfLinks.length ? ['node_modules-self-links'] : []),
+      ...failed.map((item) => item.check),
+    ];
+    return { status: names.length ? 1 : 0, output: lines.join('\n'), names };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 };
 
 export const withStepTmp = async (name, run, env = process.env) => {
