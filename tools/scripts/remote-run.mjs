@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import {
   createWriteStream,
   existsSync,
@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { killWithParent } from './kill-with-parent.mjs';
+import { spawnWithParent } from './kill-with-parent.mjs';
 import { registerRun } from './run-registry.mjs';
 
 export const HOSTS = {
@@ -291,9 +291,7 @@ const git = (args, options = {}) => spawnSync('git', args, { encoding: 'utf8', .
 
 const runSsh = (host, script, { onData } = {}) =>
   new Promise((resolve) => {
-    const watch = killWithParent();
-    const child = spawn('ssh', [...SSH_OPTIONS, host.ssh, host.shell], { stdio: ['pipe', 'pipe', 'pipe'] });
-    watch(child);
+    const child = spawnWithParent('ssh', [...SSH_OPTIONS, host.ssh, host.shell], { stdio: ['pipe', 'pipe', 'pipe'] });
     child.stdout.on('data', (chunk) => onData?.(withoutHeartbeat(chunk), process.stdout));
     child.stderr.on('data', (chunk) => onData?.(chunk, process.stderr));
     child.on('error', (error) => {
@@ -332,9 +330,7 @@ const removeStaleBundles = (dir) => {
 
 const runScp = (args) =>
   new Promise((resolve) => {
-    const watch = killWithParent();
-    const child = spawn('scp', ['-q', ...SSH_OPTIONS, ...args], { stdio: ['ignore', 'ignore', 'pipe'] });
-    watch(child);
+    const child = spawnWithParent('scp', ['-q', ...SSH_OPTIONS, ...args], { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', (chunk) => (stderr += chunk));
     child.on('error', (error) => resolve({ status: 255, stderr: error.message }));

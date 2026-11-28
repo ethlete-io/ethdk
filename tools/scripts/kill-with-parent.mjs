@@ -54,20 +54,31 @@ const killTree = async (root) => {
 };
 
 /**
- * Starts a detached watchdog and returns `watch(child)`, which hands it `child`: when this process dies without
- * `child` having exited first, even by SIGKILL, the watchdog kills `child` and its whole process tree. Call it before
- * spawning `child`, and `watch` right after the spawn, so the job never runs unwatched.
+ * Spawns `command` like `spawn(command, args, options)` and kills it with its whole process tree when this process
+ * dies without `command` having exited first, even by SIGKILL. `options.stdio` must be an array or omitted.
  */
-export const killWithParent = () => {
+export const spawnWithParent = (command, args = [], options = {}) => {
   const watchdog = spawn(process.execPath, [SELF], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
   watchdog.unref();
   watchdog.stdin.unref();
   watchdog.stdin.on('error', () => undefined);
-  return (child) => {
-    if (!child.pid) return void watchdog.kill('SIGKILL');
-    watchdog.stdin.write(`${child.pid}\n`);
-    child.once('exit', () => watchdog.kill('SIGKILL'));
-  };
+  const stdio = [...(options.stdio ?? ['pipe', 'pipe', 'pipe'])];
+  const gate = stdio.length;
+  const child = spawn(
+    '/bin/sh',
+    ['-c', `read -r _ <&${gate} || exit 125; exec ${gate}<&-; exec "$@"`, command, command, ...args],
+    { ...options, stdio: [...stdio, 'pipe'] },
+  );
+  if (!child.pid) {
+    watchdog.kill('SIGKILL');
+    return child;
+  }
+  if (command === process.env['KILL_WITH_PARENT_DIE_AFTER_SPAWN']) process.kill(process.pid, 'SIGKILL');
+  // The gate keeps `command` from starting until the watchdog holds its pid: opened earlier, a SIGKILL of this
+  // process before the write leaves `command` running unwatched.
+  watchdog.stdin.write(`${child.pid}\n`, () => child.stdio[gate].end('\n'));
+  child.once('exit', () => watchdog.kill('SIGKILL'));
+  return child;
 };
 
 if (process.argv[1] === SELF) {
