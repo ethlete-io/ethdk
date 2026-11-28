@@ -21,7 +21,8 @@
   "components": {
     "tsconfig": "libs/components/tsconfig.spec.json",
     "entryPoints": {
-      "components": "libs/components/src/index.ts"
+      "components": "libs/components/src/index.ts",
+      "components/bracket": "libs/components/bracket/index.ts"
     },
     "scenarios": ["libs/components/src/scenarios/**/*.scenario.spec.ts"],
     "allowlist": "tools/export-coverage/components.allowlist.json"
