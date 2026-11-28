@@ -337,8 +337,12 @@ const studioShim = (chrome) => {
   let lastCallback = 0;
   window.__TAURI_INTERNALS__ = {
     invoke: (command, args) => {
-      if (command === 'window_chrome_watch' && chrome) {
-        setTimeout(() => callbacks.get(args.changes.id)?.({ index: 0, message: chrome.value }), chrome.delayMs ?? 0);
+      // Without an answer Studio's app initializer waits a full second for the chrome on every page load.
+      if (command === 'window_chrome_watch') {
+        setTimeout(
+          () => callbacks.get(args.changes.id)?.({ index: 0, message: chrome?.value ?? null }),
+          chrome?.delayMs ?? 0,
+        );
 
         return Promise.resolve(null);
       }
@@ -423,7 +427,7 @@ export const serveOnlyAnswer = (dir, answer, view) => async (request, response) 
  * `studioServer.stop()` / `.start()` close and reopen the server of the Studio page on its port.
  * `onStep(name)` is called after each open step. `serveOnly: { view }` launches no browser: it serves the Studio build with the same shim, forwarding host commands over `POST /__host`,
  * and calls `run({ studioUrl, designPort })`. `chrome: { value, delayMs }` answers `window_chrome_watch` with `value` after `delayMs`, like the desktop shell does;
- * without it the stubbed shell sends no window chrome and Studio draws no title bar. `host(command, args, designPort)` answers
+ * without it the stubbed shell answers `null` at once and Studio draws no title bar. `host(command, args, designPort)` answers
  * a host command first; `undefined` falls back to the single-checkout stub.
  */
 export const withStudio = async (

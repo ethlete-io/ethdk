@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { tempDir } from './temp-dir.mjs';
 import {
   buildStudio,
@@ -284,6 +285,29 @@ test('serve-only injects the shim script into index.html and preselects the view
 
       assert.match(script, /__TAURI_INTERNALS__/);
       assert.match(script, /ethlete-studio\.call-view/);
+    },
+  );
+});
+
+test('the stubbed shell answers the window chrome at once, so Studio does not wait out its one second initializer', async () => {
+  await withServeOnly(
+    async () => null,
+    async (url) => {
+      const script = await (await fetch(`${url}/__studio-serve-only.js`)).text();
+      const shell = { localStorage: { getItem: () => '1', setItem: () => undefined }, setTimeout, Promise };
+
+      shell.window = shell;
+      shell.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ value: null }) });
+      runInNewContext(script, shell);
+      const internals = shell.__TAURI_INTERNALS__;
+      const answered = new Promise((done) => {
+        const id = internals.transformCallback((message) => done(message));
+
+        internals.invoke('window_chrome_watch', { changes: { id } });
+      });
+      const chrome = await Promise.race([answered, new Promise((done) => setTimeout(() => done('no answer'), 200))]);
+
+      assert.equal(JSON.stringify(chrome), '{"index":0,"message":null}');
     },
   );
 });
