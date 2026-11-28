@@ -48,7 +48,7 @@ export const KNOWN_HOOKS: Record<string, HookDefinition> = {
     agents: ['claude'],
   },
   'away-mode': {
-    events: [{ event: 'UserPromptSubmit' }, { event: 'PostToolUse', matcher: 'Skill' }],
+    events: [{ event: 'UserPromptSubmit' }, { event: 'PostToolUse', matcher: 'Skill|CronCreate' }],
     file: 'away-mode.py',
     timeout: 10,
     agents: ['claude'],

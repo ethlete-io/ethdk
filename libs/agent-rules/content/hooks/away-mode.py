@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""UserPromptSubmit and PostToolUse (Skill) hook: switch an interactive session into "user is away" mode on its own.
+"""UserPromptSubmit and PostToolUse (Skill, CronCreate) hook: switch an interactive session into "user is away" mode on its own.
 
 A session opts in through `awayMode` in ethlete-agents.config.json (the local config file
 overrides it): {"awayMode": {"skills": ["doc-agent"], "thresholdMinutes": 15}}. Without `skills`
@@ -9,7 +9,8 @@ session was started.
 
 Prompts the agent sessions send themselves (mailbox messages, cross-session messages, task
 notifications, system reminders, the restart prompt, scheduled-task (cron) prompts, found through
-the transcript's `scheduled_task_fire` entry) are not human input. The last human-typed
+the prompts recorded when CronCreate ran or the transcript's `scheduled_task_fire` entry) are not
+human input. The last human-typed
 prompt is stored per session; when a non-human prompt arrives after the threshold, the hook injects
 the away message once and a one-line reminder afterwards. The next human-typed prompt injects the
 back message; with `awayMode.reportCommand` (e.g. `node dist/libs/agent-rules/src/index.js report`)
@@ -51,6 +52,7 @@ BACK_REPORT_MESSAGE = (
     " Paste this report for the time away unchanged, then the collected questions:\n\n{report}"
 )
 REPORT_TIMEOUT_SECONDS = 10
+MAX_CRON_PROMPTS = 20
 STILL_AWAY_MESSAGE = "The user is still away (no typed input for {minutes} min)."
 
 
@@ -168,9 +170,9 @@ def fired_by_schedule(prompt, transcript_path):
     return False
 
 
-def is_human_typed(prompt, transcript_path=None):
+def is_human_typed(prompt, transcript_path=None, cron_prompts=()):
     stripped = prompt.strip()
-    if fired_by_schedule(prompt, transcript_path):
+    if stripped in cron_prompts or fired_by_schedule(prompt, transcript_path):
         return False
     return not (
         stripped.startswith("Mailbox message from ")
@@ -179,6 +181,22 @@ def is_human_typed(prompt, transcript_path=None):
         or stripped.startswith("<task-notification")
         or stripped.startswith("<system-reminder")
     )
+
+
+def record_cron_prompt(path, tool_input):
+    cron_prompt = tool_input.get("prompt") if isinstance(tool_input, dict) else None
+    if not isinstance(cron_prompt, str) or not cron_prompt.strip():
+        return
+    state = read_state(path) or {"active": False, "lastHumanInput": None, "away": False}
+    recorded = [p for p in cron_prompts_of(state) if p != cron_prompt.strip()]
+    recorded.append(cron_prompt.strip())
+    state["cronPrompts"] = recorded[-MAX_CRON_PROMPTS:]
+    write_state(path, state)
+
+
+def cron_prompts_of(state):
+    recorded = state.get("cronPrompts") if isinstance(state, dict) else None
+    return [p for p in recorded if isinstance(p, str)] if isinstance(recorded, list) else []
 
 
 def invokes_skill(prompt, skills):
@@ -269,22 +287,38 @@ def main():
 
     if skill_load:
         tool_input = data.get("tool_input")
+        if data.get("tool_name") == "CronCreate":
+            record_cron_prompt(path, tool_input)
+            return
         loaded = tool_input.get("skill") if isinstance(tool_input, dict) else None
         loaded = loaded.split(":")[-1] if isinstance(loaded, str) else None
         existing = read_state(path)
         if loaded in skills and not (existing and existing.get("active")):
-            write_state(path, {"active": True, "lastHumanInput": None, "away": False})
+            write_state(
+                path,
+                {
+                    "active": True,
+                    "lastHumanInput": None,
+                    "away": False,
+                    "cronPrompts": cron_prompts_of(existing),
+                },
+            )
         return
 
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat(timespec="seconds")
     state = read_state(path)
-    human = is_human_typed(prompt, data.get("transcript_path"))
+    human = is_human_typed(prompt, data.get("transcript_path"), cron_prompts_of(state))
 
     if not state or not state.get("active"):
         if not invokes_skill(prompt, skills):
             return
-        state = {"active": True, "lastHumanInput": now_iso if human else None, "away": False}
+        state = {
+            "active": True,
+            "lastHumanInput": now_iso if human else None,
+            "away": False,
+            "cronPrompts": cron_prompts_of(state),
+        }
         write_state(path, state)
         return
 

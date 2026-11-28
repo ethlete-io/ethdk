@@ -45,6 +45,19 @@ const setup = (options: { config?: Record<string, unknown>; localConfig?: Record
         }),
       });
     },
+    createCron: (prompt: string) => {
+      execFileSync('python3', [hookPath, '--agent', 'claude'], {
+        encoding: 'utf8',
+        env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+        input: JSON.stringify({
+          cwd: root,
+          hook_event_name: 'PostToolUse',
+          session_id: SESSION,
+          tool_name: 'CronCreate',
+          tool_input: { cron: '*/30 * * * *', prompt },
+        }),
+      });
+    },
     send: (prompt: string, transcriptPath?: string) => {
       const output = execFileSync('python3', [hookPath, '--agent', 'claude'], {
         encoding: 'utf8',
@@ -75,7 +88,44 @@ const cronPrompt = (
   JSON.parse(readFileSync(cronTranscript, 'utf8').split('\n')[1] ?? '') as { message: { content: string } }
 ).message.content;
 
+const DOC_WAKEUP =
+  'Doc-session wake-up: read the builder pane (tmux capture-pane on the builder from ListAgents); wake it if idle with open rows; `gh run list --branch next -L 5`, add a QUEUE row for a new red; one German status line.';
+const transcriptBeforeFire = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agent-rules-away-mode-transcript-'));
+  const path = join(dir, 'session.jsonl');
+  const lines = [
+    { type: 'user', message: { role: 'user', content: 'check the queue' }, uuid: 'u1' },
+    { type: 'assistant', message: { role: 'assistant', content: 'done' }, uuid: 'a1' },
+    { type: 'system', subtype: 'stop_hook_summary', uuid: 's1' },
+    { type: 'system', subtype: 'turn_duration', uuid: 's2' },
+  ];
+
+  writeFileSync(path, lines.map((line) => JSON.stringify(line)).join('\n') + '\n', 'utf8');
+
+  return path;
+};
+
 describe('away-mode', () => {
+  it('treats a recorded CronCreate prompt as not typed when the transcript has no fire entry yet', () => {
+    const session = setup({ config });
+    session.writeState({ active: true, lastHumanInput: minutesAgo(30), away: true });
+    session.createCron(DOC_WAKEUP);
+
+    const output = session.send(DOC_WAKEUP, transcriptBeforeFire());
+
+    expect(output).not.toContain('The user is back');
+    expect(output).toContain('The user is still away');
+    expect(session.state()).toMatchObject({ away: true });
+  });
+
+  it('still counts a typed prompt after a CronCreate as human', () => {
+    const session = setup({ config });
+    session.writeState({ active: true, lastHumanInput: minutesAgo(30), away: true });
+    session.createCron(DOC_WAKEUP);
+
+    expect(session.send('what is the status?', transcriptBeforeFire())).toContain('The user is back');
+  });
+
   it('keeps the session away and adds no report for a scheduled-task prompt after 30 min away', () => {
     const session = setup({ config });
     session.writeState({ active: true, lastHumanInput: minutesAgo(30), away: true });

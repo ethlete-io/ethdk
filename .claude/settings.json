@@ -31,7 +31,7 @@
         ]
       },
       {
-        "matcher": "Skill",
+        "matcher": "Skill|CronCreate",
         "hooks": [
           {
             "type": "command",
