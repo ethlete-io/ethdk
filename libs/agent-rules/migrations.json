@@ -34,6 +34,14 @@
       "level": "optional",
       "description": "Compare the workspace with the Nx layout rule, and decide whether any project moves.",
       "instructions": "./migrations/nx-layout.md"
+    },
+    {
+      "name": "studio-claude-plugin",
+      "version": "0.1.0-next.52",
+      "kind": "manual",
+      "level": "recommended",
+      "description": "The design hooks left agent-rules: a checkout that uses Ethlete Studio installs its Claude plugin to keep them.",
+      "instructions": "./migrations/studio-claude-plugin.md"
     }
   ]
 }
