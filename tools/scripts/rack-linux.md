@@ -6,7 +6,7 @@ distro with Docker inside it, in the Playwright image CI pins.
 ## State
 
 Set up on 2026-11-26: distro `ethlete` (Ubuntu 24.04, WSL 2, systemd), `docker.io`, user `trbor` in group `docker`,
-`vmIdleTimeout=-1`, the CI image pulled by digest.
+`vmIdleTimeout=-1` and `instanceIdleTimeout=-1`, the CI image pulled by digest.
 
 ## Setup from scratch
 
@@ -19,8 +19,10 @@ wsl -d ethlete -u root -- bash -c "apt-get update && apt-get install -y docker.i
 ```
 
 Add `[boot]\nsystemd=true` to `/etc/wsl.conf` in the distro so `dockerd` starts with it, then `wsl --terminate ethlete`.
-`vmIdleTimeout=-1` in `.wslconfig` keeps the WSL VM up, not the distro: WSL still stops `ethlete` some seconds after
-its last `wsl.exe` session, and the next run pays about 3 s for the distro boot (systemd, dockerd).
+`.wslconfig` holds `vmIdleTimeout=-1` under `[wsl2]` (VM stays up) and `instanceIdleTimeout=-1` under `[general]`
+(distro `ethlete` stays up with no `wsl.exe` session). Without the second key WSL stopped the distro some seconds
+after the last session and the next run paid about 3 s. With it the distro ran 28 h unbroken and a
+`wsl.exe -d ethlete -- true` over ssh takes 0.4 s.
 
 ## Running a suite
 
