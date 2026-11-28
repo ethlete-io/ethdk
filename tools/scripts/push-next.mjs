@@ -74,8 +74,9 @@ const defaultWatch = ({ cwd, id }) =>
 /**
  * Judges the newest CI run of the pushed head: `{ ok: true }` when it succeeded or no run exists,
  * otherwise `{ ok: false, message }`. With `wait` an unfinished run is watched to its end first.
+ * `fixesRed` (a run id) lets the push pass, with a `notice`, only over that exact completed non-success run.
  */
-export const ciGate = ({ runs, reread, wait = false, watch, remote, branch }) => {
+export const ciGate = ({ runs, reread, wait = false, watch, remote, branch, fixesRed }) => {
   if (!runs)
     return {
       ok: false,
@@ -98,11 +99,19 @@ export const ciGate = ({ runs, reread, wait = false, watch, remote, branch }) =>
       ok: false,
       message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} is ${run.status} (${run.url}); nothing pushed. Wait for it or pass --wait.`,
     };
-  if (run.conclusion !== 'success')
+  if (run.conclusion !== 'success') {
+    if (fixesRed !== undefined && String(run.databaseId) === String(fixesRed))
+      return {
+        ok: true,
+        notice: `pushing over red ${CI_WORKFLOW} run ${run.databaseId} (${run.url}) via --fixes-red`,
+      };
+    const mismatch =
+      fixesRed === undefined ? '' : ` --fixes-red ${fixesRed} does not match the newest run ${run.databaseId}.`;
     return {
       ok: false,
-      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} ended ${run.conclusion || 'without a conclusion'} (${run.url}); nothing pushed. Fix it before pushing on top.`,
+      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} ended ${run.conclusion || 'without a conclusion'} (${run.url}); nothing pushed.${mismatch} Fix it before pushing on top; if this push fixes it: --fixes-red ${run.databaseId}`,
     };
+  }
   return { ok: true };
 };
 
@@ -126,6 +135,7 @@ export const pushNext = ({
   ciRuns = defaultCiRuns,
   wait = false,
   watch = defaultWatch,
+  fixesRed,
 }) => {
   const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).stdout.trim();
   for (const line of uncommittedDesignRecordLines({ cwd })) log(line);
@@ -145,7 +155,9 @@ export const pushNext = ({
     watch: (id) => watch({ cwd, id }),
     remote,
     branch,
+    fixesRed,
   });
+  if (gate.notice) log(`push-next: ${gate.notice}`);
   if (!gate.ok) {
     log(`push-next: ${gate.message}`);
     return 1;
@@ -182,12 +194,24 @@ export const pushNext = ({
   return 0;
 };
 
+const fixesRedArg = (argv) => {
+  const at = argv.indexOf('--fixes-red');
+  if (at === -1) return undefined;
+  const id = argv[at + 1];
+  if (!id || !/^\d+$/.test(id)) {
+    console.error('push-next: --fixes-red needs a numeric run id');
+    process.exit(2);
+  }
+  return id;
+};
+
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   process.exit(
     pushNext({
       cwd: resolve(import.meta.dirname, '../..'),
       dryRun: process.argv.includes('--dry-run'),
       wait: process.argv.includes('--wait'),
+      fixesRed: fixesRedArg(process.argv),
     }),
   );
 }

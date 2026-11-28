@@ -317,3 +317,47 @@ test('--wait watches the unfinished run, then applies the verdict', (t) => {
     assert.equal(result.code, pushed ? 0 : 1);
   }
 });
+
+test('--fixes-red passes only over the exact completed red run and logs it', (t) => {
+  const red = ciRun({ status: 'completed', conclusion: 'failure' });
+  const match = gated(t, { ciRuns: () => [red], fixesRed: '46149853627' });
+  assert.equal(match.code, 0);
+  assert.equal(match.pushed, true);
+  assert.ok(
+    match.lines.includes(
+      'push-next: pushing over red CI (Next) run 46149853627 (https://github.com/ethlete-io/ethdk/actions/runs/46149853627) via --fixes-red',
+    ),
+  );
+
+  const mismatch = gated(t, { ciRuns: () => [red], fixesRed: '1' });
+  assert.equal(mismatch.code, 1);
+  assert.equal(mismatch.pushed, false);
+  assert.match(mismatch.lines.at(-1), /--fixes-red 1 does not match the newest run 46149853627/);
+
+  const plain = gated(t, { ciRuns: () => [red] });
+  assert.equal(plain.code, 1);
+  assert.match(plain.lines.at(-1), /if this push fixes it: --fixes-red 46149853627/);
+});
+
+test('--fixes-red does not pass an unfinished or unreadable run; a green run passes unchanged', (t) => {
+  for (const status of ['queued', 'in_progress']) {
+    const { code, pushed, lines } = gated(t, { ciRuns: () => [ciRun({ status })], fixesRed: '46149853627' });
+    assert.equal(code, 1, status);
+    assert.equal(pushed, false);
+    assert.match(lines.at(-1), new RegExp(`run 46149853627 .* is ${status}`));
+  }
+  const unreadable = gated(t, { ciRuns: () => undefined, fixesRed: '46149853627' });
+  assert.equal(unreadable.code, 1);
+  assert.equal(unreadable.pushed, false);
+
+  const green = gated(t, {
+    ciRuns: () => [ciRun({ status: 'completed', conclusion: 'success' })],
+    fixesRed: '46149853627',
+  });
+  assert.equal(green.pushed, true);
+  assert.equal(
+    green.lines.some((l) => l.includes('--fixes-red')),
+    false,
+  );
+  assert.equal(gated(t, { ciRuns: () => [], fixesRed: '46149853627' }).pushed, true);
+});
