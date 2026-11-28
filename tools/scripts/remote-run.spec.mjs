@@ -743,3 +743,31 @@ test('the init script sweeps the bundles and tars a killed caller left on the ho
   assert.match(script, /find "\$HOME" -maxdepth 1 -name 'ethlete-rr-\*\.bundle' -mmin \+60 -delete/);
   assert.match(script, /find "\$HOME\/ethlete-rr" .*'yarn-\*\.tar'.*'lfs-\*\.tar'.*'out-\*\.tar'.* -mmin \+60 -delete/);
 });
+
+test('the rack container keeps the image node for a repo without .node-version and still installs', () => {
+  const helper = readFileSync(join(dirname(SCRIPT), 'rack-docker-run.sh'), 'utf8');
+  const container = helper.slice(helper.indexOf("bash -c '\n") + "bash -c '\n".length, helper.indexOf(`'"$*"'`));
+  const dir = mkdtempSync(join(tmpdir(), 'rack-container-'));
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  for (const [name, body] of [
+    ['corepack', 'exit 0'],
+    ['npm', 'echo "npm $*" >> "$LOG"'],
+    ['node', 'echo v24.0.0'],
+    ['yarn', 'echo "yarn $*" >> "$LOG"'],
+  ]) {
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  }
+  const log = join(dir, 'calls.log');
+  const result = spawnSync('bash', ['-c', `${container}echo suite ran`], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${bin}:/usr/bin:/bin`, LOG: log },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /suite ran/);
+  assert.match(readFileSync(log, 'utf8'), /^yarn install --immutable$/m);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /npm install --global [^\n]*node@/);
+  rmSync(dir, { recursive: true, force: true });
+});
