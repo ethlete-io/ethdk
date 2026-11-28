@@ -26,6 +26,9 @@ type Drawn = { variant: string | null; states: readonly string[]; widths?: reado
 
 const SCHEMES = ['light', 'dark'];
 
+const isProductFit = (shot: Omit<ShotFrame, 'frame'>) =>
+  shot.variant === null && shot.preset === null && shot.width === null;
+
 const recordedSizesOf = ({ product, part }: { product: ResolvedProduct; part: string }): StateSizes => {
   const resolved = product.parts.find((candidate) => partKeyOf(candidate) === part);
 
@@ -52,8 +55,9 @@ const sizesOf = ({ product, sketch, drawn }: { product: ResolvedProduct; sketch:
 /**
  * The frame size of each shot of `part` the sketch view shows, read from the pictures drawn before in the default
  * theme: one per state of the product's part and of each variant in `drawn`, at each preset of a page, else each
- * declared width, else fitted. A picture an older picture code drew from the same files counts as kept. A fitted shot of the product's part without a kept picture takes the size its record in
- * pictures.json holds; any other shot without a kept picture is left out. Nothing is drawn.
+ * declared width, else fitted. A picture an older picture code drew from the same files counts as kept. A fitted shot of
+ * the product's part without a kept picture takes the size its record in pictures.json holds, else with `drawUnsized`
+ * it is drawn now; any other shot without a kept picture is left out.
  */
 export const shotFramesOf = async ({
   product,
@@ -61,6 +65,7 @@ export const shotFramesOf = async ({
   part,
   drawn,
   pictureOf,
+  drawUnsized = false,
   onLeftOut,
 }: {
   product: ResolvedProduct;
@@ -68,33 +73,42 @@ export const shotFramesOf = async ({
   part: string;
   drawn: readonly Drawn[];
   pictureOf: PictureOf;
+  drawUnsized?: boolean;
   onLeftOut?: (shot: LeftOutShot) => void;
 }): Promise<ShotFrame[]> => {
   const sizes = sizesOf({ product, sketch, drawn });
   const recorded = recordedSizesOf({ product, part });
   const recordedOf = (shot: Omit<ShotFrame, 'frame'>) => {
-    const size =
-      shot.variant === null && shot.preset === null && shot.width === null ? recorded[shot.state] : undefined;
+    const size = isProductFit(shot) ? recorded[shot.state] : undefined;
 
     return size
       ? [{ ...shot, frame: { width: size.width + 2 * FRAME_FIT_PADDING, height: size.height + 2 * FRAME_FIT_PADDING } }]
       : [];
   };
-  const keptOf = async (shot: Omit<ShotFrame, 'frame'>) => {
+  const pictureOfShot = (shot: Omit<ShotFrame, 'frame'>, { scheme, kept }: { scheme: string; kept?: 'size' }) =>
+    pictureOf({
+      product: product.name,
+      part,
+      state: shot.state,
+      preset: shot.preset,
+      width: shot.width,
+      sketch: shot.variant === null ? null : { target: sketch.target, variant: shot.variant },
+      interaction: null,
+      params: new URLSearchParams({ scheme }),
+      ...(kept ? { kept } : {}),
+    });
+  const drawnOf = async (shot: Omit<ShotFrame, 'frame'>) => {
+    if (!drawUnsized || !isProductFit(shot)) return [];
+
+    const picture = await pictureOfShot(shot, { scheme: 'light' }).catch(() => null);
+
+    return picture ? [{ ...shot, frame: picture.size ?? pngSizeOf(picture.png) }] : [];
+  };
+  const keptOf = async (shot: Omit<ShotFrame, 'frame'>): Promise<ShotFrame[] | LeftOutShot> => {
     let heldMs: number | null = null;
 
     for (const scheme of SCHEMES) {
-      const picture = await pictureOf({
-        product: product.name,
-        part,
-        state: shot.state,
-        preset: shot.preset,
-        width: shot.width,
-        sketch: shot.variant === null ? null : { target: sketch.target, variant: shot.variant },
-        interaction: null,
-        params: new URLSearchParams({ scheme }),
-        kept: 'size',
-      }).catch((error: unknown) => {
+      const picture = await pictureOfShot(shot, { scheme, kept: 'size' }).catch((error: unknown) => {
         if (error instanceof NotKeptError && error.heldMs !== null) heldMs = Math.max(heldMs ?? 0, error.heldMs);
 
         return null;
@@ -104,10 +118,9 @@ export const shotFramesOf = async ({
     }
 
     const recorded = recordedOf(shot);
+    const sized = recorded.length > 0 ? recorded : await drawnOf(shot);
 
-    if (recorded.length === 0) onLeftOut?.({ ...shot, heldMs });
-
-    return recorded;
+    return sized.length > 0 ? sized : { ...shot, heldMs };
   };
 
   const frames = await Promise.all(
@@ -116,7 +129,13 @@ export const shotFramesOf = async ({
     ),
   );
 
-  return frames.flat();
+  return frames.flatMap((entry) => {
+    if (Array.isArray(entry)) return entry;
+
+    onLeftOut?.(entry);
+
+    return [];
+  });
 };
 
 const shotNameOf = (shot: Omit<ShotFrame, 'frame'>) =>

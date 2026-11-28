@@ -451,7 +451,15 @@ const partTargetsOf = async ({
 
   const leftOut: LeftOutShot[] = [];
   const frames = pictureOf
-    ? await shotFramesOf({ product, sketch, part, drawn, pictureOf, onLeftOut: (shot) => leftOut.push(shot) })
+    ? await shotFramesOf({
+        product,
+        sketch,
+        part,
+        drawn,
+        pictureOf,
+        drawUnsized: compare,
+        onLeftOut: (shot) => leftOut.push(shot),
+      })
     : [];
 
   if (leftOut.length > 0 && process.env[LISTING_LOG_ENV] === '1')

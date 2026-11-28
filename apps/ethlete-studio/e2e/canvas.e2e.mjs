@@ -6001,6 +6001,29 @@ const CASES = [
     },
   },
   {
+    name: 'the first zoom-chip listing the view opens sizes every fitted state of the product part',
+    pages: ['Sketches'],
+    labels: ['Chip'],
+    run: async (_page, _state, target) => {
+      const part = target.view.systemEntry.slice('sketch:'.length);
+      const first = openedListings[0];
+      const answer = first ? await first.body : null;
+      const entry = answer?.sketches?.find((candidate) => candidate.target === part);
+      const states = entry?.targets?.find((candidate) => candidate.variant === 'a')?.states ?? [];
+      const sized = new Set(
+        (entry?.shotFrames ?? [])
+          .filter((frame) => frame.part === part && frame.variant === null)
+          .map((frame) => frame.state),
+      );
+      const unsized = states.filter((state) => !sized.has(state));
+
+      return {
+        ok: states.length > 0 && unsized.length === 0,
+        detail: `${states.length} state(s), current listed without a frame: ${unsized.join(', ') || 'none'}; ${await openedListingLines()}`,
+      };
+    },
+  },
+  {
     name: 'hiding the panel at a panned and zoomed camera keeps the frames on screen',
     pages: ['System', 'Sketches', 'Flow'],
     run: async (page) => {

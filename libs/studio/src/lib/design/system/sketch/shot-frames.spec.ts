@@ -77,7 +77,7 @@ describe('shotFramesOf', () => {
     });
   });
 
-  it('leaves a shot without a kept picture out while the part changed since its record was drawn', async () => {
+  it('leaves a shot out whose draw fails while the part changed since its record was drawn', async () => {
     const { chip, productOf } = checkout();
     const product = productOf();
 
@@ -94,6 +94,34 @@ describe('shotFramesOf', () => {
     writeFileSync(chip, `export default definePart({ states: { reset: {}, 'reset-hover': { x: 1 } } });\n`);
 
     expect((await framesOf(productOf())).map(({ state }) => state)).toEqual(['reset']);
+  });
+
+  it('draws the fitted zoom-chip reset shot of the product that has no kept picture and no record, as in a fresh checkout', async () => {
+    const { productOf } = checkout();
+    const leftOut: LeftOutShot[] = [];
+    const fresh: PictureOf = async ({ kept, sketch: variant }) => {
+      if (kept || variant !== null) throw new NotKeptError('not kept');
+
+      return { png: blankPngOf(202, 62) } as SourcedPicture;
+    };
+
+    const listed = await shotFramesOf({
+      product: productOf(),
+      sketch,
+      part: ZOOM_CHIP,
+      drawn: [
+        { variant: null, states: ['reset'] },
+        { variant: 'a', states: ['reset'] },
+      ],
+      pictureOf: fresh,
+      drawUnsized: true,
+      onLeftOut: (shot) => leftOut.push(shot),
+    });
+
+    expect(listed.map(({ variant, state, frame }) => [variant, state, frame])).toEqual([
+      [null, 'reset', { width: 202, height: 62 }],
+    ]);
+    expect(leftOut.map(({ variant, state }) => [variant, state])).toEqual([['a', 'reset']]);
   });
 
   it('sizes each hero variant shot of the tomflix sketch from a picture an older picture code drew', async () => {
