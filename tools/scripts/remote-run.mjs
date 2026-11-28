@@ -114,17 +114,17 @@ export const withForward = (suite, ports, caller) =>
       `; rr_code=$?; kill $rr_fwd 2>/dev/null; (exit $rr_code)`
     : suite;
 
-// The values travel in the ssh script on stdin, never in an argv the remote process list shows.
+// The values travel in the ssh script on stdin, never in an argv the remote process list shows. On the rack
+// they cross into WSL as RR_ENV_<name>: Git Bash drops TZ from the environment of a native program like wsl.exe.
 const envExports = (env, rackLinux) =>
-  [
-    ...env.map(([name, value]) => `export ${name}=${shellQuote(value)}`),
-    ...(rackLinux && env.length
-      ? [
-          `export RR_ENV=${shellQuote(env.map(([name]) => name).join(' '))}`,
-          `export WSLENV="${[...env.map(([name]) => `${name}/u`), 'RR_ENV/u'].join(':')}\${WSLENV:+:$WSLENV}"`,
-        ]
-      : []),
-  ].join('\n  ') || ':';
+  (rackLinux && env.length
+    ? [
+        ...env.map(([name, value]) => `export RR_ENV_${name}=${shellQuote(value)}`),
+        `export RR_ENV=${shellQuote(env.map(([name]) => name).join(' '))}`,
+        `export WSLENV="${[...env.map(([name]) => `RR_ENV_${name}/u`), 'RR_ENV/u'].join(':')}\${WSLENV:+:$WSLENV}"`,
+      ]
+    : env.map(([name, value]) => `export ${name}=${shellQuote(value)}`)
+  ).join('\n  ') || ':';
 
 const outTar = (runId) => `ethlete-rr/out-${runId}.tar`;
 

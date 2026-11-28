@@ -56,9 +56,14 @@ DOCKERFILE
 cache="$HOME/rack-linux/.cache"
 mkdir -p "$cache/yarn-$slot" "$cache/tools" "$cache/cargo-registry"
 
-# RR_ENV names the variables remote-run --env forwards; -e NAME takes the value from this environment.
+# RR_ENV names the variables remote-run --env forwards, each value in RR_ENV_<name>; -e NAME takes the value from
+# this environment.
 env_args=()
-for name in ${RR_ENV:-}; do env_args+=(-e "$name"); done
+for name in ${RR_ENV:-}; do
+  value_var="RR_ENV_$name"
+  export "$name=${!value_var}"
+  env_args+=(-e "$name")
+done
 
 exec docker run --rm --init --ipc=host --label "ethlete-rr-slot=$slot" "${env_args[@]}" \
   --user "$(id -u):$(id -g)" -e HOME=/home/ubuntu \

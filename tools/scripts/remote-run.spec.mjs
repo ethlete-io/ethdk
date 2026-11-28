@@ -574,12 +574,74 @@ test('--env values go into the ssh script, and only the names into the container
 
   const rack = remoteScript({ ...base, host: 'rack', linux: true, rackHelper: 'echo helper\n' });
   assert.match(rack, /export RR_ENV='NPM_TOKEN'/);
-  assert.match(rack, /export WSLENV="NPM_TOKEN\/u:RR_ENV\/u\$\{WSLENV:\+:\$WSLENV\}"/);
+  assert.match(rack, /export WSLENV="RR_ENV_NPM_TOKEN\/u:RR_ENV\/u\$\{WSLENV:\+:\$WSLENV\}"/);
   assert.equal(rack.split('s3').length, 2);
 
   const helper = readFileSync(join(dirname(SCRIPT), 'rack-docker-run.sh'), 'utf8');
-  assert.match(helper, /for name in \$\{RR_ENV:-\}; do env_args\+=\(-e "\$name"\); done/);
   assert.match(helper, /docker run [^\n]*"\$\{env_args\[@\]\}"/);
+});
+
+test('every rack Linux --env value reaches the container, TZ included, across the Git Bash to WSL boundary', () => {
+  const work = mkdtempSync(join(tmpdir(), 'remote-run-rack-env-'));
+  const home = join(work, 'home');
+  const bin = join(work, 'bin');
+  for (const dir of ['mirror/objects', 'rack-linux/mirror.git/objects', 'rack-linux/w1/.git']) {
+    mkdirSync(join(home, dir), { recursive: true });
+  }
+  mkdirSync(bin);
+  const stubs = {
+    // Like the rack: Git Bash hands a native program no TZ, and WSL takes over only the WSLENV names.
+    'wsl.exe': `#!/usr/bin/env bash
+shift 3
+keep=(PATH="$PATH" HOME="$HOME" RACK_MIRROR="$HOME/mirror")
+IFS=: read -ra entries <<< "\${WSLENV:-}"
+for entry in "\${entries[@]}"; do
+  name=\${entry%%/*}
+  [ "$name" != TZ ] && [ -n "\${!name+x}" ] && keep+=("$name=\${!name}")
+done
+args=()
+for arg in "$@"; do args+=("\${arg//\\/mnt\\/c\\/Users\\/trbor/$HOME}"); done
+exec env -i "\${keep[@]}" "\${args[@]}"
+`,
+    docker: `#!/usr/bin/env bash
+[ "$1" = run ] || exit 0
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = -e ] && [[ "$2" != *=* ]]; then echo "$2=\${!2-<unset>}" >> "$HOME/container-env"; fi
+  shift
+done
+echo '[rack-linux] suite exit 0 after 0s'
+`,
+    git: '#!/usr/bin/env bash\nexit 0\n',
+  };
+  for (const [name, body] of Object.entries(stubs)) {
+    writeFileSync(join(bin, name), body);
+    chmodSync(join(bin, name), 0o755);
+  }
+  const script = remoteScript({
+    sha: SHA,
+    slot: 'w1',
+    suite: 'date',
+    host: 'rack',
+    linux: true,
+    rackHelper: readFileSync(join(dirname(SCRIPT), 'rack-docker-run.sh'), 'utf8'),
+    env: [
+      ['TZ', 'Europe/Berlin'],
+      ['NPM_TOKEN', "s3'cret"],
+    ],
+  });
+  try {
+    const result = spawnSync('bash', ['-c', script], {
+      encoding: 'utf8',
+      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, RR_HEARTBEAT_S: '60' },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(readFileSync(join(home, 'container-env'), 'utf8').trim().split('\n').sort(), [
+      "NPM_TOKEN=s3'cret",
+      'TZ=Europe/Berlin',
+    ]);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 test('--forward lets the suite reach a server of the caller through 127.0.0.1', async () => {
