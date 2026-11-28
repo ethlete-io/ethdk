@@ -49,7 +49,7 @@ const candidates = () => {
   return [
     resolve(PLUGIN_ROOT, '..', '..', RUNTIME_ENTRY),
     join(repo, 'dist', 'apps', 'ethlete-studio', RUNTIME_ENTRY),
-    join(repo, 'dist', 'libs', 'design', 'src', 'bin.js'),
+    join(repo, 'dist', 'libs', 'studio', 'src', 'bin.js'),
     recordedEntry(),
   ].filter(Boolean);
 };

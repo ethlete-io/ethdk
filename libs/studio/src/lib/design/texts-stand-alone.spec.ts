@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const repoRoot = resolve(__dirname, '../../../../..');
 
-const SOURCE_DIRS = ['libs/design/src/lib/design', 'apps/ethlete-studio/src/app/i18n'];
+const SOURCE_DIRS = ['libs/studio/src/lib/design', 'apps/ethlete-studio/src/app/i18n'];
 
 const ADR_REFERENCE = /\bADRs?[ -]?\d{2,4}\b|\badr\/\d{4}/i;
 const PLAN_ROW = /\bB\d{3,4}\b/;

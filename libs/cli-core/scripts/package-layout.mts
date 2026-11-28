@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 const CLI_CORE_ALIASES = ['@ethlete/cli-core/'];
-const DESIGN_ALIAS = '@ethlete/design';
+const DESIGN_ALIAS = '@ethlete/studio';
 const SPECIFIER = /(require\(|import\(|from )(["'])([^"']+)\2/g;
 const DESIGN_ENTRY = /^bin\.(js|d\.ts|js\.map)$/;
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -93,15 +93,15 @@ const shiftGeneratedColumns = (mappings: string, shifts: ColumnShift[][]) =>
     .join(';');
 
 /**
- * Lays the `tsc` output of libs/cli, libs/cli-core and libs/design (`emitted/{cli,cli-core,design}/**`) out as the one
- * published package: libs/cli-core's `src/lib` lands in `src/lib`, libs/design's `src/lib/design` in `src/lib/design` and its entry
+ * Lays the `tsc` output of libs/cli, libs/cli-core and libs/studio (`emitted/{cli,cli-core,design}/**`) out as the one
+ * published package: libs/cli-core's `src/lib` lands in `src/lib`, libs/studio's `src/lib/design` in `src/lib/design` and its entry
  * `src/bin.ts` in `src/bin.js`. The path aliases between the libs become relative requires, and every source map points at its source
  * from where `run` is moved to (`final`).
  */
 export const layOutPackage = (emitted: string, run: string, final = run) => {
   const cliSrc = join(emitted, 'cli', 'src');
   const coreSrc = join(emitted, 'cli-core', 'src');
-  const designSrc = join(emitted, 'design', 'src');
+  const designSrc = join(emitted, 'studio', 'src');
   const designLib = join(designSrc, 'lib', 'design');
   const placeOf = (path: string) => {
     if (dirname(path) === designSrc && DESIGN_ENTRY.test(basename(path))) return join(run, 'src', basename(path));

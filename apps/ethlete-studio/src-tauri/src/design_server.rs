@@ -19,7 +19,7 @@ use crate::error::{StudioError, StudioResult};
 
 /// Where this repository builds the design tool. Used only when the app ships no copy, and
 /// `ETHLETE_CLI` overrules it.
-const CLI_ENTRY: &str = "dist/libs/design/src/bin.js";
+const CLI_ENTRY: &str = "dist/libs/studio/src/bin.js";
 
 /// The product name `tauri.conf.json` gives the app. Tauri builds the resource directory out of it
 /// on Linux, so the two must stay equal.
@@ -52,14 +52,14 @@ const CLI_CORE_SOURCE_DIRS: [&str; 1] = ["src"];
 
 const DESIGN_SOURCE_FILES: [&str; 1] = ["package.json"];
 
-const BUILD_INFO: &str = "dist/libs/design/build-info.json";
+const BUILD_INFO: &str = "dist/libs/studio/build-info.json";
 
 const SHIPPED_BUILD_INFO: &str = "dist/apps/ethlete-studio/cli-runtime/build-info.json";
 
-/// Renews the runtime, which a development build starts in place of `dist/libs/design` once it exists.
+/// Renews the runtime, which a development build starts in place of `dist/libs/studio` once it exists.
 const CLI_BUILD: [&str; 3] = ["nx", "run", "ethlete-studio:cli-runtime"];
 
-/// Written by `libs/design/src/lib/design/crash-log.ts`, one entry per crash.
+/// Written by `libs/studio/src/lib/design/crash-log.ts`, one entry per crash.
 const CRASH_LOG: &str = ".ethlete/cache/design-server-crash.log";
 
 const CRASH_SEPARATOR: &str = "\n---\n";
@@ -94,7 +94,7 @@ pub struct ServerState {
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum StaleReason {
-    /// This repository's design build was built from other sources than `libs/design` holds now.
+    /// This repository's design build was built from other sources than `libs/studio` holds now.
     CliBuildOutdated,
     /// The server answers no stamp, or another one than the cli Studio would start it with.
     Stamp,
@@ -510,10 +510,10 @@ async fn judged(
 fn built_cli_outdated() -> bool {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
 
-    cli_build_is_stale(&root.join("libs/design"), &built_cli_info(&root))
+    cli_build_is_stale(&root.join("libs/studio"), &built_cli_info(&root))
 }
 
-/// The build-info of the copy a development build starts: the runtime once one is built, else `dist/libs/design`.
+/// The build-info of the copy a development build starts: the runtime once one is built, else `dist/libs/studio`.
 fn built_cli_info(root: &Path) -> PathBuf {
     let shipped = root.join(SHIPPED_BUILD_INFO);
 
@@ -714,7 +714,7 @@ fn reachable_cli(checkout: &str) -> StudioResult<(PathBuf, Option<String>)> {
     entry_of(Path::new(checkout), shipped_cli).ok_or_else(|| {
         StudioError::Rejected(format!(
             "No copy of the design tool is reachable for {checkout}. Build one with \
-             `npx nx build design`, or point ETHLETE_CLI at a design entry."
+             `npx nx build studio`, or point ETHLETE_CLI at a design entry."
         ))
     })
 }

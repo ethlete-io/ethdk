@@ -33,7 +33,7 @@ const runnerFor = (manifest: Manifest) => {
 };
 
 const scriptFor = (manifest: Manifest, subcommand: string) => {
-  const runsIt = new RegExp(`(^|&&\\s*)(et|node\\s+\\S*(?:cli/src/index|design/src/bin)\\.js)\\s+${subcommand}$`, 'u');
+  const runsIt = new RegExp(`(^|&&\\s*)(et|node\\s+\\S*(?:cli/src/index|studio/src/bin)\\.js)\\s+${subcommand}$`, 'u');
 
   return Object.entries(manifest.scripts ?? {}).find(([, value]) => runsIt.test(value.trim()))?.[0];
 };

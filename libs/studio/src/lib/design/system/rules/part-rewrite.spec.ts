@@ -59,7 +59,7 @@ describe('partRewritesIn', () => {
 
   it('leaves a replace alone on own strings, packages, stylesheets and type-only imports', () => {
     const source = [
-      "import { button } from '@ethlete/design';",
+      "import { button } from '@ethlete/studio';",
       "import styles from '@system/components/card/card.css';",
       "import type { Card } from '@system/components/card';",
       "const own = '<div>';",

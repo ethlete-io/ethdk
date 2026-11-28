@@ -6,13 +6,13 @@ import { CLI_REBUILD_COMMAND, staleCliDistWarning } from './stale-cli-dist';
 
 describe('staleCliDistWarning', () => {
   let root: string;
-  const distDir = () => join(root, 'dist/libs/design');
-  const source = () => join(root, 'libs/design/src/index.ts');
+  const distDir = () => join(root, 'dist/libs/studio');
+  const source = () => join(root, 'libs/studio/src/index.ts');
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'b191-'));
     mkdirSync(distDir(), { recursive: true });
-    mkdirSync(join(root, 'libs/design/src'), { recursive: true });
+    mkdirSync(join(root, 'libs/studio/src'), { recursive: true });
     writeFileSync(source(), '');
     writeFileSync(join(distDir(), 'build-info.json'), JSON.stringify({ builtAt: '2026-01-02T00:00:00.000Z' }));
   });

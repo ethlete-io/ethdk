@@ -26,7 +26,7 @@ const config = { render: { packages: { '@ethlete/*': 'dist/libs/*' } } };
 export const startMissingDistServer = async () => {
   mkdirSync(join(workspace, 'tmp'), { recursive: true });
   const compiled = join(mkdtempSync(join(workspace, 'tmp/render-missing-dist-')), 'design');
-  execFileSync(process.execPath, [join(workspace, 'libs/design/scripts/build.mts'), compiled], {
+  execFileSync(process.execPath, [join(workspace, 'libs/studio/scripts/build.mts'), compiled], {
     cwd: workspace,
     stdio: 'pipe',
   });

@@ -5,10 +5,10 @@ import ts from 'typescript';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const NON_LITERAL_LOADS_ALLOWED = new Set<string>([
-  'design/src/lib/design/browser.ts',
-  'design/src/lib/design/commit-hunks.ts',
-  'design/src/lib/design/render-worker.ts',
-  'design/src/lib/design/serve.ts',
+  'studio/src/lib/design/browser.ts',
+  'studio/src/lib/design/commit-hunks.ts',
+  'studio/src/lib/design/render-worker.ts',
+  'studio/src/lib/design/serve.ts',
 ]);
 
 const isInside = (dir: string, path: string) => path === dir || path.startsWith(`${dir}${sep}`);
@@ -30,7 +30,7 @@ interface Layout {
   options: ts.CompilerOptions;
 }
 
-const designDirOf = (layout: Layout) => join(layout.root, 'design', 'src');
+const designDirOf = (layout: Layout) => join(layout.root, 'studio', 'src');
 
 interface Load {
   specifier: string | null;
@@ -185,15 +185,15 @@ const fixtureLayout = (files: Record<string, string>): Layout => {
       ...cliCompilerOptions,
       baseUrl: root,
       paths: {
-        '@ethlete/cli/sketch-frames': ['design/src/lib/design/frames.ts'],
+        '@ethlete/cli/sketch-frames': ['studio/src/lib/design/frames.ts'],
         '@ethlete/cli-core/*': ['cli-core/src/lib/*'],
-        '@ethlete/design': ['design/src/index.ts'],
+        '@ethlete/studio': ['studio/src/index.ts'],
       },
     },
   };
 };
 
-describe('the boundary between libs/cli, libs/cli-core and libs/design', () => {
+describe('the boundary between libs/cli, libs/cli-core and libs/studio', () => {
   const layout: Layout = { root: join(__dirname, '..', '..'), options: cliCompilerOptions };
   const files = [
     ...sourceFiles(join(layout.root, 'cli', 'src')),
@@ -227,9 +227,9 @@ describe('the design boundary checks', () => {
   afterAll(() => fixtures.forEach(({ root }) => rmSync(root, { recursive: true, force: true })));
 
   const designFiles = {
-    'design/src/index.ts': "export { designCommand } from './lib/design';",
-    'design/src/lib/design/index.ts': 'export const designCommand = 1;',
-    'design/src/lib/design/frames.ts': 'export {};',
+    'studio/src/index.ts': "export { designCommand } from './lib/design';",
+    'studio/src/lib/design/index.ts': 'export const designCommand = 1;',
+    'studio/src/lib/design/frames.ts': 'export {};',
   };
 
   it('catches a path alias that resolves inside design', () => {
@@ -245,11 +245,11 @@ describe('the design boundary checks', () => {
     const { layout, files } = fixture({
       ...designFiles,
       'cli-core/src/lib/json-file.ts': 'export {};',
-      'design/src/lib/design/system/writer.ts': "import '@ethlete/cli-core/json-file.js';",
+      'studio/src/lib/design/system/writer.ts': "import '@ethlete/cli-core/json-file.js';",
     });
 
     expect(designWritesBypassingJournal(layout, files)).toEqual([
-      'design/src/lib/design/system/writer.ts -> @ethlete/cli-core/json-file.js',
+      'studio/src/lib/design/system/writer.ts -> @ethlete/cli-core/json-file.js',
     ]);
   });
 
@@ -261,23 +261,23 @@ describe('the design boundary checks', () => {
       return outsideImportsOfDesign(layout, files);
     };
 
-    expect(rowsOf("import { designCommand } from '@ethlete/design';")).toHaveLength(1);
-    expect(rowsOf("export * from '@ethlete/design';")).toHaveLength(1);
-    expect(rowsOf("import * as design from '@ethlete/design';")).toHaveLength(1);
-    expect(rowsOf("import { designCommand, other } from '@ethlete/design';")).toHaveLength(1);
+    expect(rowsOf("import { designCommand } from '@ethlete/studio';")).toHaveLength(1);
+    expect(rowsOf("export * from '@ethlete/studio';")).toHaveLength(1);
+    expect(rowsOf("import * as design from '@ethlete/studio';")).toHaveLength(1);
+    expect(rowsOf("import { designCommand, other } from '@ethlete/studio';")).toHaveLength(1);
   });
 
   it('catches an import() or require() that design is loaded through, and rejects a computed one', () => {
     const { layout, files } = fixture({
       ...designFiles,
-      'cli/src/lib/literal.ts': "export const a = () => import('@ethlete/design');",
-      'cli/src/lib/required.ts': "export const b = require('../../../design/src/lib/design/frames');",
+      'cli/src/lib/literal.ts': "export const a = () => import('@ethlete/studio');",
+      'cli/src/lib/required.ts': "export const b = require('../../../studio/src/lib/design/frames');",
       'cli/src/lib/computed.ts': "export const c = () => import('./' + 'design');",
     });
 
     expect(outsideImportsOfDesign(layout, files).sort()).toEqual([
-      'cli/src/lib/literal.ts -> @ethlete/design',
-      'cli/src/lib/required.ts -> ../../../design/src/lib/design/frames',
+      'cli/src/lib/literal.ts -> @ethlete/studio',
+      'cli/src/lib/required.ts -> ../../../studio/src/lib/design/frames',
     ]);
     expect(nonLiteralOffenders(layout, files)).toEqual(['cli/src/lib/computed.ts -> <non-literal import()/require()>']);
   });

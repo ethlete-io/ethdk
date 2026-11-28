@@ -9,13 +9,13 @@ import { writeBuildInfo } from '../../cli-core/scripts/write-build-info.mts';
 /** The design entry of a build, run as `node <build>/src/bin.js design …`. */
 export const DESIGN_ENTRY = 'src/bin.js';
 
-export const DESIGN_ROOT = 'libs/design';
+export const DESIGN_ROOT = 'libs/studio';
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 export const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
 
-/** Compiles libs/design and the libs/cli-core it imports into `run`, laid out for the place it is moved to (`final`). */
+/** Compiles libs/studio and the libs/cli-core it imports into `run`, laid out for the place it is moved to (`final`). */
 export const compileDesign = (root: string, run: string, final = run) => {
   const emitted = `${run}-tsc`;
 
@@ -66,7 +66,7 @@ export const buildDesign = (root: string, target: string) => {
 
 if (import.meta.main) {
   try {
-    buildDesign(repoRoot, process.argv[2] ?? 'dist/libs/design');
+    buildDesign(repoRoot, process.argv[2] ?? 'dist/libs/studio');
   } catch (error) {
     console.error((error as Error).message);
     process.exitCode = 1;

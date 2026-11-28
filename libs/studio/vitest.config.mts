@@ -20,7 +20,7 @@ export default defineConfig({
     maxWorkers: specWorkers,
     reporters: ['default', '../cli/vitest.skip-reporter.mts'],
     coverage: {
-      reportsDirectory: '../../coverage/libs/design',
+      reportsDirectory: '../../coverage/libs/studio',
       provider: 'v8',
     },
   },

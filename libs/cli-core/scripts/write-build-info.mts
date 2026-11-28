@@ -9,7 +9,7 @@ const HASHES = { cli: 'cliSourceHash', design: 'designSourceHash' } as const;
 
 /**
  * Writes `<target>/build-info.json` for the build in `target`, with the hash of the sources in `sourceRoot`
- * (`libs/cli` or `libs/design`). `target` must hold the built `src/lib/source-hash.js`.
+ * (`libs/cli` or `libs/studio`). `target` must hold the built `src/lib/source-hash.js`.
  */
 export const writeBuildInfo = (target: string, sourceRoot: string, kind: keyof typeof HASHES) => {
   const hashes = createRequire(import.meta.url)(join(resolve(target), 'src/lib/source-hash.js')) as SourceHashes;

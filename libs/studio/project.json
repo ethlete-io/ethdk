@@ -1,7 +1,7 @@
 {
-  "name": "design",
+  "name": "studio",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "libs/design/src",
+  "sourceRoot": "libs/studio/src",
   "projectType": "library",
   "tags": [],
   "targets": {
@@ -9,34 +9,34 @@
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
-        "command": "node libs/design/scripts/build.mts dist/libs/design"
+        "command": "node libs/studio/scripts/build.mts dist/libs/studio"
       }
     },
     "test": {
-      "outputs": ["{projectRoot}/{options.coverage.reportsDirectory}", "{workspaceRoot}/coverage/libs/design"],
+      "outputs": ["{projectRoot}/{options.coverage.reportsDirectory}", "{workspaceRoot}/coverage/libs/studio"],
       "options": {
-        "coverage.reportsDirectory": "../../../coverage/libs/design"
+        "coverage.reportsDirectory": "../../../coverage/libs/studio"
       }
     },
     "test-perf": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
-        "command": "node -e \"require('node:fs').rmSync('tmp/perf',{recursive:true,force:true})\" && vitest run --config libs/design/vitest.perf.config.mts"
+        "command": "node -e \"require('node:fs').rmSync('tmp/perf',{recursive:true,force:true})\" && vitest run --config libs/studio/vitest.perf.config.mts"
       }
     },
     "test-dist": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
-        "command": "vitest run --config libs/design/vitest.dist.config.mts"
+        "command": "vitest run --config libs/studio/vitest.dist.config.mts"
       }
     },
     "proof": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
-        "command": "vitest run --config libs/design/vitest.proof.config.mts"
+        "command": "vitest run --config libs/studio/vitest.proof.config.mts"
       }
     },
     "lint": {
@@ -53,7 +53,7 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "tsc -p libs/design/tsconfig.spec.json --noEmit && tsc -p libs/design/tsconfig.lib.json --noEmit"
+        "command": "tsc -p libs/studio/tsconfig.spec.json --noEmit && tsc -p libs/studio/tsconfig.lib.json --noEmit"
       }
     }
   }

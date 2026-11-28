@@ -1,7 +1,7 @@
 ---
 '@ethlete/cli': patch
 '@ethlete/cli-core': patch
-'@ethlete/design': patch
+'@ethlete/studio': patch
 'ethlete-studio': none
 ---
 

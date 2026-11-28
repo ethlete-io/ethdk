@@ -13,7 +13,7 @@ const sourcesOf = (dir: string): string[] =>
     return entry.name.endsWith('.ts') && !entry.name.endsWith('.spec.ts') ? [path] : [];
   });
 
-describe('the frame runtime in libs/design/design', () => {
+describe('the frame runtime in libs/studio/design', () => {
   it('is never imported by a lib source, so tsc does not emit CommonJS next to it in dist', () => {
     const importers = sourcesOf(SRC).filter((path) => /from '(?:\.\.\/)+design\//.test(readFileSync(path, 'utf8')));
 

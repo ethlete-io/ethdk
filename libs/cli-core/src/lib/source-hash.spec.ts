@@ -15,14 +15,14 @@ describe('staleDesignBuildMessage', () => {
   const record = () =>
     write(
       join(buildDir, 'build-info.json'),
-      JSON.stringify({ sourceHash: designSourceHash(join(root, 'libs/design')) }),
+      JSON.stringify({ sourceHash: designSourceHash(join(root, 'libs/studio')) }),
     );
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'b267-'));
     buildDir = join(root, 'dist');
-    write(join(root, 'libs/design/src/index.ts'), 'export const a = 1;');
-    write(join(root, 'libs/design/design/part.ts'), 'export const b = 1;');
+    write(join(root, 'libs/studio/src/index.ts'), 'export const a = 1;');
+    write(join(root, 'libs/studio/design/part.ts'), 'export const b = 1;');
     record();
   });
 
@@ -34,36 +34,36 @@ describe('staleDesignBuildMessage', () => {
 
   it('accepts a copy built from a commit while the sources have uncommitted edits', () => {
     write(join(buildDir, 'pinned-commit'), 'a'.repeat(40));
-    write(join(root, 'libs/design/src/index.ts'), 'export const a = 2;');
+    write(join(root, 'libs/studio/src/index.ts'), 'export const a = 2;');
 
     expect(staleDesignBuildMessage({ root, buildDir })).toBeUndefined();
   });
 
   it('refuses after a source edit and names the build command', () => {
-    write(join(root, 'libs/design/src/index.ts'), 'export const a = 2;');
+    write(join(root, 'libs/studio/src/index.ts'), 'export const a = 2;');
 
-    expect(staleDesignBuildMessage({ root, buildDir })).toContain('NX_NO_CLOUD=true npx nx build design');
+    expect(staleDesignBuildMessage({ root, buildDir })).toContain('NX_NO_CLOUD=true npx nx build studio');
   });
 
   it('refuses after a source edit when run from a subfolder of the checkout', () => {
-    write(join(root, 'libs/design/src/index.ts'), 'export const a = 2;');
+    write(join(root, 'libs/studio/src/index.ts'), 'export const a = 2;');
     mkdirSync(join(root, 'apps/studio'), { recursive: true });
 
     expect(staleDesignBuildMessage({ root: join(root, 'apps/studio'), buildDir })).toContain(
-      'NX_NO_CLOUD=true npx nx build design',
+      'NX_NO_CLOUD=true npx nx build studio',
     );
   });
 
-  it('refuses after an edit in libs/design/design', () => {
-    write(join(root, 'libs/design/design/part.ts'), 'export const b = 2;');
+  it('refuses after an edit in libs/studio/design', () => {
+    write(join(root, 'libs/studio/design/part.ts'), 'export const b = 2;');
 
     expect(staleDesignBuildMessage({ root, buildDir })).toBeDefined();
   });
 
-  it('refuses after an edit in libs/design/package.json, which the build copies into the dist', () => {
-    write(join(root, 'libs/design/package.json'), '{"version":"1.0.0"}');
+  it('refuses after an edit in libs/studio/package.json, which the build copies into the dist', () => {
+    write(join(root, 'libs/studio/package.json'), '{"version":"1.0.0"}');
     record();
-    write(join(root, 'libs/design/package.json'), '{"version":"2.0.0"}');
+    write(join(root, 'libs/studio/package.json'), '{"version":"2.0.0"}');
 
     expect(staleDesignBuildMessage({ root, buildDir })).toBeDefined();
   });
@@ -75,9 +75,9 @@ describe('staleDesignBuildMessage', () => {
   });
 
   it('ignores specs, markdown and files outside the source folders', () => {
-    write(join(root, 'libs/design/src/a.spec.ts'), 'x');
-    write(join(root, 'libs/design/src/NOTES.md'), 'x');
-    write(join(root, 'libs/design/project.json'), '{}');
+    write(join(root, 'libs/studio/src/a.spec.ts'), 'x');
+    write(join(root, 'libs/studio/src/NOTES.md'), 'x');
+    write(join(root, 'libs/studio/project.json'), '{}');
 
     expect(staleDesignBuildMessage({ root, buildDir })).toBeUndefined();
   });
@@ -93,17 +93,17 @@ describe('staleDesignBuildMessage', () => {
     afterEach(() => rmSync(other, { recursive: true, force: true }));
 
     it('passes when the hash matches', () => {
-      write(join(other, 'libs/design/src/index.ts'), 'export const a = 1;');
-      write(join(other, 'libs/design/design/part.ts'), 'export const b = 1;');
+      write(join(other, 'libs/studio/src/index.ts'), 'export const a = 1;');
+      write(join(other, 'libs/studio/design/part.ts'), 'export const b = 1;');
 
       expect(staleDesignBuildMessage({ root: other, buildDir: join(other, 'dist') })).toBeUndefined();
     });
 
     it('refuses when the hash differs', () => {
-      write(join(other, 'libs/design/src/index.ts'), 'export const a = 99;');
+      write(join(other, 'libs/studio/src/index.ts'), 'export const a = 99;');
 
       expect(staleDesignBuildMessage({ root: other, buildDir: join(other, 'dist') })).toContain(
-        'NX_NO_CLOUD=true npx nx build design',
+        'NX_NO_CLOUD=true npx nx build studio',
       );
     });
   });

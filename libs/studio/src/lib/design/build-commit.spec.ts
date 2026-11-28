@@ -10,13 +10,13 @@ describe('builtCliChangedWarning', () => {
   let root: string;
   let sha: string;
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  const source = (name = 'index.ts') => join(root, 'libs/design/src', name);
+  const source = (name = 'index.ts') => join(root, 'libs/studio/src', name);
   const copyDir = () => join(root, 'tmp/studio-cli', sha);
-  const distDir = () => join(root, 'dist/libs/design');
+  const distDir = () => join(root, 'dist/libs/studio');
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'f904-'));
-    mkdirSync(join(root, 'libs/design/src'), { recursive: true });
+    mkdirSync(join(root, 'libs/studio/src'), { recursive: true });
     writeFileSync(source(), 'export const a = 1;\n');
     writeFileSync(join(root, '.gitignore'), 'tmp\ndist\n');
     git('init', '-q');
@@ -40,18 +40,18 @@ describe('builtCliChangedWarning', () => {
     );
   });
 
-  it('stays silent while libs/design matches the build commit', () => {
+  it('stays silent while libs/studio matches the build commit', () => {
     expect(builtCliChangedWarning({ distDir: copyDir() })).toBeNull();
     expect(builtCliChangedWarning({ distDir: distDir() })).toBeNull();
   });
 
-  it('names the build commit of an et:design copy when libs/design has uncommitted changes', () => {
+  it('names the build commit of an et:design copy when libs/studio has uncommitted changes', () => {
     writeFileSync(source(), 'export const a = 2;\n');
 
     expect(builtCliChangedWarning({ distDir: copyDir() })).toContain(`built from ${sha.slice(0, 9)}`);
   });
 
-  it('warns for a dist build when libs/design has commits since its build commit', () => {
+  it('warns for a dist build when libs/studio has commits since its build commit', () => {
     writeFileSync(source('later.ts'), 'export const b = 1;\n');
     git('add', '.');
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'two');
@@ -61,7 +61,7 @@ describe('builtCliChangedWarning', () => {
 
   it('stays silent for a dist built from the uncommitted sources it still matches', () => {
     writeFileSync(source(), 'export const a = 2;\n');
-    const sourceHash = designSourceHash(join(root, 'libs/design'));
+    const sourceHash = designSourceHash(join(root, 'libs/studio'));
     mkdirSync(join(distDir(), 'src'), { recursive: true });
     writeFileSync(join(distDir(), 'build-info.json'), JSON.stringify({ commit: sha, sourceHash }));
 
@@ -74,7 +74,7 @@ describe('builtCliChangedWarning', () => {
 
   it('ignores spec and markdown changes, which a build does not contain', () => {
     writeFileSync(source('index.spec.ts'), 'it();\n');
-    writeFileSync(join(root, 'libs/design/README.md'), '# cli\n');
+    writeFileSync(join(root, 'libs/studio/README.md'), '# cli\n');
     git('add', '.');
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'docs');
 

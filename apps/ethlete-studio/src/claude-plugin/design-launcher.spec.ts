@@ -85,6 +85,17 @@ describe('the plugin design launcher', () => {
     expect(launch({ plugin, root }).seen?.['entry']).toBe(recorded);
   });
 
+  it('runs the dist/libs/studio build of the SDK checkout the plugin lives in', () => {
+    const root = tempDir('studio-design-launcher-');
+    const repo = join(root, 'sdk');
+    const plugin = join(repo, 'apps', 'ethlete-studio', 'claude-plugin', 'ethlete-studio');
+
+    cpSync(pluginSource, plugin, { recursive: true });
+    const built = writeFake(join(repo, 'dist', 'libs', 'studio', 'src', 'bin.js'));
+
+    expect(launch({ plugin, root }).seen?.['entry']).toBe(built);
+  });
+
   it('prefers the entry ETHLETE_STUDIO_DESIGN names', () => {
     const { root, plugin } = installedPlugin({ bundled: true });
     const named = writeFake(join(root, 'named', 'bin.js'));

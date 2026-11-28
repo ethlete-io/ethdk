@@ -60,7 +60,7 @@ export const cliSourceHash = (cliRoot: string) =>
     ...CLI_CORE_SOURCE_DIRS.map((dir) => join(cliRoot, '..', 'cli-core', dir)),
   ]);
 
-/** Hash of the design tool sources a build of `libs/design` holds, including its `package.json` and the `libs/cli-core` it bundles. */
+/** Hash of the design tool sources a build of `libs/studio` holds, including its `package.json` and the `libs/cli-core` it bundles. */
 export const designSourceHash = (designRoot: string) =>
   sourceHashOf(designRoot, [
     ...DESIGN_SOURCE_DIRS.map((dir) => join(designRoot, dir)),
@@ -69,14 +69,14 @@ export const designSourceHash = (designRoot: string) =>
 
 const designRootAbove = (start: string): string | undefined => {
   const dir = resolve(start);
-  const designRoot = join(dir, 'libs', 'design');
+  const designRoot = join(dir, 'libs', 'studio');
 
   if (existsSync(join(designRoot, 'src'))) return designRoot;
 
   return dirname(dir) === dir ? undefined : designRootAbove(dirname(dir));
 };
 
-/** The refusal text when the libs/design sources of the checkout at or above `root` differ from what `buildDir` was built from, else undefined. */
+/** The refusal text when the libs/studio sources of the checkout at or above `root` differ from what `buildDir` was built from, else undefined. */
 export const staleDesignBuildMessage = (options: { root: string; buildDir: string }) => {
   const designRoot = designRootAbove(options.root);
   const infoPath = join(options.buildDir, 'build-info.json');
@@ -94,9 +94,9 @@ export const staleDesignBuildMessage = (options: { root: string; buildDir: strin
   if (recorded === designSourceHash(designRoot)) return undefined;
 
   return [
-    'This design build is stale: libs/design or libs/cli-core sources differ from what dist/libs/design was built from,',
+    'This design build is stale: libs/studio or libs/cli-core sources differ from what dist/libs/studio was built from,',
     'so its results can be wrong. Rebuild it:',
     '',
-    '  NX_NO_CLOUD=true npx nx build design',
+    '  NX_NO_CLOUD=true npx nx build studio',
   ].join('\n');
 };

@@ -11,27 +11,27 @@
     ".ethlete/design/*/elements/**",
     ".ethlete/design/*/foundations/**",
     ".ethlete/design/*/pages/**",
-    "libs/design/src/lib/design/render-worker.ts"
+    "libs/studio/src/lib/design/render-worker.ts"
   ],
-  "src/lib/design/frame-bootstrap.spec.ts": ["libs/design/design/web/frame.ts"],
+  "src/lib/design/frame-bootstrap.spec.ts": ["libs/studio/design/web/frame.ts"],
   "src/lib/design/frame-surfaces.spec.ts": ["libs/core/design/theme-css.ts"],
-  "src/lib/design/new-call.spec.ts": ["libs/design/design/define-call.ts"],
+  "src/lib/design/new-call.spec.ts": ["libs/studio/design/define-call.ts"],
   "src/lib/design/system/check-rules.spec.ts": [
-    "libs/design/src/lib/design/system/rules/*.ts",
-    "libs/design/src/lib/design/system/render-check.ts",
-    "libs/design/src/lib/design/system/nested-scroll.ts",
-    "libs/design/src/lib/design/system/bespoke-controls.ts",
-    "libs/design/src/lib/design/system/action-lost.ts"
+    "libs/studio/src/lib/design/system/rules/*.ts",
+    "libs/studio/src/lib/design/system/render-check.ts",
+    "libs/studio/src/lib/design/system/nested-scroll.ts",
+    "libs/studio/src/lib/design/system/bespoke-controls.ts",
+    "libs/studio/src/lib/design/system/action-lost.ts"
   ],
   "src/lib/design/system/product-lock.spec.ts": [
-    "libs/design/src/lib/design/system/product-lock.ts",
+    "libs/studio/src/lib/design/system/product-lock.ts",
     "libs/cli/src/lib/json-file.ts"
   ],
   "src/lib/design/system/sketch/merge-journal.spec.ts": [
-    "libs/design/src/lib/design/system/sketch/merge-journal.child.ts",
-    "libs/design/src/lib/design/system/sketch/merge-journal.kill.ts"
+    "libs/studio/src/lib/design/system/sketch/merge-journal.child.ts",
+    "libs/studio/src/lib/design/system/sketch/merge-journal.kill.ts"
   ],
   "src/lib/design/system/sketch/undesigned-sketch.spec.ts": [
-    "libs/design/src/lib/design/system/__fixtures__/.ethlete/design/acme/**"
+    "libs/studio/src/lib/design/system/__fixtures__/.ethlete/design/acme/**"
   ]
 }

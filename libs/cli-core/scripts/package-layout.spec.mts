@@ -44,25 +44,25 @@ describe('layOutPackage', () => {
     const emitted = join(root, 'run-tsc');
 
     tree(emitted, {
-      'cli/src/index.js': 'const design_1 = require("@ethlete/design");\nconst x = require("./lib/plain-output");\n',
+      'cli/src/index.js': 'const design_1 = require("@ethlete/studio");\nconst x = require("./lib/plain-output");\n',
       'cli/src/index.js.map': JSON.stringify({ version: 3, sources: ['../../../../libs/cli/src/index.ts'] }),
       'cli-core/src/lib/plain-output.js': '',
       'cli-core/src/lib/api/lock.d.ts': '',
       'cli/src/lib/person-name-hashes.json': '{}',
-      'design/src/index.js': 'exports.designCommand = require("./lib/design").designCommand;\n',
-      'design/src/lib/design/index.js': 'const p = require("@ethlete/cli-core/plain-output");\nrequire("./serve");\n',
-      'design/src/lib/design/serve.js': '',
-      'design/src/lib/design/system/lock.d.ts': "import { LockSystem } from '@ethlete/cli-core/api/lock';\n",
-      'design/src/lib/design/serve.js.map': JSON.stringify({
+      'studio/src/index.js': 'exports.designCommand = require("./lib/design").designCommand;\n',
+      'studio/src/lib/design/index.js': 'const p = require("@ethlete/cli-core/plain-output");\nrequire("./serve");\n',
+      'studio/src/lib/design/serve.js': '',
+      'studio/src/lib/design/system/lock.d.ts': "import { LockSystem } from '@ethlete/cli-core/api/lock';\n",
+      'studio/src/lib/design/serve.js.map': JSON.stringify({
         version: 3,
-        sources: ['../../../../../../libs/design/src/lib/design/serve.ts'],
+        sources: ['../../../../../../libs/studio/src/lib/design/serve.ts'],
       }),
     });
 
     return { root, emitted, run: join(root, 'run') };
   };
 
-  it('places libs/design under src/lib/design and turns the aliases between the libs into relative requires', () => {
+  it('places libs/studio under src/lib/design and turns the aliases between the libs into relative requires', () => {
     const { emitted, run } = emit();
 
     layOutPackage(emitted, run);
@@ -92,7 +92,7 @@ describe('layOutPackage', () => {
       (JSON.parse(readFileSync(join(run, file), 'utf8')) as { sources: string[] }).sources;
 
     expect(sourcesOf('src/index.js.map')).toEqual(['../../../libs/cli/src/index.ts']);
-    expect(sourcesOf('src/lib/design/serve.js.map')).toEqual(['../../../../../libs/design/src/lib/design/serve.ts']);
+    expect(sourcesOf('src/lib/design/serve.js.map')).toEqual(['../../../../../libs/studio/src/lib/design/serve.ts']);
   });
 
   it('points every source map at an existing source from the place the build is moved to', () => {
@@ -102,12 +102,12 @@ describe('layOutPackage', () => {
     const final = join(repo, 'dist/libs/cli');
     const map = (sources: string[]) => JSON.stringify({ version: 3, sources, mappings: '' });
 
-    tree(repo, { 'libs/cli/src/index.ts': '', 'libs/design/src/lib/design/serve.ts': '' });
+    tree(repo, { 'libs/cli/src/index.ts': '', 'libs/studio/src/lib/design/serve.ts': '' });
     tree(emitted, {
       'cli/src/index.js': '',
       'cli/src/index.js.map': map(['../../../../libs/cli/src/index.ts']),
-      'design/src/lib/design/serve.js': '',
-      'design/src/lib/design/serve.js.map': map(['../../../../../../libs/design/src/lib/design/serve.ts']),
+      'studio/src/lib/design/serve.js': '',
+      'studio/src/lib/design/serve.js.map': map(['../../../../../../libs/studio/src/lib/design/serve.ts']),
     });
 
     layOutPackage(emitted, run, final);
@@ -121,7 +121,7 @@ describe('layOutPackage', () => {
 
   it('keeps a mapped position on its code after an alias on the same line is rewritten', () => {
     const { emitted, run } = emit();
-    const line = 'const design_1 = require("@ethlete/design"); design_1.go();';
+    const line = 'const design_1 = require("@ethlete/studio"); design_1.go();';
     const column = line.indexOf('design_1.go');
 
     tree(emitted, {
@@ -152,9 +152,9 @@ describe('layOutPackage', () => {
     const run = join(root, 'run');
 
     tree(emitted, {
-      'design/src/bin.js':
+      'studio/src/bin.js':
         'const i = require("@ethlete/cli-core/invocation");\nconst d = require("./lib/design/design-command");\n',
-      'design/src/lib/design/design-command.js': '',
+      'studio/src/lib/design/design-command.js': '',
       'cli-core/src/lib/invocation.js': '',
     });
 
@@ -169,8 +169,8 @@ describe('layOutPackage', () => {
   it('refuses an alias whose target is not part of the package', () => {
     const { emitted, run } = emit();
 
-    tree(emitted, { 'design/src/lib/design/stray.js': 'require("@ethlete/cli-core/missing/../../../../../x");\n' });
+    tree(emitted, { 'studio/src/lib/design/stray.js': 'require("@ethlete/cli-core/missing/../../../../../x");\n' });
 
-    expect(() => layOutPackage(emitted, run)).toThrow('design/src/lib/design/stray.js imports');
+    expect(() => layOutPackage(emitted, run)).toThrow('studio/src/lib/design/stray.js imports');
   });
 });

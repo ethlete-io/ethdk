@@ -29,8 +29,8 @@ describe('repoInvocation', () => {
     const root = makeRoot({
       packageManager: 'yarn@4.18.0',
       scripts: {
-        design: 'nx build design && node dist/libs/design/src/bin.js design',
-        'design:check': 'nx build design && node dist/libs/design/src/bin.js design check',
+        design: 'nx build studio && node dist/libs/studio/src/bin.js design',
+        'design:check': 'nx build studio && node dist/libs/studio/src/bin.js design check',
       },
     });
 

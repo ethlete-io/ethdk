@@ -4,7 +4,7 @@ import { dirname, join, resolve, sep } from 'path';
 import { designSourceHash } from '@ethlete/cli-core/source-hash';
 import { BUILD_INFO_FILE } from './stamp';
 
-export const CLI_REBUILD_COMMAND = 'NX_NO_CLOUD=true npx nx build design';
+export const CLI_REBUILD_COMMAND = 'NX_NO_CLOUD=true npx nx build studio';
 
 const newestMtimeOf = (dir: string): number =>
   readdirSync(dir, { withFileTypes: true }).reduce((newest, entry) => {
@@ -38,7 +38,7 @@ const builtAtOf = (distDir: string) => {
  * An installed package has no such source folder, so it never warns.
  */
 export const staleCliDistWarning = (options: { distDir: string; repoRoot: string }): string | null => {
-  const sourceDir = join(options.repoRoot, 'libs/design/src');
+  const sourceDir = join(options.repoRoot, 'libs/studio/src');
   const bundledSourceDirs = ['libs/cli-core/src']
     .map((dir) => join(options.repoRoot, dir))
     .filter((dir) => existsSync(dir));
@@ -60,13 +60,13 @@ export const staleCliDistWarning = (options: { distDir: string; repoRoot: string
 const PINNED_COMMIT_FILE = 'pinned-commit';
 
 const BUILT_PATHS = [
-  ':(top)libs/design/src',
-  ':(top)libs/design/design',
-  ':(top)libs/design/package.json',
+  ':(top)libs/studio/src',
+  ':(top)libs/studio/design',
+  ':(top)libs/studio/package.json',
   ':(top)libs/cli-core/src',
   ':(top,exclude,glob)libs/cli-core/**/*.spec.ts',
-  ':(top,exclude,glob)libs/design/**/*.spec.ts',
-  ':(top,exclude,glob)libs/design/**/*.md',
+  ':(top,exclude,glob)libs/studio/**/*.spec.ts',
+  ':(top,exclude,glob)libs/studio/**/*.md',
   ':(top,exclude,glob)libs/cli-core/**/*.md',
 ];
 
@@ -98,7 +98,7 @@ export const buildCommitOf = (distDir: string): string | null => {
 };
 
 const sourceRootAbove = (distDir: string, dir = dirname(distDir)): string | null => {
-  const designRoot = join(dir, 'libs', 'design');
+  const designRoot = join(dir, 'libs', 'studio');
 
   if (designRoot !== distDir && existsSync(join(designRoot, 'src'))) return designRoot;
 
@@ -113,7 +113,7 @@ const builtFromCurrentSources = (distDir: string) => {
 };
 
 /**
- * The WARN line when the built sources of `libs/design` and `libs/cli-core` differ from the commit the cli at `distDir` was built from,
+ * The WARN line when the built sources of `libs/studio` and `libs/cli-core` differ from the commit the cli at `distDir` was built from,
  * committed or not, else null. Silent for an installed package, an unknown commit, or no git checkout.
  */
 export const builtCliChangedWarning = (options: { distDir: string }): string | null => {
@@ -129,7 +129,7 @@ export const builtCliChangedWarning = (options: { distDir: string }): string | n
 
   if (diff.status !== 1 || builtFromCurrentSources(distDir)) return null;
 
-  return `WARN: this cli was built from ${commit.slice(0, 9)}; libs/design or libs/cli-core has commits or uncommitted changes since, so a fix in the source may not be in this build. Rebuild: ${CLI_REBUILD_COMMAND}`;
+  return `WARN: this cli was built from ${commit.slice(0, 9)}; libs/studio or libs/cli-core has commits or uncommitted changes since, so a fix in the source may not be in this build. Rebuild: ${CLI_REBUILD_COMMAND}`;
 };
 
 /** The line that names the cli build at `distDir` and the commit it was built from. */
