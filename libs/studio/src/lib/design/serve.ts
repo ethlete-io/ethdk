@@ -118,6 +118,7 @@ import { defaultFrameOf, forgetUnchangedStates } from './system/sketch/unchanged
 import { inventoryOf } from './system/inventory';
 import { SHOT_VIEW_PATH } from './shot-board';
 import { logRequests } from './request-log';
+import { leaveIdleConnectionsToClients } from './idle-connections';
 import { STUDIO_LIST_WIDTH_PATH, studioListWidthMiddleware } from './studio-list-width';
 import { createAppStateShots } from './system/app-state-shot';
 import { ChromiumOf, sharedChromiumOf } from './shared-chromium';
@@ -1571,6 +1572,7 @@ export const serveDesign = async (options: {
     chromiumOf,
   });
 
+  if (server.httpServer && 'keepAliveTimeout' in server.httpServer) leaveIdleConnectionsToClients(server.httpServer);
   if (options.requestLog && server.httpServer) logRequests(server.httpServer, options.requestLog);
 
   try {
