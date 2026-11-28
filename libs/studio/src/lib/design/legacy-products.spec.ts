@@ -5,6 +5,7 @@ import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { callsRootOf, DESIGN_DIR, readConfig } from './design-config';
 import { createDesignServer } from './serve';
+import { CheckSketches, openSketchListingAt } from './system/sketch/sketch-checker';
 import { SYSTEM_PATH } from './system/list-system';
 import { COMMENTS_PATH, EXCEPTIONS_PATH, FLOWS_PATH, SKETCHES_PATH } from './studio-api';
 
@@ -19,6 +20,14 @@ export default defineCall({
   variants: [],
 });
 `;
+
+const checkSketchesHere: CheckSketches = async (request) => {
+  const listing = openSketchListingAt(request);
+
+  if (typeof listing === 'string') throw new Error(listing);
+
+  return listing;
+};
 
 const oldLayoutCheckout = () => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-legacy-products-'));
@@ -39,7 +48,13 @@ describe('a checkout in the layout before products', () => {
   // The legacy projects key is still read as a list of products.
   it('lists each project that has calls as a product, and none for a project without calls', async () => {
     const { target, config } = oldLayoutCheckout();
-    const server = await createDesignServer({ target, config, listen: true, port: 0 });
+    const server = await createDesignServer({
+      target,
+      config,
+      listen: true,
+      port: 0,
+      checkSketches: checkSketchesHere,
+    });
 
     await server.listen();
 
@@ -64,7 +79,13 @@ describe('a checkout in the layout before products', () => {
 
   it('answers the Studio product requests for such a project', async () => {
     const { target, config } = oldLayoutCheckout();
-    const server = await createDesignServer({ target, config, listen: true, port: 0 });
+    const server = await createDesignServer({
+      target,
+      config,
+      listen: true,
+      port: 0,
+      checkSketches: checkSketchesHere,
+    });
 
     await server.listen();
 
