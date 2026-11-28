@@ -2004,7 +2004,7 @@ process.stdin.on('data', (data) => {
   it.skipIf(!hasTmux || process.platform !== 'linux' || inAgentScope)(
     'run starts the agent in its own scope that systemd-oomd avoids, with the own-scope preload',
     () => {
-      const { env, preloaded, runAgent, cleanup } = scopeFixture();
+      const { preloaded, runAgent, cleanup } = scopeFixture();
       const bin = join(dir, 'bin');
       const argv = join(dir, 'systemd-run.argv');
       writeFileSync(join(bin, 'busctl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
