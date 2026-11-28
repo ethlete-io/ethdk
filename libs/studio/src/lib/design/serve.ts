@@ -11,6 +11,7 @@ import { CALLS_PATH, callSlugsOf, listCalls } from './calls';
 import { writeCallsTsconfig } from './calls-tsconfig';
 import { exitWhenParentGone } from './parent-watch';
 import { watchHeap } from './heap-watch';
+import { watchLoopBlocks } from './loop-block-watch';
 import { markTransferred, TRANSFER_PATH, withLegacyProducts } from './legacy';
 import { aliasPattern, fsUrl, isCallFile } from './vite-paths';
 import { loadedFilesOf, sourceChangedSince } from './frame-fresh';
@@ -1610,6 +1611,12 @@ export const serveDesign = async (options: {
   server.printUrls();
 
   watchHeap({ log: (line) => console.log(`design-explore: ${line}`) });
+  const stopLoopBlocks = watchLoopBlocks({
+    log: (line) => console.log(`design-explore: ${line}`),
+    ...(server.httpServer ? { server: server.httpServer } : {}),
+  });
+
+  server.httpServer?.once('close', stopLoopBlocks);
   server.httpServer?.once('close', () => void stopOpenPointsWorkers());
 
   if (process.env['ETHLETE_DESIGN_SLOW_CHECKS'] !== 'off') {
