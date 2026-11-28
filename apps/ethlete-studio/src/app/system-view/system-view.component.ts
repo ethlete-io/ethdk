@@ -87,6 +87,7 @@ import { SketchRead, sketchRead$ } from './sketch-read';
 import { FlowViewComponent } from './flow-view.component';
 import { InventoryViewComponent } from './inventory-view.component';
 import { RememberedTreeScrollDirective } from './remembered-tree-scroll.directive';
+import { injectAgentMcpDialog } from '../agent-mcp/agent-mcp-dialog';
 import { COMMAND_PALETTE_LABELS, SHELL_LABELS, DESIGN_SERVER_LABELS } from '../i18n/shell-labels';
 import { SYSTEM_LABELS, TREE_ROW_LABELS } from '../i18n/system-labels';
 import { START_LABELS, StartBase, StartColors } from '../i18n/start-labels';
@@ -129,6 +130,8 @@ const NO_OPEN_POINTS: { groups: OpenPointGroup[]; buildReady: BuildReadyStatus |
 const PART_ZOOM_CHIP_CLASS = 'absolute right-space-3 bottom-space-3';
 
 const PALETTE_INVENTORY_KEY = 'inventory';
+
+const PALETTE_AGENT_MCP_KEY = 'agent-mcp';
 
 const PALETTE_SERVER_ACTIONS: readonly DesignServerAction[] = ['restart', 'stop'];
 
@@ -407,6 +410,7 @@ export class SystemViewComponent {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected commentStore = injectCommentStore();
   private palette = injectCommandPaletteStore();
+  private openAgentMcp = injectAgentMcpDialog();
   private injector = inject(Injector);
   protected failedShots = injectFailedShots();
   public port = input<number | null>(null);
@@ -1344,6 +1348,7 @@ export class SystemViewComponent {
       label: sketch.name,
     })),
     { kind: 'command' as const, key: PALETTE_INVENTORY_KEY, label: COMMAND_PALETTE_LABELS.inventory },
+    { kind: 'command' as const, key: PALETTE_AGENT_MCP_KEY, label: COMMAND_PALETTE_LABELS.agentMcp },
     ...PALETTE_SERVER_ACTIONS.map((action) => ({
       kind: 'command' as const,
       key: action,
@@ -1719,6 +1724,8 @@ export class SystemViewComponent {
         this.pickSection('System');
         this.showInventory(true);
       }
+
+      if (entry.key === PALETTE_AGENT_MCP_KEY) this.openAgentMcp(this.checkout());
 
       if (action) this.serverAction.emit(action);
 

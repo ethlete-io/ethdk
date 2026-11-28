@@ -24,6 +24,7 @@
     "allow-design-server-rebuild",
     "allow-design-server-state",
     "allow-design-server-stop",
+    "allow-design-mcp-entry",
     "allow-help-open",
     "allow-update-ready",
     "allow-studio-code-state",

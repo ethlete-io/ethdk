@@ -57,6 +57,17 @@ export const ABOUT_DIALOG_LABELS = {
   license: (endYear: number) => `MIT-Lizenz, © 2025–${endYear} Braune Digital GmbH`,
 } as const;
 
+export const AGENT_MCP_DIALOG_LABELS = {
+  title: 'Agent verbinden',
+  close: 'Schließen',
+  intro: (project: string) =>
+    `Eine Zeile ausführen. Der Agent bekommt dann die Design-Werkzeuge von Studio für ${project}.`,
+  cursor: 'In .cursor/mcp.json des Projekts eintragen.',
+  missing: 'Dieser Build bringt kein Design-Tool mit.',
+  copy: 'Kopieren',
+  copied: 'Kopiert',
+} as const;
+
 export const SHORTCUTS_DIALOG_LABELS = {
   title: 'Tastenkürzel',
   close: 'Schließen',
@@ -107,6 +118,7 @@ export const TITLE_BAR_LABELS = {
 export const COMMAND_PALETTE_LABELS = {
   label: 'Befehlsrahmen',
   inventory: 'Inventory',
+  agentMcp: 'Agent verbinden (MCP)',
   placeholder: 'Parts, Seiten, Skizzen und Befehle suchen',
   recent: 'Zuletzt geöffnet',
   groups: { part: 'Parts', page: 'Seiten', sketch: 'Skizzen', command: 'Befehle' },

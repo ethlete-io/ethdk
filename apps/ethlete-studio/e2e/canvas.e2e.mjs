@@ -23,7 +23,12 @@ import { promisify } from 'node:util';
 import { holderLine, takeHeavyLock } from '../../../tools/scripts/heavy-run-lock.mjs';
 import { enterOwnScope } from '../../../tools/scripts/own-scope.mjs';
 import { listingHold } from '../../../tools/scripts/studio-e2e-listing-hold.mjs';
-import { ensureCli, ensureLibBuilds, withStudio } from '../../../tools/scripts/verify-studio-headless.mjs';
+import {
+  ensureCli,
+  ensureLibBuilds,
+  STUB_MCP_ENTRY,
+  withStudio,
+} from '../../../tools/scripts/verify-studio-headless.mjs';
 import { CANVAS, listingWait, sketchCells } from './probe-helpers.mjs';
 import { noMatchLineOf } from './case-filter.mjs';
 import { copyPart } from './copy-part.mjs';
@@ -3187,6 +3192,52 @@ const CASES = [
       return {
         ok: rows === 1 && !after.open && after.entry === part,
         detail: `rows=${rows} open=${after.open} entry=${after.entry}`,
+      };
+    },
+  },
+  {
+    name: 'the Agent verbinden command shows the MCP setup lines for the open checkout',
+    pages: ['System'],
+    run: async (page) => {
+      await page.keyboard.press('ControlOrMeta+k');
+
+      const option = page.getByRole('option', { name: /Agent verbinden/ });
+      const dialog = page.locator('ethlete-agent-mcp-dialog');
+
+      const opened = await page
+        .locator('ethlete-command-palette input')
+        .waitFor({ timeout: 20000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      if (!opened) return { ok: false, detail: 'Ctrl+K opened no command palette' };
+      await page.locator('ethlete-command-palette input').fill('Agent verbinden');
+      const listed = await option.waitFor({ timeout: 20000 }).then(
+        () => true,
+        () => false,
+      );
+      if (!listed) return { ok: false, detail: 'the palette lists no Agent verbinden command' };
+      await option.click();
+      await dialog.waitFor({ timeout: 20000 });
+
+      const lines = await dialog
+        .locator('[data-agent-mcp-line]')
+        .evaluateAll((rows) =>
+          rows.map((row) => [row.dataset.agentMcpLine, row.querySelector('pre')?.textContent ?? '']),
+        );
+      const server = `node "${STUB_MCP_ENTRY}" design mcp --checkout`;
+      const claude = lines.find(([client]) => client === 'Claude Code')?.[1] ?? '';
+
+      if (process.env['STUDIO_E2E_SHOTS'])
+        await page.screenshot({ path: join(process.env['STUDIO_E2E_SHOTS'], 'agent-mcp-dialog.png') });
+
+      return {
+        ok:
+          lines.map(([client]) => client).join() === 'Claude Code,Codex,Cursor' &&
+          claude.includes(server) &&
+          claude.includes(checkout),
+        detail: JSON.stringify(lines),
       };
     },
   },

@@ -23,6 +23,7 @@ fn main() {
             "design_server_rebuild",
             "design_server_state",
             "design_server_stop",
+            "design_mcp_entry",
             "help_open",
             "studio_code_state",
             "studio_quit_for_rebuild",

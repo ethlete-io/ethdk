@@ -277,7 +277,9 @@ the Studio screenshots; `motion_shots` returns the sheet image and the JSON of i
 (and a `variant`) lints that variant, type-checks the calls and renders the call instead of checking a product. Started with
 `--receipt <path>`, the server passes it on to that check: `et design check --receipt <path>` writes the call, the variant,
 `ok`, the time and the output as JSON. Part files are written with the agent's own file tools. Register it in `.mcp.json` as
-`{ "command": "npx", "args": ["et", "design", "mcp"] }`.
+`{ "command": "npx", "args": ["et", "design", "mcp"] }`. Without `@ethlete/cli` in the project, the Studio command
+"Agent verbinden (MCP)" (Ctrl+K) shows the Claude Code, Codex and Cursor lines that run `design mcp --checkout <project>`
+from the design tool Studio ships.
 
 The design server answers the same draw for Studio: `GET /__design/motion?product=&part=&motion=` takes `sketch` and
 `variant`, `mode` (`full` by default), `preset` or `width`, `scale`, `surface` and `color`, and answers JSON with `from`,

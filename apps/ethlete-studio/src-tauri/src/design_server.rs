@@ -1133,6 +1133,22 @@ pub fn cli_entry(checkout: &Path) -> Option<PathBuf> {
     entry_of(checkout, shipped_cli).map(|(entry, _)| entry)
 }
 
+fn mcp_entry_of(shipped: Option<PathBuf>, built: PathBuf, development: bool) -> Option<PathBuf> {
+    shipped.or_else(|| (development && built.is_file()).then_some(built))
+}
+
+/// The design tool entry an agent's MCP client runs as `node <entry> design mcp`: the copy the app
+/// ships, else in a development build this repository's build; `None` when neither exists.
+#[tauri::command]
+pub fn design_mcp_entry() -> Option<String> {
+    mcp_entry_of(
+        shipped_cli(),
+        crate::studio_code::repo_root().join(CLI_ENTRY),
+        cfg!(debug_assertions),
+    )
+    .map(|entry| entry.to_string_lossy().into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1894,6 +1910,37 @@ mod tests {
         std::fs::write(&forwarder, "").expect("a forwarder");
 
         assert_eq!(entry_of(&checkout, || None), None);
+    }
+
+    #[test]
+    fn the_mcp_entry_is_the_bundled_copy_when_the_app_ships_one() {
+        let root = ground("mcp-bundled");
+        let bundled = root.join(SHIPPED_CLI);
+        let built = root.join(CLI_ENTRY);
+        for file in [&bundled, &built] {
+            std::fs::create_dir_all(file.parent().expect("a parent")).expect("a directory");
+            std::fs::write(file, "").expect("an entry point");
+        }
+
+        assert_eq!(
+            mcp_entry_of(Some(bundled.clone()), built.clone(), true),
+            Some(bundled.clone())
+        );
+        assert_eq!(mcp_entry_of(Some(bundled.clone()), built, false), Some(bundled));
+    }
+
+    #[test]
+    fn the_mcp_entry_of_a_development_build_without_a_shipped_copy_is_the_repository_build() {
+        let root = ground("mcp-dev");
+        let built = root.join(CLI_ENTRY);
+
+        assert_eq!(mcp_entry_of(None, built.clone(), true), None);
+
+        std::fs::create_dir_all(built.parent().expect("a parent")).expect("a directory");
+        std::fs::write(&built, "").expect("an entry point");
+
+        assert_eq!(mcp_entry_of(None, built.clone(), true), Some(built.clone()));
+        assert_eq!(mcp_entry_of(None, built, false), None);
     }
 
     #[test]
