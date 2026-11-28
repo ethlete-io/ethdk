@@ -77,6 +77,31 @@ describe('sketchRead$', () => {
     read.unsubscribe();
   });
 
+  it('answers the compare of the picked sketch while the quick listing runs, and keeps it over the quick entry', async () => {
+    const other = { target: 'b' };
+    const compared = { ...sketch, compared: true };
+    let answerQuick = () => undefined as void;
+
+    vi.stubGlobal('fetch', async (url: string) => {
+      const query = new URL(url).searchParams;
+      const kind = query.get('sketch') ?? (query.get('targets') ? 'names' : query.get('unchanged') ? 'quick' : 'full');
+
+      if (kind === 'quick') await new Promise<void>((done) => (answerQuick = done));
+      if (kind === 'a') setTimeout(() => answerQuick());
+
+      return new Response(JSON.stringify({ sketches: kind === 'a' ? [compared] : [sketch, other], unreadable: [] }));
+    });
+
+    const reads = await firstValueFrom(sketchRead$({ port: 1, product: 'p', picked: 'sketch:a' }).pipe(toArray()));
+
+    expect(reads.map(({ items }) => items)).toEqual([
+      [sketch, other],
+      [compared, other],
+      [compared, other],
+      [sketch, other],
+    ]);
+  });
+
   it('compares a sketch picked after the start alone while the full listing runs', async () => {
     const asked: string[] = [];
     const other = { target: 'b' };

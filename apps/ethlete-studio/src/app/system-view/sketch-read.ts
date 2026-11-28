@@ -64,7 +64,8 @@ const openedOf = (picked: string | null) =>
 
 /**
  * Reads the sketch names without loading a part module, the quick listing and the compare of the sketch `picked`
- * names alone at once and answers them in that order, then the full listing; a failed or timed out listing keeps the
+ * names alone at once and answers the names first, then the quick listing and the compare as each arrives, with the
+ * compared sketch kept over its quick entry, then the full listing; a failed or timed out listing keeps the
  * last items and carries the error, but a failed compare of a picked sketch only waits for the full listing. A sketch
  * that `picks` names later is compared alone while the full listing runs. A sketch in `kept` that the name listing
  * still lists stays as kept until the quick listing answers.
@@ -84,9 +85,11 @@ export const sketchRead$ = ({
 }): Observable<SketchRead> =>
   defer(() => {
     let items: ListedSketch[] = kept ?? [];
+    let compared: ListedSketch[] = [];
     const opened = openedOf(picked);
     const compared$ = (answer$: Observable<ListedSketches>) =>
       answer$.pipe(
+        tap((answer) => (compared = answer.sketches)),
         map((answer) => ({
           ...answer,
           sketches: items.map((listed) => answer.sketches.find((one) => one.target === listed.target) ?? listed),
@@ -111,8 +114,10 @@ export const sketchRead$ = ({
       openedCompare?.start$ ?? EMPTY,
       concat(
         kept ? names.answer$.pipe(map(keepListed(kept))) : names.answer$,
-        quick.answer$,
-        openedCompare ? compared$(openedCompare.answer$) : EMPTY,
+        merge(
+          quick.answer$.pipe(map((answer) => keepListed(compared)(answer))),
+          openedCompare ? compared$(openedCompare.answer$) : EMPTY,
+        ),
         merge(
           full$,
           laterPicks$.pipe(
