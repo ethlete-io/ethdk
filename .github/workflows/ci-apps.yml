@@ -137,7 +137,7 @@ jobs:
 
       # The design server answers 503 on /__design/system until the render packages of
       # .ethlete/design/config.json (dist/libs/components, dist/libs/core) exist.
-      - run: yarn nx run-many -t build -p design,components,core
+      - run: yarn nx run-many -t build -p studio,components,core
 
       - run: set -o pipefail; yarn studio:e2e 2>&1 | tee "$RUNNER_TEMP/studio-e2e.log"
         timeout-minutes: 40
@@ -266,7 +266,7 @@ jobs:
       - run: xvfb-run -a yarn studio:e2e:host-signal
         timeout-minutes: 5
 
-  # ci.yml runs design:test-dist when cli is an SDK project; a design-only change moves cli here.
+  # ci.yml runs studio:test-dist when cli is an SDK project; a design-only change moves cli here.
   studio-cli-dist:
     name: CLI dist specs
     if: contains(format(',{0},', inputs.studio_projects), ',cli,')
@@ -289,7 +289,7 @@ jobs:
 
       - run: yarn nx run-many -t build -p cli,components,core
 
-      - run: yarn nx run design:test-dist
+      - run: yarn nx run studio:test-dist
         timeout-minutes: 5
 
   design-changes:
@@ -313,7 +313,7 @@ jobs:
         run: |
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}"; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE" HEAD -- apps/ethlete-studio libs/design; then
+          elif git diff --quiet "$BASE" HEAD -- apps/ethlete-studio libs/studio; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -336,7 +336,7 @@ jobs:
         with:
           nx-cache-key: webkit-design-events
 
-      - run: yarn nx build design
+      - run: yarn nx build studio
 
       # WKWebView drops an SSE response that sends no bytes for 60 s; Chromium does not.
       - run: node tools/scripts/verify-webkit-design-events.mjs

@@ -43,9 +43,9 @@ test('every spec in the data spec map exists', () => {
 
 test('runs each vitest spec from the root of its own lib', () => {
   assert.deepEqual(
-    specCommands(['libs/design/src/lib/design/a.spec.ts', 'libs/cli/src/b.spec.ts', 'tools/scripts/c.spec.mjs']),
+    specCommands(['libs/studio/src/lib/design/a.spec.ts', 'libs/cli/src/b.spec.ts', 'tools/scripts/c.spec.mjs']),
     [
-      ['npx', ['vitest', 'run', '--root', 'libs/design', 'src/lib/design/a.spec.ts']],
+      ['npx', ['vitest', 'run', '--root', 'libs/studio', 'src/lib/design/a.spec.ts']],
       ['npx', ['vitest', 'run', '--root', 'libs/cli', 'src/b.spec.ts']],
       ['node', ['--test', 'tools/scripts/c.spec.mjs']],
     ],

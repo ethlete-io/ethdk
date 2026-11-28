@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { assertCompleteBuild } from '../../libs/cli-core/scripts/move-into-place.mts';
 import { swapIntoPlace } from '../../libs/cli-core/scripts/package-layout.mts';
 import { writeBuildInfo } from '../../libs/cli-core/scripts/write-build-info.mts';
-import { compileDesign, DESIGN_ROOT, readJson } from '../../libs/design/scripts/build.mts';
+import { compileDesign, DESIGN_ROOT, readJson } from '../../libs/studio/scripts/build.mts';
 
 /** The design entry inside the runtime, as `SHIPPED_CLI` in apps/ethlete-studio/src-tauri/src/design_server.rs names it. */
 export const RUNTIME_ENTRY = 'src/bin.js';
@@ -14,7 +14,7 @@ export const RUNTIME_ENTRY = 'src/bin.js';
 /**
  * The runtime's manifest. `playwright` is left out: it wants a browser download of its own, so the browser stage of
  * `et design check` and the server's variant thumbnails take it from the checkout. Every other dependency is the one
- * libs/design declares.
+ * libs/studio declares.
  */
 export const runtimeManifestOf = ({ designManifest, studioManifest }) => ({
   name: 'ethlete-studio-design-runtime',

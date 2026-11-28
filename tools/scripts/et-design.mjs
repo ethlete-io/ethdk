@@ -29,7 +29,7 @@ if (
   spawnSync('git', ['rev-parse', '--git-dir'], { cwd: root, stdio: 'ignore' }).status !== 0
 ) {
   console.error(
-    `et-design: ${root} is no git checkout, and the design tool copy needs git. In a scratch copy run \`npx nx build design\`, then \`node dist/libs/design/src/bin.js design ...\`.`,
+    `et-design: ${root} is no git checkout, and the design tool copy needs git. In a scratch copy run \`npx nx build studio\`, then \`node dist/libs/studio/src/bin.js design ...\`.`,
   );
   process.exit(2);
 }

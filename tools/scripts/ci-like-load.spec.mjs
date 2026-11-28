@@ -18,8 +18,8 @@ test('pins a command with taskset and leaves it alone without', () => {
     args: ['x'],
     note: 'ran unpinned: no taskset on this machine',
   });
-  assert.deepEqual(loadPassTriggers(['libs/design/src/lib/design/x.ts', 'libs/cli/src/y.ts']), [
-    'libs/design/src/lib/design/x.ts',
+  assert.deepEqual(loadPassTriggers(['libs/studio/src/lib/design/x.ts', 'libs/cli/src/y.ts']), [
+    'libs/studio/src/lib/design/x.ts',
   ]);
   assert.deepEqual(
     LOAD_PASS_TRIGGERS.filter((dir) => !existsSync(join(import.meta.dirname, '../..', dir))),

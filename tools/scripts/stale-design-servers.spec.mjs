@@ -10,7 +10,7 @@ const PS = `  PID     ELAPSED COMMAND
 20479       00:01 node -e setTimeout(()=>{},8000) index.js design /var/folders/zz/abc/T/x
 20480       59:59 node /Users/tom/dev/ethlete-sdk/node_modules/.cache/a-cli/src/index.js design /tmp/y
 20481    02:00:00 node /Users/tom/dev/ethlete-sdk/dist/libs/cli/src/index.js design /tmp/z
-20482    02:00:00 node /Users/tom/dev/ethlete-sdk/dist/libs/design/src/bin.js design /tmp/z
+20482    02:00:00 node /Users/tom/dev/ethlete-sdk/dist/libs/studio/src/bin.js design /tmp/z
 30000    02:00:00 node /Users/other/dev/elsewhere/dist/index.js design /tmp/z
 `;
 

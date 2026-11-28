@@ -3,7 +3,7 @@ import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '../..');
-const cli = resolve(root, 'dist/libs/design/src/bin.js');
+const cli = resolve(root, 'dist/libs/studio/src/bin.js');
 const holdSeconds = process.env.DESIGN_EVENTS_HOLD_SECONDS ?? '90';
 const standIn = process.env.DESIGN_EVENTS_URL;
 

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runtimeManifestOf } from './design-cli-runtime.mjs';
 
-test('the runtime carries the Studio version and the dependencies libs/design declares', () => {
+test('the runtime carries the Studio version and the dependencies libs/studio declares', () => {
   const manifest = runtimeManifestOf({
-    designManifest: { name: '@ethlete/design', version: '0.0.0', private: true, dependencies: { vite: '8.4.0' } },
+    designManifest: { name: '@ethlete/studio', version: '0.0.0', private: true, dependencies: { vite: '8.4.0' } },
     studioManifest: { version: '0.2.0' },
   });
 

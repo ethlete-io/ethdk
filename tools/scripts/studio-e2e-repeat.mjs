@@ -7,7 +7,7 @@ import { markRunLogFailed, startRunLog } from './run-log.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const RUNNER = 'apps/ethlete-studio/e2e/canvas.e2e.mjs';
-const SHARED = ['libs/design/src/lib/design/serve.ts', 'libs/design/src/lib/design/studio-api.ts'];
+const SHARED = ['libs/studio/src/lib/design/serve.ts', 'libs/studio/src/lib/design/studio-api.ts'];
 
 export const RUNS = 3;
 export const HOLD_LISTINGS_MS = 14000;
@@ -188,7 +188,7 @@ export const runRepeatGate = async (
   const env = { ...process.env, NX_NO_CLOUD: 'true' };
 
   try {
-    if (all) execFileSync('npx', ['nx', 'build', 'design'], { cwd, stdio: 'ignore', env });
+    if (all) execFileSync('npx', ['nx', 'build', 'studio'], { cwd, stdio: 'ignore', env });
     execFileSync(
       'npx',
       ['nx', 'build', 'ethlete-studio', `--outputPath=${built}`, '--excludeTaskDependencies', '--skip-nx-cache'],

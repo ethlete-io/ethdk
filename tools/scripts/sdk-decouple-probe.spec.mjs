@@ -11,7 +11,7 @@ const nxGraphNodes = {
   'storybook-e2e': { data: { root: 'apps/storybook-e2e' } },
   cli: { data: { root: 'libs/cli' } },
   'agent-rules': { data: { root: 'libs/agent-rules' } },
-  design: { data: { root: 'libs/design' } },
+  studio: { data: { root: 'libs/studio' } },
 };
 
 test('selects the Studio and Timetrack projects from the Nx graph', () => {
@@ -51,9 +51,9 @@ test('installs after deletion, then checks both SDK packages and starts the buil
   }
   const [build, mcp] = steps;
   assert.equal(steps.length, 2);
-  assert.deepEqual(build.args, ['nx', 'build', 'design', '--skip-nx-cache', '--output-style=static']);
+  assert.deepEqual(build.args, ['nx', 'build', 'studio', '--skip-nx-cache', '--output-style=static']);
   assert.equal(mcp.command, process.execPath);
-  assert.deepEqual(mcp.args, ['dist/libs/design/src/bin.js', 'design', 'mcp']);
+  assert.deepEqual(mcp.args, ['dist/libs/studio/src/bin.js', 'design', 'mcp']);
   assert.ok(mcp.input.endsWith('\n'));
   const request = JSON.parse(mcp.input);
   assert.equal(request.method, 'initialize');

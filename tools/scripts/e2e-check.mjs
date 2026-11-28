@@ -18,25 +18,25 @@ const changedFilesOf = (repo, commit) =>
     .filter(Boolean);
 
 export const designBuildProblem = (dir) => {
-  const dist = join(dir, 'dist/libs/design');
+  const dist = join(dir, 'dist/libs/studio');
 
-  if (!existsSync(join(dist, 'src/bin.js'))) return 'dist/libs/design is missing from the tree';
+  if (!existsSync(join(dist, 'src/bin.js'))) return 'dist/libs/studio is missing from the tree';
 
   if (!(realpathSync(dist) + sep).startsWith(realpathSync(dir) + sep))
-    return `dist/libs/design of the tree resolves outside it (${realpathSync(dist)})`;
+    return `dist/libs/studio of the tree resolves outside it (${realpathSync(dist)})`;
 
   let recorded;
   try {
     recorded = JSON.parse(readFileSync(join(dist, 'build-info.json'), 'utf8')).sourceHash;
   } catch {
-    return 'dist/libs/design of the tree has no build-info.json';
+    return 'dist/libs/studio of the tree has no build-info.json';
   }
 
   const { designSourceHash } = createRequire(import.meta.url)(join(dist, 'src/lib/source-hash.js'));
 
-  return recorded === designSourceHash(join(dir, 'libs/design'))
+  return recorded === designSourceHash(join(dir, 'libs/studio'))
     ? undefined
-    : 'dist/libs/design of the tree was not built from the tree revision (source hash differs)';
+    : 'dist/libs/studio of the tree was not built from the tree revision (source hash differs)';
 };
 
 export const createRevisionWorktree = (repo, commit) => {
@@ -217,7 +217,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
       try {
         stamp('design build starting');
-        execFileSync('npx', ['nx', 'build', 'design', '--skip-nx-cache'], {
+        execFileSync('npx', ['nx', 'build', 'studio', '--skip-nx-cache'], {
           cwd: repo,
           stdio: 'ignore',
           env: { ...process.env, NX_NO_CLOUD: 'true', NX_DAEMON: 'false' },

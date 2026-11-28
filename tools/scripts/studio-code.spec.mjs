@@ -119,7 +119,7 @@ const waitForPort = async (port) => {
 };
 
 const fakeBuild = (root, tree) => {
-  const dir = join(tree, 'dist/libs/design/src');
+  const dir = join(tree, 'dist/libs/studio/src');
 
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -136,8 +136,8 @@ test('dirty design sources with a copy without a pinned commit still serves the 
     git(root, 'init', '-q');
     git(root, 'config', 'user.email', 'spec@example.com');
     git(root, 'config', 'user.name', 'spec');
-    mkdirSync(join(root, 'libs/design'), { recursive: true });
-    writeFileSync(join(root, 'libs/design/file.txt'), 'one\n');
+    mkdirSync(join(root, 'libs/studio'), { recursive: true });
+    writeFileSync(join(root, 'libs/studio/file.txt'), 'one\n');
     git(root, 'add', '.');
     git(root, 'commit', '-qm', 'init');
 
@@ -146,7 +146,7 @@ test('dirty design sources with a copy without a pinned commit still serves the 
 
     mkdirSync(join(unpinned, 'src'), { recursive: true });
     writeFileSync(join(unpinned, 'src/bin.js'), 'throw new Error("stale copy");\n');
-    writeFileSync(join(root, 'libs/design/file.txt'), 'two\n');
+    writeFileSync(join(root, 'libs/studio/file.txt'), 'two\n');
 
     const copy = ensureCliCopy(root, { log: quiet, build: fakeBuild });
 
@@ -166,15 +166,15 @@ test('dirty design sources with a copy without a pinned commit still serves the 
   }
 });
 
-test('clean design sources without dist/libs/design builds the last commit', () => {
+test('clean design sources without dist/libs/studio builds the last commit', () => {
   const root = mkdtempSync(join(tmpdir(), 'studio-code-spec-'));
 
   try {
     git(root, 'init', '-q');
     git(root, 'config', 'user.email', 'spec@example.com');
     git(root, 'config', 'user.name', 'spec');
-    mkdirSync(join(root, 'libs/design'), { recursive: true });
-    writeFileSync(join(root, 'libs/design/file.txt'), 'one\n');
+    mkdirSync(join(root, 'libs/studio'), { recursive: true });
+    writeFileSync(join(root, 'libs/studio/file.txt'), 'one\n');
     git(root, 'add', '.');
     git(root, 'commit', '-qm', 'init');
 
@@ -191,7 +191,7 @@ test('clean design sources without dist/libs/design builds the last commit', () 
 
 const copyingBuild = (root, output) => {
   mkdirSync(join(output, 'src'), { recursive: true });
-  writeFileSync(join(output, 'src/bin.js'), readFileSync(join(root, 'libs/design/file.txt'), 'utf8'));
+  writeFileSync(join(output, 'src/bin.js'), readFileSync(join(root, 'libs/studio/file.txt'), 'utf8'));
 };
 
 test('the working-tree copy builds the uncommitted design sources into its own scratch dist, marked dirty', () => {
@@ -201,11 +201,11 @@ test('the working-tree copy builds the uncommitted design sources into its own s
     git(root, 'init', '-q');
     git(root, 'config', 'user.email', 'spec@example.com');
     git(root, 'config', 'user.name', 'spec');
-    mkdirSync(join(root, 'libs/design'), { recursive: true });
-    writeFileSync(join(root, 'libs/design/file.txt'), 'committed\n');
+    mkdirSync(join(root, 'libs/studio'), { recursive: true });
+    writeFileSync(join(root, 'libs/studio/file.txt'), 'committed\n');
     git(root, 'add', '.');
     git(root, 'commit', '-qm', 'init');
-    writeFileSync(join(root, 'libs/design/file.txt'), 'uncommitted\n');
+    writeFileSync(join(root, 'libs/studio/file.txt'), 'uncommitted\n');
 
     const copy = workingTreeCliCopy(root, { log: quiet, build: copyingBuild, id: 'spec' });
     const sha = git(root, 'rev-parse', 'HEAD');
@@ -228,8 +228,8 @@ test('with build null, a copy that needs a build is null and nothing is built', 
     git(root, 'init', '-q');
     git(root, 'config', 'user.email', 'spec@example.com');
     git(root, 'config', 'user.name', 'spec');
-    mkdirSync(join(root, 'libs/design'), { recursive: true });
-    writeFileSync(join(root, 'libs/design/file.txt'), 'one\n');
+    mkdirSync(join(root, 'libs/studio'), { recursive: true });
+    writeFileSync(join(root, 'libs/studio/file.txt'), 'one\n');
     git(root, 'add', '.');
     git(root, 'commit', '-qm', 'init');
 
@@ -278,7 +278,7 @@ test('the push state comes from the built CLI and is null without one', () => {
   try {
     assert.equal(pushStateOf(root), null);
 
-    const module = join(root, 'dist/libs/design/src/lib/design');
+    const module = join(root, 'dist/libs/studio/src/lib/design');
     mkdirSync(module, { recursive: true });
     writeFileSync(
       join(module, 'push-status.js'),
@@ -297,7 +297,7 @@ test('the uncommitted lines come from the built CLI and are empty without one', 
   try {
     assert.deepEqual(uncommittedOf(root), []);
 
-    const module = join(root, 'dist/libs/design/src/lib/design');
+    const module = join(root, 'dist/libs/studio/src/lib/design');
     mkdirSync(module, { recursive: true });
     writeFileSync(
       join(module, 'uncommitted-state.js'),
@@ -316,22 +316,22 @@ const phaseSpecRepo = () => {
   git(root, 'init', '-q');
   git(root, 'config', 'user.email', 'spec@example.com');
   git(root, 'config', 'user.name', 'spec');
-  mkdirSync(join(root, 'libs/design'), { recursive: true });
-  writeFileSync(join(root, 'libs/design/file.txt'), 'one\n');
+  mkdirSync(join(root, 'libs/studio'), { recursive: true });
+  writeFileSync(join(root, 'libs/studio/file.txt'), 'one\n');
   git(root, 'add', '.');
   git(root, 'commit', '-qm', 'init');
 
   return root;
 };
 
-for (const lib of ['cli-core', 'design']) {
+for (const lib of ['cli-core', 'studio']) {
   test(`a ${lib}-only commit invalidates the pinned CLI copy`, (t) => {
     const root = phaseSpecRepo();
     t.after(() => rmSync(root, { recursive: true, force: true }));
 
     const source = join('libs', lib, 'src', 'file.ts');
     const build = (_root, tree) => {
-      const output = join(tree, 'dist/libs/design/src');
+      const output = join(tree, 'dist/libs/studio/src');
       mkdirSync(output, { recursive: true });
       writeFileSync(join(output, 'bin.js'), readFileSync(join(tree, source)));
     };

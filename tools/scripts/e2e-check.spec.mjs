@@ -106,7 +106,7 @@ test('the canvas e2e file itself runs every view, another e2e file only itself',
 });
 
 test('the design frame page and the frame-scrollbar fixture run the frame-scrollbar e2e', () => {
-  assert.deepEqual(mapChanged(['libs/design/design/web/frame.html']).suites, ['frame-scrollbar']);
+  assert.deepEqual(mapChanged(['libs/studio/design/web/frame.html']).suites, ['frame-scrollbar']);
   assert.deepEqual(
     mapChanged(['apps/ethlete-studio/e2e/fixtures/frame-scrollbar/.ethlete/design/app-a/elements/card/card.ts']).suites,
     ['frame-scrollbar'],
@@ -123,7 +123,7 @@ test('every literal path in the Studio map names a file that exists', () => {
 });
 
 test('the design frame script runs the frame-link e2e', () => {
-  assert.deepEqual(mapChanged(['libs/design/design/web/frame.ts']).suites, ['frame-link']);
+  assert.deepEqual(mapChanged(['libs/studio/design/web/frame.ts']).suites, ['frame-link']);
 });
 
 test('a canvas view suite runs canvas.e2e with --view', () => {
@@ -270,14 +270,14 @@ test('a started case is the last case reached when the suite then goes silent', 
 
 const fakeTree = ({ recorded, hashOf = 'h1', link }) => {
   const dir = mkdtempSync(join(tmpdir(), 'b267b-tree-'));
-  const dist = link ?? join(dir, 'dist/libs/design');
+  const dist = link ?? join(dir, 'dist/libs/studio');
   mkdirSync(join(dist, 'src/lib'), { recursive: true });
   writeFileSync(join(dist, 'src/bin.js'), '');
   writeFileSync(join(dist, 'src/lib/source-hash.js'), `exports.designSourceHash = () => ${JSON.stringify(hashOf)};`);
   writeFileSync(join(dist, 'build-info.json'), JSON.stringify({ sourceHash: recorded }));
   if (link) {
     mkdirSync(join(dir, 'dist/libs'), { recursive: true });
-    symlinkSync(link, join(dir, 'dist/libs/design'));
+    symlinkSync(link, join(dir, 'dist/libs/studio'));
   }
   return dir;
 };
@@ -298,7 +298,7 @@ test('designBuildProblem fails for a missing design build', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'b267b-tree-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
-  assert.match(check.designBuildProblem(dir), /dist\/libs\/design is missing/);
+  assert.match(check.designBuildProblem(dir), /dist\/libs\/studio is missing/);
 });
 
 test('designBuildProblem fails for a dist symlinked out of the tree', () => {

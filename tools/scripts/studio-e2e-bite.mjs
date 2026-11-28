@@ -86,9 +86,10 @@ const main = () => {
   try {
     execFileSync('git', ['worktree', 'add', '--detach', old, parsed.ref], { cwd: root, stdio: 'inherit' });
     if (!existsSync(join(old, 'node_modules'))) symlinkSync(join(root, 'node_modules'), join(old, 'node_modules'));
-    execFileSync('npx', ['nx', 'build', 'design', '--skip-nx-cache'], { cwd: old, stdio: 'inherit', env });
+    const lib = existsSync(join(old, 'libs/studio')) ? 'studio' : 'design';
+    execFileSync('npx', ['nx', 'build', lib, '--skip-nx-cache'], { cwd: old, stdio: 'inherit', env });
 
-    const entry = join(old, 'dist/libs/design/src/bin.js');
+    const entry = join(old, 'dist/libs', lib, 'src/bin.js');
     const run = spawnSync(process.execPath, [join(root, RUNNER), ...parsed.e2eArgs], {
       cwd: root,
       stdio: 'inherit',

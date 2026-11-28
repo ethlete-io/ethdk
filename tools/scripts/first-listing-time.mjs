@@ -100,7 +100,7 @@ export const timeFirstListing = async (built, { taskset = hasTaskset() } = {}) =
   const checkout = prepareCheckout(built);
   const { command, args } = pinnedCommand(
     process.execPath,
-    [join(built, 'dist/libs/design/src/bin.js'), 'design', checkout],
+    [join(built, 'dist/libs/studio/src/bin.js'), 'design', checkout],
     { taskset },
   );
   const server = spawn(command, args, {

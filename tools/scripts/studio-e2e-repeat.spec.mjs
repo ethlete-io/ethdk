@@ -46,17 +46,17 @@ test('hunks inside the cases name only those cases', () => {
 });
 
 test('a shared server file runs every page group, a file outside the triggers none', () => {
-  assert.equal(affectedCases(new Map([['libs/design/src/lib/design/serve.ts', [10]]]), spans).all, true);
-  assert.equal(affectedCases(new Map([['libs/design/src/lib/design/studio-api.ts', [10]]]), spans).all, true);
-  assert.deepEqual(affectedCases(new Map([['libs/design/src/lib/design/other.ts', [10]]]), spans), {
+  assert.equal(affectedCases(new Map([['libs/studio/src/lib/design/serve.ts', [10]]]), spans).all, true);
+  assert.equal(affectedCases(new Map([['libs/studio/src/lib/design/studio-api.ts', [10]]]), spans).all, true);
+  assert.deepEqual(affectedCases(new Map([['libs/studio/src/lib/design/other.ts', [10]]]), spans), {
     all: false,
     cases: [],
     reasons: [],
   });
   assert.deepEqual(TRIGGERS, [
     RUNNER,
-    'libs/design/src/lib/design/serve.ts',
-    'libs/design/src/lib/design/studio-api.ts',
+    'libs/studio/src/lib/design/serve.ts',
+    'libs/studio/src/lib/design/studio-api.ts',
   ]);
   assert.deepEqual(
     TRIGGERS.filter((file) => !existsSync(join(import.meta.dirname, '../..', file))),

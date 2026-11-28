@@ -92,7 +92,7 @@ export const argsOf = (argv) => {
 
   if (!Number.isInteger(load) || load < 0) return { error: `--load needs a whole number\n${USAGE}`, code: 2 };
 
-  return { ...options, load, target, cli: resolve(options.cli ?? join(target, 'dist/libs/design/src/bin.js')) };
+  return { ...options, load, target, cli: resolve(options.cli ?? join(target, 'dist/libs/studio/src/bin.js')) };
 };
 
 const design = ({ target, cli }, args, env) => {
@@ -230,7 +230,7 @@ export const P2_SHOT = ['components/zoom-chip', '--state', 'out'];
 export const P3_COMPARE = ['components/zoom-chip', '--product', 'studio'];
 export const P4_TARGETS = { idleMs: 60_000, waitMs: 90_000 };
 export const P6_TARGETS = { blockMs: 1_000, systemWarmMs: 300, openPointsColdMs: 1_500 };
-export const P7_ROOT = 'libs/design';
+export const P7_ROOT = 'libs/studio';
 
 export const P7_SPECS = [
   'src/lib/design/system/sketch/sketch-checker.spec.ts',
@@ -649,7 +649,7 @@ const main = async () => {
   }
   if (!existsSync(options.cli)) {
     console.error(
-      `design-server-proof: no design build at ${options.cli} - run \`npx nx build design\` in the checkout`,
+      `design-server-proof: no design build at ${options.cli} - run \`npx nx build studio\` in the checkout`,
     );
     process.exit(2);
   }

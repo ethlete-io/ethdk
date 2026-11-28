@@ -11,7 +11,7 @@ const APP_GROUP_PROJECTS = {
   timetrack: ['timetrack-app', 'timetrack', 'timetrack-e2e', 'timetrack-vscode'],
 };
 
-const DESIGN_TOOL_PROJECTS = ['design', 'cli'];
+const DESIGN_TOOL_PROJECTS = ['studio', 'cli'];
 
 const FORCE = true;
 

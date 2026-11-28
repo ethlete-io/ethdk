@@ -18,7 +18,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CACHE = 'tmp/studio-cli';
-const DESIGN_ROOT = 'libs/design';
+const DESIGN_ROOT = 'libs/studio';
 
 export const WORKING_CLI_CACHE = 'tmp/studio-cli-working';
 
@@ -84,7 +84,7 @@ export const cliCopyPlan = ({ latest, dirty, copies, distMatches }) => {
 };
 
 const sourceHashOf = (root) => {
-  const module = join(root, 'dist/libs/design/src/lib/source-hash.js');
+  const module = join(root, 'dist/libs/studio/src/lib/source-hash.js');
 
   if (!existsSync(module)) return null;
 
@@ -93,7 +93,7 @@ const sourceHashOf = (root) => {
 
 /** `et design status`'s push state of `root` (unpushed commits, oldest age), or null without a design build. */
 export const pushStateOf = (root) => {
-  const module = join(root, 'dist/libs/design/src/lib/design/push-status.js');
+  const module = join(root, 'dist/libs/studio/src/lib/design/push-status.js');
 
   if (!existsSync(module)) return null;
 
@@ -104,7 +104,7 @@ export const pushStateOf = (root) => {
 
 /** `et design status`'s uncommitted lines of `root` (ready marks and sketch folders HEAD lacks), or [] without a design build. */
 export const uncommittedOf = (root) => {
-  const module = join(root, 'dist/libs/design/src/lib/design/uncommitted-state.js');
+  const module = join(root, 'dist/libs/studio/src/lib/design/uncommitted-state.js');
 
   return existsSync(module) ? createRequire(import.meta.url)(module).uncommittedLinesOf(root) : [];
 };
@@ -152,7 +152,7 @@ const nxBuild = (label, args) => (root, tree, log) => {
   if (build.status !== 0) throw new Error(`Building ${label} failed.`);
 };
 
-const buildWithNx = nxBuild('the design tool', ['design']);
+const buildWithNx = nxBuild('the design tool', ['studio']);
 
 const buildAppWithNx = nxBuild('the Studio app', ['ethlete-studio', '--configuration=development']);
 
@@ -162,7 +162,7 @@ const buildInWorktree = (
   target,
   log,
   build,
-  { label = 'the design tool', output = 'dist/libs/design', phase = 'cli-build' } = {},
+  { label = 'the design tool', output = 'dist/libs/studio', phase = 'cli-build' } = {},
 ) => {
   const scratch = mkdtempSync(join(tmpdir(), 'studio-code-'));
   const tree = join(scratch, 'tree');
@@ -188,7 +188,7 @@ const copyDist = (root, target, sha) => {
   const expected = sourceHashOf(root);
   const staging = `${target}.partial-${process.pid}`;
 
-  cpSync(join(root, 'dist/libs/design'), staging, { recursive: true });
+  cpSync(join(root, 'dist/libs/studio'), staging, { recursive: true });
 
   if (!expected || recordedHashOf(staging) !== expected) {
     rmSync(staging, { recursive: true, force: true });
@@ -212,7 +212,7 @@ export const ensureCliCopy = (
 
   const copies = copiesOf(cache);
   const expected = dirty ? null : sourceHashOf(root);
-  const distMatches = expected !== null && recordedHashOf(join(root, 'dist/libs/design')) === expected;
+  const distMatches = expected !== null && recordedHashOf(join(root, 'dist/libs/studio')) === expected;
   const plan = cliCopyPlan({ latest, dirty, copies, distMatches });
   const target = join(cache, plan.sha);
 

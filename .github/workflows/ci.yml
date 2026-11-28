@@ -381,7 +381,7 @@ jobs:
 
       - run: yarn nx run-many -t build -p cli,components,core
 
-      - run: yarn nx run design:test-dist
+      - run: yarn nx run studio:test-dist
         timeout-minutes: 5
 
   verified:

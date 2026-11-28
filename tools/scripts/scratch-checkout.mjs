@@ -12,7 +12,7 @@ export const NX_LOCAL_ENV = 'NX_DAEMON=false\n';
 const USAGE = 'usage: yarn scratch:checkout [<dir>] | --remove <dir>';
 
 export const USE_NOTE =
-  'scratch-checkout: the copy is a git repo of its own with one commit of the working tree; run `npx nx build design` there, then `node dist/libs/design/src/bin.js design ...`';
+  'scratch-checkout: the copy is a git repo of its own with one commit of the working tree; run `npx nx build studio` there, then `node dist/libs/studio/src/bin.js design ...`';
 
 // Not excluded, renaming one (resident-e2e does) reads as a changed root input and restarts the harness build.
 const OWN_FILES = [MARKER, `${MARKER}.resident-e2e`, '.local.env'];

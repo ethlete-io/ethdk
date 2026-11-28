@@ -40,7 +40,7 @@ test('names each missing build input with the command that builds it', () => {
   const entry = join(checkout, 'cli.js');
 
   assert.deepEqual(missingBuildInputs(checkout, entry), [
-    `${entry} is missing - run npx nx build design`,
+    `${entry} is missing - run npx nx build studio`,
     `${join(checkout, 'dist/libs/components/package.json')} is missing - run npx nx build components`,
   ]);
 });
@@ -95,7 +95,7 @@ const linkedCopy = () => {
 test('links the workspace dist into a linked copy made before dist existed', () => {
   const { workspace, checkout } = linkedCopy();
 
-  mkdirSync(join(workspace, 'dist/libs/design'), { recursive: true });
+  mkdirSync(join(workspace, 'dist/libs/studio'), { recursive: true });
   linkWorkspaceDist(checkout, workspace);
 
   assert.equal(realpathSync(join(checkout, 'dist')), realpathSync(join(workspace, 'dist')));

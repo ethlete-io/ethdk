@@ -50,7 +50,7 @@ export const argsOf = (argv) => {
 
   if (!options.target) return { error: USAGE };
 
-  return { ...options, cli: options.cli ?? join(options.target, 'dist/libs/design/src/bin.js') };
+  return { ...options, cli: options.cli ?? join(options.target, 'dist/libs/studio/src/bin.js') };
 };
 
 /** What one compare run showed for `state`: its line, the `pictures:` dir, and whether the resident started. */
