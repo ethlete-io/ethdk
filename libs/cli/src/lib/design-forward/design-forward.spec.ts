@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { describe, expect, it } from 'vitest';
@@ -86,6 +86,24 @@ describe('designRouteOf', () => {
       entry: override,
     });
     expect(designRouteOf({ ...options, exists })).toEqual({ kind: 'forward', entry });
+  });
+
+  it('never forwards to itself when the record or an install folder names the forwarder', () => {
+    const { options, entry } = recordedRuntime();
+    const forwarder = join(dirname(entry), 'forwarder.js');
+
+    mkdirSync(dirname(entry), { recursive: true });
+    writeFileSync(forwarder, '');
+    symlinkSync(forwarder, entry);
+
+    expect(designRouteOf({ ...options, self: forwarder, exists: only(studio) })).toEqual({
+      kind: 'forward',
+      entry: studio,
+    });
+    expect(designRouteOf({ ...options, self: forwarder, exists: only() }).kind).toBe('missing');
+    expect(
+      designRouteOf({ ...options, env: { ETHLETE_STUDIO_DESIGN: entry }, self: forwarder, exists: only(entry) }).kind,
+    ).toBe('missing');
   });
 
   it('forwards an installed cli to the installed Studio', () => {

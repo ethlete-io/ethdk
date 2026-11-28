@@ -17,10 +17,9 @@ use tokio::process::{Child, ChildStdin};
 use crate::design::{port_of, read_config};
 use crate::error::{StudioError, StudioResult};
 
-/// Where the design tool lives once a checkout installs it, and where this repository builds it.
-/// Used only when the app ships no copy; the first entry that exists wins, and `ETHLETE_CLI`
-/// overrules all of them.
-const CLI_ENTRIES: [&str; 2] = ["node_modules/@ethlete/cli/src/index.js", "dist/libs/design/src/bin.js"];
+/// Where this repository builds the design tool. Used only when the app ships no copy, and
+/// `ETHLETE_CLI` overrules it.
+const CLI_ENTRY: &str = "dist/libs/design/src/bin.js";
 
 /// The product name `tauri.conf.json` gives the app. Tauri builds the resource directory out of it
 /// on Linux, so the two must stay equal.
@@ -1112,10 +1111,7 @@ fn entry_of(checkout: &Path, shipped: impl FnOnce() -> Option<PathBuf>) -> Optio
         return path.is_file().then_some((path, None));
     }
 
-    let own = CLI_ENTRIES
-        .iter()
-        .map(|entry| checkout.join(entry))
-        .find(|path| path.is_file());
+    let own = Some(checkout.join(CLI_ENTRY)).filter(|path| path.is_file());
 
     let Some(shipped) = shipped() else {
         return own.map(|own| (own, None));
@@ -1132,7 +1128,7 @@ fn entry_of(checkout: &Path, shipped: impl FnOnce() -> Option<PathBuf>) -> Optio
 }
 
 /// The `et` entry point that draws and checks a checkout: an explicit override, else the copy the
-/// app ships, else the copy the checkout installed or this repository builds.
+/// app ships, else the copy this repository builds.
 pub fn cli_entry(checkout: &Path) -> Option<PathBuf> {
     entry_of(checkout, shipped_cli).map(|(entry, _)| entry)
 }
@@ -1292,10 +1288,10 @@ mod tests {
         assert!(read.listening, "the design tool never answered: {:?}", read.log);
     }
 
-    /// A checkout that installs a design tool which answers on one port, which is all Studio asks.
+    /// A checkout that builds a design tool which answers on one port, which is all Studio asks.
     fn fake_checkout(port: u16) -> String {
         let dir = std::env::temp_dir().join(format!("studio-design-server-{port}"));
-        let entry = dir.join("node_modules/@ethlete/cli/src/index.js");
+        let entry = dir.join(CLI_ENTRY);
 
         std::fs::create_dir_all(entry.parent().expect("a parent")).expect("a temporary checkout");
         std::fs::write(
@@ -1418,7 +1414,7 @@ mod tests {
         const PORT: u16 = FIXED_PORTS + 6;
 
         let dir = std::env::temp_dir().join(format!("studio-design-server-{PORT}"));
-        let entry = dir.join("node_modules/@ethlete/cli/src/index.js");
+        let entry = dir.join(CLI_ENTRY);
         let log = dir.join(CRASH_LOG);
 
         std::fs::create_dir_all(entry.parent().expect("a parent")).expect("a temporary checkout");
@@ -1453,7 +1449,7 @@ mod tests {
         const PORT: u16 = FIXED_PORTS + 5;
 
         let dir = std::env::temp_dir().join(format!("studio-design-server-{PORT}"));
-        let entry = dir.join("node_modules/@ethlete/cli/src/index.js");
+        let entry = dir.join(CLI_ENTRY);
 
         std::fs::create_dir_all(entry.parent().expect("a parent")).expect("a temporary checkout");
         std::fs::write(
@@ -1628,7 +1624,7 @@ mod tests {
         const PORT: u16 = FIXED_PORTS + 4;
 
         let checkout = fake_checkout(PORT);
-        let entry = Path::new(&checkout).join("node_modules/@ethlete/cli/src/index.js");
+        let entry = Path::new(&checkout).join(CLI_ENTRY);
         let mut foreign = Command::new("node")
             .arg(entry)
             .kill_on_drop(true)
@@ -1867,22 +1863,6 @@ mod tests {
     }
 
     #[test]
-    fn the_installed_cli_is_preferred_over_a_built_one() {
-        let checkout = ground("installed");
-
-        for entry in CLI_ENTRIES {
-            let path = checkout.join(entry);
-            std::fs::create_dir_all(path.parent().expect("a parent")).expect("a directory");
-            std::fs::write(&path, "").expect("an entry point");
-        }
-
-        assert_eq!(
-            entry_of(&checkout, || None).map(|(entry, _)| entry),
-            Some(checkout.join(CLI_ENTRIES[0]))
-        );
-    }
-
-    #[test]
     fn a_checkout_without_the_cli_falls_back_to_the_copy_the_app_ships() {
         let shipped = ground("shipped").join("index.js");
 
@@ -1897,7 +1877,7 @@ mod tests {
     #[test]
     fn without_a_shipped_copy_the_checkouts_own_cli_is_used() {
         let checkout = ground("own");
-        let path = checkout.join(CLI_ENTRIES[1]);
+        let path = checkout.join(CLI_ENTRY);
 
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("a directory");
         std::fs::write(&path, "").expect("an entry point");
@@ -1905,52 +1885,33 @@ mod tests {
         assert_eq!(entry_of(&checkout, || None).map(|(entry, _)| entry), Some(path));
     }
 
-    fn package(root: &Path, version: &str) -> PathBuf {
-        let entry = root.join("src/index.js");
+    #[test]
+    fn an_installed_forwarder_is_never_the_design_tool() {
+        let checkout = ground("forwarder");
+        let forwarder = checkout.join("node_modules/@ethlete/cli/src/index.js");
 
-        std::fs::create_dir_all(entry.parent().expect("a parent")).expect("a directory");
-        std::fs::write(&entry, "").expect("an entry point");
-        std::fs::write(root.join("package.json"), format!(r#"{{"version":"{version}"}}"#)).expect("a manifest");
+        std::fs::create_dir_all(forwarder.parent().expect("a parent")).expect("a directory");
+        std::fs::write(&forwarder, "").expect("a forwarder");
 
-        entry
+        assert_eq!(entry_of(&checkout, || None), None);
     }
 
     #[test]
-    fn an_older_installed_cli_yields_to_the_shipped_copy() {
-        let checkout = ground("older");
-        package(&checkout.join("node_modules/@ethlete/cli"), "3.0.0-next.26");
-        let shipped = package(&ground("older-shipped"), "3.0.0-next.44");
+    fn the_shipped_copy_wins_over_the_checkouts_build() {
+        let checkout = ground("built");
+        let own = checkout.join(CLI_ENTRY);
+        std::fs::create_dir_all(own.parent().expect("a parent")).expect("a directory");
+        std::fs::write(&own, "").expect("an entry point");
+        let root = ground("built-shipped");
+        let shipped = root.join("src/bin.js");
+        std::fs::create_dir_all(shipped.parent().expect("a parent")).expect("a directory");
+        std::fs::write(&shipped, "").expect("a shipped entry point");
+        std::fs::write(root.join("package.json"), r#"{"version":"3.0.0-next.44"}"#).expect("a manifest");
 
         let (entry, reason) = entry_of(&checkout, || Some(shipped.clone())).expect("an entry");
 
         assert_eq!(entry, shipped);
         assert!(reason.is_some_and(|reason| reason.contains("3.0.0-next.44")));
-    }
-
-    #[test]
-    fn the_shipped_copy_wins_over_a_newer_installed_cli() {
-        let checkout = ground("newer");
-        package(&checkout.join("node_modules/@ethlete/cli"), "3.0.0-next.50");
-        let shipped = package(&ground("newer-shipped"), "3.0.0-next.44");
-
-        let (entry, reason) = entry_of(&checkout, || Some(shipped.clone())).expect("an entry");
-
-        assert_eq!(entry, shipped);
-        assert!(reason.is_some_and(|reason| reason.contains("3.0.0-next.44")));
-    }
-
-    #[test]
-    fn an_installed_cli_without_a_readable_version_yields_to_the_shipped_one() {
-        let checkout = ground("unversioned");
-        let path = checkout.join(CLI_ENTRIES[0]);
-        std::fs::create_dir_all(path.parent().expect("a parent")).expect("a directory");
-        std::fs::write(&path, "").expect("an entry point");
-        let shipped = package(&ground("unversioned-shipped"), "3.0.0-next.44");
-
-        assert_eq!(
-            entry_of(&checkout, || Some(shipped.clone())).map(|(entry, _)| entry),
-            Some(shipped)
-        );
     }
 
     #[test]

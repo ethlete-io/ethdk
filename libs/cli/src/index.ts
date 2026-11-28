@@ -95,7 +95,12 @@ const cli = async (args: string[]): Promise<number> => {
       });
 
     case 'design': {
-      const route = designRouteOf({ platform: process.platform, env: process.env, home: homedir() });
+      const route = designRouteOf({
+        platform: process.platform,
+        env: process.env,
+        home: homedir(),
+        self: __filename,
+      });
 
       if (route.kind === 'missing') {
         console.error(route.message);

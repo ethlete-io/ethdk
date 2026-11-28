@@ -1,5 +1,5 @@
 import { spawn } from 'child_process';
-import { existsSync, readFileSync, statSync } from 'fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'fs';
 import { posix, win32 } from 'path';
 
 /** Overrides which Studio design entry the CLI runs. */
@@ -81,20 +81,37 @@ const isRuntimeFile = (entry: string) => {
   }
 };
 
+const sameFile = (a: string, b: string) => {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
+};
+
 export type DesignRoute = { kind: 'forward'; entry: string } | { kind: 'missing'; message: string };
 
-/** Which design tool `et design` forwards to: the one `ETHLETE_STUDIO_DESIGN` names, else the installed Studio's. */
-export const designRouteOf = (options: StudioLocation & { exists?: (path: string) => boolean }): DesignRoute => {
-  const { platform, env, exists = existsSync } = options;
+/**
+ * Which design tool `et design` forwards to: the one `ETHLETE_STUDIO_DESIGN` names, else the installed Studio's.
+ * `self` is the forwarder's own file: an entry that resolves to it is skipped, so a record or override that names
+ * a forwarder cannot make it start itself again and again.
+ */
+export const designRouteOf = (
+  options: StudioLocation & { exists?: (path: string) => boolean; self?: string },
+): DesignRoute => {
+  const { platform, env, exists = existsSync, self } = options;
   const named = env[STUDIO_DESIGN_ENV];
+  const isSelf = (path: string) => !!self && sameFile(path, self);
 
   const record = named ? undefined : studioRuntimeRecord(options);
   const recordedEntry = record && readStudioRuntime(record, platform);
 
-  if (recordedEntry && isRuntimeFile(recordedEntry)) return { kind: 'forward', entry: recordedEntry };
+  if (recordedEntry && isRuntimeFile(recordedEntry) && !isSelf(recordedEntry)) {
+    return { kind: 'forward', entry: recordedEntry };
+  }
 
   const entries = studioDesignEntries(options);
-  const entry = entries.find((path) => exists(path));
+  const entry = entries.find((path) => exists(path) && !isSelf(path));
 
   if (entry) return { kind: 'forward', entry };
 
