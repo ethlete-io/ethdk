@@ -129,6 +129,62 @@ test('a command goes to the machine of its job class', () => {
   for (const [command, machine] of table) assert.equal(jobMachine(command), machine, command.join(' '));
 });
 
+const VISUAL_CONFIG = (use) => `export default defineConfig({
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'visual', use: { ...devices['Desktop Chrome']${use} }, workers: 1 },
+    { name: 'hosts', use: { timezoneId: 'Europe/Berlin', launchOptions: { args: ['--disable-lcd-text'] } } },
+  ],
+});
+`;
+const PINNED = ", timezoneId: 'Europe/Berlin', launchOptions: { slowMo, args: ['--disable-lcd-text'] }";
+
+const visualRepo = (use) => {
+  const dir = realpathSync(tempDir('heavy-route-visual-'));
+  mkdirSync(join(dir, 'apps/e2e'), { recursive: true });
+  writeFileSync(join(dir, 'apps/e2e/playwright.config.ts'), VISUAL_CONFIG(use));
+  writeFileSync(join(dir, 'playwright.config.ts'), VISUAL_CONFIG(use));
+  return dir;
+};
+
+test('a visual project goes to rack only when its config pins the time zone and greyscale text', () => {
+  const visual = ['npx', 'playwright', 'test', '--config', 'apps/e2e/playwright.config.ts', '--project=visual'];
+  const pinned = visualRepo(PINNED);
+  assert.equal(jobMachine(visual, pinned), 'rack');
+  assert.equal(jobMachine(['npx', 'playwright', 'test', '--project', 'visual'], pinned), 'rack');
+  assert.equal(
+    jobMachine(['npx playwright test --config=apps/e2e/playwright.config.ts --project=visual'], pinned),
+    'rack',
+  );
+  assert.equal(jobMachine([...visual, '--update-snapshots'], pinned), 'tank');
+  assert.equal(jobMachine(['npx', 'playwright', 'test', '--project=chromium', '--grep', 'visual'], pinned), 'tank');
+  assert.equal(jobMachine(visual, visualRepo('')), 'tank');
+  assert.equal(jobMachine(visual, visualRepo(", timezoneId: 'Europe/Berlin'")), 'tank');
+  assert.equal(jobMachine(visual, visualRepo(", launchOptions: { args: ['--disable-lcd-text'] }")), 'tank');
+  assert.equal(jobMachine(visual, realpathSync(tempDir('heavy-route-noconfig-'))), 'tank');
+});
+
+test('a pinned visual run goes to rack and falls back to tank when rack is down', () => {
+  const visual = ['npx', 'playwright', 'test', '--config', 'apps/e2e/playwright.config.ts', '--project=visual'];
+  const up = setup();
+  mkdirSync(join(up.repo, 'apps/e2e'), { recursive: true });
+  writeFileSync(join(up.repo, 'apps/e2e/playwright.config.ts'), VISUAL_CONFIG(PINNED));
+  assert.equal(up.runHeavy(['--', ...visual]).status, 5);
+  const [call] = up.remoteCalls();
+  assert.equal(call.argv[call.argv.indexOf('--host') + 1], 'rack');
+  assert.equal(up.entries()[0].machine, 'rack');
+
+  const down = setup({ sshExit: 255 });
+  mkdirSync(join(down.repo, 'apps/e2e'), { recursive: true });
+  writeFileSync(join(down.repo, 'apps/e2e/playwright.config.ts'), VISUAL_CONFIG(PINNED));
+  writeFileSync(join(down.repo, 'run.sh'), 'echo visual-ran-local\n');
+  const result = down.runHeavy(['--', 'sh', 'run.sh', '--config', 'apps/e2e/playwright.config.ts', '--project=visual']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /visual-ran-local/);
+  assert.match(result.stderr, /rack does not answer, skipping it/);
+  assert.deepEqual(down.remoteCalls(), []);
+});
+
 test('the remote suite keeps the caller directory and quoting', () => {
   assert.equal(remoteSuite(['npx', 'vitest', 'run'], ''), 'npx vitest run');
   assert.equal(remoteSuite(['sh', '-c', "echo 'a b'"], 'libs/x y'), `cd 'libs/x y' && sh -c 'echo '\\''a b'\\'''`);

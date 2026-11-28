@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, realpathSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
 import { basename, dirname, relative, resolve } from 'node:path';
 import { HOSTS } from './remote-run.mjs';
@@ -32,16 +32,45 @@ const TANK_JOB = /\b(build|serve|storybook|e2e|playwright|tauri|cargo|affected|d
 const UNIT_JOB = /\b(lint|eslint|typecheck|tsc|vitest|jest|test|coverage)\b/i;
 const SPEC_FILE = /\.(spec|test)\.[cm]?[jt]sx?$/;
 
+const playwrightConfig = (words, cwd) => {
+  const at = words.findIndex((word) => word === '--config' || word === '-c');
+  const inline = words.find((word) => word.startsWith('--config='));
+  const path = at !== -1 ? words[at + 1] : inline ? inline.slice('--config='.length) : 'playwright.config.ts';
+  try {
+    return readFileSync(resolve(cwd, path), 'utf8');
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * Whether a Playwright `visual` project renders the same on rack's Linux container as on tank: its config block pins
+ * `timezoneId: 'Europe/Berlin'` and greyscale text (`--disable-lcd-text`).
+ */
+export const visualRendersOnRack = (command, cwd = process.cwd()) => {
+  const words = command.join(' ').split(/\s+/).filter(Boolean);
+  const project = words.findIndex((word) => word === '--project' || word === '--project=visual');
+  if (project === -1 || (words[project] === '--project' && words[project + 1] !== 'visual')) return false;
+  const config = playwrightConfig(words, cwd);
+  const start = config.search(/name:\s*['"]visual['"]/);
+  if (start === -1) return false;
+  const next = config.slice(start + 1).search(/name:\s*['"]/);
+  const block = next === -1 ? config.slice(start) : config.slice(start, start + 1 + next);
+  return /timezoneId:\s*['"]Europe\/Berlin['"]/.test(block) && block.includes('--disable-lcd-text');
+};
+
 /**
  * The machine a command runs on: visual jobs, builds, servers and anything that writes into the working tree stay on
  * tank, as does the Studio e2e (its design-host needs cargo, which only tank has); lint and unit tests go to rack; a
- * single spec file and WebKit go to mac. Unknown commands stay on tank.
+ * single spec file and WebKit go to mac. Unknown commands stay on tank. A Playwright visual project whose config pins
+ * the time zone and greyscale text goes to rack.
  */
-export const jobMachine = (command) => {
+export const jobMachine = (command, cwd = process.cwd()) => {
   const words = command.join(' ').split(/\s+/).filter(Boolean);
   const specFiles = words.filter((word) => SPEC_FILE.test(word.replace(/['"]/g, '')));
   const verbs = words.filter((word) => !word.includes('/') && !SPEC_FILE.test(word)).join(' ');
-  if (words.some((word) => WRITES_FILES.test(word)) || PICTURE.test(verbs)) return 'tank';
+  if (words.some((word) => WRITES_FILES.test(word))) return 'tank';
+  if (PICTURE.test(verbs)) return visualRendersOnRack(command, cwd) ? 'rack' : 'tank';
   if (NEEDS_CARGO.test(command.join(' '))) return 'tank';
   if (WEBKIT.test(verbs)) return 'mac';
   if (TANK_JOB.test(verbs)) return 'tank';
