@@ -112,10 +112,11 @@
     "at": "2026-11-26T09:53:39.382Z"
   },
   "elements/studio-menu": {
-    "hash": "584508a7f0aefbad",
-    "variant": "new",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-11-25T22:52:58.806Z"
+    "hash": "e4b29a96eff102e7",
+    "variant": "a",
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-11-28T15:13:22.289Z",
+    "note": "merged: Zeile „Agent verbinden (MCP)“ unter der Design-Server-Zeile öffnet den Agent-MCP-Dialog (B927)."
   },
   "elements/variant-cell": {
     "hash": "5a6e4aa4e720857e",

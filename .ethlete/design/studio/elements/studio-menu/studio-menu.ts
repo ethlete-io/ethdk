@@ -7,7 +7,11 @@ import menu from '@system/components/menu';
 import logo, { studioBusyMark, studioMark } from '@system/foundations/logo';
 import { setupStudioMenu } from './setup';
 import styles from './studio-menu.css?inline';
-import { DESIGN_SERVER_LABELS, STUDIO_MENU_LABELS } from '../../../../../apps/ethlete-studio/src/app/i18n/shell-labels';
+import {
+  COMMAND_PALETTE_LABELS,
+  DESIGN_SERVER_LABELS,
+  STUDIO_MENU_LABELS,
+} from '../../../../../apps/ethlete-studio/src/app/i18n/shell-labels';
 
 type Props = {
   open: boolean;
@@ -121,6 +125,10 @@ const studioRows = (
     attributes: `${action('scan')} data-et-action="emit:scanProjects"`,
   },
   serverTrigger(server, submenu, busy),
+  {
+    label: COMMAND_PALETTE_LABELS.agentMcp,
+    attributes: `${action('agent-mcp')} data-et-action="emit:openAgentMcp"`,
+  },
   { kind: 'separator' },
   {
     label: STUDIO_MENU_LABELS.removeProject,
