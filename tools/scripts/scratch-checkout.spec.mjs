@@ -8,7 +8,6 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
-  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -86,7 +85,6 @@ test('scratchCheckout makes the copy its own git repo with a clean tree, so git-
   assert.equal(git('rev-parse', '--show-toplevel'), realpathSync(dir));
   assert.equal(git('show', 'HEAD:a.txt'), 'edited');
   assert.equal(git('show', 'HEAD:b.txt'), 'untracked');
-  renameSync(join(dir, '.scratch-checkout'), join(dir, '.scratch-checkout.resident-e2e'));
   assert.equal(git('status', '--porcelain', '--untracked-files=all'), '');
 });
 

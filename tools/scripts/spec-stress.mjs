@@ -4,6 +4,7 @@ import { cpus } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { holderLine, takeHeavyLock } from './heavy-run-lock.mjs';
+import { OWN_SCOPE_ENV } from './own-scope.mjs';
 
 const ROOT_MARKERS = ['project.json', 'vitest.config.mts', 'vitest.config.ts', 'vite.config.mts', 'vite.config.ts'];
 
@@ -73,25 +74,32 @@ export const commandFor = (repo, spec) => {
 
 export const cpuQuotaOf = (slow) => `${Math.max(1, Math.round(100 / slow))}%`;
 
-export const slowed = ([cmd, args], slow) =>
+/** Wraps a command in a CPU-quota scope; the env keeps the own-scope preload from moving vitest out of it. */
+export const slowed = ([cmd, args], slow, unit) =>
   slow
-    ? ['systemd-run', ['--user', '--scope', '--quiet', '-p', `CPUQuota=${cpuQuotaOf(slow)}`, cmd, ...args]]
-    : [cmd, args];
+    ? [
+        'systemd-run',
+        ['--user', '--scope', '--quiet', `--unit=${unit}`, '-p', `CPUQuota=${cpuQuotaOf(slow)}`, cmd, ...args],
+        { [OWN_SCOPE_ENV]: unit },
+      ]
+    : [cmd, args, {}];
 
 export const OUTPUT_TAIL_BYTES = 64 * 1024;
 
 export const tailOf = (text, limit = OUTPUT_TAIL_BYTES) =>
   text.length > limit ? `[... ${text.length - limit} earlier characters cut]\n${text.slice(-limit)}` : text;
 
+let scopeCount = 0;
+
 const runOnce = (repo, spec, slow) =>
   new Promise((resolve) => {
-    const [cmd, args] = slowed(commandFor(repo, spec), slow);
+    const [cmd, args, env] = slowed(commandFor(repo, spec), slow, `spec-stress-${process.pid}-${++scopeCount}.scope`);
     const started = Date.now();
     let output = '';
     const keep = (chunk) => {
       output = (output + chunk).slice(-2 * OUTPUT_TAIL_BYTES);
     };
-    const child = spawn(cmd, args, { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(cmd, args, { cwd: repo, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', keep);
     child.on('close', (code) => resolve({ spec, ok: code === 0, ms: Date.now() - started, output: tailOf(output) }));
     child.on('error', (error) => resolve({ spec, ok: false, ms: Date.now() - started, output: String(error) }));

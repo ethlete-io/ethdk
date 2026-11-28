@@ -66,11 +66,20 @@ test('parseArgs reads a slow factor above 1', () => {
 test('slowed runs the command in a user scope with a CPU quota of one core divided by the factor', () => {
   assert.equal(cpuQuotaOf(13), '8%');
   assert.equal(cpuQuotaOf(500), '1%');
-  assert.deepEqual(slowed(['npx', ['vitest', 'run']], 4), [
+  assert.deepEqual(slowed(['npx', ['vitest', 'run']], 4, 's-1.scope'), [
     'systemd-run',
-    ['--user', '--scope', '--quiet', '-p', 'CPUQuota=25%', 'npx', 'vitest', 'run'],
+    ['--user', '--scope', '--quiet', '--unit=s-1.scope', '-p', 'CPUQuota=25%', 'npx', 'vitest', 'run'],
+    { ETHLETE_OWN_SCOPE: 's-1.scope' },
   ]);
-  assert.deepEqual(slowed(['npx', ['vitest']], 0), ['npx', ['vitest']]);
+  assert.deepEqual(slowed(['npx', ['vitest']], 0, 's-1.scope'), ['npx', ['vitest'], {}]);
+});
+
+test('a slowed vitest stays in the quota scope instead of moving into its own', async () => {
+  const { inOwnScope } = await import('./own-scope.mjs');
+  const [, args, env] = slowed(['npx', ['vitest']], 2, 'spec-stress-1-1.scope');
+  const unit = args.find((arg) => arg.startsWith('--unit=')).slice('--unit='.length);
+  const cgroup = () => `0::/user.slice/user@1000.service/app.slice/${unit}\n`;
+  assert.equal(inOwnScope(env, cgroup), true);
 });
 
 test('parseArgs reads a job limit and the GitHub annotation switch', () => {

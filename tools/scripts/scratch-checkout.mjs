@@ -14,8 +14,7 @@ const USAGE = 'usage: yarn scratch:checkout [<dir>] | --remove <dir>';
 export const USE_NOTE =
   'scratch-checkout: the copy is a git repo of its own with one commit of the working tree; run `npx nx build studio` there, then `node dist/libs/studio/src/bin.js design ...`';
 
-// Not excluded, renaming one (resident-e2e does) reads as a changed root input and restarts the harness build.
-const OWN_FILES = [MARKER, `${MARKER}.resident-e2e`, '.local.env'];
+const OWN_FILES = [MARKER, '.local.env'];
 
 const ownGitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
 
