@@ -203,3 +203,50 @@ test('a failing suite stops the push and records no verdict', (t) => {
   assert.notEqual(originRef(origin, 'refs/heads/next'), run(mac, 'rev-parse', 'HEAD'));
   assert.equal(existsSync(suiteStampPath(mac)), false);
 });
+
+const capturedRuns = (conclusion) => [
+  {
+    conclusion: '',
+    databaseId: 46149853621,
+    headSha: 'a0fa553fc8a46ad3deb69d6add91dea4d0ef89a2',
+    status: 'in_progress',
+    url: 'https://github.com/ethlete-io/ethdk/actions/runs/46149853621',
+    workflowName: 'CI (Perf)',
+  },
+  {
+    conclusion,
+    databaseId: 46147178612,
+    headSha: 'dfe75953ddc84f64f5b47eab459d9ddaba8e6493',
+    status: 'completed',
+    url: 'https://github.com/ethlete-io/ethdk/actions/runs/46147178612',
+    workflowName: 'CI (Next)',
+  },
+];
+
+test('a completed CI run of origin/next that is not success refuses the push; success pushes', (t) => {
+  const { origin, mac, sha } = setup(t);
+  const lines = [];
+
+  for (const conclusion of ['failure', 'cancelled', 'neutral']) {
+    const code = pushNext({
+      cwd: mac,
+      suite: () => 0,
+      holder: 'mac',
+      log: (l) => lines.push(l),
+      ciRuns: () => capturedRuns(conclusion),
+    });
+    assert.equal(code, 1, conclusion);
+    assert.notEqual(originRef(origin, 'refs/heads/next'), sha);
+  }
+  assert.match(lines.at(-1), /run 46147178612 .* ended neutral \(https:\/\/github\.com\/.*46147178612\)/);
+
+  const code = pushNext({
+    cwd: mac,
+    suite: () => 0,
+    holder: 'mac',
+    log: () => undefined,
+    ciRuns: () => capturedRuns('success'),
+  });
+  assert.equal(code, 0);
+  assert.equal(originRef(origin, 'refs/heads/next'), sha);
+});

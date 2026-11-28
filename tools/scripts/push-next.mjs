@@ -45,6 +45,29 @@ const defaultSuite = ({ cwd, sha, remote, branch }) => {
   ).status;
 };
 
+const CI_WORKFLOW = 'CI (Next)';
+
+/** The CI (Next) runs of the head `remote/branch` points to, as `gh run list` reports them; undefined when they cannot be read. */
+const defaultCiRuns = ({ cwd, remote, branch }) => {
+  const head = spawnSync('git', ['ls-remote', remote, `refs/heads/${branch}`], { cwd, encoding: 'utf8' });
+  const headSha = head.status === 0 ? head.stdout.split(/\s/)[0] : '';
+  if (!headSha) return undefined;
+  const list = spawnSync(
+    'gh',
+    ['run', 'list', '-b', branch, '-L', '20', '--json', 'databaseId,status,conclusion,headSha,workflowName,url'],
+    { cwd, encoding: 'utf8' },
+  );
+  if (list.status !== 0) return undefined;
+  try {
+    return JSON.parse(list.stdout).filter((run) => run.headSha === headSha && run.workflowName === CI_WORKFLOW);
+  } catch {
+    return undefined;
+  }
+};
+
+/** The completed CI run of the pushed head that did not end in `success`, or undefined when none did. */
+export const failedCiRun = (runs) => runs?.find((run) => run.status === 'completed' && run.conclusion !== 'success');
+
 /** The file the pre-push hook reads: it holds the sha whose push suite ended ok. */
 export const suiteStampPath = (cwd) =>
   resolve(
@@ -62,6 +85,7 @@ export const pushNext = ({
   mirror = mirrorDir(),
   log = console.error,
   suite = defaultSuite,
+  ciRuns = defaultCiRuns,
 }) => {
   const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).stdout.trim();
   for (const line of uncommittedDesignRecordLines({ cwd })) log(line);
@@ -74,6 +98,13 @@ export const pushNext = ({
     log(
       `push-next: the mirror has ${verdict ? 'an error verdict' : 'no verdict'} for ${sha.slice(0, 12)}; only the pre-push suite checks it.`,
     );
+  const failed = failedCiRun(ciRuns({ cwd, remote, branch }));
+  if (failed) {
+    log(
+      `push-next: ${CI_WORKFLOW} run ${failed.databaseId} of ${remote}/${branch} ended ${failed.conclusion || 'without a conclusion'} (${failed.url}); nothing pushed. Fix it before pushing on top.`,
+    );
+    return 1;
+  }
   if (dryRun) {
     log(`push-next: --dry-run, would push ${sha.slice(0, 12)} to ${remote} ${branch}`);
     return 0;
