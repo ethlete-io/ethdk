@@ -5199,6 +5199,20 @@ const CASES = [
       };
 
       const openBottomEdges = async () => {
+        await page.evaluate(() => {
+          window.frameLayoutOf = (index) => {
+            const frames = document.querySelectorAll('ethlete-sketch-view [data-sk-frame]');
+            const frame = frames[index];
+
+            if (!frame) return `gone of ${frames.length}`;
+            const cell = frame.closest('[data-sk-state]');
+            const row = frame.closest('[data-sk-row]');
+            const heightOf = (element) => element?.getBoundingClientRect().height.toFixed(1) ?? '-';
+            const rect = frame.getBoundingClientRect();
+
+            return `${frame.getAttribute('data-sk-frame')} ${cell?.getAttribute('data-sk-variant')}/${cell?.getAttribute('data-sk-state')} top ${rect.top.toFixed(2)} h ${rect.height.toFixed(1)} label ${heightOf(cell?.querySelector('[data-sk-label]'))} "${(cell?.querySelector('[data-sk-label]')?.textContent ?? '').replace(/\s+/g, ' ').trim()}" head ${heightOf(row?.querySelector('[data-sk-head-row]'))} row ${row?.getAttribute('data-sk-row')}@${row?.getBoundingClientRect().top.toFixed(1)} of ${frames.length}`;
+          };
+        });
         const frames = await page.evaluate(() =>
           [...document.querySelectorAll('ethlete-sketch-view [data-sk-frame]')].flatMap((frame, index) => {
             const rect = frame.getBoundingClientRect();
@@ -5230,6 +5244,7 @@ const CASES = [
                     cover,
                     after: `${after.transform} ${after.borderBottomWidth}`,
                     preview,
+                    layout: window.frameLayoutOf(index),
                   },
                 ]
               : [];
@@ -5245,10 +5260,13 @@ const CASES = [
             height: 6,
           };
           const png = (await page.screenshot({ clip })).toString('base64');
-          const shotBottom = await page.evaluate(
-            (index) =>
-              document.querySelectorAll('ethlete-sketch-view [data-sk-frame]')[index]?.getBoundingClientRect().bottom ??
-              null,
+          const shot = await page.evaluate(
+            (index) => ({
+              bottom:
+                document.querySelectorAll('ethlete-sketch-view [data-sk-frame]')[index]?.getBoundingClientRect()
+                  .bottom ?? null,
+              layout: window.frameLayoutOf(index),
+            }),
             frame.index,
           );
           const edge = await page.evaluate(
@@ -5287,7 +5305,7 @@ const CASES = [
 
           if (!edge.closed)
             open.push(
-              `#${frame.index}@${frame.bottom.toFixed(2)} (after the shot ${shotBottom?.toFixed(2) ?? 'gone'}) rows ${edge.rows.join('/')}% ring ${edge.want} mid ${edge.seen} on top ${frame.cover} after ${frame.after} world ${frame.preview}`,
+              `#${frame.index}@${frame.bottom.toFixed(2)} (after the shot ${shot.bottom?.toFixed(2) ?? 'gone'}; at the read ${frame.layout}; after the shot ${shot.layout}) rows ${edge.rows.join('/')}% ring ${edge.want} mid ${edge.seen} on top ${frame.cover} after ${frame.after} world ${frame.preview}`,
             );
         }
 
