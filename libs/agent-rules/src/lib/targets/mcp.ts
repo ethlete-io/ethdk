@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
 import { EmittedFile } from './shared';
 
 export const CLAUDE_MCP_FILE = '.mcp.json';
@@ -7,6 +9,8 @@ export const CODEX_CONFIG_FILE = '.codex/config.toml';
 export const DESIGN_MCP_SERVER = 'ethlete-design';
 
 type McpOptions = { existing: string; runner: string | undefined; command?: string };
+
+type ClaudeMcpOptions = McpOptions & { studioPluginEnabled?: boolean };
 
 const serverCommand = (runner = 'npx', override?: string) => {
   if (override) {
@@ -19,6 +23,29 @@ const serverCommand = (runner = 'npx', override?: string) => {
 
   return { command, args: [...prefix, 'et', 'design', 'mcp'] };
 };
+
+const STUDIO_PLUGIN = 'ethlete-studio';
+
+const CLAUDE_PLUGIN_SETTINGS_FILES = ['.claude/settings.json', '.claude/settings.local.json'];
+
+/** True when `.claude/settings.json` or `.claude/settings.local.json` enables `ethlete-studio@<marketplace>`. */
+export const isStudioPluginEnabled = (root: string) =>
+  CLAUDE_PLUGIN_SETTINGS_FILES.some((file) => {
+    const path = join(root, file);
+
+    if (!existsSync(path)) return false;
+
+    try {
+      const enabled = (JSON.parse(readFileSync(path, 'utf8')) as { enabledPlugins?: Record<string, unknown> })
+        .enabledPlugins;
+
+      return Object.entries(enabled ?? {}).some(
+        ([key, value]) => key.startsWith(`${STUDIO_PLUGIN}@`) && value === true,
+      );
+    } catch {
+      return false;
+    }
+  });
 
 const parseObject = (existing: string, file: string): Record<string, unknown> => {
   if (existing.trim() === '') return {};
@@ -42,9 +69,24 @@ const parseObject = (existing: string, file: string): Record<string, unknown> =>
   return parsed as Record<string, unknown>;
 };
 
-export const emitClaudeMcp = (options: McpOptions): EmittedFile => {
+/**
+ * Writes the design server into `.mcp.json`. With the Studio plugin enabled it ships the same server, so
+ * the entry is removed instead; returns `undefined` when there is nothing to write.
+ */
+export const emitClaudeMcp = (options: ClaudeMcpOptions): EmittedFile | undefined => {
   const settings = parseObject(options.existing, CLAUDE_MCP_FILE);
   const servers = (settings['mcpServers'] ?? {}) as Record<string, unknown>;
+  const { [DESIGN_MCP_SERVER]: ownEntry, ...others } = servers;
+
+  if (options.studioPluginEnabled) {
+    if (ownEntry === undefined) return undefined;
+
+    const { mcpServers: _servers, ...rest } = settings;
+    const remaining = Object.keys(others).length > 0 ? { ...rest, mcpServers: others } : rest;
+
+    return { path: CLAUDE_MCP_FILE, contents: `${JSON.stringify(remaining, null, 2)}\n` };
+  }
+
   const merged = {
     ...settings,
     mcpServers: { ...servers, [DESIGN_MCP_SERVER]: serverCommand(options.runner, options.command) },

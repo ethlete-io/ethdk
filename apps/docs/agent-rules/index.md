@@ -59,7 +59,9 @@ directory or `ethlete-` prefix is ever touched.
 When the repo has `@ethlete/cli` installed, `sync` also registers its design MCP server
 (`et design mcp` through the `packageRunner`, for example `yarn et design mcp`) as `ethlete-design`: in `.mcp.json` for Claude Code and in
 `.codex/config.toml` for Codex. Only that entry is written; other servers and tables
-stay as they are.
+stay as they are. When the `ethlete-studio` Claude plugin is enabled for the project
+(`enabledPlugins` in `.claude/settings.json` or `.claude/settings.local.json`), the plugin already ships
+the server, so `sync` leaves it out of `.mcp.json` and removes an entry it wrote before.
 
 Content that declares `requires` is only emitted when those packages are installed, so
 a repo without `@ethlete/query` never sees the query guide.

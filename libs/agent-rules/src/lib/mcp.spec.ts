@@ -124,6 +124,58 @@ describe('et design mcp registration', () => {
     );
   });
 
+  describe('with the Studio plugin enabled', () => {
+    const enable = (root: string, file: string) => {
+      mkdirSync(join(root, '.claude'), { recursive: true });
+      writeFileSync(
+        join(root, '.claude', file),
+        '{\n  "enabledPlugins": {\n    "ethlete-studio@ethlete-studio": true\n  }\n}\n',
+        'utf8',
+      );
+    };
+
+    it.each(['settings.local.json', 'settings.json'])('writes no Claude entry when %s enables it', (file) => {
+      const root = repo({ cli: true });
+
+      enable(root, file);
+      run(root);
+
+      expect(existsSync(join(root, '.mcp.json'))).toBe(false);
+      expect(readFileSync(join(root, '.codex/config.toml'), 'utf8')).toContain('[mcp_servers.ethlete-design]');
+    });
+
+    it('removes an entry written before and keeps the other servers', () => {
+      const root = repo({ cli: true });
+
+      run(root);
+      writeFileSync(
+        join(root, '.mcp.json'),
+        JSON.stringify({
+          mcpServers: { other: { command: 'x' }, 'ethlete-design': { command: 'npx', args: ['et', 'design', 'mcp'] } },
+        }),
+      );
+      enable(root, 'settings.local.json');
+      run(root);
+
+      expect(JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8'))).toEqual({
+        mcpServers: { other: { command: 'x' } },
+      });
+    });
+
+    it('keeps writing the entry when the plugin is disabled', () => {
+      const root = repo({ cli: true });
+
+      mkdirSync(join(root, '.claude'));
+      writeFileSync(
+        join(root, '.claude/settings.local.json'),
+        JSON.stringify({ enabledPlugins: { 'ethlete-studio@ethlete-studio': false } }),
+      );
+      run(root);
+
+      expect(JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers['ethlete-design']).toBeDefined();
+    });
+  });
+
   it('skips a target that is not enabled', () => {
     const root = repo({ cli: true, targets: ['claude'] });
 
