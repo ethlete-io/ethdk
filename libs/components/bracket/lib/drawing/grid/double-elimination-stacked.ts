@@ -21,9 +21,9 @@ import { resolveBracketGridRowSpan } from './row-span';
 import { createSingleEliminationGrid } from './single-elimination';
 
 const CENTRE_CHAIN_ORDER: Partial<Record<string, number>> = {
-  [COMMON_BRACKET_ROUND_TYPE.FINAL]: 1,
-  [DOUBLE_ELIMINATION_BRACKET_ROUND_TYPE.REVERSE_FINAL]: 2,
-  [COMMON_BRACKET_ROUND_TYPE.THIRD_PLACE]: 3,
+  final: 1,
+  'reverse-final': 2,
+  'third-place': 3,
 };
 
 type StackedBlock<TRoundData, TMatchData> = {

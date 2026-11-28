@@ -1,3 +1,2 @@
 ---
-'@ethlete/bracket': none
 ---

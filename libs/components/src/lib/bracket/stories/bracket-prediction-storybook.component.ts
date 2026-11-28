@@ -21,7 +21,7 @@ import {
   createBracket,
   isBracketSlotPredictable,
   resolveBracketSlot,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { NormalizedMatch, NormalizedMatchParticipant, NormalizedMatchSideState } from '../../match';
 import { SCROLLABLE_IMPORTS, SCROLLABLE_NAVIGATION_IMPORTS } from '../../scrollable/scrollable.imports';
 import { BracketPickCardComponent, BracketPickCardNoteTone } from '../bracket-pick-card.component';

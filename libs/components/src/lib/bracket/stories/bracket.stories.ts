@@ -1,6 +1,6 @@
 import { RoundStageStructureWithMatchesView } from '@ethlete/types';
 import { componentWrapperDecorator, Meta, StoryFn } from '@storybook/angular';
-import { BRACKET_DATA_LAYOUT, BRACKET_FINAL_ALIGNMENT } from '@ethlete/bracket';
+import { BRACKET_DATA_LAYOUT, BRACKET_FINAL_ALIGNMENT } from '@ethlete/components/bracket';
 import { BracketDataSource } from '../integrations/base';
 import { generateBracketDataForEthlete } from '../integrations/ethlete';
 import { StorybookBracketComponent } from './bracket-storybook.component';

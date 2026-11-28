@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const SDK_LIBS = ['types', 'bracket', 'core', 'query', 'components', 'cli', 'agent-rules'];
+export const SDK_LIBS = ['types', 'core', 'query', 'components', 'cli', 'agent-rules'];
 
 const versionOf = (dir) => {
   const file = join(dir, 'package.json');

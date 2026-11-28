@@ -19,7 +19,7 @@ import {
   createBracket,
   BracketRoundSwissGroup,
   CreateBracketOptions,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { MATCH_CARD_SIZES, MatchCardSize } from '../match';
 import { BracketDataSource } from './integrations';
 import { BracketMatchInputs, createBracketMatchCardInputs } from './bracket-match-inputs';

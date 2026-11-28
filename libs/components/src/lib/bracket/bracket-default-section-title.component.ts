@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, ViewEncapsulation } from '@angular/core';
-import { BracketGridSection } from '@ethlete/bracket';
+import { BracketGridSection } from '@ethlete/components/bracket';
 import { BRACKET_CARD_CONTEXT } from './bracket-card-context';
 import { bracketSectionLabel, injectBracketLabels } from './bracket-labels';
 

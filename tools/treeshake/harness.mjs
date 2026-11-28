@@ -32,9 +32,9 @@ export const OUT_ROOT = join(os.tmpdir(), 'ethlete-treeshake');
 
 /** package specifier -> FESM path relative to `dist/libs` */
 export const PACKAGES = {
-  '@ethlete/bracket': 'bracket/fesm2022/ethlete-bracket.mjs',
   '@ethlete/cdk': 'cdk/fesm2022/ethlete-cdk.mjs',
   '@ethlete/components': 'components/fesm2022/ethlete-components.mjs',
+  '@ethlete/components/bracket': 'components/fesm2022/ethlete-components-bracket.mjs',
   '@ethlete/components/testing': 'components/fesm2022/ethlete-components-testing.mjs',
   '@ethlete/contentful': 'contentful/fesm2022/ethlete-contentful.mjs',
   '@ethlete/core': 'core/fesm2022/ethlete-core.mjs',

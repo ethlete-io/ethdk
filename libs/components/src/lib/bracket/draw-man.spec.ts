@@ -1,4 +1,4 @@
-import { drawMan, BRACKET_DATA_LAYOUT, BracketDataLayout, createBracket } from '@ethlete/bracket';
+import { drawMan, BRACKET_DATA_LAYOUT, BracketDataLayout, createBracket } from '@ethlete/components/bracket';
 import { resolveBracketComponents } from './bracket-components';
 import { BRACKET_DEFAULT_CARDS } from './bracket-default-cards';
 import { createBracketGridConfig, resolveBracketLayoutSettings } from './bracket-grid';

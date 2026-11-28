@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import '../../test-helpers';
 import { mountControl } from '../testing/control-driver';
 import { directiveAt, query, queryAll, textOf } from '../testing/driver-core';
-import { PlaceholderBracketShape } from '@ethlete/bracket';
+import { PlaceholderBracketShape } from '@ethlete/components/bracket';
 import { BracketSkeletonComponent } from './bracket-skeleton.component';
 import { BracketComponent } from './bracket.component';
 import { testBracketLayouts } from './testing/bracket-driver';

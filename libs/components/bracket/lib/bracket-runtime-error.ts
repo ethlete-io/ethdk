@@ -1,5 +1,5 @@
 /**
- * The error every `@ethlete/bracket` engine function throws for a malformed source. `code` is one of
+ * The error every `@ethlete/components/bracket` engine function throws for a malformed source. `code` is one of
  * {@link BRACKET_ERROR_CODES}; the message starts with `ET<code>: `.
  */
 export class BracketRuntimeError extends Error {

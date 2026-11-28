@@ -4,7 +4,7 @@ import {
   StandingPickOutcome,
   standingPickOutcome,
   standingPickStartOrder,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { STANDINGS_PICK_IMPORTS } from '@ethlete/components';
 import { ProvideColorDirective } from '@ethlete/core';
 import { FINAL_POSITIONS, PARTICIPANTS, STORED_PICKS } from './standings-pick-locked.data';

@@ -1,5 +1,5 @@
 import { Meta, StoryFn } from '@storybook/angular';
-import { TOURNAMENT_MODE } from '@ethlete/bracket';
+import { TOURNAMENT_MODE } from '@ethlete/components/bracket';
 import { BRACKET_DENSITY } from '../bracket-density';
 import { StorybookBracketSkeletonComponent } from './bracket-skeleton-storybook.component';
 

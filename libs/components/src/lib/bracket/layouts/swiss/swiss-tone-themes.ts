@@ -1,6 +1,6 @@
 import { computed, Signal } from '@angular/core';
 import { ColorTheme } from '@ethlete/core';
-import { BracketSwissGroupColorType, getSwissGroupColorType } from '@ethlete/bracket';
+import { BracketSwissGroupColorType, getSwissGroupColorType } from '@ethlete/components/bracket';
 import { injectOptionalSemanticTheme } from '../../../internals/semantic-theme';
 
 /**

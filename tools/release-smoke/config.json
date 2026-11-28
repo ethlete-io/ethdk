@@ -3,7 +3,7 @@
     "root": "../fut-frontend",
     "project": "platform",
     "configuration": "production",
-    "libs": ["types", "bracket", "core", "query", "components", "cdk", "query-devtools"],
+    "libs": ["types", "core", "query", "components", "cdk", "query-devtools"],
     "placeholders": {
       "API_URL_PLACEHOLDER": "/items-api/staging",
       "HUB_API_URL_PLACEHOLDER": "/hub-api/staging",

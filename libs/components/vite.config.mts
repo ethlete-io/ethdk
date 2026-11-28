@@ -17,7 +17,7 @@ export default defineConfig(() => ({
     globals: true,
     environment: 'jsdom',
     passWithNoTests: true,
-    include: ['{src,testing,tests,generators,design}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    include: ['{src,bracket,testing,tests,generators,design}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     setupFiles: ['../../tools/vitest/spec-tmp.setup.mjs', 'src/test-setup.mjs'],
     reporters: ['default'],
     maxWorkers: specWorkers,

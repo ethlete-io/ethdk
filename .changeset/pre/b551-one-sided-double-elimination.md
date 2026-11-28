@@ -1,5 +1,4 @@
 ---
-'@ethlete/bracket': patch
 '@ethlete/components': none
 ---
 

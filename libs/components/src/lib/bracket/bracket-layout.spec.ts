@@ -5,7 +5,7 @@ import { BRACKET_ERROR_CODES } from './bracket-errors';
 import { resolveBracketLayout } from './bracket-layout';
 import { provideBracketConfig } from './bracket.config';
 import { BRACKET_DEFAULT_CARDS } from './bracket-default-cards';
-import { TOURNAMENT_MODE } from '@ethlete/bracket';
+import { TOURNAMENT_MODE } from '@ethlete/components/bracket';
 import { generateBracketDataForEthlete } from './integrations/ethlete';
 import {
   doubleEliminationBracketLayout,

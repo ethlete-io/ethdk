@@ -7,7 +7,7 @@ import {
   BracketRoundHeaderComponent,
   Bracket,
   BracketRound,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { RuntimeError } from '@ethlete/core';
 import { BracketConfig } from './bracket.config';
 import { BRACKET_ERROR_CODES } from './bracket-errors';

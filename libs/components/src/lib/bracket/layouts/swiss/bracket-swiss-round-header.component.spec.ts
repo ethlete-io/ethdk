@@ -7,7 +7,7 @@ import {
   MatchParticipantSide,
   SWISS_BRACKET_ROUND_TYPE,
   TOURNAMENT_MODE,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import '../../../../test-helpers';
 import { TEST_SEMANTIC_COLOR_THEMES } from '../../../testing/color-themes';
 import { BracketComponentOverrides, resolveBracketComponents } from '../../bracket-components';

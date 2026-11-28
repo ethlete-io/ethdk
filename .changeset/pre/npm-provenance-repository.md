@@ -1,6 +1,5 @@
 ---
 '@ethlete/agent-rules': none
-'@ethlete/bracket': none
 '@ethlete/cdk': none
 '@ethlete/cli': none
 '@ethlete/components': none

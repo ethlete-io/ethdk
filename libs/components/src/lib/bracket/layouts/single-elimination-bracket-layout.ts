@@ -1,5 +1,5 @@
 import { BracketLayout } from '../bracket-layout';
-import { BRACKET_DATA_LAYOUT, TOURNAMENT_MODE, createSingleEliminationGrid } from '@ethlete/bracket';
+import { BRACKET_DATA_LAYOUT, TOURNAMENT_MODE, createSingleEliminationGrid } from '@ethlete/components/bracket';
 import { drawEliminationEdges } from './draw-elimination-edges';
 
 /**

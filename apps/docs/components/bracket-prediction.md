@@ -10,8 +10,8 @@ Import `BRACKET_IMPORTS` for the bracket and `BRACKET_PICK_CARD_IMPORTS` for the
 as for a results bracket - `roundHeaderComponent: BracketDefaultRoundHeaderComponent` when the pick
 cell is the only card of your own. `resolveBracketSlot`,
 `describeBracketSlot`, `createBracket` and `migrateBracketPicks` are pure functions. All but
-`describeBracketSlot` also ship from the framework-free `@ethlete/bracket` package, which has no Angular
-peer dependency.
+`describeBracketSlot` also ship from the framework-free `@ethlete/components/bracket` entry point, which
+imports nothing from Angular.
 
 A prediction bracket is a normal `<et-bracket>` with a [card of your
 own](/components/bracket#custom-cards) that wraps the pick card. The wrapper resolves the two sides

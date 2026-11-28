@@ -2,7 +2,6 @@
 'ethlete-studio': none
 'timetrack-app': none
 '@ethlete/components': none
-'@ethlete/bracket': none
 '@ethlete/query': none
 '@ethlete/cdk': none
 '@ethlete/contentful': none

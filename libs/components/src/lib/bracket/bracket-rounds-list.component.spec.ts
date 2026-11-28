@@ -5,7 +5,7 @@ import { provideBracketLabels } from './bracket-labels';
 import { provideBracketConfig } from './bracket.config';
 import { BRACKET_DEFAULT_CARDS } from './bracket-default-cards';
 import { bracketFitsWidth, bracketNaturalWidth } from './bracket-fits-width';
-import { BracketMatch, BracketRound, BracketRoundSwissGroup } from '@ethlete/bracket';
+import { BracketMatch, BracketRound, BracketRoundSwissGroup } from '@ethlete/components/bracket';
 import { bracketTestDriver, testBracketLayouts } from './testing/bracket-driver';
 import { generateDoubleEliminationBracket, generateSingleEliminationBracket } from './stories/generate-bracket';
 

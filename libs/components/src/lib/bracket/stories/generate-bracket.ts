@@ -3,7 +3,7 @@ import {
   DOUBLE_ELIMINATION_BRACKET_ROUND_TYPE,
   SINGLE_ELIMINATION_BRACKET_ROUND_TYPE,
   TOURNAMENT_MODE,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { BracketDataSource, BracketMatchSource, BracketRoundSource } from '../integrations/base';
 
 /**

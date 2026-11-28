@@ -1,4 +1,9 @@
-import { BRACKET_DATA_LAYOUT, BracketDataLayout, BracketDataSource, createRoundsMapBase } from '@ethlete/bracket';
+import {
+  BRACKET_DATA_LAYOUT,
+  BracketDataLayout,
+  BracketDataSource,
+  createRoundsMapBase,
+} from '@ethlete/components/bracket';
 import { generateDoubleEliminationBracket, generateSingleEliminationBracket } from './stories/generate-bracket';
 
 /** `id · depth · side`, which is everything the fold needs from a round. */

@@ -1,5 +1,5 @@
 import { BracketDataSource } from './integrations';
-import { BracketComponents, BracketMatchComponent, createBracket } from '@ethlete/bracket';
+import { BracketComponents, BracketMatchComponent, createBracket } from '@ethlete/components/bracket';
 import { createBracketGridConfig, resolveBracketLayoutSettings } from './bracket-grid';
 import { resolveBracketLayout } from './bracket-layout';
 import { BracketConfig } from './bracket.config';

@@ -6,13 +6,12 @@ const root = new URL('../../', import.meta.url).pathname;
 const pages = {
   components: 'apps/docs/components/error-codes.md',
   core: 'apps/docs/components/error-codes.md',
-  bracket: 'apps/docs/components/error-codes.md',
   contentful: 'apps/docs/contentful/index.md',
   query: 'apps/docs/query/errors.md',
 };
 
 const files = execSync(
-  `git ls-files -co --exclude-standard ${Object.keys(pages)
+  `git ls-files -co --exclude-standard 'libs/components/bracket/**/*.ts' ${Object.keys(pages)
     .map((l) => `'libs/${l}/src/**/*.ts'`)
     .join(' ')}`,
   {

@@ -82,7 +82,7 @@ jobs:
       # never holds back the SDK publish.
       - run: node --import ./tools/scripts/spec-tmp-hook.mjs --test tools/scripts/*.spec.mjs
 
-      # Every error code defined in components, core, bracket and contentful needs a row on its docs page.
+      # Every error code defined in components, core and contentful needs a row on its docs page.
       - run: yarn docs:error-codes:check
 
       # Fails when the sdk design tokens drift from the Storybook themes they are generated from.

@@ -1,6 +1,6 @@
 import { BRACKET_DENSITY_PRESETS } from './bracket-density';
 import { BRACKET_DEFAULTS, BracketLayoutConfig } from './bracket.config';
-import { BRACKET_DATA_LAYOUT, BracketDataLayout, CreateBracketGridConfig } from '@ethlete/bracket';
+import { BRACKET_DATA_LAYOUT, BracketDataLayout, CreateBracketGridConfig } from '@ethlete/components/bracket';
 
 /**
  * Every layout setting, resolved to a concrete value - no `undefined`, no "fall back to the config".

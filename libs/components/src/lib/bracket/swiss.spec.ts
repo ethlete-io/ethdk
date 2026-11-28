@@ -8,7 +8,7 @@ import {
   TOURNAMENT_MODE,
   createBracket,
   generateBracketRoundSwissGroupMaps,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { BracketDataSource } from './integrations';
 import { swissBracketLayout } from './layouts';
 

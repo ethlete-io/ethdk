@@ -51,7 +51,7 @@ handed-in places where the viewer put them and the rest behind, rather than rese
 order.
 
 ```ts
-import { standingPickStartOrder } from '@ethlete/bracket';
+import { standingPickStartOrder } from '@ethlete/components/bracket';
 
 standingPickStartOrder({
   participantIds: ['a', 'b', 'c', 'd'],
@@ -104,10 +104,10 @@ The template context is `$implicit: StandingsPickRow` (`participant`, `position`
 
 ### Scoring an order
 
-`@ethlete/bracket` scores one position and stops there:
+`@ethlete/components/bracket` scores one position and stops there:
 
 ```ts
-import { standingPickOutcome } from '@ethlete/bracket';
+import { standingPickOutcome } from '@ethlete/components/bracket';
 
 standingPickOutcome({ predictedPosition: 1, actualPosition: 1, advancingCount: 2 }); // 'exact'
 standingPickOutcome({ predictedPosition: 1, actualPosition: 2, advancingCount: 2 }); // 'partial'

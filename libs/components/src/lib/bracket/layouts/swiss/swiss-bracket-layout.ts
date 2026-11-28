@@ -8,7 +8,7 @@ import {
   drawSwissMan,
   BracketSwissColors,
   generateBracketRoundSwissGroupMaps,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { BracketSwissGroupBordersComponent } from './bracket-swiss-group-borders.component';
 import { BracketSwissRoundHeaderComponent } from './bracket-swiss-round-header.component';
 import { BracketSwissStylesComponent } from './bracket-swiss-styles.component';

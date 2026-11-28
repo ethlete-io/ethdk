@@ -4,7 +4,7 @@ import {
   SWISS_BRACKET_ROUND_TYPE,
   TOURNAMENT_MODE,
   createBracket,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { createBracketJourneyParticipants } from './journey-highlight';
 import { BracketDataSource } from './integrations';
 import { generateDoubleEliminationBracket, generateSingleEliminationBracket } from './stories/generate-bracket';

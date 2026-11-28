@@ -10,7 +10,7 @@ import { BracketLayout } from '../bracket-layout';
 import { BracketComponent } from '../bracket.component';
 import { BracketRoundHeaderAlign, provideBracketConfig } from '../bracket.config';
 import { BRACKET_DEFAULT_CARDS } from '../bracket-default-cards';
-import { BracketMatchComponent, CreateBracketOptions } from '@ethlete/bracket';
+import { BracketMatchComponent, CreateBracketOptions } from '@ethlete/components/bracket';
 import { BracketDataSource } from '../integrations';
 import { doubleEliminationBracketLayout, singleEliminationBracketLayout } from '../layouts';
 

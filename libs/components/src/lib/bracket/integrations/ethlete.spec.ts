@@ -9,7 +9,7 @@ import {
   COMMON_BRACKET_ROUND_TYPE,
   SINGLE_ELIMINATION_BRACKET_ROUND_TYPE,
   TOURNAMENT_MODE,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { singleEliminationBracketLayout } from '../layouts';
 import { bracketTestDriver } from '../testing/bracket-driver';
 import { BracketDataSource } from './base';

@@ -1,5 +1,5 @@
 import '../../test-helpers';
-import { BracketRoundType } from '@ethlete/bracket';
+import { BracketRoundType } from '@ethlete/components/bracket';
 import { queryAll } from '../testing/driver-core';
 import { BRACKET_DEFAULT_CARDS } from './bracket-default-cards';
 import { provideBracketConfig } from './bracket.config';

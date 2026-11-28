@@ -1,5 +1,5 @@
 import { Type, reflectComponentType } from '@angular/core';
-import { BracketMatch, BracketRound, BracketRoundSwissGroup } from '@ethlete/bracket';
+import { BracketMatch, BracketRound, BracketRoundSwissGroup } from '@ethlete/components/bracket';
 
 /**
  * Extra inputs for a custom match card, merged over `bracketRound`, `bracketMatch` and

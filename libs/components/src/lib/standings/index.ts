@@ -6,4 +6,4 @@ export * from './standings-pick.component';
 export * from './standings.component';
 export * from './standings.imports';
 export * from './standings.types';
-export type { StandingPick, StandingPickOutcome } from '@ethlete/bracket';
+export type { StandingPick, StandingPickOutcome } from '@ethlete/components/bracket';

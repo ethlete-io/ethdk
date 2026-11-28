@@ -54,9 +54,9 @@ export type BracketRoundType =
   SingleEliminationBracketRoundType | DoubleEliminationBracketRoundType | SwissBracketRoundType | GroupBracketRoundType;
 
 export const TERMINAL_ROUND_SORT_PRIORITY: Partial<Record<string, number>> = {
-  [COMMON_BRACKET_ROUND_TYPE.FINAL]: 1,
-  [DOUBLE_ELIMINATION_BRACKET_ROUND_TYPE.REVERSE_FINAL]: 2,
-  [COMMON_BRACKET_ROUND_TYPE.THIRD_PLACE]: 3,
+  final: 1,
+  'reverse-final': 2,
+  'third-place': 3,
 };
 
 export type BracketRoundBase<TRoundData> = {

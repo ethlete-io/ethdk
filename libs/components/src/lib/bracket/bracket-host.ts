@@ -1,5 +1,5 @@
 import { computed, effect, Signal } from '@angular/core';
-import { BracketWarning } from '@ethlete/bracket';
+import { BracketWarning } from '@ethlete/components/bracket';
 import { BracketMatchNormalizer } from './bracket-card-context';
 import { BracketLayout, resolveBracketLayout } from './bracket-layout';
 import { BracketConfig } from './bracket.config';

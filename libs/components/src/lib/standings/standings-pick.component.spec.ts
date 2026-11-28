@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { StandingPick } from '@ethlete/bracket';
+import { StandingPick } from '@ethlete/components/bracket';
 import '../../test-helpers';
 import { DragMoveEvent } from '@ethlete/core';
 import { NormalizedMatchParticipant } from '../match';

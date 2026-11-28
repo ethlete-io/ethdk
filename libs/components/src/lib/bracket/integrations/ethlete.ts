@@ -8,7 +8,7 @@ import {
   TournamentMode,
   BracketMatch,
   BracketRuntimeError,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { BracketDataSource, BracketMatchSource, BracketRoundSource } from './base';
 import {
   EthleteMatchInput,

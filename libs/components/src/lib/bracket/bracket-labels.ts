@@ -1,4 +1,4 @@
-import { BRACKET_SECTION_KEY, BracketSectionKey, BracketSlotSource } from '@ethlete/bracket';
+import { BRACKET_SECTION_KEY, BracketSectionKey, BracketSlotSource } from '@ethlete/components/bracket';
 import { defineLabels, toInjectFn, toProvideFn, toToken } from '@ethlete/core';
 
 /**

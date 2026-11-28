@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, ViewEncapsulation } from '@angular/core';
 import { ProvideColorDirective } from '@ethlete/core';
-import { BracketRound, BracketRoundSwissGroup } from '@ethlete/bracket';
+import { BracketRound, BracketRoundSwissGroup } from '@ethlete/components/bracket';
 import { BRACKET_CARD_CONTEXT } from '../../bracket-card-context';
 import { injectSwissToneThemes, swissRecordTone } from './swiss-tone-themes';
 

@@ -3,7 +3,7 @@ import { By } from '@angular/platform-browser';
 import { BracketComponent } from './bracket.component';
 import { BracketRoundsListComponent } from './bracket-rounds-list.component';
 import { queryAll } from '../testing/driver-core';
-import { BracketMatchId, COMMON_BRACKET_ROUND_TYPE, bracketSlot } from '@ethlete/bracket';
+import { BracketMatchId, COMMON_BRACKET_ROUND_TYPE, bracketSlot } from '@ethlete/components/bracket';
 import { BracketDataSource } from './integrations';
 import { bracketTestDriver, testBracketLayouts } from './testing/bracket-driver';
 import { generateSingleEliminationBracket } from './stories/generate-bracket';

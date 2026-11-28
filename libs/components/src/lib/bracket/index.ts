@@ -21,7 +21,7 @@ export {
   standingRankSides,
   swapStandingRank,
   validateBracketSource,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 export type {
   Bracket,
   BracketComponents,
@@ -94,7 +94,7 @@ export type {
   SingleEliminationBracketRoundType,
   SwissBracketRoundType,
   TournamentMode,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 export * from './integrations';
 export * from './bracket-card-context';
 export * from './bracket-density';

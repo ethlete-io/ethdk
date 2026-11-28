@@ -17,6 +17,7 @@
     "design/**/*.spec.ts",
     "src/**/testing/**/*.ts",
     "testing/**/*.ts",
+    "bracket/**/*.spec.ts",
     "src/**/*.test.tsx",
     "src/**/*.spec.tsx",
     "src/**/*.d.ts"

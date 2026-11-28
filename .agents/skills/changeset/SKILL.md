@@ -31,7 +31,6 @@ same way, but they are private, so they keep their plain nx project names:
 | `@ethlete/core`          | Framework-agnostic primitives, directives, overlay runtime, signals utils |
 | `@ethlete/query`         | Data fetching / query client |
 | `@ethlete/query-devtools`| The `<et-query-devtools>` panel |
-| `@ethlete/bracket`       | Framework-free bracket model, resolver and layout |
 | `@ethlete/contentful`    | Contentful integration |
 | `@ethlete/timetrack`     | Timetrack domain library |
 | `@ethlete/cli`           | CLI tooling |

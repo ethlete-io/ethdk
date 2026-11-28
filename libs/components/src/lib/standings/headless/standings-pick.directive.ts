@@ -1,5 +1,5 @@
 import { booleanAttribute, computed, Directive, input, model, numberAttribute, signal } from '@angular/core';
-import { StandingPick, standingPickStartOrder } from '@ethlete/bracket';
+import { StandingPick, standingPickStartOrder } from '@ethlete/components/bracket';
 import { NormalizedMatchParticipant } from '../../match';
 import { injectStandingsLabels, StandingsLabels } from '../standings-labels';
 import { StandingsPickMarkDirective } from './standings-pick-mark.directive';

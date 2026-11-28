@@ -2,7 +2,7 @@ import {
   BRACKET_DATA_LAYOUT,
   ɵcreateStackedDoubleEliminationGrid as createStackedDoubleEliminationGrid,
   createBracket,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { resolveBracketComponents } from './bracket-components';
 import { BRACKET_DEFAULT_CARDS } from './bracket-default-cards';
 import { createBracketGridConfig, resolveBracketLayoutSettings } from './bracket-grid';

@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { BracketSlotSource, BracketMatch, bracketSlot } from '@ethlete/bracket';
+import { BracketSlotSource, BracketMatch, bracketSlot } from '@ethlete/components/bracket';
 import '../../test-helpers';
 import { NormalizedMatch } from '../match';
 import { mountControl } from '../testing/control-driver';

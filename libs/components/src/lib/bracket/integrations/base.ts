@@ -11,4 +11,4 @@ export type {
   BracketSlotSourceKind,
   BracketStandingRankSlotSource,
   BracketSwissBucketSlotSource,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';

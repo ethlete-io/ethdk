@@ -54,6 +54,5 @@
   ],
   "lib": {
     "entryFile": "src/index.ts"
-  },
-  "allowedNonPeerDependencies": ["@ethlete/bracket"]
+  }
 }

@@ -8,7 +8,7 @@ import {
   BracketMatchComponent,
   BracketRoundHeaderComponent,
   BracketSectionTitleComponent,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 
 export const BRACKET_ROUND_HEADER_ALIGN = {
   START: 'start',

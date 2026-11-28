@@ -1,1 +1,1 @@
-export { BRACKET_ERROR_CODES } from '@ethlete/bracket';
+export { BRACKET_ERROR_CODES } from '@ethlete/components/bracket';

@@ -26,7 +26,7 @@ import {
   createBracket,
   BracketSwissColors,
   CreateBracketOptions,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { BracketDataSource } from './integrations';
 import { MATCH_CARD_SIZES, MatchCardSize } from '../match';
 import {

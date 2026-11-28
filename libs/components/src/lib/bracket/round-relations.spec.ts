@@ -4,7 +4,7 @@ import {
   BracketDataSource,
   BracketRoundRelation,
   createBracket,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { generateDoubleEliminationBracket, generateSingleEliminationBracket } from './stories/generate-bracket';
 
 /** `id → type · neighbours`, which is the whole relation graph in one readable line per round. */

@@ -5,7 +5,7 @@ import {
   StandingPickOutcome,
   standingPickOutcome,
   standingPickStartOrder,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { ProvideColorDirective, ProvideSurfaceDirective } from '@ethlete/core';
 import { NormalizedMatchParticipant } from '../../match';
 import { STANDINGS_PICK_IMPORTS } from '../standings.imports';

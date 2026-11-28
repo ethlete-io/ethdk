@@ -16,7 +16,7 @@ import {
   FinalizedBracketElement,
   SINGLE_ELIMINATION_BRACKET_ROUND_TYPE,
   TOURNAMENT_MODE,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import continueBase from '../src/lib/bracket/bracket-default-continue.component.css?inline';
 import finalMatchBase from '../src/lib/bracket/bracket-default-final-match.component.css?inline';
 import defaultMatchBase from '../src/lib/bracket/bracket-default-match.component.css?inline';
@@ -348,7 +348,7 @@ const matchCellOf = (
   return `<et-bracket-default-match class="et-bracket-default-match-host">${marked(matchCard({ ...card, size: 'compact', className: 'et-bracket-default-match-card', attributes: 'size="compact"' }))}</et-bracket-default-match>`;
 };
 
-/** Draws `et-bracket` with its round headers, default match and final cards, continue cells and connectors, as HTML; the cell positions and connector paths come from `@ethlete/bracket`, as in the lib. */
+/** Draws `et-bracket` with its round headers, default match and final cards, continue cells and connectors, as HTML; the cell positions and connector paths come from `@ethlete/components/bracket`, as in the lib. */
 export const bracket = (options: BracketMockOptions) => {
   const settings = settingsOf(options.settings);
   const labels = options.labels ?? DEFAULT_LABELS;

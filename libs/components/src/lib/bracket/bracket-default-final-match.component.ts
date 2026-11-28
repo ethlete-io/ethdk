@@ -9,7 +9,7 @@ import {
 } from '../match';
 import { BRACKET_CARD_CONTEXT, createNormalizedBracketMatch } from './bracket-card-context';
 import { injectBracketLabels } from './bracket-labels';
-import { BracketMatch, BracketRound, BracketRoundSwissGroup } from '@ethlete/bracket';
+import { BracketMatch, BracketRound, BracketRoundSwissGroup } from '@ethlete/components/bracket';
 
 /**
  * The bracket's default **final** cell - deliberately not the same card as every other round. The match

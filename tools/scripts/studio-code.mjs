@@ -26,7 +26,6 @@ export const APP_SOURCES = [
   'apps/ethlete-studio',
   ':!apps/ethlete-studio/src-tauri',
   '.ethlete/design/studio',
-  'libs/bracket',
   'libs/components',
   'libs/core',
   'libs/query',

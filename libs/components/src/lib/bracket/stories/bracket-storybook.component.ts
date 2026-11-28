@@ -23,7 +23,7 @@ import {
   BracketGridSection,
   BracketRoundSwissGroup,
   BracketSwissColors,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { BracketMatchNormalizer, createNormalizedBracketMatch } from '../bracket-card-context';
 import { MATCH_CARD_IMPORTS } from '../../match';
 import { BracketDataSource } from '../integrations/base';

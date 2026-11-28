@@ -11,7 +11,7 @@ import {
   resolveNormalizedMatchSideState,
 } from '../match';
 import { describeBracketSlot, injectBracketLabels } from './bracket-labels';
-import { MatchParticipantSide, BracketMatch } from '@ethlete/bracket';
+import { MatchParticipantSide, BracketMatch } from '@ethlete/components/bracket';
 
 /** How the card's note line reads. */
 export const BRACKET_PICK_CARD_NOTE_TONE = {

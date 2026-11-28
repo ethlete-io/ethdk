@@ -7,7 +7,7 @@ import {
   ɵcreateStackedDoubleEliminationGrid,
   BracketRound,
   doubleEliminationRoundSection,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { drawEliminationEdges } from './draw-elimination-edges';
 
 const doubleEliminationListSection = <TRoundData, TMatchData>(

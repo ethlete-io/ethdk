@@ -1,6 +1,6 @@
 import { Signal } from '@angular/core';
 import { AngularRenderer } from '@ethlete/core';
-import { TOURNAMENT_MODE, Bracket } from '@ethlete/bracket';
+import { TOURNAMENT_MODE, Bracket } from '@ethlete/components/bracket';
 
 const PARTICIPANT_SHORT_ID_PATTERN = /^p\d+$/;
 

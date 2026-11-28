@@ -1,5 +1,5 @@
 import { booleanAttribute, Component, computed, input, numberAttribute, ViewEncapsulation } from '@angular/core';
-import { PlaceholderBracketShape, TOURNAMENT_MODE } from '@ethlete/bracket';
+import { PlaceholderBracketShape, TOURNAMENT_MODE } from '@ethlete/components/bracket';
 import { SCROLLABLE_IMPORTS, SCROLLABLE_NAVIGATION_IMPORTS } from '../../scrollable/scrollable.imports';
 import { BRACKET_DEFAULT_CARDS } from '../bracket-default-cards';
 import { BRACKET_DENSITY, BracketDensity } from '../bracket-density';

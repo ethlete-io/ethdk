@@ -1,6 +1,6 @@
 import '../../test-helpers';
 import { Component, input, ViewEncapsulation } from '@angular/core';
-import { BracketGridSection } from '@ethlete/bracket';
+import { BracketGridSection } from '@ethlete/components/bracket';
 import { queryAll } from '../testing/driver-core';
 import { BRACKET_DEFAULT_CARDS } from './bracket-default-cards';
 import { BracketConfig, provideBracketConfig } from './bracket.config';

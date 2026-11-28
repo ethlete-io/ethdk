@@ -5,7 +5,7 @@ import {
   BracketRoundSwissGroup,
   createPlaceholderBracketSource,
   PlaceholderBracketShape,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 import { SKELETON_IMPORTS } from '../skeleton';
 import { BracketDensity } from './bracket-density';
 import {

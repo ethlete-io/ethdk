@@ -15,7 +15,7 @@ import {
   BracketRound,
   BracketRoundMapWithSwissData,
   BracketSwissColors,
-} from '@ethlete/bracket';
+} from '@ethlete/components/bracket';
 
 /**
  * What {@link BracketLayout.drawEdges} gets to work with: the grid it is connecting and the resolved

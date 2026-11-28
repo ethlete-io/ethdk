@@ -1,6 +1,6 @@
 import { Component, input, ViewEncapsulation } from '@angular/core';
 import { ProvideColorDirective } from '@ethlete/core';
-import { BracketRect } from '@ethlete/bracket';
+import { BracketRect } from '@ethlete/components/bracket';
 import { injectSwissToneThemes } from './swiss-tone-themes';
 
 /**

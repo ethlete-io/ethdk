@@ -1,4 +1,4 @@
-import { StandingPick } from '@ethlete/bracket';
+import { StandingPick } from '@ethlete/components/bracket';
 import { NormalizedMatchParticipant } from '@ethlete/components';
 
 const crest = (config: { label: string; fill: string }) =>

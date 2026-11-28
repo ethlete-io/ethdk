@@ -1,5 +1,4 @@
 ---
-'@ethlete/bracket': minor
 '@ethlete/components': minor
 ---
 

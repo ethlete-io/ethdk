@@ -33,8 +33,8 @@ export type DoubleEliminationPlaceholderShape = {
 export type PlaceholderBracketShape = SingleEliminationPlaceholderShape | DoubleEliminationPlaceholderShape;
 
 const MIN_PARTICIPANTS: Record<PlaceholderBracketShape['mode'], number> = {
-  [TOURNAMENT_MODE.SINGLE_ELIMINATION]: 2,
-  [TOURNAMENT_MODE.DOUBLE_ELIMINATION]: 4,
+  'single-elimination': 2,
+  'double-elimination': 4,
 };
 
 const assertParticipantCount = (shape: PlaceholderBracketShape) => {

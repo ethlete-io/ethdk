@@ -1,5 +1,5 @@
 import { BracketDrawEdgesContext } from '../bracket-layout';
-import { drawMan } from '@ethlete/bracket';
+import { drawMan } from '@ethlete/components/bracket';
 
 /**
  * The connector drawing every elimination layout shares - single and double, folded or not - mapping
