@@ -119,3 +119,11 @@ answers initialize. Report: `.claude/handoffs/agent-results/b913-probe.md`. Left
   `implicitDependencies` of timetrack-e2e/vscode. The probe (32316bfc26) removes them in its scratch;
   a real repo split builds them.
 - `libs/agent-rules/src/lib/timetrack.ts` keeps a jira.issue client for git-flow-start (HTTP only).
+
+## Next slice: drop the forwarder from Studio's dev entries (doc 28.11.)
+
+After 9c589d08a7 `node_modules/@ethlete/cli/src/index.js` is only the `et design` forwarder, but
+`design_server.rs` `CLI_ENTRIES[0]` still tries it first, so a dev build without a shipped copy starts the
+forwarder before `dist/libs/design/src/bin.js`. Drop the entry and its Rust tests (~1298, 1421, 1456, 1631).
+Check one case with a test: a Studio host that starts the forwarder, which then follows Studio's own runtime
+record, must never loop back into itself.
