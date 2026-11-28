@@ -1871,7 +1871,7 @@ const CASES = [
               loadingInView === 0 &&
               blank.length === 0 &&
               reopenFinished,
-            detail: `reopen finished at ${reopen.shownAt ?? 'never'} ms (<= ${HEAVY_EDIT_REOPEN_MS} ms, browser cache off), ${reopen.cells ?? 0} cells, loading in view: ${reopen.loadingInView ?? '-'}; first open: ${HEAVY_EDIT.part}@edit shown at ${shownAt ?? `never (watched ${HEAVY_EDIT_WATCH_MS} ms past the layout, layout waited up to ${EDIT_WAIT_MS} ms${left ? `, view left at ${left} ms` : ''})`} ms, cells laid out at ${cellsAt ?? '-'} ms (hold <= ${HEAVY_EDIT_HOLD_MS} ms), ${cells ?? 0} cells, loading in view when shown: ${loadingInView ?? '-'}, blank without zeichnet: ${blankSpan}, ${hold}, shot sources ${JSON.stringify(Object.fromEntries(sources))}, shot queue [${queued.join(', ')}], ${phaseLine()}`,
+            detail: `reopen finished at ${reopen.shownAt ?? 'never'} ms (<= ${HEAVY_EDIT_REOPEN_MS} ms, browser cache off), ${reopen.cells ?? 0} cells laid out at ${reopen.cellsAt ?? '-'} ms, loading in view: ${reopen.loadingInView ?? '-'}, reopen ${reopen.hold}; first open: ${HEAVY_EDIT.part}@edit shown at ${shownAt ?? `never (watched ${HEAVY_EDIT_WATCH_MS} ms past the layout, layout waited up to ${EDIT_WAIT_MS} ms${left ? `, view left at ${left} ms` : ''})`} ms, cells laid out at ${cellsAt ?? '-'} ms (hold <= ${HEAVY_EDIT_HOLD_MS} ms), ${cells ?? 0} cells, loading in view when shown: ${loadingInView ?? '-'}, blank without zeichnet: ${blankSpan}, ${hold}, shot sources ${JSON.stringify(Object.fromEntries(sources))}, shot queue [${queued.join(', ')}], ${phaseLine()}`,
           };
         },
         HEAVY_EDIT,
