@@ -25,6 +25,7 @@
     "allow-design-server-state",
     "allow-design-server-stop",
     "allow-design-mcp-entry",
+    "allow-design-claude-plugin",
     "allow-help-open",
     "allow-update-ready",
     "allow-studio-code-state",

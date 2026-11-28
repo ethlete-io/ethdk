@@ -26,6 +26,7 @@ import { listingHold } from '../../../tools/scripts/studio-e2e-listing-hold.mjs'
 import {
   ensureCli,
   ensureLibBuilds,
+  STUB_CLAUDE_PLUGIN,
   STUB_MCP_ENTRY,
   withStudio,
 } from '../../../tools/scripts/verify-studio-headless.mjs';
@@ -3196,7 +3197,7 @@ const CASES = [
     },
   },
   {
-    name: 'the Agent verbinden command shows the MCP setup lines for the open checkout',
+    name: 'the Agent verbinden command shows the plugin install and MCP setup lines for the open checkout',
     pages: ['System'],
     run: async (page) => {
       await page.keyboard.press('ControlOrMeta+k');
@@ -3227,7 +3228,9 @@ const CASES = [
           rows.map((row) => [row.dataset.agentMcpLine, row.querySelector('pre')?.textContent ?? '']),
         );
       const server = `node "${STUB_MCP_ENTRY}" design mcp --checkout`;
+      const install = `claude plugin install ethlete-studio --marketplace "${STUB_CLAUDE_PLUGIN}" --scope local`;
       const claude = lines.find(([client]) => client === 'Claude Code')?.[1] ?? '';
+      const codex = lines.find(([client]) => client === 'Codex')?.[1] ?? '';
 
       if (process.env['STUDIO_E2E_SHOTS'])
         await page.screenshot({ path: join(process.env['STUDIO_E2E_SHOTS'], 'agent-mcp-dialog.png') });
@@ -3235,8 +3238,9 @@ const CASES = [
       return {
         ok:
           lines.map(([client]) => client).join() === 'Claude Code,Codex,Cursor' &&
-          claude.includes(server) &&
-          claude.includes(checkout),
+          claude.includes(install) &&
+          claude.includes(checkout) &&
+          codex.includes(server),
         detail: JSON.stringify(lines),
       };
     },

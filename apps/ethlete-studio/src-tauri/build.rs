@@ -24,6 +24,7 @@ fn main() {
             "design_server_state",
             "design_server_stop",
             "design_mcp_entry",
+            "design_claude_plugin",
             "help_open",
             "studio_code_state",
             "studio_quit_for_rebuild",

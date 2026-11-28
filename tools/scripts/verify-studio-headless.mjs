@@ -287,6 +287,7 @@ export const designProject = (checkout, designPort) => ({
 });
 
 export const STUB_MCP_ENTRY = '/opt/Ethlete Studio/cli-runtime/src/bin.js';
+export const STUB_CLAUDE_PLUGIN = '/opt/Ethlete Studio/claude-plugin';
 
 const IDLE_HOST_COMMANDS = [
   'design_action_refused',
@@ -312,6 +313,7 @@ export const studioHostAnswer = async (command, checkout, designPort) => {
   if (command === 'design_project') return designProject(checkout, designPort);
   if (command === 'workspace_root') return checkout;
   if (command === 'design_mcp_entry') return STUB_MCP_ENTRY;
+  if (command === 'design_claude_plugin') return STUB_CLAUDE_PLUGIN;
   if (command === 'workspace_status' || command === 'workspace_diff') return '';
   if (command === 'workspace_check') return 'git diff --check passed.';
   if (IDLE_HOST_COMMANDS.includes(command)) return null;

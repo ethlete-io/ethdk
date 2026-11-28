@@ -29,6 +29,8 @@ const PRODUCT_NAME: &str = "Ethlete Studio";
 /// `RUNTIME_ENTRY` in tools/scripts/design-cli-runtime.mjs writes it. It brings its own
 /// `node_modules`, so it draws a checkout that installs no design tooling at all.
 const SHIPPED_CLI: &str = "cli-runtime/src/bin.js";
+const SHIPPED_CLAUDE_PLUGIN: &str = "claude-plugin";
+const CLAUDE_PLUGIN_MARKETPLACE: &str = ".claude-plugin/marketplace.json";
 
 /// Enough of the server's output to read a failure, short enough to send on every poll.
 const LOG_LINES: usize = 40;
@@ -1071,9 +1073,7 @@ async fn build_cli() -> StudioResult<()> {
     )))
 }
 
-/// The copy of the design tool this app ships, else in a development build the copy
-/// `nx cli-runtime` built; `None` when neither exists.
-fn shipped_cli() -> Option<PathBuf> {
+fn resource_dir() -> Option<PathBuf> {
     let package = tauri::utils::PackageInfo {
         name: PRODUCT_NAME.to_owned(),
         version: env!("CARGO_PKG_VERSION").parse().ok()?,
@@ -1082,9 +1082,13 @@ fn shipped_cli() -> Option<PathBuf> {
         crate_name: env!("CARGO_PKG_NAME"),
     };
 
-    let path = tauri::utils::platform::resource_dir(&package, &tauri::Env::default())
-        .ok()?
-        .join(SHIPPED_CLI);
+    tauri::utils::platform::resource_dir(&package, &tauri::Env::default()).ok()
+}
+
+/// The copy of the design tool this app ships, else in a development build the copy
+/// `nx cli-runtime` built; `None` when neither exists.
+fn shipped_cli() -> Option<PathBuf> {
+    let path = resource_dir()?.join(SHIPPED_CLI);
 
     if path.is_file() {
         return Some(path);
@@ -1147,6 +1151,27 @@ pub fn design_mcp_entry() -> Option<String> {
         cfg!(debug_assertions),
     )
     .map(|entry| entry.to_string_lossy().into_owned())
+}
+
+fn claude_plugin_of(shipped: Option<PathBuf>, repository: PathBuf, development: bool) -> Option<PathBuf> {
+    [shipped, development.then_some(repository)]
+        .into_iter()
+        .flatten()
+        .find(|dir| dir.join(CLAUDE_PLUGIN_MARKETPLACE).is_file())
+}
+
+/// The Claude plugin marketplace directory an agent installs `ethlete-studio` from: the copy the
+/// app ships, else in a development build this repository's copy; `None` when neither exists.
+#[tauri::command]
+pub fn design_claude_plugin() -> Option<String> {
+    claude_plugin_of(
+        resource_dir().map(|dir| dir.join(SHIPPED_CLAUDE_PLUGIN)),
+        crate::studio_code::repo_root()
+            .join("apps/ethlete-studio")
+            .join(SHIPPED_CLAUDE_PLUGIN),
+        cfg!(debug_assertions),
+    )
+    .map(|dir| dir.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -1981,6 +2006,53 @@ mod tests {
             resources.values().any(|target| target.as_str() == Some(shipped_under)),
             "no resource is bundled as {shipped_under}, so SHIPPED_CLI points at nothing"
         );
+    }
+
+    #[test]
+    fn the_shipped_claude_plugin_is_where_the_tauri_config_puts_it() {
+        let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).expect("the tauri config parses");
+        let resources = config
+            .pointer("/bundle/resources")
+            .and_then(Value::as_object)
+            .expect("the bundle ships resources");
+
+        assert_eq!(
+            resources.get("../claude-plugin").and_then(Value::as_str),
+            Some(SHIPPED_CLAUDE_PLUGIN),
+            "the claude-plugin folder is not bundled as {SHIPPED_CLAUDE_PLUGIN}, so the dialog names no plugin"
+        );
+        assert!(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../claude-plugin")
+                .join(CLAUDE_PLUGIN_MARKETPLACE)
+                .is_file(),
+            "the bundled claude-plugin folder has no {CLAUDE_PLUGIN_MARKETPLACE}"
+        );
+    }
+
+    #[test]
+    fn the_claude_plugin_is_the_shipped_copy_else_the_repository_copy_in_development() {
+        let root = ground("claude-plugin");
+        let shipped = root.join("shipped");
+        let repository = root.join("repository");
+
+        assert_eq!(claude_plugin_of(Some(shipped.clone()), repository.clone(), true), None);
+
+        for dir in [&shipped, &repository] {
+            let marketplace = dir.join(CLAUDE_PLUGIN_MARKETPLACE);
+            std::fs::create_dir_all(marketplace.parent().expect("a parent")).expect("a directory");
+            std::fs::write(marketplace, "{}").expect("a marketplace");
+        }
+
+        assert_eq!(
+            claude_plugin_of(Some(shipped.clone()), repository.clone(), true),
+            Some(shipped.clone())
+        );
+        assert_eq!(
+            claude_plugin_of(None, repository.clone(), true),
+            Some(repository.clone())
+        );
+        assert_eq!(claude_plugin_of(None, repository, false), None);
     }
 
     #[test]

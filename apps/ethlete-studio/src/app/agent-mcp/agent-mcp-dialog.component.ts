@@ -69,6 +69,7 @@ export class AgentMcpDialogComponent {
 
   public entry = input<string | null>(null);
   public checkout = input('');
+  public plugin = input<string | null>(null);
 
   // eslint-disable-next-line @angular-eslint/no-output-native -- matches the other Studio dialogs' close output
   public close = output();
@@ -80,7 +81,7 @@ export class AgentMcpDialogComponent {
     const entry = this.entry();
     const checkout = this.checkout();
 
-    return entry && checkout ? designMcpLines(entry, checkout) : [];
+    return entry && checkout ? designMcpLines({ entry, checkout, plugin: this.plugin() }) : [];
   });
 
   protected projectName = computed(() => this.checkout().split(/[\\/]/).filter(Boolean).pop() ?? this.checkout());
