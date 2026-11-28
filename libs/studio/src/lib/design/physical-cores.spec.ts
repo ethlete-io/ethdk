@@ -1,4 +1,4 @@
-import { availableParallelism } from 'os';
+import { cpus } from 'os';
 import { describe, expect, it } from 'vitest';
 import { CoreProbe, physicalCoresOf } from './physical-cores';
 
@@ -24,10 +24,11 @@ describe('physicalCoresOf', () => {
     expect(physicalCoresOf(probe({ platform: 'linux', logical: () => 1 }))).toBe(1);
   });
 
+  // A CPU quota (spec:stress --slow) can shrink availableParallelism() below the host's cores; the load average stays host-wide.
   it('reads this machine as at least one core and at most its logical CPUs', () => {
     const cores = physicalCoresOf();
 
     expect(cores).toBeGreaterThanOrEqual(1);
-    expect(cores).toBeLessThanOrEqual(availableParallelism());
+    expect(cores).toBeLessThanOrEqual(cpus().length);
   });
 });
