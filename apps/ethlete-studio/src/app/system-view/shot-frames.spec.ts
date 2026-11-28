@@ -77,4 +77,28 @@ describe('shotSizesOf', () => {
     expect(reported['current reset']?.width).toBe(listed['current reset']?.width);
     expect(rowWidthOf({ row: current, sizes: reported, fallback: 230 })).toBe(228);
   });
+
+  it('sizes a shot the listing misses from its loaded picture until a live frame reports, so it does not take the row width', () => {
+    const current: SketchRowOf = { key: CURRENT, width: null, shots: [shotOf('reset'), shotOf('reset-focus-visible')] };
+    const frames = [frameOf(null, 'reset-focus-visible', 230)];
+    const pictures = {
+      'current reset': { width: 202, height: 62 },
+      'current reset-focus-visible': { width: 999, height: 1 },
+    };
+    const pictured = shotSizesOf({ rows: [current], part: 'components/title-card', frames, pictures, live: {} });
+    const reported = shotSizesOf({
+      rows: [current],
+      part: 'components/title-card',
+      frames,
+      pictures,
+      live: { 'current reset': { width: 204, height: 62 } },
+    });
+
+    expect(pictured).toEqual({
+      'current reset': { width: 202 },
+      'current reset-focus-visible': { width: 230, height: 200 },
+    });
+    expect(rowWidthOf({ row: current, sizes: pictured, fallback: undefined })).toBe(230);
+    expect(reported['current reset']).toEqual({ width: 204, height: 62 });
+  });
 });

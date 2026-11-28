@@ -5,17 +5,20 @@ type FrameSize = { width?: number; height?: number };
 
 /**
  * The size of each shot of `rows` by its `<row> <state>` key: the frame the design server lists for it (`frames`),
- * with every side a live frame reported (`live`) over it. An inherited state takes the product's frame.
+ * else the width of its loaded picture (`pictures`) for a fitted shot, with every side a live frame reported (`live`)
+ * over it. An inherited state takes the product's frame.
  */
 export const shotSizesOf = ({
   rows,
   part,
   frames = [],
+  pictures = {},
   live,
 }: {
   rows: readonly SketchRowOf[];
   part: string;
   frames?: readonly ShotFrame[];
+  pictures?: Record<string, { width: number }>;
   live: Record<string, FrameSize>;
 }): Record<string, FrameSize> => {
   const listed: Record<string, FrameSize> = Object.fromEntries(
@@ -30,8 +33,12 @@ export const shotSizesOf = ({
             entry.state === state &&
             (size === undefined || entry.preset === size || entry.width === Number(size)),
         );
+        const key = `${row.key} ${shot.state}`;
+        const picture = size === undefined ? pictures[key] : undefined;
 
-        return entry ? [[`${row.key} ${shot.state}`, entry.frame] as const] : [];
+        if (entry) return [[key, entry.frame] as const];
+
+        return picture ? [[key, { width: picture.width }] as const] : [];
       }),
     ),
   );

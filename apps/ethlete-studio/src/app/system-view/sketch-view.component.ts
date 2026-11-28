@@ -733,13 +733,14 @@ export class SketchViewComponent {
 
   protected rows = computed<SketchRow[]>(() => {
     const sketch = this.sketch();
+    const pictures = this.pictureSizes();
     const measured = shotSizesOf({
       rows: this.sketchRows(),
       part: sketchPartOf(sketch),
       frames: sketch.shotFrames,
+      pictures,
       live: this.measured(),
     });
-    const pictures = this.pictureSizes();
     const sizes = Object.entries(measured);
     const tallestOf = (state?: string) =>
       widestOf(

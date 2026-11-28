@@ -6042,6 +6042,9 @@ const CASES = [
       await settle(page);
       const after = await screenRect();
       const cameraAfter = await probe(page);
+
+      if (process.env['STUDIO_E2E_SHOTS'])
+        await page.screenshot({ path: join(process.env['STUDIO_E2E_SHOTS'], 'chip-panel-hidden.png') });
       const kept =
         !!before &&
         !!after &&
