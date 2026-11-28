@@ -128,7 +128,9 @@ describe('DesignHarnessComponent', () => {
     );
     const element = await render(`?part=components%2Fdisclosure&state=rest-hover&props=${props}`);
 
-    expect(element.querySelector('ethlete-disclosure')?.textContent).toContain('2 states of pages/inbox');
+    await vi.waitFor(() =>
+      expect(element.querySelector('ethlete-disclosure')?.textContent).toContain('2 states of pages/inbox'),
+    );
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });
