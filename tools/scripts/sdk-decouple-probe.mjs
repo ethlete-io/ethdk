@@ -60,9 +60,14 @@ export const probeSteps = () => [
     quiet: true,
   })),
   {
+    name: 'nx build design',
+    command: 'yarn',
+    args: ['nx', 'build', 'design', '--skip-nx-cache', '--output-style=static'],
+  },
+  {
     name: 'design mcp initialize',
     command: process.execPath,
-    args: ['dist/libs/cli/src/index.js', 'design', 'mcp'],
+    args: ['dist/libs/design/src/bin.js', 'design', 'mcp'],
     input: JSON.stringify(INITIALIZE) + '\n',
     timeout: 15_000,
   },

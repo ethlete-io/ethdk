@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 // Must match PINNED_FILE in tools/scripts/studio-code.mjs.
 const PINNED_COMMIT_FILE = 'pinned-commit';
 
-const CLI_SOURCE_DIRS = ['src', 'design', 'playwright'];
+const CLI_SOURCE_DIRS = ['src', 'playwright'];
 const DESIGN_SOURCE_DIRS = ['src', 'design'];
 const CLI_CORE_SOURCE_DIRS = ['src'];
 const MANIFESTS = ['package.json'];
@@ -53,11 +53,10 @@ const sourceHashOf = (base: string, sourceDirs: string[]) => {
   return hash.digest('hex');
 };
 
-/** Hash of the CLI sources that end up in a build, including `libs/cli/package.json` and the sibling `libs/design` and `libs/cli-core` the build bundles: contents and paths, not mtimes. */
+/** Hash of the CLI sources that end up in a build, including `libs/cli/package.json` and the sibling `libs/cli-core` the build bundles: contents and paths, not mtimes. */
 export const cliSourceHash = (cliRoot: string) =>
   sourceHashOf(cliRoot, [
     ...CLI_SOURCE_DIRS.map((dir) => join(cliRoot, dir)),
-    ...DESIGN_SOURCE_DIRS.map((dir) => join(cliRoot, '..', 'design', dir)),
     ...CLI_CORE_SOURCE_DIRS.map((dir) => join(cliRoot, '..', 'cli-core', dir)),
   ]);
 
@@ -68,21 +67,21 @@ export const designSourceHash = (designRoot: string) =>
     ...CLI_CORE_SOURCE_DIRS.map((dir) => join(designRoot, '..', 'cli-core', dir)),
   ]);
 
-const cliRootAbove = (start: string): string | undefined => {
+const designRootAbove = (start: string): string | undefined => {
   const dir = resolve(start);
-  const cliRoot = join(dir, 'libs', 'cli');
+  const designRoot = join(dir, 'libs', 'design');
 
-  if (existsSync(join(cliRoot, 'src'))) return cliRoot;
+  if (existsSync(join(designRoot, 'src'))) return designRoot;
 
-  return dirname(dir) === dir ? undefined : cliRootAbove(dirname(dir));
+  return dirname(dir) === dir ? undefined : designRootAbove(dirname(dir));
 };
 
-/** The refusal text when the libs/cli sources of the checkout at or above `root` differ from what `buildDir` was built from, else undefined. */
-export const staleCliBuildMessage = (options: { root: string; buildDir: string }) => {
-  const cliRoot = cliRootAbove(options.root);
+/** The refusal text when the libs/design sources of the checkout at or above `root` differ from what `buildDir` was built from, else undefined. */
+export const staleDesignBuildMessage = (options: { root: string; buildDir: string }) => {
+  const designRoot = designRootAbove(options.root);
   const infoPath = join(options.buildDir, 'build-info.json');
 
-  if (!cliRoot || existsSync(join(options.buildDir, PINNED_COMMIT_FILE))) return undefined;
+  if (!designRoot || existsSync(join(options.buildDir, PINNED_COMMIT_FILE))) return undefined;
 
   let recorded: unknown;
 
@@ -92,12 +91,12 @@ export const staleCliBuildMessage = (options: { root: string; buildDir: string }
     recorded = undefined;
   }
 
-  if (recorded === cliSourceHash(cliRoot)) return undefined;
+  if (recorded === designSourceHash(designRoot)) return undefined;
 
   return [
-    'This CLI build is stale: libs/cli, libs/cli-core or libs/design sources differ from what dist/libs/cli was built from,',
-    'so its results can be wrong (`nx compile cli` does not refresh dist). Rebuild it:',
+    'This design build is stale: libs/design or libs/cli-core sources differ from what dist/libs/design was built from,',
+    'so its results can be wrong. Rebuild it:',
     '',
-    '  NX_NO_CLOUD=true npx nx build cli',
+    '  NX_NO_CLOUD=true npx nx build design',
   ].join('\n');
 };

@@ -188,7 +188,7 @@ export const runRepeatGate = async (
   const env = { ...process.env, NX_NO_CLOUD: 'true' };
 
   try {
-    if (all) execFileSync('npx', ['nx', 'build', 'cli'], { cwd, stdio: 'ignore', env });
+    if (all) execFileSync('npx', ['nx', 'build', 'design'], { cwd, stdio: 'ignore', env });
     execFileSync(
       'npx',
       ['nx', 'build', 'ethlete-studio', `--outputPath=${built}`, '--excludeTaskDependencies', '--skip-nx-cache'],

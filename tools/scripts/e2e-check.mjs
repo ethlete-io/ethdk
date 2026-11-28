@@ -17,31 +17,26 @@ const changedFilesOf = (repo, commit) =>
     .split('\n')
     .filter(Boolean);
 
-export const cliBuildProblem = (dir) => {
-  const dist = join(dir, 'dist/libs/cli');
+export const designBuildProblem = (dir) => {
+  const dist = join(dir, 'dist/libs/design');
 
-  if (!existsSync(join(dist, 'src/index.js'))) return 'dist/libs/cli is missing from the tree';
+  if (!existsSync(join(dist, 'src/bin.js'))) return 'dist/libs/design is missing from the tree';
 
   if (!(realpathSync(dist) + sep).startsWith(realpathSync(dir) + sep))
-    return `dist/libs/cli of the tree resolves outside it (${realpathSync(dist)})`;
-
-  const hasSourceHashGuard = ['cli-core', 'cli'].some((lib) =>
-    existsSync(join(dir, 'libs', lib, 'src/lib/source-hash.ts')),
-  );
-  if (!hasSourceHashGuard) return undefined;
+    return `dist/libs/design of the tree resolves outside it (${realpathSync(dist)})`;
 
   let recorded;
   try {
     recorded = JSON.parse(readFileSync(join(dist, 'build-info.json'), 'utf8')).sourceHash;
   } catch {
-    return 'dist/libs/cli of the tree has no build-info.json';
+    return 'dist/libs/design of the tree has no build-info.json';
   }
 
-  const { cliSourceHash } = createRequire(import.meta.url)(join(dist, 'src/lib/source-hash.js'));
+  const { designSourceHash } = createRequire(import.meta.url)(join(dist, 'src/lib/source-hash.js'));
 
-  return recorded === cliSourceHash(join(dir, 'libs/cli'))
+  return recorded === designSourceHash(join(dir, 'libs/design'))
     ? undefined
-    : 'dist/libs/cli of the tree was not built from the tree revision (source hash differs)';
+    : 'dist/libs/design of the tree was not built from the tree revision (source hash differs)';
 };
 
 export const createRevisionWorktree = (repo, commit) => {
@@ -221,15 +216,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const scratch = mkdtempSync(join(tmpdir(), 'e2e-check-'));
 
       try {
-        stamp('cli build starting');
-        execFileSync('npx', ['nx', 'build', 'cli', '--skip-nx-cache'], {
+        stamp('design build starting');
+        execFileSync('npx', ['nx', 'build', 'design', '--skip-nx-cache'], {
           cwd: repo,
           stdio: 'ignore',
           env: { ...process.env, NX_NO_CLOUD: 'true', NX_DAEMON: 'false' },
         });
-        const problem = cliBuildProblem(repo);
+        const problem = designBuildProblem(repo);
 
-        if (problem) throw new Error(`cli build does not match the revision: ${problem}`);
+        if (problem) throw new Error(`design build does not match the revision: ${problem}`);
 
         stamp('studio build starting');
         execFileSync(

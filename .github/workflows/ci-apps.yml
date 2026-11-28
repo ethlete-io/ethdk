@@ -137,7 +137,7 @@ jobs:
 
       # The design server answers 503 on /__design/system until the render packages of
       # .ethlete/design/config.json (dist/libs/components, dist/libs/core) exist.
-      - run: yarn nx run-many -t build -p cli,components,core
+      - run: yarn nx run-many -t build -p design,components,core
 
       - run: set -o pipefail; yarn studio:e2e 2>&1 | tee "$RUNNER_TEMP/studio-e2e.log"
         timeout-minutes: 40
@@ -336,7 +336,7 @@ jobs:
         with:
           nx-cache-key: webkit-design-events
 
-      - run: yarn nx build cli
+      - run: yarn nx build design
 
       # WKWebView drops an SSE response that sends no bytes for 60 s; Chromium does not.
       - run: node tools/scripts/verify-webkit-design-events.mjs

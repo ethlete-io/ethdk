@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 
 const USAGE =
-  'usage: node tools/scripts/resident-e2e.mjs --target <yarn scratch:checkout dir> [--cli <index.js>] [--save <dir>]';
+  'usage: node tools/scripts/resident-e2e.mjs --target <yarn scratch:checkout dir> [--cli <bin.js>] [--save <dir>]';
 
 const MARKER = '.scratch-checkout';
 const MARKER_ASIDE = '.scratch-checkout.resident-e2e';
@@ -50,7 +50,7 @@ export const argsOf = (argv) => {
 
   if (!options.target) return { error: USAGE };
 
-  return { ...options, cli: options.cli ?? join(options.target, 'dist/libs/cli/src/index.js') };
+  return { ...options, cli: options.cli ?? join(options.target, 'dist/libs/design/src/bin.js') };
 };
 
 /** What one compare run showed for `state`: its line, the `pictures:` dir, and whether the resident started. */
@@ -147,7 +147,7 @@ export const proveResident = (options) => {
   }
 
   if (!existsSync(options.cli)) {
-    console.error(`resident-e2e: no CLI build at ${options.cli} - build it or copy dist/ into the scratch checkout`);
+    console.error(`resident-e2e: no design build at ${options.cli} - build it or copy dist/ into the scratch checkout`);
 
     return 2;
   }

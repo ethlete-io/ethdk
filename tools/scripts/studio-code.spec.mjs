@@ -25,23 +25,23 @@ const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
 const C = 'c'.repeat(40);
 
-test('a dirty libs/cli names the build commit and the command that runs the working copy', () => {
+test('dirty design sources names the build commit and the command that runs the working copy', () => {
   const note = dirtyCliNoteOf({ sha: B, dirty: true, args: ['check', '--product', 'sdk'] });
 
-  assert.match(note, /built from bbbbbbbbb; CLI sources have uncommitted changes/);
+  assert.match(note, /built from bbbbbbbbb; design sources have uncommitted changes/);
   assert.match(note, /yarn et:design --working-tree check --product sdk$/);
 });
 
-test('the build mark names the commit, and +dirty when libs/cli differs from it', () => {
+test('the build mark names the commit, and +dirty when design sources differ from it', () => {
   assert.equal(cliBuildMarkOf({ sha: B, dirty: false }), 'bbbbbbbbb');
   assert.equal(cliBuildMarkOf({ sha: B, dirty: true }), 'bbbbbbbbb+dirty');
 });
 
-test('a clean libs/cli prints no note', () => {
+test('clean design sources prints no note', () => {
   assert.equal(dirtyCliNoteOf({ sha: B, dirty: false, args: ['check'] }), null);
 });
 
-test('a dirty libs/cli builds the last commit when the kept copy is older', () => {
+test('dirty design sources builds the last commit when the kept copy is older', () => {
   assert.deepEqual(cliCopyPlan({ latest: B, dirty: true, copies: [A, C], distMatches: true }), {
     action: 'build',
     sha: B,
@@ -49,29 +49,29 @@ test('a dirty libs/cli builds the last commit when the kept copy is older', () =
 });
 
 // A restart without a CLI copy builds it from the committed code only.
-test('a dirty libs/cli without any copy builds the committed state', () => {
+test('dirty design sources without any copy builds the committed state', () => {
   assert.deepEqual(cliCopyPlan({ latest: B, dirty: true, copies: [], distMatches: true }), {
     action: 'build',
     sha: B,
   });
 });
 
-// A dirty libs/cli keeps the copy of the last commit.
-test('a dirty libs/cli keeps the copy of the last commit', () => {
+// Dirty design sources keeps the copy of the last commit.
+test('dirty design sources keeps the copy of the last commit', () => {
   assert.deepEqual(cliCopyPlan({ latest: B, dirty: true, copies: [A, B], distMatches: true }), {
     action: 'use',
     sha: B,
   });
 });
 
-test('a clean libs/cli takes the build when it matches the commit', () => {
+test('clean design sources take the build when it matches the commit', () => {
   assert.deepEqual(cliCopyPlan({ latest: B, dirty: false, copies: [A], distMatches: true }), {
     action: 'copy',
     sha: B,
   });
 });
 
-test('a clean libs/cli whose build does not match builds the commit', () => {
+test('clean design sources whose build does not match builds the commit', () => {
   assert.deepEqual(cliCopyPlan({ latest: B, dirty: false, copies: [A], distMatches: false }), {
     action: 'build',
     sha: B,
@@ -119,16 +119,16 @@ const waitForPort = async (port) => {
 };
 
 const fakeBuild = (root, tree) => {
-  const dir = join(tree, 'dist/libs/cli/src');
+  const dir = join(tree, 'dist/libs/design/src');
 
   mkdirSync(dir, { recursive: true });
   writeFileSync(
-    join(dir, 'index.js'),
+    join(dir, 'bin.js'),
     `require('node:net').createServer().listen(Number(process.argv[2]), '127.0.0.1');\n`,
   );
 };
 
-test('a dirty libs/cli with a copy without a pinned commit still serves the last commit', async () => {
+test('dirty design sources with a copy without a pinned commit still serves the last commit', async () => {
   const root = mkdtempSync(join(tmpdir(), 'studio-code-spec-'));
   let server;
 
@@ -136,8 +136,8 @@ test('a dirty libs/cli with a copy without a pinned commit still serves the last
     git(root, 'init', '-q');
     git(root, 'config', 'user.email', 'spec@example.com');
     git(root, 'config', 'user.name', 'spec');
-    mkdirSync(join(root, 'libs/cli'), { recursive: true });
-    writeFileSync(join(root, 'libs/cli/file.txt'), 'one\n');
+    mkdirSync(join(root, 'libs/design'), { recursive: true });
+    writeFileSync(join(root, 'libs/design/file.txt'), 'one\n');
     git(root, 'add', '.');
     git(root, 'commit', '-qm', 'init');
 
@@ -145,8 +145,8 @@ test('a dirty libs/cli with a copy without a pinned commit still serves the last
     const unpinned = join(root, 'tmp/studio-cli', latest);
 
     mkdirSync(join(unpinned, 'src'), { recursive: true });
-    writeFileSync(join(unpinned, 'src/index.js'), 'throw new Error("stale copy");\n');
-    writeFileSync(join(root, 'libs/cli/file.txt'), 'two\n');
+    writeFileSync(join(unpinned, 'src/bin.js'), 'throw new Error("stale copy");\n');
+    writeFileSync(join(root, 'libs/design/file.txt'), 'two\n');
 
     const copy = ensureCliCopy(root, { log: quiet, build: fakeBuild });
 
@@ -166,15 +166,15 @@ test('a dirty libs/cli with a copy without a pinned commit still serves the last
   }
 });
 
-test('a clean libs/cli without dist/libs/cli builds the last commit', () => {
+test('clean design sources without dist/libs/design builds the last commit', () => {
   const root = mkdtempSync(join(tmpdir(), 'studio-code-spec-'));
 
   try {
     git(root, 'init', '-q');
     git(root, 'config', 'user.email', 'spec@example.com');
     git(root, 'config', 'user.name', 'spec');
-    mkdirSync(join(root, 'libs/cli'), { recursive: true });
-    writeFileSync(join(root, 'libs/cli/file.txt'), 'one\n');
+    mkdirSync(join(root, 'libs/design'), { recursive: true });
+    writeFileSync(join(root, 'libs/design/file.txt'), 'one\n');
     git(root, 'add', '.');
     git(root, 'commit', '-qm', 'init');
 
@@ -191,27 +191,27 @@ test('a clean libs/cli without dist/libs/cli builds the last commit', () => {
 
 const copyingBuild = (root, output) => {
   mkdirSync(join(output, 'src'), { recursive: true });
-  writeFileSync(join(output, 'src/index.js'), readFileSync(join(root, 'libs/cli/file.txt'), 'utf8'));
+  writeFileSync(join(output, 'src/bin.js'), readFileSync(join(root, 'libs/design/file.txt'), 'utf8'));
 };
 
-test('the working-tree copy builds the uncommitted libs/cli into its own scratch dist, marked dirty', () => {
+test('the working-tree copy builds the uncommitted design sources into its own scratch dist, marked dirty', () => {
   const root = mkdtempSync(join(tmpdir(), 'studio-code-spec-'));
 
   try {
     git(root, 'init', '-q');
     git(root, 'config', 'user.email', 'spec@example.com');
     git(root, 'config', 'user.name', 'spec');
-    mkdirSync(join(root, 'libs/cli'), { recursive: true });
-    writeFileSync(join(root, 'libs/cli/file.txt'), 'committed\n');
+    mkdirSync(join(root, 'libs/design'), { recursive: true });
+    writeFileSync(join(root, 'libs/design/file.txt'), 'committed\n');
     git(root, 'add', '.');
     git(root, 'commit', '-qm', 'init');
-    writeFileSync(join(root, 'libs/cli/file.txt'), 'uncommitted\n');
+    writeFileSync(join(root, 'libs/design/file.txt'), 'uncommitted\n');
 
     const copy = workingTreeCliCopy(root, { log: quiet, build: copyingBuild, id: 'spec' });
     const sha = git(root, 'rev-parse', 'HEAD');
 
     assert.equal(copy.dir, join(root, WORKING_CLI_CACHE, 'spec'));
-    assert.equal(copy.entry, join(copy.dir, 'src/index.js'));
+    assert.equal(copy.entry, join(copy.dir, 'src/bin.js'));
     assert.equal(readFileSync(copy.entry, 'utf8'), 'uncommitted\n');
     assert.equal(copy.mark, `${sha.slice(0, 9)}+dirty`);
     assert.equal(existsSync(join(root, 'dist')), false);
@@ -228,8 +228,8 @@ test('with build null, a copy that needs a build is null and nothing is built', 
     git(root, 'init', '-q');
     git(root, 'config', 'user.email', 'spec@example.com');
     git(root, 'config', 'user.name', 'spec');
-    mkdirSync(join(root, 'libs/cli'), { recursive: true });
-    writeFileSync(join(root, 'libs/cli/file.txt'), 'one\n');
+    mkdirSync(join(root, 'libs/design'), { recursive: true });
+    writeFileSync(join(root, 'libs/design/file.txt'), 'one\n');
     git(root, 'add', '.');
     git(root, 'commit', '-qm', 'init');
 
@@ -278,7 +278,7 @@ test('the push state comes from the built CLI and is null without one', () => {
   try {
     assert.equal(pushStateOf(root), null);
 
-    const module = join(root, 'dist/libs/cli/src/lib/design');
+    const module = join(root, 'dist/libs/design/src/lib/design');
     mkdirSync(module, { recursive: true });
     writeFileSync(
       join(module, 'push-status.js'),
@@ -297,7 +297,7 @@ test('the uncommitted lines come from the built CLI and are empty without one', 
   try {
     assert.deepEqual(uncommittedOf(root), []);
 
-    const module = join(root, 'dist/libs/cli/src/lib/design');
+    const module = join(root, 'dist/libs/design/src/lib/design');
     mkdirSync(module, { recursive: true });
     writeFileSync(
       join(module, 'uncommitted-state.js'),
@@ -316,8 +316,8 @@ const phaseSpecRepo = () => {
   git(root, 'init', '-q');
   git(root, 'config', 'user.email', 'spec@example.com');
   git(root, 'config', 'user.name', 'spec');
-  mkdirSync(join(root, 'libs/cli'), { recursive: true });
-  writeFileSync(join(root, 'libs/cli/file.txt'), 'one\n');
+  mkdirSync(join(root, 'libs/design'), { recursive: true });
+  writeFileSync(join(root, 'libs/design/file.txt'), 'one\n');
   git(root, 'add', '.');
   git(root, 'commit', '-qm', 'init');
 
@@ -331,9 +331,9 @@ for (const lib of ['cli-core', 'design']) {
 
     const source = join('libs', lib, 'src', 'file.ts');
     const build = (_root, tree) => {
-      const output = join(tree, 'dist/libs/cli/src');
+      const output = join(tree, 'dist/libs/design/src');
       mkdirSync(output, { recursive: true });
-      writeFileSync(join(output, 'index.js'), readFileSync(join(tree, source)));
+      writeFileSync(join(output, 'bin.js'), readFileSync(join(tree, source)));
     };
 
     mkdirSync(join(root, source, '..'), { recursive: true });
@@ -357,6 +357,20 @@ for (const lib of ['cli-core', 'design']) {
     assert.equal(readFileSync(dirty.entry, 'utf8'), 'after\n');
   });
 }
+
+test('a libs/cli-only commit keeps the pinned design copy', (t) => {
+  const root = phaseSpecRepo();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const first = ensureCliCopy(root, { log: quiet, build: fakeBuild });
+
+  mkdirSync(join(root, 'libs/cli/src'), { recursive: true });
+  writeFileSync(join(root, 'libs/cli/src/file.ts'), 'cli\n');
+  git(root, 'add', 'libs/cli');
+  git(root, 'commit', '-qm', 'cli change');
+
+  assert.deepEqual(ensureCliCopy(root, { log: quiet, build: null }), first);
+});
 
 test('a CLI build logs the cli-build phase before the build runs, a kept copy logs none', () => {
   const root = phaseSpecRepo();

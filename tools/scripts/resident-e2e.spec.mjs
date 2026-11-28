@@ -52,6 +52,6 @@ describe('resident-e2e', () => {
 
   it('asks for a target', () => {
     assert.match(argsOf([]).error, /usage/);
-    assert.equal(argsOf(['--target', '/x']).cli, '/x/dist/libs/cli/src/index.js');
+    assert.equal(argsOf(['--target', '/x']).cli, '/x/dist/libs/design/src/bin.js');
   });
 });

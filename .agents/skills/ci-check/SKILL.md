@@ -52,12 +52,12 @@ yarn nx e2e timetrack-e2e                 # 20. timetrack app e2e, against the h
 yarn nx e2e docs-examples-e2e             # 21. theming baseline on the docs examples (B-65 expected red)
 ```
 
-The workflow's `studio` job ("Studio rules") builds the CLI and runs the Studio design rules; locally:
+The workflow's `studio` job ("Studio rules") builds the design tool and runs the Studio design rules; locally:
 
 ```bash
-yarn nx build cli
-node dist/libs/cli/src/index.js design check --product studio
-node dist/libs/cli/src/index.js design check --product studio --slow --base "$(git merge-base HEAD origin/next)"
+yarn nx build design
+node dist/libs/design/src/bin.js design check --product studio
+node dist/libs/design/src/bin.js design check --product studio --slow --base "$(git merge-base HEAD origin/next)"
 ```
 
 The `.husky/pre-push` hook runs only the cheap part: a format check of the committed files in the pushed

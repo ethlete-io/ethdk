@@ -24,7 +24,7 @@ export const parseBiteArgs = (argv) => {
 
 export const E2E_REFUSED = 2;
 
-export const biteVerdict = (status, subject = 'the old CLI') => {
+export const biteVerdict = (status, subject = 'the old design build') => {
   if (status === 0) return { bites: false, message: `the e2e passes on ${subject}: the new case does not bite` };
   if (status === E2E_REFUSED)
     return { refused: true, message: `the e2e refused its arguments on ${subject}: no proof` };
@@ -86,9 +86,9 @@ const main = () => {
   try {
     execFileSync('git', ['worktree', 'add', '--detach', old, parsed.ref], { cwd: root, stdio: 'inherit' });
     if (!existsSync(join(old, 'node_modules'))) symlinkSync(join(root, 'node_modules'), join(old, 'node_modules'));
-    execFileSync('npx', ['nx', 'build', 'cli', '--skip-nx-cache'], { cwd: old, stdio: 'inherit', env });
+    execFileSync('npx', ['nx', 'build', 'design', '--skip-nx-cache'], { cwd: old, stdio: 'inherit', env });
 
-    const entry = join(old, 'dist/libs/cli/src/index.js');
+    const entry = join(old, 'dist/libs/design/src/bin.js');
     const run = spawnSync(process.execPath, [join(root, RUNNER), ...parsed.e2eArgs], {
       cwd: root,
       stdio: 'inherit',

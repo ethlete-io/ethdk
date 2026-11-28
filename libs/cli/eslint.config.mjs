@@ -10,27 +10,8 @@ export default [
       '@nx/dependency-checks': [
         'error',
         {
-          // `et design check` resolves playwright and typescript out of the checkout it draws, or out of
-          // this package, so neither shows up as an import. `@ethlete/design` and `@ethlete/cli-core` are compiled into this package, and the
-          // rest are imports of that bundled lib.
-          ignoredDependencies: [
-            'playwright',
-            'typescript',
-            '@ethlete/design',
-            '@ethlete/cli-core',
-            '@angular/compiler',
-            '@angular/core',
-            '@angular/forms',
-            '@angular/platform-browser',
-            '@angular/platform-server',
-            '@tailwindcss/node',
-            '@tailwindcss/postcss',
-            'jiti',
-            'postcss',
-            'postcss-selector-parser',
-            'rxjs',
-            'vite',
-          ],
+          // `@ethlete/cli-core` is compiled into this package; the playwright failure reporter imports only its types.
+          ignoredDependencies: ['playwright', '@ethlete/cli-core'],
           ignoredFiles: [
             '{projectRoot}/eslint.config.{js,cjs,mjs,ts,cts,mts}',
             '{projectRoot}/src/**/*.spec.ts',

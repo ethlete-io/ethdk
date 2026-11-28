@@ -4,9 +4,6 @@ import { dirname, join, relative, sep } from 'path';
 import ts from 'typescript';
 import { afterAll, describe, expect, it } from 'vitest';
 
-const COMMAND_WIRING_SPECIFIER = '@ethlete/design';
-const COMMAND_WIRING_NAME = 'designCommand';
-
 const NON_LITERAL_LOADS_ALLOWED = new Set<string>([
   'design/src/lib/design/browser.ts',
   'design/src/lib/design/commit-hunks.ts',
@@ -34,7 +31,6 @@ interface Layout {
 }
 
 const designDirOf = (layout: Layout) => join(layout.root, 'design', 'src');
-const cliIndexOf = (layout: Layout) => join(layout.root, 'cli', 'src', 'index.ts');
 
 interface Load {
   specifier: string | null;
@@ -162,16 +158,6 @@ const outsideImportsOfDesign = (layout: Layout, files: string[]) =>
     .filter((file) => !isInside(designDirOf(layout), file))
     .flatMap((file) => localLoadsOf(layout, file).map((load) => ({ file, ...load })))
     .filter(({ target }) => target !== null && isInside(designDirOf(layout), target))
-    .filter(
-      ({ file, specifier, names }) =>
-        !(
-          file === cliIndexOf(layout) &&
-          specifier === COMMAND_WIRING_SPECIFIER &&
-          names !== 'all' &&
-          names.length === 1 &&
-          names[0] === COMMAND_WIRING_NAME
-        ),
-    )
     .map(({ file, specifier }) => describeRow(layout, file, specifier));
 
 const designWritesBypassingJournal = (layout: Layout, files: string[]) =>
@@ -215,7 +201,7 @@ describe('the boundary between libs/cli, libs/cli-core and libs/design', () => {
     ...sourceFiles(designDirOf(layout)),
   ];
 
-  it('keeps CLI and CLI core files from importing design, except the et design command wiring', () => {
+  it('keeps CLI and CLI core files from importing design', () => {
     expect(outsideImportsOfDesign(layout, files)).toEqual([]);
   });
 
@@ -267,7 +253,7 @@ describe('the design boundary checks', () => {
     ]);
   });
 
-  it('lets index.ts import only designCommand from design', () => {
+  it('refuses the design command in index.ts too, which forwards et design instead', () => {
     const wiring = (text: string) => fixture({ ...designFiles, 'cli/src/index.ts': text });
     const rowsOf = (text: string) => {
       const { layout, files } = wiring(text);
@@ -275,7 +261,7 @@ describe('the design boundary checks', () => {
       return outsideImportsOfDesign(layout, files);
     };
 
-    expect(rowsOf("import { designCommand } from '@ethlete/design';")).toEqual([]);
+    expect(rowsOf("import { designCommand } from '@ethlete/design';")).toHaveLength(1);
     expect(rowsOf("export * from '@ethlete/design';")).toHaveLength(1);
     expect(rowsOf("import * as design from '@ethlete/design';")).toHaveLength(1);
     expect(rowsOf("import { designCommand, other } from '@ethlete/design';")).toHaveLength(1);

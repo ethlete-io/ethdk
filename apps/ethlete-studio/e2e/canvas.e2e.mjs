@@ -149,7 +149,7 @@ const slowedNote = `${framesDelayedNote}${cpuRate === 1 ? '' : `, renderer CPU s
 
 const TIMINGS_FILE = join(root, 'node_modules/.cache/studio-e2e/canvas-timings.json');
 
-const cliEntry = resolve(root, process.env['STUDIO_CLI_ENTRY'] ?? 'dist/libs/cli/src/index.js');
+const cliEntry = resolve(root, process.env['STUDIO_CLI_ENTRY'] ?? 'dist/libs/design/src/bin.js');
 
 const GONE_TARGETS = { Merge: 'components/title-bar', Discard: 'components/tree-row' };
 

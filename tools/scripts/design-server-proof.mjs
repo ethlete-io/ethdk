@@ -10,7 +10,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { HOLD_LISTINGS_MS, runOnce } from './studio-e2e-repeat.mjs';
 
 const USAGE =
-  'usage: node tools/scripts/design-server-proof.mjs [--target <checkout>] [--cli <index.js>] [--part <sketch>] [--only <P1..P7>] [--load <busy processes>]';
+  'usage: node tools/scripts/design-server-proof.mjs [--target <checkout>] [--cli <bin.js>] [--part <sketch>] [--only <P1..P7>] [--load <busy processes>]';
 
 export const P1_TARGETS = { coldMs: 10_000, warmMs: 5_000, warmRuns: 3 };
 export const P5_TARGETS = { runs: 5 };
@@ -92,7 +92,7 @@ export const argsOf = (argv) => {
 
   if (!Number.isInteger(load) || load < 0) return { error: `--load needs a whole number\n${USAGE}`, code: 2 };
 
-  return { ...options, load, target, cli: resolve(options.cli ?? join(target, 'dist/libs/cli/src/index.js')) };
+  return { ...options, load, target, cli: resolve(options.cli ?? join(target, 'dist/libs/design/src/bin.js')) };
 };
 
 const design = ({ target, cli }, args, env) => {
@@ -249,7 +249,7 @@ export const psRowsOf = (text) =>
   });
 
 const isChromium = (args) => /(chrome|chromium|headless_shell)[^/\s]*(\s|$)/i.test(args.split(' --')[0]);
-const isDesignProcess = (args) => /\/cli\/src\/index\.js design( __resident\b|$)/.test(args);
+const isDesignProcess = (args) => /\/(?:cli\/src\/index|design\/src\/bin)\.js design( __resident\b|$)/.test(args);
 
 /**
  * The design processes (`design serve`, `__resident`) whose working directory is `target`, the Chromium roots under
@@ -648,7 +648,9 @@ const main = async () => {
     process.exit(options.code);
   }
   if (!existsSync(options.cli)) {
-    console.error(`design-server-proof: no CLI build at ${options.cli} - run \`npx nx build cli\` in the checkout`);
+    console.error(
+      `design-server-proof: no design build at ${options.cli} - run \`npx nx build design\` in the checkout`,
+    );
     process.exit(2);
   }
 

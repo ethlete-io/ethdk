@@ -18,7 +18,9 @@ const workingTree = process.argv.slice(2).includes(WORKING_TREE);
 const args = process.argv.slice(2).filter((arg) => arg !== WORKING_TREE);
 
 if (workingTree && process.env.ETHLETE_DESIGN_CLI_ENTRY) {
-  console.error(`et-design: ${WORKING_TREE} builds its own CLI; unset ETHLETE_DESIGN_CLI_ENTRY or drop the option.`);
+  console.error(
+    `et-design: ${WORKING_TREE} builds its own design tool; unset ETHLETE_DESIGN_CLI_ENTRY or drop the option.`,
+  );
   process.exit(2);
 }
 
@@ -27,7 +29,7 @@ if (
   spawnSync('git', ['rev-parse', '--git-dir'], { cwd: root, stdio: 'ignore' }).status !== 0
 ) {
   console.error(
-    `et-design: ${root} is no git checkout, and the CLI copy needs git. In a scratch copy run \`npx nx build cli\`, then \`node dist/libs/cli/src/index.js design ...\`.`,
+    `et-design: ${root} is no git checkout, and the design tool copy needs git. In a scratch copy run \`npx nx build design\`, then \`node dist/libs/design/src/bin.js design ...\`.`,
   );
   process.exit(2);
 }
@@ -112,7 +114,7 @@ const { entry, mark } = (() => {
     const copy = workingTreeCliCopy(root);
 
     process.on('exit', () => rmSync(copy.dir, { recursive: true, force: true }));
-    console.error(`et:design runs the cli built from the working tree (${copy.mark}) in ${copy.dir}`);
+    console.error(`et:design runs the design tool built from the working tree (${copy.mark}) in ${copy.dir}`);
 
     return copy;
   }

@@ -159,5 +159,5 @@ writeFileSync(${JSON.stringify(markFile)}, JSON.stringify({ mark: process.env.ET
   });
 
   assert.equal(refused.status, 2);
-  assert.match(refused.stderr, /--working-tree builds its own CLI/);
+  assert.match(refused.stderr, /--working-tree builds its own design tool/);
 });

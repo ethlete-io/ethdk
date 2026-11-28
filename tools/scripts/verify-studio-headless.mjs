@@ -20,7 +20,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { HEAVY_LOCK_POLL_MS, holderLine, waitForNoHeavyRun } from './heavy-run-lock.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const cliEntry = resolve(root, process.env['STUDIO_CLI_ENTRY'] ?? 'dist/libs/cli/src/index.js');
+const cliEntry = resolve(root, process.env['STUDIO_CLI_ENTRY'] ?? 'dist/libs/design/src/bin.js');
 const TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -149,7 +149,7 @@ export const startDesignServer = (checkout, stamp, echo = false, entry = cliEntr
 
 export const missingBuildInputs = (checkout, entry = cliEntry) =>
   [
-    [entry, 'npx nx build cli'],
+    [entry, 'npx nx build design'],
     [join(checkout, 'dist/libs/components/package.json'), 'npx nx build components'],
   ]
     .filter(([path]) => !existsSync(path))
@@ -185,7 +185,7 @@ export const webkitVerdict = (statuses) => {
 };
 
 const rebuildCli = () =>
-  execFileSync('npx', ['nx', 'build', 'cli'], {
+  execFileSync('npx', ['nx', 'build', 'design'], {
     cwd: root,
     stdio: 'inherit',
     env: { ...process.env, NX_NO_CLOUD: 'true' },
@@ -195,11 +195,13 @@ export const ensureCli = () => {
   if (!existsSync(cliEntry)) return rebuildCli();
   if (process.env['STUDIO_CLI_ENTRY']) return;
   const buildDir = resolve(dirname(cliEntry), '..');
-  const { staleCliBuildMessage } = createRequire(import.meta.url)(join(dirname(cliEntry), 'lib/source-hash.js'));
-  if (!staleCliBuildMessage({ root, buildDir })) return;
-  console.log('[canvas-e2e] dist/libs/cli is stale, rebuilding it: npx nx build cli');
+  const { staleDesignBuildMessage } = createRequire(import.meta.url)(join(dirname(cliEntry), 'lib/source-hash.js'));
+  if (!staleDesignBuildMessage({ root, buildDir })) return;
+  console.log('[canvas-e2e] dist/libs/design is stale, rebuilding it: npx nx build design');
   rebuildCli();
-  if (staleCliBuildMessage({ root, buildDir })) throw new Error('dist/libs/cli is still stale after npx nx build cli');
+  if (staleDesignBuildMessage({ root, buildDir })) {
+    throw new Error('dist/libs/design is still stale after npx nx build design');
+  }
 };
 
 export const DESIGN_LIBS = ['core', 'components'];

@@ -25,12 +25,12 @@ describe('repoInvocation', () => {
     expect(repoInvocation({ root, subcommand: 'api' })).toBe('yarn api');
   });
 
-  it('names the script that builds and runs the cli binary', () => {
+  it('names the script that builds and runs the design build', () => {
     const root = makeRoot({
       packageManager: 'yarn@4.18.0',
       scripts: {
-        design: 'nx build cli && node dist/libs/cli/src/index.js design',
-        'design:check': 'nx build cli && node dist/libs/cli/src/index.js design check',
+        design: 'nx build design && node dist/libs/design/src/bin.js design',
+        'design:check': 'nx build design && node dist/libs/design/src/bin.js design check',
       },
     });
 

@@ -99,7 +99,7 @@ describe('argsOf', () => {
   it('defaults the CLI to the build in the target checkout', () => {
     const options = argsOf(['--target', '/tmp/copy']);
 
-    assert.equal(options.cli, '/tmp/copy/dist/libs/cli/src/index.js');
+    assert.equal(options.cli, '/tmp/copy/dist/libs/design/src/bin.js');
     assert.equal(options.part, 'components/command-palette');
   });
 

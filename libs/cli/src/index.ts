@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { homedir } from 'node:os';
-import { join } from 'node:path';
 import {
   apiCommand,
   authCommand,
@@ -10,8 +9,6 @@ import {
   repoInvocation,
   updateCommand,
 } from './lib';
-import { designCommand } from '@ethlete/design';
-import { staleCliBuildMessage } from '@ethlete/cli-core/source-hash';
 import { designRouteOf, forwardDesign } from './lib/design-forward/design-forward';
 
 const USAGE_ROWS = [
@@ -98,8 +95,7 @@ const cli = async (args: string[]): Promise<number> => {
       });
 
     case 'design': {
-      const buildDir = join(__dirname, '..');
-      const route = designRouteOf({ buildDir, platform: process.platform, env: process.env, home: homedir() });
+      const route = designRouteOf({ platform: process.platform, env: process.env, home: homedir() });
 
       if (route.kind === 'missing') {
         console.error(route.message);
@@ -107,23 +103,7 @@ const cli = async (args: string[]): Promise<number> => {
         return 1;
       }
 
-      if (route.kind === 'forward') {
-        return forwardDesign({ entry: route.entry, argv: args.slice(1), root: process.cwd() });
-      }
-
-      const stale = staleCliBuildMessage({ root: process.cwd(), buildDir });
-
-      if (stale) {
-        console.error(stale);
-
-        return 1;
-      }
-
-      return designCommand({
-        root: process.cwd(),
-        argv: args.slice(1),
-        invocation: repoInvocation({ root: process.cwd(), subcommand: 'design' }),
-      });
+      return forwardDesign({ entry: route.entry, argv: args.slice(1), root: process.cwd() });
     }
 
     case 'update':

@@ -48,7 +48,7 @@ jobs:
 
       - id: build
         if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        run: yarn nx run-many -t build -p cli,components,core
+        run: yarn nx run-many -t build -p design,components,core
 
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: yarn studio:e2e --perf

@@ -24,7 +24,7 @@ export const changesDesignParts = (lines) => {
   );
 };
 
-/** The CLI that runs the rebase: the head's CLI copy, else a build of a clean `libs/cli`; the caller removes `dir`. */
+/** The CLI that runs the rebase: the head's CLI copy, else a build of clean design sources; the caller removes `dir`. */
 export const rebaseCliOf = ({ copy, cliDirty, buildWorkingTree }) => {
   if (copy) return { entry: copy.entry, dir: null };
   if (cliDirty) return null;
@@ -120,7 +120,9 @@ const main = () => {
       });
 
   if (cli === null) {
-    console.log('post-commit: libs/cli has uncommitted changes and no build of this head - run yarn et:design status.');
+    console.log(
+      'post-commit: design sources have uncommitted changes and no build of this head - run yarn et:design status.',
+    );
 
     return;
   }

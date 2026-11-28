@@ -1,6 +1,6 @@
 import { spawn } from 'child_process';
 import { existsSync, readFileSync, statSync } from 'fs';
-import { posix, resolve, win32 } from 'path';
+import { posix, win32 } from 'path';
 
 /** Overrides which Studio design entry the CLI runs. */
 export const STUDIO_DESIGN_ENV = 'ETHLETE_STUDIO_DESIGN';
@@ -81,23 +81,12 @@ const isRuntimeFile = (entry: string) => {
   }
 };
 
-export type DesignRoute =
-  { kind: 'in-process' } | { kind: 'forward'; entry: string } | { kind: 'missing'; message: string };
+export type DesignRoute = { kind: 'forward'; entry: string } | { kind: 'missing'; message: string };
 
-/**
- * How `et design` runs: in this process when the cli is a build inside the SDK checkout (its own
- * tooling drives that build), else through the design tool of the installed Studio.
- */
-export const designRouteOf = (
-  options: StudioLocation & {
-    buildDir: string;
-    exists?: (path: string) => boolean;
-  },
-): DesignRoute => {
-  const { buildDir, platform, env, exists = existsSync } = options;
+/** Which design tool `et design` forwards to: the one `ETHLETE_STUDIO_DESIGN` names, else the installed Studio's. */
+export const designRouteOf = (options: StudioLocation & { exists?: (path: string) => boolean }): DesignRoute => {
+  const { platform, env, exists = existsSync } = options;
   const named = env[STUDIO_DESIGN_ENV];
-
-  if (!named && isSdkBuild(buildDir, exists)) return { kind: 'in-process' };
 
   const record = named ? undefined : studioRuntimeRecord(options);
   const recordedEntry = record && readStudioRuntime(record, platform);
@@ -122,10 +111,6 @@ export const designRouteOf = (
     ].join('\n'),
   };
 };
-
-/** A build in `<checkout>/dist/libs/cli`, or the pinned copy of one Studio starts in development. */
-const isSdkBuild = (buildDir: string, exists: (path: string) => boolean) =>
-  exists(resolve(buildDir, 'pinned-commit')) || exists(resolve(buildDir, '../../../libs/cli/src/index.ts'));
 
 /** Runs `node <entry> design …` with this process's stdio, so an MCP client speaks to the Studio tool directly. */
 export const forwardDesign = (options: { entry: string; argv: string[]; root: string }): Promise<number> =>

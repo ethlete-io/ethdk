@@ -268,55 +268,45 @@ test('a started case is the last case reached when the suite then goes silent', 
   assert.equal(result.lastCase, 'RUN   [timing] slow one');
 });
 
-const fakeTree = ({ recorded, hashOf = 'h1', link, guardLib = 'cli-core' }) => {
+const fakeTree = ({ recorded, hashOf = 'h1', link }) => {
   const dir = mkdtempSync(join(tmpdir(), 'b267b-tree-'));
-  const dist = link ?? join(dir, 'dist/libs/cli');
+  const dist = link ?? join(dir, 'dist/libs/design');
   mkdirSync(join(dist, 'src/lib'), { recursive: true });
-  writeFileSync(join(dist, 'src/index.js'), '');
-  writeFileSync(join(dist, 'src/lib/source-hash.js'), `exports.cliSourceHash = () => ${JSON.stringify(hashOf)};`);
+  writeFileSync(join(dist, 'src/bin.js'), '');
+  writeFileSync(join(dist, 'src/lib/source-hash.js'), `exports.designSourceHash = () => ${JSON.stringify(hashOf)};`);
   writeFileSync(join(dist, 'build-info.json'), JSON.stringify({ sourceHash: recorded }));
-  const guardDir = join(dir, 'libs', guardLib, 'src/lib');
-  mkdirSync(guardDir, { recursive: true });
-  writeFileSync(join(guardDir, 'source-hash.ts'), '');
   if (link) {
     mkdirSync(join(dir, 'dist/libs'), { recursive: true });
-    symlinkSync(link, join(dir, 'dist/libs/cli'));
+    symlinkSync(link, join(dir, 'dist/libs/design'));
   }
   return dir;
 };
 
-test('cliBuildProblem passes for a dist built from the tree', () => {
+test('designBuildProblem passes for a dist built from the tree', () => {
   const dir = fakeTree({ recorded: 'h1' });
-  assert.equal(check.cliBuildProblem(dir), undefined);
+  assert.equal(check.designBuildProblem(dir), undefined);
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('cliBuildProblem fails for a dist built from other sources', () => {
+test('designBuildProblem fails for a dist built from other sources', () => {
   const dir = fakeTree({ recorded: 'other' });
-  assert.match(check.cliBuildProblem(dir), /not built from the tree revision/);
+  assert.match(check.designBuildProblem(dir), /not built from the tree revision/);
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('cliBuildProblem rejects a stale dist when the guard is still in libs/cli', (t) => {
-  const dir = fakeTree({ recorded: 'other', guardLib: 'cli' });
+test('designBuildProblem fails for a missing design build', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'b267b-tree-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
-  assert.match(check.cliBuildProblem(dir), /not built from the tree revision/);
+  assert.match(check.designBuildProblem(dir), /dist\/libs\/design is missing/);
 });
 
-test('cliBuildProblem fails for a dist symlinked out of the tree', () => {
+test('designBuildProblem fails for a dist symlinked out of the tree', () => {
   const outside = mkdtempSync(join(tmpdir(), 'b267b-out-'));
-  const dir = fakeTree({ recorded: 'h1', link: join(outside, 'cli') });
-  assert.match(check.cliBuildProblem(dir), /resolves outside/);
+  const dir = fakeTree({ recorded: 'h1', link: join(outside, 'design') });
+  assert.match(check.designBuildProblem(dir), /resolves outside/);
   rmSync(dir, { recursive: true, force: true });
   rmSync(outside, { recursive: true, force: true });
-});
-
-test('cliBuildProblem skips the hash for a revision before the guard', () => {
-  const dir = fakeTree({ recorded: 'other' });
-  rmSync(join(dir, 'libs/cli-core/src/lib/source-hash.ts'));
-  assert.equal(check.cliBuildProblem(dir), undefined);
-  rmSync(dir, { recursive: true, force: true });
 });
 
 test('a harness phase line carries the wall time and the seconds since the harness started', async () => {

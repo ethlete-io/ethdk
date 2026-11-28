@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { assertCompleteBuild } from '../../cli-core/scripts/move-into-place.mts';
 import { layOutPackage, swapIntoPlace } from '../../cli-core/scripts/package-layout.mts';
 
@@ -10,10 +10,6 @@ const copyAssets = (run: string) => {
   }
 
   cpSync('libs/cli/playwright', join(run, 'playwright'), { recursive: true });
-  cpSync('libs/design/design', join(run, 'design'), {
-    recursive: true,
-    filter: (source) => !(statSync(source).isFile() && source.endsWith(`${sep}tsconfig.json`)),
-  });
 
   const manifest = JSON.parse(readFileSync('libs/cli/package.json', 'utf8')) as Record<string, unknown>;
 

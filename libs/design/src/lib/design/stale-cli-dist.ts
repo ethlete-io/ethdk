@@ -1,10 +1,10 @@
 import { gitStatusOf } from './git-reader';
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { dirname, join, resolve, sep } from 'path';
-import { cliSourceHash } from '@ethlete/cli-core/source-hash';
+import { designSourceHash } from '@ethlete/cli-core/source-hash';
 import { BUILD_INFO_FILE } from './stamp';
 
-export const CLI_REBUILD_COMMAND = 'NX_NO_CLOUD=true npx nx build cli';
+export const CLI_REBUILD_COMMAND = 'NX_NO_CLOUD=true npx nx build design';
 
 const newestMtimeOf = (dir: string): number =>
   readdirSync(dir, { withFileTypes: true }).reduce((newest, entry) => {
@@ -34,12 +34,12 @@ const builtAtOf = (distDir: string) => {
 };
 
 /**
- * The WARN line when the built cli at `distDir` is older than its source in `repoRoot/libs/{cli,design}/src`, else null.
+ * The WARN line when the design build at `distDir` is older than its source in `repoRoot/libs/{design,cli-core}/src`, else null.
  * An installed package has no such source folder, so it never warns.
  */
 export const staleCliDistWarning = (options: { distDir: string; repoRoot: string }): string | null => {
-  const sourceDir = join(options.repoRoot, 'libs/cli/src');
-  const bundledSourceDirs = ['libs/design/src', 'libs/cli-core/src']
+  const sourceDir = join(options.repoRoot, 'libs/design/src');
+  const bundledSourceDirs = ['libs/cli-core/src']
     .map((dir) => join(options.repoRoot, dir))
     .filter((dir) => existsSync(dir));
 
@@ -60,15 +60,14 @@ export const staleCliDistWarning = (options: { distDir: string; repoRoot: string
 const PINNED_COMMIT_FILE = 'pinned-commit';
 
 const BUILT_PATHS = [
-  ':(top)libs/cli/src',
-  ':(top)libs/cli/playwright',
   ':(top)libs/design/src',
   ':(top)libs/design/design',
+  ':(top)libs/design/package.json',
   ':(top)libs/cli-core/src',
-  ':(top,exclude,glob)libs/cli/**/*.spec.ts',
   ':(top,exclude,glob)libs/cli-core/**/*.spec.ts',
-  ':(top,exclude,glob)libs/cli/**/*.md',
   ':(top,exclude,glob)libs/design/**/*.spec.ts',
+  ':(top,exclude,glob)libs/design/**/*.md',
+  ':(top,exclude,glob)libs/cli-core/**/*.md',
 ];
 
 const readOrNull = (path: string) => {
@@ -99,22 +98,22 @@ export const buildCommitOf = (distDir: string): string | null => {
 };
 
 const sourceRootAbove = (distDir: string, dir = dirname(distDir)): string | null => {
-  const cliRoot = join(dir, 'libs', 'cli');
+  const designRoot = join(dir, 'libs', 'design');
 
-  if (cliRoot !== distDir && existsSync(join(cliRoot, 'src'))) return cliRoot;
+  if (designRoot !== distDir && existsSync(join(designRoot, 'src'))) return designRoot;
 
   return dirname(dir) === dir ? null : sourceRootAbove(distDir, dirname(dir));
 };
 
 const builtFromCurrentSources = (distDir: string) => {
-  const cliRoot = sourceRootAbove(distDir);
+  const designRoot = sourceRootAbove(distDir);
   const { sourceHash } = buildInfoOf(distDir);
 
-  return !!cliRoot && typeof sourceHash === 'string' && sourceHash === cliSourceHash(cliRoot);
+  return !!designRoot && typeof sourceHash === 'string' && sourceHash === designSourceHash(designRoot);
 };
 
 /**
- * The WARN line when the built sources of `libs/cli` differ from the commit the cli at `distDir` was built from,
+ * The WARN line when the built sources of `libs/design` and `libs/cli-core` differ from the commit the cli at `distDir` was built from,
  * committed or not, else null. Silent for an installed package, an unknown commit, or no git checkout.
  */
 export const builtCliChangedWarning = (options: { distDir: string }): string | null => {
@@ -130,7 +129,7 @@ export const builtCliChangedWarning = (options: { distDir: string }): string | n
 
   if (diff.status !== 1 || builtFromCurrentSources(distDir)) return null;
 
-  return `WARN: this cli was built from ${commit.slice(0, 9)}; libs/cli has commits or uncommitted changes since, so a fix in the source may not be in this build. Rebuild: ${CLI_REBUILD_COMMAND}`;
+  return `WARN: this cli was built from ${commit.slice(0, 9)}; libs/design or libs/cli-core has commits or uncommitted changes since, so a fix in the source may not be in this build. Rebuild: ${CLI_REBUILD_COMMAND}`;
 };
 
 /** The line that names the cli build at `distDir` and the commit it was built from. */
@@ -149,7 +148,7 @@ export const runningCliStaleWarning = (): string | null => {
 
   if (buildCommitOf(distDir)) return builtCliChangedWarning({ distDir });
 
-  if (!distDir.endsWith(`${sep}dist${sep}libs${sep}cli`)) return null;
+  if (!distDir.endsWith(`${sep}dist${sep}libs${sep}design`)) return null;
 
   return staleCliDistWarning({ distDir, repoRoot: resolve(distDir, '../../..') });
 };

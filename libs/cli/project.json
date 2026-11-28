@@ -4,7 +4,6 @@
   "sourceRoot": "libs/cli/src",
   "projectType": "library",
   "tags": [],
-  "implicitDependencies": ["design"],
   "targets": {
     "build": {
       "executor": "nx:run-commands",
@@ -20,10 +19,6 @@
       "inputs": [
         "production",
         "^production",
-        {
-          "input": "production",
-          "projects": ["design"]
-        },
         {
           "externalDependencies": ["typescript"]
         }

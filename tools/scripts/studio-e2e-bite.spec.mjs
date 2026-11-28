@@ -11,7 +11,7 @@ test('rejects a missing ref', () => {
   assert.ok(parseBiteArgs(['--case', 'Merge']).error);
 });
 
-test('a passing e2e on the old CLI does not bite', () => {
+test('a passing e2e on the old design build does not bite', () => {
   assert.equal(biteVerdict(0).bites, false);
   assert.equal(biteVerdict(1).bites, true);
 });

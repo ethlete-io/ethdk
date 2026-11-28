@@ -49,10 +49,11 @@ test('installs after deletion, then checks both SDK packages and starts the buil
     assert.deepEqual(step.args, ['pack', '--dry-run', '--json']);
     assert.equal(step.directory, `dist/libs/${project}`);
   }
-  const [mcp] = steps;
-  assert.equal(steps.length, 1);
+  const [build, mcp] = steps;
+  assert.equal(steps.length, 2);
+  assert.deepEqual(build.args, ['nx', 'build', 'design', '--skip-nx-cache', '--output-style=static']);
   assert.equal(mcp.command, process.execPath);
-  assert.deepEqual(mcp.args, ['dist/libs/cli/src/index.js', 'design', 'mcp']);
+  assert.deepEqual(mcp.args, ['dist/libs/design/src/bin.js', 'design', 'mcp']);
   assert.ok(mcp.input.endsWith('\n'));
   const request = JSON.parse(mcp.input);
   assert.equal(request.method, 'initialize');
