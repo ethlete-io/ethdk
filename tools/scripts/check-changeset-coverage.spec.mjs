@@ -37,7 +37,10 @@ const fixture = (initial, preChangesets = [], setup = () => undefined) => {
     join(sdk, 'tools/scripts/check-changeset-coverage.js'),
     join(repo, 'tools/scripts/check-changeset-coverage.js'),
   );
-  put(repo, 'package.json', JSON.stringify({ workspaces: [] }));
+  put(repo, 'package.json', JSON.stringify({ workspaces: ['libs/*'] }));
+  for (const lib of ['eslint-plugin', 'cli', 'design']) {
+    put(repo, `libs/${lib}/package.json`, JSON.stringify({ name: `@ethlete/${lib}` }));
+  }
   put(repo, '.changeset/pre.json', JSON.stringify({ mode: 'pre', tag: 'next', changesets: preChangesets }));
   put(repo, '.changeset/silent-catch-try-catch.md', initial);
   setup(repo);
@@ -125,6 +128,31 @@ describe('check-changeset-coverage dropped changesets', () => {
     commit(rewrite(REAL_BEFORE));
 
     assert.equal(check().status, 0);
+  });
+
+  test('passes when the package entry follows a package rename, as in ce6cb5daa2', () => {
+    const { commit, check } = fixture(changeset("'@ethlete/design': patch"));
+    commit((repo) => {
+      rmSync(join(repo, 'libs/design'), { recursive: true });
+      put(repo, 'libs/studio/package.json', JSON.stringify({ name: '@ethlete/studio' }));
+      rewrite(changeset("'@ethlete/studio': patch"))(repo);
+    });
+
+    assert.equal(check().status, 0);
+  });
+
+  test('fails when a renamed package entry is dropped without the new name', () => {
+    const { commit, check } = fixture(changeset("'@ethlete/design': patch\n'@ethlete/cli': patch"));
+    commit((repo) => {
+      rmSync(join(repo, 'libs/design'), { recursive: true });
+      put(repo, 'libs/studio/package.json', JSON.stringify({ name: '@ethlete/studio' }));
+      rewrite(changeset("'@ethlete/cli': patch"))(repo);
+    });
+
+    const result = check();
+
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no longer lists `@ethlete\/design`/);
   });
 
   test('passes when the file is listed in pre.json', () => {

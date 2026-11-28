@@ -47,6 +47,21 @@ const packageDirs = () => {
     .filter(({ name }) => name.startsWith('@ethlete/') || name === 'timetrack-app' || name === 'ethlete-studio');
 };
 
+const packageNamesAt = (sha) => {
+  const { workspaces } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  const manifests = git('ls-tree', '-r', '--name-only', sha)
+    .split('\n')
+    .filter((path) =>
+      workspaces.some((pattern) =>
+        pattern.endsWith('/*')
+          ? new RegExp(`^${pattern.slice(0, -2)}/[^/]+/package\\.json$`).test(path)
+          : path === `${pattern}/package.json`,
+      ),
+    );
+
+  return new Set(manifests.map((path) => JSON.parse(git('show', `${sha}:${path}`)).name));
+};
+
 const changesetPackages = (sha, path) => {
   const match = /^---\r?\n([\s\S]*?)\r?\n?---/.exec(git('show', `${sha}:${path}`));
 
@@ -114,6 +129,9 @@ const rangeBase = git('merge-base', base, head).trim();
 const consumedByRelease = (path) =>
   git('log', '-1', '--full-history', '--diff-filter=D', '--format=%an', `${rangeBase}..${head}`, '--', path).trim() ===
   RELEASE_BOT;
+const currentNames = new Set(dirs.map(({ name }) => name));
+let baseNamesCache = null;
+const baseNames = () => (baseNamesCache ??= packageNamesAt(rangeBase));
 const changesetFiles = git('ls-tree', '--name-only', rangeBase, '.changeset/')
   .split('\n')
   .filter((path) => /^\.changeset\/[^/]+\.md$/.test(path) && path !== '.changeset/README.md');
@@ -123,7 +141,7 @@ for (const path of changesetFiles) {
 
   if (released.has(id)) continue;
 
-  let kept = null;
+  let kept;
 
   try {
     kept = new Set(changesetPackages(head, path));
@@ -133,8 +151,15 @@ for (const path of changesetFiles) {
 
   if (kept === null && consumedByRelease(path)) continue;
 
-  for (const name of changesetPackages(rangeBase, path)) {
-    if (!kept?.has(name)) dropped.push({ path, name, deleted: kept === null });
+  const listed = changesetPackages(rangeBase, path);
+  const renamedTo = [...(kept ?? [])].filter(
+    (name) => !listed.includes(name) && currentNames.has(name) && !baseNames().has(name),
+  );
+
+  for (const name of listed) {
+    if (kept?.has(name)) continue;
+    if (!currentNames.has(name) && renamedTo.length > 0) continue;
+    dropped.push({ path, name, deleted: kept === null });
   }
 }
 
