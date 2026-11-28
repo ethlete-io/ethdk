@@ -21,7 +21,8 @@ import { agentMcpLines } from './agent-mcp-lines';
           <span class="w-24 shrink-0 text-small text-et-surface-text-muted">{{ line.client }}</span>
           <code [title]="line.command" class="min-w-0 flex-1 text-small">
             @for (token of line.command.split(TOKEN_BREAK); track $index) {
-              <span class="whitespace-nowrap">{{ token }}</span><wbr />
+              <span class="whitespace-nowrap">{{ token }}</span
+              ><wbr />
             }
           </code>
           <button (click)="copy(line.client, line.command)" et-button size="sm" variant="outline" type="button">
