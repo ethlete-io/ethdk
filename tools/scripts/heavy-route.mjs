@@ -102,6 +102,7 @@ export const snapshotWorkingTree = (cwd = process.cwd(), env = process.env) => {
 
 export const PROBE_OK = 'heavy-probe-ok';
 export const MIN_FREE_KB = 5 * 1024 * 1024;
+export const MIN_CPU_SPEED_PERCENT = 50;
 
 const freeLine = (disk, path) => `echo "free_kb=$(df -Pk ${path} | awk 'NR==2{print $4}') disk=${disk}"`;
 
@@ -116,7 +117,7 @@ export const probeScript = (machine) =>
 MSYS_NO_PATHCONV=1 wsl.exe -d ethlete --exec bash -c '${freeLine('wsl', '"$HOME"').replaceAll("'", `'\\''`)}; docker info >/dev/null 2>&1 && echo ${PROBE_OK}' </dev/null
 `
     : `${freeLine('home', '"$HOME"')}
-echo ${PROBE_OK}
+${machine === 'mac' ? `pmset -g therm 2>/dev/null | awk '/CPU_Speed_Limit/{print "cpu_speed_limit=" $NF}'\n` : ''}echo ${PROBE_OK}
 `;
 
 /** Reads a probe's exit code and output into whether the machine can take a run, and why not. */
@@ -124,6 +125,9 @@ export const probeVerdict = ({ status, stdout = '' }, minFreeKb = MIN_FREE_KB) =
   if (status === 255 || status === null) return { usable: false, reason: 'does not answer' };
   const full = [...stdout.matchAll(/^free_kb=(\d+) disk=(\S+)/gm)].find(([, kb]) => Number(kb) < minFreeKb);
   if (full) return { usable: false, reason: `has ${(Number(full[1]) / 1024 / 1024).toFixed(1)} GB free on ${full[2]}` };
+  const speed = stdout.match(/^cpu_speed_limit=(\d+)/m);
+  if (speed && Number(speed[1]) < MIN_CPU_SPEED_PERCENT)
+    return { usable: false, reason: `is throttled to ${speed[1]}% CPU speed` };
   if (status !== 0 || !stdout.includes(PROBE_OK)) return { usable: false, reason: `fails its probe (exit ${status})` };
   return { usable: true };
 };

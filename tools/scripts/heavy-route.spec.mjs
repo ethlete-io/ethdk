@@ -265,6 +265,17 @@ test('a machine whose WSL fails or whose disk is full is unusable', () => {
   });
 });
 
+test('a Mac throttled below half its CPU speed is unusable', () => {
+  assert.match(probeScript('mac'), /pmset -g therm/);
+  assert.doesNotMatch(probeScript('rack'), /pmset/);
+  const probe = (speed) => `free_kb=99999999 disk=home\ncpu_speed_limit=${speed}\nheavy-probe-ok\n`;
+  assert.deepEqual(probeVerdict({ status: 0, stdout: probe(100) }), { usable: true });
+  assert.deepEqual(probeVerdict({ status: 0, stdout: probe(22) }), {
+    usable: false,
+    reason: 'is throttled to 22% CPU speed',
+  });
+});
+
 test('jobs that write the tree, compare pictures, need cargo or a tank server stay pinned to tank', () => {
   assert.equal(jobIsPinned(['npx', 'nx', 'build', 'core']), false);
   assert.equal(jobIsPinned(['npx', 'nx', 'e2e', 'timetrack-e2e']), false);
