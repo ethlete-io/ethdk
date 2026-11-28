@@ -278,7 +278,7 @@ the Studio screenshots; `motion_shots` returns the sheet image and the JSON of i
 `--receipt <path>`, the server passes it on to that check: `et design check --receipt <path>` writes the call, the variant,
 `ok`, the time and the output as JSON. Part files are written with the agent's own file tools. Register it in `.mcp.json` as
 `{ "command": "npx", "args": ["et", "design", "mcp"] }`. Without `@ethlete/cli` in the project, the Studio command
-"Agent verbinden (MCP)" (Ctrl+K) shows the Codex and Cursor lines that run `design mcp --checkout <project>` from the
+"Agent verbinden (MCP)" (in the Studio menu, or Ctrl+K) shows the Codex and Cursor lines that run `design mcp --checkout <project>` from the
 design tool Studio ships. The Claude Code line installs Studio's `ethlete-studio` plugin for that checkout
 (`claude plugin install ethlete-studio --marketplace "<resources>/claude-plugin" --scope local`): the same MCP server plus
 the design hooks. A build without the plugin shows a `claude mcp add` line instead.

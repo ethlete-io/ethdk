@@ -1562,6 +1562,8 @@ export class SystemViewComponent {
         return this.removeProject.emit();
       case 'reload':
         return this.reload.emit();
+      case 'agent-mcp':
+        return this.openAgentMcp(this.checkout());
       case 'menuOpened':
         return this.menuOpen.emit();
       case 'server':

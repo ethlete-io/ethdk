@@ -127,6 +127,7 @@
           </et-menu>
         </ng-template>
       </div>
+      <button (activate)="openAgentMcp.emit()" et-menu-item type="button">{{ LABELS.agentMcp }}</button>
       <et-menu-separator />
       <button
         [disabled]="busy() || projects().length < 2"

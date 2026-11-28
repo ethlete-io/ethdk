@@ -1,3 +1,4 @@
+import { injectAgentMcpDialog } from '../agent-mcp/agent-mcp-dialog';
 import { Component, DOCUMENT, DestroyRef, ViewEncapsulation, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -153,6 +154,7 @@ export class StudioViewComponent {
   private destroyRef = inject(DestroyRef);
 
   private codeWatch = injectCodeWatch();
+  private openAgentMcp = injectAgentMcpDialog();
   private systemView = viewChild<SystemViewComponent>('systemView');
 
   protected readonly LABELS = DESIGN_SERVER_LABELS;
@@ -423,6 +425,7 @@ export class StudioViewComponent {
     if (action.kind === 'scan') this.checkouts.scan();
     if (action.kind === 'remove-project') this.checkouts.forget();
     if (action.kind === 'reload') this.reload();
+    if (action.kind === 'agent-mcp') this.openAgentMcp(this.checkout());
     if (action.kind === 'menuOpened') this.refreshServer();
     if (action.kind === 'server') this.runServerAction(action.action);
   }

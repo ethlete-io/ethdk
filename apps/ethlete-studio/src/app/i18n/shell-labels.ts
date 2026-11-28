@@ -34,6 +34,7 @@ export const STUDIO_MENU_LABELS = {
   openProject: 'Projekt öffnen…',
   scan: 'Checkouts suchen…',
   removeProject: 'Projekt entfernen',
+  agentMcp: 'Agent verbinden (MCP)',
   designServer: 'Design-Server',
   reload: 'Neu laden',
   serverStatus: { running: 'läuft', stale: 'veraltet', 'cli-outdated': 'CLI-Build veraltet', stopped: 'gestoppt' },

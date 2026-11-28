@@ -45,6 +45,7 @@ export class StudioMenuComponent {
   public projectChange = output<string>();
   public openProject = output();
   public openHelp = output();
+  public openAgentMcp = output();
 
   protected readonly LABELS = STUDIO_MENU_LABELS;
 

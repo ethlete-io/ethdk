@@ -43,6 +43,7 @@ const openMenu = async (options: {
   fixture.componentInstance.scanProjects.subscribe(() => events.push('scanProjects'));
   fixture.componentInstance.removeProject.subscribe(() => events.push('removeProject'));
   fixture.componentInstance.openHelp.subscribe(() => events.push('openHelp'));
+  fixture.componentInstance.openAgentMcp.subscribe(() => events.push('openAgentMcp'));
   await fixture.whenStable();
 
   const rows = () =>
@@ -80,6 +81,7 @@ describe('StudioMenuComponent', () => {
       'Projekt öffnen…',
       'Checkouts suchen…',
       'Design-Server · läuft',
+      'Agent verbinden (MCP)',
       'Projekt entfernen',
       'Tastenkürzel',
       'Hilfe',
@@ -332,6 +334,18 @@ describe('StudioMenuComponent', () => {
     await vi.waitFor(() =>
       expect(events).toEqual(['opens:ShortcutsDialogComponent', 'openHelp', 'opens:AboutDialogComponent']),
     );
+  });
+
+  it('emits openAgentMcp from the row under the design server, also while an action runs', async () => {
+    const { fixture, events, row, rows } = await openMenu({ project: 'a', projects: ['a'], busy: true });
+    const all = rows();
+
+    expect(all[all.indexOf('Agent verbinden (MCP)') - 1]).toBe('Design-Server · läuft');
+    expect(row('Agent verbinden (MCP)')?.getAttribute('aria-disabled')).not.toBe('true');
+    row('Agent verbinden (MCP)')?.click();
+    await fixture.whenStable();
+
+    expect(events).toEqual(['openAgentMcp']);
   });
 
   it('closes with Escape', async () => {
