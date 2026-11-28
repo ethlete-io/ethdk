@@ -808,8 +808,10 @@ test('the init script sweeps the bundles and tars a killed caller left on the ho
 
 test('the rack container keeps the image node for a repo without .node-version and still installs', () => {
   const helper = readFileSync(join(dirname(SCRIPT), 'rack-docker-run.sh'), 'utf8');
-  const container = helper.slice(helper.indexOf("bash -c '\n") + "bash -c '\n".length, helper.indexOf(`'"$*"'`));
   const dir = mkdtempSync(join(tmpdir(), 'rack-container-'));
+  const container = helper
+    .slice(helper.indexOf("bash -c '\n") + "bash -c '\n".length, helper.indexOf(`'"$*"'`))
+    .replaceAll('/opt/tools', join(dir, 'tools'));
   const bin = join(dir, 'bin');
   mkdirSync(bin);
   for (const [name, body] of [
