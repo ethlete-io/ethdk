@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyOutputStylePlan,
   availableOutputStyles,
@@ -48,8 +48,16 @@ describe('resolveClaudeConfigDir', () => {
     expect(resolveClaudeConfigDir('/tmp/elsewhere')).toBe('/tmp/elsewhere');
   });
 
+  it('takes CLAUDE_CONFIG_DIR before the home directory', () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '/tmp/second-config');
+    expect(resolveClaudeConfigDir()).toBe('/tmp/second-config');
+    vi.unstubAllEnvs();
+  });
+
   it('falls back to the home directory', () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '');
     expect(resolveClaudeConfigDir()).toMatch(/\.claude$/);
+    vi.unstubAllEnvs();
   });
 });
 
