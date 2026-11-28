@@ -22,6 +22,7 @@ import {
   LISTED_SKETCHES_TIMEOUT_MS,
   ListedSketch,
   ListedSketches,
+  ShotFrame,
   designAnswer$,
   listedSketches$,
 } from '../../host/design';
@@ -59,13 +60,28 @@ const keepListed = (kept: ListedSketch[]) => (answer: ListedSketches) => ({
   sketches: answer.sketches.map((sketch) => kept.find((listed) => listed.target === sketch.target) ?? sketch),
 });
 
+const shotFrameKeyOf = ({ part, variant, state, preset, width }: ShotFrame) =>
+  JSON.stringify([part, variant, state, preset, width]);
+
+const withComparedFrames = (compared: ListedSketch[]) => (answer: ListedSketches) => ({
+  ...answer,
+  sketches: answer.sketches.map((sketch) => {
+    const listed = new Set((sketch.shotFrames ?? []).map(shotFrameKeyOf));
+    const missing = (compared.find((one) => one.target === sketch.target)?.shotFrames ?? []).filter(
+      (frame) => !listed.has(shotFrameKeyOf(frame)),
+    );
+
+    return missing.length === 0 ? sketch : { ...sketch, shotFrames: [...(sketch.shotFrames ?? []), ...missing] };
+  }),
+});
+
 const openedOf = (picked: string | null) =>
   picked && isSketchKey(picked) ? picked.slice(sketchKeyOf('').length) : null;
 
 /**
  * Reads the sketch names without loading a part module, the quick listing and the compare of the sketch `picked`
  * names alone at once and answers the names first, then the quick listing and the compare as each arrives, with the
- * compared sketch kept over its quick entry, then the full listing; a failed or timed out listing keeps the
+ * compared sketch kept over its quick entry, then the full listing with each shot size only a compare listed; a failed or timed out listing keeps the
  * last items and carries the error, but a failed compare of a picked sketch only waits for the full listing. A sketch
  * that `picks` names later is compared alone while the full listing runs. A sketch in `kept` that the name listing
  * still lists stays as kept until the quick listing answers.
@@ -119,7 +135,7 @@ export const sketchRead$ = ({
           openedCompare ? compared$(openedCompare.answer$) : EMPTY,
         ),
         merge(
-          full$,
+          full$.pipe(map((answer) => withComparedFrames(compared)(answer))),
           laterPicks$.pipe(
             switchMap((sketch) => compared$(openedListed$({ port, product, opened: sketch }))),
             takeUntil(full$),

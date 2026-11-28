@@ -134,6 +134,25 @@ describe('the sketch listing tiers', () => {
     expect(framesOf(await listing(target, '&unchanged=no&targets=no', load, { pictureOf }))).toBeUndefined();
   });
 
+  it('draws an unsized fitted shot of the product part for the listing of one sketch, not for the full listing', async () => {
+    const target = acme();
+    const load = async () => ({ default: { note: 'n', states: { one: {} }, render: () => ({ body: 'x' }) } });
+    const pictureOf = vi.fn<PictureOf>(async ({ sketch, kept }) => {
+      if (kept || sketch) throw new Error('not kept');
+
+      return { png: encodePng({ width: 20, height: 10, data: Buffer.alloc(20 * 10 * 4, 255) }), marks: [] };
+    });
+    const currentFramesOf = (listed: Listed) =>
+      listed.sketches[0]?.shotFrames
+        ?.filter(({ variant }) => variant === null)
+        .map(({ state, frame }) => `${state} ${frame.width}x${frame.height}`);
+
+    expect(currentFramesOf(await listing(target, '', load, { pictureOf }))).toEqual([]);
+    expect(currentFramesOf(await listing(target, '&sketch=components/card', load, { pictureOf }))).toEqual([
+      'one 20x10',
+    ]);
+  });
+
   it('lists a variant that draws no changed state as a NO-CHANGED-STATE problem of the sketch', async () => {
     const target = mkdtempSync(join(tmpdir(), 'cli-studio-listing-'));
 

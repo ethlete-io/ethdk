@@ -133,4 +133,29 @@ describe('sketchRead$', () => {
       [sketch, other],
     ]);
   });
+
+  it('keeps a shot size the compare of the picked sketch listed when the full listing leaves it out', async () => {
+    const frame = (state: string) => ({
+      part: 'c/x',
+      variant: null,
+      state,
+      preset: null,
+      width: null,
+      frame: { width: 202, height: 40 },
+    });
+
+    vi.stubGlobal('fetch', async (url: string) => {
+      const query = new URL(url).searchParams;
+      const listed =
+        query.get('sketch') === 'a'
+          ? { target: 'a', shotFrames: [frame('one'), frame('two')] }
+          : { target: 'a', shotFrames: [frame('one')] };
+
+      return new Response(JSON.stringify({ sketches: [listed], unreadable: [] }));
+    });
+
+    const reads = await firstValueFrom(sketchRead$({ port: 1, product: 'p', picked: 'sketch:a' }).pipe(toArray()));
+
+    expect(reads.at(-1)?.items[0]?.shotFrames?.map(({ state }) => state)).toEqual(['one', 'two']);
+  });
 });

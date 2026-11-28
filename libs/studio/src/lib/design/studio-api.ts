@@ -387,6 +387,7 @@ const partTargetsOf = async ({
   keptStates,
   signal,
   compare,
+  drawUnsized,
 }: {
   product: ResolvedProduct;
   sketch: Sketch;
@@ -396,6 +397,7 @@ const partTargetsOf = async ({
   keptStates?: KeptStates;
   signal?: AbortSignal;
   compare: boolean;
+  drawUnsized: boolean;
 }) => {
   const currentPart = product.parts.find((entry) => partKeyOf(entry) === part);
   const currentFile = currentPart?.file;
@@ -457,7 +459,7 @@ const partTargetsOf = async ({
         part,
         drawn,
         pictureOf,
-        drawUnsized: compare,
+        drawUnsized,
         onLeftOut: (shot) => leftOut.push(shot),
       })
     : [];
@@ -476,6 +478,7 @@ const targetsOf = async (options: {
   keptStates?: KeptStates;
   signal?: AbortSignal;
   compare: boolean;
+  drawUnsized: boolean;
 }) => {
   const parts = await inTurns({ items: options.sketch.targets, signal: options.signal }, (part) =>
     partTargetsOf({ ...options, part }),
@@ -567,6 +570,7 @@ const listingOf = async ({
           keptStates: asked.keptStates,
           signal,
           compare: !light,
+          drawUnsized: !light && only !== null,
         }),
   );
   const [checked, sketchTargets] = await Promise.all([
@@ -676,7 +680,8 @@ const startedListing = ({
  * from the product's (`changes`), for a part inherited from the base the base states it does not draw (`inherited`), and the live report
  * of the agent (`report`, `null` when none runs), and with `targets` the size of each shot's picture drawn before (`shotFrames`, by part,
  * variant, `null` for the product, state and preset or width) so a client can size its cells before a shot loads. `&sketch=<layer>/<name>@<sketch>` answers that sketch alone, compared, without
- * `problems`: no rule check, so it answers before a full listing. `?unchanged=no` answers without `problems`, and with the `unchanged` of a target only
+ * `problems`: no rule check, so it answers before a full listing; it also draws a fitted shot of the product's part with
+ * no picture and no recorded size, which the full listing leaves out. `?unchanged=no` answers without `problems`, and with the `unchanged` of a target only
  * while a full listing's comparison of the same sources is kept: no rule check, no pictures. `&targets=no` also leaves out `targets`: no part module loads.
  * A listing asked while the same one runs gets that one's answer, unless `detachRunningListings` ran since it started; it stops when every client that asked for it has closed its request.
  * Each listing first runs the held automatic merges whose uncommitted files are gone.
