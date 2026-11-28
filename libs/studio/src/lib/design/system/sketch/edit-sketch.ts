@@ -217,17 +217,26 @@ const editPathsOf = (product: ResolvedProduct, resolved: ResolvedPart) => {
 
 type HeadRead = { tracked: string[]; changed: string[] } | null;
 
-let headSnapshot: Map<string, HeadRead> | null = null;
+let headSnapshot: { reads: Map<string, HeadRead>; since: number | undefined } | null = null;
+
+let headClock = 0;
+
+const sharedReads = new Map<string, { read: HeadRead; stamp: number }>();
+
+/** A stamp to pass to `withHeadSnapshot` as `since`, taken when a request arrives. */
+export const headSnapshotStamp = () => ++headClock;
 
 /**
  * Runs the synchronous `run` with one batched git read per repository (`ls-files` and `status`) answering every
- * `headHoldsPart` and `tracksFileBelow` inside it, instead of one or two git processes each. Never wrap code that awaits:
+ * `headHoldsPart` and `tracksFileBelow` inside it, instead of one or two git processes each. With `since` (from
+ * `headSnapshotStamp`), it reuses a read another snapshot started after that stamp, so requests in flight together
+ * share one read and a request never sees a working tree older than its own arrival. Never wrap code that awaits:
  * the snapshot would outlive the working tree it was read from.
  */
-export const withHeadSnapshot = <T>(run: () => T): T => {
+export const withHeadSnapshot = <T>(run: () => T, options: { since?: number } = {}): T => {
   if (headSnapshot) return run();
 
-  headSnapshot = new Map();
+  headSnapshot = { reads: new Map(), since: options.since };
 
   try {
     return run();
@@ -239,10 +248,20 @@ export const withHeadSnapshot = <T>(run: () => T): T => {
 const splitZ = (text: string) => text.split('\0').filter((entry) => entry !== '');
 
 const snapshotOf = (root: string): HeadRead => {
-  const cached = headSnapshot?.get(root);
+  const cached = headSnapshot?.reads.get(root);
 
   if (cached !== undefined) return cached;
 
+  const since = headSnapshot?.since;
+  const shared = sharedReads.get(root);
+
+  if (since !== undefined && shared && shared.stamp > since) {
+    headSnapshot?.reads.set(root, shared.read);
+
+    return shared.read;
+  }
+
+  const stamp = ++headClock;
   let read: HeadRead;
 
   try {
@@ -265,7 +284,8 @@ const snapshotOf = (root: string): HeadRead => {
     read = null;
   }
 
-  headSnapshot?.set(root, read);
+  headSnapshot?.reads.set(root, read);
+  sharedReads.set(root, { read, stamp });
 
   return read;
 };
