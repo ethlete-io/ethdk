@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../design-config';
-import { createDesignServer } from '../serve';
+import { createTestDesignServer } from '../design-server.fixtures';
 import { warningProblemsOf } from './check-system';
 import { gridReportOf } from './grid-report';
 import { groupsOf, listSystem } from './list-system';
@@ -34,7 +34,7 @@ const write = (target: string, path: string, content: string) => {
 
 const list = async (target: string, products: string[]) => {
   const config = readConfig(target) ?? {};
-  const vite = await createDesignServer({ target, config, listen: false });
+  const vite = await createTestDesignServer({ target, config, listen: false });
 
   closing.push(() => vite.close());
 
@@ -238,7 +238,7 @@ export default definePart({ note: '', family: 'components/button', describe: { r
   it('lists the states a problem of the part is placed at', async () => {
     const target = acme();
     const config = readConfig(target) ?? {};
-    const vite = await createDesignServer({ target, config, listen: false });
+    const vite = await createTestDesignServer({ target, config, listen: false });
 
     closing.push(() => vite.close());
 
@@ -442,7 +442,7 @@ export default definePart({ note: '', describe: { rest: 'at rest' }, states: { r
   it('loads a base part with the parts of the product that uses it', async () => {
     const target = acme();
     const config = readConfig(target) ?? {};
-    const vite = await createDesignServer({ target, config, listen: false });
+    const vite = await createTestDesignServer({ target, config, listen: false });
 
     closing.push(() => vite.close());
 
@@ -475,7 +475,7 @@ export default definePart({ note: '', describe: { rest: 'at rest' }, states: { r
 
     writeFileSync(hero, readFileSync(hero, 'utf8').replace('<h1>', '<h1 class="variant-a">'));
 
-    const vite = await createDesignServer({ target, config, listen: false });
+    const vite = await createTestDesignServer({ target, config, listen: false });
 
     closing.push(() => vite.close());
 
@@ -502,7 +502,7 @@ export default definePart({ note: '', describe: { rest: 'at rest' }, states: { r
     );
 
     const config = readConfig(target) ?? {};
-    const vite = await createDesignServer({ target, config, listen: false });
+    const vite = await createTestDesignServer({ target, config, listen: false });
 
     closing.push(() => vite.close());
 

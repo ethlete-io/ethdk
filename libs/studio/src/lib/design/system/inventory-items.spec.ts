@@ -5,7 +5,7 @@ import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { chromiumOf } from '../browser';
 import { DESIGN_DIR, readConfig } from '../design-config';
-import { createDesignServer } from '../serve';
+import { createTestDesignServer } from '../design-server.fixtures';
 import { createDrawQueue, INSPECT_BROWSER_ARGS } from '../thumb';
 import { inventoryOf } from './inventory';
 import { resolveProduct } from './resolve-product';
@@ -60,7 +60,7 @@ describe('inventory assets and overlays', () => {
     if (!chromium) return context.skip('no playwright');
 
     const queue = createDrawQueue({ target, chromiumOf, args: INSPECT_BROWSER_ARGS });
-    const server = await createDesignServer({ target, config, listen: true, port: 0 });
+    const server = await createTestDesignServer({ target, config, listen: true, port: 0 });
 
     try {
       await server.listen();

@@ -13,7 +13,7 @@ import { join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../design-config';
 import { entryOf } from '../render-packages';
-import { createDesignServer } from '../serve';
+import { createTestDesignServer } from '../design-server.fixtures';
 import { resolveProduct } from './resolve-product';
 import { typecheckProduct, writeEditorTsconfig, writeSystemTsconfig } from './system-tsconfig';
 
@@ -112,7 +112,7 @@ describe('a base installed in node_modules', () => {
 
   it.each([false, true])('resolves @system/* inside a base part to the product, linked: %s', async (linked) => {
     const target = consumer({ linked });
-    const vite = await createDesignServer({ target, config: readConfig(target) ?? {}, listen: false });
+    const vite = await createTestDesignServer({ target, config: readConfig(target) ?? {}, listen: false });
 
     closing.push(() => vite.close());
 

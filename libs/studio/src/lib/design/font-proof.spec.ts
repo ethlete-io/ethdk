@@ -4,7 +4,7 @@ import { resolve } from 'path';
 import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 import { settleFrames } from './settle-frames';
 import { partKeyOf } from './system/resolve-product';
 import { reachableBaseOf } from './system/served-cache';
@@ -144,7 +144,7 @@ describe('fonts of every committed design part', () => {
 
     const cwd = process.cwd();
     const config = readConfig(TARGET) ?? {};
-    const server = await createDesignServer({ target: TARGET, config, listen: true, port: 0 });
+    const server = await createTestDesignServer({ target: TARGET, config, listen: true, port: 0 });
     const system = createSystemModules({ target: TARGET, config });
     const measured: Measured[] = [];
     const busy = new Map<string, number>();

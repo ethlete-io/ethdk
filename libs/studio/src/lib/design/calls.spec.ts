@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { listCalls } from './calls';
 import { markTransferred } from './legacy';
 import { callsRootOf, readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 
 const cwd = process.cwd();
 const closing: (() => Promise<void>)[] = [];
@@ -50,7 +50,7 @@ describe('listCalls', () => {
       'other/menu': callOf("  stage: 'component',\n"),
       'other/broken': 'throw new Error("no call here");\n',
     });
-    const vite = await createDesignServer({ target, config: readConfig(target) ?? {}, listen: false });
+    const vite = await createTestDesignServer({ target, config: readConfig(target) ?? {}, listen: false });
 
     closing.push(() => vite.close());
 

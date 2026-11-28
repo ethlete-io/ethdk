@@ -3,7 +3,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readConfig } from './design-config';
-import { createDesignServer, linkedRootsOf } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
+import { linkedRootsOf } from './serve';
 import { createServedHashes, reachableBaseOf, ServedRequest } from './system/served-cache';
 import { fsUrl } from './vite-paths';
 
@@ -39,7 +40,7 @@ const linkedCheckout = () => {
 };
 
 const servedOn = async <T>(target: string, use: (base: string) => Promise<T>) => {
-  const server = await createDesignServer({ target, config: readConfig(target) ?? {}, listen: true, port: 0 });
+  const server = await createTestDesignServer({ target, config: readConfig(target) ?? {}, listen: true, port: 0 });
 
   try {
     await server.listen();

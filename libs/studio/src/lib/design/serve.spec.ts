@@ -19,11 +19,11 @@ import { basename, dirname, join, resolve } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, readConfig } from './design-config';
 import { installedAssetRoot } from './package-root';
+import { checkSketchesHere, createTestDesignServer } from './design-server.fixtures';
 import {
   DELAY_FRAMES_ENV,
   DESIGN_EVENTS_HEARTBEAT_MS,
   KEEP_ALIVE_MS,
-  createDesignServer,
   sendHeldJson,
   serveDesign,
   terminalPortLine,
@@ -41,7 +41,7 @@ import {
   writeSketchFile,
 } from './system/sketch/sketch';
 import { tomflixShellAndTabBar } from './open-sub-part.fixtures';
-import { CheckSketches, openSketchListingAt } from './system/sketch/sketch-checker';
+import { CheckSketches } from './system/sketch/sketch-checker';
 import { createSystemModules, productModuleIdOf } from './system/system-modules';
 import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 
@@ -147,7 +147,7 @@ it('loads Vite and Tailwind PostCSS from the served project', async () => {
     writeFileSync(join(directory, 'index.mjs'), source);
   }
 
-  const server = await createDesignServer({ target, config: {}, listen: false });
+  const server = await createTestDesignServer({ target, config: {}, listen: false });
 
   try {
     expect(server.config).toMatchObject({
@@ -295,8 +295,8 @@ describe('serveDesign', () => {
     const config = readConfig(target) ?? {};
 
     await serveDesign({ target });
-    await createDesignServer({ target, config, listen: false });
-    await createDesignServer({ target, config, listen: true, port: 0 });
+    await createTestDesignServer({ target, config, listen: false });
+    await createTestDesignServer({ target, config, listen: true, port: 0 });
 
     expect(created[1]?.cacheDir).not.toBe(created[0]?.cacheDir);
     expect(created[2]?.cacheDir).not.toBe(created[0]?.cacheDir);
@@ -306,8 +306,8 @@ describe('serveDesign', () => {
     const target = makeTarget({ port: 4999, defaultCall: 'app/one' });
     const config = readConfig(target) ?? {};
 
-    const one = await createDesignServer({ target, config, listen: false });
-    const two = await createDesignServer({ target, config, listen: true, port: 0 });
+    const one = await createTestDesignServer({ target, config, listen: false });
+    const two = await createTestDesignServer({ target, config, listen: true, port: 0 });
     const [shared, apart] = [created[0]?.cacheDir ?? '', created[1]?.cacheDir ?? ''];
 
     expect(apart).not.toBe(shared);
@@ -317,7 +317,7 @@ describe('serveDesign', () => {
     expect(existsSync(apart)).toBe(false);
 
     await one.close();
-    await createDesignServer({ target, config, listen: false });
+    await createTestDesignServer({ target, config, listen: false });
 
     expect(created[2]?.cacheDir).toBe(shared);
   });
@@ -419,14 +419,6 @@ const acme = () => {
   );
 
   return target;
-};
-
-const checkSketchesHere: CheckSketches = async (request) => {
-  const listing = openSketchListingAt(request);
-
-  if (typeof listing === 'string') throw new Error(listing);
-
-  return listing;
 };
 
 const serveAcme = async (

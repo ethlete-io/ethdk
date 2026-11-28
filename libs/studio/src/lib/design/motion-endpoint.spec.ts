@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MotionAnswer } from './motion-endpoint';
 import * as motionShot from './motion-shot';
 import { DESIGN_DIR, readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 import { MOTION_PATH } from './studio-api';
 
 vi.mock('./motion-shot', async (original) => {
@@ -45,7 +45,7 @@ const isMissingBrowser = (text: string) => /chromium|playwright/i.test(text);
 describe(MOTION_PATH, () => {
   it('answers the keyframes and tracks of one mode, serves each keyframe image from one cached draw', async (context) => {
     const { target, config } = checkout();
-    const server = await createDesignServer({ target, config, listen: true, port: 0 });
+    const server = await createTestDesignServer({ target, config, listen: true, port: 0 });
 
     await server.listen();
 

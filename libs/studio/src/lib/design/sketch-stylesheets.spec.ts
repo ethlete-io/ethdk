@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { dirname, join, resolve } from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DESIGN_DIR, readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 import { initGitRepo } from './system/git-repo.fixtures';
 import { resolveProduct } from './system/resolve-product';
 import { openEditSketch } from './system/sketch/edit-sketch';
@@ -106,7 +106,7 @@ const serveAcme = async (options: { generated?: boolean } = {}) => {
   writeFileSync(css, readFileSync(css, 'utf8').replace(MERGED, SKETCHED));
 
   startPhase('setup: createDesignServer');
-  const vite = await createDesignServer({ target, config, listen: false });
+  const vite = await createTestDesignServer({ target, config, listen: false });
 
   closing.push(() => vite.close());
   startPhase('body');
@@ -195,7 +195,7 @@ describe('a product stylesheet drawn for a sketch variant', () => {
     config.products = { ...config.products, lab: { styles: ['app/styles.css'] } };
     writeFileSync(join(target, DESIGN_DIR, 'config.json'), JSON.stringify(config));
 
-    const vite = await createDesignServer({ target, config, listen: false });
+    const vite = await createTestDesignServer({ target, config, listen: false });
 
     closing.push(() => vite.close());
 
@@ -259,7 +259,7 @@ describe('the old side of an edit sketch', () => {
     writeFileSync(join(dirname(faces), 'symbol-faces.css'), '.sdk-symbol { font-family: Symbol; }\n');
     writeFileSync(faces, '.sdk-face { font-family: New; }\n');
 
-    const vite = await createDesignServer({ target, config, listen: false });
+    const vite = await createTestDesignServer({ target, config, listen: false });
 
     closing.push(() => vite.close());
 

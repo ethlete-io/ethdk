@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { changedPartsOf } from './changed-parts';
 import { createDrawLedger } from './draw-ledger';
 import { DESIGN_DIR, readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 import { createPartShooter, dependentIdsOf, NotKeptError } from './shot';
 import { createShotStore } from './shot-store';
 import { createDrawQueue, DRAWS_AT_ONCE, ShotUnprocessableError } from './thumb';
@@ -266,7 +266,7 @@ describe('createPartShooter', () => {
 
   it('drops the pictures of every part above a changed file, in the product that drew it', async () => {
     const { target, config, shots } = acme();
-    const vite = await createDesignServer({ target, config, listen: false });
+    const vite = await createTestDesignServer({ target, config, listen: false });
 
     closing.push(() => vite.close());
 

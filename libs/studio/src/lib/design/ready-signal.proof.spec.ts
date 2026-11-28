@@ -6,7 +6,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromiumOf } from './browser';
 import { readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 import { settleFrames } from './settle-frames';
 import { pixelBoxOf, viewportOf } from './shot';
 import { shootStatesWith } from './system/compare-command';
@@ -244,7 +244,7 @@ describe('B498 R2: a picture taken at the ready signal equals one taken later', 
 
     const cwd = process.cwd();
     const config = readConfig(TARGET) ?? {};
-    const server = await createDesignServer({ target: TARGET, config, listen: true, port: 0 });
+    const server = await createTestDesignServer({ target: TARGET, config, listen: true, port: 0 });
     const system = createSystemModules({ target: TARGET, config });
     const drifts: Drift[] = [];
     const skipped: string[] = [];
@@ -334,7 +334,7 @@ describe('B498 R2: a picture taken at the ready signal equals one taken later', 
 
     if (!product) throw new Error('no studio product');
 
-    const server = await createDesignServer({ target: TARGET, config, listen: true, port: 0 });
+    const server = await createTestDesignServer({ target: TARGET, config, listen: true, port: 0 });
     const pairs: Pair[] = [];
     const queue = createDrawQueue({ target: TARGET, chromiumOf: recordingChromiumOf(pairs) });
     const skipped: string[] = [];

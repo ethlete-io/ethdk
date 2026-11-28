@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { DESIGN_DIR, readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 import { createPartShooter } from './shot';
 import { createSystemModules } from './system/system-modules';
 
@@ -45,7 +45,7 @@ export default definePart({
 describe('createPartShooter', () => {
   it('draws an element that fades in with @starting-style at the end of its fade', async (context) => {
     const { target, config } = checkout();
-    const server = await createDesignServer({ target, config, listen: true, port: 0 });
+    const server = await createTestDesignServer({ target, config, listen: true, port: 0 });
 
     await server.listen();
 

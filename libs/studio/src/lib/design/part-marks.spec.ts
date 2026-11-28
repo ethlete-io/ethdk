@@ -4,7 +4,7 @@ import { dirname, join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { markPartSource } from './part-marks';
 import { readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 import { createSketch, parseTarget } from './system/sketch/sketch';
 import { createSystemModules, productModuleIdOf, SketchVariant } from './system/system-modules';
 
@@ -34,7 +34,7 @@ const acme = async (files: Record<string, string> = {}, options: { linked?: bool
 
   const config = readConfig(target) ?? {};
   const system = createSystemModules({ target, config });
-  const vite = await createDesignServer({ target, config, listen: false });
+  const vite = await createTestDesignServer({ target, config, listen: false });
 
   closing.push(() => vite.close());
 

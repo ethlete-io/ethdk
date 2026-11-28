@@ -5,7 +5,7 @@ import { dirname, join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PartsChange } from './changed-parts';
 import { DESIGN_DIR, DesignConfig, readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 import { COMMENT_EVENTS_PATH } from './studio-api';
 import { createSketch, parseTarget } from './system/sketch/sketch';
 import { createSystemModules, productModuleIdOf, SketchVariant } from './system/system-modules';
@@ -50,7 +50,7 @@ const serveAcme = async (options: { styles?: string[]; tokens?: string[] } = {})
   createSketch({ product, sketch: parsed, variants: ['a', 'b'] });
   system.forget();
 
-  const vite = await createDesignServer({ target, config, listen: false });
+  const vite = await createTestDesignServer({ target, config, listen: false });
 
   closing.push(() => vite.close());
 

@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 import { reachableBaseOf } from './system/served-cache';
 import { fsUrl } from './vite-paths';
 
@@ -38,7 +38,7 @@ describe('an unwatched design server asked for a frame', () => {
 
     writeSource(source, 'drawn-first', Date.now() - 60_000);
 
-    const server = await createDesignServer({ target, config: readConfig(target) ?? {}, listen: true, port: 0 });
+    const server = await createTestDesignServer({ target, config: readConfig(target) ?? {}, listen: true, port: 0 });
 
     try {
       await server.listen();

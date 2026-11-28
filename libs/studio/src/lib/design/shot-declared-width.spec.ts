@@ -4,7 +4,7 @@ import { join, resolve } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pngSizeOf } from './contact-sheet';
 import { readConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createTestDesignServer } from './design-server.fixtures';
 import { reachableBaseOf } from './system/served-cache';
 
 const dirs: string[] = [];
@@ -29,7 +29,7 @@ const checkout = () => {
 describe('the shot route', () => {
   it('draws a sketch part with widths at its first width when the ask names no width or preset', async (context) => {
     const { target, config } = checkout();
-    const server = await createDesignServer({ target, config, listen: true, port: 0 });
+    const server = await createTestDesignServer({ target, config, listen: true, port: 0 });
 
     try {
       await server.listen();

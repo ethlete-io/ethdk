@@ -4,7 +4,7 @@ import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkDesign } from '../check';
 import { DESIGN_DIR, readConfig } from '../design-config';
-import { createDesignServer } from '../serve';
+import { createTestDesignServer } from '../design-server.fixtures';
 import { resolveProduct } from './resolve-product';
 import { recordMerged } from './sketch/merged-parts';
 import { createSketch, decideSketch, rebaseSketch, variantDirOf } from './sketch/sketch';
@@ -42,7 +42,7 @@ describe('own design server', () => {
     const target = acme();
 
     probe.port = taken;
-    const server = await createDesignServer({ target, config: readConfig(target) ?? {}, listen: true, port: 0 });
+    const server = await createTestDesignServer({ target, config: readConfig(target) ?? {}, listen: true, port: 0 });
 
     try {
       await server.listen();
