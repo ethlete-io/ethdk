@@ -1610,7 +1610,7 @@ const withEditSketch = async (page, designPort, run, edited = { part: EDIT_PART,
   const before = readFileSync(file, 'utf8');
   const git = (...gitArgs) => {
     try {
-      return execFileSync('git', ['-c', 'user.email=e2e@canvas', '-c', 'user.name=canvas-e2e', ...gitArgs], {
+      return execFileSync('git', gitArgs, {
         cwd: checkout,
         stdio: 'pipe',
       });
@@ -1633,6 +1633,8 @@ const withEditSketch = async (page, designPort, run, edited = { part: EDIT_PART,
   merged[edited.part] = typeof entry === 'string' ? '0'.repeat(16) : { ...entry, hash: '0'.repeat(16) };
   writeFileSync(join(studio, 'merged.json'), `${JSON.stringify(merged, null, 2)}\n`);
   git('init', '-q');
+  git('config', 'user.email', 'e2e@canvas');
+  git('config', 'user.name', 'canvas-e2e');
   git('add', '--', '.ethlete');
   git('commit', '-qm', 'canvas e2e base', '--', '.ethlete');
 
