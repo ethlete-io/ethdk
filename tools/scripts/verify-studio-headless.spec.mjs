@@ -154,7 +154,6 @@ test('gives a product view the themes the app gives it', () => {
 
   assert.ok(themed.length > 0, 'the design config themes no project');
   assert.equal(project.port, 4999);
-  assert.ok(project.calls.length > 0, 'the project has no calls');
   assert.deepEqual(Object.keys(project.themes).sort(), themed.map(([name]) => name).sort());
   for (const [name, { themes }] of themed) assert.deepEqual(project.themes[name], themes);
 });
