@@ -73,9 +73,13 @@ export const BUILD_READY_LABELS = {
   },
 } as const;
 
+const SCHEME_WORDS = { light: 'hell', dark: 'dunkel', both: 'hell und dunkel' } as const;
+
 export const SYSTEM_TREE_LABELS = {
   notUsed: 'Nicht verwendet',
   composition: 'nur zusammengesteckt, eher eine Seite',
+  seeded: ({ colors, accent }: { colors: 'light' | 'dark' | 'both'; accent?: string }) =>
+    `Beim Anlegen des Produkts gesetzt (${SCHEME_WORDS[colors]}${accent ? `, Akzent ${accent}` : ''}), von niemandem gewählt`,
   product: 'Produkt',
   appCode: 'App-Code',
   notUsedIn: (name: string) => `Nicht verwendet in ${name}`,

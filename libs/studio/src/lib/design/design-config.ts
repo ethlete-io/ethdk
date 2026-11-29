@@ -66,6 +66,9 @@ export type DesignHarness = {
 /** The language of a product's UI, and so of the notes its sketches carry. */
 export type DesignNoteLanguage = 'de' | 'en';
 
+/** The `product new` options a start part was written from. */
+export type DesignSeed = { colors: DesignColorScheme | 'both'; accent?: string };
+
 export type DesignProduct = DesignProject & {
   /** The language sketch round and variant notes are written in; `sketch check` warns on a note in another one. */
   noteLanguage?: DesignNoteLanguage;
@@ -74,6 +77,8 @@ export type DesignProduct = DesignProject & {
   source?: string;
   /** The `#hex` accent chosen at `product new`; `et design check` and `et design lint` refuse a foundations `--et-color-primary` of another colour. */
   accent?: string;
+  /** The parts `product new` wrote as a start, each with the options it wrote it from; a sketch merge of the part picks it. */
+  seeded?: Record<string, DesignSeed>;
   /** The product's logo, an svg or png path from the checkout root; the Studio rail draws it, and falls back to initials when missing or unreadable. */
   logo?: string;
   presets?: Record<string, DesignPreset>;

@@ -1,13 +1,13 @@
 import { existsSync, readFileSync } from 'fs';
 import { dirname, extname, relative, resolve, sep } from 'path';
 import { Interaction, INTERACTIONS } from '../force-interactions';
-import { DesignColorScheme, DesignPreset } from '../design-config';
+import { DesignColorScheme, DesignPreset, DesignSeed } from '../design-config';
 import { ruleProblemsOf } from './check-system';
 import { partsReachedFrom, partUsersOf } from './imports';
 import { Problem } from './problem';
 import { isCompositionPart } from './rules/composition';
 import { partKeyOf, PartOrigin, ResolvedPart, ResolvedProduct } from './resolve-product';
-import { openDirectEditPartsOf } from './sketch/merged-parts';
+import { openDirectEditPartsOf, readMergeDecision } from './sketch/merged-parts';
 import { readSlowCache } from './slow-checks';
 import { changedStatesSinceMergeOf, problemStatesOf } from './state-marks';
 import { partLinkOf } from './sketch/part-definition';
@@ -53,6 +53,8 @@ export type ListedPart = {
   unusedInProduct?: true;
   /** Whether the part changed since its last sketch merge while no open sketch holds it. */
   changedOutsideSketch: boolean;
+  /** The `product new` options the part was written from as a start, while no sketch merge has picked it. */
+  seeded?: DesignSeed;
   /** The states a problem is placed at, when any is. */
   problemStates?: string[];
   /** The states whose picture differs from the one the part's last sketch merge accepted, when any is known to. */
@@ -144,6 +146,12 @@ const descriptionsOf = (describe: unknown, states: string[]): Pick<ListedPart, '
   });
 
   return listed.length > 0 ? { descriptions: Object.fromEntries(listed) } : {};
+};
+
+const seededOf = (product: ResolvedProduct, part: ResolvedPart) => {
+  const seeded = part.origin === 'base' ? undefined : product.config.seeded?.[partKeyOf(part)];
+
+  return seeded && !readMergeDecision(product.dir, partKeyOf(part)) ? { seeded } : {};
 };
 
 const madeByOf = (madeBy: unknown) =>
@@ -353,6 +361,7 @@ export const listSystem = async (options: {
                   usedBy: [...(users.get(partKeyOf(part)) ?? [])],
                   ...(unused.has(partKeyOf(part)) ? { unusedInProduct: true as const } : {}),
                   changedOutsideSketch: changedOutsideSketch.has(partKeyOf(part)),
+                  ...seededOf(product, part),
                   ...(problemStates.length > 0 ? { problemStates } : {}),
                   ...(changed ? { changedStates: changed } : {}),
                   problems: [...own, ...(problem ? [{ rule: 'LOAD', file: part.file, message: problem }] : [])].map(

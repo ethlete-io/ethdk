@@ -25,7 +25,12 @@ describe('designProduct', () => {
     expect(run(target, 'new', 'shop')).toBe(0);
 
     expect(readConfig(target)).toEqual({
-      products: { shop: { presets: { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } } } },
+      products: {
+        shop: {
+          presets: { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } },
+          seeded: { 'foundations/colors': { colors: 'both' } },
+        },
+      },
     });
     expect(readdirSync(join(target, DESIGN_DIR, 'shop')).sort()).toEqual([
       'components',
@@ -53,7 +58,10 @@ describe('designProduct', () => {
 
     run(target, 'new', 'shop', '--base', '@ethlete/components');
 
-    expect(readConfig(target)?.products?.['shop']).toEqual({ base: '@ethlete/components' });
+    expect(readConfig(target)?.products?.['shop']).toEqual({
+      base: '@ethlete/components',
+      seeded: { 'foundations/colors': { colors: 'both' } },
+    });
   });
 
   it("writes no fixtures.ts with a base, so the base's fixture set shows through", () => {
@@ -332,7 +340,10 @@ describe('designProduct', () => {
     run(target, 'new', 'web');
 
     expect(await post(target, { name: 'shop', base: 'web' })).toEqual({ status: 201, body: { name: 'shop' } });
-    expect(readConfig(target)?.products?.['shop']).toEqual({ base: '.ethlete/design/web' });
+    expect(readConfig(target)?.products?.['shop']).toEqual({
+      base: '.ethlete/design/web',
+      seeded: { 'foundations/colors': { colors: 'both' } },
+    });
     expect(checkSystem({ target, config: readConfig(target) ?? {}, products: ['shop'] })).toBe(0);
   }, 60_000);
 
@@ -343,7 +354,10 @@ describe('designProduct', () => {
       status: 201,
       body: { name: 'shop' },
     });
-    expect(readConfig(target)?.products?.['shop']).toEqual({ base: '@ethlete/components' });
+    expect(readConfig(target)?.products?.['shop']).toEqual({
+      base: '@ethlete/components',
+      seeded: { 'foundations/colors': { colors: 'both' } },
+    });
   });
 
   it('starts both surfaces over POST without colors', async () => {

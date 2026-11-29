@@ -17,6 +17,8 @@ export const PRODUCT_BASE_PATH = '/__design/product-base';
 
 const FROM_PROJECT_KEYS = ['styles', 'head', 'providers', 'themes'] as const;
 
+const COLORS_PART = 'foundations/colors';
+
 /**
  * Writes a product's `config.json` entry and its empty layer folders, plus a colors foundation when `colors` or
  * `accent` is given; answers with why it refused, or null.
@@ -66,6 +68,12 @@ export const createProduct = (options: {
   if (accent) entry.accent = accent;
   if (source) entry.source = source;
 
+  const scheme = (colors as ColorScheme | null | undefined) ?? 'both';
+
+  if (colors || accent) {
+    entry.seeded = { [COLORS_PART]: { colors: scheme, ...(accent ? { accent } : {}) } };
+  }
+
   const configPath = configPathOf(target);
 
   mkdirSync(dirname(configPath), { recursive: true });
@@ -76,12 +84,12 @@ export const createProduct = (options: {
   if (!base) writeDesignFile(`${dir}/fixtures.ts`, '');
 
   if (colors || accent) {
-    const skeleton = colorsSkeletonOf({ scheme: (colors as ColorScheme | null | undefined) ?? 'both', accent });
+    const skeleton = colorsSkeletonOf({ scheme, accent });
 
-    mkdirSync(`${dir}/foundations/colors`, { recursive: true });
+    mkdirSync(`${dir}/${COLORS_PART}`, { recursive: true });
 
     for (const [file, source] of Object.entries(skeleton.files)) {
-      writeDesignFile(`${dir}/foundations/colors/${file}`, source);
+      writeDesignFile(`${dir}/${COLORS_PART}/${file}`, source);
     }
   }
 

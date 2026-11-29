@@ -8,6 +8,8 @@ import { warningProblemsOf } from './check-system';
 import { gridReportOf } from './grid-report';
 import { groupsOf, listSystem } from './list-system';
 import { resolveProduct } from './resolve-product';
+import { createProduct } from '../product-command';
+import { recordMerged } from './sketch/merged-parts';
 import { createSketch, variantDirOf } from './sketch/sketch';
 import { createSystemModules, productModuleIdOf } from './system-modules';
 
@@ -79,6 +81,29 @@ describe('listSystem', () => {
     );
     expect(product?.parts.every((part) => part.problems.length === 0)).toBe(true);
   });
+
+  it('marks the colors part product new started as seeded until a sketch merge picks it', async () => {
+    const target = mkdtempSync(join(tmpdir(), 'cli-design-list-'));
+
+    expect(
+      createProduct({ target, name: 'tomflix', colors: 'dark', accent: '#2dd4cc', source: '~/alter-katalog' }),
+    ).toBeNull();
+
+    const colorsOf = async () =>
+      (await list(target, ['tomflix']))[0]?.parts.find((part) => `${part.layer}/${part.name}` === 'foundations/colors');
+
+    expect((await colorsOf())?.seeded).toEqual({ colors: 'dark', accent: '#2dd4cc' });
+
+    const config = readConfig(target)?.products?.['tomflix'] ?? {};
+
+    recordMerged({
+      product: resolveProduct({ target, name: 'tomflix', config }),
+      parts: ['foundations/colors'],
+      decision: { variant: 'a', decidedBy: 'user', at: '2026-11-29T15:00:00.000Z' },
+    });
+
+    expect((await colorsOf())?.seeded).toBeUndefined();
+  }, 60_000);
 
   it('lists the pages that use a part through the import graph, also in a product that draws it as its base part', async () => {
     const [base, product] = await list(acme(), ['acme-base', 'acme']);

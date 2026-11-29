@@ -90,6 +90,15 @@ describe('treeOf', () => {
     expect(group?.entries.map((entry) => entry.badges)).toEqual([['changed'], []]);
   });
 
+  it('hints where a part product new started comes from, and that nobody picked it', () => {
+    const [group] = treeOf([part({ name: 'a', seeded: { colors: 'dark', accent: '#2dd4cc' } }), part({ name: 'b' })]);
+
+    expect(group?.entries.map((entry) => entry.hint)).toEqual([
+      'Beim Anlegen des Produkts gesetzt (dunkel, Akzent #2dd4cc), von niemandem gewählt',
+      undefined,
+    ]);
+  });
+
   it('labels a composition part and gives it no interaction column', () => {
     const composed = part({ name: 'a', composition: true, interactions: ['hover'] });
     const [group] = treeOf([composed, part({ name: 'b', interactions: ['hover'] })]);

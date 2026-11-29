@@ -78,6 +78,7 @@ export type TreeEntry = {
   key: string;
   name: string;
   title?: string[];
+  hint?: string;
   badges: PartBadge[];
   comments?: number;
   frames?: TreeFrame[];
@@ -464,6 +465,7 @@ export const treeOf = (
       ...(problems.length > 0 || part.composition
         ? { title: [...problemTitleOf(problems), ...(part.composition ? [SYSTEM_TREE_LABELS.composition] : [])] }
         : {}),
+      ...(part.seeded ? { hint: SYSTEM_TREE_LABELS.seeded(part.seeded) } : {}),
       badges: badgesOf(part, { sketched, marks: partMarks, problems }),
       ...commentsOf(partKeyOf(part), partMarks),
       ...(frames.length > 1 ? { frames } : {}),
