@@ -20,6 +20,7 @@ import {
   overrideBudgetProblemOf,
   removedAtRestLineOf,
   seedOverrideAtRest,
+  syncAtRestAsks,
 } from './system/sketch/override-round-one';
 import { clearReadyRefusal, recordReadyRefusal } from './system/sketch/ready-refusal';
 import { RegionCheck, sketchRegionCheckOf } from './system/sketch/region-check';
@@ -844,6 +845,10 @@ const roundEdited = (context: Context) =>
     });
 
     if (typeof edited === 'string') return fail(edited);
+
+    const asks = statesOf(values['--asks']);
+
+    if (asks) syncAtRestAsks(edited, { round, asks });
 
     const entry = edited.rounds.find((candidate) => candidate.key === round);
 

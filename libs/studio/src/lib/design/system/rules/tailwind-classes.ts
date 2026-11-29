@@ -195,6 +195,21 @@ const isGroupStateName = (node: ts.Node) => {
   );
 };
 
+const isAtRestAsk = (node: ts.Node) => {
+  const list = node.parent;
+  const call = list?.parent;
+
+  return (
+    list !== undefined &&
+    ts.isArrayLiteralExpression(list) &&
+    call !== undefined &&
+    ts.isCallExpression(call) &&
+    ts.isIdentifier(call.expression) &&
+    call.expression.text === 'atRest' &&
+    call.arguments[1] === list
+  );
+};
+
 const classTextsOf = (node: ts.Node, renderers: Set<string>): string[] => {
   const literal = literalOf(node);
 
@@ -202,7 +217,8 @@ const classTextsOf = (node: ts.Node, renderers: Set<string>): string[] => {
     !literal ||
     isCompared(literal.expression) ||
     isDataStateName(literal.expression) ||
-    isGroupStateName(literal.expression)
+    isGroupStateName(literal.expression) ||
+    isAtRestAsk(literal.expression)
   )
     return [];
   if (!literal.text.includes('<') && isRendererOption(literal.expression, renderers)) return [];

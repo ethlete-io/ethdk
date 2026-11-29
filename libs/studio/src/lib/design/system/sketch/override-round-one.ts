@@ -73,6 +73,19 @@ export const withoutAtRest = (source: string) => {
   return body.slice(0, named.getStart()) + `{ ${rest.join(', ')} }` + body.slice(named.getEnd());
 };
 
+/** `source` with the second argument of its `atRest(...)` wrap set to `asks`; unchanged without a wrap. */
+export const withAtRestAsks = (source: string, asks: readonly string[]) => {
+  const file = fileOf(source);
+  const [wrap] = callsOf(file, AT_REST);
+  const inner = wrap?.arguments[0];
+
+  if (!wrap || !inner) return source;
+
+  const call = `${AT_REST}(${inner.getText(file)}${asks.length > 0 ? `, ${JSON.stringify(asks)}` : ''})`;
+
+  return source.slice(0, wrap.getStart(file)) + call + source.slice(wrap.getEnd());
+};
+
 /** Why round 1 of an override with `variants` and `asks` passes the frame budget, or `null` when it fits. */
 export const overrideBudgetProblemOf = (options: { variants: readonly string[]; asks: readonly string[] }) => {
   const frames = options.variants.length * (1 + options.asks.length);
@@ -103,6 +116,14 @@ export const seedOverrideAtRest = (sketch: Sketch, asks: readonly string[]) => {
 
   for (const variant of sketch.variants)
     targetFilesOf(sketch, variant).forEach((file) => rewrite(file, (source) => withAtRest(source, asks)));
+};
+
+/** Sets the asks of the `atRest` wrap in each variant of `round` to `asks`, so `sketch round --asks` changes what it draws. */
+export const syncAtRestAsks = (sketch: Sketch, options: { round: string; asks: readonly string[] }) => {
+  const { round, asks } = options;
+
+  for (const variant of sketch.variants.filter((entry) => sketch.variantInfo?.[entry]?.round === round))
+    targetFilesOf(sketch, variant).forEach((file) => rewrite(file, (source) => withAtRestAsks(source, asks)));
 };
 
 /** Removes the `atRest` wrap from the targets of `variants`, which start a later round that draws every state. */

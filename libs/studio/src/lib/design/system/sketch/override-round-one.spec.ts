@@ -105,6 +105,22 @@ describe('round 1 of an override sketch', () => {
     expect(await drawnStatesOf(target, ['c'])).toHaveLength(65);
   }, 60_000);
 
+  it('draws the states a later `sketch round --asks` names (colour sketch of client run 2026-11-29-1711)', async () => {
+    const target = tomflixOnTheSdk();
+    const by = ['--by', 'claude-opus-5-5'];
+
+    expect(await run(target, 'new', 'components/button', '--override', '--variants', 'a,b', ...by)).toBe(0);
+    expect(await run(target, 'round', 'components/button', 'r1', '--asks', 'filled-hover,outline', ...by)).toBe(0);
+    expect(await drawnStatesOf(target, ['a', 'b'])).toEqual([
+      'a filled',
+      'a filled-hover',
+      'a outline',
+      'b filled',
+      'b filled-hover',
+      'b outline',
+    ]);
+  }, 60_000);
+
   it('refuses before drawing when rest and --asks of every variant pass the frame budget', async () => {
     const target = tomflixOnTheSdk();
     const asks =

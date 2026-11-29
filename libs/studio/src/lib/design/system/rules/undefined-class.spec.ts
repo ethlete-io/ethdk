@@ -136,6 +136,18 @@ describe('undefinedClassesOf', { timeout: 120_000 }, () => {
     expect(messagesOf(target)).toEqual([]);
   });
 
+  it('reads the asks of an atRest wrap as no classes', () => {
+    const target = acme();
+
+    write(
+      target,
+      'acme/pages/home/home.ts',
+      `import { atRest, definePart } from '@design-system';\nexport default atRest(definePart({ note: '', states: {}, render: () => ({ body: '<div class="flex"></div>' }) }), ['accent-dark']);\n`,
+    );
+
+    expect(messagesOf(target)).toEqual([]);
+  });
+
   it('runs as part of design check', () => {
     const target = acme();
 
