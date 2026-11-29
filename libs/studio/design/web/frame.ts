@@ -13,6 +13,7 @@ import { keptFacesOf } from './frame-faces';
 import { paintFailure } from './frame-failure';
 import { paintFill } from './frame-fill';
 import { fitRoot } from './frame-fit';
+import { watchPlace } from './frame-place';
 import { windowHeightOf, windowRoot } from './frame-window';
 import { sheetLayoutOf, sheetMarkupOf, SHEET_STYLES } from './frame-sheet';
 import { pinScheme } from './frame-scheme';
@@ -605,9 +606,7 @@ const drawFrame = async () => {
     fitOutOfFlow(root, { sideways: fit });
   };
 
-  new MutationObserver(place).observe(root, { childList: true, subtree: true });
-  new ResizeObserver(() => requestAnimationFrame(place)).observe(root);
-  place();
+  watchPlace(root, place);
   // A size measured in the fallback font is reported first and replaced once the web font loads, so the cell that
   // shows this frame would resize with no input.
   await document.fonts.ready;

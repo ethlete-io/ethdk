@@ -77,6 +77,7 @@ const modules = {
   '../motion-runtime': { runRules: () => undefined, stepMotion: () => undefined },
   '../motion-tokens': { rootTokensOf: () => ({}), withTokenNames: (track) => track },
   './frame-fit': { fitRoot: () => undefined },
+  './frame-place': { watchPlace: (root, place) => place() },
   './frame-fill': { paintFill: (body, fill) => body.setAttribute('data-fill', fill) },
   './frame-scheme': { pinScheme: () => undefined },
   './frame-surfaces': { watchSurfaces: () => undefined },
@@ -124,7 +125,7 @@ const transpiled = (file) =>
   }).outputText;
 const entry = new SourceTextModule(transpiled(process.argv[2]), { context });
 await entry.link((specifier) => {
-  if (['./frame-sheet', './frame-faces', './frame-failure'].includes(specifier))
+  if (['./frame-sheet', './frame-faces', './frame-failure', './frame-window'].includes(specifier))
     return new SourceTextModule(transpiled(new URL(specifier + '.ts', `file://${process.argv[2]}`)), { context });
 
   if (specifier === 'virtual:design-explore/frame')
