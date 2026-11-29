@@ -685,6 +685,13 @@ describe('SketchesComponent', () => {
 
     expect(fixture.componentInstance.commentMode()).toBe(true);
     expect(root.querySelector('[data-sk-row="current"] .cursor-crosshair')).toBeNull();
+    expect(root.querySelector('[data-sk-row="x"] .cursor-crosshair')?.className).not.toMatch(
+      /(^|\s)(hover:|active:)?bg-/,
+    );
+    expect(root.querySelector('[data-sk-row="current"] ethlete-variant-cell')?.classList.contains('opacity-60')).toBe(
+      true,
+    );
+    expect(root.querySelector('[data-sk-row="x"] ethlete-variant-cell')?.classList.contains('opacity-60')).toBe(false);
 
     root
       .querySelector<HTMLElement>('[data-sk-row="x"] .cursor-crosshair')

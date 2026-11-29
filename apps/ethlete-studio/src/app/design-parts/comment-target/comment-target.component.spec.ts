@@ -23,6 +23,8 @@ describe('CommentTargetComponent', () => {
     expect(target.getAttribute('role')).toBe('button');
     expect(target.tabIndex).toBe(0);
 
+    expect(target.className).not.toMatch(/(^|\s)(hover:|active:)?bg-/);
+
     target.click();
     target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     target.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));

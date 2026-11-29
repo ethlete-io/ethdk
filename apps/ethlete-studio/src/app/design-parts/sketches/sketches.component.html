@@ -736,6 +736,7 @@
     [column]="column"
     [line]="line"
     [style.translate]="shift"
+    [class.opacity-60]="commentTargeting() && row.key === CURRENT"
     [scale]="cellScale"
     [labelFont]="labelFont()"
     [previewScale]="previewScale()"
