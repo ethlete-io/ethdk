@@ -48,7 +48,8 @@ try {
       step('reload');
       await page.locator('ethlete-shell-collapse button').click({ timeout: 30_000 });
       step('collapsed');
-      await matrix.waitFor({ state: 'attached', timeout: 60_000 });
+      // The @edit compare draws 28 pictures (unchangedForFoldOf, ~18 s under CI load) after a cold module load (~9 s).
+      await matrix.waitFor({ state: 'attached', timeout: 90_000 });
       step('matrix');
       const zoomOut = sketch.locator('[data-camera-out] button');
       for (const zoom of [5, 2]) {
