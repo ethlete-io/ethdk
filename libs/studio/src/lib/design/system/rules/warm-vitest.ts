@@ -63,7 +63,7 @@ export const loadCreateVitest = async (root: string): Promise<CreateVitest> => {
   return loaded.createVitest;
 };
 
-/** The files the module graphs of `vitest` hold, outside `node_modules`, with their last change time. */
+/** The files the module graphs of `vitest` hold, outside `node_modules`. */
 const graphFilesOf = (vitest: Vitest) => {
   const files = new Set<string>();
 
@@ -75,7 +75,18 @@ const graphFilesOf = (vitest: Vitest) => {
   return files;
 };
 
-const mtimeOf = (file: string) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? -1;
+const stampOf = (file: string) => {
+  const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
+
+  if (!stat) return { print: 'missing', changedAt: -1 };
+
+  const changedNs = stat.mtimeNs > stat.ctimeNs ? stat.mtimeNs : stat.ctimeNs;
+
+  return {
+    print: `${stat.mtimeNs}:${stat.ctimeNs}:${stat.size}:${stat.ino}`,
+    changedAt: Number(changedNs / BigInt(1_000_000)),
+  };
+};
 
 /**
  * Tells the vite servers of `vitest` about a changed file as a vite dev server does on a file change: its modules
@@ -146,19 +157,19 @@ export const startWarmVitest = async (options: {
 
   await vitest.standalone();
 
-  const seen = new Map<string, number>();
+  const seen = new Map<string, string>();
   let queue: Promise<unknown> = Promise.resolve();
 
   const runNow = async (specs: string[], watched: string[]) => {
     const files = new Set([...graphFilesOf(vitest), ...watched.map((file) => resolve(root, file))]);
 
     for (const file of files) {
-      const mtime = mtimeOf(file);
+      const { print } = stampOf(file);
       const before = seen.get(file);
 
-      if (before !== undefined && before !== mtime) await announceChange(vitest, file);
+      if (before !== undefined && before !== print) await announceChange(vitest, file);
 
-      seen.set(file, mtime);
+      seen.set(file, print);
     }
 
     const startedAt = Date.now();
@@ -166,10 +177,10 @@ export const startWarmVitest = async (options: {
     const result = await vitest.runTestSpecifications(chosen);
 
     for (const file of graphFilesOf(vitest)) {
-      const mtime = mtimeOf(file);
+      const { print, changedAt } = stampOf(file);
 
       // A file first read by this run and changed while it ran may have been read before the change.
-      if (!seen.has(file)) seen.set(file, mtime < startedAt ? mtime : -2);
+      if (!seen.has(file)) seen.set(file, changedAt < startedAt ? print : 'read during a change');
     }
 
     return failuresOf(result.testModules, result.unhandledErrors);
