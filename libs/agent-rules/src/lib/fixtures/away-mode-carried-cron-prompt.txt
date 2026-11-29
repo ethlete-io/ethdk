@@ -1,0 +1,1 @@
+Builder wake-up: check .claude/handoffs/agent-results/ for new results (b937-delete-result.md, b939-codex-mod-result.md, b938-rack-wake-pattern-result.md, client-run b936), verify commits, report to doc session (ListAgents), check CI on next and push batch with `yarn push` in background if green, then take the next queue row.

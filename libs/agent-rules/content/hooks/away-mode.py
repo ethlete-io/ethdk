@@ -9,7 +9,8 @@ session was started.
 
 Prompts the agent sessions send themselves (mailbox messages, cross-session messages, task
 notifications, system reminders, the restart prompt, scheduled-task (cron) prompts, found through
-the prompts recorded when CronCreate ran or the transcript's `scheduled_task_fire` entry) are not
+the prompts recorded when CronCreate ran, the transcript's `scheduled_task_fire` entry or its
+start-of-session `session_cron_carry` entry) are not
 human input. The last human-typed
 prompt is stored per session; when a non-human prompt arrives after the threshold, the hook injects
 the away message once and a one-line reminder afterwards. The next human-typed prompt injects the
@@ -165,6 +166,31 @@ def prompt_fired_before(prompt, transcript_path):
     return False
 
 
+def prompt_carried_over(prompt, transcript_path):
+    """A resumed or cleared session starts with a `session_cron_carry` entry naming the crons it re-armed."""
+    wanted = prompt.strip()
+    try:
+        with open(transcript_path, encoding="utf-8", errors="ignore") as f:
+            for _, raw in zip(range(40), f):
+                if '"session_cron_carry"' not in raw:
+                    continue
+                try:
+                    attachment = json.loads(raw).get("attachment")
+                except (ValueError, AttributeError):
+                    continue
+                if not isinstance(attachment, dict):
+                    continue
+                for key in ("tasks", "otherArmed"):
+                    entries = attachment.get(key)
+                    for entry in entries if isinstance(entries, list) else []:
+                        carried = entry.get("prompt") if isinstance(entry, dict) else None
+                        if isinstance(carried, str) and carried.strip() and wanted.startswith(carried.strip()[:200]):
+                            return True
+    except OSError:
+        return False
+    return False
+
+
 def fired_by_schedule(prompt, transcript_path):
     if not isinstance(transcript_path, str):
         return False
@@ -175,7 +201,7 @@ def fired_by_schedule(prompt, transcript_path):
             tail = f.read().decode("utf-8", errors="ignore").splitlines()[-40:]
     except OSError:
         return False
-    if prompt_fired_before(prompt, transcript_path):
+    if prompt_fired_before(prompt, transcript_path) or prompt_carried_over(prompt, transcript_path):
         return True
     for raw in reversed(tail):
         try:

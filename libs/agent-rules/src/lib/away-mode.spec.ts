@@ -91,6 +91,9 @@ const cronPrompt = (
 const resumedTranscript = resolve(__dirname, 'fixtures/away-mode-resumed-cron-transcript.jsonl');
 const resumedPrompt = readFileSync(resolve(__dirname, 'fixtures/away-mode-resumed-cron-prompt.txt'), 'utf8');
 
+const carriedTranscript = resolve(__dirname, 'fixtures/away-mode-carried-cron-transcript.jsonl');
+const carriedPrompt = readFileSync(resolve(__dirname, 'fixtures/away-mode-carried-cron-prompt.txt'), 'utf8');
+
 const DOC_WAKEUP =
   'Doc-session wake-up: read the builder pane (tmux capture-pane on the builder from ListAgents); wake it if idle with open rows; `gh run list --branch next -L 5`, add a QUEUE row for a new red; one German status line.';
 const transcriptBeforeFire = () => {
@@ -155,6 +158,24 @@ describe('away-mode', () => {
     session.writeState({ active: true, lastHumanInput: minutesAgo(30), away: true });
 
     expect(session.send('what is the status?', resumedTranscript)).toContain('The user is back');
+  });
+
+  it('keeps a cleared session away on the first fire of a cron carried over from the old session', () => {
+    const session = setup({ config });
+    session.writeState({ active: true, lastHumanInput: minutesAgo(30), away: true });
+
+    const output = session.send(carriedPrompt, carriedTranscript);
+
+    expect(output).not.toContain('The user is back');
+    expect(output).toContain('The user is still away');
+    expect(session.state()).toMatchObject({ away: true });
+  });
+
+  it('still counts a typed prompt in a cleared session with carried crons as human', () => {
+    const session = setup({ config });
+    session.writeState({ active: true, lastHumanInput: minutesAgo(30), away: true });
+
+    expect(session.send('what is the status?', carriedTranscript)).toContain('The user is back');
   });
 
   it('does nothing without config', () => {
