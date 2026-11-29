@@ -4,8 +4,8 @@ import { By } from '@angular/platform-browser';
 import { provideColorThemesWithTailwind4 } from '@ethlete/core';
 import { THEMES } from '../../../themes';
 import { rememberedView } from '../../studio-view/remembered';
-import { ListedCall } from '../../../host/design';
-import { callFramesOf } from '../../system-view/system-tree';
+import { ListedCall, ListedPart, ListedProduct } from '../../../host/design';
+import { callFramesOf, framesOf } from '../../system-view/system-tree';
 import { Camera, rectsIntersect } from './canvas-math';
 import { CanvasFrame, SCHEME_GAP, SIDE_BY_SIDE_MAX_WIDTH } from './canvas-frame';
 import { ZoomChipComponent } from '../../design-parts/zoom-chip/zoom-chip.component';
@@ -754,6 +754,61 @@ describe('DesignCanvasComponent', () => {
     await fixture.whenStable();
 
     expect(iframeOf(sized)?.style.minHeight).toBe('');
+  });
+
+  it('never shows the page of the part switched away from in a frame of the same state and width', async () => {
+    const dialog = (name: string): ListedPart => ({
+      layer: 'components',
+      name,
+      origin: 'product',
+      note: null,
+      states: ['open'],
+      widths: [800],
+      problems: [],
+    });
+    const studio: ListedProduct = {
+      name: 'studio',
+      base: null,
+      presets: {},
+      schemes: ['dark'],
+      parts: [],
+      problems: [],
+    };
+    const framesOfDialog = (name: string) => framesOf({ port: 4402, product: studio, part: dialog(name) });
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => window.setTimeout(callback, 0));
+    const fixture = await render(framesOfDialog('remove-project-dialog'));
+    const settle = async () => {
+      for (let tick = 0; tick < 4; tick++) await new Promise((resolve) => setTimeout(resolve, 0));
+      await fixture.whenStable();
+    };
+
+    fixture.componentRef.setInput('cameraKey', 'studio components/remove-project-dialog');
+    await fixture.whenStable();
+    frameElement(fixture).triggerEventHandler('dblclick', new MouseEvent('dblclick'));
+    await fixture.whenStable();
+
+    const pagesShown = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('iframe')]
+        .filter((iframe) => !iframe.classList.contains('opacity-0'))
+        .map((iframe) => new URL(iframe.src).searchParams.get('part'));
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: (fixture.nativeElement as HTMLElement).querySelector('iframe')?.contentWindow,
+        data: { type: 'design-explore:painted' },
+      }),
+    );
+    await settle();
+
+    expect(pagesShown()).toEqual(['components/remove-project-dialog']);
+
+    fixture.componentRef.setInput('frames', framesOfDialog('shortcuts-dialog'));
+    fixture.componentRef.setInput('cameraKey', 'studio components/shortcuts-dialog');
+    await fixture.whenStable();
+    frameElement(fixture).triggerEventHandler('dblclick', new MouseEvent('dblclick'));
+    await settle();
+
+    expect(pagesShown()).not.toContain('components/remove-project-dialog');
   });
 
   it('takes no height from the blank document a live iframe loads before its page', async () => {

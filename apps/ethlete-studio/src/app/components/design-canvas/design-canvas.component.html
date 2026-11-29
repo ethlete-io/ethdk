@@ -120,7 +120,7 @@
     </h3>
   }
 
-  @for (placed of placedFrames(); track placed.frame.id) {
+  @for (placed of placedFrames(); track placed.key) {
     <ethlete-canvas-frame
       [frame]="placed.frame"
       [width]="placed.page.width"

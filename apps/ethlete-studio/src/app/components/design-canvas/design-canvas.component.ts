@@ -158,6 +158,7 @@ export type CanvasOpening = 'start' | 'all' | 'visible';
 type ColumnGroupHead = CanvasColumnGroup & { x: number; y: number; width: number };
 
 type PlacedFrame = Rect & {
+  key: string;
   frame: CanvasFrame;
   page: Size;
   unsized: boolean;
@@ -521,8 +522,10 @@ export class DesignCanvasComponent {
     const liveIds = this.liveIds();
     const activeId = this.activeId();
     const selectedId = this.selectedId();
+    const cameraKey = this.cameraKey();
 
     return this.layout().frames.map(({ x, y, width, height, frame, page, unsized }) => ({
+      key: `${cameraKey} ${frame.id}`,
       x,
       y,
       width,
