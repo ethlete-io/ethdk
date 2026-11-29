@@ -36,7 +36,6 @@ export default definePart({
       'Every layer closed and Legacy open with the studio project and its calls; check the deeper indent of the calls, with timetrack still closed.',
     'cross-layer':
       'Pages open with hold-trigger nested under the sketches page; check the small muted components layer icon after hold-trigger and its indent one level under sketches.',
-    row: 'The nested title-search row at rest in the open tree; check that it sits one level under title-bar without a fill.',
   },
   controls: { row: { kind: 'row', part: 'components/tree-row' } },
   render: (props: Props) => {

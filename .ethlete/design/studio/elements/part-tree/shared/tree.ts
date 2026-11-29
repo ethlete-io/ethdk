@@ -158,5 +158,4 @@ export const treeStates = {
     ]),
     legacy: { open: false, projects: legacyProjects },
   },
-  row: atRest(),
 } satisfies Record<string, Props>;
