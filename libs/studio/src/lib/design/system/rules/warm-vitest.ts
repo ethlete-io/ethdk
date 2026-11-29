@@ -49,6 +49,7 @@ export type WarmSpecFailure = { file: string; failed: string[] };
 export type WarmVitest = {
   run: (specs: string[], watched?: string[]) => Promise<WarmSpecFailure[] | string>;
   close: () => Promise<void>;
+  exited?: Promise<void>;
 };
 
 const quiet = () => new Writable({ write: (...args: [unknown, unknown, () => void]) => args[2]() });

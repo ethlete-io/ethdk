@@ -18,6 +18,7 @@ import {
 } from './harness-build-cache';
 import { restartsWatchBuild } from './harness-inputs';
 import { harnessOf } from './harness-map';
+import { inJobScope } from './own-scope';
 import {
   BuildCommandOf,
   freePortOf,
@@ -181,11 +182,18 @@ export const startWatch = (options: {
   try {
     const build = options.commandOf({ target, project, outputPath });
 
-    child = spawn(build.command, build.args, {
+    const scoped = inJobScope('harness', {
+      command: {
+        ...build,
+        env: plainEnv({ ...process.env, NX_NO_CLOUD: 'true', NX_TUI: 'false', NX_DAEMON: 'false' }),
+      },
+    });
+
+    child = spawn(scoped.command, scoped.args, {
       cwd: target,
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: plainEnv({ ...process.env, NX_NO_CLOUD: 'true', NX_TUI: 'false', NX_DAEMON: 'false' }),
+      env: scoped.env,
     });
   } catch (error) {
     rmSync(dir, { recursive: true, force: true });

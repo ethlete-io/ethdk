@@ -8,6 +8,7 @@ import { extname, join, resolve, sep } from 'path';
 import { setTimeout as delay } from 'timers/promises';
 import { claimHarnessBuild, harnessBuildKeyOf, harnessCacheDirOf, storeHarnessBuild } from './harness-build-cache';
 import { harnessOf } from './harness-map';
+import { inJobScope } from './own-scope';
 import { HARNESS_PATH } from './part-compare';
 import { ResolvedProduct } from './resolve-product';
 import { plainEnv } from '@ethlete/cli-core/plain-output';
@@ -259,11 +260,18 @@ export const startHarnessServer = async (options: {
 
   console.log(`building ${task} for the harness app (up to ${durationOf(buildTimeout)})`);
 
-  const spawned = spawn(build.command, build.args, {
+  const scoped = inJobScope('harness', {
+    command: {
+      ...build,
+      env: plainEnv({ ...process.env, NX_NO_CLOUD: 'true', NX_TUI: 'false', NX_DAEMON: 'false' }),
+    },
+  });
+
+  const spawned = spawn(scoped.command, scoped.args, {
     cwd: target,
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: plainEnv({ ...process.env, NX_NO_CLOUD: 'true', NX_TUI: 'false', NX_DAEMON: 'false' }),
+    env: scoped.env,
   });
 
   child = spawned;

@@ -9,7 +9,9 @@ import { matchesPattern } from '../harness-config';
 import { Problem } from '../problem';
 import { printOf } from '../tracked-reads';
 import { textsOf } from '../ts-source';
-import { startWarmVitest, WarmVitest } from './warm-vitest';
+import { WarmVitest } from './warm-vitest';
+import { startWarmVitestInScope } from './warm-vitest-process';
+import { inJobScope } from '../own-scope';
 
 export const APP_SPEC_RULE = 'APP-SPEC';
 
@@ -205,8 +207,16 @@ const spawnSpecFiles = (options: {
   const { command, args } = vitestOf(root);
 
   return new Promise((done) => {
-    const child = spawn(command, [...args, ...specRunArgsOf({ root, config, report, specs })], {
+    const scoped = inJobScope('spec', {
+      command: {
+        command,
+        args: [...args, ...specRunArgsOf({ root, config, report, specs })],
+        env: process.env,
+      },
+    });
+    const child = spawn(scoped.command, scoped.args, {
       cwd: root,
+      env: scoped.env,
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     let errors = '';
@@ -227,17 +237,17 @@ const spawnSpecFiles = (options: {
   });
 };
 
-type StartWarmVitest = typeof startWarmVitest;
+type StartWarmVitest = (options: { root: string; config: string }) => Promise<WarmVitest>;
 
 let warmStart: StartWarmVitest | null = null;
 const warmVitests = new Map<string, { env: string; vitest: Promise<WarmVitest> }>();
 
 /**
  * Keeps one vitest per config up across `runRelatedSpecs` calls of this process, for a long-lived process such as the
- * resident; a changed vitest environment (`specEnvOf`) starts a new one. Resolves the function that closes them.
- * Without it, each run spawns a vitest of its own.
+ * resident; a changed vitest environment (`specEnvOf`) or an exited vitest starts a new one. Resolves the function that
+ * closes them. Without it, each run spawns a vitest of its own.
  */
-export const keepSpecRunsWarm = (start: StartWarmVitest = startWarmVitest) => {
+export const keepSpecRunsWarm = (start: StartWarmVitest = startWarmVitestInScope) => {
   warmStart = start;
 
   return async () => {
@@ -262,7 +272,9 @@ const warmVitestOf = (options: { root: string; config: string; env: string }) =>
   const vitest = warmStart({ root, config });
 
   warmVitests.set(slot, { env, vitest });
-  vitest.catch(() => warmVitests.get(slot)?.vitest === vitest && warmVitests.delete(slot));
+  const drop = () => warmVitests.get(slot)?.vitest === vitest && warmVitests.delete(slot);
+
+  vitest.then((warm) => warm.exited?.then(drop), drop);
 
   return vitest;
 };

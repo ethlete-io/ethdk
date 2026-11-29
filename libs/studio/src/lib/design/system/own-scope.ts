@@ -1,10 +1,16 @@
 import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
+import { threadId } from 'worker_threads';
 
 /** Must match OWN_SCOPE_ENV in tools/scripts/own-scope.mjs: a design server inside a scoped e2e run stays in its scope. */
 export const OWN_SCOPE_ENV = 'ETHLETE_OWN_SCOPE';
 
-export const DESIGN_SERVER_LIMITS = { memoryHigh: 8 * 1024 ** 3, memoryMax: 12 * 1024 ** 3 };
+/** Never add MemoryHigh: past it the kernel throttles every allocation and a server without swap hangs mute. */
+export const DESIGN_SERVER_LIMITS = { memoryMax: 12 * 1024 ** 3 };
+
+const DESIGN_JOB_LIMITS = { memoryMax: 12 * 1024 ** 3 };
+
+let jobs = 0;
 
 type OwnScopeDeps = {
   env: NodeJS.ProcessEnv;
@@ -32,7 +38,7 @@ const cgroupOf = (deps: OwnScopeDeps) =>
 
 const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-export const designServerScopeArgs = (unit: string, pid: number) => [
+export const designServerScopeArgs = (unit: string, scope: { pid: number; limits?: { memoryMax: number } }) => [
   '--user',
   'call',
   'org.freedesktop.systemd1',
@@ -42,20 +48,17 @@ export const designServerScopeArgs = (unit: string, pid: number) => [
   'ssa(sv)a(sa(sv))',
   unit,
   'fail',
-  '7',
+  '6',
   'Description',
   's',
   `ethlete heavy job ${unit}`,
   'PIDs',
   'au',
   '1',
-  String(pid),
-  'MemoryHigh',
-  't',
-  String(DESIGN_SERVER_LIMITS.memoryHigh),
+  String(scope.pid),
   'MemoryMax',
   't',
-  String(DESIGN_SERVER_LIMITS.memoryMax),
+  String((scope.limits ?? DESIGN_SERVER_LIMITS).memoryMax),
   'MemorySwapMax',
   't',
   '0',
@@ -83,7 +86,7 @@ export const enterDesignServerScope = (deps: OwnScopeDeps = realDeps()): string 
   const unit = `design-server-${deps.pid}.scope`;
 
   try {
-    deps.busctl(designServerScopeArgs(unit, deps.pid));
+    deps.busctl(designServerScopeArgs(unit, { pid: deps.pid }));
   } catch (error) {
     const stderr = (error as { stderr?: Buffer | string }).stderr;
 
@@ -99,4 +102,45 @@ export const enterDesignServerScope = (deps: OwnScopeDeps = realDeps()): string 
   deps.env[OWN_SCOPE_ENV] = unit;
 
   return unit;
+};
+
+type Command = { command: string; args: string[]; env: NodeJS.ProcessEnv };
+
+/**
+ * Wraps `command` in `systemd-run --scope` (same pid, so a process-group kill still reaches it) once this process
+ * entered its own design server scope, also from a worker thread, so the child's memory never counts against the
+ * server's cap.
+ */
+export const inJobScope = (
+  job: string,
+  options: { command: Command; unit?: string | null; pid?: number; env?: NodeJS.ProcessEnv },
+): Command => {
+  const { command, pid = process.pid, env = process.env } = options;
+  const ownUnit = env[OWN_SCOPE_ENV] === `design-server-${pid}.scope` ? env[OWN_SCOPE_ENV] : null;
+  const unit = options.unit === undefined ? ownUnit : options.unit;
+
+  if (!unit) return command;
+
+  const jobUnit = `design-${job}-${pid}-${threadId}-${++jobs}.scope`;
+
+  return {
+    command: 'systemd-run',
+    args: [
+      '--user',
+      '--scope',
+      '--quiet',
+      '--collect',
+      `--unit=${jobUnit}`,
+      '-p',
+      `MemoryMax=${DESIGN_JOB_LIMITS.memoryMax}`,
+      '-p',
+      'MemorySwapMax=0',
+      '-p',
+      'OOMPolicy=kill',
+      '--',
+      command.command,
+      ...command.args,
+    ],
+    env: { ...command.env, [OWN_SCOPE_ENV]: jobUnit },
+  };
 };
