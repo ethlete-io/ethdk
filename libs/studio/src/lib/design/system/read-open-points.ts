@@ -250,7 +250,7 @@ export const readOpenPoints = (
     sketchProblems = false,
     productRules = productRuleRunOf(product),
     ...rendered
-  }: Pick<OpenPointsInput, 'missingStates' | 'busyStates'> & {
+  }: Pick<OpenPointsInput, 'missingStates' | 'busyStates' | 'unscrolledBoxes'> & {
     sketchProblems?: boolean;
     productRules?: ProductRuleRun;
   } = {},

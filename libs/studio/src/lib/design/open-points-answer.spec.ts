@@ -225,7 +225,12 @@ describe('openPointsAnswer', { timeout: 30_000 }, () => {
         reviewed: true,
       });
 
-      return { missingStates: missingStatesOf(new Map([[part, gaps]])), busyStates: [], issues: [] };
+      return {
+        missingStates: missingStatesOf(new Map([[part, gaps]])),
+        busyStates: [],
+        unscrolledBoxes: [],
+        issues: [],
+      };
     });
 
     const answer = await openPointsAnswer(ask(checkout(), `/?product=app-a&part=${part}&draw=true`));

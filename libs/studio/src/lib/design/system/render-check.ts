@@ -71,6 +71,7 @@ export type RenderIssue = {
 export type RenderedState = Pick<RenderIssue, 'product' | 'part' | 'state' | 'size' | 'sketch'>;
 
 const BUSY_MARK = 'BUSY';
+const SCROLL_BOX_MARK = 'SCROLLBOX';
 const SKIP_USED_MARK = 'SKIPUSED';
 const SKIP_SEEN_MARK = 'SKIPSEEN';
 const SKIP_UNUSED = 'SKIP-UNUSED';
@@ -90,6 +91,24 @@ export const busyStatesOf = (issues: RenderIssue[]): BusyState[] => {
     seen.add(key);
 
     return [{ product, part, state, sketch }];
+  });
+};
+
+/** The first box of a drawn part made to scroll vertically while no state of the part lists it in `scrolls`. */
+export type ScrollBox = Pick<RenderIssue, 'product' | 'part' | 'sketch' | 'path' | 'detail'>;
+
+/** @internal The boxes the scroll-box marks of `issues` name, once per part. */
+export const scrollBoxesOf = (issues: RenderIssue[]): ScrollBox[] => {
+  const seen = new Set<string>();
+
+  return issues.flatMap(({ rule, product, part, sketch, path, detail }) => {
+    const key = JSON.stringify([product, part, sketch]);
+
+    if (rule !== SCROLL_BOX_MARK || seen.has(key)) return [];
+
+    seen.add(key);
+
+    return [{ product, part, sketch, path, detail }];
   });
 };
 
@@ -114,6 +133,7 @@ type Frame = {
   fixed: boolean;
   fit: boolean;
   scrolls: boolean;
+  partScrolls: boolean;
   skips: Record<string, string[]>;
   namespaces: string[];
   scheme: ColorScheme | null;
@@ -208,6 +228,7 @@ const inspectFrame = (options: {
   fixed: boolean;
   fit: boolean;
   scrolls: boolean;
+  partScrolls: boolean;
   skips: Record<string, string[]>;
   namespaces: string[];
   part: string;
@@ -490,6 +511,22 @@ ${VISUALLY_HIDDEN_STATEMENTS}
       scroller.scrollTop = was;
       if (Number.isFinite(start) && Number.isFinite(end) && end < start - 1)
         report('END-INSET', scroller, 'scrolled to its end, the last content sits ' + Math.round(end) + 'px above the bottom edge of ' + nameOf(pane) + ', but the first sits ' + Math.round(start) + 'px below its top - end the scrolled content with as much space as it starts with');
+    }
+  const scrollsVerticallyOnPurpose = (element) => {
+    if (!/auto|scroll/.test(getComputedStyle(element).overflowY)) return false;
+    const was = element.style.getPropertyValue('overflow-x');
+    const priority = element.style.getPropertyPriority('overflow-x');
+    element.style.setProperty('overflow-x', 'visible', 'important');
+    const authored = getComputedStyle(element).overflowY !== 'visible';
+    element.style.setProperty('overflow-x', was, priority);
+    return authored;
+  };
+  if (!options.partScrolls)
+    for (const element of partRoot.querySelectorAll('*')) {
+      const style = getComputedStyle(element);
+      if (element.matches('textarea, select') || element.clientHeight === 0 || style.visibility === 'hidden' || !scrollsVerticallyOnPurpose(element)) continue;
+      found.push({ rule: '${SCROLL_BOX_MARK}', path: pathOf(element), detail: 'overflow-y: ' + style.overflowY });
+      break;
     }
   if (options.scrolls && !scrolling) report('SCROLLS', partRoot, 'no box scrolls in a state that definePart({ scrolls }) lists - give a box more content than it shows, or drop the state from scrolls');
   const floating = [...root.querySelectorAll('*')].filter((element) => {
@@ -953,10 +990,14 @@ const unstyledPassOf = (frame: Frame, emptySlots: string) => `(async () => {
 const scrollsOf = (definition: PartModule['default'] | null | undefined, state: string) =>
   Array.isArray(definition?.scrolls) && definition.scrolls.includes(state);
 
+const declaresScrollsOf = (definition: PartModule['default'] | null | undefined) =>
+  Array.isArray(definition?.scrolls) && definition.scrolls.length > 0;
+
 const inspectedOptionsOf = (frame: Frame) => ({
   fixed: frame.fixed,
   fit: frame.fit,
   scrolls: frame.scrolls,
+  partScrolls: frame.partScrolls,
   skips: frame.skips,
   namespaces: frame.namespaces,
   part: frame.address.part,
@@ -1349,6 +1390,7 @@ export const renderIssuesOf = async (options: {
       grids: RenderedGrid[];
       drawn: RenderedState[];
       busy?: BusyState[];
+      boxes?: ScrollBox[];
       before?: RenderIssue[];
       noVerdict?: NoVerdict;
     }
@@ -1562,6 +1604,7 @@ export const renderIssuesOf = async (options: {
                       fixed: frame.size?.height !== undefined,
                       fit: frame.size === null,
                       scrolls: scrollsOf(mergedDefinition, state),
+                      partScrolls: declaresScrollsOf(mergedDefinition),
                       skips,
                       namespaces,
                       scheme,
@@ -1594,6 +1637,7 @@ export const renderIssuesOf = async (options: {
                 fixed: frame.size?.height !== undefined,
                 fit: frame.size === null,
                 scrolls: scrollsOf(definition, state),
+                partScrolls: declaresScrollsOf(definition),
                 skips,
                 namespaces,
                 controlInputs,
@@ -1637,7 +1681,9 @@ export const renderIssuesOf = async (options: {
     );
     const unused = unusedSkipsOf({ issues: all, judged });
     const inspected = uniqueIssuesOf([
-      ...all.filter((issue) => issue.rule !== BUSY_MARK && !SKIP_MARKS.has(issue.rule)),
+      ...all.filter(
+        (issue) => issue.rule !== BUSY_MARK && issue.rule !== SCROLL_BOX_MARK && !SKIP_MARKS.has(issue.rule),
+      ),
       ...unused,
     ]);
     const isInput = isControlInput;
@@ -1681,6 +1727,7 @@ export const renderIssuesOf = async (options: {
       ],
       grids,
       busy: busyStatesOf(all),
+      boxes: scrollBoxesOf(all),
       ...(undrawnBase.length > 0
         ? {
             noVerdict: noVerdictOf(
@@ -1693,6 +1740,7 @@ export const renderIssuesOf = async (options: {
           (issue) =>
             asked.has(JSON.stringify([issue.product, issue.part])) &&
             issue.rule !== BUSY_MARK &&
+            issue.rule !== SCROLL_BOX_MARK &&
             !SKIP_MARKS.has(issue.rule) &&
             issue.rule !== RENDER_TIMEOUT &&
             !WARNING_RULES.has(issue.rule) &&

@@ -507,6 +507,30 @@ describe('required data states (B251a)', () => {
     ]);
   });
 
+  it('asks a part that draws a scroll box but lists no scrolls state for one, outside the stateless layers', () => {
+    const box = 'div.scene > et-overlay-main.et-overlay-main';
+    const list = openPointsOf(
+      input({
+        parts: [
+          { key: 'components/dialog', layer: 'components', controls: true },
+          { key: 'pages/home', layer: 'pages', controls: false },
+        ],
+        unscrolledBoxes: [
+          { part: 'components/dialog', path: box },
+          { part: 'pages/home', path: box },
+        ],
+      }),
+    );
+
+    expect(list).toEqual([
+      { part: 'components/dialog', points: [{ kind: 'missing-state', control: null, scroller: box }] },
+    ]);
+    expect(openPointsText('studio', list)).toEqual([
+      'OPEN POINTS studio: 1 in 1 part',
+      `  components/dialog: ${box} is made to scroll, but no state scrolls it - draw a state whose content overflows it and list it in definePart({ scrolls }), so END-INSET checks its end`,
+    ]);
+  });
+
   it('takes a part with a dataStates map by the states it names, not by the words of its state names (B251)', () => {
     const dataStates = { loading: 'comparing', error: 'listing-failed', empty: 'no-sketches' };
     const list = openPointsOf(

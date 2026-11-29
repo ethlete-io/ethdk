@@ -280,6 +280,7 @@ describe('part ready', () => {
     vi.mocked(drawnFindingsOf).mockResolvedValueOnce({
       missingStates: [{ part: 'components/chip', control: 'remove' }],
       busyStates: [],
+      unscrolledBoxes: [],
       issues: [],
     });
 

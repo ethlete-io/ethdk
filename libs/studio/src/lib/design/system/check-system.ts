@@ -57,6 +57,7 @@ import {
   preloadRenderModules,
   renderIssueLineOf,
   renderIssuesOf,
+  ScrollBox,
 } from './render-check';
 import { flowProblemsOf } from './rules/flow';
 import { badLinksOf, unlinkedNamesOf } from './rules/implements';
@@ -601,10 +602,11 @@ const drawnFindingsFor = async (
     product: ResolvedProduct;
     rendered: RenderIssue[];
     busy?: BusyState[];
+    boxes?: ScrollBox[];
     completeness?: Completeness | null;
   },
 ): Promise<DrawnFindings> => {
-  const { product, rendered, busy } = options;
+  const { product, rendered, busy, boxes } = options;
   const stateful = statefulPartsOf(product, options.part ? [options.part] : null);
   let gaps: Map<string, CompletenessGap[] | string> | null = null;
   const completeness = options.completeness === undefined ? completenessOf(options) : options.completeness;
@@ -622,7 +624,7 @@ const drawnFindingsFor = async (
     }
   }
 
-  const { failed, ...findings } = drawnFindingsFrom({ product, issues: rendered, busy, gaps, stateful });
+  const { failed, ...findings } = drawnFindingsFrom({ product, issues: rendered, busy, boxes, gaps, stateful });
 
   for (const line of failed) {
     console.log(cannotDrawLine({ product: product.name, line }));
@@ -639,6 +641,7 @@ const printOpenPoints = async (
   options: CheckOptions & {
     rendered: RenderIssue[] | null;
     busy?: BusyState[];
+    boxes?: ScrollBox[];
     notDrawn?: string;
     completeness?: Map<string, Completeness | null>;
   },
@@ -960,6 +963,7 @@ const renderSystem = async (
   code: number;
   rendered: RenderIssue[] | null;
   busy?: BusyState[];
+  boxes?: ScrollBox[];
   notDrawn?: string;
   completeness?: Map<string, Completeness | null>;
 }> => {
@@ -1083,6 +1087,7 @@ const renderSystem = async (
     code: code !== 0 || issues.length > 0 || found.baselineProblems.length > 0 ? 1 : 0,
     rendered: issues,
     busy: rendered.busy,
+    boxes: rendered.boxes,
     completeness,
   };
 };
@@ -1451,9 +1456,9 @@ const checkSystemRenderedOn = async (
 
   options.afterEdits?.(options.part);
 
-  const { code, rendered, busy, notDrawn, completeness } = await renderSystem(counted);
+  const { code, rendered, busy, boxes, notDrawn, completeness } = await renderSystem(counted);
 
-  let failed = await printOpenPoints({ ...counted, rendered, busy, notDrawn, completeness });
+  let failed = await printOpenPoints({ ...counted, rendered, busy, boxes, notDrawn, completeness });
   let partsTotal = 0;
 
   for (const name of options.products) {

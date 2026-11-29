@@ -14,7 +14,7 @@ import { resolveProduct } from './resolve-product';
 import { originOf } from './write-origin';
 
 vi.mock('./drawn-open-points', () => ({
-  drawnFindingsOf: vi.fn(async () => ({ missingStates: [], busyStates: [], issues: [] })),
+  drawnFindingsOf: vi.fn(async () => ({ missingStates: [], busyStates: [], unscrolledBoxes: [], issues: [] })),
 }));
 
 vi.mock('./actions-command', async (importOriginal) => ({
@@ -73,7 +73,7 @@ type Case = {
 
 type Verdict = { pass: boolean; marked: boolean };
 
-const drawn = (found: Case) => ({ missingStates: found.missing ?? [], busyStates: [] });
+const drawn = (found: Case) => ({ missingStates: found.missing ?? [], busyStates: [], unscrolledBoxes: [] });
 
 const arrange = (found: Case) => {
   const target = checkout();

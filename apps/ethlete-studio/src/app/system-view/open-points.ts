@@ -36,6 +36,8 @@ const iconOf = (point: ListedPoint): OpenPointIcon => ICON_OF[point.kind];
 const lineOf = (point: ListedPoint): OpenPointLine => {
   switch (point.kind) {
     case 'missing-state':
+      if (point.scroller) return { text: LABELS.scrollUndrawn, detail: point.scroller };
+
       if (point.data) {
         return {
           text: LABELS.dataStateUndrawn(point.data),

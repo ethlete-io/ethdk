@@ -20,7 +20,8 @@ export type DataState = (typeof DATA_STATES)[number];
 /**
  * Something that keeps a part from being done. `missing-state` is a control without a drawn state (`control` null when
  * the part declares no controls), or with `data` a required state a part that takes data does not draw, `state` the
- * name its `dataStates` gives it; `redraw` is a
+ * name its `dataStates` gives it, or with `scroller` the path of a box made to scroll vertically while no state of the
+ * part lists one in `scrolls`; `redraw` is a
  * state the part draws as the app picture a merged `built` pick left, a placeholder until a sketch draws it; `open-comment` is a thread the
  * user has not resolved, `answered` when it waits on the user; `unmerged-sketch` is a sketch on the part that is still
  * there, picked or not; `sketch-problem` is a static rule problem a variant of a ready sketch brings in; `stale-sketch-base` is a ready sketch whose base parts `changed` in the product, so a merge is refused until a rebase; `direct-edit` is a merged part changed outside a sketch, with the old/new sketch it waits on
@@ -28,7 +29,7 @@ export type DataState = (typeof DATA_STATES)[number];
  * `to`, an ongoing-work state without its looping motion.
  */
 export type OpenPoint =
-  | { kind: 'missing-state'; control: string | null; data?: DataState; state?: string }
+  | { kind: 'missing-state'; control: string | null; data?: DataState; state?: string; scroller?: string }
   | { kind: 'redraw'; state: string }
   | { kind: 'open-comment'; comment: string; state: string; answered: boolean }
   | {

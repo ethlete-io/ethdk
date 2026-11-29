@@ -52,7 +52,11 @@ export const readyInputsOf = async (options: {
 
   return withFoundRules(
     buildReadyInputsOf(product, {
-      points: readOpenPoints(product, { missingStates: findings.missingStates, busyStates: findings.busyStates }),
+      points: readOpenPoints(product, {
+        missingStates: findings.missingStates,
+        busyStates: findings.busyStates,
+        unscrolledBoxes: findings.unscrolledBoxes,
+      }),
       problems: ruleProblemsOf(product, readyInputPartsOf(product, part)),
     }),
     (at) => found.rulesOf(product.name, at),

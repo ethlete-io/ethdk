@@ -168,7 +168,10 @@ A part that can hold a scroll container draws both cases on purpose: a state whe
 scrolls. `scrolls: ['open-scrolls']` names the states that draw a box with more content than it shows. `et design check`
 fails with `SCROLLS` when a box with `overflow: auto` or `scroll` scrolls in a state the list does not name, and when a
 listed state draws no scrolling box. A scroll box of an embedded part counts for the state of its host;
-`checks: { skip: ['SCROLLS'] }` exempts a part on purpose.
+`checks: { skip: ['SCROLLS'] }` exempts a part on purpose. Each listed state is also scrolled to its end: `END-INSET`
+fails when the last content sits closer to the bottom edge of its pane than the first sits to the top. A part that
+draws a box made to scroll vertically (`overflow-y: auto` or `scroll`, not only `overflow-x`) but lists no state in
+`scrolls` gets a `missing-state` open point that names the box, so the scrolled end is drawn and checked.
 
 A part that imitates a native platform control declares the platform's measures in `platformMeasures`:
 `[{ platform: 'Windows 11', states: ['windows'], target: '[aria-label="Schließen"]', width: 46, height: 32, inset: { edge: '.st-title-bar', top: 0, right: 0 }, ink: { width: 10, height: 10 } }]`.

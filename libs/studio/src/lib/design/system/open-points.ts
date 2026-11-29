@@ -21,7 +21,8 @@ export type PartMotions = {
  * state names are then not read as words), `motion` is left out when its
  * states cannot be read; `missingStates` comes
  * from drawing the parts, so a check without a browser leaves them out. `busyStates` are drawn states whose render
- * holds `aria-busy="true"` or a loading button: each is ongoing work whatever its name.
+ * holds `aria-busy="true"` or a loading button: each is ongoing work whatever its name. `unscrolledBoxes` are drawn boxes
+ * made to scroll vertically in a part whose `scrolls` lists no state.
  */
 export type OpenPointsInput = {
   parts: {
@@ -44,6 +45,7 @@ export type OpenPointsInput = {
   }[];
   missingStates?: { part: string; control: string }[];
   busyStates?: { part: string; state: string }[];
+  unscrolledBoxes?: { part: string; path: string }[];
   directEdits?: { part: string; sketch: string | null }[];
   staleSketchBases?: { part: string; sketch: string; changed: string[] }[];
   sketchProblems?: { part: string; sketch: string; variant: string; rule: string; message: string }[];
@@ -213,6 +215,9 @@ export const openPointsOf = (input: OpenPointsInput): PartOpenPoints[] => {
               .filter((missing) => missing.part === key)
               .map(({ control }) => ({ kind: 'missing-state' as const, control })),
             ...(takesData && layer !== 'foundations' && motion ? missingDataStatesOf(motion.states, dataStates) : []),
+            ...(stateful ? (input.unscrolledBoxes ?? []) : [])
+              .filter((box) => box.part === key)
+              .map(({ path }) => ({ kind: 'missing-state' as const, control: null, scroller: path })),
             ...placeholders.map((state) => ({ kind: 'redraw' as const, state })),
             ...missingMotionsOf({
               layer,
@@ -235,6 +240,8 @@ export const openPointsOf = (input: OpenPointsInput): PartOpenPoints[] => {
 const subjectOf = (point: OpenPoint) => {
   switch (point.kind) {
     case 'missing-state':
+      if (point.scroller) return `scroller:${point.scroller}`;
+
       return point.data ? `data:${point.data}` : (point.control ?? '');
     case 'redraw':
       return point.state;
@@ -300,11 +307,16 @@ const missingStateText = (points: OpenPoint[]) => {
   const data = states.flatMap((point) =>
     point.data ? [point.state ? `${point.data} (${point.state})` : point.data] : [],
   );
+  const scrollers = states.flatMap((point) => (point.scroller ? [point.scroller] : []));
 
   return [
-    ...(states.some((point) => !point.control && !point.data) ? ['no controls declared'] : []),
+    ...(states.some((point) => !point.control && !point.data && !point.scroller) ? ['no controls declared'] : []),
     ...(controls.length > 0 ? [`${plural(controls.length, 'missing state')} (${controls.join(', ')})`] : []),
     ...(data.length > 0 ? [`data part without the states ${data.join(', ')}`] : []),
+    ...scrollers.map(
+      (scroller) =>
+        `${scroller} is made to scroll, but no state scrolls it - draw a state whose content overflows it and list it in definePart({ scrolls }), so END-INSET checks its end`,
+    ),
   ].join('; ');
 };
 

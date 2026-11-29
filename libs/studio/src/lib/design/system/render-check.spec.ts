@@ -933,6 +933,31 @@ export default definePart({
     ]);
   }, 120_000);
 
+  it('names the scroll box of a part that draws one but lists no state in scrolls, and not once a state scrolls', async (context) => {
+    const fixture = join(__dirname, '__fixtures__', 'b999-shortcuts-dialog');
+    const captured = readFileSync(join(fixture, 'shortcuts-dialog.html'), 'utf8').replace(
+      ' data-et-part="components/shortcuts-dialog"',
+      '',
+    );
+    const css = readFileSync(join(fixture, 'shortcuts-dialog.css'), 'utf8');
+    const target = checkout({
+      'components/shortcuts-dialog': { body: captured, css },
+      'components/shortcuts-scrolls': { body: captured, css, extra: "scrolls: ['default']," },
+    });
+    const config = readConfig(target) ?? {};
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const rendered = await renderIssuesOf({ target, config, jobs: [{ product: 'shop', sketch: null, parts: null }] });
+
+    if ('unavailable' in rendered) return skipWithoutBrowser(context, rendered.unavailable);
+
+    expect((rendered.boxes ?? []).map(({ part, path }) => `${part}: ${path}`)).toEqual([
+      'components/shortcuts-dialog: div[data-et-part=components/shortcuts-dialog] > div.et-dialog-mock-scene > et-overlay-container.et-overlay > et-overlay-main.et-overlay-main',
+    ]);
+  }, 120_000);
+
   it('does not flag a ring cut at the edge of a pan or scroll container, but one cut by a box its content fits', async (context) => {
     const ring = '<figure style="margin: 0; width: 100px; height: 40px; box-shadow: 0 0 0 2px currentColor"></figure>';
     const target = checkout({
