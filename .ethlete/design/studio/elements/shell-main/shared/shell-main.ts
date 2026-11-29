@@ -8,10 +8,7 @@ import { shellCollapseStyles } from '@system/components/shell-collapse';
 import { SIDE_WIDTH } from '@system/components/shell-resize-handle';
 import titleBar from '@system/components/title-bar';
 import { icon, type IconName } from '@system/foundations/icons';
-import {
-  DESIGN_SERVER_LABELS,
-  STUDIO_MENU_LABELS,
-} from '../../../../../../apps/ethlete-studio/src/app/i18n/shell-labels';
+import { DESIGN_SERVER_LABELS } from '../../../../../../apps/ethlete-studio/src/app/i18n/shell-labels';
 
 type Section = 'System' | 'Sketches' | 'Flows' | 'Inbox';
 
@@ -266,13 +263,13 @@ const serverScreen = (
                       </div>
                       <p class="m-0 mt-space-1 text-ui-sm text-et-surface-text-muted">${elapsedLabel(phaseMs)}</p>`
                   : html`<h3 class="m-0 text-ui-lg font-ui-strong text-et-surface-text">
-                      ${DESIGN_SERVER_LABELS.stopped}
+                      ${DESIGN_SERVER_LABELS.unansweredHeading}
                     </h3>`
               }
               ${
                 server === 'unanswered'
                   ? html`<p class="m-0 mt-space-2 text-ui-sm text-et-surface-text-muted">
-                        ${STUDIO_MENU_LABELS.designServer} antwortet nicht: ${serverUrl}
+                        ${DESIGN_SERVER_LABELS.unansweredFrom(serverUrl)}
                       </p>
                       <div class="mt-space-3">${restartButton}</div>`
                   : ''

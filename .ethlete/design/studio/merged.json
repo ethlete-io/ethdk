@@ -133,10 +133,11 @@
     "at": "2026-11-29T03:20:55.081Z"
   },
   "elements/shell-main": {
-    "hash": "df17e9b84a8dfc49",
-    "variant": "a",
-    "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-29T05:31:39.920Z"
+    "hash": "49658158fe58c90a",
+    "variant": "unanswered",
+    "decidedBy": "plan: plans/QUEUE.md B1030",
+    "at": "2026-11-29T17:45:03.044Z",
+    "note": "merged without a pick: allowed by plans/QUEUE.md B1030"
   },
   "elements/studio-menu": {
     "hash": "baac40bad8c62600",

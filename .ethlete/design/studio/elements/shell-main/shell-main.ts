@@ -77,7 +77,7 @@ export default definePart({
     'server-app-build':
       'The host building the interface at 95 s; check Oberfläche wird gebaut as the heading, the elapsed time as seit 1 min 35 s and the spinner.',
     'server-unanswered':
-      'A server that does not answer at localhost:4402; check the heading, the address and the restart button.',
+      'A server that does not answer at localhost:4402; check the Design-Server antwortet nicht heading, the Keine Antwort von address line and the restart button.',
     'server-crashed':
       'A crashed server; check Design-Server abgestürzt with time, PID and port, the stack block, the log path and the restart button.',
     open: 'The shell with the title bar, the rail and the open panel at 248px, also the rest of the section buttons and the resize handle; check System marked, studio marked, the others quiet, no line at the panel edge, and the picker and collapse in the panel head.',
