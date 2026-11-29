@@ -218,10 +218,9 @@
     "at": "2026-11-27T14:03:06.759Z"
   },
   "pages/system": {
-    "hash": "95fc1e93a843e076",
+    "hash": "a6e5154b1a55366f",
     "variant": "a",
-    "decidedBy": "plan: docs/process.md:49",
-    "at": "2026-11-26T21:03:56.810Z",
-    "note": "merged without a pick: allowed by docs/process.md:49"
+    "decidedBy": "builder: claude-sonnet-5-5",
+    "at": "2026-11-29T18:52:50.646Z"
   }
 }
