@@ -9,6 +9,7 @@ const NON_LITERAL_LOADS_ALLOWED = new Set<string>([
   'studio/src/lib/design/commit-hunks.ts',
   'studio/src/lib/design/render-worker.ts',
   'studio/src/lib/design/serve.ts',
+  'studio/src/lib/design/system/rules/warm-vitest.ts',
 ]);
 
 const isInside = (dir: string, path: string) => path === dir || path.startsWith(`${dir}${sep}`);
