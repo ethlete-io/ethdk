@@ -15,6 +15,7 @@ import {
   importersOf,
   IMPLEMENTED_FILE,
   markImplemented,
+  nonIdentifierSwapFilesOf,
   readImplemented,
   readLegacyImplemented,
   stateHashOf,
@@ -754,6 +755,77 @@ describe('part task', () => {
       expect(await several(target, ['components/chip', '--verify', 'abc'], () => ['libs/other/x.ts'], compare)).toBe(1);
       expect(lines.join('\n')).not.toContain('verify together');
     });
+
+    describe('a commit that only swaps identifiers', () => {
+      const files = ['libs/chip/chip.component.ts', 'src/outbox/outbox.component.ts', 'apps/other/a.css'];
+      const hunk = (file: string, removed: string[], added: string[]) =>
+        [
+          `diff --git a/${file} b/${file}`,
+          `--- a/${file}`,
+          `+++ b/${file}`,
+          `@@ -1,${removed.length} +1,${added.length} @@`,
+          ...removed.map((line) => `-${line}`),
+          ...added.map((line) => `+${line}`),
+        ].join('\n');
+      const rename = [
+        hunk(
+          files[0] ?? '',
+          ["  class: 'et-brand',", '  color: var(--color-et-on-brand);'],
+          ["  class: 'et-tone-brand-fill',", '  color: var(--color-et-tone-brand-on-fill);'],
+        ),
+        hunk(files[1] ?? '', ['const a = oldName(1);'], ['const a = newName(1);']),
+        hunk(
+          files[2] ?? '',
+          ['  --color-et-brand: rgb(61 214 140);'],
+          ['  --color-et-tone-brand-fill: rgb(61 214 140);'],
+        ),
+      ];
+      const run = (target: string, patch: string, compare: ComparePart) =>
+        designTask({
+          target,
+          argv: ['components/chip', '--verify', 'abc', '--product', 'app-a', '--url', 'http://localhost:9'],
+          invocation: 'et design',
+          load: async () => CHIP_STATES,
+          diff: () => files,
+          rangePatch: () => patch,
+          compare,
+          actions: vi.fn(async () => []),
+          inputs: () => GREEN,
+          refusals: vi.fn(async () => []),
+        });
+
+      it('verifies one part on its own and lists the files outside it as a note', async () => {
+        const { target, dir } = checkout();
+        const lines = output();
+
+        record(target);
+
+        const compare = green();
+
+        expect(await run(target, rename.join('\n'), compare)).toBe(0);
+        expect(lines).toContain(
+          'abc^..abc only swaps identifiers, so it verifies each part on its own; note, 2 files outside the allowed files:',
+        );
+        expect(lines).toContain('  apps/other/a.css');
+        expect(compare).toHaveBeenCalledTimes(1);
+        expect(readImplemented(dir)['components/chip']?.hash).toBe(record(target)?.hash);
+      });
+
+      it('still refuses when one hunk changes more than identifiers', async () => {
+        const { target, dir } = checkout();
+        const lines = output();
+
+        record(target);
+
+        const changed = hunk(files[1] ?? '', ['const a = oldName(1);'], ['const a = newName(2);']);
+        const compare = green();
+
+        expect(await run(target, [rename[0], changed, rename[2]].join('\n'), compare)).toBe(1);
+        expect(lines).toContain('2 files of abc^..abc outside the allowed files:');
+        expect(compare).not.toHaveBeenCalled();
+        expect(readImplemented(dir)).toEqual({});
+      });
+    });
   });
 
   describe('verify of 5a29b1b94', () => {
@@ -1005,5 +1077,39 @@ describe('gitLastCommitOf', () => {
     commit('later');
 
     expect(gitLastCommitOf({ root, paths: ['app/palette/**'] })).toMatchObject({ subject: 'edit', isHead: false });
+  });
+});
+
+describe('nonIdentifierSwapFilesOf', () => {
+  it('names the files with a change beyond swapped identifiers', () => {
+    const patch = [
+      'diff --git a/a.css b/a.css',
+      '--- a/a.css',
+      '+++ b/a.css',
+      '@@ -2 +2 @@',
+      '---color-et-brand: red;',
+      '+--color-et-tone-brand-fill: red;',
+      'diff --git a/b.css b/b.css',
+      '--- a/b.css',
+      '+++ b/b.css',
+      '@@ -2,2 +2 @@',
+      '---color-et-brand: red;',
+      '---color-et-brand-ink: red;',
+      '+--color-et-tone-brand-fill: red;',
+      'diff --git a/c.ts b/c.ts',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ b/c.ts',
+      '@@ -0,0 +1 @@',
+      '+export const a = 1;',
+      'diff --git a/d.ts b/d.ts',
+      '--- a/d.ts',
+      '+++ b/d.ts',
+      '@@ -1 +1 @@',
+      '-const a = b + c;',
+      '+const a = b - c;',
+    ].join('\n');
+
+    expect(nonIdentifierSwapFilesOf(patch)).toEqual(['b.css', 'c.ts', 'd.ts']);
   });
 });

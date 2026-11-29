@@ -19,10 +19,12 @@ import {
   gitDiffFilesOf,
   gitLastCommitOf,
   gitFilesAtOf,
+  gitRangePatchOf,
   gitTreeFilesOf,
   importersOf,
   gitDiffPatchOf,
   markImplemented,
+  nonIdentifierSwapFilesOf,
   notImplementationFilesOf,
   ownerPartsOf,
   readImplemented,
@@ -55,6 +57,8 @@ type DiffFiles = (options: { root: string; range: string }) => string[];
 type ReadFile = (options: { root: string; range: string; file: string }) => string | null;
 
 type DiffPatch = (options: { root: string; range: string; file: string }) => string;
+
+type RangePatch = (options: { root: string; range: string }) => string;
 
 type LastCommit = (options: {
   root: string;
@@ -96,6 +100,18 @@ const verifyOf = (argv: string[]) => {
   };
 };
 
+const identifierSwapOnly = (options: { root: string; range: string; files: string[]; patch: RangePatch }) => {
+  try {
+    const patch = options.patch({ root: options.root, range: options.range });
+    const failed = new Set(nonIdentifierSwapFilesOf(patch));
+    const changed = new Set(Array.from(patch.matchAll(/^diff --git a\/(.*) b\//gmu), ([, file]) => file));
+
+    return options.files.every((file) => changed.has(file) && !failed.has(file));
+  } catch {
+    return false;
+  }
+};
+
 /**
  * `et design task <layer>/<name> …` prints what implementing a build-ready part takes, or its blockers; `--verify [<rev>]` (no rev: the last commit touching the part's folder)
  * needs a holding check record and checks the files of a commit or range against the files the task allows, runs compare and the actions check, and records the part as
@@ -109,6 +125,7 @@ export const designTask = async (options: {
   load?: LoadStates;
   diff?: DiffFiles;
   patch?: DiffPatch;
+  rangePatch?: RangePatch;
   read?: ReadFile;
   tree?: TreeFiles;
   last?: LastCommit;
@@ -297,6 +314,17 @@ export const designTask = async (options: {
     }
 
     wired.forEach((file) => console.log(`WIRING ${file}`));
+
+    if (
+      outside.length > 0 &&
+      identifierSwapOnly({ root, range, files, patch: options.rangePatch ?? gitRangePatchOf })
+    ) {
+      console.log(
+        `${range} only swaps identifiers, so it verifies each part on its own; note, ${outside.length} file${outside.length === 1 ? '' : 's'} outside the allowed files:`,
+      );
+      outside.forEach((file) => console.log(`  ${file}`));
+      outside = [];
+    }
 
     if (outside.length > 0) {
       console.error(`${outside.length} file${outside.length === 1 ? '' : 's'} of ${range} outside the allowed files:`);

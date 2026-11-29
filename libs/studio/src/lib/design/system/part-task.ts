@@ -474,6 +474,76 @@ export const gitFilesAtOf = (options: { root: string; range: string }) => {
 export const gitDiffPatchOf = (options: { root: string; range: string; file: string }) =>
   git(['diff', '--unified=1000000', options.range, '--', options.file], { cwd: options.root, stdio: 'pipe' });
 
+/** The `git diff` patch of a whole range, without context lines. */
+export const gitRangePatchOf = (options: { root: string; range: string }) =>
+  git(['diff', '--unified=0', '--no-renames', '--no-color', options.range], { cwd: options.root, stdio: 'pipe' });
+
+const IDENTIFIER = /^-{0,2}[A-Za-z_$][\w$-]*$/u;
+
+const tokensOf = (line: string) => line.match(/-{0,2}[A-Za-z_$][\w$-]*|\d[\w.]*|\s+|[^\s\w$]/gu) ?? [];
+
+const isIdentifierSwap = (removed: string, added: string) => {
+  const before = tokensOf(removed);
+  const after = tokensOf(added);
+
+  return (
+    before.length === after.length &&
+    before.every((token, index) => {
+      const other = after[index] ?? '';
+
+      return token === other || (IDENTIFIER.test(token) && IDENTIFIER.test(other));
+    })
+  );
+};
+
+/**
+ * The files of a `git diff --unified=0` patch with a change that is not an identifier swap. A swap removes lines and adds
+ * as many, each added line equal to its removed line after replacing identifier tokens; an added, deleted or binary
+ * file is never one.
+ */
+export const nonIdentifierSwapFilesOf = (patch: string) => {
+  const failed = new Set<string>();
+  let file = '';
+  let inHeader = false;
+  let removed: string[] = [];
+  let added: string[] = [];
+  const flush = () => {
+    if (removed.length !== added.length || removed.some((line, index) => !isIdentifierSwap(line, added[index] ?? ''))) {
+      failed.add(file);
+    }
+
+    removed = [];
+    added = [];
+  };
+
+  for (const line of patch.split('\n')) {
+    const header = /^diff --git a\/(.*) b\//u.exec(line);
+
+    if (header) {
+      flush();
+      file = header[1] ?? '';
+      inHeader = true;
+    } else if (inHeader) {
+      if (/^(?:new file|deleted file|Binary files|GIT binary patch)/u.test(line)) failed.add(file);
+      if (line.startsWith('@@')) inHeader = false;
+    } else if (line.startsWith('\\')) {
+      continue;
+    } else if (line.startsWith('-')) {
+      if (added.length > 0) flush();
+      removed.push(line.slice(1));
+    } else if (line.startsWith('+')) {
+      added.push(line.slice(1));
+    } else {
+      flush();
+    }
+  }
+
+  flush();
+  failed.delete('');
+
+  return [...failed];
+};
+
 /** The git range `--verify` checks: a range as given, a single commit `x` as `x^..x`. */
 export const verifyRangeOf = (rev: string) => (rev.includes('..') ? rev : `${rev}^..${rev}`);
 
