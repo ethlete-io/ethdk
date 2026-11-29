@@ -1150,6 +1150,7 @@ export default definePart<Props>({
         (root: HTMLElement) => {
           mountFit(root, zoomOf(camera), startOf(camera));
         },
+        head.setup,
       ],
       styles:
         shell.styles +

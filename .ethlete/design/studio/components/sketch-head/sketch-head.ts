@@ -4,8 +4,9 @@ import { iconButton, iconButtonStyles } from '@ethlete/components/design/button'
 import menu from '@system/components/menu';
 import { icon } from '@system/foundations/icons';
 import switchPart from '@system/components/switch';
+import { holdTrigger, holdTriggerStyles } from '@system/components/hold-trigger';
 import { type SketchBadgeStatus, sketchStatusBadge } from '@system/components/sketch-status-badge';
-import { HOLD } from './sketch-status';
+import { HOLD, toggleHold } from './sketch-status';
 
 export { AGENT_RUNS, type AgentProgress, type AgentRun, modelName, OPUS, SOL } from './sketch-status';
 import { SKETCHES_LABELS } from '../../../../../apps/ethlete-studio/src/app/i18n/sketches-labels';
@@ -37,9 +38,18 @@ const ROUND = 'Runde 1 · Reset control: SDK button or own part';
 const SECOND_ROUND = 'Runde 2 · Port nach dem Merge';
 
 const statusMarkup = async (status: SketchHeadStatus, hold: SketchHeadHold) => {
-  const tag = await sketchStatusBadge(status, false, {
-    note: status === 'paused' ? `${SKETCHES_LABELS.holdUntil(hold.until)} · ${hold.since}` : undefined,
-  });
+  const tag = await sketchStatusBadge(status);
+  if (status === 'paused') {
+    return {
+      styles: tag.styles,
+      body: holdTrigger({
+        content: tag.body,
+        open: false,
+        reason: html`<span class="font-ui-medium text-et-surface-text">Wartet auf ${hold.until}</span>
+          <span>· ${hold.since}</span>`,
+      }),
+    };
+  }
   return { styles: tag.styles, body: html`<span class="flex items-center gap-space-2">${tag.body}</span>` };
 };
 
@@ -169,7 +179,8 @@ export const sketchHead = async ({
   </div>`;
   return {
     body,
-    styles: state.styles + iconButtonStyles + picker.styles + (toggle?.styles ?? ''),
+    styles: state.styles + iconButtonStyles + picker.styles + (toggle?.styles ?? '') + holdTriggerStyles,
+    setup: toggleHold,
   };
 };
 
@@ -219,7 +230,7 @@ export default definePart({
     paused: 'A paused sketch; check the Pausiert badge, which opens the hold reason on click.',
   },
   controls: {
-    status: { kind: 'button', part: 'components/sketch-status-badge' },
+    hold: { kind: 'button', part: 'components/hold-trigger' },
     comment: { kind: 'button', part: 'components/button' },
     retry: { kind: 'button', part: 'components/button' },
     discard: { kind: 'button', part: 'components/button' },
@@ -227,7 +238,7 @@ export default definePart({
     withdrawn: { kind: 'button', part: 'components/switch' },
   },
   render: async ({ round = ROUND, commentable = false, listError = false, ...head }: Props) => {
-    const { body, styles } = await sketchHead({
+    const { body, styles, setup } = await sketchHead({
       round,
       comment: commentable ? { on: false } : undefined,
       retry: listError,
@@ -236,6 +247,7 @@ export default definePart({
     return drawing({
       body: head.roundsOpen ? html`<div class="pt-40">${body}</div>` : body,
       styles,
+      setup: [setup],
     });
   },
 });
