@@ -237,19 +237,20 @@ const systemTsconfigOf = (options: {
 }) => {
   const { target, product, assetRoot = installedAssetRoot(), include = [] } = options;
   const fileOf = (file: string) => {
-    if (!options.assetRoot) return realPathOf(file);
-
     const inServed = relative(servedAssetRoot(), file);
 
-    return !inServed.startsWith('..') && !isAbsolute(inServed) ? resolve(assetRoot, inServed) : file;
+    return options.assetRoot && !inServed.startsWith('..') && !isAbsolute(inServed)
+      ? resolve(assetRoot, inServed)
+      : file;
   };
+  const moduleOf = (file: string) => (options.assetRoot ? fileOf(file) : realPathOf(file));
   const defineCall = resolve(assetRoot, 'define-call.ts');
   const definePart = resolve(assetRoot, 'define-part.ts');
   const inlineCss = resolve(assetRoot, 'css-inline.d.ts');
   const assets = resolve(assetRoot, 'assets.d.ts');
   const typePaths = typePathsOf({ packages: renderPackagesOf({ target, config: readConfig(target) }), target });
-  const partPaths = Object.fromEntries(product.parts.map((part) => [partSpecifierOf(part), [fileOf(part.file)]]));
-  const fixtures = product.fixtures ? [fileOf(product.fixtures)] : [];
+  const partPaths = Object.fromEntries(product.parts.map((part) => [partSpecifierOf(part), [moduleOf(part.file)]]));
+  const fixtures = product.fixtures ? [moduleOf(product.fixtures)] : [];
   const productShared = productSharedDirsOf(product);
   const sharedDirs = sharedDirsOf(product)
     .filter((dir) => !productShared.includes(dir) || existsSync(dir))
@@ -270,7 +271,7 @@ const systemTsconfigOf = (options: {
     },
     include: [
       ...include.map((dir) => resolve(dir, '**/*.ts')),
-      ...product.parts.map((part) => fileOf(part.file)),
+      ...product.parts.map((part) => moduleOf(part.file)),
       ...fixtures,
       ...shared,
       definePart,
