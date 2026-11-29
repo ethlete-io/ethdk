@@ -1,5 +1,5 @@
 import { failedText } from '../failure-line';
-import { dirname, relative, resolve, sep } from 'path';
+import { dirname, relative, sep } from 'path';
 import { baseIssuesFileOf, oldRenderIssuesOf } from './base-issues';
 import { designHashOf } from './design-hash';
 import { repoRootOf } from './reachable-files';
@@ -265,38 +265,6 @@ const uncomparedOf = (options: {
   (options.changed.length > 0 ? uncomparedAppProblemsOf(options) : []).filter(
     (problem) => !isInBasePart(options.product, problem.file),
   );
-
-/**
- * The IMPLEMENTATION-UNCOMPARED lines `check --rules --base` prints for `products`, limited to the files in `changed`,
- * without the other rules, and the uncompared parts they name.
- */
-export const uncomparedLinesOf = (options: {
-  target: string;
-  config: DesignConfig;
-  products: string[];
-  changed: string[];
-  invocation?: string;
-}) => {
-  const { target, config, changed } = options;
-  const invocation = options.invocation ?? repoInvocation({ root: target, subcommand: 'design' });
-  const files = new Set(changed.map((file) => resolve(target, file)));
-
-  return options.products.flatMap((name) => {
-    const entry = config.products?.[name];
-
-    if (!entry) return [];
-
-    const product = resolveProduct({ target, name, config: entry });
-    const problems = uncomparedOf({ product, changed, invocation, onlyChanged: true }).filter((problem) =>
-      files.has(resolve(target, problem.file)),
-    );
-    const parts = [...new Set(problems.flatMap((problem) => (problem.part ? [problem.part] : [])))].sort();
-
-    return problems.length > 0
-      ? [{ product: name, lines: problems.map((problem) => lineOf(target, problem)), parts }]
-      : [];
-  });
-};
 
 /** The resolution problems, then those of every static rule; with `only`, the class rules skip files outside those parts. */
 export const ruleProblemsOf = (product: ResolvedProduct, only?: readonly string[]): Problem[] => [

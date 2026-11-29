@@ -1,7 +1,6 @@
 import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
 import { dirname, relative, resolve } from 'path';
-import { setImmediate } from 'timers/promises';
 import { DesignProduct } from '../../design-config';
 import { ASSETS_PREFIX, filesBelow, importedAssetsOf } from '../assets';
 import { importedSharedOf, SHARED_PREFIX } from '../imports';
@@ -123,18 +122,6 @@ export const baselineOf = (product: ResolvedProduct): Record<string, string> => 
   ),
   ...fixturesHashOf(product),
 });
-
-/** `baselineOf`, letting the server answer other requests before each part it hashes. */
-export const baselineInTurnsOf = async (product: ResolvedProduct): Promise<Record<string, string>> => {
-  const hashes: Record<string, string> = {};
-
-  for (const part of product.parts) {
-    await setImmediate();
-    hashes[partKeyOf(part)] = partHashOf({ product, dir: dirname(part.file) });
-  }
-
-  return { ...hashes, ...fixturesHashOf(product) };
-};
 
 /**
  * The parts, and `fixtures.ts`, a variant replaces whose state in the product differs from the

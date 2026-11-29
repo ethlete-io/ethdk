@@ -438,10 +438,6 @@ export const gitFilesAtOf = (options: { root: string; range: string }) => {
   };
 };
 
-/** The content of a file at the end of a git range, or null when it is gone. */
-export const gitFileAtOf = (options: { root: string; range: string; file: string }) =>
-  gitFilesAtOf(options).read(options.file);
-
 /** Whether a `git diff -U0` patch adds or removes only Tailwind `@source` lines. */
 export const changesOnlySourceLines = (patch: string) =>
   patch
