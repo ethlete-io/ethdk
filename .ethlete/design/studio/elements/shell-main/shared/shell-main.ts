@@ -130,10 +130,10 @@ type RailInteraction = Exclude<Interaction, 'disabled'>;
 
 type RailForce = { label: string; interaction: RailInteraction };
 
-const HOVER_PRESS = 'hover:bg-et-surface-tint/9 active:bg-et-surface-tint/15';
+const HOVER_PRESS = 'hover:bg-state-hover active:bg-state-press';
 
 const HOVER_PRESS_RAISED =
-  'hover:bg-linear-to-b hover:from-et-surface-tint/9 hover:to-et-surface-tint/9 active:bg-linear-to-b active:from-et-surface-tint/15 active:to-et-surface-tint/15';
+  'hover:bg-linear-to-b hover:from-state-hover hover:to-state-hover active:bg-linear-to-b active:from-state-press active:to-state-press';
 
 const bubbleClass = (kind: RailKind, active: boolean, panelHidden: boolean) => {
   if (kind === 'section') {
@@ -306,14 +306,14 @@ const BASE: Props = {
   logos: RAIL_LOGOS,
 };
 
-const railRowsOf = <const TRow extends string>(row: TRow, label: string) =>
-  interactionRows<Props, TRow, RailInteraction>({ [row]: BASE } as Record<TRow, Props>, {
+const railRowsOf = <const TRow extends string>(row: TRow, label: string, props: Props = BASE) =>
+  interactionRows<Props, TRow, RailInteraction>({ [row]: props } as Record<TRow, Props>, {
     interactions: ['hover', 'active', 'focus-visible'],
     force: (props, interaction) => ({ ...props, force: { label, interaction } }),
   });
 
 const sectionRows = railRowsOf('section', 'Flows');
-const productRows = railRowsOf('product', 'timetrack');
+const productRows = railRowsOf('product', 'timetrack', { ...BASE, product: 'sdk' });
 
 type SystemStates = Record<string, Pick<Props, 'systemPicker'>>;
 
@@ -334,9 +334,10 @@ export const shellMain = <const TStates extends SystemStates, TControl>(
     'server-crashed': { ...BASE, server: 'crashed', crash: SERVER_CRASH },
     open: BASE,
     hidden: { ...BASE, panel: 'hidden' },
-    ...sectionRows.states,
+    'section-hover': sectionRows.states['section-hover'],
+    'section-active': sectionRows.states['section-active'],
+    'section-focus-visible': sectionRows.states['section-focus-visible'],
     ...productRows.states,
-    resize: BASE,
     'resize-min': { ...BASE, sideWidth: SIDE_WIDTH.min },
     'resize-max': { ...BASE, sideWidth: SIDE_WIDTH.max },
     ...(Object.fromEntries(Object.entries(system.states).map(([name, props]) => [name, { ...BASE, ...props }])) as {
@@ -345,7 +346,15 @@ export const shellMain = <const TStates extends SystemStates, TControl>(
   } satisfies Record<string, Props>,
   grid: {
     columns: sectionRows.grid.columns,
-    rows: { ...sectionRows.grid.rows, ...productRows.grid.rows },
+    rows: {
+      section: {
+        rest: 'open' as const,
+        hover: 'section-hover' as const,
+        active: 'section-active' as const,
+        'focus-visible': 'section-focus-visible' as const,
+      },
+      ...productRows.grid.rows,
+    },
   },
   controls: {
     section: { kind: 'button' as const, input: ['pointer' as const, 'keyboard' as const] },
