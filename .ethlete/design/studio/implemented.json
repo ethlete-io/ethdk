@@ -153,7 +153,7 @@
   },
   "components/comment-row": {
     "hash": "867d90b6bde5031e",
-    "at": "2026-11-29T05:16:57.651Z",
+    "at": "2026-11-29T11:19:31.678Z",
     "states": {
       "agent": "fa30c75348ecfb65",
       "long-text": "281423e8e725c1f0",
@@ -1227,7 +1227,7 @@
   },
   "components/tree-row": {
     "hash": "c9187aa42cf6c930",
-    "at": "2026-11-29T05:16:57.379Z",
+    "at": "2026-11-29T11:19:31.823Z",
     "states": {
       "active": "ec6e20e91b227601",
       "focus-visible": "cbef4f2028c6a6e5",
@@ -1753,8 +1753,8 @@
     }
   },
   "elements/part-tree": {
-    "hash": "614258002f3ea1ce",
-    "at": "2026-11-29T04:31:03.426Z",
+    "hash": "85d88d0f999625cd",
+    "at": "2026-11-29T11:19:31.519Z",
     "states": {
       "components-open": "621f8d59d6c4f341",
       "cross-layer": "412b69d479855389",
@@ -1789,8 +1789,8 @@
       ".ethlete/design/studio/assets/icons/trash.svg": "0f5ab0eb80a1d5fe",
       ".ethlete/design/studio/assets/icons/up-down.svg": "05a3e87643e7d442",
       ".ethlete/design/studio/assets/icons/warning.svg": "881d773ddae1de3e",
-      ".ethlete/design/studio/components/tree-row/shared/tree-row.ts": "2e99d9847640e29a",
-      ".ethlete/design/studio/components/tree-row/tree-row.css": "e7c104d4df2721aa",
+      ".ethlete/design/studio/components/tree-row/shared/tree-row.ts": "e15b080bdd935303",
+      ".ethlete/design/studio/components/tree-row/tree-row.css": "43ec0191e1cf2c64",
       ".ethlete/design/studio/components/tree-row/tree-row.ts": "e31391bc3e4bebca",
       ".ethlete/design/studio/elements/part-tree/part-tree.ts": "6275de812fc1ab36",
       ".ethlete/design/studio/elements/part-tree/shared/tree.ts": "c8bb83072e57a062",
@@ -1800,7 +1800,7 @@
     },
     "app": {
       "apps/ethlete-studio/src/app/design-parts/part-tree/part-tree.component.ts": "3cc5a8ab3e113807",
-      "apps/ethlete-studio/src/app/design-parts/tree-row/tree-row-item.component.ts": "54dc7c1140d9d92c",
+      "apps/ethlete-studio/src/app/design-parts/tree-row/tree-row-item.component.ts": "7cfd1cf3c8a76ecd",
       "apps/ethlete-studio/src/app/i18n/system-labels.ts": "90d441660a2e2670",
       "libs/components/src/lib/icon/headless/chevron-icon.ts": "d2c88d30d687a8bf",
       "libs/components/src/lib/icon/headless/icon-definition.ts": "180b7ea77305a404",
