@@ -231,25 +231,14 @@ export const ensureCliCopy = (
 };
 
 const compileWithNx = (root, output, log) => {
-  const compile = spawnSync(
-    'npx',
-    ['nx', 'run', 'cli:compile', `--outputPath=${relative(root, output)}`, '--skip-nx-cache'],
-    {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, NX_NO_CLOUD: 'true', NX_DAEMON: 'false', ETHLETE_HEAVY_EXEMPT: 'design' },
-    },
-  );
+  const build = spawnSync(process.execPath, ['libs/studio/scripts/build.mts', relative(root, output)], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, NX_NO_CLOUD: 'true', NX_DAEMON: 'false', ETHLETE_HEAVY_EXEMPT: 'design' },
+  });
 
-  const info =
-    compile.status === 0 &&
-    spawnSync(process.execPath, ['libs/cli-core/scripts/write-build-info.mts', output], {
-      cwd: root,
-      encoding: 'utf8',
-    });
-
-  if (!info || info.status !== 0) {
-    log(`${compile.stdout}${compile.stderr}${info ? `${info.stdout}${info.stderr}` : ''}`.trim());
+  if (build.status !== 0) {
+    log(`${build.stdout}${build.stderr}`.trim());
     throw new Error('Building the design tool from the working tree failed.');
   }
 };
