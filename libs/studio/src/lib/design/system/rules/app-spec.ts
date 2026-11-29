@@ -9,6 +9,7 @@ import { matchesPattern } from '../harness-config';
 import { Problem } from '../problem';
 import { printOf } from '../tracked-reads';
 import { textsOf } from '../ts-source';
+import { startWarmVitest, WarmVitest } from './warm-vitest';
 
 export const APP_SPEC_RULE = 'APP-SPEC';
 
@@ -192,10 +193,12 @@ const reachOfSpecs = (root: string, specs: string[]) =>
     }),
   );
 
-const runSpecFiles = (options: { root: string; config: string; specs: string[] }): Promise<SpecFailure[] | string> => {
+const spawnSpecFiles = (options: {
+  root: string;
+  config: string;
+  specs: string[];
+}): Promise<SpecFailure[] | string> => {
   const { root, config, specs } = options;
-
-  if (specs.length === 0) return Promise.resolve([]);
 
   const dir = mkdtempSync(join(tmpdir(), 'et-design-app-spec-'));
   const report = join(dir, 'report.json');
@@ -224,6 +227,68 @@ const runSpecFiles = (options: { root: string; config: string; specs: string[] }
   });
 };
 
+type StartWarmVitest = typeof startWarmVitest;
+
+let warmStart: StartWarmVitest | null = null;
+const warmVitests = new Map<string, { env: string; vitest: Promise<WarmVitest> }>();
+
+/**
+ * Keeps one vitest per config up across `runRelatedSpecs` calls of this process, for a long-lived process such as the
+ * resident; a changed vitest environment (`specEnvOf`) starts a new one. Resolves the function that closes them.
+ * Without it, each run spawns a vitest of its own.
+ */
+export const keepSpecRunsWarm = (start: StartWarmVitest = startWarmVitest) => {
+  warmStart = start;
+
+  return async () => {
+    warmStart = null;
+
+    const closing = [...warmVitests.values()].map(({ vitest }) => vitest.then((warm) => warm.close()));
+
+    warmVitests.clear();
+    await Promise.allSettled(closing);
+  };
+};
+
+const warmVitestOf = (options: { root: string; config: string; env: string }) => {
+  const { root, config, env } = options;
+  const slot = `${resolve(root)}\0${resolve(root, config)}`;
+  const held = warmVitests.get(slot);
+
+  if (held?.env === env) return held.vitest;
+  if (held) void held.vitest.then((warm) => warm.close()).catch(() => undefined);
+  if (!warmStart) return null;
+
+  const vitest = warmStart({ root, config });
+
+  warmVitests.set(slot, { env, vitest });
+  vitest.catch(() => warmVitests.get(slot)?.vitest === vitest && warmVitests.delete(slot));
+
+  return vitest;
+};
+
+const runSpecFiles = async (options: {
+  root: string;
+  config: string;
+  env: string;
+  specs: string[];
+  watched: string[];
+}): Promise<SpecFailure[] | string> => {
+  const { root, specs, watched } = options;
+
+  if (specs.length === 0) return [];
+
+  const warm = await warmVitestOf(options)?.catch(() => null);
+
+  if (!warm) return spawnSpecFiles(options);
+
+  const failures = await warm.run(specs, watched);
+
+  return typeof failures === 'string'
+    ? failures
+    : failures.map(({ file, failed }) => ({ file: toRepoPath(root, file), failed }));
+};
+
 const heldLedgers = new Map<string, SpecLedger>();
 
 /**
@@ -247,7 +312,9 @@ export const runRelatedSpecs: RunRelatedSpecs = ({ root, config, files }) => {
 
   heldLedgers.set(slot, ledger);
 
-  return runSpecFiles({ root, config, specs: run }).then((failures) => {
+  const watched = [...new Set(run.flatMap((spec) => Object.keys(ledger.specs[spec]?.files ?? {})))];
+
+  return runSpecFiles({ root, config, env: ledger.env, specs: run, watched }).then((failures) => {
     if (typeof failures !== 'string') {
       for (const spec of run) {
         const entry = ledger.specs[spec];

@@ -1,0 +1,188 @@
+import { readFileSync, statSync } from 'fs';
+import { resolve } from 'path';
+import { Writable } from 'stream';
+import { pathToFileURL } from 'url';
+
+type ModuleNode = { file: string | null };
+type HotContext = {
+  file: string;
+  timestamp: number;
+  modules: ModuleNode[];
+  read: () => string;
+  server: unknown;
+};
+type VitePlugin = { name: string; handleHotUpdate?: unknown };
+type ViteServer = {
+  config: { plugins: readonly VitePlugin[] };
+  environments: Record<string, { moduleGraph: { idToModuleMap: Map<string, ModuleNode> } }>;
+  moduleGraph: { getModulesByFile: (file: string) => Set<ModuleNode> | undefined };
+  watcher: { emit: (event: string, file: string) => boolean };
+};
+type TestError = { message?: string };
+type TestCase = { fullName: string; result: () => { state: string; errors?: readonly TestError[] } };
+type TestModule = {
+  moduleId: string;
+  state: () => string;
+  errors: () => TestError[];
+  children: { allTests: () => Iterable<TestCase> };
+};
+type Vitest = {
+  projects: { vite: ViteServer }[];
+  standalone: () => Promise<void>;
+  globTestSpecifications: (filters: string[]) => Promise<unknown[]>;
+  runTestSpecifications: (specs: unknown[]) => Promise<{ testModules: TestModule[]; unhandledErrors: unknown[] }>;
+  invalidateFile: (file: string) => void;
+  close: () => Promise<void>;
+};
+type CreateVitest = (
+  ...args: [
+    options: Record<string, unknown>,
+    viteOverrides?: Record<string, unknown>,
+    vitestOptions?: { stdout?: Writable; stderr?: Writable },
+  ]
+) => Promise<Vitest>;
+
+/** A spec file and its failed tests, each with the first line of its error, or why the file failed as a whole. */
+export type WarmSpecFailure = { file: string; failed: string[] };
+
+/** A vitest of one config that stays up between runs, so a run pays no start and no transform of unchanged files. */
+export type WarmVitest = {
+  run: (specs: string[], watched?: string[]) => Promise<WarmSpecFailure[] | string>;
+  close: () => Promise<void>;
+};
+
+const quiet = () => new Writable({ write: (...args: [unknown, unknown, () => void]) => args[2]() });
+
+const firstLine = (text: string | undefined) => text?.split('\n')[0]?.trim() ?? '';
+
+/** `createVitest` of the vitest the checkout installs, or of the one next to this package. */
+export const loadCreateVitest = async (root: string): Promise<CreateVitest> => {
+  const path = require.resolve('vitest/node', { paths: [root, __dirname] });
+  const loaded = (await import(pathToFileURL(path).href)) as { createVitest: CreateVitest };
+
+  return loaded.createVitest;
+};
+
+/** The files the module graphs of `vitest` hold, outside `node_modules`, with their last change time. */
+const graphFilesOf = (vitest: Vitest) => {
+  const files = new Set<string>();
+
+  for (const { vite } of vitest.projects)
+    for (const environment of Object.values(vite.environments))
+      for (const { file } of environment.moduleGraph.idToModuleMap.values())
+        if (file && !file.includes('/node_modules/')) files.add(file);
+
+  return files;
+};
+
+const mtimeOf = (file: string) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? -1;
+
+/**
+ * Tells the vite servers of `vitest` about a changed file as a vite dev server does on a file change: its modules
+ * drop their transform and the plugins' `handleHotUpdate` hooks see it (vitest turns hmr off, so vite calls none).
+ */
+const announceChange = async (vitest: Vitest, file: string) => {
+  vitest.invalidateFile(file);
+
+  for (const { vite } of vitest.projects) {
+    vite.watcher.emit('change', file);
+
+    for (const plugin of vite.config.plugins) {
+      if (typeof plugin.handleHotUpdate !== 'function') continue;
+
+      const hook = plugin.handleHotUpdate as (context: HotContext) => unknown;
+      const affected = await hook.call(plugin, {
+        file,
+        timestamp: Date.now(),
+        modules: [...(vite.moduleGraph.getModulesByFile(file) ?? [])],
+        read: () => readFileSync(file, 'utf8'),
+        server: vite,
+      });
+
+      if (Array.isArray(affected))
+        for (const module of affected as ModuleNode[]) if (module.file) vitest.invalidateFile(module.file);
+    }
+  }
+};
+
+const failuresOf = (modules: TestModule[], unhandled: unknown[]): WarmSpecFailure[] | string => {
+  if (unhandled.length > 0) return `vitest reported an unhandled error: ${firstLine(String(unhandled[0]))}`;
+
+  return modules
+    .filter((module) => module.state() === 'failed')
+    .map((module) => {
+      const failed = [...module.children.allTests()]
+        .filter((test) => test.result().state === 'failed')
+        .map((test) => {
+          const reason = firstLine(test.result().errors?.[0]?.message);
+
+          return reason ? `${test.fullName} (${reason})` : test.fullName;
+        });
+
+      return {
+        file: module.moduleId,
+        failed: failed.length > 0 ? failed : [firstLine(module.errors()[0]?.message) || 'the file failed to run'],
+      };
+    });
+};
+
+/**
+ * Starts a vitest of `config` that runs specs on request until closed. Before each run, a file of the module graphs
+ * or of `watched` that changed since the last run drops its transform; files inlined by a plugin (an Angular
+ * `templateUrl`) reach the plugin through `handleHotUpdate`. Runs of one warm vitest wait for each other.
+ */
+export const startWarmVitest = async (options: {
+  root: string;
+  config: string;
+  createVitest?: CreateVitest;
+}): Promise<WarmVitest> => {
+  const { root } = options;
+  const createVitest = options.createVitest ?? (await loadCreateVitest(root));
+  const vitest = await createVitest(
+    { config: resolve(root, options.config), watch: false, passWithNoTests: true, pool: 'forks', reporters: [] },
+    {},
+    { stdout: quiet(), stderr: quiet() },
+  );
+
+  await vitest.standalone();
+
+  const seen = new Map<string, number>();
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const runNow = async (specs: string[], watched: string[]) => {
+    const files = new Set([...graphFilesOf(vitest), ...watched.map((file) => resolve(root, file))]);
+
+    for (const file of files) {
+      const mtime = mtimeOf(file);
+      const before = seen.get(file);
+
+      if (before !== undefined && before !== mtime) await announceChange(vitest, file);
+
+      seen.set(file, mtime);
+    }
+
+    const startedAt = Date.now();
+    const chosen = await vitest.globTestSpecifications(specs.map((spec) => resolve(root, spec)));
+    const result = await vitest.runTestSpecifications(chosen);
+
+    for (const file of graphFilesOf(vitest)) {
+      const mtime = mtimeOf(file);
+
+      // A file first read by this run and changed while it ran may have been read before the change.
+      if (!seen.has(file)) seen.set(file, mtime < startedAt ? mtime : -2);
+    }
+
+    return failuresOf(result.testModules, result.unhandledErrors);
+  };
+
+  return {
+    run: (specs, watched = []) => {
+      const next = queue.then(() => runNow(specs, watched));
+
+      queue = next.catch(() => undefined);
+
+      return next.catch((error: unknown) => `the warm vitest failed: ${firstLine(String(error))}`);
+    },
+    close: () => vitest.close(),
+  };
+};

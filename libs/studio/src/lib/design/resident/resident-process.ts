@@ -11,6 +11,7 @@ import { designSketch } from '../sketch-command';
 import { designCompare, shootStatesWith } from '../system/compare-command';
 import { StartHarnessServer, startHarnessServer } from '../system/harness-server';
 import { createHarnessWatch } from '../system/harness-watch';
+import { keepSpecRunsWarm } from '../system/rules/app-spec';
 import { designMocksFresh, guardsDesignMocks } from '../system/stale-design-mocks';
 import { libBuildStampOf, readFreshDist, staleLibsOf } from '../system/stale-dist';
 import { runSignal, unlessAborted, withRunSignal } from '../run-abort';
@@ -43,6 +44,7 @@ export const createWarmRuns = (options: { target: string; shared?: SharedDraw })
   let inspectQueue: ReturnType<typeof createDrawQueue> | null = null;
   let active = 0;
   const harness = createHarnessWatch({ target });
+  const closeSpecs = keepSpecRunsWarm();
 
   const closeDraw = async () => {
     const [closingServer, closingQueues] = [server, [queue, inspectQueue]];
@@ -199,6 +201,7 @@ export const createWarmRuns = (options: { target: string; shared?: SharedDraw })
   const close = async () => {
     await closeDraw();
     await harness.stop();
+    await closeSpecs();
   };
 
   return { run, jumps, warmUp, close };
