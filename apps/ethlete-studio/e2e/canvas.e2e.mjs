@@ -1832,7 +1832,7 @@ const CASES = [
       }),
   },
   {
-    name: 'an edit of the shortcuts-dialog close button draws one change mark inside its cell (B997)',
+    name: 'an edit of the error-toast dismiss button draws one change mark inside its cell (B997)',
     listingMayPend: 'waits for the listing itself (listingAnswered) before the pick',
     ownShard: true,
     pages: ['System'],
@@ -1841,7 +1841,7 @@ const CASES = [
         page,
         designPort,
         async ({ edit }) => {
-          const CELL = '[data-sk-variant="new"][data-sk-state="close"]';
+          const CELL = '[data-sk-variant="new"][data-sk-state="dismiss"]';
 
           await edit();
           await namedWait(
@@ -1877,9 +1877,9 @@ const CASES = [
           };
         },
         {
-          part: 'components/shortcuts-dialog',
-          before: 'close && `data-et-force="${close}"`',
-          after: '`data-et-force="${close ?? \'hover\'}"`',
+          part: 'components/error-toast',
+          before: 'interaction && `data-et-force="${interaction}"`',
+          after: '`data-et-force="${interaction ?? \'hover\'}"`',
         },
       ),
   },
