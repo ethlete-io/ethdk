@@ -80,10 +80,11 @@ ends. Windows OpenSSH passes neither EOF nor the disconnect on to the session's 
 
 ## The `next` mirror (B815)
 
-`node tools/scripts/next-mirror.mjs watch` polls `refs/heads/next` every 15 s and runs
-`push-suite.mjs --only lint,tools,coverage <parent>..<sha>` for each new commit, oldest first, through
-`remote-run --host rack --linux --slot mirror`. It writes `/tmp/ethlete-mirror/<sha>.json` (`green`, `red` with the
+`node tools/scripts/next-mirror.mjs watch` polls `refs/heads/next` every 15 s and, at most every 15 min (`WAKE_WINDOW_SECONDS`, kept in `state.json`
+as `lastRunAt`), runs `push-suite.mjs --only lint,tools,coverage <parent>..<sha>` once on the newest head,
+through `remote-run --host rack --linux --slot mirror`. It writes `/tmp/ethlete-mirror/<sha>.json` (`green`, `red` with the
 failing step, or `error` for an infrastructure failure), appends one line to `/tmp/ethlete-mirror/verdicts.log` and
 replaces `latest.txt`; `next-mirror.mjs status` prints the latest line. `next-mirror.mjs run <rev>` mirrors one
 commit. It only reports: it never reverts or pushes. Stop the watcher to switch it off; `state.json` keeps the last
-mirrored commit, delete it to start from the current head.
+mirrored commit, delete it to start from the current head. Commits that land inside the window are batched: they
+get no verdict of their own, and ERROR retries wait for the window too, so an idle rack can sleep after its 60 min.

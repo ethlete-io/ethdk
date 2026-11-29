@@ -15,6 +15,7 @@ export const POLL_SECONDS = 15;
 export const UNIT = 'ethlete-next-mirror';
 export const RETRY_AFTER_SECONDS = 60;
 export const RETRY_WINDOW = 30;
+export const WAKE_WINDOW_SECONDS = 900;
 export const MIRROR_STEPS = 'lint,tools,coverage';
 
 export const mirrorDir = (env = process.env) => env['ETHLETE_MIRROR_DIR'] || '/tmp/ethlete-mirror';
@@ -207,7 +208,7 @@ const startOf = (git, head, dir) => {
   return parent && !existsSync(join(dir, `${head}.json`)) ? parent : head;
 };
 
-/** Polls `branch` of `repo` and mirrors each new commit in order; one watcher per mirror dir. */
+/** Polls `branch` of `repo`; wakes the rack at most once per `wakeWindow` seconds, mirroring the newest head. One watcher per mirror dir. */
 export const watch = async ({
   repo,
   branch,
@@ -217,6 +218,8 @@ export const watch = async ({
   remote = spawnRemoteRun,
   retryAfter = RETRY_AFTER_SECONDS,
   reachable = rackReachable,
+  wakeWindow = WAKE_WINDOW_SECONDS,
+  clock = Date.now,
   signal,
 }) => {
   mkdirSync(dir, { recursive: true });
@@ -227,21 +230,29 @@ export const watch = async ({
   const stateFile = join(dir, 'state.json');
   const git = gitIn(repo);
   const headOf = () => git(['rev-parse', '--verify', `refs/heads/${branch}`]).stdout.trim();
-  let last = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')).last : startOf(git, headOf(), dir);
-  writeFileSync(stateFile, JSON.stringify({ last }));
+  const saved = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
+  let last = saved.last ?? startOf(git, headOf(), dir);
+  let lastRunAt = saved.lastRunAt ?? 0;
+  const save = () => writeFileSync(stateFile, JSON.stringify({ last, lastRunAt }));
+  const windowOpen = () => clock() - lastRunAt >= wakeWindow * 1000;
+  save();
   log(`next-mirror: watching ${branch} of ${repo} from ${last.slice(0, 12)}, verdicts in ${dir}`);
   while (!signal?.aborted) {
     const head = headOf();
-    for (const sha of head ? newCommits(git, last, head) : []) {
-      if (signal?.aborted) break;
-      log(`next-mirror: mirroring ${sha.slice(0, 12)}`);
+    const pending = head ? newCommits(git, last, head) : [];
+    if (pending.length && !signal?.aborted && windowOpen()) {
+      const sha = pending.at(-1);
+      lastRunAt = clock();
+      log(`next-mirror: mirroring ${sha.slice(0, 12)} (${pending.length} new)`);
       const verdict = await mirrorCommit({ repo, sha, dir, remote });
       log(`next-mirror: ${verdictLine({ at: verdict.finishedAt, ...verdict })}`);
       last = sha;
-      writeFileSync(stateFile, JSON.stringify({ last }));
+      save();
     }
-    const due = head ? retryable(git, head, dir, { after: retryAfter }) : [];
+    const due = head && windowOpen() ? retryable(git, head, dir, { after: retryAfter }) : [];
     if (due.length && !signal?.aborted && reachable()) {
+      lastRunAt = clock();
+      save();
       for (const sha of due) {
         if (signal?.aborted) break;
         log(`next-mirror: retrying errored ${sha.slice(0, 12)} once`);
@@ -258,7 +269,7 @@ export const watch = async ({
 
 /** The systemd user service that keeps `watch` running across agent restarts and reboots. */
 export const serviceUnit = ({ node, script, repo }) => `[Unit]
-Description=Mirror every new local commit on next of ${repo} to the rack
+Description=Mirror the newest local commit on next, at most every 15 min, of ${repo} to the rack
 After=network-online.target
 
 [Service]

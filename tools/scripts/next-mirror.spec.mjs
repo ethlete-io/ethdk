@@ -223,6 +223,54 @@ test('watch mirrors a new commit on the branch once and writes its verdict', asy
   }
 });
 
+test('watch wakes the rack at most once per window and mirrors the newest head when it opens', async () => {
+  const repo = tempGitRepo('next-mirror-');
+  commit(repo, 'a');
+  const branch = git(repo, 'branch', '--show-current');
+  const dir = mkdtempSync(join(tmpdir(), 'next-mirror-out-'));
+  const mirrored = [];
+  const remote = async ({ sha, log }) => {
+    mirrored.push(sha);
+    writeFileSync(log, `push-suite: ok ${sha}\n`);
+    return 0;
+  };
+  let nowMs = 1_000_000_000;
+  const stop = new AbortController();
+  const watching = watch({
+    repo,
+    branch,
+    every: 0.02,
+    dir,
+    log: () => undefined,
+    remote,
+    reachable: () => true,
+    clock: () => nowMs,
+    signal: stop.signal,
+  });
+  const settle = () => new Promise((done) => setTimeout(done, 200));
+  try {
+    await until(() => existsSync(join(dir, 'state.json')));
+    const first = commit(repo, 'b');
+    await until(() => existsSync(join(dir, `${first}.json`)));
+    commit(repo, 'c');
+    nowMs += 60_000;
+    commit(repo, 'd');
+    nowMs += 600_000;
+    await settle();
+    assert.deepEqual(mirrored, [first]);
+    nowMs += 240_000;
+    const newest = commit(repo, 'e');
+    await until(() => existsSync(join(dir, `${newest}.json`)));
+    await settle();
+    assert.deepEqual(mirrored, [first, newest]);
+    assert.equal(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).last, newest);
+  } finally {
+    stop.abort();
+    await watching;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a watcher without state, as after a reboot cleared /tmp, judges the head once', async () => {
   const repo = tempGitRepo('next-mirror-');
   commit(repo, 'a');
@@ -311,15 +359,20 @@ test('watch retries an ERROR verdict once, keeps RED and green, and stops after 
     log: () => undefined,
     remote,
     retryAfter: 0,
+    wakeWindow: 0,
     reachable: () => true,
     signal: stop.signal,
   });
   try {
     await until(() => existsSync(join(dir, 'state.json')));
     const errored = commit(repo, 'b');
+    current = { [errored]: 'error' };
+    await until(() => existsSync(join(dir, `${errored}.json`)));
     const red = commit(repo, 'c');
+    current[red] = 'red';
+    await until(() => existsSync(join(dir, `${red}.json`)));
     const green = commit(repo, 'd');
-    current = { [errored]: 'error', [red]: 'red', [green]: 'green' };
+    current[green] = 'green';
     await until(() => existsSync(join(dir, `${green}.json`)));
     await until(() => JSON.parse(readFileSync(join(dir, `${errored}.json`), 'utf8')).status === 'green', 2000);
     await new Promise((done) => setTimeout(done, 200));
