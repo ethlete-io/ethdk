@@ -44,7 +44,7 @@ const PICTURE_SUITE = /--project[= ]visual\b|\bvisual\b|screenshot|golden|baseli
 
 const USAGE =
   'usage: remote-run.mjs --host rack|mac [--linux] [--ref <sha>] [--slot <name>] [--log <file>] [--fetch <path>]...' +
-  ' [--env <name>]... [--forward <port>]... [--yarn-cache] -- <suite command>';
+  ' [--env <name>]... [--forward <port>]... [--yarn-cache] [--cpus <n>] -- <suite command>';
 
 export const parseArgs = (argv) => {
   const split = argv.indexOf('--');
@@ -58,7 +58,7 @@ export const parseArgs = (argv) => {
       continue;
     }
     const key = own[i].replace(/^--/, '');
-    if (!['host', 'ref', 'slot', 'log', 'fetch', 'env', 'forward'].includes(key) || own[i + 1] === undefined) {
+    if (!['host', 'ref', 'slot', 'log', 'fetch', 'env', 'forward', 'cpus'].includes(key) || own[i + 1] === undefined) {
       throw new Error(`unknown or incomplete option ${own[i]}\n${USAGE}`);
     }
     if (key === 'fetch') {
@@ -73,6 +73,13 @@ export const parseArgs = (argv) => {
       const name = own[++i];
       if (!/^[A-Za-z_]\w*$/.test(name)) throw new Error(`--env needs a variable name, got ${name}`);
       opts.env.push(name);
+      continue;
+    }
+    if (key === 'cpus') {
+      const cpus = own[++i];
+      if (!/^\d+(\.\d+)?$/.test(cpus) || Number(cpus) <= 0)
+        throw new Error(`--cpus needs a positive number, got ${cpus}`);
+      opts.cpus = cpus;
       continue;
     }
     if (key === 'forward') {
@@ -92,6 +99,9 @@ export const parseArgs = (argv) => {
   if (!/^[\w.-]+$/.test(opts.slot)) throw new Error(`--slot must match [\\w.-]+`);
   if (opts.yarnCache && !(opts.linux && opts.host === 'rack')) {
     throw new Error('--yarn-cache seeds the rack Linux container only: use it with --host rack --linux');
+  }
+  if (opts.cpus && !(opts.linux && opts.host === 'rack')) {
+    throw new Error('--cpus limits the rack Linux container only: use it with --host rack --linux');
   }
   return opts;
 };
@@ -127,6 +137,9 @@ const envExports = (env, rackLinux) =>
       ]
     : env.map(([name, value]) => `export ${name}=${shellQuote(value)}`)
   ).join('\n  ') || ':';
+
+const cpuExports = (cpus) =>
+  cpus ? `export RR_CPUS=${shellQuote(cpus)}\n  export WSLENV="RR_CPUS/u\${WSLENV:+:$WSLENV}"` : ':';
 
 const outTar = (runId) => `ethlete-rr/out-${runId}.tar`;
 
@@ -208,6 +221,7 @@ export const remoteScript = ({
   runId = 'run',
   env = [],
   forward = [],
+  cpus,
   caller,
   lfsList,
   guard = readFileSync(GUARD, 'utf8'),
@@ -243,6 +257,7 @@ ${
 }main() {
   local mirror="$HOME/ethlete-mirror.git" work="$HOME/ethlete-rr/${slot}${linux ? '-linux' : ''}" sha=${shellQuote(sha)}
   ${envExports(env, rackLinux)}
+  ${rackLinux ? cpuExports(cpus) : ':'}
   ${
     bundle
       ? `git -C "$mirror" fetch --quiet --force "$HOME/${bundle}" "refs/remote-run/$sha:refs/heads/remote-run-$sha" || return 1
@@ -438,6 +453,7 @@ export const remoteRun = async (opts) => {
       fetch: opts.fetch,
       env: (opts.env ?? []).map((name) => [name, process.env[name]]),
       forward: opts.forward ?? [],
+      cpus: opts.cpus,
       caller,
       runId,
       sha,

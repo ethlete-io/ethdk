@@ -65,7 +65,10 @@ for name in ${RR_ENV:-}; do
   env_args+=(-e "$name")
 done
 
-exec docker run --rm --init --ipc=host --label "ethlete-rr-slot=$slot" "${env_args[@]}" \
+cpu_args=()
+[ -z "${RR_CPUS:-}" ] || cpu_args=(--cpus "$RR_CPUS")
+
+exec docker run --rm --init --ipc=host --label "ethlete-rr-slot=$slot" "${cpu_args[@]}" "${env_args[@]}" \
   --user "$(id -u):$(id -g)" -e HOME=/home/ubuntu \
   --add-host=host.docker.internal:host-gateway \
   -v "$work:/work" -w /work \

@@ -30,7 +30,7 @@ const busyExit = 200;
 const forwarded = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const signalNumber = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
 const usage =
-  'usage: heavy.mjs run [--on tank|rack|mac] [--movable] [--fetch <path>]... [--env <name>]... [--forward <port>]... [--yarn-cache] -- <command>';
+  'usage: heavy.mjs run [--on tank|rack|mac] [--movable] [--fetch <path>]... [--env <name>]... [--forward <port>]... [--yarn-cache] [--cpus <n>] -- <command>';
 
 const slotFile = (machine, n) => slotFileOf(machine, n, prefix);
 
@@ -155,7 +155,7 @@ const remoteTarget = () => {
   return snapshot;
 };
 
-const remoteArgv = (target, suite, n, { fetch, env, forward, yarnCache }) => [
+const remoteArgv = (target, suite, n, { fetch, env, forward, yarnCache, cpus }) => [
   process.execPath,
   remoteRunScript,
   '--host',
@@ -169,6 +169,7 @@ const remoteArgv = (target, suite, n, { fetch, env, forward, yarnCache }) => [
   ...env.flatMap((name) => ['--env', name]),
   ...forward.flatMap((port) => ['--forward', port]),
   ...(yarnCache && target.machine === 'rack' ? ['--yarn-cache'] : []),
+  ...(cpus ? ['--cpus', cpus] : []),
   '--',
   suite,
 ];
@@ -275,12 +276,20 @@ for (let i = 0; i < own.length; i += 2) {
     continue;
   }
   const key = own[i].replace(/^--/, '');
-  if (own[i] === '--on' && own[i + 1]) wantedMachine = own[i + 1];
+  if (own[i] === '--cpus' && /^\d+(\.\d+)?$/.test(own[i + 1] ?? '') && Number(own[i + 1]) > 0)
+    remoteOpts.cpus = own[i + 1];
+  else if (own[i] === '--on' && own[i + 1]) wantedMachine = own[i + 1];
   else if (own[i] !== `--${key}` || !Array.isArray(remoteOpts[key]) || !own[i + 1] || own[i + 1].startsWith('--'))
     bad = true;
   else remoteOpts[key].push(own[i + 1]);
 }
 const wanted = wantedMachine ?? process.env.HEAVY_MACHINE;
+if (remoteOpts.cpus && wanted !== 'rack') {
+  console.error(
+    'heavy: --cpus limits the rack Linux container only, run it with --on rack (tank and mac have no container path)',
+  );
+  process.exit(2);
+}
 if (verb !== 'run' || command.length === 0 || bad || (wanted && !MACHINES[wanted])) {
   console.error(usage);
   process.exit(2);

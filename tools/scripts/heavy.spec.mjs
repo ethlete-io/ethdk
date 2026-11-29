@@ -117,6 +117,9 @@ test('a malformed --fetch or unknown own option exits 2', { timeout: 30_000 }, a
     });
   assert.equal((await call(['--fetch', 'a', '--bogus', 'x', '--', 'true'])).code, 2);
   assert.equal((await call(['--fetch', '--', 'true'])).code, 2);
+  assert.equal((await call(['--cpus', '0.25', '--', 'true'])).code, 2);
+  assert.equal((await call(['--on', 'tank', '--cpus', '0.25', '--', 'true'])).code, 2);
+  assert.equal((await call(['--on', 'rack', '--cpus', 'x', '--', 'true'])).code, 2);
 });
 
 test('a run writes its temp files into its own TMPDIR, which is gone after the run', async () => {

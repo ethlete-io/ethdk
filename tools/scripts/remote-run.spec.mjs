@@ -836,3 +836,28 @@ test('the rack container keeps the image node for a repo without .node-version a
   assert.doesNotMatch(readFileSync(log, 'utf8'), /npm install --global [^\n]*node@/);
   rmSync(dir, { recursive: true, force: true });
 });
+
+test('--cpus is a rack Linux option that reaches the docker run of the rack helper', () => {
+  assert.equal(parseArgs(['--host', 'rack', '--linux', '--cpus', '0.25', '--', 'true']).cpus, '0.25');
+  assert.throws(
+    () => parseArgs(['--host', 'mac', '--linux', '--cpus', '1', '--', 'true']),
+    /rack Linux container only/,
+  );
+  assert.throws(() => parseArgs(['--host', 'rack', '--linux', '--cpus', 'x', '--', 'true']), /positive number/);
+
+  const script = remoteScript({
+    sha: 'abc',
+    slot: 'w1',
+    suite: 'true',
+    host: 'rack',
+    linux: true,
+    rackHelper: 'echo helper\n',
+    cpus: '0.25',
+    guard: '',
+  });
+  assert.match(script, /export RR_CPUS='0\.25'/);
+  assert.match(script, /export WSLENV="RR_CPUS\/u\$\{WSLENV:\+:\$WSLENV\}"/);
+  const helper = readFileSync(join(dirname(SCRIPT), 'rack-docker-run.sh'), 'utf8');
+  assert.match(helper, /cpu_args=\(--cpus "\$RR_CPUS"\)/);
+  assert.match(helper, /docker run [^\n]*"\$\{cpu_args\[@\]\}"/);
+});
