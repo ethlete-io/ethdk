@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../design-config';
-import { createSketch, parseTarget } from './sketch/sketch';
+import { createSketch, parseTarget, Sketch, writeSketchFile } from './sketch/sketch';
 import {
   createSystemModules,
   fileOfModuleId,
@@ -243,6 +243,40 @@ describe('createSystemModules', () => {
     ).toBe(
       `${join(design, 'acme/sketches/foundations-tokens/a/foundations/tokens/tokens.css')}?inline&design-product=acme&design-sketch=foundations%2Ftokens&design-variant=a`,
     );
+  });
+
+  it('resolves @assets/ of a part borrowed from another open sketch to that sketch variant assets', () => {
+    const { system } = acme();
+    const product = system.productOf('acme');
+    const logo = parseTarget('foundations/logo');
+    const shell = parseTarget('elements/hero');
+
+    if (!product || typeof logo === 'string' || typeof shell === 'string') throw new Error('no acme');
+
+    const lender = createSketch({ product, sketch: logo, variants: ['a'] }) as Sketch;
+
+    writeSketchFile({ ...lender, recommended: 'a' }, { base: lender });
+    mkdirSync(join(lender.dir, 'a/foundations/logo'), { recursive: true });
+    mkdirSync(join(lender.dir, 'a/assets'), { recursive: true });
+    writeFileSync(join(lender.dir, 'a/assets/logo.svg'), '<svg/>');
+    writeFileSync(
+      join(lender.dir, 'a/foundations/logo/logo.ts'),
+      "import logo from '@assets/logo.svg?raw';\nexport default logo;",
+    );
+
+    const drawer = createSketch({ product, sketch: shell, variants: ['a'] }) as Sketch;
+
+    mkdirSync(join(drawer.dir, 'a/elements/hero'), { recursive: true });
+    writeFileSync(
+      join(drawer.dir, 'a/elements/hero/hero.ts'),
+      "import logo from '@system/foundations/logo';\nexport default logo;",
+    );
+
+    const sketch = { target: 'elements/hero', variant: 'a' };
+    const file = join(lender.dir, 'a/foundations/logo/logo.ts');
+    const inBorrowed = productModuleIdOf({ file, product: 'acme', sketch });
+
+    expect(system.resolveId('@assets/logo.svg?raw', inBorrowed)).toBe(`${join(lender.dir, 'a/assets/logo.svg')}?raw`);
   });
 
   it('resolves @assets/ to the product, then its base, with a sketch variant first, and rewrites url(@assets/) in a stylesheet', () => {

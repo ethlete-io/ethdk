@@ -204,7 +204,18 @@ export const createSystemModules = (options: { target: string; config: DesignCon
 
     if (imported.kind === 'asset') {
       const drawn = drawnOf(name, sketch);
-      const file = drawn ? assetFileOf({ product: drawn, path: imported.path }) : null;
+      const lent = drawn && isSketched(drawn) ? drawn.borrowed : [];
+      const lenders = lent.flatMap((entry) => {
+        const lender = drawnOf(name, { target: entry.sketch, variant: entry.variant });
+
+        return lender && isSketched(lender) ? [lender] : [];
+      });
+      const file = drawn
+        ? [drawn, ...lenders].reduce<string | null>(
+            (found, product) => found ?? assetFileOf({ product, path: imported.path }),
+            null,
+          )
+        : null;
 
       return file ? `${file}?${specifier.split('?')[1] ?? 'url'}` : null;
     }
