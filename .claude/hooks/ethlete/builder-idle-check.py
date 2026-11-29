@@ -10,7 +10,8 @@ rows without a wait reason, the stop is blocked and the reason names those rows,
 the turn goes on. The slot limit is `builderSlots` in the local config (default 4).
 
 Agents started before a `/clear` are read from the meta files in the session's `subagents/`
-directory (an unfinished meta whose launch is not in the transcript counts as running).
+directory (an unfinished meta whose launch is not in the transcript counts as running; a finished one too while
+its last notification says it is waiting on its own background work).
 
 Running work comes from the transcript: every background Bash, Monitor and
 async Agent start, minus every task-notification and every TaskStop for it. A
@@ -161,14 +162,18 @@ def texts_of(content):
 
 
 def read_transcript(path, launch):
-    state = {"launch": launch, "builder": False, "tool_uses": {}, "tasks": {}, "done": set(), "now": None}
+    state = {"launch": launch, "builder": False, "tool_uses": {}, "tasks": {}, "done": set(), "waiting": set(), "now": None}
     with open(path, encoding="utf-8") as f:
         for raw in f:
             if not any(hint in raw for hint in LINE_HINTS):
                 continue
             for chunk in NOTIFICATION.findall(raw.replace("\\n", "\n")):
-                if not WAITING_SUMMARY.search(chunk):
-                    state["done"].update(NOTIFICATION_IDS.findall(chunk))
+                ids = set(NOTIFICATION_IDS.findall(chunk))
+                if WAITING_SUMMARY.search(chunk):
+                    state["waiting"] |= ids
+                else:
+                    state["done"] |= ids
+                    state["waiting"] -= ids
             try:
                 line = json.loads(raw)
             except ValueError:
@@ -259,7 +264,7 @@ def read_earlier_agents(state, transcript_path):
         except (OSError, ValueError):
             continue
         tool_use_id = meta.get("toolUseId") if isinstance(meta, dict) else None
-        if not tool_use_id or meta.get("finished") or tool_use_id in state["tool_uses"] or agent_id in state["tasks"]:
+        if not tool_use_id or (meta.get("finished") and agent_id not in state["waiting"]) or tool_use_id in state["tool_uses"] or agent_id in state["tasks"]:
             continue
         state["tasks"][agent_id] = {
             "kind": "agent",

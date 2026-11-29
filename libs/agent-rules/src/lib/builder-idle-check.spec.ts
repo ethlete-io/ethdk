@@ -151,6 +151,10 @@ describe('builder-idle-check', () => {
     expect(runHook({ transcript: 'cleared-session', localConfig: { builderSlots: 3 } })).toBeNull();
   });
 
+  it('counts an agent from before a /clear whose meta says finished while it waits on its own background work', () => {
+    expect(runHook({ transcript: 'cleared-waiting-agent', localConfig: { builderSlots: 1 } })).toBeNull();
+  });
+
   it('stays silent once the running agents fill the slot limit', () => {
     expect(runHook({ transcript: 'two-agents-running', localConfig: { builderSlots: 2 } })).toBeNull();
   });

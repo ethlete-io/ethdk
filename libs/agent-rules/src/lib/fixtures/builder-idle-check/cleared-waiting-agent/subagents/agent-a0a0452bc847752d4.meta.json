@@ -1,0 +1,12 @@
+{
+  "agentType": "general-purpose",
+  "isBuiltIn": true,
+  "description": "B949 perf hunt et design",
+  "toolUseId": "toolu_016aANxeLanHtdjyPQrygqQN",
+  "spawnDepth": 1,
+  "requestShape": "background",
+  "requestNonInteractive": true,
+  "model": "opus",
+  "pickedEffortModel": "claude-opus-5-5",
+  "finished": true
+}
