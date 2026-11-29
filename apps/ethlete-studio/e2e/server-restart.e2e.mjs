@@ -157,6 +157,11 @@ const result = await withStudio(
 
       return state.shown > 0 && state.failedBanners === 0 ? state : null;
     }, RECOVERY_MS);
+    const serverBackAt = Date.now();
+
+    await waitFor(async () => (await epochOf(page)) > epochBefore, RECOVERY_MS);
+    const bumpedAfterMs = Date.now() - serverBackAt;
+
     await new Promise((done) => setTimeout(done, SETTLE_MS));
 
     const bumps = (await epochOf(page)) - epochBefore;
@@ -166,7 +171,7 @@ const result = await withStudio(
       detail:
         `${phases.join(', ')}; before ${JSON.stringify(before)}, while down ${JSON.stringify(down)}, ` +
         `after ${JSON.stringify(after)}${reloaded ? '' : ', no shown iframe to reload'}; ` +
-        `Restart bumped the frame epoch ${bumps} times, expected 1`,
+        `Restart bumped the frame epoch ${bumps} times (first ${bumpedAfterMs} ms after the server was back), expected 1`,
     };
   },
   { built },
