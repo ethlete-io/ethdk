@@ -123,7 +123,6 @@ import {
   runningRoundOf,
   sharedDirOf,
   Sketch,
-  SketchDecisionInput,
   sketchSourceOf,
   SketchVariantVerdict,
   SketchVerdictBy,
@@ -1162,23 +1161,6 @@ export const journaledReadyOf = (options: {
     },
   );
 };
-
-/** Records the designer's pick on `sketch` as one journaled step (see `decideSketch`). */
-export const journaledPickOf = (options: {
-  target: string;
-  product: ResolvedProduct;
-  sketch: Sketch;
-  decision: SketchDecisionInput;
-}): Sketch | string =>
-  journaled(
-    {
-      productDir: options.product.dir,
-      root: options.target,
-      label: `pick of ${options.sketch.target}`,
-      waitMs: MERGE_WAIT_MS,
-    },
-    () => decideSketch({ sketch: options.sketch, decision: options.decision }),
-  );
 
 const gitIn = (target: string, ...args: string[]) => spawnPlain(['git', ...args], { cwd: target });
 

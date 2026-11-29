@@ -321,15 +321,6 @@ export const slowInputsOf = (options: {
   return product.rules.length > 0 ? { ...parts, [PRODUCT_PART]: product } : parts;
 };
 
-/** The parts, `(product)` included, whose slow result is missing or found at other inputs. */
-export const staleSlowPartsOf = (product: ResolvedProduct) => {
-  const cache = readSlowCache(product);
-
-  return Object.entries(slowInputsOf({ product }))
-    .filter(([part, { hash }]) => cache[part]?.hash !== hash)
-    .map(([part]) => part);
-};
-
 const freshSlowEntryOf = ({
   product,
   part,

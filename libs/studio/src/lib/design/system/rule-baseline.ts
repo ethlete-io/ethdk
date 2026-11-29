@@ -1,4 +1,3 @@
-import { writeDesignFile } from './design-file';
 import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { addedBaselineNamesOf } from './baseline-history';
@@ -143,28 +142,3 @@ export const ruleBaselineLinesOf = (product: ResolvedProduct, rules: (rule: stri
   flatOf(readRuleBaseline(product))
     .filter(({ rule }) => rules(rule))
     .map(ruleBaselineLineOf);
-
-/** Writes every hit of `problems` into `product`'s rule baseline under `entry`, for a new rule over existing parts. */
-export const writeRuleBaseline = (options: {
-  product: ResolvedProduct;
-  problems: Problem[];
-  entry: RuleBaselineEntry;
-}) => {
-  const baseline = readRuleBaseline(options.product);
-
-  for (const problem of options.problems)
-    baseline[problem.rule] = {
-      ...baseline[problem.rule],
-      [hitKeyOf(options.product, problem)]:
-        baseline[problem.rule]?.[hitKeyOf(options.product, problem)] ?? options.entry,
-    };
-
-  const sorted = Object.fromEntries(
-    Object.entries(baseline)
-      .filter(([, hits]) => Object.keys(hits).length > 0)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([rule, hits]) => [rule, Object.fromEntries(Object.entries(hits).sort(([a], [b]) => a.localeCompare(b)))]),
-  );
-
-  writeDesignFile(ruleBaselineFileOf(options.product), `${JSON.stringify(sorted, null, 2)}\n`);
-};

@@ -60,19 +60,6 @@ const inProgressCase = () => {
   return target;
 };
 
-const unpickedCase = () => {
-  const target = inProgressCase();
-  const sketch = findSketch({
-    productDir: productOf(target).dir,
-    product: 'acme',
-    sketch: { layer: 'elements', name: 'hero' },
-  }) as Sketch;
-
-  markSketchReady({ checkout: target, sketch });
-
-  return target;
-};
-
 const pickedCase = (comments = false) => {
   const target = checkoutCase();
 
@@ -232,7 +219,7 @@ const killEveryWrite = async (options: {
     expect(rerun.out, `step ${step} re-run`).toContain(isOld ? done : gone);
     expect(stateOf(target), `step ${step} after the re-run`).toEqual(fresh);
     expect(recover(target, action === 'edit' ? 'edit' : undefined) === null).toBe(
-      !['rebase', 'ready', 'pick', 'edit'].includes(action),
+      !['rebase', 'ready', 'edit'].includes(action),
     );
     outcomes.push(`${step}:${isOld ? 'old' : 'new'}`);
   };
@@ -318,15 +305,6 @@ export const typecheckAsync = async () => ({ kind: 'ok' });`,
       gone: `still ready ${PART}`,
       minSteps: 3,
       caseOf: inProgressCase,
-    }));
-
-  it('a pick is undone or finished by the next process, and a re-run picks', () =>
-    killEveryWrite({
-      action: 'pick',
-      done: `picked ${PART}`,
-      gone: `picked ${PART}`,
-      minSteps: 1,
-      caseOf: unpickedCase,
     }));
 
   it('a discard is undone by the next process, and a re-run discards or reports the sketch gone', () =>

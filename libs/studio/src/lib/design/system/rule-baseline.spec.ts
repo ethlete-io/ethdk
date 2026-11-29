@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { DESIGN_DIR } from '../design-config';
 import { Problem } from './problem';
 import { resolveProduct } from './resolve-product';
-import { RULE_BASELINE_FILE, renderProblemOf, ruleBaselineOf, writeRuleBaseline } from './rule-baseline';
+import { RULE_BASELINE_FILE, renderProblemOf, ruleBaselineOf } from './rule-baseline';
 import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 
 const checkout = () => {
@@ -157,29 +157,6 @@ describe('rule baseline', () => {
 
     expect(found.problems.map((problem) => problem.message)).toEqual([
       'components/chip: size was added to the rule baseline - it may only shrink',
-    ]);
-  });
-
-  it('writes every hit under its rule and part, sorted, and keeps the entries already there', () => {
-    const { product, hitOn, writeBaseline, file } = checkout();
-
-    writeBaseline({ 'CONTROL-STATE': { 'components/rail: section': { finding: '1', sketch: 'x' } } });
-    writeRuleBaseline({
-      product: product(),
-      problems: [hitOn('rail', 'product'), hitOn('rail', 'section'), { ...hitOn('chip', 'x'), rule: 'DROPPED-PROP' }],
-      entry,
-    });
-
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
-      'CONTROL-STATE': {
-        'components/rail: product': entry,
-        'components/rail: section': { finding: '1', sketch: 'x' },
-      },
-      'DROPPED-PROP': { 'components/chip: x': entry },
-    });
-    expect(Object.keys(JSON.parse(readFileSync(file, 'utf8'))['CONTROL-STATE'])).toEqual([
-      'components/rail: product',
-      'components/rail: section',
     ]);
   });
 });

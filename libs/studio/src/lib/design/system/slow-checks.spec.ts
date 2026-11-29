@@ -13,7 +13,6 @@ import {
   slowCacheFileOf,
   slowInputsOf,
   slowProblemsOf,
-  staleSlowPartsOf,
   storedSlowProblemsOf,
   unjudgedStateWarningsOf,
   writeSlowResults,
@@ -91,12 +90,10 @@ describe('slowProblemsOf', { timeout: 30_000 }, () => {
     storeAll(product, new Map());
 
     expect(slowProblemsOf({ product: product(), part: 'components/chip' })).toEqual([]);
-    expect(staleSlowPartsOf(product())).toEqual([]);
 
     appendFileSync(join(target, 'apps/acme/src/chip.component.ts'), '// changed\n');
 
     expect(slowProblemsOf({ product: product(), part: 'components/chip' })).toBe('pending');
-    expect(staleSlowPartsOf(product())).toEqual(['components/chip', '(product)']);
   });
 
   it('does not keep a failure: it stays pending, so the next run reruns it and a pass is then stored', () => {
@@ -105,7 +102,6 @@ describe('slowProblemsOf', { timeout: 30_000 }, () => {
     storeAll(product, new Map([['components/chip', [problem]]]));
 
     expect(slowProblemsOf({ product: product(), part: 'components/chip' })).toBe('pending');
-    expect(staleSlowPartsOf(product())).toEqual(['components/chip']);
 
     storeAll(product, new Map());
 

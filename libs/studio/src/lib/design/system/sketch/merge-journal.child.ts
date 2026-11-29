@@ -1,8 +1,7 @@
 import './merge-journal.kill';
 import { readConfig } from '../../design-config';
-import { journaledPickOf, journaledReadyOf, mergedUnchanged } from '../../sketch-command';
+import { journaledReadyOf, mergedUnchanged } from '../../sketch-command';
 import { resolveProduct } from '../resolve-product';
-import { originOf } from '../write-origin';
 import { openEditSketch } from './edit-sketch';
 import { discardSketch } from './merge';
 import { mergeAndRecord } from './merge-step';
@@ -60,19 +59,6 @@ const run = async () => {
     console.log(
       typeof ready === 'string' ? `refused ${ready}` : `${sketch.status === 'ready' ? 'still ' : ''}ready ${part}`,
     );
-
-    return;
-  }
-
-  if (action === 'pick') {
-    const picked = journaledPickOf({
-      target,
-      product,
-      sketch,
-      decision: { kind: 'pick', variant: 'b', comment: 'Calmer.', ...originOf('designer') },
-    });
-
-    console.log(typeof picked === 'string' ? `refused ${picked}` : `picked ${part}`);
 
     return;
   }
