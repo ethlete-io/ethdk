@@ -222,7 +222,7 @@ describe('a sketch with several targets', () => {
     expect(
       createSketch({ product: resolveAcme(target), sketch: { layer: 'elements', name: 'hero' }, variants: ['a'] }),
     ).toBe(
-      'elements/hero already has an open sketch - merge or discard it first, or extract the region into a part and sketch that',
+      'elements/hero already has an open sketch (components/button, which targets it) - merge or discard it first, or extract the region into a part and sketch that',
     );
   });
 

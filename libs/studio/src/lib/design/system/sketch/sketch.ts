@@ -1068,8 +1068,13 @@ const seedTarget = (options: {
   }
 };
 
-const alreadySketched = (target: string) =>
-  `${target} already has an open sketch - merge or discard it first, or extract the region into a part and sketch that`;
+const holderNameOf = (holder: unknown) =>
+  typeof holder === 'object' && holder !== null && 'target' in holder && typeof holder.target === 'string'
+    ? holder.target
+    : undefined;
+
+const alreadySketched = (target: string, holder?: string) =>
+  `${target} already has an open sketch${holder && holder !== target ? ` (${holder}, which targets it)` : ''} - merge or discard it first, or extract the region into a part and sketch that`;
 
 /**
  * Opens a sketch on a target, in progress, with one folder per variant, all in round 1 and with `author` as their
@@ -1104,11 +1109,14 @@ export const createSketch = (options: {
   if (scopeProblem) return scopeProblem;
   if (like && all.length > 1) return '--like starts one target - open a sketch with several targets without it';
 
-  const taken = all.find(
-    (target) => findSketch({ productDir: product.dir, product: product.name, sketch: target }) !== null,
-  );
+  const holders = all.map((target) => ({
+    target,
+    holder: findSketch({ productDir: product.dir, product: product.name, sketch: target }),
+  }));
+  const taken = holders.find(({ holder }) => holder !== null);
 
-  if (isOpenSketchDir(dir) || taken) return alreadySketched(sketchIdOf(taken ?? sketch));
+  if (taken) return alreadySketched(sketchIdOf(taken.target), holderNameOf(taken.holder));
+  if (isOpenSketchDir(dir)) return alreadySketched(sketchIdOf(sketch));
   if (variants.length === 0) return 'name at least one variant';
 
   const mergeProblem = mergeProblemOf({ product, targets, merge });
@@ -1196,7 +1204,7 @@ export const addTarget = (options: {
     sketch: { ...part, sketch: parseSketchName(sketch.target) },
   });
 
-  if (taken !== null) return alreadySketched(key);
+  if (taken !== null) return alreadySketched(key, holderNameOf(taken));
 
   const mergeProblem = mergeProblemOf({ product, targets: [key], merge: sketch.merge });
 
