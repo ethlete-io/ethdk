@@ -9,8 +9,6 @@ import { resolveProduct } from './system/resolve-product';
 import { createSketch, Sketch } from './system/sketch/sketch';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
 
-const SHOTS = resolve(__dirname, '__fixtures__', 'same-states');
-
 const buttonSketch = () => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-same-states-'));
 
@@ -23,31 +21,107 @@ const buttonSketch = () => {
 };
 
 const loadOf =
-  (...names: string[]): SketchPartLoader =>
-  async () => ({ default: { states: Object.fromEntries(names.map((name) => [name, {}])) } });
+  (names: string[], grid?: Record<string, Record<string, string>>): SketchPartLoader =>
+  async () => ({
+    default: { states: Object.fromEntries(names.map((name) => [name, {}])), ...(grid ? { grid: { rows: grid } } : {}) },
+  });
 
-// The shots of client run 2026-11-29-0107: variant b's danger-active differs from danger by at most 9 of 255.
-const pictureOf: PictureOf = async ({ state }) => ({ png: readFileSync(join(SHOTS, `${state}.png`)), marks: [] });
+const shotsOf =
+  (folder: string): PictureOf =>
+  async ({ state }) => ({ png: readFileSync(resolve(__dirname, '__fixtures__', folder, `${state}.png`)), marks: [] });
+
+// The shots of client run 2026-11-29-0107: variant b's danger-active tints danger by up to 9 of 255.
+const clientRun = shotsOf('same-states');
+
+// The real SDK table of product sdk, shot by `design shot components/table --product sdk` (label strip cut off).
+const sdkTable = shotsOf('same-states-table');
+
+const TABLE_GRID = {
+  'sort-header': { rest: 'sort-header', hover: 'sort-header-hover' },
+  'select-checkbox': {
+    rest: 'select-checkbox',
+    hover: 'select-checkbox-hover',
+    'focus-visible': 'select-checkbox-focus-visible',
+  },
+};
 
 describe('sameStateLinesOf', () => {
-  it('names the danger and danger-active states of the client run that draw no visible difference', async () => {
+  it('passes the 8% row hover and active tints of the real SDK table, which stay under 12 of 255', async () => {
     const { product, sketch } = buttonSketch();
 
     const lines = await sameStateLinesOf({
       product,
       sketch,
-      load: loadOf('danger', 'danger-hover', 'danger-active'),
-      pictureOf,
+      load: loadOf(['rest', 'row-hover', 'row-active']),
+      pictureOf: sdkTable,
+    });
+
+    expect(lines).toEqual([]);
+  });
+
+  it('passes the danger-active tint of the client run, a colour change its CSS draws', async () => {
+    const { product, sketch } = buttonSketch();
+
+    const lines = await sameStateLinesOf({
+      product,
+      sketch,
+      load: loadOf(['danger', 'danger-hover', 'danger-active']),
+      pictureOf: clientRun,
+    });
+
+    expect(lines).toEqual([]);
+  });
+
+  it('refuses two interaction states of the real SDK table that draw the same pixels', async () => {
+    const { product, sketch } = buttonSketch();
+
+    const lines = await sameStateLinesOf({
+      product,
+      sketch,
+      load: loadOf(['select-checkbox-hover', 'select-checkbox-focus-visible'], TABLE_GRID),
+      pictureOf: sdkTable,
     });
 
     expect(lines).toEqual([
-      'elements/hero b: elements/hero danger draws the same as danger-active in every frame - give one a change the user sees, or drop it',
+      'elements/hero b: elements/hero select-checkbox-hover draws the same as select-checkbox-focus-visible in every ' +
+        'frame - give one a change the user sees, or drop it',
     ]);
+  });
+
+  it('refuses two plain states of the real SDK table that draw the same pixels', async () => {
+    const { product, sketch } = buttonSketch();
+
+    const lines = await sameStateLinesOf({
+      product,
+      sketch,
+      load: loadOf(['rest', 'sort-header']),
+      pictureOf: sdkTable,
+    });
+
+    expect(lines).toEqual([
+      'elements/hero b: elements/hero rest draws the same as sort-header in every frame - give one a change the user ' +
+        'sees, or drop it',
+    ]);
+  });
+
+  it('passes the rest cell of a grid row that draws like a state outside that row', async () => {
+    const { product, sketch } = buttonSketch();
+
+    const lines = await sameStateLinesOf({
+      product,
+      sketch,
+      load: loadOf(['rest', 'sort-header', 'select-checkbox', 'selection-none'], TABLE_GRID),
+      pictureOf: sdkTable,
+    });
+
+    expect(lines).toEqual([]);
   });
 
   it('stays silent when every state draws its own picture', async () => {
     const { product, sketch } = buttonSketch();
 
-    expect(await sameStateLinesOf({ product, sketch, load: loadOf('danger', 'danger-hover'), pictureOf })).toEqual([]);
+    expect(
+      await sameStateLinesOf({ product, sketch, load: loadOf(['danger', 'danger-hover']), pictureOf: clientRun }),
+    ).toEqual([]);
   });
 });

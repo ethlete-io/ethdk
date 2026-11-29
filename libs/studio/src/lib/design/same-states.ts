@@ -10,8 +10,11 @@ import { productModuleIdOf } from './system/system-modules';
 import { shooterOf } from './ready-shots';
 import { drawingOn, WarmDraw } from './warm-draw';
 
-/** A channel may differ by this much of 255 and two states still render the same picture; the tolerance of the client-run judge. */
-export const SAME_PICTURE_TOLERANCE = 12;
+/**
+ * A channel may differ by this much of 255 and two states still render the same picture: colour rounding, not a
+ * difference their CSS draws, so a faint tint such as an 8% hover counts as its own picture.
+ */
+export const SAME_PICTURE_TOLERANCE = 2;
 
 type Pixels = ReturnType<typeof decodePng>;
 
@@ -34,10 +37,27 @@ const samePicture = (one: Pixels | null, two: Pixels | null) => {
   return true;
 };
 
+const gridRowsOf = (definition: Record<string, unknown>) => {
+  const grid = definition['grid'];
+  const rows = isRecord(grid) && isRecord(grid['rows']) ? Object.values(grid['rows']).filter(isRecord) : [];
+
+  return rows.flatMap((cells) =>
+    typeof cells['rest'] === 'string' ? [{ rest: cells['rest'], row: new Set(Object.values(cells)) }] : [],
+  );
+};
+
+const requiredByGridOf = (definition: Record<string, unknown>) => {
+  const rows = gridRowsOf(definition);
+
+  return (one: string, other: string) =>
+    rows.some(({ rest, row }) => (rest === one && !row.has(other)) || (rest === other && !row.has(one)));
+};
+
 /**
  * One line per pair of states of a target of a live variant that render the same picture in every frame, by the
- * tolerance of the client-run judge, whether or not one is the other's rest state. A state that fails to draw counts
- * as different.
+ * `SAME_PICTURE_TOLERANCE`, whether or not one is the other's rest state. A state that fails to draw counts as
+ * different. The rest cell of a grid row is not paired with a state outside its row: the grid needs that cell as the
+ * rest its interactions are drawn against, even where it draws like another state.
  */
 export const sameStateLinesOf = async (options: {
   product: ResolvedProduct;
@@ -64,6 +84,7 @@ export const sameStateLinesOf = async (options: {
       if (!isRecord(loaded) || !isRecord(loaded['states'])) continue;
 
       const names = Object.keys(loaded['states']);
+      const requiredByGrid = requiredByGridOf(loaded);
       const frames = framesOf(loaded, drawnPart.layer === 'pages' ? Object.keys(product.presets) : null);
       const pictures = await Promise.all(
         names.map((state) =>
@@ -88,6 +109,8 @@ export const sameStateLinesOf = async (options: {
 
         for (let other = index + 1; other < names.length; other++) {
           const seen = pictures[other];
+
+          if (requiredByGrid(one, names[other] as string)) continue;
 
           if (shots && seen && shots.every((pixels, frame) => samePicture(pixels, seen[frame] ?? null)))
             lines.push(
