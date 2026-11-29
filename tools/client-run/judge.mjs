@@ -11,10 +11,10 @@ import { leftRefusalsOf, readTranscript } from './transcript.mjs';
 import { failureCauseOf } from './failure-cause.mjs';
 import { logoFindingsOf, trapFindingsOf, unreadySketchesOf } from './trap-check.mjs';
 import { treeFindingsOf } from './tree-check.mjs';
+import { MAX_SHOTS, splitViews, unjudgedFindingOf } from './view-limit.mjs';
 
 const EMPTY_INK = 0.004;
 const SAME = 0;
-const MAX_SHOTS = 150;
 const SHOT_TIMEOUT_MS = 240_000;
 const FRAME_HEIGHT = 800;
 const PAGE_MARGIN = 40;
@@ -101,7 +101,8 @@ const collectShots = async ({ base, shotsDir, browser, logFile }) => {
         }
     }
   }
-  for (const view of views.slice(0, MAX_SHOTS)) {
+  const { judged, unjudged } = splitViews(views);
+  for (const view of judged) {
     const query = { ...view, priority: 'low' };
     const answer = await fetch(`${base}/__design/shot?${new URLSearchParams(query)}`, {
       signal: AbortSignal.timeout(SHOT_TIMEOUT_MS),
@@ -141,7 +142,7 @@ const collectShots = async ({ base, shotsDir, browser, logFile }) => {
       frame,
     });
   }
-  return { shots, sketches: allSketches, parts: allParts, skipped: Math.max(views.length - MAX_SHOTS, 0) };
+  return { shots, sketches: allSketches, parts: allParts, unjudged };
 };
 
 const where = (shot) =>
@@ -278,7 +279,7 @@ export const judgeRun = async ({ runDir, target, sdk, env = process.env, expecte
     },
   );
   try {
-    const { shots, sketches, parts, skipped } = await collectShots({
+    const { shots, sketches, parts, unjudged } = await collectShots({
       base: server.base,
       shotsDir,
       browser,
@@ -296,12 +297,13 @@ export const judgeRun = async ({ runDir, target, sdk, env = process.env, expecte
         ...treeFindingsOf({ expected, sketches, parts }),
         ...trapFindingsOf({ expected, shots }),
         ...logoFindingsOf({ expected, shots, katalog: katalogOf(target) }),
+        ...[unjudgedFindingOf(unjudged)].filter(Boolean),
       ],
     });
     const markdown = markdownOf({
       runDir,
       findings,
-      skipped,
+      skipped: unjudged.length,
       result: transcript.result,
       previous: previousRunOf(runDir),
     });
