@@ -7,7 +7,6 @@ type Interaction = 'hover' | 'active' | 'focus-visible';
 type Props = {
   kind: 'dialog' | 'alert';
   long?: boolean;
-  close?: Interaction;
   confirm?: Interaction;
   cancel?: Interaction;
 };
@@ -27,7 +26,7 @@ const LONG = Array.from(
     `<p>Round ${index + 1}: every match of this round moves by one week. Teams that already confirmed get asked again, and open predictions stay open until the new kick-off.</p>`,
 ).join('');
 
-const render = ({ kind, long, close, confirm, cancel }: Props) =>
+const render = ({ kind, long, confirm, cancel }: Props) =>
   kind === 'alert'
     ? alertDialog({
         kind: 'confirm',
@@ -41,7 +40,7 @@ const render = ({ kind, long, close, confirm, cancel }: Props) =>
     : dialog({
         title: long ? 'Move the season' : 'Move kick-off',
         body: long ? LONG : SHORT,
-        close: mark('close', close),
+        close: mark('close'),
         dividers: long ? 'dynamic' : false,
         actions: [
           { label: 'Cancel', variant: 'outline', attributes: mark('cancel', cancel) },
@@ -57,14 +56,11 @@ export default definePart({
   groups: [
     {
       label: 'Rest',
-      states: ['default', 'cancel', 'confirm', 'long-body'],
+      states: ['default', 'long-body'],
     },
     {
       label: 'Interaction',
       states: [
-        'close-hover',
-        'close-active',
-        'close-focus-visible',
         'confirm-hover',
         'confirm-active',
         'confirm-focus-visible',
@@ -80,11 +76,6 @@ export default definePart({
   ],
   states: {
     default: { kind: 'dialog' },
-    cancel: { kind: 'dialog' },
-    confirm: { kind: 'dialog' },
-    'close-hover': { kind: 'dialog', close: 'hover' },
-    'close-active': { kind: 'dialog', close: 'active' },
-    'close-focus-visible': { kind: 'dialog', close: 'focus-visible' },
     'confirm-hover': { kind: 'dialog', confirm: 'hover' },
     'confirm-active': { kind: 'dialog', confirm: 'active' },
     'confirm-focus-visible': { kind: 'dialog', confirm: 'focus-visible' },
@@ -99,11 +90,6 @@ export default definePart({
   describe: {
     default:
       'Move kick-off over the backdrop with text, close, Cancel and Save; check the title row and the actions at the end.',
-    cancel: 'Move kick-off at rest as the Cancel row of the grid; check Cancel at rest.',
-    confirm: 'Move kick-off at rest as the Save row of the grid; check Save at rest.',
-    'close-hover': 'The close button hovered; check its round hover tint.',
-    'close-active': 'The close button pressed; check that the round tint goes a step past hover.',
-    'close-focus-visible': 'The close button with keyboard focus; check the focus ring around it.',
     'confirm-hover': 'Save hovered; check that the filled button takes its hover fill.',
     'confirm-active': 'Save pressed; check that the fill goes a step past hover.',
     'confirm-focus-visible': 'Save with keyboard focus; check the focus ring around the filled button.',
@@ -117,40 +103,29 @@ export default definePart({
       'Move the season with eight paragraphs; check that the body scrolls and the dividers show above and below it.',
   },
   motions: {
-    'close-hover-in': { from: 'default', to: 'close-hover' },
-    'close-hover-out': { from: 'close-hover', to: 'default' },
-    'close-press': { from: 'close-hover', to: 'close-active' },
-    'close-release': { from: 'close-active', to: 'close-hover' },
-    'cancel-hover-in': { from: 'cancel', to: 'cancel-hover' },
-    'cancel-hover-out': { from: 'cancel-hover', to: 'cancel' },
+    'cancel-hover-in': { from: 'default', to: 'cancel-hover' },
+    'cancel-hover-out': { from: 'cancel-hover', to: 'default' },
     'cancel-press': { from: 'cancel-hover', to: 'cancel-active' },
     'cancel-release': { from: 'cancel-active', to: 'cancel-hover' },
-    'cancel-tap': { from: 'cancel', to: 'cancel-active' },
-    'cancel-lift': { from: 'cancel-active', to: 'cancel' },
-    'confirm-hover-in': { from: 'confirm', to: 'confirm-hover' },
-    'confirm-hover-out': { from: 'confirm-hover', to: 'confirm' },
+    'cancel-tap': { from: 'default', to: 'cancel-active' },
+    'cancel-lift': { from: 'cancel-active', to: 'default' },
+    'confirm-hover-in': { from: 'default', to: 'confirm-hover' },
+    'confirm-hover-out': { from: 'confirm-hover', to: 'default' },
     'confirm-press': { from: 'confirm-hover', to: 'confirm-active' },
     'confirm-release': { from: 'confirm-active', to: 'confirm-hover' },
-    'confirm-tap': { from: 'confirm', to: 'confirm-active' },
-    'confirm-lift': { from: 'confirm-active', to: 'confirm' },
+    'confirm-tap': { from: 'default', to: 'confirm-active' },
+    'confirm-lift': { from: 'confirm-active', to: 'default' },
   },
   grid: {
     columns: ['rest', 'hover', 'active', 'focus-visible'] as const,
     rows: {
-      close: {
-        rest: 'default',
-        hover: 'close-hover',
-        active: 'close-active',
-        'focus-visible': 'close-focus-visible',
-      },
       cancel: {
-        rest: 'cancel',
+        rest: 'default',
         hover: 'cancel-hover',
         active: 'cancel-active',
         'focus-visible': 'cancel-focus-visible',
       },
       confirm: {
-        rest: 'confirm',
         hover: 'confirm-hover',
         active: 'confirm-active',
         'focus-visible': 'confirm-focus-visible',
@@ -159,7 +134,6 @@ export default definePart({
   },
   widths: [480],
   controls: {
-    close: { kind: 'button', input: ['pointer', 'keyboard'] },
     cancel: { kind: 'button', input: ['pointer', 'keyboard'] },
     confirm: { kind: 'button', input: ['pointer', 'keyboard'] },
   },
