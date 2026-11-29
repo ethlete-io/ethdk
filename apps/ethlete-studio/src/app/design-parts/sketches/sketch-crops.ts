@@ -40,6 +40,10 @@ const directionOf = ({ from, to }: NonNullable<SketchChange['moves']>[number]) =
   return [row, column].filter(Boolean).join(' ');
 };
 
+/** Whether `box` covers so much of the picture of `change` that the whole picture counts as changed. */
+export const coversEverything = (change: Pick<SketchChange, 'width' | 'height'>, box: Box) =>
+  box.width * box.height >= change.width * change.height * EVERYWHERE;
+
 const sameOrNull = (texts: string[]) => (new Set(texts).size === 1 ? (texts[0] ?? null) : null);
 
 /** What a change does and where, in the words of a designer: moved parts with their direction, else the changed places. */
@@ -48,8 +52,7 @@ export const changeTextOf = (change: SketchChange) => {
   const moves = change.moves ?? [];
   const count = change.areas?.length ? areas.length : change.regions;
 
-  if (moves.length === 0 && change.box.width * change.box.height >= change.width * change.height * EVERYWHERE)
-    return SKETCHES_LABELS.changedEverywhere;
+  if (moves.length === 0 && coversEverything(change, change.box)) return SKETCHES_LABELS.changedEverywhere;
 
   if (moves.length === 0) {
     const where = sameOrNull(areas.map((area) => placeOf(change, area)));

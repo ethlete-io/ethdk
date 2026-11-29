@@ -85,7 +85,7 @@ import {
   variantsLeaveMatrixOf,
 } from './matrix-blocks';
 import { gridColumnWidthOf, gridScaleOf, interactionGridOf, variantsStackedOf } from './interaction-grid';
-import { cropGroupsOf, SketchCropReason } from './sketch-crops';
+import { coversEverything, cropGroupsOf, SketchCropReason } from './sketch-crops';
 import {
   SKETCH_CURRENT,
   SKETCH_DRAWN,
@@ -1043,7 +1043,9 @@ export class SketchesComponent {
     const moves = change.moves ?? [];
     const keyOf = (box: SketchChange['box']) => `${box.x} ${box.y} ${box.width} ${box.height}`;
     const moved = new Set(moves.flatMap(({ from, to }) => [keyOf(from), keyOf(to)]));
-    const areas = (change.areas?.length ? change.areas : [change.box]).filter((box) => !moved.has(keyOf(box)));
+    const areas = (change.areas?.length ? change.areas : [change.box]).filter(
+      (box) => !moved.has(keyOf(box)) && !coversEverything(change, box),
+    );
 
     return [...moves.map(({ from, to }) => ({ ...markOf(to), from: markOf(from) })), ...areas.map(markOf)];
   }

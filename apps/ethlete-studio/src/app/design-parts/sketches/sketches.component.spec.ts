@@ -1947,6 +1947,43 @@ describe('SketchesComponent', () => {
       expect(gutter?.querySelector('[data-sk-screen-toggle]')).toBeNull();
     });
 
+    it('marks no frame that changed as a whole (tomflix colors, client run 1248, B1004)', async () => {
+      const whole = (width: number, height: number, pixels: number) => {
+        const box = { x: 16, y: 16, width: width - 32, height: height - 32 };
+
+        return { width, height, box, pixels, regions: 1, areas: [box] };
+      };
+      const shotsOf = (key: string) => [
+        { state: 'surface-dark', changed: key !== 'current', height: 702, width: 638 },
+        { state: 'accent-dark', changed: key !== 'current', height: 914, width: 638 },
+        { state: 'contrast-dark', changed: key === 'c', height: 630 },
+      ];
+      const changes: Record<string, Record<string, ReturnType<typeof whole>>> = {
+        a: { 'surface-dark': whole(638, 702, 405373), 'accent-dark': whole(638, 914, 483990) },
+        b: { 'surface-dark': whole(638, 702, 405722), 'accent-dark': whole(638, 914, 484622) },
+        c: {
+          'surface-dark': whole(638, 702, 406017),
+          'accent-dark': whole(638, 914, 485698),
+          'contrast-dark': whole(2871, 630, 1685745),
+        },
+      };
+      const rows: SketchRow[] = ['current', 'a', 'b', 'c'].map((key) => ({
+        key,
+        note: '',
+        width: 2871,
+        shots: shotsOf(key).map((shot) => ({ ...shot, change: changes[key]?.[shot.state] })),
+      }));
+
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute('data-sk-rows') ? 1440 : 0;
+      });
+
+      const root: HTMLElement = (await render({ rows, camera: 'fit' })).nativeElement;
+
+      expect(root.querySelectorAll('[data-sk-frame^="c "]')).toHaveLength(3);
+      expect(root.querySelectorAll('[data-sk-crop-mark]')).toHaveLength(0);
+    });
+
     it('holds the first layout of a part until a row reports its size (tomflix hero at 1440, B676)', async () => {
       vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
         return this.hasAttribute('data-sk-rows') ? 1440 : 0;
