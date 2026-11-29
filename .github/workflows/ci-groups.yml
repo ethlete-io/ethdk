@@ -1,8 +1,7 @@
 name: CI groups
 
 # Picks which check groups (SDK libs, Studio, Timetrack) a run needs, from the Nx affected graph
-# between the last green run and HEAD (tools/scripts/ci-groups.mjs). Called first by ci-pr, ci-next
-# and ci-main; a group it leaves out is skipped.
+# between each group's base and HEAD (tools/scripts/ci-groups.mjs).
 on:
   workflow_call:
     outputs:
@@ -19,7 +18,7 @@ on:
       timetrack_projects:
         value: ${{ jobs.select.outputs.timetrack_projects }}
       base:
-        description: The verified base the groups were picked from; empty when every group was forced.
+        description: The Studio diff base, or empty when Studio has no usable base.
         value: ${{ jobs.select.outputs.base }}
 
 # Nx Cloud is temporarily bypassed while the self-hosted instance is unstable. Remote caching
@@ -33,6 +32,7 @@ jobs:
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
+      actions: read
     outputs:
       sdk: ${{ steps.groups.outputs.sdk }}
       sdk_projects: ${{ steps.groups.outputs.sdk_projects }}
@@ -70,6 +70,8 @@ jobs:
         env:
           FORCE: ${{ steps.pending.outputs.force }}
           NO_PREVIOUS_BUILD: ${{ steps.setup.outputs.no-previous-build }}
+          PUSH_BASE: ${{ github.event.before }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: >-
           node tools/scripts/ci-groups.mjs --base "$NX_BASE" --head "$NX_HEAD" --force "$FORCE"
-          --no-previous-build "$NO_PREVIOUS_BUILD" --github-output "$GITHUB_OUTPUT"
+          --no-previous-build "$NO_PREVIOUS_BUILD" --push-base "$PUSH_BASE" --github-output "$GITHUB_OUTPUT"

@@ -114,8 +114,7 @@ export const rootManifestRule = (base, head) => {
   return { groups: groups.size ? [...groups] : ['sdk'], projects: [...projects] };
 };
 
-/** Every group runs in full when there is no green run to diff against. */
-export const forcedGroups = ({ noBase, noPreviousBuild, force }) => (noBase || noPreviousBuild ? GROUPS : force);
+export const forcedGroups = ({ noBase, force }) => (noBase ? GROUPS : force);
 
 export const selectGroups = ({
   changedFiles,
@@ -203,6 +202,84 @@ export const usableBase = (base, head, cwd = process.cwd()) =>
   gitSucceeds(['cat-file', '-e', `${base}^{commit}`], cwd) &&
   gitSucceeds(['merge-base', '--is-ancestor', base, head], cwd);
 
+const GREEN_JOBS = {
+  sdk: ['ci / Verified'],
+  studio: ['ci-apps / Studio checks', 'ci-apps / Studio verified'],
+  timetrack: ['ci-apps / Timetrack checks', 'ci-apps / Timetrack verified'],
+};
+
+export const lastGreenBases = async ({ runs, jobsFor, canDiff, floor }) => {
+  const bases = {};
+  const remaining = new Set(GROUPS);
+  for await (const run of runs) {
+    if (!remaining.size || run.head_sha === floor) break;
+    if (!canDiff(run.head_sha)) continue;
+    const jobs = await jobsFor(run);
+    const passed = new Set(jobs.filter(({ conclusion }) => conclusion === 'success').map(({ name }) => name));
+    for (const group of remaining) {
+      if (GREEN_JOBS[group].every((name) => passed.has(name))) {
+        bases[group] = run.head_sha;
+        remaining.delete(group);
+      }
+    }
+  }
+  return bases;
+};
+
+export const planGroups = ({ workspace, changesFor, bases, fallback, force }) => {
+  const selections = new Map();
+  return Object.fromEntries(
+    GROUPS.map((group) => {
+      const base = bases[group] || fallback;
+      if (!selections.has(base)) {
+        const changes = base ? changesFor(base) : { changedFiles: [], affected: [] };
+        selections.set(base, selectGroups({ ...workspace, ...changes, force: forcedGroups({ noBase: !base, force }) }));
+      }
+      return [group, selections.get(base)[group]];
+    }),
+  );
+};
+
+const githubPages = async function* (path, key) {
+  const { GITHUB_API_URL, GITHUB_TOKEN } = process.env;
+  const headers = { Accept: 'application/vnd.github+json' };
+  let url = new URL(`${GITHUB_API_URL}${path}`).href;
+  while (url) {
+    const request = (headers) => fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+    let response = await request(GITHUB_TOKEN ? { ...headers, Authorization: `Bearer ${GITHUB_TOKEN}` } : headers);
+    if (GITHUB_TOKEN && [403, 404].includes(response.status)) {
+      await response.body?.cancel();
+      response = await request(headers);
+    }
+    if (!response.ok) throw new Error(`GitHub API returned HTTP ${response.status} for ${new URL(url).pathname}`);
+    const next = response.headers.get('link')?.match(/<([^>]+)>; rel="next"/)?.[1];
+    if (next && new URL(next).origin !== new URL(GITHUB_API_URL).origin) {
+      throw new Error('Unexpected GitHub API pagination URL');
+    }
+    yield* (await response.json())[key];
+    url = next;
+  }
+};
+
+const githubHistory = () => {
+  const { GITHUB_EVENT_NAME, GITHUB_REF_NAME, GITHUB_REPOSITORY, GITHUB_RUN_NUMBER } = process.env;
+  if (!['push', 'workflow_dispatch'].includes(GITHUB_EVENT_NAME) || !['main', 'next'].includes(GITHUB_REF_NAME)) return;
+  const actions = `/repos/${GITHUB_REPOSITORY}/actions`;
+  const runs = async function* () {
+    const query = `branch=${GITHUB_REF_NAME}&status=completed&per_page=100`;
+    for await (const run of githubPages(
+      `${actions}/workflows/ci-${GITHUB_REF_NAME}.yml/runs?${query}`,
+      'workflow_runs',
+    )) {
+      if (run.run_number < Number(GITHUB_RUN_NUMBER)) yield run;
+    }
+  };
+  return {
+    runs: runs(),
+    jobsFor: ({ id }) => Array.fromAsync(githubPages(`${actions}/runs/${id}/jobs?per_page=100`, 'jobs')),
+  };
+};
+
 const readManifest = (rev) => {
   try {
     return JSON.parse(execFileSync('git', ['show', `${rev}:package.json`], { encoding: 'utf8' }));
@@ -220,7 +297,7 @@ const readWorkflows = () => {
   );
 };
 
-const readWorkspace = (base, head) => {
+const readWorkspace = () => {
   const dir = mkdtempSync(join(tmpdir(), 'ci-groups-'));
   try {
     const graphFile = join(dir, 'graph.json');
@@ -233,31 +310,30 @@ const readWorkspace = (base, head) => {
         deps.map((dep) => dep.target).filter((target) => target in roots),
       ]),
     );
-    const helperGroups = workflowHelperGroups(readWorkflows());
-    if (!usableBase(base, head)) {
-      return { roots, dependencies, helperGroups, changedFiles: [], affected: [], noBase: true };
-    }
-
-    const changedFiles = execFileSync('git', ['diff', '--name-only', '--no-renames', base, head], { encoding: 'utf8' })
-      .split('\n')
-      .filter(Boolean);
-    const affected = JSON.parse(
-      execFileSync('yarn', ['nx', 'show', 'projects', '--affected', `--base=${base}`, `--head=${head}`, '--json'], {
-        encoding: 'utf8',
-      }),
-    );
-    const rootManifests = { base: readManifest(base), head: readManifest(head) };
-    return { roots, dependencies, helperGroups, rootManifests, changedFiles, affected, noBase: false };
+    return { roots, dependencies, helperGroups: workflowHelperGroups(readWorkflows()) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 };
 
+const readChanges = (base, head) => {
+  const changedFiles = execFileSync('git', ['diff', '--name-only', '--no-renames', base, head], { encoding: 'utf8' })
+    .split('\n')
+    .filter(Boolean);
+  const affected = JSON.parse(
+    execFileSync('yarn', ['nx', 'show', 'projects', '--affected', `--base=${base}`, `--head=${head}`, '--json'], {
+      encoding: 'utf8',
+    }),
+  );
+  return { changedFiles, affected, rootManifests: { base: readManifest(base), head: readManifest(head) } };
+};
+
 const parseArgs = (argv) => {
-  const args = { base: '', head: 'HEAD', force: [], githubOutput: '', noPreviousBuild: false };
+  const args = { base: '', pushBase: '', head: 'HEAD', force: [], githubOutput: '', noPreviousBuild: false };
   for (let i = 0; i < argv.length; i += 2) {
     const value = argv[i + 1] ?? '';
     if (argv[i] === '--base') args.base = value;
+    else if (argv[i] === '--push-base') args.pushBase = value;
     else if (argv[i] === '--head') args.head = value;
     else if (argv[i] === '--force') args.force = value.split(',').filter(Boolean);
     else if (argv[i] === '--github-output') args.githubOutput = value;
@@ -272,14 +348,23 @@ const parseArgs = (argv) => {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = parseArgs(process.argv.slice(2));
-  const workspace = readWorkspace(args.base, args.head);
-  const force = forcedGroups({ ...workspace, noPreviousBuild: args.noPreviousBuild, force: args.force });
-  const selection = selectGroups({ ...workspace, force });
-  const verifiedBase = workspace.noBase || args.noPreviousBuild ? '' : args.base;
-  if (!verifiedBase) console.log(`No verified base to diff from (base '${args.base}'): every group runs.`);
+  const canDiff = (base) => usableBase(base, args.head);
+  const floor = !args.noPreviousBuild && canDiff(args.base) ? args.base : '';
+  const fallback = floor || [args.pushBase, args.base].find(canDiff) || '';
+  const history = githubHistory();
+  const bases = history ? await lastGreenBases({ ...history, canDiff, floor }) : {};
+  const selection = planGroups({
+    workspace: readWorkspace(),
+    changesFor: (base) => readChanges(base, args.head),
+    bases,
+    fallback,
+    force: args.force,
+  });
   for (const group of GROUPS) {
     const { run, projects } = selection[group];
-    console.log(`${group}: ${run ? `runs (${projects.join(', ') || 'repo checks only'})` : 'skipped'}`);
+    console.log(
+      `${group} (base ${bases[group] || fallback || 'unavailable'}): ${run ? `runs (${projects.join(', ') || 'repo checks only'})` : 'skipped'}`,
+    );
   }
-  if (args.githubOutput) appendFileSync(args.githubOutput, githubOutput(selection, verifiedBase));
+  if (args.githubOutput) appendFileSync(args.githubOutput, githubOutput(selection, bases.studio || fallback));
 }

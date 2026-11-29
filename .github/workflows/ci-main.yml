@@ -12,6 +12,7 @@ jobs:
     uses: ./.github/workflows/ci-groups.yml
     permissions:
       contents: read
+      actions: read
     secrets: inherit
 
   repo:

@@ -5,6 +5,8 @@ import {
   forcedGroups,
   GROUPS,
   githubOutput,
+  lastGreenBases,
+  planGroups,
   rootManifestRule,
   selectGroups,
   usableBase,
@@ -141,21 +143,84 @@ test('writes the verified base for the jobs that diff from it', () => {
   assert.match(githubOutput(select([], []), 'abc123'), /\nbase=abc123\n$/);
 });
 
-test('no previous green run forces every group', () => {
-  assert.deepEqual(forcedGroups({ noBase: false, noPreviousBuild: true, force: [] }), GROUPS);
-  assert.deepEqual(forcedGroups({ noBase: false, noPreviousBuild: false, force: ['studio'] }), ['studio']);
+test('a Studio-only push still skips SDK when there is a usable base but no green workflow', () => {
+  const force = forcedGroups({ noBase: false, noPreviousBuild: true, force: [] });
+  const selection = select(
+    ['apps/ethlete-studio/src/app.ts', 'libs/studio/src/design.ts', '.ethlete/design/state.json'],
+    ['ethlete-studio', 'studio', 'cli'],
+    force,
+  );
+
+  assert.deepEqual(summary(selection), { sdk: null, studio: ['cli', 'ethlete-studio', 'studio'], timetrack: null });
+});
+
+test('a missing base forces every group', () => {
+  assert.deepEqual(forcedGroups({ noBase: true, force: [] }), GROUPS);
+});
+
+test('each group uses its own green run, even when other groups failed in that run', async () => {
+  const runs = [
+    { id: 46290513733, head_sha: 'addf6c2a37067cae285ad610490cc811856c271a' },
+    { id: 46284109183, head_sha: '8b226bd9443e7f1f8d9a6c78c6a9e2bdc333321b' },
+    { id: 46221956127, head_sha: 'be4e0b2348' },
+    { id: 46220815059, head_sha: '1bdbfa7deb' },
+  ];
+  const jobs = {
+    46290513733: [
+      { conclusion: 'success', name: 'ci-apps / Studio checks' },
+      { conclusion: 'success', name: 'ci-apps / Timetrack checks' },
+      { conclusion: 'failure', name: 'ci-apps / Studio verified' },
+      { conclusion: 'success', name: 'ci-apps / Timetrack verified' },
+      { conclusion: 'failure', name: 'ci / Verified' },
+    ],
+    46284109183: [
+      { conclusion: 'success', name: 'ci-apps / Timetrack checks' },
+      { conclusion: 'success', name: 'ci-apps / Timetrack verified' },
+      { conclusion: 'success', name: 'ci / Verified' },
+      { conclusion: 'success', name: 'ci-apps / Studio checks' },
+      { conclusion: 'failure', name: 'ci-apps / Studio verified' },
+    ],
+    46221956127: [
+      { conclusion: 'success', name: 'ci-apps / Timetrack verified' },
+      { conclusion: 'success', name: 'ci-apps / Studio checks' },
+      { conclusion: 'skipped', name: 'ci-apps / Timetrack checks' },
+      { conclusion: 'failure', name: 'ci-apps / Studio verified' },
+    ],
+    46220815059: [
+      { conclusion: 'success', name: 'ci-apps / Studio checks' },
+      { conclusion: 'success', name: 'ci-apps / Timetrack verified' },
+      { conclusion: 'skipped', name: 'ci-apps / Timetrack checks' },
+      { conclusion: 'success', name: 'ci-apps / Studio verified' },
+    ],
+  };
+  const bases = await lastGreenBases({ runs, jobsFor: ({ id }) => jobs[id], canDiff: () => true });
+  assert.deepEqual(bases, { sdk: runs[1].head_sha, studio: runs[3].head_sha, timetrack: runs[0].head_sha });
+
+  const changes = {
+    [bases.sdk]: { changedFiles: ['apps/ethlete-studio/src/app.ts'], affected: ['ethlete-studio'] },
+    [bases.studio]: {
+      changedFiles: ['libs/core/src/core.ts', 'apps/timetrack/src/main.ts', 'apps/ethlete-studio/src/app.ts'],
+      affected: ['core', 'ethlete-studio', 'timetrack-app'],
+    },
+    [bases.timetrack]: { changedFiles: ['apps/ethlete-studio/src/app.ts'], affected: ['ethlete-studio'] },
+  };
+  const selection = planGroups({
+    workspace: { roots, dependencies },
+    changesFor: (base) => changes[base],
+    bases,
+    fallback: '',
+    force: [],
+  });
+  assert.deepEqual(summary(selection), { sdk: null, studio: ['ethlete-studio'], timetrack: null });
 });
 
 test('a base outside the history of HEAD is not usable', () => {
   const dir = tempGitRepo('ci-groups-');
   try {
-    git(dir, 'commit', '--allow-empty', '-m', 'root');
-    const root = git(dir, 'rev-parse', 'HEAD').trim();
-    git(dir, 'commit', '--allow-empty', '-m', 'head');
-    const head = git(dir, 'rev-parse', 'HEAD').trim();
-    git(dir, 'checkout', '-q', '--orphan', 'other');
-    git(dir, 'commit', '--allow-empty', '-m', 'unrelated');
-    const unrelated = git(dir, 'rev-parse', 'HEAD').trim();
+    const tree = git(dir, 'hash-object', '-w', '-t', 'tree', '/dev/null');
+    const root = git(dir, 'commit-tree', tree, '-m', 'root');
+    const head = git(dir, 'commit-tree', tree, '-p', root, '-m', 'head');
+    const unrelated = git(dir, 'commit-tree', tree, '-m', 'unrelated');
 
     assert.equal(usableBase(root, head, dir), true);
     assert.equal(usableBase(unrelated, head, dir), false);
