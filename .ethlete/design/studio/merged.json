@@ -66,10 +66,10 @@
     "at": "2026-11-21T02:52:36.165Z"
   },
   "components/shortcuts-dialog": {
-    "hash": "65b217b5fcaa69e5",
-    "variant": "new",
-    "decidedBy": "builder",
-    "at": "2026-11-22T16:18:06.211Z"
+    "hash": "d4d8f71218ee7051",
+    "variant": "a",
+    "decidedBy": "claude-opus-5-5",
+    "at": "2026-11-29T13:14:36.486Z"
   },
   "components/sketch-head": {
     "hash": "1b15c62abac5cd10",
