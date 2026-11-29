@@ -11,7 +11,8 @@ the turn goes on. The slot limit is `builderSlots` in the local config (default 
 
 Agents started before a `/clear` are read from the meta files in the session's `subagents/`
 directory (an unfinished meta whose launch is not in the transcript counts as running; a finished one too while
-its last notification says it is waiting on its own background work).
+its last notification says it is waiting on its own background work - a /clear starts a new
+transcript file, so that notification is also looked up in the project's transcripts of the last day).
 
 Running work comes from the transcript: every background Bash, Monitor and
 async Agent start, minus every task-notification and every TaskStop for it. A
@@ -51,6 +52,7 @@ LOCAL_CONFIG_FILE = "ethlete-agents.config.local.json"
 DEFAULT_QUEUES = [{"path": os.path.join("plans", "QUEUE.md"), "format": "table"}]
 QUEUE_OWNER = "Builder"
 DEFAULT_SLOTS = 4
+EARLIER_TRANSCRIPT_WINDOW = 24 * 3600
 DEFAULT_WAIT_PATTERNS = ("wartet auf", "Offen nur:")
 DEFAULT_ROLES = ("builder", "coordinator")
 CHECKBOX_ROW = re.compile(r"^\s*[-*]\s+\[ \]\s+(.*)$")
@@ -247,6 +249,44 @@ def read_assistant_line(state, content):
             state["done"].update(str(tool_input.get(key)) for key in ("task_id", "shell_id") if tool_input.get(key))
 
 
+def waiting_in_earlier_transcripts(transcript_path, agent_ids):
+    """A /clear starts a new transcript file but keeps the subagents dir, so an agent's last notice can sit in an older one."""
+    directory = os.path.dirname(transcript_path)
+    try:
+        current_mtime = os.path.getmtime(transcript_path)
+        candidates = [
+            os.path.join(directory, name)
+            for name in os.listdir(directory)
+            if name.endswith(".jsonl") and os.path.join(directory, name) != transcript_path
+        ]
+    except OSError:
+        return set()
+    earlier = []
+    for path in candidates:
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            continue
+        if current_mtime - EARLIER_TRANSCRIPT_WINDOW <= mtime <= current_mtime:
+            earlier.append((mtime, path))
+    waiting = set()
+    for _, path in sorted(earlier):
+        try:
+            with open(path, encoding="utf-8") as f:
+                for raw in f:
+                    if "task-notification" not in raw or not any(agent_id in raw for agent_id in agent_ids):
+                        continue
+                    for chunk in NOTIFICATION.findall(raw.replace("\\n", "\n")):
+                        ids = set(NOTIFICATION_IDS.findall(chunk)) & agent_ids
+                        if WAITING_SUMMARY.search(chunk):
+                            waiting |= ids
+                        else:
+                            waiting -= ids
+        except OSError:
+            continue
+    return waiting
+
+
 def read_earlier_agents(state, transcript_path):
     """Agents started before a /clear: their meta files sit in this session's subagents dir."""
     directory = os.path.join(os.path.splitext(transcript_path)[0], "subagents")
@@ -254,6 +294,22 @@ def read_earlier_agents(state, transcript_path):
         names = sorted(os.listdir(directory))
     except OSError:
         return
+    finished = set()
+    for name in names:
+        if not (name.startswith("agent-") and name.endswith(".meta.json")):
+            continue
+        agent_id = name[len("agent-") : -len(".meta.json")]
+        if agent_id in state["done"] or agent_id in state["waiting"]:
+            continue
+        try:
+            with open(os.path.join(directory, name), encoding="utf-8") as f:
+                meta = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(meta, dict) and meta.get("finished"):
+            finished.add(agent_id)
+    if finished:
+        state["waiting"] |= waiting_in_earlier_transcripts(transcript_path, finished)
     for name in names:
         if not (name.startswith("agent-") and name.endswith(".meta.json")):
             continue

@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
@@ -21,6 +21,7 @@ const QUEUE = [
 
 type RunOptions = {
   transcript: string;
+  transcriptPath?: string;
   stopHookActive?: boolean;
   queue?: string;
   localConfig?: Record<string, unknown>;
@@ -31,6 +32,7 @@ type RunOptions = {
 const runHook = (options: RunOptions) => {
   const {
     transcript,
+    transcriptPath = fixture(transcript),
     stopHookActive = false,
     queue = QUEUE,
     localConfig,
@@ -70,7 +72,7 @@ const runHook = (options: RunOptions) => {
     input: JSON.stringify({
       cwd: root,
       hook_event_name: 'Stop',
-      transcript_path: fixture(transcript),
+      transcript_path: transcriptPath,
       stop_hook_active: stopHookActive,
     }),
   });
@@ -153,6 +155,19 @@ describe('builder-idle-check', () => {
 
   it('counts an agent from before a /clear whose meta says finished while it waits on its own background work', () => {
     expect(runHook({ transcript: 'cleared-waiting-agent', localConfig: { builderSlots: 1 } })).toBeNull();
+  });
+
+  it('counts a finished agent from before a /clear whose waiting notice sits in the earlier transcript file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agent-rules-builder-idle-transcripts-'));
+    cpSync(resolve(__dirname, 'fixtures/builder-idle-check/cleared-new-transcript'), dir, { recursive: true });
+    utimesSync(join(dir, 'earlier.jsonl'), new Date('2026-11-29T05:00:00Z'), new Date('2026-11-29T05:00:00Z'));
+    utimesSync(join(dir, 'current.jsonl'), new Date('2026-11-29T06:00:00Z'), new Date('2026-11-29T06:00:00Z'));
+    const transcriptPath = join(dir, 'current.jsonl');
+
+    expect(runHook({ transcript: 'unused', transcriptPath, localConfig: { builderSlots: 1 } })).toBeNull();
+    expect(runHook({ transcript: 'unused', transcriptPath, localConfig: { builderSlots: 2 } })?.reason).toContain(
+      '1 of 2',
+    );
   });
 
   it('stays silent once the running agents fill the slot limit', () => {
