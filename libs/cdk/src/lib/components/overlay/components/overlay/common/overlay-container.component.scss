@@ -124,6 +124,12 @@
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: minmax(0, 1fr);
 
+  &:last-child:not(:has(.et-overlay-router-outlet-host)) > .et-overlay-body-container::after {
+    content: '';
+    display: block;
+    block-size: var(--et-overlay-padding-block);
+  }
+
   &:has(.et-overlay-router-outlet-host) {
     padding: 0;
     overflow: visible;
