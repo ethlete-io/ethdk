@@ -298,7 +298,7 @@ const sourceLabelsForSketch = (options: { target: string; product: ResolvedProdu
 const sourceStatesForSketch = (options: { target: string; product: ResolvedProduct; sketch: Sketch }): string[] => {
   const source = sourceOf(options);
 
-  return source ? sourceStatesOf(source) : [];
+  return source ? sourceStatesOf({ ...source, layoutPart: options.sketch.target.startsWith('elements/') }) : [];
 };
 
 /** Loads each target of each live variant on a render server when the sketch records cases; see `caseLinesOf`. */

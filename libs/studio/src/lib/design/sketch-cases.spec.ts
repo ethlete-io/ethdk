@@ -293,13 +293,14 @@ describe('source labels', () => {
       path: 'katalog.html',
       text:
         '<button class="[--et-button-border-radius:999px] aria-pressed:border-et-theme" et-button variant="tonal" ' +
-        'type="button" aria-pressed="${t===0}">Alle</button>' +
+        'type="button" aria-pressed="${t===0}">Alle</button><span data-text-shell="">x</span>' +
         '<div class="group/chrome"><div class="w-[560px] group-data-[catalog-mode=scrolled]/chrome:w-[760px]">' +
         '<div class="group-data-[selected=true]/option:opacity-100">x</div></div></div>',
     };
 
     expect(sourceStatesOf({ files: [pill], name: 'button' })).toEqual(['pressed']);
-    expect(sourceStatesOf({ files: [pill], name: 'app-shell' })).toEqual(['scrolled']);
+    expect(sourceStatesOf({ files: [pill], name: 'app-shell', layoutPart: true })).toEqual(['scrolled']);
+    expect(sourceStatesOf({ files: [pill], name: 'app-shell' })).toEqual([]);
   });
 
   it('refuses a variant of the button that draws no pressed state, which the source styles', async () => {

@@ -15,7 +15,12 @@ import { Problem } from './system/problem';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { formatProblemsOf, formatSketch } from './system/sketch/check-format';
 import { frameBudgetWarningsOf } from './system/sketch/frame-budget';
-import { dropAtRest, overrideBudgetProblemOf, seedOverrideAtRest } from './system/sketch/override-round-one';
+import {
+  dropAtRest,
+  overrideBudgetProblemOf,
+  removedAtRestLineOf,
+  seedOverrideAtRest,
+} from './system/sketch/override-round-one';
 import { clearReadyRefusal, recordReadyRefusal } from './system/sketch/ready-refusal';
 import { RegionCheck, sketchRegionCheckOf } from './system/sketch/region-check';
 import { NOTE_LANGUAGE_NAMES, noteLanguageOf, noteLanguageWarningsOf } from './system/sketch/note-language';
@@ -1835,6 +1840,10 @@ const readyRefusalOf = (
 
   if (unrecorded !== null) return readyRefused({ product, sketch }, unrecorded);
 
+  const removedWrap = removedAtRestLineOf(sketch);
+
+  if (removedWrap !== null) return readyRefused({ product, sketch }, removedWrap);
+
   const noNote = roundNoteRefusalOf(sketch);
 
   return noNote === null ? null : readyRefused({ product, sketch }, noNote);
@@ -2364,6 +2373,7 @@ const checkedShots = async (
       ...unloaded,
       ...openPointLinesOf({ product, sketch, busy }).added,
       ...[roundNoteRefusalOf(sketch) ?? []].flat(),
+      ...[removedAtRestLineOf(sketch) ?? []].flat(),
       ...[unrecordedCasesLineOf({ product, sketch }) ?? []].flat(),
     ]);
 

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 import ts from 'typescript';
-import { Sketch } from './sketch';
+import { rejectionOf, Sketch } from './sketch';
 import { SKETCH_FRAME_BUDGET } from './frame-budget';
 
 const AT_REST = 'atRest';
@@ -108,4 +108,28 @@ export const seedOverrideAtRest = (sketch: Sketch, asks: readonly string[]) => {
 /** Removes the `atRest` wrap from the targets of `variants`, which start a later round that draws every state. */
 export const dropAtRest = (sketch: Sketch, variants: readonly string[]) => {
   for (const variant of variants) targetFilesOf(sketch, variant).forEach((file) => rewrite(file, withoutAtRest));
+};
+
+/**
+ * The line `sketch ready` refuses with when a live variant of round 1 of an override with a choice of variants no
+ * longer wraps its target in `atRest`, or `null`. The wrap is how round 1 stays at rest plus the `--asks` states.
+ */
+export const removedAtRestLineOf = (sketch: Sketch): string | null => {
+  if (sketch.merge !== 'override' || sketch.variants.length < 2 || sketch.rounds.length > 1) return null;
+
+  const bare = sketch.variants
+    .filter((variant) => !rejectionOf(sketch, variant))
+    .filter((variant) =>
+      targetFilesOf(sketch, variant).some((file) => {
+        const source = readFileSync(file, 'utf8');
+
+        return callsOf(fileOf(source), 'definePart').length > 0 && !drawsAtRest(source);
+      }),
+    );
+
+  return bare.length === 0
+    ? null
+    : `${sketch.target} ${bare.join(', ')}: the \`atRest(...)\` wrap of round 1 is gone - restore it (the tool added ` +
+        `it so round 1 draws rest and the \`--asks\` states only); to draw more states in round 1, list them in its ` +
+        `second argument, \`atRest(definePart(...), ["state", ...])\``;
 };

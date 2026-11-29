@@ -6,6 +6,8 @@ import { DESIGN_DIR, readConfig } from '../../design-config';
 import { createTestDesignServer } from '../../design-server.fixtures';
 import { designSketch } from '../../sketch-command';
 import { productModuleIdOf } from '../system-modules';
+import { removedAtRestLineOf, withAtRest } from './override-round-one';
+import { Sketch } from './sketch';
 
 const REPO = resolve(__dirname, '../../../../../../..');
 const SDK_BUTTON = join(REPO, '.ethlete/design/sdk/components/button');
@@ -112,5 +114,45 @@ describe('round 1 of an override sketch', () => {
       await run(target, 'new', 'components/button', '--override', '--variants', 'a,b,c', '--asks', asks, '--by', 'x'),
     ).toBe(1);
     expect(existsSync(join(target, DESIGN_DIR, 'tomflix/sketches/components-button'))).toBe(false);
+  });
+});
+
+describe('removedAtRestLineOf on the colour sketch of client run 2026-11-29-1711', () => {
+  const colors = "import { definePart, html } from '@design-system';\n\nexport default definePart({ states: {} });\n";
+  const colourSketch = (files: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'cli-removed-at-rest-'));
+
+    for (const [variant, source] of Object.entries(files)) {
+      mkdirSync(join(dir, variant, 'foundations/colors'), { recursive: true });
+      writeFileSync(join(dir, variant, 'foundations/colors/colors.ts'), source, 'utf8');
+    }
+
+    return {
+      dir,
+      target: 'foundations/colors',
+      targets: ['foundations/colors'],
+      variants: Object.keys(files),
+      merge: 'override',
+      rounds: [{ key: 'r1', title: 'Grundfarben', note: 'n', asks: ['surface-dark'] }],
+    } as unknown as Sketch;
+  };
+
+  it('refuses the variants whose files lost the atRest wrap', () => {
+    const wrapped = withAtRest(colors, ['surface-dark']) as string;
+    const line = removedAtRestLineOf(colourSketch({ a: colors, b: colors, c: wrapped }));
+
+    expect(line).toContain('foundations/colors a, b: the `atRest(...)` wrap of round 1 is gone');
+  });
+
+  it('accepts wrapped variants, a one-variant override and a later round', () => {
+    const wrapped = withAtRest(colors, ['surface-dark']) as string;
+
+    expect(removedAtRestLineOf(colourSketch({ a: wrapped, b: wrapped }))).toBeNull();
+    expect(removedAtRestLineOf(colourSketch({ a: colors }))).toBeNull();
+
+    const later = colourSketch({ a: colors, b: colors });
+
+    later.rounds.push({ key: 'r2', title: 'x', note: 'n' } as never);
+    expect(removedAtRestLineOf(later)).toBeNull();
   });
 });

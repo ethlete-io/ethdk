@@ -409,9 +409,9 @@ const groupStatesOf = (text: string) =>
  * The states the source design styles on the elements a part maps to (as in `sourceLabelsOf`, and also an element
  * whose tag or attribute is named after the part, `et-button` for `button`): `aria-pressed` is `pressed`, a Tailwind
  * `data-[x=y]` or `group-data-[x=y]` variant is `y` (`group-data-[catalog-mode=scrolled]` is `scrolled`), a boolean
- * `y` is no state. A part whose elements style no state takes the `group-data-[x=y]` variants of the whole source.
+ * `y` is no state. A layout part (`layoutPart`) with a mapped element that styles no state takes the `group-data-[x=y]` variants of the whole source.
  */
-export const sourceStatesOf = (options: { files: SourceFile[]; name: string }): string[] => {
+export const sourceStatesOf = (options: { files: SourceFile[]; name: string; layoutPart?: boolean }): string[] => {
   const words = options.name
     .toLowerCase()
     .split(/[-_]/u)
@@ -427,7 +427,8 @@ export const sourceStatesOf = (options: { files: SourceFile[]; name: string }): 
     ),
   );
   const own = named ? options.files.flatMap(({ text }) => elementStatesOf(text, named)) : [];
-  const states = own.length > 0 ? own : options.files.flatMap(({ text }) => groupStatesOf(text));
+  const states =
+    own.length > 0 || !named || !options.layoutPart ? own : options.files.flatMap(({ text }) => groupStatesOf(text));
 
   return [...new Set(states)];
 };
