@@ -958,8 +958,10 @@ const designExplore = ({
         if (basename(file) === SKETCH_FILE && isSketchFile(designRoot, file)) return redrawBorrowers(file);
 
         const dependents = dependentIdsOf(vite.moduleGraph.getModulesByFile(file) ?? [], stylesheetImports);
+        const listed = isSystemFile(file);
 
-        redraw(changedPartsOf({ target, config, system, file, dependents }), isSystemFile(file));
+        if (listed) system.forget();
+        redraw(changedPartsOf({ target, config, system, file, dependents }), listed);
       };
 
       const answer =

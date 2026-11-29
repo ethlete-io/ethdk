@@ -1,6 +1,6 @@
 import { relative, resolve, sep } from 'path';
 import { DesignConfig } from './design-config';
-import { SHARED_FOLDER } from './system/imports';
+import { partUsersOf, SHARED_FOLDER } from './system/imports';
 import { isLayer } from './system/layers';
 import { partKeyOf } from './system/resolve-product';
 import {
@@ -70,8 +70,25 @@ const partOfModuleId = (system: SystemModules, id: string): DrawnPart | null => 
   return part ? { product, part: partKeyOf(part), sketch } : null;
 };
 
+/** The part of each product whose source `file` is, and every part that embeds it, directly or not. */
+const partsEmbedding = (options: { system: SystemModules; products: string[]; file: string }): DrawnPart[] =>
+  options.products.flatMap((product) => {
+    const resolved = options.system.productOf(product);
+    const own = resolved?.parts.find((part) => resolve(part.file) === resolve(options.file));
+
+    if (!resolved || !own) return [];
+
+    const users = partUsersOf(resolved);
+    const reached = new Set([partKeyOf(own)]);
+
+    for (const key of reached) for (const user of users.get(key) ?? []) reached.add(user);
+
+    return [...reached].map((part): DrawnPart => ({ product, part, sketch: null }));
+  });
+
 /**
- * The parts a change to `file` redraws: every part of a product whose `styles` the file is or feeds,
+ * The parts a change to `file` redraws: every part of a product whose `styles` the file is or feeds, the part whose
+ * source the file is and every part that embeds it,
  * every part drawn under the file as a tokens stylesheet,
  * and every part among the modules that import the file, directly or not (`dependents`, which holds
  * the file's own modules too).
@@ -93,6 +110,7 @@ export const changedPartsOf = (options: {
   for (const drawn of [
     ...styled.flatMap((product) => everyPartOf(system, product)),
     ...partsUnderTokens({ system, products: Object.keys(config.products ?? {}), file }),
+    ...partsEmbedding({ system, products: Object.keys(config.products ?? {}), file }),
     ...dependents.flatMap((id) => partOfModuleId(system, id) ?? []),
   ]) {
     parts.set(drawnKeyOf(drawn), drawn);

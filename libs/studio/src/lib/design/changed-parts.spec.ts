@@ -304,12 +304,22 @@ describe('the parts event of the design server', () => {
     ]);
   });
 
-  it('redraws nothing for a file no frame draws but still reports the change, and leaves a comment to its own event', async () => {
+  it('names a changed part no frame draws yet and the parts that embed it, and leaves a comment to its own event', async () => {
     const { emit, changes } = await serveAcme();
 
     emit('change', 'acme/components/button/button.ts');
     emit('change', 'acme/comments/20260101T000000Z-ab12.json');
 
-    expect(changes()).toEqual([{ revision: 0, all: false, parts: [] }]);
+    expect(changes()).toEqual([
+      {
+        revision: 1,
+        all: false,
+        parts: ['components/button', 'components/card', 'elements/hero', 'pages/home'].map((part) => ({
+          product: 'acme',
+          part,
+          sketch: null,
+        })),
+      },
+    ]);
   });
 });
