@@ -373,6 +373,7 @@ describe('SketchesComponent', () => {
     expect(framesOf()).toEqual(['x open']);
     expect(root.querySelector('[data-sk-row="current"] [data-sk-frame="current rest"]')).toBeNull();
     expect(root.querySelector('[data-sk-folded]')?.hasAttribute('data-sk-pending')).toBe(true);
+    expect(root.querySelector('ethlete-sketch-head')?.parentElement?.classList).toContain('bottom-space-3');
     expect(textOf(root.querySelector('[data-sk-folded] > span > span'))).toBe(LABELS.pendingStates(2));
     expect(textOf(root.querySelector('[data-sk-folded] button'))).toBe(LABELS.showAllStates);
 
@@ -2348,9 +2349,7 @@ describe('SketchesComponent', () => {
     expect(page.querySelector('[data-sk-head]')).toBeNull();
     expect(toolbar.parentElement?.parentElement).toBe(page);
     expect(toolbar.parentElement?.classList).toContain('absolute');
-    expect(toolbar.parentElement?.classList).toContain(
-      page.querySelector('[data-sk-folded]') ? 'bottom-16' : 'bottom-space-3',
-    );
+    expect(toolbar.parentElement?.classList).toContain('bottom-space-3');
     expect(toolbar.parentElement?.querySelector('ethlete-zoom-chip')).not.toBeNull();
     expect(toolbar.querySelector('[role="toolbar"]')).not.toBeNull();
   });

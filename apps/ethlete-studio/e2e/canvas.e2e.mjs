@@ -272,7 +272,6 @@ const PAGES = [
 const NARROW = { width: 1440, height: 900 };
 const WIDE = { width: 2000, height: 1100 };
 const CHIP_INSET = 12;
-const CHIP_INSET_ABOVE_FOLD_BAR = 64;
 
 const ARROW_STEP = 80;
 const SETTLE_MS = 600;
@@ -2799,7 +2798,7 @@ const CASES = [
     },
   },
   {
-    name: 'zoom chip sits at the canvas bottom right',
+    name: 'zoom chip sits at the canvas bottom right, the toolbar at the same bottom inset (B1008)',
     pages: ['System', 'Sketches', 'Inbox'],
     viewport: WIDE,
     run: async (page) => {
@@ -2814,9 +2813,25 @@ const CASES = [
               while (holder && !holder.querySelector(CANVAS)) holder = holder.parentElement;
 
               const area = (chip.closest(CANVAS) ?? holder ?? chip.offsetParent).getBoundingClientRect();
+              const bar = [...document.querySelectorAll('[data-sk-toolbar]')].find(
+                (toolbar) => toolbar.getBoundingClientRect().width > 0,
+              );
+              let barHolder = bar?.parentElement;
+
+              while (barHolder && !barHolder.querySelector(CANVAS)) barHolder = barHolder.parentElement;
+
               const folded = !!holder?.querySelector('[data-sk-folded]');
 
-              return { right: area.right - box.right, bottom: area.bottom - box.bottom, left: box.left, folded };
+              return {
+                right: area.right - box.right,
+                bottom: area.bottom - box.bottom,
+                toolbar:
+                  bar && barHolder
+                    ? barHolder.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom
+                    : null,
+                left: box.left,
+                folded,
+              };
             }),
         { CANVAS },
       );
@@ -2825,7 +2840,8 @@ const CASES = [
         placed.every(
           (gap) =>
             Math.abs(gap.right - CHIP_INSET) <= 2 &&
-            Math.abs(gap.bottom - (gap.folded ? CHIP_INSET_ABOVE_FOLD_BAR : CHIP_INSET)) <= 2,
+            Math.abs(gap.bottom - CHIP_INSET) <= 2 &&
+            (gap.toolbar === null || Math.abs(gap.toolbar - CHIP_INSET) <= 2),
         );
 
       return { ok, detail: JSON.stringify(placed) };
