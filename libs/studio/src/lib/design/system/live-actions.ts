@@ -26,6 +26,7 @@ import {
   OVERLAY_ROOTS,
   settle,
   watchMutations,
+  wheelIntoView,
 } from './action-press';
 import { BOX_ATTRIBUTE } from './dom-boxes';
 import { compareFrameOf } from './harness-shot';
@@ -144,10 +145,15 @@ export const awaitEmitted = async (page: Parameters<typeof settle>[0], output: s
   await settle(page, DRAW_TIMEOUT_MS);
 };
 
-/** A script that records each output the shell's components emit in `window.__etDesignEmits`. */
+/**
+ * A script that records each output the shell's components emit in `window.__etDesignEmits`, and in
+ * `window.__etDesignUnchanged` the change output of each model set to the value it already holds, which Angular does not
+ * emit.
+ */
 export const listenOutputsScriptOf = (shell: string) => `(() => {
   ${ownedScript(shell)}
   window.__etDesignEmits = [];
+  window.__etDesignUnchanged = [];
   window.__etListened ??= new WeakSet();
 
   for (const element of document.querySelectorAll('*')) {
@@ -157,8 +163,19 @@ export const listenOutputsScriptOf = (shell: string) => `(() => {
 
     window.__etListened.add(component);
 
-    for (const [output, property] of Object.entries(window.ng.getDirectiveMetadata(component)?.outputs ?? {}))
-      component[property]?.subscribe?.(() => window.__etDesignEmits.push({ output }));
+    for (const [output, property] of Object.entries(window.ng.getDirectiveMetadata(component)?.outputs ?? {})) {
+      const model = component[property];
+
+      model?.subscribe?.(() => window.__etDesignEmits.push({ output }));
+
+      if (typeof model !== 'function' || typeof model.set !== 'function') continue;
+
+      const set = model.set;
+      const sameAs = (value) => Object.is(model(), value) && window.__etDesignUnchanged.push(output);
+
+      model.set = (value) => (sameAs(value), set.call(model, value));
+      if (typeof model.update === 'function') model.update = (update) => model.set(update(model()));
+    }
   }
 })()`;
 
@@ -615,7 +632,10 @@ export const checkLiveActions = async (options: {
           await stableScan();
 
           if (options.opener) {
-            await (await locate(options.opener)).click({ timeout: DRAW_TIMEOUT_MS });
+            const opener = await locate(options.opener);
+
+            await wheelIntoView({ page, target: opener, timeout: DRAW_TIMEOUT_MS });
+            await opener.click({ timeout: DRAW_TIMEOUT_MS });
             await page.mouse.move(-1, -1);
             await settle(page, DRAW_TIMEOUT_MS);
           }
@@ -649,11 +669,13 @@ export const checkLiveActions = async (options: {
           };
 
           if (options.input === 'dblclick') {
+            await wheelIntoView({ page, target: control, timeout: DRAW_TIMEOUT_MS });
             await watchMutations(page);
             await control.dblclick({ timeout: DRAW_TIMEOUT_MS });
             await settle(page, DRAW_TIMEOUT_MS);
             await page.mouse.move(-1, -1);
           } else if (options.input === 'click') {
+            await wheelIntoView({ page, target: control, timeout: DRAW_TIMEOUT_MS });
             await tabAwayFrom(page, control);
             await watchMutations(page);
             await control.click({ timeout: DRAW_TIMEOUT_MS });
@@ -696,6 +718,7 @@ export const checkLiveActions = async (options: {
           const emitted = (await page.evaluate(
             '(window.__etDesignEmits ?? []).map((emit) => emit.output)',
           )) as string[];
+          const unchanged = (await page.evaluate('window.__etDesignUnchanged ?? []')) as string[];
           const prevented = ((await page.evaluate('window.__etPrevented')) as string[]).length > 0;
 
           const after = await stableScan();
@@ -716,6 +739,7 @@ export const checkLiveActions = async (options: {
             before,
             after,
             emitted,
+            unchanged,
             prevented,
             clickRing,
             clickThenKeyRing,
@@ -860,6 +884,7 @@ export const checkLiveActions = async (options: {
                     input,
                     outcome: {
                       emitted: result.emitted,
+                      unchanged: result.unchanged,
                       prevented: result.prevented,
                       compare,
                       reached,

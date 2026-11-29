@@ -655,6 +655,8 @@ export const elementNameOf = (element: ActionElement) => {
 
 export type ActionOutcome = {
   emitted: string[];
+  /** The change outputs of models the press set to the value they already held. */
+  unchanged?: string[];
   prevented: boolean;
   compare: { ok: boolean; detail: string } | null;
   reached?: string | null;
@@ -663,7 +665,8 @@ export type ActionOutcome = {
 
 /**
  * Why one input on an element missed its declared action, or `null` when it reached it. A declared emit is also reached
- * by one of its `modelChanges`; a declared `opens:` by a press that `opened` the part.
+ * by one of its `modelChanges`, or by a press that set its model to the value it already held (a user pressing it again
+ * expects no change); a declared `opens:` by a press that `opened` the part.
  */
 export const actionFailureOf = (options: {
   action: DeclaredAction;
@@ -675,7 +678,9 @@ export const actionFailureOf = (options: {
   const { action, target, input, outcome, modelChanges = [] } = options;
   const reached =
     action.kind === 'emit'
-      ? [action.output, ...modelChanges].some((output) => outcome.emitted.includes(output))
+      ? [action.output, ...modelChanges].some(
+          (output) => outcome.emitted.includes(output) || outcome.unchanged?.includes(output),
+        )
       : action.kind === 'opens'
         ? outcome.opened === true
         : outcome.compare?.ok === true;

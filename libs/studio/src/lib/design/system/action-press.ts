@@ -169,6 +169,62 @@ export const awaitOutput = async (page: Page, output: string | null) => {
   await page.evaluate('window.__etMutations?.disconnect()');
 };
 
+const WHEEL_STEPS = 4;
+
+/**
+ * Wheels `target` into the viewport as a user pans a canvas or scrolls a list before clicking, for an element whose
+ * centre lies outside it: a camera transform moves content no scroll into view can reach. The wheel goes to a point of
+ * the nearest clipping ancestor that hit-tests inside it; the pointer ends off the page.
+ */
+export const wheelIntoView = async (options: { page: Page; target: Locator; timeout: number }) => {
+  const { page, target, timeout } = options;
+
+  for (let step = 0; step < WHEEL_STEPS; step++) {
+    const view = page.viewportSize();
+    const box = await target.boundingBox({ timeout });
+
+    if (!view || !box) return;
+
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+
+    if (x >= 0 && y >= 0 && x < view.width && y < view.height) return;
+
+    const point = await target.evaluate((element, size) => {
+      const page = element.ownerDocument;
+      let clip = element.parentElement;
+
+      while (clip && getComputedStyle(clip).overflowX === 'visible' && getComputedStyle(clip).overflowY === 'visible')
+        clip = clip.parentElement;
+
+      const area = (clip ?? page.documentElement).getBoundingClientRect();
+      const left = Math.max(area.left, 0);
+      const top = Math.max(area.top, 0);
+      const right = Math.min(area.right, size.width);
+      const bottom = Math.min(area.bottom, size.height);
+
+      for (const fy of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+        for (const fx of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+          const px = left + (right - left) * fx;
+          const py = top + (bottom - top) * fy;
+          const hit = page.elementFromPoint(px, py);
+
+          if (!clip || (hit && clip.contains(hit))) return { x: px, y: py };
+        }
+      }
+
+      return null;
+    }, view);
+
+    if (!point) return;
+
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.wheel(x - view.width / 2, y - view.height / 2);
+    await page.mouse.move(-1, -1);
+    await settle(page, timeout);
+  }
+};
+
 /**
  * Blurs the element that shows a keyboard focus ring, so a picture after a key press compares against a goal state
  * the design draws unfocused.

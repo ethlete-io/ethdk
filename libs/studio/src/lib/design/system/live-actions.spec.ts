@@ -1,11 +1,13 @@
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { watchMutations } from './action-press';
+import { actionFailureOf } from './actions';
 import {
   awaitEmitted,
   LiveControl,
   LiveOutcome,
   liveControlsScriptOf,
+  listenOutputsScriptOf,
   liveDriftOf,
   liveOutcomeOf,
   liveStateCompareOf,
@@ -316,5 +318,78 @@ describe('toggleStepOf', () => {
     expect(removed).toBeNull();
     expect(waited).toBeLessThan(1000);
     expect(kept).toEqual({ pressed: null, expanded: 'true', overlays: 0 });
+  });
+}, 30_000);
+
+describe('listenOutputsScriptOf', () => {
+  let browser: Browser | undefined;
+
+  beforeAll(async () => {
+    browser = await chromium.launch().catch(() => undefined);
+  });
+
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  const MODEL_PAGE = `<div id="shell"><button id="take">Übernehmen</button></div>
+    <script>
+      const modelOf = (initial) => {
+        let value = initial;
+        const listeners = [];
+        const model = () => value;
+        model.set = (next) => {
+          if (Object.is(value, next)) return;
+          value = next;
+          listeners.forEach((listener) => listener(next));
+        };
+        model.update = (update) => model.set(update(value));
+        model.subscribe = (listener) => listeners.push(listener);
+        return model;
+      };
+      const component = { confirm: modelOf('merge') };
+      take.addEventListener('click', () => component.confirm.set('merge'));
+      window.ng = {
+        getComponent: (element) => (element.id === 'shell' ? component : null),
+        getDirectiveMetadata: () => ({ outputs: { confirmChange: 'confirm' } }),
+        getOwningComponent: () => null,
+        getHostElement: () => null,
+      };
+    </script>`;
+
+  it('lets a press that sets a model to the value it holds reach its declared change emit, as merge-confirm does', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const page = await browser.newPage();
+
+    await page.setContent(MODEL_PAGE);
+    await page.evaluate(listenOutputsScriptOf('#shell'));
+    await page.locator('#take').click();
+
+    const emitted = (await page.evaluate('window.__etDesignEmits.map((emit) => emit.output)')) as string[];
+    const unchanged = (await page.evaluate('window.__etDesignUnchanged ?? []')) as string[];
+
+    await page.close();
+
+    expect(emitted).toEqual([]);
+    expect(
+      actionFailureOf({
+        action: { kind: 'emit', output: 'confirmChange' },
+        target: '',
+        input: 'click',
+        outcome: { emitted, unchanged, prevented: false, compare: null },
+      }),
+    ).toBeNull();
+  });
+
+  it('still fails a press that sets no model at all', () => {
+    expect(
+      actionFailureOf({
+        action: { kind: 'emit', output: 'confirmChange' },
+        target: '',
+        input: 'click',
+        outcome: { emitted: [], unchanged: [], prevented: false, compare: null },
+      }),
+    ).toBe('fired no confirmChange output');
   });
 }, 30_000);

@@ -8,6 +8,7 @@ import {
   SETTLE_TIMEOUT_MS,
   SettleTimeoutError,
   watchMutations,
+  wheelIntoView,
 } from './action-press';
 
 describe('settle', () => {
@@ -217,4 +218,59 @@ describe('dropKeyboardFocus', () => {
       await page.close();
     },
   );
+}, 30_000);
+
+describe('wheelIntoView', () => {
+  let browser: Browser | undefined;
+
+  beforeAll(async () => {
+    browser = await chromium.launch().catch(() => undefined);
+  });
+
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  it('pans a camera canvas until a button beyond the viewport takes a click, as on pages/sketches page-100', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+
+    await page.setContent(`<style>body { margin: 0 } #clip { position: fixed; inset: 32px 0 0 340px; overflow: clip }</style>
+      <div id="clip"><div id="canvas" style="height: 100%"><div id="world" style="transform-origin: 0 0; width: 3000px; height: 1500px; position: relative">
+        <button id="take" style="position: absolute; left: 1617px; top: 400px" onclick="window.taken = true">Übernehmen</button>
+      </div></div></div>
+      <script>
+        const camera = { x: 0, y: 0 };
+        canvas.addEventListener('wheel', (event) => {
+          event.preventDefault();
+          camera.x -= event.deltaX;
+          camera.y -= event.deltaY;
+          world.style.transform = 'translate(' + camera.x + 'px, ' + camera.y + 'px)';
+        }, { passive: false });
+      </script>`);
+
+    const take = page.locator('#take');
+
+    await wheelIntoView({ page, target: take, timeout: 3000 });
+    await take.click({ timeout: 2000 });
+
+    expect(await page.evaluate('window.taken')).toBe(true);
+    await page.close();
+  });
+
+  it('leaves a button already in view where it is', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+
+    await page.setContent(`<button style="margin: 100px">In view</button>`);
+
+    const before = await page.locator('button').boundingBox();
+
+    await wheelIntoView({ page, target: page.locator('button'), timeout: 3000 });
+
+    expect(await page.locator('button').boundingBox()).toEqual(before);
+    await page.close();
+  });
 }, 30_000);
