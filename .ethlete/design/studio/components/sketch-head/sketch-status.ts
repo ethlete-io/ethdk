@@ -13,16 +13,6 @@ export const modelName = (model: Model) =>
     >${agentLogo(model.agent, 'size-3 flex-none')}${model.name}</span
   >`;
 
-export const toggleHold = (root: HTMLElement) => {
-  const trigger = root.querySelector<HTMLElement>('[data-sk-hold]');
-  const reason = root.querySelector<HTMLElement>('[data-sk-hold-reason]');
-  if (!trigger || !reason) return;
-  trigger.addEventListener('click', () => {
-    reason.hidden = !reason.hidden;
-    trigger.setAttribute('aria-expanded', String(!reason.hidden));
-  });
-};
-
 export type AgentRun = 'round' | 'variant' | 'failed';
 
 export type AgentProgress = {

@@ -134,7 +134,7 @@ const studioRows = (
     label: STUDIO_MENU_LABELS.removeProject,
     disabled: busy,
     destructive: true,
-    attributes: `${action('remove-project')} data-et-action="emit:removeProject"`,
+    attributes: `${action('remove-project')} data-et-action="opens:components/remove-project-dialog"`,
   },
   { kind: 'separator' },
   ...HELP_ROWS.map(({ name, label, declared }) => ({
@@ -208,7 +208,9 @@ export const studioMenu = async ({ open, server = 'running', submenu, interactio
         ${open ? '' : ' hidden'}
       >
         ${panel.body} ${arrowMarkup}
-        <div class="absolute left-full z-30 w-62" data-studio-submenu ${sub.body ? '' : ' hidden'}>${sub.body}</div>
+        <div class="absolute left-full z-30 w-62" data-et-auto-surface data-studio-submenu ${sub.body ? '' : ' hidden'}>
+          ${sub.body}
+        </div>
       </div>
     </div>`,
     styles: arrow.styles + styles + logo.styles + buttonStyles + panel.styles + sub.styles,
@@ -226,7 +228,7 @@ const menuRows = interactionRows<Props, 'closed' | 'open', MenuInteraction, 'ope
 );
 
 export default definePart({
-  note: 'Studio-wide actions behind the neutral logo tile: the project (repository) switch with the open one checked, Projekt öffnen…, Checkouts suchen… keeps every checkout with design work below the search folder, Projekt entfernen stops keeping the open project and shows the first one left (disabled while an action runs; the app also disables it when only one project is kept). The panel draws the SDK arrow toward the logo tile. The row Design-Server · <state> (läuft, veraltet, gestoppt) opens a submenu to its right with the rows the state allows: Neu laden, restart and stop while it runs (restart first and the label veraltet when the server runs an older cli build than the checkout), start while it is stopped. Neu laden stays enabled while an action runs. Below a separator Tastenkürzel opens components/shortcuts-dialog, Hilfe opens the Studio docs in the system browser and Über Studio opens components/about-dialog; they stay enabled while an action runs. Rows without a target (Erscheinungsbild, Einstellungen) stay hidden until a row builds their target (ADR 0337). The option states draw the second project; a pressed row takes the shared press fill (state-press), darker than the hover fill, until the press picks the row and closes the menu. The element owns its trigger, SDK panel, styles, interaction states and prototype setup. Pages place its 40-px root in the shell rail slot. While a menu action runs (server start, restart or stop, project switch, Projekt öffnen…) the menu closes as usual and the tile is aria-busy and shows the mark with blinking eyes on the unchanged tile background instead of the static mark; reopened, every action row is disabled until the work answers.',
+  note: 'Studio-wide actions behind the neutral logo tile: the project (repository) switch with the open one checked, Projekt öffnen…, Checkouts suchen… keeps every checkout with design work below the search folder, Projekt entfernen opens components/remove-project-dialog, whose Entfernen stops keeping the open project and shows the first one left (disabled while an action runs; the app also disables it when only one project is kept). The panel draws the SDK arrow toward the logo tile. The row Design-Server · <state> (läuft, veraltet, gestoppt) opens a submenu to its right with the rows the state allows: Neu laden, restart and stop while it runs (restart first and the label veraltet when the server runs an older cli build than the checkout), start while it is stopped. Neu laden stays enabled while an action runs. Below a separator Tastenkürzel opens components/shortcuts-dialog, Hilfe opens the Studio docs in the system browser and Über Studio opens components/about-dialog; they stay enabled while an action runs. Rows without a target (Erscheinungsbild, Einstellungen) stay hidden until a row builds their target (ADR 0337). The option states draw the second project; a pressed row takes the shared press fill (state-press), darker than the hover fill, until the press picks the row and closes the menu. The element owns its trigger, SDK panel, styles, interaction states and prototype setup. Pages place its 40-px root in the shell rail slot. While a menu action runs (server start, restart or stop, project switch, Projekt öffnen…) the menu closes as usual and the tile is aria-busy and shows the mark with blinking eyes on the unchanged tile background instead of the static mark; reopened, every action row is disabled until the work answers.',
   madeBy: ['gpt-6', 'claude-opus-5-5', 'design check', 'claude-sonnet-5-5'],
   states: {
     ...menuRows.states,

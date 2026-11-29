@@ -11,9 +11,10 @@ export const setupStudioMenu = (root: HTMLElement) => {
 
   const placeSubmenu = () => {
     if (!submenu || !submenuTrigger || submenu.hidden || surface.hidden) return;
-    const panel = submenu.querySelector<HTMLElement>('.et-menu-body-content');
-    const inset = panel ? panel.getBoundingClientRect().top - submenu.getBoundingClientRect().top : 0;
-    submenu.style.top = `${submenuTrigger.getBoundingClientRect().top - surface.getBoundingClientRect().top - inset}px`;
+    const row = submenuTrigger.getBoundingClientRect();
+    const pane = surface.getBoundingClientRect();
+    submenu.style.top = `${row.top - pane.top}px`;
+    submenu.style.left = `${row.right - pane.left}px`;
   };
   placeSubmenu();
 

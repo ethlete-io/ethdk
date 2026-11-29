@@ -53,6 +53,12 @@
     "decidedBy": "builder: claude-opus-5-5",
     "at": "2026-11-29T05:00:06.820Z"
   },
+  "components/remove-project-dialog": {
+    "hash": "2d30304051ec6a9d",
+    "variant": "a",
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-11-29T05:59:27.896Z"
+  },
   "components/shell-collapse": {
     "hash": "160ca29c79cb9bb1",
     "variant": "rand53",
@@ -121,10 +127,10 @@
     "at": "2026-11-29T05:31:39.920Z"
   },
   "elements/studio-menu": {
-    "hash": "ef5aa87870dc0cb9",
+    "hash": "54e5f38f5728e438",
     "variant": "a",
     "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-29T05:25:55.073Z"
+    "at": "2026-11-29T05:59:27.896Z"
   },
   "elements/variant-cell": {
     "hash": "5a6e4aa4e720857e",

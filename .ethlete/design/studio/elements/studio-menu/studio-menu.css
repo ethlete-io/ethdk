@@ -39,7 +39,7 @@
   }
 
   .st-studio-trigger path {
-    transform: scale(0.72);
+    scale: 0.72;
     transform-origin: center;
     transform-box: view-box;
   }
