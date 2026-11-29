@@ -10,6 +10,7 @@ import {
   sketchRendersOf,
 } from './system/sketch/identical-renders';
 import { variantChangesOf, variantLoadProblemsOf } from './system/sketch/no-visible-change';
+import { withFixedFocusRings } from './system/sketch/fixed-focus-rings';
 import { Problem } from './system/problem';
 import { noVisibleChangeProblemsOf } from './system/rules/no-visible-change';
 import { restLikeStateWarningsOf } from './system/sketch/rest-like-states';
@@ -119,11 +120,12 @@ export const interactionRoundLines = async (options: SketchShots): Promise<strin
 
 /**
  * Shoots every state of every variant of the sketch and of the product's part on a render server. What each live
- * variant draws differently, `null` when it matches pixel for pixel; a failure to shoot answers why.
+ * variant draws differently or which clipped focus rings it frees (`withFixedFocusRings`), `null` when it matches
+ * pixel for pixel; a failure to shoot answers why.
  */
 export const variantChangesShown = async (options: SketchShots): Promise<VariantChange[] | string> => {
   try {
-    return await drawingOn(options, (drawing) =>
+    const changes = await drawingOn(options, (drawing) =>
       variantChangesOf({
         product: options.product,
         sketch: options.sketch,
@@ -131,6 +133,8 @@ export const variantChangesShown = async (options: SketchShots): Promise<Variant
         load: loaderOf(drawing.server),
       }),
     );
+
+    return typeof changes === 'string' ? changes : await withFixedFocusRings({ ...options, changes });
   } catch (error) {
     return `the shots failed: ${error instanceof Error ? error.message : String(error)}`;
   }

@@ -645,13 +645,13 @@ ${VISUALLY_HIDDEN_STATEMENTS}
     const shadow = shadowReachOf(style.boxShadow);
     return outline > 0 || Object.values(shadow).some((edge) => edge > 0) ? { outline, shadow } : null;
   };
-  const ringClippingOf = (element, rect, ink, clip) => {
+  const ringClippingOf = (element, rect, ink, clip, slack = 1) => {
     const box = ringBoxOf(element, clip);
     const { outline, shadow } = ink;
     const outlinePast = outline > 0 ? pastOf(rect, { left: outline, right: outline, top: outline, bottom: outline }, box) : 0;
-    if (outlinePast > 1) return 'outline ' + Math.round(outlinePast) + 'px past ' + clip.name;
+    if (outlinePast > slack) return 'outline ' + Math.round(outlinePast) + 'px past ' + clip.name;
     const shadowPast = pastOf(rect, shadow, box);
-    return shadowPast > 1 ? 'box-shadow ' + Math.round(shadowPast) + 'px past ' + clip.name : null;
+    return shadowPast > slack ? 'box-shadow ' + Math.round(shadowPast) + 'px past ' + clip.name : null;
   };
   for (const element of root.querySelectorAll('*')) {
     const ink = ringInkOf(getComputedStyle(element));
@@ -746,6 +746,7 @@ ${SEE_THROUGH_STATEMENTS}
     const sdk = element.closest(options.sdkControls + ', .et-button, .et-icon-button, .et-text-button, .et-window-control-button, .et-fab');
     return sdk && sdk !== partRoot && root.contains(sdk);
   };
+  const FOCUS_RING_SLACK = 0.5;
   const focusedClippingOf = (element) => {
     const ink = ringInkOf(getComputedStyle(element));
     if (!ink) return null;
@@ -756,7 +757,7 @@ ${SEE_THROUGH_STATEMENTS}
       if (clip.element && escapesClip(element, clip.element)) continue;
       const { left, right, top, bottom } = clip.box;
       if (rect.right <= left || rect.left >= right || rect.bottom <= top || rect.top >= bottom) return null;
-      detail ??= ringClippingOf(element, rect, ink, clip);
+      detail ??= ringClippingOf(element, rect, ink, clip, FOCUS_RING_SLACK);
     }
     return detail;
   };
@@ -1408,6 +1409,8 @@ export const renderIssuesOf = async (options: {
       busy?: BusyState[];
       boxes?: ScrollBox[];
       before?: RenderIssue[];
+      /** The `before` issues no sketch drawing still has, in a state and size the sketch drew. */
+      fixed?: RenderIssue[];
       noVerdict?: NoVerdict;
     }
   | { unavailable: string }
@@ -1734,6 +1737,36 @@ export const renderIssuesOf = async (options: {
       ...inspected.filter((issue) => !issue.sketch && !WARNING_RULES.has(issue.rule) && !isInput(issue)),
       ...sketched.filter((issue) => !isOld(issue)),
     );
+    const before = uniqueIssuesOf(
+      inProduct.filter(
+        (issue) =>
+          asked.has(keyOf(issue)) &&
+          issue.rule !== BUSY_MARK &&
+          issue.rule !== SCROLL_BOX_MARK &&
+          !SKIP_MARKS.has(issue.rule) &&
+          issue.rule !== RENDER_TIMEOUT &&
+          !WARNING_RULES.has(issue.rule) &&
+          !isInput(issue),
+      ),
+    );
+    const stateKeyOf = ({ product, part, state, size }: Pick<RenderIssue, 'product' | 'part' | 'state' | 'size'>) =>
+      JSON.stringify([product, part, state, size]);
+    const placeKeyOf = (issue: RenderIssue, framedNow: boolean) =>
+      JSON.stringify([stateKeyOf(issue), sameIssueOf({ ...issue, detail: '' }, framedNow)]);
+    const sketchDrew = new Set(
+      frames
+        .filter(({ address }) => address.sketch)
+        .map(({ address }) =>
+          stateKeyOf({
+            ...address,
+            size: address.preset ?? (address.width ? `${address.width}px` : 'fitted'),
+          }),
+        ),
+    );
+    const undrawnSketchParts = new Set(
+      inspected.filter((issue) => issue.sketch && issue.rule === RENDER_TIMEOUT).map(keyOf),
+    );
+    const stillThere = new Set(sketched.map((issue) => placeKeyOf(issue, framedOf(issue, issue.sketch))));
 
     return {
       issues,
@@ -1754,17 +1787,12 @@ export const renderIssuesOf = async (options: {
             ),
           }
         : {}),
-      before: uniqueIssuesOf(
-        inProduct.filter(
-          (issue) =>
-            asked.has(JSON.stringify([issue.product, issue.part])) &&
-            issue.rule !== BUSY_MARK &&
-            issue.rule !== SCROLL_BOX_MARK &&
-            !SKIP_MARKS.has(issue.rule) &&
-            issue.rule !== RENDER_TIMEOUT &&
-            !WARNING_RULES.has(issue.rule) &&
-            !isInput(issue),
-        ),
+      before,
+      fixed: before.filter(
+        (issue) =>
+          sketchDrew.has(stateKeyOf(issue)) &&
+          !undrawnSketchParts.has(keyOf(issue)) &&
+          !stillThere.has(placeKeyOf(issue, framedOf(issue, null))),
       ),
       drawn: frames
         .filter(({ scheme }) => scheme !== 'dark')
