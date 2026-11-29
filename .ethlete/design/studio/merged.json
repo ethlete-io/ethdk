@@ -47,6 +47,12 @@
     "decidedBy": "builder: claude-opus-5-5",
     "at": "2026-11-29T05:00:06.820Z"
   },
+  "components/comment-target": {
+    "hash": "5fa40c2f51691d5b",
+    "variant": "a",
+    "decidedBy": "claude-sonnet-5-5",
+    "at": "2026-11-29T16:44:54.261Z"
+  },
   "components/disclosure": {
     "hash": "b8b689c807091b34",
     "variant": "a",
