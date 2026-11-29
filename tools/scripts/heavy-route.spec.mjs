@@ -37,6 +37,7 @@ const setup = ({ sshExit = 0 } = {}) => {
   const dir = realpathSync(tempDir('heavy-route-spec-'));
   const repo = join(dir, 'other repo');
   mkdirSync(join(repo, 'pkg'), { recursive: true });
+  mkdirSync(join(dir, 'tmp'));
   git(repo, 'init', '--quiet');
   git(repo, 'config', 'user.email', 'spec@localhost');
   git(repo, 'config', 'user.name', 'spec');
@@ -71,6 +72,7 @@ process.exit(existsSync(${JSON.stringify(dir)} + '/exit-' + host) ? Number(readF
   );
   const env = {
     ...cleanEnv(),
+    TMPDIR: join(dir, 'tmp'),
     HEAVY_LOCK_PREFIX: join(dir, 'lock'),
     HEAVY_POLL_MS: '50',
     HEAVY_MAX_LOAD: '100000',
