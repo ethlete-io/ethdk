@@ -121,10 +121,10 @@
     "at": "2026-11-26T09:53:39.382Z"
   },
   "elements/studio-menu": {
-    "hash": "a6e5f964d8bb01e9",
+    "hash": "ef5aa87870dc0cb9",
     "variant": "a",
     "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-29T03:10:36.348Z"
+    "at": "2026-11-29T05:25:55.073Z"
   },
   "elements/variant-cell": {
     "hash": "5a6e4aa4e720857e",

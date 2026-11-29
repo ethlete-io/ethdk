@@ -24,6 +24,10 @@
     transform: translate3d(0, 0, 0);
   }
 
+  .st-studio-menu .et-menu-radio-item:active:not([aria-disabled='true']) {
+    background: color-mix(in srgb, var(--et-surface-tint) var(--state-press), transparent);
+  }
+
   .st-studio-menu .st-studio-menu-arrow {
     top: 10px;
     --et-surface-background: initial;
