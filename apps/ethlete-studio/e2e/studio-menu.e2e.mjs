@@ -251,6 +251,18 @@ const results = await withStudio(
       JSON.stringify(copyRing),
     );
     if (shot) await page.locator('ethlete-agent-connect-dialog section').first().screenshot({ path: shot });
+    await page.setViewportSize({ width: 900, height: 600 });
+    await page.waitForTimeout(300);
+    const agentEnd = await scrollEndInset('ethlete-agent-connect-dialog');
+    check(
+      'Agent verbinden in the 900x600 minimum window scrolled to the end keeps the top inset below the Cursor block',
+      agentEnd.scrolls && Math.abs(agentEnd.bottom - agentEnd.top) < 1,
+      JSON.stringify(agentEnd),
+    );
+    const endShot = args.includes('--end-shot') ? resolve(args[args.indexOf('--end-shot') + 1]) : undefined;
+
+    if (endShot) await page.screenshot({ path: endShot });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await closeWithEscape('ethlete-agent-connect-dialog');
 
     await pick('Hilfe');
