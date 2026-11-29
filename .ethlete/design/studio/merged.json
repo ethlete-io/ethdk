@@ -96,10 +96,10 @@
     "at": "2026-11-24T02:34:27.155Z"
   },
   "components/title-search": {
-    "hash": "6949d45659864210",
+    "hash": "6e55bd8bc136d053",
     "variant": "a",
-    "decidedBy": "user",
-    "at": "2026-11-21T02:21:10.888Z"
+    "decidedBy": "claude-opus-5-5",
+    "at": "2026-11-29T17:44:07.880Z"
   },
   "components/tree-row": {
     "hash": "3061f5d73ac4794a",
