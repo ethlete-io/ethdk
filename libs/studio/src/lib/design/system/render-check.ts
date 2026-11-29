@@ -51,6 +51,7 @@ import {
 } from './served-cache';
 import { renderInspectCodeOf } from '../code-hash';
 import { PlatformMeasure, platformMeasureIssuesOf, platformMeasuresOf } from './platform-measures';
+import { FORCE_ATTRIBUTE } from '../force-interactions';
 
 /** One drawing of one state that breaks a render rule. `path` is a short selector path to the element. */
 export type RenderIssue = {
@@ -209,7 +210,8 @@ const inspectFrame = (options: {
   scrolls: boolean;
   skips: Record<string, string[]>;
   namespaces: string[];
-  part: string | null;
+  part: string;
+  checkControlInputs: boolean;
   embedControls: string[];
   sdkStylesOnly?: boolean;
 }) => `((options) => {
@@ -479,7 +481,7 @@ ${VISUALLY_HIDDEN_STATEMENTS}
     const bottom = options.fixed ? page.clientHeight - scrollY : Infinity;
     return { name: 'the frame', box: { left: -scrollX, right: page.clientWidth - scrollX, top: options.fixed ? -scrollY : -Infinity, bottom } };
   };
-  const clipOf = (from) => {
+  function* clipsOf(from) {
     for (let at = from; at && at !== root; at = at.parentElement) {
       const style = getComputedStyle(at);
       if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
@@ -494,10 +496,11 @@ ${VISUALLY_HIDDEN_STATEMENTS}
         top: style.overflowY === 'visible' ? -Infinity : top - marginY,
         bottom: style.overflowY === 'visible' ? Infinity : top + at.clientHeight + marginY,
       };
-      return { name: pathOf(at), box, style, element: at };
+      yield { name: pathOf(at), box, element: at };
     }
-    return frameBox();
-  };
+    yield frameBox();
+  }
+  const clipOf = (from) => clipsOf(from).next().value;
   const movedBetween = (from, clipper) => {
     for (let at = from; at && at !== clipper; at = at.parentElement) {
       const style = getComputedStyle(at);
@@ -505,19 +508,17 @@ ${VISUALLY_HIDDEN_STATEMENTS}
     }
     return false;
   };
-  const ringClipOf = (element) => {
-    const clip = clipOf(element.parentElement);
-    if (!clip.element) return clip;
+  const ringBoxOf = (element, clip) => {
+    if (!clip.element) return clip.box;
     const moved = movedBetween(element, clip.element);
     const panX = moved || clip.element.scrollWidth > clip.element.clientWidth;
     const panY = moved || clip.element.scrollHeight > clip.element.clientHeight;
-    const box = {
+    return {
       left: panX ? -Infinity : clip.box.left,
       right: panX ? Infinity : clip.box.right,
       top: panY ? -Infinity : clip.box.top,
       bottom: panY ? Infinity : clip.box.bottom,
     };
-    return { ...clip, box };
   };
   const pastOf = (rect, reach, box) =>
     Math.max(
@@ -542,17 +543,26 @@ ${VISUALLY_HIDDEN_STATEMENTS}
     }
     return reach;
   };
-  for (const element of root.querySelectorAll('*')) {
-    const style = getComputedStyle(element);
-    const rect = element.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) continue;
+  const ringInkOf = (style) => {
     const outline = style.outlineStyle !== 'none' && !invisible(style.outlineColor) ? Math.max(0, px(style.outlineWidth) + px(style.outlineOffset)) : 0;
     const shadow = shadowReachOf(style.boxShadow);
-    const clip = ringClipOf(element);
-    const outlinePast = outline > 0 ? pastOf(rect, { left: outline, right: outline, top: outline, bottom: outline }, clip.box) : 0;
-    const shadowPast = pastOf(rect, shadow, clip.box);
-    if (outlinePast > 1) report('CLIPPED', element, 'outline ' + Math.round(outlinePast) + 'px past ' + clip.name);
-    else if (shadowPast > 1) report('CLIPPED', element, 'box-shadow ' + Math.round(shadowPast) + 'px past ' + clip.name);
+    return outline > 0 || Object.values(shadow).some((edge) => edge > 0) ? { outline, shadow } : null;
+  };
+  const ringClippingOf = (element, rect, ink, clip) => {
+    const box = ringBoxOf(element, clip);
+    const { outline, shadow } = ink;
+    const outlinePast = outline > 0 ? pastOf(rect, { left: outline, right: outline, top: outline, bottom: outline }, box) : 0;
+    if (outlinePast > 1) return 'outline ' + Math.round(outlinePast) + 'px past ' + clip.name;
+    const shadowPast = pastOf(rect, shadow, box);
+    return shadowPast > 1 ? 'box-shadow ' + Math.round(shadowPast) + 'px past ' + clip.name : null;
+  };
+  for (const element of root.querySelectorAll('*')) {
+    const ink = ringInkOf(getComputedStyle(element));
+    if (!ink) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    const detail = ringClippingOf(element, rect, ink, clipOf(element.parentElement));
+    if (detail) report('CLIPPED', element, detail);
   }
 
   const unseen = (element) => {
@@ -632,11 +642,54 @@ ${SEE_THROUGH_STATEMENTS}
       }
     return true;
   };
+  const isEmbedded = (element) => {
+    if (!ownedOf(element)) return true;
+    const control = element.closest('[data-et-control]');
+    if (control && options.embedControls.includes(control.getAttribute('data-et-control'))) return true;
+    const sdk = element.closest(options.sdkControls + ', .et-button, .et-icon-button, .et-text-button, .et-window-control-button, .et-fab');
+    return sdk && sdk !== partRoot && root.contains(sdk);
+  };
+  const focusedClippingOf = (element) => {
+    const ink = ringInkOf(getComputedStyle(element));
+    if (!ink) return null;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    let detail = null;
+    for (const clip of clipsOf(element.parentElement)) {
+      if (clip.element && escapesClip(element, clip.element)) continue;
+      const { left, right, top, bottom } = clip.box;
+      if (rect.right <= left || rect.left >= right || rect.bottom <= top || rect.top >= bottom) return null;
+      detail ??= ringClippingOf(element, rect, ink, clip);
+    }
+    return detail;
+  };
+  const probeEmbeddedFocus = () => {
+    if (root.querySelector('[${FORCE_ATTRIBUTE}~="hover"], [${FORCE_ATTRIBUTE}~="active"], [${FORCE_ATTRIBUTE}~="focus-visible"]')) return;
+    for (const target of root.querySelectorAll(FOCUSABLE)) {
+      if (!isEmbedded(target) || target.matches(':disabled') || target.closest('[aria-disabled="true"], [${FORCE_ATTRIBUTE}~="disabled"], [hidden]')) continue;
+      if (target.getClientRects().length === 0 || unseen(target) || getComputedStyle(target).visibility === 'collapse' || clippedAway(target)) continue;
+      const force = target.getAttribute('${FORCE_ATTRIBUTE}');
+      const style = target.getAttribute('style');
+      target.style.setProperty('transition-property', 'none', 'important');
+      target.setAttribute('${FORCE_ATTRIBUTE}', 'focus-visible');
+      try {
+        const detail = focusedClippingOf(target);
+        if (detail) report('CLIPPED', target, 'focus-visible ' + detail);
+      } finally {
+        if (force === null) target.removeAttribute('${FORCE_ATTRIBUTE}');
+        else target.setAttribute('${FORCE_ATTRIBUTE}', force);
+        void getComputedStyle(target).outlineStyle;
+        if (style === null) target.removeAttribute('style');
+        else target.setAttribute('style', style);
+      }
+    }
+  };
+  probeEmbeddedFocus();
   const textOf = (node) =>
     [...node.childNodes]
       .map((child) => (child.nodeType === Node.TEXT_NODE ? child.data : child.nodeType === Node.ELEMENT_NODE && !child.matches('style, script, template') ? textOf(child) : ''))
       .join('');
-  if (options.part !== null)
+  if (options.checkControlInputs)
     for (const element of root.querySelectorAll(options.controlInputs)) {
       if (element.getClientRects().length === 0 || element.closest('[data-et-control]') || !ownedOf(element)) continue;
       if (element.matches('[role="option"], [role^="menuitem"]') && element.closest('[data-et-surface]')) continue;
@@ -861,7 +914,8 @@ const inspectedOptionsOf = (frame: Frame) => ({
   scrolls: frame.scrolls,
   skips: frame.skips,
   namespaces: frame.namespaces,
-  part: frame.controlInputs ? frame.address.part : null,
+  part: frame.address.part,
+  checkControlInputs: frame.controlInputs,
   embedControls: frame.embedControls,
 });
 
@@ -1441,6 +1495,7 @@ export const renderIssuesOf = async (options: {
         framed.set(JSON.stringify([product, key, sketch]), typeof definition?.frame === 'function');
 
         if (merged && mergedPart && !baselines.has(baselineKey)) {
+          const mergedEmbedControls = embedControlsOf(mergedDefinition?.controls);
           mergedSkips.set(baselineKey, stringsOf(mergedDefinition?.checks?.skip));
           framed.set(JSON.stringify([product, key, null]), typeof mergedDefinition?.frame === 'function');
           baselines.set(
@@ -1466,7 +1521,7 @@ export const renderIssuesOf = async (options: {
                       namespaces,
                       scheme,
                       controlInputs,
-                      embedControls,
+                      embedControls: mergedEmbedControls,
                       measures: platformMeasuresOf(mergedDefinition, state),
                     },
                   ];

@@ -652,6 +652,40 @@ export default definePart({
     expect(rendered.issues.filter((issue) => issue.rule === 'BUSY')).toEqual([]);
   }, 120_000);
 
+  it('reports an embedded focus ring clipped in a rest-only dialog and passes it with padding', async (context) => {
+    const dialog = (padding: number) => ({
+      body: `<div role="dialog" style="overflow: hidden; padding: ${padding}px">
+        <div style="overflow: hidden; padding: 4px; position: relative; left: -4px">
+          <button type="button" class="close" data-et-part="components/button">Close</button>
+        </div>
+        <button type="button" class="save" data-et-control="save">Save</button>
+        <button type="button" class="close" data-et-part="components/button" disabled>Disabled</button>
+        <button type="button" class="close" data-et-part="components/button" style="visibility: hidden">Hidden</button>
+      </div>`,
+      css: `button { display: block; }
+        .close { outline: 3px solid transparent; transition: outline-color 120ms; }
+        .close:focus-visible { outline-color: currentColor; }
+        div:not(:has(.close:focus-visible)) > .save:focus-visible { box-shadow: 0 0 0 3px currentColor; }`,
+      extra: "controls: { save: { kind: 'button', part: 'components/button' } },",
+    });
+    const target = checkout({ 'components/dialog-cut': dialog(0), 'components/dialog-padded': dialog(4) });
+    const rendered = await renderIssuesOf({
+      target,
+      config: readConfig(target) ?? {},
+      jobs: [{ product: 'shop', sketch: null, parts: null }],
+    });
+    if ('unavailable' in rendered) return skipWithoutBrowser(context, rendered.unavailable);
+
+    expect(rendered.issues.filter(({ rule }) => rule === 'CLIPPED').map(renderIssueLineOf)).toEqual([
+      expect.stringContaining(
+        'CLIPPED shop components/dialog-cut default at fitted: div[data-et-part=components/dialog-cut] > div > button[data-et-part=components/button] - focus-visible outline 3px past div[data-et-part=components/dialog-cut]',
+      ),
+      expect.stringContaining(
+        'CLIPPED shop components/dialog-cut default at fitted: div[data-et-part=components/dialog-cut] > button.save - focus-visible box-shadow 3px past div[data-et-part=components/dialog-cut]',
+      ),
+    ]);
+  }, 120_000);
+
   it('finds the drawings the other checks pass: overflow, clipping, wrapping and zero size', async (context) => {
     const target = checkout();
     const configFile = join(target, DESIGN_DIR, 'config.json');
