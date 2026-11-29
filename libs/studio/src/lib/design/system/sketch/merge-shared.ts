@@ -78,7 +78,8 @@ const reachedSharedOf = (options: { dirs: string[]; partDir: string; product: Sh
  * What a merge does with the sketch's `shared/` folder: `carry` names the folder of each target with the paths of the
  * files the product's `shared/` does not hold that it takes - each file it imports, directly or through another such
  * file, and each file nobody imports that its `shared/` held in the product; a file nobody imports and no target held
- * goes to the one target importing `@shared/`. Or why the merge must stop - a part other than a target imports one, a
+ * is dropped when another part's `shared/` holds it byte for byte, and else goes to the one target importing
+ * `@shared/`. Or why the merge must stop - a part other than a target imports one, a
  * target taking files holds a `shared/` folder of its own, or a file nobody imports has no target to go to.
  */
 export const sharedPlanOf = (options: {
@@ -100,14 +101,27 @@ export const sharedPlanOf = (options: {
   const dirs = sketchSharedDirsOf(sketch, variant);
   const targets = parts.filter((part) => mergeTargets.includes(partKeyOf(part)));
   const reached = targets.map((part) => reachedSharedOf({ dirs, partDir: dirname(part.file), product }));
-  const unreached = [...sketchSharedFilesOf(sketch, variant).keys()].filter(
-    (path) => !inProductShared(product, path) && !reached.some((paths) => paths.has(path)),
-  );
+  const files = sketchSharedFilesOf(sketch, variant);
   const heldBy = (part: PartFile, path: string) =>
     product.parts.some(
       (held) => partKeyOf(held) === partKeyOf(part) && existsSync(resolve(dirname(held.file), SHARED_FOLDER, path)),
     );
   const ownersOf = (path: string) => targets.filter((part) => heldBy(part, path));
+  const copiesOtherPart = (path: string) => {
+    const source = readFileSync(files.get(path) ?? '');
+
+    return product.parts.some((held) => {
+      const file = resolve(dirname(held.file), SHARED_FOLDER, path);
+
+      return existsSync(file) && readFileSync(file).equals(source);
+    });
+  };
+  const unreached = [...files.keys()].filter(
+    (path) =>
+      !inProductShared(product, path) &&
+      !reached.some((paths) => paths.has(path)) &&
+      (ownersOf(path).length > 0 || !copiesOtherPart(path)),
+  );
   const solo = importers.length === 1 ? importers[0] : undefined;
   const orphan = importers.length > 1 ? unreached.find((path) => ownersOf(path).length === 0) : undefined;
 

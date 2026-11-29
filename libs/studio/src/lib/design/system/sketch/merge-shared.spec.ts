@@ -170,3 +170,48 @@ describe('sharedPlanOf', () => {
     );
   });
 });
+
+describe('sharedPlanOf on the merge of components/disclosure@zustand-knoepfe (0f93f4e1c0)', () => {
+  const fixture = join(__dirname, '../../__fixtures__/b979-stray-shared/.ethlete/design/studio');
+
+  it("drops the sketch's copy of elements/shell-main's shared/ file that no merged part imports", () => {
+    const root = mkdtempSync(join(tmpdir(), 'cli-design-merge-shared-'));
+    const productDir = join(root, 'studio');
+
+    cpSync(fixture, productDir, { recursive: true });
+
+    const sketch = {
+      dir: join(productDir, 'sketches/components-disclosure.zustand-knoepfe'),
+      targets: ['components/disclosure', 'components/comment-pin'],
+    } as Sketch;
+    const partOf = (dir: string, layer: string, name: string) => ({
+      layer,
+      name,
+      file: join(dir, layer, name, `${name}.ts`),
+    });
+    const keys = [
+      ['components', 'comment-pin'],
+      ['components', 'disclosure'],
+    ] as const;
+    const parts = keys.map(([layer, name]) => partOf(join(sketch.dir, 'a'), layer, name));
+    const product = {
+      dir: productDir,
+      base: null,
+      parts: [...keys, ['elements', 'shell-main'] as const].map(([layer, name]) => partOf(productDir, layer, name)),
+    };
+    const plan = sharedPlanOf({ sketch, variant: 'a', parts, product });
+
+    expect(plan).not.toBeTypeOf('string');
+
+    for (const { targetDir, paths } of (plan as Plan).carry) {
+      rmSync(targetDir, { recursive: true });
+      cpSync(join(sketch.dir, 'a', relative(productDir, targetDir)), targetDir, { recursive: true });
+      carryShared({ sketch, variant: 'a', targetDir, paths, product });
+    }
+
+    expect(readdirSync(join(productDir, 'components/comment-pin/shared'))).toEqual(['comment-pin.ts']);
+    expect(readFileSync(join(productDir, 'components/comment-pin/comment-pin.ts'), 'utf8')).toContain(
+      "from './shared/comment-pin'",
+    );
+  });
+});
