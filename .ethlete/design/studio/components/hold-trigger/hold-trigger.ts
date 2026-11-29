@@ -10,7 +10,7 @@ export const holdTriggerStyles = styles;
 
 export const holdTrigger = ({ content, open, reason = '', action = 'emit:openChange', interaction }: Props) => {
   const trigger = html`<button
-    class="st-hold -m-space-1 flex cursor-pointer rounded-control-sm border-0 p-space-1 hover:bg-et-surface-tint/10 active:bg-et-surface-tint/15"
+    class="st-hold -m-space-1 flex cursor-pointer rounded-control-sm border-0 p-space-1 hover:bg-et-surface-tint/10 active:bg-et-surface-tint/25"
     type="button"
     data-et-control="hold"
     data-can-animate="true"
@@ -56,7 +56,7 @@ export default definePart({
   describe: {
     closed: 'The trigger around the muted Pausiert text, closed; check that it draws no border, fill or ring at rest.',
     'closed-hover': 'The closed trigger hovered; check the faint rounded fill around the Pausiert text.',
-    'closed-active': 'The closed trigger pressed; check the slightly stronger rounded fill.',
+    'closed-active': 'The closed trigger pressed; check the clearly stronger rounded fill than on hover.',
     'closed-focus-visible':
       'The closed trigger focused by keyboard; check the inset focus ring around the Pausiert text, not clipped.',
     open: 'The trigger with its reason shown beside it; check that the trigger looks the same as closed and the reason sits on one line with it.',
