@@ -2,7 +2,8 @@ import { StaticProvider, Type } from '@angular/core';
 import { OverlayConfig } from '@ethlete/components';
 import { studioDialogConfigOf } from '../design-parts/studio-menu/studio-menu-dialogs';
 import { updateDialogConfigOf } from '../components/update-dialog/update-dialog.component';
-import { ABOUT_DIALOG_LABELS, SHORTCUTS_DIALOG_LABELS } from '../i18n/shell-labels';
+import { ABOUT_DIALOG_LABELS, REMOVE_PROJECT_DIALOG_LABELS, SHORTCUTS_DIALOG_LABELS } from '../i18n/shell-labels';
+import { agentConnectDialogConfig } from '../agent-mcp/agent-mcp-dialog';
 import { SYSTEM_LABELS } from '../i18n/system-labels';
 import { SHELL_LABELS } from '../i18n/shell-labels';
 import { CANVAS_LIVE_REST_MS } from '../components/design-canvas/design-canvas.component';
@@ -472,6 +473,8 @@ export type DesignHarnessDialog = {
 
 export const DESIGN_HARNESS_DIALOGS: Record<string, DesignHarnessDialog> = {
   'components/about-dialog': { config: () => studioDialogConfigOf(ABOUT_DIALOG_LABELS.title) },
+  'components/agent-connect-dialog': { config: () => agentConnectDialogConfig() },
+  'components/remove-project-dialog': { config: () => studioDialogConfigOf(REMOVE_PROJECT_DIALOG_LABELS.title) },
   'components/shortcuts-dialog': { config: () => studioDialogConfigOf(SHORTCUTS_DIALOG_LABELS.title) },
   'components/update-dialog': {
     config: (origin) => updateDialogConfigOf(origin),

@@ -5,7 +5,8 @@ import { cropGroupsOf } from '../design-parts/sketches/sketch-crops';
 import { SketchesComponent } from '../design-parts/sketches/sketches.component';
 import { SketchRow } from '../design-parts/sketches/sketches-sample';
 import { LISTING_ERROR_SAMPLE } from '../design-parts/system-page/system-page-sample';
-import { DESIGN_HARNESS_SAMPLES } from './design-harness-samples';
+import { DESIGN_HARNESS_PARTS } from './design-harness-parts';
+import { DESIGN_HARNESS_DIALOGS, DESIGN_HARNESS_SAMPLES } from './design-harness-samples';
 import { FARN_SURFACE } from '../../farn-surface-themes';
 import { FARN_THEME } from '../../farn-themes';
 import { DARK_SURFACE } from '../../surface-themes';
@@ -19,6 +20,15 @@ const sketchesOf = (props: Record<string, unknown>) => {
 
   return sample(props);
 };
+
+describe('DESIGN_HARNESS_DIALOGS', () => {
+  it('opens every dialog part through the overlay, as its design draws an overlay pane', () => {
+    const dialogParts = Object.keys(DESIGN_HARNESS_PARTS).filter((part) => part.endsWith('-dialog'));
+
+    expect(dialogParts).toContain('components/agent-connect-dialog');
+    expect(dialogParts.filter((part) => !Object.hasOwn(DESIGN_HARNESS_DIALOGS, part))).toEqual([]);
+  });
+});
 
 describe('DESIGN_HARNESS_SAMPLES', () => {
   it('feeds the diff-mark state the quantity-stepper grid whose interaction cells carry a difference against their row rest', () => {
