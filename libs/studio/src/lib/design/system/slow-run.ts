@@ -176,7 +176,7 @@ export const comparedProblemsOf = async (options: {
 
 /**
  * Runs the slow rules - the draw rules, then `UNCOVERED-REGION`, compare and the SDK-error watch against one
- * harness app, then `APP-SPEC` - on the product's parts that have one, or on `parts`, one browser at a time, and
+ * harness app, with `APP-SPEC` beside them once the harness app is built - on the product's parts that have one, or on `parts`, one browser at a time, and
  * stores each part's problems at the inputs it had when the run started.
  */
 export const runSlowChecks = async (options: {
@@ -342,6 +342,9 @@ export const runSlowChecks = async (options: {
     const server: HarnessServer | string = await timedPhase('slow harness-start', () =>
       runners.start({ target, product }),
     );
+    const specsRun = runSpecs ? timedPhase('slow specs', runSpecs) : undefined;
+
+    specsRun?.catch(() => undefined);
 
     if (typeof server === 'string') {
       merge(
@@ -416,7 +419,7 @@ export const runSlowChecks = async (options: {
       }
     }
 
-    if (runSpecs) await timedPhase('slow specs', runSpecs);
+    await specsRun;
     merge(results, harnessResults);
   }
 

@@ -512,7 +512,7 @@ describe('NO-VISIBLE-CHANGE in the slow run', { timeout: 60_000 }, () => {
 });
 
 describe('the app specs of a slow run', { timeout: 60_000 }, () => {
-  it('runs them only after the harness app has built and stopped, and keeps their problems ahead of the compare ones', async () => {
+  it('runs them only after the harness app has built, and keeps their problems ahead of the compare ones', async () => {
     const { target, config } = staleChip();
     const withSpecs = {
       ...config,
@@ -549,5 +549,42 @@ describe('the app specs of a slow run', { timeout: 60_000 }, () => {
 
     expect(steps).toEqual(['harness build started', 'harness build done', 'specs started', 'specs done']);
     expect(results.get('(product)')?.map(({ rule }) => rule)).toEqual(['APP-SPEC', 'COMPARE']);
+  });
+
+  it('runs them while the harness app serves the compare, not after it stopped', async () => {
+    const { target, config } = staleChip();
+    const withSpecs = {
+      ...config,
+      products: { acme: { ...config.products.acme, harness: { ...harness, specs: 'apps/acme/vite.config.mts' } } },
+    };
+    const steps: string[] = [];
+    const results = await runSlowChecks({
+      target,
+      config: withSpecs,
+      product: resolveProduct({ target, name: 'acme', config: withSpecs.products.acme }),
+      runners: {
+        specs: async () => {
+          steps.push('specs started');
+          await new Promise((done) => setTimeout(done, 50));
+          steps.push('specs done');
+
+          return 'vitest failed';
+        },
+        start: async () => {
+          steps.push('harness built');
+
+          return { url: 'http://app', stop: async () => void steps.push('harness stopped') };
+        },
+        live: async () => [],
+        controlState: async () => [],
+        droppedProps: async () => [],
+        actionLost: async () => [],
+        stateInner: async () => [],
+        shoot: async () => ({ states: {}, shots: [] }),
+      },
+    });
+
+    expect(steps).toEqual(['harness built', 'specs started', 'harness stopped', 'specs done']);
+    expect(results.get('(product)')?.map(({ rule }) => rule)).toEqual(['APP-SPEC']);
   });
 });
