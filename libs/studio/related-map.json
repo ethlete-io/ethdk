@@ -19,14 +19,10 @@
   "src/lib/design/system/check-rules.spec.ts": [
     "libs/studio/src/lib/design/system/rules/*.ts",
     "libs/studio/src/lib/design/system/render-check.ts",
-    "libs/studio/src/lib/design/system/nested-scroll.ts",
     "libs/studio/src/lib/design/system/bespoke-controls.ts",
     "libs/studio/src/lib/design/system/action-lost.ts"
   ],
-  "src/lib/design/system/product-lock.spec.ts": [
-    "libs/studio/src/lib/design/system/product-lock.ts",
-    "libs/cli/src/lib/json-file.ts"
-  ],
+  "src/lib/design/system/product-lock.spec.ts": ["libs/studio/src/lib/design/system/product-lock.ts"],
   "src/lib/design/system/sketch/merge-journal.spec.ts": [
     "libs/studio/src/lib/design/system/sketch/merge-journal.child.ts",
     "libs/studio/src/lib/design/system/sketch/merge-journal.kill.ts"
