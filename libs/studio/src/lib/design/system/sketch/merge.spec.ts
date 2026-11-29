@@ -6,7 +6,7 @@ import { syncBuiltinESMExports } from 'module';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { Readable } from 'stream';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../../design-config';
 import { sketchDecisionAnswer } from '../../studio-api';
 import {
@@ -32,6 +32,29 @@ import {
   SketchTarget,
 } from './sketch';
 import { gitSpawn } from '@ethlete/cli-core/git-test-env.fixtures';
+
+const realTools = vi.hoisted(() => ({ typecheck: false }));
+
+vi.mock('../../typecheck', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../typecheck')>();
+
+  return {
+    ...actual,
+    typecheck: (options: Parameters<typeof actual.typecheck>[0]) =>
+      realTools.typecheck ? actual.typecheck(options) : { kind: 'ok' },
+    typecheckAsync: async (options: Parameters<typeof actual.typecheckAsync>[0]) =>
+      realTools.typecheck ? actual.typecheckAsync(options) : { kind: 'ok' },
+  };
+});
+
+const withRealTypecheck = () => {
+  beforeEach(() => {
+    realTools.typecheck = true;
+  });
+  afterEach(() => {
+    realTools.typecheck = false;
+  });
+};
 
 const acme = () => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-merge-'));
@@ -99,7 +122,10 @@ const agentReply = (product: ReturnType<typeof resolveAcme>, comment: DesignComm
 const heroOf = (target: string) => join(target, DESIGN_DIR, 'acme/elements/hero');
 
 describe('mergeSketch', { timeout: 60_000 }, () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    realTools.typecheck = false;
+    vi.restoreAllMocks();
+  });
 
   it('regenerates the stale harness map after a Studio merge', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -535,6 +561,7 @@ describe('mergeSketch', { timeout: 60_000 }, () => {
   }, 120_000);
 
   it('names the file outside the sketch when the check fails on it', () => {
+    realTools.typecheck = true;
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
@@ -837,6 +864,7 @@ describe('mergeSketch with an asset another part uses', () => {
 });
 
 describe('mergeSketch with a shared folder', () => {
+  withRealTypecheck();
   afterEach(() => vi.restoreAllMocks());
 
   const withShared = (target: string) => {
@@ -913,6 +941,7 @@ describe('mergeSketch with a shared folder', () => {
 });
 
 describe('mergeSketch of a part that imports a file outside its folder', () => {
+  withRealTypecheck();
   afterEach(() => vi.restoreAllMocks());
 
   it('rewrites the import back so it reaches the same file from the target', () => {
@@ -941,6 +970,7 @@ describe('mergeSketch of a part that imports a file outside its folder', () => {
 });
 
 describe('a part round trip through new, check and ready, per import form', () => {
+  withRealTypecheck();
   afterEach(() => vi.restoreAllMocks());
 
   const forms: Record<string, { line: string; files?: Record<string, string> }> = {
@@ -1060,6 +1090,7 @@ describe('mergeSketch of a base part', () => {
 });
 
 describe('mergeSketch with several targets', () => {
+  withRealTypecheck();
   afterEach(() => vi.restoreAllMocks());
 
   const readyOnTwo = (target: string) => {

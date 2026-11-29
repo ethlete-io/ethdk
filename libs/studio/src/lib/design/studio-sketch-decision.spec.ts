@@ -3,12 +3,26 @@ import { IncomingMessage } from 'http';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { Readable } from 'stream';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, readConfig } from './design-config';
 import { designSketch } from './sketch-command';
 import { sketchApproveAnswer, sketchDecisionAnswer, sketchesAnswer } from './studio-api';
 import { resolveProduct } from './system/resolve-product';
 import { createSketch, findSketch, markSketchReady, parseTarget } from './system/sketch/sketch';
+
+const realTools = vi.hoisted(() => ({ typecheck: false }));
+
+vi.mock('./typecheck', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./typecheck')>();
+
+  return {
+    ...actual,
+    typecheck: (options: Parameters<typeof actual.typecheck>[0]) =>
+      realTools.typecheck ? actual.typecheck(options) : { kind: 'ok' },
+    typecheckAsync: async (options: Parameters<typeof actual.typecheckAsync>[0]) =>
+      realTools.typecheck ? actual.typecheckAsync(options) : { kind: 'ok' },
+  };
+});
 
 const readied = (beforeReady?: (sketchDir: string) => void) => {
   const target = mkdtempSync(join(tmpdir(), 'cli-studio-pick-'));
@@ -195,6 +209,10 @@ const productFileOf = (target: string, part: string) =>
   join(target, DESIGN_DIR, 'acme', part, `${part.split('/')[1]}.ts`);
 
 describe('the Studio pick route', { timeout: 60_000 }, () => {
+  afterEach(() => {
+    realTools.typecheck = false;
+  });
+
   // Decision: a pick in Studio is a merge; there is no picked-but-unmerged state.
   it('merges the picked variant at once', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -546,6 +564,7 @@ describe('the Studio pick route', { timeout: 60_000 }, () => {
 
   // Decision B726: the parent merge writes an approved sub-sketch's shared/ and asset changes like a sketch merge does.
   it("writes an approved sub-sketch's shared/ token edit on the parent merge", async () => {
+    realTools.typecheck = true;
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
     const { target } = await withApprovedSubSketch({
@@ -579,6 +598,7 @@ describe('the Studio pick route', { timeout: 60_000 }, () => {
     });
 
   it('refuses the parent merge when it and a sub-sketch change the same shared/ file', async () => {
+    realTools.typecheck = true;
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
@@ -595,6 +615,7 @@ describe('the Studio pick route', { timeout: 60_000 }, () => {
   });
 
   it('refuses the parent merge on the Studio pick route when it and a sub-sketch change the same shared/ file', async () => {
+    realTools.typecheck = true;
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
     const { target, sketchDir, subDir } = await withClashingTokens();
@@ -611,6 +632,7 @@ describe('the Studio pick route', { timeout: 60_000 }, () => {
 
   // Decision B726: every part the parent merge writes, sub-parts included, takes a new shared/ file into the product.
   it('merges a new shared/ file that only the approved sub-part imports', async () => {
+    realTools.typecheck = true;
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
     const { target } = await withApprovedSubSketch({
@@ -628,6 +650,7 @@ describe('the Studio pick route', { timeout: 60_000 }, () => {
   });
 
   it('still refuses a shared/ file that no part of the merge imports', async () => {
+    realTools.typecheck = true;
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
