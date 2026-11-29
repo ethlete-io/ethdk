@@ -153,7 +153,7 @@
   },
   "components/comment-row": {
     "hash": "867d90b6bde5031e",
-    "at": "2026-11-29T11:19:31.678Z",
+    "at": "2026-11-29T18:13:34.601Z",
     "states": {
       "agent": "fa30c75348ecfb65",
       "long-text": "281423e8e725c1f0",
@@ -220,7 +220,7 @@
       "libs/components/src/lib/button/button-properties-styles.component.css": "2cac12648ab9b67a",
       "libs/components/src/lib/button/button-properties-styles.component.ts": "19cbea9713283c41",
       "libs/components/src/lib/button/button-styles.directive.ts": "2e41ccd4d6a812a1",
-      "libs/components/src/lib/button/button.component.css": "c4cb03596f1b1ad0",
+      "libs/components/src/lib/button/button.component.css": "ba3c462bc5c339b0",
       "libs/components/src/lib/button/button.component.ts": "43b80edd0899cde2",
       "libs/components/src/lib/button/button.imports.ts": "a332aa92f4996d86",
       "libs/components/src/lib/button/button.types.ts": "acca1b3657e54715",
@@ -238,7 +238,7 @@
       "libs/components/src/lib/button/split-button.component.ts": "e65a17e4dc5da896",
       "libs/components/src/lib/button/text-button.component.css": "b3a68bc83cd3b557",
       "libs/components/src/lib/button/text-button.component.ts": "df67e650ae53a4cf",
-      "libs/components/src/lib/button/window-control-button.component.css": "a3fa0b4e1e1c63a0",
+      "libs/components/src/lib/button/window-control-button.component.css": "2ca675fe3f5a4525",
       "libs/components/src/lib/button/window-control-button.component.ts": "6105c886c4a71735",
       "libs/components/src/lib/focus-ring/focus-ring-styles.component.css": "d74e1e85f4956e05",
       "libs/components/src/lib/focus-ring/focus-ring-styles.component.ts": "c95f9f8d8d98b330",
@@ -450,7 +450,7 @@
   },
   "components/disclosure": {
     "hash": "d9e498653598e7c9",
-    "at": "2026-11-29T05:16:57.809Z",
+    "at": "2026-11-29T18:13:40.354Z",
     "states": {
       "open": "d2002266126d24a1",
       "open-active": "b4987546191d6b3c",
@@ -499,7 +499,7 @@
       "libs/components/src/lib/button/button-properties-styles.component.css": "2cac12648ab9b67a",
       "libs/components/src/lib/button/button-properties-styles.component.ts": "19cbea9713283c41",
       "libs/components/src/lib/button/button-styles.directive.ts": "2e41ccd4d6a812a1",
-      "libs/components/src/lib/button/button.component.css": "c4cb03596f1b1ad0",
+      "libs/components/src/lib/button/button.component.css": "ba3c462bc5c339b0",
       "libs/components/src/lib/button/button.component.ts": "43b80edd0899cde2",
       "libs/components/src/lib/button/button.imports.ts": "a332aa92f4996d86",
       "libs/components/src/lib/button/button.types.ts": "acca1b3657e54715",
@@ -517,7 +517,7 @@
       "libs/components/src/lib/button/split-button.component.ts": "e65a17e4dc5da896",
       "libs/components/src/lib/button/text-button.component.css": "b3a68bc83cd3b557",
       "libs/components/src/lib/button/text-button.component.ts": "df67e650ae53a4cf",
-      "libs/components/src/lib/button/window-control-button.component.css": "a3fa0b4e1e1c63a0",
+      "libs/components/src/lib/button/window-control-button.component.css": "2ca675fe3f5a4525",
       "libs/components/src/lib/button/window-control-button.component.ts": "6105c886c4a71735",
       "libs/components/src/lib/focus-ring/focus-ring-styles.component.css": "d74e1e85f4956e05",
       "libs/components/src/lib/focus-ring/focus-ring-styles.component.ts": "c95f9f8d8d98b330",
