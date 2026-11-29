@@ -20,7 +20,21 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { BUTTON_IMPORTS, TreeNode } from '@ethlete/components';
 import { PartTree, PartTreeComponent, PartTreePart } from '../design-parts/part-tree/part-tree.component';
 import { ProvideColorDirective, injectSemanticColorTheme } from '@ethlete/core';
-import { EMPTY, catchError, debounceTime, finalize, from, map, of, scan, switchMap, tap } from 'rxjs';
+import {
+  EMPTY,
+  catchError,
+  debounceTime,
+  finalize,
+  from,
+  map,
+  of,
+  retry,
+  scan,
+  switchMap,
+  tap,
+  throwError,
+  timer,
+} from 'rxjs';
 import {
   ListedCall,
   ListedComment,
@@ -113,6 +127,8 @@ import { NO_FRAME_REVISIONS, revisionOf, sketchRevisionOf } from '../studio-view
 import { NO_LIST_REVISIONS } from '../studio-view/list-revisions';
 
 type Reading = { products: ListedProduct[]; error: string | null; checkout: string };
+
+const LISTING_RETRY_MS = 1000;
 
 const SDK_BASE = '@ethlete/components';
 
@@ -475,6 +491,10 @@ export class SystemViewComponent {
       switchMap(({ port, checkout }) =>
         port
           ? listedSystem$(port).pipe(
+              retry({
+                delay: (error: unknown) =>
+                  error instanceof TypeError ? timer(LISTING_RETRY_MS) : throwError(() => error),
+              }),
               map((products): Reading => ({ products, error: null, checkout })),
               catchError((error: unknown) =>
                 of<Reading>({ products: [], error: error instanceof Error ? error.message : String(error), checkout }),
@@ -489,6 +509,8 @@ export class SystemViewComponent {
   private productsRead = computed(() => this.reading()?.checkout === this.checkout());
 
   public products = computed(() => (this.productsRead() ? (this.reading()?.products ?? []) : []));
+
+  private shellBusy = computed(() => this.busy() || (!!this.port() && !this.productsRead()));
 
   private callReloads = signal(0);
 
@@ -1153,6 +1175,7 @@ export class SystemViewComponent {
     const partOf = (entry: TreeEntry): PartTreePart => ({
       name: entry.name,
       ...marksOf(entry),
+      ...(entry.hint ? { hint: entry.hint } : {}),
       ...(entry.layer ? { layer: entry.layer, layerKey: entry.layerKey } : {}),
       ...(entry.subSketch ? { status: subSketchStatusOf(entry.badges) } : {}),
       ...(entry.nested ? { open: open.has(entry.key), nested: entry.nested.map(partOf) } : {}),
@@ -1229,7 +1252,7 @@ export class SystemViewComponent {
     project: this.roots().length ? this.checkout() : this.project(),
     projects: this.roots().length ? this.roots() : this.projects(),
     panel: this.panel(),
-    busy: this.busy(),
+    busy: this.shellBusy(),
     serverStale: this.serverStale(),
     serverCliOutdated: this.serverCliOutdated(),
   }));

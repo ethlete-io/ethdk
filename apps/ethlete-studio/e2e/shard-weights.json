@@ -137,6 +137,7 @@
   "Standalone :: frame-link.e2e.mjs": 42.8,
   "Standalone :: frame-load-failed.e2e.mjs": 218.6,
   "Standalone :: frame-scrollbar.e2e.mjs": 4.1,
+  "Standalone :: server-renewal.e2e.mjs": 40,
   "Standalone :: server-restart.e2e.mjs": 92,
   "Switch :: a tree switch to a part whose remembered view shows no frame fits instead": 7.4,
   "System :: a click on a frame selects it without a selection outline": 2.7,

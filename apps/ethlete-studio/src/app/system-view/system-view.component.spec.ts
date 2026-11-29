@@ -961,6 +961,47 @@ describe('SystemViewComponent on a failed listing', () => {
   });
 });
 
+describe('SystemViewComponent while the design server refuses the listing', () => {
+  let refused = true;
+
+  beforeEach(() => {
+    localStorage.clear();
+    refused = true;
+    vi.stubGlobal('EventSource', SilentEventSource);
+    vi.stubGlobal('fetch', (url: string) => {
+      if (url.includes('/__design/system'))
+        return refused ? Promise.reject(new TypeError('Failed to fetch')) : json([PRODUCT]);
+      if (url.includes('/__design/calls')) return json([]);
+      if (url.includes('/__design/comments')) return json({ comments: [], unreadable: [] });
+
+      return new Promise(() => undefined);
+    });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('shows a busy menu and no listing error until the server answers, then the tree', async () => {
+    const fixture = await mount({});
+    const host = fixture.nativeElement as HTMLElement;
+    const busy = () => (fixture.componentInstance as unknown as { shellBusy: () => boolean }).shellBusy();
+
+    expect(host.querySelector('[data-listing-error]')).toBeNull();
+    expect(busy()).toBe(true);
+
+    refused = false;
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await settle(fixture);
+
+    expect(host.querySelector('[data-listing-error]')).toBeNull();
+    expect(busy()).toBe(false);
+    expect(host.querySelector('aside [role="tree"]')).not.toBeNull();
+  });
+});
+
 describe('SystemViewComponent on a sketch report change', () => {
   beforeEach(() => {
     localStorage.clear();
