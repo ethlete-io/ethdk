@@ -6,10 +6,10 @@
     "at": "2026-11-29T13:14:52.757Z"
   },
   "components/agent-connect-dialog": {
-    "hash": "232c959af1c85d58",
-    "variant": "b",
+    "hash": "1fffc6d0e895b228",
+    "variant": "a",
     "decidedBy": "claude-opus-5-5",
-    "at": "2026-11-29T11:56:08.936Z"
+    "at": "2026-11-29T13:22:18.565Z"
   },
   "components/canvas-viewport": {
     "hash": "c63dec3ea0aa312e",
