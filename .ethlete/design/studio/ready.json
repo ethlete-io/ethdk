@@ -303,52 +303,8 @@
     "pid": 3909157
   },
   "components/comment-row": {
-    "hash": "d878a2e44bd703d3",
-    "files": {
-      ".ethlete/design/studio/assets/agent-copilot.svg": "35296642ce7e586e",
-      ".ethlete/design/studio/assets/agent-cursor.svg": "db3d10445d26c40a",
-      ".ethlete/design/studio/assets/agent-deepseek.svg": "6b749b0b6747b9fa",
-      ".ethlete/design/studio/assets/agent-generic.svg": "4ad6007920eb0b8a",
-      ".ethlete/design/studio/assets/agent-grok.svg": "78f3553d7fb66950",
-      ".ethlete/design/studio/assets/agent-kimi.svg": "546a45667821d141",
-      ".ethlete/design/studio/assets/agent-meta.svg": "850cd8395679621e",
-      ".ethlete/design/studio/assets/agent-mistral.svg": "16ffcf06309f13df",
-      ".ethlete/design/studio/assets/agent-qwen.svg": "d1f335b7ecbb0cce",
-      ".ethlete/design/studio/assets/icons/arrow-left.svg": "abb6abd09d460189",
-      ".ethlete/design/studio/assets/icons/check.svg": "4af09beffbcc19b8",
-      ".ethlete/design/studio/assets/icons/chevron-down.svg": "9984134378e832d4",
-      ".ethlete/design/studio/assets/icons/chevron-right.svg": "1a04df114a80da2e",
-      ".ethlete/design/studio/assets/icons/close.svg": "7c9d7c7b0369ac38",
-      ".ethlete/design/studio/assets/icons/comment.svg": "fb680460d7117789",
-      ".ethlete/design/studio/assets/icons/error.svg": "2d3285675d3b2d19",
-      ".ethlete/design/studio/assets/icons/flow.svg": "453c012e8a063e82",
-      ".ethlete/design/studio/assets/icons/grid.svg": "0325b982baf41f85",
-      ".ethlete/design/studio/assets/icons/history.svg": "cef602f8b60fb720",
-      ".ethlete/design/studio/assets/icons/inbox.svg": "e661f5cf4c65c1c9",
-      ".ethlete/design/studio/assets/icons/maximize.svg": "743f8061df8f16f7",
-      ".ethlete/design/studio/assets/icons/minimize.svg": "1bc111272e357d8d",
-      ".ethlete/design/studio/assets/icons/more.svg": "c899b8912231575e",
-      ".ethlete/design/studio/assets/icons/panel.svg": "05c325920c46d969",
-      ".ethlete/design/studio/assets/icons/pencil.svg": "61f6ed00cf70bfc1",
-      ".ethlete/design/studio/assets/icons/reply.svg": "34c9698a4d28d7b0",
-      ".ethlete/design/studio/assets/icons/search.svg": "3826f566b7d86a3c",
-      ".ethlete/design/studio/assets/icons/trash.svg": "0f5ab0eb80a1d5fe",
-      ".ethlete/design/studio/assets/icons/up-down.svg": "05a3e87643e7d442",
-      ".ethlete/design/studio/assets/icons/warning.svg": "881d773ddae1de3e",
-      ".ethlete/design/studio/components/comment-row/comment-row.css": "e5d8e6f2b554a97f",
-      ".ethlete/design/studio/components/comment-row/comment-row.ts": "02dc9cd30ef958e0",
-      ".ethlete/design/studio/foundations/agent-logos/agent-logos.ts": "7c0480dfc13a69ae",
-      ".ethlete/design/studio/foundations/icons/icons.ts": "731104f3cc24d3c9",
-      "apps/ethlete-studio/src/app/icons/agent-logos.ts": "35036a59e894310f",
-      "libs/components/design/control.ts": "b0244bc4c0f922a6"
-    },
-    "app": "34281cbccaa80ccd",
     "actions": ["emit:pick"],
-    "builder": "designer",
-    "at": "2026-11-26T02:24:53.101Z",
-    "by": "claude-opus-5-5",
-    "cmd": "ready",
-    "pid": 3907060
+    "at": "2026-11-29T04:10:34.437Z"
   },
   "components/comment-target": {
     "hash": "6e53ae1f1636b37c",
@@ -580,7 +536,7 @@
   },
   "components/tree-row": {
     "actions": ["emit:rowPress"],
-    "at": "2026-11-26T01:33:43.376Z"
+    "at": "2026-11-29T01:56:58.654Z"
   },
   "components/update-dialog": {
     "hash": "26001fd23ea75060",
@@ -1035,7 +991,7 @@
       "sketch-only-points-open",
       "system-picker"
     ],
-    "at": "2026-11-29T03:05:23.575Z"
+    "at": "2026-11-29T03:30:02.636Z"
   },
   "pages/start": {
     "actions": ["emit:copyPrompt", "emit:openRepo", "emit:otherRepo", "emit:projectChange"],

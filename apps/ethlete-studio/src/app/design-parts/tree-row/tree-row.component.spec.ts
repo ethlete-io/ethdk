@@ -105,4 +105,23 @@ describe('TreeRowComponent', () => {
     expect(tips.map((tip) => tip.injector.get(TooltipDirective).content())).toEqual(['a hint']);
     expect(fixture.nativeElement.querySelector('.text-ui-xs')).toBeNull();
   });
+
+  it('shows the full name as the tooltip of a label without a hint', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), provideColorThemesWithTailwind4(THEMES)],
+    });
+
+    const fixture = TestBed.createComponent(TreeRowComponent);
+
+    fixture.componentRef.setInput('rows', [
+      { label: 'components/sketch-status-badge-with-a-long-name', depth: 1, kind: 'leaf', status: 'ready' },
+    ]);
+    await fixture.whenStable();
+
+    const tips = fixture.debugElement.queryAll(By.directive(TooltipDirective));
+
+    expect(tips.map((tip) => tip.injector.get(TooltipDirective).content())).toContain(
+      'components/sketch-status-badge-with-a-long-name',
+    );
+  });
 });

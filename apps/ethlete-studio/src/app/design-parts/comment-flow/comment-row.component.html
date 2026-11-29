@@ -1,11 +1,11 @@
 @let strong = thread().resolved ? 'text-et-surface-text-muted' : 'text-et-surface-text';
 <div
-  [class]="selected() ? SELECTED_CLASS : ''"
+  [class]="selected() ? SELECTED_CLASS : 'hover:bg-et-surface-tint/9'"
   [attr.aria-pressed]="selected()"
   (click)="pick.emit()"
   (keydown.enter)="pick.emit()"
   (keydown.space)="$event.preventDefault(); pick.emit()"
-  class="flex cursor-pointer gap-space-2 rounded-control-md p-space-2 outline-none [transition:var(--transition-state)] hover:bg-et-surface-tint/9 focus-visible:shadow-[inset_0_0_0_1.5px_var(--focus-ring)] active:bg-et-surface-tint/15"
+  class="flex cursor-pointer gap-space-2 rounded-control-md p-space-2 outline-none [transition:var(--transition-state)] focus-visible:shadow-[inset_0_0_0_1.5px_var(--focus-ring)] active:bg-et-surface-tint/25"
   role="button"
   tabindex="0"
 >
@@ -27,11 +27,12 @@
         <span [etTooltip]="LABELS.unread" class="size-1.5 rounded-full bg-et-tone-fill"></span>
       }
     </div>
-    <p [class]="strong" class="m-0 line-clamp-2 text-ui-sm">{{ thread().text }}</p>
+    <p [class]="strong" class="m-0 line-clamp-2 text-ui-sm" data-et-skip="TRUNCATED">{{ thread().text }}</p>
     <div class="flex items-center gap-space-1 text-ui-xs whitespace-nowrap">
       <span
         [class]="selected() ? 'text-et-tone-text' : 'text-et-surface-text-muted'"
         class="min-w-0 flex-1 overflow-hidden font-code text-ellipsis"
+        data-et-skip="TRUNCATED"
         >{{ thread().part }} › {{ thread().state }}</span
       >
       @if (thread().resolved) {
