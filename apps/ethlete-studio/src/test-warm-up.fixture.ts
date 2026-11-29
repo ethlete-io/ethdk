@@ -1,4 +1,5 @@
 import { Component, ViewEncapsulation } from '@angular/core';
+import { WarmUpOpenedComponent } from './test-warm-up-opened.fixture';
 
 @Component({
   selector: 'ethlete-warm-up-leaf',
@@ -14,3 +15,5 @@ export class WarmUpLeafComponent {}
   imports: [WarmUpLeafComponent],
 })
 export class WarmUpRootComponent {}
+
+export const openedFromCode = () => WarmUpOpenedComponent;

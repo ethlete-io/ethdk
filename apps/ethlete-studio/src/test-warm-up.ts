@@ -6,7 +6,7 @@ type ComponentDef = {
 type DefList = (() => readonly { type: unknown }[]) | readonly { type: unknown }[];
 
 type EvaluatedModules = {
-  idToModuleMap: Map<string, { exports?: Record<string, unknown> }>;
+  idToModuleMap: Map<string, { exports?: Record<string, unknown>; imports?: Set<string> }>;
   fileToModulesMap: Map<string, Set<{ imports: Set<string> }>>;
 };
 
@@ -54,11 +54,40 @@ const evaluatedModulesOf = (): EvaluatedModules => {
   return modules;
 };
 
-/** The exports of every module the spec file `filepath` imports directly. */
-export const specImportExportsOf = (filepath: string, modules = evaluatedModulesOf()) =>
-  [...(modules.fileToModulesMap.get(filepath) ?? [])].flatMap((spec) =>
-    [...spec.imports].flatMap((id) => Object.values(modules.idToModuleMap.get(id)?.exports ?? {})),
-  );
+const APP_SOURCE = decodeURIComponent(import.meta.url.slice(0, import.meta.url.lastIndexOf('/') + 1))
+  .replace(/^file:\/\//, '')
+  .replace(/^\/(?=[A-Za-z]:)/, '');
 
-/** Compiles every Angular class the spec file `filepath` imports, with the component trees they render. */
+/**
+ * The exports of every module the spec file `filepath` imports directly, and of every module under `appSource` it
+ * reaches through modules under `appSource`, so a component an app module opens from code is included.
+ */
+export const specImportExportsOf = (
+  filepath: string,
+  { modules = evaluatedModulesOf(), appSource = APP_SOURCE }: { modules?: EvaluatedModules; appSource?: string } = {},
+) => {
+  const reached = new Set<string>();
+  const queue = [...(modules.fileToModulesMap.get(filepath) ?? [])].flatMap((spec) => [...spec.imports]);
+  const direct = new Set(queue);
+
+  while (queue.length > 0) {
+    const id = queue.pop() as string;
+
+    if (reached.has(id)) continue;
+
+    reached.add(id);
+
+    if (id.startsWith(appSource)) queue.push(...(modules.idToModuleMap.get(id)?.imports ?? []));
+  }
+
+  return [...reached]
+    .filter((id) => direct.has(id) || id.startsWith(appSource))
+    .flatMap((id) => Object.values(modules.idToModuleMap.get(id)?.exports ?? {}));
+};
+
+/** Compiles every Angular class the spec file `filepath` reaches, with the component trees they render. */
 export const warmSpecImports = (filepath: string) => warmAngularClasses(specImportExportsOf(filepath));
+
+/** Whether `warmed` holds a component, so the spec renders one. */
+export const rendersComponents = (warmed: Iterable<unknown>) =>
+  [...warmed].some((value) => typeof value === 'function' && Object.hasOwn(value, 'ɵcmp'));

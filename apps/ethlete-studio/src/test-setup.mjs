@@ -1,10 +1,12 @@
 import { setupTestBed } from '@analogjs/vitest-angular/setup-testbed';
 import '@angular/compiler';
+import { lastValueFrom } from 'rxjs';
 import { afterEach, beforeAll, beforeEach, expect } from 'vitest';
 import { watchFrameworkWarnings } from './test-framework-warnings';
 import { watchSdkErrors } from './test-sdk-errors';
 import { slowCaseProblemOf } from './test-slow-case';
-import { warmSpecImports } from './test-warm-up';
+import { warmAngularRuntime$ } from './test-warm-render';
+import { rendersComponents, warmSpecImports } from './test-warm-up';
 
 const takeSdkErrors = watchSdkErrors(console);
 const takeFrameworkWarnings = watchFrameworkWarnings(console);
@@ -18,8 +20,10 @@ console.error = (...args) => {
 
 let caseStart = 0;
 
-beforeAll(() => {
-  warmSpecImports(expect.getState().testPath);
+beforeAll(async () => {
+  const warmed = warmSpecImports(expect.getState().testPath);
+
+  if (rendersComponents(warmed)) await lastValueFrom(warmAngularRuntime$(), { defaultValue: undefined });
 }, 30_000);
 
 beforeEach(() => {

@@ -1,7 +1,9 @@
 import { Component, provideZonelessChangeDetection, ViewEncapsulation } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { lastValueFrom } from 'rxjs';
+import { warmAngularRuntime$ } from './test-warm-render';
 import { warmAngularClasses } from './test-warm-up';
-import { WarmUpLeafComponent, WarmUpRootComponent } from './test-warm-up.fixture';
+import { openedFromCode, WarmUpLeafComponent, WarmUpRootComponent } from './test-warm-up.fixture';
 
 type Facade = { compileComponent: (...args: unknown[]) => unknown };
 
@@ -57,5 +59,18 @@ describe('the test setup', () => {
     expect(render(WarmUpRootComponent).textContent).toBe('leaf');
     expect(compiledTypesOf(compiles)).not.toContain(WarmUpRootComponent);
     expect(compiledTypesOf(compiles)).not.toContain(WarmUpLeafComponent);
+  });
+
+  it('compiled a component an imported app module opens from code', () => {
+    const compiles = spyOnComponentCompiles();
+
+    expect(render(openedFromCode()).textContent).toBe('opened');
+    expect(compiledTypesOf(compiles)).not.toContain(openedFromCode());
+  });
+
+  it('renders the warm-up tree and leaves TestBed free for the case to configure', async () => {
+    await lastValueFrom(warmAngularRuntime$(), { defaultValue: undefined });
+
+    expect(render(WarmUpRootComponent).textContent).toBe('leaf');
   });
 });
