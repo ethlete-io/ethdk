@@ -17,7 +17,8 @@ type PageRect = { left: number; top: number; right: number; bottom: number };
  * A page script answering, in page pixels, the root element `root` (a script expression) finds, together with the
  * visible elements after it when it finds an array, grown over their
  * absolutely or fixed positioned descendants as far as the overflow boxes that clip them, and each outermost visible
- * `panes` element grown over its visible content; an element that is or holds a pane never grows the root.
+ * `panes` element grown over its visible content; an element that is or holds a pane never grows the root. A `panes`
+ * element inside another counts as a pane of its own when it reaches outside that one's box, as a drawn submenu does.
  * Null without a root.
  */
 export const compareBoxesScriptOf = (options: { root: string; panes: string }) => `(() => {
@@ -26,9 +27,17 @@ export const compareBoxesScriptOf = (options: { root: string; panes: string }) =
   if (!root) return null;
 
   const paneSelector = ${JSON.stringify(options.panes)};
+  const inside = (inner, outer) =>
+    inner.left >= outer.left - 0.5 && inner.top >= outer.top - 0.5 && inner.right <= outer.right + 0.5 && inner.bottom <= outer.bottom + 0.5;
+  const ownPane = (pane) => {
+    const outer = pane.parentElement?.closest(paneSelector);
+
+    return !outer || !inside(pane.getBoundingClientRect(), outer.getBoundingClientRect());
+  };
   const panes = [...document.querySelectorAll(paneSelector)].filter(
-    (pane) => !pane.parentElement?.closest(paneSelector) && !pane.closest(${JSON.stringify(FRAMED_PANE)}),
+    (pane) => ownPane(pane) && !pane.closest(${JSON.stringify(FRAMED_PANE)}),
   );
+  const inOtherPane = (element, pane) => panes.some((other) => other !== pane && pane.contains(other) && (other.contains(element) || element.contains(other)));
   const holdsPane = (element) => panes.some((pane) => element === pane || element.contains(pane) || pane.contains(element));
   const fillsViewport = (style) =>
     style.position === 'fixed' && [style.top, style.right, style.bottom, style.left].every((edge) => parseFloat(edge) === 0);
@@ -86,7 +95,7 @@ export const compareBoxesScriptOf = (options: { root: string; panes: string }) =
       union([
         edgesOf(pane.getBoundingClientRect()),
         ...[...pane.querySelectorAll('*')]
-          .filter((element) => getComputedStyle(element).visibility !== 'hidden')
+          .filter((element) => !inOtherPane(element, pane) && getComputedStyle(element).visibility !== 'hidden')
           .map((element) => shownIn(element, pane))
           .filter(visible),
       ]),

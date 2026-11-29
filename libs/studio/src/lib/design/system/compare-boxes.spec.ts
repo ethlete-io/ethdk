@@ -39,6 +39,26 @@ describe('compareBoxesScriptOf with the drawn panes', () => {
 
     expect(measure().panes).toEqual([{ left: 10, top: 10, right: 268, bottom: 200 }]);
   });
+
+  it('takes the submenu the studio menu draws inside its panel wrapper beside it as a pane of its own', () => {
+    document.body.innerHTML =
+      '<div id="root"><div data-studio-menu-root><button id="trigger"></button>' +
+      '<div id="surface" data-overlay-placement="right-start"><et-menu id="menu" class="et-menu"></et-menu>' +
+      '<div id="arrow" class="et-overlay-arrow"></div>' +
+      '<div id="submenu" data-studio-submenu><et-menu id="server-menu" class="et-menu"></et-menu></div></div></div></div>';
+    placeAt('#root', { left: 0, top: 0, right: 480, bottom: 480 });
+    placeAt('#trigger', { left: 12, top: 12, right: 52, bottom: 52 });
+    placeAt('#surface', { left: 68, top: 12, right: 316, bottom: 396 });
+    placeAt('#menu', { left: 68, top: 12, right: 316, bottom: 396 });
+    placeAt('#arrow', { left: 58, top: 22, right: 68, bottom: 42 });
+    placeAt('#submenu', { left: 316, top: 193, right: 564, bottom: 291 });
+    placeAt('#server-menu', { left: 316, top: 193, right: 564, bottom: 291 });
+
+    expect(measure().panes).toEqual([
+      { left: 58, top: 12, right: 316, bottom: 396 },
+      { left: 316, top: 193, right: 564, bottom: 291 },
+    ]);
+  });
 });
 
 describe('compareBoxesScriptOf with the design root of a part', () => {
