@@ -34,7 +34,37 @@ const OVERLAY_CONTENT = OVERLAY_ROOTS.split(', ')
  */
 export const hostBoxScriptOf = (options: { up: boolean }) => `(() => {
   const host = document.querySelector(${JSON.stringify(HARNESS_HOST_SELECTOR)});
-  const box = host.getBoundingClientRect();
+  const inFlowOf = (element) => [...element.childNodes].flatMap((node) => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent.trim() ? [null] : [];
+    if (node.nodeType !== Node.ELEMENT_NODE) return [];
+
+    const style = getComputedStyle(node);
+
+    if (style.display === 'contents') return inFlowOf(node);
+    if (style.display === 'none' || ['absolute', 'fixed'].includes(style.position)) return [];
+
+    return [{ node, style }];
+  });
+  const roots = inFlowOf(host);
+  // A fitted host lays an inline-level root on a line box, whose strut can make it taller than the root a design frame fits.
+  const inlineRoots =
+    getComputedStyle(host).display === 'flow-root' &&
+    roots.length > 0 &&
+    roots.every((root) => root && root.style.display.startsWith('inline'));
+  const box = inlineRoots
+    ? (() => {
+        const rects = roots.map(({ node }) => node.getBoundingClientRect());
+        const left = Math.min(...rects.map((rect) => rect.left));
+        const top = Math.min(...rects.map((rect) => rect.top));
+
+        return {
+          left,
+          top,
+          width: Math.max(...rects.map((rect) => rect.right)) - left,
+          height: Math.max(...rects.map((rect) => rect.bottom)) - top,
+        };
+      })()
+    : host.getBoundingClientRect();
   const fillsViewport = (style) =>
     style.position === 'fixed' && [style.top, style.right, style.bottom, style.left].every((edge) => parseFloat(edge) === 0);
   const clips = (style) => [style.overflow, style.overflowX, style.overflowY].some((overflow) => overflow && overflow !== 'visible');
