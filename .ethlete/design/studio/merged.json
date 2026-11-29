@@ -1,9 +1,9 @@
 {
   "components/about-dialog": {
-    "hash": "fef9c130803481a1",
-    "variant": "new",
-    "decidedBy": "user",
-    "at": "2026-11-20T15:24:58.541Z"
+    "hash": "86db2a3a0a5f3186",
+    "variant": "a",
+    "decidedBy": "claude-opus-5-5",
+    "at": "2026-11-29T13:14:52.757Z"
   },
   "components/agent-connect-dialog": {
     "hash": "232c959af1c85d58",
