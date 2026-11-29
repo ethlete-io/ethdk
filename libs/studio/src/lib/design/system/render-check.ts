@@ -240,6 +240,7 @@ const TEXT_OVERFLOW_STATEMENTS = `
       !isClear(style.backgroundColor) ||
       ['Top', 'Right', 'Bottom', 'Left'].some((side) => style['border' + side + 'Style'] !== 'none' && parseFloat(style['border' + side + 'Width']) > 0);
     const pen = document.createElement('canvas').getContext('2d');
+    const overflows = new Map();
     for (const element of root.querySelectorAll('*')) {
       const own = [...element.childNodes].filter((node) => node.nodeType === 3 && node.textContent.trim());
       if (own.length === 0 || element.closest('svg') || clippedAway(element)) continue;
@@ -267,9 +268,18 @@ const TEXT_OVERFLOW_STATEMENTS = `
         }
       }
       if (!holder || outside(ink, holder.box) <= 1) continue;
+      if (skipsOf(element).has('${TEXT_OVERFLOW_RULE}')) {
+        report('${TEXT_OVERFLOW_RULE}', element, '');
+        continue;
+      }
       const quote = element.textContent.trim().replace(/\\s+/g, ' ');
-      report('${TEXT_OVERFLOW_RULE}', element, 'text "' + (quote.length > 40 ? quote.slice(0, 39) + '…' : quote) + '" draws ' + text.width + 'x' + text.height + ' in a ' + holder.box.width + 'x' + holder.box.height + ' ' + nameOf(holder.element) + ', so its glyphs run out of the box - give the line its height (line-height, padding) or let the box grow');
+      const path = pathOf(element);
+      const found = overflows.get(path) ?? { element, texts: [] };
+      found.texts.push('text "' + (quote.length > 40 ? quote.slice(0, 39) + '…' : quote) + '" draws ' + text.width + 'x' + text.height + ' in a ' + holder.box.width + 'x' + holder.box.height + ' ' + nameOf(holder.element));
+      overflows.set(path, found);
     }
+    for (const { element, texts } of overflows.values())
+      report('${TEXT_OVERFLOW_RULE}', element, texts.join(', ') + (texts.length > 1 ? ', so their glyphs run out of their boxes' : ', so its glyphs run out of the box') + ' - give the line its height (line-height, padding) or let the box grow');
   }`;
 
 // complete.ts and this module sit in an import cycle: read PLAIN_CONTROL_SELECTOR here, a top-level copy can be undefined.

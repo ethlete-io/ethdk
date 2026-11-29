@@ -1661,6 +1661,50 @@ export default definePart({
     ]);
   }, 120_000);
 
+  it('names every overflowing text of a frame, also texts on the same path (run 1711 app shell)', async (context) => {
+    const nav = (lineHeight: string) =>
+      `<nav style="display: flex">${['Katalog', 'Rangliste', 'Neuerscheinungen']
+        .map(
+          (label) =>
+            `<a class="flex" style="display: flex"><span style="font-size: 15px; line-height: ${lineHeight}">${label}</span></a>`,
+        )
+        .join('')}</nav>`;
+    const target = checkout({ 'elements/app-shell': { body: nav('normal') } });
+    const dir = join(target, DESIGN_DIR, 'shop', 'sketches', 'elements-app-shell');
+    const merged = readFileSync(join(target, DESIGN_DIR, 'shop', 'elements', 'app-shell', 'app-shell.ts'), 'utf8');
+
+    mkdirSync(join(dir, 'a', 'elements', 'app-shell'), { recursive: true });
+    writeFileSync(
+      join(dir, 'sketch.json'),
+      JSON.stringify({ target: 'elements/app-shell', status: 'ready', createdAt: '2026-01-01T00:00:00.000Z' }),
+    );
+    writeFileSync(
+      join(dir, 'a', 'elements', 'app-shell', 'app-shell.ts'),
+      merged.replaceAll('line-height: normal', 'line-height: 6px'),
+    );
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const rendered = await renderIssuesOf({
+      target,
+      config: readConfig(target) ?? {},
+      jobs: [null, { target: 'elements/app-shell', variant: 'a' }].map((sketch) => ({
+        product: 'shop',
+        sketch,
+        parts: null,
+      })),
+    });
+
+    if ('unavailable' in rendered) return skipWithoutBrowser(context, rendered.unavailable);
+
+    const details = rendered.issues.filter((issue) => issue.rule === 'TEXT-OVERFLOW').map((issue) => issue.detail);
+
+    expect(details).toHaveLength(1);
+    expect(details[0]).toMatch(
+      /^text "Katalog" draws \d+x21 in a \d+x6 span, text "Rangliste" draws .*, text "Neuerscheinungen" draws \d+x21 in a \d+x6 span, so their glyphs run out of their boxes/u,
+    );
+  }, 120_000);
+
   it("draws a page with a named helper of another part, the sketched part's helper in a variant", async (context) => {
     const target = checkout();
     const shop = join(target, DESIGN_DIR, 'shop');

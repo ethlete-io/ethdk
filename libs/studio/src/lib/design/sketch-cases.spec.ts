@@ -303,6 +303,22 @@ describe('source labels', () => {
     expect(sourceStatesOf({ files: [pill], name: 'app-shell' })).toEqual([]);
   });
 
+  it('gives a part neither the states of a control inside it nor a group state switched outside it (run 1711)', () => {
+    const source = {
+      path: 'katalog.html',
+      text:
+        '<div class="group/chrome" data-catalog-mode="rest"><button class="hidden ' +
+        'group-data-[catalog-mode=scrolled]/chrome:flex" type="button" aria-label="Zu einem Anfangsbuchstaben ' +
+        'springen">A</button><button class="aria-pressed:border-et-theme" et-button aria-pressed="true">Alle</button>' +
+        '</div><div class="hero-refinement group" data-ambient="on"><button class="aria-pressed:border-et-theme" ' +
+        'et-button aria-pressed="true">Knight</button><button et-button data-ambient-toggle aria-pressed="true">' +
+        'Licht ausblenden</button><div class="ambient-light group-data-[ambient=off]:hidden"></div></div>',
+    };
+
+    expect(sourceStatesOf({ files: [source], name: 'button' })).toEqual(['pressed']);
+    expect(sourceStatesOf({ files: [source], name: 'hero', layoutPart: true })).toEqual(['off']);
+  });
+
   it('refuses a variant of the button that draws no pressed state, which the source styles', async () => {
     const card = cardSketch();
     const idle = { states: { rest: {}, hover: {} } };

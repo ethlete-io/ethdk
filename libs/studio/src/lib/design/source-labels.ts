@@ -330,17 +330,22 @@ export const sourceLabelsOf = (options: { files: SourceFile[]; name: string }): 
   return [...new Set(labels.map((label) => label.replace(/\s+/gu, ' ').trim()).filter(isShortLabel))];
 };
 
-const STATE_VARIANT = /(?<![\w-])(group-)?data-\[([\w-]+)=([a-z][\w-]*)\](?:\/[\w-]+)?:/gu;
+const STATE_VARIANT = /(?<![\w-])(group-)?data-\[([\w-]+)=([a-z][\w-]*)\](?:\/([\w-]+))?:/gu;
+const GROUP_CLASS = /(?<=^|[\s"'`])group(?:\/([\w-]+))?(?=[\s"'`]|$)/gu;
 const PRESSED_VARIANT = /(?<![\w-])aria-pressed:/u;
 const BOOLEAN_VALUES = new Set(['true', 'false']);
 
-const statesOfAttributes = (attributes: string, groupToo: boolean) => {
+const groupsOf = (attributes: string) => [...attributes.matchAll(GROUP_CLASS)].map(([, name]) => name ?? '');
+
+const statesOfAttributes = (attributes: string, options: { own: boolean; groups: ReadonlySet<string> }) => {
   const states: string[] = [];
 
-  if (PRESSED_VARIANT.test(attributes) || /\baria-pressed\s*=/u.test(attributes)) states.push('pressed');
+  if (options.own && (PRESSED_VARIANT.test(attributes) || /\baria-pressed\s*=/u.test(attributes)))
+    states.push('pressed');
 
-  for (const [, group, , value] of attributes.matchAll(STATE_VARIANT))
-    if ((!group || groupToo) && value && !BOOLEAN_VALUES.has(value)) states.push(value);
+  for (const [, group, , value, name] of attributes.matchAll(STATE_VARIANT))
+    if ((group ? options.groups.has(name ?? '') : options.own) && value && !BOOLEAN_VALUES.has(value))
+      states.push(value);
 
   return states;
 };
@@ -360,41 +365,34 @@ const namesTag = (options: { tag: string; attributes: string; words: string[] })
 
 const elementStatesOf = (text: string, words: string[]) => {
   const states: string[] = [];
-  const open: boolean[] = [];
-  let inside = 0;
+  const open: { named: boolean; groups: string[] }[] = [];
+  const statesOf = (attributes: string, own: boolean) =>
+    statesOfAttributes(attributes, {
+      own,
+      groups: new Set(open.filter((entry) => entry.named).flatMap((entry) => entry.groups)),
+    });
 
-  for (const [, closing, tag, attributes] of text.matchAll(TOKEN)) {
+  for (const [, closing, tag, attributes = ''] of text.matchAll(TOKEN)) {
     if (tag === undefined) continue;
 
     const name = tag.toLowerCase();
+    const inside = open.some((entry) => entry.named);
+    const named = !closing && (matchesName(attributes, words) || namesTag({ tag: name, attributes, words }));
 
-    if (VOID.has(name) || (attributes ?? '').trimEnd().endsWith('/')) {
-      if (
-        inside > 0 ||
-        (!closing &&
-          (matchesName(attributes ?? '', words) || namesTag({ tag: name, attributes: attributes ?? '', words })))
-      )
-        states.push(...statesOfAttributes(attributes ?? '', true));
+    if (VOID.has(name) || attributes.trimEnd().endsWith('/')) {
+      if (named || (inside && !closing)) states.push(...statesOf(attributes, named));
 
       continue;
     }
 
     if (closing) {
-      if (open.pop()) inside -= 1;
+      open.pop();
 
       continue;
     }
 
-    const named =
-      inside > 0 ||
-      matchesName(attributes ?? '', words) ||
-      namesTag({ tag: name, attributes: attributes ?? '', words });
-
-    open.push(named);
-    if (named) {
-      inside += 1;
-      states.push(...statesOfAttributes(attributes ?? '', true));
-    }
+    if (named || inside) states.push(...statesOf(attributes, named));
+    open.push({ named: named || inside, groups: groupsOf(attributes) });
   }
 
   return states;
@@ -409,7 +407,8 @@ const groupStatesOf = (text: string) =>
  * The states the source design styles on the elements a part maps to (as in `sourceLabelsOf`, and also an element
  * whose tag or attribute is named after the part, `et-button` for `button`): `aria-pressed` is `pressed`, a Tailwind
  * `data-[x=y]` or `group-data-[x=y]` variant is `y` (`group-data-[catalog-mode=scrolled]` is `scrolled`), a boolean
- * `y` is no state. A layout part (`layoutPart`) with a mapped element that styles no state takes the `group-data-[x=y]` variants of the whole source.
+ * `y` is no state. An element inside a mapped one adds none of its own states, and a group state counts only for a
+ * group the mapped element or one inside it opens. A layout part (`layoutPart`) with a mapped element that styles no state takes the `group-data-[x=y]` variants of the whole source.
  */
 export const sourceStatesOf = (options: { files: SourceFile[]; name: string; layoutPart?: boolean }): string[] => {
   const words = options.name
