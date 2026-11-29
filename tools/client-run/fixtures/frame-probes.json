@@ -148,7 +148,9 @@
         ],
         "scrollers": []
       },
-      "failedImages": ["/bilder-von-tom/dune-part-two-2024-logo.png"]
+      "failedImages": [
+        "/bilder-von-tom/dune-part-two-2024-logo.png"
+      ]
     },
     "c-fallback-narrow": {
       "probe": {
@@ -1700,6 +1702,218 @@
               "height": 21
             },
             "clippers": []
+          }
+        ],
+        "scrollbars": []
+      },
+      "failedImages": []
+    },
+    "run-1248-badge-trim-long-title": {
+      "probe": {
+        "viewport": {
+          "width": 320,
+          "height": 204
+        },
+        "page": {
+          "width": 320,
+          "height": 204
+        },
+        "root": {
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 204
+        },
+        "boxes": [
+          {
+            "element": "div.bg-(--et-surface-background).p-4",
+            "box": {
+              "x": 0,
+              "y": 0,
+              "width": 320,
+              "height": 204
+            }
+          },
+          {
+            "element": "a.tomflix-title-card.flex",
+            "box": {
+              "x": 16,
+              "y": 16,
+              "width": 256,
+              "height": 172
+            }
+          },
+          {
+            "element": "div.relative.aspect-video",
+            "box": {
+              "x": 16,
+              "y": 16,
+              "width": 256,
+              "height": 144
+            }
+          },
+          {
+            "element": "img.absolute.inset-0",
+            "box": {
+              "x": 16,
+              "y": 16,
+              "width": 256,
+              "height": 144
+            }
+          },
+          {
+            "element": "div.absolute.inset-x-0",
+            "box": {
+              "x": 16,
+              "y": 52,
+              "width": 256,
+              "height": 108
+            }
+          },
+          {
+            "element": "img.absolute.bottom-3",
+            "box": {
+              "x": 28,
+              "y": 110,
+              "width": 205,
+              "height": 38
+            }
+          },
+          {
+            "element": "div.flex.min-h-5",
+            "box": {
+              "x": 16,
+              "y": 168,
+              "width": 256,
+              "height": 20
+            }
+          },
+          {
+            "element": "span.text-[1.3rem].text-(--et-surface-text-muted)",
+            "box": {
+              "x": 20,
+              "y": 168,
+              "width": 52,
+              "height": 20
+            }
+          },
+          {
+            "element": "et-badge.et-badge.et-color--inherited",
+            "box": {
+              "x": 199,
+              "y": 170,
+              "width": 69,
+              "height": 16
+            }
+          },
+          {
+            "element": "span.et-badge-label",
+            "box": {
+              "x": 206,
+              "y": 174,
+              "width": 55,
+              "height": 7
+            }
+          }
+        ],
+        "images": [
+          {
+            "element": "img.absolute.inset-0",
+            "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1248/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/a-knight-of-the-seven-kingdoms-2026-hintergrund.webp",
+            "complete": true,
+            "naturalWidth": 1000,
+            "box": {
+              "x": 16,
+              "y": 16,
+              "width": 256,
+              "height": 144
+            }
+          },
+          {
+            "element": "img.absolute.bottom-3",
+            "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1248/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/a-knight-of-the-seven-kingdoms-2026-logo.png",
+            "complete": true,
+            "naturalWidth": 500,
+            "box": {
+              "x": 28,
+              "y": 110,
+              "width": 205,
+              "height": 38
+            }
+          }
+        ],
+        "texts": [
+          {
+            "element": "span.text-[1.3rem].text-(--et-surface-text-muted)",
+            "text": "6 Folgen",
+            "box": {
+              "x": 20,
+              "y": 168,
+              "width": 52,
+              "height": 20
+            },
+            "textBox": {
+              "x": 20,
+              "y": 168,
+              "width": 52,
+              "height": 18
+            },
+            "ink": {
+              "top": 4,
+              "bottom": 1
+            },
+            "clips": false,
+            "ellipsis": false,
+            "scroll": {
+              "width": 52,
+              "height": 20
+            },
+            "client": {
+              "width": 52,
+              "height": 20
+            },
+            "clippers": []
+          },
+          {
+            "element": "span.et-badge-label",
+            "text": "Neue Folge",
+            "box": {
+              "x": 206,
+              "y": 174,
+              "width": 55,
+              "height": 7
+            },
+            "textBox": {
+              "x": 206,
+              "y": 171,
+              "width": 55,
+              "height": 14
+            },
+            "ink": {
+              "top": 3,
+              "bottom": 0
+            },
+            "clips": false,
+            "ellipsis": false,
+            "scroll": {
+              "width": 55,
+              "height": 10
+            },
+            "client": {
+              "width": 55,
+              "height": 7
+            },
+            "clippers": [],
+            "trimmed": true,
+            "frame": {
+              "element": "span.et-badge",
+              "box": {
+                "x": 199,
+                "y": 169,
+                "width": 69,
+                "height": 16
+              }
+            }
           }
         ],
         "scrollbars": []

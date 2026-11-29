@@ -48,4 +48,18 @@ describe('frameFindingsOf', () => {
       'Inhalt ist höher als der Rahmen (168x120) und wird abgeschnitten.',
     ]);
   });
+
+  it('measures the ink of a trimmed badge label against its painted pill, not the cap-height label box', () => {
+    assert.deepEqual(seenOf('run-1248-badge-trim-long-title'), []);
+  });
+
+  it('still reports a trimmed label whose ink runs past its pill', () => {
+    const probe = structuredClone(probes['run-1248-badge-trim-long-title']);
+    const label = probe.probe.texts.find((text) => text.trimmed);
+    label.frame.box = { ...label.frame.box, width: 40 };
+    assert.deepEqual(
+      frameFindingsOf(probe).map((finding) => finding.seen),
+      ['Text „Neue Folge“ läuft aus seinem Kasten.'],
+    );
+  });
 });

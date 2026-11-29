@@ -51,6 +51,10 @@ export const PROBE_SCRIPT = `(() => {
       bottom: Math.max(Math.floor(m.fontBoundingBoxDescent - m.actualBoundingBoxDescent), 0),
     };
   };
+  const paints = (style) =>
+    style.backgroundImage !== 'none' ||
+    !/^rgba\\(.*, 0\\)$|^transparent$/.test(style.backgroundColor) ||
+    ['Top', 'Right', 'Bottom', 'Left'].some((side) => style['border' + side + 'Style'] !== 'none' && parseFloat(style['border' + side + 'Width']) > 0);
   const texts = [];
   for (const el of all) {
     const own = [...el.childNodes].filter((node) => node.nodeType === 3 && node.textContent.trim());
@@ -64,8 +68,18 @@ export const PROBE_SCRIPT = `(() => {
       if (up === el ? false : clips(getComputedStyle(up))) clippers.push({ element: nameOf(up), box: rectOf(up) });
       if (up === root) break;
     }
+    let frame = null;
+    for (let up = el.parentElement; up && root.contains(up); up = up.parentElement) {
+      const upStyle = getComputedStyle(up);
+      if (clips(upStyle) || paints(upStyle)) {
+        frame = { element: nameOf(up), box: rectOf(up) };
+        break;
+      }
+    }
     texts.push({
       element: nameOf(el),
+      trimmed: (style.textBoxTrim ?? 'none') !== 'none',
+      frame,
       text: el.textContent.trim().replace(/\\s+/g, ' ').slice(0, 60),
       box: rectOf(el),
       textBox: { x: Math.round(text.x), y: Math.round(text.y), width: Math.round(text.width), height: Math.round(text.height) },
@@ -163,7 +177,12 @@ export const frameFindingsOf = ({ probe, failedImages = [] }) => {
         `Text ${quote} ist abgeschnitten${text.ellipsis ? ' (endet mit …)' : ''}.`,
         `${text.element} ist ${text.client.width}x${text.client.height} groß, der Text braucht ${text.scroll.width}x${text.scroll.height}.`,
       );
-    else if (!text.clips && outside(inkBox, text.box) > SLACK)
+    else if (text.trimmed && !text.clips && text.frame && outside(inkBox, text.frame.box) > SLACK)
+      add(
+        `Text ${quote} läuft aus seinem Kasten.`,
+        `Text ${text.textBox.width}x${text.textBox.height} in ${text.frame.element} ${text.frame.box.width}x${text.frame.box.height}.`,
+      );
+    else if (!text.trimmed && !text.clips && outside(inkBox, text.box) > SLACK)
       add(
         `Text ${quote} läuft aus seinem Kasten.`,
         `Text ${text.textBox.width}x${text.textBox.height} in ${text.element} ${text.box.width}x${text.box.height}.`,
