@@ -39,6 +39,12 @@ Options: `-m` model, `-e` effort (`low`, `medium`, `high`, `xhigh`), `-C` workin
 `--write`, `--resume <thread>`, `--prompt-file <file>`, `--schema <json-schema-file>`,
 `--timeout <seconds>`, `--trace`. Run it with `--help` for the full list.
 
+Start every run with the Bash tool's `run_in_background`, even a short lookup. The answer comes
+back as the task's notification, and the user watches the run while it works: the `codex-runs`
+mod draws a progress line under the call, `/codex-runs` opens the Codex pane with every run and
+its trace, and the status line counts the running runs. The wrapper writes the trace to
+`$TMPDIR/codex-agent/<stamp>.jsonl` and the run's state to `<stamp>.run.json` beside it.
+
 The run prints a footer with the model, the sandbox, the time, the output tokens, the resume
 id and the log path. Read the log only when a run fails.
 
@@ -69,8 +75,8 @@ started read-only stays read-only, so start a new run when you need write access
 
 ## Run several at once
 
-The wrapper blocks until the agent is done, which takes minutes for real work. Start each run
-as a background command, and collect the answers when they arrive. Give each run its own
+The wrapper blocks until the agent is done, which takes minutes for real work. Each run is a
+background command already, so start several and collect the answers when they arrive. Give each run its own
 question. Two agents on one question waste a model.
 
 ## Write the prompt for a stranger

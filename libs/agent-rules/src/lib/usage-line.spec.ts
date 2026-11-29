@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { formatCodex, latestCodexSample } from '../../content/mods/plugins/usage-line/hooks/codex';
 import { formatUsage, statusTextOf } from '../../content/mods/plugins/usage-line/hooks/format';
+import { rateLimitsFileOf, rateLimitsKey } from '../../content/mods/plugins/usage-line/hooks/rate-limits';
 
 const resetsAt = '2026-11-27T00:40:00.000Z';
 const local = new Date(resetsAt);
@@ -54,5 +55,27 @@ describe('usage-line codex limit', () => {
 
   it('shows nothing without a sample', () => {
     expect(formatCodex(latestCodexSample('{}'), 0)).toBeUndefined();
+  });
+});
+
+describe('rate-limits file', () => {
+  const fiveHour = { kind: 'five_hour', percentUsed: 11, resetsAt: '2026-11-29T04:39:59.670969+00:00' };
+  const sevenDay = { kind: 'seven_day', percentUsed: 11, resetsAt: '2026-12-05T12:59:59.670988+00:00' };
+  const limits = [fiveHour, sevenDay];
+
+  it('holds each window with its used share, reset time and the write time', () => {
+    expect(rateLimitsFileOf(limits, Date.UTC(2026, 10, 29, 0, 19, 32, 795))).toEqual({
+      updatedAt: '2026-11-29T00:19:32.795Z',
+      limits: [
+        { kind: 'five_hour', usedPercent: 11, resetsAt: '2026-11-29T04:39:59.670969+00:00' },
+        { kind: 'seven_day', usedPercent: 11, resetsAt: '2026-12-05T12:59:59.670988+00:00' },
+      ],
+    });
+    expect(rateLimitsFileOf([{ kind: 'five_hour', percentUsed: 7.5 }], 0).limits[0]?.resetsAt).toBeNull();
+  });
+
+  it('changes its key only when a window moves', () => {
+    expect(rateLimitsKey(limits)).toBe(rateLimitsKey(limits.map((limit) => ({ ...limit }))));
+    expect(rateLimitsKey(limits)).not.toBe(rateLimitsKey([{ ...fiveHour, percentUsed: 12 }, sevenDay]));
   });
 });

@@ -9,7 +9,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { createWriteStream, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -118,6 +118,15 @@ const duration = (milliseconds) => {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s`;
 };
 
+const writeIndex = (file, index) => {
+  try {
+    writeFileSync(`${file}.tmp`, `${JSON.stringify(index)}\n`);
+    renameSync(`${file}.tmp`, file);
+  } catch {
+    // The index only feeds the codex-runs mod; a run never fails over it.
+  }
+};
+
 const run = async () => {
   const options = parseArgs(process.argv.slice(2));
 
@@ -139,6 +148,7 @@ const run = async () => {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const logFile = join(logDir, `${stamp}.jsonl`);
   const lastMessageFile = join(logDir, `${stamp}.last.md`);
+  const indexFile = join(logDir, `${stamp}.run.json`);
   const log = createWriteStream(logFile);
   const started = Date.now();
 
@@ -148,6 +158,19 @@ const run = async () => {
   });
 
   child.stdin.end(options.prompt);
+
+  const index = {
+    pid: process.pid,
+    session: process.env.CLAUDE_CODE_SESSION_ID ?? '',
+    cwd: options.cd,
+    model: options.model,
+    effort: options.effort,
+    sandbox: options.write ? 'workspace-write' : 'read-only',
+    prompt: options.prompt.trim().split('\n')[0].slice(0, 160),
+    startedAt: started,
+    log: logFile,
+  };
+  writeIndex(indexFile, index);
 
   const state = { thread: '', usage: null, errors: [], trace: [], failed: false };
 
@@ -194,12 +217,20 @@ const run = async () => {
   }
 
   const failed = code !== 0 || state.failed || (!finalMessage && state.errors.length > 0);
+  const reason = state.errors.join('\n') || stderrText.trim() || `codex exited with code ${code}`;
+
+  writeIndex(indexFile, {
+    ...index,
+    endedAt: Date.now(),
+    exitCode: code,
+    failed,
+    error: failed ? reason.split('\n')[0].slice(0, 300) : '',
+  });
 
   if (options.trace && state.trace.length > 0) process.stdout.write(`${state.trace.join('\n')}\n\n`);
   if (finalMessage) process.stdout.write(`${finalMessage}\n`);
 
   if (failed) {
-    const reason = state.errors.join('\n') || stderrText.trim() || `codex exited with code ${code}`;
     process.stdout.write(`\ncodex agent FAILED: ${reason}\n`);
   }
 
