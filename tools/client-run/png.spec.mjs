@@ -49,4 +49,12 @@ describe('differenceOf', () => {
 
     assert.ok(differenceOf(rest, focused) > 0.01);
   });
+
+  it('counts a tint of 9/255 as a change and colour rounding of 2/255 as none, like sketch check', () => {
+    const picture = (rgba) => ({ width: 1, height: 1, rgba: Uint8Array.from(rgba) });
+    const rest = picture([200, 40, 40, 255]);
+
+    assert.equal(differenceOf(rest, picture([191, 40, 40, 255])), 1);
+    assert.equal(differenceOf(rest, picture([202, 38, 41, 255])), 0);
+  });
 });

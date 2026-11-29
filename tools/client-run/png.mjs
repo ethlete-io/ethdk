@@ -85,15 +85,14 @@ export const inkOf = ({ width, height, rgba }) => {
   return ink / (width * height);
 };
 
+/** Per channel, the rounding `sketch check` still counts as the same pixel (`SAME_PICTURE_TOLERANCE` in same-states.ts). */
+const SAME_PIXEL = 2;
+
 /** Share of pixels two pictures of the same size draw differently; 1 when the sizes differ. */
 export const differenceOf = (one, two) => {
   if (one.width !== two.width || one.height !== two.height) return 1;
   let changed = 0;
   for (let i = 0; i < one.rgba.length; i += 4)
-    if (
-      !near(one.rgba, i, [two.rgba[i], two.rgba[i + 1], two.rgba[i + 2]]) ||
-      Math.abs(one.rgba[i + 3] - two.rgba[i + 3]) > NEAR
-    )
-      changed++;
+    if ([0, 1, 2, 3].some((channel) => Math.abs(one.rgba[i + channel] - two.rgba[i + channel]) > SAME_PIXEL)) changed++;
   return changed / (one.width * one.height);
 };
