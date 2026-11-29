@@ -43,4 +43,18 @@
     transform-origin: center;
     transform-box: view-box;
   }
+
+  .st-studio-trigger .lg-busy-bubble {
+    scale: 0.72;
+    transform-origin: center;
+    transform-box: view-box;
+  }
+
+  .st-studio-trigger .lg-busy-bubble path {
+    scale: none;
+  }
+
+  .st-studio-trigger .lg-busy-eye {
+    transform-box: fill-box;
+  }
 }
