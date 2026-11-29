@@ -20,7 +20,7 @@ import { injectCommandPaletteStore } from '../command-palette/command-palette-st
       #field
       [attr.aria-label]="LABELS.search(product(), part())"
       (click)="palette?.open()"
-      class="w-2xl justify-start px-space-2 text-et-surface-text-muted [--et-button-gap:var(--space-2)] hover:text-et-surface-text focus-visible:text-et-surface-text active:text-et-surface-text"
+      class="w-2xl justify-start px-space-2 text-et-surface-text-muted [--et-button-gap:var(--space-2)] [--et-focus-ring-offset:1px] hover:text-et-surface-text focus-visible:text-et-surface-text active:text-et-surface-text"
       et-button
       stretchContents
       type="button"
