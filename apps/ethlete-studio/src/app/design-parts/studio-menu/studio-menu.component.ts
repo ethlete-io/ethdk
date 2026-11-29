@@ -2,6 +2,7 @@ import { booleanAttribute, Component, computed, input, model, output, ViewEncaps
 import { BUTTON_IMPORTS, MENU_IMPORTS } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { STUDIO_MENU_LABELS, DESIGN_SERVER_LABELS } from '../../i18n/shell-labels';
+import { injectAgentMcpDialog } from '../../agent-mcp/agent-mcp-dialog';
 import { projectEntriesOf } from './project-entries';
 import { injectStudioMenuDialogs } from './studio-menu-dialogs';
 
@@ -30,6 +31,7 @@ const SERVER_ROWS: Record<DesignServerStatus, ServerRow[]> = {
 })
 export class StudioMenuComponent {
   protected dialogs = injectStudioMenuDialogs();
+  protected openAgentMcp = injectAgentMcpDialog();
   public bare = input(false, { transform: booleanAttribute });
   public open = model(false);
 
@@ -45,7 +47,6 @@ export class StudioMenuComponent {
   public projectChange = output<string>();
   public openProject = output();
   public openHelp = output();
-  public openAgentMcp = output();
 
   protected readonly LABELS = STUDIO_MENU_LABELS;
 

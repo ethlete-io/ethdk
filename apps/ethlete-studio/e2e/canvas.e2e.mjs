@@ -3384,7 +3384,7 @@ const CASES = [
       await page.keyboard.press('ControlOrMeta+k');
 
       const option = page.getByRole('option', { name: /Agent verbinden/ });
-      const dialog = page.locator('ethlete-agent-mcp-dialog');
+      const dialog = page.locator('ethlete-agent-connect-dialog');
 
       const opened = await page
         .locator('ethlete-command-palette input')

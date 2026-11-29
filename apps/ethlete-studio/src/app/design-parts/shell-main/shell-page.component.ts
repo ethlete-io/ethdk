@@ -39,7 +39,6 @@ export type ShellAction =
   | { kind: 'scan' }
   | { kind: 'remove-project' }
   | { kind: 'reload' }
-  | { kind: 'agent-mcp' }
   | { kind: 'menuOpened' }
   | { kind: 'server'; action: DesignServerAction };
 
@@ -97,7 +96,6 @@ export const SHELL_SAMPLE: ShellState = {
         (scanProjects)="action.emit({ kind: 'scan' })"
         (removeProject)="action.emit({ kind: 'remove-project' })"
         (openHelp)="openHelp()"
-        (openAgentMcp)="action.emit({ kind: 'agent-mcp' })"
         shellMainStudio
         bare
       />

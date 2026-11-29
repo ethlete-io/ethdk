@@ -5,6 +5,7 @@ import { provideColorThemesWithTailwind4 } from '@ethlete/core';
 import { of } from 'rxjs';
 import { THEMES } from '../../../themes';
 import { AboutDialogComponent } from '../about-dialog/about-dialog.component';
+import { AgentConnectDialogComponent } from '../agent-connect-dialog/agent-connect-dialog.component';
 import { ShortcutsDialogComponent } from '../shortcuts-dialog/shortcuts-dialog.component';
 import { DesignServerAction, DesignServerStatus, StudioMenuComponent } from './studio-menu.component';
 
@@ -25,7 +26,13 @@ const openMenu = async (options: {
   const open = manager.open.bind(manager);
 
   vi.spyOn(manager, 'open').mockImplementation(((component: Type<object>, config?: object) => {
-    if (component !== ShortcutsDialogComponent && component !== AboutDialogComponent) return open(component, config);
+    if (
+      ![ShortcutsDialogComponent, AboutDialogComponent, AgentConnectDialogComponent].some(
+        (stubbed) => stubbed === component,
+      )
+    ) {
+      return open(component, config);
+    }
 
     events.push(`opens:${component.name}`);
     return { afterClosed: () => of(undefined), close: () => undefined };
@@ -43,7 +50,6 @@ const openMenu = async (options: {
   fixture.componentInstance.scanProjects.subscribe(() => events.push('scanProjects'));
   fixture.componentInstance.removeProject.subscribe(() => events.push('removeProject'));
   fixture.componentInstance.openHelp.subscribe(() => events.push('openHelp'));
-  fixture.componentInstance.openAgentMcp.subscribe(() => events.push('openAgentMcp'));
   await fixture.whenStable();
 
   const rows = () =>
@@ -345,7 +351,7 @@ describe('StudioMenuComponent', () => {
     );
   });
 
-  it('emits openAgentMcp from the row under the design server, also while an action runs', async () => {
+  it('opens the agent dialog from the row under the design server, also while an action runs', async () => {
     const { fixture, events, row, rows } = await openMenu({ project: 'a', projects: ['a'], busy: true });
     const all = rows();
 
@@ -354,7 +360,7 @@ describe('StudioMenuComponent', () => {
     row('Agent verbinden (MCP)')?.click();
     await fixture.whenStable();
 
-    expect(events).toEqual(['openAgentMcp']);
+    await vi.waitFor(() => expect(events).toEqual(['opens:AgentConnectDialogComponent']));
   });
 
   it('closes with Escape', async () => {
