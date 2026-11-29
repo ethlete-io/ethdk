@@ -495,7 +495,7 @@
     "at": "2026-11-26T01:31:37.945Z"
   },
   "components/title-search": {
-    "hash": "aa30cb38dff8600f",
+    "hash": "2c1df33da911cd82",
     "files": {
       ".ethlete/design/studio/assets/icons/arrow-left.svg": "abb6abd09d460189",
       ".ethlete/design/studio/assets/icons/check.svg": "4af09beffbcc19b8",
@@ -505,6 +505,7 @@
       ".ethlete/design/studio/assets/icons/comment.svg": "fb680460d7117789",
       ".ethlete/design/studio/assets/icons/error.svg": "2d3285675d3b2d19",
       ".ethlete/design/studio/assets/icons/flow.svg": "453c012e8a063e82",
+      ".ethlete/design/studio/assets/icons/folder.svg": "08c5877892f26bad",
       ".ethlete/design/studio/assets/icons/grid.svg": "0325b982baf41f85",
       ".ethlete/design/studio/assets/icons/history.svg": "cef602f8b60fb720",
       ".ethlete/design/studio/assets/icons/inbox.svg": "e661f5cf4c65c1c9",
@@ -513,26 +514,27 @@
       ".ethlete/design/studio/assets/icons/more.svg": "c899b8912231575e",
       ".ethlete/design/studio/assets/icons/panel.svg": "05c325920c46d969",
       ".ethlete/design/studio/assets/icons/pencil.svg": "61f6ed00cf70bfc1",
+      ".ethlete/design/studio/assets/icons/refresh.svg": "b2e7d672f5d31f86",
       ".ethlete/design/studio/assets/icons/reply.svg": "34c9698a4d28d7b0",
       ".ethlete/design/studio/assets/icons/search.svg": "3826f566b7d86a3c",
       ".ethlete/design/studio/assets/icons/trash.svg": "0f5ab0eb80a1d5fe",
       ".ethlete/design/studio/assets/icons/up-down.svg": "05a3e87643e7d442",
       ".ethlete/design/studio/assets/icons/warning.svg": "881d773ddae1de3e",
-      ".ethlete/design/studio/components/title-search/title-search.ts": "e6e613d2c0f3bf0a",
-      ".ethlete/design/studio/foundations/icons/icons.ts": "731104f3cc24d3c9",
-      "apps/ethlete-studio/src/app/i18n/shell-labels.ts": "38d9825716a871ae",
+      ".ethlete/design/studio/components/title-search/title-search.ts": "64dae72f3fb7144f",
+      ".ethlete/design/studio/foundations/icons/icons.ts": "9c85d93f5382bd4b",
+      "apps/ethlete-studio/src/app/i18n/shell-labels.ts": "bb085602c4f3b732",
       "libs/components/design/control.ts": "b0244bc4c0f922a6"
     },
-    "app": "ae4ee0a33e07fe97",
+    "app": "7fa0ef92b1b19e99",
     "actions": ["opens:command-palette"],
     "builder": "developer",
     "builderReasons": [
       "injects through injectCommandPaletteStore() (apps/ethlete-studio/src/app/components/title-search/title-search.component.ts)"
     ],
-    "at": "2026-11-26T02:29:24.041Z",
+    "at": "2026-11-29T05:50:32.086Z",
     "by": "claude-opus-5-5",
     "cmd": "ready",
-    "pid": 3913020
+    "pid": 517904
   },
   "components/tree-row": {
     "actions": ["emit:rowPress"],
