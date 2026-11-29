@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { readConfig } from './design-config';
 import { interactionRows } from '../../../design/interaction-rows';
 import { addCases, caseLinesOf, casesOf, dismissCase, missingCaseLinesOf, readCases } from './sketch-cases';
-import { sourceLabelsOf } from './source-labels';
+import { sourceLabelsOf, sourceStatesOf } from './source-labels';
 import { resolveProduct } from './system/resolve-product';
 import { interactionRoundLinesOf } from './system/sketch/interaction-round';
 import { addVariant, createSketch, readSketch, Sketch } from './system/sketch/sketch';
@@ -286,6 +286,36 @@ describe('source labels', () => {
           '--reason <why the product does not show it> --by <model id>',
       ),
     );
+  });
+
+  it('reads pressed and the scrolled state from the source of client run 2026-11-29-1711', () => {
+    const pill = {
+      path: 'katalog.html',
+      text:
+        '<button class="[--et-button-border-radius:999px] aria-pressed:border-et-theme" et-button variant="tonal" ' +
+        'type="button" aria-pressed="${t===0}">Alle</button>' +
+        '<div class="group/chrome"><div class="w-[560px] group-data-[catalog-mode=scrolled]/chrome:w-[760px]">' +
+        '<div class="group-data-[selected=true]/option:opacity-100">x</div></div></div>',
+    };
+
+    expect(sourceStatesOf({ files: [pill], name: 'button' })).toEqual(['pressed']);
+    expect(sourceStatesOf({ files: [pill], name: 'app-shell' })).toEqual(['scrolled']);
+  });
+
+  it('refuses a variant of the button that draws no pressed state, which the source styles', async () => {
+    const card = cardSketch();
+    const idle = { states: { rest: {}, hover: {} } };
+    const lines = await caseLinesOf({
+      product: card.product,
+      sketch: card.sketch,
+      states: ['pressed'],
+      load: loadOf({ a: idle, b: { states: { rest: {}, pressed: {} } } }),
+    });
+
+    expect(lines.refusals).toEqual([
+      'elements/hero a: no state draws pressed, which the source design shows - ' +
+        'draw a state named after each case; a case never waits for a later round',
+    ]);
   });
 
   it('passes a label dismissed with why the product does not show it, and keeps the reason in sketch.json', async () => {

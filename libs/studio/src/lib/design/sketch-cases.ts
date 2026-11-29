@@ -6,7 +6,7 @@ import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { isEditSketch } from './system/sketch/merged-parts';
 import { overlaySketch } from './system/sketch/overlay';
 import { rejectionOf, Sketch, SketchNotCase, writeSketchFile } from './system/sketch/sketch';
-import { readSourceFiles, SourceFile, sourceLabelsOf, sourcePathOf } from './source-labels';
+import { readSourceFiles, SourceFile, sourceLabelsOf, sourcePathOf, sourceStatesOf } from './source-labels';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
 import { freshTargetsOf } from './system/sketch/interaction-round';
 import { INTERACTIONS } from './force-interactions';
@@ -186,10 +186,16 @@ export const caseLinesOf = async (options: {
   sketch: Sketch;
   load: SketchPartLoader;
   labels?: string[];
+  states?: string[];
 }): Promise<CaseLines> => {
   const { product, sketch, load } = options;
-  const cases = readCases(sketch);
   const dismissed = new Set((sketch.notCases ?? []).map((entry) => entry.value.toLowerCase()));
+  const cases = [
+    ...new Set([
+      ...readCases(sketch),
+      ...(options.states ?? []).filter((state) => !dismissed.has(state.toLowerCase())),
+    ]),
+  ];
   const labels = (options.labels ?? []).filter((label) => !dismissed.has(label.toLowerCase()));
   const firstRound = sketch.rounds[0]?.key;
   const restRoundOf = (variant: string) =>
@@ -264,18 +270,35 @@ export const missingCaseLinesOf = async (options: Parameters<typeof caseLinesOf>
 
 const sourceFiles = new Map<string, SourceFile[]>();
 
-/** The source labels of the sketch's target on a product with a `source`; an edit sketch and a product without one have none. */
-const sourceLabelsForSketch = (options: { target: string; product: ResolvedProduct; sketch: Sketch }): string[] => {
+const sourceOf = (options: {
+  target: string;
+  product: ResolvedProduct;
+  sketch: Sketch;
+}): { files: SourceFile[]; name: string } | null => {
   const source = options.product.config.source;
 
-  if (!source || isEditSketch(options.sketch)) return [];
+  if (!source || isEditSketch(options.sketch)) return null;
 
   const path = sourcePathOf(source, options.target);
   const files = sourceFiles.get(path) ?? readSourceFiles(path);
 
   sourceFiles.set(path, files);
 
-  return sourceLabelsOf({ files, name: options.sketch.target.split('/').pop() ?? '' });
+  return { files, name: options.sketch.target.split('/').pop() ?? '' };
+};
+
+/** The source labels of the sketch's target on a product with a `source`; an edit sketch and a product without one have none. */
+const sourceLabelsForSketch = (options: { target: string; product: ResolvedProduct; sketch: Sketch }): string[] => {
+  const source = sourceOf(options);
+
+  return source ? sourceLabelsOf(source) : [];
+};
+
+/** The states the source styles for the sketch's target (see `sourceStatesOf`), none on an edit sketch or without a `source`. */
+const sourceStatesForSketch = (options: { target: string; product: ResolvedProduct; sketch: Sketch }): string[] => {
+  const source = sourceOf(options);
+
+  return source ? sourceStatesOf(source) : [];
 };
 
 /** Loads each target of each live variant on a render server when the sketch records cases; see `caseLinesOf`. */
@@ -286,9 +309,10 @@ export const missingCaseLines = async (options: {
   sketch: Sketch;
   warm?: WarmDraw;
 }): Promise<CaseLines> => {
-  if (readCases(options.sketch).length === 0) return { refusals: [], orders: [] };
-
   const labels = sourceLabelsForSketch(options);
+  const states = sourceStatesForSketch(options);
+
+  if (readCases(options.sketch).length === 0 && states.length === 0) return { refusals: [], orders: [] };
 
   try {
     return await loadingOn(options, (server) =>
@@ -296,6 +320,7 @@ export const missingCaseLines = async (options: {
         product: options.product,
         sketch: options.sketch,
         labels,
+        states,
         load: ({ file, product, sketch }) => server.ssrLoadModule(productModuleIdOf({ file, product, sketch })),
       }),
     );

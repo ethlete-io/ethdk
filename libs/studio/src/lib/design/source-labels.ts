@@ -330,6 +330,108 @@ export const sourceLabelsOf = (options: { files: SourceFile[]; name: string }): 
   return [...new Set(labels.map((label) => label.replace(/\s+/gu, ' ').trim()).filter(isShortLabel))];
 };
 
+const STATE_VARIANT = /(?<![\w-])(group-)?data-\[([\w-]+)=([a-z][\w-]*)\](?:\/[\w-]+)?:/gu;
+const PRESSED_VARIANT = /(?<![\w-])aria-pressed:/u;
+const BOOLEAN_VALUES = new Set(['true', 'false']);
+
+const statesOfAttributes = (attributes: string, groupToo: boolean) => {
+  const states: string[] = [];
+
+  if (PRESSED_VARIANT.test(attributes) || /\baria-pressed\s*=/u.test(attributes)) states.push('pressed');
+
+  for (const [, group, , value] of attributes.matchAll(STATE_VARIANT))
+    if ((!group || groupToo) && value && !BOOLEAN_VALUES.has(value)) states.push(value);
+
+  return states;
+};
+
+const namesTag = (options: { tag: string; attributes: string; words: string[] }) => {
+  const { tag, attributes, words } = options;
+  const segments = (token: string) => token.toLowerCase().split(/[-_]/u);
+  const tokens = [
+    tag,
+    ...[...attributes.matchAll(/(?:^|\s)([a-zA-Z][\w:-]*)(?=[\s=]|$)/gu)].map(([, name]) => name ?? ''),
+  ];
+
+  return tokens.some((token) =>
+    segments(token).some((_, start) => words.every((word, index) => segments(token)[start + index] === word)),
+  );
+};
+
+const elementStatesOf = (text: string, words: string[]) => {
+  const states: string[] = [];
+  const open: boolean[] = [];
+  let inside = 0;
+
+  for (const [, closing, tag, attributes] of text.matchAll(TOKEN)) {
+    if (tag === undefined) continue;
+
+    const name = tag.toLowerCase();
+
+    if (VOID.has(name) || (attributes ?? '').trimEnd().endsWith('/')) {
+      if (
+        inside > 0 ||
+        (!closing &&
+          (matchesName(attributes ?? '', words) || namesTag({ tag: name, attributes: attributes ?? '', words })))
+      )
+        states.push(...statesOfAttributes(attributes ?? '', true));
+
+      continue;
+    }
+
+    if (closing) {
+      if (open.pop()) inside -= 1;
+
+      continue;
+    }
+
+    const named =
+      inside > 0 ||
+      matchesName(attributes ?? '', words) ||
+      namesTag({ tag: name, attributes: attributes ?? '', words });
+
+    open.push(named);
+    if (named) {
+      inside += 1;
+      states.push(...statesOfAttributes(attributes ?? '', true));
+    }
+  }
+
+  return states;
+};
+
+const groupStatesOf = (text: string) =>
+  [...text.matchAll(STATE_VARIANT)].flatMap(([, group, , value]) =>
+    group && value && !BOOLEAN_VALUES.has(value) ? [value] : [],
+  );
+
+/**
+ * The states the source design styles on the elements a part maps to (as in `sourceLabelsOf`, and also an element
+ * whose tag or attribute is named after the part, `et-button` for `button`): `aria-pressed` is `pressed`, a Tailwind
+ * `data-[x=y]` or `group-data-[x=y]` variant is `y` (`group-data-[catalog-mode=scrolled]` is `scrolled`), a boolean
+ * `y` is no state. A part whose elements style no state takes the `group-data-[x=y]` variants of the whole source.
+ */
+export const sourceStatesOf = (options: { files: SourceFile[]; name: string }): string[] => {
+  const words = options.name
+    .toLowerCase()
+    .split(/[-_]/u)
+    .filter((word) => word !== '');
+  const tries = words.length > 1 ? [words, words.slice(-1)] : [words];
+  const named = tries.find((attempt) =>
+    options.files.some(({ text }) =>
+      [...text.matchAll(TAG)].some(
+        ([whole, attributes]) =>
+          matchesName(attributes ?? '', attempt) ||
+          namesTag({ tag: /^<([\w:-]+)/u.exec(whole)?.[1] ?? '', attributes: attributes ?? '', words: attempt }),
+      ),
+    ),
+  );
+  const own = named ? options.files.flatMap(({ text }) => elementStatesOf(text, named)) : [];
+  const states = own.length > 0 ? own : options.files.flatMap(({ text }) => groupStatesOf(text));
+
+  return [...new Set(states)];
+};
+
 /** The path config `source` names, `~` resolved against the home directory and a relative path against `root`. */
 export const sourcePathOf = (source: string, root: string) =>
   source === '~' || source.startsWith('~/')
