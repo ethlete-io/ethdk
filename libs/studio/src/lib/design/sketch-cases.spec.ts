@@ -261,6 +261,33 @@ describe('source labels', () => {
     );
   });
 
+  it('refuses the title card of client run 2026-11-29-1711 that writes 4K only inside its subline', async () => {
+    const card = cardSketch();
+    const sketch = addCases(card.sketch, ['series']);
+    const sublined = {
+      states: { series: { item: 'arcane' } },
+      render: () => ({
+        body: '<a class="tomflix-title-card"><p>2 Staffeln · 4K</p><span>Neue Staffel</span></a>',
+      }),
+    };
+
+    expect(
+      await missingCaseLinesOf({
+        product: card.product,
+        sketch,
+        labels: ['4K', 'Neue Staffel'],
+        load: loadOf({ a: sublined, b: sublined }),
+      }),
+    ).toEqual(
+      ['a', 'b'].map(
+        (variant) =>
+          `elements/hero ${variant}: no state shows the label 4K, which the source design shows in this part - ` +
+          'draw a state with each, or dismiss one the product does not show: sketch cases elements/hero --not <label> ' +
+          '--reason <why the product does not show it> --by <model id>',
+      ),
+    );
+  });
+
   it('passes a label dismissed with why the product does not show it, and keeps the reason in sketch.json', async () => {
     const card = cardSketch();
     const { product } = card;

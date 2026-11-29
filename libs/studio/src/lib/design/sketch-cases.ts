@@ -133,21 +133,27 @@ export const dismissCase = (
   return edited;
 };
 
-const textOfMarkup = (markup: string) =>
-  ` ${markup
-    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/giu, ' ')
-    .replace(/<[^>]*>/gu, ' ')
-    .replace(/&nbsp;/gu, ' ')
-    .replace(/&amp;/gu, '&')
-    .replace(/\s+/gu, ' ')
-    .toLowerCase()} `;
+const textsOfMarkup = (markup: string) =>
+  markup
+    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/giu, '<>')
+    .split(/<[^>]*>/u)
+    .map((text) =>
+      text
+        .replace(/&nbsp;/gu, ' ')
+        .replace(/&amp;/gu, '&')
+        .replace(/\s+/gu, ' ')
+        .trim()
+        .toLowerCase(),
+    )
+    .filter(Boolean);
 
-/** The text every state of `part` draws, or null when the part has no `render` that writes markup. */
-const drawnTextOf = async (part: LoadedPart): Promise<string | null> => {
+/** The text nodes every state of `part` draws, or null when the part has no `render` that writes markup. */
+const drawnTextsOf = async (part: LoadedPart): Promise<string[] | null> => {
   if (typeof part.render !== 'function' || !isRecord(part.states)) return null;
 
   const render = part.render as (props: unknown) => unknown;
   const texts: string[] = [];
+  let drew = false;
 
   for (const props of Object.values(part.states)) {
     const drawn = await Promise.resolve()
@@ -155,25 +161,24 @@ const drawnTextOf = async (part: LoadedPart): Promise<string | null> => {
       .catch(() => null);
     const body = isRecord(drawn) ? drawn['body'] : drawn;
 
-    if (typeof body === 'string') texts.push(textOfMarkup(body));
+    if (typeof body !== 'string') continue;
+
+    drew = true;
+    texts.push(...textsOfMarkup(body));
   }
 
-  return texts.length > 0 ? texts.join(' ') : null;
+  return drew ? texts : null;
 };
 
-const drawsLabel = (text: string, label: string) => {
-  const escaped = label.toLowerCase().replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-
-  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u').test(text);
-};
+const drawsLabel = (texts: string[], label: string) => texts.includes(label.replace(/\s+/gu, ' ').trim().toLowerCase());
 
 /**
  * One line per live variant that draws no state for a recorded case of the source design. A target covers a case
  * with a state named after it (alone, or as the first or last word, `hover` in `danger-hover`), an interaction, a
  * width or, on a page, a preset of that name. A control the part declares adds `hover` for pointer and `focus` for
  * keyboard input to the recorded cases. Each source label in `labels` (see `sourceLabelsOf`) that no state of the
- * variant writes as text, and that `sketch cases --not` did not dismiss, is missing too. A variant whose target fails to
- * load is left to the load check. A variant of the first round of a new part draws only rest: an interaction case
+ * variant writes as a text of its own (a badge `4K`, not `2 Staffeln · 4K`), and that `sketch cases --not` did not
+ * dismiss, is missing too. A variant whose target fails to load is left to the load check. A variant of the first round of a new part draws only rest: an interaction case
  * (hover, focus, ...) is no refusal there, and while the sketch is in that round an order for round 2.
  */
 export const caseLinesOf = async (options: {
@@ -229,9 +234,10 @@ export const caseLinesOf = async (options: {
           `draw a state named after each case; a case never waits for a later round`,
       );
 
-    const texts = labels.length > 0 ? await Promise.all(parts.map(({ part }) => drawnTextOf(part))) : [];
-    const drawn = texts.filter((text): text is string => text !== null).join(' ');
-    const unshown = drawn === '' ? [] : labels.filter((label) => !drawsLabel(drawn, label));
+    const texts = labels.length > 0 ? await Promise.all(parts.map(({ part }) => drawnTextsOf(part))) : [];
+    const drew = texts.some((text) => text !== null);
+    const drawn = texts.flatMap((text) => text ?? []);
+    const unshown = drew ? labels.filter((label) => !drawsLabel(drawn, label)) : [];
 
     if (unshown.length > 0)
       lines.push(

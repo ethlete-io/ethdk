@@ -224,6 +224,54 @@ export const BASELINED_RENDER_RULES: ReadonlySet<string> = new Set([
 
 const BUSY_SELECTOR = '[aria-busy="true"], [data-loading="true"]';
 
+export const TEXT_OVERFLOW_RULE = 'TEXT-OVERFLOW';
+
+/** Rules that fail only in a sketch, where they are new against the product; merged parts do not report them. */
+export const SKETCH_ONLY_RENDER_RULES: ReadonlySet<string> = new Set([TEXT_OVERFLOW_RULE]);
+
+const TEXT_OVERFLOW_STATEMENTS = `
+  {
+    const scrollsOrClips = (style) => style.overflowX !== 'visible' || style.overflowY !== 'visible';
+    const roundedOf = (rect) => ({ x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) });
+    const outside = (inner, outer) => Math.max(outer.x - inner.x, outer.y - inner.y, inner.x + inner.width - (outer.x + outer.width), inner.y + inner.height - (outer.y + outer.height));
+    const isClear = (color) => color === 'transparent' || (color.startsWith('rgba(') && color.endsWith(', 0)'));
+    const paints = (style) =>
+      style.backgroundImage !== 'none' ||
+      !isClear(style.backgroundColor) ||
+      ['Top', 'Right', 'Bottom', 'Left'].some((side) => style['border' + side + 'Style'] !== 'none' && parseFloat(style['border' + side + 'Width']) > 0);
+    const pen = document.createElement('canvas').getContext('2d');
+    for (const element of root.querySelectorAll('*')) {
+      const own = [...element.childNodes].filter((node) => node.nodeType === 3 && node.textContent.trim());
+      if (own.length === 0 || element.closest('svg') || clippedAway(element)) continue;
+      const style = getComputedStyle(element);
+      if (style.display === 'none' || style.visibility === 'hidden' || scrollsOrClips(style)) continue;
+      const box = roundedOf(element.getBoundingClientRect());
+      if (box.width === 0 || box.height === 0) continue;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const text = roundedOf(range.getBoundingClientRect());
+      pen.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+      const metrics = pen.measureText(own.map((node) => node.textContent).join(' '));
+      const top = Math.max(Math.floor(metrics.fontBoundingBoxAscent - metrics.actualBoundingBoxAscent), 0);
+      const bottom = Math.max(Math.floor(metrics.fontBoundingBoxDescent - metrics.actualBoundingBoxDescent), 0);
+      const ink = { ...text, y: text.y + top, height: Math.max(text.height - top - bottom, 0) };
+      let holder = { element, box };
+      if ((style.textBoxTrim ?? 'none') !== 'none') {
+        holder = null;
+        for (let at = element.parentElement; at && root.contains(at); at = at.parentElement) {
+          const atStyle = getComputedStyle(at);
+          if (scrollsOrClips(atStyle) || paints(atStyle)) {
+            holder = { element: at, box: roundedOf(at.getBoundingClientRect()) };
+            break;
+          }
+        }
+      }
+      if (!holder || outside(ink, holder.box) <= 1) continue;
+      const quote = element.textContent.trim().replace(/\\s+/g, ' ');
+      report('${TEXT_OVERFLOW_RULE}', element, 'text "' + (quote.length > 40 ? quote.slice(0, 39) + '…' : quote) + '" draws ' + text.width + 'x' + text.height + ' in a ' + holder.box.width + 'x' + holder.box.height + ' ' + nameOf(holder.element) + ', so its glyphs run out of the box - give the line its height (line-height, padding) or let the box grow');
+    }
+  }`;
+
 // complete.ts and this module sit in an import cycle: read PLAIN_CONTROL_SELECTOR here, a top-level copy can be undefined.
 const inspectFrame = (options: {
   fixed: boolean;
@@ -471,6 +519,7 @@ ${VISUALLY_HIDDEN_STATEMENTS}
     const hidden = cutY && !cutsOnPurpose && element.clientHeight > 0 && style.visibility !== 'hidden' && hiddenContentOf(element, style);
     if (hidden) report('HIDDEN-CONTENT', element, (hidden.matches(FOCUSABLE) ? 'the control ' + nameOf(hidden) : '"' + hidden.textContent.trim().slice(0, 32) + '"') + ' runs past the bottom edge of a ' + element.clientWidth + 'x' + element.clientHeight + ' box that clips it (overflow-y: ' + style.overflowY + ') without a scroll bar - let the box grow, scroll it with overflow-y: auto, or shorten the content');
   }
+  ${TEXT_OVERFLOW_STATEMENTS}
   const paneOf = (element) => {
     for (let at = element; at && at !== partRoot; at = at.parentElement) {
       const style = getComputedStyle(at);
@@ -1734,7 +1783,13 @@ export const renderIssuesOf = async (options: {
     ];
 
     issues.push(
-      ...inspected.filter((issue) => !issue.sketch && !WARNING_RULES.has(issue.rule) && !isInput(issue)),
+      ...inspected.filter(
+        (issue) =>
+          !issue.sketch &&
+          !WARNING_RULES.has(issue.rule) &&
+          !SKETCH_ONLY_RENDER_RULES.has(issue.rule) &&
+          !isInput(issue),
+      ),
       ...sketched.filter((issue) => !isOld(issue)),
     );
     const before = uniqueIssuesOf(

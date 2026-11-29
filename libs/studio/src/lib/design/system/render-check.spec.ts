@@ -1616,6 +1616,51 @@ export default definePart({
     expect(rendered.issues.map((issue) => `${issue.rule} ${issue.sketch?.variant}`)).toEqual(['CLIPPED a']);
   }, 120_000);
 
+  // The tab labels of client run 2026-11-29-1711: 15 px text in an 11 px line-height span, nothing clips it.
+  it('flags text whose glyphs run out of its box in a sketch, not in a merged part', async (context) => {
+    const tab = (lineHeight: string) =>
+      `<nav style="display: flex"><a style="display: flex; flex-direction: column"><span style="font-size: 15px; line-height: ${lineHeight}">Katalog</span></a></nav>`;
+    const target = checkout({
+      'components/tabs': { body: tab('normal') },
+      'components/tight': { body: tab('6px') },
+    });
+    const dir = join(target, DESIGN_DIR, 'shop', 'sketches', 'components-tabs');
+    const merged = readFileSync(join(target, DESIGN_DIR, 'shop', 'components', 'tabs', 'tabs.ts'), 'utf8');
+
+    mkdirSync(join(dir, 'a', 'components', 'tabs'), { recursive: true });
+    writeFileSync(
+      join(dir, 'sketch.json'),
+      JSON.stringify({ target: 'components/tabs', status: 'ready', createdAt: '2026-01-01T00:00:00.000Z' }),
+    );
+    writeFileSync(
+      join(dir, 'a', 'components', 'tabs', 'tabs.ts'),
+      merged.replace('line-height: normal', 'line-height: 6px'),
+    );
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const rendered = await renderIssuesOf({
+      target,
+      config: readConfig(target) ?? {},
+      jobs: [null, { target: 'components/tabs', variant: 'a' }].map((sketch) => ({
+        product: 'shop',
+        sketch,
+        parts: null,
+      })),
+    });
+
+    if ('unavailable' in rendered) return skipWithoutBrowser(context, rendered.unavailable);
+
+    expect(
+      rendered.issues
+        .filter((issue) => issue.rule === 'TEXT-OVERFLOW')
+        .map((issue) => `${issue.part} ${issue.sketch?.variant}: ${issue.path} - ${issue.detail}`),
+    ).toEqual([
+      'components/tabs a: nav[data-et-part=components/tabs] > a > span - text "Katalog" draws 50x21 in a 50x6 span, ' +
+        'so its glyphs run out of the box - give the line its height (line-height, padding) or let the box grow',
+    ]);
+  }, 120_000);
+
   it("draws a page with a named helper of another part, the sketched part's helper in a variant", async (context) => {
     const target = checkout();
     const shop = join(target, DESIGN_DIR, 'shop');
