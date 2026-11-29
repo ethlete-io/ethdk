@@ -1702,59 +1702,26 @@ describe('the design server for sketches and comments', () => {
   });
 });
 
-describe('the design server for a merge in the studio product', () => {
-  const studioCopy = () => {
-    const target = mkdtempSync(join(tmpdir(), 'cli-serve-studio-merge-'));
-    const repo = resolve(__dirname, '../../../../..');
-    const config = JSON.parse(readFileSync(join(repo, DESIGN_DIR, 'config.json'), 'utf8')) as {
-      render: unknown;
-      products: Record<string, unknown>;
-    };
-
-    targets.push(target);
-
-    for (const name of ['apps', 'dist', 'libs', 'node_modules', 'tools', 'tsconfig.base.json', 'package.json'])
-      symlinkSync(join(repo, name), join(target, name));
-
-    for (const product of ['studio', 'sdk'])
-      cpSync(join(repo, DESIGN_DIR, product), join(target, DESIGN_DIR, product), {
-        recursive: true,
-        filter: (file) => !file.includes(`${join(DESIGN_DIR, product)}/sketches`),
-      });
-    writeFileSync(
-      join(target, DESIGN_DIR, 'config.json'),
-      JSON.stringify({
-        render: config.render,
-        products: { studio: config.products['studio'], sdk: config.products['sdk'] },
-      }),
-    );
-    writeFileSync(join(target, '.gitignore'), 'apps\ndist\nlibs\nnode_modules\ntools\n');
-    gitExec(['init', '--quiet'], { cwd: target });
-    gitExec(['add', '.'], { cwd: target });
-    gitExec(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'init'], { cwd: target });
-
-    return target;
-  };
-
+describe('the design server for a merge', () => {
   it('names the merged part and its embedders and lists the merged imports once the merge wrote the part', async () => {
-    const target = studioCopy();
-    const product = resolveProduct({ target, name: 'studio', config: readConfig(target)?.products?.['studio'] ?? {} });
-    const parsed = parseTarget('components/comment-draft');
+    const target = acme();
+    const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+    const parsed = parseTarget('elements/hero');
     const created =
       typeof parsed === 'string' ? parsed : createSketch({ product, sketch: parsed, variants: ['a', 'b'] });
 
     if (typeof created === 'string') throw new Error(created);
 
-    const drawn = join(variantDirOf(created, 'b'), 'components/comment-draft/comment-draft.ts');
+    const drawn = join(variantDirOf(created, 'b'), 'elements/hero/hero.ts');
 
-    writeFileSync(drawn, `import '@system/components/sketch-status-badge';\n${readFileSync(drawn, 'utf8')}`);
+    writeFileSync(drawn, `import '@system/components/card';\n${readFileSync(drawn, 'utf8')}`);
     markSketchReady({ checkout: target, sketch: created });
 
     const { ask, handlers, watchers } = await serveAcme(target);
     const written: string[] = [];
     const usersOf = async (part: string) =>
       (
-        (await ask('/__design/system', '?product=studio')).body as {
+        (await ask('/__design/system', '?product=acme')).body as {
           parts: { layer: string; name: string; usedBy: string[] }[];
         }[]
       )[0]?.parts.find((listed) => `${listed.layer}/${listed.name}` === part)?.usedBy;
@@ -1764,23 +1731,23 @@ describe('the design server for a merge in the studio product', () => {
       { writeHead: () => undefined, write: (chunk: string) => written.push(chunk) } as unknown as ServerResponse,
     );
 
-    expect(await usersOf('components/sketch-status-badge')).not.toContain('components/comment-draft');
+    expect(await usersOf('components/card')).not.toContain('elements/hero');
     expect(
-      await ask('/__design/sketch-decision', '?product=studio&sketch=components/comment-draft', 'POST', {
+      await ask('/__design/sketch-decision', '?product=acme&sketch=elements/hero', 'POST', {
         kind: 'pick',
         variant: 'b',
       }),
-    ).toMatchObject({ status: 200, body: { merged: ['components/comment-draft'] } });
+    ).toMatchObject({ status: 200, body: { merged: ['elements/hero'] } });
 
-    watchers.get('change')?.(join(target, DESIGN_DIR, 'studio/components/comment-draft/comment-draft.ts'));
+    watchers.get('change')?.(join(target, DESIGN_DIR, 'acme/elements/hero/hero.ts'));
 
     const named = written
       .filter((chunk) => chunk.startsWith('event: parts\n'))
       .flatMap((chunk) => (JSON.parse(chunk.split('data: ')[1] ?? '') as { parts?: { part: string }[] }).parts ?? [])
       .map(({ part }) => part);
 
-    expect(named).toEqual(expect.arrayContaining(['components/comment-draft', 'components/comment-flow']));
-    expect(await usersOf('components/sketch-status-badge')).toContain('components/comment-draft');
+    expect(named).toEqual(expect.arrayContaining(['elements/hero', 'pages/home']));
+    expect(await usersOf('components/card')).toContain('elements/hero');
   }, 120_000);
 });
 
