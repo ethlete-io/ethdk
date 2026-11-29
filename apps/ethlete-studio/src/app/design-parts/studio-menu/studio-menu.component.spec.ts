@@ -270,6 +270,15 @@ describe('StudioMenuComponent', () => {
     expect(row('a')?.getAttribute('aria-checked')).toBe('false');
   });
 
+  it('draws a pressed project row with the shared press fill, also the open one', async () => {
+    const { row } = await openMenu({ project: 'b', projects: ['a', 'b', 'c'] });
+
+    for (const name of ['a', 'b', 'c']) {
+      expect(row(name)?.classList).toContain('active:not-aria-disabled:bg-state-press');
+    }
+    expect(row('Projekt öffnen…')?.classList).not.toContain('active:not-aria-disabled:bg-state-press');
+  });
+
   it('offers only the start while the server is stopped', async () => {
     const { row, serverMenu } = await openMenu({ project: 'a', projects: ['a'], server: 'stopped' });
 

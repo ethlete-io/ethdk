@@ -62,7 +62,12 @@
       <et-menu-group-label>{{ LABELS.project }}</et-menu-group-label>
       <et-menu-radio-group [value]="project()" (valueChange)="selectProject($event)">
         @for (entry of ownEntries(); track entry.id) {
-          <et-menu-radio-item [value]="entry.id" [disabled]="busy() && entry.id !== project()" closeOnActivate>
+          <et-menu-radio-item
+            [value]="entry.id"
+            [disabled]="busy() && entry.id !== project()"
+            class="active:not-aria-disabled:bg-state-press"
+            closeOnActivate
+          >
             <span class="flex min-w-0 flex-col">
               <span class="truncate">{{ entry.name }}</span>
               @if (entry.hint) {
@@ -91,7 +96,12 @@
             >
               <et-menu-radio-group [value]="project()" (valueChange)="selectProject($event)">
                 @for (entry of runEntries(); track entry.id) {
-                  <et-menu-radio-item [value]="entry.id" [disabled]="busy() && entry.id !== project()" closeOnActivate>
+                  <et-menu-radio-item
+                    [value]="entry.id"
+                    [disabled]="busy() && entry.id !== project()"
+                    class="active:not-aria-disabled:bg-state-press"
+                    closeOnActivate
+                  >
                     <span class="flex min-w-0 flex-col">
                       <span class="truncate">{{ entry.name }}</span>
                       <span class="truncate text-et-surface-text-muted text-ui-sm">{{ entry.run }}</span>
