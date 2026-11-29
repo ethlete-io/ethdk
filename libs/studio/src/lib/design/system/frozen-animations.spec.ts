@@ -35,6 +35,7 @@ const animationOf = (timing: { iterations: number; duration: number; delay?: num
 describe('freezeAnimationsScriptOf', () => {
   afterEach(() => {
     document.body.innerHTML = '';
+    delete (document as { getAnimations?: unknown }).getAnimations;
     vi.restoreAllMocks();
   });
 
@@ -81,5 +82,28 @@ describe('freezeAnimationsScriptOf', () => {
 
     expect(brand.currentTime).toBeCloseTo(1600);
     expect(bar.currentTime).toBeCloseTo(500);
+  });
+  it('holds the page animations at the mock time of a block the app builds with its own classes', () => {
+    document.body.innerHTML =
+      '<et-spinner class="et-spinner" style="--et-spinner-duration: 1000ms"></et-spinner><svg aria-busy="true"><g class="animate-bob"></g></svg>';
+
+    const spin = animationOf({ iterations: Infinity, duration: 4000 });
+    const blink = animationOf({ iterations: Infinity, duration: 2600 });
+    const fade = animationOf({ iterations: 1, duration: 200 });
+
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', { configurable: true, value: () => [spin] });
+    Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => [spin, blink, fade] });
+
+    new Function(
+      freezeAnimationsScriptOf([
+        { block: 'et-spinner', at: 0.3 },
+        { block: 'st-studio-busy', at: 0.48 },
+      ]),
+    )();
+
+    expect(spin.currentTime).toBeCloseTo(300);
+    expect(blink.currentTime).toBeCloseTo(0.48 * 2600);
+    expect(blink.playbackRate).toBe(0);
+    expect(fade.currentTime).toBe(123);
   });
 });

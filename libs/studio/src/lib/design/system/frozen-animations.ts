@@ -20,17 +20,33 @@ export const frozenAnimationsOf = (markup: string): FrozenAnimation[] =>
 /**
  * A page script that holds every infinite animation inside the n-th `.<block>` element at the n-th frozen mock's time,
  * as the mock's paused `animation-delay` does, with a playback rate of 0 so a screenshot with disabled animations
- * keeps that frame instead of resetting it to the start.
+ * keeps that frame instead of resetting it to the start. A block no page element carries, as an app that builds the
+ * mock with its own classes, holds the page's other infinite animations at its first mock's time of their duration.
  */
 export const freezeAnimationsScriptOf = (frozen: FrozenAnimation[]) => `(() => {
   const frozen = ${JSON.stringify(frozen)};
+  const held = new Set();
   const msOf = (value) => {
     const time = value.trim().match(/^(-?[\\d.]+)(ms|s)$/);
 
     return time ? Number(time[1]) * (time[2] === 's' ? 1000 : 1) : null;
   };
+  const hold = (animations, at, duration) => {
+    for (const animation of animations) {
+      const timing = animation.effect?.getComputedTiming();
 
-  for (const block of new Set(frozen.map((mock) => mock.block))) {
+      if (held.has(animation) || !timing || timing.iterations !== Infinity) continue;
+
+      held.add(animation);
+      animation.pause();
+      animation.currentTime = at * (duration ?? Number(timing.duration)) + Number(timing.delay ?? 0);
+      animation.playbackRate = 0;
+    }
+  };
+  const blocks = [...new Set(frozen.map((mock) => mock.block))];
+  const missing = blocks.filter((block) => !document.querySelector('.' + block));
+
+  for (const block of blocks.filter((block) => !missing.includes(block))) {
     const mocks = frozen.filter((mock) => mock.block === block);
 
     document.querySelectorAll('.' + block).forEach((element, index) => {
@@ -38,15 +54,9 @@ export const freezeAnimationsScriptOf = (frozen: FrozenAnimation[]) => `(() => {
       const style = getComputedStyle(element);
       const duration = msOf(style.getPropertyValue('--' + block + '-duration')) ?? msOf(style.getPropertyValue('--_' + block + '-duration'));
 
-      for (const animation of element.getAnimations({ subtree: true })) {
-        const timing = animation.effect?.getComputedTiming();
-
-        if (!timing || timing.iterations !== Infinity) continue;
-
-        animation.pause();
-        animation.currentTime = at * (duration ?? Number(timing.duration)) + Number(timing.delay ?? 0);
-        animation.playbackRate = 0;
-      }
+      hold(element.getAnimations({ subtree: true }), at, duration);
     });
   }
+
+  for (const block of missing) hold(document.getAnimations(), frozen.find((mock) => mock.block === block).at, null);
 })()`;
