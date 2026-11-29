@@ -7,6 +7,8 @@ import { designSketch } from './sketch-command';
 import { renderIssuesOf } from './system/render-check';
 import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+
 vi.mock('./ready-shots', () => {
   const identicalRenderLines = vi.fn<(options: object) => Promise<string[]>>(async () => []);
 

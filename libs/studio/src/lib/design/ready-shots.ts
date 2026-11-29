@@ -15,7 +15,6 @@ import { noVisibleChangeProblemsOf } from './system/rules/no-visible-change';
 import { restLikeStateWarningsOf } from './system/sketch/rest-like-states';
 import { textOnlyStateWarningsOf } from './system/sketch/text-only-states';
 import { sampleMarkDriftLinesOf } from './system/sketch/sample-mark-drift';
-import { samePictureStateWarningsOf } from './system/sketch/same-picture-states';
 import { weakStateWarningsOf } from './system/sketch/weak-states';
 import { duplicatedTitleWarningsOf } from './system/sketch/duplicated-title';
 import { imageTextWarningsOf } from './system/sketch/image-text';
@@ -154,8 +153,7 @@ export const aktuellPlaceholderWarnings = async (options: SketchShots): Promise<
 
 /**
  * Shoots the sketch on a render server; one warning per state that draws like its rest state, see `restLikeStateWarningsOf`,
- * one per state that barely differs from it, see `weakStateWarningsOf`, one per pair of states that render the same
- * picture, see `samePictureStateWarningsOf`, one per group of states that differ only in their text, see
+ * one per state that barely differs from it, see `weakStateWarningsOf`, one per group of states that differ only in their text, see
  * `textOnlyStateWarningsOf`, one per target with text that does not read, see `imageTextWarningsOf`, and one per target that draws a title next to an image marked as carrying it, see `duplicatedTitleWarningsOf`, and one per target that uses a colour theme no foundation defines, see `unknownThemeWarningsOf`.
  */
 export const restLikeStateWarnings = async (options: SketchShots): Promise<string[]> => {
@@ -171,7 +169,6 @@ export const restLikeStateWarnings = async (options: SketchShots): Promise<strin
       return [
         ...(await restLikeStateWarningsOf(shared)),
         ...(await weakStateWarningsOf(shared)),
-        ...(await samePictureStateWarningsOf(shared)),
         ...(await textOnlyStateWarningsOf(shared)),
         ...(await imageTextWarningsOf(shared)),
         ...(await duplicatedTitleWarningsOf(shared)),
@@ -183,7 +180,7 @@ export const restLikeStateWarnings = async (options: SketchShots): Promise<strin
   }
 };
 
-/** Shoots the sketch on a render server; see `weakStateWarningsOf` and `samePictureStateWarningsOf`. */
+/** Shoots the sketch on a render server; see `weakStateWarningsOf`. */
 export const weakStateWarnings = async (options: SketchShots): Promise<string[]> => {
   try {
     return await drawingOn(options, async (drawing) => {
@@ -194,7 +191,7 @@ export const weakStateWarnings = async (options: SketchShots): Promise<string[]>
         load: loaderOf(drawing.server),
       };
 
-      return [...(await weakStateWarningsOf(shared)), ...(await samePictureStateWarningsOf(shared))];
+      return weakStateWarningsOf(shared);
     });
   } catch (error) {
     return [couldNotRender(options.sketch, error)];

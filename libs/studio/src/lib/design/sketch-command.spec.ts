@@ -33,6 +33,8 @@ import { gitSpawn } from '@ethlete/cli-core/git-test-env.fixtures';
 
 const PERSON = ['t', 'om'].join('');
 
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+
 vi.mock('./ready-shots', () => {
   const identicalRenderLines = vi.fn<(options: object) => Promise<string[]>>(async () => []);
 

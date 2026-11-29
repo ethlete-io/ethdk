@@ -12,6 +12,8 @@ import { openEditSketch } from './system/sketch/edit-sketch';
 import { readMerged, recordMerged } from './system/sketch/merged-parts';
 import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+
 vi.mock('./ready-shots', () => {
   const identicalRenders = vi.fn<
     (options: object) => Promise<{ variant: string; sibling: string | null; everyState: boolean; line: string }[]>

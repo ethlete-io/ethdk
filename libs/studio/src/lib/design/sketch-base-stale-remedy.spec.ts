@@ -11,6 +11,8 @@ import { decideSketch, listSketches, markSketchReady, Sketch } from './system/sk
 import { originOf } from './system/write-origin';
 import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+
 vi.mock('./ready-shots', () => ({
   aktuellPlaceholderWarnings: vi.fn(async (): Promise<string[]> => []),
   restLikeStateWarnings: vi.fn(async (): Promise<string[]> => []),

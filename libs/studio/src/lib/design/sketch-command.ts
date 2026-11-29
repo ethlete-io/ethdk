@@ -137,6 +137,7 @@ import { hasPersonName, PERSON_NAME_REFUSAL } from './person-names';
 import { lintGateLinesOf, variantLintFilesOf } from './design-lint';
 import { builderPickOf } from './system/sketch/undesigned-sketch';
 import { addCases, casesOf, missingCaseLines, readCases } from './sketch-cases';
+import { sameStateLines } from './same-states';
 
 export const SKETCH_USAGE = [
   'sketch new <layer>/<name> [<layer>/<name>…] --variants a,b --by <model id> [--like <layer>/<name>[:<variant>]] [--name <sketch name>] [--round <title>] [--note <text>] [--asks <state,state>] [--cases <state,state>] [--variant-note <variant>=<text>]… [--override | --into-base] [--ready] [--product <name>]',
@@ -1084,6 +1085,14 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
     return readyRefused(
       { product, sketch },
       `${uncovered.join('\n')}\n${sketch.target} lacks a state for a case of the source design - draw it before ready`,
+    );
+
+  const alike = await timedPhase('same-states', () => sameStateLines(shots));
+
+  if (alike.length > 0)
+    return readyRefused(
+      { product, sketch },
+      `${alike.join('\n')}\n${sketch.target} draws states alike - fix them before ready`,
     );
 
   if (identical.length > 0)
@@ -2177,6 +2186,7 @@ const checkedShots = async (
         await timedPhase('mark-drift', () => sampleMarkDriftLines({ target, config, product, sketch, warm: shots })),
       );
       refuse(await timedPhase('cases', () => missingCaseLines({ target, config, product, sketch, warm: shots })));
+      refuse(await timedPhase('same-states', () => sameStateLines({ target, config, product, sketch, warm: shots })));
       refuse(await timedPhase('state-inner', () => stateInnerLines({ target, config, product, sketch, warm: shots })));
       refuse(
         await timedPhase('interaction-round', () =>

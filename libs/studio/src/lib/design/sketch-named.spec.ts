@@ -6,6 +6,8 @@ import { DESIGN_DIR } from './design-config';
 import { designSketch } from './sketch-command';
 import { renderIssuesOf } from './system/render-check';
 
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+
 vi.mock('./ready-shots', () => {
   const identicalRenderLines = vi.fn<(options: object) => Promise<string[]>>(async () => []);
 
