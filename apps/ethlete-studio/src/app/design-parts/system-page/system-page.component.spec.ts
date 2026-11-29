@@ -186,7 +186,7 @@ describe('SystemPageComponent canvas note', () => {
     expect(bars[0]?.querySelector('ethlete-sketch-status-badge')).toBeNull();
   });
 
-  it('opens the open-points popover at top-end like the design draws it', async () => {
+  it('opens the open-points popover centred above its chip like the design draws it', async () => {
     const fixture = await render({
       noted: false,
       noteTitle: '',
@@ -196,7 +196,7 @@ describe('SystemPageComponent canvas note', () => {
     });
     const chip = fixture.debugElement.query(By.directive(OpenPointsChipComponent));
 
-    expect((chip.componentInstance as OpenPointsChipComponent).popoverPlacement()).toBe('top-end');
+    expect((chip.componentInstance as OpenPointsChipComponent).popoverPlacement()).toBe('top');
   });
 
   it('lifts the sketch bar above the folded-states pill only while the pill shows', async () => {

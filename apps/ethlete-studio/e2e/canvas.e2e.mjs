@@ -2953,6 +2953,40 @@ const CASES = [
     },
   },
   {
+    name: 'open points popover sits centred above its chip with the arrow from its centre',
+    holdListings: false,
+    pages: ['System'],
+    viewport: WIDE,
+    run: async (page) => {
+      await page.locator('[data-open-points-chip]').first().click();
+      const dialog = page.locator('[role="dialog"][aria-label="Offene Punkte"]');
+      await dialog.waitFor({ timeout: COLD_START_MS });
+      await page.waitForTimeout(SETTLE_MS);
+      const at = await page.evaluate(() => {
+        const centre = (element) => {
+          const rect = element.getBoundingClientRect();
+          return { x: rect.left + rect.width / 2, top: rect.top, bottom: rect.bottom };
+        };
+        const entry = document.querySelector('[role="dialog"][aria-label="Offene Punkte"]');
+        const pane = entry?.querySelector('.et-overlay');
+        const arrow = entry?.querySelector('.et-overlay-arrow');
+        return {
+          chip: centre(document.querySelector('[data-open-points-chip][aria-pressed="true"]')),
+          pane: pane ? centre(pane) : null,
+          arrow: arrow ? centre(arrow) : null,
+        };
+      });
+      const paneOff = at.pane ? Math.round(at.pane.x - at.chip.x) : null;
+      const arrowOff = at.arrow ? Math.round(at.arrow.x - at.chip.x) : null;
+      const above = !!at.pane && at.pane.bottom <= at.chip.top;
+      const ok = above && Math.abs(paneOff ?? 99) <= 2 && Math.abs(arrowOff ?? 99) <= 2;
+      if (process.env['STUDIO_E2E_FLOW_SHOTS'])
+        await page.screenshot({ path: join(process.env['STUDIO_E2E_FLOW_SHOTS'], 'open-points-popover.png') });
+
+      return { ok, detail: `pane centre ${paneOff} px, arrow ${arrowOff} px from the chip centre, above=${above}` };
+    },
+  },
+  {
     name: 'a quick switch product button shows its full name as a tooltip and a click switches the product',
     holdListings: false,
     listingMayPend: 'the evidence is the tooltip and the remembered product, not a listing',
