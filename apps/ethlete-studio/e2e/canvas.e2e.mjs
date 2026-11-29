@@ -481,20 +481,10 @@ const SKETCH_CSS = {
 /** Übernehmen enables only once every mounted frame has reported; until then the sketch bar reads "zeichnet". */
 const MERGE_OPEN = '[data-sk-row="a"] [data-sk-merge]:enabled';
 
-// A stacked sketch at Fit can draw its fold buttons below the canvas, where no pointer click reaches them.
+// A stacked sketch at Fit can draw its buttons below the canvas, where no pointer click reaches them.
 const pressOffCamera = async (button) => {
   await button.evaluate((element) => element.focus({ preventScroll: true }));
   await button.page().keyboard.press('Enter');
-};
-
-const showAllStates = async (page) => {
-  const button = page.locator('[data-sk-folded]').getByRole('button', { name: 'Alle Zustände zeigen' }).first();
-
-  await button.waitFor({ timeout: FULL_COMPARE_MS });
-  if ((await button.count()) && (await button.getAttribute('aria-expanded')) !== 'true') {
-    await pressOffCamera(button);
-    await page.waitForTimeout(PAGE_SWITCH_SETTLE_MS);
-  }
 };
 
 const describeSettle = (settle) => {
@@ -525,7 +515,6 @@ const noVisibleCellCensus = (page) =>
       const scrolled = [...(canvas?.querySelectorAll('*') ?? []), canvas]
         .filter((element) => element && (element.scrollTop || element.scrollLeft))
         .map((element) => `${element.tagName.toLowerCase()} ${round(element.scrollLeft)},${round(element.scrollTop)}`);
-      const fold = document.querySelector('[data-sk-folded] button[aria-expanded]');
       const zoom = document
         .querySelector('ethlete-sketch-view ethlete-zoom-chip')
         ?.textContent?.replace(/\s+/g, ' ')
@@ -541,7 +530,6 @@ const noVisibleCellCensus = (page) =>
         `setup settle ${settle}`,
         `zero-height frames ${frames.filter((box) => box.height === 0).length} of ${frames.length}${frameSamples}`,
         `scrolled ${scrolled.join(' ') || 'none'}`,
-        `fold ${fold ? `${fold.getAttribute('aria-expanded')} "${fold.textContent?.trim()}"` : 'none'}`,
         `zoom ${zoom ?? 'none'}`,
         `focus ${document.activeElement?.tagName.toLowerCase() ?? 'none'}`,
       ].join(', ');
@@ -1699,7 +1687,6 @@ const withEditSketch = async (page, designPort, run, edited = { part: EDIT_PART,
 
     return page.evaluate(() => ({
       variants: [...new Set([...document.querySelectorAll('[data-sk-variant]')].map((cell) => cell.dataset.skVariant))],
-      folded: !!document.querySelector('[data-sk-folded]'),
       discard: !!document.querySelector('ethlete-sketches [data-sk-discard] button'),
     }));
   };
@@ -1776,7 +1763,7 @@ const CASES = [
     },
   },
   {
-    name: 'a visible edit of a merged design part opens its old/new sketch with nothing folded, picking old restores the design',
+    name: 'a visible edit of a merged design part opens its old/new sketch, picking old restores the design',
     listingMayPend: 'waits for the listing itself (listingAnswered) before the pick',
     ownShard: true,
     pages: ['System'],
@@ -1784,9 +1771,8 @@ const CASES = [
       withEditSketch(page, designPort, async ({ edit, pick, file, studio, git, base, phaseLine }) => {
         const sketchDir = join(studio, 'sketches', `${EDIT_PART.replace('/', '-')}.edit`);
         const shown = await edit();
-        const opened =
-          shown.variants.includes('new') && shown.variants.includes('old') && !shown.folded && !shown.discard;
-        const shownDetail = `variants ${shown.variants.join(', ')}, folded states: ${shown.folded}, Verwerfen: ${shown.discard}`;
+        const opened = shown.variants.includes('new') && shown.variants.includes('old') && !shown.discard;
+        const shownDetail = `variants ${shown.variants.join(', ')}, Verwerfen: ${shown.discard}`;
 
         if (!opened) return { ok: false, detail: shownDetail };
 
@@ -2820,8 +2806,6 @@ const CASES = [
 
               while (barHolder && !barHolder.querySelector(CANVAS)) barHolder = barHolder.parentElement;
 
-              const folded = !!holder?.querySelector('[data-sk-folded]');
-
               return {
                 right: area.right - box.right,
                 bottom: area.bottom - box.bottom,
@@ -2830,7 +2814,6 @@ const CASES = [
                     ? barHolder.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom
                     : null,
                 left: box.left,
-                folded,
               };
             }),
         { CANVAS },
@@ -3716,7 +3699,6 @@ const CASES = [
       const empties = [];
       let reread = 0;
 
-      await showAllStates(page);
       await zoomSketchTo100(page);
 
       let first = await sketchCells(page);
@@ -3791,8 +3773,6 @@ const CASES = [
     pages: ['Sketches'],
     labels: ['Large', 'Chip'],
     run: async (page, state, target) => {
-      const button = page.locator('[data-sk-folded]').getByRole('button', { name: 'Alle Zustände zeigen' }).first();
-      const canvas = await page.locator(`ethlete-sketch-view :is(${CANVAS})`).first().boundingBox();
       const framesOf = () =>
         page.evaluate(
           ({ CANVAS, FRAME }) => {
@@ -3828,19 +3808,10 @@ const CASES = [
         };
       }
 
-      await button.waitFor({ timeout: FULL_COMPARE_MS });
-      for (let wheel = 0; wheel < 20; wheel++) {
-        const box = await button.boundingBox();
-
-        if (box && box.y > canvas.y && box.y + box.height < canvas.y + canvas.height - 80) break;
-        await wheelCanvas(page, 300);
-        await settle(page);
-      }
-
-      const box = await button.boundingBox();
-
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      await page.waitForTimeout(PAGE_SWITCH_SETTLE_MS);
+      await listingAnswered(page);
+      await page.getByRole('button', { name: 'Einpassen' }).first().click();
+      await settle(page);
+      await settled(page, FRAME);
 
       const fitted = await framesOf();
 
@@ -3855,51 +3826,8 @@ const CASES = [
         await page.screenshot({ path: join(process.env['STUDIO_E2E_FIT_SHOTS'], 'fit-all-states-scrolled.png') });
 
       return {
-        ok: fitted.narrowest >= 150 && fitted.cut === 0 && fitted.below > 0 && scrolled.firstTop < fitted.firstTop,
+        ok: fitted.narrowest >= 150 && fitted.cut === 0 && scrolled.firstTop < fitted.firstTop,
         detail: `narrowest frame ${fitted.narrowest} px, ${fitted.cut} cut at the right, ${fitted.below} of ${fitted.total} frames below the canvas, a wheel moves the list ${Math.round(fitted.firstTop - scrolled.firstTop)} px`,
-      };
-    },
-  },
-  {
-    name: 'showing all states after a wheel down to the fold toggle keeps frames on screen',
-    pages: ['Sketches'],
-    labels: ['Large'],
-    run: async (page) => {
-      const button = page.locator('[data-sk-folded]').getByRole('button', { name: 'Alle Zustände zeigen' }).first();
-      const canvas = await page.locator(`ethlete-sketch-view :is(${CANVAS})`).first().boundingBox();
-
-      await button.waitFor({ timeout: FULL_COMPARE_MS });
-      for (let wheel = 0; wheel < 20; wheel++) {
-        const box = await button.boundingBox();
-
-        if (box && box.y > canvas.y && box.y + box.height < canvas.y + canvas.height - 80) break;
-        await wheelCanvas(page, 300);
-        await settle(page);
-      }
-
-      const box = await button.boundingBox();
-
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      await page.waitForTimeout(PAGE_SWITCH_SETTLE_MS);
-
-      const shown = await page.evaluate(
-        ({ CANVAS, FRAME }) => {
-          const canvas = document.querySelector(`ethlete-sketch-view :is(${CANVAS})`);
-          const view = canvas.getBoundingClientRect();
-
-          return [...canvas.querySelectorAll(FRAME)].filter((frame) => {
-            const rect = frame.getBoundingClientRect();
-
-            return rect.bottom > view.top && rect.top < view.bottom && rect.right > view.left && rect.left < view.right;
-          }).length;
-        },
-        { CANVAS, FRAME },
-      );
-      const zoom = await page.locator('ethlete-sketch-view ethlete-zoom-chip').first().textContent();
-
-      return {
-        ok: shown > 0,
-        detail: `${shown} frames on screen after the toggle, zoom ${zoom.replace(/\s+/gu, ' ')}`,
       };
     },
   },
@@ -3999,63 +3927,10 @@ const CASES = [
     },
   },
   {
-    name: 'the fold bar and its button name the open state after showing all states (B740)',
-    pages: ['Sketches'],
-    labels: ['Large'],
-    run: async (page) => {
-      const bar = page.locator('[data-sk-folded]').first();
-      const button = bar.getByRole('button').first();
-      const canvas = await page.locator(`ethlete-sketch-view :is(${CANVAS})`).first().boundingBox();
-      const read = async () => ({
-        text: ((await bar.locator('.text-ui-sm').first().textContent()) ?? '').replace(/\s+/gu, ' ').trim(),
-        button: ((await button.textContent()) ?? '').replace(/\s+/gu, ' ').trim(),
-      });
-
-      await button.waitFor({ timeout: FULL_COMPARE_MS });
-      for (let wheel = 0; wheel < 20; wheel++) {
-        const box = await button.boundingBox();
-
-        if (box && box.y > canvas.y && box.y + box.height < canvas.y + canvas.height - 80) break;
-        await wheelCanvas(page, 300);
-        await settle(page);
-      }
-
-      const before = await read();
-      const box = await button.boundingBox();
-
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      await page.waitForTimeout(PAGE_SWITCH_SETTLE_MS);
-
-      const after = await read();
-      const count = /^(\d+) unveränderte/u.exec(before.text)?.[1];
-
-      for (let wheel = 0; wheel < 40; wheel++) {
-        const barBox = await bar.boundingBox();
-
-        if (barBox && barBox.y > canvas.y + 100 && barBox.y + barBox.height < canvas.y + canvas.height - 100) break;
-        await wheelCanvas(page, barBox && barBox.y < canvas.y ? -300 : 300);
-        await settle(page);
-      }
-      await page.screenshot({ path: join(root, '.claude/handoffs/agent-results/b740c-open-label.png') });
-
-      return {
-        ok:
-          before.text.endsWith('eingeklappt') &&
-          before.button === 'Alle Zustände zeigen' &&
-          after.text.includes('ausgeklappt') &&
-          after.text.startsWith(count ?? '?') &&
-          after.button === 'Zustände einklappen',
-        detail: `before "${before.text}" / "${before.button}", after "${after.text}" / "${after.button}"`,
-      };
-    },
-  },
-  {
     name: 'every live sketch frame sits at 0/0, fills its cell and paints its picture',
     pages: ['Sketches'],
     labels: ['Large'],
     run: async (page) => {
-      await showAllStates(page);
-
       let frames = [];
 
       for (const until = Date.now() + FULL_COMPARE_MS; Date.now() < until; frames = await shownLiveFrames(page)) {
@@ -4085,8 +3960,6 @@ const CASES = [
     pages: ['Sketches'],
     labels: ['Large'],
     run: async (page) => {
-      await showAllStates(page);
-
       let frames = [];
 
       for (const until = Date.now() + FULL_COMPARE_MS; Date.now() < until; frames = await shownLiveFrames(page)) {
@@ -4189,8 +4062,6 @@ const CASES = [
             .filter((row) => !row.querySelector('[data-shot]'))
             .map((row) => row.getAttribute('data-sk-variant')),
         );
-
-      await showAllStates(page);
 
       let first = await sample('start');
 
@@ -4348,7 +4219,7 @@ const CASES = [
 
       try {
         await page.reload();
-        await page.waitForSelector('ethlete-sketch-view [data-shot]');
+        await page.waitForSelector('ethlete-sketch-view [data-shot]', { timeout: RELOAD_WAIT_MS });
         cellAt = reloadRequests.at();
       } catch (error) {
         return {
@@ -4359,7 +4230,6 @@ const CASES = [
         reloadRequests.stop();
       }
       await listingAnswered(page);
-      await showAllStates(page);
       const settledCount = await count();
       const edited = (keys) => [...keys].some((key) => key.startsWith('a '));
       let pictured = shown(await sketchCells(page));
@@ -4448,7 +4318,6 @@ const CASES = [
       const tagOf = async (src) =>
         (await page.request.get(src, { timeout: WAIT_MS, headers: OWN_CONNECTION })).headers()['etag'];
 
-      await showAllStates(page);
       await page.waitForTimeout(PAGE_SWITCH_SETTLE_MS);
       let top;
       let rounds = 0;
@@ -5534,23 +5403,9 @@ const CASES = [
           path: join(process.env['STUDIO_E2E_FIT_SHOTS'], `fit-${target.label ?? target.name}.png`),
         });
 
-      const foldCovered = await page.evaluate(() => {
-        const fold = document.querySelector('ethlete-sketch-view [data-sk-folded]')?.getBoundingClientRect();
-        const bar = document.querySelector('ethlete-sketch-view [data-sk-toolbar]')?.getBoundingClientRect();
-
-        if (!fold || !bar || fold.width === 0) return null;
-
-        const overlaps =
-          fold.left < bar.right && fold.right > bar.left && fold.top < bar.bottom && fold.bottom > bar.top;
-
-        return overlaps
-          ? `fold ${Math.round(fold.top)}-${Math.round(fold.bottom)} under toolbar ${Math.round(bar.top)}-${Math.round(bar.bottom)}`
-          : null;
-      });
-
       return {
-        ok: !shiftOut && !fitOut && !shiftOpen && !fitOpen && !foldCovered && after.camera?.y !== before.camera?.y,
-        detail: `${describe(before, after)} view bottom ${Math.round(after.view.bottom)}; out after Shift+1: ${shiftOut || 'none'}; out after Fit: ${fitOut || 'none'}; open bottom edge after Shift+1: ${shiftOpen || 'none'}; after Fit: ${fitOpen || 'none'}; fold bar: ${foldCovered || 'clear'}${fitOpen ? `; ${describe(after, fitted)} at Fit` : ''}`,
+        ok: !shiftOut && !fitOut && !shiftOpen && !fitOpen && after.camera?.y !== before.camera?.y,
+        detail: `${describe(before, after)} view bottom ${Math.round(after.view.bottom)}; out after Shift+1: ${shiftOut || 'none'}; out after Fit: ${fitOut || 'none'}; open bottom edge after Shift+1: ${shiftOpen || 'none'}; after Fit: ${fitOpen || 'none'}${fitOpen ? `; ${describe(after, fitted)} at Fit` : ''}`,
       };
     },
   },

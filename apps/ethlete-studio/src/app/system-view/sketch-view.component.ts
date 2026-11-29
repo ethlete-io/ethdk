@@ -255,7 +255,6 @@ export const repicksOf = (sketch: ListedSketch): Record<string, SketchRepick> =>
   template: `
     <ethlete-sketches
       [(sameOpen)]="sameOpen"
-      [(statesOpen)]="statesOpen"
       [(withdrawn)]="withdrawn"
       [(wholeScreens)]="wholeScreens"
       [(draftText)]="commentStore.draftText"
@@ -722,8 +721,6 @@ export class SketchViewComponent {
   });
 
   protected sameOpen = signal(false);
-
-  protected statesOpen = signal(false);
 
   protected withdrawn = signal<SketchWithdrawn>('hidden');
 

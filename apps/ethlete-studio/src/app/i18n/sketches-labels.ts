@@ -63,20 +63,11 @@ export const SKETCHES_LABELS = {
   compareFailed: (message: string) => `Vergleich fehlgeschlagen: ${message}`,
   reload: 'Erneut laden',
   sameVariants: (names: string[]) => `Unverändert: ${names.map((name) => name.replace(/ /g, '\u00A0')).join(', ')}`,
-  foldedStates: (count: number) =>
-    count === 1 ? '1 unveränderter Zustand eingeklappt' : `${count} unveränderte Zustände eingeklappt`,
-  openStates: (count: number) =>
-    count === 1 ? '1 unveränderter Zustand ausgeklappt' : `${count} unveränderte Zustände ausgeklappt`,
-  pendingStates: (count: number) => (count === 1 ? 'vergleicht 1 Zustand …' : `vergleicht ${count} Zustände …`),
-  pendingFailed: (count: number) =>
-    count === 1 ? 'Vergleich von 1 Zustand fehlgeschlagen' : `Vergleich von ${count} Zuständen fehlgeschlagen`,
   newInSketch: 'neu in der Skizze',
   foldedToRest: '= rest',
   missingInVariant: 'fehlt in dieser Variante',
   removedIn: (variant: string) => `entfällt in ${variant}`,
   removed: 'entfällt',
-  showAllStates: 'Alle Zustände zeigen',
-  hideStates: 'Zustände einklappen',
   wholeScreen: 'Ganze Ansicht zeigen',
   cropScreen: 'Nur die Änderung zeigen',
   sameCrop: (count: number) => `Gleiche Änderung in ${count} Zuständen`,

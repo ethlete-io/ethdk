@@ -496,10 +496,7 @@ describe('SketchViewComponent', () => {
 
   it('makes no frame live while the listing names the sketch without its targets', async () => {
     const { fixture, root } = await render({ ...ROUNDED, targets: undefined }, noComments);
-    root.querySelector<HTMLButtonElement>('[data-sk-folded] button')?.click();
-    await settle(fixture);
 
-    expect(root.querySelectorAll('[data-shot]').length).toBeGreaterThan(0);
     expect(root.querySelectorAll('iframe[data-state]').length).toBe(0);
 
     fixture.componentRef.setInput('sketch', ROUNDED);
@@ -516,14 +513,11 @@ describe('SketchViewComponent', () => {
       targets: SKETCH.variants.map((variant) => ({ variant, states, interactions: [] })),
     } satisfies ListedSketch;
     const { fixture, root } = await render(quick, noComments, { ...CARD, states });
-    root.querySelector<HTMLButtonElement>('[data-sk-folded] button')?.click();
-    await settle(fixture);
     const asked = () =>
       [...root.querySelectorAll<HTMLIFrameElement | HTMLImageElement>('iframe[data-state], img[data-shot-picture]')]
         .map((element) => element.closest('[data-shot]')?.getAttribute('data-shot'))
         .sort();
 
-    expect(root.querySelectorAll('[data-shot]').length).toBe(6);
     expect(asked()).toEqual([]);
 
     fixture.componentRef.setInput('sketch', {
@@ -531,8 +525,6 @@ describe('SketchViewComponent', () => {
       problems: [],
       targets: quick.targets.map((target) => ({ ...target, unchanged: ['hover'] })),
     });
-    await settle(fixture);
-    root.querySelector<HTMLButtonElement>('[data-sk-folded] button')?.click();
     await settle(fixture);
 
     expect([...new Set(asked())]).toEqual(['a default', 'b default', 'current default']);
@@ -1014,12 +1006,13 @@ describe('SketchViewComponent', () => {
   // B695: the agent's report text is not something the human acts on, so no drawing row repeats it.
   it('draws every in-progress variant live with the drawing mark and no report text, never as a placeholder', async () => {
     const updatedAt = new Date(Date.now() - 2 * 60_000).toISOString();
-    const { fixture, root } = await render(
+    const { root } = await render(
       {
         ...SKETCH,
         status: 'in progress',
         decision: undefined,
         variants: ['a', 'b', 'c'],
+        targets: ['a', 'b', 'c'].map((variant) => ({ variant, states: ['default'], interactions: [], unchanged: [] })),
         rounds: [
           { key: 'r1', title: '', note: '' },
           { key: 'r2', title: '', note: '' },
@@ -1033,8 +1026,6 @@ describe('SketchViewComponent', () => {
       },
       noComments,
     );
-    root.querySelector<HTMLButtonElement>('[data-sk-folded] button')?.click();
-    await settle(fixture);
     const row = (variant: string) => root.querySelector(`[data-sk-row="${variant}"]`);
     const textOf = (variant: string) => row(variant)?.textContent ?? '';
 

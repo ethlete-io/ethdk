@@ -288,7 +288,6 @@ export class SketchesComponent {
   public round = input(SKETCH_ROUNDS[0]?.value ?? '');
   public pins = input<SketchPin[]>(SKETCH_PINS);
   public sameOpen = model(false);
-  public statesOpen = model(false);
   public withdrawn = model<SketchWithdrawn>('hidden');
   public wholeScreens = model<readonly string[]>([]);
 
@@ -330,7 +329,6 @@ export class SketchesComponent {
   private list = viewChild.required('list', { read: ElementRef<HTMLElement> });
   private world = viewChild.required('world', { read: ElementRef<HTMLElement> });
   private matrix = viewChild('matrix', { read: ElementRef<HTMLElement> });
-  private foldBar = viewChild('foldBar', { read: ElementRef<HTMLElement> });
   private fold = viewChild('fold', { read: ElementRef<HTMLElement> });
 
   private stages = viewChildren('stage', { read: ElementRef<HTMLElement> });
@@ -422,7 +420,7 @@ export class SketchesComponent {
   private hiddenWithdrawnRows = computed(() => (this.withdrawn() === 'shown' ? [] : this.rows().filter(isWithdrawn)), {
     equal,
   });
-  protected pendingStates = computed(
+  private pendingStates = computed(
     () =>
       new Set(
         this.listedRows().flatMap((row) =>
@@ -438,21 +436,7 @@ export class SketchesComponent {
           .map((row) => row.key),
       ),
   );
-  protected foldedStates = computed(() => {
-    const shown = new Set(statesOf(this.shownRowsOf(false)));
-
-    return new Set(statesOf(this.listedRows()).filter((state) => !shown.has(state)));
-  });
-  protected foldLabel = computed(() => {
-    const count = this.foldedStates().size;
-
-    if (this.pendingStates().size === 0) {
-      return this.statesOpen() ? this.LABELS.openStates(count) : this.LABELS.foldedStates(count);
-    }
-
-    return this.listError() ? this.LABELS.pendingFailed(count) : this.LABELS.pendingStates(count);
-  });
-  public shownRows = computed(() => this.shownRowsOf(this.statesOpen()));
+  public shownRows = computed(() => this.shownRowsOf());
   protected stageStates = computed(() => statesOf(this.shownRows()));
   protected dropping = computed(
     () =>
@@ -549,7 +533,6 @@ export class SketchesComponent {
   });
   protected noteSize = computed(() => textAt(NOTE_TEXT, { scale: this.settledScale(), fit: this.noteFit() }));
   protected headHidden = computed(() => this.noteSize() < MIN_LABEL);
-  protected foldZoom = computed(() => this.noteSize() / NOTE_TEXT / this.previewScale());
   protected portNote = computed(() => {
     const port = this.port();
 
@@ -1154,11 +1137,6 @@ export class SketchesComponent {
     this.placeFit();
   }
 
-  protected showListTop() {
-    if (this.atFit()) this.fit();
-    else this.move({ ...this.canvas.pan(), y: 0, zoom: this.shownZoom() });
-  }
-
   protected zoomReset() {
     this.zoomTo(1);
   }
@@ -1223,8 +1201,8 @@ export class SketchesComponent {
     return line ? this.widest() / line : 1;
   }
 
-  private shownRowsOf(open: boolean) {
-    return shownSketchRowsOf({ listed: this.listedRows(), hidden: this.hiddenWithdrawnRows(), open });
+  private shownRowsOf() {
+    return shownSketchRowsOf({ listed: this.listedRows(), hidden: this.hiddenWithdrawnRows() });
   }
 
   private confirmTargetOf(kind: SketchConfirm) {
@@ -1525,13 +1503,7 @@ export class SketchesComponent {
     const toolbar = this.head().toolbar()?.nativeElement;
     const covered = toolbar ? list.getBoundingClientRect().bottom - toolbar.getBoundingClientRect().top : 0;
 
-    const folded = this.foldBar()?.nativeElement;
-    const foldBarHeight = folded
-      ? folded.getBoundingClientRect().bottom -
-        (folded.previousElementSibling?.getBoundingClientRect().bottom ?? folded.getBoundingClientRect().top)
-      : 0;
-
-    return list.clientHeight - Math.max(0, covered) - foldBarHeight;
+    return list.clientHeight - Math.max(0, covered);
   }
 
   private stageRoomOf(list: HTMLElement, stage: HTMLElement) {

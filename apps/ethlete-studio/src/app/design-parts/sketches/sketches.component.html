@@ -309,34 +309,6 @@
                 </section>
               }
             }
-            @if (foldedStates().size > 0) {
-              <section
-                #foldBar
-                [attr.data-sk-pending]="pendingStates().size > 0 ? '' : null"
-                [style.padding]="'calc(var(--space-2) * ' + foldZoom() + ')'"
-                class="w-0 min-w-full overflow-clip rounded-control-md shadow-[0_0_0_1px_var(--et-surface-border)]"
-                data-sk-folded
-              >
-                <span
-                  [style.transform]="'translateX(' + canvas.stickyLeft() + 'px)'"
-                  [style.gap]="'calc(var(--space-3) * ' + foldZoom() + ')'"
-                  [class.invisible]="headHidden()"
-                  class="flex items-center"
-                >
-                  <span [style.zoom]="foldZoom()" class="text-ui-sm whitespace-nowrap text-et-surface-text-muted">{{
-                    foldLabel()
-                  }}</span>
-                  <ethlete-disclosure
-                    [(open)]="statesOpen"
-                    [label]="statesOpen() ? LABELS.hideStates : LABELS.showAllStates"
-                    [style.zoom]="foldZoom()"
-                    (openChange)="showListTop()"
-                    hug
-                    size="xs"
-                  />
-                </span>
-              </section>
-            }
           </div>
         </div>
       </ethlete-canvas-viewport>
@@ -772,7 +744,7 @@
     [stateHidden]="transposed() || !!grid()"
     [same]="isSame(row, item.changed)"
     [inherited]="!!item.inherited"
-    [sameAsRest]="statesOpen() || grid() ? [] : (item.restOf ?? [])"
+    [sameAsRest]="grid() ? [] : (item.restOf ?? [])"
     [loading]="loadingShots().has(key)"
     [frameKey]="key"
     [width]="item.width ?? row.width"

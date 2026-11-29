@@ -147,7 +147,7 @@
   "System :: a part switch asks for its open points once": 11.6,
   "System :: a quick switch product button shows its full name as a tooltip and a click switches the product": 6.9,
   "System :: a refused check record still offers the direct edit sketch": 8.9,
-  "System :: a visible edit of a merged design part opens its old/new sketch with nothing folded, picking old restores the design": 92.9,
+  "System :: a visible edit of a merged design part opens its old/new sketch, picking old restores the design": 92.9,
   "System :: a wheel over a tree row label scrolls the part tree": 6.3,
   "System :: an open points row that names a part opens that part": 8.7,
   "System :: arrow key pans": 5,

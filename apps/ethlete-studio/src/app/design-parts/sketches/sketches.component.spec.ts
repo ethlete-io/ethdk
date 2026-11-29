@@ -208,8 +208,8 @@ describe('SketchesComponent', () => {
     expect(root.querySelector('ethlete-comment-pin [aria-label]')?.getAttribute('aria-label')).toBe('Comment by human');
   });
 
-  it('draws one row per variant with every state, dims the unchanged ones and marks the first change', async () => {
-    const root: HTMLElement = (await render({ camera: '100', statesOpen: true })).nativeElement;
+  it('draws one row per variant with its changed states and marks the first change', async () => {
+    const root: HTMLElement = (await render({ camera: '100' })).nativeElement;
     const variant = root.querySelector('[data-sk-row="x"]');
     const states = [...(variant?.querySelectorAll('[data-sk-state]') ?? [])];
 
@@ -217,9 +217,8 @@ describe('SketchesComponent', () => {
       'current',
       'x',
     ]);
-    expect(textOf(states[0])).toBe(`rest${LABELS.stateSeparator}${LABELS.unchanged}`);
-    expect(states[0]?.querySelector('[data-sk-label]')?.classList.contains('opacity-50')).toBe(true);
-    expect(states[1]?.querySelector('[data-sk-label]')?.classList.contains('opacity-50')).toBe(false);
+    expect(states).toHaveLength(1);
+    expect(states[0]?.querySelector('[data-sk-label]')?.classList.contains('opacity-50')).toBe(false);
     expect(root.querySelector('[data-sk-row="current"] .opacity-50')).toBeNull();
   });
 
@@ -333,7 +332,7 @@ describe('SketchesComponent', () => {
     expect(root.querySelector('[data-sk-row="a"] [data-sk-state="fallback-focus-visible"]')).not.toBeNull();
   });
 
-  it('folds every state no variant is known to change while a compare is pending, and shows all from the toggle', async () => {
+  it('folds every state no variant is known to change while a compare is pending', async () => {
     const rows: SketchRow[] = [
       ...ROWS.slice(0, 1).map((row) => ({
         ...row,
@@ -372,19 +371,12 @@ describe('SketchesComponent', () => {
 
     expect(framesOf()).toEqual(['x open']);
     expect(root.querySelector('[data-sk-row="current"] [data-sk-frame="current rest"]')).toBeNull();
-    expect(root.querySelector('[data-sk-folded]')?.hasAttribute('data-sk-pending')).toBe(true);
+    expect(root.querySelector('[data-sk-folded]')).toBeNull();
     expect(root.querySelector('ethlete-sketch-head')?.parentElement?.classList).toContain('bottom-space-3');
-    expect(textOf(root.querySelector('[data-sk-folded] > span > span'))).toBe(LABELS.pendingStates(2));
-    expect(textOf(root.querySelector('[data-sk-folded] button'))).toBe(LABELS.showAllStates);
-
-    root.querySelector<HTMLButtonElement>('[data-sk-folded] button')?.click();
-    await fixture.whenStable();
-
-    expect(framesOf()).toEqual(['x rest', 'x open', 'x busy']);
   });
 
   it('selects a frame by key without activating it, so the wheel keeps panning, and reports a key it does not draw', async () => {
-    const fixture = await render({ camera: '100', statesOpen: true });
+    const fixture = await render({ camera: '100' });
     const root: HTMLElement = fixture.nativeElement;
     const activated = vi.fn();
 
@@ -397,16 +389,17 @@ describe('SketchesComponent', () => {
     expect(fixture.componentInstance.focusFrame('x nowhere')).toBe(false);
   });
 
-  it('sizes the fold toggle to its label instead of its row', async () => {
+  it('renders no unchanged state and no fold bar', async () => {
+    // The human found the fold bar bloat: an unchanged state is never drawn and nothing offers to show it.
     const rows: SketchRow[] = [
       { ...ROWS[0]!, shots: [...ROWS[0]!.shots, { state: 'busy', changed: false, height: 90 }] },
       { ...ROWS[1]!, shots: [...ROWS[1]!.shots, { state: 'busy', changed: false, height: 90 }] },
     ];
     const root: HTMLElement = (await render({ rows, camera: '100' })).nativeElement;
-    const toggle = root.querySelector('[data-sk-folded] button');
 
-    expect(toggle?.classList.contains('w-fit')).toBe(true);
-    expect(toggle?.classList.contains('w-full')).toBe(false);
+    expect(root.querySelector('[data-sk-state="busy"]')).toBeNull();
+    expect(root.querySelector('[data-sk-folded]')).toBeNull();
+    expect(root.textContent).not.toContain('unveränderte');
   });
 
   it('draws the same state set in Aktuell and every variant row', async () => {
@@ -838,7 +831,8 @@ describe('SketchesComponent', () => {
   });
 
   it('sizes each frame to the part width times the zoom and wraps narrow parts into columns', async () => {
-    const root: HTMLElement = (await render({ camera: '100', statesOpen: true })).nativeElement;
+    const rows = ROWS.map((row) => ({ ...row, shots: row.shots.map((shot) => ({ ...shot, changed: true })) }));
+    const root: HTMLElement = (await render({ camera: '100', rows })).nativeElement;
     const frame = root.querySelector<HTMLElement>('[data-sk-row="x"] [data-sk-frame="x open"]');
     const stage = root.querySelector<HTMLElement>('[data-sk-row="x"] [data-sk-stage]');
 
@@ -1181,7 +1175,7 @@ describe('SketchesComponent', () => {
     expect(columns()).toBe(before);
   });
 
-  it('shows a state neither dimmed nor first changed while its compare is pending', async () => {
+  it('shows no state while its compare is pending or failed', async () => {
     const pending = ROWS.map((row) => ({ ...row, shots: row.shots.map((shot) => ({ ...shot, changed: null })) }));
     const fixture = await render({ camera: '100', rows: pending });
     const root: HTMLElement = fixture.nativeElement;
@@ -1189,17 +1183,13 @@ describe('SketchesComponent', () => {
 
     expect(statesOf()).toEqual([]);
     expect(root.querySelector('[data-sk-row="current"]')).not.toBeNull();
-    expect(textOf(root.querySelector('[data-sk-folded] > span > span'))).toBe(LABELS.pendingStates(2));
+    expect(root.querySelector('[data-sk-folded]')).toBeNull();
 
     fixture.componentRef.setInput('listError', 'Failed to fetch');
     await fixture.whenStable();
 
-    expect(textOf(root.querySelector('[data-sk-folded] > span > span'))).toBe(LABELS.pendingFailed(2));
-
-    root.querySelector<HTMLButtonElement>('[data-sk-folded] button')?.click();
-    await fixture.whenStable();
-
-    expect(statesOf()).toEqual(['rest', 'open']);
+    expect(statesOf()).toEqual([]);
+    expect(root.querySelector('[data-sk-folded]')).toBeNull();
     expect(root.querySelector('[data-sk-row="x"] .opacity-50')).toBeNull();
     expect(root.querySelector('[data-sk-first-change]')).toBeNull();
   });
@@ -1763,9 +1753,9 @@ describe('SketchesComponent', () => {
 
   it('opens at a restored camera and selects a clicked frame', async () => {
     mockWorldSize(LIST_WIDTH + 500, 900);
-    const fixture = await render({ restoredCamera: { zoom: 0.5, x: -40, y: -60 }, statesOpen: true });
+    const fixture = await render({ restoredCamera: { zoom: 0.5, x: -40, y: -60 } });
     const root: HTMLElement = fixture.nativeElement;
-    const frame = root.querySelector<HTMLElement>('[data-sk-frame="x rest"]');
+    const frame = root.querySelector<HTMLElement>('[data-sk-frame="x open"]');
 
     expect(root.querySelector<HTMLElement>('[data-sk-rows] > div')?.style.transform).toBe(
       'translate(-40px, -60px) scale(1)',
