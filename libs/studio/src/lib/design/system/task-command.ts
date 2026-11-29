@@ -14,7 +14,6 @@ import { BuildReadyInputs } from './part-build-ready';
 import {
   allowedFilesOf,
   importedSdkDesignFilesOf,
-  changesOnlySourceLines,
   designFilesOf,
   filesOutsideOf,
   gitDiffFilesOf,
@@ -38,6 +37,7 @@ import {
 import { repoRootOf } from './reachable-files';
 import { partKeyOf, ResolvedProduct } from './resolve-product';
 import { THEMING_TEXT } from './theming-text';
+import { changesOnlyThemeBridge, foundationTokensOf } from './theme-bridge';
 import { partBuilderOf } from './part-builder';
 import { argsOf, configOf, oneProductOf } from './sketch/cli-args';
 import { parseTarget } from './sketch/sketch';
@@ -272,7 +272,11 @@ export const designTask = async (options: {
       }
       const unlisted = filesOutsideOf({ files, allowed }).filter(
         (file) =>
-          file !== stylesheet || !changesOnlySourceLines((options.patch ?? gitDiffPatchOf)({ root, range, file })),
+          file !== stylesheet ||
+          !changesOnlyThemeBridge({
+            patch: (options.patch ?? gitDiffPatchOf)({ root, range, file }),
+            tokens: foundationTokensOf(product),
+          }),
       );
       const reader = readerOf(range);
 
@@ -298,7 +302,7 @@ export const designTask = async (options: {
       console.error(`${outside.length} file${outside.length === 1 ? '' : 's'} of ${range} outside the allowed files:`);
       outside.forEach((file) => console.error(`  ${file}`));
       console.error(
-        `allowed: ${[...allowed, ...(stylesheet ? [`${stylesheet} (@source lines)`] : []), 'wiring files'].join(', ')}`,
+        `allowed: ${[...allowed, ...(stylesheet ? [`${stylesheet} (@source lines, @theme foundation-token bridges)`] : []), 'wiring files'].join(', ')}`,
       );
 
       const owners = ownerPartsOf({ product, files: outside, except: parts });
@@ -422,7 +426,7 @@ export const designTask = async (options: {
   if (unported.length > 0) console.log(`port: no input on ${task.component} for ${unported.join(', ')}`);
   console.log('allowed files:');
   allowed.forEach((pattern) => console.log(`  ${pattern}`));
-  if (stylesheet) console.log(`  ${stylesheet} (@source lines)`);
+  if (stylesheet) console.log(`  ${stylesheet} (@source lines, @theme foundation-token bridges)`);
   const wiring = wiringAt('HEAD', task.component);
 
   console.log(wiring.length > 0 ? 'wiring files:' : 'wiring files: none yet');

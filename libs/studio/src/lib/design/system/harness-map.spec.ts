@@ -236,6 +236,50 @@ describe('task --verify and the app stylesheet', () => {
     expect(await verify("-@source inline('w-12');\n+@source inline('w-12');\n+body { margin: 0; }\n")).toBe(1);
     expect(lines).toContain(`  ${stylesheet}`);
   });
+
+  it('allows the @theme state fills of Studio that reference only foundation tokens', async () => {
+    output();
+    const { target, write } = checkout();
+    const stylesheet = 'apps/app-a/src/styles.css';
+    const studioPatch = readFileSync(join(__dirname, '__fixtures__/studio-styles-b966.patch'), 'utf8');
+    const verify = (patch: string) =>
+      designTask({
+        target,
+        argv: ['components/chip', '--product', 'app-a', '--url', 'http://localhost:1', '--verify'],
+        invocation: 'et design',
+        load: async () => ({ default: {} }),
+        refusals: async () => [],
+        diff: () => [stylesheet, 'libs/chip/chip.component.ts'],
+        last: () => null,
+        patch: () => patch,
+        compare: vi.fn(async () => ({ green: true, states: {} })),
+        actions: vi.fn(async () => []),
+      });
+
+    write('apps/app-a/project.json', JSON.stringify({ targets: { build: { options: { styles: [stylesheet] } } } }));
+    write(
+      join(DESIGN_DIR, 'app-a/foundations/colors/colors.ts'),
+      'export default definePart({ states: { default: {} } });\n',
+    );
+    write(
+      join(DESIGN_DIR, 'app-a/foundations/colors/colors.css'),
+      ':root { --text: #111; --text-muted: #555; --text-subtle: #777; --focus-ring: #00f; ' +
+        '--state-hover: 8%; --state-hover-selected: 12%; --state-press: 16%; }\n',
+    );
+    expect(harness(target)).toBe(0);
+    expect(
+      writePartRecord({
+        product: resolveProduct({ target, name: 'app-a', config: { harness: HARNESS } }),
+        part: 'components/chip',
+        origin: originOf('spec'),
+      }),
+    ).not.toBeNull();
+
+    expect(await verify(studioPatch)).toBe(0);
+    expect(await verify(studioPatch.replace('var(--state-press)', '40%'))).toBe(0);
+    expect(await verify(studioPatch.replace('var(--state-press), transparent', 'var(--state-press), #000'))).toBe(1);
+    expect(await verify(`${studioPatch}+.x { color: var(--text); }\n`)).toBe(1);
+  });
 });
 
 describe('design check and design ready with a stale harness map', () => {

@@ -438,16 +438,9 @@ export const gitFilesAtOf = (options: { root: string; range: string }) => {
   };
 };
 
-/** Whether a `git diff -U0` patch adds or removes only Tailwind `@source` lines. */
-export const changesOnlySourceLines = (patch: string) =>
-  patch
-    .split('\n')
-    .filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---) /.test(line))
-    .every((line) => /^@source\b/.test(line.slice(1).trim()));
-
-/** The `git diff -U0` patch of one file in a range. */
+/** The `git diff` patch of one file in a range, with the whole file as context. */
 export const gitDiffPatchOf = (options: { root: string; range: string; file: string }) =>
-  git(['diff', '-U0', options.range, '--', options.file], { cwd: options.root, stdio: 'pipe' });
+  git(['diff', '--unified=1000000', options.range, '--', options.file], { cwd: options.root, stdio: 'pipe' });
 
 /** The git range `--verify` checks: a range as given, a single commit `x` as `x^..x`. */
 export const verifyRangeOf = (rev: string) => (rev.includes('..') ? rev : `${rev}^..${rev}`);
