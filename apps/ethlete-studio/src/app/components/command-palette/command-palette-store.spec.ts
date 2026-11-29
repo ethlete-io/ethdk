@@ -24,8 +24,6 @@ class HostComponent {
   }
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
-
 const render = async () => {
   TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideOverlay()] });
 
@@ -40,7 +38,6 @@ const render = async () => {
   const press = async (target: EventTarget, init: KeyboardEventInit) => {
     target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
     await fixture.whenStable();
-    await settle();
   };
 
   return { fixture, field, palette, input, press };
@@ -54,9 +51,8 @@ describe('CommandPaletteStore', () => {
 
     field.click();
     await fixture.whenStable();
-    await settle();
 
-    expect(palette()).not.toBeNull();
+    await vi.waitFor(() => expect(palette()).not.toBeNull());
     expect(palette()?.closest('[role="dialog"]')?.getAttribute('aria-label')).toBe('Befehlsrahmen');
   });
 
@@ -64,13 +60,13 @@ describe('CommandPaletteStore', () => {
     const { palette, press, fixture } = await render();
 
     await press(document, { key: 'k', code: 'KeyK', ctrlKey: true });
-    expect(palette()).not.toBeNull();
+    await vi.waitFor(() => expect(palette()).not.toBeNull());
 
     await press(document, { key: 'k', code: 'KeyK', ctrlKey: true });
-    await fixture.whenStable();
-    await settle();
-    expect(palette()).toBeNull();
-    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('button'));
+    await vi.waitFor(() => {
+      expect(palette()).toBeNull();
+      expect(document.activeElement).toBe(fixture.nativeElement.querySelector('button'));
+    });
   });
 
   it('closes on Escape and returns focus to the search field', async () => {
@@ -78,13 +74,12 @@ describe('CommandPaletteStore', () => {
 
     field.click();
     await fixture.whenStable();
-    await settle();
+    await vi.waitFor(() => expect(input()).not.toBeNull());
     const search = input();
 
-    expect(search).not.toBeNull();
     await press(search as HTMLInputElement, { key: 'Escape', code: 'Escape' });
 
-    expect(document.activeElement).toBe(field);
+    await vi.waitFor(() => expect(document.activeElement).toBe(field));
   });
 
   it('opens the chosen entry and lists it as recently opened next time', async () => {
@@ -92,20 +87,27 @@ describe('CommandPaletteStore', () => {
 
     field.click();
     await fixture.whenStable();
-    await settle();
+    await vi.waitFor(() => expect(input()).not.toBeNull());
     const search = input() as HTMLInputElement;
 
+    await vi.waitFor(() => expect(document.activeElement).toBe(search));
     search.value = 'sett';
     search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    await vi.waitFor(() =>
+      expect(palette()?.querySelector('[aria-selected="true"]')?.textContent).toContain('settings'),
+    );
     await press(search, { key: 'Enter', code: 'Enter' });
 
-    expect(fixture.componentInstance.chosen).toEqual([ENTRIES[1]]);
+    await vi.waitFor(() => expect(fixture.componentInstance.chosen).toEqual([ENTRIES[1]]));
+    await vi.waitFor(() => expect(palette()).toBeNull());
 
     field.click();
     await fixture.whenStable();
-    await settle();
 
-    expect(palette()?.textContent).toContain('Zuletzt geöffnet');
-    expect(palette()?.textContent).toContain('settings');
+    await vi.waitFor(() => {
+      expect(palette()?.textContent).toContain('Zuletzt geöffnet');
+      expect(palette()?.textContent).toContain('settings');
+    });
   });
 });

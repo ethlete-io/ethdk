@@ -17,8 +17,6 @@ class HostComponent {
   public dialogs = injectStudioMenuDialogs();
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
-
 const openAbout = async () => {
   TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideOverlay()] });
 
@@ -32,9 +30,10 @@ const openAbout = async () => {
   opener.focus();
   opener.click();
   await fixture.whenStable();
-  await settle();
 
   const dialog = () => document.querySelector<HTMLElement>('ethlete-about-dialog');
+
+  await vi.waitFor(() => expect(dialog()?.querySelector('button[aria-label="Schließen"]')).not.toBeNull());
 
   return { fixture, opener, dialog };
 };
@@ -62,10 +61,11 @@ describe('AboutDialogComponent', () => {
     expect(close).not.toBeNull();
     close?.click();
     await fixture.whenStable();
-    await settle();
 
-    expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(opener);
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    });
   });
 
   it('closes on Escape and returns focus to the opener', async () => {
@@ -75,10 +75,11 @@ describe('AboutDialogComponent', () => {
       new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }),
     );
     await fixture.whenStable();
-    await settle();
 
-    expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(opener);
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    });
   });
 
   it('emits close from the close button', async () => {
@@ -93,12 +94,12 @@ describe('AboutDialogComponent', () => {
       }),
     );
 
-    await settle();
+    await vi.waitFor(() => expect(document.querySelector('button[aria-label="Schließen"]')).not.toBeNull());
     document.querySelector<HTMLButtonElement>('button[aria-label="Schließen"]')?.click();
 
     expect(closed).toHaveBeenCalledTimes(1);
 
     ref.close();
-    await settle();
+    await vi.waitFor(() => expect(document.querySelector('ethlete-about-dialog')).toBeNull());
   });
 });

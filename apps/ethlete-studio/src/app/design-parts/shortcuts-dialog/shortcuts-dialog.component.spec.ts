@@ -60,6 +60,7 @@ describe('ShortcutsDialogComponent', () => {
     const { dialogs, press } = await render();
 
     await press({ key: '/', code: 'Slash', ctrlKey: true });
+    await vi.waitFor(() => expect(dialogs()).toHaveLength(1));
 
     const dialog = dialogs()[0];
     const rows = [...(dialog?.querySelectorAll('dl > div') ?? [])].map((row) => row.querySelector('dt')?.textContent);
@@ -87,7 +88,7 @@ describe('ShortcutsDialogComponent', () => {
 
     shortcuts.click();
     await fixture.whenStable();
-    await settle();
+    await vi.waitFor(() => expect(dialogs()).toHaveLength(1));
     await press({ key: '/', code: 'Slash', ctrlKey: true });
 
     expect(dialogs()).toHaveLength(1);
@@ -99,17 +100,18 @@ describe('ShortcutsDialogComponent', () => {
     shortcuts.focus();
     shortcuts.click();
     await fixture.whenStable();
-    await settle();
+    await vi.waitFor(() => expect(dialogs()).toHaveLength(1));
     await press({ key: 'Escape', code: 'Escape' });
 
-    expect(dialogs()).toHaveLength(0);
-    expect(document.activeElement).toBe(shortcuts);
+    await vi.waitFor(() => {
+      expect(dialogs()).toHaveLength(0);
+      expect(document.activeElement).toBe(shortcuts);
+    });
 
     shortcuts.click();
     await fixture.whenStable();
-    await settle();
 
-    expect(dialogs()).toHaveLength(1);
+    await vi.waitFor(() => expect(dialogs()).toHaveLength(1));
   });
 
   it('ignores / without Ctrl', async () => {
@@ -141,12 +143,12 @@ describe('ShortcutsDialogComponent', () => {
       }),
     );
 
-    await settle();
+    await vi.waitFor(() => expect(document.querySelector('button[aria-label="Schließen"]')).not.toBeNull());
     document.querySelector<HTMLButtonElement>('button[aria-label="Schließen"]')?.click();
 
     expect(closed).toHaveBeenCalledTimes(1);
 
     ref.close();
-    await settle();
+    await vi.waitFor(() => expect(document.querySelector('ethlete-shortcuts-dialog')).toBeNull());
   });
 });

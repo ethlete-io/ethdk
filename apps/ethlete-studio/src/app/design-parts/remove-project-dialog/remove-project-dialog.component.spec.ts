@@ -21,8 +21,6 @@ class HostComponent {
   }
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
-
 const openRemove = async () => {
   TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideOverlay()] });
 
@@ -36,9 +34,11 @@ const openRemove = async () => {
   opener.focus();
   opener.click();
   await fixture.whenStable();
-  await settle();
 
   const dialog = () => document.querySelector<HTMLElement>('ethlete-remove-project-dialog');
+
+  await vi.waitFor(() => expect(dialog()?.querySelectorAll('button')).toHaveLength(2));
+
   const buttonOf = (label: string) =>
     [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
       (button) => button.textContent?.trim() === label,
@@ -66,10 +66,9 @@ describe('RemoveProjectDialogComponent', () => {
 
     buttonOf('Entfernen')?.click();
     await fixture.whenStable();
-    await settle();
 
+    await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(fixture.componentInstance.confirmed).toHaveBeenCalledTimes(1);
-    expect(dialog()).toBeNull();
   });
 
   it('closes on Abbrechen without confirming and returns focus to the opener', async () => {
@@ -77,10 +76,11 @@ describe('RemoveProjectDialogComponent', () => {
 
     buttonOf('Abbrechen')?.click();
     await fixture.whenStable();
-    await settle();
 
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    });
     expect(fixture.componentInstance.confirmed).not.toHaveBeenCalled();
-    expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(opener);
   });
 });

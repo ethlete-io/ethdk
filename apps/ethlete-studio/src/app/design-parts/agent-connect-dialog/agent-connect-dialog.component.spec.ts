@@ -22,7 +22,9 @@ const open = async (setup: { entry: string | null; checkout: string; plugin?: st
     }),
   );
 
-  await settle();
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role="dialog"] button[aria-label="Schließen"]')).not.toBeNull(),
+  );
 
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
 

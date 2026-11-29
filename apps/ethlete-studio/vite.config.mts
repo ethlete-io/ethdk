@@ -29,5 +29,6 @@ export default defineConfig(() => ({
     setupFiles: ['../../tools/vitest/spec-tmp.setup.mjs', 'src/test-setup.mjs'],
     maxWorkers: specWorkers,
     reporters: ['default'],
+    vmMemoryLimit: '500MB',
   },
 }));

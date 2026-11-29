@@ -110,7 +110,7 @@ describe('the shared design event stream', () => {
     first().emit('parts', 'not json');
     first().emit('error');
     first().emit('open');
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.waitFor(() => expect(changes).toHaveLength(5));
 
     expect(changes).toEqual([
       { kind: 'calls' },
