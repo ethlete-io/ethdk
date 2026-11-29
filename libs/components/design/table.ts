@@ -166,7 +166,7 @@ const bodyCell = (options: TableMockOptions, column: number) => (cell: TableCell
       : '';
   const extra = resolved.attributes ? ` ${resolved.attributes}` : '';
 
-  return `<div class="et-table-cell${sticky.className}" role="cell"${attr('data-align', options.columns[column]?.align)}${attr('data-state', resolved.state)}${attr('tabindex', options.cellNavigation ? -1 : undefined)}${sticky.style}${extra}>${mark}<span class="et-table-cell-text">${resolved.value}</span></div>`;
+  return `<div class="et-table-cell${sticky.className}" role="cell"${attr('data-align', options.columns[column]?.align)}${attr('data-state', resolved.state)}${attr('tabindex', options.cellNavigation ? -1 : undefined)}${sticky.style}${extra}>${mark}<span class="et-table-cell-text" title="${resolved.value}" data-et-skip="TRUNCATED">${resolved.value}</span></div>`;
 };
 
 const leadHeaderCells = (options: TableMockOptions) =>

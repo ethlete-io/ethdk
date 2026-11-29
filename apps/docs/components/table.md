@@ -220,6 +220,8 @@ screen reader still names each column; they only take no space on screen.
 
 Each value of the `TableColumns<T>` record:
 
+A cell without an `etTableCell` template clips a long value with an ellipsis and carries the full value as its `title`.
+
 | Field              | Default               | Description                                                                                                                        |
 | ------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `value`            | - (required)          | `(row: T) => V` - the typed cell accessor. Rendered directly unless an `etTableCell` template is registered.                       |

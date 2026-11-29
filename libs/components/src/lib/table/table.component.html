@@ -256,7 +256,7 @@
               @if (cell.template; as bodyTemplate) {
                 <ng-container *ngTemplateOutlet="bodyTemplate; context: cell.context" />
               } @else {
-                <span class="et-table-cell-text">{{ cell.value }}</span>
+                <span [attr.title]="cell.value" class="et-table-cell-text">{{ cell.value }}</span>
               }
             }
           </div>
