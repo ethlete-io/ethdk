@@ -126,12 +126,17 @@ describe('deniedClassesOf', { timeout: 30_000 }, () => {
     const target = acme();
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    write(target, 'acme/pages/home/home.ts', part('<div class="bg-surface"></div>'));
+    vi.stubEnv('CI', '');
 
-    expect(await checkDesign({ target, argv: ['--product', 'acme'], invocation: 'et design' })).toBe(1);
-    expect(error.mock.calls.flat().some((line) => /^DENIED-CLASS /.test(String(line)))).toBe(true);
+    try {
+      write(target, 'acme/pages/home/home.ts', part('<div class="bg-surface"></div>'));
 
-    error.mockRestore();
+      expect(await checkDesign({ target, argv: ['--product', 'acme', '--rules'], invocation: 'et design' })).toBe(1);
+      expect(error.mock.calls.flat().some((line) => /^DENIED-CLASS /.test(String(line)))).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+      error.mockRestore();
+    }
   });
 
   it('blocks a sketch variant only on a denied class it adds', () => {

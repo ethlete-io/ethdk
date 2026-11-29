@@ -1,5 +1,5 @@
-import { readFileSync, statSync } from 'fs';
-import { resolve } from 'path';
+import { readFileSync, realpathSync, statSync } from 'fs';
+import { isAbsolute, relative, resolve, sep } from 'path';
 import { Writable } from 'stream';
 import { pathToFileURL } from 'url';
 
@@ -59,6 +59,16 @@ const errorSummary = (text: string | undefined) =>
     .split('\n', 3)
     .map((line) => line.trim())
     .join(' ') ?? '';
+
+const rebasePath = (from: string, to: string) => (file: string) => {
+  const absolute = resolve(from, file);
+
+  if (from === to) return absolute;
+
+  const local = relative(from, absolute);
+
+  return local === '..' || local.startsWith(`..${sep}`) || isAbsolute(local) ? absolute : resolve(to, local);
+};
 
 let configLoadQueue = Promise.resolve();
 
@@ -180,11 +190,13 @@ export const startWarmVitest = async (options: {
   config: string;
   createVitest?: CreateVitest;
 }): Promise<WarmVitest> => {
-  const { root } = options;
+  const root = realpathSync(options.root);
+  const toVitestPath = rebasePath(options.root, root);
+  const toCallerPath = rebasePath(root, options.root);
   const createVitest = options.createVitest ?? (await loadCreateVitest(root));
   const vitest = await createVitestInTestEnv(() =>
     createVitest(
-      { config: resolve(root, options.config), watch: false, passWithNoTests: true, pool: 'forks', reporters: [] },
+      { config: toVitestPath(options.config), watch: false, passWithNoTests: true, pool: 'forks', reporters: [] },
       {},
       { stdout: quiet(), stderr: quiet() },
     ),
@@ -196,7 +208,7 @@ export const startWarmVitest = async (options: {
   let queue: Promise<unknown> = Promise.resolve();
 
   const runNow = async (specs: string[], watched: string[]) => {
-    const files = new Set([...graphFilesOf(vitest), ...watched.map((file) => resolve(root, file))]);
+    const files = new Set([...graphFilesOf(vitest), ...watched.map(toVitestPath)]);
 
     for (const file of files) {
       const { print } = stampOf(file);
@@ -208,7 +220,7 @@ export const startWarmVitest = async (options: {
     }
 
     const startedAt = Date.now();
-    const chosen = await vitest.globTestSpecifications(specs.map((spec) => resolve(root, spec)));
+    const chosen = await vitest.globTestSpecifications(specs.map(toVitestPath));
     const result = await vitest.runTestSpecifications(chosen);
 
     for (const file of graphFilesOf(vitest)) {
@@ -218,7 +230,11 @@ export const startWarmVitest = async (options: {
       if (!seen.has(file)) seen.set(file, changedAt < startedAt ? print : 'read during a change');
     }
 
-    return failuresOf(result.testModules, result.unhandledErrors);
+    const failures = failuresOf(result.testModules, result.unhandledErrors);
+
+    return typeof failures === 'string'
+      ? failures
+      : failures.map(({ file, failed }) => ({ file: toCallerPath(file), failed }));
   };
 
   return {

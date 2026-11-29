@@ -1,5 +1,5 @@
 import { spawnSync } from 'child_process';
-import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -7,13 +7,17 @@ import { keepSpecRunsWarm, runRelatedSpecs } from './app-spec';
 import { startWarmVitest } from './warm-vitest';
 
 const projectOf = () => {
-  const root = mkdtempSync(join(tmpdir(), 'warm-vitest-'));
+  const dir = mkdtempSync(join(tmpdir(), 'warm-vitest-'));
+  const checkout = join(dir, 'checkout');
+  const root = join(dir, 'linked');
   const write = (file: string, text: string) => {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
     utimesSync(join(root, file), new Date(), new Date(Date.now() + 1000 * Math.random()));
   };
 
+  mkdirSync(checkout);
+  symlinkSync(checkout, root, 'junction');
   write(
     'app/vite.config.mts',
     "export default { root: import.meta.dirname, test: { globals: true, include: ['src/**/*.spec.ts'] } };",
@@ -22,11 +26,11 @@ const projectOf = () => {
   write('app/src/sum.spec.ts', "import { sum } from './sum';\n\nit('adds', () => expect(sum(1, 2)).toBe(3));\n");
   spawnSync('git', ['init', '-q'], { cwd: root });
 
-  return { root, write };
+  return { root, write, remove: () => rmSync(dir, { recursive: true, force: true }) };
 };
 
 it('loads the config with the CLI test environment and restores the resident environment', async () => {
-  const { root, write } = projectOf();
+  const { root, write, remove } = projectOf();
   const config = 'app/vite.config.mts';
   const spec = 'app/src/sum.spec.ts';
 
@@ -59,12 +63,12 @@ it('loads the config with the CLI test environment and restores the resident env
     }
   } finally {
     vi.unstubAllEnvs();
-    rmSync(root, { recursive: true, force: true });
+    remove();
   }
 }, 60_000);
 
 it('includes a bounded number of lines from a test error', async () => {
-  const { root, write } = projectOf();
+  const { root, write, remove } = projectOf();
   const spec = 'app/src/sum.spec.ts';
 
   write(
@@ -88,12 +92,12 @@ it('includes a bounded number of lines from a test error', async () => {
       await warm.close();
     }
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    remove();
   }
 }, 60_000);
 
 describe('keepSpecRunsWarm', () => {
-  const { root, write } = projectOf();
+  const { root, write, remove } = projectOf();
   const started: string[] = [];
   const close = keepSpecRunsWarm((options) => {
     started.push(options.config);
@@ -103,7 +107,7 @@ describe('keepSpecRunsWarm', () => {
 
   afterAll(async () => {
     await close();
-    rmSync(root, { recursive: true, force: true });
+    remove();
   });
 
   const check = () => runRelatedSpecs({ root, config: 'app/vite.config.mts', files: [join(root, 'app/src/sum.ts')] });

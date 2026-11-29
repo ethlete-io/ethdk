@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'path';
 
 export const RENDER_WORKER_ENV = 'ETHLETE_SPEC_RENDER_WORKER';
 export const SOURCE_WORKERS_ENV = 'ETHLETE_SPEC_SOURCE_WORKERS';
-export const SOURCE_WORKERS = ['merge-worker', 'sketch-check-worker'] as const;
+export const SOURCE_WORKERS = ['merge-worker', 'pixel-pair-worker', 'sketch-check-worker'] as const;
 
 const buildRenderWorker = async (root: string) => {
   const { buildSync } = await import('esbuild');

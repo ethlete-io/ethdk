@@ -83,3 +83,61 @@ if (typeof document !== 'undefined') {
     });
   }
 }
+
+// B982-TEMP-START
+import { appendFileSync as b982Append, mkdirSync as b982Mkdir, readFileSync as b982Read } from 'node:fs';
+const b982Dir = `../../tmp/b982-cpu/${process.env['B982_RUN'] ?? 'x'}`;
+b982Mkdir(b982Dir, { recursive: true });
+const b982File = `${b982Dir}/${process.pid}-${Math.random().toString(36).slice(2)}.jsonl`;
+const b982Tick = () => {
+  const ticks = (pid) => {
+    try {
+      const f = b982Read(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ');
+      return (Number(f[11]) + Number(f[12])) * 10;
+    } catch {
+      return -1;
+    }
+  };
+  let cg = {};
+  try {
+    cg = Object.fromEntries(
+      b982Read('/sys/fs/cgroup/cpu.stat', 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => l.split(' '))
+        .map(([k, v]) => [k, Number(v)]),
+    );
+  } catch {
+    cg = {};
+  }
+  const cpu = process.cpuUsage();
+  return {
+    t: performance.now(),
+    self: (cpu.user + cpu.system) / 1000,
+    parent: ticks(process.ppid),
+    cgUse: (cg.usage_usec ?? 0) / 1000,
+    cgThr: (cg.throttled_usec ?? 0) / 1000,
+    cgN: cg.nr_throttled ?? 0,
+  };
+};
+let b982Start;
+beforeEach(() => {
+  b982Start = b982Tick();
+});
+afterEach((context) => {
+  const end = b982Tick();
+  b982Append(
+    b982File,
+    JSON.stringify({
+      file: expect.getState().testPath,
+      name: context.task.name,
+      wall: Math.round(end.t - b982Start.t),
+      self: Math.round(end.self - b982Start.self),
+      parent: Math.round(end.parent - b982Start.parent),
+      cgUse: Math.round(end.cgUse - b982Start.cgUse),
+      cgThr: Math.round(end.cgThr - b982Start.cgThr),
+      cgN: end.cgN - b982Start.cgN,
+    }) + '\n',
+  );
+});
+// B982-TEMP-END
