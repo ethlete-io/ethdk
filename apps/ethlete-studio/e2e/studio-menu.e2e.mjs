@@ -5,6 +5,7 @@ import { withStudio } from '../../../tools/scripts/verify-studio-headless.mjs';
 const root = resolve(import.meta.dirname, '../../..');
 const args = process.argv.slice(2);
 const built = args.includes('--built') ? resolve(args[args.indexOf('--built') + 1]) : undefined;
+const shot = args.includes('--shot') ? resolve(args[args.indexOf('--shot') + 1]) : undefined;
 
 process.env['DE_PORT'] ??= '4474';
 
@@ -115,6 +116,8 @@ const results = await withStudio(
         window.__hostCalls.push(command);
         if (command === 'help_open') return Promise.resolve(null);
         if (command === 'plugin:app|version') return Promise.resolve('0.2.0-e2e.1');
+        if (command === 'design_mcp_entry') return Promise.resolve('/opt/ethlete-studio/design/cli.mjs');
+        if (command === 'design_claude_plugin') return Promise.resolve(null);
 
         return invoke(command, args);
       };
@@ -205,6 +208,50 @@ const results = await withStudio(
       aboutClosed.gone && aboutClosed.focusOnTrigger,
       JSON.stringify(aboutClosed),
     );
+
+    await pick('Agent verbinden (MCP)');
+    await page.waitForSelector('ethlete-agent-connect-dialog section button[aria-label="Kopieren"]');
+
+    for (let tab = 0; tab < 6; tab++) {
+      const onCopy = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Kopieren');
+
+      if (onCopy) break;
+      await page.keyboard.press('Tab');
+    }
+
+    await page.waitForTimeout(300);
+    const copyRing = await page.evaluate(() => {
+      const button = document.activeElement;
+      const style = getComputedStyle(button);
+      const reach = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      const box = button.getBoundingClientRect();
+      const ring = {
+        top: box.top - reach,
+        right: box.right + reach,
+        bottom: box.bottom + reach,
+        left: box.left - reach,
+      };
+      const clipped = [];
+
+      for (let element = button.parentElement; element; element = element.parentElement) {
+        if (getComputedStyle(element).overflow === 'visible') continue;
+        const clip = element.getBoundingClientRect();
+
+        if (ring.top < clip.top || ring.right > clip.right || ring.bottom > clip.bottom || ring.left < clip.left) {
+          clipped.push(element.tagName.toLowerCase());
+        }
+        if (element.tagName === 'ETHLETE-AGENT-CONNECT-DIALOG') break;
+      }
+
+      return { label: button.getAttribute('aria-label'), outline: style.outlineStyle, reach, clipped };
+    });
+    check(
+      'Agent verbinden: the focused copy button ring is clipped by no block',
+      copyRing.label === 'Kopieren' && copyRing.outline !== 'none' && copyRing.clipped.length === 0,
+      JSON.stringify(copyRing),
+    );
+    if (shot) await page.locator('ethlete-agent-connect-dialog section').first().screenshot({ path: shot });
+    await closeWithEscape('ethlete-agent-connect-dialog');
 
     await pick('Hilfe');
     const calls = await page.evaluate(() => window.__hostCalls);

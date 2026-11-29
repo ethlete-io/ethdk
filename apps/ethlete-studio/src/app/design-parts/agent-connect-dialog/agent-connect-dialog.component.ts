@@ -36,7 +36,7 @@ import { AGENT_MCP_DIALOG_LABELS } from '../../i18n/shell-labels';
           @for (line of lines(); track line.client) {
             <section
               [attr.data-agent-mcp-line]="line.client"
-              class="flex flex-col overflow-hidden rounded-control-md bg-et-surface-tint/6"
+              class="flex flex-col rounded-control-md bg-et-surface-tint/6"
             >
               <div class="flex items-center justify-between gap-space-2 py-space-1 pr-space-1 pl-space-3">
                 <div class="flex min-w-0 flex-col">
