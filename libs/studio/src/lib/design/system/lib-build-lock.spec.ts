@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, utimesSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { setTimeout as delay } from 'timers/promises';
 import { describe, expect, it } from 'vitest';
 import { LockSystem } from '@ethlete/cli-core/api/lock';
-import { readFreshLibBuild } from './lib-build-lock';
+import { LEGACY_READER_MAX_AGE_MS, processStartTime, readFreshLibBuild } from './lib-build-lock';
 
 const systemOf = (pid: number, dead: number[] = []): LockSystem => ({
   now: () => Date.now(),
@@ -31,6 +31,37 @@ const fakeBuild = () => {
 
   return { state, stale: () => state.stale, rebuild };
 };
+
+describe('processStartTime', () => {
+  it('reads the process creation time through powershell on Windows', () => {
+    const calls: string[][] = [];
+    const host = {
+      platform: 'win32' as const,
+      exec: (command: string, args: string[]) => {
+        calls.push([command, ...args]);
+
+        return '133800000000000000\r\n';
+      },
+      readStat: () => '',
+    };
+
+    expect(processStartTime(4242, host)).toBe('133800000000000000');
+    expect(calls[0]?.[0]).toBe('powershell');
+    expect(calls[0]?.join(' ')).toContain('Get-Process -Id 4242');
+  });
+
+  it('answers undefined on Windows when the process is gone', () => {
+    const host = {
+      platform: 'win32' as const,
+      exec: () => {
+        throw new Error('no such process');
+      },
+      readStat: () => '',
+    };
+
+    expect(processStartTime(4242, host)).toBeUndefined();
+  });
+});
 
 describe('readFreshLibBuild', () => {
   it('lets two design calls that start at once both pass, one rebuild at a time, the second waiting', async () => {
@@ -148,4 +179,20 @@ describe('readFreshLibBuild', () => {
     parent.release();
     expect(env).toEqual({});
   });
+
+  it('rebuilds past an old reader file without a start time', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'cli-lib-build-lock-'));
+    const { state, stale, rebuild } = fakeBuild();
+    const file = join(directory, 'readers', `${process.pid}-legacy.json`);
+
+    mkdirSync(join(directory, 'readers'));
+    writeFileSync(file, JSON.stringify({ pid: process.pid, hostname: 'host' }));
+
+    const old = (Date.now() - LEGACY_READER_MAX_AGE_MS - 60_000) / 1000;
+
+    utimesSync(file, old, old);
+
+    expect((await readFreshLibBuild({ directory, stale, rebuild, env: {}, system: systemOf(102) })).ok).toBe(true);
+    expect(state.builds).toBe(1);
+  }, 3000);
 });

@@ -2,7 +2,7 @@ import { writeDesignFile } from './design-file';
 import { randomUUID } from 'crypto';
 import { hostname } from 'os';
 import { execFileSync } from 'child_process';
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'fs';
 import { join } from 'path';
 import { setTimeout as delay } from 'timers/promises';
 import { acquireApiLock, LockSystem, releaseApiLock } from '@ethlete/cli-core/api/lock';
@@ -11,6 +11,8 @@ import { recordConcurrentHeavy, recordPhase } from '../timings';
 export const LIB_READER_ENV = 'ETHLETE_DESIGN_LIB_READER';
 
 const POLL_MS = 1000;
+
+export const LEGACY_READER_MAX_AGE_MS = 30 * 60 * 1000;
 
 const realSystem = (): LockSystem => ({
   now: () => Date.now(),
@@ -22,23 +24,41 @@ const realSystem = (): LockSystem => ({
 
 type Reader = { pid: number; hostname: string; startTime?: string; file: string };
 
+type StartTimeHost = {
+  platform: NodeJS.Platform;
+  exec: (command: string, args: string[]) => string;
+  readStat: (pid: number) => string;
+};
+
+const realHost: StartTimeHost = {
+  platform: process.platform,
+  exec: (command, args) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
+  readStat: (pid) => readFileSync(`/proc/${pid}/stat`, 'utf8'),
+};
+
 /** Start time of `pid` as an opaque string, or `undefined` where the platform gives none. */
-export const processStartTime = (pid: number): string | undefined => {
+export const processStartTime = (pid: number, host: StartTimeHost = realHost): string | undefined => {
   try {
-    if (process.platform === 'linux') {
-      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    if (host.platform === 'linux') {
+      const stat = host.readStat(pid);
 
       return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
     }
 
-    if (process.platform === 'win32') return undefined;
+    if (host.platform === 'win32') {
+      return (
+        host
+          .exec('powershell', [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            `(Get-Process -Id ${Math.trunc(pid)} -ErrorAction Stop).StartTime.ToFileTimeUtc()`,
+          ])
+          .trim() || undefined
+      );
+    }
 
-    return (
-      execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }).trim() || undefined
-    );
+    return host.exec('ps', ['-o', 'lstart=', '-p', String(pid)]).trim() || undefined;
   } catch {
     return undefined;
   }
@@ -50,9 +70,11 @@ const isAlive = (system: LockSystem, reader: Reader) => {
   try {
     system.kill(reader.pid, 0);
 
-    const current = reader.startTime ? processStartTime(reader.pid) : undefined;
+    if (!reader.startTime) return system.now() - statSync(reader.file).mtimeMs < LEGACY_READER_MAX_AGE_MS;
 
-    return !reader.startTime || !current || current === reader.startTime;
+    const current = processStartTime(reader.pid);
+
+    return !current || current === reader.startTime;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'ESRCH';
   }
