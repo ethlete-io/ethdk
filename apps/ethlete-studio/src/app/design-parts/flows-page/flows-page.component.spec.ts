@@ -39,16 +39,6 @@ const render = async () => {
 };
 
 describe('FlowsPageComponent', () => {
-  // The cold JIT compile of the component tree takes seconds on a throttled CPU; outside this hook it lands in the 5 s budget of the first case.
-  beforeAll(async () => {
-    const { fixture } = await render();
-
-    fixture.destroy();
-    TestBed.resetTestingModule();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  }, 30_000);
-
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();

@@ -1,9 +1,10 @@
 import { setupTestBed } from '@analogjs/vitest-angular/setup-testbed';
 import '@angular/compiler';
-import { afterEach, beforeEach } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect } from 'vitest';
 import { watchFrameworkWarnings } from './test-framework-warnings';
 import { watchSdkErrors } from './test-sdk-errors';
 import { slowCaseProblemOf } from './test-slow-case';
+import { warmSpecImports } from './test-warm-up';
 
 const takeSdkErrors = watchSdkErrors(console);
 const takeFrameworkWarnings = watchFrameworkWarnings(console);
@@ -16,6 +17,10 @@ console.error = (...args) => {
 };
 
 let caseStart = 0;
+
+beforeAll(() => {
+  warmSpecImports(expect.getState().testPath);
+}, 30_000);
 
 beforeEach(() => {
   caseStart = performance.now();

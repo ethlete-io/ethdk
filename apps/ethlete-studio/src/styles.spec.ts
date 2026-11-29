@@ -25,24 +25,24 @@ const compileStyles = () =>
   );
 
 describe('styles.css', () => {
-  it('turns off overscroll on the root only, so no inner box ends the scroll chain', () => {
-    const css = compileStyles();
+  let css = '';
 
+  beforeAll(() => {
+    css = compileStyles();
+  }, 30_000);
+
+  it('turns off overscroll on the root only, so no inner box ends the scroll chain', () => {
     expect(css).toMatch(/@layer base\s*{[\s\S]*html,\s*body\s*{\s*overscroll-behavior: none;/);
     expect(css).not.toMatch(/\*\s*{\s*overscroll-behavior/);
   });
 
   it('loads the merged Studio product tokens in the lowest layer', () => {
-    const css = compileStyles();
-
     expect(css).toMatch(/@layer studio-tokens, studio-farn, theme, base,/);
     expect(css).toMatch(/@layer studio-tokens\s*{[\s\S]*--accent: oklch\(0\.68 0\.11 190\)/);
     expect(css).toMatch(/@layer studio-tokens\s*{[\s\S]*--surface-dark-elevated: oklch\(/);
   });
 
   it('exposes the renamed font and radius tokens without shadowing Tailwind defaults', () => {
-    const css = compileStyles();
-
     expect(css).toMatch(
       /@layer studio-tokens\s*{[\s\S]*--font-ui: 'Source Sans 3', system-ui[\s\S]*--radius-control-md: 0\.6rem/,
     );
@@ -53,8 +53,6 @@ describe('styles.css', () => {
 
   // The Studio themes are generated from the colours foundation and verified with --check.
   it('keeps the SDK themes generated from the colours part', () => {
-    const css = compileStyles();
-
     expect(css).toMatch(/@layer studio-tokens, studio-farn, theme, base, components, studio-sdk, utilities;/);
     expect(css).not.toMatch(/--et-surface-background: from var\(/);
     expect(css).toMatch(/@layer studio-sdk\s*{[\s\S]*--et-form-field-control-min-height: var\(--control-md\)/);
@@ -70,8 +68,6 @@ describe('styles.css', () => {
   });
 
   it('gives every Studio menu the control-md item height and text-md item font once', () => {
-    const css = compileStyles();
-
     expect(css).toMatch(
       /@layer studio-sdk\s*{[\s\S]*\.et-menu\s*{\s*--et-menu-item-height: var\(--control-md\);\s*--et-menu-item-font-size: var\(--text-md\);/,
     );
@@ -85,7 +81,7 @@ describe('styles.css', () => {
     const inputs = project.targets.build.options.assets
       .filter(({ output }) => output === '@assets')
       .map(({ input }) => input);
-    const loaded = [...compileStyles().matchAll(/url\(['"]?@assets\/([^'")]+)/g)].map(([, path]) => path as string);
+    const loaded = [...css.matchAll(/url\(['"]?@assets\/([^'")]+)/g)].map(([, path]) => path as string);
     const missing = loaded.filter((path) => !inputs.some((input) => existsSync(join(root, input, path))));
 
     expect(loaded).toContain('fonts/source-sans-3-latin-wght-normal.woff2');

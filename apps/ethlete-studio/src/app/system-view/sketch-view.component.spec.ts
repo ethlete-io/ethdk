@@ -147,28 +147,6 @@ const configure = () =>
   });
 
 describe('SketchViewComponent', () => {
-  // The cold JIT compile of the component tree takes seconds on a loaded CI runner; outside this hook it lands in the 5 s budget of the first case.
-  beforeAll(() => {
-    vi.stubGlobal('fetch', noComments);
-    vi.stubGlobal('EventSource', SilentEventSource);
-    vi.stubGlobal('ResizeObserver', SilentResizeObserver);
-    configure();
-
-    const fixture = TestBed.createComponent(SketchViewComponent);
-
-    fixture.componentRef.setInput('port', 4402);
-    fixture.componentRef.setInput('product', PRODUCT);
-    fixture.componentRef.setInput('sketch', ROUNDED);
-    fixture.componentRef.setInput('part', CARD);
-    fixture.componentRef.setInput('cameraKey', 'web sketch:components/card');
-    fixture.componentRef.setInput('shell', SHELL);
-    fixture.detectChanges();
-    fixture.destroy();
-    TestBed.resetTestingModule();
-    vi.unstubAllGlobals();
-    localStorage.clear();
-  }, 30_000);
-
   beforeEach(() => {
     localStorage.clear();
     vi.stubGlobal('EventSource', SilentEventSource);
