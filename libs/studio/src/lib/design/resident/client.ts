@@ -346,7 +346,10 @@ export const ensureResident = async (target: string, client: ResidentClient): Pr
   }
 };
 
-/** Sends one run request and writes its output as it arrives; null when the process ends or falls silent first. */
+/**
+ * Sends one run request and writes its output as it arrives; null when the process ends first, or falls silent and is
+ * gone. A silent process that is still alive (a long phase that blocks its event loop) is waited for.
+ */
 export const sendRun = ({
   found,
   asked,
@@ -400,7 +403,12 @@ export const sendRun = ({
       },
     );
 
-    request.setTimeout(client.silenceMs, () => request.destroy());
+    const onSilence = () => {
+      if (client.alive(found.pid)) request.setTimeout(client.silenceMs, onSilence);
+      else request.destroy();
+    };
+
+    request.setTimeout(client.silenceMs, onSilence);
     request.once('error', () => done(exit));
     request.end(JSON.stringify(asked));
   });

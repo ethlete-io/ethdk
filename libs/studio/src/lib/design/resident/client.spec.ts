@@ -32,6 +32,7 @@ const startFake = async (options: {
   build?: string;
   run?: ResidentRun;
   pid?: number;
+  beatMs?: number;
   onStop?: () => void;
 }) => {
   const { target, build = 'b1', pid = nextPid++ } = options;
@@ -48,6 +49,7 @@ const startFake = async (options: {
     identity: { pid, build, checkout: target },
     run: options.run ?? (async () => 0),
     onExit: stopped,
+    beatMs: options.beatMs,
   });
 
   closers.push(server.close);
@@ -198,6 +200,50 @@ describe('runThroughResident', () => {
     expect(client.start).not.toHaveBeenCalled();
     expect(err).toEqual([
       `the resident design process (pid ${hung}) did not answer and was stopped - running in-process\n`,
+    ]);
+  });
+
+  it('waits for a live process that falls silent past the silence limit', async () => {
+    const target = checkoutOf();
+
+    await startFake({
+      target,
+      beatMs: 60_000,
+      run: async () => {
+        process.stdout.write('header OK\n');
+        await delay(600);
+        process.stdout.write('slow specs OK\n');
+
+        return 0;
+      },
+    });
+
+    const { client, out, err } = clientOf({ silenceMs: 150 });
+
+    expect(await runThroughResident({ target, argv: ['compare', 'a/b'], invocation: 'et design', client })).toBe(0);
+    expect(out).toEqual(['header OK\n', 'slow specs OK\n']);
+    expect(err).toEqual([]);
+  });
+
+  it('falls back to the in-process path when a silent process is gone', async () => {
+    const target = checkoutOf();
+    const fake = await startFake({
+      target,
+      beatMs: 60_000,
+      run: async () => {
+        live.delete(fake.pid);
+        await delay(600);
+
+        return 0;
+      },
+    });
+    const { client, err } = clientOf({ silenceMs: 150 });
+    const began = Date.now();
+
+    expect(await runThroughResident({ target, argv: ['compare', 'a/b'], invocation: 'et design', client })).toBe(null);
+    expect(Date.now() - began).toBeLessThan(500);
+    expect(err).toEqual([
+      `the resident design process (pid ${fake.pid}) ended without an answer - running in-process\n`,
     ]);
   });
 
