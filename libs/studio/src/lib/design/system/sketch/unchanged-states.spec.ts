@@ -188,6 +188,29 @@ describe('unchangedStatesOf', () => {
     expect(await unchangedStatesOf({ product, sketch, variant: 'a', load: counting().load })).toEqual([]);
   });
 
+  it('leaves out a state of a token part whose stylesheet the variant recolours, though its markup is the same', async () => {
+    const target = mkdtempSync(join(tmpdir(), 'cli-design-unchanged-'));
+
+    cpSync(join(__dirname, '..', '__fixtures__'), target, { recursive: true });
+
+    const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'foundations', name: 'tokens' },
+      variants: ['a'],
+    }) as Sketch;
+    const tokens = resolve(variantDirOf(sketch, 'a'), 'foundations', 'tokens', 'tokens.css');
+    const load: SketchPartLoader = async () => ({
+      default: { states: { sheet: {} }, render: () => ({ body: '<dl class="acme-token"></dl>', styles: '' }) },
+    });
+
+    expect(product.tokens).toContain('foundations/tokens');
+
+    writeFileSync(tokens, readFileSync(tokens, 'utf8').replace('#ffffff', 'rgb(46 39 35)'));
+
+    expect(await unchangedStatesOf({ product, sketch, variant: 'a', load })).toEqual([]);
+  });
+
   it('names a state whose styles changed when every frame draws the same pixels', async () => {
     const { product, sketch, hero } = acme();
     const drawn: string[] = [];

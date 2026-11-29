@@ -54,14 +54,16 @@ export const renderedOf = async (load: () => Promise<unknown>): Promise<Rendered
   }
 };
 
-/** `true` when `overlaid` changes a part stylesheet the product's stylesheets `@import`, which no markup shows. */
+/** `true` when `overlaid` changes a part stylesheet the product's stylesheets `@import`, or the stylesheet of a
+ * token part (drawn under every part), which no markup shows. */
 export const restylesProductOf = (product: ResolvedProduct, overlaid: ResolvedProduct) => {
   const imported = productStylesheetFilesOf(product);
 
   return overlaid.parts.some((part) => {
     const own = product.parts.find((candidate) => partKeyOf(candidate) === partKeyOf(part));
+    const global = !!own?.css && (imported.has(resolve(own.css)) || product.tokens.includes(partKeyOf(part)));
 
-    return !!own?.css && imported.has(resolve(own.css)) && part.cssSource !== own.cssSource;
+    return global && part.cssSource !== own?.cssSource;
   });
 };
 
