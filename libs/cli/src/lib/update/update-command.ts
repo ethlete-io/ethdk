@@ -862,9 +862,7 @@ export const updateCommand = async (options: UpdateCommandOptions): Promise<numb
 
   if (leftBehind.length === 0) return code;
 
-  console.error(
-    `\nNot updated (${leftBehind.length}), the rest was:\n${leftBehind.map((line) => `  ${line}`).join('\n')}`,
-  );
+  console.error(`\nNot updated (${leftBehind.length}):\n${leftBehind.map((line) => `  ${line}`).join('\n')}`);
 
   return code === 0 ? 1 : code;
 };

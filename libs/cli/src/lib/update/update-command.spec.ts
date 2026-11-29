@@ -891,7 +891,7 @@ describe('a failed registry lookup of one named package', () => {
     const out = error.mock.calls.map((call) => call.join(' ')).join('\n');
 
     expect(code).toBe(1);
-    expect(out).toMatch(/Not updated \(1\)[\s\S]*@ethlete\/agent-rules/);
+    expect(out).toMatch(/Not updated \(1\):\n {2}@ethlete\/agent-rules/);
     expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies).toEqual({
       '@ethlete/agent-rules': '0.1.0-next.45',
       '@ethlete/cli': '^3.0.0-next.50',
