@@ -2651,6 +2651,54 @@ const CASES = [
     },
   },
   {
+    name: 'a legacy call keeps the variant labels of a narrow frame apart',
+    pages: ['Legacy'],
+    run: async (page) => {
+      const measure = () =>
+        page.evaluate(
+          ({ CANVAS }) => {
+            const hosts = [...(document.querySelector(CANVAS)?.querySelectorAll('ethlete-canvas-frame') ?? [])];
+
+            return hosts.map((host) => {
+              const label = host.querySelector('[data-frame-label]');
+              const caption = label?.parentElement?.parentElement;
+              const box = caption?.getBoundingClientRect();
+              const frame = host.getBoundingClientRect();
+
+              return box
+                ? {
+                    left: box.left,
+                    right: box.right,
+                    frameLeft: frame.left,
+                    frameRight: frame.right,
+                    text: label.textContent.trim(),
+                  }
+                : null;
+            });
+          },
+          { CANVAS },
+        );
+      const deadline = Date.now() + RELOAD_WAIT_MS;
+      let boxes = [];
+
+      while (Date.now() < deadline) {
+        boxes = (await measure()).filter(Boolean).sort((a, b) => a.left - b.left);
+        if (boxes.length > 1) break;
+        await page.waitForTimeout(250);
+      }
+
+      const overlaps = boxes.filter((box, index) => index > 0 && box.left < boxes[index - 1].right - 0.5);
+      const overflows = boxes.filter((box) => box.right > box.frameRight + 1);
+
+      return {
+        ok: boxes.length > 1 && overlaps.length === 0 && overflows.length === 0,
+        detail: `${boxes.length} labels, ${overlaps.length} overlap a neighbour, ${overflows.length} wider than their frame: ${boxes
+          .map((box) => `${box.text} ${Math.round(box.left)}-${Math.round(box.right)}`)
+          .join(' | ')}`,
+      };
+    },
+  },
+  {
     name: 'a tree switch to a part whose remembered view shows no frame fits instead',
     listingMayPend: 'waits for the listing itself (listingAnswered) before it reads the canvas frame boxes',
     pages: ['Switch'],

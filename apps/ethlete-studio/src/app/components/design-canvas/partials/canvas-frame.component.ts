@@ -76,7 +76,9 @@ type Wanted = { kind: 'page' | 'shot'; src: string };
           labelOf(copy.scheme)
         }}</span>
       }
-      <span class="min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap" data-frame-label>{{ frame().label }}</span>
+      <span [title]="frame().label" class="min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap" data-frame-label>{{
+        frame().label
+      }}</span>
       @if (loading()) {
         <span
           [attr.data-reload]="reload()"
@@ -385,9 +387,8 @@ export class CanvasFrameComponent {
 
   protected captionMaxWidth = computed(() => {
     const limit = this.captionLimit();
-    const copiesWidth = (this.copies()[1]?.x ?? 0) > 0 ? this.width() : null;
 
-    return limit === null ? copiesWidth : Math.min(limit, copiesWidth ?? limit);
+    return limit === null ? this.width() : Math.min(limit, this.width());
   });
   protected descriptionMaxWidth = computed(() => Math.min(this.width(), this.captionLimit() ?? Infinity));
 

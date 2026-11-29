@@ -376,7 +376,7 @@ describe('CanvasFrameComponent caption', () => {
     await fixture.whenStable();
 
     expect(description?.style.maxWidth).toBe('1440px');
-    expect(description?.parentElement?.style.maxWidth).toBe('');
+    expect(description?.parentElement?.style.maxWidth).toBe('1440px');
   });
 
   it('shows the sentence of a frame on its own line under the label', async () => {
