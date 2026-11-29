@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gitEnv, gitSpawn } from './git-test-env.mjs';
+import { tempDir } from './temp-dir.mjs';
 import { refusedEntriesOf, stagedEntriesOf } from './design-part-guard.mjs';
 
 const GUARD = resolve(dirname(fileURLToPath(import.meta.url)), 'design-part-guard.mjs');
@@ -27,8 +28,7 @@ const B17D568085 = [
 const B17D568085_DESIGN = B17D568085.filter(([, path]) => path.startsWith('.ethlete/'));
 
 const git = (dir, ...args) => {
-  const result = spawnSync(
-    'git',
+  const result = gitSpawn(
     [
       '-c',
       'user.name=t',
@@ -54,7 +54,7 @@ const write = (dir, path, text) => {
 };
 
 const repoWith = (paths) => {
-  const dir = mkdtempSync(join(tmpdir(), 'design-part-guard-'));
+  const dir = tempDir('design-part-guard-');
 
   git(dir, 'init', '-q');
   for (const path of paths) write(dir, path, `old ${path}\n`);
@@ -73,7 +73,7 @@ const replay = (dir, entries) => {
   git(dir, 'add', '-A');
 };
 
-const guard = (dir) => spawnSync(process.execPath, [GUARD], { cwd: dir, encoding: 'utf8' });
+const guard = (dir) => spawnSync(process.execPath, [GUARD], { cwd: dir, encoding: 'utf8', env: gitEnv() });
 
 const approve = (dir, entries) => {
   const log = git(dir, 'rev-parse', '--path-format=absolute', '--git-path', 'et-design-approved.log').trim();
@@ -176,8 +176,7 @@ test('guards a `git commit -- <paths>` through the hook, refused by hand and pas
   const dir = repoWith(B17D568085.filter(([status]) => status !== 'A').map(([, path]) => path));
   const hooks = join(dir, '.hooks');
   const commit = () =>
-    spawnSync(
-      'git',
+    gitSpawn(
       [
         '-c',
         'user.name=t',
