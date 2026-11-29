@@ -160,6 +160,7 @@ type Frame = {
   checker: boolean;
   pan: Pan | null;
   boxes: boolean;
+  scrollEnd?: boolean;
   textless: boolean;
   titleless: boolean;
   fitHeight: boolean;
@@ -333,6 +334,13 @@ export const dependencyFilesOf = (modules: Iterable<ImportingModule>, imports: S
  * a region whose children the host did not pass into that part through props. A region belongs to the innermost
  * marked part around it that its markup was not passed into through props.
  */
+const SCROLL_END_SCRIPT = `(async () => {
+  for (const element of document.querySelectorAll('#root *'))
+    if (/auto|scroll/.test(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight + 1)
+      element.scrollTop = element.scrollHeight;
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+})()`;
+
 const STRIP_TEXT_SCRIPT = `(() => {
   const root = document.querySelector('#root');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -488,6 +496,8 @@ export type PartAddress = {
   pan?: Pan | null;
   /** Marks each element of the markup with its box, as `design dom` prints it. */
   boxes?: boolean;
+  /** Scrolls every box that scrolls to its end before the shot: the `<state>-end` view of a `scrolls` state. */
+  scrollEnd?: boolean;
 };
 
 /** The frame query, viewport and cache key that draw one state of a part, or why the part cannot be drawn. */
@@ -509,6 +519,7 @@ export const partFrameOf = (options: PartAddress & { system: SystemModules }) =>
     checker,
     pan,
     boxes,
+    scrollEnd,
   } = options;
   const drawn = sketch ? system.drawnOf(product, sketch) : null;
   const file = drawn && 'sketchGone' in drawn ? undefined : system.partOf({ product, part, sketch })?.file;
@@ -542,6 +553,7 @@ export const partFrameOf = (options: PartAddress & { system: SystemModules }) =>
       ...(checker ? ['checker'] : []),
       ...(pan ? ['pan', pan.selector, pan.x, pan.y] : []),
       ...(boxes ? ['boxes'] : []),
+      ...(scrollEnd ? ['scroll-end'] : []),
     ] as unknown[],
     drawn: { part: { product, part, sketch } } as Drawn,
     search: new URLSearchParams({
@@ -561,6 +573,7 @@ export const partFrameOf = (options: PartAddress & { system: SystemModules }) =>
     checker: checker ?? false,
     pan: pan ?? null,
     boxes: boxes ?? false,
+    scrollEnd: scrollEnd ?? false,
   };
 };
 
@@ -664,6 +677,7 @@ export const createPartShooter = (options: {
 
         if (frame.emptySlots) await page.evaluate(emptySlotsScriptOf(frame.emptySlots, frame.slotFill));
         if (frame.pan) await page.evaluate(panScriptOf(frame.pan));
+        if (frame.scrollEnd) await page.evaluate(SCROLL_END_SCRIPT);
         if (frame.textless) await page.evaluate(STRIP_TEXT_SCRIPT);
         if (frame.titleless) await page.evaluate(HIDE_TITLES_SCRIPT);
 
@@ -847,6 +861,7 @@ export const createPartShooter = (options: {
     checker?: boolean;
     pan?: Pan | null;
     boxes?: boolean;
+    scrollEnd?: boolean;
     want: DrawWant;
     fresh?: boolean;
     gone?: () => ThumbMissingError | null;
@@ -915,6 +930,7 @@ export const createPartShooter = (options: {
       checker: options.checker ?? false,
       pan: options.pan ?? null,
       boxes: options.boxes ?? false,
+      scrollEnd: options.scrollEnd ?? false,
       textless,
       titleless,
       fitHeight: options.fitHeight ?? false,

@@ -40,6 +40,20 @@ describe('planOf', () => {
     expect(plan[0]?.[1]?.address).toMatchObject({ state: 'busy', sketch: null });
   });
 
+  it('draws a scrolling state a second time scrolled to its end', () => {
+    const plan = planOf({
+      base,
+      rows: [{ label: '', sketch: null }],
+      statesOf: () => ['default', 'long-body'],
+      scrollsOf: () => ['long-body'],
+      states: true,
+      state: null,
+    });
+
+    expect(plan[0]?.map((cell) => cell.label)).toEqual(['default', 'long-body', 'long-body-end']);
+    expect(plan[0]?.[2]?.address).toMatchObject({ state: 'long-body', scrollEnd: true });
+  });
+
   it('labels a variant by its key alone and draws the first state, or the one asked for', () => {
     const rows = [
       { label: 'a', sketch: { target: 'components/button', variant: 'a' } },

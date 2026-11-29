@@ -427,6 +427,7 @@ ${VISUALLY_HIDDEN_STATEMENTS}
     };
   };
   let scrolling = null;
+  const scrollingY = [];
   for (const element of root.querySelectorAll('*')) {
     const style = getComputedStyle(element);
     const drawn = drawnSizeOf(element);
@@ -437,6 +438,7 @@ ${VISUALLY_HIDDEN_STATEMENTS}
     const scrollsX = /auto|scroll/.test(style.overflowX) && element.scrollWidth > element.clientWidth + 1;
     if ((scrollsX || scrollsY) && element.clientWidth > 0 && element.clientHeight > 0 && style.visibility !== 'hidden') {
       scrolling = scrolling ?? element;
+      if (scrollsY && !element.matches('textarea, select')) scrollingY.push(element);
       if (!options.scrolls) report('SCROLLS', element, 'content ' + sizeOf(element) + ' scrolls in a state that does not ask for it - let the content fit, or list the state in definePart({ scrolls })');
     }
     const cutsOnPurpose = style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none' || pans(element, style) || drawsByClipping(element);
@@ -446,6 +448,49 @@ ${VISUALLY_HIDDEN_STATEMENTS}
     const hidden = cutY && !cutsOnPurpose && element.clientHeight > 0 && style.visibility !== 'hidden' && hiddenContentOf(element, style);
     if (hidden) report('HIDDEN-CONTENT', element, (hidden.matches(FOCUSABLE) ? 'the control ' + nameOf(hidden) : '"' + hidden.textContent.trim().slice(0, 32) + '"') + ' runs past the bottom edge of a ' + element.clientWidth + 'x' + element.clientHeight + ' box that clips it (overflow-y: ' + style.overflowY + ') without a scroll bar - let the box grow, scroll it with overflow-y: auto, or shorten the content');
   }
+  const paneOf = (element) => {
+    for (let at = element; at && at !== partRoot; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (style.backgroundColor !== 'rgba(0, 0, 0, 0)' || style.backgroundImage !== 'none') return at;
+    }
+    return partRoot;
+  };
+  const clientBoxOf = (element) => {
+    const rect = element.getBoundingClientRect();
+    const top = rect.top + element.clientTop;
+    return { top, bottom: top + element.clientHeight };
+  };
+  const contentEdgesOf = (pane, scroller) => {
+    const paneBox = clientBoxOf(pane);
+    const scrollerBox = clientBoxOf(scroller);
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const element of pane.querySelectorAll('*')) {
+      const replaced = element.matches('img, svg, video, canvas, iframe, input, textarea, select');
+      if (!replaced && ![...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())) continue;
+      const style = getComputedStyle(element);
+      if (element.parentElement.closest('svg') || clippedAway(element) || style.visibility === 'hidden') continue;
+      const border = element.getBoundingClientRect();
+      const rect = replaced ? border : { top: border.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop), bottom: border.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom) };
+      const clip = scroller.contains(element) ? scrollerBox : paneBox;
+      if (rect.bottom <= rect.top || rect.bottom <= clip.top || rect.top >= clip.bottom) continue;
+      top = Math.min(top, rect.top);
+      bottom = Math.max(bottom, rect.bottom);
+    }
+    return { start: top - paneBox.top, end: paneBox.bottom - bottom };
+  };
+  if (options.scrolls)
+    for (const scroller of scrollingY) {
+      const pane = paneOf(scroller);
+      const was = scroller.scrollTop;
+      scroller.scrollTop = 0;
+      const { start } = contentEdgesOf(pane, scroller);
+      scroller.scrollTop = scroller.scrollHeight;
+      const { end } = contentEdgesOf(pane, scroller);
+      scroller.scrollTop = was;
+      if (Number.isFinite(start) && Number.isFinite(end) && end < start - 1)
+        report('END-INSET', scroller, 'scrolled to its end, the last content sits ' + Math.round(end) + 'px above the bottom edge of ' + nameOf(pane) + ', but the first sits ' + Math.round(start) + 'px below its top - end the scrolled content with as much space as it starts with');
+    }
   if (options.scrolls && !scrolling) report('SCROLLS', partRoot, 'no box scrolls in a state that definePart({ scrolls }) lists - give a box more content than it shows, or drop the state from scrolls');
   const floating = [...root.querySelectorAll('*')].filter((element) => {
     const style = getComputedStyle(element);

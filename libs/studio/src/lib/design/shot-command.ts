@@ -40,6 +40,8 @@ export type Axis = { label: string; sketch: SketchVariant | null };
 
 type Plan = { label: string; address: PartAddress; absent?: true };
 
+const viewOf = (address: PartAddress) => (address.scrollEnd ? `${address.state}-end` : address.state);
+
 export type ComparedRow = { axis: Axis; names: string[]; unchanged: string[]; sameAsRest?: Record<string, string> };
 
 const frameRowOf = ({ axis, names, unchanged, sameAsRest = {} }: ComparedRow): SketchFrameRow => ({
@@ -80,19 +82,20 @@ export const withDiffRows = (options: {
   const mergedIndex = rows.findIndex((axis) => axis.sketch === null);
   const compares = mergedIndex !== -1 && rows.length > 1;
   const mergedStates = new Set(
-    (plan[mergedIndex] ?? []).flatMap((entry) => (entry.absent ? [] : [entry.address.state])),
+    (plan[mergedIndex] ?? []).flatMap((entry) => (entry.absent ? [] : [viewOf(entry.address)])),
   );
   const merged = new Map(
     (plan[mergedIndex] ?? []).flatMap((entry, index) => {
       const cell = sheet[mergedIndex]?.[index];
 
-      return cell && 'png' in cell ? [[entry.address.state, cell] as const] : [];
+      return cell && 'png' in cell ? [[viewOf(entry.address), cell] as const] : [];
     }),
   );
 
   const diffOf = (rowIndex: number, index: number): SheetCell | null => {
     const cell = sheet[rowIndex]?.[index];
-    const state = plan[rowIndex]?.[index]?.address.state ?? '';
+    const entry = plan[rowIndex]?.[index];
+    const state = entry ? viewOf(entry.address) : '';
     const before = merged.get(state);
 
     if (!cell || !('png' in cell)) return null;
@@ -176,12 +179,13 @@ export const planOf = (options: {
   base: Omit<PartAddress, 'state' | 'sketch'>;
   rows: Axis[];
   statesOf: (axis: Axis) => string[];
+  scrollsOf?: (axis: Axis) => string[];
   widthOf?: (axis: Axis) => number | null;
   states: boolean;
   state: string | null;
   only?: string[];
 }): Plan[][] => {
-  const { base, rows, statesOf, widthOf, states, state, only } = options;
+  const { base, rows, statesOf, scrollsOf, widthOf, states, state, only } = options;
   const all = [...new Set(rows.flatMap(statesOf))];
   const columns = states ? (only ? only.filter((name) => all.includes(name)) : all) : [state ?? ''];
 
@@ -195,13 +199,13 @@ export const planOf = (options: {
       if (states && !own.includes(name)) return [];
 
       const absent = !states && state !== null && axis.sketch === null && !own.includes(name) && all.includes(name);
+      const label = [axis.label, states || axis.sketch === null ? name : ''].filter(Boolean).join(' / ');
+      const address = { ...base, width, state: name, sketch: axis.sketch };
+      const end = states && (scrollsOf?.(axis) ?? []).includes(name);
 
       return [
-        {
-          label: [axis.label, states || axis.sketch === null ? name : ''].filter(Boolean).join(' / '),
-          address: { ...base, width, state: name, sketch: axis.sketch },
-          ...(absent ? { absent: true as const } : {}),
-        },
+        { label, address, ...(absent ? { absent: true as const } : {}) },
+        ...(end ? [{ label: `${label}-end`, address: { ...address, scrollEnd: true } }] : []),
       ];
     });
   });
@@ -214,9 +218,9 @@ export type EmptyGridCell = { empty: string };
  * `{ empty: '<row> <column>' }` cell for each column it draws no state in.
  */
 export const gridRowsOf = (row: Plan[], grid: ListedGrid): (Plan | EmptyGridCell)[][] => {
-  const byState = new Map(row.map((cell) => [cell.address.state, cell]));
+  const byState = new Map(row.map((cell) => [viewOf(cell.address), cell]));
   const gridded = new Set(grid.cells.map((cell) => cell.state));
-  const rest = row.filter((cell) => !gridded.has(cell.address.state));
+  const rest = row.filter((cell) => !gridded.has(viewOf(cell.address)));
   const rows = grid.rows.map((name) =>
     grid.columns.map((column) => {
       const state = grid.cells.find((cell) => cell.row === name && cell.column === column)?.state;
@@ -431,7 +435,7 @@ export const changedCropsIn = async (options: {
     (plan[mergedIndex] ?? []).flatMap((entry, index) => {
       const cell = sheet[mergedIndex]?.[index];
 
-      return cell && 'png' in cell ? [[entry.address.state, cell.png] as const] : [];
+      return cell && 'png' in cell ? [[viewOf(entry.address), cell.png] as const] : [];
     }),
   );
   const firstMerged = merged.values().next().value;
@@ -439,7 +443,8 @@ export const changedCropsIn = async (options: {
     rowIndex === mergedIndex
       ? []
       : row.flatMap((cell, index) => {
-          const before = merged.get(plan[rowIndex]?.[index]?.address.state ?? '') ?? firstMerged;
+          const entry = plan[rowIndex]?.[index];
+          const before = (entry && merged.get(viewOf(entry.address))) ?? firstMerged;
 
           return before && 'png' in cell ? [[before, cell.png] as const] : [];
         }),
@@ -665,6 +670,7 @@ export const designShot = async (options: {
     const loaded = new Map<Axis, string[]>();
     const widths = new Map<Axis, unknown>();
     const grids = new Map<Axis, ListedGrid | undefined>();
+    const scrolled = new Map<Axis, string[]>();
 
     for (const axis of rows) {
       const found = system.partOf({ product, part, sketch: axis.sketch });
@@ -673,11 +679,12 @@ export const designShot = async (options: {
 
       const module = (await server.ssrLoadModule(
         productModuleIdOf({ file: found.file, product, sketch: axis.sketch }),
-      )) as { default?: { states?: unknown; grid?: unknown; widths?: unknown } };
+      )) as { default?: { states?: unknown; grid?: unknown; widths?: unknown; scrolls?: unknown } };
       const names = await shotStateNamesOf(module.default);
 
       loaded.set(axis, names);
       widths.set(axis, module.default?.widths);
+      scrolled.set(axis, Array.isArray(module.default?.scrolls) ? module.default.scrolls : []);
       grids.set(axis, gridOf(module.default?.grid, names).grid);
     }
 
@@ -764,6 +771,7 @@ export const designShot = async (options: {
 
         return keep ? names.filter((name) => keep.has(name)) : names;
       },
+      scrollsOf: (axis) => scrolled.get(axis) ?? [],
       widthOf: (axis) => frameOf(axis).width,
       states,
       state: asked[0] ?? null,

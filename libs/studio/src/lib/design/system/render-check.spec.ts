@@ -903,6 +903,36 @@ export default definePart({
     ]);
   }, 120_000);
 
+  it('flags a footerless pane whose scrolled body ends flush on its bottom edge, and passes it with an end spacer', async (context) => {
+    const rows = Array.from({ length: 8 }, (_, index) => `<p style="margin: 0">Row ${index + 1}</p>`).join('');
+    const pane = (body: string) =>
+      `<div style="display: flex; flex-direction: column; width: 240px; max-height: 120px; background: white"><h2 style="margin: 0; padding: 16px 16px 0; font-size: 16px">Shortcuts</h2>${body}</div>`;
+    const target = checkout({
+      'components/flush-end': {
+        body: pane(`<div style="overflow-y: auto; padding: 0 16px">${rows}</div>`),
+        extra: "scrolls: ['default'],",
+      },
+      'components/spaced-end': {
+        body: pane(`<div style="overflow-y: auto; padding: 0 16px">${rows}<div style="height: 16px"></div></div>`),
+        extra: "scrolls: ['default'],",
+      },
+    });
+    const config = readConfig(target) ?? {};
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const rendered = await renderIssuesOf({ target, config, jobs: [{ product: 'shop', sketch: null, parts: null }] });
+
+    if ('unavailable' in rendered) return skipWithoutBrowser(context, rendered.unavailable);
+
+    expect(
+      rendered.issues.filter((issue) => issue.rule === 'END-INSET').map((issue) => `${issue.part}: ${issue.detail}`),
+    ).toEqual([
+      'components/flush-end: scrolled to its end, the last content sits 0px above the bottom edge of div[data-et-part=components/flush-end], but the first sits 16px below its top - end the scrolled content with as much space as it starts with',
+    ]);
+  }, 120_000);
+
   it('does not flag a ring cut at the edge of a pan or scroll container, but one cut by a box its content fits', async (context) => {
     const ring = '<figure style="margin: 0; width: 100px; height: 40px; box-shadow: 0 0 0 2px currentColor"></figure>';
     const target = checkout({
