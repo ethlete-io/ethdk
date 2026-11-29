@@ -381,6 +381,31 @@
     "pid": 1834543
   },
   "components/table": {
+    "hash": "ba13029d7775e74b",
+    "files": {
+      ".ethlete/design/sdk/components/table/table.css": "176b2470e6ff182f",
+      ".ethlete/design/sdk/components/table/table.ts": "f4ef9ffeae6831e7",
+      "libs/components/design/icon.ts": "829a95253b948ba9",
+      "libs/components/design/skeleton.ts": "8330c3e1c77089c0",
+      "libs/components/design/table.ts": "737cd729eb731cba",
+      "libs/components/src/lib/focus-ring/focus-ring-styles.component.css": "d74e1e85f4956e05",
+      "libs/components/src/lib/forms/checkbox/checkbox.component.css": "30c68a19f364e637",
+      "libs/components/src/lib/icon/headless/arrow-up-icon.ts": "cbe5a98c211f9eac",
+      "libs/components/src/lib/icon/headless/chevron-icon.ts": "d2c88d30d687a8bf",
+      "libs/components/src/lib/icon/headless/icon-definition.ts": "180b7ea77305a404",
+      "libs/components/src/lib/icon/headless/icon-styles.component.css": "95703f321e08a70b",
+      "libs/components/src/lib/icon/headless/triangle-exclamation-icon.ts": "2ddf3400138f653a",
+      "libs/components/src/lib/skeleton/skeleton.component.css": "c343624293bf85e8",
+      "libs/components/src/lib/table/table-detail-styles.component.css": "3ea67163eceb1653",
+      "libs/components/src/lib/table/table-expander-cell.component.css": "be6384c8211de6fe",
+      "libs/components/src/lib/table/table-group-header-row.component.css": "0bc1a3a53ac2713f",
+      "libs/components/src/lib/table/table-select-cell.component.css": "cefc563db463f8d5",
+      "libs/components/src/lib/table/table-skeleton-rows.component.css": "8b984dc0d06fae6d",
+      "libs/components/src/lib/table/table-sticky-columns-styles.component.css": "b95e2babaa647ec1",
+      "libs/components/src/lib/table/table.component.css": "97bd10a19c98b64d",
+      "libs/core/design/interactive-styles.ts": "62c11c5abadb2d61",
+      "libs/core/src/lib/theming/color-interactive-styles.component.css": "0c7745ec4a306be7"
+    },
     "actions": [
       "collapsed",
       "emit:sortChange",
@@ -390,7 +415,11 @@
       "selection-none",
       "selection-removed"
     ],
-    "at": "2026-11-29T13:01:29.066Z"
+    "builder": "designer",
+    "at": "2026-11-29T17:22:29.844Z",
+    "by": "claude-opus-5-5",
+    "cmd": "ready",
+    "pid": 2928159
   },
   "components/textarea": {
     "hash": "4636f13b0558fcd2",
