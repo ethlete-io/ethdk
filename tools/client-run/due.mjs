@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const RUN_RECORD = 'run.json';
+export const FINDINGS = 'findings.md';
 export const DEFAULT_MAX_AGE_DAYS = 7;
 
 /** The repo paths whose change makes the client agent see a different tool: design cli, its skills, the order, the sandbox. */
@@ -25,13 +26,13 @@ const startOfStamp = (name) => {
 };
 
 /**
- * The newest stamped run under `out` with its `run.json` record. A run without a recorded SDK commit gets its
+ * The newest finished run (one with a `findings.md`) under `out` with its `run.json` record. A run without a recorded SDK commit gets its
  * dir's mtime as `since`, so the commits after it can still be counted.
  */
 export const lastRunOf = (out) => {
   if (!existsSync(out)) return null;
   const name = readdirSync(out)
-    .filter((entry) => startOfStamp(entry))
+    .filter((entry) => startOfStamp(entry) && existsSync(join(out, entry, FINDINGS)))
     .sort()
     .at(-1);
   if (!name) return null;

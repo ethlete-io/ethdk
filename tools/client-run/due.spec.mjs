@@ -3,7 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { CLIENT_PATHS, clientCommitsSince, dueReasonOf, lastRunOf, openRowsOfRun, RUN_RECORD } from './due.mjs';
+import {
+  CLIENT_PATHS,
+  clientCommitsSince,
+  dueReasonOf,
+  FINDINGS,
+  lastRunOf,
+  openRowsOfRun,
+  RUN_RECORD,
+} from './due.mjs';
 
 const now = new Date(2026, 10, 27, 10, 0);
 const run = (overrides = {}) => ({
@@ -66,6 +74,7 @@ describe('lastRunOf', () => {
 
   it('picks the newest stamped run, skips other dirs, and reads its commit', () => {
     for (const name of ['2026-11-24-1642', '2026-11-25-0236', 'b685-live']) mkdirSync(join(out, name));
+    for (const name of ['2026-11-24-1642', '2026-11-25-0236']) writeFileSync(join(out, name, FINDINGS), '');
     writeFileSync(join(out, '2026-11-25-0236', RUN_RECORD), JSON.stringify({ sdkCommit: 'def456' }));
 
     assert.deepEqual(lastRunOf(out), {
@@ -80,6 +89,7 @@ describe('lastRunOf', () => {
     const dir = join(out, '2026-11-26-0900');
     const mtime = new Date(2026, 10, 26, 9, 40);
     mkdirSync(dir);
+    writeFileSync(join(dir, FINDINGS), '');
     utimesSync(dir, mtime, mtime);
     assert.deepEqual(lastRunOf(out), {
       name: '2026-11-26-0900',
@@ -87,6 +97,13 @@ describe('lastRunOf', () => {
       sdkCommit: null,
       since: mtime,
     });
+  });
+
+  it('skips a newer run that did not finish and takes the older finished one', () => {
+    const aborted = join(out, '2026-11-27-0800');
+    mkdirSync(aborted);
+    writeFileSync(join(aborted, RUN_RECORD), JSON.stringify({ sdkCommit: 'zzz' }));
+    assert.equal(lastRunOf(out).name, '2026-11-26-0900');
   });
 });
 
