@@ -671,7 +671,7 @@ const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal 
         forgetMerged({ productDir: product.dir, parts: removedKeys });
       }
 
-      forgetUnnamedActions({ product, parts: checked.mergedParts });
+      forgetUnnamedActions({ product, parts: checked.mergedParts, declared: sketch.readyActions?.[variant] });
 
       const alsoChanged = rerecordChangedMerged({ product, before: untouched });
 

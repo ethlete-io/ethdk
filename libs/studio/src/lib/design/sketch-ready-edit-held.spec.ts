@@ -37,6 +37,7 @@ vi.mock('./ready-shots', () => {
     weakStateWarnings: vi.fn(async (): Promise<string[]> => []),
     variantChangesShown: vi.fn(async () => []),
     variantsThatDoNotLoad: vi.fn(async (): Promise<string[]> => []),
+    variantDeclaredActions: async () => undefined,
   };
 });
 

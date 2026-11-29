@@ -25,6 +25,7 @@ import {
   createSketch,
   decideSketch,
   markSketchReady,
+  readSketch,
   rebaseSketch,
   reportSketch,
   Sketch,
@@ -216,6 +217,31 @@ describe('mergeSketch', { timeout: 60_000 }, () => {
     expect(JSON.parse(readFileSync(ready, 'utf8'))).toEqual({
       'elements/hero': { hash: 'h', at, actions: ['acme-hero'] },
       'components/button': { actions: ['emit:gone'], at },
+    });
+  });
+
+  it('keeps of the recorded actions only the ones the picked variant declared at sketch ready', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const target = acme();
+    const ready = join(target, DESIGN_DIR, 'acme', 'ready.json');
+    const at = '2026-10-01T09:00:00.000Z';
+    const product = resolveAcme(target);
+
+    writeFileSync(ready, JSON.stringify({ 'elements/hero': { hash: 'h', at, actions: ['acme-hero', 'emit:open'] } }));
+
+    const created = createSketch({ product, sketch: { layer: 'elements', name: 'hero' }, variants: ['a', 'b'] });
+    const marked = markSketchReady({
+      checkout: target,
+      sketch: created as Sketch,
+      readyActions: { b: { 'elements/hero': ['emit:open'] } },
+    }) as Sketch;
+    const stored = readSketch({ product: product.name, dir: marked.dir }) as Sketch;
+
+    expect(stored.readyActions).toEqual({ b: { 'elements/hero': ['emit:open'] } });
+    expect(merge(target, { product, sketch: picked(stored) })).toEqual(['elements/hero']);
+    expect(JSON.parse(readFileSync(ready, 'utf8'))).toEqual({
+      'elements/hero': { hash: 'h', at, actions: ['emit:open'] },
     });
   });
 

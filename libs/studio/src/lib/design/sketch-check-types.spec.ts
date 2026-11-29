@@ -13,6 +13,7 @@ vi.mock('./ready-shots', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./ready-shots')>()),
   sketchRenderLines: async () => ({ refusals: [], warnings: [] }),
   variantsThatDoNotLoad: async (): Promise<string[]> => [],
+  variantDeclaredActions: async () => undefined,
 }));
 
 const dirs: string[] = [];

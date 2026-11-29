@@ -158,6 +158,8 @@ export type SketchFile = {
   hold?: SketchHold;
   /** The content hash of each variant when `sketch ready` judged it; a change drops a ready sketch back to in progress. */
   readyContent?: Record<string, string>;
+  /** The action keys each target of each variant declared when `sketch ready` judged it; the merge keeps only these. */
+  readyActions?: Record<string, Record<string, string[]>>;
   portAfterMerge?: SketchPortMark;
   mergeHold?: SketchMergeHold;
   autoMergeForecast?: SketchAutoMergeForecast;
@@ -553,6 +555,14 @@ const isHold = (value: unknown): value is SketchHold => {
 
 const isStringList = (value: unknown) => Array.isArray(value) && value.every((entry) => typeof entry === 'string');
 
+const isKeyLists = (value: unknown) =>
+  !!value &&
+  typeof value === 'object' &&
+  Object.values(value).every((keys) => Array.isArray(keys) && keys.every((key) => typeof key === 'string'));
+
+const isReadyActions = (value: unknown) =>
+  !!value && typeof value === 'object' && Object.values(value).every(isKeyLists);
+
 const isMergeHold = (value: unknown): value is SketchMergeHold => {
   const hold = value as Partial<Record<keyof SketchMergeHold, unknown>> | null;
 
@@ -674,6 +684,8 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
       Object.values(parsed.readyContent).some((hash) => typeof hash !== 'string'))
   )
     return `${file}: readyContent must be { <variant>: <content hash> }`;
+  if (parsed.readyActions !== undefined && !isReadyActions(parsed.readyActions))
+    return `${file}: readyActions must be { <variant>: { <part>: string[] } }`;
   if (parsed.portAfterMerge !== undefined && !isPortMark(parsed.portAfterMerge))
     return `${file}: portAfterMerge must be { merged: string[], parts: string[], reasons: string[], at }`;
   if (parsed.mergeHold !== undefined && !isMergeHold(parsed.mergeHold))
@@ -829,6 +841,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.merge ? { merge: sketch.merge } : {}),
   ...(sketch.hold ? { hold: sketch.hold } : {}),
   ...(sketch.readyContent && sketch.status === 'ready' ? { readyContent: sketch.readyContent } : {}),
+  ...(sketch.readyActions && sketch.status === 'ready' ? { readyActions: sketch.readyActions } : {}),
   ...(sketch.covers && sketch.covers.length > 0 ? { covers: sketch.covers } : {}),
   ...(sketch.cases && sketch.cases.length > 0 ? { cases: sketch.cases } : {}),
   ...(sketch.notCases && sketch.notCases.length > 0 ? { notCases: sketch.notCases } : {}),
@@ -844,7 +857,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
 
 type Fields = Record<string, unknown>;
 
-const PER_VARIANT_FIELDS = new Set(['variantInfo', 'rejections', 'readyContent']);
+const PER_VARIANT_FIELDS = new Set(['variantInfo', 'rejections', 'readyContent', 'readyActions']);
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -1415,8 +1428,13 @@ export const finishSketchReport = (options: { checkout: string; sketch: Sketch; 
  * Marks an in-progress sketch ready for the user to pick, ends its live report and its `portAfterMerge` mark, and
  * records `author` on each variant that has no author yet.
  */
-export const markSketchReady = (options: { checkout: string; sketch: Sketch; author?: string }): Sketch | string => {
-  const { checkout, sketch, author } = options;
+export const markSketchReady = (options: {
+  checkout: string;
+  sketch: Sketch;
+  author?: string;
+  readyActions?: Sketch['readyActions'];
+}): Sketch | string => {
+  const { checkout, sketch, author, readyActions } = options;
 
   if (sketch.status !== 'in progress') return `${sketch.target} is ${sketch.status}, not in progress`;
 
@@ -1431,7 +1449,12 @@ export const markSketchReady = (options: { checkout: string; sketch: Sketch; aut
         .filter((variant) => authorsOf(sketch, variant).length === 0)
         .reduce((current, variant) => withAuthor({ sketch: current, variant, author }), unmarked)
     : unmarked;
-  const ready: Sketch = { ...authored, status: 'ready', readyContent: readyContentOf(sketch) };
+  const ready: Sketch = {
+    ...authored,
+    status: 'ready',
+    readyContent: readyContentOf(sketch),
+    ...(readyActions ? { readyActions } : {}),
+  };
 
   writeSketchFile(ready, { base: sketch });
   clearSketchReport({ checkout, sketch });
@@ -1586,7 +1609,7 @@ export const reopenChangedReady = (
   if (sketch.decision?.kind === 'pick' && !options.reopen)
     return `${sketch.target} is picked (variant ${sketch.decision.variant}) and ${changed.join(', ')} changed since sketch ready judged it - nothing was recorded; add --reopen if the user asked for the change, else restore the files`;
 
-  const { readyContent: _readyContent, mergeHold: _mergeHold, ...rest } = sketch;
+  const { readyContent: _readyContent, readyActions: _readyActions, mergeHold: _mergeHold, ...rest } = sketch;
   const reopened: Sketch = { ...rest, status: 'in progress' };
 
   writeSketchFile(reopened, { base: sketch });

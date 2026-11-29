@@ -315,11 +315,25 @@ export const dropRemovedPartEntries = (product: ResolvedProduct): string[] => {
   });
 };
 
+const namedInFilesOf = (product: ResolvedProduct, found: Exclude<ReturnType<typeof readyPartOf>, string>) => {
+  const root = repoRootOf(product);
+  const text = Object.keys(found.design.files)
+    .map((file) => readFileSync(resolve(root, file), 'utf8'))
+    .join('\n');
+
+  return (key: string) => text.includes(key);
+};
+
 /**
- * Drops from the recorded actions of each of `parts` the keys none of its design files names any more, as the merge
+ * Drops from the recorded actions of each of `parts` the keys its `declared` list (the picked variant's actions at
+ * `sketch ready`) lacks, or, for a part without one, the keys none of its design files names any more, as the merge
  * that removed them confirms; an action baseline left without keys goes.
  */
-export const forgetUnnamedActions = (options: { product: ResolvedProduct; parts: string[] }) => {
+export const forgetUnnamedActions = (options: {
+  product: ResolvedProduct;
+  parts: string[];
+  declared?: Record<string, string[]>;
+}) => {
   for (const part of options.parts) {
     const found = readyPartOf({ product: options.product, part });
 
@@ -331,11 +345,9 @@ export const forgetUnnamedActions = (options: { product: ResolvedProduct; parts:
 
       if (!entry?.actions?.length) return;
 
-      const root = repoRootOf(options.product);
-      const text = Object.keys(found.design.files)
-        .map((file) => readFileSync(resolve(root, file), 'utf8'))
-        .join('\n');
-      const actions = entry.actions.filter((key) => text.includes(key));
+      const declared = options.declared?.[part];
+      const named = declared ? (key: string) => declared.includes(key) : namedInFilesOf(options.product, found);
+      const actions = entry.actions.filter(named);
 
       if (actions.length === entry.actions.length) return;
 

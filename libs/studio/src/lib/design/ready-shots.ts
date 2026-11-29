@@ -10,6 +10,7 @@ import {
   sketchRendersOf,
 } from './system/sketch/identical-renders';
 import { variantChangesOf, variantLoadProblemsOf } from './system/sketch/no-visible-change';
+import { variantDeclaredActionsOf } from './system/sketch/variant-actions';
 import { withFixedFocusRings } from './system/sketch/fixed-focus-rings';
 import { Problem } from './system/problem';
 import { noVisibleChangeProblemsOf } from './system/rules/no-visible-change';
@@ -72,6 +73,17 @@ export const variantsThatDoNotLoad = async (options: SketchShots): Promise<strin
     );
   } catch (error) {
     return [`the variants failed to load: ${error instanceof Error ? error.message : String(error)}`];
+  }
+};
+
+/** The declared action keys of each target of each live variant, or none when the render server fails. */
+export const variantDeclaredActions = async (options: SketchShots) => {
+  try {
+    return await loadingOn(options, (server) =>
+      variantDeclaredActionsOf({ product: options.product, sketch: options.sketch, load: loaderOf(server) }),
+    );
+  } catch {
+    return undefined;
   }
 };
 

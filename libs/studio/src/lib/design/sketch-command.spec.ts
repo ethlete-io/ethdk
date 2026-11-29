@@ -57,6 +57,7 @@ vi.mock('./ready-shots', () => {
       { variant: 'a', changed: 1, change: 'variant a changes default' },
     ]),
     variantsThatDoNotLoad: vi.fn(async (): Promise<string[]> => []),
+    variantDeclaredActions: async () => undefined,
   };
 });
 

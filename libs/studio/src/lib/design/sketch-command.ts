@@ -59,6 +59,7 @@ import {
   interactionRepeatLines,
   interactionRoundLines,
   variantChangesShown,
+  variantDeclaredActions,
   variantsThatDoNotLoad,
 } from './ready-shots';
 import {
@@ -1322,7 +1323,11 @@ const checkedAndReady = async (
   if (!existsSync(resolve(sketch.dir, SKETCH_FILE)))
     return fail(`${sketch.target} is gone: another run merged or discarded it while this one checked it`);
 
-  return timedPhase('auto-merge', () => autoMerged({ context, product, sketch, changes }));
+  const readyActions = await timedPhase('actions', () =>
+    variantDeclaredActions({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
+  );
+
+  return timedPhase('auto-merge', () => autoMerged({ context, product, sketch, changes, readyActions }));
 };
 
 const heldEdit = (context: Context, { product, sketch }: { product: ResolvedProduct; sketch: Sketch }) => {
@@ -1350,13 +1355,15 @@ export const journaledReadyOf = (options: {
   sketch: Sketch;
   author?: string;
   hold?: string;
+  readyActions?: Sketch['readyActions'];
 }): Sketch | string => {
-  const { target, product, sketch, author, hold } = options;
+  const { target, product, sketch, author, hold, readyActions } = options;
 
   return journaled(
     { productDir: product.dir, root: target, label: `ready of ${sketch.target}`, waitMs: MERGE_WAIT_MS },
     () => {
-      const ready = sketch.status === 'ready' ? sketch : markSketchReady({ checkout: target, sketch, author });
+      const ready =
+        sketch.status === 'ready' ? sketch : markSketchReady({ checkout: target, sketch, author, readyActions });
 
       if (typeof ready === 'string' || hold === undefined) return ready;
 
@@ -1444,8 +1451,9 @@ const autoMerged = (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   changes: VariantChange[] | string | null;
+  readyActions?: Sketch['readyActions'];
 }) => {
-  const { context, product, changes } = options;
+  const { context, product, changes, readyActions } = options;
   const again = options.sketch.status === 'ready';
   const author = authorOf(context.args) ?? undefined;
   const noChange = autoMergeForecastOf(changes);
@@ -1454,6 +1462,7 @@ const autoMerged = (options: {
     product,
     sketch: options.sketch,
     author,
+    readyActions,
     ...(noChange === true ? {} : { hold: noChange }),
   });
 

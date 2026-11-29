@@ -28,6 +28,7 @@ vi.mock('./ready-shots', () => {
     identicalRenders: vi.fn(async (): Promise<{ variant: string; sibling: string | null; line: string }[]> => []),
     variantChangesShown: vi.fn(async () => [{ variant: 'a', changed: 1, change: 'variant a changes default' }]),
     variantsThatDoNotLoad: vi.fn(async (): Promise<string[]> => []),
+    variantDeclaredActions: async () => undefined,
   };
 });
 

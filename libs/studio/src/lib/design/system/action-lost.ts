@@ -92,7 +92,7 @@ export const actionLostOf = (options: {
           rule: ACTION_LOST_RULE,
           file,
           at: `${part} ${key}`,
-          message: `action "${key}" is in the check record of ${part} from ${record.at.slice(0, 10)} and exists nowhere in ${product.name} now - draw it again, or confirm the removal: delete it from the actions of ${part} in ${READY_FILE} and run ${invocation} check --product ${product.name}`,
+          message: `action "${key}" is in the check record of ${part} from ${record.at.slice(0, 10)} and exists nowhere in ${product.name} now - draw it again, or confirm the removal: ${invocation} ready ${part} --product ${product.name} records the actions ${part} declares now, as the merge of a sketch of ${part} does`,
         }));
     });
 };
