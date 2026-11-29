@@ -207,7 +207,16 @@ test('watch mirrors a new commit on the branch once and writes its verdict', asy
     writeFileSync(log, `push-suite: ok ${sha}\n`);
     return 0;
   };
-  const watching = watch({ repo, branch, every: 0.02, dir, log: () => undefined, remote, signal: stop.signal });
+  const watching = watch({
+    repo,
+    branch,
+    every: 0.02,
+    dir,
+    log: () => undefined,
+    remote,
+    reachable: () => true,
+    signal: stop.signal,
+  });
   try {
     await until(() => existsSync(join(dir, 'state.json')));
     assert.equal(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).last, first);
@@ -285,7 +294,16 @@ test('a watcher without state, as after a reboot cleared /tmp, judges the head o
   };
   const watchOnce = async () => {
     const stop = new AbortController();
-    const watching = watch({ repo, branch, every: 0.02, dir, log: () => undefined, remote, signal: stop.signal });
+    const watching = watch({
+      repo,
+      branch,
+      every: 0.02,
+      dir,
+      log: () => undefined,
+      remote,
+      reachable: () => true,
+      signal: stop.signal,
+    });
     try {
       await until(() => existsSync(join(dir, `${head}.json`)), 2000);
       await new Promise((done) => setTimeout(done, 100));
