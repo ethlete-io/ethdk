@@ -16,11 +16,5 @@
     "part": "components/toolbar",
     "property": "text",
     "count": 1
-  },
-  {
-    "product": "studio-lab",
-    "part": "pages/film-detail",
-    "property": "text",
-    "count": 3
   }
 ]

@@ -108,6 +108,5 @@ export const CHECK_RULES = [
   'UNUSED-EXPORT',
   'UPWARD-DEPENDENCY',
   'UTILITY-CSS',
-  'WIREFRAME-KIT',
   'ZERO-SIZE',
 ] as const;

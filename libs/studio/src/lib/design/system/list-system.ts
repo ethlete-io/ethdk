@@ -4,7 +4,6 @@ import { Interaction, INTERACTIONS } from '../force-interactions';
 import { DesignColorScheme, DesignPreset } from '../design-config';
 import { ruleProblemsOf } from './check-system';
 import { partsReachedFrom, partUsersOf } from './imports';
-import { kitUsesOf } from './kit';
 import { Problem } from './problem';
 import { isCompositionPart } from './rules/composition';
 import { partKeyOf, PartOrigin, ResolvedPart, ResolvedProduct } from './resolve-product';
@@ -46,8 +45,6 @@ export type ListedPart = {
   grid?: ListedGrid;
   /** The groups of the part's states in the order it declares them, each with the known states it names first. */
   groups?: ListedGroup[];
-  /** The calls of wireframe kit parts in a page's source; a page with any is a wireframe. */
-  kitUses: number;
   /** The pages that import the part, directly or through another part: of its own product, and of each product that draws it as its base part. */
   usedIn: PageUse[];
   /** The keys of the product's parts that import the part directly. */
@@ -352,7 +349,6 @@ export const listSystem = async (options: {
                   ...layout,
                   interactions,
                   ...(isCompositionPart(part) ? { composition: true as const } : {}),
-                  kitUses: part.layer === 'pages' ? kitUsesOf(part.source) : 0,
                   usedIn: usedInOf(part),
                   usedBy: [...(users.get(partKeyOf(part)) ?? [])],
                   ...(unused.has(partKeyOf(part)) ? { unusedInProduct: true as const } : {}),

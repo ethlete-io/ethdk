@@ -21,7 +21,6 @@
     "mark-part.ts",
     "morph.ts",
     "motion-runtime.ts",
-    "svg-asset.ts",
-    "wireframe-kit.ts"
+    "svg-asset.ts"
   ]
 }

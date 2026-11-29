@@ -193,7 +193,6 @@ const REFUSED = [
   'overrides.json',
   'sign-in.json',
   'add-a-film.json',
-  'review-a-film.json',
   'rule-baseline.json',
   'lint-baseline.json',
 ];

@@ -2,8 +2,7 @@
   "frames": [
     { "part": "pages/library", "state": "empty" },
     { "part": "pages/library", "state": "add open" },
-    { "part": "pages/library", "state": "one" },
-    { "part": "pages/film-detail", "state": "rest" }
+    { "part": "pages/library", "state": "one" }
   ],
   "lines": [
     {
@@ -15,11 +14,6 @@
       "from": { "part": "pages/library", "state": "add open" },
       "to": { "part": "pages/library", "state": "one" },
       "label": "user clicks 'Save film'"
-    },
-    {
-      "from": { "part": "pages/library", "state": "one" },
-      "to": { "part": "pages/film-detail", "state": "rest" },
-      "label": "user clicks the film 'Night Train'"
     }
   ]
 }

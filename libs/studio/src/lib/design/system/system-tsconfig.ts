@@ -14,7 +14,6 @@ import {
   SharedDirs,
   sharedDirsOf,
 } from './imports';
-import { KIT_SPECIFIER } from './kit';
 import { productDirOf } from './product';
 import { ResolvedProduct, resolveProduct } from './resolve-product';
 import { editorJsonTextOf, JsonStyle } from './prettier-json';
@@ -163,7 +162,6 @@ const systemTsconfigOf = (options: {
   const definePart = resolve(assetRoot, 'define-part.ts');
   const inlineCss = resolve(assetRoot, 'css-inline.d.ts');
   const assets = resolve(assetRoot, 'assets.d.ts');
-  const kit = resolve(assetRoot, 'wireframe-kit.ts');
   const typePaths = typePathsOf({ packages: renderPackagesOf({ target, config: readConfig(target) }), target });
   const partPaths = Object.fromEntries(product.parts.map((part) => [partSpecifierOf(part), [fileOf(part.file)]]));
   const fixtures = product.fixtures ? [fileOf(product.fixtures)] : [];
@@ -182,7 +180,6 @@ const systemTsconfigOf = (options: {
         ...partPaths,
         ...(fixtures.length > 0 ? { [FIXTURES_SPECIFIER]: fixtures } : {}),
         [DESIGN_SYSTEM_SPECIFIER]: [definePart],
-        [KIT_SPECIFIER]: [kit],
         ...(sharedPaths.length > 0 ? { [`${SHARED_PREFIX}*`]: sharedPaths.map((dir) => resolve(dir, '*')) } : {}),
       },
     },
@@ -192,7 +189,6 @@ const systemTsconfigOf = (options: {
       ...fixtures,
       ...shared,
       definePart,
-      kit,
       defineCall,
       inlineCss,
       assets,

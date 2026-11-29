@@ -267,9 +267,7 @@ describe('serveDesign', () => {
 
     const { optimizeDeps } = created[0] as unknown as { optimizeDeps: { exclude: string[] } };
 
-    expect(optimizeDeps.exclude).toEqual(
-      expect.arrayContaining(['@design-explore', '@design-system', '@design-system/kit']),
-    );
+    expect(optimizeDeps.exclude).toEqual(expect.arrayContaining(['@design-explore', '@design-system']));
   });
 
   it('gives each checkout its own Vite cache, stable across restarts', async () => {
@@ -554,7 +552,6 @@ describe('the design server for a design system', () => {
       madeBy: [],
       states: ['one'],
       interactions: [],
-      kitUses: 0,
       usedIn: [],
       usedBy: [],
       changedOutsideSketch: false,

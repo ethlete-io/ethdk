@@ -83,7 +83,6 @@ export const SYSTEM_TREE_LABELS = {
   elements: 'Elements',
   components: 'Components',
   pages: 'Pages',
-  wireframes: 'Wireframes',
   sketches: 'Sketches',
   rejected: 'abgelehnt',
   withdrawn: 'Zurückgezogen',

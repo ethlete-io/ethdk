@@ -22,11 +22,7 @@ import { CanvasFrame, ColorScheme, FramePlace, REST } from '../components/design
 import { isAnswered, isQuestion } from './comment-pins';
 import { SYSTEM_TREE_LABELS, TREE_ROW_LABELS } from '../i18n/system-labels';
 
-export type SystemGroupKey =
-  'foundations' | 'components' | 'elements' | 'pages' | 'wireframes' | 'unused' | 'sketches' | 'legacy';
-
-export const isWireframe = (part: Pick<ListedPart, 'layer' | 'kitUses'>) =>
-  part.layer === 'pages' && (part.kitUses ?? 0) > 0;
+export type SystemGroupKey = 'foundations' | 'components' | 'elements' | 'pages' | 'unused' | 'sketches' | 'legacy';
 
 const onLayer = (layer: string) => (part: ListedPart) => part.layer === layer && !part.unusedInProduct;
 
@@ -34,16 +30,7 @@ export const SYSTEM_GROUPS: readonly { key: SystemGroupKey; label: string; holds
   { key: 'foundations', label: SYSTEM_TREE_LABELS.foundations, holds: onLayer('foundations') },
   { key: 'elements', label: SYSTEM_TREE_LABELS.elements, holds: onLayer('elements') },
   { key: 'components', label: SYSTEM_TREE_LABELS.components, holds: onLayer('components') },
-  {
-    key: 'pages',
-    label: SYSTEM_TREE_LABELS.pages,
-    holds: (part) => part.layer === 'pages' && !isWireframe(part) && !part.unusedInProduct,
-  },
-  {
-    key: 'wireframes',
-    label: SYSTEM_TREE_LABELS.wireframes,
-    holds: (part) => isWireframe(part) && !part.unusedInProduct,
-  },
+  { key: 'pages', label: SYSTEM_TREE_LABELS.pages, holds: onLayer('pages') },
   { key: 'unused', label: SYSTEM_TREE_LABELS.notUsed, holds: (part) => part.unusedInProduct === true },
   { key: 'sketches', label: SYSTEM_TREE_LABELS.sketches, holds: () => false },
   { key: 'legacy', label: SYSTEM_TREE_LABELS.legacy, holds: () => false },
@@ -84,7 +71,6 @@ const commentBadgesOf = (key: string, { commented, questioned, answered }: Comme
 const commentsOf = (key: string, { commented }: CommentMarks) =>
   commented.has(key) ? { comments: commented.get(key) } : {};
 
-/** `count` is the number of wireframe kit parts a wireframe page uses. */
 export type TreeFrame = { key: string; name: string; part: string; frame: string };
 
 /** A part drawn in more than one frame lists them as `frames`; a part drawn in one is a leaf. */
@@ -94,7 +80,6 @@ export type TreeEntry = {
   title?: string[];
   badges: PartBadge[];
   comments?: number;
-  count?: number;
   frames?: TreeFrame[];
   nested?: TreeEntry[];
   subSketch?: boolean;
@@ -481,7 +466,6 @@ export const treeOf = (
         : {}),
       badges: badgesOf(part, { sketched, marks: partMarks, problems }),
       ...commentsOf(partKeyOf(part), partMarks),
-      ...(isWireframe(part) ? { count: part.kitUses } : {}),
       ...(frames.length > 1 ? { frames } : {}),
     };
   };

@@ -173,9 +173,7 @@ export const groupedIssueLinesOf = (issues: RenderIssue[]) => {
   });
 };
 
-const SINGLE_LINE =
-  'button, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [data-wireframe="button"], ' +
-  '[data-wireframe="badge"], [data-wireframe="tabs"], [data-wireframe="segmented"], [data-wireframe="select"]';
+const SINGLE_LINE = 'button, [role="button"], [role="tab"], [role="switch"], [role="menuitem"]';
 
 /**
  * Reads the rule breaks in a drawn frame. A string, not a function: the build would add helpers to a
@@ -233,8 +231,6 @@ const inspectFrame = (options: {
   const usedSkips = new Set();
   const nameOf = (element) => {
     const tag = element.tagName.toLowerCase();
-    const kit = element.getAttribute('data-wireframe');
-    if (kit) return tag + '[data-wireframe=' + kit + ']';
     const part = element.getAttribute('data-et-part');
     if (part) return tag + '[data-et-part=' + part.split(' ')[0] + ']';
     const named = [...element.classList].find((name) => !/^et-(surface|color)--/.test(name));

@@ -111,7 +111,6 @@ import {
   stylesheetModuleIdOf,
   SystemModules,
 } from './system/system-modules';
-import { KIT_SPECIFIER } from './system/kit';
 import { DESIGN_SYSTEM_SPECIFIER, writeEditorTsconfig } from './system/system-tsconfig';
 import { SKETCH_FILE } from './system/sketch/sketch';
 import { CheckSketches, createSketchChecker } from './system/sketch/sketch-checker';
@@ -1386,7 +1385,6 @@ export const createDesignServer = async (options: {
         alias: [
           { find: /^@design-explore$/, replacement: resolve(here, 'define-call.ts') },
           { find: new RegExp(`^${DESIGN_SYSTEM_SPECIFIER}$`), replacement: resolve(here, 'define-part.ts') },
-          { find: new RegExp(`^${KIT_SPECIFIER}$`), replacement: resolve(here, 'wireframe-kit.ts') },
           ...workspaceAliases(target),
         ],
       },
@@ -1394,7 +1392,7 @@ export const createDesignServer = async (options: {
       // can not load. The tool's own modules sit in a snapshot under `node_modules`; pre-bundled, each
       // late find of one reloads every frame.
       optimizeDeps: {
-        exclude: ['@ethlete/components', '@ethlete/core', '@design-explore', DESIGN_SYSTEM_SPECIFIER, KIT_SPECIFIER],
+        exclude: ['@ethlete/components', '@ethlete/core', '@design-explore', DESIGN_SYSTEM_SPECIFIER],
       },
       plugins: [
         designExplore({

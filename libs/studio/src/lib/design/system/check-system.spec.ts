@@ -46,32 +46,6 @@ describe('checkSystem', () => {
     );
   });
 
-  it('types a page drawn with the wireframe kit and fails a component that imports it', () => {
-    const target = acme();
-    const lines = output();
-    const kitPart = `import { definePart, drawing } from '@design-system';
-import { box, button, icon, image, input, textLines } from '@design-system/kit';
-export default definePart({
-  note: '',
-  describe: { rest: 'at rest' },
-  states: { rest: {} },
-  render: () => drawing({ body: box([icon(), image({ height: 80 }), textLines({ lines: 2 }), input({ label: 'Mail' }), button('Go', { primary: true })], { direction: 'column' }), styles: '' }),
-});
-`;
-
-    writeFileSync(join(target, DESIGN_DIR, 'acme/pages/home/home.ts'), `import '@system/elements/hero';\n${kitPart}`);
-
-    expect(check(target, ['acme'])).toBe(0);
-
-    writeFileSync(join(target, DESIGN_DIR, 'acme/components/button/button.ts'), kitPart);
-    lines.length = 0;
-
-    expect(check(target, ['acme'])).toBe(1);
-    expect(lines).toEqual([
-      `WIREFRAME-KIT ${DESIGN_DIR}/acme/components/button/button.ts: components may not use @design-system/kit - only elements and pages draw with the wireframe kit`,
-    ]);
-  });
-
   it('lets a page import a named helper of a foundation, and refuses a foundation that imports one of a page', () => {
     const target = acme();
     const lines = output();
