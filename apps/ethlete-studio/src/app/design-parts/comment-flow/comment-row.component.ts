@@ -6,7 +6,7 @@ import { AgentLogoComponent } from '../../icons/agent-logo.component';
 import { InboxComment } from '../inbox/inbox-sample';
 
 const SELECTED_CLASS =
-  'bg-et-tone-fill/20 hover:bg-et-surface-tint/12 hover:[background-image:linear-gradient(color-mix(in_srgb,var(--et-tone-fill)_20%,transparent),color-mix(in_srgb,var(--et-tone-fill)_20%,transparent))] active:[background-image:linear-gradient(color-mix(in_srgb,var(--et-tone-fill)_20%,transparent),color-mix(in_srgb,var(--et-tone-fill)_20%,transparent))]';
+  'bg-et-tone-fill/20 hover:bg-et-surface-tint/12 hover:bg-[linear-gradient(color-mix(in_srgb,var(--et-tone-fill)_20%,transparent),color-mix(in_srgb,var(--et-tone-fill)_20%,transparent))] active:bg-[linear-gradient(color-mix(in_srgb,var(--et-tone-fill)_20%,transparent),color-mix(in_srgb,var(--et-tone-fill)_20%,transparent))]';
 
 @Component({
   selector: 'ethlete-comment-row',

@@ -40,6 +40,9 @@ describe('ThreadCardComponent', () => {
     const { element, buttons } = await render();
 
     expect(element.textContent).toContain('card › compact · hover');
+    expect(element.querySelector('span[title="card › compact · hover"]')?.textContent?.trim()).toBe(
+      'card › compact · hover',
+    );
     expect(element.querySelectorAll('li')).toHaveLength(2);
     expect(element.textContent).toContain('Ich nehme 18 statt 16.');
     expect(buttons().filter((candidate) => candidate.textContent?.trim() === 'Zurückziehen')).toHaveLength(1);

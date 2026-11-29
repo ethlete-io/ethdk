@@ -44,7 +44,9 @@ export type CommentThread = {
   template: `
     <div class="flex items-center gap-space-2 border-b border-et-surface-border px-space-3 py-space-2">
       <span
+        [attr.title]="place()"
         class="min-w-0 flex-1 overflow-hidden font-code text-ellipsis whitespace-nowrap text-ui-xs text-et-surface-text-muted"
+        data-et-skip="TRUNCATED"
         >{{ place() }}</span
       >
       <button (click)="resolveThread.emit()" et-button type="button" variant="outline" color="surface" size="xs">
