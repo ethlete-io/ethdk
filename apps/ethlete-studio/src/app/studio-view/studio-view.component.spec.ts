@@ -66,11 +66,8 @@ class FakeEventSource {
 const CHECKOUT = '/checkout';
 
 const PROJECT: Project = {
-  callsRoot: `${CHECKOUT}/calls`,
   port: 4402,
-  defaultCall: null,
   themes: {},
-  calls: [],
 };
 
 const RUNNING = {

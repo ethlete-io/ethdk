@@ -167,6 +167,7 @@ const WIDE_SKETCH = {
 };
 
 const ZOOM_SKETCH = { part: 'pages/system', name: 'zoom-budget', variants: ['a', 'b', 'c', 'd'] };
+const LEGACY_CALL = 'timetrack/kerbe/03-narrow-lane';
 
 const EDITED_PART = 'components/disclosure';
 const WAIT_MS = 10000;
@@ -260,6 +261,11 @@ const PAGES = [
     view: { systemProduct: 'studio-lab', systemEntry: 'flow:sign-in' },
     frame: 'figure',
     shows: 'ethlete-flow-view',
+  },
+  {
+    name: 'Legacy',
+    view: { systemProduct: 'studio', systemEntry: `legacy:${LEGACY_CALL}` },
+    shows: 'ethlete-system-view',
   },
 ];
 
@@ -2569,6 +2575,41 @@ const CASES = [
       }
 
       return { ok: false, detail: `no frame shows content: ${JSON.stringify(texts.map((text) => text.slice(0, 60)))}` };
+    },
+  },
+  {
+    name: 'a legacy call shows a picture of every variant',
+    pages: ['Legacy'],
+    run: async (page) => {
+      const pictures = () =>
+        page.evaluate(
+          ({ CANVAS, slug }) =>
+            [...(document.querySelector(CANVAS)?.querySelectorAll('ethlete-canvas-frame img') ?? [])]
+              .filter((img) => new URL(img.src).searchParams.get('call') === slug)
+              .map((img) => ({ src: img.getAttribute('src'), loaded: img.complete && img.naturalWidth > 0 })),
+          { CANVAS, slug: LEGACY_CALL },
+        );
+      const deadline = Date.now() + RELOAD_WAIT_MS;
+      let shown = [];
+
+      while (Date.now() < deadline) {
+        shown = await pictures();
+
+        if (shown.length > 0 && shown.every((picture) => picture.loaded)) break;
+        await page.waitForTimeout(250);
+      }
+
+      if (process.env['STUDIO_E2E_LEGACY_SHOTS'])
+        await page.screenshot({ path: join(process.env['STUDIO_E2E_LEGACY_SHOTS'], 'legacy-call.png') });
+      const loaded = shown.filter((picture) => picture.loaded).length;
+
+      return {
+        ok:
+          shown.length > 0 &&
+          loaded === shown.length &&
+          shown.every((picture) => picture.src.includes('/__design/shot?')),
+        detail: `${loaded}/${shown.length} pictures of ${LEGACY_CALL} loaded`,
+      };
     },
   },
   {

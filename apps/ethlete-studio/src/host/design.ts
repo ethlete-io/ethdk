@@ -5,91 +5,11 @@ import { designEvents$, designStreamIsOpen } from './design-events';
 import { preferredScheme } from './color-scheme';
 import { HostShellMissingError, hasHostShell, invokeHost$ } from './invoke';
 
-/** What the user ruled about a variant. A variant without one is still open. */
-export type Verdict = 'chosen' | 'rejected';
-
-/** One drawn answer to a call, as the call file declares it. */
-export type CallVariant = {
-  key: string;
-  name: string;
-  round: string | null;
-  verdict: Verdict | null;
-  claim: string;
-  cost: string;
-};
-
-/**
- * How a call is drawn. A wireframe shows the bare workflow with mocked values, and draws no logic
- * and no interaction state. A design call draws the real thing.
- */
-export type CallMode = 'wireframe' | 'design';
-
-/** The design order, from the foundations to a clickable prototype. */
-export const CALL_STAGES = ['themes', 'ci', 'wireframe', 'component', 'element', 'page', 'prototype'] as const;
-
-export type CallStage = (typeof CALL_STAGES)[number];
-
-/** A quick exploration of an idea, outside the ordered stages. */
-export const SKETCH_STAGE = 'sketch';
-
-/** Where calls made before a stage was required are listed. */
-export const LEGACY_STAGE = 'legacy';
-
-/** One pass over a call, as the call file declares it. */
-export type CallRound = {
-  key: string;
-  title: string;
-};
-
-/** One part of a wireframe's inventory: an SDK component, or a new one with its own component call. */
-export type InventoryPart = {
-  part: string;
-  sdk: string | null;
-  new: boolean;
-  /** The slug of the component call a new part is drawn in. */
-  call: string | null;
-};
-
-export type CallClosed = 'shipped' | 'superseded';
-
-/** One open question of an exploration, and every variant drawn for it. */
-export type Call = {
-  slug: string;
-  /** The feature the call belongs to. A call without one is loose. */
-  feature: string | null;
-  /** Where the call sits in the design order, or `sketch`. A call without one is invalid unless it is legacy. */
-  stage: CallStage | typeof SKETCH_STAGE | null;
-  /** A call made before the stage was required. It needs no stage. */
-  legacy: boolean;
-  /** A closed call is settled, whatever its variants say. */
-  closed: CallClosed | null;
-  /** The slug of the call this one is parked on. It is on hold until that call settles. */
-  waitsFor: string | null;
-  /** The parts a wireframe lists, the queue of component calls. Empty when it declares none. */
-  inventory: InventoryPart[];
-  eyebrow: string;
-  headline: string;
-  intro: string;
-  frameWidth: number;
-  /** The mode every variant of the call is drawn in. A call that names none is in `design`. */
-  mode: CallMode;
-  /** True when a full agent session already wrote its state into the call's folder. */
-  handoff: boolean;
-  /** When the call's folder was last written, in seconds since the epoch. */
-  touched: number;
-  /** Every round the call declares, in the order it wrote them. A call may declare none. */
-  rounds: CallRound[];
-  variants: CallVariant[];
-};
-
-/** A checkout's design work: where its calls live, which port draws them, and the calls themselves. */
+/** A checkout's design project: the port its design server draws at and the themes it names. */
 export type Project = {
-  callsRoot: string;
   port: number;
-  defaultCall: string | null;
   /** The themes each design project names, keyed by the project. The first name of a list is the default. */
   themes: Record<string, Themes>;
-  calls: Call[];
 };
 
 /** The surface and colour themes a design project draws in. */
@@ -98,7 +18,7 @@ export type Themes = {
   color: string[];
 };
 
-/** Reads every call of a checkout. The checkout must carry a `.ethlete/design/config.json`. */
+/** Reads a checkout's design project. The checkout must carry a `.ethlete/design/config.json`. */
 export const designProject$ = (checkout: string): Observable<Project> =>
   invokeHost$<Project>('design_project', { checkout });
 
