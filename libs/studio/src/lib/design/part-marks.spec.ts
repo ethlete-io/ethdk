@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { markPartSource } from './part-marks';
+import { markPartSource, markSdkSource } from './part-marks';
 import { readConfig } from './design-config';
 import { createTestDesignServer } from './design-server.fixtures';
 import { createSketch, parseTarget } from './system/sketch/sketch';
@@ -47,6 +47,33 @@ const acme = async (files: Record<string, string> = {}, options: { linked?: bool
 
   return { target, system, bodyOf };
 };
+
+describe('markSdkSource', () => {
+  const keys = new Set(['components/button', 'components/dialog']);
+
+  it('wraps the value imports of an SDK module the product draws as a part, and only those', () => {
+    const code =
+      "import {\n  iconButton as icon,\n  type ButtonMockOptions,\n  button,\n} from '@ethlete/components/design/button';\n" +
+      "import { control } from '@ethlete/components/design/control';\n" +
+      "import { dialog } from '@ethlete/components/design/dialog';\n";
+
+    expect(markSdkSource({ code, keys, own: 'components/dialog', marker: '/m.ts' })).toBe(
+      "import * as __etSdk0 from '@ethlete/components/design/button';\n" +
+        'const { iconButton: icon, button } = __etMarkSdk(__etSdk0, "components/button");\n' +
+        "import { control } from '@ethlete/components/design/control';\n" +
+        "import { dialog } from '@ethlete/components/design/dialog';\n" +
+        '\nimport { markSdk as __etMarkSdk } from "/m.ts";\n',
+    );
+    expect(
+      markSdkSource({
+        code: "import { dialog } from '@ethlete/components/design/dialog';",
+        keys,
+        own: 'components/dialog',
+        marker: '/m.ts',
+      }),
+    ).toBeNull();
+  });
+});
 
 describe('markPartSource', () => {
   it('wraps the one default export', () => {
@@ -160,6 +187,61 @@ describe('the design server marks part roots', () => {
 
     expect(await bodyOf('pages/home', 'default', { target: 'components/card', variant: 'a' })).toContain(
       'data-et-part="components/card"',
+    );
+  });
+
+  it('gives the markup of an SDK design function a host draws to the SDK part of the same name', async () => {
+    const { target, bodyOf } = await acme({
+      'components/save-bar/save-bar.ts': [
+        "import { definePart, drawing, html } from '@design-system';",
+        "import { control } from '@ethlete/components/design/control';",
+        "import { button, type ButtonMockOptions } from '@ethlete/components/design/button';",
+        '',
+        "const save: ButtonMockOptions = { label: 'Save' };",
+        '',
+        'export default definePart({',
+        "  note: 'Saves.',",
+        "  controls: { save: { kind: 'button' } },",
+        '  states: { default: {} },',
+        '  render: () => drawing({ body: html`<footer class="acme-save-bar">${control(button(save), \'save\')}</footer>` }),',
+        '});',
+        '',
+      ].join('\n'),
+      'components/button/button.ts': [
+        "import { definePart, drawing } from '@design-system';",
+        "import { button } from '@ethlete/components/design/button';",
+        '',
+        'export default definePart({',
+        "  note: 'The SDK button.',",
+        "  states: { default: { label: 'Play' } },",
+        '  render: ({ label }: { label: string }) => drawing({ body: button({ label }) }),',
+        '});',
+        '',
+      ].join('\n'),
+    });
+    const sdk = join(target, 'node_modules/@ethlete/components');
+
+    mkdirSync(join(sdk, 'design'), { recursive: true });
+    writeFileSync(
+      join(sdk, 'package.json'),
+      JSON.stringify({ name: '@ethlete/components', type: 'module', exports: { './design/*': './design/*.js' } }),
+    );
+    writeFileSync(
+      join(sdk, 'design/button.js'),
+      'export const buttonStyles = ".et-button {}";\n' +
+        'export const button = ({ label }) => `<button class="et-button">${label}</button>`;\n',
+    );
+    writeFileSync(
+      join(sdk, 'design/control.js'),
+      'export const control = (markup, name) => markup.replace(/^<(\\w+)/, `<$1 data-et-control="${name}"`);\n',
+    );
+
+    expect(await bodyOf('components/save-bar', 'default')).toBe(
+      '<footer data-et-part="components/save-bar" class="acme-save-bar">' +
+        '<button data-et-control="save" data-et-part="components/button" class="et-button">Save</button></footer>',
+    );
+    expect(await bodyOf('components/button', 'default')).toBe(
+      '<button data-et-part="components/button" class="et-button">Play</button>',
     );
   });
 });

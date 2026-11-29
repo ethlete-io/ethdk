@@ -206,3 +206,7 @@ export const markNamed = <T>(value: T, { key, part }: { key: string; part?: unkn
     return output instanceof Promise ? output.then((done) => markOutput(done, key)) : markOutput(output, key);
   } as T;
 };
+
+/** The exports of an SDK design module, each function marking its markup as the root of the part `key`. */
+export const markSdk = <T extends object>(module: T, key: string): T =>
+  Object.fromEntries(Object.entries(module).map(([name, value]) => [name, markNamed(value, { key })])) as T;
