@@ -1,3 +1,4 @@
+import { declaredActionsOf } from './declared-actions';
 import { writeDesignFile } from './design-file';
 import { failedText } from '../failure-line';
 import { createHash } from 'crypto';
@@ -28,6 +29,7 @@ import {
   componentSelectorOf,
   drawsStateAlreadyOf,
   elementNameOf,
+  actionOwnersOf,
   embeddedOwnersScriptOf,
   enclosingControlsScriptOf,
   exemptFromDeclaringOf,
@@ -403,7 +405,45 @@ export const checkActions = async (options: {
       controls: module.default?.controls,
       drawn: Object.fromEntries([...markups].map(([state, markup]) => [state, drawnSurfacesOf(markup)])),
     });
-    const designScan = async (state: string) =>
+    const ownerActions = new Map<string, Promise<string[] | undefined>>();
+    const ownerActionsOf = (key: string) => {
+      const cached =
+        ownerActions.get(key) ??
+        (async () => {
+          const found = product.parts.find((candidate) => partKeyOf(candidate) === key);
+
+          if (!found) return undefined;
+
+          try {
+            const loaded = (await server.ssrLoadModule(
+              productModuleIdOf({ file: found.file, product: product.name }),
+            )) as { default?: unknown };
+
+            return await declaredActionsOf(loaded.default);
+          } catch {
+            return undefined;
+          }
+        })();
+
+      ownerActions.set(key, cached);
+
+      return cached;
+    };
+    const designScan = async (state: string) => {
+      const scanned = await scanDesign(state);
+      const keys = [...new Set(scanned.flatMap((element) => element.owners))];
+      const declared = new Map(await Promise.all(keys.map(async (key) => [key, await ownerActionsOf(key)] as const)));
+
+      return scanned.map((element) => ({
+        ...element,
+        owners: actionOwnersOf({
+          action: element.action,
+          owners: element.owners,
+          declaredOf: (key) => declared.get(key),
+        }),
+      }));
+    };
+    const scanDesign = async (state: string) =>
       queue.run(async (browser) => {
         const context = await browser.newContext({ viewport: viewportOf(frame.size) });
 

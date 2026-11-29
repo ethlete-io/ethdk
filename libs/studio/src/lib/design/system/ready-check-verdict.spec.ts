@@ -111,7 +111,7 @@ const check = async (found: Case): Promise<Verdict> => {
     settle: [],
     product,
     parts: [found.part],
-    inputs: buildReadyInputsOf(product, { points: readOpenPoints(product, drawn(found)) }),
+    inputs: { ...buildReadyInputsOf(product, { points: readOpenPoints(product, drawn(found)) }), slowOf: () => [] },
     actionsOf: (part) => partActionFailuresOf({ target, config, product, part }),
     declaredActionsOf: async () => [],
   });

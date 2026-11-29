@@ -577,6 +577,24 @@ export const isHostElementOf = (options: { key: string; hosts: readonly string[]
   options.hosts.some((host) => options.key.endsWith(` "${host}"`));
 
 /**
+ * The embedded parts that own a design element's action: its `owners`, or none when the element carries an action no
+ * part of that chain declares, so the drawing part passed it in and checks it itself. An owner whose declared actions
+ * are unknown (`undefined`) keeps the chain.
+ */
+export const actionOwnersOf = (options: {
+  action: string | null;
+  owners: readonly string[];
+  declaredOf: (part: string) => readonly string[] | undefined;
+}) => {
+  const action = options.action?.trim() ?? '';
+  const { owners } = options;
+
+  if (action === '' || owners.length === 0) return owners;
+
+  return owners.some((owner) => options.declaredOf(owner)?.includes(action) ?? true) ? owners : [];
+};
+
+/**
  * The elements the action check covers for one state: the part's own. A design element an embedded part draws, and the
  * app element it pairs with, are left to that part's own check, as is an unpaired app element of a role whose unpaired
  * design elements are several and all drawn by embedded parts: a list of sample data the app fills with its own. A

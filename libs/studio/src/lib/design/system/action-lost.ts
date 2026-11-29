@@ -5,39 +5,15 @@ import { READY_FILE, readRecordedActions } from './part-ready';
 import { Problem } from './problem';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from './resolve-product';
 import { productModuleIdOf } from './system-modules';
+import { declaredActionsOf } from './declared-actions';
 import { loadingOn, WarmDraw } from '../warm-draw';
 
 /** Loads the module of a part file as `product` draws it. */
 export type PartModuleLoader = (options: { file: string; product: string }) => Promise<unknown>;
 
-const ACTION_ATTRIBUTE = /\sdata-et-action\s*=\s*(?:"([^"]*)"|'([^']*)')/gu;
 export const ACTION_SCAN_FAILED_RULE = 'ACTION-SCAN-FAILED';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-/** The sorted, distinct `data-et-action` values of a markup string. */
-export const actionKeysOfMarkup = (markup: string) =>
-  [
-    ...new Set(
-      [...markup.matchAll(ACTION_ATTRIBUTE)].map((match) => (match[1] ?? match[2] ?? '').trim()).filter(Boolean),
-    ),
-  ].sort((a, b) => a.localeCompare(b));
-
-export const declaredActionsOf = async (definition: unknown): Promise<string[]> => {
-  if (!isRecord(definition) || typeof definition['render'] !== 'function' || !isRecord(definition['states'])) return [];
-
-  const render = definition['render'] as (props: unknown) => unknown;
-  const keys = new Set<string>();
-
-  for (const props of Object.values(definition['states'])) {
-    const drawn = await render(props);
-
-    if (isRecord(drawn) && typeof drawn['body'] === 'string')
-      for (const key of actionKeysOfMarkup(drawn['body'])) keys.add(key);
-  }
-
-  return [...keys].sort((a, b) => a.localeCompare(b));
-};
 
 const definitionOf = async (options: { load: PartModuleLoader; product: ResolvedProduct; part: ResolvedPart }) => {
   const module = await options.load({ file: options.part.file, product: options.product.name });
@@ -149,3 +125,5 @@ export const declaredPartActionsOf = (options: {
   part: string;
   warm?: WarmDraw;
 }) => withPartLoader(options, (load) => partActionsOf({ load, product: options.product, part: options.part }));
+
+export { actionKeysOfMarkup, declaredActionsOf } from './declared-actions';

@@ -132,6 +132,8 @@ const GRID_FRAME_SIZE = { width: 944, height: 224 };
 
 const LOADING_FRAME_SIZE = { width: 560, height: 288 };
 
+const DESIGN_MCP_SAMPLE_ENTRY = '/opt/ethlete-studio/design/cli.mjs';
+
 const REFUSED_PAGE = 'http://127.0.0.1:9/';
 
 const CANVAS_FRAME_SOURCES = {
@@ -298,6 +300,7 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
     ...props,
     class: `${typeof extra === 'string' ? extra : ''} p-space-2`,
   }),
+  'components/agent-connect-dialog': (props) => ({ entry: DESIGN_MCP_SAMPLE_ENTRY, ...props }),
   'elements/shell-main': (props) => ({ products: SHELL_SAMPLE.products, ...props }),
   'elements/studio-menu': (props) => ({
     project: SHELL_SAMPLE.project,

@@ -31,6 +31,15 @@ describe('DESIGN_HARNESS_DIALOGS', () => {
 });
 
 describe('DESIGN_HARNESS_SAMPLES', () => {
+  it('feeds the agent connect dialog the MCP entry its design draws, so a checked state shows the copy buttons', () => {
+    const sample = DESIGN_HARNESS_SAMPLES['components/agent-connect-dialog'];
+
+    expect(sample?.({ checkout: '/home/dev/acme-app' })).toEqual({
+      entry: '/opt/ethlete-studio/design/cli.mjs',
+      checkout: '/home/dev/acme-app',
+    });
+  });
+
   it('feeds the diff-mark state the quantity-stepper grid whose interaction cells carry a difference against their row rest', () => {
     const sample = DESIGN_HARNESS_SAMPLES['elements/canvas-frames'];
 
