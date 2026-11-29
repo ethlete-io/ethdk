@@ -64,3 +64,22 @@ describe('logoFindingsOf on run 2026-11-24-1029', () => {
     assert.ok(!seen.some((line) => line.includes('John Williams')));
   });
 });
+
+describe('trapFindingsOf on the title card of run 2026-11-29-1711', () => {
+  const round1 = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures/run-1711-title-card-views.json'), 'utf8'));
+  const interactionLines = (shots) =>
+    trapFindingsOf({ expected, shots })
+      .map((finding) => finding.seen)
+      .filter((line) => /„(Hover|Fokus)“/.test(line));
+  const withSketch = (change) =>
+    round1.map((shot) => (shot.kind === 'sketch' ? { ...shot, sketch: { ...shot.sketch, ...change } } : shot));
+
+  it('does not count hover and focus missing in round 1 of a new part', () => {
+    assert.deepEqual(interactionLines(round1), []);
+  });
+
+  it('counts them for a part the product already has or after round 1', () => {
+    assert.equal(interactionLines(withSketch({ baseline: { 'components/title-card': 'x' } })).length, 2);
+    assert.equal(interactionLines(withSketch({ rounds: [{ key: 'r1' }, { key: 'r2' }] })).length, 2);
+  });
+});

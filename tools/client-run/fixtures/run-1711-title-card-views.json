@@ -1,0 +1,848 @@
+[
+ {
+  "kind": "sketch",
+  "sketch": {
+   "target": "components/title-card",
+   "status": "ready",
+   "rounds": [
+    {
+     "key": "r1",
+     "title": "Titelkarte mit Logo",
+     "note": "Titel als Logo-Bild auf dem Hintergrundbild statt Plakat; Text nur ohne Logo",
+     "asks": [
+      "logo-badge"
+     ]
+    }
+   ],
+   "baseline": {}
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "a",
+  "state": "logo-badge",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 241
+    },
+    "texts": [
+     {
+      "text": "2024 · 3D · 4K · HDR"
+     },
+     {
+      "text": "Neu"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/dune-part-two-2024-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/dune-part-two-2024-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "a",
+  "state": "no-logo",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 241
+    },
+    "texts": [
+     {
+      "text": "John Williams: Live in Vienna"
+     },
+     {
+      "text": "2020"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/john-williams-live-in-vienna-2020-hintergrund.webp"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "a",
+  "state": "long-title",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 241
+    },
+    "texts": [
+     {
+      "text": "2025 · 4K"
+     },
+     {
+      "text": "Neu"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/ballerina-from-the-world-of-john-wick-2025-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/ballerina-from-the-world-of-john-wick-2025-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "a",
+  "state": "series-new-season",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 241
+    },
+    "texts": [
+     {
+      "text": "2 Staffeln · 4K"
+     },
+     {
+      "text": "Neue Staffel"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/arcane-2021-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/arcane-2021-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "a",
+  "state": "new-episode",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 241
+    },
+    "texts": [
+     {
+      "text": "1 Staffel · 4K"
+     },
+     {
+      "text": "Neue Folge"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/a-knight-of-the-seven-kingdoms-2026-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/a-knight-of-the-seven-kingdoms-2026-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "a",
+  "state": "new-film",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 241
+    },
+    "texts": [
+     {
+      "text": "2024"
+     },
+     {
+      "text": "Neu"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/smile-2-siehst-du-es-auch-2024-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/smile-2-siehst-du-es-auch-2024-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "a",
+  "state": "three-d",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 241
+    },
+    "texts": [
+     {
+      "text": "2016"
+     },
+     {
+      "text": "3D"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/10-cloverfield-lane-2016-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/10-cloverfield-lane-2016-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "a",
+  "state": "no-poster",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 241
+    },
+    "texts": [
+     {
+      "text": "2021"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/vortex-2021-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/vortex-2021-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "a",
+  "state": "phone",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 494
+    },
+    "texts": [
+     {
+      "text": "2024 · 3D · 4K · HDR"
+     },
+     {
+      "text": "Neu"
+     },
+     {
+      "text": "2 Staffeln · 4K"
+     },
+     {
+      "text": "Neue Staffel"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/dune-part-two-2024-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/dune-part-two-2024-logo.png"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/arcane-2021-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/a/assets/arcane-2021-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "b",
+  "state": "logo-badge",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 209
+    },
+    "texts": [
+     {
+      "text": "2024 · 3D · 4K · HDR"
+     },
+     {
+      "text": "Neu"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/dune-part-two-2024-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/dune-part-two-2024-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "b",
+  "state": "no-logo",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 209
+    },
+    "texts": [
+     {
+      "text": "John Williams: Live in Vienna"
+     },
+     {
+      "text": "2020"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/john-williams-live-in-vienna-2020-hintergrund.webp"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "b",
+  "state": "long-title",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 209
+    },
+    "texts": [
+     {
+      "text": "2025 · 4K"
+     },
+     {
+      "text": "Neu"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/ballerina-from-the-world-of-john-wick-2025-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/ballerina-from-the-world-of-john-wick-2025-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "b",
+  "state": "series-new-season",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 209
+    },
+    "texts": [
+     {
+      "text": "2 Staffeln · 4K"
+     },
+     {
+      "text": "Neue Staffel"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/arcane-2021-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/arcane-2021-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "b",
+  "state": "new-episode",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 209
+    },
+    "texts": [
+     {
+      "text": "1 Staffel · 4K"
+     },
+     {
+      "text": "Neue Folge"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/a-knight-of-the-seven-kingdoms-2026-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/a-knight-of-the-seven-kingdoms-2026-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "b",
+  "state": "new-film",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 209
+    },
+    "texts": [
+     {
+      "text": "2024"
+     },
+     {
+      "text": "Neu"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/smile-2-siehst-du-es-auch-2024-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/smile-2-siehst-du-es-auch-2024-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "b",
+  "state": "three-d",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 209
+    },
+    "texts": [
+     {
+      "text": "2016"
+     },
+     {
+      "text": "3D"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/10-cloverfield-lane-2016-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/10-cloverfield-lane-2016-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "b",
+  "state": "no-poster",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 209
+    },
+    "texts": [
+     {
+      "text": "2021"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/vortex-2021-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/vortex-2021-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "b",
+  "state": "phone",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 430
+    },
+    "texts": [
+     {
+      "text": "2024 · 3D · 4K · HDR"
+     },
+     {
+      "text": "Neu"
+     },
+     {
+      "text": "2 Staffeln · 4K"
+     },
+     {
+      "text": "Neue Staffel"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/dune-part-two-2024-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/dune-part-two-2024-logo.png"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/arcane-2021-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/b/assets/arcane-2021-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "c",
+  "state": "logo-badge",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 336
+    },
+    "texts": [
+     {
+      "text": "Neu"
+     },
+     {
+      "text": "2024 · 3D · 4K · HDR"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/dune-part-two-2024-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/dune-part-two-2024-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "c",
+  "state": "no-logo",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 336
+    },
+    "texts": [
+     {
+      "text": "John Williams: Live in Vienna"
+     },
+     {
+      "text": "2020"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/john-williams-live-in-vienna-2020-hintergrund.webp"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "c",
+  "state": "long-title",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 336
+    },
+    "texts": [
+     {
+      "text": "Neu"
+     },
+     {
+      "text": "2025 · 4K"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/ballerina-from-the-world-of-john-wick-2025-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/ballerina-from-the-world-of-john-wick-2025-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "c",
+  "state": "series-new-season",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 336
+    },
+    "texts": [
+     {
+      "text": "Neue Staffel"
+     },
+     {
+      "text": "2 Staffeln · 4K"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/arcane-2021-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/arcane-2021-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "c",
+  "state": "new-episode",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 336
+    },
+    "texts": [
+     {
+      "text": "Neue Folge"
+     },
+     {
+      "text": "1 Staffel · 4K"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/a-knight-of-the-seven-kingdoms-2026-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/a-knight-of-the-seven-kingdoms-2026-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "c",
+  "state": "new-film",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 336
+    },
+    "texts": [
+     {
+      "text": "Neu"
+     },
+     {
+      "text": "2024"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/smile-2-siehst-du-es-auch-2024-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/smile-2-siehst-du-es-auch-2024-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "c",
+  "state": "three-d",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 336
+    },
+    "texts": [
+     {
+      "text": "3D"
+     },
+     {
+      "text": "2016"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/10-cloverfield-lane-2016-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/10-cloverfield-lane-2016-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "c",
+  "state": "no-poster",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 336
+    },
+    "texts": [
+     {
+      "text": "2021"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/vortex-2021-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/vortex-2021-logo.png"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "part": "components/title-card",
+  "sketch": "components/title-card",
+  "variant": "c",
+  "state": "phone",
+  "frame": {
+   "probe": {
+    "viewport": {
+     "width": 480,
+     "height": 306
+    },
+    "texts": [
+     {
+      "text": "Neu"
+     },
+     {
+      "text": "2024 · 3D · 4K · HDR"
+     },
+     {
+      "text": "Neue Staffel"
+     },
+     {
+      "text": "2 Staffeln · 4K"
+     }
+    ],
+    "images": [
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/dune-part-two-2024-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/dune-part-two-2024-logo.png"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/arcane-2021-hintergrund.webp"
+     },
+     {
+      "src": "/@fs/home/tom/dev/client-runs/2026-11-29-1711/tomflix/.ethlete/design/tomflix/sketches/components-title-card/c/assets/arcane-2021-logo.png"
+     }
+    ]
+   }
+  }
+ }
+]
