@@ -2923,8 +2923,14 @@ describe('designSketch', { timeout: 120_000 }, () => {
       affected: ['elements/hero', 'pages/home'],
     });
     expect(await write(target, 'merge', 'components/button', 'a', '--product', 'acme', '--note', 'x')).toBe(1);
+    expect(lines.pop()?.split('\n')).toEqual([
+      'sketch merge takes no variant argument ("a"): it merges the variant the user picked in Studio. Nothing merged, so --note "x" was not noted. Instead:',
+      '  pick a yourself (pick merges it and takes no --note): sketch pick components/button --variant a --by <model id>',
+      '  or merge a as a plan allows, with the note: sketch merge components/button --variant a --allowed-by <plan ref> --note "x" --by <model id>',
+    ]);
+    expect(await write(target, 'merge', 'components/button', 'a', 'b', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toBe(
-      'usage: sketch merge <layer>/<name> [--note <reason>] - it merges the variant the user picked',
+      'sketch merge takes one <layer>/<name>, not also "a b" - it merges the variant the user picked',
     );
     expect(await write(target, 'merge', 'components/button', '--product', 'acme', '--note', 'x')).toBe(1);
     expect(lines.pop()).toBe(

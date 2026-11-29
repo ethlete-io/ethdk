@@ -243,7 +243,12 @@ const NOTE_HELP: Record<string, string> = {
   merge: "why this variant; noted in merged.json, the part's note stays",
 };
 
-/** One line per flag the usage line names, for `sketch <command> --help`. */
+const COMMAND_HELP: Record<string, string> = {
+  pick: 'picks the variant and merges it at once, as one step; it takes no --note',
+  merge: 'merges the variant the user picked in Studio; to pick one yourself, run sketch pick',
+};
+
+/** The command's summary and one line per flag the usage line names, for `sketch <command> --help`. */
 export const sketchFlagHelpOf = (usage: string) => {
   const command = usage.split(' ')[1] ?? '';
   const help: Record<string, string | undefined> = {
@@ -251,10 +256,14 @@ export const sketchFlagHelpOf = (usage: string) => {
     '--note': NOTE_HELP[command],
     ...(VERDICTS.has(command) ? { '--by': VERDICT_BY_HELP } : {}),
   };
+  const summary = COMMAND_HELP[command];
 
-  return [...new Set(usage.match(/--[a-z-]+/gu) ?? [])].flatMap((flag) =>
-    help[flag] === undefined ? [] : [`  ${flag.padEnd(16)}${help[flag]}`],
-  );
+  return [
+    ...(summary ? [`  ${summary}`] : []),
+    ...[...new Set(usage.match(/--[a-z-]+/gu) ?? [])].flatMap((flag) =>
+      help[flag] === undefined ? [] : [`  ${flag.padEnd(16)}${help[flag]}`],
+    ),
+  ];
 };
 
 const VERDICTS = new Set(['reject', 'reopen', 'withdraw']);
@@ -2463,7 +2472,7 @@ const picked = (context: Context) =>
 
     if (context.args.positional.length !== 1 || !variant || !author)
       return fail(
-        'usage: sketch pick <layer>/<name> --variant <key> [--mandate <the quoted chat text that tells you to pick>] --by <model id> [--product <name>]',
+        `usage: sketch pick <layer>/<name> --variant <key> [--mandate <the quoted chat text that tells you to pick>] --by <model id> [--product <name>] - ${COMMAND_HELP['pick']}`,
       );
     if (!isModelId(author)) return fail(`--by "${author}" is not a model id: a pick here is the agent's own`);
     if (hasPersonName(words)) return fail(`--mandate ${PERSON_NAME_REFUSAL}`);
@@ -2561,6 +2570,20 @@ const approvedSub = (context: Context) =>
     return 0;
   });
 
+const mergeArgumentsRefusalOf = ({ sketch, extra, note }: { sketch: Sketch; extra: string[]; note?: string }) => {
+  const [variant] = extra;
+  const kept = note?.trim() ? ` --note ${JSON.stringify(note.trim())}` : '';
+
+  if (extra.length !== 1 || variant === undefined || !sketch.variants.includes(variant))
+    return `sketch merge takes one <layer>/<name>, not also "${extra.join(' ')}" - it merges the variant the user picked`;
+
+  return [
+    `sketch merge takes no variant argument ("${variant}"): it merges the variant the user picked in Studio.${kept ? ` Nothing merged, so${kept} was not noted.` : ''} Instead:`,
+    `  pick ${variant} yourself (pick merges it and takes no --note): sketch pick ${sketch.target} --variant ${variant} --by <model id>`,
+    `  or merge ${variant} as a plan allows, with the note: sketch merge ${sketch.target} --variant ${variant} --allowed-by <plan ref>${kept || ' --note <reason>'} --by <model id>`,
+  ].join('\n');
+};
+
 const merged = (context: Context) =>
   withSketch(context, ({ product, sketch }) => {
     const { '--note': note, '--variant': flagVariant, '--allowed-by': planRef } = context.args.values;
@@ -2568,7 +2591,7 @@ const merged = (context: Context) =>
     const replaceNote = context.args.flags.has('--replace-note');
 
     if (context.args.positional.length > 1)
-      return fail(`usage: sketch merge <layer>/<name> [--note <reason>] - it merges the variant the user picked`);
+      return fail(mergeArgumentsRefusalOf({ sketch, extra: context.args.positional.slice(1), note }));
     if (replaceNote && (note ?? '').trim() === '') return fail('--replace-note needs --note <the new part note>');
     if ((flagVariant === undefined) !== (planRef === undefined))
       return fail(
