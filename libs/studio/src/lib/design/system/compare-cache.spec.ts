@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
+import { codeModulesOf } from '../code-hash';
 import { withRunSignal } from '../run-abort';
 import { builtAppHashOf, createAppShotCache } from './compare-cache';
 import { cachedAppShotOf } from './compare-command';
@@ -47,9 +48,9 @@ const shotsOf = (port = 4000): Record<string, Shot> => ({
   },
 });
 
-const compareRun = async (options: { dir: string; app: string; shots: Record<string, Shot> }) => {
+const compareRun = async (options: { dir: string; app: string; shots: Record<string, Shot>; salt?: string }) => {
   const cache = {
-    salt: 'cli 1 playwright@1',
+    salt: options.salt ?? 'cli 1 playwright@1',
     built: builtAppHashOf(options.app),
     cache: createAppShotCache(options.dir),
   };
@@ -127,6 +128,13 @@ describe('the app pictures compare keeps on disk', () => {
     writeFileSync(join(app, 'chunks/page.js'), 'page(2)');
 
     expect(await compareRun({ dir, app, shots: shotsOf() })).toEqual(['a', 'b', 'c']);
+  });
+
+  it('draws every state again under new app picture code, so a pane a racing shot kept is not served', async () => {
+    const { dir, app } = await shotAndRepeat();
+
+    expect(await compareRun({ dir, app, shots: shotsOf(), salt: 'cli 2 playwright@1' })).toEqual(['a', 'b', 'c']);
+    expect(codeModulesOf(['system/harness-shot', 'system/compare-cache']).has('system/hover-timers')).toBe(true);
   });
 
   it('draws and keeps nothing without a built app to hash', async () => {

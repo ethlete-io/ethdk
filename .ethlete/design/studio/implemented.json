@@ -38,8 +38,8 @@
     }
   },
   "components/comment-pin": {
-    "hash": "bc60424ad5142b61",
-    "at": "2026-11-29T05:16:57.514Z",
+    "hash": "8a314922d0ffc316",
+    "at": "2026-11-29T18:39:56.533Z",
     "states": {
       "count": "30640ee4d78ae17a",
       "count-12": "85c571f0926ed3d0",
@@ -153,7 +153,7 @@
   },
   "components/comment-row": {
     "hash": "867d90b6bde5031e",
-    "at": "2026-11-29T18:13:34.601Z",
+    "at": "2026-11-29T18:39:56.695Z",
     "states": {
       "agent": "fa30c75348ecfb65",
       "long-text": "281423e8e725c1f0",
@@ -450,7 +450,7 @@
   },
   "components/disclosure": {
     "hash": "d9e498653598e7c9",
-    "at": "2026-11-29T18:13:40.354Z",
+    "at": "2026-11-29T18:39:56.868Z",
     "states": {
       "open": "d2002266126d24a1",
       "open-active": "b4987546191d6b3c",
@@ -1226,8 +1226,8 @@
     }
   },
   "components/tree-row": {
-    "hash": "c9187aa42cf6c930",
-    "at": "2026-11-29T11:19:31.823Z",
+    "hash": "ab551cf3f9e60f77",
+    "at": "2026-11-29T18:39:56.383Z",
     "states": {
       "active": "ec6e20e91b227601",
       "focus-visible": "cbef4f2028c6a6e5",
@@ -1309,13 +1309,13 @@
       ".ethlete/design/studio/components/tree-row/tree-row.css": "43ec0191e1cf2c64",
       ".ethlete/design/studio/components/tree-row/tree-row.ts": "e31391bc3e4bebca",
       ".ethlete/design/studio/foundations/icons/icons.ts": "9c85d93f5382bd4b",
-      "apps/ethlete-studio/src/app/i18n/system-labels.ts": "90d441660a2e2670",
+      "apps/ethlete-studio/src/app/i18n/system-labels.ts": "4f46f3edaab97371",
       "libs/components/design/control.ts": "b0244bc4c0f922a6"
     },
     "app": {
       "apps/ethlete-studio/src/app/design-parts/tree-row/tree-row-item.component.ts": "7cfd1cf3c8a76ecd",
       "apps/ethlete-studio/src/app/design-parts/tree-row/tree-row.component.ts": "28e7bf8154434d69",
-      "apps/ethlete-studio/src/app/i18n/system-labels.ts": "90d441660a2e2670",
+      "apps/ethlete-studio/src/app/i18n/system-labels.ts": "4f46f3edaab97371",
       "libs/components/src/lib/internals/id-factory.ts": "5f0e611a0df139ba",
       "libs/components/src/lib/overlay/floating-panel-styles.component.css": "390a220a9707fdd8",
       "libs/components/src/lib/overlay/floating-panel-styles.component.ts": "69aa9a741804b96c",

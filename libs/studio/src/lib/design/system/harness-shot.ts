@@ -21,6 +21,7 @@ import { HarnessRefusedError, waitForHarnessHost } from './harness-host-wait';
 import { watchAppErrorLines, watchSdkErrors } from './sdk-errors';
 import { PANE_COUNT_TIMEOUT_MS, settledPanesOf } from './settled-panes';
 import { FrozenAnimation, freezeAnimationsScriptOf } from './frozen-animations';
+import { heldHoverTimersScript } from './hover-timers';
 
 export class MissingPanesError extends Error {}
 
@@ -432,6 +433,9 @@ const drivenHarnessOf = async <T>(options: HarnessDrive, use: (driven: DrivenHar
     const appErrors = watchAppErrorLines(page);
     const host = page.locator(HARNESS_HOST_SELECTOR).first();
 
+    if ((options.forced?.length ?? 0) > 0 && (options.panes ?? 0) === 0)
+      await page.addInitScript(heldHoverTimersScript);
+
     await step('load', async () => {
       await page.goto(url, { timeout }).catch((error: unknown) => {
         throw new HarnessError(`the harness page ${url} did not load: ${messageOf(error).split('\n')[0] ?? ''}`);
@@ -561,6 +565,7 @@ const drivenHarnessOf = async <T>(options: HarnessDrive, use: (driven: DrivenHar
  * as a design frame fits its root, with its overflowing positioned descendants and rounded to whole pixels, with the
  * pointer off the page, after a pointer click on the app trigger of the design `markup`'s `[data-et-control]` named
  * `opened`, and with each `forced` element hovered, pressed or keyboard-focused as the design picture forces it.
+ * For a state without overlay panes, a timer the forced hover starts never fires, so no delayed tooltip opens.
  * With `roomAbove`, for a design picture drawn above its part root, the fitted host gets room above and before it, so
  * an overlay that opens above neither flips below nor shifts off the viewport edge, and the shot grows up as well.
  * Without `size`, a `width` sets the viewport and the host to that width, as a design frame draws a part with `widths`.
