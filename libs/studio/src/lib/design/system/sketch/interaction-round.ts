@@ -28,14 +28,20 @@ export const drawnInteractionsOf = (definition: unknown): string[] => {
   );
 };
 
+/** The targets of a sketch that are new parts: their first round draws them only at rest. */
+export const freshTargetsOf = (options: { product: ResolvedProduct; sketch: Pick<Sketch, 'targets'> }): string[] => {
+  const known = new Set(options.product.parts.map(partKeyOf));
+
+  return options.sketch.targets.filter((target) => !known.has(target));
+};
+
 export const interactionRoundLinesOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   load: SketchPartLoader;
 }): Promise<string[]> => {
   const { product, sketch, load } = options;
-  const known = new Set(product.parts.map(partKeyOf));
-  const fresh = sketch.targets.filter((target) => !known.has(target));
+  const fresh = freshTargetsOf({ product, sketch });
   const round = runningRoundOf(sketch);
   const first = sketch.rounds.length === 1;
   const lines: string[] = [];

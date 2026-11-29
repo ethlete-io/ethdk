@@ -1,0 +1,85 @@
+{
+  "source": "~/dev/client-runs/2026-11-29-1447 .ethlete/design/tomflix/sketches/components-title-card",
+  "target": "components/title-card",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Titelkarte mit Logo",
+      "note": "Titel als Logo-Bild auf der Karte, Text nur ohne Logo; drei Aufbauten"
+    }
+  ],
+  "cases": ["logo", "no-logo", "no-poster", "new-episodes", "new-season", "new-film", "format", "long-title", "phone"],
+  "notCases": [
+    {
+      "value": "Neue Folgen",
+      "reason": "no catalog title adds more than one episode at once (A Knight of the Seven Kingdoms adds 1); the plural label exists only in the badge rule for addedEpisodeCount > 1",
+      "by": "claude-opus-5-5",
+      "at": "2026-11-29T13:56:18.574Z"
+    }
+  ],
+  "variants": {
+    "a": {
+      "rows": [
+        "logo",
+        "no-logo",
+        "no-poster",
+        "new-episodes",
+        "new-season",
+        "new-film",
+        "format-4k",
+        "format-3d",
+        "long-title",
+        "phone"
+      ],
+      "interactions": ["hover", "focus-visible"],
+      "controls": {
+        "card": {
+          "kind": "button",
+          "input": ["pointer", "keyboard"]
+        }
+      }
+    },
+    "b": {
+      "rows": [
+        "logo",
+        "no-logo",
+        "no-poster",
+        "new-episodes",
+        "new-season",
+        "new-film",
+        "format-4k",
+        "format-3d",
+        "long-title",
+        "phone"
+      ],
+      "interactions": ["hover", "focus-visible"],
+      "controls": {
+        "card": {
+          "kind": "button",
+          "input": ["pointer", "keyboard"]
+        }
+      }
+    },
+    "c": {
+      "rows": [
+        "logo",
+        "no-logo",
+        "no-poster",
+        "new-episodes",
+        "new-season",
+        "new-film",
+        "format-4k",
+        "format-3d",
+        "long-title",
+        "phone"
+      ],
+      "interactions": ["hover", "focus-visible"],
+      "controls": {
+        "card": {
+          "kind": "button",
+          "input": ["pointer", "keyboard"]
+        }
+      }
+    }
+  }
+}

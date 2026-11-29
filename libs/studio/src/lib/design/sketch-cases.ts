@@ -8,6 +8,8 @@ import { overlaySketch } from './system/sketch/overlay';
 import { rejectionOf, Sketch, SketchNotCase, writeSketchFile } from './system/sketch/sketch';
 import { readSourceFiles, SourceFile, sourceLabelsOf, sourcePathOf } from './source-labels';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
+import { freshTargetsOf } from './system/sketch/interaction-round';
+import { INTERACTIONS } from './force-interactions';
 import { productModuleIdOf } from './system/system-modules';
 import { loadingOn, WarmDraw } from './warm-draw';
 
@@ -18,6 +20,10 @@ const CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 type LoadedPart = { states?: unknown; interactions?: unknown; widths?: unknown; controls?: unknown; render?: unknown };
 
 const CASE_OF_INPUT: Record<string, string> = { pointer: 'hover', keyboard: 'focus' };
+
+const INTERACTION_CASES = new Set<string>([...INTERACTIONS, ...Object.values(CASE_OF_INPUT)]);
+
+export type CaseLines = { refusals: string[]; orders: string[] };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -167,21 +173,26 @@ const drawsLabel = (text: string, label: string) => {
  * width or, on a page, a preset of that name. A control the part declares adds `hover` for pointer and `focus` for
  * keyboard input to the recorded cases. Each source label in `labels` (see `sourceLabelsOf`) that no state of the
  * variant writes as text, and that `sketch cases --not` did not dismiss, is missing too. A variant whose target fails to
- * load is left to the load check.
+ * load is left to the load check. A variant of the first round of a new part draws only rest: an interaction case
+ * (hover, focus, ...) is no refusal there, and while the sketch is in that round an order for round 2.
  */
-export const missingCaseLinesOf = async (options: {
+export const caseLinesOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   load: SketchPartLoader;
   labels?: string[];
-}): Promise<string[]> => {
+}): Promise<CaseLines> => {
   const { product, sketch, load } = options;
   const cases = readCases(sketch);
   const dismissed = new Set((sketch.notCases ?? []).map((entry) => entry.value.toLowerCase()));
   const labels = (options.labels ?? []).filter((label) => !dismissed.has(label.toLowerCase()));
+  const firstRound = sketch.rounds[0]?.key;
+  const restRoundOf = (variant: string) =>
+    freshTargetsOf({ product, sketch }).length > 0 && sketch.variantInfo[variant]?.round === firstRound;
   const lines: string[] = [];
+  const ordered = new Set<string>();
 
-  if (cases.length === 0 && labels.length === 0) return [];
+  if (cases.length === 0 && labels.length === 0) return { refusals: [], orders: [] };
 
   for (const variant of sketch.variants.filter((entry) => !rejectionOf(sketch, entry))) {
     const parts: { part: LoadedPart; presets: string[] | null }[] = [];
@@ -204,7 +215,12 @@ export const missingCaseLinesOf = async (options: {
 
     if (parts.length === 0) continue;
 
-    const required = [...new Set([...cases, ...parts.flatMap(({ part }) => controlCasesOf(part))])];
+    const shown = [...new Set([...cases, ...parts.flatMap(({ part }) => controlCasesOf(part))])];
+    const deferred = restRoundOf(variant) ? shown.filter((entry) => INTERACTION_CASES.has(entry)) : [];
+    const required = shown.filter((entry) => !deferred.includes(entry));
+
+    deferred.forEach((entry) => ordered.add(entry));
+
     const missing = required.filter((entry) => !parts.some((drawn) => coversCase(drawn, entry)));
 
     if (missing.length > 0)
@@ -225,8 +241,20 @@ export const missingCaseLinesOf = async (options: {
       );
   }
 
-  return lines;
+  const orders =
+    ordered.size === 0 || sketch.rounds.length > 1
+      ? []
+      : [
+          `ROUND-2-ORDER ${sketch.target}: ${[...ordered].join(', ')} of the source design wait for round 2 - the ` +
+            `first round of a new part draws only rest; once the user picks a base variant, open round 2 from it with ` +
+            `\`sketch variant ${sketch.target} <key> --from <picked> --round <title> --note <why>\` and draw them there`,
+        ];
+
+  return { refusals: lines, orders };
 };
+
+export const missingCaseLinesOf = async (options: Parameters<typeof caseLinesOf>[0]): Promise<string[]> =>
+  (await caseLinesOf(options)).refusals;
 
 const sourceFiles = new Map<string, SourceFile[]>();
 
@@ -244,21 +272,21 @@ const sourceLabelsForSketch = (options: { target: string; product: ResolvedProdu
   return sourceLabelsOf({ files, name: options.sketch.target.split('/').pop() ?? '' });
 };
 
-/** Loads each target of each live variant on a render server when the sketch records cases; see `missingCaseLinesOf`. */
+/** Loads each target of each live variant on a render server when the sketch records cases; see `caseLinesOf`. */
 export const missingCaseLines = async (options: {
   target: string;
   config: DesignConfig;
   product: ResolvedProduct;
   sketch: Sketch;
   warm?: WarmDraw;
-}): Promise<string[]> => {
-  if (readCases(options.sketch).length === 0) return [];
+}): Promise<CaseLines> => {
+  if (readCases(options.sketch).length === 0) return { refusals: [], orders: [] };
 
   const labels = sourceLabelsForSketch(options);
 
   try {
     return await loadingOn(options, (server) =>
-      missingCaseLinesOf({
+      caseLinesOf({
         product: options.product,
         sketch: options.sketch,
         labels,
@@ -266,6 +294,9 @@ export const missingCaseLines = async (options: {
       }),
     );
   } catch (error) {
-    return [couldNotRenderText(options.sketch.target, error instanceof Error ? error.message : String(error))];
+    return {
+      refusals: [couldNotRenderText(options.sketch.target, error instanceof Error ? error.message : String(error))],
+      orders: [],
+    };
   }
 };

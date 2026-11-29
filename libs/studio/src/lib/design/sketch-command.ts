@@ -141,6 +141,7 @@ import { lintGateLinesOf, variantLintFilesOf } from './design-lint';
 import { builderPickOf } from './system/sketch/undesigned-sketch';
 import {
   addCases,
+  CaseLines,
   casesOf,
   dismissCase,
   missingCaseLines,
@@ -1156,7 +1157,7 @@ const checkedAndReady = async (
       rounded: Promise<string[]>;
       repeated: Promise<string[]>;
       identical: Promise<string[] | null>;
-      uncovered: Promise<string[]>;
+      uncovered: Promise<CaseLines>;
       alike: Promise<string[]>;
       weak: Promise<string[]>;
       undeclared: Promise<string[] | string>;
@@ -1186,7 +1187,11 @@ const checkedAndReady = async (
   if (rounded.length > 0)
     return readyRefused(
       { product, sketch },
-      `${rounded.join('\n')}\n${sketch.target} draws the wrong states for its round of a new part - fix them before ready`,
+      [
+        ...rounded,
+        ...(await checks.uncovered).orders,
+        `${sketch.target} draws the wrong states for its round of a new part - fix them before ready`,
+      ].join('\n'),
     );
 
   const repeated = await checks.repeated;
@@ -1203,11 +1208,17 @@ const checkedAndReady = async (
 
   const uncovered = await checks.uncovered;
 
-  if (uncovered.length > 0)
+  if (uncovered.refusals.length > 0)
     return readyRefused(
       { product, sketch },
-      `${uncovered.join('\n')}\n${sketch.target} lacks a state for a case of the source design - draw it before ready`,
+      [
+        ...uncovered.refusals,
+        ...uncovered.orders,
+        `${sketch.target} lacks a state for a case of the source design - draw it before ready`,
+      ].join('\n'),
     );
+
+  uncovered.orders.forEach((order) => console.log(order));
 
   const alike = await checks.alike;
 
@@ -2350,7 +2361,10 @@ const checkedShots = async (
       refuse(
         await timedPhase('mark-drift', () => sampleMarkDriftLines({ target, config, product, sketch, warm: shots })),
       );
-      refuse(await timedPhase('cases', () => missingCaseLines({ target, config, product, sketch, warm: shots })));
+      const cases = await timedPhase('cases', () => missingCaseLines({ target, config, product, sketch, warm: shots }));
+
+      refuse(cases.refusals);
+      cases.orders.forEach((order) => console.log(order));
       refuse(await timedPhase('same-states', () => sameStateLines({ target, config, product, sketch, warm: shots })));
       refuse(await timedPhase('state-inner', () => stateInnerLines({ target, config, product, sketch, warm: shots })));
       refuse(

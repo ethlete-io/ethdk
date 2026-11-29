@@ -3,10 +3,12 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { readConfig } from './design-config';
-import { addCases, casesOf, dismissCase, missingCaseLinesOf, readCases } from './sketch-cases';
+import { interactionRows } from '../../../design/interaction-rows';
+import { addCases, caseLinesOf, casesOf, dismissCase, missingCaseLinesOf, readCases } from './sketch-cases';
 import { sourceLabelsOf } from './source-labels';
 import { resolveProduct } from './system/resolve-product';
-import { createSketch, readSketch, Sketch } from './system/sketch/sketch';
+import { interactionRoundLinesOf } from './system/sketch/interaction-round';
+import { addVariant, createSketch, readSketch, Sketch } from './system/sketch/sketch';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
 
 const cardSketch = () => {
@@ -119,6 +121,99 @@ describe('missingCaseLinesOf', () => {
     const { product, sketch } = cardSketch();
 
     expect(await missingCaseLinesOf({ product, sketch, load: loadOf({ a: runCard, b: runCard }) })).toEqual([]);
+  });
+});
+
+type RunVariant = { rows: string[]; interactions: string[]; controls: Record<string, unknown> };
+
+const run1447 = JSON.parse(
+  readFileSync(join(__dirname, '__fixtures__', 'client-run-1447-title-card.json'), 'utf8'),
+) as {
+  rounds: { title: string; note: string }[];
+  cases: string[];
+  notCases: { value: string; reason: string; by: string }[];
+  variants: Record<string, RunVariant>;
+};
+
+const run1447Sketch = () => {
+  const target = mkdtempSync(join(tmpdir(), 'cli-design-sketch-cases-1447-'));
+
+  cpSync(join(__dirname, 'system', '__fixtures__'), target, { recursive: true });
+
+  const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+  const [round] = run1447.rounds;
+  const created = createSketch({
+    product,
+    sketch: { layer: 'components', name: 'title-card' },
+    variants: Object.keys(run1447.variants),
+    roundTitle: round?.title,
+    roundNote: round?.note,
+  }) as Sketch;
+  const sketch = run1447.notCases.reduce(
+    (edited, dismissal) => dismissCase(edited, dismissal) as Sketch,
+    addCases(created, run1447.cases),
+  );
+
+  return { product, sketch };
+};
+
+const run1447Card = ({ rows, interactions, controls }: RunVariant) => ({
+  ...interactionRows(Object.fromEntries(rows.map((row) => [row, { row }])), {
+    interactions,
+    force: (props, interaction) => ({ ...props, interaction }),
+    restOnly: rows.slice(1),
+  }),
+  controls,
+});
+
+const run1447Load = (atRest: boolean): SketchPartLoader =>
+  loadOf(
+    Object.fromEntries(
+      Object.entries(run1447.variants).map(([key, variant]) => [
+        key,
+        run1447Card(atRest ? { ...variant, interactions: [] } : variant),
+      ]),
+    ),
+  );
+
+// Client run 2026-11-29-1447: the case gate demanded hover and focus of the new title card while INTERACTION-ROUND forbade them in round 1.
+describe('the first round of a new part', () => {
+  it('lets the rest-only title card of client run 2026-11-29-1447 pass the case and the interaction-round gate', async () => {
+    const { product, sketch } = run1447Sketch();
+    const load = run1447Load(true);
+
+    expect(await missingCaseLinesOf({ product, sketch, load })).toEqual([]);
+    expect(await interactionRoundLinesOf({ product, sketch, load })).toEqual([]);
+  });
+
+  it('names hover and focus of the title card as orders for round 2', async () => {
+    const { product, sketch } = run1447Sketch();
+
+    expect((await caseLinesOf({ product, sketch, load: run1447Load(true) })).orders).toEqual([
+      'ROUND-2-ORDER components/title-card: hover, focus of the source design wait for round 2 - the first round of ' +
+        'a new part draws only rest; once the user picks a base variant, open round 2 from it with `sketch variant ' +
+        'components/title-card <key> --from <picked> --round <title> --note <why>` and draw them there',
+    ]);
+  });
+
+  it('demands the ordered hover and focus in round 2', async () => {
+    const { product, sketch } = run1447Sketch();
+    const second = addVariant({
+      sketch,
+      variant: 'd',
+      from: 'b',
+      round: { title: 'Interaktion', lostNote: 'b is the base' },
+    }) as Sketch;
+    const rest = run1447Card({ ...(run1447.variants['b'] as RunVariant), interactions: [] });
+
+    expect(
+      await caseLinesOf({ product, sketch: second, load: loadOf({ a: rest, b: rest, c: rest, d: rest }) }),
+    ).toEqual({
+      refusals: [
+        'components/title-card d: no state draws hover, focus, which the source design shows - draw a state named after each case; a case never waits for a later round',
+      ],
+      orders: [],
+    });
   });
 });
 
