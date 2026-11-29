@@ -178,11 +178,12 @@ describe('codex-agent runs', () => {
     expect(claimRuns(waiting.slice(0, 1), {}, [run], 'session-b').waiting).toHaveLength(1);
   });
 
-  it('names a run by its start time', () => {
-    expect(shortIdOf(id)).toBe('00:12:42');
-    expect(isRunNamed({ id }, '00:12:42')).toBe(true);
-    expect(isRunNamed({ id }, '00-12-42')).toBe(true);
-    expect(isRunNamed({ id }, '00:12:43')).toBe(false);
+  it('names a run by its local start time', () => {
+    const local = new Date(stampTime(id)).toLocaleTimeString('en-GB', { hour12: false });
+    expect(shortIdOf(id)).toBe(local);
+    expect(isRunNamed({ id }, local)).toBe(true);
+    expect(isRunNamed({ id }, local.replace(/:/g, '-'))).toBe(true);
+    expect(isRunNamed({ id }, '99:99:99')).toBe(false);
   });
 
   it('recognises a codex-agent start but not its help', () => {

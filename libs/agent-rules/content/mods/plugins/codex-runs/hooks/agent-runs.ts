@@ -247,7 +247,12 @@ export function agentRunOf({
   };
 }
 
-export const shortIdOf = (id: string) => id.slice(11, 19).replace(/-/g, ':');
+export function shortIdOf(id: string) {
+  const at = stampTime(id);
+  if (Number.isNaN(at)) return id.slice(11, 19).replace(/-/g, ':');
+  const date = new Date(at);
+  return [date.getHours(), date.getMinutes(), date.getSeconds()].map((part) => String(part).padStart(2, '0')).join(':');
+}
 
 export const isRunNamed = (run: { id: string }, name: string) =>
   run.id === name || shortIdOf(run.id) === name.replace(/-/g, ':');
