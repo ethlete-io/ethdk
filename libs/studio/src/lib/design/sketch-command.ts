@@ -15,6 +15,7 @@ import { Problem } from './system/problem';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { formatProblemsOf, formatSketch } from './system/sketch/check-format';
 import { frameBudgetWarningsOf } from './system/sketch/frame-budget';
+import { dropAtRest, overrideBudgetProblemOf, seedOverrideAtRest } from './system/sketch/override-round-one';
 import { clearReadyRefusal, recordReadyRefusal } from './system/sketch/ready-refusal';
 import { RegionCheck, sketchRegionCheckOf } from './system/sketch/region-check';
 import { NOTE_LANGUAGE_NAMES, noteLanguageOf, noteLanguageWarningsOf } from './system/sketch/note-language';
@@ -430,6 +431,13 @@ const opened = (context: Context) => {
 
   if (override && intoBase) return fail('pass --override or --into-base, not both');
 
+  const budget =
+    override && variants.length > 1
+      ? overrideBudgetProblemOf({ variants, asks: statesOf(args.values['--asks']) ?? [] })
+      : null;
+
+  if (budget !== null) return fail(budget);
+
   const fresh = createSketch({
     product,
     sketch: named,
@@ -448,6 +456,7 @@ const opened = (context: Context) => {
 
   const sketch = cases.length > 0 ? addCases(fresh, cases) : fresh;
 
+  seedOverrideAtRest(sketch, statesOf(args.values['--asks']) ?? []);
   formatSketch({ target, sketch, variants: sketch.variants });
   console.log(
     `${sketch.targets.join(', ')} in progress: ${relative(target, sketch.dir)} with ${sketch.variants.join(', ')}`,
@@ -636,6 +645,8 @@ const varied = (context: Context) =>
       const previous = title === undefined ? undefined : added.rounds[added.rounds.length - 2];
 
       if (previous) console.log(`why round ${previous.key} ${previous.title} lost: ${previous.lost ?? ''}`);
+
+      if (title !== undefined) dropAtRest(added, variants);
 
       formatSketch({ target: context.target, sketch: added, variants });
 

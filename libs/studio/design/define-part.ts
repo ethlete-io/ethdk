@@ -8,6 +8,7 @@ export { embedPage } from './embed-page';
 export type { EmbedPageOptions } from './embed-page';
 export { iconSheet } from './icon-sheet';
 export type { IconSheetIcon, IconSheetOptions } from './icon-sheet';
+export { atRest } from './at-rest';
 export { interactionRows } from './interaction-rows';
 export type { InteractionRowsOptions } from './interaction-rows';
 export { logoSheet } from './logo-sheet';

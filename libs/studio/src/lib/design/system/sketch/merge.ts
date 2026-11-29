@@ -41,6 +41,7 @@ import {
   isEditSketch,
 } from './merged-parts';
 import { overlaySketch } from './overlay';
+import { dropAtRest } from './override-round-one';
 import { madeByOf, noteOf, withMadeBy, withNote } from './part-definition';
 import { staleEmbeddedOf } from './stale-base';
 import { CleanCopy, cleanCopyOf, contentsBelow } from './clean-copy';
@@ -563,6 +564,9 @@ const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal 
   if (typeof pick === 'string') return pick;
 
   const { variant } = pick;
+
+  dropAtRest(sketch, [variant]);
+
   const unlinted = lintGateLinesOf({ target, productDir: product.dir, files: variantLintFilesOf(sketch, [variant]) });
 
   if (unlinted.length > 0)
