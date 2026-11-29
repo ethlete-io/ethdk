@@ -4,6 +4,10 @@ import { Type } from '@angular/core';
 export const DESIGN_HARNESS_PARTS: Record<string, () => Promise<Type<unknown>>> = {
   'components/about-dialog': () =>
     import('../design-parts/about-dialog/about-dialog.component').then((m) => m.AboutDialogComponent),
+  'components/agent-connect-dialog': () =>
+    import('../design-parts/agent-connect-dialog/agent-connect-dialog.component').then(
+      (m) => m.AgentConnectDialogComponent,
+    ),
   'components/canvas-viewport': () =>
     import('../design-parts/canvas-viewport/canvas-viewport.component').then((m) => m.CanvasViewportComponent),
   'components/command-palette': () =>
