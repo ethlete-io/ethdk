@@ -1,9 +1,11 @@
 import { PartMark, Picture, ShotSource } from './shot';
+import { filesBelow } from './system/assets';
 import { readPartModule } from './system/list-system';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { mergePreviewOf } from './system/sketch/merge-preview';
 import { overlaySketch } from './system/sketch/overlay';
 import { comparePixelPair } from './system/sketch/pixel-pair';
+import { renderedOf, restylesProductOf, sameMarkup } from './system/sketch/rendered-markup';
 import { Sketch } from './system/sketch/sketch';
 import { SketchVariant } from './system/system-modules';
 import { DrawPriority } from './thumb';
@@ -104,7 +106,8 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
  * Draws each state of every element and page the merge changes or that shows a changed part twice, as the product has it
  * now and with `variant` merged, and splits them by whether the two pictures differ in any pixel. A page
  * is drawn at the preset `size` names, or its first; a part with `widths` at the width `size` names, or
- * its first; any other part fitted to its content.
+ * its first; any other part fitted to its content. A state that renders to the same markup and styles on both sides
+ * is unchanged without a draw, unless the merge restyles a product stylesheet or brings its own assets.
  */
 export const compareMerge = async (options: {
   product: ResolvedProduct;
@@ -121,6 +124,8 @@ export const compareMerge = async (options: {
   const merged: SketchVariant = { target, variant };
   const { changed, affected } = mergePreviewOf({ product, sketch, variant });
   const drawn = [...changed.filter((key) => SHOWN.has(key.split('/')[0] ?? '')), ...affected].sort();
+  const overlaid = overlaySketch({ product, sketch, variant });
+  const byMarkup = !restylesProductOf(product, overlaid) && filesBelow(overlaid.assetsDir).length === 0;
 
   const rowsOf = async (key: string): Promise<{ row: CompareRow; changed: boolean }[]> => {
     const part = product.parts.find((candidate) => partKeyOf(candidate) === key);
@@ -132,16 +137,19 @@ export const compareMerge = async (options: {
       product: product.name,
       load: () => load({ file: part.file, product: product.name, sketch: null }),
     });
-    const mergedFile = overlaySketch({ product, sketch, variant }).parts.find(
-      (candidate) => partKeyOf(candidate) === key,
-    )?.file;
-    const readMerged = mergedFile
-      ? await readPartModule({
-          part: { file: mergedFile },
-          product: product.name,
-          load: () => load({ file: mergedFile, product: product.name, sketch: merged }),
-        })
-      : null;
+    const mergedFile = overlaid.parts.find((candidate) => partKeyOf(candidate) === key)?.file;
+    const loadMerged = mergedFile ? () => load({ file: mergedFile, product: product.name, sketch: merged }) : null;
+    const readMerged =
+      mergedFile && loadMerged
+        ? await readPartModule({ part: { file: mergedFile }, product: product.name, load: loadMerged })
+        : null;
+    const [nowMarkup, mergedMarkup] =
+      byMarkup && loadMerged
+        ? await Promise.all([
+            renderedOf(() => load({ file: part.file, product: product.name, sketch: null })),
+            renderedOf(loadMerged),
+          ])
+        : [null, null];
 
     if (read.problem)
       return [{ row: { part: key, state: '', outlines: { now: [], merged: [] }, error: read.problem }, changed: true }];
@@ -190,6 +198,9 @@ export const compareMerge = async (options: {
               changed: true,
             };
           }
+
+          if (sameMarkup(nowMarkup?.states.get(state), mergedMarkup?.states.get(state)))
+            return { row: { part: key, state, ...at, outlines: { now: [], merged: [] } }, changed: false };
 
           const { now, after, same } = await drawnPair(draw, merged);
 

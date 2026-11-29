@@ -113,6 +113,34 @@ describe('compareMerge', () => {
     expect(pictureOf).toHaveBeenCalledWith(expect.objectContaining({ state: 'default', sketch: null }));
   });
 
+  it('draws no state that renders to the same markup and styles with the variant merged', async () => {
+    const { product, sketch } = sketchOn('components', 'card');
+    const drawn = vi.fn<PictureOf>(pictureOf);
+    const compared = await compareMerge({
+      product,
+      sketch,
+      variant: 'a',
+      size: null,
+      params: new URLSearchParams(),
+      pictureOf: drawn,
+      load: async ({ sketch: merged }) => ({
+        default: {
+          note: 'n',
+          states: { default: { label: 'default' }, empty: { label: 'empty' } },
+          render: ({ label }: { label: string }) => ({
+            body: label === 'default' && merged ? '<b>moved</b>' : `<b>${label}</b>`,
+            styles: 'b { color: red; }',
+          }),
+        },
+      }),
+    });
+
+    expect(compared.changed.map((row) => row.state)).toEqual(['default']);
+    expect(compared.unchanged.map((row) => row.state)).toEqual(['empty']);
+    expect(drawn).not.toHaveBeenCalledWith(expect.objectContaining({ state: 'empty' }));
+    expect(drawn).toHaveBeenCalledWith(expect.objectContaining({ state: 'default' }));
+  });
+
   it('outlines the part of an edit sketch, whose name is not a part key', async () => {
     const { product, sketch } = sketchOn('components', 'card', [], 'edit');
     const compared = await compareMerge({

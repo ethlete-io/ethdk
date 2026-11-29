@@ -1,13 +1,12 @@
-import { createHash } from 'crypto';
-import { dirname, resolve } from 'path';
+import { dirname } from 'path';
 import { ALL_PARTS, DrawnPart, PartsChange, redraws } from '../../changed-parts';
 import { drawnPair, PictureOf } from '../../merge-compare';
 import { sketchCompareCodeOf } from '../../code-hash';
 import { ShotStore } from '../../shot-store';
-import { productStylesheetFilesOf } from '../product-stylesheets';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { SketchVariant } from '../system-modules';
 import { partHashOf } from './baseline';
+import { hashOf, LoadedPart, renderedOf, restylesProductOf, sameMarkup } from './rendered-markup';
 import { ChangeBox } from './change-box';
 import { EDIT_NEW } from './edit-old-base';
 import { EDIT_OLD } from './edit-sketch';
@@ -21,19 +20,6 @@ export type SketchPartLoader = (options: {
   product: string;
   sketch: SketchVariant | null;
 }) => Promise<unknown>;
-
-type LoadedPart = {
-  states?: Record<string, unknown>;
-  widths?: unknown;
-  interactions?: unknown;
-  grid?: unknown;
-  render?: (props: unknown) => unknown;
-  frame?: (body: string, props: unknown) => string;
-};
-
-type Markup = { body: string; styles: string };
-
-type Rendered = { part: LoadedPart; frames: string; states: Map<string, Markup | null> };
 
 const CACHE_LIMIT = 200;
 
@@ -71,43 +57,6 @@ export const forgetUnchangedStates = (change: PartsChange = ALL_PARTS) => {
   }
   for (const [key, { drawn }] of restCache) {
     if (drawn.some((part) => redraws(change, part))) restCache.delete(key);
-  }
-};
-
-const hashOf = (value: string) => createHash('sha256').update(value).digest('hex');
-
-const markupOf = async (part: LoadedPart, props: unknown): Promise<Markup | null> => {
-  try {
-    const drawn = (await part.render?.(props)) as { body?: unknown; styles?: unknown } | undefined;
-
-    const styles = drawn?.styles ?? '';
-
-    return typeof drawn?.body === 'string' && typeof styles === 'string'
-      ? { body: hashOf(part.frame ? part.frame(drawn.body, props) : drawn.body), styles: hashOf(styles) }
-      : null;
-  } catch {
-    return null;
-  }
-};
-
-const renderedOf = async (load: () => Promise<unknown>): Promise<Rendered | null> => {
-  try {
-    const part = ((await load()) as { default?: LoadedPart }).default;
-    const states = part?.states;
-
-    if (!part || !states || typeof states !== 'object') return null;
-
-    const hashes = await Promise.all(
-      Object.entries(states).map(async ([state, props]) => [state, await markupOf(part, props)] as const),
-    );
-
-    return {
-      part,
-      frames: JSON.stringify([part.widths ?? null, part.interactions ?? null]),
-      states: new Map(hashes),
-    };
-  } catch {
-    return null;
   }
 };
 
@@ -344,12 +293,7 @@ export const unchangedStatesOf = async (options: {
   if (compareFrames && now.frames !== after.frames)
     return keeps ? keep({ unchanged: [], drawn: parts, changes: {} }) : [];
 
-  const imported = productStylesheetFilesOf(product);
-  const restyled = overlaid.parts.some((part) => {
-    const own = product.parts.find((candidate) => partKeyOf(candidate) === partKeyOf(part));
-
-    return !!own?.css && imported.has(resolve(own.css)) && part.cssSource !== own.cssSource;
-  });
+  const restyled = restylesProductOf(product, overlaid);
   const presets = current?.layer === 'pages' ? Object.keys(product.presets) : null;
   const comparedStates = [...after.states].filter(([state]) => !states || states.includes(state));
   const same = await Promise.all(
@@ -358,8 +302,7 @@ export const unchangedStatesOf = async (options: {
 
       const before = now.states.get(state);
 
-      if (!restyled && markup && before && markup.body === before.body && markup.styles === before.styles)
-        return { result: 'same' } as const;
+      if (!restyled && sameMarkup(before, markup)) return { result: 'same' } as const;
 
       return pictureOf
         ? drawsTheSame({
@@ -505,8 +448,7 @@ const restComparisonOf = async (options: {
       const markup = after.states.get(state);
       const restMarkup = after.states.get(rest);
 
-      if (markup && restMarkup && markup.body === restMarkup.body && markup.styles === restMarkup.styles)
-        return { result: 'same' } as const;
+      if (sameMarkup(restMarkup, markup)) return { result: 'same' } as const;
 
       return pictureOf
         ? drawsLikeRest({
