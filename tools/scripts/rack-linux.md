@@ -51,8 +51,15 @@ The rack sleeps (S3) after 60 min without input on AC: `STANDBYIDLE` and `UNATTE
 wake without user input, Windows default 2 min) are both 3600 s in the active scheme, set with
 `powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP <alias> 3600` and `powercfg /setactive SCHEME_CURRENT`.
 Hibernate is off on this machine, so S3 is the only sleep state. The NIC (Intel I226-V, MAC `58:47:CA:75:FE:EF`) is
-wake-armed (`powercfg /devicequery wake_armed`) for magic packets from S3 and S5, and for wake patterns: a TCP
-connect or ping to `192.168.1.115` wakes a sleeping rack as well.
+wake-armed (`powercfg /devicequery wake_armed`) for magic packets from S3 and S5 only: `WakeOnPattern` is
+Disabled, so a ping or TCP connect to `192.168.1.115` does not wake a sleeping rack (B938). Set once in the rack's
+PowerShell, and again after a reinstall:
+
+```powershell
+Set-NetAdapterPowerManagement -Name Ethernet -WakeOnPattern Disabled
+```
+
+`WakeOnMagicPacket` stays Enabled (check with `Get-NetAdapterPowerManagement -Name Ethernet`).
 
 The MAC and broadcast address live in `HOSTS.rack.wake` in `remote-run.mjs`. `rack-wake.mjs` sends the magic packet
 (UDP broadcast, port 9) and waits for port 22:
