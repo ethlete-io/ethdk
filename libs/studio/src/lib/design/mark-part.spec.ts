@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dialog, overlayBackdrop } from '@ethlete/components/design/dialog';
 import { forceBody, markBody, markPart, markSlot } from '../../../design/mark-part';
 
 describe('markBody', () => {
@@ -97,6 +98,27 @@ describe('markPart', () => {
       '<div data-et-part="elements/shell">Plain<button data-et-slot="elements/shell">Go</button></div>',
     );
     expect(props.rows[0]?.body).toBe('<button>Go</button>');
+  });
+
+  // A part draws no interaction states of a control an embedded part owns, such as the SDK dialog's close button.
+  it('gives the close button of an SDK dialog a host part draws to components/button', () => {
+    const close = 'aria-label="Schließen" data-et-control="close" data-et-action="emit:close" data-can-animate';
+    const shortcuts = markPart(
+      {
+        note: 'n',
+        states: { open: {} },
+        describe: { open: 'the shortcuts dialog' },
+        render: () => ({
+          body: overlayBackdrop(dialog({ id: 'shortcuts', title: 'Tastenkürzel', body: '<dl></dl>', close })),
+          styles: '',
+        }),
+      },
+      'components/shortcuts-dialog',
+    );
+
+    expect((shortcuts.render({}) as { body: string }).body).toContain(
+      `<button data-et-part="components/button" ${close} etOverlayClose`,
+    );
   });
 
   it('passes a default export without a render through', () => {
