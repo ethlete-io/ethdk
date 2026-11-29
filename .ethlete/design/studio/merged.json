@@ -47,12 +47,6 @@
     "decidedBy": "builder: claude-opus-5-5",
     "at": "2026-11-29T05:01:14.996Z"
   },
-  "components/hold-trigger": {
-    "hash": "beb9b16578bb05cd",
-    "variant": "a",
-    "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-29T05:00:06.820Z"
-  },
   "components/remove-project-dialog": {
     "hash": "2d30304051ec6a9d",
     "variant": "a",
