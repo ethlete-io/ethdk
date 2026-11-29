@@ -1,9 +1,9 @@
 {
   "components/about-dialog": {
-    "hash": "86db2a3a0a5f3186",
+    "hash": "729609889814ef1e",
     "variant": "a",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-11-29T13:14:52.757Z"
+    "decidedBy": "auto: no visible change",
+    "at": "2026-11-29T13:47:15.452Z"
   },
   "components/agent-connect-dialog": {
     "hash": "1fffc6d0e895b228",
@@ -66,10 +66,10 @@
     "at": "2026-11-21T02:52:36.165Z"
   },
   "components/shortcuts-dialog": {
-    "hash": "d4d8f71218ee7051",
+    "hash": "646a46d7c8ef74b6",
     "variant": "a",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-11-29T13:14:36.486Z"
+    "decidedBy": "auto: no visible change",
+    "at": "2026-11-29T13:47:03.129Z"
   },
   "components/sketch-head": {
     "hash": "1b15c62abac5cd10",
