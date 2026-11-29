@@ -547,6 +547,8 @@ const reportSystem = (
       return { code: 1, fatal: true };
     }
 
+    if (result.skipped) console.log(`${name} base: ${result.skipped} own tsc errors, skipped`);
+
     if (result.kind === 'failed' && !options.embedder)
       report({ rule: 'TYPE-ERROR', file: product.dir, message: `\n${result.output}` }, product);
 

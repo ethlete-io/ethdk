@@ -117,12 +117,13 @@ describe('a base installed in node_modules', () => {
 
     appendFileSync(join(target, BASE, 'components/card/card.ts'), 'export const broken: number = "x";\n');
 
-    expect(typecheckProduct({ target, product: appOf(target) })).toEqual({ kind: 'ok' });
+    expect(typecheckProduct({ target, product: appOf(target) })).toEqual({ kind: 'ok', skipped: 1 });
 
     appendFileSync(join(target, DESIGN_DIR, 'app/elements/hero/hero.ts'), 'export const own: number = "x";\n');
 
     expect(typecheckProduct({ target, product: appOf(target) })).toEqual({
       kind: 'failed',
+      skipped: 1,
       output: expect.stringMatching(
         /^\.ethlete\/design\/app\/elements\/hero\/hero\.ts\(\d+,\d+\): error TS2322: [^\n]*$/u,
       ),

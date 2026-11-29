@@ -46,7 +46,9 @@ export const processFailureOf = (error: unknown) => {
 };
 
 export type TypecheckResult =
-  { kind: 'ok' } | { kind: 'unavailable'; message: string } | { kind: 'failed'; output: string };
+  | { kind: 'ok'; skipped?: number }
+  | { kind: 'unavailable'; message: string }
+  | { kind: 'failed'; output: string; skipped?: number };
 
 type TscCommand = { file: string; args: string[] };
 
@@ -126,12 +128,17 @@ export const keptOutputOf = (kept: string[]) =>
 
 type Keep<T> = (diagnostics: string[]) => T;
 
-const failureOf = (command: TscCommand, run: { error: unknown; kept: string[] | null }): TypecheckResult => {
+const failureOf = (
+  command: TscCommand,
+  run: { error: unknown; kept: string[] | null; total?: number },
+): TypecheckResult => {
   const { error, kept } = run;
   const output = kept ? keptOutputOf(kept) : outputOf(error);
+  const skipped = kept && run.total ? run.total - kept.length : 0;
+  const skippedField = skipped > 0 ? { skipped } : {};
 
-  if (output) return { kind: 'failed', output };
-  if (kept) return { kind: 'ok' };
+  if (output) return { kind: 'failed', output, ...skippedField };
+  if (kept) return { kind: 'ok', ...skippedField };
 
   return {
     kind: 'unavailable',
@@ -149,10 +156,12 @@ export const typecheck = (options: TypecheckOptions & { keep?: Keep<string[]> })
     execPlain([command.file, ...command.args], { cwd: options.target });
   } catch (error) {
     const printed = printedOf(error);
+    const diagnostics = diagnosticsOf(printed);
 
     return failureOf(command, {
       error,
-      kept: options.keep && printed.trim() ? options.keep(diagnosticsOf(printed)) : null,
+      kept: options.keep && printed.trim() ? options.keep(diagnostics) : null,
+      total: diagnostics.length,
     });
   }
 
@@ -171,7 +180,8 @@ export const typecheckAsync = async (
 
   if (result.error || result.status !== 0) {
     const printed = printedOf(result);
-    const kept = options.keep && printed.trim() ? await options.keep(diagnosticsOf(printed)) : null;
+    const diagnostics = diagnosticsOf(printed);
+    const kept = options.keep && printed.trim() ? await options.keep(diagnostics) : null;
 
     return failureOf(command, {
       error: {
@@ -180,6 +190,7 @@ export const typecheckAsync = async (
         code: (result.error as NodeJS.ErrnoException | undefined)?.code,
       },
       kept,
+      total: diagnostics.length,
     });
   }
 

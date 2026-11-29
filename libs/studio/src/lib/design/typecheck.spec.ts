@@ -129,7 +129,7 @@ describe('typecheck', { timeout: 60_000 }, () => {
 
     const keep = (diagnostics: string[]) => diagnostics.filter((diagnostic) => !isInstalledDiagnostic(diagnostic));
 
-    expect(typecheck({ target, tsconfig: 'tsconfig.json', keep })).toEqual({ kind: 'ok' });
+    expect(typecheck({ target, tsconfig: 'tsconfig.json', keep })).toEqual({ kind: 'ok', skipped: 1 });
 
     writeFileSync(join(target, 'probe.ts'), 'export const value: number = "text";\n');
 
