@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { readdirSync, readFileSync, statSync } from 'fs';
+import { readdirSync, readFileSync, Stats, statSync } from 'fs';
 import { join, resolve } from 'path';
 import { assetRoot } from './package-root';
 
@@ -14,9 +14,9 @@ export type BuildStamp = { version: string; build: string };
 
 const filesUnder = (dir: string) =>
   (readdirSync(dir, { recursive: true }) as string[])
-    .filter((file) => statSync(join(dir, file), { throwIfNoEntry: false })?.isFile())
     .sort()
-    .map((file) => ({ name: file, path: join(dir, file) }));
+    .map((file) => ({ name: file, path: join(dir, file), stat: statSync(join(dir, file), { throwIfNoEntry: false }) }))
+    .filter((file): file is { name: string; path: string; stat: Stats } => !!file.stat?.isFile());
 
 const readUnlessGone = (path: string) => {
   try {
@@ -38,26 +38,44 @@ const builtAtFromFile = (path: string) => {
   }
 };
 
-const inspectBuild = (dirs: { code: string; assets: string; manifest: string; info: string }) => {
+const hashed = new Map<string, { signature: string; build: string; newest: number }>();
+
+const hashOf = (dirs: string[]) => {
+  const files = dirs.flatMap(filesUnder);
+  const signature = files
+    .map(({ path, stat }) => `${path}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`)
+    .join('\n');
+  const key = dirs.join('\n');
+  const known = hashed.get(key);
+
+  if (known?.signature === signature) return known;
+
   const hash = createHash('sha256');
-  let builtAt = 0;
+  let newest = 0;
 
-  for (const dir of [dirs.code, dirs.assets]) {
-    for (const file of filesUnder(dir)) {
-      const read = readUnlessGone(file.path);
+  for (const file of files) {
+    const read = readUnlessGone(file.path);
 
-      if (!read) continue;
+    if (!read) continue;
 
-      hash.update(file.name).update(read.content);
-      builtAt = Math.max(builtAt, read.mtimeMs);
-    }
+    hash.update(file.name).update(read.content);
+    newest = Math.max(newest, read.mtimeMs);
   }
 
+  const result = { signature, build: hash.digest('hex').slice(0, 12), newest };
+
+  hashed.set(key, result);
+
+  return result;
+};
+
+const inspectBuild = (dirs: { code: string; assets: string; manifest: string; info: string }) => {
+  const { build, newest } = hashOf([dirs.code, dirs.assets]);
   const manifest = JSON.parse(readFileSync(dirs.manifest, 'utf8')) as { version?: string };
 
   return {
-    stamp: { version: manifest.version ?? 'unknown', build: hash.digest('hex').slice(0, 12) } satisfies BuildStamp,
-    builtAt: builtAtFromFile(dirs.info) ?? Math.round(builtAt),
+    stamp: { version: manifest.version ?? 'unknown', build } satisfies BuildStamp,
+    builtAt: builtAtFromFile(dirs.info) ?? Math.round(newest),
   };
 };
 

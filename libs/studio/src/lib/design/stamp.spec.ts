@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { createServer, Server } from 'http';
 import { AddressInfo } from 'net';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildStampOf, serverProblemOf, STAMP_PATH } from './stamp';
 
@@ -47,5 +50,35 @@ describe('serverProblemOf', () => {
     expect(await serverProblemOf({ base, own: buildStampOf() })).toMatch(
       /^NO SERVER - nothing answers at .*ECONNREFUSED/,
     );
+  });
+});
+
+describe('buildStampOf', () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('keeps the stamp of unchanged assets and moves it on an added file or a rewrite of the same size', () => {
+    const assets = mkdtempSync(join(tmpdir(), 'stamp-assets-'));
+
+    dirs.push(assets);
+    writeFileSync(join(assets, 'frame.css'), 'a {}', 'utf8');
+
+    const first = buildStampOf(assets).build;
+
+    expect(buildStampOf(assets).build).toBe(first);
+
+    writeFileSync(join(assets, 'frame.css'), 'b {}', 'utf8');
+    const rewritten = buildStampOf(assets).build;
+
+    expect(rewritten).not.toBe(first);
+
+    writeFileSync(join(assets, 'extra.css'), '', 'utf8');
+    expect(buildStampOf(assets).build).not.toBe(rewritten);
+
+    rmSync(join(assets, 'extra.css'));
+    expect(buildStampOf(assets).build).toBe(rewritten);
   });
 });
