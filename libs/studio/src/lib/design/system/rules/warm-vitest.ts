@@ -42,7 +42,7 @@ type CreateVitest = (
   ]
 ) => Promise<Vitest>;
 
-/** A spec file and its failed tests, each with the first line of its error, or why the file failed as a whole. */
+/** A spec file and its failed tests with short error summaries, or why the file failed as a whole. */
 export type WarmSpecFailure = { file: string; failed: string[] };
 
 /** A vitest of one config that stays up between runs, so a run pays no start and no transform of unchanged files. */
@@ -53,7 +53,40 @@ export type WarmVitest = {
 
 const quiet = () => new Writable({ write: (...args: [unknown, unknown, () => void]) => args[2]() });
 
-const firstLine = (text: string | undefined) => text?.split('\n')[0]?.trim() ?? '';
+const errorSummary = (text: string | undefined) =>
+  text
+    ?.trim()
+    .split('\n', 3)
+    .map((line) => line.trim())
+    .join(' ') ?? '';
+
+let configLoadQueue = Promise.resolve();
+
+const createVitestInTestEnv = (create: () => Promise<Vitest>) => {
+  // Concurrent config loads would restore process.env while another config still needs the test environment.
+  const loading = configLoadQueue.then(async () => {
+    const env = { TEST: 'true', VITEST: 'true', NODE_ENV: process.env['NODE_ENV'] ?? 'test' };
+    const previous = Object.keys(env).map((key) => [key, process.env[key]] as const);
+
+    Object.assign(process.env, env);
+
+    try {
+      return await create();
+    } finally {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  configLoadQueue = loading.then(
+    () => undefined,
+    () => undefined,
+  );
+
+  return loading;
+};
 
 /** `createVitest` of the vitest the checkout installs, or of the one next to this package. */
 export const loadCreateVitest = async (root: string): Promise<CreateVitest> => {
@@ -117,7 +150,7 @@ const announceChange = async (vitest: Vitest, file: string) => {
 };
 
 const failuresOf = (modules: TestModule[], unhandled: unknown[]): WarmSpecFailure[] | string => {
-  if (unhandled.length > 0) return `vitest reported an unhandled error: ${firstLine(String(unhandled[0]))}`;
+  if (unhandled.length > 0) return `vitest reported an unhandled error: ${errorSummary(String(unhandled[0]))}`;
 
   return modules
     .filter((module) => module.state() === 'failed')
@@ -125,14 +158,14 @@ const failuresOf = (modules: TestModule[], unhandled: unknown[]): WarmSpecFailur
       const failed = [...module.children.allTests()]
         .filter((test) => test.result().state === 'failed')
         .map((test) => {
-          const reason = firstLine(test.result().errors?.[0]?.message);
+          const reason = errorSummary(test.result().errors?.[0]?.message);
 
           return reason ? `${test.fullName} (${reason})` : test.fullName;
         });
 
       return {
         file: module.moduleId,
-        failed: failed.length > 0 ? failed : [firstLine(module.errors()[0]?.message) || 'the file failed to run'],
+        failed: failed.length > 0 ? failed : [errorSummary(module.errors()[0]?.message) || 'the file failed to run'],
       };
     });
 };
@@ -149,10 +182,12 @@ export const startWarmVitest = async (options: {
 }): Promise<WarmVitest> => {
   const { root } = options;
   const createVitest = options.createVitest ?? (await loadCreateVitest(root));
-  const vitest = await createVitest(
-    { config: resolve(root, options.config), watch: false, passWithNoTests: true, pool: 'forks', reporters: [] },
-    {},
-    { stdout: quiet(), stderr: quiet() },
+  const vitest = await createVitestInTestEnv(() =>
+    createVitest(
+      { config: resolve(root, options.config), watch: false, passWithNoTests: true, pool: 'forks', reporters: [] },
+      {},
+      { stdout: quiet(), stderr: quiet() },
+    ),
   );
 
   await vitest.standalone();
@@ -192,7 +227,7 @@ export const startWarmVitest = async (options: {
 
       queue = next.catch(() => undefined);
 
-      return next.catch((error: unknown) => `the warm vitest failed: ${firstLine(String(error))}`);
+      return next.catch((error: unknown) => `the warm vitest failed: ${errorSummary(String(error))}`);
     },
     close: () => vitest.close(),
   };

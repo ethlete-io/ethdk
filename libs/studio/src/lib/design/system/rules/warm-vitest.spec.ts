@@ -2,7 +2,7 @@ import { spawnSync } from 'child_process';
 import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { keepSpecRunsWarm, runRelatedSpecs } from './app-spec';
 import { startWarmVitest } from './warm-vitest';
 
@@ -24,6 +24,73 @@ const projectOf = () => {
 
   return { root, write };
 };
+
+it('loads the config with the CLI test environment and restores the resident environment', async () => {
+  const { root, write } = projectOf();
+  const config = 'app/vite.config.mts';
+  const spec = 'app/src/sum.spec.ts';
+
+  write(
+    config,
+    `export default {
+      root: import.meta.dirname,
+      define: { __CONFIG_ENV__: JSON.stringify([process.env.TEST, process.env.VITEST, process.env.NODE_ENV]) },
+      test: { globals: true },
+    };`,
+  );
+  write(spec, "it('sees the CLI test environment', () => expect(__CONFIG_ENV__).toEqual(['true', 'true', 'test']));");
+
+  vi.stubEnv('TEST', 'resident');
+  vi.stubEnv('VITEST', undefined);
+  vi.stubEnv('NODE_ENV', undefined);
+
+  try {
+    const warm = await startWarmVitest({ root, config });
+
+    try {
+      expect(await warm.run([spec])).toEqual([]);
+      expect([process.env['TEST'], process.env['VITEST'], process.env['NODE_ENV']]).toEqual([
+        'resident',
+        undefined,
+        undefined,
+      ]);
+    } finally {
+      await warm.close();
+    }
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 60_000);
+
+it('includes a bounded number of lines from a test error', async () => {
+  const { root, write } = projectOf();
+  const spec = 'app/src/sum.spec.ts';
+
+  write(
+    spec,
+    `it('uses SDK controls', () => {
+      throw new Error('the test logged SDK errors:\\n  First SDK error\\n  Second SDK error\\n  Third SDK error');
+    });`,
+  );
+
+  try {
+    const warm = await startWarmVitest({ root, config: 'app/vite.config.mts' });
+
+    try {
+      expect(await warm.run([spec])).toEqual([
+        {
+          file: join(root, spec),
+          failed: ['uses SDK controls (the test logged SDK errors: First SDK error Second SDK error)'],
+        },
+      ]);
+    } finally {
+      await warm.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 60_000);
 
 describe('keepSpecRunsWarm', () => {
   const { root, write } = projectOf();
