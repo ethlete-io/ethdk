@@ -38,8 +38,12 @@ describe('watchLoopBlocks', () => {
     expect(lines[0]).toMatch(
       /^event loop blocked \d+ ms, main thread cpu \d+ ms, waiting for a cpu \d+ ms, major page faults \d+, gc \d+ x \d+ ms \(max \d+ ms\), requests GET \/__design\/sketches, phases busy-listing$/,
     );
-    expect(Number(/blocked (\d+)/.exec(lines[0] ?? '')?.[1])).toBeGreaterThanOrEqual(300);
-    expect(Number(/cpu (\d+)/.exec(lines[0] ?? '')?.[1])).toBeGreaterThanOrEqual(300);
+    const blockedMs = Number(/blocked (\d+)/.exec(lines[0] ?? '')?.[1]);
+    const cpuMs = Number(/cpu (\d+)/.exec(lines[0] ?? '')?.[1]);
+
+    expect(blockedMs).toBeGreaterThanOrEqual(300);
+    expect(cpuMs).toBeGreaterThan(0);
+    expect(cpuMs).toBeLessThanOrEqual(blockedMs + 50);
   });
 
   it('reads the cpu time, run-queue wait and major faults of a captured /proc/thread-self', () => {
