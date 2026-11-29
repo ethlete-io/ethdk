@@ -399,7 +399,7 @@
   },
   "components/shell-system-picker": {
     "actions": ["closed", "emit:productChange", "emit:sdkChange", "open"],
-    "at": "2026-11-25T18:49:43.951Z"
+    "at": "2026-11-29T01:57:09.515Z"
   },
   "components/shortcuts-dialog": {
     "actions": ["emit:close"],
