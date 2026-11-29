@@ -6,7 +6,7 @@ import { THEMES } from '../../../themes';
 import { SKETCHES_LABELS } from '../../i18n/sketches-labels';
 import { COMMENT_LIST_LABELS } from '../../i18n/comments-labels';
 import { SYSTEM_LABELS, SYSTEM_TREE_LABELS } from '../../i18n/system-labels';
-import { SketchesComponent, foldedStatesOf } from './sketches.component';
+import { CHANGE_MARK_GAP, SketchesComponent, foldedStatesOf } from './sketches.component';
 import { matrixBlocksOf } from './matrix-blocks';
 import { cropOf } from './sketch-crops';
 import { SKETCH_EDIT_SAMPLE, SKETCH_PINS, SketchComment, SketchRow } from './sketches-sample';
@@ -1809,6 +1809,33 @@ describe('SketchesComponent', () => {
     expect(transform()).toBe('translate(0px, 0px) scale(1)');
   });
 
+  it.each([0.25, 0.5, 1, 2])(
+    'keeps the change mark %sx zoomed CHANGE_MARK_GAP screen px clear of the shortcuts-dialog close button (B997)',
+    async (zoom) => {
+      const close = { x: 552, y: 57, width: 31, height: 31 };
+      const change = { width: 800, height: 600, box: close, pixels: 400, regions: 1 };
+      const rows: SketchRow[] = ['current', 'x'].map((key) => ({
+        key,
+        note: '',
+        width: 800,
+        shots: [{ state: 'close', changed: key === 'x', height: 600, ...(key === 'x' ? { change } : {}) }],
+      }));
+      const root: HTMLElement = (await render({ rows, camera: { zoom, x: 0, y: 0 } })).nativeElement;
+      const frame = root.querySelector('[data-sk-frame="x close"]');
+      const scaleOf = (transform = '') => Number(/scale\(([\d.]+)\)/.exec(transform)?.[1] ?? 1);
+      const screenScale =
+        scaleOf(frame?.querySelector<HTMLElement>('[data-sk-fit-inner]')?.style.transform) *
+        scaleOf(frame?.querySelector<HTMLElement>('[data-sk-fit-inner] > div')?.style.transform);
+      const mark = frame?.querySelector<HTMLElement>('[data-sk-crop-mark]');
+      const unit = 800 / change.width;
+      const gapOf = (edge: number, markEdge: string) =>
+        (Math.abs(edge * unit - parseFloat(markEdge)) - 2) * screenScale;
+
+      expect(gapOf(close.x, mark?.style.left ?? '')).toBeCloseTo(CHANGE_MARK_GAP, 3);
+      expect(gapOf(close.y, mark?.style.top ?? '')).toBeCloseTo(CHANGE_MARK_GAP, 3);
+    },
+  );
+
   describe('change crops of a wide part', () => {
     const change = {
       width: 3000,
@@ -2041,10 +2068,10 @@ describe('SketchesComponent', () => {
       const root: HTMLElement = (await render({ rows, camera: '100' })).nativeElement;
       const marks = [...root.querySelectorAll<HTMLElement>('[data-sk-state="open"] [data-sk-crop-mark]')];
 
-      expect(marks.map((mark) => [mark.style.left, mark.style.width])).toEqual([
-        ['1196px', '108px'],
-        ['1446px', '108px'],
-        ['1696px', '108px'],
+      expect(marks.map((mark) => [mark.style.left, mark.style.width].map((px) => +parseFloat(px).toFixed(3)))).toEqual([
+        [1196.704, 106.592],
+        [1446.704, 106.592],
+        [1696.704, 106.592],
       ]);
     });
 
@@ -2123,8 +2150,8 @@ describe('SketchesComponent', () => {
 
       expect(textOf(root.querySelector('[data-sk-crop-reason]'))).toBe('Verschoben nach unten links');
       expect(cell?.querySelectorAll('[data-sk-crop-mark]')).toHaveLength(1);
-      expect(cell?.querySelector<HTMLElement>('[data-sk-crop-mark]')?.style.left).toBe('596px');
-      expect(cell?.querySelector<HTMLElement>('[data-sk-move-from]')?.style.left).toBe('2396px');
+      expect(cell?.querySelector<HTMLElement>('[data-sk-crop-mark]')?.style.left).toBe('593.704px');
+      expect(cell?.querySelector<HTMLElement>('[data-sk-move-from]')?.style.left).toBe('2393.704px');
       expect(cell?.querySelectorAll('[data-sk-move-arrow] line')).toHaveLength(1);
     });
 

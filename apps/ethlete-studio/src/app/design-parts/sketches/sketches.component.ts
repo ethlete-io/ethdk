@@ -158,6 +158,10 @@ const FIT_PASSES = 6;
 
 const FIT_SETTLED = 0.002;
 
+export const CHANGE_MARK_GAP = 6;
+
+const CHANGE_MARK_BORDER = 2;
+
 // A new stroke width re-styles the whole sketch (WebKit, 100 cells: about 100 ms), so a zoom preview moves it only in
 // steps of this ratio; the drawn stroke stays within 0.2 px of its settled 1 px.
 const STROKE_STEP = Math.log(1.4);
@@ -1023,15 +1027,17 @@ export class SketchesComponent {
     const width = item.width ?? row.width;
     const unit = width / change.width;
     const height = change.height * unit;
+    const screenScale = this.lineScaleOf(item.state) * (this.croppedOf(item.state)?.magnify ?? 1);
+    const outset = CHANGE_MARK_GAP / screenScale + CHANGE_MARK_BORDER;
     const markOf = (box: SketchChange['box']) => {
-      const left = Math.max(0, box.x * unit - 4);
-      const top = Math.max(0, box.y * unit - 4);
+      const left = Math.max(0, box.x * unit - outset);
+      const top = Math.max(0, box.y * unit - outset);
 
       return {
         left,
         top,
-        width: Math.min(width, (box.x + box.width) * unit + 4) - left,
-        height: Math.min(height, (box.y + box.height) * unit + 4) - top,
+        width: Math.min(width, (box.x + box.width) * unit + outset) - left,
+        height: Math.min(height, (box.y + box.height) * unit + outset) - top,
       };
     };
     const moves = change.moves ?? [];

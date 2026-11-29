@@ -1832,6 +1832,58 @@ const CASES = [
       }),
   },
   {
+    name: 'an edit of the shortcuts-dialog close button draws one change mark inside its cell (B997)',
+    listingMayPend: 'waits for the listing itself (listingAnswered) before the pick',
+    ownShard: true,
+    pages: ['System'],
+    run: (page, _state, _target, { designPort }) =>
+      withEditSketch(
+        page,
+        designPort,
+        async ({ edit }) => {
+          const CELL = '[data-sk-variant="new"][data-sk-state="close"]';
+
+          await edit();
+          await namedWait(
+            page,
+            'edit: change mark on the new close cell',
+            (cell) => !!document.querySelector(`${cell} [data-sk-crop-mark]`),
+            CELL,
+          );
+          await page.waitForTimeout(SETTLE_MS);
+          const shown = await page.evaluate((cell) => {
+            const frame = document.querySelector(`${cell} [data-sk-frame]`)?.getBoundingClientRect();
+            const marks = [...document.querySelectorAll(`${cell} [data-sk-crop-mark]`)].map((mark) =>
+              mark.getBoundingClientRect(),
+            );
+            const inside = marks.every(
+              (mark) =>
+                frame &&
+                mark.left >= frame.left - 0.5 &&
+                mark.top >= frame.top - 0.5 &&
+                mark.right <= frame.right + 0.5 &&
+                mark.bottom <= frame.bottom + 0.5,
+            );
+
+            return { count: marks.length, inside, size: marks.map((mark) => Math.round(mark.width)).join() };
+          }, CELL);
+
+          if (process.env['STUDIO_E2E_MARK_SHOT'])
+            await page.locator(CELL).first().screenshot({ path: process.env['STUDIO_E2E_MARK_SHOT'] });
+
+          return {
+            ok: shown.count === 1 && shown.inside,
+            detail: `${shown.count} mark(s), ${shown.size} px wide, inside the frame: ${shown.inside}`,
+          };
+        },
+        {
+          part: 'components/shortcuts-dialog',
+          before: 'close && `data-et-force="${close}"`',
+          after: '`data-et-force="${close ?? \'hover\'}"`',
+        },
+      ),
+  },
+  {
     name: 'a heavy edit sketch shows drawn soon after its cells lay out, with zeichnet while it is held',
     listingMayPend: 'samples the view from the page load, before any listing answers',
     ownShard: true,
