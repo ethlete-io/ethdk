@@ -50,7 +50,7 @@ test('a job without a weight counts as the median weight', () => {
 test('the real case list splits into shards within 10 % of the mean measured time', () => {
   const runner = fileURLToPath(new URL('./canvas.e2e.mjs', import.meta.url));
   const weights = JSON.parse(readFileSync(SHARD_WEIGHTS_FILE, 'utf8'));
-  const loads = [1, 2, 3, 4, 5, 6].map((index) =>
+  const shards = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((index) =>
     execFileSync(process.execPath, [runner, '--list'], {
       encoding: 'utf8',
       env: { ...process.env, STUDIO_E2E_SHARD: `${index}/10` },
@@ -58,9 +58,10 @@ test('the real case list splits into shards within 10 % of the mean measured tim
       .trim()
       .split('\n')
       .slice(1)
-      .map((line) => line.replace(/^\s*[\d.]+s {2}(\S+)\s+/, '$1 :: '))
-      .reduce((sum, key) => sum + (weights[key] ?? 0), 0),
+      .map((line) => line.replace(/^\s*[\d.]+s {2}(\S+)\s+/, '$1 :: ')),
   );
+  const firstOwn = shards.findLastIndex((keys) => keys.length > 1) + 1;
+  const loads = shards.slice(0, firstOwn).map((keys) => keys.reduce((sum, key) => sum + (weights[key] ?? 0), 0));
   const mean = loads.reduce((sum, load) => sum + load, 0) / loads.length;
 
   assert.ok(
