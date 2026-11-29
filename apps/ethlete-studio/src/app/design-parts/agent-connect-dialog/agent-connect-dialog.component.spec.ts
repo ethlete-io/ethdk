@@ -9,6 +9,7 @@ const open = async (setup: { entry: string | null; checkout: string; plugin?: st
   TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideOverlay()] });
 
   const closed = vi.fn();
+  const copied = vi.fn();
   const ref = TestBed.runInInjectionContext(() =>
     injectOverlayManager().open(AgentConnectDialogComponent, {
       role: 'dialog',
@@ -18,6 +19,7 @@ const open = async (setup: { entry: string | null; checkout: string; plugin?: st
         inputBinding('checkout', () => setup.checkout),
         inputBinding('plugin', () => setup.plugin ?? null),
         outputBinding('close', closed),
+        outputBinding('copy', copied),
       ],
     }),
   );
@@ -28,7 +30,7 @@ const open = async (setup: { entry: string | null; checkout: string; plugin?: st
 
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
 
-  return { ref, closed, dialog, text: dialog?.textContent?.replace(/\s+/g, ' ') ?? '' };
+  return { ref, closed, copied, dialog, text: dialog?.textContent?.replace(/\s+/g, ' ') ?? '' };
 };
 
 describe('AgentConnectDialogComponent', () => {
@@ -71,6 +73,18 @@ describe('AgentConnectDialogComponent', () => {
     dialog?.querySelector<HTMLButtonElement>('button[aria-label="Schließen"]')?.click();
 
     expect(closed).toHaveBeenCalledTimes(1);
+
+    ref.close();
+    await settle();
+  });
+
+  it('emits copy with the command of the clicked block', async () => {
+    const { ref, copied, dialog } = await open({ entry: '/x/cli.mjs', checkout: '/srv/repo' });
+
+    dialog?.querySelector<HTMLButtonElement>('[data-agent-mcp-line="Codex"] button[etCopyButton]')?.click();
+
+    expect(copied).toHaveBeenCalledTimes(1);
+    expect(copied.mock.calls[0]?.[0]).toContain('codex mcp add');
 
     ref.close();
     await settle();

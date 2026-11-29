@@ -49,6 +49,7 @@ import { AGENT_MCP_DIALOG_LABELS } from '../../i18n/shell-labels';
                   #copyButton="etCopyButton"
                   [text]="line.command"
                   [attr.aria-label]="LABELS.copy"
+                  (click)="copy.emit(line.command)"
                   et-icon-button
                   etCopyButton
                   type="button"
@@ -85,6 +86,9 @@ export class AgentConnectDialogComponent {
 
   // eslint-disable-next-line @angular-eslint/no-output-native -- the design declares emit:close
   public close = output();
+
+  // eslint-disable-next-line @angular-eslint/no-output-native -- the design declares emit:copy
+  public copy = output<string>();
 
   protected readonly LABELS = AGENT_MCP_DIALOG_LABELS;
 
