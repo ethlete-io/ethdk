@@ -135,10 +135,10 @@
     "at": "2026-11-05T22:45:06.717Z"
   },
   "foundations/colors": {
-    "hash": "092a26ee3a8b57ac",
-    "variant": "lime",
-    "decidedBy": "builder",
-    "at": "2026-11-21T01:27:24.435Z"
+    "hash": "66a03c57866babd4",
+    "variant": "a",
+    "decidedBy": "auto: no visible change",
+    "at": "2026-11-29T04:42:23.913Z"
   },
   "foundations/icons": {
     "hash": "c75e6ec1d9f0cb30",

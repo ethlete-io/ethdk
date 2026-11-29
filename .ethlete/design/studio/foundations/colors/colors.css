@@ -61,3 +61,9 @@ body {
   --danger-disabled: oklch(0.55 0.07 25);
   --on-danger-disabled: oklch(0.24 0.025 25);
 }
+
+:root {
+  --state-hover: 9%;
+  --state-hover-selected: 12%;
+  --state-press: 25%;
+}
