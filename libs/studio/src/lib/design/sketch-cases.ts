@@ -1,16 +1,16 @@
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, rmSync } from 'fs';
 import { resolve } from 'path';
 import { couldNotRenderText } from './failure-line';
 import { DesignConfig } from './design-config';
-import { jsonLayoutOf } from './json-layout';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
+import { isEditSketch } from './system/sketch/merged-parts';
 import { overlaySketch } from './system/sketch/overlay';
-import { rejectionOf, Sketch } from './system/sketch/sketch';
+import { rejectionOf, Sketch, writeSketchFile } from './system/sketch/sketch';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
 import { productModuleIdOf } from './system/system-modules';
 import { loadingOn, WarmDraw } from './warm-draw';
 
-export const CASES_FILE = 'cases.json';
+const LEGACY_CASES_FILE = 'cases.json';
 
 const CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
@@ -30,9 +30,11 @@ export const casesOf = (value: string): string[] | string => {
   return cases;
 };
 
-/** The cases of the source design the sketch must draw a state for, as `sketch new --cases` and `sketch cases` recorded them. */
-export const readCases = (sketch: Pick<Sketch, 'dir'>): string[] => {
-  const file = resolve(sketch.dir, CASES_FILE);
+/** The cases of the source design the sketch must draw a state for, from `sketch.json` or a sketch's older `cases.json`. */
+export const readCases = (sketch: Pick<Sketch, 'dir' | 'cases'>): string[] => {
+  if (sketch.cases !== undefined) return sketch.cases;
+
+  const file = resolve(sketch.dir, LEGACY_CASES_FILE);
 
   if (!existsSync(file)) return [];
 
@@ -41,13 +43,31 @@ export const readCases = (sketch: Pick<Sketch, 'dir'>): string[] => {
   return Array.isArray(parsed.cases) ? parsed.cases.filter((entry): entry is string => typeof entry === 'string') : [];
 };
 
-/** Adds `cases` to the recorded ones and returns them all; no command removes a recorded case. */
-export const addCases = (sketch: Pick<Sketch, 'dir'>, cases: string[]) => {
-  const all = [...new Set([...readCases(sketch), ...cases])];
+/** Adds `cases` to the recorded ones in `sketch.json` and returns the sketch; no command removes a recorded case. */
+export const addCases = (sketch: Sketch, cases: string[]): Sketch => {
+  const edited: Sketch = { ...sketch, cases: [...new Set([...readCases(sketch), ...cases])] };
 
-  writeFileSync(resolve(sketch.dir, CASES_FILE), jsonLayoutOf({ cases: all }));
+  writeSketchFile(edited, { base: sketch });
+  rmSync(resolve(sketch.dir, LEGACY_CASES_FILE), { force: true });
 
-  return all;
+  return edited;
+};
+
+/**
+ * Why `sketch check` and `sketch ready` refuse a sketch of a product drawn from a source design (config `source`)
+ * that records no cases, or null; an edit sketch is exempt.
+ */
+export const unrecordedCasesLineOf = (options: { product: ResolvedProduct; sketch: Sketch }): string | null => {
+  const { product, sketch } = options;
+  const source = product.config.source;
+
+  if (!source || isEditSketch(sketch) || readCases(sketch).length > 0) return null;
+
+  return (
+    `${sketch.target} records no cases of the source design ${source}: run ` +
+    `sketch cases ${sketch.target} <state,state> --product ${product.name} --by <model id> with every case it shows ` +
+    `of this part (phone and desktop width, hover, focus, the longest text, each badge) - ready refuses until they are recorded`
+  );
 };
 
 const coversCase = ({ part, presets }: { part: LoadedPart; presets: string[] | null }, entry: string) => {
@@ -102,7 +122,7 @@ export const missingCaseLinesOf = async (options: {
 
     if (missing.length > 0)
       lines.push(
-        `${sketch.target} ${variant}: no state draws ${missing.join(', ')}, which the source design shows (${CASES_FILE}) - ` +
+        `${sketch.target} ${variant}: no state draws ${missing.join(', ')}, which the source design shows - ` +
           `draw a state named after each case; a case never waits for a later round`,
       );
   }

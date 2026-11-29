@@ -177,6 +177,7 @@ run(
     'node_modules/@ethlete/cli/src/index.js',
     ...['design', 'product', 'new', 'tomflix', '--base', '@ethlete/components', '--from-project', 'tomflix'],
     ...['--colors', 'dark', '--accent', referenceAccentOf(resolve(values.reference))],
+    ...['--source', '~/alter-katalog'],
   ],
   { cwd: target, env: designEnv },
 );

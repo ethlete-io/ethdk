@@ -28,8 +28,9 @@ export const createProduct = (options: {
   fromProject?: string | null;
   colors?: string | null;
   accent?: string | null;
+  source?: string | null;
 }): string | null => {
-  const { target, name, base, fromProject, colors, accent } = options;
+  const { target, name, base, fromProject, colors, accent, source } = options;
 
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return `BAD NAME "${name}" - use lowercase letters, digits and dashes.`;
   if (colors && !COLOR_SCHEMES.includes(colors as ColorScheme)) {
@@ -63,6 +64,7 @@ export const createProduct = (options: {
 
   if (colors === 'light' || colors === 'dark') entry.schemes = [colors];
   if (accent) entry.accent = accent;
+  if (source) entry.source = source;
 
   const configPath = configPathOf(target);
 
@@ -89,7 +91,7 @@ export const createProduct = (options: {
 const setProductKey = (options: {
   target: string;
   name: string;
-  key: 'base' | 'accent';
+  key: 'base' | 'accent' | 'source';
   value: string;
 }): string | null => {
   const { target, name, key, value } = options;
@@ -127,20 +129,28 @@ export const setProductAccent = (options: { target: string; name: string; accent
 };
 
 /**
- * `et design product new <name> [--base <path|@ethlete/components>] [--from-project <name>] [--colors light|dark|both] [--accent <#hex>]` writes the
+ * Sets or, with `none`, removes the `source` design of a declared product in `config.json`; answers with why it refused, or null.
+ */
+export const setProductSource = (options: { target: string; name: string; source: string }): string | null =>
+  setProductKey({ target: options.target, name: options.name, key: 'source', value: options.source });
+
+/**
+ * `et design product new <name> [--base <path|@ethlete/components>] [--from-project <name>] [--colors light|dark|both] [--accent <#hex>] [--source <path>]` writes the
  * product's `config.json` entry and its empty layer folders. `--colors` and `--accent` start its colors foundation
  * with those surfaces and that primary colour, and the accent is recorded as the product's binding primary; `--colors` defaults to both.
- * `et design product set <name> --base <path|@ethlete/components|none>` changes the base of an existing product, `--accent <#hex|none>` its accent.
+ * `et design product set <name> --base <path|@ethlete/components|none>` changes the base of an existing product, `--accent <#hex|none>` its accent,
+ * `--source <path|none>` the source design its sketches must record the cases of.
  */
 export const designProduct = (options: { target: string; argv: string[]; invocation: string }) => {
   const { target, argv, invocation } = options;
   const usage = [
-    `USAGE ${invocation} product new <name> [--base <path|@ethlete/components>] [--from-project <name>] [--colors light|dark|both] [--accent <#hex>]`,
+    `USAGE ${invocation} product new <name> [--base <path|@ethlete/components>] [--from-project <name>] [--colors light|dark|both] [--accent <#hex>] [--source <path>]`,
     `      ${invocation} product set <name> --base <path|@ethlete/components|none>`,
     `      ${invocation} product set <name> --accent <#hex|none>`,
+    `      ${invocation} product set <name> --source <path|none>`,
     `      ${invocation} product prune <name>`,
   ].join('\n');
-  const args = argsOf(argv, { values: ['--base', '--from-project', '--colors', '--accent'], switches: [] });
+  const args = argsOf(argv, { values: ['--base', '--from-project', '--colors', '--accent', '--source'], switches: [] });
 
   if (typeof args === 'string') {
     console.error(`${args}\n${usage}`);
@@ -176,8 +186,9 @@ export const designProduct = (options: { target: string; argv: string[]; invocat
   if (verb === 'set') {
     const base = args.values['--base'];
     const accent = args.values['--accent'];
+    const source = args.values['--source'];
 
-    if ((!base && !accent) || Object.keys(args.values).length > 1) {
+    if ((!base && !accent && !source) || Object.keys(args.values).length > 1) {
       console.error(usage);
 
       return 1;
@@ -185,7 +196,9 @@ export const designProduct = (options: { target: string; argv: string[]; invocat
 
     const refused = base
       ? setProductBase({ target, name, base })
-      : setProductAccent({ target, name, accent: accent ?? '' });
+      : source
+        ? setProductSource({ target, name, source })
+        : setProductAccent({ target, name, accent: accent ?? '' });
 
     if (refused) {
       console.error(refused);
@@ -194,6 +207,12 @@ export const designProduct = (options: { target: string; argv: string[]; invocat
     }
 
     if (base) console.log(base === 'none' ? `${name} inherits from no base.` : `${name} inherits from ${base}.`);
+    else if (source)
+      console.log(
+        source === 'none'
+          ? `${name} has no source design.`
+          : `${name} is drawn from ${source}: sketch ready refuses a sketch without recorded cases.`,
+      );
     else console.log(accent === 'none' ? `${name} has no chosen accent.` : `${name} keeps ${accent} as its primary.`);
 
     return 0;
@@ -204,8 +223,9 @@ export const designProduct = (options: { target: string; argv: string[]; invocat
 
   const colors = args.values['--colors'] ?? 'both';
   const accent = args.values['--accent'] ?? null;
+  const source = args.values['--source'] ?? null;
 
-  const refused = createProduct({ target, name, base, fromProject, colors, accent });
+  const refused = createProduct({ target, name, base, fromProject, colors, accent, source });
 
   if (refused) {
     console.error(refused);

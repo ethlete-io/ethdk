@@ -320,7 +320,7 @@ describe('designProduct', () => {
 
     expect(run(target, 'new', 'shop', '--bogus')).toBe(2);
     expect(error.mock.calls.flat().join('')).toContain(
-      'unknown flag --bogus (flags: --base, --from-project, --colors, --accent)',
+      'unknown flag --bogus (flags: --base, --from-project, --colors, --accent, --source)',
     );
     expect(existsSync(join(target, DESIGN_DIR, 'shop'))).toBe(false);
   });

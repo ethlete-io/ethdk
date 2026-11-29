@@ -2090,6 +2090,51 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
   });
 
+  it('refuses ready on a product with a source design until the sketch records its cases', async () => {
+    const target = acme();
+    const lines = output();
+    const configFile = join(target, DESIGN_DIR, 'config.json');
+    const config = JSON.parse(readFileSync(configFile, 'utf8')) as { products: Record<string, object> };
+
+    config.products['acme'] = { ...config.products['acme'], source: '~/alter-katalog' };
+    writeFileSync(configFile, JSON.stringify(config));
+
+    expect(
+      await write(
+        target,
+        'new',
+        'components/button',
+        '--override',
+        '--variants',
+        'a,b',
+        '--round',
+        'Pill',
+        '--note',
+        'pill',
+        '--product',
+        'acme',
+      ),
+    ).toBe(0);
+    expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(1);
+    expect(lines.pop()).toBe(
+      'components/button records no cases of the source design ~/alter-katalog: run sketch cases components/button <state,state> --product acme --by <model id> with every case it shows of this part (phone and desktop width, hover, focus, the longest text, each badge) - ready refuses until they are recorded',
+    );
+    vi.spyOn(console, 'warn').mockImplementation((line: unknown) => void lines.push(String(line)));
+    expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);
+    expect(lines).toContainEqual(
+      expect.stringMatching(/^ready will refuse: components\/button records no cases of the source design/u),
+    );
+    expect(await write(target, 'cases', 'components/button', 'default', '--product', 'acme')).toBe(0);
+    expect(
+      findSketch({
+        productDir: join(target, DESIGN_DIR, 'acme'),
+        product: 'acme',
+        sketch: { layer: 'components', name: 'button' },
+      }),
+    ).toMatchObject({ cases: ['default'] });
+    expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
+  });
+
   it('rewrites the note of a round of a ready sketch with note --round and keeps it ready', async () => {
     const target = acme();
     const lines = output();

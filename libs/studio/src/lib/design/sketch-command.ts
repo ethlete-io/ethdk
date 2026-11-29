@@ -136,7 +136,7 @@ import { TypecheckResult } from './typecheck';
 import { hasPersonName, PERSON_NAME_REFUSAL } from './person-names';
 import { lintGateLinesOf, variantLintFilesOf } from './design-lint';
 import { builderPickOf } from './system/sketch/undesigned-sketch';
-import { addCases, casesOf, missingCaseLines, readCases } from './sketch-cases';
+import { addCases, casesOf, missingCaseLines, readCases, unrecordedCasesLineOf } from './sketch-cases';
 import { sameStateLines } from './same-states';
 
 export const SKETCH_USAGE = [
@@ -427,7 +427,7 @@ const opened = (context: Context) => {
 
   if (override && intoBase) return fail('pass --override or --into-base, not both');
 
-  const sketch = createSketch({
+  const fresh = createSketch({
     product,
     sketch: named,
     others: others.filter((entry) => typeof entry !== 'string'),
@@ -441,9 +441,9 @@ const opened = (context: Context) => {
     merge: override ? 'override' : intoBase ? 'into-base' : undefined,
   });
 
-  if (typeof sketch === 'string') return fail(sketch);
+  if (typeof fresh === 'string') return fail(fresh);
 
-  if (cases.length > 0) addCases(sketch, cases);
+  const sketch = cases.length > 0 ? addCases(fresh, cases) : fresh;
 
   formatSketch({ target, sketch, variants: sketch.variants });
   console.log(
@@ -514,7 +514,7 @@ const nextStepsOf = (sketch: Sketch, productSource: ResolvedProduct) => {
     ...(readCases(sketch).length > 0
       ? [`  cases ready refuses to go without: ${readCases(sketch).join(', ')}`]
       : [
-          `  sketch cases ${at} <state,state> --by <model id>   record those cases first: ready then refuses a variant without a state per case`,
+          `  sketch cases ${at} <state,state> --by <model id>   record those cases first: ready then refuses a variant without a state per case${productSource.config.source ? ', and refuses this sketch until they are recorded' : ''}`,
         ]),
     `  sketch check ${at}`,
     ...noteLanguageLineOf(productSource),
@@ -549,7 +549,7 @@ const casesRecorded = (context: Context) =>
 
     if (typeof cases === 'string') return fail(cases);
 
-    const all = cases.length > 0 ? addCases(sketch, cases) : readCases(sketch);
+    const all = cases.length > 0 ? readCases(addCases(sketch, cases)) : readCases(sketch);
 
     console.log(
       all.length > 0
@@ -1653,6 +1653,10 @@ const readyRefusalOf = (
       `${added.join('\n')}\n${sketch.target} adds open points - close them before ready`,
     );
 
+  const unrecorded = unrecordedCasesLineOf({ product, sketch });
+
+  if (unrecorded !== null) return readyRefused({ product, sketch }, unrecorded);
+
   const noNote = roundNoteRefusalOf(sketch);
 
   return noNote === null ? null : readyRefused({ product, sketch }, noNote);
@@ -2168,6 +2172,7 @@ const checkedShots = async (
       ...unloaded,
       ...openPointLinesOf({ product, sketch, busy }).added,
       ...[roundNoteRefusalOf(sketch) ?? []].flat(),
+      ...[unrecordedCasesLineOf({ product, sketch }) ?? []].flat(),
     ]);
 
     if (!typeBroken) {

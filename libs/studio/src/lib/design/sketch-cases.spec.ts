@@ -1,11 +1,11 @@
-import { cpSync, mkdtempSync } from 'fs';
+import { cpSync, existsSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { readConfig } from './design-config';
 import { addCases, casesOf, missingCaseLinesOf, readCases } from './sketch-cases';
 import { resolveProduct } from './system/resolve-product';
-import { createSketch, Sketch } from './system/sketch/sketch';
+import { createSketch, readSketch, Sketch } from './system/sketch/sketch';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
 
 const cardSketch = () => {
@@ -33,22 +33,22 @@ const runCard = {
 
 describe('missingCaseLinesOf', () => {
   it('refuses the card of the client run that drew none of hover, focus, long title and the new-episode badge', async () => {
-    const { product, sketch } = cardSketch();
-
-    addCases(sketch, ['hover', 'focus', 'long-title', 'new-episode']);
+    const card = cardSketch();
+    const { product } = card;
+    const sketch = addCases(card.sketch, ['hover', 'focus', 'long-title', 'new-episode']);
 
     const lines = await missingCaseLinesOf({ product, sketch, load: loadOf({ a: runCard, b: runCard }) });
 
     expect(lines).toEqual([
-      'elements/hero a: no state draws hover, focus, long-title, new-episode, which the source design shows (cases.json) - draw a state named after each case; a case never waits for a later round',
-      'elements/hero b: no state draws hover, focus, long-title, new-episode, which the source design shows (cases.json) - draw a state named after each case; a case never waits for a later round',
+      'elements/hero a: no state draws hover, focus, long-title, new-episode, which the source design shows - draw a state named after each case; a case never waits for a later round',
+      'elements/hero b: no state draws hover, focus, long-title, new-episode, which the source design shows - draw a state named after each case; a case never waits for a later round',
     ]);
   });
 
   it('names only the cases a variant lacks, and counts a state word, an interaction and a width', async () => {
-    const { product, sketch } = cardSketch();
-
-    addCases(sketch, ['hover', 'focus', 'long-title', '390']);
+    const card = cardSketch();
+    const { product } = card;
+    const sketch = addCases(card.sketch, ['hover', 'focus', 'long-title', '390']);
 
     const lines = await missingCaseLinesOf({
       product,
@@ -64,17 +64,29 @@ describe('missingCaseLinesOf', () => {
     });
 
     expect(lines).toEqual([
-      'elements/hero a: no state draws 390, which the source design shows (cases.json) - draw a state named after each case; a case never waits for a later round',
+      'elements/hero a: no state draws 390, which the source design shows - draw a state named after each case; a case never waits for a later round',
     ]);
   });
 
-  it('keeps every recorded case when more are added', () => {
+  it('keeps every recorded case in sketch.json when more are added', () => {
     const { sketch } = cardSketch();
 
-    addCases(sketch, ['mobile', 'hover']);
-    addCases(sketch, ['focus']);
+    addCases(addCases(sketch, ['mobile', 'hover']), ['focus']);
 
-    expect(readCases(sketch)).toEqual(['mobile', 'hover', 'focus']);
+    expect(readCases(readSketch({ product: 'acme', dir: sketch.dir }) as Sketch)).toEqual(['mobile', 'hover', 'focus']);
+  });
+
+  it('reads the cases.json of an older sketch and moves it into sketch.json on the next record', () => {
+    const { sketch } = cardSketch();
+
+    writeFileSync(join(sketch.dir, 'cases.json'), JSON.stringify({ cases: ['mobile'] }));
+
+    expect(readCases(sketch)).toEqual(['mobile']);
+
+    addCases(sketch, ['hover']);
+
+    expect(existsSync(join(sketch.dir, 'cases.json'))).toBe(false);
+    expect(readCases(readSketch({ product: 'acme', dir: sketch.dir }) as Sketch)).toEqual(['mobile', 'hover']);
   });
 
   it('takes only state names', () => {

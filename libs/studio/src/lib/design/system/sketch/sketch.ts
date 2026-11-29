@@ -148,6 +148,8 @@ export type SketchFile = {
   merge?: SketchMerge;
   /** The compare DIFFs this sketch covers while it is open: `<state>`, or `<state>@<x>,<y>,<w>,<h>` for one region of its picture. */
   covers?: string[];
+  /** The cases of the source design every live variant draws a state for, as `sketch new --cases` and `sketch cases` recorded them. */
+  cases?: string[];
   /** The `STATE-UNDESIGNED` branches of the app whose built look this sketch holds; each waits for the pick while it is open (B251b). */
   undesigned?: string[];
   hold?: SketchHold;
@@ -692,6 +694,7 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     return `${file}: sharedBase must be { <layer>/<name>/shared/<path>: <content hash> }`;
   if (parsed.covers !== undefined && !isStringList(parsed.covers))
     return `${file}: covers must be a list of <state> or <state>@<x>,<y>,<w>,<h>`;
+  if (parsed.cases !== undefined && !isStringList(parsed.cases)) return `${file}: cases must be a list of state names`;
   if (parsed.undesigned !== undefined && !isStringList(parsed.undesigned))
     return `${file}: undesigned must be a list of app template branches`;
   if (parsed.parent !== undefined && (typeof parsed.parent !== 'string' || !parsed.parent))
@@ -813,6 +816,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.hold ? { hold: sketch.hold } : {}),
   ...(sketch.readyContent && sketch.status === 'ready' ? { readyContent: sketch.readyContent } : {}),
   ...(sketch.covers && sketch.covers.length > 0 ? { covers: sketch.covers } : {}),
+  ...(sketch.cases && sketch.cases.length > 0 ? { cases: sketch.cases } : {}),
   ...(sketch.undesigned && sketch.undesigned.length > 0 ? { undesigned: sketch.undesigned } : {}),
   ...(sketch.portAfterMerge ? { portAfterMerge: sketch.portAfterMerge } : {}),
   ...(sketch.mergeHold && sketch.status === 'ready' ? { mergeHold: sketch.mergeHold } : {}),
