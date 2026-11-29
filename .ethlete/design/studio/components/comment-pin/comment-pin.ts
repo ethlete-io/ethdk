@@ -34,10 +34,6 @@ export default definePart({
       'The H pin hovered; check that the letter or logo and the ring darken and the face takes a faint fill.',
     'initials-active': 'The H pin pressed; check the stronger press fill on the face.',
     'initials-focus-visible': 'The H pin focused by keyboard; check the focus ring 2px outside the teardrop.',
-    'logo-hover':
-      'The Claude pin hovered; check that the letter or logo and the ring darken and the face takes a faint fill.',
-    'logo-active': 'The Claude pin pressed; check the stronger press fill on the face.',
-    'logo-focus-visible': 'The Claude pin focused by keyboard; check the focus ring 2px outside the teardrop.',
     'selected-hover': 'The selected H pin hovered; check that the accent fill lightens to its hover tone.',
     'selected-active': 'The selected H pin pressed; check that the accent fill darkens to its press tone.',
     'selected-focus-visible':

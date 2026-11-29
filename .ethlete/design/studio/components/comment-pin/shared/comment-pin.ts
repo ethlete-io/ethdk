@@ -41,7 +41,7 @@ const pinClass = ({ agent, selected, resolved }: Props) => {
 };
 
 const faceClass = ({ agent, selected, resolved }: Props) =>
-  `flex size-full items-center justify-center ${shape}${selected && !agent && !resolved ? '' : ' group-hover/pin:bg-et-surface-tint/9 group-active/pin:bg-et-surface-tint/15'}`;
+  `flex size-full items-center justify-center ${shape}${selected && !agent && !resolved ? '' : ` ${selected ? 'group-hover/pin:bg-state-hover-selected' : 'group-hover/pin:bg-state-hover'} group-active/pin:bg-state-press`}`;
 
 const mark = (p: Props) => {
   if (p.resolved) return icon('check', { size: 12 });
@@ -92,5 +92,9 @@ export const { states, grid } = interactionRows(
     resolved: { ...human, count: 3, resolved: true },
     'selected-resolved': { ...selectedHuman, count: 3, resolved: true },
   },
-  { interactions: ['hover', 'active', 'focus-visible'], force: (props, interaction) => ({ ...props, interaction }) },
+  {
+    interactions: ['hover', 'active', 'focus-visible'],
+    force: (props, interaction) => ({ ...props, interaction }),
+    restOnly: ['logo'],
+  },
 );

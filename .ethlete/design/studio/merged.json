@@ -30,11 +30,10 @@
     "at": "2026-11-29T04:21:08.465Z"
   },
   "components/comment-pin": {
-    "hash": "e95adc8b66134bef",
+    "hash": "ce3a1315718e3b7d",
     "variant": "a",
-    "decidedBy": "plan: finding 911 option A (doc agent): sample author is the role human, plans/ethlete-studio/design-to-code.md",
-    "at": "2026-11-12T00:13:38.669Z",
-    "note": "merged without a pick: allowed by finding 911 option A (doc agent): sample author is the role human, plans/ethlete-studio/design-to-code.md - merged: 911: sample author human, initials H; only author text and initials change"
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-11-29T05:01:14.996Z"
   },
   "components/comment-row": {
     "hash": "61cce62650f9ac6d",
@@ -42,7 +41,12 @@
     "decidedBy": "builder: claude-opus-5-5",
     "at": "2026-11-29T05:00:06.820Z"
   },
-  "components/disclosure": "b97eec377fdf2ec5",
+  "components/disclosure": {
+    "hash": "b8b689c807091b34",
+    "variant": "a",
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-11-29T05:01:14.996Z"
+  },
   "components/hold-trigger": {
     "hash": "beb9b16578bb05cd",
     "variant": "a",
