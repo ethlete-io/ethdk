@@ -63,7 +63,7 @@ exit ${sshExit}
   writeFileSync(
     runner,
     `import { appendFileSync, existsSync, readFileSync } from 'node:fs';
-appendFileSync(${JSON.stringify(join(dir, 'remote.calls'))}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), noRegistry: process.env.REMOTE_RUN_NO_REGISTRY }) + '\\n');
+appendFileSync(${JSON.stringify(join(dir, 'remote.calls'))}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), noRegistry: process.env.REMOTE_RUN_NO_REGISTRY, seedNow: process.env.E2E_SEED_NOW }) + '\\n');
 console.log('remote-out');
 const host = process.argv[process.argv.indexOf('--host') + 1];
 process.exit(existsSync(${JSON.stringify(dir)} + '/exit-' + host) ? Number(readFileSync(${JSON.stringify(dir)} + '/exit-' + host, 'utf8')) : 5);
@@ -76,6 +76,7 @@ process.exit(existsSync(${JSON.stringify(dir)} + '/exit-' + host) ? Number(readF
     HEAVY_MAX_LOAD: '100000',
     HEAVY_SSH: ssh,
     HEAVY_REMOTE_RUN: runner,
+    HEAVY_SEED_NOW_COMMAND: 'echo 1764000000',
     RUN_REGISTRY_DIR: join(dir, 'runs'),
     RUN_MACHINE: 'tank',
   };
@@ -183,6 +184,34 @@ test('a pinned visual run goes to rack and falls back to tank when rack is down'
   assert.match(result.stdout, /visual-ran-local/);
   assert.match(result.stderr, /rack does not answer, skipping it/);
   assert.deepEqual(down.remoteCalls(), []);
+});
+
+const visualHeavy = (extra, env) => {
+  const run = setup();
+  run.env.HEAVY_SEED_NOW_COMMAND = env.seed;
+  mkdirSync(join(run.repo, 'apps/e2e'), { recursive: true });
+  writeFileSync(join(run.repo, 'apps/e2e/playwright.config.ts'), VISUAL_CONFIG(PINNED));
+  writeFileSync(join(run.repo, 'run.sh'), 'echo visual-ran-local\n');
+  const visual = ['--config', 'apps/e2e/playwright.config.ts', '--project=visual'];
+  return { run, result: run.runHeavy([...extra, '--', 'sh', 'run.sh', ...visual]) };
+};
+
+test('a routed visual run forwards the servers and API and passes E2E_SEED_NOW', () => {
+  const { run, result } = visualHeavy(['--forward', '8000'], { seed: 'echo 1764000000' });
+  assert.equal(result.status, 5, result.stderr);
+  const [call] = run.remoteCalls();
+  const forwards = call.argv.flatMap((word, i) => (call.argv[i - 1] === '--forward' ? [word] : []));
+  assert.deepEqual(forwards.sort(), ['4300', '4301', '4302', '4303', '4304', '4310', '8000']);
+  assert.equal(call.argv[call.argv.indexOf('--env') + 1], 'E2E_SEED_NOW');
+  assert.equal(call.seedNow, '1764000000');
+});
+
+test('a visual run whose seed cannot be read stays on tank', () => {
+  const { run, result } = visualHeavy([], { seed: 'exit 3' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /visual-ran-local/);
+  assert.match(result.stderr, /E2E_SEED_NOW could not be read on tank/);
+  assert.deepEqual(run.remoteCalls(), []);
 });
 
 test('the remote suite keeps the caller directory and quoting', () => {

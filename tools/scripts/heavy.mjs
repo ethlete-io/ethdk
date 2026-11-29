@@ -9,10 +9,13 @@ import {
   machineHealth,
   machineOrder,
   MACHINES,
+  readVisualSeedNow,
   remoteSuite,
   slotFile as slotFileOf,
   snapshotWorkingTree,
   tankIsLoaded,
+  visualRendersOnRack,
+  VISUAL_RACK_PORTS,
 } from './heavy-route.mjs';
 import { wakeForRun } from './rack-wake.mjs';
 import { NO_VERDICT_EXIT } from './remote-run.mjs';
@@ -176,7 +179,24 @@ const run = async (command, wanted, remoteOpts) => {
   const tankName = localMachine();
   const machines = runMachines(command, wanted, remoteOpts);
   const snapshot = machines.length > 1 ? remoteTarget() : undefined;
-  const remotes = snapshot ? machines.filter((machine) => machine !== 'tank') : [];
+  let remotes = snapshot ? machines.filter((machine) => machine !== 'tank') : [];
+  let visualRack;
+  if (remotes.includes('rack') && visualRendersOnRack(command)) {
+    const seed = readVisualSeedNow(snapshot.top);
+    if (seed.value) {
+      visualRack = {
+        seed: seed.value,
+        opts: {
+          ...remoteOpts,
+          env: [...new Set([...remoteOpts.env, 'E2E_SEED_NOW'])],
+          forward: [...new Set([...remoteOpts.forward, ...VISUAL_RACK_PORTS])],
+        },
+      };
+    } else {
+      console.error(`heavy: E2E_SEED_NOW could not be read on tank (${seed.reason}), keeping the run on tank`);
+      remotes = remotes.filter((machine) => machine !== 'rack');
+    }
+  }
   const entry = registerRun({ machine: remotes[0] ?? tankName, label: `heavy ${label}`, command: label });
   const runTmp = runTmpDir();
   runTmpToRemove = runTmp;
@@ -186,9 +206,18 @@ const run = async (command, wanted, remoteOpts) => {
       Array.from({ length: MACHINES[machine].slots }, (_, i) => ({
         machine,
         n: i + 1,
-        argv: remoteArgv({ machine, ...snapshot }, remoteSuite(command, snapshot.rel), i + 1, remoteOpts),
+        argv: remoteArgv(
+          { machine, ...snapshot },
+          remoteSuite(command, snapshot.rel),
+          i + 1,
+          machine === 'rack' && visualRack ? visualRack.opts : remoteOpts,
+        ),
         cwd: snapshot.top,
-        env: { ...process.env, REMOTE_RUN_NO_REGISTRY: '1' },
+        env: {
+          ...process.env,
+          ...(machine === 'rack' && visualRack ? { E2E_SEED_NOW: visualRack.seed } : {}),
+          REMOTE_RUN_NO_REGISTRY: '1',
+        },
       })),
     ),
     ...Array.from({ length: slotCount }, (_, i) => ({ machine: 'tank', n: i + 1, argv: command, env })),

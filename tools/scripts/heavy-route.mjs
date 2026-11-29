@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { HOSTS } from './remote-run.mjs';
 
 /** The machines heavy.mjs routes to, with their slot counts; `tank` is this PC. */
@@ -57,6 +57,27 @@ export const visualRendersOnRack = (command, cwd = process.cwd()) => {
   const next = config.slice(start + 1).search(/name:\s*['"]/);
   const block = next === -1 ? config.slice(start) : config.slice(start, start + 1 + next);
   return /timezoneId:\s*['"]Europe\/Berlin['"]/.test(block) && block.includes('--disable-lcd-text');
+};
+
+export const VISUAL_RACK_PORTS = ['4300', '4301', '4302', '4303', '4304', '4310', '8000'];
+
+const SEED_NOW_QUERY =
+  'mysql -N -uroot -p"$MYSQL_ROOT_PASSWORD" fifagg-api -e "SELECT seed_now FROM e2e_seed_now" 2>/dev/null';
+
+/**
+ * The E2E_SEED_NOW a visual run on rack cannot read itself: the fifagg API's seed anchor, read on tank the way the
+ * run's global setup does. Returns `{ value }` or `{ reason }`.
+ */
+export const readVisualSeedNow = (top, env = process.env) => {
+  if (env['E2E_SEED_NOW']) return { value: env['E2E_SEED_NOW'] };
+  const cli = env['E2E_ET_CLI'] ?? join(top, 'node_modules/@ethlete/cli/src/index.js');
+  const [bin, ...args] = env['HEAVY_SEED_NOW_COMMAND']
+    ? ['sh', '-c', env['HEAVY_SEED_NOW_COMMAND']]
+    : ['node', cli, 'api', 'exec', 'fifagg', 'mysql', '--', 'sh', '-c', SEED_NOW_QUERY];
+  const result = spawnSync(bin, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
+  const value = (result.stdout ?? '').trim();
+  if (result.status === 0 && /^\d+$/.test(value)) return { value };
+  return { reason: `exit ${result.status}, output "${value.slice(0, 80)}"` };
 };
 
 /**
