@@ -13,6 +13,7 @@
       }
     },
     "lint": {
+      "inputs": ["...", "{workspaceRoot}/.ethlete/design/studio/{foundations,components,elements,pages}/**/*.ts"],
       "options": {
         "args": ["--max-warnings=0"]
       }

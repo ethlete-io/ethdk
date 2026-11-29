@@ -4,6 +4,7 @@ import baseConfig from '../../eslint.config.mjs';
 import { CANVAS_CAMERA_KNOWN } from './eslint-rules/canvas-camera-known.mjs';
 import { SWALLOWED_WAIT_MESSAGE, SWALLOWED_WAIT_SELECTOR } from './e2e/no-swallowed-wait.mjs';
 import { canvasCameraOwn } from './eslint-rules/canvas-camera-own.mjs';
+import { overlayOpensPart } from './eslint-rules/overlay-opens-part.mjs';
 
 export default [
   { ignores: ['src-tauri/target', 'src/styles/*.d.ts'] },
@@ -54,9 +55,13 @@ export default [
     },
   },
   {
+    files: ['src/app/**/*.ts'],
+    plugins: { studio: { rules: { 'canvas-camera-own': canvasCameraOwn, 'overlay-opens-part': overlayOpensPart } } },
+    rules: { 'studio/overlay-opens-part': 'error' },
+  },
+  {
     files: ['src/app/design-parts/**/*.ts'],
     ignores: ['**/*.spec.ts'],
-    plugins: { studio: { rules: { 'canvas-camera-own': canvasCameraOwn } } },
     rules: { 'studio/canvas-camera-own': ['error', { known: CANVAS_CAMERA_KNOWN }] },
   },
   {
