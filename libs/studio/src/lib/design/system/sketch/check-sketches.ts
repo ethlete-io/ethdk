@@ -32,35 +32,38 @@ import {
 /** `problems` are the ones a variant brings in; `before` are the ones the product already has, which do not fail the variant. */
 export type VariantProblems = { sketch: Sketch; variant: string; problems: Problem[]; before: Problem[] };
 
-const droppedStatesOf = (options: {
+const droppedStateListsOf = (options: {
   product: ResolvedProduct;
   overlaid: SketchedProduct;
   allowed: string[];
-}): Problem[] => {
-  const { product, overlaid, allowed } = options;
+  unowned?: ReadonlyMap<string, readonly string[]>;
+}) => {
+  const { product, overlaid, allowed, unowned } = options;
 
   return overlaid.parts
     .filter((part) => overlaid.sketched.includes(partKeyOf(part)))
     .flatMap((part) => {
-      const own = product.parts.find((candidate) => partKeyOf(candidate) === partKeyOf(part));
+      const key = partKeyOf(part);
+      const own = product.parts.find((candidate) => partKeyOf(candidate) === key);
       const before = own ? stateNamesOf(own.source) : null;
       const after = stateNamesOf(part.source);
 
       if (before === null || after === null) return [];
 
-      const dropped = before.filter((state) => !after.includes(state) && !allowed.includes(state));
+      const dropped = before.filter(
+        (state) => !after.includes(state) && !allowed.includes(state) && !unowned?.get(key)?.includes(state),
+      );
 
-      return dropped.length === 0
-        ? []
-        : [
-            {
-              rule: 'STATES',
-              file: part.file,
-              message: `drops the state${dropped.length === 1 ? '' : 's'} ${dropped.join(', ')} that ${partKeyOf(part)} has in ${product.name} - a variant keeps every state of the part`,
-            },
-          ];
+      return dropped.length === 0 ? [] : [{ file: part.file, key, dropped }];
     });
 };
+
+const droppedStatesOf = (options: Parameters<typeof droppedStateListsOf>[0]): Problem[] =>
+  droppedStateListsOf(options).map(({ file, key, dropped }) => ({
+    rule: 'STATES',
+    file,
+    message: `drops the state${dropped.length === 1 ? '' : 's'} ${dropped.join(', ')} that ${key} has in ${options.product.name} - a variant keeps every state of the part`,
+  }));
 
 const changedUntouchedStatesOf = (options: {
   product: ResolvedProduct;
@@ -192,11 +195,29 @@ const unlentPartsOf = ({
   );
 };
 
-/** The rule problems of each variant of a sketch laid over the product, and the states it drops from a part. */
+/** The keys of the parts a live variant of `sketches` drops a state from, before `--drops` or ownership allow it. */
+export const statesDroppingPartsOf = (product: ResolvedProduct, sketches: readonly Sketch[]): string[] => [
+  ...new Set(
+    sketches.flatMap((sketch) =>
+      sketch.variants
+        .filter((variant) => !rejectionOf(sketch, variant))
+        .flatMap((variant) =>
+          droppedStateListsOf({ product, overlaid: overlaySketch({ product, sketch, variant }), allowed: [] }),
+        )
+        .map(({ key }) => key),
+    ),
+  ),
+];
+
+/**
+ * The rule problems of each variant of a sketch laid over the product, and the states it drops from a part. `unowned`
+ * holds, per part key, the states a variant may drop because they redraw only a control the part does not own.
+ */
 export const variantProblemsOf = (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   productProblems?: Problem[];
+  unowned?: ReadonlyMap<string, readonly string[]>;
 }): VariantProblems[] => {
   const keyOf = (dir: string, problem: Problem) => `${problem.rule} ${relative(dir, problem.file)}: ${problem.message}`;
   const had = new Set(
@@ -252,7 +273,12 @@ export const variantProblemsOf = (options: {
         ...(isEditSketch(options.sketch) && variant === EDIT_OLD
           ? []
           : [
-              ...droppedStatesOf({ product: options.product, overlaid, allowed: round?.drops ?? [] }),
+              ...droppedStatesOf({
+                product: options.product,
+                overlaid,
+                allowed: round?.drops ?? [],
+                unowned: options.unowned,
+              }),
               ...changedUntouchedStatesOf({ product: options.product, overlaid, round }),
             ]),
       ],
@@ -282,7 +308,10 @@ export const variantWarningsOf = (options: {
  * The rule problems of every variant of every open sketch of a product, or only of the sketch on `target`. A sketch
  * folder that cannot be read is a `SKETCH` problem of its own; `leftovers` names the folders that hold no sketch at all.
  */
-export const openSketchProblemsOf = (product: ResolvedProduct, { target }: { target?: string } = {}) => {
+export const openSketchProblemsOf = (
+  product: ResolvedProduct,
+  { target, unowned }: { target?: string; unowned?: ReadonlyMap<string, readonly string[]> } = {},
+) => {
   const sketches = listSketches({ productDir: product.dir, product: product.name });
   const productProblems = ruleProblemsOf(product);
 
@@ -293,7 +322,7 @@ export const openSketchProblemsOf = (product: ResolvedProduct, { target }: { tar
     variants: sketches.flatMap((sketch) =>
       typeof sketch === 'string' || (target !== undefined && sketch.target !== target)
         ? []
-        : variantProblemsOf({ product, sketch, productProblems }),
+        : variantProblemsOf({ product, sketch, productProblems, unowned }),
     ),
     leftovers: leftoverSketchFoldersOf(product.dir),
   };

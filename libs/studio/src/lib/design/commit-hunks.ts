@@ -2,10 +2,14 @@ import { writeDesignFile } from './system/design-file';
 import { approveWritesSync } from './system/approved-writes';
 import { git as gitText } from './git-reader';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
-import { basename, isAbsolute, join, relative, resolve } from 'path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'path';
 import { pathToFileURL } from 'url';
+import { readConfig } from './design-config';
 import { jsonLayoutOf } from './json-layout';
-import { partKeyOf } from './system/resolve-product';
+import { productDirOf } from './system/product';
+import { partKeyOf, resolveProduct } from './system/resolve-product';
+import { partHashHolds } from './system/sketch/baseline';
+import { MERGED_FILE } from './system/sketch/merged-parts';
 import { argsOf } from './system/sketch/cli-args';
 import { parseTarget } from './system/sketch/sketch';
 
@@ -122,6 +126,30 @@ const waitForIndexLock = async (target: string) => {
   await waitForLock(join(git(target, ['rev-parse', '--absolute-git-dir']).trim(), 'index.lock'));
 };
 
+const hashOfEntry = (value: unknown) =>
+  typeof value === 'string' ? value : isEntry(value) && typeof value['hash'] === 'string' ? value['hash'] : undefined;
+
+/**
+ * The dirty folders of `parts` whose files hold the hash `merged` records for them: content a sketch merge wrote,
+ * which commits together with its `merged.json` entry. Empty for any other file than a product's `merged.json`.
+ */
+const mergedPartDirsOf = (options: { target: string; file: string; merged: unknown; parts: string[] }) => {
+  const { target, file, merged, parts } = options;
+  const name = basename(dirname(file));
+  const config = readConfig(target)?.products?.[name];
+
+  if (basename(file) !== MERGED_FILE || !isEntry(merged) || !config) return [];
+  if (resolve(productDirOf({ target, product: name })) !== dirname(file)) return [];
+
+  const product = resolveProduct({ target, name, config });
+
+  return parts
+    .map((part) => ({ dir: resolve(product.dir, part), hash: hashOfEntry(merged[part]) }))
+    .filter(({ dir, hash }) => existsSync(dir) && partHashHolds({ product, dir, hash }))
+    .map(({ dir }) => relative(target, dir))
+    .filter((dir) => git(target, ['status', '--porcelain', '--', dir]).trim() !== '');
+};
+
 const fail = (message: string, code = 1) => {
   console.error(message);
 
@@ -175,7 +203,10 @@ export const designCommitHunks = async (options: { target: string; argv: string[
   const names = [...parts, ...ids];
 
   if (typeof composed === 'string') return fail(`${file} ${composed}`);
-  if (canonical(composed) === canonical(head)) {
+
+  const partDirs = mergedPartDirsOf({ target, file: absolute, merged: composed, parts });
+
+  if (canonical(composed) === canonical(head) && partDirs.length === 0) {
     const order =
       canonical(work) === canonical(head) && !same(work, head) ? ' (the rest differs in key order only)' : '';
 
@@ -194,12 +225,16 @@ export const designCommitHunks = async (options: { target: string; argv: string[
       : jsonLayoutOf(composed),
   );
 
-  approveWritesSync(target, [absolute]);
+  approveWritesSync(target, [absolute, ...partDirs.map((dir) => resolve(target, dir))]);
 
   try {
-    gitRetrying(target, ['commit', '-m', message, '--', file]);
+    if (partDirs.length > 0) gitRetrying(target, ['add', '--all', '--', ...partDirs]);
+
+    gitRetrying(target, ['commit', '-m', message, '--', file, ...partDirs]);
   } catch (error) {
     const output = error as { stdout?: string; stderr?: string };
+
+    if (partDirs.length > 0) git(target, ['reset', '--quiet', '--', ...partDirs]);
 
     return fail(`${output.stdout ?? ''}${output.stderr ?? ''}${file} was not committed`.trim());
   } finally {
@@ -213,7 +248,9 @@ export const designCommitHunks = async (options: { target: string; argv: string[
         ? 'nothing else differs from HEAD'
         : 'the rest differs from HEAD in key order only (order only)';
 
-  console.log(`committed ${names.join(', ')} of ${file}; ${rest}`);
+  const withParts = partDirs.length > 0 ? ` with the merged files of ${partDirs.join(', ')}` : '';
+
+  console.log(`committed ${names.join(', ')} of ${file}${withParts}; ${rest}`);
 
   return 0;
 };

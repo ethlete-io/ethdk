@@ -16,6 +16,7 @@ import {
   variantsThatDoNotLoad,
 } from './ready-shots';
 import { designSketch } from './sketch-command';
+import { designCommitHunks } from './commit-hunks';
 import { holdTargetEndOf } from './system/sketch/merged-parts';
 import { recordedReadyRefusalOf } from './system/sketch/ready-refusal';
 import { THEMING_TEXT } from './system/theming-text';
@@ -421,6 +422,71 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(lines).toContain('No visible change in any state: merged components/button automatically.');
     expect(lines).toContain('  et design commit-hunks .ethlete/design/acme/merged.json --part components/button');
     expect(git('log', '-1', '--format=%s').stdout.trim()).toBe('base');
+  });
+
+  it('approves the part files its uncommitted auto-merge writes, and commit-hunks commits them with merged.json', async () => {
+    const target = acme();
+    const lines = output();
+    const git = gitRepo(target);
+    const merged = join(target, DESIGN_DIR, 'acme/merged.json');
+    const part = `${DESIGN_DIR}/acme/components/button/button.ts`;
+
+    vi.mocked(variantChangesShown).mockImplementationOnce(async ({ sketch }) =>
+      sketch.variants.map((variant) => ({ variant, changed: 0, change: null })),
+    );
+    writeFileSync(merged, '{}\n');
+    git('add', merged);
+    git('commit', '-qm', 'merged');
+    writeFileSync(join(target, DESIGN_DIR, 'acme/ready.json'), '{}\n');
+    await sameButton(target);
+
+    const variantFile = join(target, DESIGN_DIR, 'acme/sketches/components-button/a/components/button/button.ts');
+
+    writeFileSync(variantFile, `${readFileSync(variantFile, 'utf8')}// same pixels\n`);
+
+    expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
+    expect(lines).toContain('No visible change in any state: merged components/button automatically.');
+    expect(readFileSync(join(target, part), 'utf8')).toContain('// same pixels');
+
+    const blob = git('hash-object', part).stdout.trim();
+
+    expect(readFileSync(join(target, '.git/et-design-approved.log'), 'utf8')).toContain(`M ${blob} ${part}`);
+    expect(
+      await designCommitHunks({
+        target,
+        argv: [`${DESIGN_DIR}/acme/merged.json`, '--part', 'components/button'],
+        invocation: 'et design',
+      }),
+    ).toBe(0);
+    expect(git('show', '--name-only', '--format=', 'HEAD').stdout.trim().split('\n')).toEqual([
+      `${DESIGN_DIR}/acme/components/button/button.ts`,
+      `${DESIGN_DIR}/acme/merged.json`,
+    ]);
+    expect(git('status', '--porcelain', '--', part).stdout).toBe('');
+  });
+
+  it('leaves a part edit that does not hold its merged.json hash out of commit-hunks', async () => {
+    const target = acme();
+    const git = gitRepo(target);
+    const merged = join(target, DESIGN_DIR, 'acme/merged.json');
+    const part = join(target, DESIGN_DIR, 'acme/components/button/button.ts');
+
+    output();
+    writeFileSync(merged, '{}\n');
+    git('add', merged);
+    git('commit', '-qm', 'merged');
+    writeFileSync(merged, `${JSON.stringify({ 'components/button': 'ffffffffffffffff' }, null, 2)}\n`);
+    writeFileSync(part, `${readFileSync(part, 'utf8')}// by hand\n`);
+
+    expect(
+      await designCommitHunks({
+        target,
+        argv: [`${DESIGN_DIR}/acme/merged.json`, '--part', 'components/button'],
+        invocation: 'et design',
+      }),
+    ).toBe(0);
+    expect(git('show', '--name-only', '--format=', 'HEAD').stdout.trim()).toBe(`${DESIGN_DIR}/acme/merged.json`);
+    expect(git('status', '--porcelain', '--', part).stdout).not.toBe('');
   });
 
   const newButton = (target: string) =>

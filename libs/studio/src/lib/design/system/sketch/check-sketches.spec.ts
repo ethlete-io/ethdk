@@ -4,7 +4,14 @@ import { dirname, join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../../design-config';
 import { resolveProduct } from '../resolve-product';
-import { openSketchProblemsOf, typecheckVariant, variantProblemsOf, variantWarningsOf } from './check-sketches';
+import { unownedInteractionStatesWith } from '../rules/state-inner';
+import {
+  openSketchProblemsOf,
+  statesDroppingPartsOf,
+  typecheckVariant,
+  variantProblemsOf,
+  variantWarningsOf,
+} from './check-sketches';
 import { createSketch, editRound, Sketch } from './sketch';
 
 const acme = () => {
@@ -532,5 +539,88 @@ describe('variantWarningsOf', () => {
 
     expect(variantWarningsOf({ target, product, sketch, variant: 'b' })).toEqual([flowListUnused]);
     expect(variantWarningsOf({ target, product, sketch, variant: 'a' })).toEqual([flowListUnused]);
+  });
+});
+
+describe('STATES with a control the part does not own', () => {
+  const CLOSE_STATES = ['close-hover', 'close-active', 'close-focus-visible'];
+  const propsOf = (state: string) =>
+    state.startsWith('close-') ? { close: state.slice('close-'.length) } : state === 'long-body' ? { long: true } : {};
+  const dialogSource = (states: string[]) =>
+    [
+      "import { definePart, drawing, html } from '@design-system';",
+      '',
+      'export default definePart({',
+      "  note: 'A dialog with a close button.',",
+      `  states: { ${states.map((state) => `'${state}': ${JSON.stringify(propsOf(state))}`).join(', ')} },`,
+      `  describe: { ${states.map((state) => `'${state}': 'The dialog; check it.'`).join(', ')} },`,
+      '  render: ({ close = "", long = false }: { close?: string; long?: boolean }) =>',
+      '    drawing({ body: html`<section data-et-part="components/dialog"><p>${long ? "Long" : "Short"}</p><button data-et-part="components/button" data-et-control="close" data-et-force="${close}">Close</button></section>`, styles: "" }),',
+      '});',
+      '',
+    ].join('\n');
+  const definition = (states: string[]) => ({
+    states: Object.fromEntries(states.map((state) => [state, propsOf(state)])),
+    grid: {
+      columns: ['rest', 'hover', 'active', 'focus-visible'],
+      rows: {
+        close: {
+          rest: 'default',
+          hover: 'close-hover',
+          active: 'close-active',
+          'focus-visible': 'close-focus-visible',
+        },
+      },
+    },
+    controls: { close: { kind: 'button', input: ['pointer', 'keyboard'] } },
+    render: ({ close = '', long = false }: { close?: string; long?: boolean }) => ({
+      body: `<section data-et-part="components/dialog"><p>${long ? 'Long' : 'Short'}</p><button data-et-part="components/button" data-et-control="close" data-et-force="${close}">Close</button></section>`,
+      styles: '',
+    }),
+  });
+
+  it('lets a variant drop the close states of an embedded button, and refuses a dropped own state', async () => {
+    const target = acme();
+    const all = ['default', 'long-body', ...CLOSE_STATES];
+    const productDialog = join(target, DESIGN_DIR, 'acme', 'components/dialog/dialog.ts');
+
+    mkdirSync(dirname(productDialog), { recursive: true });
+    writeFileSync(productDialog, dialogSource(all));
+
+    const product = resolveAcme(target);
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'components', name: 'dialog' },
+      variants: ['a', 'b'],
+    }) as Sketch;
+    const dialogOf = (variant: string) => join(sketch.dir, variant, 'components/dialog/dialog.ts');
+
+    writeFileSync(dialogOf('a'), dialogSource(['default', 'long-body']));
+    writeFileSync(dialogOf('b'), dialogSource(['default']));
+
+    const unowned = await unownedInteractionStatesWith({
+      load: async () => ({ default: definition(all) }),
+      product,
+      parts: statesDroppingPartsOf(product, [sketch]),
+    });
+    const states = variantProblemsOf({ product, sketch, unowned }).map(({ variant, problems }) => [
+      variant,
+      problems.filter(({ rule }) => rule === 'STATES'),
+    ]);
+
+    expect(states).toEqual([
+      ['a', []],
+      [
+        'b',
+        [
+          {
+            rule: 'STATES',
+            file: dialogOf('b'),
+            message:
+              'drops the state long-body that components/dialog has in acme - a variant keeps every state of the part',
+          },
+        ],
+      ],
+    ]);
   });
 });

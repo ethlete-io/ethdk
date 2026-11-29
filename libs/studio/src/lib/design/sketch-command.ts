@@ -21,11 +21,13 @@ import { NOTE_LANGUAGE_NAMES, noteLanguageOf, noteLanguageWarningsOf } from './s
 import {
   openSketchProblemsOf,
   startVariantTypechecks,
+  statesDroppingPartsOf,
   typecheckVariantAsync,
   variantKeyOf,
   variantProblemsOf,
   variantWarningsOf,
 } from './system/sketch/check-sketches';
+import { unownedInteractionStatesOf } from './system/rules/state-inner';
 import {
   Args,
   argsOf,
@@ -77,7 +79,7 @@ import { notRebuildsOf, subPartKeyProblemOf, subPartsOf } from './system/sketch/
 import { repoInvocation } from '@ethlete/cli-core/invocation';
 import { editDiscardRefusalOf, editHoldsOf } from './system/sketch/edit-sketch';
 import { refusingRendersOf } from './system/sketch/identical-renders';
-import { isEditSketch, MERGED_FILE, recordMerged, untilSketchOf } from './system/sketch/merged-parts';
+import { holderOf, isEditSketch, MERGED_FILE, recordMerged, untilSketchOf } from './system/sketch/merged-parts';
 import { EDIT_OLD } from './system/sketch/edit-old-base';
 import { noVerdictLineOf } from './system/no-verdict';
 import { renderFindingsOf } from './system/render-findings';
@@ -946,7 +948,26 @@ const readied = (context: Context) => {
   if (typeof reopened === 'string') return readyRefused(found, reopened);
 
   const current = { product: found.product, sketch: reopened };
-  const refused = timedPhase('gates', () => readyRefusalOf(context, current));
+  const dropping = statesDroppingPartsOf(current.product, [reopened]);
+
+  return dropping.length === 0
+    ? gatedAndReady(context, { ...current, unowned: new Map() })
+    : unownedInteractionStatesOf({
+        target: context.target,
+        config: context.config,
+        product: current.product,
+        parts: dropping,
+        warm: context.warm,
+      }).then((unowned) => gatedAndReady(context, { ...current, unowned }));
+};
+
+const gatedAndReady = (
+  context: Context,
+  gated: { product: ResolvedProduct; sketch: Sketch; unowned: ReadonlyMap<string, readonly string[]> },
+) => {
+  const current = { product: gated.product, sketch: gated.sketch };
+  const reopened = current.sketch;
+  const refused = timedPhase('gates', () => readyRefusalOf(context, gated));
 
   if (refused !== null) return refused;
 
@@ -1452,6 +1473,12 @@ export const mergedUnchanged = (options: {
 
   console.log(`No visible change in any state: merged ${sketch.targets.join(', ')} automatically.`);
 
+  if (!committed)
+    approveWritesSync(
+      target,
+      sketch.targets.map((part) => resolve(holderOf({ product, part }).dir, part)),
+    );
+
   if (committed) {
     console.log(`Committed: feat(repo): Merge ${sketch.target}, no visible change`);
 
@@ -1667,7 +1694,11 @@ const baseCommitOf = (options: { context: Context; product: ResolvedProduct; ske
 
 const readyRefusalOf = (
   context: Context,
-  { product, sketch }: { product: ResolvedProduct; sketch: Sketch },
+  {
+    product,
+    sketch,
+    unowned,
+  }: { product: ResolvedProduct; sketch: Sketch; unowned: ReadonlyMap<string, readonly string[]> },
 ): number | null => {
   const lineOf = (variant: string, problem: Problem) =>
     `${sketch.target} ${variant}: ${problem.rule} ${relative(context.target, problem.file)}: ${problem.message}`;
@@ -1682,7 +1713,7 @@ const readyRefusalOf = (
     );
   }
 
-  const found = variantProblemsOf({ product, sketch });
+  const found = variantProblemsOf({ product, sketch, unowned });
 
   found.forEach((entry) => noteProblemsBefore({ target: context.target, ...entry }));
 
@@ -2095,11 +2126,25 @@ const checkedVariants = async (
       });
 
   startServer();
+  const unowned = await timedPhase('unowned-states', () =>
+    unownedInteractionStatesOf({
+      target,
+      config: context.config,
+      product,
+      warm: context.shots,
+      parts: statesDroppingPartsOf(
+        product,
+        listSketches({ productDir: product.dir, product: product.name }).filter(
+          (sketch): sketch is Sketch => typeof sketch !== 'string' && (asked === undefined || sketch.target === asked),
+        ),
+      ),
+    }),
+  );
   const {
     unreadable,
     variants: named,
     leftovers,
-  } = timedPhase('gates', () => openSketchProblemsOf(product, { target: asked }));
+  } = timedPhase('gates', () => openSketchProblemsOf(product, { target: asked, unowned }));
 
   if (asked !== undefined && named.length === 0) return fail(`NO SKETCH on ${asked} in ${product.name}`);
 

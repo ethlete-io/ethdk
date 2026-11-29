@@ -267,7 +267,13 @@ const restStatesOf = (grid: unknown): Map<string, string> =>
  * The states of a part definition that differ only inside one embedded part from the default state (the first) or
  * from another state whose props they all repeat, each with that state and the part.
  */
-export const innerOnlyStatesOf = async (options: { own: string; definition: unknown }): Promise<InnerOnlyState[]> => {
+export const innerOnlyStatesOf = async (options: { own: string; definition: unknown }): Promise<InnerOnlyState[]> =>
+  (await innerStatesOf(options)).map(({ interaction: _interaction, ...found }) => found);
+
+const innerStatesOf = async (options: {
+  own: string;
+  definition: unknown;
+}): Promise<(InnerOnlyState & { interaction: boolean })[]> => {
   const { definition, own } = options;
 
   if (!isRecord(definition) || typeof definition['render'] !== 'function' || !isRecord(definition['states'])) return [];
@@ -285,7 +291,7 @@ export const innerOnlyStatesOf = async (options: { own: string; definition: unkn
     if (body) bodies.set(state, { body, ownership: ownedOf(body, { own, controlParts }) });
   }
 
-  const found: InnerOnlyState[] = [];
+  const found: (InnerOnlyState & { interaction: boolean })[] = [];
 
   for (const [state, props] of states) {
     const drawn = bodies.get(state);
@@ -299,11 +305,8 @@ export const innerOnlyStatesOf = async (options: { own: string; definition: unkn
       if (base === state || !baseline || baseline.body === drawn.body) continue;
       if (rest !== undefined ? base !== rest : base !== first?.[0] && !repeatsProps(props, baseProps)) continue;
 
-      const part = differingPartOf({
-        base: baseline.ownership,
-        state: drawn.ownership,
-        interaction: rest !== undefined || isInteractionState(state),
-      });
+      const interaction = rest !== undefined || isInteractionState(state);
+      const part = differingPartOf({ base: baseline.ownership, state: drawn.ownership, interaction });
 
       if (!part) continue;
       if (
@@ -313,7 +316,7 @@ export const innerOnlyStatesOf = async (options: { own: string; definition: unkn
       )
         continue;
 
-      found.push({ state, base, part });
+      found.push({ state, base, part, interaction });
       break;
     }
   }
@@ -380,3 +383,42 @@ export const stateInnerProblemsOf = async (options: {
 
   return withPartLoader(options, (load) => stateInnerOf({ load, product: options.product, parts }));
 };
+
+/**
+ * Per key of `parts` in `product`, the interaction states that redraw only a control the part does not own, by the
+ * ownership of {@link innerOnlyStatesOf}: a sketch may drop them without a `--drops`.
+ */
+export const unownedInteractionStatesWith = async (options: {
+  load: PartModuleLoader;
+  product: ResolvedProduct;
+  parts: readonly string[];
+}): Promise<Map<string, string[]>> => {
+  const unowned = new Map<string, string[]>();
+
+  for (const part of options.product.parts) {
+    const own = partKeyOf(part);
+
+    if (!options.parts.includes(own) || !checksInnerStates(part)) continue;
+
+    const module = await options.load({ file: part.file, product: options.product.name }).catch(() => null);
+    const states = (await innerStatesOf({ own, definition: isRecord(module) ? module['default'] : undefined }))
+      .filter(({ interaction }) => interaction)
+      .map(({ state }) => state);
+
+    if (states.length > 0) unowned.set(own, states);
+  }
+
+  return unowned;
+};
+
+/** {@link unownedInteractionStatesWith}, loading the parts on the design server; no server starts when no part checks. */
+export const unownedInteractionStatesOf = async (options: {
+  target: string;
+  config: DesignConfig;
+  product: ResolvedProduct;
+  parts: readonly string[];
+  warm?: WarmDraw;
+}): Promise<Map<string, string[]>> =>
+  options.product.parts.some((part) => options.parts.includes(partKeyOf(part)) && checksInnerStates(part))
+    ? withPartLoader(options, (load) => unownedInteractionStatesWith({ ...options, load }))
+    : new Map();
