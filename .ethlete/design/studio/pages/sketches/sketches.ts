@@ -440,6 +440,7 @@ const tagNoteOf = (row: Row) =>
         class="m-0 mt-space-1 hidden text-ui-xs text-et-surface-text-muted wrap-anywhere in-data-sk-head-hidden:line-clamp-2"
         title="${row.note}"
         data-sk-tag-note
+        data-et-skip="TRUNCATED"
       >
         ${row.note}
       </p>`
@@ -756,7 +757,7 @@ export default definePart<Props>({
     'no-sketches': { camera: 'fit', empty: true },
     'list-error': { camera: 'fit', part: 'narrow', comparing: true, listError: LIST_ERROR },
     'compare-pending': { camera: 'fit', part: 'narrow', comparing: true, known: [...COUNT_STATES] },
-    'compare-answered': { camera: 'fit', part: 'narrow' },
+    'compare-answered': { camera: 'fit', part: 'narrow', same: ['a'] },
     neighbourhood: { camera: 'fit', part: 'neighbours' },
     'added-state': { camera: 'fit', part: 'narrow', added: true },
     'narrow-wide-state': { camera: 'fit', part: 'narrow', wideState: true },
@@ -828,7 +829,8 @@ export default definePart<Props>({
       'Some states known as changed while the rest still compare; check that only those show and the rest sit folded behind one line.',
     neighbourhood:
       'Each variant changes one interaction of a control; check that the whole row of that control shows, the changed cell bright and its neighbours dimmed, and that the other controls stay folded.',
-    'compare-answered': 'The comparison done; check that unchanged states are dimmed and the grid did not jump.',
+    'compare-answered':
+      'The comparison done with Entwurf 1 unchanged; check N unveränderte Zustände eingeklappt and the same grid as compare-pending.',
     'added-state':
       'A variant adds a state Aktuell lacks; check the dashed neu in der Skizze frame in Aktuell and fehlt in dieser Variante where it is missing.',
     'narrow-wide-state':

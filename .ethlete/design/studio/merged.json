@@ -183,10 +183,10 @@
     "note": "merged without a pick: allowed by docs/process.md:49"
   },
   "pages/sketches": {
-    "hash": "620ec76df713592b",
-    "variant": "new",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-11-25T23:32:00.731Z"
+    "hash": "36cdb3c4727c83ad",
+    "variant": "a",
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-11-29T04:42:13.944Z"
   },
   "pages/start": {
     "hash": "9ac236d365f1f040",
