@@ -43,7 +43,8 @@ const loaderOf =
 
 const runShooters = new WeakMap<WarmDraw, ReturnType<typeof createPartShooter>>();
 
-const shooterOf = (options: SketchShots, { base, queue }: Drawing) => {
+/** The part shooter of the ready run `options.warm` belongs to, so every check of one run shares its drawn pictures. */
+export const shooterOf = (options: SketchShots, { base, queue }: Pick<Drawing, 'base' | 'queue'>) => {
   const kept = options.warm?.perRun ? runShooters.get(options.warm) : undefined;
   const shooter =
     kept ??

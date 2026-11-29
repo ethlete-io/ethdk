@@ -1028,9 +1028,63 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
       `${unloaded.join('\n')}\n${sketch.target} does not load - fix it before ready`,
     );
 
-  const drifts = await timedPhase('mark-drift', () =>
-    sampleMarkDriftLines({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
-  );
+  const shots = { target: context.target, config: context.config, product, sketch, warm: context.warm };
+  const checks = {
+    drifts: started(timedPhase('mark-drift', () => sampleMarkDriftLines(shots))),
+    inner: started(timedPhase('state-inner', () => stateInnerLines(shots))),
+    rounded: started(timedPhase('interaction-round', () => interactionRoundLines(shots))),
+    repeated: started(timedPhase('interaction-repeat', () => interactionRepeatLines(shots))),
+    identical: started(
+      timedPhase('identical', async () => {
+        if (!isEditSketch(sketch)) return identicalRenderLines(shots);
+
+        const renders = await identicalRenders(shots);
+
+        return editHoldsOf(sketch, renders) ? null : refusingRendersOf(sketch, renders).map((render) => render.line);
+      }),
+    ),
+    uncovered: started(timedPhase('cases', () => missingCaseLines(shots))),
+    alike: started(timedPhase('same-states', () => sameStateLines(shots))),
+    weak: started(timedPhase('weak-states', () => weakStateWarnings(shots))),
+    undeclared: started(timedPhase('undeclared', () => undeclaredLinesOf(shots))),
+  };
+
+  try {
+    return await checkedAndReady(context, { product, sketch, checks });
+  } finally {
+    await Promise.allSettled(Object.values(checks));
+  }
+};
+
+const started = <T>(check: Promise<T>) => {
+  check.catch(() => undefined);
+
+  return check;
+};
+
+const checkedAndReady = async (
+  context: Context,
+  {
+    product,
+    sketch,
+    checks,
+  }: {
+    product: ResolvedProduct;
+    sketch: Sketch;
+    checks: {
+      drifts: Promise<string[]>;
+      inner: Promise<string[]>;
+      rounded: Promise<string[]>;
+      repeated: Promise<string[]>;
+      identical: Promise<string[] | null>;
+      uncovered: Promise<string[]>;
+      alike: Promise<string[]>;
+      weak: Promise<string[]>;
+      undeclared: Promise<string[] | string>;
+    };
+  },
+) => {
+  const drifts = await checks.drifts;
 
   if (drifts.length > 0)
     return readyRefused(
@@ -1038,9 +1092,7 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
       `${drifts.join('\n')}\n${sketch.target} draws one sample with different marks - align them before ready`,
     );
 
-  const inner = await timedPhase('state-inner', () =>
-    stateInnerLines({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
-  );
+  const inner = await checks.inner;
 
   if (inner.length > 0)
     return readyRefused(
@@ -1048,9 +1100,7 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
       `${inner.join('\n')}\n${sketch.target} draws a state of an inner part - move it into that part before ready`,
     );
 
-  const rounded = await timedPhase('interaction-round', () =>
-    interactionRoundLines({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
-  );
+  const rounded = await checks.rounded;
 
   if (rounded.length > 0)
     return readyRefused(
@@ -1058,9 +1108,7 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
       `${rounded.join('\n')}\n${sketch.target} draws the wrong states for its round of a new part - fix them before ready`,
     );
 
-  const repeated = await timedPhase('interaction-repeat', () =>
-    interactionRepeatLines({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
-  );
+  const repeated = await checks.repeated;
 
   if (repeated.length > 0)
     return readyRefused(
@@ -1068,18 +1116,11 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
       `${repeated.join('\n')}\n${sketch.target} draws the interactions of a content row - draw that row only at rest before ready`,
     );
 
-  const shots = { target: context.target, config: context.config, product, sketch, warm: context.warm };
-  const identical = await timedPhase('identical', async () => {
-    if (!isEditSketch(sketch)) return identicalRenderLines(shots);
-
-    const renders = await identicalRenders(shots);
-
-    return editHoldsOf(sketch, renders) ? null : refusingRendersOf(sketch, renders).map((render) => render.line);
-  });
+  const identical = await checks.identical;
 
   if (identical === null) return heldEdit(context, { product, sketch });
 
-  const uncovered = await timedPhase('cases', () => missingCaseLines(shots));
+  const uncovered = await checks.uncovered;
 
   if (uncovered.length > 0)
     return readyRefused(
@@ -1087,7 +1128,7 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
       `${uncovered.join('\n')}\n${sketch.target} lacks a state for a case of the source design - draw it before ready`,
     );
 
-  const alike = await timedPhase('same-states', () => sameStateLines(shots));
+  const alike = await checks.alike;
 
   if (alike.length > 0)
     return readyRefused(
@@ -1101,11 +1142,9 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
       `${identical.join('\n')}\n${sketch.target} draws variants alike - fix them before ready`,
     );
 
-  (await timedPhase('weak-states', () => weakStateWarnings(shots))).forEach((warning) => console.warn(warning));
+  (await checks.weak).forEach((warning) => console.warn(warning));
 
-  const undeclared = await timedPhase('undeclared', () =>
-    undeclaredLinesOf({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
-  );
+  const undeclared = await checks.undeclared;
 
   if (typeof undeclared === 'string') return readyRefused({ product, sketch }, undeclared);
   if (undeclared.length > 0)
@@ -1151,7 +1190,13 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
 
   const regions = targetsInProduct({ product, sketch })
     ? await timedPhase('region-check', () =>
-        sketchRegionCheckOf({ target: context.target, config: context.config, product, sketch }),
+        sketchRegionCheckOf({
+          target: context.target,
+          config: context.config,
+          product,
+          sketch,
+          start: context.warm?.harness,
+        }),
       )
     : null;
 

@@ -1,13 +1,13 @@
 import { DesignConfig } from './design-config';
 import { couldNotRenderText } from './failure-line';
 import { PictureOf } from './merge-compare';
-import { createPartShooter } from './shot';
 import { decodePng } from './system/part-compare';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { overlaySketch } from './system/sketch/overlay';
 import { rejectionOf, Sketch } from './system/sketch/sketch';
 import { framesOf, SketchPartLoader } from './system/sketch/unchanged-states';
-import { createSystemModules, productModuleIdOf } from './system/system-modules';
+import { productModuleIdOf } from './system/system-modules';
+import { shooterOf } from './ready-shots';
 import { drawingOn, WarmDraw } from './warm-draw';
 
 /** A channel may differ by this much of 255 and two states still render the same picture; the tolerance of the client-run judge. */
@@ -115,12 +115,7 @@ export const sameStateLines = async (options: {
         product: options.product,
         sketch: options.sketch,
         load: ({ file, product, sketch }) => server.ssrLoadModule(productModuleIdOf({ file, product, sketch })),
-        pictureOf: createPartShooter({
-          target: options.target,
-          base,
-          system: createSystemModules({ target: options.target, config: options.config }),
-          queue,
-        }).pictureOf,
+        pictureOf: shooterOf(options, { base, queue }).pictureOf,
       }),
     );
   } catch (error) {
