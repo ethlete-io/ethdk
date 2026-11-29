@@ -25,7 +25,7 @@ session=$([ -n "${TMUX_PANE:-}" ] && tmux display-message -p -t "$TMUX_PANE" '#{
 session=${session:-agent@$(basename "$target")}
 proxy_url=http://127.0.0.1:$proxy_port
 
-credentials=$real_home/.claude/.credentials.json
+credentials=${CLAUDE_CONFIG_DIR:-$real_home/.claude}/.credentials.json
 [ -f "$credentials" ] || die "no $credentials - log in on the host first"
 rm -f "$config/.credentials.json"
 install -m 600 /dev/null "$config/.credentials.json"

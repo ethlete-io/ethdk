@@ -78,4 +78,22 @@ describe('sandbox.sh', () => {
   it('sets no design tool when the run names none', () => {
     assert.ok(!sandboxArgs({}).includes(STUDIO_DESIGN_ENV));
   });
+
+  it('mounts the credentials of the host config dir, so a second-account session lends its login', () => {
+    const config = join(root, 'second-config');
+    mkdirSync(config, { recursive: true });
+    writeFileSync(join(config, '.credentials.json'), '{}');
+
+    const args = sandboxArgs({ CLAUDE_CONFIG_DIR: config });
+    const bind = args.findIndex((arg, i) => arg === '--bind' && args[i + 2]?.endsWith('/.claude/.credentials.json'));
+
+    assert.equal(args[bind + 1], join(config, '.credentials.json'));
+  });
+
+  it('mounts the credentials of ~/.claude when no config dir is set', () => {
+    const args = sandboxArgs({});
+    const bind = args.findIndex((arg, i) => arg === '--bind' && args[i + 2]?.endsWith('/.claude/.credentials.json'));
+
+    assert.equal(args[bind + 1], join(root, 'home/.claude/.credentials.json'));
+  });
 });
