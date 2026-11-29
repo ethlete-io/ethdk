@@ -64,9 +64,9 @@ Set-NetAdapterPowerManagement -Name Ethernet -WakeOnPattern Disabled
 The MAC and broadcast address live in `HOSTS.rack.wake` in `remote-run.mjs`. `rack-wake.mjs` sends the magic packet
 (UDP broadcast, port 9) and waits for port 22:
 
-- `heavy.mjs`: a rack that misses the 3 s probe gets a wake from a detached `rack-wake.mjs wait rack`, and the job
-  goes to tank at once; later jobs find the rack awake. Only `--on rack` (or `HEAVY_MACHINE=rack`) waits, up to
-  60 s, then falls back to tank.
+- `heavy.mjs`: when a job would run on the rack and the rack misses the 3 s probe, `heavy.mjs` wakes it and waits
+  up to 60 s, then takes the next machine. It never wakes the rack for a job that runs elsewhere: such a wake kept
+  the rack awake all night (B941).
 - `remote-run.mjs --host rack` (also the `next` mirror) waits up to 60 s before its first ssh call.
 
 Measured on 2026-11-29: from the packet to ssh, WSL and Docker answering takes 5 to 8 s.

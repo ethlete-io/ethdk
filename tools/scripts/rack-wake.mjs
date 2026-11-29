@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createSocket } from 'node:dgram';
 import { connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -118,27 +118,15 @@ export const wakeForRun = (
   machine,
   {
     health,
-    wait,
     recheck,
     timeoutMs = DEFAULT_WAKE_TIMEOUT_MS,
     hosts = HOSTS,
-    startWake = () =>
-      spawn(process.execPath, [SCRIPT, 'wait', machine, String(timeoutMs)], {
-        detached: true,
-        stdio: 'ignore',
-      }).unref(),
     waitWake = () => spawnSync(process.execPath, [SCRIPT, 'wait', machine, String(timeoutMs)], { stdio: 'inherit' }),
     now = Date.now,
     sleep = pause,
-    log = console.error,
   },
 ) => {
   if (health.usable || health.reason !== 'does not answer' || !hosts[machine]?.wake) return health;
-  if (!wait) {
-    startWake();
-    log(`heavy: sent ${machine} a wake for later runs`);
-    return health;
-  }
   const start = now();
   if (waitWake().status !== 0) return { usable: false, reason: `did not wake within ${timeoutMs / 1000} s` };
   for (;;) {

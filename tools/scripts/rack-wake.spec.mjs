@@ -57,21 +57,22 @@ test('a failed send does not end the wait', async () => {
 const hosts = { rack: { wake: { mac: '58:47:CA:75:FE:EF', broadcast: '192.168.1.255' } }, mac: {} };
 const asleep = { usable: false, reason: 'does not answer' };
 
-test('a movable run skips a sleeping rack at once and leaves a wake running', () => {
-  let started = 0;
-  const logged = [];
+test('a movable run waits for the wake of a sleeping rack and never leaves a detached wake behind', () => {
+  const { now, sleepSync } = clock();
+  const probes = [asleep, { usable: true }];
+  let waited = 0;
   const health = wakeForRun('rack', {
-    log: (line) => logged.push(line),
     health: asleep,
-    wait: false,
     hosts,
-    recheck: () => assert.fail('no recheck without a wait'),
-    startWake: () => void started++,
-    waitWake: () => assert.fail('no blocking wait without --on rack'),
+    recheck: () => probes.shift(),
+    startWake: () => assert.fail('a wake with no run behind it keeps rack awake all night'),
+    waitWake: () => (waited++, { status: 0 }),
+    log: () => assert.fail('no wake for later runs'),
+    now,
+    sleep: sleepSync,
   });
-  assert.equal(health, asleep);
-  assert.deepEqual(logged, ['heavy: sent rack a wake for later runs']);
-  assert.equal(started, 1);
+  assert.deepEqual(health, { usable: true });
+  assert.equal(waited, 1);
 });
 
 test('--on rack waits for the wake and takes the rack once its probe passes', () => {
@@ -79,7 +80,6 @@ test('--on rack waits for the wake and takes the rack once its probe passes', ()
   const probes = [asleep, { usable: true }];
   const health = wakeForRun('rack', {
     health: asleep,
-    wait: true,
     hosts,
     recheck: () => probes.shift(),
     waitWake: () => ({ status: 0 }),
@@ -92,7 +92,6 @@ test('--on rack waits for the wake and takes the rack once its probe passes', ()
 test('--on rack falls back when the rack does not wake within the timeout', () => {
   const health = wakeForRun('rack', {
     health: asleep,
-    wait: true,
     hosts,
     timeoutMs: 60_000,
     recheck: () => assert.fail('no recheck after a failed wake'),
@@ -105,7 +104,6 @@ test('--on rack gives up when the woken rack keeps failing its probe', () => {
   const { now, sleepSync } = clock();
   const health = wakeForRun('rack', {
     health: asleep,
-    wait: true,
     hosts,
     timeoutMs: 10_000,
     recheck: () => ({ usable: false, reason: 'fails its probe (exit 1)' }),

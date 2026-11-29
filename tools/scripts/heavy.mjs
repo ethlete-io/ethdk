@@ -119,13 +119,12 @@ const tryRun = (argv, { label, machine, n, run, cwd, env = process.env, onStart 
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const usableRemote = (machine, wanted) => {
+const usableRemote = (machine) => {
   const probed = machineHealth(machine);
   const health = process.env['HEAVY_SSH']
     ? probed
     : wakeForRun(machine, {
         health: probed,
-        wait: machine === wanted,
         recheck: () => machineHealth(machine),
       });
   if (!health.usable) console.error(`heavy: ${machine} ${health.reason}, skipping it`);
@@ -144,7 +143,7 @@ const runMachines = (command, wanted, remoteOpts) => {
     preferred,
     movable,
     tankLoaded: () => (loaded = tankIsLoaded()),
-    usable: (machine) => usableRemote(machine, wanted),
+    usable: (machine) => usableRemote(machine),
   });
   if (loaded && order.length > 1) console.error(`heavy: tank is loaded, trying ${order.join(', ')}`);
   return order;
