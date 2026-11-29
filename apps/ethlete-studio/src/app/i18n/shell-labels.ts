@@ -19,6 +19,8 @@ export const DESIGN_SERVER_LABELS = {
       : `seit ${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} s`;
   },
   unanswered: (url: string) => `Design-Server antwortet nicht: ${url}`,
+  unansweredHeading: 'Design-Server antwortet nicht',
+  unansweredFrom: (url: string) => `Keine Antwort von ${url}`,
   restartButton: 'Neu starten',
   crashed: 'Design-Server abgestürzt',
   crashedAt: ({ time, pid, port }: { time: string; pid: number; port: number }) =>

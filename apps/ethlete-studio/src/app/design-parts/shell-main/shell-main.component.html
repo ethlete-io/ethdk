@@ -185,10 +185,12 @@
                 </div>
                 <p class="m-0 mt-space-1 text-ui-sm text-et-surface-text-muted">{{ LABELS.startElapsed(phaseMs()) }}</p>
               } @else {
-                <h3 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ LABELS.stopped }}</h3>
+                <h3 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ LABELS.unansweredHeading }}</h3>
               }
               @if (server === 'unanswered') {
-                <p class="m-0 mt-space-2 text-ui-sm text-et-surface-text-muted">{{ LABELS.unanswered(serverUrl()) }}</p>
+                <p class="m-0 mt-space-2 text-ui-sm text-et-surface-text-muted">
+                  {{ LABELS.unansweredFrom(serverUrl()) }}
+                </p>
                 <div class="mt-space-3">
                   <button
                     (click)="restartServer.emit()"

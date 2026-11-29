@@ -721,7 +721,9 @@ describe('StudioViewComponent', () => {
 
       await advanceUntilStable(fixture, 1500);
 
-      expect(element(fixture).textContent).toContain('Design-Server antwortet nicht: http://localhost:4402');
+      expect(element(fixture).querySelector('main h3')?.textContent?.trim()).toBe('Design-Server antwortet nicht');
+      expect(element(fixture).textContent).toContain('Keine Antwort von http://localhost:4402');
+      expect(element(fixture).textContent).not.toContain('gestoppt');
       expect(button(element(fixture), 'Neu starten')).toBeDefined();
       expect(system(fixture)).toBeUndefined();
 
@@ -754,7 +756,9 @@ describe('StudioViewComponent', () => {
       answer = () => new Promise<Response>(() => undefined);
       await advanceUntilStable(fixture, 40_000);
 
-      expect(element(fixture).textContent).toContain('Design-Server antwortet nicht: http://localhost:4402');
+      expect(element(fixture).querySelector('main h3')?.textContent?.trim()).toBe('Design-Server antwortet nicht');
+      expect(element(fixture).textContent).toContain('Keine Antwort von http://localhost:4402');
+      expect(element(fixture).textContent).not.toContain('gestoppt');
       expect(system(fixture)).toBeUndefined();
 
       answer = () => Promise.resolve(new Response('[]', { status: 200 }));

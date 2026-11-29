@@ -171,8 +171,9 @@ describe('ShellMainComponent', () => {
 
     const main = host.querySelector('main');
 
-    expect(main?.querySelector('h3')?.textContent?.trim()).toBe('Design-Server gestoppt');
-    expect(main?.textContent).toContain('Design-Server antwortet nicht: http://localhost:5123');
+    expect(main?.querySelector('h3')?.textContent?.trim()).toBe('Design-Server antwortet nicht');
+    expect(main?.textContent).toContain('Keine Antwort von http://localhost:5123');
+    expect(main?.textContent).not.toContain('gestoppt');
     expect(main?.querySelector('[aria-busy]')).toBeNull();
 
     main?.querySelector('button')?.click();
