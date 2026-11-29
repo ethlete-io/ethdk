@@ -145,6 +145,27 @@ def away_report(root, command, since):
     return output if result.returncode == 0 and output else None
 
 
+def prompt_fired_before(prompt, transcript_path):
+    """A resumed session loses the CronCreate record; its own earlier fire lines still name the prompt."""
+    wanted = prompt.strip()
+    try:
+        with open(transcript_path, encoding="utf-8", errors="ignore") as f:
+            for raw in f:
+                if '"scheduled_task_fire"' not in raw:
+                    continue
+                try:
+                    line = json.loads(raw)
+                except ValueError:
+                    continue
+                fired = line.get("prompt") if isinstance(line, dict) else None
+                if line.get("subtype") == "scheduled_task_fire" and isinstance(fired, str) and fired.strip():
+                    if wanted.startswith(fired.strip()[:200]):
+                        return True
+    except OSError:
+        return False
+    return False
+
+
 def fired_by_schedule(prompt, transcript_path):
     if not isinstance(transcript_path, str):
         return False
@@ -155,6 +176,8 @@ def fired_by_schedule(prompt, transcript_path):
             tail = f.read().decode("utf-8", errors="ignore").splitlines()[-40:]
     except OSError:
         return False
+    if prompt_fired_before(prompt, transcript_path):
+        return True
     for raw in reversed(tail):
         try:
             line = json.loads(raw)
