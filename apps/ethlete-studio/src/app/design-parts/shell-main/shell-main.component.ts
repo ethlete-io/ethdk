@@ -23,10 +23,10 @@ const SECTIONS: { label: ShellSection; icon: string }[] = [
   { label: 'Inbox', icon: 'inbox' },
 ];
 
-const HOVER_PRESS = 'bg-transparent hover:bg-et-surface-tint/9 active:bg-et-surface-tint/15';
+const HOVER_PRESS = 'bg-transparent hover:bg-state-hover active:bg-state-press';
 
 const HOVER_PRESS_RAISED =
-  'hover:bg-linear-to-b hover:from-et-surface-tint/9 hover:to-et-surface-tint/9 active:bg-linear-to-b active:from-et-surface-tint/15 active:to-et-surface-tint/15';
+  'hover:bg-linear-to-b hover:from-state-hover hover:to-state-hover active:bg-linear-to-b active:from-state-press active:to-state-press';
 
 @Component({
   selector: 'ethlete-shell-main',
