@@ -30,3 +30,4 @@ tools/changesets-action
 .changeset/pre/
 
 tools/client-run/fixtures
+libs/studio/src/lib/design/__fixtures__/sdk-table-rest-frame-b1029.html
