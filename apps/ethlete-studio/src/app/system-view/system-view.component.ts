@@ -33,6 +33,7 @@ import {
   switchMap,
   tap,
   throwError,
+  timeout,
   timer,
 } from 'rxjs';
 import {
@@ -129,6 +130,8 @@ import { NO_LIST_REVISIONS } from '../studio-view/list-revisions';
 type Reading = { products: ListedProduct[]; error: string | null; checkout: string };
 
 const LISTING_RETRY_MS = 1000;
+
+const LISTING_TIMEOUT_MS = 30_000;
 
 const SDK_BASE = '@ethlete/components';
 
@@ -491,6 +494,10 @@ export class SystemViewComponent {
       switchMap(({ port, checkout }) =>
         port
           ? listedSystem$(port).pipe(
+              timeout({
+                first: LISTING_TIMEOUT_MS,
+                with: () => throwError(() => new Error(DESIGN_SERVER_LABELS.unanswered(`http://localhost:${port}`))),
+              }),
               retry({
                 delay: (error: unknown) =>
                   error instanceof TypeError ? timer(LISTING_RETRY_MS) : throwError(() => error),

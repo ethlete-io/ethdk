@@ -6,6 +6,7 @@ import {
   Subscription,
   buffer,
   catchError,
+  concat,
   debounceTime,
   defer,
   distinctUntilChanged,
@@ -15,7 +16,6 @@ import {
   first,
   interval,
   map,
-  merge,
   from,
   of,
   repeat,
@@ -23,7 +23,6 @@ import {
   share,
   startWith,
   switchMap,
-  takeUntil,
   takeWhile,
   tap,
   timeout,
@@ -68,6 +67,8 @@ const SERVER_ANSWER_TIMEOUT_MS = 5000;
 const SERVER_SILENT_MS = 30_000;
 
 const OTHER_ROOT_POLL_MS = 1000;
+
+const SERVER_WATCH_POLL_MS = 5000;
 
 const START_PHASE_POLL_MS = 1000;
 
@@ -669,25 +670,25 @@ const answerOf = (stamp: unknown, checkout: string): ServerAnswer => {
 };
 
 const serverAnswers$ = (port: number, checkout: string) => {
-  const answers$ = fromFetch(`${serverUrlOf(port)}${DESIGN_STAMP_PATH}?root=${encodeURIComponent(checkout)}`).pipe(
-    switchMap((response) => {
-      if (response.status >= 500) throw new Error(`${response.status}`);
+  const polled$ = (everyMs: number) =>
+    fromFetch(`${serverUrlOf(port)}${DESIGN_STAMP_PATH}?root=${encodeURIComponent(checkout)}`).pipe(
+      switchMap((response) => {
+        if (response.status >= 500) throw new Error(`${response.status}`);
 
-      return from(response.json().catch(() => null));
-    }),
-    map((stamp) => answerOf(stamp, checkout)),
-    timeout(SERVER_ANSWER_TIMEOUT_MS),
-    retry({ delay: () => timer(SERVER_ANSWER_RETRY_MS) }),
-    repeat({ delay: () => timer(OTHER_ROOT_POLL_MS) }),
-    takeWhile((answer) => answer !== 'answers', true),
-    share(),
+        return from(response.json().catch(() => null));
+      }),
+      map((stamp) => answerOf(stamp, checkout)),
+      timeout(SERVER_ANSWER_TIMEOUT_MS),
+      retry({ delay: () => timer(SERVER_ANSWER_RETRY_MS) }),
+      repeat({ delay: () => timer(everyMs) }),
+    );
+
+  return concat(
+    polled$(OTHER_ROOT_POLL_MS).pipe(takeWhile((answer) => answer !== 'answers', true)),
+    polled$(SERVER_WATCH_POLL_MS),
+  ).pipe(
+    startWith<ServerAnswer>('waiting'),
+    switchMap((answer) => concat(of(answer), timer(SERVER_SILENT_MS).pipe(map((): ServerAnswer => 'silent')))),
+    distinctUntilChanged(),
   );
-
-  return merge(
-    answers$,
-    timer(SERVER_SILENT_MS).pipe(
-      map((): ServerAnswer => 'silent'),
-      takeUntil(answers$),
-    ),
-  ).pipe(startWith<ServerAnswer>('waiting'));
 };

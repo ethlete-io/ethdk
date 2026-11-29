@@ -735,6 +735,38 @@ describe('StudioViewComponent', () => {
     }
   });
 
+  it('says the design server does not answer when it falls silent after answering', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+
+    let answer: () => Promise<Response> = () => Promise.resolve(new Response('[]', { status: 200 }));
+
+    vi.stubGlobal('fetch', () => answer());
+
+    try {
+      const fixture = TestBed.createComponent(StudioViewComponent);
+
+      localStorage.setItem('ethlete-studio.call-view', JSON.stringify({ checkout: CHECKOUT }));
+      fixture.autoDetectChanges();
+      await advanceUntilStable(fixture, 1000);
+
+      expect(system(fixture)?.port()).toBe(4402);
+
+      answer = () => new Promise<Response>(() => undefined);
+      await advanceUntilStable(fixture, 40_000);
+
+      expect(element(fixture).textContent).toContain('Design-Server antwortet nicht: http://localhost:4402');
+      expect(system(fixture)).toBeUndefined();
+
+      answer = () => Promise.resolve(new Response('[]', { status: 200 }));
+      await advanceUntilStable(fixture, 10_000);
+
+      expect(element(fixture).textContent).not.toContain('antwortet nicht');
+      expect(system(fixture)?.port()).toBe(4402);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('starts its own server and draws the frames again when a server Studio did not start ends', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
 

@@ -1002,6 +1002,50 @@ describe('SystemViewComponent while the design server refuses the listing', () =
   });
 });
 
+describe('SystemViewComponent while the design server never answers the listing', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal('EventSource', SilentEventSource);
+    vi.stubGlobal('fetch', (url: string) => {
+      if (url.includes('/__design/calls')) return json([]);
+      if (url.includes('/__design/comments')) return json({ comments: [], unreadable: [] });
+
+      return new Promise(() => undefined);
+    });
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), ...provideColorThemesWithTailwind4(THEMES)],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('loads for 30 s, then says the design server does not answer', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+
+    const fixture = await mount({});
+    const host = fixture.nativeElement as HTMLElement;
+    const busy = () => (fixture.componentInstance as unknown as { shellBusy: () => boolean }).shellBusy();
+
+    vi.advanceTimersByTime(29_000);
+    await settle(fixture);
+
+    expect(host.querySelector('[data-listing-error]')).toBeNull();
+    expect(busy()).toBe(true);
+
+    vi.advanceTimersByTime(1500);
+    await settle(fixture);
+
+    expect(host.querySelector('[data-listing-error]')?.textContent).toContain(
+      'Design-Server antwortet nicht: http://localhost:4402',
+    );
+    expect(busy()).toBe(false);
+  });
+});
+
 describe('SystemViewComponent on a sketch report change', () => {
   beforeEach(() => {
     localStorage.clear();
