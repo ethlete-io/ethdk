@@ -174,6 +174,8 @@ export const threadCard = async ({ place, messages, closeTo, text = '', phase, r
       <div class="flex items-center gap-space-2 border-b border-et-surface-border px-space-3 py-space-2">
         <span
           class="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-code text-ui-xs text-et-surface-text-muted"
+          title="${place}"
+          data-et-skip="TRUNCATED"
           >${place}</span
         >
         ${control(withAction(resolve.body, 'emit:resolveThread'), 'thread-resolve')}${control(
