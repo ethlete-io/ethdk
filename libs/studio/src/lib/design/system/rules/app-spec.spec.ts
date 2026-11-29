@@ -38,6 +38,7 @@ describe('specsToRunOf', () => {
   write('vite.config.mts', "export default { test: { setupFiles: ['app/setup.mjs'] } };");
   write('app/setup.mjs', '');
 
+  const reached: string[][] = [];
   const pick = (files: string[], ledger: SpecLedger | null) =>
     specsToRunOf({
       root,
@@ -45,11 +46,19 @@ describe('specsToRunOf', () => {
       files,
       specs,
       ledger,
-      reachOf: (spec) =>
-        fileHashesOf(
-          root,
-          (reach[spec] ?? []).map((file) => join(root, file)),
-        ),
+      reachOf: (stale) => {
+        reached.push(stale);
+
+        return new Map(
+          stale.map((spec) => [
+            spec,
+            fileHashesOf(
+              root,
+              (reach[spec] ?? []).map((file) => join(root, file)),
+            ),
+          ]),
+        );
+      },
     });
   const passedAll = (ledger: SpecLedger): SpecLedger => ({
     ...ledger,
@@ -66,8 +75,10 @@ describe('specsToRunOf', () => {
     expect(pick(['app/card/card.ts'], ledger).run).toEqual([]);
 
     write('app/page/page.ts', 'changed');
+    reached.length = 0;
 
     expect(pick(['app/card/card.ts'], ledger).run).toEqual(['app/page/page.spec.ts']);
+    expect(reached).toEqual([['app/page/page.spec.ts']]);
   });
 
   it('runs every related spec again once a file the config names changes', () => {

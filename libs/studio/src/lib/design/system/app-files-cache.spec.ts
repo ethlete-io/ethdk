@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { describe, expect, it } from 'vitest';
-import { appFilesOf } from './app-files';
+import { appFilesOf, reachedFilesOfAll } from './app-files';
 
 const write = (root: string, path: string, content: string) => {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -85,5 +85,20 @@ describe('appFilesOf', () => {
     write(root, 'libs/unrelated.ts', 'export {};\n');
 
     expect(filesOf(root)).toBe(first);
+  });
+
+  it('walks several components together to the same files as one by one', () => {
+    const root = checkout();
+    const helperSpec = 'apps/a/chip/helper.spec.ts';
+
+    write(root, 'apps/a/chip/chip.component.html', '');
+    write(root, helperSpec, "import { helper } from './helper';\nexport const spec = helper;\n");
+
+    const together = reachedFilesOfAll({ root, components: [COMPONENT, helperSpec] });
+
+    for (const component of [COMPONENT, helperSpec])
+      expect((together.get(component) ?? []).map((file) => file.slice(root.length + 1)).sort()).toEqual(
+        Object.keys(appFilesOf({ root, component })),
+      );
   });
 });

@@ -3,10 +3,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join, relative, resolve, sep } from 'path';
 import { writeCacheEntry } from '../../cache-entry';
-import { appFilesOf } from '../app-files';
+import { reachedFilesOfAll } from '../app-files';
 import { FileHashes, fileHashesOf, hashOfFiles, sha16 } from '../design-hash';
 import { matchesPattern } from '../harness-config';
 import { Problem } from '../problem';
+import { printOf } from '../tracked-reads';
 import { textsOf } from '../ts-source';
 
 export const APP_SPEC_RULE = 'APP-SPEC';
@@ -120,9 +121,27 @@ const specFilesOf = (root: string, config: string): string[] | null => {
     .sort();
 };
 
+const heldHashes = new Map<string, { print: string; hash: string | undefined }>();
+
+/** The hash of a repo file, read again only once its stat changes; `undefined` for a file that cannot be read. */
+const heldHashOf = (root: string, path: string) => {
+  const file = resolve(root, path);
+  const print = printOf({ kind: 'stat', path: file });
+  const known = heldHashes.get(file);
+
+  if (known?.print === print) return known.hash;
+
+  const hash = print === 'missing' ? undefined : fileHashesOf(root, [file])[toRepoPath(root, file)];
+
+  heldHashes.set(file, { print, hash });
+
+  return hash;
+};
+
 /**
  * The specs of `config` to run for `files` and the ledger to keep after the run: a spec runs when it reaches one of
- * the files (or is one, or lies in one of them as a folder) and did not pass on the files it reaches today.
+ * the files (or is one, or lies in one of them as a folder) and did not pass on the files it reaches today. `reachOf`
+ * gets every spec the ledger holds no fresh entry for, in one call; `changed` tells whether the ledger differs.
  */
 export const specsToRunOf = (options: {
   root: string;
@@ -130,25 +149,21 @@ export const specsToRunOf = (options: {
   files: string[];
   specs: string[];
   ledger: SpecLedger | null;
-  reachOf: (spec: string) => FileHashes;
+  reachOf: (specs: string[]) => Map<string, FileHashes>;
 }) => {
   const { root, config, ledger } = options;
   const env = specEnvOf(root, config);
   const known = ledger?.env === env ? ledger.specs : {};
-  const hashes = new Map<string, string | undefined>();
-  const hashOf = (path: string) => {
-    if (!hashes.has(path)) hashes.set(path, fileHashesOf(root, [resolve(root, path)])[path]);
-
-    return hashes.get(path);
-  };
+  const isFresh = (entry: SpecEntry | undefined): entry is SpecEntry =>
+    !!entry && Object.entries(entry.files).every(([path, hash]) => heldHashOf(root, path) === hash);
+  const stale = options.specs.filter((spec) => !isFresh(known[spec]));
+  const reached = stale.length > 0 ? options.reachOf(stale) : new Map<string, FileHashes>();
   const seeds = options.files.map((file) => toRepoPath(root, file));
   const specs: Record<string, SpecEntry> = {};
   const run: string[] = [];
 
   for (const spec of options.specs) {
-    const entry = known[spec];
-    const fresh = entry && Object.entries(entry.files).every(([path, hash]) => hashOf(path) === hash);
-    const next = fresh ? entry : { files: options.reachOf(spec), passed: false };
+    const next = reached.has(spec) ? { files: reached.get(spec) ?? {}, passed: false } : (known[spec] as SpecEntry);
     const related = seeds.some((seed) => seed === spec || seed in next.files || spec.startsWith(`${seed}/`));
 
     specs[spec] = next;
@@ -156,8 +171,26 @@ export const specsToRunOf = (options: {
     if (related && !next.passed) run.push(spec);
   }
 
-  return { run, ledger: { env, specs } };
+  const changed = ledger?.env !== env || stale.length > 0 || Object.keys(ledger.specs).length !== options.specs.length;
+
+  return { run, ledger: { env, specs }, changed };
 };
+
+/** The hashes of the files each spec reaches, walked together and hashed once per file stat. */
+const reachOfSpecs = (root: string, specs: string[]) =>
+  new Map(
+    [...reachedFilesOfAll({ root, components: specs })].map(([spec, files]) => {
+      const hashes: FileHashes = {};
+
+      for (const file of files.map((path) => toRepoPath(root, path)).sort()) {
+        const hash = heldHashOf(root, file);
+
+        if (hash !== undefined) hashes[file] = hash;
+      }
+
+      return [spec, hashes] as const;
+    }),
+  );
 
 const runSpecFiles = (options: { root: string; config: string; specs: string[] }): Promise<SpecFailure[] | string> => {
   const { root, config, specs } = options;
@@ -191,23 +224,28 @@ const runSpecFiles = (options: { root: string; config: string; specs: string[] }
   });
 };
 
+const heldLedgers = new Map<string, SpecLedger>();
+
 /**
- * Runs the specs of `config` related to `files` that did not pass on the files they reach today, and keeps in
- * `node_modules/.cache` which specs passed on which files.
+ * Runs the specs of `config` related to `files` that did not pass on the files they reach today. The ledger of which
+ * specs passed on which files stays in memory for the next check and in `node_modules/.cache` for the next process.
  */
 export const runRelatedSpecs: RunRelatedSpecs = ({ root, config, files }) => {
   const specs = specFilesOf(root, config);
 
   if (specs === null) return Promise.resolve('the specs of the vitest config could not be listed with git');
 
-  const { run, ledger } = specsToRunOf({
+  const slot = `${resolve(root)}\0${resolve(root, config)}`;
+  const { run, ledger, changed } = specsToRunOf({
     root,
     config,
     files,
     specs,
-    ledger: readLedger(root, config),
-    reachOf: (spec) => appFilesOf({ root, component: spec }),
+    ledger: heldLedgers.get(slot) ?? readLedger(root, config),
+    reachOf: (stale) => reachOfSpecs(root, stale),
   });
+
+  heldLedgers.set(slot, ledger);
 
   return runSpecFiles({ root, config, specs: run }).then((failures) => {
     if (typeof failures !== 'string') {
@@ -217,7 +255,8 @@ export const runRelatedSpecs: RunRelatedSpecs = ({ root, config, files }) => {
         if (entry) entry.passed = !failures.some(({ file }) => file === spec);
       }
 
-      writeCacheEntry(ledgerDirOf(root), { name: ledgerNameOf(root, config), text: JSON.stringify(ledger) });
+      if (changed || run.length > 0)
+        writeCacheEntry(ledgerDirOf(root), { name: ledgerNameOf(root, config), text: JSON.stringify(ledger) });
     }
 
     return failures;

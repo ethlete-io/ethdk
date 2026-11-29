@@ -108,8 +108,7 @@ const exportSummaryOf = (file: string, source: string): ExportSummary => {
   return summary;
 };
 
-const reachedFilesOf = (options: { root: string; component: string }) => {
-  const { root } = options;
+const reachWalkerOf = (root: string) => {
   const paths = pathsOf(root);
   const sources = new Map<string, string>();
   const read = (file: string) => {
@@ -165,34 +164,69 @@ const reachedFilesOf = (options: { root: string; component: string }) => {
     return found.length > 0 || exportSummaryOf(file, read(file)).onlyReExports ? found : [file];
   };
 
-  const files = new Set<string>();
-  const queue = [resolve(root, options.component)];
+  const edges = new Map<string, string[] | null>();
+  const edgesOf = (file: string): string[] | null => {
+    const known = edges.get(file);
 
-  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-    if (files.has(file) || !existsSync(file)) continue;
+    if (known !== undefined) return known;
+    if (!existsSync(file)) {
+      edges.set(file, null);
 
-    files.add(file);
-
-    if (!file.endsWith('.ts')) continue;
-
-    const source = read(file);
-
-    queue.push(...ownedResourcesOf(file, source));
-
-    for (const [specifier, names] of importedNamesOf(source)) {
-      const target = targetOf(file, specifier);
-
-      if (!target) continue;
-      if (names.has('*')) {
-        queue.push(target);
-        continue;
-      }
-
-      for (const name of names) queue.push(...filesOfName(target, name));
+      return null;
     }
-  }
 
-  return [...files];
+    const next: string[] = [];
+
+    if (file.endsWith('.ts')) {
+      const source = read(file);
+
+      next.push(...ownedResourcesOf(file, source));
+
+      for (const [specifier, names] of importedNamesOf(source)) {
+        const target = targetOf(file, specifier);
+
+        if (!target) continue;
+        if (names.has('*')) {
+          next.push(target);
+          continue;
+        }
+
+        for (const name of names) next.push(...filesOfName(target, name));
+      }
+    }
+
+    edges.set(file, next);
+
+    return next;
+  };
+
+  return (component: string) => {
+    const files = new Set<string>();
+    const queue = [resolve(root, component)];
+
+    for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+      if (files.has(file)) continue;
+
+      const next = edgesOf(file);
+
+      if (next === null) continue;
+
+      files.add(file);
+      queue.push(...next);
+    }
+
+    return [...files];
+  };
+};
+
+/**
+ * The files each of `components` reaches, as `appFilesOf` walks them, read and parsed once for all of them. Absolute
+ * paths.
+ */
+export const reachedFilesOfAll = (options: { root: string; components: string[] }): Map<string, string[]> => {
+  const reach = reachWalkerOf(options.root);
+
+  return new Map(options.components.map((component) => [component, reach(component)]));
 };
 
 /**
@@ -203,5 +237,5 @@ const reachedFilesOf = (options: { root: string; component: string }) => {
 export const appFilesOf = readsCacheOf({
   slotOf: (options: { root: string; component: string }) => `${options.root}\0${options.component}`,
   run: (options: { root: string; component: string }): FileHashes =>
-    fileHashesOf(options.root, reachedFilesOf(options)),
+    fileHashesOf(options.root, reachWalkerOf(options.root)(options.component)),
 });
