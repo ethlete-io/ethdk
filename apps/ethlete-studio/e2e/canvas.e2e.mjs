@@ -5417,11 +5417,67 @@ const CASES = [
       await listingAnswered(page);
       await settle(page);
       try {
-        return await placeSketchDraft(page, WAIT_MS);
+        const placed = await placeSketchDraft(page, WAIT_MS);
+        const opacities = await page.evaluate(() => {
+          const effective = (frame) => {
+            let product = 1;
+
+            for (let el = frame; el && el.tagName !== 'ETHLETE-SKETCHES'; el = el.parentElement)
+              product *= Number.parseFloat(getComputedStyle(el).opacity);
+
+            return product;
+          };
+          const of = (selector) =>
+            [...document.querySelectorAll(selector)].map((frame) => Math.round(effective(frame) * 100) / 100);
+
+          return {
+            current: of('ethlete-sketches [data-sk-variant="current"] [data-sk-frame]'),
+            variants: of('ethlete-sketches [data-sk-variant]:not([data-sk-variant="current"]) [data-sk-frame]'),
+          };
+        });
+        const greyed =
+          opacities.current.length > 0 &&
+          opacities.current.every((value) => Math.abs(value - 0.6) < 0.05) &&
+          opacities.variants.length > 0 &&
+          opacities.variants.every((value) => value === 1);
+
+        return {
+          ok: placed.ok && greyed,
+          detail: `${placed.detail}; computed opacity in comment mode: Aktuell ${opacities.current.join(',')}, variants ${opacities.variants.join(',')}`,
+        };
       } finally {
         await page.keyboard.press('Escape');
         await page.keyboard.press('Escape');
       }
+    },
+  },
+  {
+    name: 'comment mode in the Flows view leaves every flow frame at full opacity',
+    pages: ['Flow'],
+    viewport: WIDE,
+    run: async (page) => {
+      await listingAnswered(page);
+      await settle(page);
+      await page.locator('ethlete-flows-page [data-sk-comment]').first().click({ timeout: WAIT_MS });
+      await page.locator('ethlete-flows-page [data-comment-target]').first().waitFor({ timeout: WAIT_MS });
+
+      const opacities = await page.evaluate(() =>
+        [...document.querySelectorAll('ethlete-flows-page figure')].map((figure) => {
+          let product = 1;
+
+          for (let el = figure; el && el.tagName !== 'ETHLETE-FLOWS-PAGE'; el = el.parentElement)
+            product *= Number.parseFloat(getComputedStyle(el).opacity);
+
+          return Math.round(product * 100) / 100;
+        }),
+      );
+
+      await page.keyboard.press('Escape');
+
+      return {
+        ok: opacities.length > 0 && opacities.every((value) => value === 1),
+        detail: `computed opacity of ${opacities.length} flow frame(s) in comment mode: ${opacities.join(',')}`,
+      };
     },
   },
   {
