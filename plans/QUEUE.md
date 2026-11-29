@@ -48,3 +48,4 @@ Geparkt: B954 Slow-Check: Spec-Buch im Speicher, kalt nicht langsamer (14fa3f1d8
 Geparkt: B922 release:smoke meldet immer ein Ergebnis (29.11. für B1007): (a) und (c) erledigt (4678100cd8 und Folge-Commit); offen nur (b) „sketch fixture check failed: pages/system/a“, Suspect transient, wartet auf Wiederauftreten mit Log.
 Geparkt: B1003 shell-collapse vergleicht falsch (29.11. für B1008): Fund Builder, `compare --affected` zeigt unter hoher Last falsche Größen; erst unter ruhiger Last nachstellen. Wieder gesehen 29.11. bei Last 16 (focus 130x88 statt 40x40, Breiten 1000 statt 1440, flow/new-note DIFF).
 Geparkt: B907 Chip-Seite unter CI-Last stabil (29.11. für B1009): zwei Rote am 27.11. (CI Next 46034625024 Shard 6, 46043288604 Shard 2); wartet auf Wiederauftreten.
+Geparkt: B1021 `sketch check` ließ einen Typfehler durch (29.11., aus B1013): bei fa8d772da8 gesehen, mit der Fixture nicht nachstellbar (vermutlich veraltete tsbuildinfo); wartet auf einen echten Fall.
