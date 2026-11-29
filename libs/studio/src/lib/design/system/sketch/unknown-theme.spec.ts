@@ -13,13 +13,23 @@ const FIXTURES = resolve(__dirname, '__fixtures__', 'unknown-theme');
 
 const fixture = (name: string) => readFileSync(join(FIXTURES, name), 'utf8');
 
-const heroSketch = (colors: string) => {
+const heroSketch = (colors: string, appStyles?: string) => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-unknown-theme-'));
 
   cpSync(join(__dirname, '..', '__fixtures__'), target, { recursive: true });
   writeFileSync(join(target, '.ethlete/design/acme/foundations/palette/palette.css'), colors);
 
-  const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+  if (appStyles) {
+    writeFileSync(join(target, '.ethlete/design/app-themes.css'), appStyles);
+    writeFileSync(join(target, '.ethlete/design/acme/styles.css'), "@import '../app-themes.css';\n");
+  }
+
+  const config = readConfig(target)?.products?.['acme'] ?? {};
+  const product = resolveProduct({
+    target,
+    name: 'acme',
+    config: appStyles ? { ...config, styles: ['.ethlete/design/acme/styles.css'] } : config,
+  });
   const sketch = createSketch({
     product,
     sketch: { layer: 'elements', name: 'hero' },
@@ -74,6 +84,12 @@ describe('unknownThemeWarningsOf', () => {
   it('stays quiet once the foundation defines the theme', async () => {
     const colors = `${fixture('tomflix-colors.css')}\n.et-color--danger { --et-tone-fill-rest: rgb(239 68 68); }`;
     const { product, sketch } = heroSketch(colors);
+
+    expect(await unknownThemeWarningsOf({ product, sketch, load, pictureOf })).toEqual([]);
+  });
+
+  it('stays quiet when the app stylesheet the product loads registers the theme, as Studio does for danger', async () => {
+    const { product, sketch } = heroSketch(fixture('tomflix-colors.css'), fixture('studio-themes.css'));
 
     expect(await unknownThemeWarningsOf({ product, sketch, load, pictureOf })).toEqual([]);
   });

@@ -1,11 +1,24 @@
+import { readFileSync } from 'fs';
 import { PictureOf } from '../../merge-compare';
 import { readPartModule } from '../list-system';
+import { productStylesheetFilesOf } from '../product-stylesheets';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { overlaySketch } from './overlay';
 import { rejectionOf, Sketch } from './sketch';
 import { defaultFrameOf, SketchPartLoader } from './unchanged-states';
 
 const RUNTIME_THEMES = ['inherited'];
+
+const stylesheetTextsOf = (product: ResolvedProduct) =>
+  [...productStylesheetFilesOf(product), ...(product.base ? productStylesheetFilesOf(product.base) : [])].map(
+    (file) => {
+      try {
+        return readFileSync(file, 'utf8');
+      } catch {
+        return '';
+      }
+    },
+  );
 
 const themesIn = (text: string) => [...text.matchAll(/\.et-color--([\w-]+)/g)].map((match) => match[1] as string);
 
@@ -34,7 +47,7 @@ export const unknownThemeSentenceOf = (unknown: string[], defined: string[]) =>
     : 'the product defines no named theme - add the theme to the colors foundation');
 
 /**
- * One warning per target of a live variant whose states use an `et-color--<name>` class no foundation of the variant's
+ * One warning per target of a live variant whose states use an `et-color--<name>` class no foundation or stylesheet of the variant's
  * product defines, naming the defined ones.
  */
 export const unknownThemeWarningsOf = async (options: {
@@ -53,9 +66,10 @@ export const unknownThemeWarningsOf = async (options: {
 
       if (!part) continue;
 
-      const defined = definedThemesIn(
-        sketched.parts.filter((entry) => entry.layer === 'foundations').map((entry) => entry.cssSource ?? ''),
-      );
+      const defined = definedThemesIn([
+        ...sketched.parts.filter((entry) => entry.layer === 'foundations').map((entry) => entry.cssSource ?? ''),
+        ...stylesheetTextsOf(product),
+      ]);
       const on = { target: sketch.target, variant };
       const read = await readPartModule({
         part: { file: part.file },

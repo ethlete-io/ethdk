@@ -91,3 +91,13 @@ describe('a logo on a flat surface', () => {
     ]);
   });
 });
+
+describe('textBlocksOf on the Studio menu trigger', () => {
+  it('reads no block from the trigger surface that follows the text colour, only the menu rows', () => {
+    const blocks = textBlocksOf(shotOf('studio-menu-open-drawn'), shotOf('studio-menu-open-bare'));
+
+    expect(blocks.length).toBeGreaterThan(0);
+    expect(blocks.every((block) => block.contrast >= IMAGE_TEXT_CONTRAST)).toBe(true);
+    expect(blocks.some((block) => block.box.x < 80)).toBe(false);
+  });
+});

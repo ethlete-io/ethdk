@@ -21,6 +21,9 @@ const BLOCK_GAP = 12;
 /** A block with fewer text pixels than this is an icon or a speck, not a line of text or a title. */
 const BLOCK_PIXELS = 60;
 
+/** A block whose changed pixels fill more of its box than this is a surface fill that follows the text colour, not text. */
+const SURFACE_FILL = 0.6;
+
 /** The background behind a block with a luminance spread below this is a flat surface, not a picture. */
 const IMAGE_SPREAD = 0.04;
 
@@ -148,7 +151,8 @@ export const textBlocksOf = (drawn: Buffer, bare: Buffer): TextBlock[] => {
         .map((pixel) => ratioOf(luminanceAt(shown, pixel), luminanceAt(hidden, pixel)));
 
       return { box, pixels, contrast: medianOf(ratios), onImage: spreadOf(hidden, box) >= IMAGE_SPREAD };
-    });
+    })
+    .filter((block) => block.pixels.length / (block.box.width * block.box.height) <= SURFACE_FILL);
 };
 
 const statesText = (states: string[]) => states.join(', ');
