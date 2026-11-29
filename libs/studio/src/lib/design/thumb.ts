@@ -1,6 +1,6 @@
 import { fromEvent, take, tap } from 'rxjs';
 import { createHash } from 'crypto';
-import { IncomingMessage, ServerResponse } from 'http';
+import { ServerResponse } from 'http';
 import { posix } from 'path';
 import { Chromium, chromiumOf } from './browser';
 import { DrawLedger } from './draw-ledger';
@@ -8,18 +8,11 @@ import { performance } from 'perf_hooks';
 import { timedPhase } from './phase-timing';
 import { RunAbortedError, runSignal } from './run-abort';
 import { ShotBoard } from './shot-board';
-import { recordCache, recordDrawWait } from './timings';
+import { recordDrawWait } from './timings';
 import { withinLimit } from './wait';
 import { loadScaledMs } from './system/no-verdict';
 import { pendingRequestsLineOf, trackPendingRequests } from './pending-requests';
 import { reportEmbedStall } from './embed-stall';
-
-export const THUMB_PATH = '/__design/thumb';
-
-/** The pixel width a thumbnail comes out at: twice the 180px tile Studio shows it in. */
-export const THUMB_PIXEL_WIDTH = 360;
-
-const THUMB_ASPECT = 9 / 16;
 
 export const DRAW_TIMEOUT_MS = 15000;
 
@@ -61,12 +54,6 @@ export const assertServed = (response: { status(): number } | null, url: string)
 
 /** Rejects a drawing that was still waiting when every ask that wanted it was aborted. */
 export class DrawDroppedError extends Error {}
-
-const frameWidthOf = (slug: string) => `(async (slug) => {
-  const { calls } = await import('/@id/__x00__virtual:design-explore');
-  if (!calls[slug]) return null;
-  return (await calls[slug]()).default.frameWidth ?? null;
-})(${JSON.stringify(slug)})`;
 
 type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPage']>>;
 
@@ -623,99 +610,4 @@ export const callDrawsFrom = ({ slug, file }: { slug: string; file: string }) =>
   const folder = posix.dirname(file.replace(/\\/g, '/'));
 
   return folder === '.' || slug.startsWith(`${folder}/`) || folder === slug || folder.startsWith(`${slug}/`);
-};
-
-/**
- * Draws variants into PNGs in the shared Chromium of a draw queue. Each finished picture is kept per
- * query until its call is drawn again.
- */
-export const createThumbnailer = (options: {
-  target: string;
-  base: string | (() => string);
-  chromiumOf?: typeof chromiumOf;
-  ledger?: DrawLedger;
-}) => {
-  const baseOf = () => (typeof options.base === 'function' ? options.base() : options.base);
-  const drawQueue = createDrawQueue(options);
-  const cache = new Map<string, { slug: string; shot: Promise<Buffer> }>();
-
-  const draw = async (browser: Browser, { slug, search }: { slug: string; search: string }) => {
-    const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
-
-    try {
-      const page = await context.newPage();
-
-      await openFrame(page, `${baseOf()}/frame.html${search}`);
-
-      const width = (await page.evaluate(frameWidthOf(slug))) as number | null;
-
-      if (!width) throw new ThumbMissingError(`design-explore: no call "${slug}" with a frameWidth`);
-
-      const cdp = await context.newCDPSession(page);
-
-      await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width,
-        height: Math.round(width * THUMB_ASPECT),
-        deviceScaleFactor: THUMB_PIXEL_WIDTH / width,
-        mobile: false,
-      });
-      await awaitSettled(page);
-
-      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
-
-      return Buffer.from(data, 'base64');
-    } finally {
-      await context.close();
-    }
-  };
-
-  const shotOf = (slug: string, search: string) => {
-    const cached = cache.get(search);
-
-    recordCache(cached !== undefined);
-
-    if (cached) return cached.shot;
-
-    const shot = drawQueue.run((browser) => draw(browser, { slug, search }));
-
-    cache.set(search, { slug, shot });
-    shot.catch(() => cache.get(search)?.shot === shot && cache.delete(search));
-
-    return shot;
-  };
-
-  return {
-    middleware: (request: IncomingMessage, response: ServerResponse) => {
-      const url = new URL(request.url ?? '', 'http://localhost');
-      const slug = url.searchParams.get('call') ?? '';
-
-      if (!slug || !url.searchParams.get('variant')) {
-        send(response, {
-          status: 400,
-          type: 'text/plain; charset=utf-8',
-          body: 'design-explore: pass call and variant',
-        });
-
-        return;
-      }
-
-      sendShot(
-        response,
-        noteFailure(shotOf(slug, url.search), (failure) =>
-          options.ledger?.fail({ part: slug, state: url.searchParams.get('variant') ?? '', ...failure }),
-        ),
-      );
-    },
-    /** Drops the pictures a changed file may draw into: its own call's, or every call below its folder. */
-    forget: (file: string) => {
-      for (const [key, entry] of cache) {
-        if (callDrawsFrom({ slug: entry.slug, file })) cache.delete(key);
-      }
-    },
-    clear: () => cache.clear(),
-    close: async () => {
-      cache.clear();
-      await drawQueue.close();
-    },
-  };
 };

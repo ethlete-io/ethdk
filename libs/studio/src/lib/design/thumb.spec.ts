@@ -1,5 +1,5 @@
 import { IncomingMessage, ServerResponse } from 'http';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   abortingOf,
   DRAWS_AT_ONCE,
@@ -7,7 +7,6 @@ import {
   FrameUnservedError,
   ShotTimeoutError,
   createDrawQueue,
-  createThumbnailer,
   finished,
   openFrame,
   sendShot,
@@ -15,14 +14,8 @@ import {
 } from './thumb';
 import { withRunSignal } from './run-abort';
 
-const sent: Record<string, unknown>[] = [];
 const goto = vi.fn<(url: string, options?: unknown) => Promise<{ status(): number } | void>>(async () => undefined);
-const evaluate = vi.fn(async (script: string): Promise<unknown> => (script.includes('frameWidth') ? 1740 : true));
-const send = vi.fn(async (method: string, params?: Record<string, unknown>) => {
-  sent.push({ method, ...params });
-
-  return method === 'Page.captureScreenshot' ? { data: Buffer.from('png').toString('base64') } : {};
-});
+const evaluate = vi.fn(async (): Promise<unknown> => true);
 const closeContext = vi.fn(async () => undefined);
 const closeBrowser = vi.fn(async () => undefined);
 const newContext = vi.fn(async () => ({
@@ -34,173 +27,11 @@ const newContext = vi.fn(async () => ({
     evaluate,
     locator: () => ({ first: () => ({ waitFor: async () => undefined }) }),
   }),
-  newCDPSession: async () => ({ send }),
   close: closeContext,
 }));
 const launch = vi.fn(async () => ({ newContext, close: closeBrowser }));
 const chromium = { launch } as never;
 const withBrowser = vi.fn(async () => ({ chromium, from: '/co/node_modules/playwright/index.js' }));
-
-const ask = (middleware: (request: IncomingMessage, response: ServerResponse) => void, url: string) =>
-  new Promise<{ status: number; type: string; body: unknown }>((done) => {
-    const headers: Record<string, string> = {};
-    const response = {
-      statusCode: 200,
-      setHeader: (name: string, value: string) => (headers[name] = value),
-      end: (body: unknown) => done({ status: response.statusCode, type: headers['content-type'] ?? '', body }),
-    };
-
-    middleware({ url } as IncomingMessage, response as unknown as ServerResponse);
-  });
-
-const thumbnailer = (chromiumOf: Parameters<typeof createThumbnailer>[0]['chromiumOf'] = withBrowser) =>
-  createThumbnailer({ target: '/co', base: 'http://localhost:4999', chromiumOf });
-
-describe('createThumbnailer', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    sent.length = 0;
-  });
-
-  it('draws the variant at the call width into a PNG twice the tile wide', async () => {
-    const { middleware } = thumbnailer();
-
-    const answer = await ask(middleware, '/?call=app%2Fone&variant=a&surface=dark&epoch=2');
-
-    expect(answer).toMatchObject({ status: 200, type: 'image/png' });
-    expect(String(answer.body)).toBe('png');
-    expect(goto).toHaveBeenCalledWith(
-      'http://localhost:4999/frame.html?call=app%2Fone&variant=a&surface=dark&epoch=2',
-      expect.anything(),
-    );
-    expect(sent[0]).toEqual({
-      method: 'Emulation.setDeviceMetricsOverride',
-      width: 1740,
-      height: 979,
-      deviceScaleFactor: 360 / 1740,
-      mobile: false,
-    });
-    expect(closeContext).toHaveBeenCalledOnce();
-  });
-
-  it('keeps one picture per query, and draws again once the call changed', async () => {
-    const { middleware, forget } = thumbnailer();
-
-    await ask(middleware, '/?call=app/one&variant=a');
-    await ask(middleware, '/?call=app/one&variant=a');
-    expect(goto).toHaveBeenCalledOnce();
-
-    await ask(middleware, '/?call=app/one&variant=a&color=brand');
-    expect(goto).toHaveBeenCalledTimes(2);
-
-    forget('app/two/call.ts');
-    await ask(middleware, '/?call=app/one&variant=a');
-    expect(goto).toHaveBeenCalledTimes(2);
-
-    forget('app/one/variants/a.ts');
-    await ask(middleware, '/?call=app/one&variant=a');
-    await ask(middleware, '/?call=app/one&variant=a&color=brand');
-    expect(goto).toHaveBeenCalledTimes(4);
-
-    forget('app/providers.ts');
-    await ask(middleware, '/?call=app/one&variant=a');
-    expect(goto).toHaveBeenCalledTimes(5);
-    expect(launch).toHaveBeenCalledOnce();
-  });
-
-  it('draws at most DRAWS_AT_ONCE variants at once', async () => {
-    let drawing = 0;
-    let most = 0;
-    goto.mockImplementation(async () => {
-      most = Math.max(most, ++drawing);
-      await new Promise((done) => setTimeout(done, 5));
-      drawing--;
-    });
-    const { middleware } = thumbnailer();
-
-    await Promise.all(
-      Array.from({ length: DRAWS_AT_ONCE + 2 }, (_, key) => ask(middleware, `/?call=app/one&variant=v${key}`)),
-    );
-
-    expect(most).toBe(DRAWS_AT_ONCE);
-    goto.mockImplementation(async () => undefined);
-  });
-
-  it('answers 503 when no playwright resolves', async () => {
-    const { middleware } = thumbnailer(vi.fn(async () => null));
-
-    const answer = await ask(middleware, '/?call=app/one&variant=a');
-
-    expect(answer.status).toBe(503);
-    expect(String(answer.body)).toContain('no playwright');
-  });
-
-  it('answers 404 for a call the registry does not hold', async () => {
-    evaluate.mockResolvedValueOnce(null);
-    const { middleware } = thumbnailer();
-
-    expect((await ask(middleware, '/?call=app/gone&variant=a')).status).toBe(404);
-  });
-
-  it('answers 400 without a call or a variant', async () => {
-    const { middleware } = thumbnailer();
-
-    expect((await ask(middleware, '/?call=app/one')).status).toBe(400);
-    expect(withBrowser).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['its content never attaches', '#root > :not(style)'],
-    ['an embedded frame never draws', 'iframe[data-et-embed]'],
-  ])('answers 504 naming the frame when %s', async (_, never) => {
-    newContext.mockImplementationOnce(
-      async () =>
-        ({
-          newPage: async () => ({
-            goto,
-            mouse: { move: async () => undefined },
-            url: () => 'http://localhost/frame.html',
-            evaluate,
-            locator: (selector: string) => ({
-              count: async () => 0,
-              first: () => ({
-                waitFor: async () => {
-                  if (selector.startsWith(never)) throw new Error('Timeout');
-                },
-              }),
-            }),
-          }),
-          newCDPSession: async () => ({ send }),
-          close: closeContext,
-        }) as never,
-    );
-    const { middleware } = thumbnailer();
-
-    const answer = await ask(middleware, '/?call=app%2Fone&variant=a');
-
-    expect(answer.status).toBe(504);
-    expect(String(answer.body)).toContain('http://localhost:4999/frame.html?call=app%2Fone&variant=a');
-  });
-
-  it('does not keep a failed drawing', async () => {
-    goto.mockRejectedValueOnce(new Error('net::ERR_CONNECTION_REFUSED'));
-    const { middleware } = thumbnailer();
-
-    expect((await ask(middleware, '/?call=app/one&variant=a')).status).toBe(500);
-    expect((await ask(middleware, '/?call=app/one&variant=a')).status).toBe(200);
-  });
-
-  it('closes the browser it launched', async () => {
-    await thumbnailer().close();
-    expect(closeBrowser).not.toHaveBeenCalled();
-
-    const { middleware, close } = thumbnailer();
-
-    await ask(middleware, '/?call=app/one&variant=a');
-    await close();
-    expect(closeBrowser).toHaveBeenCalledOnce();
-  });
-});
 
 describe('createDrawQueue', () => {
   it('draws a job asked with several wants while one of them still waits, even if another withdrew at once', async () => {

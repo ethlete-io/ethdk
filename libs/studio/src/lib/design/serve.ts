@@ -123,7 +123,7 @@ import { leaveIdleConnectionsToClients } from './idle-connections';
 import { STUDIO_LIST_WIDTH_PATH, studioListWidthMiddleware } from './studio-list-width';
 import { createAppStateShots } from './system/app-state-shot';
 import { ChromiumOf, sharedChromiumOf } from './shared-chromium';
-import { createDrawQueue, createThumbnailer, send, THUMB_PATH, ThumbMissingError } from './thumb';
+import { createDrawQueue, send, ThumbMissingError } from './thumb';
 import { DeclaredMotion, motionMiddleware } from './motion-endpoint';
 import { assetRoot, editorAssetRootOf, snapshotPackage, installedAssetRoot } from './package-root';
 import { productDirOf } from './system/product';
@@ -696,7 +696,6 @@ const designExplore = ({
 
         return !sketch || (!!drawn && !('sketchGone' in drawn));
       });
-      const thumbs = createThumbnailer({ target, base, ledger, chromiumOf });
       const inventoryDraws = createDrawQueue({ target, ledger, chromiumOf });
       const sketchChecker = checkSketches ? undefined : createSketchChecker();
       const ruleChecker = checkSketches ? undefined : createSketchChecker();
@@ -777,7 +776,6 @@ const designExplore = ({
       };
 
       const forgetCalls = (file: string) => {
-        thumbs.forget(relative(callsRoot, file));
         shots.forgetCalls(relative(callsRoot, file));
       };
 
@@ -808,7 +806,6 @@ const designExplore = ({
           // HMR is disabled: Studio must replace frames when Vite invalidates optimized dependency URLs.
           if (typeof payload === 'object' && payload.type === 'full-reload') {
             console.error(`[design] vite full-reload: ${payload.triggeredBy ?? payload.path ?? 'no path'}`);
-            thumbs.clear();
             redraw(ALL_PARTS);
           }
 
@@ -842,7 +839,6 @@ const designExplore = ({
       };
 
       const reloadFlows = () => {
-        thumbs.clear();
         shots.clear({ announced: false });
         events.signal('flows');
       };
@@ -876,7 +872,6 @@ const designExplore = ({
           revision += 1;
           forgetUnchangedStates();
           detachRunningListings();
-          thumbs.clear();
           shots.recheck();
           events.signal('parts', { revision, ...ALL_PARTS });
         }
@@ -1034,7 +1029,6 @@ const designExplore = ({
         }),
       );
       vite.middlewares.use(FORCE_PATH, forceMiddleware);
-      vite.middlewares.use(THUMB_PATH, thumbs.middleware);
       vite.middlewares.use(SHOT_PATH, shots.middleware);
       vite.middlewares.use(SHOT_VIEW_PATH, shots.viewMiddleware);
       vite.middlewares.use(STUDIO_LIST_WIDTH_PATH, studioListWidthMiddleware(target));
@@ -1189,13 +1183,7 @@ const designExplore = ({
       vite.httpServer?.on('close', () => {
         events.close();
         settling?.abort();
-        void Promise.all([
-          thumbs.close(),
-          shots.close(),
-          inventoryDraws.close(),
-          sketchChecker?.close(),
-          ruleChecker?.close(),
-        ]);
+        void Promise.all([shots.close(), inventoryDraws.close(), sketchChecker?.close(), ruleChecker?.close()]);
       });
       vite.watcher.add([designRoot, ...baseDirs, ...packageDirs()]);
       skipCoveredAdds(vite.watcher, [designRoot, ...baseDirs]);

@@ -1,7 +1,8 @@
 import { IncomingMessage, ServerResponse } from 'http';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createDrawLedger, KEPT_FAILURES } from './draw-ledger';
-import { DRAWS_AT_ONCE, createDrawQueue, createThumbnailer } from './thumb';
+import { createPartShooter } from './shot';
+import { DRAWS_AT_ONCE, createDrawQueue } from './thumb';
 
 const withBrowser = vi.fn(async () => ({
   chromium: { launch: async () => ({ close: async () => undefined }) } as never,
@@ -10,7 +11,13 @@ const withBrowser = vi.fn(async () => ({
 
 const ask = (middleware: (request: IncomingMessage, response: ServerResponse) => void, url: string) =>
   new Promise<number>((done) => {
-    const response = { statusCode: 200, setHeader: () => undefined, end: () => done(response.statusCode) };
+    const response = {
+      statusCode: 200,
+      headersSent: false,
+      once: () => undefined,
+      setHeader: () => undefined,
+      end: () => done(response.statusCode),
+    };
 
     middleware({ url } as IncomingMessage, response as unknown as ServerResponse);
   });
@@ -77,15 +84,18 @@ describe('createDrawLedger', () => {
 
   it('lists the shots that failed, newest first, with their status', async () => {
     const ledger = createDrawLedger(() => Date.parse('2026-10-31T10:00:00Z'));
-    const { middleware } = createThumbnailer({
+    const { middleware, close } = createPartShooter({
       target: '/co',
       base: 'http://localhost:4999',
+      system: {} as never,
       chromiumOf: async () => null,
       ledger,
     });
 
-    expect(await ask(middleware, '/?call=app%2Fone&variant=a')).toBe(503);
-    expect(await ask(middleware, '/?call=app%2Fone')).toBe(400);
+    onTestFinished(close);
+
+    expect(await ask(middleware, '/?call=app%2Fone&variant=a&width=360')).toBe(503);
+    expect(await ask(middleware, '/?call=app%2Fone&variant=a')).toBe(400);
 
     expect(ledger.report()).toMatchObject({
       queued: 0,

@@ -1,5 +1,5 @@
 {
-  "apiLevel": 14,
+  "apiLevel": 15,
   "routes": [
     "/__design/calls",
     "/__design/comment",
@@ -38,7 +38,6 @@
     "/__design/stamp",
     "/__design/state-diff",
     "/__design/system",
-    "/__design/thumb",
     "/__design/transfer",
     "/__design/view"
   ]

@@ -399,7 +399,7 @@ describe('serveDesign', () => {
 
     created[created.length - 1]?.plugins[0]?.configureServer(vite);
 
-    expect(mounted).toContain('/__design/thumb');
+    expect(mounted).toContain('/__design/shot');
     expect(closing).toHaveLength(1);
   });
 });
