@@ -25,11 +25,13 @@ export const binaryOf = (options: { target: string; pkg: string; bin: string }) 
 export const trim = (text: string) =>
   [...new Set(text.split('\n').filter((line) => !/^\s+at /.test(line) && line.trim() !== ''))].slice(0, 12).join('\n');
 
-export const outputOf = (error: unknown) => {
+const printedOf = (error: unknown) => {
   const shape = error as { stdout?: string; stderr?: string };
 
-  return trim(`${shape.stdout ?? ''}${shape.stderr ?? ''}`);
+  return `${shape.stdout ?? ''}${shape.stderr ?? ''}`;
 };
+
+export const outputOf = (error: unknown) => trim(printedOf(error));
 
 /** Why a child process failed when it printed nothing: its error, exit code or signal. */
 export const processFailureOf = (error: unknown) => {
@@ -80,10 +82,56 @@ const tscCommandOf = (options: TypecheckOptions): TscCommand | TypecheckResult =
       };
 };
 
-const failureOf = (command: TscCommand, error: unknown): TypecheckResult => {
-  const output = outputOf(error);
+const DIAGNOSTIC_HEAD = /^(.+?)\(\d+,\d+\): error TS\d+:/u;
+const INSTALLED_FILE = /(^|[\\/])node_modules[\\/]/u;
+
+/** The diagnostics of a tsc run, each with the indented lines that detail it. */
+export const diagnosticsOf = (printed: string) => {
+  const blocks: string[][] = [];
+
+  for (const line of printed.split('\n')) {
+    const last = blocks[blocks.length - 1];
+
+    if (/^\s/u.test(line) && !DIAGNOSTIC_HEAD.test(line) && last) last.push(line);
+    else if (line.trim() !== '') blocks.push([line]);
+  }
+
+  return blocks.map((block) => block.join('\n'));
+};
+
+/** Whether a diagnostic of `diagnosticsOf` lies in a file inside a `node_modules`. */
+export const isInstalledDiagnostic = (diagnostic: string) =>
+  INSTALLED_FILE.test(DIAGNOSTIC_HEAD.exec(diagnostic)?.[1] ?? '');
+
+const placeOf = (diagnostic: string) => DIAGNOSTIC_HEAD.exec(diagnostic)?.[0] ?? diagnostic;
+
+/**
+ * `diagnostics` without the errors in installed files that `baseOwn`, the run of the base on its own, also shows at the
+ * same place with the same code. The message text does not count: tsc prints a union in another order per program.
+ */
+export const withoutBaseOwn = (diagnostics: string[], baseOwn: string[]) => {
+  const basePlaces = new Set(baseOwn.map(placeOf));
+
+  return diagnostics.filter((diagnostic) => !isInstalledDiagnostic(diagnostic) || !basePlaces.has(placeOf(diagnostic)));
+};
+
+const SHOWN_DIAGNOSTICS = 20;
+
+/** The text of the diagnostics a run keeps, each with its own detail lines. */
+export const keptOutputOf = (kept: string[]) =>
+  [
+    ...kept.slice(0, SHOWN_DIAGNOSTICS).map(trim),
+    ...(kept.length > SHOWN_DIAGNOSTICS ? [`${kept.length - SHOWN_DIAGNOSTICS} more type errors`] : []),
+  ].join('\n');
+
+type Keep<T> = (diagnostics: string[]) => T;
+
+const failureOf = (command: TscCommand, run: { error: unknown; kept: string[] | null }): TypecheckResult => {
+  const { error, kept } = run;
+  const output = kept ? keptOutputOf(kept) : outputOf(error);
 
   if (output) return { kind: 'failed', output };
+  if (kept) return { kind: 'ok' };
 
   return {
     kind: 'unavailable',
@@ -91,8 +139,8 @@ const failureOf = (command: TscCommand, error: unknown): TypecheckResult => {
   };
 };
 
-/** Runs `tsc --noEmit --pretty false -p <tsconfig>` from the checkout. */
-export const typecheck = (options: TypecheckOptions): TypecheckResult => {
+/** Runs `tsc --noEmit --pretty false -p <tsconfig>` from the checkout; it fails on the diagnostics `keep` keeps. */
+export const typecheck = (options: TypecheckOptions & { keep?: Keep<string[]> }): TypecheckResult => {
   const command = tscCommandOf(options);
 
   if ('kind' in command) return command;
@@ -100,26 +148,40 @@ export const typecheck = (options: TypecheckOptions): TypecheckResult => {
   try {
     execPlain([command.file, ...command.args], { cwd: options.target });
   } catch (error) {
-    return failureOf(command, error);
+    const printed = printedOf(error);
+
+    return failureOf(command, {
+      error,
+      kept: options.keep && printed.trim() ? options.keep(diagnosticsOf(printed)) : null,
+    });
   }
 
   return { kind: 'ok' };
 };
 
 /** `typecheck` in a child process that does not block the event loop. */
-export const typecheckAsync = async (options: TypecheckOptions): Promise<TypecheckResult> => {
+export const typecheckAsync = async (
+  options: TypecheckOptions & { keep?: Keep<string[] | Promise<string[]>> },
+): Promise<TypecheckResult> => {
   const command = tscCommandOf(options);
 
   if ('kind' in command) return command;
 
   const result = await spawnPlainAsync([command.file, ...command.args], { cwd: options.target });
 
-  if (result.error || result.status !== 0)
+  if (result.error || result.status !== 0) {
+    const printed = printedOf(result);
+    const kept = options.keep && printed.trim() ? await options.keep(diagnosticsOf(printed)) : null;
+
     return failureOf(command, {
-      ...result,
-      message: result.error?.message,
-      code: (result.error as NodeJS.ErrnoException | undefined)?.code,
+      error: {
+        ...result,
+        message: result.error?.message,
+        code: (result.error as NodeJS.ErrnoException | undefined)?.code,
+      },
+      kept,
     });
+  }
 
   return { kind: 'ok' };
 };

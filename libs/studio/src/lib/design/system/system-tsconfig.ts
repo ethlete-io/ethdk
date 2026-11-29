@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'fs';
 import { isAbsolute, relative, resolve, sep } from 'path';
-import { typecheck, typecheckAsync, TypecheckResult } from '../typecheck';
+import { isInstalledDiagnostic, typecheck, typecheckAsync, TypecheckResult, withoutBaseOwn } from '../typecheck';
 import { DRAWING_COMPILER_OPTIONS, writeTsconfigText } from '../calls-tsconfig';
 import { assetRoot as servedAssetRoot, editorAssetRootOf, installedAssetRoot } from '../package-root';
 import { readConfig } from '../design-config';
@@ -15,7 +15,7 @@ import {
   sharedDirsOf,
 } from './imports';
 import { productDirOf } from './product';
-import { ResolvedProduct, resolveProduct } from './resolve-product';
+import { baseProductOf, ResolvedProduct, resolveProduct } from './resolve-product';
 import { editorJsonTextOf, JsonStyle } from './prettier-json';
 import { jsonStyleOf } from './sketch/check-format';
 import { overlaySketch } from './sketch/overlay';
@@ -45,9 +45,30 @@ const productTypecheckOf = (options: { target: string; product: ResolvedProduct 
   return { target: options.target, tsconfig, buildInfo: `${tsconfig}.tsbuildinfo` };
 };
 
-/** The one typecheck of a product, shared by `design check` and every sketch variant. */
-export const typecheckProduct = (options: { target: string; product: ResolvedProduct & SharedDirs }): TypecheckResult =>
-  typecheck(productTypecheckOf(options));
+type ProductTypecheck = { target: string; product: ResolvedProduct & SharedDirs };
+
+const installedBaseOf = (options: ProductTypecheck, diagnostics: string[]) => {
+  const base = diagnostics.some(isInstalledDiagnostic) ? baseProductOf(options.product) : null;
+
+  return base && { target: options.target, product: base };
+};
+
+/**
+ * The one typecheck of a product, shared by `design check` and every sketch variant. An error in an installed base
+ * that the base shows on its own, without the product, does not fail it: the product cannot fix it.
+ */
+export const typecheckProduct = (options: ProductTypecheck): TypecheckResult =>
+  typecheck({
+    ...productTypecheckOf(options),
+    keep: (diagnostics) => {
+      const base = installedBaseOf(options, diagnostics);
+      let baseOwn: string[] = [];
+
+      if (base) typecheck({ ...productTypecheckOf(base), keep: (own) => (baseOwn = own) });
+
+      return withoutBaseOwn(diagnostics, baseOwn);
+    },
+  });
 
 const PRODUCT_TYPECHECK_STATE = /^system-.+\.tsconfig\.json\.tsbuildinfo$/u;
 const MERGE_STATE_PREFIX = 'merge-';
@@ -92,8 +113,18 @@ export const withMergeTypecheckState = <T>(options: { target: string; copy: stri
 };
 
 /** `typecheckProduct` that does not block the event loop. */
-export const typecheckProductAsync = (options: { target: string; product: ResolvedProduct & SharedDirs }) =>
-  typecheckAsync(productTypecheckOf(options));
+export const typecheckProductAsync = (options: ProductTypecheck) =>
+  typecheckAsync({
+    ...productTypecheckOf(options),
+    keep: async (diagnostics) => {
+      const base = installedBaseOf(options, diagnostics);
+      let baseOwn: string[] = [];
+
+      if (base) await typecheckAsync({ ...productTypecheckOf(base), keep: (own) => (baseOwn = own) });
+
+      return withoutBaseOwn(diagnostics, baseOwn);
+    },
+  });
 
 /**
  * Writes `tsconfig.json` into the product's own folder, the nearest tsconfig an editor finds for

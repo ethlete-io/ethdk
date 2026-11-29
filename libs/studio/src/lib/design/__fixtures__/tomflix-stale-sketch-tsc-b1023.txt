@@ -1,0 +1,183 @@
+.ethlete/design/tomflix/sketches/foundations-colors/a/elements/app-shell/app-shell.ts(277,3): error TS2322: Type '({ chrome, artwork, target, interaction }: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters '__0' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+.ethlete/design/tomflix/sketches/foundations-colors/a/elements/hero/hero.ts(242,3): error TS2322: Type '({ active, target, interaction }: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters '__0' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+.ethlete/design/tomflix/sketches/foundations-colors/a/elements/title-card/title-card.ts(92,3): error TS2322: Type '({ slug, interaction }: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters '__0' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+.ethlete/design/tomflix/sketches/foundations-colors/a/foundations/colors/colors.ts(141,3): error TS2353: Object literal may only specify known properties, and 'contrast' does not exist in type 'PartSource<Props, string, string>'.
+.ethlete/design/tomflix/sketches/foundations-colors/a/foundations/icons/icons.ts(26,27): error TS2345: Argument of type '{ note: string; madeBy: string[]; states: { all: {}; }; render: () => Drawing; }' is not assignable to parameter of type 'PartSource<unknown, string, string>'.
+  Type '{ note: string; madeBy: string[]; states: { all: {}; }; render: () => Drawing; }' is not assignable to type 'Omit<Part<unknown, string>, "data" | "frame" | "sample" | "grid" | "states" | "describe" | "groups" | "controls" | "motions" | "unreachable" | "rules" | "render" | "coverage" | "dataStates" | "platformMeasures" | "scrolls" | "viewports"> & { ...; } & { ...; }'.
+    Type '{ note: string; madeBy: string[]; states: { all: {}; }; render: () => Drawing; }' is missing the following properties from type '{ data: "list"; dataStates: PartDataStates; }': data, dataStates
+.ethlete/design/tomflix/sketches/foundations-colors/a/foundations/logo/logo.ts(45,34): error TS2345: Argument of type '{ note: string; madeBy: string[]; states: { surface: { on: "surface"; }; artwork: { on: "artwork"; }; accent: { on: "accent"; }; }; render: ({ on }: Props) => Drawing; }' is not assignable to parameter of type 'PartSource<Props, string, string>'.
+  Type '{ note: string; madeBy: string[]; states: { surface: { on: "surface"; }; artwork: { on: "artwork"; }; accent: { on: "accent"; }; }; render: ({ on }: Props) => Drawing; }' is not assignable to type 'Omit<Part<Props, string>, "data" | "frame" | "sample" | "grid" | "states" | "describe" | "groups" | "controls" | "motions" | "unreachable" | "rules" | "render" | ... 4 more ... | "viewports"> & { ...; } & { ...; }'.
+    Type '{ note: string; madeBy: string[]; states: { surface: { on: "surface"; }; artwork: { on: "artwork"; }; accent: { on: "accent"; }; }; render: ({ on }: Props) => Drawing; }' is missing the following properties from type '{ data: "list"; dataStates: PartDataStates; }': data, dataStates
+.ethlete/design/tomflix/sketches/foundations-colors/a/foundations/tokens/tokens.ts(88,34): error TS2345: Argument of type '{ note: string; madeBy: string[]; states: { spacing: { group: "spacing"; }; radius: { group: "radius"; }; glass: { group: "glass"; }; motion: { group: "motion"; }; }; render: ({ group }: Props) => Drawing; }' is not assignable to parameter of type 'PartSource<Props, string, string>'.
+  Type '{ note: string; madeBy: string[]; states: { spacing: { group: "spacing"; }; radius: { group: "radius"; }; glass: { group: "glass"; }; motion: { group: "motion"; }; }; render: ({ group }: Props) => Drawing; }' is not assignable to type 'Omit<Part<Props, string>, "data" | "frame" | "sample" | "grid" | "states" | "describe" | "groups" | "controls" | "motions" | "unreachable" | "rules" | "render" | ... 4 more ... | "viewports"> & { ...; } & { ...; }'.
+    Type '{ note: string; madeBy: string[]; states: { spacing: { group: "spacing"; }; radius: { group: "radius"; }; glass: { group: "glass"; }; motion: { group: "motion"; }; }; render: ({ group }: Props) => Drawing; }' is missing the following properties from type '{ data: "list"; dataStates: PartDataStates; }': data, dataStates
+.ethlete/design/tomflix/sketches/foundations-colors/a/foundations/type/type.ts(102,34): error TS2345: Argument of type '{ note: string; madeBy: string[]; states: { desktop: { screen: "desktop"; }; phone: { screen: "phone"; }; }; render: ({ screen }: Props) => Drawing; }' is not assignable to parameter of type 'PartSource<Props, string, string>'.
+  Type '{ note: string; madeBy: string[]; states: { desktop: { screen: "desktop"; }; phone: { screen: "phone"; }; }; render: ({ screen }: Props) => Drawing; }' is not assignable to type 'Omit<Part<Props, string>, "data" | "frame" | "sample" | "grid" | "states" | "describe" | "groups" | "controls" | "motions" | "unreachable" | "rules" | "render" | ... 4 more ... | "viewports"> & { ...; } & { ...; }'.
+    Type '{ note: string; madeBy: string[]; states: { desktop: { screen: "desktop"; }; phone: { screen: "phone"; }; }; render: ({ screen }: Props) => Drawing; }' is missing the following properties from type '{ data: "list"; dataStates: PartDataStates; }': data, dataStates
+node_modules/@ethlete/components/design/sdk/components/accent-on-light/accent-on-light.ts(5,27): error TS2345: Argument of type '{ note: string; madeBy: string[]; states: { default: {}; }; render: () => Promise<Drawing>; }' is not assignable to parameter of type 'PartSource<unknown, string, string>'.
+  Type '{ note: string; madeBy: string[]; states: { default: {}; }; render: () => Promise<Drawing>; }' is not assignable to type 'Omit<Part<unknown, string>, "data" | "frame" | "sample" | "grid" | "states" | "describe" | "groups" | "controls" | "motions" | "unreachable" | "rules" | "render" | "coverage" | "dataStates" | "platformMeasures" | "scrolls" | "viewports"> & { ...; } & { ...; }'.
+    Type '{ note: string; madeBy: string[]; states: { default: {}; }; render: () => Promise<Drawing>; }' is missing the following properties from type '{ data: "list"; dataStates: PartDataStates; }': data, dataStates
+node_modules/@ethlete/components/design/sdk/components/accordion/accordion.ts(59,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/avatar/avatar.ts(70,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/badge/badge.ts(47,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/banner/banner.ts(82,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/bracket/bracket.ts(138,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/breadcrumb/breadcrumb.ts(76,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/button/button.ts(77,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/calendar/calendar.ts(91,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/card/card.ts(56,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/carousel/carousel.ts(69,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+      Type 'unknown' is not assignable to type 'Omit<CarouselMockOptions, "slides">'.
+node_modules/@ethlete/components/design/sdk/components/chart/chart.ts(93,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/chip/chip.ts(71,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+      Type 'unknown' is not assignable to type 'ChipMockOptions'.
+node_modules/@ethlete/components/design/sdk/components/copy-button/copy-button.ts(54,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/description-list/description-list.ts(48,3): error TS2322: Type '({ variant, items }: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters '__0' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/dialog/dialog.ts(73,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/divider/divider.ts(38,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/empty-state/empty-state.ts(51,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/floating-action/floating-action.ts(58,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/form-field/form-field.ts(87,34): error TS2345: Argument of type '{ note: string; madeBy: string[]; states: { focused: { value: string; focused: true; }; disabled: { value: string; disabled: true; }; 'textarea-focused': { control: "textarea"; value: string; focused: true; }; ... 20 more ...; "textarea-error-focus-visible": Props; }; grid: { ...; }; widths: number[]; controls: { .....' is not assignable to parameter of type 'PartSource<Props, string, string>'.
+  Type '{ note: string; madeBy: string[]; states: { focused: { value: string; focused: true; }; disabled: { value: string; disabled: true; }; 'textarea-focused': { control: "textarea"; value: string; focused: true; }; ... 20 more ...; "textarea-error-focus-visible": Props; }; grid: { ...; }; widths: number[]; controls: { .....' is not assignable to type 'Omit<Part<Props, string>, "data" | "frame" | "sample" | "grid" | "states" | "describe" | "groups" | "controls" | "motions" | "unreachable" | "rules" | "render" | ... 4 more ... | "viewports"> & { ...; } & { ...; }'.
+    Type '{ note: string; madeBy: string[]; states: { focused: { value: string; focused: true; }; disabled: { value: string; disabled: true; }; 'textarea-focused': { control: "textarea"; value: string; focused: true; }; ... 20 more ...; "textarea-error-focus-visible": Props; }; grid: { ...; }; widths: number[]; controls: { .....' is missing the following properties from type '{ data: "list"; dataStates: PartDataStates; }': data, dataStates
+node_modules/@ethlete/components/design/sdk/components/grid/grid.ts(71,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/input/input.ts(74,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/kbd/kbd.ts(52,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/loader/loader.ts(63,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/masonry/masonry.ts(32,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/match/match.ts(70,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/menu/menu.ts(86,3): error TS2322: Type '({ rows, forced }: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters '__0' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/notification/notification.ts(101,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/otp-input/otp-input.ts(59,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/pagination/pagination.ts(70,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+      Type 'unknown' is not assignable to type 'Omit<PaginationMockOptions, "items">'.
+node_modules/@ethlete/components/design/sdk/components/picture/picture.ts(91,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/progress-steps/progress-steps.ts(86,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/query-error/query-error.ts(115,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/scheduler/scheduler.ts(234,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/scrollable/scrollable.ts(128,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/scrollbar/scrollbar.ts(118,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/select-panel/select-panel.ts(119,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/select/select.ts(6,40): error TS2345: Argument of type '{ note: string; madeBy: string[]; states: { disabled: { value: string; disabled: true; }; open: { value: string; open: true; active: string; }; 'open-option-hover': { value: string; open: true; active: string; pointerActive: true; }; ... 9 more ...; "placeholder-active": SelectProps; }; grid: { ...; }; widths: numbe...' is not assignable to parameter of type 'PartSource<SelectProps, string, string>'.
+  Type '{ note: string; madeBy: string[]; states: { disabled: { value: string; disabled: true; }; open: { value: string; open: true; active: string; }; 'open-option-hover': { value: string; open: true; active: string; pointerActive: true; }; ... 9 more ...; "placeholder-active": SelectProps; }; grid: { ...; }; widths: numbe...' is not assignable to type 'Omit<Part<SelectProps, string>, "data" | "frame" | "sample" | "grid" | "states" | "describe" | "groups" | "controls" | "motions" | "unreachable" | "rules" | ... 5 more ... | "viewports"> & { ...; } & { ...; }'.
+    Type '{ note: string; madeBy: string[]; states: { disabled: { value: string; disabled: true; }; open: { value: string; open: true; active: string; }; 'open-option-hover': { value: string; open: true; active: string; pointerActive: true; }; ... 9 more ...; "placeholder-active": SelectProps; }; grid: { ...; }; widths: numbe...' is missing the following properties from type '{ data: "list"; dataStates: PartDataStates; }': data, dataStates
+node_modules/@ethlete/components/design/sdk/components/skeleton/skeleton.ts(45,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/slider/slider.ts(81,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/standings/standings.ts(125,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/stat-tile/stat-tile.ts(79,3): error TS2322: Type '({ form }: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters '__0' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/stream/stream.ts(33,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/switch/switch.ts(52,3): error TS2322: Type '({ interaction, ...options }: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters '__0' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+      Type 'unknown' is not assignable to type 'SwitchMockOptions'.
+node_modules/@ethlete/components/design/sdk/components/table/table.ts(155,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/tabs/tabs.ts(64,3): error TS2322: Type '({ forced, ...props }: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters '__0' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+      Type 'unknown' is not assignable to type 'TabsMockOptions'.
+node_modules/@ethlete/components/design/sdk/components/textarea/textarea.ts(57,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/timeline/timeline.ts(82,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/toolbar/toolbar.ts(82,3): error TS2322: Type '(props: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters 'props' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/components/tooltip/tooltip.ts(9,47): error TS2345: Argument of type '{ note: string; madeBy: string[]; states: { short: { text: string; }; long: { text: string; }; template: { content: string; }; top: { text: string; placement: "top"; }; right: { text: string; placement: "right"; }; bottom: { ...; }; left: { ...; }; 'bottom-start': { ...; }; 'top-end': { ...; }; }; render: (options: ...' is not assignable to parameter of type 'PartSource<TooltipMockOptions, string, string>'.
+  Type '{ note: string; madeBy: string[]; states: { short: { text: string; }; long: { text: string; }; template: { content: string; }; top: { text: string; placement: "top"; }; right: { text: string; placement: "right"; }; bottom: { ...; }; left: { ...; }; 'bottom-start': { ...; }; 'top-end': { ...; }; }; render: (options: ...' is not assignable to type 'Omit<Part<TooltipMockOptions, string>, "data" | "frame" | "sample" | "grid" | "states" | "describe" | "groups" | "controls" | "motions" | "unreachable" | ... 6 more ... | "viewports"> & { ...; } & { ...; }'.
+    Type '{ note: string; madeBy: string[]; states: { short: { text: string; }; long: { text: string; }; template: { content: string; }; top: { text: string; placement: "top"; }; right: { text: string; placement: "right"; }; bottom: { ...; }; left: { ...; }; 'bottom-start': { ...; }; 'top-end': { ...; }; }; render: (options: ...' is missing the following properties from type '{ data: "list"; dataStates: PartDataStates; }': data, dataStates
+node_modules/@ethlete/components/design/sdk/components/tree/tree.ts(61,3): error TS2322: Type '({ forced, ...props }: Props) => Drawing' is not assignable to type '(props: unknown) => Drawing | Promise<Drawing>'.
+  Types of parameters '__0' and 'props' are incompatible.
+    Type 'unknown' is not assignable to type 'Props'.
+node_modules/@ethlete/components/design/sdk/foundations/elevation/elevation.ts(5,43): error TS2345: Argument of type '{ note: string; madeBy: string[]; states: { overview: { scene: "overview"; }; stacked: { scene: "stacked"; }; }; render: (props: ElevationProps) => Drawing; }' is not assignable to parameter of type 'PartSource<ElevationProps, string, string>'.
+  Type '{ note: string; madeBy: string[]; states: { overview: { scene: "overview"; }; stacked: { scene: "stacked"; }; }; render: (props: ElevationProps) => Drawing; }' is not assignable to type 'Omit<Part<ElevationProps, string>, "data" | "frame" | "sample" | "grid" | "states" | "describe" | "groups" | "controls" | "motions" | "unreachable" | ... 6 more ... | "viewports"> & { ...; } & { ...; }'.
+    Type '{ note: string; madeBy: string[]; states: { overview: { scene: "overview"; }; stacked: { scene: "stacked"; }; }; render: (props: ElevationProps) => Drawing; }' is missing the following properties from type '{ data: "list"; dataStates: PartDataStates; }': data, dataStates

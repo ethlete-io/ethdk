@@ -102,11 +102,30 @@ describe('a base installed in node_modules', () => {
     expect(appOf(target).problems.filter((problem) => problem.rule === 'BASE')).toEqual([]);
     expect(typecheckProduct({ target, product: appOf(target) }).kind).toBe('ok');
 
-    appendFileSync(join(target, BASE, 'components/card/card.ts'), 'export const broken: number = "x";\n');
+    const button = join(target, DESIGN_DIR, 'app/components/button/button.ts');
+
+    writeFileSync(button, readFileSync(button, 'utf8').replace('{ label: string }', '{ label: string; size: number }'));
 
     expect(typecheckProduct({ target, product: appOf(target) })).toMatchObject({
       kind: 'failed',
       output: expect.stringContaining('card.ts'),
+    });
+  }, 30_000);
+
+  it('passes on an error the installed base shows without the product, and fails on one of the product', () => {
+    const target = consumer();
+
+    appendFileSync(join(target, BASE, 'components/card/card.ts'), 'export const broken: number = "x";\n');
+
+    expect(typecheckProduct({ target, product: appOf(target) })).toEqual({ kind: 'ok' });
+
+    appendFileSync(join(target, DESIGN_DIR, 'app/elements/hero/hero.ts'), 'export const own: number = "x";\n');
+
+    expect(typecheckProduct({ target, product: appOf(target) })).toEqual({
+      kind: 'failed',
+      output: expect.stringMatching(
+        /^\.ethlete\/design\/app\/elements\/hero\/hero\.ts\(\d+,\d+\): error TS2322: [^\n]*$/u,
+      ),
     });
   }, 30_000);
 

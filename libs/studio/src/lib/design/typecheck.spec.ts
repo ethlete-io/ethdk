@@ -1,8 +1,16 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { processFailureOf, typecheck, typecheckAsync } from './typecheck';
+import {
+  diagnosticsOf,
+  isInstalledDiagnostic,
+  keptOutputOf,
+  processFailureOf,
+  typecheck,
+  typecheckAsync,
+  withoutBaseOwn,
+} from './typecheck';
 
 const silentFailure = vi.hoisted(() => ({ active: false }));
 
@@ -104,6 +112,34 @@ describe('typecheck', { timeout: 60_000 }, () => {
     }
   });
 
+  it('passes when keep drops every diagnostic, and fails on the ones it keeps', () => {
+    const target = checkout();
+    const installed = join(target, 'node_modules/@ethlete/components/design/sdk/components/accordion');
+
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(join(installed, 'accordion.ts'), 'export const value: number = "text";\n');
+    writeFileSync(join(target, 'probe.ts'), 'export const value: number = 1;\n');
+    writeFileSync(
+      join(target, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: { strict: true, noEmit: true },
+        files: ['probe.ts', 'node_modules/@ethlete/components/design/sdk/components/accordion/accordion.ts'],
+      }),
+    );
+
+    const keep = (diagnostics: string[]) => diagnostics.filter((diagnostic) => !isInstalledDiagnostic(diagnostic));
+
+    expect(typecheck({ target, tsconfig: 'tsconfig.json', keep })).toEqual({ kind: 'ok' });
+
+    writeFileSync(join(target, 'probe.ts'), 'export const value: number = "text";\n');
+
+    const result = typecheck({ target, tsconfig: 'tsconfig.json', keep });
+
+    expect(result.kind === 'failed' && result.output).toBe(
+      "probe.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.",
+    );
+  });
+
   it('reports a checker that printed nothing as not run, with the process error', () => {
     const target = checkout();
 
@@ -132,5 +168,33 @@ describe('processFailureOf', () => {
 
   it('never returns an empty text', () => {
     expect(processFailureOf({})).toBe('no output');
+  });
+});
+
+describe('the type errors a product keeps over its installed base', () => {
+  const fixture = (name: string) => readFileSync(join(__dirname, '__fixtures__', name), 'utf8');
+  const keptOf = (run: string) =>
+    keptOutputOf(withoutBaseOwn(diagnosticsOf(fixture(run)), diagnosticsOf(fixture('tomflix-base-tsc-b1023.txt'))));
+
+  it('keeps none for a new part whose installed base is from another release', () => {
+    expect(keptOf('tomflix-new-part-tsc-b1023.txt')).toBe('');
+  });
+
+  it('names every error of a stale sketch with its own detail lines and none of the base', () => {
+    const kept = keptOf('tomflix-stale-sketch-tsc-b1023.txt');
+    const heads = kept.split('\n').filter((line) => / error TS\d+:/u.test(line));
+
+    expect(heads).toHaveLength(8);
+    expect(heads.every((line) => line.startsWith('.ethlete/design/tomflix/sketches/foundations-colors/a/'))).toBe(true);
+    expect(kept).toContain("'contrast' does not exist in type");
+    expect(kept.split("    Type 'unknown' is not assignable to type 'Props'.")).toHaveLength(4);
+    expect(kept).not.toContain('node_modules');
+  });
+
+  it('drops an installed error whose message prints a union in another order than the run of the base', () => {
+    const kept = keptOf('tomflix-stale-sketch-live-b1023.txt');
+
+    expect(kept.split('\n').filter((line) => / error TS\d+:/u.test(line))).toHaveLength(8);
+    expect(kept).not.toContain('node_modules');
   });
 });

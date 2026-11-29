@@ -52,6 +52,25 @@ const read = (file: PartFile, origin: PartOrigin): ResolvedPart => ({
 const hasPresets = (presets: Record<string, DesignPreset> | undefined): presets is Record<string, DesignPreset> =>
   !!presets && Object.keys(presets).length > 0;
 
+/** The base of `product` as a product of its own, with only the base's parts and fixtures; `null` without a base. */
+export const baseProductOf = (product: ResolvedProduct): ResolvedProduct | null => {
+  const { base } = product;
+
+  if (!base) return null;
+
+  return {
+    ...base,
+    name: `${product.name}.base`,
+    base: null,
+    parts: partFilesOf(base.dir).parts.map((part) => read(part, 'base')),
+    fixtures: fixturesOf(base.dir),
+    presets: product.presets,
+    schemes: product.schemes,
+    tokens: product.tokens,
+    problems: [],
+  };
+};
+
 /**
  * A product's design system as it draws: its own parts, the base parts it does not override, the
  * fixture set, the viewport presets and the token parts, each taken from the product first and from the base second.
