@@ -2,6 +2,7 @@ import { AddressInfo } from 'net';
 import { chromiumOf } from './browser';
 import { DesignConfig } from './design-config';
 import { createDesignServer } from './serve';
+import { StartHarnessServer } from './system/harness-server';
 import { createDrawQueue, INSPECT_BROWSER_ARGS } from './thumb';
 
 export type DesignServer = Awaited<ReturnType<typeof createDesignServer>>;
@@ -16,6 +17,8 @@ export type WarmDraw = {
   perRun?: boolean;
   /** The ids the started design server refused as outside its allow list since the last call, none before it starts. */
   takeDeniedIds?: () => string[];
+  /** Serves the harness app from the incremental build the process keeps up, instead of a full build per run. */
+  harness?: StartHarnessServer;
 };
 
 export type Drawing = { server: DesignServer; base: string; queue: DrawQueue };

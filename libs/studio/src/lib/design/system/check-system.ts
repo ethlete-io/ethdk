@@ -727,6 +727,7 @@ const printProductOpenPoints = async (
     target,
     config,
     settle: options.part && rendered !== null ? [options.part] : [],
+    ...(options.warm?.harness ? { runners: { start: options.warm.harness } } : {}),
     product,
     parts: options.part
       ? [options.part]

@@ -71,6 +71,16 @@ export const createWarmRuns = (options: { target: string; shared?: SharedDraw })
     return started;
   };
 
+  const start: StartHarnessServer = async ({ target: asked, product }) => {
+    if (asked !== target) return startHarnessServer({ target: asked, product });
+
+    const served = await unlessAborted(runSignal(), harness.current(product));
+
+    if (served === null) return startHarnessServer({ target, product });
+
+    return typeof served === 'string' ? served : { url: served.url, root: served.root, stop: async () => undefined };
+  };
+
   const warm: WarmDraw = {
     server: (config) => {
       if (shared) {
@@ -92,16 +102,7 @@ export const createWarmRuns = (options: { target: string; shared?: SharedDraw })
     inspectQueue: () =>
       (inspectQueue ??= createDrawQueue({ target, chromiumOf: shared?.chromiumOf, args: INSPECT_BROWSER_ARGS })),
     takeDeniedIds: () => listening?.takeDeniedIds() ?? [],
-  };
-
-  const start: StartHarnessServer = async ({ target: asked, product }) => {
-    if (asked !== target) return startHarnessServer({ target: asked, product });
-
-    const served = await unlessAborted(runSignal(), harness.current(product));
-
-    if (served === null) return startHarnessServer({ target, product });
-
-    return typeof served === 'string' ? served : { url: served.url, root: served.root, stop: async () => undefined };
+    harness: start,
   };
 
   const stampOf = (config: DesignConfig | null) => `${libBuildStampOf({ target, config })}#${JSON.stringify(config)}`;

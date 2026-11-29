@@ -119,6 +119,27 @@ describe('the resident design process', () => {
     );
   });
 
+  it('hands a check the watch build of its own harness app instead of a full build', async () => {
+    const target = mkdtempSync(join(tmpdir(), 'cli-resident-runs-'));
+    const runs = createWarmRuns({ target });
+    const product = { name: 'app-a' };
+
+    current.mockResolvedValue({ url: 'http://watch', root: '/watch' });
+    await runs.run({ argv: ['check', '--product', 'studio'], invocation: 'et design', env: {} });
+
+    const { warm } = checkDesign.mock.calls[0]?.[0] as {
+      warm: { harness: (options: { target: string; product: unknown }) => Promise<unknown> };
+    };
+
+    expect(await warm.harness({ target, product })).toEqual({
+      url: 'http://watch',
+      root: '/watch',
+      stop: expect.any(Function),
+    });
+    expect(current).toHaveBeenCalledWith(product);
+    expect(startHarnessServer).not.toHaveBeenCalled();
+  });
+
   it('lets a compare jump into a running check, on the lib build the check holds', async () => {
     const runs = runsIn();
     const request = { argv: ['compare', 'pages/start'], invocation: 'et design', env: {} };
