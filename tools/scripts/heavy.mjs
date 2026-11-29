@@ -144,6 +144,7 @@ const runMachines = (command, wanted, remoteOpts) => {
     movable,
     tankLoaded: () => (loaded = tankIsLoaded()),
     usable: (machine) => usableRemote(machine),
+    limited: Boolean(remoteOpts.cpus),
   });
   if (loaded && order.length > 1) console.error(`heavy: tank is loaded, trying ${order.join(', ')}`);
   return order;
@@ -178,7 +179,11 @@ const run = async (command, wanted, remoteOpts) => {
   const label = command.join(' ');
   const tankName = localMachine();
   const machines = runMachines(command, wanted, remoteOpts);
-  const snapshot = machines.length > 1 ? remoteTarget() : undefined;
+  if (machines.length === 0) {
+    console.error(`heavy: ${wanted} is not usable, and a --cpus run has no unlimited fallback`);
+    return 1;
+  }
+  const snapshot = machines.some((machine) => machine !== 'tank') ? remoteTarget() : undefined;
   let remotes = snapshot ? machines.filter((machine) => machine !== 'tank') : [];
   let visualRack;
   if (remotes.includes('rack') && visualRendersOnRack(command)) {
@@ -220,8 +225,14 @@ const run = async (command, wanted, remoteOpts) => {
         },
       })),
     ),
-    ...Array.from({ length: slotCount }, (_, i) => ({ machine: 'tank', n: i + 1, argv: command, env })),
+    ...(machines.includes('tank')
+      ? Array.from({ length: slotCount }, (_, i) => ({ machine: 'tank', n: i + 1, argv: command, env }))
+      : []),
   ];
+  if (attempts.length === 0) {
+    console.error('heavy: no git snapshot for the remote run, and a --cpus run has no unlimited fallback');
+    return 1;
+  }
   const failed = new Set();
   let reported = false;
   try {
@@ -242,6 +253,11 @@ const run = async (command, wanted, remoteOpts) => {
         if (code === NO_VERDICT_EXIT && attempt.machine !== 'tank' && !interrupted) {
           console.error(`heavy: ${attempt.machine} ended without a verdict, trying the next machine`);
           failed.add(attempt.machine);
+          if (attempts.every(({ machine }) => failed.has(machine))) {
+            console.error('heavy: no machine is left for a --cpus run, it has no unlimited fallback');
+            entry.finish(code);
+            return code;
+          }
           continue;
         }
         if (code !== busyExit) {

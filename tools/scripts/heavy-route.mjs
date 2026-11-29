@@ -217,7 +217,8 @@ export const REMOTES = ['rack', 'mac'];
  * busy. A movable job leaves a loaded tank for the first usable remote; a remote job tries the other remote too
  * while tank is loaded.
  */
-export const machineOrder = ({ preferred, movable, tankLoaded, usable }) => {
+export const machineOrder = ({ preferred, movable, tankLoaded, usable, limited = false }) => {
+  if (limited) return usable(preferred) ? [preferred] : [];
   if (!movable) return preferred === 'tank' ? ['tank'] : [...(usable(preferred) ? [preferred] : []), 'tank'];
   const loaded = tankLoaded();
   if (preferred === 'tank' && !loaded) return ['tank'];

@@ -468,3 +468,26 @@ test('with every slot on every machine taken a run waits for the first free one'
   assert.match(out, /e2e-ran-local/);
   assert.match(err, /rack, mac slots are taken, running on tank/);
 });
+
+test('a --cpus run never falls back to an unlimited tank run', () => {
+  const { dir, repo, env, runHeavy, remoteCalls, hold } = setup();
+  const limited = ['--on', 'rack', '--cpus', '0.25', '--', 'sh', '-c', 'echo ran-unlimited'];
+  writeFileSync(join(dir, 'exit-rack'), String(NO_VERDICT_EXIT));
+  const noVerdict = runHeavy(limited);
+  assert.notEqual(noVerdict.status, 0);
+  assert.doesNotMatch(noVerdict.stdout, /ran-unlimited/);
+  assert.equal(remoteCalls()[0].argv[remoteCalls()[0].argv.indexOf('--cpus') + 1], '0.25');
+
+  for (const n of [1, 2]) {
+    hold(join(dir, `lock.rack-${n}.lock`));
+    waitForLock(join(dir, `lock.rack-${n}.lock`));
+  }
+  const busy = spawnSync(process.execPath, [heavy, 'run', ...limited], {
+    cwd: repo,
+    env,
+    encoding: 'utf8',
+    timeout: 3000,
+  });
+  assert.doesNotMatch(busy.stdout, /ran-unlimited/);
+  assert.match(busy.stderr, /slots are taken/);
+});
