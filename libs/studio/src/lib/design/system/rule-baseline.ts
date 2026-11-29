@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 import { addedBaselineNamesOf } from './baseline-history';
 import { Problem } from './problem';
@@ -142,3 +142,35 @@ export const ruleBaselineLinesOf = (product: ResolvedProduct, rules: (rule: stri
   flatOf(readRuleBaseline(product))
     .filter(({ rule }) => rules(rule))
     .map(ruleBaselineLineOf);
+
+/** Drops every baselined hit of `part` from the product's rule baseline, and returns the dropped `<rule> <hit>` lines. */
+export const forgetBaselinedPart = (options: { product: ResolvedProduct; part: string }) => {
+  const file = ruleBaselineFileOf(options.product);
+
+  if (!existsSync(file)) return [];
+
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+
+  if (!isRecord(parsed)) return [];
+
+  const dropped: string[] = [];
+  const kept = Object.fromEntries(
+    Object.entries(parsed).flatMap(([rule, hits]) => {
+      if (!isRecord(hits)) return [[rule, hits]];
+
+      const left = Object.entries(hits).filter(([hit]) => {
+        const gone = hit.startsWith(`${options.part}: `);
+
+        if (gone) dropped.push(`${rule} ${hit}`);
+
+        return !gone;
+      });
+
+      return left.length > 0 || Object.keys(hits).length === 0 ? [[rule, Object.fromEntries(left)]] : [];
+    }),
+  );
+
+  if (dropped.length > 0) writeFileSync(file, `${JSON.stringify(kept, null, 2)}\n`);
+
+  return dropped;
+};

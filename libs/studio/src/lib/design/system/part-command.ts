@@ -3,14 +3,17 @@ import { dirname, isAbsolute, relative, resolve } from 'path';
 import ts from 'typescript';
 import { listComments, resolveComment } from './comments/comment';
 import { approveWritesSync } from './approved-writes';
+import { capabilitiesPlacedOn, REPOINT_FLAG, repointProblemOf, repointsOf, writeRepoints } from './capability-repoint';
 import { partDependenciesOf } from './imports';
 import { partKeyOf, ResolvedProduct } from './resolve-product';
+import { forgetBaselinedPart } from './rule-baseline';
 import { argsOf, authorOf, configOf, NEEDS_AUTHOR, oneProductOf } from './sketch/cli-args';
 import { forgetMerged } from './sketch/merged-parts';
 import { listSketches, parseTarget } from './sketch/sketch';
 import { writeEditorTsconfig } from './system-tsconfig';
 
-export const PART_USAGE = 'part remove <layer>/<name> --by <model id> [--product <name>]';
+export const PART_USAGE =
+  'part remove <layer>/<name> --by <model id> [--product <name>] [--repoint <capability-id>=<layer>/<name>:<action>]...';
 
 const sourceImportsOf = (target: string, folder: string) => {
   const hits: string[] = [];
@@ -78,11 +81,15 @@ const removalProblemOf = ({ target, product, key }: { target: string; product: R
   return null;
 };
 
-/** `et design part remove <layer>/<name> …` deletes a part of a product with its `merged.json` entry, and resolves its comments. */
+/**
+ * `et design part remove <layer>/<name> …` deletes a part of a product with its `merged.json` and rule baseline
+ * entries, resolves its comments, and repoints the capability places on it as `--repoint` names. It refuses while a
+ * capability place on the part has no repoint, and on a part already gone it repoints those places alone.
+ */
 export const designPart = (options: { target: string; argv: string[]; invocation: string }) => {
   const { target, argv, invocation } = options;
   const usage = `usage: ${invocation} ${PART_USAGE}`;
-  const args = argsOf(argv.slice(1), { values: ['--product', '--by'], switches: [] });
+  const args = argsOf(argv.slice(1), { values: ['--product', '--by', REPOINT_FLAG], switches: [] });
 
   if (argv[0] !== 'remove' || typeof args === 'string' || args.positional.length !== 1 || authorOf(args) === null) {
     if (typeof args === 'string') console.error(args);
@@ -111,20 +118,36 @@ export const designPart = (options: { target: string; argv: string[]; invocation
   }
 
   const key = partKeyOf(parsed);
-  const problem = removalProblemOf({ target, product, key });
+  const placed = capabilitiesPlacedOn({ productDir: product.dir, part: key });
+  const repoints = repointsOf(args.repeated[REPOINT_FLAG] ?? []);
+  const part = product.parts.find((candidate) => partKeyOf(candidate) === key);
+  const problem =
+    typeof placed === 'string'
+      ? placed
+      : typeof repoints === 'string'
+        ? repoints
+        : ((part || placed.length === 0 ? removalProblemOf({ target, product, key }) : null) ??
+          repointProblemOf({
+            removed: key,
+            placed,
+            repoints,
+            parts: product.parts.map(partKeyOf).filter((candidate) => candidate !== key),
+          }));
 
-  if (problem) {
+  if (problem || typeof repoints === 'string') {
     console.error(problem);
 
     return 1;
   }
 
-  const part = product.parts.find((candidate) => partKeyOf(candidate) === key);
-
   if (part) {
     rmSync(dirname(part.file), { recursive: true, force: true });
     approveWritesSync(target, [dirname(part.file)]);
   }
+
+  if (repoints.size > 0) approveWritesSync(target, [writeRepoints({ productDir: product.dir, repoints })]);
+
+  const baselined = forgetBaselinedPart({ product, part: key });
 
   forgetMerged({ productDir: product.dir, parts: [key] });
 
@@ -143,7 +166,13 @@ export const designPart = (options: { target: string; argv: string[]; invocation
       note: `${key} removed by ${authorOf(args)}`,
     });
 
-  console.log(`removed ${key} from ${product.name}, resolved ${comments.length} comment(s)`);
+  console.log(
+    `${part ? 'removed' : 'finished the removal of'} ${key} from ${product.name}, resolved ${comments.length} comment(s), ` +
+      `repointed ${repoints.size} capability place(s), dropped ${baselined.length} rule baseline entr(ies)`,
+  );
+
+  for (const [id, place] of repoints) console.log(`  ${id} -> ${place.part}:${place.action}`);
+  for (const line of baselined) console.log(`  baseline dropped: ${line}`);
 
   return 0;
 };

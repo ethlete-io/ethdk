@@ -926,6 +926,12 @@ once to get them. The root default colour theme stays as the product provides it
 application source imports files under that part, and reports each importing file and line.
 Remove or update those imports first.
 
+`part remove` also refuses while a capability in the product's `capabilities.json` has its place on
+that part, and lists each one. Repoint each with `--repoint <capability-id>=<layer>/<name>:<action>`
+(repeatable); the new part must be another part of the product, and `design check` confirms the
+action. Run on a part that is already gone, `part remove` repoints those places alone. It drops the
+part's entries from `rule-baseline.json` too.
+
 `sketch merge`, `part remove` and `commit-hunks` record the content they wrote to a merged part folder,
 a product's `fixtures.ts` or `capabilities.json` in `.git/et-design-approved.log`. A repository can
 check staged changes against that log in a pre-commit hook and refuse a hand edit of a merged part:
