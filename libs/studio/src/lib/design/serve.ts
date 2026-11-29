@@ -572,7 +572,7 @@ const shotStoreOf = (options: {
         ),
       ]);
 
-      // The snapshot folder is named after the server's pid, so its files are gone after a restart; the picture code's asset hash covers them.
+      // The snapshot folder is removed once its build is replaced; the picture code's asset hash covers its files.
       const snapshots = [...new Set([dirname(assetRoot()), realpathSync(dirname(assetRoot()))])];
 
       return [
