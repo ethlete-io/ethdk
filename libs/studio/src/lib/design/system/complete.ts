@@ -1878,6 +1878,7 @@ export const partsCompletenessOf = async (options: {
   warm?: WarmDraw;
   cached?: boolean;
   undeclaredOnly?: boolean;
+  missingStatesOnly?: boolean;
 }): Promise<
   | { gaps: Map<string, CompletenessGap[] | string>; exceptions: ListedException[]; hints: Map<string, string[]> }
   | { unavailable: string }
@@ -1962,6 +1963,26 @@ export const partsCompletenessOf = async (options: {
           declared: declaredControlsOf(definition?.controls) ?? {},
           frames: seen,
         }).filter(isUndeclaredControlGap);
+
+      if (options.missingStatesOnly) {
+        const excepted = withExceptions({
+          part: key,
+          exceptions: readExceptions(owner.dir),
+          hash,
+          gaps: completenessGapsOf({
+            part: key,
+            controls: definition?.controls,
+            states,
+            frames: seen,
+            reviewed: true,
+            grid: definition?.grid,
+          }).filter(isMissingStateGap),
+        });
+
+        exceptions.push(...excepted.listed);
+
+        return excepted.gaps;
+      }
 
       const optionProblems = optionValuesOf(resolved, definition ?? {});
 
@@ -2118,7 +2139,7 @@ export const addedMissingStatesOf = async (options: {
 
   if (parts.length === 0) return { lines: [] };
 
-  const drawn = await partsCompletenessOf({ target, config, product, parts, sketch, warm });
+  const drawn = await partsCompletenessOf({ target, config, product, parts, sketch, warm, missingStatesOnly: true });
 
   if ('unavailable' in drawn) return drawn;
 
@@ -2130,7 +2151,15 @@ export const addedMissingStatesOf = async (options: {
 
   if (missing.length === 0) return { lines: [] };
 
-  const before = await partsCompletenessOf({ target, config, product, parts: missing.map(({ part }) => part), warm });
+  const before = await partsCompletenessOf({
+    target,
+    config,
+    product,
+    parts: missing.map(({ part }) => part),
+    warm,
+    cached: true,
+    missingStatesOnly: true,
+  });
 
   if ('unavailable' in before) return before;
 
