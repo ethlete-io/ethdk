@@ -53,6 +53,7 @@ import { AGENT_MCP_DIALOG_LABELS } from '../../i18n/shell-labels';
                   etCopyButton
                   type="button"
                   size="sm"
+                  variant="tonal"
                 >
                   @if (copyButton.copied()) {
                     <i etIcon="et-check"></i>

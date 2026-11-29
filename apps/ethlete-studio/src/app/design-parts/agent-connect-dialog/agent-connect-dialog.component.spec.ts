@@ -41,6 +41,11 @@ describe('AgentConnectDialogComponent', () => {
     expect(blocks.map((block) => block.querySelectorAll('button[etCopyButton][aria-label="Kopieren"]').length)).toEqual(
       [1, 1, 1],
     );
+    expect(blocks.map((block) => block.querySelector('button[etCopyButton]')?.getAttribute('data-variant'))).toEqual([
+      'tonal',
+      'tonal',
+      'tonal',
+    ]);
     expect(blocks[1]?.querySelector('pre')?.textContent).toContain('codex mcp add ethlete-design-billing-app');
     expect(blocks[2]?.textContent).toContain('In .cursor/mcp.json des Projekts eintragen.');
 
