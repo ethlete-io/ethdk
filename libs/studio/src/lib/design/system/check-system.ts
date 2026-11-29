@@ -1,5 +1,5 @@
 import { failedText } from '../failure-line';
-import { dirname, relative, sep } from 'path';
+import { dirname, join, relative, sep } from 'path';
 import { baseIssuesFileOf, oldRenderIssuesOf } from './base-issues';
 import { designHashOf } from './design-hash';
 import { repoRootOf } from './reachable-files';
@@ -224,6 +224,11 @@ export const checkRules = (options: {
     const problems = [
       ...baselined.problems.filter((problem) => !isInBasePart(product, problem.file)),
       ...uncomparedOf({ product, changed, invocation }),
+      ...uncoveredViewsOf(product).map((view) => ({
+        rule: 'VIEW-COVERAGE',
+        file: join(target, view),
+        message: 'no design part implements this view',
+      })),
     ];
     const allSkips: RuleSkip[] = [
       ...skips,
