@@ -4,7 +4,7 @@ import { studioMark } from '@system/foundations/logo';
 import styles from './about-dialog.css?inline';
 import { ABOUT_DIALOG_LABELS } from '../../../../../apps/ethlete-studio/src/app/i18n/shell-labels';
 
-type Props = { version: string; capped?: boolean };
+type Props = { version: string };
 
 const CLOSE_ATTRIBUTES = `aria-label="${ABOUT_DIALOG_LABELS.close}" data-et-control="close" data-et-action="emit:close" data-can-animate`;
 
@@ -28,18 +28,14 @@ export default definePart({
   states: {
     open: { version: '0.2.0-next.27' },
     'long-version': { version: '0.2.0-next.27+build.20261120.a1b2c3d4e5f6a7b8c9d0' },
-    capped: { version: '0.2.0-next.27', capped: true },
   },
-  scrolls: ['capped'],
   describe: {
     open: 'Über Studio offen über dem Hintergrund; check Titel, Schließen-Knopf, Zeichen, Ethlete Studio, Version und Lizenz.',
     'long-version': 'Eine lange Build-Version; check that the version wraps inside the dialog and nothing overflows.',
-    capped:
-      'Über Studio in einem niedrigen Fenster; check that the content scrolls and the license ends with the same inset as the top.',
   },
   controls: { close: { kind: 'button', input: ['pointer', 'keyboard'] } },
   frame: (body) => `<div class="ad-frame overflow-hidden bg-et-surface-background text-et-surface-text">${body}</div>`,
-  render: ({ version, capped }: Props) =>
+  render: ({ version }: Props) =>
     drawing({
       body: overlayBackdrop(
         dialog({
@@ -47,7 +43,7 @@ export default definePart({
           title: ABOUT_DIALOG_LABELS.title,
           body: content(version),
           close: CLOSE_ATTRIBUTES,
-          attributes: capped ? 'data-et-surface-fill data-capped' : 'data-et-surface-fill',
+          attributes: 'data-et-surface-fill',
         }),
       ),
       styles: [dialogStyles, styles].join('\n'),

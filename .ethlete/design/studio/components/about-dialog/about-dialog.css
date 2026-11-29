@@ -6,7 +6,3 @@
 .ad-wrap {
   overflow-wrap: anywhere;
 }
-
-.ad-frame .et-overlay--dialog[data-capped] {
-  max-block-size: 16rem;
-}

@@ -3,8 +3,6 @@ import { dialog, dialogStyles, overlayBackdrop } from '@ethlete/components/desig
 import styles from './shortcuts-dialog.css?inline';
 import { SHORTCUTS_DIALOG_LABELS } from '../../../../../apps/ethlete-studio/src/app/i18n/shell-labels';
 
-type Props = { capped?: boolean };
-
 const GROUPS = [
   {
     label: SHORTCUTS_DIALOG_LABELS.general,
@@ -56,16 +54,13 @@ export default definePart({
   note: 'Tastenkürzel aus dem Studio-Menü und mit Strg+/: ein SDK-Dialog mit Titel und Schließen-Knopf, darin die Kürzel, die Studio wirklich hat, nach Allgemein und Canvas gruppiert, jedes mit SDK-Tastenkappe. Keine Fußzeile: Esc, der Schließen-Knopf und ein Klick auf den Hintergrund schließen ihn.',
   madeBy: ['claude-opus-5-5', 'design check'],
   widths: [800],
-  states: { open: {}, capped: { capped: true } },
-  scrolls: ['capped'],
+  states: { open: {} },
   describe: {
     open: 'Tastenkürzel offen über dem Hintergrund; check both groups, every label left and its key cap right-aligned.',
-    capped:
-      'Tastenkürzel in einem niedrigen Fenster; check that the list scrolls and its last row ends with the same inset as the top.',
   },
   controls: { close: { kind: 'button', input: ['pointer', 'keyboard'] } },
   frame: (body) => `<div class="sd-frame overflow-hidden bg-et-surface-background text-et-surface-text">${body}</div>`,
-  render: async ({ capped }: Props) =>
+  render: async () =>
     drawing({
       body: overlayBackdrop(
         dialog({
@@ -73,7 +68,7 @@ export default definePart({
           title: SHORTCUTS_DIALOG_LABELS.title,
           body: await list(),
           close: CLOSE_ATTRIBUTES,
-          attributes: capped ? 'data-et-surface-fill data-capped' : 'data-et-surface-fill',
+          attributes: 'data-et-surface-fill',
         }),
       ),
       styles: [dialogStyles, styles].join('\n'),

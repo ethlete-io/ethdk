@@ -2,7 +2,3 @@
   inline-size: 100%;
   max-inline-size: 40rem;
 }
-
-.sd-frame .et-overlay--dialog[data-capped] {
-  max-block-size: 24rem;
-}
