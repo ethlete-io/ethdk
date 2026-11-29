@@ -19,7 +19,7 @@ export const titleSearch = ({ product, part, os, interaction }: Props) => {
     `<button et-button type="button" variant="tonal" color="surface" size="xs" stretchContents class="w-2xl justify-start px-space-2 text-et-surface-text-muted hover:text-et-surface-text active:text-et-surface-text focus-visible:text-et-surface-text [--et-button-gap:var(--space-2)]" aria-haspopup="dialog" data-et-action="opens:command-palette" aria-label="${TITLE_BAR_LABELS.search(product, part)}">${icon(
       'search',
       { size: 14 },
-    )}<span class="flex min-w-0 flex-1 justify-center-safe gap-1 font-ui"><span class="shrink-0">${product}</span><span class="shrink-0" aria-hidden="true">/</span><span class="min-w-0 truncate text-et-surface-text font-ui-strong">${part}</span></span><et-kbd class="[--et-kbd-color:currentColor] [&_.et-kbd-key]:leading-(--text-xs-line)" keys="mod+k" platform="${kbdPlatform(os)}" /></button>`,
+    )}<span class="flex min-w-0 flex-1 justify-center-safe gap-1 font-ui"><span class="shrink-0">${product}</span>${part ? `<span class="shrink-0" aria-hidden="true">/</span><span class="min-w-0 truncate text-et-surface-text font-ui-strong" data-et-skip="TRUNCATED">${part}</span>` : ''}</span><et-kbd class="[--et-kbd-color:currentColor] [&_.et-kbd-key]:leading-(--text-xs-line)" keys="mod+k" platform="${kbdPlatform(os)}" /></button>`,
     'search',
   );
 
@@ -38,7 +38,7 @@ export const { states, grid } = interactionRows<Props, 'studio' | 'long', TitleS
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/components/title-search/title-search.component.ts',
-  note: 'The search field in the window title bar: a wide tonal field that names the product and part you are in and opens the command palette (click or Ctrl K / ⌘ K). Search icon, product name and shortcut are muted at rest and take the full surface text colour when hovered, pressed or focused; the product name is always whole; a part name too long for the field ends in an ellipsis and the label then starts at the left instead of the centre. Each row draws the field at rest, hovered, pressed and focused; the long row cuts the part name off with an ellipsis and shows the macOS shortcut.',
+  note: 'The search field in the window title bar: a wide tonal field that names the product and part you are in and opens the command palette (click or Ctrl K / ⌘ K). Search icon, product name and shortcut are muted at rest and take the full surface text colour when hovered, pressed or focused; the product name is always whole, and without a part the field names the product alone, with no slash; a part name too long for the field ends in an ellipsis and the label then starts at the left instead of the centre. Each row draws the field at rest, hovered, pressed and focused; the long row cuts the part name off with an ellipsis and shows the macOS shortcut.',
   madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5'],
   states,
   grid,
