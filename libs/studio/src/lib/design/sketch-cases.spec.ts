@@ -319,6 +319,20 @@ describe('source labels', () => {
     expect(sourceStatesOf({ files: [source], name: 'hero', layoutPart: true })).toEqual(['off']);
   });
 
+  it('asks a layout part only for group states whose group no element in the source opens (run 1711)', () => {
+    const source = {
+      path: 'katalog.html',
+      text:
+        '<div class="hero-refinement group" data-ambient="on"><div class="group-data-[ambient=off]:hidden"></div>' +
+        '</div><header class="app-shell"><nav class="group-data-[catalog-mode=scrolled]/chrome:invisible"></nav>' +
+        '</header>' +
+        '<div class="group/chrome">x</div>',
+    };
+
+    expect(sourceStatesOf({ files: [source], name: 'app-shell', layoutPart: true })).toEqual(['scrolled']);
+    expect(sourceStatesOf({ files: [source], name: 'hero', layoutPart: true })).toEqual(['off']);
+  });
+
   it('refuses a variant of the button that draws no pressed state, which the source styles', async () => {
     const card = cardSketch();
     const idle = { states: { rest: {}, hover: {} } };

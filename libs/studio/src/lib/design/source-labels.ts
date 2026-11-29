@@ -398,17 +398,35 @@ const elementStatesOf = (text: string, words: string[]) => {
   return states;
 };
 
-const groupStatesOf = (text: string) =>
-  [...text.matchAll(STATE_VARIANT)].flatMap(([, group, , value]) =>
-    group && value && !BOOLEAN_VALUES.has(value) ? [value] : [],
+const switchedGroupsOf = (files: SourceFile[]) =>
+  new Set(
+    files.flatMap(({ text }) =>
+      [...text.matchAll(TAG)].flatMap(([, attributes = '']) =>
+        groupsOf(attributes).flatMap((group) =>
+          [...attributes.matchAll(/(?<![\w-])data-([\w-]+)(?=[\s=>/]|$)/gu)].map(
+            ([, attribute]) => `${group}|${attribute}`,
+          ),
+        ),
+      ),
+    ),
   );
+
+const groupStatesOf = (files: SourceFile[]) => {
+  const switched = switchedGroupsOf(files);
+
+  return files.flatMap(({ text }) =>
+    [...text.matchAll(STATE_VARIANT)].flatMap(([, group, attribute, value, name]) =>
+      group && value && !BOOLEAN_VALUES.has(value) && !switched.has(`${name ?? ''}|${attribute}`) ? [value] : [],
+    ),
+  );
+};
 
 /**
  * The states the source design styles on the elements a part maps to (as in `sourceLabelsOf`, and also an element
  * whose tag or attribute is named after the part, `et-button` for `button`): `aria-pressed` is `pressed`, a Tailwind
  * `data-[x=y]` or `group-data-[x=y]` variant is `y` (`group-data-[catalog-mode=scrolled]` is `scrolled`), a boolean
  * `y` is no state. An element inside a mapped one adds none of its own states, and a group state counts only for a
- * group the mapped element or one inside it opens. A layout part (`layoutPart`) with a mapped element that styles no state takes the `group-data-[x=y]` variants of the whole source.
+ * group the mapped element or one inside it opens. A layout part (`layoutPart`) with a mapped element that styles no state takes the `group-data-[x=y]` variants of the whole source whose group no element opens with that data attribute.
  */
 export const sourceStatesOf = (options: { files: SourceFile[]; name: string; layoutPart?: boolean }): string[] => {
   const words = options.name
@@ -426,8 +444,7 @@ export const sourceStatesOf = (options: { files: SourceFile[]; name: string; lay
     ),
   );
   const own = named ? options.files.flatMap(({ text }) => elementStatesOf(text, named)) : [];
-  const states =
-    own.length > 0 || !named || !options.layoutPart ? own : options.files.flatMap(({ text }) => groupStatesOf(text));
+  const states = own.length > 0 || !named || !options.layoutPart ? own : groupStatesOf(options.files);
 
   return [...new Set(states)];
 };
