@@ -1,3 +1,4 @@
+import { catchError, defer, lastValueFrom, map, of, retry, throwError, timer } from 'rxjs';
 import { createHash } from 'crypto';
 import { readFileSync, utimesSync } from 'fs';
 import { dirname, join } from 'path';
@@ -100,23 +101,51 @@ export const reachableBaseOf = ({ address, family, port }: { address: string; fa
   return `http://${any ? '127.0.0.1' : address}:${port}`;
 };
 
-/** Fetches `url` from the server at `base` as Node sees it; null when it cannot be reached in time. */
-export const fetchServedOf =
-  (base: string): FetchServed =>
-  async ({ url, accept, post }) => {
-    try {
-      const response = await fetch(new URL(url, base), {
-        headers: { ...(accept ? { accept } : {}), ...(typeof post === 'string' ? { [QUIET_HEADER]: '1' } : {}) },
-        ...(typeof post === 'string' ? { method: 'POST', body: post } : {}),
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      const body = Buffer.concat([Buffer.from(`${response.status}\0`), Buffer.from(await response.arrayBuffer())]);
+const fetchOnce = (base: string, { url, accept, post }: ServedRequest) =>
+  fetch(new URL(url, base), {
+    headers: { ...(accept ? { accept } : {}), ...(typeof post === 'string' ? { [QUIET_HEADER]: '1' } : {}) },
+    ...(typeof post === 'string' ? { method: 'POST', body: post } : {}),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  }).then((response) =>
+    response.arrayBuffer().then((bytes) => ({
+      status: response.status,
+      served: {
+        body: Buffer.concat([Buffer.from(`${response.status}\0`), Buffer.from(bytes)]),
+        lines: servedLinesOf(response.headers.get(SERVED_LINES_HEADER)),
+      },
+    })),
+  );
 
-      return { body, lines: servedLinesOf(response.headers.get(SERVED_LINES_HEADER)) };
-    } catch {
-      return null;
-    }
-  };
+/** Vite's answer for a module while its dependency optimizer still runs, as after every server start. */
+const OPTIMIZING_STATUS = 504;
+
+const OPTIMIZING_RETRY_MS = 100;
+
+const OPTIMIZING_RETRIES = 100;
+
+class OptimizingError extends Error {}
+
+/**
+ * Fetches `url` from the server at `base` as Node sees it, asking again while Vite answers that its dependency
+ * optimizer still runs; null when it cannot be reached in time or the optimizer does not settle.
+ */
+export const fetchServedOf =
+  (base: string, { retryMs = OPTIMIZING_RETRY_MS }: { retryMs?: number } = {}): FetchServed =>
+  (request) =>
+    lastValueFrom(
+      defer(() => fetchOnce(base, request)).pipe(
+        map(({ status, served }) => {
+          if (status === OPTIMIZING_STATUS) throw new OptimizingError();
+
+          return served;
+        }),
+        retry({
+          count: OPTIMIZING_RETRIES,
+          delay: (error) => (error instanceof OptimizingError ? timer(retryMs) : throwError(() => error)),
+        }),
+        catchError(() => of(null)),
+      ),
+    );
 
 const servedLinesOf = (header: string | null): string[] => {
   try {

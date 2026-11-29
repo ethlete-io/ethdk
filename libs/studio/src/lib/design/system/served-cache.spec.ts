@@ -169,4 +169,42 @@ describe('served cache inputs', () => {
       await new Promise((done) => server.close(done));
     }
   });
+  it('hits an entry after a server restart while Vite still answers its modules 504 for the dependency optimizer', async () => {
+    const MODULE = '/@fs/app/node_modules/@ethlete/core/design/interactive-styles.ts';
+    let optimizing = 0;
+    const server = createServer((_request, response) => {
+      if (optimizing > 0) {
+        optimizing -= 1;
+        response.statusCode = 504;
+        response.end();
+
+        return;
+      }
+
+      response.end('export const interactiveStyles = "";');
+    });
+
+    await new Promise<void>((done) => server.listen(0, 'localhost', done));
+
+    try {
+      const address = server.address() as AddressInfo;
+      const base = `http://localhost:${address.port}`;
+      const runOf = () => ({
+        store: createServedCache<string>(join(dir, 'cache'), 1e9),
+        served: createServedHashes(base, { fetchServed: fetchServedOf(reachableBaseOf(address), { retryMs: 1 }) }),
+        salt: '',
+      });
+
+      await writeServed(runOf(), {
+        key: 'card',
+        requested: [{ url: `${base}${MODULE}`, accept: null }],
+        value: 'drawn',
+      });
+      optimizing = 3;
+
+      expect(await servedHitOf(runOf(), 'card')).toBe('drawn');
+    } finally {
+      await new Promise((done) => server.close(done));
+    }
+  });
 });
