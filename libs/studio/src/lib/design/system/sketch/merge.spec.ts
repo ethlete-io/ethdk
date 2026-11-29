@@ -19,6 +19,7 @@ import {
 } from '../comments/comment';
 import { resolveProduct } from '../resolve-product';
 import { discardSketch, mergeSketch } from './merge';
+import { drawsAtRest, withAtRest } from './override-round-one';
 import { changedOutsideSketchOf, readMergeDecision, readMergeNote, readMerged, recordMerged } from './merged-parts';
 import {
   createSketch,
@@ -337,6 +338,38 @@ describe('mergeSketch', { timeout: 60_000 }, () => {
     expect(existsSync(join(target, DESIGN_DIR, 'acme-base/components/card/card.ts'))).toBe(true);
     expect(existsSync(found.sketch.dir)).toBe(false);
     expect(existsSync(sketchReportPath({ checkout: target, sketch: found.sketch }))).toBe(false);
+  }, 120_000);
+
+  it('merges a round 1 pick of an override sketch without its atRest wrap, so every state is kept (B1001)', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const target = acme();
+    const product = resolveAcme(target);
+    const drafted = createSketch({
+      product,
+      sketch: { layer: 'elements', name: 'hero' },
+      variants: ['a', 'b'],
+    }) as Sketch;
+
+    for (const variant of ['a', 'b']) {
+      const file = join(drafted.dir, variant, 'elements/hero/hero.ts');
+      const wrapped = withAtRest(readFileSync(file, 'utf8'), []);
+
+      expect(wrapped).not.toBeNull();
+      writeFileSync(file, wrapped as string);
+    }
+
+    const found = { product, sketch: picked(markSketchReady({ checkout: target, sketch: drafted }) as Sketch) };
+    const states = (source: string) => source.slice(source.indexOf('states'));
+    const before = states(readFileSync(join(heroOf(target), 'hero.ts'), 'utf8'));
+
+    expect(merge(target, found)).toEqual(['elements/hero']);
+
+    const merged = readFileSync(join(heroOf(target), 'hero.ts'), 'utf8');
+
+    expect(drawsAtRest(merged)).toBe(false);
+    expect(merged).not.toContain('atRest');
+    expect(states(merged)).toBe(before);
   }, 120_000);
 
   it("keeps the target part's note when the merge gives a reason without replaceNote", () => {
