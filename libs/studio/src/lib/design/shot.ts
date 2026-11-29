@@ -341,13 +341,10 @@ const SCROLL_END_SCRIPT = `(async () => {
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 })()`;
 
-const STRIP_TEXT_SCRIPT = `(() => {
-  const root = document.querySelector('#root');
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const texts = [];
-  while (walker.nextNode()) texts.push(walker.currentNode);
-  for (const node of texts) node.textContent = '';
-  root.style.width = 'max-content';
+export const STRIP_TEXT_SCRIPT = `(() => {
+  const style = document.createElement('style');
+  style.textContent = '#root, #root * { -webkit-text-fill-color: transparent !important; text-shadow: none !important; caret-color: transparent !important; transition: none !important; } #root text { fill: transparent !important; stroke: transparent !important; }';
+  document.querySelector('#root').append(style);
 })()`;
 
 /**
