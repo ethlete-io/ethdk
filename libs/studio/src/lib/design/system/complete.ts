@@ -2094,3 +2094,58 @@ export const addedUndeclaredControlsOf = async (options: {
 
   return { lines };
 };
+
+const missingStateGapsOf = (gaps: CompletenessGap[] | string | undefined) =>
+  Array.isArray(gaps) ? gaps.filter(isMissingStateGap) : null;
+
+/**
+ * The missing-state open points a sketch variant adds to the merged stateful parts of `parts`: a control state a rule
+ * requires that the merged part draws and the variant does not. Answers the gap lines, or why it could not draw.
+ */
+export const addedMissingStatesOf = async (options: {
+  target: string;
+  config: DesignConfig;
+  product: ResolvedProduct;
+  sketch: SketchVariant;
+  parts: string[];
+  warm?: WarmDraw;
+}): Promise<{ lines: string[] } | { unavailable: string }> => {
+  const { target, config, product, sketch, warm } = options;
+  const parts = product.parts
+    .filter((part) => part.layer !== 'pages' && part.layer !== 'foundations')
+    .map(partKeyOf)
+    .filter((key) => options.parts.includes(key));
+
+  if (parts.length === 0) return { lines: [] };
+
+  const drawn = await partsCompletenessOf({ target, config, product, parts, sketch, warm });
+
+  if ('unavailable' in drawn) return drawn;
+
+  const missing = parts.flatMap((part) => {
+    const gaps = missingStateGapsOf(drawn.gaps.get(part));
+
+    return gaps && gaps.length > 0 ? [{ part, gaps }] : [];
+  });
+
+  if (missing.length === 0) return { lines: [] };
+
+  const before = await partsCompletenessOf({ target, config, product, parts: missing.map(({ part }) => part), warm });
+
+  if ('unavailable' in before) return before;
+
+  const lines = missing.flatMap(({ part, gaps }) => {
+    const merged = missingStateGapsOf(before.gaps.get(part));
+
+    if (!merged) return [];
+
+    const known = new Set(merged.map((gap) => gap.target));
+
+    return [...new Map(gaps.filter((gap) => !known.has(gap.target)).map((gap) => [gap.target, gap])).values()].map(
+      (gap) =>
+        `MISSING-STATE ${part}: variant ${sketch.variant} drops state ${gap.target.slice(part.length + 1)} the rule requires - ${completenessGapLineOf(gap)}`,
+    );
+  });
+
+  return { lines };
+};

@@ -59,7 +59,7 @@ import {
 } from './system/sketch/no-visible-change';
 import { coverPartProblemOf, editCovers } from './system/sketch/covered-diffs';
 import { unviewedShotLinesOf, VariantChange } from './system/sketch/viewed-shots';
-import { addedUndeclaredControlsOf } from './system/complete';
+import { addedMissingStatesOf, addedUndeclaredControlsOf } from './system/complete';
 import { discardSketch, mergeSketch } from './system/sketch/merge';
 import { embedderCheckAroundMerge } from './system/sketch/merge-embedders';
 import {
@@ -1047,6 +1047,7 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
     alike: started(timedPhase('same-states', () => sameStateLines(shots))),
     weak: started(timedPhase('weak-states', () => weakStateWarnings(shots))),
     undeclared: started(timedPhase('undeclared', () => undeclaredLinesOf(shots))),
+    missing: started(timedPhase('missing-states', () => missingStateLinesOf(shots))),
     regions: started(
       targetsInProduct({ product, sketch })
         ? timedPhase('region-check', () =>
@@ -1094,6 +1095,7 @@ const checkedAndReady = async (
       alike: Promise<string[]>;
       weak: Promise<string[]>;
       undeclared: Promise<string[] | string>;
+      missing: Promise<string[] | string>;
       regions: Promise<RegionCheck | null>;
     };
   },
@@ -1165,6 +1167,15 @@ const checkedAndReady = async (
     return readyRefused(
       { product, sketch },
       `${undeclared.join('\n')}\n${sketch.target} draws controls no controls entry declares - declare them before ready`,
+    );
+
+  const missing = await checks.missing;
+
+  if (typeof missing === 'string') return readyRefused({ product, sketch }, missing);
+  if (missing.length > 0)
+    return readyRefused(
+      { product, sketch },
+      `${missing.join('\n')}\n${sketch.target} drops a control state a completeness rule requires - draw it before ready`,
     );
 
   const changes = targetsInProduct({ product, sketch })
@@ -1601,19 +1612,24 @@ const unloadedLinesOf = async (options: {
   warm?: WarmDraw;
 }) => (await variantsThatDoNotLoad(options)).map((line) => `${options.sketch.target} ${line}`);
 
-const undeclaredLinesOf = async (options: {
+type VariantGapsOptions = {
   target: string;
   config: DesignConfig;
   product: ResolvedProduct;
   sketch: Sketch;
   warm?: WarmDraw;
-}) => {
+};
+
+const addedGapLinesOf = async (
+  options: VariantGapsOptions,
+  addedOf: typeof addedUndeclaredControlsOf,
+): Promise<string[] | string> => {
   const { sketch } = options;
   const lines: string[] = [];
 
   for (const variant of sketch.variants.filter((name) => !rejectionOf(sketch, name))) {
     const { changed } = mergePreviewOf({ product: options.product, sketch, variant });
-    const added = await addedUndeclaredControlsOf({
+    const added = await addedOf({
       ...options,
       sketch: { target: sketch.target, variant },
       parts: changed,
@@ -1626,6 +1642,10 @@ const undeclaredLinesOf = async (options: {
 
   return lines;
 };
+
+const undeclaredLinesOf = (options: VariantGapsOptions) => addedGapLinesOf(options, addedUndeclaredControlsOf);
+
+const missingStateLinesOf = (options: VariantGapsOptions) => addedGapLinesOf(options, addedMissingStatesOf);
 
 const baseCommitOf = (options: { context: Context; product: ResolvedProduct; sketch: Sketch }) => {
   const { context, product, sketch } = options;
