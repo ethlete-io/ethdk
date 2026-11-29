@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { referenceAccentOf } from './accent.mjs';
 import { cliFreshnessOf, cliVersionIn, newestPublishedCli } from './cli-fresh.mjs';
+import { designEnvOf, designToolOf } from './design-tool.mjs';
 import { clientCommitsSince, DEFAULT_MAX_AGE_DAYS, dueReasonOf, lastRunOf, openRowsOfRun, RUN_RECORD } from './due.mjs';
 import { writeImageSet } from './image-set.mjs';
 import { SDK_LIBS } from './sdk-skew.mjs';
@@ -60,10 +61,11 @@ const buildSdk = (dir) => {
     cwd: dir,
     env: { ...process.env, NX_NO_CLOUD: 'true', NX_DAEMON: 'false' },
   });
+  run('node', [join(dir, 'tools/scripts/design-cli-runtime.mjs')], { cwd: dir });
   return dir;
 };
 
-const runAgent = ({ runDir, target, model }) => {
+const runAgent = ({ runDir, target, model, env }) => {
   const order = readFileSync(join(here, 'order.md'), 'utf8');
   const claude = [
     'claude',
@@ -80,7 +82,7 @@ const runAgent = ({ runDir, target, model }) => {
   const out = openSync(transcript, 'w');
   const result = spawnSync(join(cleanSlate, 'sandbox.sh'), [target, '--', ...claude], {
     stdio: ['ignore', out, 'inherit'],
-    env: { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}` },
+    env: { ...env, PATH: `${dirname(process.execPath)}:${env.PATH}` },
   });
   closeSync(out);
   return result.status;
@@ -91,13 +93,20 @@ const judge = async (options) => (await import('./judge.mjs')).judgeRun({ expect
 
 if (values.judge) {
   const runDir = resolve(values.judge);
-  await judge({ runDir, target: join(runDir, 'tomflix'), sdk: values.sdk && resolve(values.sdk) });
+  const sdk = values.sdk && resolve(values.sdk);
+  await judge({
+    runDir,
+    target: join(runDir, 'tomflix'),
+    sdk,
+    env: sdk ? designEnvOf(designToolOf(sdk)) : process.env,
+  });
   process.exit(0);
 }
 
 if (values['if-due']) {
   const last = lastRunOf(resolve(values.out));
-  const clientCommits = last?.sdkCommit ? clientCommitsSince({ repo, sdkCommit: last.sdkCommit }) : null;
+  const clientCommits =
+    last?.sdkCommit || last?.since ? clientCommitsSince({ repo, sdkCommit: last.sdkCommit, since: last.since }) : null;
   const queuePath = join(repo, 'plans', 'QUEUE.md');
   const open =
     last && existsSync(queuePath) ? openRowsOfRun({ queue: readFileSync(queuePath, 'utf8'), runName: last.name }) : [];
@@ -149,6 +158,7 @@ writeFileSync(
 const sdk = values.sdk
   ? resolve(values.sdk)
   : buildSdk(join(homedir(), '.cache/ethlete-scratch', `client-run-sdk-${stamp}`));
+const designEnv = designEnvOf(designToolOf(sdk));
 run('bash', [
   join(cleanSlate, 'make-copy.sh'),
   resolve(values.source),
@@ -168,7 +178,7 @@ run(
     ...['design', 'product', 'new', 'tomflix', '--base', '@ethlete/components', '--from-project', 'tomflix'],
     ...['--colors', 'dark', '--accent', referenceAccentOf(resolve(values.reference))],
   ],
-  { cwd: target },
+  { cwd: target, env: designEnv },
 );
 run('git', ['add', '.ethlete/design'], { cwd: target });
 run(
@@ -194,10 +204,10 @@ const entries = writeImageSet({
 cpSync(resolve(values.reference), join(`${target}-home`, 'alter-katalog'), { recursive: true });
 console.log(`client-run: image set of ${entries.length} titles, ${entries.filter((e) => !e.logo).length} without logo`);
 
-const status = runAgent({ runDir, target, model: values.model });
+const status = runAgent({ runDir, target, model: values.model, env: designEnv });
 console.log(`client-run: agent exited ${status}`);
-await judge({ runDir, target });
-const registration = registrationOutcomeOf(registerInStudio({ target }));
+await judge({ runDir, target, env: designEnv });
+const registration = registrationOutcomeOf(registerInStudio({ target, env: designEnv }));
 console.log(registration.line);
 if (!values.sdk) run('node', [join(repo, 'tools/scripts/scratch-checkout.mjs'), '--remove', sdk]);
 process.exitCode = registration.exitCode;

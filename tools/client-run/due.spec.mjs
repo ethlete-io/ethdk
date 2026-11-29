@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -41,8 +41,17 @@ describe('dueReasonOf', () => {
     assert.equal(dueReasonOf({ last: run(), now, clientCommits: 0 }), null);
   });
 
-  it('judges a recent run without a recorded commit by its age only', () => {
-    assert.equal(dueReasonOf({ last: run({ sdkCommit: null }), now, clientCommits: null }), null);
+  it('is due when commits after the mtime of a run without a recorded commit change the tool', () => {
+    const last = run({ sdkCommit: null, since: new Date(2026, 10, 25, 2, 55) });
+    assert.equal(
+      dueReasonOf({ last, now, clientCommits: 66 }),
+      '66 commits since 2026-11-25-0236 change what the client agent uses',
+    );
+  });
+
+  it('is not due for a recent run without a recorded commit when nothing changed since its mtime', () => {
+    const last = run({ sdkCommit: null, since: new Date(2026, 10, 25, 2, 55) });
+    assert.equal(dueReasonOf({ last, now, clientCommits: 0 }), null);
   });
 });
 
@@ -63,12 +72,21 @@ describe('lastRunOf', () => {
       name: '2026-11-25-0236',
       startedAt: new Date(2026, 10, 25, 2, 36),
       sdkCommit: 'def456',
+      since: null,
     });
   });
 
-  it('gives a run without a record no commit', () => {
-    mkdirSync(join(out, '2026-11-26-0900'));
-    assert.equal(lastRunOf(out).sdkCommit, null);
+  it('gives a run without a record no commit and its dir mtime as since', () => {
+    const dir = join(out, '2026-11-26-0900');
+    const mtime = new Date(2026, 10, 26, 9, 40);
+    mkdirSync(dir);
+    utimesSync(dir, mtime, mtime);
+    assert.deepEqual(lastRunOf(out), {
+      name: '2026-11-26-0900',
+      startedAt: new Date(2026, 10, 26, 9, 0),
+      sdkCommit: null,
+      since: mtime,
+    });
   });
 });
 
@@ -86,6 +104,22 @@ describe('clientCommitsSince', () => {
     assert.equal(count, 3);
     assert.deepEqual(calls, [
       { command: 'git', args: ['rev-list', '--count', 'abc123..HEAD', '--', ...CLIENT_PATHS], cwd: '/repo' },
+    ]);
+  });
+
+  it('counts the commits after a date when the run has no commit', () => {
+    const calls = [];
+    clientCommitsSince({
+      repo: '/repo',
+      sdkCommit: null,
+      since: new Date('2026-11-25T01:55:49Z'),
+      spawn: (command, args) => {
+        calls.push(args);
+        return { status: 0, stdout: '66\n' };
+      },
+    });
+    assert.deepEqual(calls, [
+      ['rev-list', '--count', '--since=2026-11-25T01:55:49.000Z', 'HEAD', '--', ...CLIENT_PATHS],
     ]);
   });
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # usage: sandbox.sh <target-dir> -- <command...>      e.g. sandbox.sh ~/dev/tomflix-clean -- claude
 # env: SANDBOX_ALLOW_HOSTS=host,host,...  HTTPS hosts (port 443) the sandbox may reach through the proxy
+#      ETHLETE_STUDIO_DESIGN=<runtime>/src/bin.js  design tool for `et design`; <runtime> is mounted read-only
 # On a terminal the command runs in a tmux server of its own inside the sandbox, so `agent-sessions restart`
 # works in it while the host tmux socket stays unreachable.
 set -euo pipefail
@@ -62,6 +63,13 @@ for dir in .design-explore .vite .vite-temp .cache; do
   mkdir -p "$target/node_modules/$dir"
   args+=(--bind "$target/node_modules/$dir" "$target/node_modules/$dir")
 done
+design_tool=""
+if [ -n "${ETHLETE_STUDIO_DESIGN:-}" ]; then
+  [ -f "$ETHLETE_STUDIO_DESIGN" ] || die "ETHLETE_STUDIO_DESIGN names no file: $ETHLETE_STUDIO_DESIGN"
+  design_tool=$(readlink -f "$ETHLETE_STUDIO_DESIGN")
+  design_runtime=$(dirname "$(dirname "$design_tool")")
+  args+=(--ro-bind "$design_runtime" "$design_runtime")
+fi
 args+=(
   --chdir "$target"
   --clearenv
@@ -71,6 +79,7 @@ args+=(
   --setenv NO_PROXY localhost,127.0.0.1 --setenv no_proxy localhost,127.0.0.1 --setenv NODE_USE_ENV_PROXY 1 --setenv YARN_HTTP_PROXY "$proxy_url" --setenv YARN_HTTPS_PROXY "$proxy_url"
   --setenv CLEAN_SLATE_SANDBOX 1 --setenv SANDBOX_SESSION "$session" --setenv NX_NO_CLOUD true --setenv NX_DAEMON false --setenv COREPACK_ENABLE_DOWNLOAD_PROMPT 0
 )
+[ -z "$design_tool" ] || args+=(--setenv ETHLETE_STUDIO_DESIGN "$design_tool")
 
 cat > "$home/.tmux.conf" <<'TMUX'
 set -g status off

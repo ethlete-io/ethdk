@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const RUN_RECORD = 'run.json';
@@ -24,7 +24,10 @@ const startOfStamp = (name) => {
   return new Date(year, month - 1, day, hour, minute);
 };
 
-/** The newest stamped run under `out` with its `run.json` record; a run without a record has no SDK commit. */
+/**
+ * The newest stamped run under `out` with its `run.json` record. A run without a recorded SDK commit gets its
+ * dir's mtime as `since`, so the commits after it can still be counted.
+ */
 export const lastRunOf = (out) => {
   if (!existsSync(out)) return null;
   const name = readdirSync(out)
@@ -35,12 +38,17 @@ export const lastRunOf = (out) => {
 
   const recordPath = join(out, name, RUN_RECORD);
   const record = existsSync(recordPath) ? JSON.parse(readFileSync(recordPath, 'utf8')) : {};
-  return { name, startedAt: startOfStamp(name), sdkCommit: record.sdkCommit ?? null };
+  const sdkCommit = record.sdkCommit ?? null;
+  return { name, startedAt: startOfStamp(name), sdkCommit, since: sdkCommit ? null : statSync(join(out, name)).mtime };
 };
 
-/** Counts the commits after `sdkCommit` up to HEAD of `repo` that touch `CLIENT_PATHS`; null when git does not know the commit. */
-export const clientCommitsSince = ({ repo, sdkCommit, spawn = spawnSync }) => {
-  const result = spawn('git', ['rev-list', '--count', `${sdkCommit}..HEAD`, '--', ...CLIENT_PATHS], {
+/**
+ * Counts the commits up to HEAD of `repo` that touch `CLIENT_PATHS`: after `sdkCommit`, or without one, committed
+ * after the date `since`. Null when git fails, e.g. on an unknown commit.
+ */
+export const clientCommitsSince = ({ repo, sdkCommit, since, spawn = spawnSync }) => {
+  const range = sdkCommit ? [`${sdkCommit}..HEAD`] : [`--since=${since.toISOString()}`, 'HEAD'];
+  const result = spawn('git', ['rev-list', '--count', ...range, '--', ...CLIENT_PATHS], {
     cwd: repo,
     encoding: 'utf8',
   });
@@ -54,8 +62,12 @@ export const dueReasonOf = ({ last, now, maxAgeDays = DEFAULT_MAX_AGE_DAYS, clie
 
   const ageDays = Math.floor((now.getTime() - last.startedAt.getTime()) / DAY_MS);
   if (ageDays >= maxAgeDays) return `the last run ${last.name} is ${ageDays} days old`;
-  if (!last.sdkCommit) return null;
-  if (clientCommits === null) return `the SDK commit ${last.sdkCommit} of ${last.name} is not in this repo`;
+  if (!last.sdkCommit && !last.since) return null;
+  if (clientCommits === null) {
+    return last.sdkCommit
+      ? `the SDK commit ${last.sdkCommit} of ${last.name} is not in this repo`
+      : `git could not count the commits since ${last.name}`;
+  }
   if (clientCommits > 0) return `${clientCommits} commits since ${last.name} change what the client agent uses`;
 
   return null;

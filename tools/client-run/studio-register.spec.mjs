@@ -18,6 +18,20 @@ describe('registerInStudio', () => {
     assert.equal(calls[0].options.env.CLEAN_SLATE_SANDBOX, '');
   });
 
+  it('runs the design tool of the run env, not an installed Studio', () => {
+    const calls = [];
+    registerInStudio({
+      target: '/runs/2026-11-29-0100/tomflix',
+      env: { ETHLETE_STUDIO_DESIGN: '/sdk/cli-runtime/src/bin.js' },
+      spawn: (command, args, options) => {
+        calls.push(options);
+        return { status: 0 };
+      },
+    });
+
+    assert.equal(calls[0].env.ETHLETE_STUDIO_DESIGN, '/sdk/cli-runtime/src/bin.js');
+  });
+
   it('fails the run when Studio did not take it, as in run 2026-11-25-0236', () => {
     const outcome = registrationOutcomeOf(1);
 

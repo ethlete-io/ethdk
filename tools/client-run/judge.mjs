@@ -31,11 +31,11 @@ const freePort = () =>
     });
   });
 
-const startServer = async (target, log) => {
+const startServer = async (target, log, env) => {
   const port = await freePort();
   const child = spawn('node', ['node_modules/@ethlete/cli/src/index.js', 'design'], {
     cwd: target,
-    env: { ...process.env, DE_PORT: String(port) },
+    env: { ...env, DE_PORT: String(port) },
     stdio: ['ignore', log, log],
   });
   const deadline = Date.now() + 180_000;
@@ -257,7 +257,7 @@ const katalogOf = (target) => {
 };
 
 /** Starts a design server of its own on the run's copy, judges what Studio would show, and writes `findings.md`. */
-export const judgeRun = async ({ runDir, target, sdk, expected = { sketches: [] } }) => {
+export const judgeRun = async ({ runDir, target, sdk, env = process.env, expected = { sketches: [] } }) => {
   const shotsDir = join(runDir, 'shots');
   mkdirSync(shotsDir, { recursive: true });
   const transcriptFile = join(runDir, 'transcript.jsonl');
@@ -271,10 +271,12 @@ export const judgeRun = async ({ runDir, target, sdk, expected = { sketches: [] 
     cpSync(join(sdk, 'dist/libs/cli'), join(target, 'node_modules/@ethlete/cli'), { recursive: true });
   }
   const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
-  const server = await startServer(target, openSync(join(runDir, 'judge-server.log'), 'w')).catch(async (error) => {
-    await browser.close();
-    throw error;
-  });
+  const server = await startServer(target, openSync(join(runDir, 'judge-server.log'), 'w'), env).catch(
+    async (error) => {
+      await browser.close();
+      throw error;
+    },
+  );
   try {
     const { shots, sketches, parts, skipped } = await collectShots({
       base: server.base,
