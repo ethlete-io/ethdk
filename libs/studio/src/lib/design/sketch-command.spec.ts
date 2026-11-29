@@ -2137,6 +2137,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
       expect.stringMatching(
         /^ {2}before ready, draw a state per case the old design or the brief shows of this part: .*pressed.*desktop.*phone.*scrolled.*without an image.*longest text/u,
       ),
+      '  sketch cases components/button --product acme <state,state> --by <model id>   record those cases first: ready then refuses a variant without a state per case',
       '  sketch check components/button --product acme',
       '  shot components/button --states --variants --product acme   look at it: ready refuses a pixel diff without a viewed shot',
       '  sketch ready components/button --product acme --by <model id>',
@@ -2780,7 +2781,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
         'acme',
       ),
     ).toBe(0);
-    expect(lines.splice(lines.indexOf('Next:')).length).toBe(9);
+    expect(lines.splice(lines.indexOf('Next:')).length).toBe(10);
     expect(lines.splice(-3)).toEqual([
       `components/button in progress: ${DESIGN_DIR}/acme/sketches/components-button with a, b`,
       `  a: ${DESIGN_DIR}/acme/sketches/components-button/a/components/button/button.ts  assets: ${DESIGN_DIR}/acme/sketches/components-button/a/assets/`,

@@ -136,9 +136,11 @@ import { TypecheckResult } from './typecheck';
 import { hasPersonName, PERSON_NAME_REFUSAL } from './person-names';
 import { lintGateLinesOf, variantLintFilesOf } from './design-lint';
 import { builderPickOf } from './system/sketch/undesigned-sketch';
+import { addCases, casesOf, missingCaseLines, readCases } from './sketch-cases';
 
 export const SKETCH_USAGE = [
-  'sketch new <layer>/<name> [<layer>/<name>…] --variants a,b --by <model id> [--like <layer>/<name>[:<variant>]] [--name <sketch name>] [--round <title>] [--note <text>] [--asks <state,state>] [--variant-note <variant>=<text>]… [--override | --into-base] [--ready] [--product <name>]',
+  'sketch new <layer>/<name> [<layer>/<name>…] --variants a,b --by <model id> [--like <layer>/<name>[:<variant>]] [--name <sketch name>] [--round <title>] [--note <text>] [--asks <state,state>] [--cases <state,state>] [--variant-note <variant>=<text>]… [--override | --into-base] [--ready] [--product <name>]',
+  'sketch cases <layer>/<name> [<state,state>] --by <model id> [--product <name>]',
   'sketch variant <layer>/<name> <variant>[,<variant>…] --from <variant> --by <model id> [--round <title> --note <why the running round lost> [--round-note <what the new round shows>] [--asks <state,state>]] [--product <name>]',
   'sketch round <layer>/<name> <round> [--title <text>] [--note <text>] [--drops <state,state>] [--asks <state,state>] --by <model id> [--product <name>]',
   'sketch covers <layer>/<name> [[<layer>/<name>:]<state>[@<x>,<y>,<w>,<h>]…] --by <model id> [--product <name>]',
@@ -188,6 +190,8 @@ const FLAG_HELP: Record<string, string> = {
   '--drops': 'the states the round drops on purpose, a comma list',
   '--asks':
     "the states the round asks its question in, a comma list; ready refuses two variants that differ in one by under 2 % of the frame (default: the states the round's variants add, else the states they change)",
+  '--cases':
+    'every case the source design (old design or brief) shows of this part, as the state names that draw it (mobile, hover, focus, long-title, new-episode); ready refuses a variant without a state per case, and no command removes one',
   '--variant':
     'the variant the command is about; on merge, the only live variant of a sketch with no pick; on recommend, the variant other sketches draw a new part of this one in; on sub-part, the variant that builds the parts',
   '--allowed-by':
@@ -240,6 +244,7 @@ const VERDICTS = new Set(['reject', 'reopen', 'withdraw']);
 
 const WRITES = new Set([
   'new',
+  'cases',
   'target',
   'variant',
   'round',
@@ -412,6 +417,10 @@ const opened = (context: Context) => {
 
   if (typeof like === 'string') return fail(like);
 
+  const cases = args.values['--cases'] === undefined ? [] : casesOf(args.values['--cases']);
+
+  if (typeof cases === 'string') return fail(cases);
+
   const override = args.flags.has('--override');
   const intoBase = args.flags.has('--into-base');
 
@@ -432,6 +441,8 @@ const opened = (context: Context) => {
   });
 
   if (typeof sketch === 'string') return fail(sketch);
+
+  if (cases.length > 0) addCases(sketch, cases);
 
   formatSketch({ target, sketch, variants: sketch.variants });
   console.log(
@@ -498,7 +509,12 @@ const nextStepsOf = (sketch: Sketch, productSource: ResolvedProduct) => {
           `  sketch round ${sketch.target} ${running.key} --product ${product} --note "<what the round shows>" --by <model id>`,
         ]
       : []),
-    '  before ready, draw a state per case the old design or the brief shows of this part: pressed, desktop and phone width, scrolled or hidden, without an image, the longest text, each badge and kind of item - name the state after the case; no check knows these cases',
+    '  before ready, draw a state per case the old design or the brief shows of this part: pressed, desktop and phone width, scrolled or hidden, without an image, the longest text, each badge and kind of item - name the state after the case',
+    ...(readCases(sketch).length > 0
+      ? [`  cases ready refuses to go without: ${readCases(sketch).join(', ')}`]
+      : [
+          `  sketch cases ${at} <state,state> --by <model id>   record those cases first: ready then refuses a variant without a state per case`,
+        ]),
     `  sketch check ${at}`,
     ...noteLanguageLineOf(productSource),
     `  shot ${sketch.targets[0]} --states --variants --product ${product}   look at it: ready refuses a pixel diff without a viewed shot`,
@@ -524,6 +540,24 @@ const variantNotesOf = (pairs: string[], variants: string[]): Map<string, string
 
   return notes;
 };
+
+const casesRecorded = (context: Context) =>
+  withSketch(context, ({ sketch }) => {
+    const asked = context.args.positional[1];
+    const cases = asked === undefined ? [] : casesOf(asked);
+
+    if (typeof cases === 'string') return fail(cases);
+
+    const all = cases.length > 0 ? addCases(sketch, cases) : readCases(sketch);
+
+    console.log(
+      all.length > 0
+        ? `${sketch.target} cases: ${all.join(', ')} - ready refuses a variant without a state per case`
+        : `${sketch.target} records no cases: sketch cases ${sketch.target} <state,state> --by <model id>`,
+    );
+
+    return 0;
+  });
 
 const VARIANT_USAGE =
   'usage: sketch variant <layer>/<name> <variant>[,<variant>…] --from <variant> [--round <title> --note <why the running round lost> [--round-note <what the new round shows>] [--asks <state,state>]]';
@@ -1043,6 +1077,14 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
   });
 
   if (identical === null) return heldEdit(context, { product, sketch });
+
+  const uncovered = await timedPhase('cases', () => missingCaseLines(shots));
+
+  if (uncovered.length > 0)
+    return readyRefused(
+      { product, sketch },
+      `${uncovered.join('\n')}\n${sketch.target} lacks a state for a case of the source design - draw it before ready`,
+    );
 
   if (identical.length > 0)
     return readyRefused(
@@ -2134,6 +2176,7 @@ const checkedShots = async (
       refuse(
         await timedPhase('mark-drift', () => sampleMarkDriftLines({ target, config, product, sketch, warm: shots })),
       );
+      refuse(await timedPhase('cases', () => missingCaseLines({ target, config, product, sketch, warm: shots })));
       refuse(await timedPhase('state-inner', () => stateInnerLines({ target, config, product, sketch, warm: shots })));
       refuse(
         await timedPhase('interaction-round', () =>
@@ -2584,6 +2627,7 @@ const subPartsMarked = (context: Context) =>
 
 const COMMANDS: Record<string, (context: Context) => number | Promise<number>> = {
   new: created,
+  cases: casesRecorded,
   variant: varied,
   round: roundEdited,
   note: noteEdited,
