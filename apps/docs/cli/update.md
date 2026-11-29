@@ -11,7 +11,7 @@ Never bump an `@ethlete/*` range by hand. The version that lands is what selects
 ## What one run does
 
 1. Reads every `@ethlete/*` dependency of every `package.json` in the repo, in `dependencies`, `devDependencies` and `peerDependencies`.
-2. Asks the registry which version each dist tag points at, and picks one target per package.
+2. Asks the registry which version each dist tag points at, and picks one target per package. A failed lookup does not stop the others: they are updated, then `et update` exits `1` with a `Not updated` list naming each package left behind and why.
 3. Prints the plan, one line per package.
 4. Writes the new ranges into every manifest that declares the package, keeping the `^` or `~` each range was written with.
 5. Records the plan in `.ethlete/update/pending.json`, so an interrupted run can be continued.

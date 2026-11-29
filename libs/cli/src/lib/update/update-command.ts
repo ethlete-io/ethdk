@@ -634,15 +634,10 @@ const resume = async (options: {
   return exitAfterAgent({ agentFailed: result.agentFailed, invocation });
 };
 
-/**
- * Moves this repo's `@ethlete/*` dependencies to a newer version and runs the migrations those versions
- * ship. Everything the codemods cannot decide is written to a task list under `.ethlete/update`.
- */
-export const updateCommand = async ({
-  argv,
-  root = process.cwd(),
-  invocation = 'et update',
-}: UpdateCommandOptions): Promise<number> => {
+const runUpdate = async (
+  { argv, root = process.cwd(), invocation = 'et update' }: UpdateCommandOptions,
+  leftBehind: string[],
+): Promise<number> => {
   const args = parseUpdateArgs(argv);
 
   if (args.help) {
@@ -707,6 +702,8 @@ export const updateCommand = async ({
   const resolved = await resolveUpdates({ root, manager, declared, version: args.version, tag: args.tag });
 
   for (const problem of resolved.problems) console.error(`  ${problem}`);
+
+  leftBehind.push(...resolved.problems);
 
   if (resolved.updates.length === 0) {
     if (resolved.problems.length > 0) {
@@ -851,4 +848,23 @@ export const updateCommand = async ({
   if (result.agentFailed) return exitAfterAgent({ agentFailed: true, invocation });
 
   return rangeProblems.length > 0 ? 1 : 0;
+};
+
+/**
+ * Moves this repo's `@ethlete/*` dependencies to a newer version and runs the migrations those versions
+ * ship. Everything the codemods cannot decide is written to a task list under `.ethlete/update`.
+ * Packages that resolved are still updated when another lookup fails, then the command exits 1 and names
+ * each package it left behind.
+ */
+export const updateCommand = async (options: UpdateCommandOptions): Promise<number> => {
+  const leftBehind: string[] = [];
+  const code = await runUpdate(options, leftBehind);
+
+  if (leftBehind.length === 0) return code;
+
+  console.error(
+    `\nNot updated (${leftBehind.length}), the rest was:\n${leftBehind.map((line) => `  ${line}`).join('\n')}`,
+  );
+
+  return code === 0 ? 1 : code;
 };

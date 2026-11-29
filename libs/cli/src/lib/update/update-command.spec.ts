@@ -849,3 +849,54 @@ describe('et update on a stable line with a newer major on next', () => {
     expect(output).toContain('a newer major is on "next": 6.0.0-next.3 - run et update --tag next');
   });
 });
+
+describe('a failed registry lookup of one named package', () => {
+  it('exits 1 and names the package left behind, while the other is lifted', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'cli-update-lookup-'));
+
+    writeJson(join(root, 'package.json'), {
+      name: 'app',
+      packageManager: 'yarn@4.17.0',
+      devDependencies: { '@ethlete/agent-rules': '0.1.0-next.45', '@ethlete/cli': '^3.0.0-next.46' },
+    });
+    writeJson(join(root, 'nx.json'), {});
+    writeJson(join(root, 'node_modules', 'nx', 'package.json'), {});
+    writeJson(join(root, 'node_modules', '@ethlete', 'cli', 'package.json'), {
+      name: '@ethlete/cli',
+      version: '3.0.0-next.46',
+    });
+    writeJson(join(root, 'node_modules', '@ethlete', 'agent-rules', 'package.json'), {
+      name: '@ethlete/agent-rules',
+      version: '0.1.0-next.45',
+    });
+    spawnSync.mockReturnValue({ status: 0 });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        decodeURIComponent(String(url)).endsWith('@ethlete/cli')
+          ? new Response(
+              JSON.stringify({
+                'dist-tags': { next: '3.0.0-next.50' },
+                versions: { '3.0.0-next.46': {}, '3.0.0-next.50': {} },
+              }),
+            )
+          : new Response('busy', { status: 503 }),
+      ),
+    );
+
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const code = await updateCommand({ argv: ['cli', 'agent-rules'], root });
+    const out = error.mock.calls.map((call) => call.join(' ')).join('\n');
+
+    expect(code).toBe(1);
+    expect(out).toMatch(/Not updated \(1\)[\s\S]*@ethlete\/agent-rules/);
+    expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies).toEqual({
+      '@ethlete/agent-rules': '0.1.0-next.45',
+      '@ethlete/cli': '^3.0.0-next.50',
+    });
+
+    rmSync(root, { recursive: true, force: true });
+  });
+});
