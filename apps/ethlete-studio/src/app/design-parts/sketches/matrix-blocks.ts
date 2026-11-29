@@ -144,3 +144,10 @@ export const variantsLeaveMatrixOf = ({
 
   return matrix < STACK_BELOW_SCALE && stacked >= STACK_BELOW_SCALE;
 };
+
+/**
+ * How far the frame in `column` of a matrix line moves left, so a line narrower than the matrix column keeps one column
+ * gap between its frames: `track` is the column width, `line` the width the line's frames draw at, both in px.
+ */
+export const matrixLineShiftOf = ({ column, track, line }: { column: number; track: number; line: number }) =>
+  column * Math.max(0, track - line);

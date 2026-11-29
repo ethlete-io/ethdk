@@ -81,6 +81,7 @@ import {
   MATRIX_LABEL_MIN,
   MATRIX_MIN_COLUMN,
   matrixBlocksOf,
+  matrixLineShiftOf,
   matrixWidthFit,
   variantsLeaveMatrixOf,
 } from './matrix-blocks';
@@ -1003,6 +1004,18 @@ export class SketchesComponent {
     return this.transposed() ? Math.min(scale * this.lineFactorOf(state), Math.max(1, scale)) : scale;
   }
 
+  protected matrixShiftOf(state: string, column: number) {
+    const shift = this.matrixShiftPxOf(state, column);
+
+    return shift > 0 ? `${-shift}px 0` : null;
+  }
+
+  protected matrixHeadShiftOf(state: string, column: number) {
+    const shift = this.matrixShiftPxOf(state, column) * this.previewScale();
+
+    return shift > 0 ? `${-shift}px 0` : null;
+  }
+
   protected shownHeightOf(row: SketchRow, item: SketchShot) {
     const crop = this.croppedOf(item.state)?.crop;
 
@@ -1191,6 +1204,17 @@ export class SketchesComponent {
     const span = 2 + lines * 2;
 
     return `${block * span + 1} / span ${span}`;
+  }
+
+  private matrixShiftPxOf(state: string, column: number) {
+    const headMin = MATRIX_HEAD_MIN / this.previewScale();
+    const scale = this.scale();
+
+    return matrixLineShiftOf({
+      column,
+      track: Math.max(this.widest() * scale, headMin),
+      line: Math.max((this.lineWidths().get(state) ?? this.widest()) * this.lineScaleOf(state, scale), headMin),
+    });
   }
 
   private lineFactorOf(state: string) {
