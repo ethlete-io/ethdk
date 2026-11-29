@@ -45,6 +45,32 @@ of the script to `C:\Users\trbor\ethlete-rr\` after its bundle transfer, then ca
 
 The container reaches services on the rack's Windows side or the distro at `host.docker.internal`.
 
+## Power and wake (B935)
+
+The rack sleeps (S3) after 60 min without input on AC: `STANDBYIDLE` and `UNATTENDSLEEP` (the timeout after a
+wake without user input, Windows default 2 min) are both 3600 s in the active scheme, set with
+`powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP <alias> 3600` and `powercfg /setactive SCHEME_CURRENT`.
+Hibernate is off on this machine, so S3 is the only sleep state. The NIC (Intel I226-V, MAC `58:47:CA:75:FE:EF`) is
+wake-armed (`powercfg /devicequery wake_armed`) for magic packets from S3 and S5, and for wake patterns: a TCP
+connect or ping to `192.168.1.115` wakes a sleeping rack as well.
+
+The MAC and broadcast address live in `HOSTS.rack.wake` in `remote-run.mjs`. `rack-wake.mjs` sends the magic packet
+(UDP broadcast, port 9) and waits for port 22:
+
+- `heavy.mjs`: a rack that misses the 3 s probe gets a wake from a detached `rack-wake.mjs wait rack`, and the job
+  goes to tank at once; later jobs find the rack awake. Only `--on rack` (or `HEAVY_MACHINE=rack`) waits, up to
+  60 s, then falls back to tank.
+- `remote-run.mjs --host rack` (also the `next` mirror) waits up to 60 s before its first ssh call.
+
+Measured on 2026-11-29: from the packet to ssh, WSL and Docker answering takes 5 to 8 s.
+
+Windows does not count an ssh session as activity. Each `remote-run` to the rack holds a system-required power
+request for its whole run: a second ssh session runs a Git Bash loop that reads a heartbeat line every 20 s and
+starts a PowerShell `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` holder that ends when that loop
+ends. Windows OpenSSH passes neither EOF nor the disconnect on to the session's processes, so the loop ends after
+90 s without a heartbeat. `powercfg /requests` lists the holder as `[PROCESS] ...powershell.exe` under `SYSTEM`.
+`REMOTE_RUN_WAKE=off` turns wake and hold off (the remote-run spec sets it).
+
 ## The `next` mirror (B815)
 
 `node tools/scripts/next-mirror.mjs watch` polls `refs/heads/next` every 15 s and runs

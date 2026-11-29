@@ -14,12 +14,14 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnWithParent } from './kill-with-parent.mjs';
+import { holdAwake, wakeAndWait } from './rack-wake.mjs';
 import { registerRun } from './run-registry.mjs';
 
 export const HOSTS = {
   rack: {
     ssh: 'trbor@192.168.1.115',
     shell: '& "C:\\Program Files\\Git\\bin\\bash.exe" -l -s; exit $LASTEXITCODE',
+    wake: { mac: '58:47:CA:75:FE:EF', broadcast: '192.168.1.255' },
   },
   mac: {
     ssh: 'ethlete-mac',
@@ -373,7 +375,9 @@ export const remoteRun = async (opts) => {
   const entry = process.env['REMOTE_RUN_NO_REGISTRY']
     ? { finish: () => undefined }
     : registerRun({ machine: opts.host, label: `remote-run ${opts.suite}`, command: opts.suite, log });
+  let hold;
   const end = (code, reason) => {
+    hold?.release();
     entry.finish(code);
     return finish(file, code, reason);
   };
@@ -387,6 +391,13 @@ export const remoteRun = async (opts) => {
   };
 
   tee(`[remote-run] ${opts.host} ${sha} slot ${opts.slot}, log ${log}\n`, process.stdout);
+  if (host.wake && process.env['REMOTE_RUN_WAKE'] !== 'off') {
+    const wake = await wakeAndWait(host);
+    if (wake.woken)
+      tee(`[remote-run] ${opts.host} ${wake.awake ? 'woke' : 'did not wake'} in ${wake.ms} ms\n`, process.stderr);
+    if (!wake.awake) return noVerdict(255, `${opts.host} is asleep`);
+    hold = holdAwake(host);
+  }
   let haves = '';
   const init = await runSsh(host, initScript(), {
     onData: (chunk, stream) => (stream === process.stdout ? (haves += chunk) : tee(chunk, stream)),

@@ -86,6 +86,7 @@ const run = (args, env = {}, { without = [] } = {}) => {
     env: gitEnv({
       PATH: without.length ? `${dir}:${dirname(process.execPath)}` : `${dir}:${process.env.PATH}`,
       STUB_LOG: stubLog,
+      REMOTE_RUN_WAKE: 'off',
       TMPDIR: dir,
       RUN_REGISTRY_DIR: join(dir, 'runs'),
       ...env,

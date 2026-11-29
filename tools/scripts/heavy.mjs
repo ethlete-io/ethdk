@@ -14,6 +14,7 @@ import {
   snapshotWorkingTree,
   tankIsLoaded,
 } from './heavy-route.mjs';
+import { wakeForRun } from './rack-wake.mjs';
 import { NO_VERDICT_EXIT } from './remote-run.mjs';
 import { localMachine, registerRun, teeRun } from './run-registry.mjs';
 import { removeRunTmp, runTmpDir } from './tmp-sweep.mjs';
@@ -115,8 +116,15 @@ const tryRun = (argv, { label, machine, n, run, cwd, env = process.env, onStart 
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const usableRemote = (machine) => {
-  const health = machineHealth(machine);
+const usableRemote = (machine, wanted) => {
+  const probed = machineHealth(machine);
+  const health = process.env['HEAVY_SSH']
+    ? probed
+    : wakeForRun(machine, {
+        health: probed,
+        wait: machine === wanted,
+        recheck: () => machineHealth(machine),
+      });
   if (!health.usable) console.error(`heavy: ${machine} ${health.reason}, skipping it`);
   return health.usable;
 };
@@ -133,7 +141,7 @@ const runMachines = (command, wanted, remoteOpts) => {
     preferred,
     movable,
     tankLoaded: () => (loaded = tankIsLoaded()),
-    usable: usableRemote,
+    usable: (machine) => usableRemote(machine, wanted),
   });
   if (loaded && order.length > 1) console.error(`heavy: tank is loaded, trying ${order.join(', ')}`);
   return order;
