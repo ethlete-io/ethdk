@@ -145,6 +145,9 @@ type Drawn = { part: DrawnPart } | { slug: string };
 
 type Size = Pick<DesignPreset, 'width' | 'height'>;
 
+/** Must match the height frame.ts reports for its live view, or a call picture and its live frame differ. */
+const DRAWING_HEIGHT_SCRIPT = 'Math.ceil(document.documentElement.getBoundingClientRect().height)';
+
 type Frame = {
   search: string;
   size: Size | null;
@@ -159,6 +162,7 @@ type Frame = {
   boxes: boolean;
   textless: boolean;
   titleless: boolean;
+  fitHeight: boolean;
 };
 
 type GraphModule = { id: string | null; file?: string | null; importers: Set<GraphModule> };
@@ -695,10 +699,19 @@ export const createPartShooter = (options: {
           y: frame.crop.y + (origin?.y ?? 0),
         };
         const shotOptions = frame.checker ? { ...SHOT_OPTIONS, omitBackground: false } : SHOT_OPTIONS;
-        const clip = crop ? crop : rootBox ? pixelBoxOf(rootBox) : null;
+        const drawingBox =
+          frame.fitHeight && !crop && !rootBox
+            ? {
+                x: 0,
+                y: 0,
+                width: viewportOf(frame.size).width,
+                height: Math.max(1, Number(await page.evaluate(DRAWING_HEIGHT_SCRIPT))),
+              }
+            : null;
+        const clip = crop ? crop : rootBox ? pixelBoxOf(rootBox) : drawingBox;
 
         const boxes =
-          clip && !crop
+          rootBox && !crop
             ? compareBoxesIn(
                 await page.evaluate(
                   compareBoxesScriptOf({
@@ -706,7 +719,7 @@ export const createPartShooter = (options: {
                     panes: DRAWN_PANES,
                   }),
                 ),
-                clip,
+                pixelBoxOf(rootBox),
               )
             : null;
 
@@ -828,6 +841,7 @@ export const createPartShooter = (options: {
     params: URLSearchParams;
     size: Size | null;
     clip?: boolean;
+    fitHeight?: boolean;
     emptySlots?: string | null;
     slotFill?: string | null;
     checker?: boolean;
@@ -903,6 +917,7 @@ export const createPartShooter = (options: {
       boxes: options.boxes ?? false,
       textless,
       titleless,
+      fitHeight: options.fitHeight ?? false,
     };
     const drawHere = () =>
       (waiting.queued = drawQueue.run(
@@ -1029,6 +1044,7 @@ export const createPartShooter = (options: {
       search: new URLSearchParams({ call: slug, variant }),
       params,
       size: { width },
+      fitHeight: true,
       want,
       onSource,
     });

@@ -2602,13 +2602,51 @@ const CASES = [
       if (process.env['STUDIO_E2E_LEGACY_SHOTS'])
         await page.screenshot({ path: join(process.env['STUDIO_E2E_LEGACY_SHOTS'], 'legacy-call.png') });
       const loaded = shown.filter((picture) => picture.loaded).length;
+      const heights = await page.evaluate(
+        (sources) =>
+          Promise.all(
+            sources.map(
+              (src) =>
+                new Promise((done) => {
+                  const shot = new URL(src, location.href);
+                  const width = Number(shot.searchParams.get('width'));
+                  const image = new Image();
+                  const frame = document.createElement('iframe');
+                  const answers = { picture: null, drawing: null };
+                  const settle = () => answers.picture !== null && answers.drawing !== null && done(answers);
+                  const listen = ({ data, source }) => {
+                    if (source !== frame.contentWindow || data?.type !== 'design-explore:height') return;
+                    window.removeEventListener('message', listen);
+                    frame.remove();
+                    answers.drawing = data.height;
+                    settle();
+                  };
+
+                  image.onload = () => {
+                    answers.picture = Math.round((image.naturalHeight * width) / image.naturalWidth);
+                    settle();
+                  };
+                  image.src = shot.href;
+                  window.addEventListener('message', listen);
+                  frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:800px;border:0`;
+                  frame.src = shot.href.replace('/__design/shot?', '/frame.html?');
+                  document.body.append(frame);
+                }),
+            ),
+          ),
+        shown.map((picture) => picture.src),
+      );
+      const misfit = heights.filter(({ picture, drawing }) => Math.abs(picture - drawing) > 1);
 
       return {
         ok:
           shown.length > 0 &&
           loaded === shown.length &&
+          misfit.length === 0 &&
           shown.every((picture) => picture.src.includes('/__design/shot?')),
-        detail: `${loaded}/${shown.length} pictures of ${LEGACY_CALL} loaded`,
+        detail: `${loaded}/${shown.length} pictures of ${LEGACY_CALL} loaded, picture/drawing heights ${heights
+          .map(({ picture, drawing }) => `${picture}/${drawing}`)
+          .join(' ')}`,
       };
     },
   },
