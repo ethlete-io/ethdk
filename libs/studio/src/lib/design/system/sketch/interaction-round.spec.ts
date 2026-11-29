@@ -19,6 +19,7 @@ const productOf = () => {
 const restOnly = { states: { logo: {}, fallback: {} }, grid: { rows: { logo: { rest: 'logo' } } } };
 
 const interactive = (interactions: string[]) => ({
+  controls: { play: { kind: 'button', input: ['pointer', 'keyboard'] } },
   states: Object.fromEntries(['logo', ...interactions.map((each) => `logo-${each}`)].map((state) => [state, {}])),
   grid: {
     rows: { logo: { rest: 'logo', ...Object.fromEntries(interactions.map((each) => [each, `logo-${each}`])) } },
@@ -68,6 +69,27 @@ describe('interactionRoundLinesOf', () => {
     const dropped = { ...picked, rounds: picked.rounds.map((round) => ({ ...round, drops: ['disabled'] })) };
 
     expect(await interactionRoundLinesOf({ product, sketch: dropped, load })).toEqual([]);
+  });
+
+  it('asks for no interaction round for a part with only embedded controls', async () => {
+    const product = productOf();
+    const picked = addVariant({
+      sketch: titleCard(product),
+      variant: 'c',
+      from: 'a',
+      round: { title: 'Interaktion', lostNote: 'a is the base' },
+    }) as Sketch;
+    const load = loading({
+      c: {
+        ...restOnly,
+        controls: { close: { kind: 'button', input: ['pointer', 'keyboard'] } },
+        render: () => ({
+          body: '<div><button data-et-part="components/button" data-et-control="close">Close</button></div>',
+        }),
+      },
+    });
+
+    expect(await interactionRoundLinesOf({ product, sketch: picked, load })).toEqual([]);
   });
 
   it('leaves a sketch of a part the product has alone', async () => {

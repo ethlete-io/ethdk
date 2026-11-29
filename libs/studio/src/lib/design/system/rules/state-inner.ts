@@ -2,6 +2,8 @@ import { DesignConfig } from '../../design-config';
 import { WarmDraw } from '../../warm-draw';
 import { PartModuleLoader, withPartLoader } from '../action-lost';
 import { STATE_INNER_RULE } from '../build-ready-contract';
+import { isInteractionState } from '../complete';
+import { folderModulesOf } from '../imports';
 import { Problem } from '../problem';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from '../resolve-product';
 
@@ -27,9 +29,9 @@ const VOID = new Set([
 ]);
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title']);
 
-type Instance = { key: string; parent: number; markup: string };
+type Instance = { key: string; parent: number; markup: string; sharedRoot: boolean };
 
-type Owned = { page: string; instances: Instance[] };
+type Owned = { page: string; instances: Instance[]; controls: Set<string> };
 
 const keysOf = (attributes: string, pattern: RegExp) =>
   pattern.exec(attributes)?.[1]?.split(/\s+/u).filter(Boolean) ?? [];
@@ -57,6 +59,7 @@ const ownedOf = (
   { own, controlParts }: { own: string; controlParts: Record<string, string> },
 ): Owned => {
   const instances: Instance[] = [];
+  const controls = new Set<string>();
   const open: number[] = [];
   let page = '';
   let at = 0;
@@ -87,20 +90,24 @@ const ownedOf = (
     const leaf = VOID.has(tag) || selfClosing === '/';
     const slots = keysOf(attributes, SLOT_ATTRIBUTE);
     const marked = keysOf(attributes, PART_ATTRIBUTE);
-    const controlPart = controlParts[keysOf(attributes, CONTROL_ATTRIBUTE)[0] ?? ''];
-    const parts = marked.length === 0 && controlPart ? [controlPart] : marked;
+    const [control] = keysOf(attributes, CONTROL_ATTRIBUTE);
+    const controlPart =
+      control !== undefined && Object.prototype.hasOwnProperty.call(controlParts, control)
+        ? controlParts[control]
+        : null;
+    const parts = marked.length > 0 ? marked.filter((key) => !slots.includes(key)) : controlPart ? [controlPart] : [];
+    const ownIndex = parts.indexOf(own);
     let owner = current;
 
     while (owner >= 0 && slots.includes(instances[owner]?.key ?? '')) owner = instances[owner]?.parent ?? -1;
 
-    if (parts.length > 0 && !parts.includes(own)) {
-      const key = parts[parts.length - 1] ?? '';
-
+    for (const key of parts.slice(0, ownIndex < 0 ? undefined : ownIndex).reverse()) {
       append(owner, `<et-inner-part ${key}>`);
-      instances.push({ key, parent: owner, markup: '' });
+      instances.push({ key, parent: owner, markup: '', sharedRoot: ownIndex >= 0 });
       owner = instances.length - 1;
     }
 
+    if (control !== undefined && owner < 0) controls.add(control);
     append(owner, token);
 
     if (RAW_TEXT.has(tag) && !leaf) {
@@ -117,7 +124,7 @@ const ownedOf = (
 
   append(open[open.length - 1] ?? -1, markup.slice(at));
 
-  return { page, instances };
+  return { page, instances, controls };
 };
 
 const chainOf = (instances: Instance[], index: number) => {
@@ -144,6 +151,18 @@ export const innerOnlyPartOf = (options: {
   const base = ownedOf(options.base, owner);
   const state = ownedOf(options.state, owner);
 
+  return differingPartOf({ base, state });
+};
+
+const differingPartOf = ({
+  base,
+  state,
+  interaction,
+}: {
+  base: Owned;
+  state: Owned;
+  interaction?: boolean;
+}): string | null => {
   if (base.page !== state.page || base.instances.length !== state.instances.length) return null;
 
   const chains = state.instances.flatMap((instance, index) =>
@@ -152,7 +171,9 @@ export const innerOnlyPartOf = (options: {
   const [first = [], ...rest] = chains;
   const holder = first.find((index) => rest.every((chain) => chain.includes(index)));
 
-  return holder === undefined ? null : (state.instances[holder]?.key ?? null);
+  const instance = holder === undefined ? undefined : state.instances[holder];
+
+  return instance && (interaction || !instance.sharedRoot) ? instance.key : null;
 };
 
 const bodyOf = async (render: (props: unknown) => unknown, props: unknown) => {
@@ -161,6 +182,33 @@ const bodyOf = async (render: (props: unknown) => unknown, props: unknown) => {
     .catch(() => null);
 
   return isRecord(drawn) && typeof drawn['body'] === 'string' ? drawn['body'] : null;
+};
+
+export const hasOwnedControls = async ({ own, definition }: { own: string; definition: unknown }) => {
+  if (!isRecord(definition) || !isRecord(definition['controls'])) return false;
+
+  const controls = Object.keys(definition['controls']);
+  const controlParts = controlPartsOf(definition['controls']);
+  const local = controls.filter(
+    (id) => !Object.prototype.hasOwnProperty.call(controlParts, id) || controlParts[id] === own,
+  );
+
+  if (local.length === 0) return false;
+  if (typeof definition['render'] !== 'function' || !isRecord(definition['states'])) return true;
+
+  const render = (props: unknown) => (definition['render'] as (props: unknown) => unknown).call(definition, props);
+
+  for (const props of Object.values(definition['states'])) {
+    const body = await bodyOf(render, props);
+
+    if (body === null) return true;
+
+    const drawn = ownedOf(body, { own, controlParts });
+
+    if (local.some((id) => drawn.controls.has(id))) return true;
+  }
+
+  return false;
 };
 
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -200,6 +248,21 @@ const changesUnseenProp = async (options: {
 
 export type InnerOnlyState = { state: string; base: string; part: string };
 
+const restStatesOf = (grid: unknown): Map<string, string> =>
+  new Map(
+    isRecord(grid) && isRecord(grid['rows'])
+      ? Object.values(grid['rows']).flatMap((row) => {
+          if (!isRecord(row) || typeof row['rest'] !== 'string') return [];
+
+          const rest = row['rest'];
+
+          return Object.entries(row).flatMap(([column, state]) =>
+            typeof state === 'string' && (isInteractionState(column) || column === 'disabled') ? [[state, rest]] : [],
+          );
+        })
+      : [],
+  );
+
 /**
  * The states of a part definition that differ only inside one embedded part from the default state (the first) or
  * from another state whose props they all repeat, each with that state and the part.
@@ -211,30 +274,43 @@ export const innerOnlyStatesOf = async (options: { own: string; definition: unkn
 
   const render = (props: unknown) => (definition['render'] as (props: unknown) => unknown).call(definition, props);
   const states = Object.entries(definition['states']);
-  const bodies = new Map<string, string | null>();
-
-  for (const [state, props] of states) bodies.set(state, await bodyOf(render, props));
-
   const [first] = states;
   const controlParts = controlPartsOf(definition['controls']);
+  const rests = restStatesOf(definition['grid']);
+  const bodies = new Map<string, { body: string; ownership: Owned }>();
+
+  for (const [state, props] of states) {
+    const body = await bodyOf(render, props);
+
+    if (body) bodies.set(state, { body, ownership: ownedOf(body, { own, controlParts }) });
+  }
 
   const found: InnerOnlyState[] = [];
 
-  for (const [state, props] of states.slice(1)) {
-    const body = bodies.get(state);
+  for (const [state, props] of states) {
+    const drawn = bodies.get(state);
+    const rest = rests.get(state);
 
-    if (!body) continue;
+    if (!drawn?.ownership.instances.length || (state === first?.[0] && rest === undefined)) continue;
 
     for (const [base, baseProps] of states) {
-      const baseBody = bodies.get(base);
+      const baseline = bodies.get(base);
 
-      if (base === state || !baseBody || baseBody === body || (base !== first?.[0] && !repeatsProps(props, baseProps)))
-        continue;
+      if (base === state || !baseline || baseline.body === drawn.body) continue;
+      if (rest !== undefined ? base !== rest : base !== first?.[0] && !repeatsProps(props, baseProps)) continue;
 
-      const part = innerOnlyPartOf({ own, base: baseBody, state: body, controlParts });
+      const part = differingPartOf({
+        base: baseline.ownership,
+        state: drawn.ownership,
+        interaction: rest !== undefined || isInteractionState(state),
+      });
 
       if (!part) continue;
-      if (isRecord(props) && isRecord(baseProps) && (await changesUnseenProp({ render, props, baseProps, baseBody })))
+      if (
+        isRecord(props) &&
+        isRecord(baseProps) &&
+        (await changesUnseenProp({ render, props, baseProps, baseBody: baseline.body }))
+      )
         continue;
 
       found.push({ state, base, part });
@@ -275,11 +351,14 @@ export const stateInnerOf = async (options: {
   return problems;
 };
 
-const EMBEDS_PART = /@system\/(?:components|elements|pages)\/|\bpart\s*:\s*['"`](?:components|elements)\//u;
+const EMBEDS_PART =
+  /@system\/(?:components|elements|pages)\/|@shared\/|@ethlete\/components\/design\/dialog\b|\bdata-et-part\s*=|\bpart\s*:\s*['"`](?:components|elements)\//u;
 
-/** Whether STATE-INNER checks `part`: an own page, or an own part of any layer that embeds a part or names one for a control. */
 export const checksInnerStates = (part: ResolvedPart) =>
-  part.origin !== 'base' && (part.layer === 'pages' || EMBEDS_PART.test(part.source));
+  part.origin !== 'base' &&
+  (part.layer === 'pages' ||
+    EMBEDS_PART.test(part.source) ||
+    folderModulesOf(part).some(({ source }) => EMBEDS_PART.test(source)));
 
 /** `STATE-INNER` for the own parts of `product`, or of `part` / `parts` only, loading each state's markup without a browser. */
 export const stateInnerProblemsOf = async (options: {

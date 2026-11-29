@@ -63,6 +63,26 @@ describe('innerOnlyPartOf', () => {
 });
 
 describe('innerOnlyStatesOf', () => {
+  it('flags a child-only focus row and keeps a state that opens a host surface', async () => {
+    const definition = {
+      states: {
+        rest: { force: '', content: 'short' },
+        long: { force: '', content: 'long' },
+        'long-focus-visible': { force: 'focus-visible', content: 'long' },
+        opened: { force: 'focus-visible', content: 'long', open: true },
+      },
+      grid: { rows: { long: { rest: 'long', 'focus-visible': 'long-focus-visible' } } },
+      controls: Object.fromEntries([['close', { kind: 'button', part: 'components/button' }]]),
+      render: ({ force, content, open }: { force: string; content: string; open?: boolean }) => ({
+        body: `<section data-et-part="elements/shell components/dialog"><p data-et-slot="elements/shell">${content}</p><button data-et-control="close" data-et-force="${force}">Close</button>${open ? '<aside data-et-surface="host.open">Options</aside>' : ''}</section>`,
+      }),
+    };
+
+    expect(await innerOnlyStatesOf({ own: 'components/dialog', definition })).toEqual([
+      { state: 'long-focus-visible', base: 'long', part: 'components/button' },
+    ]);
+  });
+
   const definition = {
     states: {
       rest: {},
@@ -126,13 +146,11 @@ describe('an App Shell drawing the hover of its search button', () => {
     ]);
   });
 
-  it('checks an own part of any layer that embeds a part', () => {
-    const source = "controls: { 'shell-search': { kind: 'button', part: 'components/button' } }";
+  it('checks an own part when its ownership declaration comes from a helper', () => {
+    const source =
+      "import { sharedControls } from '@shared/controls'; export default definePart({ controls: sharedControls });";
 
     expect(checksInnerStates({ layer: 'elements', origin: 'product', source } as ResolvedPart)).toBe(true);
     expect(checksInnerStates({ layer: 'components', origin: 'base', source } as ResolvedPart)).toBe(false);
-    expect(checksInnerStates({ layer: 'components', origin: 'product', source: 'controls: {}' } as ResolvedPart)).toBe(
-      false,
-    );
   });
 });

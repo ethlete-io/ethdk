@@ -79,7 +79,22 @@ export default definePart<{ state: string }>({
 
 const ALL = ['hover', 'focus-visible', 'active'];
 
-const acme = () => {
+const embeddedButtonOf = (forces: string[]) => `import { definePart, drawing } from '@design-system';
+
+export default definePart<{ force?: string }>({
+  note: 'An embedded close button.',
+  controls: { close: { kind: 'button', input: ['pointer', 'keyboard'] } },
+  states: { rest: {}, ${forces.map((force) => `${JSON.stringify(force)}: { force: ${JSON.stringify(force)} }`).join(', ')} },
+  describe: { rest: 'Rest.', ${forces.map((force) => `${JSON.stringify(force)}: ${JSON.stringify(force)}`).join(', ')} },
+  grid: { columns: ['rest', 'hover', 'focus-visible', 'active'], rows: { close: { rest: 'rest', ${forces.map((force) => `${JSON.stringify(force)}: ${JSON.stringify(force)}`).join(', ')} } } },
+  render: ({ force }) => drawing({
+    body: '<div><button etOverlayClose class="et-icon-button" data-et-control="close" data-et-action="emit:close" data-et-force="' + (force ?? '') + '">Close</button></div>',
+    styles: 'button { background: white; } button:hover { background: silver; } button:focus-visible { outline: 2px solid black; } button:active { background: gray; }',
+  }),
+});
+`;
+
+const acme = (source = moreOf(ALL)) => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-sketch-ready-missing-'));
 
   cpSync(join(__dirname, 'system/__fixtures__'), target, { recursive: true });
@@ -88,7 +103,7 @@ const acme = () => {
   const dir = join(target, DESIGN_DIR, 'acme/components/more');
 
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'more.ts'), moreOf(ALL));
+  writeFileSync(join(dir, 'more.ts'), source);
 
   const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
 
@@ -152,6 +167,30 @@ describe('sketch ready on a variant that drops a required control state', { time
     drawVariant(target, ['focus-visible', 'hover', 'active']);
 
     expect(await sketch(target, 'ready', 'components/more', '--product', 'acme')).toBe(0);
+    expect(lines.join('\n')).not.toContain('MISSING-STATE');
+  });
+
+  it("accepts removing an embedded button's interaction rows", async (context) => {
+    if (!(await chromiumOf(process.cwd()))) return context.skip('no playwright to draw the parts');
+
+    const target = acme(embeddedButtonOf(ALL));
+    const lines = output();
+
+    expect(await sketch(target, 'new', 'components/more', '--variants', 'a', '--note', 'n', '--product', 'acme')).toBe(
+      0,
+    );
+    expect(await sketch(target, 'round', 'components/more', 'r1', '--drops', ALL.join(','), '--product', 'acme')).toBe(
+      0,
+    );
+    writeFileSync(
+      join(target, DESIGN_DIR, 'acme/sketches/components-more/a/components/more/more.ts'),
+      embeddedButtonOf([]),
+    );
+
+    lines.length = 0;
+    const code = await sketch(target, 'ready', 'components/more', '--product', 'acme');
+
+    expect(code, lines.join('\n')).toBe(0);
     expect(lines.join('\n')).not.toContain('MISSING-STATE');
   });
 });

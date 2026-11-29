@@ -5,9 +5,11 @@ import { join } from 'path';
 import { Readable } from 'stream';
 import { describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, readConfig } from './design-config';
+import { completenessGapsOf } from './system/complete';
 import { openPointsAnswer } from './system/open-points.fixtures';
 import { createComment } from './system/comments/comment';
 import { drawnFindingsOf } from './system/drawn-open-points';
+import { missingStatesOf } from './system/read-open-points';
 import { oneProductOf } from './system/sketch/cli-args';
 import { createSketch, decideSketch, markSketchReady, Sketch, variantDirOf } from './system/sketch/sketch';
 import { ResolvedProduct } from './system/resolve-product';
@@ -197,6 +199,44 @@ describe('openPointsAnswer', { timeout: 30_000 }, () => {
         },
         drawn: true,
         points: [{ kind: 'missing-state', control: 'remove' }],
+      },
+    });
+  });
+
+  it('suggests missing states for the host control but not its embedded button', async () => {
+    const part = 'components/chip';
+    const button = { kind: 'button', input: ['pointer', 'keyboard'] };
+    vi.mocked(drawnFindingsOf).mockImplementationOnce(async () => {
+      const gaps = completenessGapsOf({
+        part,
+        controls: { host: button, remove: button },
+        states: ['rest'],
+        frames: [
+          {
+            state: 'rest',
+            interaction: null,
+            controls: [
+              { id: 'host', forced: [] },
+              { id: 'remove', forced: [], owner: 'components/button' },
+            ],
+            surfaces: [],
+          },
+        ],
+        reviewed: true,
+      });
+
+      return { missingStates: missingStatesOf(new Map([[part, gaps]])), busyStates: [], issues: [] };
+    });
+
+    const answer = await openPointsAnswer(ask(checkout(), `/?product=app-a&part=${part}&draw=true`));
+
+    expect(answer).toMatchObject({
+      status: 200,
+      body: {
+        points: ['host', 'host.hover', 'host.active', 'host.focus-visible'].map((control) => ({
+          kind: 'missing-state',
+          control,
+        })),
       },
     });
   });

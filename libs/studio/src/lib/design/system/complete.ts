@@ -109,6 +109,7 @@ export type SeenFrame = {
   interaction: string | null;
   controls: {
     id: string;
+    owner?: string | null;
     forced: SeenForce[];
     selected?: boolean;
     disabled?: boolean;
@@ -727,10 +728,10 @@ const requirementGapsOf = (options: {
   id: string;
   control: DeclaredControl;
   states: string[];
+  own: boolean;
 }): [string, string][] => {
-  const { frames, id, control } = options;
+  const { frames, id, control, own } = options;
   const kind = KINDS[control.kind] ?? {};
-  const own = control.part === null;
   const instances = frames
     .filter((frame) => frame.interaction === null)
     .flatMap((frame) => frame.controls.filter((seen) => seen.id === id && seen.forced.length === 0));
@@ -800,6 +801,10 @@ export const completenessGapsOf = (options: {
   const { part, states, frames, reviewed, grid, referenced = {} } = options;
   const declared = declaredControlsOf(options.controls) ?? {};
   const gaps: CompletenessGap[] = [];
+  const ownFrames = frames.map((frame) => ({
+    ...frame,
+    controls: frame.controls.filter((seen) => (seen.owner ?? part) === part),
+  }));
 
   if (!reviewed)
     gaps.push({
@@ -841,7 +846,14 @@ export const completenessGapsOf = (options: {
       continue;
     }
 
-    if (control.part === null && part.startsWith('pages/'))
+    const owners = frames.flatMap((frame) =>
+      frame.controls.filter((seen) => seen.id === id).map((seen) => seen.owner ?? null),
+    );
+    const owner = control.part ?? (owners.includes(null) || owners.includes(part) ? null : (owners[0] ?? null));
+    const own = owner === null || owner === part;
+    const controlFrames = own ? ownFrames : frames;
+
+    if (own && part.startsWith('pages/'))
       gaps.push({
         code: 'CONTROL-PART-MISSING',
         target: `${part}.${id}`,
@@ -860,9 +872,9 @@ export const completenessGapsOf = (options: {
         detail: `${control.part} is not design complete: ${used.length} gap(s) - run design complete ${control.part}`,
       });
 
-    const interactions = control.part === null && !part.startsWith('pages/') ? requiredInteractionsOf(control) : [];
+    const interactions = own && !part.startsWith('pages/') ? requiredInteractionsOf(control) : [];
     const disabledStates = new Set(
-      frames
+      controlFrames
         .filter((frame) => frame.interaction === null && frame.controls.some((seen) => seen.id === id && seen.disabled))
         .map((frame) => frame.state),
     );
@@ -875,11 +887,11 @@ export const completenessGapsOf = (options: {
       continue;
     }
 
-    for (const [requirement, detail] of requirementGapsOf({ frames, id, control, states }))
+    for (const [requirement, detail] of requirementGapsOf({ frames: controlFrames, id, control, states, own }))
       gaps.push({ code: 'REQUIREMENT-MISSING', target: `${part}.${id}.${requirement}`, detail });
 
     for (const interaction of interactions) {
-      const gap = stillGapOf({ frames, id, interaction });
+      const gap = stillGapOf({ frames: controlFrames, id, interaction });
 
       if (gap) gaps.push({ code: 'CONTROL-TRANSITION-MISSING', target: `${part}.${id}.${interaction}`, detail: gap });
     }
@@ -1270,7 +1282,7 @@ export const seeFrame = (options: {
   discover: boolean;
   part: string;
   ownCss: string[];
-  controlParts: Record<string, string>;
+  controlParts: Record<string, string | null>;
   clip: boolean;
 }) => `(() => {
   const root = document.getElementById('root');
@@ -1404,22 +1416,24 @@ export const seeFrame = (options: {
       look: lookOf(element),
     };
   };
-  const isOwnControl = (element) => {
-    const owner = ownerOf(element);
-    return owner === null || CONTROL_PARTS[element.getAttribute('data-et-control')] === owner.key;
-  };
-  const controls = [...root.querySelectorAll('[data-et-control]')].filter(isOwnControl).map((element) => {
+  const controls = [...root.querySelectorAll('[data-et-control]')].flatMap((element) => {
+    const id = element.getAttribute('data-et-control');
+    const drawnOwner = ownerOf(element)?.key ?? null;
+    const declared = Object.hasOwn(CONTROL_PARTS, id);
+    if (drawnOwner !== null && !declared) return [];
+    const owner = (declared ? CONTROL_PARTS[id] : null) ?? drawnOwner;
     const parts = ${controlPartsOf}(element);
     const forced = new Set(parts.flatMap((part) => tokensOf(part, 'data-et-force')));
     for (const part of parts) if (forced.size > 0) part.setAttribute('data-et-force', [...forced].join(' '));
-    return {
-      id: element.getAttribute('data-et-control'),
+    return [{
+      id,
+      owner,
       disabled: parts.some(isDisabled),
       keyboard: parts.some(isKeyboard),
       frameBox: frameBoxOf(element),
       covered: isCovered(element),
       ...tagged(element),
-    };
+    }];
   });
   const partRoot = [root, ...root.querySelectorAll('[data-et-part]')].find((element) => (element.getAttribute('data-et-part') ?? '').split(' ').includes(${JSON.stringify(options.part)}));
   const surfaces = [...root.querySelectorAll('[data-et-surface]')].filter((element) => ownerOf(element) === null && !(element === partRoot && element.getAttribute('data-et-surface') === '')).map((element) => ({
@@ -1470,6 +1484,7 @@ type Seen =
   | {
       controls: (Tagged & {
         id: string;
+        owner: string | null;
         disabled: boolean;
         keyboard: boolean;
         frameBox: FrameBox | null;
@@ -1498,7 +1513,7 @@ const seeFrames = async (options: {
   frames: CompleteFrame[];
   part: string;
   ownCss: string[];
-  controlParts: Record<string, string>;
+  controlParts: Record<string, string | null>;
   requested?: ServedRequest[];
   served?: ServedHashes;
 }): Promise<Sight> => {
@@ -1585,6 +1600,7 @@ const seeFrames = async (options: {
       for (const control of found.controls)
         controls.push({
           id: control.id,
+          owner: control.owner,
           forced: await forcedOf(control),
           selected: control.selected,
           disabled: control.disabled,
@@ -1748,9 +1764,7 @@ export const seePart = async (options: {
     .sort()
     .map((file) => readFileSync(join(dir, file), 'utf8'));
   const controlParts = Object.fromEntries(
-    Object.entries(declaredControlsOf(definition?.controls) ?? {}).flatMap(([id, control]) =>
-      control.part === null ? [] : [[id, control.part]],
-    ),
+    Object.entries(declaredControlsOf(definition?.controls) ?? {}).map(([id, control]) => [id, control.part]),
   );
   const cacheKey = cache ? cacheKeyOf([cache.salt, product.name, sketch, key, frames, ownCss, controlParts]) : null;
   const held = cache && cacheKey ? await servedHitOf(cache, cacheKey) : null;

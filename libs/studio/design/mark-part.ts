@@ -9,6 +9,11 @@ const SLOT = /(\sdata-et-slot=")([^"]*)"/;
 const TAG_AT = /<[a-zA-Z][\w:-]*/y;
 const ATTRIBUTES_AT = new RegExp(ATTRIBUTES.source.slice(1), 'y');
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title']);
+const MARKUP_TAGS = new RegExp(
+  `<!--[\\s\\S]*?-->|<(script|style|textarea|title)\\b[\\s\\S]*?<\\/\\1\\s*>|<([a-z][\\w:-]*)` +
+    `(${ATTRIBUTES.source.slice(1)})\\s*\\/?>`,
+  'giu',
+);
 const MAX_PROP_DEPTH = 4;
 
 const attributesAtOf = (body: string) => {
@@ -142,8 +147,18 @@ const recordSample = ({ key, part }: { key: string; part: unknown }, props: unkn
   record({ part: key, id, marks: Object.fromEntries(marks.map((mark) => [mark, props[mark] ?? null])) });
 };
 
+const markSdkDialogClose = (body: string) =>
+  body.replace(MARKUP_TAGS, (...[tag, , name, attributes = '']: [string, string, string?, string?]) =>
+    name?.toLowerCase() === 'button' &&
+    /\setOverlayClose(?=[\s=]|$)/iu.test(attributes) &&
+    /\sclass="(?:[^"]*\s)?et-icon-button(?=[\s"])/u.test(attributes) &&
+    !MARK.test(attributes)
+      ? markBody(tag, 'components/button')
+      : tag,
+  );
+
 const markDrawing = <TDrawing extends Drawing>(drawn: TDrawing, key: string): TDrawing =>
-  typeof drawn?.body === 'string' ? { ...drawn, body: markBody(drawn.body, key) } : drawn;
+  typeof drawn?.body === 'string' ? { ...drawn, body: markBody(markSdkDialogClose(drawn.body), key) } : drawn;
 
 /**
  * The part with a `render` that marks the first element of each drawing as the root of the part `key`, and every

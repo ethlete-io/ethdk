@@ -1,5 +1,6 @@
 import { INTERACTIONS } from '../../force-interactions';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
+import { hasOwnedControls } from '../rules/state-inner';
 import { overlaySketch } from './overlay';
 import { rejectionOf, runningRoundOf, Sketch } from './sketch';
 import { SketchPartLoader } from './unchanged-states';
@@ -59,21 +60,25 @@ export const interactionRoundLinesOf = async (options: {
         sketch: { target: sketch.target, variant },
       }).catch(() => null)) as { default?: unknown } | null;
       const drawn = drawnInteractionsOf(loaded?.default);
-      const prefix = `${INTERACTION_ROUND_RULE} ${sketch.target} ${variant} ${target}:`;
-
-      if (first && drawn.length > 0)
-        lines.push(
-          `${prefix} the first round of a new part draws only rest, one state per content, but it draws ` +
-            `${drawn.join(', ')} - remove them; once the user picks a base variant, open a second round from it ` +
-            `with \`sketch variant ${sketch.target} <key> --from <picked> --round <title> --note <why>\` and draw ` +
-            `them there`,
-        );
-
       const missing = INTERACTIONS.filter(
         (interaction) => !drawn.includes(interaction) && !(round.drops ?? []).includes(interaction),
       );
 
-      if (!first && missing.length > 0)
+      if (first ? drawn.length === 0 : missing.length === 0) continue;
+
+      const prefix = `${INTERACTION_ROUND_RULE} ${sketch.target} ${variant} ${target}:`;
+      const own = await hasOwnedControls({ own: target, definition: loaded?.default });
+
+      if (first)
+        lines.push(
+          `${prefix} the first round of a new part draws only rest, one state per content, but it draws ` +
+            `${drawn.join(', ')} - remove them` +
+            (own
+              ? `; once the user picks a base variant, open a second round from it ` +
+                `with \`sketch variant ${sketch.target} <key> --from <picked> --round <title> --note <why>\` and draw them there`
+              : ''),
+        );
+      else if (own)
         lines.push(
           `${prefix} round ${round.key} draws the interactions of the picked base, but it lacks ` +
             `${missing.join(', ')} - draw them (interactionRows or \`interactions\`, a disabled row), or drop ` +

@@ -479,6 +479,34 @@ describe('smallChangeHintsOf', () => {
 });
 
 describe('completenessGapsOf', () => {
+  // B998 requires each part to draw interaction states only for controls it owns.
+  it('requires interaction states only for controls the part owns', () => {
+    const button = { kind: 'button', input: ['pointer', 'keyboard'] };
+    const gaps = completenessGapsOf({
+      part: 'components/dialog',
+      controls: { host: button, close: button, cancel: { kind: 'button', part: 'components/button' } },
+      states: ['rest'],
+      frames: [
+        frame('rest', {
+          controls: [
+            { id: 'host', forced: [] },
+            { id: 'host', forced: [{ interaction: 'hover', differs: true }], owner: 'components/button' },
+            { id: 'close', forced: [], owner: 'components/button' },
+            { id: 'cancel', forced: [] },
+          ],
+        }),
+      ],
+      reviewed: true,
+    });
+
+    expect(gaps.map(({ code, target }) => [code, target])).toEqual([
+      ['CONTROL-GRID-MISSING', 'components/dialog.host'],
+      ['REQUIREMENT-MISSING', 'components/dialog.host.hover'],
+      ['REQUIREMENT-MISSING', 'components/dialog.host.active'],
+      ['REQUIREMENT-MISSING', 'components/dialog.host.focus-visible'],
+    ]);
+  });
+
   it('passes a part without controls that draws none, and leaves each undeclared control it draws to the hints', () => {
     const button: FoundControl = { kind: 'control', what: 'button', path: 'div > button', marked: null, within: [] };
     const gapsOf = (found: FoundControl[], controls?: unknown) =>
