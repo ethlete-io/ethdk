@@ -182,8 +182,39 @@
     "pid": 1959033
   },
   "components/dialog": {
+    "hash": "624ad01b4a828ac4",
+    "files": {
+      ".ethlete/design/sdk/components/dialog/dialog.css": "5e6d3ef414019fca",
+      ".ethlete/design/sdk/components/dialog/dialog.ts": "2d1c06ec36192e33",
+      "libs/components/design/button.ts": "ddfea10eec42b627",
+      "libs/components/design/dialog.ts": "de8b5d9eb2801768",
+      "libs/components/design/icon.ts": "829a95253b948ba9",
+      "libs/components/design/loader.ts": "a8538f112abe508b",
+      "libs/components/src/lib/button/button-properties-styles.component.css": "2cac12648ab9b67a",
+      "libs/components/src/lib/button/button.component.css": "c4cb03596f1b1ad0",
+      "libs/components/src/lib/button/button.types.ts": "acca1b3657e54715",
+      "libs/components/src/lib/button/icon-button.component.css": "69b01a20ae1e4597",
+      "libs/components/src/lib/focus-ring/focus-ring-styles.component.css": "d74e1e85f4956e05",
+      "libs/components/src/lib/icon/headless/icon-definition.ts": "180b7ea77305a404",
+      "libs/components/src/lib/icon/headless/icon-styles.component.css": "95703f321e08a70b",
+      "libs/components/src/lib/icon/headless/times-icon.ts": "52047c20b1cf421d",
+      "libs/components/src/lib/loader/brand-loader/brand-loader.component.css": "51c3eb538255ba5e",
+      "libs/components/src/lib/loader/progress-bar/progress-bar.component.css": "cdaa4e40d8700f48",
+      "libs/components/src/lib/loader/spinner/spinner-styles.component.css": "371d1f29b06f24e9",
+      "libs/components/src/lib/loader/spinner/spinner-sweep-dashes.ts": "bf8174b68972079b",
+      "libs/components/src/lib/overlay/alert-dialog/alert-dialog.component.css": "bd5705bcee2c6364",
+      "libs/components/src/lib/overlay/overlay-container.component.css": "6d491dad8b7d85be",
+      "libs/components/src/lib/overlay/overlay-main-styles.component.css": "4b8ecd5413495906",
+      "libs/components/src/lib/overlay/strategies/dialog-styles.component.css": "19d93f189828f7d2",
+      "libs/core/design/interactive-styles.ts": "62c11c5abadb2d61",
+      "libs/core/src/lib/theming/color-interactive-styles.component.css": "0c7745ec4a306be7"
+    },
     "actions": [],
-    "at": "2026-11-21T16:37:42.222Z"
+    "builder": "designer",
+    "at": "2026-11-29T13:10:42.308Z",
+    "by": "claude-opus-5-5",
+    "cmd": "ready",
+    "pid": 40500
   },
   "components/form-field": {
     "hash": "61b6966b6745c572",
