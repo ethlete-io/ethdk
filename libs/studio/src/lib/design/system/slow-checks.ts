@@ -30,6 +30,7 @@ import { listSketches, Sketch } from './sketch/sketch';
 import { unbaselinedProblemsOf } from './rule-baseline';
 import { withoutWaitingUndesigned } from './sketch/undesigned-sketch';
 import { appSourcesOf } from './rules/implemented-components';
+import { inputsUnchanged, PrintedInput, recordInputs, trackedRun } from './tracked-reads';
 import { checksInnerStates } from './rules/state-inner';
 import { partLinkOf } from './sketch/part-definition';
 
@@ -261,6 +262,62 @@ const partInputsOf = (context: PartContext, part: ResolvedPart): SlowInputs => {
   };
 };
 
+type TrackedContext = { context: PartContext; inputs: PrintedInput[] };
+
+const lazyContextOf = (product: ResolvedProduct) => {
+  let held: TrackedContext | null = null;
+
+  return (): TrackedContext => {
+    if (held) return held;
+
+    const { value, inputs } = trackedRun(() => contextOf(product));
+
+    held = { context: value, inputs };
+
+    return held;
+  };
+};
+
+const productPrints = new WeakMap<ResolvedProduct, string>();
+
+const productPrintOf = (product: ResolvedProduct) => {
+  const known = productPrints.get(product);
+
+  if (known !== undefined) return known;
+
+  const print = sha16(JSON.stringify(product));
+
+  productPrints.set(product, print);
+
+  return print;
+};
+
+const heldPartInputs = new Map<string, { print: string; inputs: PrintedInput[]; value: SlowInputs }>();
+
+/**
+ * `partInputsOf`, reused while the resolved product prints the same and every file and folder listing the last
+ * computation of the part read is unchanged.
+ */
+const heldPartInputsOf = (options: { product: ResolvedProduct; part: ResolvedPart; context: () => TrackedContext }) => {
+  const { product, part, context } = options;
+  const slot = `${product.dir}\0${partKeyOf(part)}`;
+  const print = productPrintOf(product);
+  const held = heldPartInputs.get(slot);
+
+  if (held?.print === print && inputsUnchanged(held.inputs)) {
+    recordInputs(held.inputs);
+
+    return held.value;
+  }
+
+  const shared = context();
+  const { value, inputs } = trackedRun(() => partInputsOf(shared.context, part));
+
+  heldPartInputs.set(slot, { print, inputs: [...shared.inputs, ...inputs], value });
+
+  return value;
+};
+
 const productInputsOf = (context: PartContext, parts: Record<string, SlowInputs>): SlowInputs => {
   const { product, root, harness } = context;
   const recorded = Object.entries(readRecordedActions(product.dir));
@@ -301,7 +358,7 @@ export const slowInputsOf = (options: {
   product: ResolvedProduct;
   only?: readonly string[];
 }): Record<string, SlowInputs> => {
-  const context = contextOf(options.product);
+  const context = lazyContextOf(options.product);
   const parts: Record<string, SlowInputs> = {};
   const { only } = options;
   const partsOnly = only !== undefined && !only.includes(PRODUCT_PART);
@@ -309,14 +366,14 @@ export const slowInputsOf = (options: {
   for (const part of options.product.parts) {
     if (partsOnly && !only.includes(partKeyOf(part))) continue;
 
-    const inputs = partInputsOf(context, part);
+    const inputs = heldPartInputsOf({ product: options.product, part, context });
 
     if (inputs.rules.length > 0) parts[partKeyOf(part)] = inputs;
   }
 
   if (partsOnly) return parts;
 
-  const product = productInputsOf(context, parts);
+  const product = productInputsOf(context().context, parts);
 
   return product.rules.length > 0 ? { ...parts, [PRODUCT_PART]: product } : parts;
 };
@@ -330,14 +387,13 @@ const freshSlowEntryOf = ({
   part: string;
   failures?: boolean;
 }) => {
-  const context = contextOf(product);
   const inputs =
     part === PRODUCT_PART
       ? slowInputsOf({ product })[PRODUCT_PART]
       : (() => {
           const found = product.parts.find((candidate) => partKeyOf(candidate) === part);
 
-          return found ? partInputsOf(context, found) : undefined;
+          return found ? heldPartInputsOf({ product, part: found, context: lazyContextOf(product) }) : undefined;
         })();
 
   if (!inputs || inputs.rules.length === 0) return null;

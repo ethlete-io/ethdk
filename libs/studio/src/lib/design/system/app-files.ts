@@ -122,10 +122,20 @@ const reachWalkerOf = (root: string) => {
 
     return source;
   };
-  const targetOf = (from: string, specifier: string) =>
-    specifier.startsWith('.')
-      ? moduleFileOf(resolve(dirname(from), specifier))
-      : mappedFileOf({ root, paths, specifier });
+  const targets = new Map<string, string | null>();
+  const targetOf = (from: string, specifier: string) => {
+    const relative = specifier.startsWith('.');
+    const key = relative ? resolve(dirname(from), specifier) : `\0${specifier}`;
+    const known = targets.get(key);
+
+    if (known !== undefined) return known;
+
+    const target = relative ? moduleFileOf(key) : mappedFileOf({ root, paths, specifier });
+
+    targets.set(key, target);
+
+    return target;
+  };
 
   const declaringFilesOf = (at: { file: string; name: string }, seen: Set<string>): string[] => {
     const { file, name } = at;
