@@ -33,8 +33,12 @@ const writeJson = (file: string, value: unknown) => {
 
 const BASE = 'node_modules/@acme/ui/design/sdk';
 
-const consumer = (options: { linked?: boolean } = {}) => {
-  const target = mkdtempSync(join(tmpdir(), 'cli-design-consumer-'));
+const consumer = (options: { linked?: boolean; throughSymlink?: boolean } = {}) => {
+  const real = mkdtempSync(join(tmpdir(), 'cli-design-consumer-'));
+  const target = options.throughSymlink ? `${real}-link` : real;
+
+  if (options.throughSymlink) symlinkSync(real, target);
+
   const installed = options.linked ? 'node_modules/.store/ui/node_modules/@acme/ui' : 'node_modules/@acme/ui';
 
   cpSync(join(fixtures, 'acme-base'), join(target, installed, 'design/sdk'), { recursive: true });
@@ -112,23 +116,27 @@ describe('a base installed in node_modules', () => {
     });
   }, 30_000);
 
-  it('passes on an error the installed base shows without the product, and fails on one of the product', () => {
-    const target = consumer();
+  it.each([false, true])(
+    'passes on an error the installed base shows without the product, and fails on one of the product, through a symlink: %s',
+    (throughSymlink) => {
+      const target = consumer({ throughSymlink });
 
-    appendFileSync(join(target, BASE, 'components/card/card.ts'), 'export const broken: number = "x";\n');
+      appendFileSync(join(target, BASE, 'components/card/card.ts'), 'export const broken: number = "x";\n');
 
-    expect(typecheckProduct({ target, product: appOf(target) })).toEqual({ kind: 'ok', skipped: 1 });
+      expect(typecheckProduct({ target, product: appOf(target) })).toEqual({ kind: 'ok', skipped: 1 });
 
-    appendFileSync(join(target, DESIGN_DIR, 'app/elements/hero/hero.ts'), 'export const own: number = "x";\n');
+      appendFileSync(join(target, DESIGN_DIR, 'app/elements/hero/hero.ts'), 'export const own: number = "x";\n');
 
-    expect(typecheckProduct({ target, product: appOf(target) })).toEqual({
-      kind: 'failed',
-      skipped: 1,
-      output: expect.stringMatching(
-        /^\.ethlete\/design\/app\/elements\/hero\/hero\.ts\(\d+,\d+\): error TS2322: [^\n]*$/u,
-      ),
-    });
-  }, 30_000);
+      expect(typecheckProduct({ target, product: appOf(target) })).toEqual({
+        kind: 'failed',
+        skipped: 1,
+        output: expect.stringMatching(
+          /^\.ethlete\/design\/app\/elements\/hero\/hero\.ts\(\d+,\d+\): error TS2322: [^\n]*$/u,
+        ),
+      });
+    },
+    30_000,
+  );
 
   it.each([false, true])('resolves @system/* inside a base part to the product, linked: %s', async (linked) => {
     const target = consumer({ linked });

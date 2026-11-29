@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync } from 'fs';
 import { isAbsolute, relative, resolve, sep } from 'path';
 import { isInstalledDiagnostic, typecheck, typecheckAsync, TypecheckResult, withoutBaseOwn } from '../typecheck';
 import { DRAWING_COMPILER_OPTIONS, writeTsconfigText } from '../calls-tsconfig';
@@ -215,6 +215,18 @@ const hasDeadDesignSystem = (path: string) => {
   }
 };
 
+/**
+ * tsc keeps a root file at the path it is given but an imported one at its real path, so a part reached
+ * through a symlinked folder would be checked twice and printed under a path the base's own run does not show.
+ */
+const realPathOf = (file: string) => {
+  try {
+    return realpathSync(file);
+  } catch {
+    return file;
+  }
+};
+
 const jsonTextOf = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
 const systemTsconfigOf = (options: {
@@ -225,11 +237,11 @@ const systemTsconfigOf = (options: {
 }) => {
   const { target, product, assetRoot = installedAssetRoot(), include = [] } = options;
   const fileOf = (file: string) => {
+    if (!options.assetRoot) return realPathOf(file);
+
     const inServed = relative(servedAssetRoot(), file);
 
-    return options.assetRoot && !inServed.startsWith('..') && !isAbsolute(inServed)
-      ? resolve(assetRoot, inServed)
-      : file;
+    return !inServed.startsWith('..') && !isAbsolute(inServed) ? resolve(assetRoot, inServed) : file;
   };
   const defineCall = resolve(assetRoot, 'define-call.ts');
   const definePart = resolve(assetRoot, 'define-part.ts');
