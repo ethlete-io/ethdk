@@ -1115,6 +1115,18 @@ describe('SketchesComponent', () => {
     expect(note?.classList).toContain('text-ui-xs');
   });
 
+  it('cuts the variant note to two lines on purpose and keeps the full text in its tooltip', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-sk-rows') || this.hasAttribute('data-sk-stage') ? LIST_WIDTH : 0;
+    });
+    const root: HTMLElement = (await render({ camera: { zoom: 0.1, x: 0, y: 0 } })).nativeElement;
+    const note = root.querySelector<HTMLElement>('section[data-sk-row="x"] [data-sk-tag-note]');
+
+    expect(note?.classList).toContain('line-clamp-2');
+    expect(note?.getAttribute('data-et-skip')).toBe('TRUNCATED');
+    expect(note?.getAttribute('title')).toBe(ROWS[1]?.note);
+  });
+
   it('fits the matrix again when a font loads after the first fit', async () => {
     const wide = [...ROWS, ...['y', 'z'].map((key) => ({ ...ROWS[1]!, key }))].map((row) => ({ ...row, width: 4950 }));
     const fixture = await render({ rows: wide, camera: 'fit' });
