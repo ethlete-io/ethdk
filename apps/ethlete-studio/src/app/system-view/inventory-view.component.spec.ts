@@ -103,12 +103,21 @@ const entriesOf = (element: HTMLElement) => [...element.querySelectorAll<HTMLEle
 const themeClassesOf = (element: Element | undefined) =>
   [...(element?.classList ?? [])].filter((name) => /danger|warning|brand/.test(name)).join(' ');
 
-describe('InventoryViewComponent', () => {
-  beforeEach(() => {
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), provideColorThemesWithTailwind4(THEMES)],
-    });
+const configure = () => {
+  TestBed.configureTestingModule({
+    providers: [provideZonelessChangeDetection(), provideColorThemesWithTailwind4(THEMES)],
   });
+};
+
+describe('InventoryViewComponent', () => {
+  beforeAll(async () => {
+    configure();
+    await render(inventoryOf([control(1, 'save', 'declared')]));
+    TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
+  }, 30_000);
+
+  beforeEach(configure);
 
   afterEach(() => vi.unstubAllGlobals());
 
