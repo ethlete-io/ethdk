@@ -967,7 +967,6 @@
       "emit:discard",
       "emit:expandedChange",
       "emit:merge",
-      "emit:openChange",
       "emit:pick",
       "emit:pinToggle",
       "emit:productChange",
@@ -986,7 +985,7 @@
       "sketch-only-points-open",
       "system-picker"
     ],
-    "at": "2026-11-29T04:14:52.925Z"
+    "at": "2026-11-29T06:15:55.014Z"
   },
   "pages/start": {
     "actions": ["emit:copyPrompt", "emit:openRepo", "emit:otherRepo", "emit:projectChange"],

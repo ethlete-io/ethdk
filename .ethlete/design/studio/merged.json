@@ -71,6 +71,12 @@
     "decidedBy": "builder",
     "at": "2026-11-22T16:18:06.211Z"
   },
+  "components/sketch-head": {
+    "hash": "1b15c62abac5cd10",
+    "variant": "a",
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-11-29T06:35:56.391Z"
+  },
   "components/sketch-status-badge": {
     "hash": "e4aaa89cc71adb50",
     "variant": "a",
@@ -193,10 +199,10 @@
     "note": "merged without a pick: allowed by docs/process.md:49"
   },
   "pages/sketches": {
-    "hash": "36cdb3c4727c83ad",
+    "hash": "8b3f9ac2881a82bf",
     "variant": "a",
     "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-29T04:42:13.944Z"
+    "at": "2026-11-29T06:35:56.391Z"
   },
   "pages/start": {
     "hash": "9ac236d365f1f040",
