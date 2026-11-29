@@ -172,6 +172,8 @@ const serverPanel = async (server: Server, busy: boolean) => {
   };
 };
 
+const BUSY_FROZEN = 'data-et-frozen-at style="--st-studio-busy-frozen-at: 0.48"';
+
 const busyTrigger = (trigger: string) =>
   trigger.replace(/^<button /, '<button aria-busy="true" ').replace(studioMark(40), studioBusyMark(40));
 
@@ -191,7 +193,11 @@ export const studioMenu = async ({ open, server = 'running', submenu, interactio
   const target = busy ? (open ? 'studio-menu.busy' : 'studio-menu.busy-open') : undefined;
   const trigger = studioTrigger(open, open ? undefined : interaction, target);
   return {
-    body: html`<div class="relative size-10" data-studio-menu-root>
+    body: html`<div
+      class="relative size-10${busy ? ' st-studio-busy' : ''}"
+      data-studio-menu-root
+      ${busy ? BUSY_FROZEN : ''}
+    >
       ${busy ? busyTrigger(trigger) : trigger}
       <div
         id="studio-menu-surface"
@@ -210,22 +216,26 @@ export const studioMenu = async ({ open, server = 'running', submenu, interactio
   };
 };
 
-const menuRows = interactionRows<Props, 'closed' | 'open', MenuInteraction>(
+const menuRows = interactionRows<Props, 'closed' | 'open', MenuInteraction, 'open'>(
   { closed: { open: false }, open: { open: true } },
-  { interactions: ['hover', 'active', 'focus-visible'], force: (props, interaction) => ({ ...props, interaction }) },
+  {
+    interactions: ['hover', 'active', 'focus-visible'],
+    force: (props, interaction) => ({ ...props, interaction }),
+    restOnly: ['open'],
+  },
 );
 
 export default definePart({
-  note: 'Studio-wide actions behind the neutral logo tile: the project (repository) switch with the open one checked, Projekt öffnen…, Checkouts suchen… keeps every checkout with design work below the search folder, Projekt entfernen stops keeping the open project and shows the first one left (disabled while an action runs; the app also disables it when only one project is kept). The panel draws the SDK arrow toward the logo tile. The row Design-Server · <state> (läuft, veraltet, gestoppt) opens a submenu to its right with the rows the state allows: Neu laden, restart and stop while it runs (restart first and the label veraltet when the server runs an older cli build than the checkout), start while it is stopped. Neu laden stays enabled while an action runs. Below a separator Tastenkürzel opens components/shortcuts-dialog, Hilfe opens the Studio docs in the system browser and Über Studio opens components/about-dialog; they stay enabled while an action runs. Rows without a target (Erscheinungsbild, Einstellungen) stay hidden until a row builds their target (ADR 0337). The option states draw the second project. The element owns its trigger, SDK panel, styles, interaction states and prototype setup. Pages place its 40-px root in the shell rail slot. While a menu action runs (server start, restart or stop, project switch, Projekt öffnen…) the menu closes as usual and the tile is aria-busy and shows the mark with blinking eyes on the unchanged tile background instead of the static mark; reopened, every action row is disabled until the work answers.',
+  note: 'Studio-wide actions behind the neutral logo tile: the project (repository) switch with the open one checked, Projekt öffnen…, Checkouts suchen… keeps every checkout with design work below the search folder, Projekt entfernen stops keeping the open project and shows the first one left (disabled while an action runs; the app also disables it when only one project is kept). The panel draws the SDK arrow toward the logo tile. The row Design-Server · <state> (läuft, veraltet, gestoppt) opens a submenu to its right with the rows the state allows: Neu laden, restart and stop while it runs (restart first and the label veraltet when the server runs an older cli build than the checkout), start while it is stopped. Neu laden stays enabled while an action runs. Below a separator Tastenkürzel opens components/shortcuts-dialog, Hilfe opens the Studio docs in the system browser and Über Studio opens components/about-dialog; they stay enabled while an action runs. Rows without a target (Erscheinungsbild, Einstellungen) stay hidden until a row builds their target (ADR 0337). The option states draw the second project; a pressed row draws no state of its own, since a press picks the row and closes the menu. The element owns its trigger, SDK panel, styles, interaction states and prototype setup. Pages place its 40-px root in the shell rail slot. While a menu action runs (server start, restart or stop, project switch, Projekt öffnen…) the menu closes as usual and the tile is aria-busy and shows the mark with blinking eyes on the unchanged tile background instead of the static mark; reopened, every action row is disabled until the work answers.',
   madeBy: ['gpt-6', 'claude-opus-5-5', 'design check', 'claude-sonnet-5-5'],
   states: {
     ...menuRows.states,
+    'open-focus-visible': { open: true, interaction: 'focus-visible' },
     'studio-menu.server': { open: true, submenu: 'hover' },
     'studio-menu.stale': { open: true, server: 'stale', submenu: 'hover' },
     'studio-menu.stopped': { open: true, server: 'stopped', submenu: 'hover' },
     'studio-menu.option-hover': { open: true, option: 'hover' },
     'studio-menu.option-focus-visible': { open: true, option: 'focus-visible' },
-    'studio-menu.option-active': { open: true, option: 'active' },
     'studio-menu.busy': { open: false, busy: true },
     'studio-menu.busy-open': { open: true, busy: true },
     'studio-menu.busy-server': { open: true, busy: true, submenu: 'hover' },
@@ -238,8 +248,6 @@ export default definePart({
     'closed-active': 'The logo tile pressed; check the darker press fill on the tile.',
     'closed-focus-visible': 'The logo tile focused by keyboard; check the focus ring around the tile, not clipped.',
     open: 'The open menu beside the tile; check Projekt with ethlete-sdk checked, then Projekt öffnen…, Checkouts suchen… and Design-Server · läuft with its arrow, Projekt entfernen in red, and Tastenkürzel, Hilfe and Über Studio, each group below a separator.',
-    'open-hover': 'The open menu in its hover state; check that the menu keeps its place and the rows stay readable.',
-    'open-active': 'The open menu in its press state; check that no row loses its label or check mark.',
     'open-focus-visible':
       'The menu opened by keyboard; check that the keyboard highlight sits on ethlete-sdk, the first row, and the tile shows no ring.',
     'studio-menu.server':
@@ -252,8 +260,6 @@ export default definePart({
       'fut-frontend hovered; check that only that row is highlighted and ethlete-sdk keeps its check mark.',
     'studio-menu.option-focus-visible':
       'fut-frontend focused by keyboard; check its keyboard highlight and that ethlete-sdk keeps its check mark.',
-    'studio-menu.option-active':
-      'fut-frontend pressed; check its press highlight and that the other rows do not change.',
     'studio-menu.busy':
       'A menu action running (server start, project switch or open); check the tile keeps its rest background and only the mark blinks.',
     'studio-menu.busy-open':
