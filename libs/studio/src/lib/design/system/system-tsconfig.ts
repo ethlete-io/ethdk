@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'fs';
 import { isAbsolute, relative, resolve, sep } from 'path';
 import { typecheck, typecheckAsync, TypecheckResult } from '../typecheck';
 import { DRAWING_COMPILER_OPTIONS, writeTsconfigText } from '../calls-tsconfig';
@@ -48,6 +48,48 @@ const productTypecheckOf = (options: { target: string; product: ResolvedProduct 
 /** The one typecheck of a product, shared by `design check` and every sketch variant. */
 export const typecheckProduct = (options: { target: string; product: ResolvedProduct & SharedDirs }): TypecheckResult =>
   typecheck(productTypecheckOf(options));
+
+const PRODUCT_TYPECHECK_STATE = /^system-.+\.tsconfig\.json\.tsbuildinfo$/u;
+const MERGE_STATE_PREFIX = 'merge-';
+
+const copyAtomically = (from: string, to: string) => {
+  const part = `${to}.${process.pid}.part`;
+
+  copyFileSync(from, part);
+  renameSync(part, to);
+};
+
+/**
+ * Runs `run` - which typechecks products in the merge copy `copy` of `target` - with the incremental typecheck state
+ * the last merge of `target` left, and keeps the state it leaves for the next merge when `target` has `node_modules`.
+ * A missing or stale state only costs a full check.
+ */
+export const withMergeTypecheckState = <T>(options: { target: string; copy: string }, run: () => T): T => {
+  const kept = workRootOf(options.target);
+  const work = workRootOf(options.copy);
+  const statesIn = (dir: string, prefix: string) =>
+    existsSync(dir)
+      ? readdirSync(dir).filter(
+          (name) => name.startsWith(prefix) && PRODUCT_TYPECHECK_STATE.test(name.slice(prefix.length)),
+        )
+      : [];
+
+  mkdirSync(work, { recursive: true });
+
+  for (const name of statesIn(kept, MERGE_STATE_PREFIX))
+    copyAtomically(resolve(kept, name), resolve(work, name.slice(MERGE_STATE_PREFIX.length)));
+
+  const result = run();
+
+  if (!existsSync(resolve(options.target, 'node_modules'))) return result;
+
+  mkdirSync(kept, { recursive: true });
+
+  for (const name of statesIn(work, ''))
+    copyAtomically(resolve(work, name), resolve(kept, `${MERGE_STATE_PREFIX}${name}`));
+
+  return result;
+};
 
 /** `typecheckProduct` that does not block the event loop. */
 export const typecheckProductAsync = (options: { target: string; product: ResolvedProduct & SharedDirs }) =>

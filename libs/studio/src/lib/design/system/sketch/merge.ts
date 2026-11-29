@@ -16,6 +16,7 @@ import { dirname, relative, resolve } from 'path';
 import { DESIGN_DIR, DesignConfig, readConfig } from '../../design-config';
 import { lintGateLinesOf, variantLintFilesOf } from '../../design-lint';
 import { checkSystem, lineOf, ruleLinesOf } from '../check-system';
+import { withMergeTypecheckState } from '../system-tsconfig';
 import { orphanPartsOf } from '../rules/orphan-part';
 import { addressSketchComments, resolveSketchEndComments } from '../comments/comment';
 import { ASSETS_FOLDER, filesBelow } from '../assets';
@@ -601,15 +602,17 @@ const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal 
       cpSync(edited, copy.inCopy(edited), { recursive: true });
     }
 
-    const checked = checkedMergeOf({
-      ...options,
-      target: copy.root,
-      config,
-      product: copied,
-      sketch: copiedSketch,
-      variant,
-      subTargets: subSketches.flatMap(({ sketch: sub }) => sub.targets),
-    });
+    const checked = withMergeTypecheckState({ target, copy: copy.root }, () =>
+      checkedMergeOf({
+        ...options,
+        target: copy.root,
+        config,
+        product: copied,
+        sketch: copiedSketch,
+        variant,
+        subTargets: subSketches.flatMap(({ sketch: sub }) => sub.targets),
+      }),
+    );
 
     if (typeof checked === 'string') return checked;
     if ('reason' in checked) return commitOrderRefusalOf({ product, sketch, refusal: checked });

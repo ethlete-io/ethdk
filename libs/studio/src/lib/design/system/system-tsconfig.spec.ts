@@ -19,7 +19,12 @@ import { installedAssetRoot } from '../package-root';
 import { resolveProduct } from './resolve-product';
 import { formatProblemsOf, formatSketch } from './sketch/check-format';
 import { createSketch, Sketch } from './sketch/sketch';
-import { repairEditorTsconfigs, writeEditorTsconfig, writeSystemTsconfig } from './system-tsconfig';
+import {
+  repairEditorTsconfigs,
+  withMergeTypecheckState,
+  writeEditorTsconfig,
+  writeSystemTsconfig,
+} from './system-tsconfig';
 
 const running = vi.hoisted(() => ({ root: null as string | null, served: null as string | null, spawns: 0 }));
 
@@ -292,5 +297,29 @@ describe('editor tsconfigs', () => {
     expect(texts[1]).toBe(texts[0]);
     expect(texts[0]).not.toContain('.design-explore');
     expect(texts[0]).toContain(join(installedAssetRoot(), 'systems/ethlete-components'));
+  });
+});
+
+describe('merge typecheck state', () => {
+  it("seeds a merge copy with the typecheck state the last merge of the checkout left, and keeps the copy's", () => {
+    const target = mkdtempSync(join(tmpdir(), 'cli-design-merge-state-'));
+    const copy = mkdtempSync(join(tmpdir(), 'cli-design-merge-copy-'));
+    const kept = join(target, 'node_modules/.design-explore');
+    const work = join(copy, 'node_modules/.design-explore');
+    const state = 'system-acme.tsconfig.json.tsbuildinfo';
+
+    mkdirSync(kept, { recursive: true });
+    writeFileSync(join(kept, `merge-${state}`), 'last merge');
+
+    const seen = withMergeTypecheckState({ target, copy }, () => {
+      const seeded = readFileSync(join(work, state), 'utf8');
+
+      writeFileSync(join(work, state), 'this merge');
+
+      return seeded;
+    });
+
+    expect(seen).toBe('last merge');
+    expect(readFileSync(join(kept, `merge-${state}`), 'utf8')).toBe('this merge');
   });
 });

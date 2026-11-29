@@ -7,7 +7,7 @@ import { git, initGitRepo } from '../git-repo.fixtures';
 import { resolveProduct } from '../resolve-product';
 import { originOf } from '../write-origin';
 import { mergeSketch } from './merge';
-import { appGatedMergeOf, AppSpecRunner } from './merge-app-gate';
+import { appGatedMergeOf, AppSpecRunner, failingAppSpecsOf } from './merge-app-gate';
 import { studioMergeOf } from './merge-runner';
 import { portBaseChanges } from './rebase-port';
 import { createSketch, decideSketch, markSketchReady, rebaseSketch, Sketch } from './sketch';
@@ -132,6 +132,32 @@ describe('mergeSketch app gate', { timeout: 60_000 }, () => {
     expect(heroCss(target)).toBe(before);
     expect(existsSync(join(target, DESIGN_DIR, 'acme/assets/fonts/noto-sans.woff2'))).toBe(false);
     expect(existsSync(sketch.dir)).toBe(true);
+  });
+
+  it('runs no app spec for a merge that changes only the merge records of the product', () => {
+    const target = checkoutWithApp(FIXED_BUILD);
+    const productDir = join(target, DESIGN_DIR, 'acme');
+    const runSpecs = vi.fn<AppSpecRunner>(() => []);
+
+    failingAppSpecsOf({ root: target, dirs: [productDir], files: [join(productDir, 'merged.json')], runSpecs });
+
+    expect(runSpecs).not.toHaveBeenCalled();
+  });
+
+  it('runs the app specs that read a stylesheet only when the merge changes a stylesheet the app bundles', () => {
+    const target = checkoutWithApp(FIXED_BUILD);
+    const productDir = join(target, DESIGN_DIR, 'acme');
+    const heroTs = join(productDir, 'elements/hero/hero.ts');
+    const heroCssFile = join(productDir, 'elements/hero/hero.css');
+    const runSpecs = vi.fn<AppSpecRunner>(() => []);
+
+    failingAppSpecsOf({ root: target, dirs: [productDir], files: [join(productDir, 'merged.json'), heroTs], runSpecs });
+    failingAppSpecsOf({ root: target, dirs: [productDir], files: [heroCssFile], runSpecs });
+
+    expect(runSpecs.mock.calls).toEqual([
+      [{ cwd: join(target, 'apps/shop'), files: [heroTs] }],
+      [{ cwd: join(target, 'apps/shop'), files: [heroCssFile, join(target, 'apps/shop/src/styles.spec.ts')] }],
+    ]);
   });
 
   it('refuses a picked variant that a rebase ported a product change into since sketch ready', () => {

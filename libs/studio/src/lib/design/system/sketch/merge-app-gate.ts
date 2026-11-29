@@ -16,7 +16,9 @@ import { spawnPlain } from '@ethlete/cli-core/plain-output';
 import { DESIGN_DIR } from '../../design-config';
 import { ResolvedProduct } from '../resolve-product';
 import { contentsBelow } from './clean-copy';
+import { READY_FILE } from '../part-ready';
 import { MergeRefusal } from './merge';
+import { MERGED_FILE } from './merged-parts';
 import { Sketch, sketchReportPath, staleReadyRefusalOf } from './sketch';
 
 type AssetMapping = { input: string; output: string };
@@ -205,8 +207,9 @@ export const vitestRelatedRunner =
   };
 
 /**
- * Runs, in each app build whose stylesheets reach a file below `dirs`, `vitest related` on the merged files plus the
- * app's specs that name one of its bundled stylesheets (the module graph does not see a spec that reads a stylesheet).
+ * Runs, in each app build whose stylesheets reach a file below `dirs`, `vitest related` on the merged files - without
+ * a product's `merged.json` and `ready.json` - plus, when a merged file is one of its bundled stylesheets, the app's
+ * specs that name one of them (the module graph does not see a spec that reads a stylesheet); with neither, no run.
  * Answers the failing specs relative to `root`, or why a run could not report.
  */
 export const failingAppSpecsOf = (options: {
@@ -218,21 +221,27 @@ export const failingAppSpecsOf = (options: {
   const { root, dirs, files } = options;
   const runSpecs = options.runSpecs ?? vitestRelatedRunner(root);
   const failing: string[] = [];
+  const records = [MERGED_FILE, READY_FILE];
+  const sources = files.filter((file) => !(records.includes(basename(file)) && dirs.includes(dirname(file))));
 
   for (const build of appBuildsOf(root)) {
     const chain = [...styleChainOf(build)];
 
     if (!chain.some((file) => dirs.some((dir) => file.startsWith(`${dir}/`)))) continue;
 
+    const styled = chain.some((file) => sources.includes(file));
     const names = chain.filter((file) => file.startsWith(`${build.root}/`)).map((file) => basename(file));
-    const specs = existsSync(build.root)
-      ? specFilesBelow(build.root).filter((spec) => {
-          const source = readFileSync(spec, 'utf8');
+    const specs =
+      styled && existsSync(build.root)
+        ? specFilesBelow(build.root).filter((spec) => {
+            const source = readFileSync(spec, 'utf8');
 
-          return names.some((name) => source.includes(name));
-        })
-      : [];
-    const ran = runSpecs({ cwd: build.root, files: [...files, ...specs] });
+            return names.some((name) => source.includes(name));
+          })
+        : [];
+    if (sources.length === 0 && specs.length === 0) continue;
+
+    const ran = runSpecs({ cwd: build.root, files: [...sources, ...specs] });
 
     if (typeof ran === 'string') return ran;
 
