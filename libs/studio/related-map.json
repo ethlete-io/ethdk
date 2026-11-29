@@ -29,5 +29,6 @@
   ],
   "src/lib/design/system/sketch/undesigned-sketch.spec.ts": [
     "libs/studio/src/lib/design/system/__fixtures__/.ethlete/design/acme/**"
-  ]
+  ],
+  "src/lib/design/system/approved-writes.spec.ts": ["tools/scripts/design-part-guard.mjs"]
 }
