@@ -112,6 +112,35 @@ describe('buildReport', () => {
     expect(report).not.toContain('Subagenten');
   });
 
+  it('lists rows named at the start of a subject or closed by a Close commit', () => {
+    const real = [
+      ['perf(repo): B953 Server specs load bundled workers and the build stamp hashes changed files only', '03:58'],
+      ['fix(repo): B958 Resident client waits for a silent but live resident', '04:05'],
+      ['docs(repo): Queue B958 resident silence drop and B959 flows-page specs under load', '03:59'],
+      ['feat(repo): B957 Hold trigger press fill matches the merged hold-trigger design', '04:24'],
+      ['docs(repo): Close B957 and queue B964 TRUNCATED on Studio pages', '04:26'],
+      ['docs(repo): Close B941, rack slept and woke only for a job', '04:48'],
+    ] as const;
+
+    for (const [subject, time] of real) commit(dir, subject, `2026-11-29T${time}:00`);
+
+    const report = buildReport({
+      root: dir,
+      from: new Date('2026-11-29T03:18:00'),
+      to: new Date('2026-11-29T04:48:30'),
+      planFiles: [],
+      ci: noCi,
+    });
+
+    expect(report).not.toContain('Keine fertigen Zeilen');
+    expect(report).toContain('| B953 |');
+    expect(report).toContain('| B958 |');
+    expect(report).toContain('| B957 |');
+    expect(report).toContain('| B941 |');
+    expect(report).not.toContain('| B959 |');
+    expect(report).not.toContain('| B964 |');
+  });
+
   it('prints the empty period', () => {
     commit(dir, 'feat(x): Old (B1)', '2026-11-01T10:00:00');
     const report = buildReport({ root: dir, from, to, planFiles: ['plans/rows.md'], ci: noCi });

@@ -8,6 +8,7 @@ const ID_TOKEN = new RegExp(`\\b${ID}\\b`, 'g');
 const WORK_TYPES = ['feat', 'fix', 'perf', 'refactor', 'revert', 'test', 'build', 'ci'];
 const TYPE_ORDER = [...WORK_TYPES, 'docs', 'chore', 'style'];
 const CI_TIMEOUT_MS = 15_000;
+const CLOSE_SUBJECT = /^\w+(?:\([^)]*\))?!?: Close\s/;
 const REASON_MAX = 140;
 
 type Period = { from: Date; to: Date };
@@ -109,6 +110,7 @@ const readCommits = (root: string, { from, to }: Period): Commit[] => {
   if (!output) return [];
 
   const refPattern = /\(([^()]*)\)/g;
+  const leadingPattern = new RegExp(`^(?:Close\\s+)?(${ID})\\b`);
   const commits: Commit[] = [];
 
   for (const record of output.split('\x1e')) {
@@ -123,7 +125,12 @@ const readCommits = (root: string, { from, to }: Period): Commit[] => {
     const type = /^(\w+)(?:\([^)]*\))?!?: /.exec(subject)?.[1] ?? 'other';
     const refs = new Set<string>();
 
-    for (const match of subject.replace(/^\w+(?:\([^)]*\))?!?: /, '').matchAll(refPattern)) {
+    const body = subject.replace(/^\w+(?:\([^)]*\))?!?: /, '');
+    const leading = leadingPattern.exec(body);
+
+    if (leading?.[1]) refs.add(leading[1]);
+
+    for (const match of body.matchAll(refPattern)) {
       for (const id of (match[1] ?? '').match(ID_TOKEN) ?? []) refs.add(id);
     }
 
@@ -298,7 +305,9 @@ export const buildReport = (options: ReportOptions) => {
     return name ? `${name} (${id})` : id;
   };
   const lines = [`## Bericht ${formatMoment(from)} – ${formatMoment(to)}`, ''];
-  const work = commits.filter((commit) => WORK_TYPES.includes(commit.type));
+  const work = commits.filter(
+    (commit) => WORK_TYPES.includes(commit.type) || (commit.refs.length > 0 && CLOSE_SUBJECT.test(commit.subject)),
+  );
   const loose = work.filter((commit) => commit.refs.length === 0).length;
 
   if (commits.length === 0) {
