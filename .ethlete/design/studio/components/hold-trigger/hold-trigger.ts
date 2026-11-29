@@ -10,7 +10,7 @@ export const holdTriggerStyles = styles;
 
 export const holdTrigger = ({ content, open, reason = '', action = 'emit:openChange', interaction }: Props) => {
   const trigger = html`<button
-    class="st-hold -m-space-1 flex cursor-pointer rounded-control-sm border-0 p-space-1 hover:bg-et-surface-tint/10 active:bg-et-surface-tint/25"
+    class="st-hold -m-space-1 flex cursor-pointer rounded-control-sm border-0 p-space-1 hover:bg-state-hover active:bg-state-press"
     type="button"
     data-et-control="hold"
     data-can-animate="true"

@@ -66,7 +66,7 @@ const rowMarkup = (r: Row) => {
       : 'text-et-surface-text';
 
   return `<div
-        class="st-trow relative flex items-center gap-space-1 text-ui-md rounded-control-sm ${r.selected ? 'bg-et-tone-fill/20 hover:bg-et-surface-tint/12' : 'hover:bg-et-surface-tint/9'} active:bg-et-surface-tint/25 ${color} whitespace-nowrap outline-none cursor-default"
+        class="st-trow relative flex items-center gap-space-1 text-ui-md rounded-control-sm ${r.selected ? 'bg-et-tone-fill/20 hover:bg-state-hover-selected' : 'hover:bg-state-hover'} active:bg-state-press ${color} whitespace-nowrap outline-none cursor-default"
         style="--depth: ${r.depth}"
         role="treeitem"
         aria-level="${r.depth + 1}"

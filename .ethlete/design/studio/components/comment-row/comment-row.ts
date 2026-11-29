@@ -33,7 +33,7 @@ export const commentRow = ({ thread: c, selected = false, interaction }: Props) 
 
   const markup = control(
     html`<div
-      class="st-crow flex gap-space-2 p-space-2 rounded-control-md cursor-pointer outline-none ${selected ? 'bg-et-tone-fill/20 hover:bg-et-surface-tint/12' : 'hover:bg-et-surface-tint/9'} active:bg-et-surface-tint/25"
+      class="st-crow flex gap-space-2 p-space-2 rounded-control-md cursor-pointer outline-none ${selected ? 'bg-et-tone-fill/20 hover:bg-state-hover-selected' : 'hover:bg-state-hover'} active:bg-state-press"
       data-et-action="emit:pick"
       role="button"
       tabindex="0"

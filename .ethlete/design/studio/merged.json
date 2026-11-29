@@ -12,10 +12,10 @@
     "at": "2026-11-07T17:19:30.454Z"
   },
   "components/command-palette": {
-    "hash": "dd96ce040e2f25d9",
-    "variant": "new",
-    "decidedBy": "claude-sonnet-5-5",
-    "at": "2026-11-26T09:52:47.388Z"
+    "hash": "a5b6d49258c0bd92",
+    "variant": "a",
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-11-29T05:00:06.820Z"
   },
   "components/comment-draft": {
     "hash": "7d28ba291026d963",
@@ -37,17 +37,17 @@
     "note": "merged without a pick: allowed by finding 911 option A (doc agent): sample author is the role human, plans/ethlete-studio/design-to-code.md - merged: 911: sample author human, initials H; only author text and initials change"
   },
   "components/comment-row": {
-    "hash": "2556c6034a6ab7bf",
+    "hash": "61cce62650f9ac6d",
     "variant": "a",
     "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-29T04:06:47.791Z"
+    "at": "2026-11-29T05:00:06.820Z"
   },
   "components/disclosure": "b97eec377fdf2ec5",
   "components/hold-trigger": {
-    "hash": "eee9438da812023a",
+    "hash": "beb9b16578bb05cd",
     "variant": "a",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-11-29T03:18:04.645Z"
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-11-29T05:00:06.820Z"
   },
   "components/shell-collapse": {
     "hash": "160ca29c79cb9bb1",
@@ -80,10 +80,10 @@
     "at": "2026-11-21T02:21:10.888Z"
   },
   "components/tree-row": {
-    "hash": "fb0a282ae62141bd",
+    "hash": "3061f5d73ac4794a",
     "variant": "a",
     "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-29T04:07:43.723Z"
+    "at": "2026-11-29T05:00:06.820Z"
   },
   "components/update-dialog": {
     "hash": "63ad322093769a56",

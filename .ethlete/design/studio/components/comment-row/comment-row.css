@@ -14,7 +14,7 @@
         color-mix(in srgb, var(--et-tone-fill) 20%, transparent),
         color-mix(in srgb, var(--et-tone-fill) 20%, transparent)
       ),
-      color-mix(in srgb, var(--et-surface-tint) 12%, transparent);
+      color-mix(in srgb, var(--et-surface-tint) var(--state-hover-selected), transparent);
   }
 
   .st-crow[aria-pressed='true']:active {
@@ -23,7 +23,7 @@
         color-mix(in srgb, var(--et-tone-fill) 20%, transparent),
         color-mix(in srgb, var(--et-tone-fill) 20%, transparent)
       ),
-      color-mix(in srgb, var(--et-surface-tint) 25%, transparent);
+      color-mix(in srgb, var(--et-surface-tint) var(--state-press), transparent);
   }
 
   .st-crow:focus-visible {
