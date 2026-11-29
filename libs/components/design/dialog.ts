@@ -86,7 +86,12 @@ export const dialogStyles = /* @__PURE__ */ [
     position: relative;
     display: grid;
     place-items: center;
+    box-sizing: border-box;
+    min-block-size: var(--et-design-window-height, auto);
     padding: 4rem 2.4rem;
+  }
+  .et-dialog-mock-scene > .et-overlay--dialog {
+    max-block-size: calc(var(--et-design-window-height) * 0.8);
   }
   .et-dialog-mock-scene > .et-overlay-runtime-backdrop {
     position: absolute;

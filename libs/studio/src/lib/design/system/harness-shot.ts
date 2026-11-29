@@ -292,6 +292,16 @@ export const dialogFrameOf = (options: { markup: string; png: Buffer; open: unkn
     : null;
 };
 
+/** The app window for a state its design draws in a `viewports` window: the size of that picture, or null for any other state. */
+export const windowFrameOf = (options: { viewports: unknown; state: string; png: Buffer }): DesignPreset | null => {
+  const height = (options.viewports as Record<string, { height?: unknown } | undefined> | undefined)?.[options.state]
+    ?.height;
+
+  return typeof height === 'number' && height > 0
+    ? { width: options.png.readUInt32BE(16), height: options.png.readUInt32BE(20) }
+    : null;
+};
+
 const FORCED_POLL_MS = 50;
 
 type HostBox = { x: number; y: number; width: number; height: number };

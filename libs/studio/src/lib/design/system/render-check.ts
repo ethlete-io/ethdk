@@ -134,6 +134,7 @@ type Frame = {
   fit: boolean;
   scrolls: boolean;
   partScrolls: boolean;
+  minWindowHeight: number | null;
   skips: Record<string, string[]>;
   namespaces: string[];
   scheme: ColorScheme | null;
@@ -229,6 +230,7 @@ const inspectFrame = (options: {
   fit: boolean;
   scrolls: boolean;
   partScrolls: boolean;
+  minWindowHeight: number | null;
   skips: Record<string, string[]>;
   namespaces: string[];
   part: string;
@@ -521,10 +523,23 @@ ${VISUALLY_HIDDEN_STATEMENTS}
     element.style.setProperty('overflow-x', was, priority);
     return authored;
   };
+  const overflowsAtMinWindow = (element) => {
+    if (options.minWindowHeight === null) return true;
+    const page = document.documentElement;
+    const was = [page.style.getPropertyValue('--et-design-window-height'), page.style.blockSize, page.style.overflow];
+    page.style.setProperty('--et-design-window-height', options.minWindowHeight + 'px');
+    page.style.blockSize = options.minWindowHeight + 'px';
+    page.style.overflow = 'hidden';
+    const overflows = element.scrollHeight > element.clientHeight + 1;
+    page.style.setProperty('--et-design-window-height', was[0]);
+    page.style.blockSize = was[1];
+    page.style.overflow = was[2];
+    return overflows;
+  };
   if (!options.partScrolls)
     for (const element of partRoot.querySelectorAll('*')) {
       const style = getComputedStyle(element);
-      if (element.matches('textarea, select') || element.clientHeight === 0 || style.visibility === 'hidden' || !scrollsVerticallyOnPurpose(element)) continue;
+      if (element.matches('textarea, select') || element.clientHeight === 0 || style.visibility === 'hidden' || !scrollsVerticallyOnPurpose(element) || !overflowsAtMinWindow(element)) continue;
       found.push({ rule: '${SCROLL_BOX_MARK}', path: pathOf(element), detail: 'overflow-y: ' + style.overflowY });
       break;
     }
@@ -998,6 +1013,7 @@ const inspectedOptionsOf = (frame: Frame) => ({
   fit: frame.fit,
   scrolls: frame.scrolls,
   partScrolls: frame.partScrolls,
+  minWindowHeight: frame.minWindowHeight,
   skips: frame.skips,
   namespaces: frame.namespaces,
   part: frame.address.part,
@@ -1447,6 +1463,7 @@ export const renderIssuesOf = async (options: {
         parts ? candidates.filter((part) => parts.includes(partKeyOf(part))) : candidates;
       const optionValuesOf = optionValuesChecker({ target, config, parts: inspected(drawn.parts) });
       const merged = sketch ? system.productOf(product) : null;
+      const minWindowHeight = system.productOf(product)?.config.minWindow?.height ?? null;
       const mergedOptionValuesOf = optionValuesChecker({ target, config, parts: inspected(merged?.parts ?? []) });
 
       const namespaces = namespacesOf(drawn.parts.map((part) => part.cssSource));
@@ -1605,6 +1622,7 @@ export const renderIssuesOf = async (options: {
                       fit: frame.size === null,
                       scrolls: scrollsOf(mergedDefinition, state),
                       partScrolls: declaresScrollsOf(mergedDefinition),
+                      minWindowHeight,
                       skips,
                       namespaces,
                       scheme,
@@ -1638,6 +1656,7 @@ export const renderIssuesOf = async (options: {
                 fit: frame.size === null,
                 scrolls: scrollsOf(definition, state),
                 partScrolls: declaresScrollsOf(definition),
+                minWindowHeight,
                 skips,
                 namespaces,
                 controlInputs,

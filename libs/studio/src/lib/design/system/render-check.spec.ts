@@ -96,14 +96,14 @@ const PARTS: Record<string, { body: string; extra?: string; css?: string; states
   'components/clean': { body: '<p style="margin: 0">Fine</p>' },
 };
 
-const checkout = (parts: typeof PARTS = PARTS) => {
+const checkout = (parts: typeof PARTS = PARTS, product: Record<string, unknown> = {}) => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-render-'));
   const design = join(target, DESIGN_DIR);
 
   mkdirSync(design, { recursive: true });
   writeFileSync(
     join(design, 'config.json'),
-    JSON.stringify({ products: { shop: { presets: { desktop: { width: 400, height: 300 } } } } }),
+    JSON.stringify({ products: { shop: { presets: { desktop: { width: 400, height: 300 } }, ...product } } }),
   );
 
   for (const [key, { body, extra = '', css, states = 'default: {}' }] of Object.entries(parts)) {
@@ -931,6 +931,73 @@ export default definePart({
     ).toEqual([
       'components/flush-end: scrolled to its end, the last content sits 0px above the bottom edge of div[data-et-part=components/flush-end], but the first sits 16px below its top - end the scrolled content with as much space as it starts with',
     ]);
+  }, 120_000);
+
+  it('names the scroll box only when it overflows at the minWindow of the product (B999)', async (context) => {
+    const fixture = join(__dirname, '__fixtures__', 'b999-shortcuts-dialog');
+    const captured = readFileSync(join(fixture, 'shortcuts-dialog.html'), 'utf8').replace(
+      ' data-et-part="components/shortcuts-dialog"',
+      '',
+    );
+    const css = `${readFileSync(join(fixture, 'shortcuts-dialog.css'), 'utf8')}
+.et-dialog-mock-scene { box-sizing: border-box; min-block-size: var(--et-design-window-height, auto); }
+.et-dialog-mock-scene > .et-overlay--dialog { max-block-size: calc(var(--et-design-window-height) * 0.8); }`;
+    const boxesAt = async (height: number) => {
+      const target = checkout(
+        { 'components/shortcuts-dialog': { body: captured, css } },
+        { minWindow: { width: 900, height } },
+      );
+      const rendered = await renderIssuesOf({
+        target,
+        config: readConfig(target) ?? {},
+        jobs: [{ product: 'shop', sketch: null, parts: null }],
+      });
+
+      return 'unavailable' in rendered ? rendered : (rendered.boxes ?? []).map(({ part }) => part);
+    };
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const fits = await boxesAt(600);
+
+    if ('unavailable' in fits) return skipWithoutBrowser(context, fits.unavailable);
+
+    expect(fits).toEqual([]);
+    expect(await boxesAt(300)).toEqual(['components/shortcuts-dialog']);
+  }, 120_000);
+
+  it('draws a viewports state in a window of its height, so a dialog scrolls there without a prop (B998)', async (context) => {
+    const fixture = join(__dirname, '__fixtures__', 'b999-shortcuts-dialog');
+    const captured = readFileSync(join(fixture, 'shortcuts-dialog.html'), 'utf8').replace(
+      ' data-et-part="components/shortcuts-dialog"',
+      '',
+    );
+    const css = `${readFileSync(join(fixture, 'shortcuts-dialog.css'), 'utf8')}
+.et-dialog-mock-scene { box-sizing: border-box; min-block-size: var(--et-design-window-height, auto); }
+.et-dialog-mock-scene > .et-overlay--dialog { max-block-size: calc(var(--et-design-window-height) * 0.8); }`;
+    const target = checkout({
+      'components/shortcuts-dialog': {
+        body: captured,
+        css,
+        states: 'open: {}, capped: {}',
+        extra: "scrolls: ['capped'], viewports: { capped: { height: 300 } },",
+      },
+    });
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const rendered = await renderIssuesOf({
+      target,
+      config: readConfig(target) ?? {},
+      jobs: [{ product: 'shop', sketch: null, parts: null }],
+    });
+
+    if ('unavailable' in rendered) return skipWithoutBrowser(context, rendered.unavailable);
+
+    expect(rendered.issues.filter(({ rule }) => rule === 'SCROLLS').map(({ state }) => state)).toEqual([]);
+    expect(rendered.boxes ?? []).toEqual([]);
   }, 120_000);
 
   it('names the scroll box of a part that draws one but lists no state in scrolls, and not once a state scrolls', async (context) => {

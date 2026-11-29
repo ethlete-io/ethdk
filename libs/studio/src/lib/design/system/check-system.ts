@@ -97,6 +97,7 @@ import { stateGroupProblemsOf } from './rules/state-groups';
 import { missingStateSentencesOf } from './rules/state-sentences';
 import { uncoveredViewsOf, uncoveredViewsText } from './rules/view-coverage';
 import { designCoverageOf } from './rules/design-coverage';
+import { badViewportsOf } from './rules/viewports';
 import { badWidthsOf } from './rules/widths';
 import { listPartsWithoutDataStatesOf } from './rules/data-states';
 import { logoPartsWithoutSectionsOf } from './rules/logo-sections';
@@ -131,6 +132,7 @@ const RULES = [
   staleCommentsOf,
   staleNotesOf,
   badWidthsOf,
+  badViewportsOf,
   listPartsWithoutDataStatesOf,
   logoPartsWithoutSectionsOf,
   placeholderStatesOf,

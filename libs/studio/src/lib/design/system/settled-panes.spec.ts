@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settle } from './action-press';
-import { dialogFrameOf, drawnPaneCountOf, missingPanesProblemOf } from './harness-shot';
+import { dialogFrameOf, drawnPaneCountOf, missingPanesProblemOf, windowFrameOf } from './harness-shot';
 import { PANE_COUNT_TIMEOUT_MS, settledPanesOf, settledPanesScript } from './settled-panes';
 
 type Page = Parameters<typeof settledPanesOf>[0]['page'];
@@ -146,6 +146,21 @@ describe('drawnPaneCountOf', () => {
       ),
     ).toBe(0);
     expect(drawnPaneCountOf(`<div data-et-projected="shot">${tip}</div>${chip}`)).toBe(2);
+  });
+});
+
+describe('windowFrameOf', () => {
+  const png = Buffer.alloc(24);
+
+  png.writeUInt32BE(800, 16);
+  png.writeUInt32BE(600, 20);
+
+  it('opens the app in the window a viewports state is drawn in, and leaves any other state alone', () => {
+    const viewports = { capped: { height: 600 } };
+
+    expect(windowFrameOf({ viewports, state: 'capped', png })).toEqual({ width: 800, height: 600 });
+    expect(windowFrameOf({ viewports, state: 'open', png })).toBeNull();
+    expect(windowFrameOf({ viewports: undefined, state: 'capped', png })).toBeNull();
   });
 });
 

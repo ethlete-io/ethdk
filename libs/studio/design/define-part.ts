@@ -55,6 +55,9 @@ export type Interaction = 'hover' | 'focus-visible' | 'active' | 'disabled';
  * `data-et-skip="CLIPPED"` on it; the check then ignores that element and everything inside it.
  * `scrolls` names the states that draw a box with more content than it shows, so it scrolls; `design check` flags a
  * scrolling box in any other state, and a listed state without one.
+ * `viewports` draws a state in a window of that height, as a short app window shows it: the frame is that tall and
+ * sets `--et-design-window-height`, which a drawing sizes against (a dialog pane caps itself at 80% of it). The
+ * compare harness opens the app in a window of the same size. A height below the product's `minWindow` fails.
  * `implements` links the part to the code that builds it, see `PartLink`.
  * `data: 'list'` says the part shows a loaded list it gets through its inputs; it then must draw loading, error and
  * empty like a part that loads data, and `dataStates` names the state that draws each, see `PartDataStates`.
@@ -76,6 +79,7 @@ export type Part<TProps, TState extends string = string> = {
   controls?: Record<string, Control<TState>>;
   checks?: { skip?: RenderCheck[] };
   scrolls?: TState[];
+  viewports?: Partial<Record<TState, PartViewport>>;
   motions?: Record<string, Motion<TState>>;
   unreachable?: { from: TState; to: TState; reason: string }[];
   instant?: string;
@@ -96,6 +100,9 @@ export type Part<TProps, TState extends string = string> = {
 export type PartDataStates = { loading: string; error: string; empty: string };
 
 type PartData = { data?: undefined; dataStates?: PartDataStates } | { data: 'list'; dataStates: PartDataStates };
+
+/** The window a state is drawn in: its height in CSS px. */
+export type PartViewport = { height: number };
 
 /** A width and height in CSS px. */
 export type CoverageSize = { width: number; height: number };
@@ -251,6 +258,7 @@ type PartSource<TProps, TState extends string, TColumn extends string> = Omit<
   | 'dataStates'
   | 'platformMeasures'
   | 'scrolls'
+  | 'viewports'
 > &
   PartData & {
     coverage?: PartCoverage<NoInfer<TState>>;
@@ -260,6 +268,7 @@ type PartSource<TProps, TState extends string, TColumn extends string> = Omit<
     unreachable?: { from: NoInfer<TState>; to: NoInfer<TState>; reason: string }[];
     rules?: PartRule<NoInfer<TState>>[];
     scrolls?: NoInfer<TState>[];
+    viewports?: Partial<Record<NoInfer<TState>, PartViewport>>;
     platformMeasures?: PlatformMeasure<NoInfer<TState>>[];
     states: Record<TState, NoInfer<TProps>>;
     describe: Record<NoInfer<TState>, string>;

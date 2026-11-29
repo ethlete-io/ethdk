@@ -36,6 +36,7 @@ import { baseCheckoutOf, baseCommitOf, gitOrNull } from './base-checkout';
 import {
   compareFrameOf,
   dialogFrameOf,
+  windowFrameOf,
   AppErrorsError,
   DroppedPropsError,
   harnessDriveOf,
@@ -336,7 +337,7 @@ export const shootStatesWith =
       const resolved = product.parts.find((candidate) => partKeyOf(candidate) === part);
       const file = resolved?.file ?? '';
       const module = (await server.ssrLoadModule(productModuleIdOf({ file, product: product.name }))) as {
-        default?: { states?: unknown; controls?: unknown; widths?: unknown };
+        default?: { states?: unknown; controls?: unknown; widths?: unknown; viewports?: unknown };
       };
       const widths = compareWidthsOf({ part, widths: module.default?.widths });
       const loaded = module.default?.states;
@@ -427,7 +428,10 @@ export const shootStatesWith =
                   props: sent,
                   layout: frame.layout,
                 }),
-                size: frame.size ?? dialogFrameOf({ markup: design.markup ?? '', png: design.png, open }),
+                size:
+                  frame.size ??
+                  windowFrameOf({ viewports: module.default?.viewports, state, png: design.png }) ??
+                  dialogFrameOf({ markup: design.markup ?? '', png: design.png, open }),
                 width,
                 ...drive,
                 ...(looks.length > 0 ? { looks } : {}),

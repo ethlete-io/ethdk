@@ -63,6 +63,7 @@
       }
     },
     "studio": {
+      "minWindow": { "width": 900, "height": 600 },
       "logo": ".ethlete/design/studio/assets/studio-app-icon.svg",
       "noteLanguage": "de",
       "schemes": ["dark"],

@@ -77,6 +77,8 @@ export type DesignProduct = DesignProject & {
   /** The product's logo, an svg or png path from the checkout root; the Studio rail draws it, and falls back to initials when missing or unreadable. */
   logo?: string;
   presets?: Record<string, DesignPreset>;
+  /** The smallest window the app can get; a `viewports` state may not be lower, and a box that does not overflow there needs no `scrolls` state. */
+  minWindow?: { width: number; height: number };
   /** The colour schemes the product draws, each a copy of every frame; both when left out. */
   schemes?: DesignColorScheme[];
   tokens?: string[];

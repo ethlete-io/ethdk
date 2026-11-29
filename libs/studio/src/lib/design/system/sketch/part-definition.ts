@@ -47,6 +47,7 @@ export const PARSED_PART_FIELDS = [
   'data',
   'dataStates',
   'groups',
+  'viewports',
 ] as const;
 
 type ParsedPartField = (typeof PARSED_PART_FIELDS)[number];
@@ -234,6 +235,31 @@ export const hasBadWidths = (source: string) => {
     return widths.elements.length === 0 || !widths.elements.every(isPositiveNumber);
 
   return LITERALS.includes(widths.kind);
+};
+
+/**
+ * The window heights a part file writes in `definePart({ viewports: { <state>: { height } } })`, by state, read
+ * without running it: an empty record without the field, `null` when it is not such a literal of positive numbers.
+ */
+export const viewportHeightsOf = (source: string): Record<string, number> | null => {
+  const { definition } = definitionOf(source);
+  const viewports = definition ? fieldOf(definition, 'viewports')?.initializer : undefined;
+
+  if (!viewports) return {};
+  if (!ts.isObjectLiteralExpression(viewports)) return null;
+
+  const entries = viewports.properties.map((property) => {
+    const state = ts.isPropertyAssignment(property) ? nameOf(property.name) : null;
+    const window = ts.isPropertyAssignment(property) ? property.initializer : undefined;
+    const height =
+      window && ts.isObjectLiteralExpression(window) ? propertyOf(window, 'height')?.initializer : undefined;
+
+    return state !== null && height && isPositiveNumber(height)
+      ? ([state, Number((height as ts.NumericLiteral).text)] as const)
+      : null;
+  });
+
+  return entries.includes(null) ? null : Object.fromEntries(entries as (readonly [string, number])[]);
 };
 
 /**

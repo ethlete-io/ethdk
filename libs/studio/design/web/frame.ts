@@ -13,6 +13,7 @@ import { keptFacesOf } from './frame-faces';
 import { paintFailure } from './frame-failure';
 import { paintFill } from './frame-fill';
 import { fitRoot } from './frame-fit';
+import { windowHeightOf, windowRoot } from './frame-window';
 import { sheetLayoutOf, sheetMarkupOf, SHEET_STYLES } from './frame-sheet';
 import { pinScheme } from './frame-scheme';
 import { watchSurfaces } from './frame-surfaces';
@@ -225,6 +226,10 @@ const drawPart = async (name: string): Promise<Drawing | null> => {
     if (!(key in holder.states)) return failMissing(`design-explore: part "${partKey}" has no state "${key}"`);
 
     drawnPart = { part: part as Part<unknown>, states: holder.states };
+
+    const windowHeight = windowHeightOf((part as Part<unknown>).viewports, key);
+
+    if (windowHeight !== null) windowRoot(document.documentElement, windowHeight);
     ngStylesStart ??= markNgStyles();
 
     return await drawState(part as Part<unknown>, holder.states[key]);
