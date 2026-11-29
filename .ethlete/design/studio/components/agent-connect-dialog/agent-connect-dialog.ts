@@ -21,7 +21,7 @@ const copy = () =>
   }).replace('aria-label="Copy the install command"', `aria-label="${AGENT_MCP_DIALOG_LABELS.copy}"`);
 
 const section = ({ client, command }: DesignMcpLine) =>
-  html`<section class="flex flex-col overflow-hidden rounded-control-md bg-et-surface-tint/6">
+  html`<section class="flex flex-col rounded-control-md bg-et-surface-tint/6">
     <div class="flex items-center justify-between gap-space-2 py-space-1 pr-space-1 pl-space-3">
       <div class="flex min-w-0 flex-col">
         <span class="font-ui-strong text-ui-sm text-et-surface-text">${client}</span>
