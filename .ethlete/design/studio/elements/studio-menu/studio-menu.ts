@@ -127,7 +127,7 @@ const studioRows = (
   serverTrigger(server, submenu, busy),
   {
     label: COMMAND_PALETTE_LABELS.agentMcp,
-    attributes: `${action('agent-mcp')} data-et-action="emit:openAgentMcp"`,
+    attributes: `${action('agent-mcp')} data-et-action="opens:components/agent-connect-dialog"`,
   },
   { kind: 'separator' },
   {
