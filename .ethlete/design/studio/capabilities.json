@@ -144,8 +144,8 @@
       "id": "sketch-paused-reason",
       "label": "Pausengrund zeigen",
       "place": {
-        "part": "components/hold-trigger",
-        "action": "emit:openChange"
+        "part": "components/sketch-status-badge",
+        "action": "paused-open"
       },
       "confirmed": true
     },
