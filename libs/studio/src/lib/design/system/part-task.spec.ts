@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { originOf } from './write-origin';
 import { noVerdictOf } from './no-verdict';
 import { tmpdir } from 'os';
@@ -11,6 +11,7 @@ import {
   allowedFilesOf,
   doneParts,
   filesOutsideOf,
+  gitLastCommitOf,
   importersOf,
   IMPLEMENTED_FILE,
   markImplemented,
@@ -955,5 +956,54 @@ describe('doneParts', () => {
     expect(
       doneParts({ product: product(), parts: ['components/chip', 'components/tag', 'pages/inbox', 'pages/outbox'] }),
     ).toEqual(['components/chip']);
+  });
+});
+
+describe('gitLastCommitOf', () => {
+  const repo = () => {
+    const root = mkdtempSync(join(tmpdir(), 'cli-design-last-commit-'));
+    const file = join(root, 'app/palette/palette.ts');
+    const commit = (message: string) => {
+      gitExec(['add', '-A', '.'], { cwd: root });
+      gitExec(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', message, '--allow-empty'], { cwd: root });
+    };
+    const write = (source: string) => {
+      mkdirSync(join(root, 'app/palette'), { recursive: true });
+      writeFileSync(file, source);
+    };
+
+    gitExec(['init', '-q'], { cwd: root });
+
+    return { root, file, commit, write };
+  };
+
+  it('answers the newest commit that changed the folder', () => {
+    const { root, commit, write } = repo();
+
+    write('a');
+    commit('base');
+    write('b');
+    commit('edit');
+
+    expect(gitLastCommitOf({ root, paths: ['app/palette/**'] })).toMatchObject({ subject: 'edit', isHead: true });
+  });
+
+  it('passes over a restore of a wiped tree for the commit that wrote the content', () => {
+    const { root, file, commit, write } = repo();
+
+    write('a');
+    commit('base');
+    write('b');
+    commit('edit');
+    rmSync(file);
+    commit('wipe');
+    writeFileSync(join(root, 'other.md'), 'x');
+    commit('bad');
+    write('b');
+    commit('restore');
+    writeFileSync(join(root, 'later.md'), 'x');
+    commit('later');
+
+    expect(gitLastCommitOf({ root, paths: ['app/palette/**'] })).toMatchObject({ subject: 'edit', isHead: false });
   });
 });

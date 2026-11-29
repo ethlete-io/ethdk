@@ -4,7 +4,7 @@ import { posix, relative, resolve } from 'path';
 import { appFilesOf } from './app-files';
 import { changedFilesOf, designHolds, FileHashes, isOptionalFileHashes } from './design-hash';
 import { DESIGN_DIR } from '../design-config';
-import { git, showFilesOf } from '../git-reader';
+import { git, gitStatusOf, showFilesOf } from '../git-reader';
 import { matchesPattern } from './harness-config';
 import { buildReadyOf, BuildReadyInputs, checkBlockersOf } from './part-build-ready';
 import { readyMarkOf, readyPartOf } from './part-ready';
@@ -386,19 +386,51 @@ export const wiringFilesOf = (options: {
   return options.files.filter((file) => wiring.has(file));
 };
 
-/** The newest commit touching a path with its subject, and whether it is HEAD; null when none does. */
+const ROUND_TRIP_COMMITS = 50;
+
+/**
+ * The commit that wrote the current content of a path, with its subject and whether it is HEAD; null when none
+ * does. A commit that only restores content an earlier commit already had (a wipe and its restore, a revert) is
+ * passed over for the commit that first wrote that content.
+ */
 export const gitLastCommitOf = (options: { root: string; paths: string[] }) => {
   const cwd = options.root;
-  const line = git(['log', '-1', '--format=%H %s', '--', ...options.paths.map((path) => `:(glob)${path}`)], {
+  const pathspec = options.paths.map((path) => `:(glob)${path}`);
+  const commits = git(['log', `-${ROUND_TRIP_COMMITS}`, '--format=%H %P', '--', ...pathspec], {
     cwd,
     stdio: 'pipe',
-  }).trim();
+  })
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      const [sha = '', parent] = line.split(' ');
 
-  if (line === '') return null;
+      return { sha, parent };
+    });
+  const same = (a: string, b: string) =>
+    gitStatusOf(['diff', '--quiet', a, b, '--', ...pathspec], { cwd, stdio: 'pipe' }).status === 0;
+  const head = commits[0];
 
-  const [sha = '', ...subject] = line.split(' ');
+  if (!head) return null;
 
-  return { sha, subject: subject.join(' '), isHead: git(['rev-parse', 'HEAD'], { cwd, stdio: 'pipe' }).trim() === sha };
+  let index = 0;
+
+  for (let later = 1; later < commits.length; later++) {
+    const parent = commits[later]?.parent;
+
+    if (parent && same(head.sha, parent)) index = later + 1;
+  }
+
+  const writer =
+    commits[index]?.sha ??
+    git(['log', '-1', '--format=%H', commits[index - 1]?.parent ?? head.sha, '--', ...pathspec], {
+      cwd,
+      stdio: 'pipe',
+    }).trim();
+  const sha = writer === '' ? head.sha : writer;
+  const subject = git(['log', '-1', '--format=%s', sha], { cwd, stdio: 'pipe' }).trim();
+
+  return { sha, subject, isHead: git(['rev-parse', 'HEAD'], { cwd, stdio: 'pipe' }).trim() === sha };
 };
 
 /** The files git tracks under a folder at a revision. */
