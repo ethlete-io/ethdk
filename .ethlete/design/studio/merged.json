@@ -133,10 +133,10 @@
     "at": "2026-11-29T05:31:39.920Z"
   },
   "elements/studio-menu": {
-    "hash": "32bfb325a9a90ba1",
+    "hash": "baac40bad8c62600",
     "variant": "a",
-    "decidedBy": "claude-sonnet-5-5",
-    "at": "2026-11-29T11:17:26.135Z"
+    "decidedBy": "auto: no visible change",
+    "at": "2026-11-29T12:32:20.211Z"
   },
   "elements/variant-cell": {
     "hash": "5a6e4aa4e720857e",
