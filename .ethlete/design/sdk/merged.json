@@ -167,10 +167,10 @@
     "at": "2026-11-03T16:27:49.935Z"
   },
   "components/table": {
-    "hash": "880c3eddf45ca901",
-    "variant": "new",
-    "decidedBy": "builder",
-    "at": "2026-11-20T23:00:26.873Z"
+    "hash": "09d0f3cf25e7a7e7",
+    "variant": "a",
+    "decidedBy": "auto: no visible change",
+    "at": "2026-11-29T17:21:46.880Z"
   },
   "components/tabs": "1c8589a9ab2fdea8",
   "components/textarea": {
