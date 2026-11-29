@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSy
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tcpAnswers } from './rack-wake.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const USAGE = `usage: next-mirror.mjs watch [--repo <dir>] [--branch next] [--every <s>]
@@ -183,10 +184,10 @@ export const runningState = (dir) => {
   return { state: record.pid && alive(record.pid) ? 'running' : 'died', record };
 };
 
-const rackReachable = () =>
-  spawnSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', 'trbor@192.168.1.115', 'exit 0'], {
-    stdio: 'ignore',
-  }).status === 0;
+export const PROBE_TIMEOUT_MS = 3000;
+
+/** A TCP 22 probe; it never wakes the rack (B938) and ping never answers there. */
+const rackReachable = () => tcpAnswers('192.168.1.115', 22, PROBE_TIMEOUT_MS);
 
 /** Recent commits of `head` whose only verdict is an ERROR that is older than `after` seconds, oldest first. */
 export const retryable = (git, head, dir, { after = RETRY_AFTER_SECONDS, now = () => new Date() } = {}) =>
@@ -208,7 +209,7 @@ const startOf = (git, head, dir) => {
   return parent && !existsSync(join(dir, `${head}.json`)) ? parent : head;
 };
 
-/** Polls `branch` of `repo`; wakes the rack at most once per `wakeWindow` seconds, mirroring the newest head. One watcher per mirror dir. */
+/** Polls `branch` of `repo`; mirrors the newest head at most once per `wakeWindow` seconds, and only while the rack answers: a sleeping rack is never woken, the mirror stays pending. One watcher per mirror dir. */
 export const watch = async ({
   repo,
   branch,
@@ -233,14 +234,24 @@ export const watch = async ({
   const saved = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
   let last = saved.last ?? startOf(git, headOf(), dir);
   let lastRunAt = saved.lastRunAt ?? 0;
-  const save = () => writeFileSync(stateFile, JSON.stringify({ last, lastRunAt }));
+  let asleep = false;
+  const save = () => writeFileSync(stateFile, JSON.stringify({ last, lastRunAt, pending: asleep }));
+  const rackUp = async (reason) => {
+    const up = await reachable();
+    if (!up && !asleep) log(`next-mirror: rack asleep, ${reason} stays pending, no wake`);
+    if (up !== !asleep) {
+      asleep = !up;
+      save();
+    }
+    return up;
+  };
   const windowOpen = () => clock() - lastRunAt >= wakeWindow * 1000;
   save();
   log(`next-mirror: watching ${branch} of ${repo} from ${last.slice(0, 12)}, verdicts in ${dir}`);
   while (!signal?.aborted) {
     const head = headOf();
     const pending = head ? newCommits(git, last, head) : [];
-    if (pending.length && !signal?.aborted && windowOpen()) {
+    if (pending.length && !signal?.aborted && windowOpen() && (await rackUp('mirror'))) {
       const sha = pending.at(-1);
       lastRunAt = clock();
       log(`next-mirror: mirroring ${sha.slice(0, 12)} (${pending.length} new)`);
@@ -250,7 +261,7 @@ export const watch = async ({
       save();
     }
     const due = head && windowOpen() ? retryable(git, head, dir, { after: retryAfter }) : [];
-    if (due.length && !signal?.aborted && reachable()) {
+    if (due.length && !signal?.aborted && (await rackUp('retry'))) {
       lastRunAt = clock();
       save();
       for (const sha of due) {
@@ -269,7 +280,7 @@ export const watch = async ({
 
 /** The systemd user service that keeps `watch` running across agent restarts and reboots. */
 export const serviceUnit = ({ node, script, repo }) => `[Unit]
-Description=Mirror the newest local commit on next, at most every 15 min, of ${repo} to the rack
+Description=Mirror the newest local commit on next, at most every 15 min and never waking a sleeping rack, of ${repo} to the rack
 After=network-online.target
 
 [Service]

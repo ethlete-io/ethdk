@@ -81,10 +81,13 @@ ends. Windows OpenSSH passes neither EOF nor the disconnect on to the session's 
 ## The `next` mirror (B815)
 
 `node tools/scripts/next-mirror.mjs watch` polls `refs/heads/next` every 15 s and, at most every 15 min (`WAKE_WINDOW_SECONDS`, kept in `state.json`
-as `lastRunAt`), runs `push-suite.mjs --only lint,tools,coverage <parent>..<sha>` once on the newest head,
+as `lastRunAt`) and only while the rack answers TCP 22 (3 s probe, which does not wake it), runs `push-suite.mjs --only lint,tools,coverage <parent>..<sha>` once on the newest head,
 through `remote-run --host rack --linux --slot mirror`. It writes `/tmp/ethlete-mirror/<sha>.json` (`green`, `red` with the
 failing step, or `error` for an infrastructure failure), appends one line to `/tmp/ethlete-mirror/verdicts.log` and
 replaces `latest.txt`; `next-mirror.mjs status` prints the latest line. `next-mirror.mjs run <rev>` mirrors one
 commit. It only reports: it never reverts or pushes. Stop the watcher to switch it off; `state.json` keeps the last
 mirrored commit, delete it to start from the current head. Commits that land inside the window are batched: they
 get no verdict of their own, and ERROR retries wait for the window too, so an idle rack can sleep after its 60 min.
+The watcher never sends a magic packet: a sleeping rack leaves the mirror pending (`pending: true` in `state.json`, one log line)
+and the newest head is mirrored once the rack answers again. Real jobs (`heavy.mjs`, `remote-run`) still wake it and ship
+their own working-tree snapshot / `--ref`, so they never depend on the mirror.

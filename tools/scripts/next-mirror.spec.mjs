@@ -406,3 +406,46 @@ test('an ERROR that already had its retry stays final', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('watch never wakes a sleeping rack: the mirror stays pending and runs once on the newest head when it answers', async () => {
+  const repo = tempGitRepo('next-mirror-');
+  commit(repo, 'a');
+  const branch = git(repo, 'branch', '--show-current');
+  const dir = mkdtempSync(join(tmpdir(), 'next-mirror-out-'));
+  const mirrored = [];
+  const remote = async ({ sha, log }) => {
+    mirrored.push(sha);
+    writeFileSync(log, `push-suite: ok ${sha}\n`);
+    return 0;
+  };
+  let awake = false;
+  let probes = 0;
+  const stop = new AbortController();
+  const watching = watch({
+    repo,
+    branch,
+    every: 0.02,
+    dir,
+    log: () => undefined,
+    remote,
+    reachable: async () => (probes++, awake),
+    clock: () => 2_000_000_000,
+    signal: stop.signal,
+  });
+  const state = () => JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
+  try {
+    await until(() => existsSync(join(dir, 'state.json')));
+    commit(repo, 'b');
+    const newest = commit(repo, 'c');
+    await until(() => probes >= 3 && state().pending === true);
+    assert.deepEqual(mirrored, []);
+    awake = true;
+    await until(() => existsSync(join(dir, `${newest}.json`)));
+    assert.deepEqual(mirrored, [newest]);
+    assert.equal(state().pending, false);
+  } finally {
+    stop.abort();
+    await watching;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
