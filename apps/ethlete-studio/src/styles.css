@@ -86,13 +86,21 @@
   --color-text-muted: var(--text-muted);
   --color-text-subtle: var(--text-subtle);
   --color-focus-ring: var(--focus-ring);
-  --color-state-hover: color-mix(in oklab, var(--et-surface-tint, var(--et-surface-text)) var(--state-hover), transparent);
+  --color-state-hover: color-mix(
+    in oklab,
+    var(--et-surface-tint, var(--et-surface-text)) var(--state-hover),
+    transparent
+  );
   --color-state-hover-selected: color-mix(
     in oklab,
     var(--et-surface-tint, var(--et-surface-text)) var(--state-hover-selected),
     transparent
   );
-  --color-state-press: color-mix(in oklab, var(--et-surface-tint, var(--et-surface-text)) var(--state-press), transparent);
+  --color-state-press: color-mix(
+    in oklab,
+    var(--et-surface-tint, var(--et-surface-text)) var(--state-press),
+    transparent
+  );
 
   --text-ui-xs: var(--text-xs);
   --text-ui-xs--line-height: var(--text-xs-line);
