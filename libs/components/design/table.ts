@@ -1,3 +1,5 @@
+import { interactiveStyles } from '@ethlete/core/design/interactive-styles';
+import focusRing from '../src/lib/focus-ring/focus-ring-styles.component.css?inline';
 import checkboxBase from '../src/lib/forms/checkbox/checkbox.component.css?inline';
 import { ARROW_UP_ICON } from '../src/lib/icon/headless/arrow-up-icon';
 import { CHEVRON_ICON } from '../src/lib/icon/headless/chevron-icon';
@@ -90,9 +92,11 @@ export type TableMockOptions = {
   attributes?: string;
 };
 
-/** The stylesheets `table()` draws with: the real table, feature, checkbox, skeleton and icon CSS. */
+/** The stylesheets `table()` draws with: the real table, feature, checkbox, focus ring, skeleton and icon CSS. */
 export const tableStyles = /* @__PURE__ */ [
   iconBase,
+  interactiveStyles,
+  focusRing,
   checkboxBase,
   skeletonStyles,
   tableBase,
@@ -118,7 +122,7 @@ const checkbox = (
   const checked = state === 'checked' ? 'true' : state === 'mixed' ? 'mixed' : 'false';
 
   return (
-    `<et-checkbox class="et-checkbox" role="checkbox" aria-checked="${checked}" aria-label="${label}" tabindex="0"${attributes ? ` ${attributes}` : ''}>` +
+    `<et-checkbox class="et-color-interactive et-checkbox et-focus-ring" role="checkbox" aria-checked="${checked}" aria-label="${label}" tabindex="0"${attributes ? ` ${attributes}` : ''}>` +
     `<div class="et-checkbox-box">` +
     `<svg class="et-checkbox-checkmark" viewBox="0 0 16 16" aria-hidden="true"><polyline class="et-checkbox-checkmark-path" points="3.5 8 6.5 11 12.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>` +
     `<svg class="et-checkbox-indeterminate" viewBox="0 0 16 16" aria-hidden="true"><line class="et-checkbox-indeterminate-path" x1="4" y1="8" x2="12" y2="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line></svg>` +
