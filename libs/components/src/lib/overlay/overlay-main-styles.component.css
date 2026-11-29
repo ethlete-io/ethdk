@@ -89,6 +89,12 @@
         inset-block-end: 1px;
       }
     }
+
+    &:last-child > .et-overlay-body-container::after {
+      content: '';
+      display: block;
+      block-size: var(--et-overlay-padding-block);
+    }
   }
 
   .et-overlay-header {

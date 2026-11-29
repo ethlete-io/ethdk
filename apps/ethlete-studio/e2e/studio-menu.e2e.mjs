@@ -137,6 +137,28 @@ const results = await withStudio(
       await page.getByRole('menuitem', { name: label, exact: true }).click();
       await page.waitForTimeout(400);
     };
+    const scrollEndInset = (selector) =>
+      page.evaluate(async (selector) => {
+        const host = document.querySelector(selector);
+        const header = host.querySelector('.et-overlay-header');
+        const body = host.querySelector('.et-overlay-body');
+        const content = body.querySelectorAll(
+          '.et-overlay-body-container *:not(.et-overlay-body-start-element, .et-overlay-body-end-element)',
+        );
+
+        body.scrollTop = body.scrollHeight;
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const lastBottom = Math.max(...[...content].map((element) => element.getBoundingClientRect().bottom));
+
+        return {
+          scrolls: body.scrollHeight > body.clientHeight,
+          top:
+            header.getBoundingClientRect().top -
+            host.getBoundingClientRect().top +
+            parseFloat(getComputedStyle(header).paddingTop),
+          bottom: body.getBoundingClientRect().bottom - lastBottom,
+        };
+      }, selector);
     const closeWithEscape = async (selector) => {
       await page.keyboard.press('Escape');
       await page.waitForSelector(selector, { state: 'detached', timeout: 5000 });
@@ -154,6 +176,15 @@ const results = await withStudio(
     await pick('Tastenkürzel');
     const shortcutRows = await page.locator('ethlete-shortcuts-dialog dt').count();
     check('row Tastenkürzel opens the dialog', shortcutRows === 7, `${shortcutRows} shortcut rows`);
+    await page.setViewportSize({ width: 1440, height: 360 });
+    await page.waitForTimeout(300);
+    const shortcutsEnd = await scrollEndInset('ethlete-shortcuts-dialog');
+    check(
+      'Tastenkürzel scrolled to the end keeps the top inset below its last row',
+      shortcutsEnd.scrolls && Math.abs(shortcutsEnd.bottom - shortcutsEnd.top) < 1,
+      JSON.stringify(shortcutsEnd),
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
     const shortcutsClosed = await closeWithEscape('ethlete-shortcuts-dialog');
     check(
       'Tastenkürzel closes on Escape, focus on the tile',
