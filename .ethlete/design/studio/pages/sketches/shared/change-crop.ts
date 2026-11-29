@@ -49,8 +49,6 @@ export const GROUPS: ChangeGroup[] = [
   },
 ];
 
-export const UNCHANGED_COUNT = 16;
-
 export const SCREEN_ROWS: Row[] = [
   { key: 'current', label: 'Stand', note: 'Gemergter Stand', changed: [], look: '' },
   {

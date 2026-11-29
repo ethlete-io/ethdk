@@ -199,10 +199,10 @@
     "note": "merged without a pick: allowed by docs/process.md:49"
   },
   "pages/sketches": {
-    "hash": "8b3f9ac2881a82bf",
+    "hash": "b86641f5660701ee",
     "variant": "a",
-    "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-29T06:35:56.391Z"
+    "decidedBy": "claude-sonnet-5-5",
+    "at": "2026-11-29T16:33:16.808Z"
   },
   "pages/start": {
     "hash": "9ac236d365f1f040",

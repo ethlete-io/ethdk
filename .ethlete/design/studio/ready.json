@@ -904,7 +904,6 @@
       "emit:sectionChange",
       "emit:sendComment",
       "emit:sideWidthChange",
-      "emit:statesToggle",
       "emit:withdrawnToggle",
       "open",
       "opens:command-palette",
@@ -912,7 +911,7 @@
       "sketch-only-points-open",
       "system-picker"
     ],
-    "at": "2026-11-29T06:15:55.014Z"
+    "at": "2026-11-29T11:21:03.173Z"
   },
   "pages/start": {
     "actions": ["emit:copyPrompt", "emit:openRepo", "emit:otherRepo", "emit:projectChange"],

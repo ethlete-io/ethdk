@@ -60,7 +60,6 @@ import {
   SCREEN_KEY,
   SCREEN_ROWS,
   SCREEN_WIDTH,
-  UNCHANGED_COUNT,
   cropOf,
   cropShot,
   markedScreen,
@@ -163,14 +162,6 @@ const errorText = (reason: string) =>
   html`<p class="m-0 text-ui-xs text-et-tone-text" data-et-semantic-color="error" role="alert" data-sk-merge-error>
     ${reason}
   </p>`;
-
-const foldedLabel = (count: number) =>
-  count === 1 ? '1 unveränderter Zustand eingeklappt' : `${count} unveränderte Zustände eingeklappt`;
-
-const pendingLabel = (count: number) => (count === 1 ? 'vergleicht 1 Zustand …' : `vergleicht ${count} Zustände …`);
-
-const pendingFailedLabel = (count: number) =>
-  count === 1 ? 'Vergleich von 1 Zustand fehlgeschlagen' : `Vergleich von ${count} Zuständen fehlgeschlagen`;
 
 type Added = { state: string; in: RowKey[] };
 
@@ -819,18 +810,17 @@ export default definePart<Props>({
     'sticky-names':
       'A wide part as a matrix panned at 80 %; check that the state names scroll with the cells, with no opaque column behind them.',
     comparing: 'The comparison still running; check vergleicht … in the header and that every frame stays neutral.',
-    'comparing-narrow':
-      'A narrow part while comparing; check the neutral frames and the folded vergleicht N Zustände … line.',
+    'comparing-narrow': 'A narrow part while comparing; check the neutral frames and that no fold line shows.',
     'no-sketches':
       'A product without open sketches; check the empty side panel and the centred check icon with the empty message on the page.',
     'list-error':
       'The sketch listing failed while comparing; check Erneut laden before Verwerfen and Vergleich fehlgeschlagen with the reason in the error colour.',
     'compare-pending':
-      'Some states known as changed while the rest still compare; check that only those show and the rest sit folded behind one line.',
+      'Some states known as changed while the rest still compare; check that only those show and the rest are not drawn, with no line about them.',
     neighbourhood:
-      'Each variant changes one interaction of a control; check that the whole row of that control shows, the changed cell bright and its neighbours dimmed, and that the other controls stay folded.',
+      'Each variant changes one interaction of a control; check that the whole row of that control shows, the changed cell bright and its neighbours dimmed, and that the other controls are not drawn.',
     'compare-answered':
-      'The comparison done with Entwurf 1 unchanged; check N unveränderte Zustände eingeklappt and the same grid as compare-pending.',
+      'The comparison done with Entwurf 1 unchanged; check that the unchanged states are not drawn and no bar names them, the same grid as compare-pending.',
     'added-state':
       'A variant adds a state Aktuell lacks; check the dashed neu in der Skizze frame in Aktuell and fehlt in dieser Variante where it is missing.',
     'narrow-wide-state':
@@ -1050,7 +1040,6 @@ export default definePart<Props>({
         ? matrix(part, shown, same, view, sameOpen)
         : shown.map((row) => gridRow(part, row, view)).join('') + sameRows(part, same, view, sameOpen);
     const rowsWorld = blank ? '' : world;
-    const folded = screen ? UNCHANGED_COUNT : hidden.length;
     const head = await sketchHead({
       round: ROUNDS[screen ? 'screen' : kind],
       rounds: screen ? SCREEN_ROUNDS : undefined,
@@ -1097,20 +1086,7 @@ export default definePart<Props>({
             data-cols="${screen ? SCREEN_ROWS.length : transposed ? columns : wrapColumns(part)}"
             data-blocks="${screen || !transposed ? 1 : blockSizesOf(part, columns, LIST_VIEWPORT).length}"
           >
-            <div class="flex w-max flex-col gap-space-2" data-sk-grid-span>
-              ${rowsWorld}
-              ${
-                folded > 0
-                  ? html`<section
-                      class="sk-same w-0 min-w-full overflow-clip rounded-control-md p-space-2"
-                      data-sk-folded
-                      ${pending.length > 0 ? 'data-sk-pending' : ''}
-                    >
-                      ${html`<span class="flex items-center gap-space-3" style="transform: translateX(var(--sk-pan-x, 0px))"><span class="text-ui-sm text-et-surface-text-muted">${pending.length > 0 ? (listError ? pendingFailedLabel(folded) : pendingLabel(folded)) : foldedLabel(folded)}</span>${disclosure({ label: SKETCHES_LABELS.showAllStates, body: '', open: false, size: 'xs', hug: true, action: 'emit:statesToggle' })}</span>`}
-                    </section>`
-                  : ''
-              }
-            </div>
+            <div class="flex w-max flex-col gap-space-2" data-sk-grid-span>${rowsWorld}</div>
           </div>`,
         })}
       </div>
