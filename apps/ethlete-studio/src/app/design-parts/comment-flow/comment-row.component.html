@@ -1,11 +1,11 @@
 @let strong = thread().resolved ? 'text-et-surface-text-muted' : 'text-et-surface-text';
 <div
-  [class]="selected() ? SELECTED_CLASS : 'hover:bg-et-surface-tint/9'"
+  [class]="selected() ? SELECTED_CLASS : 'hover:bg-state-hover'"
   [attr.aria-pressed]="selected()"
   (click)="pick.emit()"
   (keydown.enter)="pick.emit()"
   (keydown.space)="$event.preventDefault(); pick.emit()"
-  class="flex cursor-pointer gap-space-2 rounded-control-md p-space-2 outline-none [transition:var(--transition-state)] focus-visible:shadow-[inset_0_0_0_1.5px_var(--focus-ring)] active:bg-et-surface-tint/25"
+  class="flex cursor-pointer gap-space-2 rounded-control-md p-space-2 outline-none [transition:var(--transition-state)] focus-visible:shadow-[inset_0_0_0_1.5px_var(--focus-ring)] active:bg-state-press"
   role="button"
   tabindex="0"
 >

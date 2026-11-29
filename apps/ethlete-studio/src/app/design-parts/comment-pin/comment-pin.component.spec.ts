@@ -57,6 +57,22 @@ describe('CommentPinComponent', () => {
     expect(host.textContent).not.toContain('7');
   });
 
+  it('fills the face of a selected agent pin with the selected hover value, of an unselected one with the plain one', async () => {
+    const selected = await render({ author: 'Codex', agent: 'codex', selected: true });
+    const selectedFace = (selected.nativeElement as HTMLElement).querySelector('button > span');
+
+    expect(selectedFace?.classList).toContain('group-hover/pin:bg-state-hover-selected');
+    expect(selectedFace?.classList).toContain('group-active/pin:bg-state-press');
+
+    TestBed.resetTestingModule();
+
+    const rest = await render({ author: 'Codex', agent: 'codex' });
+    const restFace = (rest.nativeElement as HTMLElement).querySelector('button > span');
+
+    expect(restFace?.classList).toContain('group-hover/pin:bg-state-hover');
+    expect(restFace?.classList).not.toContain('group-hover/pin:bg-state-hover-selected');
+  });
+
   it('lets a click on the count badge pass through to the pin', async () => {
     const fixture = await render({ author: 'human', initials: 'H', count: 4 });
     const badge = (fixture.nativeElement as HTMLElement).querySelector('[aria-hidden="true"]');

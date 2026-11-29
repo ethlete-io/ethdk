@@ -42,10 +42,10 @@ const STATUS_CLASS: Record<TreeRowStatus, string> = {
 };
 
 const ROW_CLASS =
-  'relative flex h-6 items-center font-ui gap-space-1 rounded-control-sm pr-space-2 pl-[calc(var(--space-1)+var(--depth,0)*1.6rem)] text-ui-md whitespace-nowrap outline-none cursor-default [transition:var(--transition-state)] active:bg-et-surface-tint/25 focus-visible:shadow-[inset_0_0_0_1.5px_var(--focus-ring)]';
+  'relative flex h-6 items-center font-ui gap-space-1 rounded-control-sm pr-space-2 pl-[calc(var(--space-1)+var(--depth,0)*1.6rem)] text-ui-md whitespace-nowrap outline-none cursor-default [transition:var(--transition-state)] active:bg-state-press focus-visible:shadow-[inset_0_0_0_1.5px_var(--focus-ring)]';
 
 const SELECTED_CLASS =
-  'bg-et-tone-fill/20 text-et-tone-text hover:bg-et-surface-tint/12 hover:bg-[linear-gradient(color-mix(in_srgb,var(--et-tone-fill)_20%,transparent),color-mix(in_srgb,var(--et-tone-fill)_20%,transparent))] active:bg-[linear-gradient(color-mix(in_srgb,var(--et-tone-fill)_20%,transparent),color-mix(in_srgb,var(--et-tone-fill)_20%,transparent))]';
+  'bg-et-tone-fill/20 text-et-tone-text hover:bg-state-hover-selected hover:bg-[linear-gradient(color-mix(in_srgb,var(--et-tone-fill)_20%,transparent),color-mix(in_srgb,var(--et-tone-fill)_20%,transparent))] active:bg-[linear-gradient(color-mix(in_srgb,var(--et-tone-fill)_20%,transparent),color-mix(in_srgb,var(--et-tone-fill)_20%,transparent))]';
 
 /** One row of the Studio tree: a lead chevron or dot, the label, and the end marks. Put it on the row element. */
 @Component({
@@ -204,6 +204,6 @@ export class TreeRowItemComponent {
 
     if (selected) return `${ROW_CLASS} ${SELECTED_CLASS}`;
 
-    return `${ROW_CLASS} hover:bg-et-surface-tint/9 ${kind === 'group' ? 'text-et-surface-text-muted' : 'text-et-surface-text'}`;
+    return `${ROW_CLASS} hover:bg-state-hover ${kind === 'group' ? 'text-et-surface-text-muted' : 'text-et-surface-text'}`;
   });
 }

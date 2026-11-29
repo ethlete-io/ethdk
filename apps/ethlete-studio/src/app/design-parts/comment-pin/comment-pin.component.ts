@@ -28,7 +28,9 @@ const PIN_RESOLVED_SELECTED = `${PIN_RESOLVED_BASE} ring-2 ring-text-muted focus
 
 const FACE = `flex size-full items-center justify-center ${SHAPE}`;
 
-const FACE_INTERACTIVE = `${FACE} group-hover/pin:bg-et-surface-tint/9 group-active/pin:bg-et-surface-tint/15`;
+const FACE_INTERACTIVE = `${FACE} group-hover/pin:bg-state-hover group-active/pin:bg-state-press`;
+
+const FACE_INTERACTIVE_SELECTED = `${FACE} group-hover/pin:bg-state-hover-selected group-active/pin:bg-state-press`;
 
 @Component({
   selector: 'ethlete-comment-pin',
@@ -60,5 +62,9 @@ export class CommentPinComponent {
     return this.agent() ? PIN_SELECTED_AGENT : PIN_SELECTED;
   });
 
-  protected faceClass = computed(() => (this.filled() ? FACE : FACE_INTERACTIVE));
+  protected faceClass = computed(() => {
+    if (this.filled()) return FACE;
+
+    return this.selected() ? FACE_INTERACTIVE_SELECTED : FACE_INTERACTIVE;
+  });
 }
