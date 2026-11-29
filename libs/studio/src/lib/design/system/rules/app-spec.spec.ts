@@ -1,22 +1,85 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { describe, expect, it } from 'vitest';
-import { appSpecProblemsOf, relatedSpecArgsOf, specFailuresOf, specSeedsOf } from './app-spec';
+import { fileHashesOf } from '../design-hash';
+import { appSpecProblemsOf, specFailuresOf, specRunArgsOf, specSeedsOf, SpecLedger, specsToRunOf } from './app-spec';
 
 const report = readFileSync(join(__dirname, 'app-spec.vitest-related.json'), 'utf8');
 
-describe('relatedSpecArgsOf', () => {
-  it('runs the related specs in forked workers, which free their memory per file unlike threads', () => {
-    const args = relatedSpecArgsOf({
+describe('specRunArgsOf', () => {
+  it('runs the chosen specs in forked workers, which free their memory per file unlike threads', () => {
+    const args = specRunArgsOf({
       root: '/repo',
       config: 'vite.config.mts',
       report: '/tmp/r.json',
-      files: ['src/a.ts'],
+      specs: ['src/a.spec.ts'],
     });
 
     expect(args).toContain('--pool=forks');
-    expect(args.slice(-1)).toEqual(['/repo/src/a.ts']);
+    expect(args.slice(-1)).toEqual(['/repo/src/a.spec.ts']);
+  });
+});
+
+describe('specsToRunOf', () => {
+  const root = mkdtempSync(join(tmpdir(), 'spec-ledger-'));
+  const write = (file: string, text: string) => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  const reach: Record<string, string[]> = {
+    'app/page/page.spec.ts': ['app/page/page.spec.ts', 'app/page/page.ts', 'app/card/card.ts'],
+    'app/card/card.spec.ts': ['app/card/card.spec.ts', 'app/card/card.ts'],
+    'app/other/other.spec.ts': ['app/other/other.spec.ts', 'app/other/other.ts'],
+  };
+  const specs = Object.keys(reach);
+
+  for (const file of new Set(Object.values(reach).flat())) write(file, file);
+  write('vite.config.mts', "export default { test: { setupFiles: ['app/setup.mjs'] } };");
+  write('app/setup.mjs', '');
+
+  const pick = (files: string[], ledger: SpecLedger | null) =>
+    specsToRunOf({
+      root,
+      config: 'vite.config.mts',
+      files,
+      specs,
+      ledger,
+      reachOf: (spec) =>
+        fileHashesOf(
+          root,
+          (reach[spec] ?? []).map((file) => join(root, file)),
+        ),
+    });
+  const passedAll = (ledger: SpecLedger): SpecLedger => ({
+    ...ledger,
+    specs: Object.fromEntries(Object.entries(ledger.specs).map(([spec, entry]) => [spec, { ...entry, passed: true }])),
+  });
+
+  it('runs every related spec the ledger does not know', () => {
+    expect(pick(['app/card/card.ts'], null).run).toEqual(['app/page/page.spec.ts', 'app/card/card.spec.ts']);
+  });
+
+  it('skips a related spec that passed on the files it reaches today, and runs it again once one of them changes', () => {
+    const ledger = passedAll(pick(['app/card/card.ts'], null).ledger);
+
+    expect(pick(['app/card/card.ts'], ledger).run).toEqual([]);
+
+    write('app/page/page.ts', 'changed');
+
+    expect(pick(['app/card/card.ts'], ledger).run).toEqual(['app/page/page.spec.ts']);
+  });
+
+  it('runs every related spec again once a file the config names changes', () => {
+    const ledger = passedAll(pick(['app/card/card.ts'], null).ledger);
+
+    write('app/setup.mjs', 'changed');
+
+    expect(pick(['app/card/card.ts'], ledger).run).toEqual(['app/page/page.spec.ts', 'app/card/card.spec.ts']);
+  });
+
+  it('runs every spec under a folder, as a whole-app check passes the app folder', () => {
+    expect(pick(['app'], null).run).toEqual(specs);
   });
 });
 

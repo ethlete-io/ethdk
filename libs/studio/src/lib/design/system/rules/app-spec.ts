@@ -1,9 +1,13 @@
-import { spawn } from 'child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
+import { spawn, spawnSync } from 'child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'fs';
 import { tmpdir } from 'os';
-import { join, relative, resolve, sep } from 'path';
+import { dirname, join, relative, resolve, sep } from 'path';
+import { writeCacheEntry } from '../../cache-entry';
+import { appFilesOf } from '../app-files';
+import { FileHashes, fileHashesOf, hashOfFiles, sha16 } from '../design-hash';
 import { matchesPattern } from '../harness-config';
 import { Problem } from '../problem';
+import { textsOf } from '../ts-source';
 
 export const APP_SPEC_RULE = 'APP-SPEC';
 
@@ -56,25 +60,116 @@ const vitestOf = (root: string) => {
   return existsSync(local) ? { command: local, args: [] } : { command: 'npx', args: ['vitest'] };
 };
 
-export const relatedSpecArgsOf = (options: { root: string; config: string; report: string; files: string[] }) => [
-  'related',
-  '--run',
+export const specRunArgsOf = (options: { root: string; config: string; report: string; specs: string[] }) => [
+  'run',
   '--passWithNoTests',
   '--pool=forks',
   '--config',
   options.config,
   '--reporter=json',
   `--outputFile=${options.report}`,
-  ...options.files.map((file) => resolve(options.root, file)),
+  ...options.specs.map((spec) => resolve(options.root, spec)),
 ];
 
-export const runRelatedSpecs: RunRelatedSpecs = ({ root, config, files }) => {
+/** What a spec reached when it was last read, and whether it passed on exactly those files. */
+type SpecEntry = { files: FileHashes; passed: boolean };
+
+/** The specs of a vitest config as of `env`, the hash of the config and the files it names. */
+export type SpecLedger = { env: string; specs: Record<string, SpecEntry> };
+
+const ledgerDirOf = (root: string) => join(root, 'node_modules', '.cache', 'ethlete-design', 'app-specs');
+const ledgerNameOf = (root: string, config: string) => `${sha16(resolve(root, config))}.json`;
+
+const readLedger = (root: string, config: string): SpecLedger | null => {
+  try {
+    const parsed = JSON.parse(readFileSync(join(ledgerDirOf(root), ledgerNameOf(root, config)), 'utf8')) as SpecLedger;
+
+    return typeof parsed?.env === 'string' && parsed.specs && typeof parsed.specs === 'object' ? parsed : null;
+    // eslint-disable-next-line ethlete/no-silent-catch-error -- a missing or broken ledger runs every related spec
+  } catch {
+    return null;
+  }
+};
+
+const ENV_FILES = ['tsconfig.base.json', 'yarn.lock', 'package-lock.json', 'pnpm-lock.yaml'];
+
+/** The hash of a vitest config, the files its strings name (setup files, tsconfig), and the lockfile. */
+export const specEnvOf = (root: string, config: string) => {
+  const file = resolve(root, config);
+  const named = textsOf(existsSync(file) ? readFileSync(file, 'utf8') : '')
+    .map((text) => resolve(dirname(file), text))
+    .filter((path) => existsSync(path) && statSync(path).isFile());
+
+  return hashOfFiles(fileHashesOf(root, [file, ...named, ...ENV_FILES.map((name) => join(root, name))]));
+};
+
+const SPEC_FILE = /\.spec\.[cm]?tsx?$/u;
+
+const specFilesOf = (root: string, config: string): string[] | null => {
+  const listed = spawnSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard', '--', toRepoPath(root, dirname(resolve(root, config)))],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  );
+
+  if (listed.status !== 0) return null;
+
+  return listed.stdout
+    .split('\n')
+    .filter((file) => SPEC_FILE.test(file) && existsSync(resolve(root, file)))
+    .sort();
+};
+
+/**
+ * The specs of `config` to run for `files` and the ledger to keep after the run: a spec runs when it reaches one of
+ * the files (or is one, or lies in one of them as a folder) and did not pass on the files it reaches today.
+ */
+export const specsToRunOf = (options: {
+  root: string;
+  config: string;
+  files: string[];
+  specs: string[];
+  ledger: SpecLedger | null;
+  reachOf: (spec: string) => FileHashes;
+}) => {
+  const { root, config, ledger } = options;
+  const env = specEnvOf(root, config);
+  const known = ledger?.env === env ? ledger.specs : {};
+  const hashes = new Map<string, string | undefined>();
+  const hashOf = (path: string) => {
+    if (!hashes.has(path)) hashes.set(path, fileHashesOf(root, [resolve(root, path)])[path]);
+
+    return hashes.get(path);
+  };
+  const seeds = options.files.map((file) => toRepoPath(root, file));
+  const specs: Record<string, SpecEntry> = {};
+  const run: string[] = [];
+
+  for (const spec of options.specs) {
+    const entry = known[spec];
+    const fresh = entry && Object.entries(entry.files).every(([path, hash]) => hashOf(path) === hash);
+    const next = fresh ? entry : { files: options.reachOf(spec), passed: false };
+    const related = seeds.some((seed) => seed === spec || seed in next.files || spec.startsWith(`${seed}/`));
+
+    specs[spec] = next;
+
+    if (related && !next.passed) run.push(spec);
+  }
+
+  return { run, ledger: { env, specs } };
+};
+
+const runSpecFiles = (options: { root: string; config: string; specs: string[] }): Promise<SpecFailure[] | string> => {
+  const { root, config, specs } = options;
+
+  if (specs.length === 0) return Promise.resolve([]);
+
   const dir = mkdtempSync(join(tmpdir(), 'et-design-app-spec-'));
   const report = join(dir, 'report.json');
   const { command, args } = vitestOf(root);
 
   return new Promise((done) => {
-    const child = spawn(command, [...args, ...relatedSpecArgsOf({ root, config, report, files })], {
+    const child = spawn(command, [...args, ...specRunArgsOf({ root, config, report, specs })], {
       cwd: root,
       stdio: ['ignore', 'ignore', 'pipe'],
     });
@@ -93,6 +188,39 @@ export const runRelatedSpecs: RunRelatedSpecs = ({ root, config, files }) => {
         rmSync(dir, { recursive: true, force: true });
       }
     });
+  });
+};
+
+/**
+ * Runs the specs of `config` related to `files` that did not pass on the files they reach today, and keeps in
+ * `node_modules/.cache` which specs passed on which files.
+ */
+export const runRelatedSpecs: RunRelatedSpecs = ({ root, config, files }) => {
+  const specs = specFilesOf(root, config);
+
+  if (specs === null) return Promise.resolve('the specs of the vitest config could not be listed with git');
+
+  const { run, ledger } = specsToRunOf({
+    root,
+    config,
+    files,
+    specs,
+    ledger: readLedger(root, config),
+    reachOf: (spec) => appFilesOf({ root, component: spec }),
+  });
+
+  return runSpecFiles({ root, config, specs: run }).then((failures) => {
+    if (typeof failures !== 'string') {
+      for (const spec of run) {
+        const entry = ledger.specs[spec];
+
+        if (entry) entry.passed = !failures.some(({ file }) => file === spec);
+      }
+
+      writeCacheEntry(ledgerDirOf(root), { name: ledgerNameOf(root, config), text: JSON.stringify(ledger) });
+    }
+
+    return failures;
   });
 };
 
