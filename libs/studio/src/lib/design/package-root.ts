@@ -30,25 +30,12 @@ const isInside = (path: string, dir: string) => {
   return inside === '' || (!inside.startsWith('..') && !isAbsolute(inside));
 };
 
-const checkoutPackageAssetRootOf = (target: string): string | null => {
-  for (let dir = target; ; dir = dirname(dir)) {
-    const root = resolve(dir, 'node_modules/@ethlete/cli/design');
-
-    if (existsSync(resolve(root, 'define-part.ts'))) return realpathSync(root);
-    if (dirname(dir) === dir) return null;
-  }
-};
-
 /**
- * The `design` folder a gitignored editor tsconfig of `target` points at: the `@ethlete/cli` the checkout
- * installs, else this package unless it runs from a temporary build (under the checkout's `tmp/`, the OS temp
- * folder or the work root), whose folder may be gone by the time the editor reads the config. `null` if neither.
+ * The `design` folder a gitignored editor tsconfig of `target` points at: this package, unless it runs from a
+ * temporary build (under the checkout's `tmp/`, the OS temp folder or the work root), whose folder may be gone
+ * by the time the editor reads the config. `null` then.
  */
 export const editorAssetRootOf = (target: string, running = installedAssetRoot()) => {
-  const installed = checkoutPackageAssetRootOf(target);
-
-  if (installed) return installed;
-
   const transient = [resolve(target, 'tmp'), tmpdir(), workRootOf(target)].some((dir) => isInside(running, dir));
 
   return transient ? null : running;

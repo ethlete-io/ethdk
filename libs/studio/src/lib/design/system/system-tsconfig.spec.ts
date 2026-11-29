@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -158,21 +157,6 @@ describe('editor tsconfigs', () => {
 
     expect(readFileSync(join(target, DESIGN_DIR, 'acme/tsconfig.json'), 'utf8')).toBe(before);
     expect(existsSync(editorConfigOf(target).compilerOptions.paths['@design-system']?.[0] ?? '')).toBe(true);
-  });
-
-  it('maps @design-system to the @ethlete/cli the checkout installs', () => {
-    const target = acme();
-    const installed = join(target, 'node_modules/@ethlete/cli/design');
-
-    mkdirSync(installed, { recursive: true });
-    writeFileSync(join(installed, 'define-part.ts'), '');
-    withRunningRoot(join(target, 'tmp/cli-build/design'), () =>
-      writeEditorTsconfig({ target, product: resolveAcme(target) }),
-    );
-
-    expect(editorConfigOf(target).compilerOptions.paths['@design-system']).toEqual([
-      realpathSync(join(installed, 'define-part.ts')),
-    ]);
   });
 
   it('repairs an editor tsconfig whose @design-system file is gone', () => {

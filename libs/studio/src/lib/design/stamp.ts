@@ -79,20 +79,6 @@ export const buildInfoOf = (assets = assetRoot()) =>
     info: resolve(__dirname, '../../../', BUILD_INFO_FILE),
   });
 
-/** The stamp and newest file time of the cli package installed at `packageRoot`, or null when it has no built design code. */
-export const installedBuildInfoOf = (packageRoot: string) => {
-  try {
-    return inspectBuild({
-      code: join(packageRoot, 'src/lib/design'),
-      assets: join(packageRoot, 'design'),
-      manifest: join(packageRoot, 'package.json'),
-      info: join(packageRoot, BUILD_INFO_FILE),
-    });
-  } catch {
-    return null;
-  }
-};
-
 const isStamp = (value: unknown): value is BuildStamp =>
   typeof (value as BuildStamp | null)?.version === 'string' && typeof (value as BuildStamp | null)?.build === 'string';
 
