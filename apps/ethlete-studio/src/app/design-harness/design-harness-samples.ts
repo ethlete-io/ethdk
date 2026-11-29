@@ -21,7 +21,6 @@ import {
   systemThreadSampleOf,
   THEME_SWITCHES_SAMPLE,
 } from '../design-parts/system-page/system-page-sample';
-import { DesignHarnessHoldTriggerComponent } from './design-harness-hold-trigger.component';
 import { DesignHarnessSketchShotsComponent } from './design-harness-sketch-shots.component';
 import { DesignHarnessUpdateStageComponent } from './design-harness-update-stage.component';
 import {
@@ -285,7 +284,6 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
     ...props,
     class: `${typeof extra === 'string' ? extra : ''} w-60`,
   }),
-  'components/hold-trigger': ({ content: _content, reason: _reason, interaction: _interaction, ...props }) => props,
   'components/shell-resize-handle': ({ class: extra, ...props }) => ({
     ...props,
     class: `${typeof extra === 'string' ? extra : ''} relative block h-30 w-2 bg-et-surface-background`,
@@ -456,7 +454,6 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
 
 /** Template inputs a part takes, read from `templates()` of a component the harness creates beside it. */
 export const DESIGN_HARNESS_TEMPLATES: Record<string, Type<{ templates: () => Record<string, unknown> }>> = {
-  'components/hold-trigger': DesignHarnessHoldTriggerComponent,
   'pages/sketches': DesignHarnessSketchShotsComponent,
 };
 

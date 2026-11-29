@@ -20,8 +20,10 @@ export const DESIGN_HARNESS_PARTS: Record<string, () => Promise<Type<unknown>>> 
     import('../design-parts/disclosure/disclosure.component').then((m) => m.DisclosureComponent),
   'components/error-toast': () =>
     import('../design-parts/error-toast/error-toast.component').then((m) => m.ErrorToastComponent),
-  'components/hold-trigger': () =>
-    import('../design-parts/hold-trigger/hold-trigger.component').then((m) => m.HoldTriggerComponent),
+  'components/remove-project-dialog': () =>
+    import('../design-parts/remove-project-dialog/remove-project-dialog.component').then(
+      (m) => m.RemoveProjectDialogComponent,
+    ),
   'components/shell-collapse': () =>
     import('../design-parts/shell-collapse/shell-collapse.component').then((m) => m.ShellCollapseComponent),
   'components/shell-resize-handle': () =>
