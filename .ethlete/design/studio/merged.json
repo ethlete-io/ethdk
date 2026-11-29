@@ -88,10 +88,10 @@
     "note": "merged without a pick: allowed by finding 507: Empfehlung gebaut (builder) - new is the shipped direct edit"
   },
   "components/zoom-chip": {
-    "hash": "99a38ecebede39be",
-    "variant": "new",
-    "decidedBy": "user",
-    "at": "2026-11-22T14:53:22.326Z"
+    "hash": "c2203ed1933eabff",
+    "variant": "a",
+    "decidedBy": "claude-opus-5-5",
+    "at": "2026-11-29T03:09:21.103Z"
   },
   "elements/canvas-frames": {
     "hash": "6317941818c9bfd4",

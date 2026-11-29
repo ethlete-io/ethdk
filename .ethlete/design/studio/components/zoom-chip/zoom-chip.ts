@@ -53,7 +53,7 @@ const rows = interactionRows<Props, ZoomControl, ZoomInteraction>(
     out: { percent: 25 },
     reset: { percent: 100 },
     in: { percent: 250 },
-    fit: { percent: 100 },
+    fit: { percent: 67 },
   },
   { interactions: ['hover', 'active', 'focus-visible'], force: (props, interaction) => ({ ...props, interaction }) },
 );
@@ -71,7 +71,7 @@ const BUTTON = { kind: 'button' as const, input: ['pointer' as const, 'keyboard'
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/zoom-chip/zoom-chip.component.ts',
-  note: 'The zoom chip in the canvas corner: zoom out, the zoom in percent (resets to 100 %), zoom in, fit. Each row draws one button at rest, hovered, pressed and focused, at 25 %, 100 % or 250 %. The root has `data-canvas-zoom`; each button sits in a `data-camera-out`, `-reset`, `-in` or `-fit` wrapper for a setup to wire. A host places it through `class`, for example `absolute right-space-3 bottom-space-3`.',
+  note: 'The zoom chip in the canvas corner: zoom out, the zoom in percent (resets to 100 %), zoom in, fit. Each row draws one button at rest, hovered, pressed and focused, at 25 %, 100 %, 250 % or 67 %. The root has `data-canvas-zoom`; each button sits in a `data-camera-out`, `-reset`, `-in` or `-fit` wrapper for a setup to wire. A host places it through `class`, for example `absolute right-space-3 bottom-space-3`.',
   madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5', 'design check'],
   states,
   grid,
@@ -90,7 +90,7 @@ export default definePart({
     'in-hover': 'The + button hovered; check the hover fill on + only.',
     'in-active': 'The + button pressed; check the press fill on + only.',
     'in-focus-visible': 'The + button focused by keyboard; check its focus ring and that no tooltip shows.',
-    fit: 'The zoom chip at 100 % with Fit at the end; check that Fit sits flush against the right chip edge.',
+    fit: 'The zoom chip at 67 % after a fit, with Fit at the end; check that Fit sits flush against the right chip edge.',
     'fit-hover': 'The Fit button hovered; check the hover fill follows the right chip corner.',
     'fit-active': 'The Fit button pressed; check the press fill on Fit only.',
     'fit-focus-visible':
