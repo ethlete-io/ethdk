@@ -2198,6 +2198,19 @@ describe('designSketch', { timeout: 120_000 }, () => {
         sketch: { layer: 'components', name: 'button' },
       }),
     ).toMatchObject({ cases: ['default'] });
+    expect(
+      await write(target, 'cases', 'components/button', '--not', '3D', '--reason', 'next round', '--product', 'acme'),
+    ).toBe(1);
+    expect(
+      await write(target, 'cases', 'components/button', '--not', '3D', '--reason', 'no 3D titles', '--product', 'acme'),
+    ).toBe(0);
+    expect(
+      findSketch({
+        productDir: join(target, DESIGN_DIR, 'acme'),
+        product: 'acme',
+        sketch: { layer: 'components', name: 'button' },
+      }),
+    ).toMatchObject({ cases: ['default'], notCases: [{ value: '3D', reason: 'no 3D titles' }] });
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
   });
 

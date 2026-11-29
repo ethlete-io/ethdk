@@ -1,9 +1,10 @@
-import { cpSync, existsSync, mkdtempSync, writeFileSync } from 'fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { readConfig } from './design-config';
-import { addCases, casesOf, missingCaseLinesOf, readCases } from './sketch-cases';
+import { addCases, casesOf, dismissCase, missingCaseLinesOf, readCases } from './sketch-cases';
+import { sourceLabelsOf } from './source-labels';
 import { resolveProduct } from './system/resolve-product';
 import { createSketch, readSketch, Sketch } from './system/sketch/sketch';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
@@ -118,5 +119,99 @@ describe('missingCaseLinesOf', () => {
     const { product, sketch } = cardSketch();
 
     expect(await missingCaseLinesOf({ product, sketch, load: loadOf({ a: runCard, b: runCard }) })).toEqual([]);
+  });
+});
+
+// The card template of ~/alter-katalog (extrahiert/module.js), the source design of client run 2026-11-29-1248.
+const alterKatalogCard = {
+  path: 'module.js',
+  text: readFileSync(join(__dirname, '__fixtures__', 'alter-katalog-card.js.txt'), 'utf8'),
+};
+
+const drawnBadges = (badges: Record<string, string>) => (props: { item: string }) => ({
+  body: `<a class="tomflix-title-card"><span>${badges[props.item] ?? ''}</span></a>`,
+});
+
+// The title card of run 1248: its states draw 4K, Neue Staffel and Neu, none draws 3D.
+const runTitleCard = {
+  states: { movie: { item: 'f1' }, series: { item: 'arcane' }, new: { item: 'ballerina' } },
+  render: drawnBadges({ f1: '4K', arcane: 'Neue Staffel', ballerina: 'Neu' }),
+};
+
+describe('source labels', () => {
+  it('reads the format and novelty badges of the source card for a title-card part', () => {
+    expect(sourceLabelsOf({ files: [alterKatalogCard], name: 'title-card' })).toEqual(['4K', '3D', 'Neu', 'Serie']);
+  });
+
+  it('refuses the title card of client run 2026-11-29-1248 that drew no state with the 3D badge', async () => {
+    const card = cardSketch();
+    const { product } = card;
+    const sketch = addCases(card.sketch, ['movie', 'series', 'new']);
+    const labels = sourceLabelsOf({ files: [alterKatalogCard], name: 'title-card' });
+
+    const lines = await missingCaseLinesOf({
+      product,
+      sketch,
+      labels,
+      load: loadOf({ a: runTitleCard, b: runTitleCard }),
+    });
+
+    expect(lines).toEqual(
+      ['a', 'b'].map(
+        (variant) =>
+          `elements/hero ${variant}: no state shows the label 3D, Serie, which the source design shows in this part - ` +
+          'draw a state with each, or dismiss one the product does not show: sketch cases elements/hero --not <label> ' +
+          '--reason <why the product does not show it> --by <model id>',
+      ),
+    );
+  });
+
+  it('passes a label dismissed with why the product does not show it, and keeps the reason in sketch.json', async () => {
+    const card = cardSketch();
+    const { product } = card;
+    const sketch = dismissCase(addCases(card.sketch, ['movie']), {
+      value: '3D',
+      reason: 'tomflix streams no 3D versions',
+      by: 'claude-opus-5-5',
+    }) as Sketch;
+
+    const lines = await missingCaseLinesOf({
+      product,
+      sketch,
+      labels: ['4K', '3D'],
+      load: loadOf({ a: runTitleCard, b: runTitleCard }),
+    });
+
+    expect(lines).toEqual([]);
+    expect((readSketch({ product: 'acme', dir: sketch.dir }) as Sketch).notCases).toMatchObject([
+      { value: '3D', reason: 'tomflix streams no 3D versions', by: 'claude-opus-5-5' },
+    ]);
+  });
+
+  it('refuses a dismissal without a reason or with one that defers the label', () => {
+    const { sketch } = cardSketch();
+    const dismiss = (reason: string) => dismissCase(sketch, { value: '3D', reason, by: 'claude-opus-5-5' });
+
+    expect(dismiss(' ')).toBe('--not needs --reason <why the product does not show this label>');
+    expect(dismiss('kommt in der nächsten Runde')).toMatch(/defers the label/u);
+    expect(dismiss('later round')).toMatch(/defers the label/u);
+    expect(dismiss('später')).toMatch(/defers the label/u);
+    expect(dismiss('kommt in Runde 2')).toMatch(/defers the label/u);
+    expect(dismiss('drawn in r2')).toMatch(/defers the label/u);
+    expect(dismiss('Tomflix zeigt keine Folgen-Badges')).toBeInstanceOf(Object);
+  });
+
+  it('asks nothing when no state of the part can be rendered', async () => {
+    const card = cardSketch();
+    const sketch = addCases(card.sketch, ['new']);
+
+    expect(
+      await missingCaseLinesOf({
+        product: card.product,
+        sketch,
+        labels: ['3D'],
+        load: loadOf({ a: runCard, b: runCard }),
+      }),
+    ).toEqual([]);
   });
 });

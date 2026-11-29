@@ -5,7 +5,8 @@ import { DesignConfig } from './design-config';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { isEditSketch } from './system/sketch/merged-parts';
 import { overlaySketch } from './system/sketch/overlay';
-import { rejectionOf, Sketch, writeSketchFile } from './system/sketch/sketch';
+import { rejectionOf, Sketch, SketchNotCase, writeSketchFile } from './system/sketch/sketch';
+import { readSourceFiles, SourceFile, sourceLabelsOf, sourcePathOf } from './source-labels';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
 import { productModuleIdOf } from './system/system-modules';
 import { loadingOn, WarmDraw } from './warm-draw';
@@ -14,7 +15,7 @@ const LEGACY_CASES_FILE = 'cases.json';
 
 const CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
-type LoadedPart = { states?: unknown; interactions?: unknown; widths?: unknown; controls?: unknown };
+type LoadedPart = { states?: unknown; interactions?: unknown; widths?: unknown; controls?: unknown; render?: unknown };
 
 const CASE_OF_INPUT: Record<string, string> = { pointer: 'hover', keyboard: 'focus' };
 
@@ -88,22 +89,99 @@ const coversCase = ({ part, presets }: { part: LoadedPart; presets: string[] | n
   );
 };
 
+const DEFERRING =
+  /\b(later|next (round|step|version|iteration)|future|follow[- ]?up|for now|not yet|todo|tbd|sp(ä|ae)ter|n(ä|ae)chste[nrs]? (runde|schritt|version)|folgt|kommt noch|vorerst|erstmal|noch nicht|irgendwann|eventually|(round|runde) ?\d+|r\d+)\b/iu;
+
+/** Why `reason` cannot dismiss a source label: empty, or it defers the label instead of saying why the product does not show it. */
+export const notCaseReasonProblemOf = (reason: string | undefined): string | null => {
+  const text = reason?.trim() ?? '';
+
+  if (text === '') return '--not needs --reason <why the product does not show this label>';
+  if (DEFERRING.test(text))
+    return `--reason "${text}" defers the label: a source label never waits for a later round - draw it, or say why the product does not show it`;
+
+  return null;
+};
+
+/** Records `value` as a source label the product does not show, with why and who; replaces an earlier dismissal of it. */
+export const dismissCase = (
+  sketch: Sketch,
+  dismissal: Omit<SketchNotCase, 'at'> & { at?: string },
+): Sketch | string => {
+  const problem = notCaseReasonProblemOf(dismissal.reason);
+
+  if (problem) return problem;
+
+  const value = dismissal.value.trim();
+  const entry = {
+    value,
+    reason: dismissal.reason.trim(),
+    by: dismissal.by,
+    at: dismissal.at ?? new Date().toISOString(),
+  };
+  const kept = (sketch.notCases ?? []).filter((dismissed) => dismissed.value.toLowerCase() !== value.toLowerCase());
+  const edited: Sketch = { ...sketch, notCases: [...kept, entry] };
+
+  writeSketchFile(edited, { base: sketch });
+
+  return edited;
+};
+
+const textOfMarkup = (markup: string) =>
+  ` ${markup
+    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/giu, ' ')
+    .replace(/<[^>]*>/gu, ' ')
+    .replace(/&nbsp;/gu, ' ')
+    .replace(/&amp;/gu, '&')
+    .replace(/\s+/gu, ' ')
+    .toLowerCase()} `;
+
+/** The text every state of `part` draws, or null when the part has no `render` that writes markup. */
+const drawnTextOf = async (part: LoadedPart): Promise<string | null> => {
+  if (typeof part.render !== 'function' || !isRecord(part.states)) return null;
+
+  const render = part.render as (props: unknown) => unknown;
+  const texts: string[] = [];
+
+  for (const props of Object.values(part.states)) {
+    const drawn = await Promise.resolve()
+      .then(() => render(props))
+      .catch(() => null);
+    const body = isRecord(drawn) ? drawn['body'] : drawn;
+
+    if (typeof body === 'string') texts.push(textOfMarkup(body));
+  }
+
+  return texts.length > 0 ? texts.join(' ') : null;
+};
+
+const drawsLabel = (text: string, label: string) => {
+  const escaped = label.toLowerCase().replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u').test(text);
+};
+
 /**
  * One line per live variant that draws no state for a recorded case of the source design. A target covers a case
  * with a state named after it (alone, or as the first or last word, `hover` in `danger-hover`), an interaction, a
  * width or, on a page, a preset of that name. A control the part declares adds `hover` for pointer and `focus` for
- * keyboard input to the recorded cases. A variant whose target fails to load is left to the load check.
+ * keyboard input to the recorded cases. Each source label in `labels` (see `sourceLabelsOf`) that no state of the
+ * variant writes as text, and that `sketch cases --not` did not dismiss, is missing too. A variant whose target fails to
+ * load is left to the load check.
  */
 export const missingCaseLinesOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   load: SketchPartLoader;
+  labels?: string[];
 }): Promise<string[]> => {
   const { product, sketch, load } = options;
   const cases = readCases(sketch);
+  const dismissed = new Set((sketch.notCases ?? []).map((entry) => entry.value.toLowerCase()));
+  const labels = (options.labels ?? []).filter((label) => !dismissed.has(label.toLowerCase()));
   const lines: string[] = [];
 
-  if (cases.length === 0) return [];
+  if (cases.length === 0 && labels.length === 0) return [];
 
   for (const variant of sketch.variants.filter((entry) => !rejectionOf(sketch, entry))) {
     const parts: { part: LoadedPart; presets: string[] | null }[] = [];
@@ -134,9 +212,36 @@ export const missingCaseLinesOf = async (options: {
         `${sketch.target} ${variant}: no state draws ${missing.join(', ')}, which the source design shows - ` +
           `draw a state named after each case; a case never waits for a later round`,
       );
+
+    const texts = labels.length > 0 ? await Promise.all(parts.map(({ part }) => drawnTextOf(part))) : [];
+    const drawn = texts.filter((text): text is string => text !== null).join(' ');
+    const unshown = drawn === '' ? [] : labels.filter((label) => !drawsLabel(drawn, label));
+
+    if (unshown.length > 0)
+      lines.push(
+        `${sketch.target} ${variant}: no state shows the label ${unshown.join(', ')}, which the source design shows ` +
+          `in this part - draw a state with each, or dismiss one the product does not show: sketch cases ` +
+          `${sketch.target} --not <label> --reason <why the product does not show it> --by <model id>`,
+      );
   }
 
   return lines;
+};
+
+const sourceFiles = new Map<string, SourceFile[]>();
+
+/** The source labels of the sketch's target on a product with a `source`; an edit sketch and a product without one have none. */
+const sourceLabelsForSketch = (options: { target: string; product: ResolvedProduct; sketch: Sketch }): string[] => {
+  const source = options.product.config.source;
+
+  if (!source || isEditSketch(options.sketch)) return [];
+
+  const path = sourcePathOf(source, options.target);
+  const files = sourceFiles.get(path) ?? readSourceFiles(path);
+
+  sourceFiles.set(path, files);
+
+  return sourceLabelsOf({ files, name: options.sketch.target.split('/').pop() ?? '' });
 };
 
 /** Loads each target of each live variant on a render server when the sketch records cases; see `missingCaseLinesOf`. */
@@ -149,11 +254,14 @@ export const missingCaseLines = async (options: {
 }): Promise<string[]> => {
   if (readCases(options.sketch).length === 0) return [];
 
+  const labels = sourceLabelsForSketch(options);
+
   try {
     return await loadingOn(options, (server) =>
       missingCaseLinesOf({
         product: options.product,
         sketch: options.sketch,
+        labels,
         load: ({ file, product, sketch }) => server.ssrLoadModule(productModuleIdOf({ file, product, sketch })),
       }),
     );

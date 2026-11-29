@@ -108,6 +108,8 @@ export type SketchPortMark = { merged: string[]; parts: string[]; reasons: strin
  * uncommitted files that refused the automatic merge; the next sketch command retries it once they are committed.
  */
 export type SketchMergeHold = { reason: string; at: string; dirty?: string[] };
+/** A label of the source design the product does not show, dismissed with `sketch cases --not`: why, who and when. */
+export type SketchNotCase = { value: string; reason: string; by: string; at: string };
 
 /**
  * What `sketch ready` forecast for a sketch: `merges` when it would merge itself because no variant changes a state,
@@ -150,6 +152,7 @@ export type SketchFile = {
   covers?: string[];
   /** The cases of the source design every live variant draws a state for, as `sketch new --cases` and `sketch cases` recorded them. */
   cases?: string[];
+  notCases?: SketchNotCase[];
   /** The `STATE-UNDESIGNED` branches of the app whose built look this sketch holds; each waits for the pick while it is open (B251b). */
   undesigned?: string[];
   hold?: SketchHold;
@@ -695,6 +698,17 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
   if (parsed.covers !== undefined && !isStringList(parsed.covers))
     return `${file}: covers must be a list of <state> or <state>@<x>,<y>,<w>,<h>`;
   if (parsed.cases !== undefined && !isStringList(parsed.cases)) return `${file}: cases must be a list of state names`;
+  if (
+    parsed.notCases !== undefined &&
+    (!Array.isArray(parsed.notCases) ||
+      parsed.notCases.some(
+        (entry: unknown) =>
+          typeof entry !== 'object' ||
+          entry === null ||
+          ['value', 'reason', 'by', 'at'].some((key) => typeof (entry as Record<string, unknown>)[key] !== 'string'),
+      ))
+  )
+    return `${file}: notCases must be a list of { value, reason, by, at }`;
   if (parsed.undesigned !== undefined && !isStringList(parsed.undesigned))
     return `${file}: undesigned must be a list of app template branches`;
   if (parsed.parent !== undefined && (typeof parsed.parent !== 'string' || !parsed.parent))
@@ -817,6 +831,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.readyContent && sketch.status === 'ready' ? { readyContent: sketch.readyContent } : {}),
   ...(sketch.covers && sketch.covers.length > 0 ? { covers: sketch.covers } : {}),
   ...(sketch.cases && sketch.cases.length > 0 ? { cases: sketch.cases } : {}),
+  ...(sketch.notCases && sketch.notCases.length > 0 ? { notCases: sketch.notCases } : {}),
   ...(sketch.undesigned && sketch.undesigned.length > 0 ? { undesigned: sketch.undesigned } : {}),
   ...(sketch.portAfterMerge ? { portAfterMerge: sketch.portAfterMerge } : {}),
   ...(sketch.mergeHold && sketch.status === 'ready' ? { mergeHold: sketch.mergeHold } : {}),

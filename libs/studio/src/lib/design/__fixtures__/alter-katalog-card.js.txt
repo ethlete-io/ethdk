@@ -1,0 +1,26 @@
+Xn=e=>{let{index:t,phone:n}=e,r=qn[t%qn.length];if(!r)throw Error(`Missing catalog card`);let i=r.versions.includes(`4K`)?`4K`:r.versions.includes(`3D`)?`3D`:``;return S`<button
+    class="group block min-w-0 cursor-pointer rounded-lg border-0 bg-transparent p-0 text-left text-et-surface outline-none"
+    type="button"
+    aria-label="${r.title}"
+    data-grid-card
+  >
+    <span
+      class="relative flex aspect-2/3 items-center justify-center overflow-hidden rounded-lg bg-et-surface/5 transition duration-150 group-hover:-translate-y-0.5 group-focus-visible:outline-2 group-focus-visible:outline-offset-3 group-focus-visible:outline-et-theme motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 ${r.poster?``:`border border-dashed border-et-surface-border`}"
+      data-card-poster
+    >
+      ${r.poster?S`<img class="size-full object-cover" src="${r.poster}" width="200" height="300" alt="" loading="lazy" />`:S`<span class="p-3 text-center text-sm font-semibold text-et-surface-muted">${r.title}</span>`}
+      ${i?S`<span class="absolute top-1.5 right-1.5 rounded bg-et-surface-bg/80 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-et-surface">${i}</span>`:``}
+    </span>
+    <span class="flex flex-col gap-1 pt-2">
+      <span class="line-clamp-2 ${n?`text-[12px]`:`text-[14px]`} leading-tight font-semibold" data-card-title
+        >${r.title}</span
+      >
+      <span
+        class="flex flex-wrap gap-x-1.5 gap-y-1 ${n?`text-[11px]`:`text-[12px]`} leading-snug text-et-surface-muted"
+      >
+        ${r.isNew?S`<span class="text-et-theme-ink">Neu</span>`:``}${r.kind===`Serie`?S`<span>Serie</span>`:``}<span
+          >${r.year} · ${r.genres[0]}</span
+        >
+      </span>
+    </span>
+  </button>`}

@@ -139,13 +139,21 @@ import { TypecheckResult } from './typecheck';
 import { hasPersonName, PERSON_NAME_REFUSAL } from './person-names';
 import { lintGateLinesOf, variantLintFilesOf } from './design-lint';
 import { builderPickOf } from './system/sketch/undesigned-sketch';
-import { addCases, casesOf, missingCaseLines, readCases, unrecordedCasesLineOf } from './sketch-cases';
+import {
+  addCases,
+  casesOf,
+  dismissCase,
+  missingCaseLines,
+  notCaseReasonProblemOf,
+  readCases,
+  unrecordedCasesLineOf,
+} from './sketch-cases';
 import { sameStateLines } from './same-states';
 import { approveWritesSync } from './system/approved-writes';
 
 export const SKETCH_USAGE = [
   'sketch new <layer>/<name> [<layer>/<name>…] --variants a,b --by <model id> [--like <layer>/<name>[:<variant>]] [--name <sketch name>] [--round <title>] [--note <text>] [--asks <state,state>] [--cases <state,state>] [--variant-note <variant>=<text>]… [--override | --into-base] [--ready] [--product <name>]',
-  'sketch cases <layer>/<name> [<state,state>] --by <model id> [--product <name>]',
+  'sketch cases <layer>/<name> [<state,state>] [--not <label> --reason <text>] --by <model id> [--product <name>]',
   'sketch variant <layer>/<name> <variant>[,<variant>…] --from <variant> --by <model id> [--round <title> --note <why the running round lost> [--round-note <what the new round shows>] [--asks <state,state>]] [--product <name>]',
   'sketch round <layer>/<name> <round> [--title <text>] [--note <text>] [--drops <state,state>] [--asks <state,state>] --by <model id> [--product <name>]',
   'sketch covers <layer>/<name> [[<layer>/<name>:]<state>[@<x>,<y>,<w>,<h>]…] --by <model id> [--product <name>]',
@@ -197,6 +205,8 @@ const FLAG_HELP: Record<string, string> = {
     "the states the round asks its question in, a comma list; ready refuses two variants that differ in one by under 2 % of the frame (default: the states the round's variants add, else the states they change)",
   '--cases':
     'every case the source design (old design or brief) shows of this part, as the state names that draw it (mobile, hover, focus, long-title, new-episode); ready refuses a variant without a state per case, and no command removes one',
+  '--not':
+    'on cases: a label of the source design the product does not show (a badge, a status word); ready stops asking a state for it, --reason says why',
   '--variant':
     'the variant the command is about; on merge, the only live variant of a sketch with no pick; on recommend, the variant other sketches draw a new part of this one in; on sub-part, the variant that builds the parts',
   '--allowed-by':
@@ -561,7 +571,29 @@ const casesRecorded = (context: Context) =>
 
     if (typeof cases === 'string') return fail(cases);
 
-    const all = cases.length > 0 ? readCases(addCases(sketch, cases)) : readCases(sketch);
+    const label = context.args.values['--not'];
+    const reasonProblem = label === undefined ? null : notCaseReasonProblemOf(context.args.values['--reason']);
+
+    if (reasonProblem) return fail(reasonProblem);
+
+    const recorded = cases.length > 0 ? addCases(sketch, cases) : sketch;
+    const dismissed =
+      label === undefined
+        ? recorded
+        : dismissCase(recorded, {
+            value: label,
+            reason: context.args.values['--reason'] ?? '',
+            by: authorOf(context.args) ?? '',
+          });
+
+    if (typeof dismissed === 'string') return fail(dismissed);
+
+    if (label !== undefined)
+      console.log(
+        `${sketch.target} does not show the source label ${label.trim()}: ${context.args.values['--reason']?.trim()}`,
+      );
+
+    const all = readCases(dismissed);
 
     console.log(
       all.length > 0
