@@ -14,7 +14,9 @@ const LEGACY_CASES_FILE = 'cases.json';
 
 const CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
-type LoadedPart = { states?: unknown; interactions?: unknown; widths?: unknown };
+type LoadedPart = { states?: unknown; interactions?: unknown; widths?: unknown; controls?: unknown };
+
+const CASE_OF_INPUT: Record<string, string> = { pointer: 'hover', keyboard: 'focus' };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -70,6 +72,11 @@ export const unrecordedCasesLineOf = (options: { product: ResolvedProduct; sketc
   );
 };
 
+const controlCasesOf = (part: LoadedPart) =>
+  (isRecord(part.controls) ? Object.values(part.controls) : [])
+    .flatMap((control) => (isRecord(control) && Array.isArray(control['input']) ? control['input'] : []))
+    .flatMap((input) => (typeof input === 'string' && CASE_OF_INPUT[input] ? [CASE_OF_INPUT[input]] : []));
+
 const coversCase = ({ part, presets }: { part: LoadedPart; presets: string[] | null }, entry: string) => {
   const states = isRecord(part.states) ? Object.keys(part.states) : [];
 
@@ -84,7 +91,8 @@ const coversCase = ({ part, presets }: { part: LoadedPart; presets: string[] | n
 /**
  * One line per live variant that draws no state for a recorded case of the source design. A target covers a case
  * with a state named after it (alone, or as the first or last word, `hover` in `danger-hover`), an interaction, a
- * width or, on a page, a preset of that name. A variant whose target fails to load is left to the load check.
+ * width or, on a page, a preset of that name. A control the part declares adds `hover` for pointer and `focus` for
+ * keyboard input to the recorded cases. A variant whose target fails to load is left to the load check.
  */
 export const missingCaseLinesOf = async (options: {
   product: ResolvedProduct;
@@ -118,7 +126,8 @@ export const missingCaseLinesOf = async (options: {
 
     if (parts.length === 0) continue;
 
-    const missing = cases.filter((entry) => !parts.some((drawn) => coversCase(drawn, entry)));
+    const required = [...new Set([...cases, ...parts.flatMap(({ part }) => controlCasesOf(part))])];
+    const missing = required.filter((entry) => !parts.some((drawn) => coversCase(drawn, entry)));
 
     if (missing.length > 0)
       lines.push(

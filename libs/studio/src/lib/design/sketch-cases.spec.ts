@@ -45,6 +45,24 @@ describe('missingCaseLinesOf', () => {
     ]);
   });
 
+  it('refuses the title card of client run 2026-11-29-1248 whose own cases left out hover and focus of its link', async () => {
+    const card = cardSketch();
+    const { product } = card;
+    const runCases = ['movie', 'series', 'new', 'no-logo', 'no-poster', 'long-title', 'phone'];
+    const sketch = addCases(card.sketch, runCases);
+    const titleCard = {
+      states: states(...runCases),
+      controls: { card: { kind: 'button', input: ['pointer', 'keyboard'] } },
+    };
+
+    const lines = await missingCaseLinesOf({ product, sketch, load: loadOf({ a: titleCard, b: titleCard }) });
+
+    expect(lines).toEqual([
+      'elements/hero a: no state draws hover, focus, which the source design shows - draw a state named after each case; a case never waits for a later round',
+      'elements/hero b: no state draws hover, focus, which the source design shows - draw a state named after each case; a case never waits for a later round',
+    ]);
+  });
+
   it('names only the cases a variant lacks, and counts a state word, an interaction and a width', async () => {
     const card = cardSketch();
     const { product } = card;
