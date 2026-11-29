@@ -926,6 +926,12 @@ once to get them. The root default colour theme stays as the product provides it
 application source imports files under that part, and reports each importing file and line.
 Remove or update those imports first.
 
+`sketch merge`, `part remove` and `commit-hunks` record the content they wrote to a merged part folder,
+a product's `fixtures.ts` or `capabilities.json` in `.git/et-design-approved.log`. A repository can
+check staged changes against that log in a pre-commit hook and refuse a hand edit of a merged part:
+the ethlete-sdk hook runs `tools/scripts/design-part-guard.mjs`. The log never leaves the checkout, and
+changes under `sketches/`, the product's JSON records, and a new part folder stay open to any writer.
+
 `sketch ready` merges a sketch on its own only when no state of the target changes a pixel and
 no state of a part that `sketch preview` lists under `shows` changes either. Otherwise the sketch
 stays ready, and the output names each changed part and state. A state that looks changed is drawn once more on both sides first, so one odd picture under load does not stop the merge. A frame that never draws fails the drawing with its URL instead of giving a blank picture.

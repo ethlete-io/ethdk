@@ -1,4 +1,5 @@
 import { writeDesignFile } from './system/design-file';
+import { approveWritesSync } from './system/approved-writes';
 import { git as gitText } from './git-reader';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { basename, isAbsolute, join, relative, resolve } from 'path';
@@ -192,6 +193,8 @@ export const designCommitHunks = async (options: { target: string; argv: string[
       ? `${JSON.stringify(composed, null, 2)}\n`
       : jsonLayoutOf(composed),
   );
+
+  approveWritesSync(target, [absolute]);
 
   try {
     gitRetrying(target, ['commit', '-m', message, '--', file]);

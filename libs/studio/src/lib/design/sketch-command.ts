@@ -138,6 +138,7 @@ import { lintGateLinesOf, variantLintFilesOf } from './design-lint';
 import { builderPickOf } from './system/sketch/undesigned-sketch';
 import { addCases, casesOf, missingCaseLines, readCases, unrecordedCasesLineOf } from './sketch-cases';
 import { sameStateLines } from './same-states';
+import { approveWritesSync } from './system/approved-writes';
 
 export const SKETCH_USAGE = [
   'sketch new <layer>/<name> [<layer>/<name>…] --variants a,b --by <model id> [--like <layer>/<name>[:<variant>]] [--name <sketch name>] [--round <title>] [--note <text>] [--asks <state,state>] [--cases <state,state>] [--variant-note <variant>=<text>]… [--override | --into-base] [--ready] [--product <name>]',
@@ -1313,6 +1314,8 @@ const committedMerge = (options: { target: string; product: ResolvedProduct; ske
       subject,
       paths: dirs,
     });
+
+  approveWritesSync(options.target, dirs);
 
   const added = gitIn(options.target, 'add', '--all', '--', ...dirs);
   const committed = added.status === 0 ? gitIn(options.target, 'commit', '-m', subject, '--', ...dirs) : added;

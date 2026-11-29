@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'fs';
 import { relative, resolve, sep } from 'path';
+import { approveWritesFlow } from '../approved-writes';
 import { withProductLock, writeDecisionFile } from '../product-lock';
 import { openJournalOf } from '../write-journal';
 import { ResolvedProduct } from '../resolve-product';
@@ -105,6 +106,8 @@ function* commitFilesFlow(options: { files: string[]; slug: string; subject: str
       subject,
       paths: files,
     });
+
+  yield* approveWritesFlow(files);
 
   const added = yield { args: ['add', '--all', '--', ...files] };
 

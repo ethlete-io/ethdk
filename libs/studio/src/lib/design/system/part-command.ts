@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, rmSync } from 'fs';
 import { dirname, isAbsolute, relative, resolve } from 'path';
 import ts from 'typescript';
 import { listComments, resolveComment } from './comments/comment';
+import { approveWritesSync } from './approved-writes';
 import { partDependenciesOf } from './imports';
 import { partKeyOf, ResolvedProduct } from './resolve-product';
 import { argsOf, authorOf, configOf, NEEDS_AUTHOR, oneProductOf } from './sketch/cli-args';
@@ -120,7 +121,10 @@ export const designPart = (options: { target: string; argv: string[]; invocation
 
   const part = product.parts.find((candidate) => partKeyOf(candidate) === key);
 
-  if (part) rmSync(dirname(part.file), { recursive: true, force: true });
+  if (part) {
+    rmSync(dirname(part.file), { recursive: true, force: true });
+    approveWritesSync(target, [dirname(part.file)]);
+  }
 
   forgetMerged({ productDir: product.dir, parts: [key] });
 
