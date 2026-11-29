@@ -9,10 +9,10 @@
     "note": "merged without a pick: allowed by B584: fill the missing control states of components/action-sheet"
   },
   "components/anchored-dialog": {
-    "hash": "3f2c8b995e5d8510",
-    "variant": "new",
-    "decidedBy": "user",
-    "at": "2026-11-17T20:22:51.727Z"
+    "hash": "59aae5e8fb68b5ec",
+    "variant": "a",
+    "decidedBy": "claude-opus-5-5",
+    "at": "2026-11-29T18:41:51.024Z"
   },
   "components/avatar": "ab91be6f22c2651e",
   "components/badge": {

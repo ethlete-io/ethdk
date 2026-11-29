@@ -9,7 +9,7 @@ type Props = {
   kind?: 'open-points' | 'filter';
   content?: string;
   label?: string;
-  placement?: 'bottom-end' | 'bottom-start' | 'top-end' | 'top-start';
+  placement?: 'bottom' | 'bottom-end' | 'bottom-start' | 'top' | 'top-end' | 'top-start';
   arrow?: boolean;
   anchor?: string;
   modal?: boolean;
@@ -45,6 +45,7 @@ export default definePart({
     filter: { kind: 'filter', placement: 'bottom-start' },
     'no-arrow': { kind: 'filter', placement: 'bottom-start', arrow: false },
     'top-start': { kind: 'open-points', placement: 'top-start', modal: false },
+    top: { kind: 'open-points', placement: 'top', modal: false },
   },
   describe: {
     'open-points':
@@ -54,6 +55,7 @@ export default definePart({
     'no-arrow': 'The filter popover without its arrow; check that the pane keeps its gap to the trigger.',
     'top-start':
       'The open points popover above its trigger, start-aligned; check that the arrow flips to the bottom edge and points at the trigger.',
+    top: 'The open points popover centred above its trigger; check that the arrow leaves the pane centre.',
   },
   widths: [480],
   controls: {
@@ -61,7 +63,7 @@ export default definePart({
     apply: { kind: 'button', part: 'components/button' },
   },
   frame: (body, { placement = 'bottom-end' }) =>
-    `<div class="anchored-dialog-frame" style="--anchored-dialog-justify:${placement.endsWith('start') ? 'flex-start' : 'flex-end'}"><div data-et-anchor>${body}</div></div>`,
+    `<div class="anchored-dialog-frame" style="--anchored-dialog-justify:${placement.endsWith('start') ? 'flex-start' : placement.endsWith('end') ? 'flex-end' : 'center'}"><div data-et-anchor>${body}</div></div>`,
   render: async ({
     kind = 'open-points',
     content,
