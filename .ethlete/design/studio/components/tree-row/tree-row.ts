@@ -6,7 +6,7 @@ export type { Row } from './shared/tree-row';
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/tree-row/tree-row.component.ts',
-  note: 'One mark family: every end mark is a 12px line icon with the same stroke, its detail in a tooltip. Interaction is a background fill: hover lays the raised surface under the row, selection an accent tint with accent text, selected and hovered stacks both, pressed lays a fill a step darker than hover (a selected row keeps its hover tint), and focus-visible draws an inset ring. The stack has no outer padding; the host sets it.',
+  note: 'One mark family: every end mark is a 12px line icon with the same stroke, its detail in a tooltip. Interaction is a background fill: hover lays the raised surface under the row, selection an accent tint with accent text, selected and hovered stacks both, pressed lays a fill a step darker than hover (a selected row keeps its hover tint), and focus-visible draws an inset ring. A name longer than the row ends in an ellipsis on purpose and shows in full in a tooltip. The stack has no outer padding; the host sets it.',
   madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5', 'design check'],
   widths: [280],
   states,
@@ -68,17 +68,7 @@ export default definePart({
     'leaf-flat-focus-visible':
       'The flat leaf focused by keyboard; check the focus ring around the row, not clipped by the tree edge.',
     'mark-in-progress': 'A leaf with the in-progress mark; check the muted 12px pencil at the right end.',
-    'mark-in-progress-hover':
-      'The in-progress leaf hovered; check the faint raised fill under the whole row and that its marks keep their colour.',
-    'mark-in-progress-active': 'The in-progress leaf pressed; check the stronger press fill under the row.',
-    'mark-in-progress-focus-visible':
-      'The in-progress leaf focused by keyboard; check the focus ring around the row and that its marks stay inside it.',
     'mark-ready': 'A leaf with the ready mark; check the 12px accent check at the right end.',
-    'mark-ready-hover':
-      'The ready leaf hovered; check the faint raised fill under the whole row and that its marks keep their colour.',
-    'mark-ready-active': 'The ready leaf pressed; check the stronger press fill under the row.',
-    'mark-ready-focus-visible':
-      'The ready leaf focused by keyboard; check the focus ring around the row and that its marks stay inside it.',
     'mark-warning': 'A part with a render warning; check the 12px warning icon in the warning colour at the right end.',
     'mark-warning-hover':
       'The warning part hovered; check the faint raised fill under the whole row and that its marks keep their colour.',
@@ -86,11 +76,6 @@ export default definePart({
     'mark-warning-focus-visible':
       'The warning part focused by keyboard; check the focus ring around the row and that its marks stay inside it.',
     'mark-comments': 'A leaf with open comments; check the muted 12px comment bubble at the right end.',
-    'mark-comments-hover':
-      'The leaf with comments hovered; check the faint raised fill under the whole row and that its marks keep their colour.',
-    'mark-comments-active': 'The leaf with comments pressed; check the stronger press fill under the row.',
-    'mark-comments-focus-visible':
-      'The leaf with comments focused by keyboard; check the focus ring around the row and that its marks stay inside it.',
     'selected-marks':
       'A selected leaf with the ready and comment marks; check that both marks stay visible on the accent tint.',
     'selected-marks-hover':
@@ -98,6 +83,8 @@ export default definePart({
     'selected-marks-active': 'The selected leaf with marks pressed; check the stronger press fill under the row.',
     'selected-marks-focus-visible':
       'The selected leaf with marks focused by keyboard; check the focus ring around the row and that its marks stay inside it.',
+    'long-name':
+      'A part name longer than the row; check that it ends in an ellipsis before the ready mark, which stays whole, and that the tooltip carries the full name.',
     'mark-layer':
       'A leaf nested under a host of another layer; check the small muted components layer icon right after the label, before the end marks.',
     'selected-layer':

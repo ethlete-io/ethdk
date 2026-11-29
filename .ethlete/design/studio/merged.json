@@ -80,10 +80,10 @@
     "at": "2026-11-21T02:21:10.888Z"
   },
   "components/tree-row": {
-    "hash": "b9948bc4274ccbeb",
-    "variant": "new",
-    "decidedBy": "user",
-    "at": "2026-11-25T14:48:44.615Z"
+    "hash": "fb0a282ae62141bd",
+    "variant": "a",
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-11-29T04:07:43.723Z"
   },
   "components/update-dialog": {
     "hash": "63ad322093769a56",

@@ -66,7 +66,7 @@ const rowMarkup = (r: Row) => {
       : 'text-et-surface-text';
 
   return `<div
-        class="st-trow relative flex items-center gap-space-1 text-ui-md rounded-control-sm ${r.selected ? 'bg-et-tone-fill/20' : ''} hover:bg-et-surface-tint/9 active:bg-et-surface-tint/15 ${color} whitespace-nowrap outline-none cursor-default"
+        class="st-trow relative flex items-center gap-space-1 text-ui-md rounded-control-sm ${r.selected ? 'bg-et-tone-fill/20 hover:bg-et-surface-tint/12' : 'hover:bg-et-surface-tint/9'} active:bg-et-surface-tint/25 ${color} whitespace-nowrap outline-none cursor-default"
         style="--depth: ${r.depth}"
         role="treeitem"
         aria-level="${r.depth + 1}"
@@ -77,7 +77,7 @@ const rowMarkup = (r: Row) => {
         ${r.selected ? 'data-selected aria-current="true"' : ''}
       >
         <span class="st-trow-lead flex flex-none items-center justify-center ${accent}">${lead(r)}</span>
-        <span class="flex-1 min-w-0 overflow-hidden text-ellipsis">${r.label}</span>
+        <span class="flex-1 min-w-0 overflow-hidden text-ellipsis" title="${r.label}" data-et-skip="TRUNCATED">${r.label}</span>
         ${layerMark(r, accent)}
         ${r.warning ? `<span class="flex flex-none text-et-tone-fill" data-et-semantic-color="warning" title="${r.warning.join(' ')}">${warningIcon}</span>` : ''}
         ${r.status ? `<span class="flex flex-none ${statusClass[r.status]}">${statusIcon[r.status]}</span>` : ''}
@@ -126,6 +126,7 @@ const others = interactionRows(
   {
     interactions: ['hover', 'active', 'focus-visible'],
     force: ({ rows }, interaction) => ({ rows: rows.map((r) => ({ ...r, interaction })) }),
+    restOnly: ['mark-in-progress', 'mark-ready', 'mark-comments'],
   },
 );
 
@@ -141,6 +142,12 @@ export const states = {
   'selected-hover': one({ ...button, selected: true, interaction: 'hover' }),
   'selected-active': one({ ...button, selected: true, interaction: 'active' }),
   'selected-focus-visible': one({ ...button, selected: true, interaction: 'focus-visible' }),
+  'long-name': one({
+    label: 'components/sketch-status-badge-with-a-long-name',
+    depth: 1,
+    kind: 'leaf',
+    status: 'ready',
+  }),
   'mark-layer': one({ label: 'hold-trigger', depth: 2, kind: 'leaf', layer: 'Components', layerKey: 'components' }),
   'selected-layer': one({
     label: 'hold-trigger',
