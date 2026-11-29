@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync } from 'fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { setTimeout as delay } from 'timers/promises';
@@ -93,6 +93,44 @@ describe('readFreshLibBuild', () => {
     );
     expect(state.builds).toBe(1);
   });
+
+  it('rebuilds past a reader file whose pid now belongs to another process', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'cli-lib-build-lock-'));
+    const { state, stale, rebuild } = fakeBuild();
+
+    mkdirSync(join(directory, 'readers'));
+    writeFileSync(
+      join(directory, 'readers', `${process.pid}-old.json`),
+      JSON.stringify({ pid: process.pid, hostname: 'host', startTime: 'started-before-this-process' }),
+    );
+
+    expect((await readFreshLibBuild({ directory, stale, rebuild, env: {}, system: systemOf(102) })).ok).toBe(true);
+    expect(state.builds).toBe(1);
+  }, 3000);
+
+  it('keeps waiting on a reader file whose pid still has the recorded start time', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'cli-lib-build-lock-'));
+    const { stale, rebuild } = fakeBuild();
+    const lines: string[] = [];
+
+    await readFreshLibBuild({ directory, stale: () => false, rebuild, env: {}, system: systemOf(process.pid) });
+
+    const pending = readFreshLibBuild({
+      directory,
+      stale,
+      rebuild,
+      env: {},
+      log: (l) => lines.push(l),
+      system: systemOf(102),
+    });
+
+    await delay(60);
+    expect(lines).toEqual([`waiting for the design runs of pid ${process.pid} to finish reading the lib build`]);
+
+    for (const name of readdirSync(join(directory, 'readers'))) rmSync(join(directory, 'readers', name));
+
+    expect((await pending).ok).toBe(true);
+  }, 5000);
 
   it('skips the lock in a design call started by one that already reads the build', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'cli-lib-build-lock-'));

@@ -1,6 +1,7 @@
 import { writeDesignFile } from './design-file';
 import { randomUUID } from 'crypto';
 import { hostname } from 'os';
+import { execFileSync } from 'child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync } from 'fs';
 import { join } from 'path';
 import { setTimeout as delay } from 'timers/promises';
@@ -19,7 +20,29 @@ const realSystem = (): LockSystem => ({
   pid: process.pid,
 });
 
-type Reader = { pid: number; hostname: string; file: string };
+type Reader = { pid: number; hostname: string; startTime?: string; file: string };
+
+/** Start time of `pid` as an opaque string, or `undefined` where the platform gives none. */
+export const processStartTime = (pid: number): string | undefined => {
+  try {
+    if (process.platform === 'linux') {
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+
+      return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    }
+
+    if (process.platform === 'win32') return undefined;
+
+    return (
+      execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim() || undefined
+    );
+  } catch {
+    return undefined;
+  }
+};
 
 const isAlive = (system: LockSystem, reader: Reader) => {
   if (reader.hostname !== system.hostname()) return true;
@@ -27,7 +50,9 @@ const isAlive = (system: LockSystem, reader: Reader) => {
   try {
     system.kill(reader.pid, 0);
 
-    return true;
+    const current = reader.startTime ? processStartTime(reader.pid) : undefined;
+
+    return !reader.startTime || !current || current === reader.startTime;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'ESRCH';
   }
@@ -105,7 +130,10 @@ export const readFreshLibBuild = async (options: {
     const token = randomUUID();
     const file = join(readers, `${system.pid}-${token}.json`);
 
-    writeDesignFile(file, JSON.stringify({ pid: system.pid, hostname: system.hostname() }));
+    writeDesignFile(
+      file,
+      JSON.stringify({ pid: system.pid, hostname: system.hostname(), startTime: processStartTime(system.pid) }),
+    );
     env[LIB_READER_ENV] = token;
     recordPhase('lib-build-wait', system.now() - began);
     recordConcurrentHeavy(liveReadersOf(readers, system).length - 1);
