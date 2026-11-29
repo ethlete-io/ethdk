@@ -58,6 +58,7 @@
       --et-button-font-size: 1.2rem;
       --et-button-border-radius: 0.3rem;
       --et-button-gap: 0.4rem;
+      --et-focus-ring-offset: 1px;
     }
 
     &:where([data-size='sm']) {
