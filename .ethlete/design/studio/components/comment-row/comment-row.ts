@@ -33,7 +33,7 @@ export const commentRow = ({ thread: c, selected = false, interaction }: Props) 
 
   const markup = control(
     html`<div
-      class="st-crow flex gap-space-2 p-space-2 rounded-control-md cursor-pointer outline-none ${selected ? 'bg-et-tone-fill/20' : ''} hover:bg-et-surface-tint/9 active:bg-et-surface-tint/15"
+      class="st-crow flex gap-space-2 p-space-2 rounded-control-md cursor-pointer outline-none ${selected ? 'bg-et-tone-fill/20 hover:bg-et-surface-tint/12' : 'hover:bg-et-surface-tint/9'} active:bg-et-surface-tint/25"
       data-et-action="emit:pick"
       role="button"
       tabindex="0"
@@ -50,10 +50,11 @@ export const commentRow = ({ thread: c, selected = false, interaction }: Props) 
           <span class="flex-1 text-et-surface-text-muted">${c.when}</span>
           ${c.unread ? '<span class="st-crow-unread size-1.5 bg-et-tone-fill"></span>' : ''}
         </div>
-        <p class="m-0 line-clamp-2 ${strong} text-ui-sm">${c.text}</p>
+        <p class="m-0 line-clamp-2 ${strong} text-ui-sm" data-et-skip="TRUNCATED">${c.text}</p>
         <div class="flex items-center gap-space-1 text-ui-xs whitespace-nowrap">
           <span
             class="flex-1 min-w-0 overflow-hidden text-ellipsis ${selected ? 'text-et-tone-text' : 'text-et-surface-text-muted'} font-code"
+            data-et-skip="TRUNCATED"
             >${c.part} › ${c.state}</span
           >
           ${c.resolved ? `<span class="${countClass}">${checkIcon}</span>` : c.replies > 0 ? `<span class="${countClass}">${replyIcon}${c.replies}</span>` : ''}
@@ -88,6 +89,13 @@ const agent: Thread = {
   unread: true,
 };
 
+const longThread: Thread = {
+  ...person,
+  part: 'components/sketch-status-badge',
+  state: 'selected-focus-visible',
+  text: `${person.text} ${agent.text}`,
+};
+
 const rows = interactionRows<Props, 'rest' | 'selected', RowInteraction>(
   { rest: { thread: person }, selected: { thread: person, selected: true } },
   { interactions: ['hover', 'active', 'focus-visible'], force: (props, interaction) => ({ ...props, interaction }) },
@@ -95,7 +103,7 @@ const rows = interactionRows<Props, 'rest' | 'selected', RowInteraction>(
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/comment-flow/comment-row.component.ts',
-  note: 'One comment thread in the inbox list: avatar or agent logo, author, time, an unread dot, the latest message clamped to two lines, the part and state it sits on, and a reply count or a check when resolved. Selection lays an accent tint under the row and turns the part line accent. Hover lays the raised surface under the row, pressed a fill a step darker (over the tint when selected), and focus-visible draws an inset ring. A click, or Enter or Space on the focused row, picks the thread.',
+  note: 'One comment thread in the inbox list: avatar or agent logo, author, time, an unread dot, the latest message clamped to two lines as a preview (the open comment shows it in full), the part and state it sits on, and a reply count or a check when resolved. Selection lays an accent tint under the row and turns the part line accent. Hover lays the raised surface under the row, pressed a fill a step darker (over the tint when selected), and focus-visible draws an inset ring. A click, or Enter or Space on the focused row, picks the thread.',
   madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5'],
   family: 'components/comment-flow',
   widths: [320],
@@ -105,6 +113,7 @@ export default definePart({
     agent: { thread: agent },
     resolved: { thread: { ...person, resolved: true } },
     'no-replies': { thread: { ...person, replies: 0 } },
+    'long-text': { thread: longThread },
   },
   grid: rows.grid,
   instant: 'Each state is another thread or a selection the list sets at once.',
@@ -122,6 +131,8 @@ export default definePart({
     'selected-focus-visible': 'The selected row focused by keyboard; check the inset focus ring over the accent tint.',
     agent: 'A thread by an AI agent; check that its logo replaces the initials avatar and keeps the same size.',
     resolved: 'A resolved thread; check the muted text and the check mark in place of the reply count.',
+    'long-text':
+      'A thread whose text runs past two lines and whose part line is wider than the row; check that the text stops after two lines with an ellipsis, the part line ends in an ellipsis and the reply count stays whole.',
     'no-replies': 'A thread without replies; check that the reply count is gone and the row keeps its height.',
   },
   render: (props: Props) => drawing({ body: commentRow(props), styles }),
