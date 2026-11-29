@@ -591,7 +591,9 @@ export const shootLiveStates: ShootStates = async ({
     const base = `http://localhost:${(server.httpServer?.address() as AddressInfo).port}`;
     const system = createSystemModules({ target, config });
 
-    shooter = createPartShooter({ target, base, system, queue });
+    const partShooter = createPartShooter({ target, base, system, queue });
+
+    shooter = partShooter;
 
     const file = sketched?.file ?? product.parts.find((candidate) => partKeyOf(candidate) === part)?.file ?? '';
     const module = (await server.ssrLoadModule(
@@ -604,22 +606,14 @@ export const shootLiveStates: ShootStates = async ({
     const parts = partCoverOf({ target, product });
     const regions = partSelectorsOf({ target, product }).filter((entry) => entry.name !== part);
     const slotFill = live.spec.frame ? frameContentOf(readFileSync(resolve(live.dir, live.spec.frame))) : null;
-    const shots: StateShot[] = [];
-    const waiting: string[] = [];
-
-    for (const [name, state] of Object.entries(page.states)) {
-      if (only !== null && !only.includes(name)) continue;
-
+    const shotOf = async (name: string, state: LiveState): Promise<StateShot | null> => {
       if (!(state.design in states)) {
         const problem = undesignedLiveProblemOf({ product, part, state: name, design: state.design, states });
 
-        if (problem === null) waiting.push(name);
-        else shots.push({ state: name, problem });
-
-        continue;
+        return problem === null ? null : { state: name, problem };
       }
 
-      const design = await shooter.pictureOf({
+      const design = await partShooter.pictureOf({
         product: product.name,
         part,
         state: state.design,
@@ -661,23 +655,30 @@ export const shootLiveStates: ShootStates = async ({
 
       if (!cached) appShots?.set(name, typeof app === 'string' ? app : { app, regions: appRegions });
 
-      shots.push(
-        typeof app === 'string'
-          ? { state: name, problem: app }
-          : {
-              state: name,
-              design: design.png,
-              app,
-              regions: {
-                design: designRegionsOf(
-                  design.marks,
-                  regions.map((entry) => entry.name),
-                ),
-                app: appRegions,
-              },
+      return typeof app === 'string'
+        ? { state: name, problem: app }
+        : {
+            state: name,
+            design: design.png,
+            app,
+            regions: {
+              design: designRegionsOf(
+                design.marks,
+                regions.map((entry) => entry.name),
+              ),
+              app: appRegions,
             },
-      );
-    }
+          };
+    };
+    const entries = Object.entries(page.states).filter(([name]) => only === null || only.includes(name));
+    const settled = await Promise.allSettled(entries.map(([name, state]) => shotOf(name, state)));
+    const failed = settled.find((result) => result.status === 'rejected');
+
+    if (failed) throw failed.reason;
+
+    const found = settled.map((result) => (result.status === 'fulfilled' ? result.value : null));
+    const shots = found.filter((shot): shot is StateShot => shot !== null);
+    const waiting = entries.filter((_, index) => found[index] === null).map(([name]) => name);
 
     return { states: page.states, shots, waiting };
   } catch (error) {

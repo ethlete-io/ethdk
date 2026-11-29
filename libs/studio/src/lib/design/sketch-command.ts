@@ -16,7 +16,7 @@ import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { formatProblemsOf, formatSketch } from './system/sketch/check-format';
 import { frameBudgetWarningsOf } from './system/sketch/frame-budget';
 import { clearReadyRefusal, recordReadyRefusal } from './system/sketch/ready-refusal';
-import { sketchRegionCheckOf } from './system/sketch/region-check';
+import { RegionCheck, sketchRegionCheckOf } from './system/sketch/region-check';
 import { NOTE_LANGUAGE_NAMES, noteLanguageOf, noteLanguageWarningsOf } from './system/sketch/note-language';
 import {
   openSketchProblemsOf,
@@ -1047,6 +1047,19 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
     alike: started(timedPhase('same-states', () => sameStateLines(shots))),
     weak: started(timedPhase('weak-states', () => weakStateWarnings(shots))),
     undeclared: started(timedPhase('undeclared', () => undeclaredLinesOf(shots))),
+    regions: started(
+      targetsInProduct({ product, sketch })
+        ? timedPhase('region-check', () =>
+            sketchRegionCheckOf({
+              target: context.target,
+              config: context.config,
+              product,
+              sketch,
+              start: context.warm?.harness,
+            }),
+          )
+        : Promise.resolve(null),
+    ),
   };
 
   try {
@@ -1081,6 +1094,7 @@ const checkedAndReady = async (
       alike: Promise<string[]>;
       weak: Promise<string[]>;
       undeclared: Promise<string[] | string>;
+      regions: Promise<RegionCheck | null>;
     };
   },
 ) => {
@@ -1188,17 +1202,7 @@ const checkedAndReady = async (
       `${unviewed.join('\n')}\n${sketch.target} draws a pixel diff - view its shot before ready`,
     );
 
-  const regions = targetsInProduct({ product, sketch })
-    ? await timedPhase('region-check', () =>
-        sketchRegionCheckOf({
-          target: context.target,
-          config: context.config,
-          product,
-          sketch,
-          start: context.warm?.harness,
-        }),
-      )
-    : null;
+  const regions = await checks.regions;
 
   regions?.notes.forEach((note) => console.log(`region check not run: ${note}`));
 

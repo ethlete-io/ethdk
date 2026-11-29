@@ -2,6 +2,7 @@ import { cpSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { identicalRenderLines } from './ready-shots';
 import { designSketch } from './sketch-command';
 import { renderIssuesOf } from './system/render-check';
 import { StartHarnessServer } from './system/harness-server';
@@ -101,5 +102,32 @@ describe('sketch ready in the resident', { timeout: 120_000 }, () => {
     expect(await write('new', 'pages/home', '--variants', 'a', '--note', 'n', '--product', 'acme')).toBe(0);
     expect(await write('ready', 'pages/home', '--product', 'acme')).toBe(0);
     expect(vi.mocked(sketchRegionCheckOf)).toHaveBeenCalledWith(expect.objectContaining({ start: harness }));
+  });
+
+  it('starts the region check beside the picture checks, not after them', async () => {
+    const target = acme();
+    let regionStarted = (): void => undefined;
+    const regionCalled = new Promise<void>((resolve) => (regionStarted = resolve));
+    const write = (...argv: string[]) =>
+      designSketch({ target, argv: [...argv, '--by', 'claude-opus-5-5'], invocation: 'et design' });
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(sketchRegionCheckOf).mockImplementationOnce(async () => {
+      regionStarted();
+
+      return { lines: [], notes: [] };
+    });
+    vi.mocked(identicalRenderLines).mockImplementationOnce(async () => {
+      await Promise.race([
+        regionCalled,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('region check waits for identical')), 2_000)),
+      ]);
+
+      return [];
+    });
+
+    expect(await write('new', 'pages/home', '--variants', 'a', '--note', 'n', '--product', 'acme')).toBe(0);
+    expect(await write('ready', 'pages/home', '--product', 'acme')).toBe(0);
   });
 });
