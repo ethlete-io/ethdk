@@ -1,5 +1,13 @@
 # ethlete-studio
 
+## 0.2.0-next.42
+
+### Patch Changes
+
+- An open sketch keeps its cells when the quick sketch listing answers before the compare of that sketch.
+- The pencil icon of a sketch in progress in the part tree has the tooltip "Sketch in Arbeit".
+- A compare cell cropped to one changed area draws no change mark around it, so the mark no longer reads as a ring in the design.
+
 ## 0.2.0-next.41
 
 ### Minor Changes
