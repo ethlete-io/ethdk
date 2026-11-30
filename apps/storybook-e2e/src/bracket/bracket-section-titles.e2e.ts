@@ -9,7 +9,11 @@ const FINALS_SECTION = '[data-section="finals"]';
 
 function leftEdges(container: Locator, title: Locator) {
   return Promise.all([
-    container.evaluate((el) => el.getBoundingClientRect().left),
+    container.evaluate(
+      (el) =>
+        el.getBoundingClientRect().left +
+        (parseFloat(getComputedStyle(el).getPropertyValue('--et-scrollable-start-fade')) || 0),
+    ),
     title.evaluate((el) => el.getBoundingClientRect().left),
   ]);
 }
@@ -106,25 +110,15 @@ test.describe('bracket / section titles', () => {
     await expect.poll(() => titleContrastAtStart(page, title.locator(':scope > *').first())).toBeGreaterThan(0.9);
   });
 
-  // Tom decided 30.11.: the title stays inset by one fade width also at rest, so it never moves on scroll.
-  test('the title text keeps its place from rest through the fade animation to a far scroll', async ({ page }) => {
+  test('at rest the title starts at the scroll container start, in line with the first cards', async ({ page }) => {
     await openStory(page, SECTION_TITLES_ID);
 
     const container = page.locator('.et-scrollable-container').first();
     const title = page.locator(UPPER_TITLE);
-    const atRest = await textLeft(container, title);
 
-    expect(atRest).toBeGreaterThanOrEqual(25);
+    await expect(page.locator('.et-scrollable--can-scroll')).not.toHaveCount(0);
 
-    await container.evaluate((el) => {
-      el.scrollLeft = 60;
-    });
-    expect(Math.abs((await textLeft(container, title)) - atRest)).toBeLessThanOrEqual(1);
-
-    await container.evaluate((el) => {
-      el.scrollLeft = el.scrollWidth / 2;
-    });
-    await expect.poll(async () => Math.abs((await textLeft(container, title)) - atRest)).toBeLessThanOrEqual(1);
+    expect(Math.abs(await textLeft(container, title))).toBeLessThanOrEqual(1);
   });
 });
 

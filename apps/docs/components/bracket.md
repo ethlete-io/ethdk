@@ -591,10 +591,10 @@ ignores `finalAlignment`.
 Set `showSectionTitles` to title each part of a double-elimination bracket - the upper bracket, the
 lower bracket and the finals. A title sits in a band of its own above its part, and stays at the inline
 start of the scroll container while the bracket scrolls sideways, so a viewer deep in the later rounds
-still sees which bracket they are in. Inside a faded `<et-scrollable>` that can scroll, the title text
-starts one fade width in from the start edge, at rest and while scrolling, so it never moves and never
-fades; the cards and the title's rule fade at the edge. `sectionTitleGap` leaves space between the title
-band and the first row of its part.
+still sees which bracket they are in. At rest the title starts in line with the first cards. Inside a
+faded `<et-scrollable>`, a stuck title moves just past the start fade while it shows, so it stays opaque;
+the cards and the title's rule fade at the edge. `sectionTitleGap` leaves space between the title band
+and the first row of its part.
 
 ```html
 <et-scrollable>
