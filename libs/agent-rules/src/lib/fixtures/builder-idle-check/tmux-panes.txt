@@ -1,0 +1,8 @@
+b1000-2@ethlete-sdk|codex|/home/tom/dev/ethlete-sdk
+b1022@ethlete-sdk|codex|/home/tom/dev/ethlete-sdk
+b1041@ethlete-sdk|codex|/home/tom/dev/ethlete-sdk
+claude-2@ethlete-sdk|claude|/home/tom/dev/ethlete-sdk
+claude@ethlete-sdk|claude|/home/tom/dev/ethlete-sdk
+claude@fifagg-frontend|claude|/home/tom/dev/fifagg/fifagg-frontend
+mailbox-dispatch@ethlete-sdk|node|/home/tom/dev/ethlete-sdk
+mailbox-dispatch@fifagg-frontend|node|/home/tom/dev/fifagg/fifagg-frontend

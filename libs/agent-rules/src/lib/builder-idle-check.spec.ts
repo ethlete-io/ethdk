@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process';
-import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'fs';
+import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
@@ -26,7 +26,7 @@ type RunOptions = {
   queue?: string;
   localConfig?: Record<string, unknown>;
   consumerPlan?: boolean;
-  tmuxSessions?: string[];
+  tmuxPanes?: string;
 };
 
 const runHook = (options: RunOptions) => {
@@ -37,10 +37,10 @@ const runHook = (options: RunOptions) => {
     queue = QUEUE,
     localConfig,
     consumerPlan = false,
-    tmuxSessions = [],
+    tmuxPanes = '',
   } = options;
   const parent = mkdtempSync(join(tmpdir(), 'agent-rules-builder-idle-'));
-  const root = join(parent, 'repo');
+  const root = join(parent, 'ethlete-sdk');
 
   mkdirSync(join(root, 'plans'), { recursive: true });
   writeFileSync(join(root, 'plans', 'QUEUE.md'), queue, 'utf8');
@@ -59,9 +59,19 @@ const runHook = (options: RunOptions) => {
 
   const bin = join(parent, 'bin');
   mkdirSync(bin);
+  writeFileSync(join(bin, 'panes'), tmuxPanes.split('/home/tom/dev/ethlete-sdk').join(root), 'utf8');
   writeFileSync(
     join(bin, 'tmux'),
-    `#!/bin/sh\nprintf '%s\\n' ${tmuxSessions.map((name) => `'${name}'`).join(' ')}\n`,
+    `#!/bin/sh
+case "$1" in
+  list-sessions) cut -d '|' -f1 "\${0%/*}/panes" ;;
+  list-panes)
+    [ "$*" = 'list-panes -a -f #{==:#{pane_dead},0} -F #{session_name}|#{pane_current_command}|#{pane_current_path}' ] || exit 1
+    cat "\${0%/*}/panes"
+    ;;
+  *) exit 1 ;;
+esac
+`,
     'utf8',
   );
   chmodSync(join(bin, 'tmux'), 0o755);
@@ -175,18 +185,37 @@ describe('builder-idle-check', () => {
   });
 
   it('counts a Codex run in a tmux session of this repo as a running subagent', () => {
-    const tmuxSessions = ['codex-b1@repo', 'codex-b2@repo', 'codex-b9@other-repo', 'claude@repo'];
+    const tmuxPanes = [
+      'codex-b1@ethlete-sdk|codex|/home/tom/dev/ethlete-sdk',
+      'codex-b1@ethlete-sdk|codex|/home/tom/dev/ethlete-sdk/libs',
+      'codex-b2@ethlete-sdk|codex|/home/tom/dev/ethlete-sdk/libs',
+      'codex-b3@ethlete-sdk|codex|/other/checkout/ethlete-sdk',
+      'codex-b4@ethlete-sdk|zsh|/home/tom/dev/ethlete-sdk',
+      'codex-b9@other-repo|codex|/home/tom/dev/other-repo',
+      'claude@ethlete-sdk|claude|/home/tom/dev/ethlete-sdk',
+      'claude-2@ethlete-sdk|codex|/home/tom/dev/ethlete-sdk',
+      'mailbox-dispatch@ethlete-sdk|codex|/home/tom/dev/ethlete-sdk',
+    ].join('\n');
 
     const reason = runHook({
       transcript: 'two-agents-running',
-      tmuxSessions,
+      tmuxPanes,
       localConfig: { builderSlots: 5 },
     })?.reason;
 
     expect(reason).toContain('4 of 5');
-    expect(reason).toContain('codex-b1@repo');
+    expect(reason).toContain('codex-b1@ethlete-sdk');
     expect(reason).not.toContain('other-repo');
-    expect(runHook({ transcript: 'two-agents-running', tmuxSessions })).toBeNull();
+    expect(runHook({ transcript: 'two-agents-running', tmuxPanes })).toBeNull();
+  });
+
+  it('reports three occupied slots for the captured builder checkout Codex panes', () => {
+    const tmuxPanes = readFileSync(resolve(__dirname, 'fixtures/builder-idle-check/tmux-panes.txt'), 'utf8');
+    const result = runHook({ transcript: 'idle-all-done', tmuxPanes });
+
+    expect(result?.reason).toContain('3 of 4 slots in use');
+    expect(result?.reason).toContain('b1000-2@ethlete-sdk, b1022@ethlete-sdk, b1041@ethlete-sdk');
+    expect(runHook({ transcript: 'idle-all-done', tmuxPanes, localConfig: { builderSlots: 3 } })).toBeNull();
   });
 
   it('uses 4 slots without a config', () => {

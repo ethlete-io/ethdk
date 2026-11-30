@@ -339,11 +339,11 @@ Available hooks:
 
 - **`builder-idle-check`** (Claude Code only) - a `Stop` hook for the builder session (the
   one that ran the `builder-agent` skill or `/handoff resume builder-...`). When a turn ends
-  with no subagent and no background command running - a CI watcher (`gh run watch`, a
-  `gh run view` poll loop) or a dev server does not count - while `plans/QUEUE.md` has open
-  rows owned by `Builder` without a wait reason, it blocks the stop and names those rows. A
-  row waits when its `Stand` cell contains "wartet auf" or "Offen nur:". It fires once per
-  idle stop chain (`stop_hook_active` passes).
+  with a free slot and `plans/QUEUE.md` has open rows owned by `Builder` without a wait
+  reason, it blocks the stop and names those rows. Each live Codex tmux agent session in the
+  checkout occupies one slot, including while waiting at its prompt. CI watchers and dev
+  servers do not occupy slots. A row waits when its `Stand` cell contains "wartet auf" or
+  "Offen nur:". The hook fires once per idle stop chain (`stop_hook_active` passes).
 
 - **`human-wait-check`** (Claude Code only) - a `Stop` hook for builder and coordinator sessions
   (the roles of `builder-idle-check`). When a turn ends with a question to the human (a line ending

@@ -24,8 +24,8 @@ patterns, "wartet auf" or "Offen nur:" by default (case-insensitive). Table rows
 else are skipped. A session counts as a builder when it ran the `builder-agent` skill or
 `/handoff resume <role>-...` for a role in `roles` (default builder and coordinator).
 
-A Codex run in a tmux session named `codex-<task>@<repo directory name>` counts as a running
-subagent too: a builder starts them outside the transcript.
+A tmux agent session with a live Codex pane in this checkout counts as one slot, including
+while Codex waits at its prompt. A builder starts these sessions outside the transcript.
 
 Fires at most once per idle stop chain: a stop that a Stop hook already
 continued (`stop_hook_active`) passes.
@@ -344,13 +344,31 @@ def running_tasks(state):
 
 def codex_runs(root):
     try:
-        names = subprocess.run(
-            ["tmux", "list-sessions", "-F", "#{session_name}"], capture_output=True, text=True, timeout=5
-        ).stdout.split()
+        panes = subprocess.run(
+            [
+                "tmux", "list-panes", "-a", "-f", "#{==:#{pane_dead},0}",
+                "-F", "#{session_name}|#{pane_current_command}|#{pane_current_path}",
+            ],
+            capture_output=True, text=True, timeout=5, check=True,
+        ).stdout.splitlines()
     except (OSError, subprocess.SubprocessError):
         return []
     suffix = "@" + os.path.basename(os.path.normpath(root))
-    return [name for name in names if name.startswith("codex-") and name.endswith(suffix)]
+    checkout = os.path.realpath(root)
+    sessions = {}
+    for pane in panes:
+        fields = pane.split("|", 2)
+        if len(fields) != 3:
+            continue
+        name, command, cwd = fields
+        if command != "codex" or not cwd or not name.endswith(suffix):
+            continue
+        agent = name.removesuffix(suffix)
+        if not agent or agent in ("claude", "mailbox-dispatch") or agent.startswith("claude-"):
+            continue
+        if os.path.commonpath((checkout, os.path.realpath(cwd))) == checkout:
+            sessions[name] = None
+    return list(sessions)
 
 
 def waits(text, patterns):
