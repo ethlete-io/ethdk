@@ -2,7 +2,9 @@ import { compareMerge, PictureOf } from '../../merge-compare';
 import { readPartModule } from '../list-system';
 import { partFilesOf } from '../product';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
+import { EDIT_NEW, EDIT_OLD } from './edit-old-base';
 import { mergePreviewOf } from './merge-preview';
+import { isEditSketch } from './merged-parts';
 import { overlaySketch } from './overlay';
 import { rejectionOf, Sketch, variantDirOf } from './sketch';
 import { SketchPartLoader, unchangedStatesOf } from './unchanged-states';
@@ -74,7 +76,8 @@ const partChangeOf = async (options: {
       throw error;
     }
   };
-  const unchanged = await unchangedStatesOf({ product, sketch, variant, load, pictureOf: recording, part });
+  const compared = isEditSketch(sketch) && variant === EDIT_NEW ? EDIT_OLD : variant;
+  const unchanged = await unchangedStatesOf({ product, sketch, variant: compared, load, pictureOf: recording, part });
   const changed = read.states.filter((state) => !unchanged.includes(state));
 
   if (changed.length === 0) return SAME;

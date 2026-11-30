@@ -248,6 +248,36 @@ describe('variantChangesOf', () => {
   });
 });
 
+describe('variantChangesOf of an edit sketch', () => {
+  it('names for new only the states whose pixels differ from old, the last merged look', async () => {
+    const { product } = acme();
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'elements', name: 'hero', sketch: 'edit' },
+      variants: ['old', 'new'],
+    }) as Sketch;
+    const oldCss = resolve(variantDirOf(sketch, 'old'), 'elements', 'hero', 'hero.css');
+
+    writeFileSync(oldCss, `${readFileSync(oldCss, 'utf8')}\n/* last merged look */\n`);
+
+    const twoStates: SketchPartLoader = async ({ file }) => ({
+      default: {
+        states: { closed: {}, busy: {} },
+        render: () => ({ body: '<p></p>', styles: readFileSync(resolve(dirname(file), 'hero.css'), 'utf8') }),
+      },
+    });
+    const pictureOf: PictureOf = async ({ sketch: drawn, state }) => ({
+      png: Buffer.from([1, 2, drawn?.variant === 'old' && state === 'busy' ? 1 : 0]),
+      marks: [],
+    });
+
+    expect(await variantChangesOf({ product, sketch, load: twoStates, pictureOf })).toEqual([
+      { variant: 'new', changed: 1, change: 'variant new changes busy' },
+      { variant: 'old', changed: 1, change: 'variant old changes busy' },
+    ]);
+  });
+});
+
 describe('changedStateCountLinesOf', () => {
   it('prints the count of changed states per variant, and why a variant has none to count', () => {
     const { sketch } = acme();
