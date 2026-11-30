@@ -218,17 +218,16 @@ and hairlines from the surface tokens, the hover/press tint mixed from
 | `--et-accordion-chevron-size`                 | `14px`                                             | chevron box                                                                                                                                                                               |
 | `--et-accordion-radius`                       | `8px`                                              | the hover tint's shape - raise it when the group is a card                                                                                                                                |
 | `--et-accordion-duration`                     | `240ms`                                            | collapse and chevron rotation                                                                                                                                                             |
-| `--et-accordion-color-duration`               | `120ms`                                            | the header's hover response - tint, hairline and chevron                                                                                                                                  |
+| `--et-accordion-color-duration`               | `120ms`                                            | the header's hover response - tint and chevron                                                                                                                                            |
 
 ### The hover response
 
-Hovering a header does three things at once, all on `--et-accordion-color-duration`: the row takes
-a rounded tint that sits 4px inside the hairlines, the accordion's own bottom hairline brightens toward
-`--et-surface-tint`, and the hint and chevron come up from the muted colour to full
-strength. Across a full-width header the tint alone is easy to miss - the hairline is the edge that
-actually shows which row the pointer is on.
+Hovering a header does two things at once, both on `--et-accordion-color-duration`: the row takes
+a rounded tint that sits 4px inside the hairlines, and the hint and chevron come up from the muted colour
+to full strength. The bottom hairline keeps its rest colour: a hover changes the background or the border,
+never both.
 
-All three are behind `@media (hover: hover)`, so a touch device never gets a highlight stuck on the
+Both are behind `@media (hover: hover)`, so a touch device never gets a highlight stuck on the
 last row tapped, and a header that is `disabled` responds to none of them.
 
 For an underline hover instead of a tint, set `--et-accordion-header-hover-text-decoration: underline` and

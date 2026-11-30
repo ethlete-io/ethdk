@@ -20,3 +20,11 @@ describe('accordion.component.css hover tokens', () => {
     );
   });
 });
+
+describe('accordion.component.css hover changes one thing', () => {
+  // A hover changes either the background or the border, never both.
+  it('keeps the border at its rest colour while the header shows its hover background', () => {
+    expect(css).not.toMatch(/:has\(\.et-accordion-trigger:hover/);
+    expect(css.match(/--_et-accordion-border-color:/g)).toHaveLength(1);
+  });
+});
