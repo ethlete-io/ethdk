@@ -52,7 +52,7 @@ const runHook = (options: RunOptions) => {
   mkdirSync(bin);
   writeFileSync(
     join(bin, 'tmux'),
-    `#!/bin/sh\nprintf '%s\\n' ${tmuxSessions.map((name) => `'${name}'`).join(' ')}\n`,
+    `#!/bin/sh\nprintf '%s\\n' ${tmuxSessions.map((name) => `'${name}|codex|${root}'`).join(' ')}\n`,
     'utf8',
   );
   chmodSync(join(bin, 'tmux'), 0o755);
