@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.0-next.106
+
+### Minor Changes
+
+- Bracket section titles no longer shift or fade when the bracket starts to scroll; the new `sectionTitleGap` input spaces a title from its part.
+- Add the `@ethlete/components/bracket` entry point, which replaces the no longer published `@ethlete/bracket`; the `bracket-entry-point` migration rewrites its imports and drops it from `package.json`.
+- Add the full value as a `title` on a table cell's default text, so a value clipped by the ellipsis stays readable.
+
+### Patch Changes
+
+- Open the open-points popover centred above its chip with the arrow from its centre. The anchored-dialog design part accepts the centred placements `top` and `bottom`.
+- Extra-small buttons draw their focus ring 1px from the edge instead of 3px, so it fits a 32px bar; set `--et-focus-ring-offset` on the button to change it.
+- Window control buttons draw their focus ring inside the button in every shape, so a tight title bar no longer clips it; the Studio title search ring sits 1px from the field.
+- The design drawing of the table's select checkbox now carries the focus ring and interactive classes and stylesheets of the real checkbox, so its focus-visible state draws the ring.
+- `@ethlete/components/bracket` no longer exports the internal `sectionTitleSpace` helper.
+- The `overlay-and-column-api` migration lists the places it cannot rewrite as a WARN and exits 0, so the later migrations still run.
+- A dialog without a footer keeps `--et-overlay-padding-block` below its body, also when the body
+  scrolls to its end; the last row no longer sits on the pane's bottom edge.
+- The overlay-and-column-api migration now rewrites a `T | null` callback field that an `afterClosed` result is forwarded to, instead of leaving a type error.
+- `definePart` takes `viewports` to draw a state in a short window, and a product's `minWindow` sets the lowest one.
+
 ## 1.0.0-next.105
 
 ### Patch Changes

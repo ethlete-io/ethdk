@@ -1,5 +1,80 @@
 # ethlete-studio
 
+## 0.2.0-next.41
+
+### Minor Changes
+
+- Ship a Claude Code plugin with the design MCP server, the background-design-commands hook and the
+  design-live-check hook
+- Add an "Agent verbinden (MCP)" command that shows the Claude Code, Codex and Cursor lines running the design MCP from Studio's own design tool.
+- Bundle the Claude plugin with the app and show its install line as the Claude Code line of Agent verbinden
+- The Studio menu has a row "Agent verbinden (MCP)" under the design server row that opens the agent MCP dialog, which before opened only from the command palette.
+
+### Patch Changes
+
+- Agent verbinden follows its design part: one code block per agent with a header row and a copy button.
+- A sketch frame that changed as a whole gets no change mark any more; a changed region inside a frame keeps its mark.
+- `product new` records the parts it starts (`seeded` in config.json). Studio's tree tooltip says such a part came from creating the product, with its colours and accent, and that nobody picked it yet.
+- While the design server restarts during the system listing, Studio keeps the logo busy and reads the listing again until the server answers, instead of showing "Auflistung fehlgeschlagen - Failed to fetch".
+- Studio keeps asking the design server after it answered: when the server or its system listing stays silent for 30 s, Studio says the server does not answer instead of loading forever.
+- The sketch view keeps its toolbar and zoom chip at the canvas bottom edge, as in the part view; folded states no longer lift them by 52 px.
+- The sketch view no longer shows unchanged states or the bar "N unveränderte Zustände eingeklappt"; the toggle to show them is gone.
+- Open the open-points popover centred above its chip with the arrow from its centre. The anchored-dialog design part accepts the centred placements `top` and `bottom`.
+- Comment mode no longer tints commentable frames, so the design colours stay true. Hover and press draw a thin edge instead, and the Aktuell row, which cannot be commented, is greyed out.
+- The copy buttons in the agent connect dialog emit `copy` with their command, as the design declares.
+- Window control buttons draw their focus ring inside the button in every shape, so a tight title bar no longer clips it; the Studio title search ring sits 1px from the field.
+- The design harness passes the design's MCP entry to the agent connect dialog, so its checked states draw the copy
+  buttons instead of the missing-tool hint.
+- A design server that does not answer now shows the heading "Design-Server antwortet nicht" with "Keine Antwort von <url>", instead of "Design-Server gestoppt".
+- A sketch with fewer than 20 states shows one column per variant with all states stacked; only larger overviews wrap their states into blocks side by side.
+- A sketch frame with a declared width hugs the width its part paints, per state, instead of keeping an empty strip at the right.
+- A "neu in der Skizze" placeholder in the sketch matrix is as wide and as tall as the frame of its line in the other variants.
+- A wheel zoom in the sketch matrix no longer jumps back to a smaller scale when it ends: every state line keeps the ratio it had at fit.
+- Studio provides the overlay scroll blocker, so the page behind a modal dialog no longer scrolls and the console shows no overlay warning.
+- The canvas stays hidden when a part opens until each fitted frame measured itself, at most 1.5 s, so it first shows at its final place and zoom.
+- The system view no longer shows "Design-Server antwortet nicht" for a slow listing while the server still answers its stamp, and it lists again on its own when a silent server answers again.
+- A sketch pick whose view closes while the merge runs (a failed product read) still opens the merged part when the merge answers, instead of reopening the edit sketch.
+- A restart no longer reloads the Studio window into a refused page: it waits for the page server, and shows "Studio startet neu" meanwhile.
+- A sketch cell that is still loading shows a softly pulsing tint skeleton with Lädt instead of a tiny spinner in an empty frame.
+- A fitted sketch frame the listing misses takes the width of its loaded picture instead of the widest frame of its row, so it no longer narrows later when its live frame reports.
+- Studio's bundled design tool is built from the `libs/design` entry, no longer from the `@ethlete/cli` build; it carries Studio's version.
+- A Studio without a shipped design tool starts `dist/libs/design/src/bin.js`, not the `et design` forwarder in `node_modules/@ethlete/cli`. `et design` skips a runtime record or `ETHLETE_STUDIO_DESIGN` that names the forwarder itself, so it cannot start itself in a loop.
+- The stale-build guard and Studio's outdated-cli check now also see an edit to `libs/cli/package.json`, which the build copies into the dist.
+- The stale `et design` build check also hashes a sibling `libs/design`, ready for the design tool to move there.
+- Studio draws every project with its bundled design tool when it ships one, even if the project installs a newer `@ethlete/cli`; `ETHLETE_CLI` still overrides it.
+- `et design` discovers portable and development installations after Studio starts and records its bundled runtime.
+- The host's signal watchdog waits fifteen seconds before ending a stalled exit, so a slow but normal exit under load is no longer cut.
+- The stale-check source hash is the same on Windows, Linux and macOS: paths are joined with `/`, files are ordered by bytes and symlinks are skipped.
+- The `design_project` host command answers only the port and the project themes; it no longer reads every call under `calls/`.
+- Drop the wireframe kit: `@design-system/kit`, the `WIREFRAME-KIT` rule, the `kitUses` count of a listed part and the
+  Wireframes group of the part tree.
+- A frame caption stays within its frame's width, so the variant labels of a narrow frame no longer run into each other.
+- The hold trigger draws a clearly stronger fill on press than on hover, so the two states read apart.
+- The Studio logo tile shows a clearer hover fill and a press fill above it, so hovering and pressing the menu trigger read as two states.
+- Projekt entfernen in the studio menu is drawn as opening the remove-project dialog, the busy eyes keep their scale while they blink, and the design server submenu sits on its row one surface level up, as in the app.
+- The variant note under a row tag at far zoom is a deliberate two-line cut; the full note stays in its tooltip.
+- A pressed project row in the studio menu shows the shared press fill (`bg-state-press`), darker than its hover fill.
+- A part name cut off in the tree shows the full name in a tooltip.
+- Rows, pins, toggles, hold triggers and open-point entries share one hover and one press fill.
+- The rail section and product buttons use the shared hover and press fills.
+- Remove the unused Studio hold-trigger part and its component, since the sketch status badge shows the hold reason in its toggletip.
+- Agent verbinden: the copy button's focus ring is no longer clipped at the corner of its code block.
+- The Studio menu row Agent verbinden opens the agent connect dialog itself, as its design part says.
+- Require Studio overlay components to have a design part and include overlay and route targets in design coverage checks.
+- The design harness opens Agent verbinden and Projekt entfernen as overlay dialogs, as their designs draw them.
+- `design check` raises a `missing-state` open point on a part that draws a box made to scroll vertically but lists
+  no state in `scrolls`, so its scrolled end is drawn and END-INSET can check it.
+- The copy buttons in the Agent verbinden dialog are tonal, so their hover and press read on the tinted block header.
+- A change mark in the sketch view keeps a fixed 6 px gap on screen around the changed element at every zoom, instead of 2 px of shot pixels scaled with the zoom.
+- The Studio e2e harness's stubbed shell answers the window chrome at once, so a page load no longer waits out the one second initializer.
+- Sketch matrix: zooming in keeps one column gap between the frames of a narrow state line, so neighbouring variants stay in view
+  when a wider line sets the column width.
+- A part switch no longer shows the previous part's page in a frame of the same state and width while the new one loads.
+- End the host through its exit path on SIGINT, SIGTERM or SIGHUP that arrives while CEF starts, instead of dying without stopping its processes or ignoring the signal
+- End the host within two seconds of SIGINT, SIGTERM or SIGHUP when its shutdown stalls, and skip the exit handlers in that path so a running CEF shutdown cannot hold the process
+- A reopened sketch view shows the compare of its sketch as soon as it answers, instead of waiting for the quick listing of every sketch.
+- The cut-off path in a comment thread head shows the full path as a tooltip.
+
 ## 0.2.0-next.40
 
 ### Minor Changes

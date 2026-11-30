@@ -1,5 +1,38 @@
 # @ethlete/cli
 
+## 3.0.0-next.54
+
+### Minor Changes
+
+- The `@ethlete/cli` entry no longer re-exports the design tool's internals. No documented API changes; `et design` works as before.
+- `et design` in an installed `@ethlete/cli` forwards to the design tool of the installed Ethlete Studio, and exits 1 with the places it looked when no Studio is installed; `ETHLETE_STUDIO_DESIGN` names a Studio elsewhere.
+
+### Patch Changes
+
+- `et update` exits 1 and ends with a `Not updated` list naming each package whose registry lookup failed. The packages that did resolve are still updated.
+- A sketch listing waits briefly for a picture whose draw is already running, so the frame of that state is no longer left out.
+- The design server keeps running when a watched file is not readable yet (still being copied) or already gone; the next watcher event redraws it.
+- The design server now waits for a lib that nx rebuilds as a dependency or through `nx run-many -p a,b`, instead of answering an import error while its dist is rewritten.
+- The design server resolves a relative Tailwind `@source` or `source()` folder to its real path, so Tailwind no longer scans gitignored build folders (such as `src-tauri/target`) when the folder is reached through a symlink.
+- With `ETHLETE_DESIGN_LISTING_LOG=1`, a design server logs each sketch listing that leaves a frame out, naming the listed frames and the draw each left-out one waited for.
+- A design server started from Studio's bundled design tool no longer reports restart or update while it meets Studio's API level and build time. A newer build of the project's installed cli still asks for a restart.
+- A build after a change in the bundled design tool no longer reuses a stale compile, and the source maps of the published package point at their sources.
+- Internal: the cli core no longer imports its design tool.
+- Move the helpers cli and design share into the private `libs/cli-core` lib; the published `@ethlete/cli` keeps the same file layout.
+- `et design` now needs an installed Ethlete Studio (or `ETHLETE_STUDIO_DESIGN`) and stops with a clear error without one; the cli no longer bundles the design tool.
+- Move the design tool into the private `libs/design` lib; the published `@ethlete/cli` keeps the same file layout.
+- A Studio without a shipped design tool starts `dist/libs/design/src/bin.js`, not the `et design` forwarder in `node_modules/@ethlete/cli`. `et design` skips a runtime record or `ETHLETE_STUDIO_DESIGN` that names the forwarder itself, so it cannot start itself in a loop.
+- The stale-build guard and Studio's outdated-cli check now also see an edit to `libs/cli/package.json`, which the build copies into the dist.
+- The design server loads vite and @tailwindcss/postcss from the served project first, and falls back to its own copy when the project has none.
+- The stale `et design` build check also hashes a sibling `libs/design`, ready for the design tool to move there.
+- `et design` discovers portable and development installations after Studio starts and records its bundled runtime.
+- The stale-check source hash is the same on Windows, Linux and macOS: paths are joined with `/`, files are ordered by bytes and symlinks are skipped.
+- `et design shot` and the other mock-guarded design commands wait while nx builds `components` instead of refusing with MISSING DESIGN MOCKS.
+- Draw an edit sketch compare's `old` and `new` side by side instead of one variant after the other.
+- Compare the `old` of an edit sketch against its `new` instead of the product, so the first open of an edit view draws only
+  the pictures it shows.
+- Update Vite to 8.4.0, which frees a closed design server, so the design server's slow-check worker no longer grows by about 380 MB per check run.
+
 ## 3.0.0-next.53
 
 ### Patch Changes
