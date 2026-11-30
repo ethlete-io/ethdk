@@ -48,10 +48,6 @@ export const doubleEliminationRoundSection = (round: BracketRound<unknown, unkno
   }
 };
 
-/** The space a grid reserves above each section for its title and the gap under it. */
-export const sectionTitleSpace = (options: { sectionTitleHeight?: number; sectionTitleGap?: number }) =>
-  options.sectionTitleHeight ? options.sectionTitleHeight + (options.sectionTitleGap ?? 0) : 0;
-
 /**
  * Groups a finalized grid's headers and matches into sections and measures each one, with its title band
  * `titleHeight` px high, `titleGap` px above it. A section starts at its `tops` entry, where the grid builder gives one, so the

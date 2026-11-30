@@ -26,9 +26,12 @@ import {
 import { BRACKET_FINAL_ALIGNMENT, ComputedBracketGrid, CreateBracketGridConfig } from './types';
 import { resolveBracketGridRowSpan } from './row-span';
 import { buildSingleEliminationGrid } from './single-elimination';
-import { createBracketGridSections, doubleEliminationRoundSection, sectionTitleSpace } from './sections';
+import { createBracketGridSections, doubleEliminationRoundSection } from './sections';
 import { BracketRuntimeError } from '../../bracket-runtime-error';
 import { BRACKET_ERROR_CODES } from '../../bracket-errors';
+
+const sectionTitleSpace = (options: { sectionTitleHeight?: number; sectionTitleGap?: number }) =>
+  options.sectionTitleHeight ? options.sectionTitleHeight + (options.sectionTitleGap ?? 0) : 0;
 
 const hasBothSides = <TRoundData, TMatchData>(bracketData: Bracket<TRoundData, TMatchData>) =>
   !!bracketData.roundsByType.get(DOUBLE_ELIMINATION_BRACKET_ROUND_TYPE.UPPER_BRACKET)?.first() &&
