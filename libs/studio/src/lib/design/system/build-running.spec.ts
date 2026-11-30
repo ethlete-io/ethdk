@@ -45,6 +45,17 @@ describe('isBuildRunning', () => {
     expect(isBuildRunning({ dir, name: 'query', processes: () => [runMany] })).toBe(false);
   });
 
+  it('is false for the CI unit job, an nx run-many of the test target over the libs', () => {
+    const unit: RunningProcess = {
+      args: ['node', '/repo/node_modules/.bin/nx', 'run-many', '-t', 'test', '-p', 'core,components,studio'],
+      cwd: '/repo',
+    };
+    const both: RunningProcess = { ...unit, args: [...unit.args.slice(0, 3), '--targets=test,build', '-p', 'core'] };
+
+    expect(isBuildRunning({ dir, name: 'core', processes: () => [unit] })).toBe(false);
+    expect(isBuildRunning({ dir, name: 'core', processes: () => [both] })).toBe(true);
+  });
+
   it('is true while the captured nx task process builds the lib as a dependency of another build', () => {
     const task: RunningProcess = {
       args: ['/usr/bin/node', '/repo/node_modules/nx/dist/bin/run-executor.js'],

@@ -48,12 +48,16 @@ const realProcesses = (): RunningProcess[] => {
   }
 };
 
-const projectsOf = (args: string[]) => {
-  const flag = args.findIndex((arg) => arg === '-p' || arg === '--projects' || arg.startsWith('--projects='));
+const listOf = (args: string[], flags: { short: string; longs: string[] }) => {
+  const { short, longs } = flags;
+  const flag = args.findIndex(
+    (arg) => arg === short || longs.some((long) => arg === long || arg.startsWith(`${long}=`)),
+  );
 
   if (flag === -1) return [];
 
-  const value = args[flag]?.startsWith('--projects=') ? args[flag].slice('--projects='.length) : args[flag + 1];
+  const arg = args[flag] ?? '';
+  const value = arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : args[flag + 1];
 
   return (value ?? '').split(',');
 };
@@ -70,7 +74,11 @@ const isNxBuildOf = (process: RunningProcess, name: string) => {
   if (command === 'build') return rest.includes(name);
   if (command === 'run') return rest[0] === `${name}:build`;
 
-  return command === 'run-many' && projectsOf(rest).includes(name);
+  return (
+    command === 'run-many' &&
+    listOf(rest, { short: '-t', longs: ['--targets', '--target'] }).includes('build') &&
+    listOf(rest, { short: '-p', longs: ['--projects'] }).includes(name)
+  );
 };
 
 /**
