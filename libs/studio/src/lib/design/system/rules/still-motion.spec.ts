@@ -30,6 +30,15 @@ describe('stillMotionStatesOf', () => {
     expect(rulesOf(`${LOGO_1109}\nmark.animate([{ opacity: 0 }, { opacity: 1 }], 600);\n`, CSS_1109)).toEqual([]);
   });
 
+  it('passes a part that animates its SVG through SMIL', () => {
+    const smil =
+      '<path d="M0 0"><animate attributeName="d" dur="2s" repeatCount="indefinite" values="M0 0;M1 1" /></path>';
+    const turn = '<g><animateTransform attributeName="transform" type="rotate" dur="1s" from="0" to="360" /></g>';
+
+    expect(rulesOf(`${LOGO_1109}\nconst morph = \`${smil}\`;\n`, CSS_1109)).toEqual([]);
+    expect(rulesOf(`${LOGO_1109}\nconst turn = \`${turn}\`;\n`, CSS_1109)).toEqual([]);
+  });
+
   it('leaves a part without a motion state alone', () => {
     expect(rulesOf(LOGO_1109.replace(/\bmotion\b/gu, 'stage'), CSS_1109)).toEqual([]);
   });

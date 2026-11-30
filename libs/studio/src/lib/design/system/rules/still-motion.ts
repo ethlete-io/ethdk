@@ -4,7 +4,8 @@ import { motionRefsOf, stateNamesOf } from '../sketch/part-definition';
 
 const MOTION_STATES = ['motion', 'animation'];
 
-const MOVES = /\banimation(-name)?\s*:|\btransition(-property)?\s*:|@keyframes\b|\.animate\s*\(/u;
+const MOVES =
+  /\banimation(-name)?\s*:|\btransition(-property)?\s*:|@keyframes\b|\.animate\s*\(|<animate(Transform|Motion)?\b/u;
 
 const movesIn = (text: string | null) => text !== null && MOVES.test(text);
 
