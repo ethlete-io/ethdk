@@ -231,6 +231,18 @@ export const heldAnimations = `document.getAnimations()
   .filter((animation) => typeof ScrollTimeline === 'undefined' || !(animation.timeline instanceof ScrollTimeline))
   .forEach((animation) => animation.cancel())`;
 
+/**
+ * Pauses each running SMIL animation at its document time 0, so two pictures of an SVG with `<animate>` draw the same
+ * frame; a mock with `data-et-frozen-at` sets its own time afterwards.
+ */
+export const heldSmil = `document.querySelectorAll('svg').forEach((svg) => {
+  if (typeof svg.pauseAnimations !== 'function' || svg.animationsPaused()) return;
+  if (!svg.querySelector('animate, animateTransform, animateMotion, set')) return;
+
+  svg.pauseAnimations();
+  svg.setCurrentTime(0);
+})`;
+
 export type DrawPriority = 'high' | 'low' | 'idle' | 'spare';
 
 /**

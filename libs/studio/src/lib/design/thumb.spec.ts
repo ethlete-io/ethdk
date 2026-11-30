@@ -8,6 +8,7 @@ import {
   ShotTimeoutError,
   createDrawQueue,
   finished,
+  heldSmil,
   openFrame,
   sendShot,
   ShotFailedError,
@@ -408,6 +409,28 @@ describe('finished', () => {
     expect(fade.finish).toHaveBeenCalled();
     expect(loop.finish).not.toHaveBeenCalled();
     expect(scrollFade.finish).not.toHaveBeenCalled();
+  });
+});
+
+describe('heldSmil', () => {
+  it('pauses each running SMIL animation at time 0 and leaves a still or paused SVG alone', () => {
+    const svg = (options: { animated: boolean; paused: boolean }) => ({
+      animationsPaused: () => options.paused,
+      querySelector: () => (options.animated ? {} : null),
+      pauseAnimations: vi.fn(),
+      setCurrentTime: vi.fn(),
+    });
+    const snow = svg({ animated: true, paused: false });
+    const still = svg({ animated: false, paused: false });
+    const held = svg({ animated: true, paused: true });
+    const document = { querySelectorAll: () => [snow, still, held] };
+
+    new Function('document', heldSmil)(document);
+
+    expect(snow.pauseAnimations).toHaveBeenCalled();
+    expect(snow.setCurrentTime).toHaveBeenCalledWith(0);
+    expect(still.pauseAnimations).not.toHaveBeenCalled();
+    expect(held.setCurrentTime).not.toHaveBeenCalled();
   });
 });
 

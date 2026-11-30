@@ -23,6 +23,7 @@ import {
   DRAW_TIMEOUT_MS,
   DrawPriority,
   DrawWant,
+  heldSmil,
   openFrame,
   send,
   noteFailure,
@@ -730,6 +731,7 @@ export const createPartShooter = (options: {
         const loadedAt = performance.now();
 
         await settleFrames(page);
+        await page.evaluate(heldSmil);
 
         const settledAt = performance.now();
 
