@@ -4040,8 +4040,8 @@ const CASES = [
         const keys = new Set(cells.map((cell) => cell.key));
         const stateOf = (key) => key.slice(key.indexOf(' ') + 1);
         const grouped = await page.evaluate(() =>
-          [...document.querySelectorAll('ethlete-sketch-view [data-sk-group-size]')]
-            .map((gutter) => Number(gutter.getAttribute('data-sk-group-size')) - 1)
+          [...document.querySelectorAll('ethlete-sketch-view [data-sk-crop-count]')]
+            .map((count) => Number.parseInt(count.textContent?.match(/\d+/)?.[0] ?? '', 10) - 1)
             .filter((extra) => extra > 0)
             .reduce((sum, extra) => sum + extra, 0),
         );

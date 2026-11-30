@@ -53,16 +53,35 @@ export const SKETCHES_LABELS = {
   unchanged: 'unverändert',
   fromSdk: 'vom SDK',
   stateSeparator: ' · ',
+  sameAsRest: (states: readonly string[], base: string) => `${states.join(', ')} = ${base}`,
+  stackedStates: (states: readonly string[]) =>
+    states.length === 1
+      ? '+ 1 weiterer Zustand sieht genauso aus. Klick zeigt den Namen.'
+      : `+ ${states.length} weitere Zustände sehen genauso aus. Klick zeigt die Namen.`,
+  stackedStatesNames: (states: readonly string[]) => states.join(', '),
   comparing: 'vergleicht …',
   compareFailed: (message: string) => `Vergleich fehlgeschlagen: ${message}`,
   reload: 'Erneut laden',
   sameVariants: (names: string[]) => `Unverändert: ${names.map((name) => name.replace(/ /g, '\u00A0')).join(', ')}`,
   newInSketch: 'neu in der Skizze',
+  foldedToRest: '= rest',
   missingInVariant: 'fehlt in dieser Variante',
   removedIn: (variant: string) => `entfällt in ${variant}`,
   removed: 'entfällt',
   wholeScreen: 'Ganze Ansicht zeigen',
   cropScreen: 'Nur die Änderung zeigen',
+  sameCrop: (count: number) => `Gleiche Änderung in ${count} Zuständen`,
+  middle: 'in der Mitte',
+  changedEverywhere: 'Überall geändert',
+  changedAt: (where: string) => `Geändert ${where}`,
+  changedIn: (count: number, where: string | null) =>
+    where ? `An ${count} Stellen geändert, ${where}` : `An ${count} Stellen geändert`,
+  movedTo: (direction: string) => `Verschoben nach ${direction}`,
+  movedCount: (count: number, direction: string | null) =>
+    direction ? `${count} Teile verschoben nach ${direction}` : `${count} Teile verschoben`,
+  alsoChanged: (moved: string, others: number) =>
+    `${moved}, dazu ${others === 1 ? '1 weitere Stelle' : `${others} weitere Stellen`} geändert`,
+  variantReason: (variant: string, reason: string) => `${variant}: ${reason}`,
   drawingMark: 'zeichnet',
   drawingPart: (part: string) => `zeichnet ${part}`,
   subParts: 'Unterteile',

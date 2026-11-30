@@ -1,4 +1,4 @@
-import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { ApplicationRef, Component, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { VariantCellComponent } from './variant-cell.component';
@@ -36,17 +36,22 @@ describe('VariantCellComponent', () => {
     expect(frame?.style.height).toBe('36px');
   });
 
-  // The compare view shows only what differs; it renders no note about states that look the same.
-  it('renders no note about states that look the same', async () => {
-    const cell = await setup({ state: 'film', width: 168, height: 250, crop: 'scale(2)' });
+  it('names the folded states it stands in for beside the state name', async () => {
+    const cell = await setup({ state: 'film', width: 168, height: 250, sameAsRest: ['film-hover', 'film-active'] });
 
-    expect(cell.querySelector('[data-sk-same-as-rest], [data-sk-crop-stack], [data-sk-stack-states]')).toBeNull();
-    expect(cell.querySelector('[data-sk-label]')?.textContent?.trim()).toBe('film');
+    expect(cell.querySelector('[data-sk-same-as-rest]')?.textContent).toBe('film-hover, film-active = film');
+  });
+
+  it('shows no rest note while it stands in for no folded state', async () => {
+    const cell = await setup({ state: 'film', width: 168, height: 250 });
+
+    expect(cell.querySelector('[data-sk-same-as-rest]')).toBeNull();
   });
 
   it('wraps the label row at the frame width, so the full state name and the chips stay visible', async () => {
     const cell = await setup({
       state: 'default · phone',
+      sameAsRest: ['default · tablet'],
       width: 300,
       height: 90,
       scale: 0.2,
@@ -83,7 +88,7 @@ describe('VariantCellComponent', () => {
     expect(cell.querySelector('[data-frame-border]')?.className).not.toContain('outline');
   });
 
-  it('draws a crop mark on each changed area of a cropped cell', async () => {
+  it('draws the crop mark, the stack edges and the folded state names for a cropped group', async () => {
     const cell = await setup({
       state: 'a',
       width: 200,
@@ -95,41 +100,27 @@ describe('VariantCellComponent', () => {
         { left: 60, top: 2, width: 30, height: 20 },
       ],
       scale: 0.5,
+      stacked: ['title-hover', 'title-focus-visible'],
     });
 
     expect(cell.querySelector('[data-sk-frame]')?.hasAttribute('data-sk-cropped')).toBe(true);
     expect(cell.querySelectorAll('[data-sk-crop-mark]').length).toBe(2);
+    expect(cell.querySelectorAll('[data-sk-crop-stack]').length).toBe(2);
+    const note = cell.querySelector('[data-sk-stack-states]');
+    expect(note?.textContent).toContain('+ 2 weitere Zustände sehen genauso aus');
+    expect(note?.textContent).toContain('Klick zeigt die Namen');
+    expect(cell.querySelector('[data-sk-stack-names]')).toBeNull();
+    (note as HTMLElement).click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(cell.querySelector('[data-sk-stack-names]')?.textContent).toBe('title-hover, title-focus-visible');
+    expect(cell.querySelector('[data-sk-stack-names]')?.classList.contains('block')).toBe(true);
+    expect(cell.querySelector<HTMLElement>('[data-sk-stack-states]')?.style.width).toBe('100px');
   });
 
-  it('holds a maximize icon button inside the frame of a cropped cell that can show the whole screen', async () => {
-    const cell = await setup({ state: 'a', width: 200, height: 100, crop: 'scale(2)', screen: 'crop' });
-    const button = cell.querySelector<HTMLButtonElement>('[data-sk-frame] [data-sk-screen-toggle] button');
-
-    expect(button?.getAttribute('aria-label')).toBe('Ganze Ansicht zeigen');
-    expect(button?.getAttribute('data-sk-screen')).toBe('crop');
-    expect(button?.textContent?.trim()).toBe('');
-  });
-
-  it('asks the host to switch the screen when the toggle is clicked', async () => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
-    const fixture = TestBed.createComponent(VariantCellComponent);
-    fixture.componentRef.setInput('screen', 'whole');
-    let toggled = 0;
-    fixture.componentInstance.screenToggle.subscribe(() => toggled++);
-    await fixture.whenStable();
-    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-      '[data-sk-screen-toggle] button',
-    );
-
-    expect(button?.getAttribute('aria-label')).toBe('Nur die Änderung zeigen');
-    button?.click();
-    expect(toggled).toBe(1);
-  });
-
-  it('draws no screen toggle on a cell that cannot switch', async () => {
+  it('draws no stack for a cropped cell that stands for no other state', async () => {
     const cell = await setup({ state: 'a', width: 200, height: 100, crop: 'scale(2)' });
 
-    expect(cell.querySelector('[data-sk-screen-toggle]')).toBeNull();
+    expect(cell.querySelector('[data-sk-crop-stack], [data-sk-stack-states]')).toBeNull();
   });
 
   it('hides the label row when the labels are too small', async () => {

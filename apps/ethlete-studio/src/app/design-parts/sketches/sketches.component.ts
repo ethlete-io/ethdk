@@ -86,7 +86,7 @@ import {
   variantsLeaveMatrixOf,
 } from './matrix-blocks';
 import { gridColumnWidthOf, gridScaleOf, interactionGridOf, variantsStackedOf } from './interaction-grid';
-import { coversEverything, cropGroupsOf } from './sketch-crops';
+import { coversEverything, cropGroupsOf, SketchCropReason } from './sketch-crops';
 import {
   SKETCH_CURRENT,
   SKETCH_DRAWN,
@@ -339,6 +339,7 @@ export class SketchesComponent {
   private takes = viewChildren('take', { read: ElementRef<HTMLElement> });
   private head = viewChild.required(SketchHeadComponent);
   private gutters = viewChildren('gutter', { read: ElementRef<HTMLElement> });
+  private screenToggles = viewChildren('screenToggle', { read: ElementRef<HTMLElement> });
   private notes = viewChildren('note', { read: ElementRef<HTMLElement> });
   public viewport = computed(() => this.list().nativeElement as HTMLElement);
   private frames = computed(() => this.cells().flatMap((cell) => cell.frameRef() ?? []));
@@ -522,6 +523,9 @@ export class SketchesComponent {
     Math.exp(-Math.round(Math.log(this.previewScale()) / STROKE_STEP) * STROKE_STEP),
   );
   protected strokeWidth = computed(() => `${this.strokeScale()}px`);
+  // A zoomed border snaps to a whole pixel, so a zoom preview grows the screen toggle and shifts the centred side label.
+  private screenToggleHeight = signal<number | null>(null);
+  protected screenToggleHold = computed(() => (this.canvas.preview() ? this.screenToggleHeight() : null));
   protected chromeSpace = computed(() => {
     const scale = this.canvas.preview()?.scale;
 
@@ -747,6 +751,7 @@ export class SketchesComponent {
         camera: () => ({ ...this.canvas.pan(), zoom: this.shownZoom() }),
         move: (camera) => this.move(camera),
         preview: (shown, settle) => {
+          if (shown && !this.canvas.preview()) this.screenToggleHeight.set(this.screenToggleHeightOf());
           this.canvas.showPreview(shown, settle);
           if (shown) this.gesture$.next();
         },
@@ -961,24 +966,14 @@ export class SketchesComponent {
     return `${this.matrixTop() + 1 + states.indexOf(state) * 2} / span 2`;
   }
 
-  public croppedOf(state: string) {
+  protected foldedOf(state: string) {
+    return (this.groupOfState().get(state)?.states ?? []).filter((folded) => folded !== state);
+  }
+
+  protected croppedOf(state: string) {
     const group = this.groupOfState().get(state);
 
     return group && !this.wholeScreens().includes(group.states[0] ?? state) ? group : undefined;
-  }
-
-  protected screenOf(state: string): 'whole' | 'crop' | null {
-    const group = this.groupOfState().get(state);
-
-    if (!group || group.whole) return null;
-
-    return this.croppedOf(state) ? 'crop' : 'whole';
-  }
-
-  protected stateNameOf(state: string) {
-    const prefix = `${this.part().split('/').pop()}.`;
-
-    return state.startsWith(prefix) ? state.slice(prefix.length) : state;
   }
 
   protected toggleScreen(state: string) {
@@ -1058,6 +1053,12 @@ export class SketchesComponent {
     if (moves.length === 0 && areas.length === 1 && this.croppedOf(item.state)) return [];
 
     return [...moves.map(({ from, to }) => ({ ...markOf(to), from: markOf(from) })), ...areas.map(markOf)];
+  }
+
+  protected reasonTextOf(reason: SketchCropReason) {
+    const { variant, text } = reason;
+
+    return variant ? this.LABELS.variantReason(variant.label ?? this.LABELS.variant(variant.key), text) : text;
   }
 
   protected withdrawnMarkOf(reason: string) {
@@ -1490,6 +1491,12 @@ export class SketchesComponent {
     return (
       list.clientWidth - FIT_PADDING - lead - count * (chrome + (columns - 1) * this.columnGap()) - (count - 1) * gap
     );
+  }
+
+  private screenToggleHeightOf() {
+    const toggle = this.screenToggles()[0]?.nativeElement;
+
+    return toggle ? Number.parseFloat(getComputedStyle(toggle).height) : null;
   }
 
   private stackedOf(dom: FitDom) {

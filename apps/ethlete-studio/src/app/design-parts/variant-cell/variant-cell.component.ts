@@ -1,5 +1,4 @@
-import { Component, computed, ElementRef, input, output, viewChild, ViewEncapsulation } from '@angular/core';
-import { BUTTON_IMPORTS } from '@ethlete/components';
+import { Component, computed, ElementRef, input, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { SKETCHES_LABELS } from '../../i18n/sketches-labels';
 import { moveArrowOf } from './move-arrow';
 
@@ -21,7 +20,6 @@ const THUMBNAIL_SCALE = 1 / 16;
   selector: 'ethlete-variant-cell',
   templateUrl: './variant-cell.component.html',
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS],
   host: {
     class: 'group/sk-shot row-span-2 grid min-w-0 grid-rows-subgrid gap-y-space-1',
     '[attr.data-sk-state]': 'state()',
@@ -48,6 +46,7 @@ export class VariantCellComponent {
   public stateHidden = input(false);
   public same = input(false);
   public inherited = input(false);
+  public sameAsRest = input<readonly string[]>([]);
   public loading = input(false);
   public frameKey = input('');
   public width = input(0);
@@ -55,19 +54,23 @@ export class VariantCellComponent {
   public shown = input<number>();
   public crop = input<string | null>(null);
   public marks = input<readonly VariantCellMark[]>([]);
-  public screen = input<'whole' | 'crop' | null>(null);
+  public stacked = input<readonly string[]>([]);
   public selected = input(false);
-  public screenToggle = output();
   public frameRef = viewChild<ElementRef<HTMLElement>>('frame');
   public labelRowRef = viewChild<ElementRef<HTMLElement>>('labelRow');
   public stateLabelRef = viewChild<ElementRef<HTMLElement>>('stateLabel');
 
+  protected stackedOpen = signal(false);
   protected readonly LABELS = SKETCHES_LABELS;
-  protected readonly FRAME_RING = FRAME_RING;
+  protected readonly STACK_INSETS = [6, 12];
 
   protected dimmed = computed(() => this.same() || this.inherited());
   protected note = computed(() => (this.inherited() ? this.LABELS.fromSdk : this.same() ? this.LABELS.unchanged : ''));
-  protected chromeZoom = computed(() => (this.previewScale() === 1 ? null : 1 / this.previewScale()));
+  protected chromeLength = computed(() => {
+    const scale = this.previewScale();
+
+    return (length: string) => (scale === 1 ? null : `calc(${length} / ${scale})`);
+  });
   protected frameWidth = computed(() => this.width() * this.scale());
   protected thumbnail = computed(() => this.scale() <= THUMBNAIL_SCALE);
   protected shownHeight = computed(() => this.shown() ?? this.height() ?? 0);
@@ -78,4 +81,5 @@ export class VariantCellComponent {
       return arrow ? [arrow] : [];
     }),
   );
+  protected frameClass = computed(() => (this.stacked().length > 0 ? `z-1 ${FRAME_RING}` : FRAME_RING));
 }
