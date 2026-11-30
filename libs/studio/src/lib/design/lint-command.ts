@@ -10,7 +10,7 @@ import { partKeyOf, partOfFile, PRODUCT_PART_KEY, resolveProduct, ResolvedProduc
 import { ruleBaselineOf } from './system/rule-baseline';
 import { openSketchProblemsOf } from './system/sketch/check-sketches';
 import { listSketches, Sketch, variantDirOf } from './system/sketch/sketch';
-import { pageAnchoredDialogsOf, themeClassesOf } from './system/rules/live-rules';
+import { pageAnchoredDialogsOf, proseInDrawingOf, themeClassesOf } from './system/rules/live-rules';
 
 export const LINT_USAGE = 'lint <file>…';
 
@@ -72,6 +72,7 @@ const productProblemsOf = (product: ResolvedProduct, file: string): Problem[] =>
   const live = [
     ...themeClassesOf({ file, source, layer: scope.layer }),
     ...pageAnchoredDialogsOf({ file, source, layer: scope.layer, partKeys }),
+    ...proseInDrawingOf({ file, source, layer: scope.layer }),
   ];
   const inScope = (problem: Problem) =>
     problem.file === file || (scope.dir !== null && isInside(scope.dir, problem.file));

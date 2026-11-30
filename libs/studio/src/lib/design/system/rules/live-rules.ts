@@ -1,10 +1,15 @@
+import ts from 'typescript';
 import { Problem } from '../problem';
 import { Layer } from '../layers';
+import { sourceFileOf } from '../ts-source';
 
 const THEME_CLASS = /(?<![\w-])et-(surface|color)--([\w-]+)/gu;
 const ANCHORED_DIALOG_CALL = /(?<![\w.$])anchoredDialog\s*\(/u;
 
 export const ANCHORED_DIALOG_PART = 'components/anchored-dialog';
+
+const PROSE_MIN_WORDS = 8;
+const TEXT_RUN = />([^<>]+)(?=<|$)/gu;
 
 const lineAt = (source: string, index: number) => source.slice(0, index).split('\n').length;
 
@@ -45,4 +50,51 @@ export const pageAnchoredDialogsOf = (options: {
       message: `line ${lineAt(source, match.index)}: a page calls anchoredDialog() - embed the ${ANCHORED_DIALOG_PART} part instead, so the popover keeps one look across pages`,
     },
   ];
+};
+
+const htmlChunksOf = (source: string): ts.Node[] => {
+  const chunks: ts.Node[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isTaggedTemplateExpression(node) && node.tag.getText() === 'html') {
+      const { template } = node;
+
+      chunks.push(
+        ...(ts.isNoSubstitutionTemplateLiteral(template)
+          ? [template]
+          : [template.head, ...template.templateSpans.map((span) => span.literal)]),
+      );
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sourceFileOf(source));
+
+  return chunks;
+};
+
+const wordCountOf = (text: string) => text.split(/\s+/u).filter((word) => /\p{L}/u.test(word)).length;
+
+/**
+ * A sentence in the markup an `html` template of a foundation draws: its drawing keeps short labels, the variant note
+ * explains. Other layers draw product copy, which may be a sentence.
+ */
+export const proseInDrawingOf = (options: { file: string; source: string; layer: Layer | null }): Problem[] => {
+  const { file, source, layer } = options;
+
+  if (layer !== 'foundations') return [];
+
+  return htmlChunksOf(source).flatMap((chunk) =>
+    [...chunk.getText().matchAll(TEXT_RUN)]
+      .filter((match) => wordCountOf(match[1] ?? '') >= PROSE_MIN_WORDS)
+      .map((match) => {
+        const text = (match[1] ?? '').trim().replace(/\s+/gu, ' ');
+
+        return {
+          rule: 'PROSE-IN-DRAWING',
+          file,
+          message: `line ${lineAt(source, chunk.getStart() + match.index)}: "${text.slice(0, 40)}…" is a sentence in the drawing - keep a short label of at most ${PROSE_MIN_WORDS - 1} words and put the explanation in the variant note`,
+        };
+      }),
+  );
 };

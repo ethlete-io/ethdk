@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANCHORED_DIALOG_PART, pageAnchoredDialogsOf, themeClassesOf } from './live-rules';
+import { ANCHORED_DIALOG_PART, pageAnchoredDialogsOf, proseInDrawingOf, themeClassesOf } from './live-rules';
 
 const file = '/p/part.ts';
 
@@ -46,5 +46,42 @@ describe('pageAnchoredDialogsOf', () => {
         partKeys: [ANCHORED_DIALOG_PART],
       }),
     ).toEqual([]);
+  });
+});
+
+// Tom 30.11. (B1071): a drawing holds no sentences that explain it; the explanation lives in the variant note.
+describe('proseInDrawingOf', () => {
+  it('flags a sentence the html template draws, with its line', () => {
+    const source = [
+      'const a = html`<div class="lg-row">',
+      '  <span class="lg-caption"',
+      '    >x is one quarter of the tile width. Keep that space free of text.</span',
+      '  >',
+      '</div>`;',
+    ].join('\n');
+
+    expect(proseInDrawingOf({ file, source, layer: 'foundations' })).toEqual([
+      {
+        rule: 'PROSE-IN-DRAWING',
+        file,
+        message: expect.stringMatching(/^line 3: "x is one quarter of the tile width\. Keep…" is a sentence/u),
+      },
+    ]);
+  });
+
+  it('keeps short labels, interpolated values and prose outside an html template', () => {
+    const source = [
+      "const note = 'A note may explain the variant in as many words as it needs to say.';",
+      'const b = html`<span class="lg-caption">Start: ruhig zu busy</span><span>Do not fade</span>${size} px`;',
+      'const c = html`<p>${longText}</p><span>${count} of ${total} rows</span>`;',
+    ].join('\n');
+
+    expect(proseInDrawingOf({ file, source, layer: 'foundations' })).toEqual([]);
+  });
+
+  it('leaves the product copy of other layers alone', () => {
+    const source = 'const d = html`<p>Ask for another take, or say what to change in this variant.</p>`;';
+
+    expect(proseInDrawingOf({ file, source, layer: 'components' })).toEqual([]);
   });
 });
