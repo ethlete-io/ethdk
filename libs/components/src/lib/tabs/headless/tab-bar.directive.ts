@@ -65,6 +65,8 @@ export class TabBarDirective {
    * per breakpoint; other `etScrollableButtons` options are accepted too. Wins over `provideScrollableConfig`.
    */
   public scrollableButtons = input<boolean | ScrollableButtonsConfig | undefined>(undefined);
+  /** Fades the bar's edges while it can scroll there, like a plain `<et-scrollable>`. */
+  public renderMasks = input(true, { transform: booleanAttribute });
   /** @internal */
   public scrollableButtonsConfig = computed<ScrollableButtonsConfig | ''>(() => {
     const value = this.scrollableButtons();

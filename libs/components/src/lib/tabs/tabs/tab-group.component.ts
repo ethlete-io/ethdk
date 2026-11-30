@@ -22,8 +22,8 @@ import { TabComponent } from './tab.component';
         [direction]="tabGroup.tabBar.orientation()"
         [itemSize]="tabGroup.tabBar.fit() === 'fill' ? 'same' : 'auto'"
         [etScrollableButtons]="tabGroup.tabBar.scrollableButtonsConfig()"
+        [renderMasks]="tabGroup.tabBar.renderMasks()"
         class="et-tab-group__header-scrollable"
-        renderMasks="false"
         role="presentation"
         scrollMode="element"
         scrollOrigin="center"
@@ -104,6 +104,7 @@ import { TabComponent } from './tab.component';
         'activeUnderline',
         'underlineWidth',
         'scrollableButtons',
+        'renderMasks',
       ],
     },
     {

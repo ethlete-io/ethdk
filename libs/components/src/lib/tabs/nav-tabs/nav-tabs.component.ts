@@ -16,8 +16,8 @@ import { NavTabsDirective } from './headless/nav-tabs.directive';
       [direction]="tabBar.orientation()"
       [itemSize]="tabBar.fit() === 'fill' ? 'same' : 'auto'"
       [etScrollableButtons]="tabBar.scrollableButtonsConfig()"
+      [renderMasks]="tabBar.renderMasks()"
       class="et-nav-tabs__scrollable"
-      renderMasks="false"
       role="presentation"
       scrollMode="element"
       scrollOrigin="center"
@@ -49,6 +49,7 @@ import { NavTabsDirective } from './headless/nav-tabs.directive';
         'activeUnderline',
         'underlineWidth',
         'scrollableButtons',
+        'renderMasks',
       ],
     },
     NavTabsDirective,
