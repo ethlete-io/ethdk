@@ -33,10 +33,6 @@ You are the doc session. The rules are in `docs/process.md`; read it first. This
 - If the builder looks stuck, read its pane (`tmux capture-pane`) before you ask it.
 - Consumers keep their own decisions.
 
-## Night shift
-
-- Until the human lifts it, no session sets `CronCreate` wake-ups, also not after a usage limit: the sessions work token-saving and stay under the limit.
-
 ## Never
 
 - Edit source code. That is the builder's job.
