@@ -13,6 +13,8 @@ on:
         value: ${{ jobs.select.outputs.studio }}
       studio_projects:
         value: ${{ jobs.select.outputs.studio_projects }}
+      studio_e2e:
+        value: ${{ jobs.select.outputs.studio_e2e }}
       timetrack:
         value: ${{ jobs.select.outputs.timetrack }}
       timetrack_projects:
@@ -38,6 +40,7 @@ jobs:
       sdk_projects: ${{ steps.groups.outputs.sdk_projects }}
       studio: ${{ steps.groups.outputs.studio }}
       studio_projects: ${{ steps.groups.outputs.studio_projects }}
+      studio_e2e: ${{ steps.groups.outputs.studio_e2e }}
       timetrack: ${{ steps.groups.outputs.timetrack }}
       timetrack_projects: ${{ steps.groups.outputs.timetrack_projects }}
       base: ${{ steps.groups.outputs.base }}

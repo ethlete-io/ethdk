@@ -3,6 +3,7 @@ import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from '
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { planStudioE2e, readStudioChanges } from '../../apps/ethlete-studio/e2e/affected.mjs';
 
 export const GROUPS = ['sdk', 'studio', 'timetrack'];
 
@@ -366,5 +367,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       `${group} (base ${bases[group] || fallback || 'unavailable'}): ${run ? `runs (${projects.join(', ') || 'repo checks only'})` : 'skipped'}`,
     );
   }
-  if (args.githubOutput) appendFileSync(args.githubOutput, githubOutput(selection, bases.studio || fallback));
+  if (args.githubOutput) {
+    const studioBase = bases.studio || floor;
+    let studioChanges;
+    if (!selection.studio.projects.length) studioChanges = [];
+    else if (process.env.GITHUB_EVENT_NAME === 'push') studioChanges = readStudioChanges(studioBase, args.head);
+    const studioE2e = planStudioE2e(studioChanges);
+    console.log(`Studio e2e (green base ${studioBase || 'unavailable'}): ${JSON.stringify(studioE2e)}`);
+    appendFileSync(
+      args.githubOutput,
+      `${githubOutput(selection, bases.studio || fallback)}studio_e2e=${JSON.stringify(studioE2e)}\n`,
+    );
+  }
 }

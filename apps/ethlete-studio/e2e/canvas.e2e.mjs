@@ -7578,6 +7578,19 @@ const lead = async () => {
     ),
   );
   if (!perfOnly && engine === 'chromium' && !proofRow && !view) queue.push(...standaloneJobsOf({ only, pageGroups }));
+
+  const selection = JSON.parse(process.env['STUDIO_E2E_CASES'] ?? 'null');
+  if (selection !== null) {
+    const available = new Set(queue.map((job) => job.name));
+    const missing = selection.filter((name) => !available.has(name));
+    if (missing.length) {
+      console.error(`[canvas-e2e] affected selection references missing cases:\n${missing.join('\n')}`);
+      process.exit(2);
+    }
+    const selected = new Set(selection);
+    queue.splice(0, queue.length, ...queue.filter((job) => selected.has(job.name)));
+  }
+
   const matched = queue.length;
 
   if (!matched && (only || pageGroups)) {

@@ -46,6 +46,7 @@ jobs:
       contents: read
     with:
       studio_projects: ${{ needs.groups.outputs.studio_projects }}
+      studio_e2e: ${{ needs.groups.outputs.studio_e2e }}
       timetrack_projects: ${{ needs.groups.outputs.timetrack_projects }}
       base: ${{ needs.groups.outputs.base }}
     secrets: inherit

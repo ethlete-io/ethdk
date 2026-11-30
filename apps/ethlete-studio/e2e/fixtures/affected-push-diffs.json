@@ -1,0 +1,40 @@
+{
+  "d097e8db7a93fb4c639c3b9e558bcdf22ff01c99": [
+    ".changeset/b1019-agent-connect-copy-emit.md",
+    "apps/ethlete-studio/src/app/design-parts/agent-connect-dialog/agent-connect-dialog.component.spec.ts",
+    "apps/ethlete-studio/src/app/design-parts/agent-connect-dialog/agent-connect-dialog.component.ts",
+    "plans/QUEUE.md"
+  ],
+  "addf6c2a37067cae285ad610490cc811856c271a": [
+    ".changeset/b1000-server-restart-epoch-wait.md",
+    "apps/ethlete-studio/e2e/server-restart.e2e.mjs"
+  ],
+  "508f2ba047e4a5943eaeef1998555e85f533fe08": [
+    ".changeset/b736-inbox-edit-heads-matrix-wait.md",
+    "apps/ethlete-studio/e2e/sketch-inbox-edit-heads.e2e.mjs"
+  ],
+  "87f1d8298be0aa3750f97c6d3f9dcc99822abcce": [
+    ".changeset/b1007-silent-server-unanswered.md",
+    "apps/ethlete-studio/src/app/studio-view/studio-view.component.spec.ts",
+    "apps/ethlete-studio/src/app/studio-view/studio-view.component.ts",
+    "apps/ethlete-studio/src/app/system-view/system-view.component.spec.ts",
+    "apps/ethlete-studio/src/app/system-view/system-view.component.ts",
+    "plans/QUEUE.md"
+  ],
+  "7de8e436fcd5f11ae4a3ce4706f6e532b6cbf25e": [
+    ".changeset/b999-agent-connect-scroll-end-e2e.md",
+    "apps/ethlete-studio/e2e/studio-menu.e2e.mjs",
+    "plans/QUEUE.md"
+  ],
+  "0c5f532871552879683424b355815965f060fd1d": [
+    ".changeset/shard-share-own-shards.md",
+    "apps/ethlete-studio/e2e/shard-share.spec.mjs"
+  ],
+  "67eaedf0927926952a7fc2d1613925c874e258f7": [
+    ".github/workflows/ci-groups.yml",
+    ".github/workflows/ci-main.yml",
+    ".github/workflows/ci-next.yml",
+    "tools/scripts/ci-groups.mjs",
+    "tools/scripts/ci-groups.spec.mjs"
+  ]
+}

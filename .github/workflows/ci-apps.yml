@@ -10,6 +10,10 @@ on:
         description: Comma list of the Studio group projects to check (ci-groups.yml). Empty skips Studio.
         type: string
         default: ''
+      studio_e2e:
+        description: Studio e2e case selection and shard matrix from ci-groups.yml.
+        type: string
+        required: true
       timetrack_projects:
         description: Comma list of the Timetrack group projects to check (ci-groups.yml). Empty skips Timetrack.
         type: string
@@ -54,6 +58,7 @@ jobs:
       # Tailwind classes in apps/ethlete-studio/src must be written in their canonical form.
       - run: yarn studio:classes:check
       - run: node --test apps/ethlete-studio/eslint-rules/*.spec.mjs
+      - run: node --test apps/ethlete-studio/e2e/affected.spec.mjs
 
       - run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
       - run: yarn nx run-many -t typecheck -p "$PROJECTS"
@@ -112,15 +117,15 @@ jobs:
           TIMETRACK_E2E_DIST: dist/apps/timetrack-e2e/browser
 
   studio-e2e:
-    name: Studio e2e (${{ matrix.shard }}/10)
-    if: inputs.studio_projects != ''
+    name: Studio e2e (${{ matrix.shard }}/${{ fromJSON(inputs.studio_e2e).count }})
+    if: inputs.studio_projects != '' && fromJSON(inputs.studio_e2e).count > 0
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     # playwright:v1.64.1-noble
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'mcr.microsoft.com/playwright@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f' || '' }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: ${{ fromJSON(inputs.studio_e2e).shards }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -144,7 +149,8 @@ jobs:
         env:
           STUDIO_E2E_WORKERS: 2
           STUDIO_E2E_BUDGET_ENFORCE: 1
-          STUDIO_E2E_SHARD: ${{ matrix.shard }}/10
+          STUDIO_E2E_CASES: ${{ toJSON(fromJSON(inputs.studio_e2e).cases) }}
+          STUDIO_E2E_SHARD: ${{ matrix.shard }}/${{ fromJSON(inputs.studio_e2e).count }}
 
       - name: Name the failing specs
         if: failure()
