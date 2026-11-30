@@ -17,11 +17,14 @@ const DOWN_MS = 3000;
 const SAMPLE_MS = 100;
 // CI run 46391975751 listed the renewed repo cold in more than 30 s; the view must keep loading that long.
 const COLD_LISTING_MS = 35000;
+// Studio renews only an idle server; on CI the cold real repo kept it busy for 100 s before the restart.
+const RENEWAL_TIMEOUT_MS = 240000;
 const TREE_TIMEOUT_MS = 120000;
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
 
 let renewed = false;
+let renewedAt = 0;
 let listingSeen = false;
 let restart = () => Promise.resolve();
 
@@ -49,6 +52,7 @@ const host = async (command, _args, designPort) => {
   if (command === 'design_server_restart') {
     await restart();
     renewed = true;
+    renewedAt = Date.now();
 
     return { ...state, stale: false, staleReason: null };
   }
@@ -106,9 +110,9 @@ const result = await withStudio(
     const errors = [];
     let shotTaken = false;
     let last = { error: null, tree: 0 };
-    const until = Date.now() + TREE_TIMEOUT_MS;
+    const loadedAt = Date.now();
 
-    while (Date.now() < until) {
+    while (renewed ? Date.now() < renewedAt + TREE_TIMEOUT_MS : Date.now() < loadedAt + RENEWAL_TIMEOUT_MS) {
       last = await sample(page).catch(() => last);
 
       if (last.error !== null) errors.push(`${Date.now() - startedAt} ms: ${last.error}`);
