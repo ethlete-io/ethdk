@@ -972,6 +972,15 @@ describe('SketchesComponent', () => {
       expect(unmeasured).toEqual([30]);
     });
 
+    it('keeps a sketch with few states in one block, one column per variant, also in a wide panel', () => {
+      // Human 30.11.: the wrap into blocks is for overviews with very many frames, like pages/sketches; a few states wrapped reads untidy.
+      const titleCard = [...Array(11).fill(330), 260];
+
+      expect(
+        matrixBlocksOf(titleCard, { columns: 3, frameWidth: 288, viewport: { width: 1500, height: 1400 } }),
+      ).toEqual([12]);
+    });
+
     it('keeps the full head over the first block only and the full name over the later ones', async () => {
       const root: HTMLElement = (await render({ rows: manyOf(30, 900), camera: 'fit' })).nativeElement;
       const sections = [...root.querySelectorAll<HTMLElement>('[data-sk-matrix] [data-sk-row]')];

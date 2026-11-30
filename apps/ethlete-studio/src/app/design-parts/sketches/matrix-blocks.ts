@@ -18,6 +18,8 @@ const MATRIX_GUTTER_ESTIMATE = 92;
 
 const MATRIX_PADDING = 16;
 
+export const MATRIX_WRAP_MIN_STATES = 20;
+
 /** The frame scale at which `blocks` blocks of `columns` frame-width columns fill `room` px of width. */
 export const matrixWidthFit = ({
   room,
@@ -88,7 +90,7 @@ const scaleOf = ({
 /**
  * Splits the states of a matrix into consecutive blocks laid side by side. Picks the block count with the largest frame
  * scale in the viewport, ties to fewer blocks, and never one whose frames would be narrower than the column floor.
- * Returns the block sizes in state order.
+ * A matrix with fewer than `MATRIX_WRAP_MIN_STATES` states stays one block. Returns the block sizes in state order.
  */
 export const matrixBlocksOf = (
   heights: readonly number[],
@@ -101,7 +103,7 @@ export const matrixBlocksOf = (
 ) => {
   const count = heights.length;
 
-  if (viewport.width <= 0 || viewport.height <= 0) return [count];
+  if (count < MATRIX_WRAP_MIN_STATES || viewport.width <= 0 || viewport.height <= 0) return [count];
 
   let best = [count];
   let bestScale = -Infinity;
