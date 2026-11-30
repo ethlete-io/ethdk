@@ -1,6 +1,6 @@
 import { ApplicationConfig, provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter, withHashLocation } from '@angular/router';
-import { provideNotificationManager } from '@ethlete/components';
+import { provideNotificationManager, provideOverlay } from '@ethlete/components';
 import { provideColorThemesWithTailwind4, provideSurfaceThemesWithTailwind4 } from '@ethlete/core';
 import { providePreferredScheme } from '../host/color-scheme';
 import { provideWindowChrome } from '../host/window';
@@ -20,6 +20,7 @@ export const appConfig: ApplicationConfig = {
     ...provideSurfaceThemesWithTailwind4([...SURFACE_THEMES, { ...FARN_SURFACE, isDefault: false }]),
     providePreferredScheme(),
     provideWindowChrome(),
+    provideOverlay(),
     ...provideNotificationManager(),
   ],
 };
