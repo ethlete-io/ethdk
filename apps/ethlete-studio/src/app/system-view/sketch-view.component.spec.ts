@@ -285,6 +285,65 @@ describe('SketchViewComponent', () => {
     ).toBe(true);
   });
 
+  it('narrows a row with a declared width to the width its part paints', async () => {
+    const frames = [null, 'a', 'b'].map((variant) => ({
+      part: 'components/card',
+      variant,
+      state: 'default',
+      preset: null,
+      width: 480,
+      frame: { width: 312, height: 180 },
+    }));
+    const { fixture } = await render({ ...ROUNDED, shotFrames: frames }, noComments, { ...CARD, widths: [480] });
+    const rows = fixture.componentInstance['rows']() as { key: string; width: number }[];
+
+    expect(rows.map((row) => [row.key, row.width])).toEqual([
+      ['current', 312],
+      ['b', 312],
+    ]);
+  });
+
+  it('keeps each shot of a declared width at the width it paints when another state fills the width', async () => {
+    const states = ['default', 'phone'];
+    const sketch = {
+      ...ROUNDED,
+      targets: ['a', 'b'].map((variant) => ({ variant, states, interactions: [], unchanged: [] })),
+      shotFrames: [null, 'a', 'b'].flatMap((variant) =>
+        states.map((state) => ({
+          part: 'components/card',
+          variant,
+          state,
+          preset: null,
+          width: 480,
+          frame: { width: state === 'phone' ? 480 : 312, height: 180 },
+        })),
+      ),
+    } satisfies ListedSketch;
+    const { fixture } = await render(sketch, noComments, { ...CARD, states, widths: [480] });
+    const rows = fixture.componentInstance['rows']() as {
+      key: string;
+      width: number;
+      shots: { state: string; width?: number }[];
+    }[];
+
+    expect(rows.map((row) => [row.key, row.shots.map((shot) => [shot.state, shot.width ?? row.width])])).toEqual([
+      [
+        'current',
+        [
+          ['default', 312],
+          ['phone', 480],
+        ],
+      ],
+      [
+        'b',
+        [
+          ['default', 312],
+          ['phone', 480],
+        ],
+      ],
+    ]);
+  });
+
   it('sizes each measured cell of a fitted part at its own width, so its picture is as tall as its cell', async () => {
     const states = ['mark', 'clear-space', 'misuse'];
     const logo = {

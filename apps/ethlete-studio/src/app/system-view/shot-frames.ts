@@ -66,3 +66,25 @@ export const rowWidthOf = ({
 
   return widths.every((width) => width !== undefined) && widths.length > 0 ? Math.max(...widths) : fallback;
 };
+
+/**
+ * The declared width of a sketch row, narrowed to its widest shot at that width once every such shot is measured
+ * narrower, so a frame hugs a part that paints less than the declared width.
+ */
+export const declaredRowWidthOf = ({
+  row,
+  width,
+  sizes,
+}: {
+  row: SketchRowOf;
+  width: number;
+  sizes: Record<string, FrameSize>;
+}) => {
+  const shots = row.shots.filter((shot) => shot.width === undefined);
+  const widths = shots.map((shot) => sizes[`${row.key} ${shot.state}`]?.width);
+  const declared = shots.every((shot) => Number(shot.place.size) === width);
+
+  return declared && widths.length > 0 && widths.every((measured) => measured !== undefined)
+    ? Math.min(width, Math.max(...widths))
+    : width;
+};

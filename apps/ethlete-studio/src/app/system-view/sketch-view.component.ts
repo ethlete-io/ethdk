@@ -90,7 +90,7 @@ import {
   sketchUsingPagesOf,
   variantSubPartsOf,
 } from './system-tree';
-import { rowWidthOf, shotSizesOf } from './shot-frames';
+import { declaredRowWidthOf, rowWidthOf, shotSizesOf } from './shot-frames';
 import { partOpenPoints$ } from '../../host/design-open-points';
 import { keptRead$ } from './kept-read';
 import { sketchPointGroupsOf } from './open-points';
@@ -760,7 +760,10 @@ export class SketchViewComponent {
       const sizeOf = (state: string) => measured[`${row.key} ${state}`];
       const when = sketch.report?.variant === row.key ? whenOf(sketch.report.updatedAt) : undefined;
 
-      const known = row.width ?? rowWidthOf({ row, sizes: measured, fallback: partWidth });
+      const known =
+        row.width === null
+          ? rowWidthOf({ row, sizes: measured, fallback: partWidth })
+          : declaredRowWidthOf({ row, width: row.width, sizes: measured });
       const width = known ?? FALLBACK_SIZE.width;
 
       const rejection = row.key === CURRENT ? null : rejectionOf(sketch, row.key);
@@ -780,8 +783,7 @@ export class SketchViewComponent {
         sized: known !== undefined,
         shots: row.shots.map(({ state, changed, change, width: presetWidth, height: presetHeight, ...shot }) => {
           const picture = pictures[`${row.key} ${state}`];
-          const measured = sizeOf(state)?.width;
-          const measuredWidth = measured === undefined || row.width === null ? measured : Math.max(measured, width);
+          const measuredWidth = sizeOf(state)?.width;
           const shownWidth = presetWidth ?? (presetHeight === undefined ? (measuredWidth ?? width) : width);
 
           return {

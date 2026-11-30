@@ -148,6 +148,46 @@ type Size = Pick<DesignPreset, 'width' | 'height'>;
 /** Must match the height frame.ts reports for its live view, or a call picture and its live frame differ. */
 const DRAWING_HEIGHT_SCRIPT = 'Math.ceil(document.documentElement.getBoundingClientRect().height)';
 
+/** The width of what `#root` paints, with the gap left of it repeated on the right; `null` when the root paints itself. */
+const PAINTED_WIDTH_SCRIPT = `(() => {
+  const root = document.getElementById('root');
+  if (!root) return null;
+  const clear = (color) => color === 'transparent' || /^rgba\\(.*,\\s*0\\)$/.test(color);
+  const paints = (style) =>
+    !clear(style.backgroundColor) ||
+    style.backgroundImage !== 'none' ||
+    style.boxShadow !== 'none' ||
+    ['Top', 'Right', 'Bottom', 'Left'].some(
+      (side) => style['border' + side + 'Style'] !== 'none' && parseFloat(style['border' + side + 'Width']) > 0,
+    );
+  if (paints(getComputedStyle(root))) return null;
+  const replaced = new Set(['IMG', 'svg', 'VIDEO', 'CANVAS', 'IFRAME', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'HR']);
+  const origin = root.getBoundingClientRect().left;
+  let left = Infinity;
+  let right = -Infinity;
+  const add = (rect) => {
+    if (rect.width === 0 || rect.height === 0) return;
+    left = Math.min(left, rect.left);
+    right = Math.max(right, rect.right);
+  };
+  const addText = (parent) => {
+    for (const node of parent.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      add(range.getBoundingClientRect());
+    }
+  };
+  addText(root);
+  for (const element of root.querySelectorAll('*')) {
+    const style = getComputedStyle(element);
+    if (style.display === 'none' || style.visibility === 'hidden') continue;
+    if (replaced.has(element.tagName) || paints(style)) add(element.getBoundingClientRect());
+    addText(element);
+  }
+  return right === -Infinity ? null : Math.ceil(right - origin + Math.max(0, left - origin));
+})()`;
+
 type Frame = {
   search: string;
   size: Size | null;
@@ -233,6 +273,24 @@ export const pixelBoxOf = (box: { x: number; y: number; width: number; height: n
   width: Math.round(box.width),
   height: Math.round(box.height),
 });
+
+type Box = { x: number; y: number; width: number; height: number };
+
+const paintedBoxOf = async ({
+  page,
+  box,
+  frame,
+}: {
+  page: { evaluate: (script: string) => Promise<unknown> };
+  box: Box | null;
+  frame: Pick<Frame, 'size' | 'crop'>;
+}): Promise<Box | null> => {
+  if (!box || !frame.size || frame.crop) return box;
+
+  const painted = await page.evaluate(PAINTED_WIDTH_SCRIPT);
+
+  return typeof painted === 'number' && painted > 0 && painted < box.width ? { ...box, width: painted } : box;
+};
 
 const marksIn = (clip: boolean) => `(() => {
   const regionOf = ${REGION_OF_SCRIPT};
@@ -692,7 +750,7 @@ export const createPartShooter = (options: {
         const marks: unknown = await page.evaluate(marksIn(frame.clip));
         const root = page.locator('#root');
 
-        const rootBox = frame.clip ? await root.boundingBox() : null;
+        const rootBox = frame.clip ? await paintedBoxOf({ page, box: await root.boundingBox(), frame }) : null;
 
         if (frame.clip) {
           const box = rootBox;
