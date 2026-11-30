@@ -1,5 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { sketchFrameSetOf } from '@ethlete/studio/sketch-frames';
 import { provideColorThemesWithTailwind4 } from '@ethlete/core';
 import { THEMES } from '../../../themes';
@@ -2379,6 +2380,47 @@ describe('SketchesComponent', () => {
 
     expect(before).toBe(false);
     expect(fixture.componentInstance.transposed()).toBe(flips);
+  });
+
+  // Tom 30.11. (B1068): Aktuell and a variant jumped side by side while he zoomed.
+  it('keeps the layout through a zoom step after the list narrowed under a user zoom', async () => {
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const observers: (() => void)[] = [];
+    let root: HTMLElement | null = null;
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: (entries: unknown) => void) {
+          observers.push(() => callback([{ target: root?.querySelector('[data-sk-rows]') }]));
+        }
+        observe = () => undefined;
+        disconnect = () => undefined;
+        unobserve = () => undefined;
+      },
+    );
+    let width = 30000;
+
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-sk-rows') ? width : 0;
+    });
+    const fixture = await render({ rows: ROWS.map((row) => ({ ...row, width: 4950 })), camera: '200' });
+
+    root = fixture.nativeElement;
+    observers.forEach((notify) => notify());
+    await fixture.whenStable();
+    const before = fixture.componentInstance.transposed();
+
+    width = 12000;
+    observers.forEach((notify) => notify());
+    await fixture.whenStable();
+    fixture.debugElement.query(By.css('ethlete-zoom-chip')).triggerEventHandler('zoomIn');
+    await fixture.whenStable();
+
+    expect(before).toBe(false);
+    expect(fixture.componentInstance.transposed()).toBe(false);
   });
 
   // Decision human 23.11. (B703): the sketch head goes away completely; the canvas starts at the top and a toolbar floats at its bottom.

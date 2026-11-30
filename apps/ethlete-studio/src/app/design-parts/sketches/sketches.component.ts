@@ -645,7 +645,6 @@ export class SketchesComponent {
       zoom === 'fit' ||
       !measured ||
       previous === undefined ||
-      previous.source.zoom !== zoom ||
       !previous.source.measured ||
       previous.source.widest !== widest ||
       previous.source.content !== content
