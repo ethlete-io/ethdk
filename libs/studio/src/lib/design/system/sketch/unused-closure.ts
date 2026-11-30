@@ -208,6 +208,12 @@ const unusedClassesOf = (options: { css: string[]; sources: string[] }): Problem
       }));
   });
 
+const besideSourcesOf = (entry: string) =>
+  (readdirSync(dirname(entry), { recursive: true }) as string[])
+    .map((path) => resolve(dirname(entry), path))
+    .filter((path) => path.endsWith('.ts') && path !== entry && !path.endsWith('.spec.ts'))
+    .map((path) => readFileSync(path, 'utf8'));
+
 /**
  * The unused imports, parameters and CSS classes in the files a variant holds and the `shared/` files they import:
  * leftovers of other candidates that a merge would carry into the product.
@@ -227,7 +233,7 @@ export const unusedInVariantOf = (options: {
       return { file, text, source: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true) };
     });
   const otherParts = product.parts.filter((part) => !sketch.targets.includes(partKeyOf(part)));
-  const otherSources = otherParts.map((part) => part.source);
+  const otherSources = otherParts.flatMap((part) => [part.source, ...besideSourcesOf(part.file)]);
   const sharedDir = `${sharedDirOf(sketch)}${sep}`;
   const css = files.filter((file) => file.endsWith('.css'));
   const sketchFiles = [

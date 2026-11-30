@@ -69,6 +69,27 @@ describe('unusedInVariantOf', () => {
     expect(linesOf(sketch)).toEqual([]);
   });
 
+  it('counts a class as used when a file beside another part entry draws it', () => {
+    const sketch = sketchWith({
+      'a/pages/inbox/inbox.ts': `import css from './inbox.css?inline';\n\nexport const page = () => \`<style>\${css}</style>\${busyMark()}\`;\n`,
+      'a/pages/inbox/inbox.css': `.lg-busy-bubble { color: red; }\n`,
+      'logo/logo.ts': `export { busyMark } from './busy';\n`,
+      'logo/busy.ts': `export const busyMark = () => '<g class="lg-busy-bubble"></g>';\n`,
+    });
+    const withLogo = {
+      parts: [
+        {
+          layer: 'foundations',
+          name: 'logo',
+          file: join(sketch.dir, 'logo/logo.ts'),
+          source: `export { busyMark } from './busy';\n`,
+        },
+      ],
+    } as unknown as ResolvedProduct;
+
+    expect(unusedInVariantOf({ product: withLogo, sketch, variant: 'a' })).toEqual([]);
+  });
+
   it('counts a rule of the shared folder as used when another variant draws it', () => {
     const sketch = {
       ...sketchWith({
