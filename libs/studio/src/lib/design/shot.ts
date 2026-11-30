@@ -36,6 +36,7 @@ import {
 import { MotionMode, MotionPictures, motionPicturesOf } from './motion-shot';
 import { settleFrames } from './settle-frames';
 import { loadScaledMs } from './system/no-verdict';
+import { freezeAnimationsScriptOf, frozenAnimationsOf } from './system/frozen-animations';
 import { createWarmPages } from './warm-pages';
 import { createShotBoard, shotKeyOf, shotViewMiddleware } from './shot-board';
 import { ShotStore, StoredAddress } from './shot-store';
@@ -495,6 +496,8 @@ const DRAW_LIMIT_MS = 4 * DRAW_TIMEOUT_MS;
 
 const KEPT_DRAW_WAIT_MS = 2000;
 
+const FROZEN_MARKUP_SCRIPT = `[...document.querySelectorAll('[data-et-frozen-at]')].map((element) => element.outerHTML).join('')`;
+
 const SHOT_OPTIONS = { type: 'png', fullPage: true, omitBackground: true, timeout: DRAW_TIMEOUT_MS } as const;
 
 const CHECKER_SQUARE_PX = 8;
@@ -735,6 +738,11 @@ export const createPartShooter = (options: {
         if (frame.scrollEnd) await page.evaluate(SCROLL_END_SCRIPT);
         if (frame.textless) await page.evaluate(STRIP_TEXT_SCRIPT);
         if (frame.titleless) await page.evaluate(HIDE_TITLES_SCRIPT);
+
+        const frozenMarkup: unknown = await page.evaluate(FROZEN_MARKUP_SCRIPT);
+        const frozen = typeof frozenMarkup === 'string' ? frozenAnimationsOf(frozenMarkup) : [];
+
+        if (frozen.length > 0) await page.evaluate(freezeAnimationsScriptOf(frozen));
 
         const overlay = page.locator('vite-error-overlay');
 
