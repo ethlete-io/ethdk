@@ -20,7 +20,8 @@ export const frozenAnimationsOf = (markup: string): FrozenAnimation[] =>
 /**
  * A page script that holds every infinite animation inside the n-th `.<block>` element at the n-th frozen mock's time,
  * as the mock's paused `animation-delay` does, with a playback rate of 0 so a screenshot with disabled animations
- * keeps that frame instead of resetting it to the start. A block no page element carries, as an app that builds the
+ * keeps that frame instead of resetting it to the start. An SVG with SMIL animations inside the element pauses at the
+ * same fraction of its first animation's duration. A block no page element carries, as an app that builds the
  * mock with its own classes, holds the page's other infinite animations at its first mock's time of their duration.
  */
 export const freezeAnimationsScriptOf = (frozen: FrozenAnimation[]) => `(() => {
@@ -43,6 +44,18 @@ export const freezeAnimationsScriptOf = (frozen: FrozenAnimation[]) => `(() => {
       animation.playbackRate = 0;
     }
   };
+  const holdSmil = (svgs, at) => {
+    for (const svg of svgs) {
+      const timed = svg.querySelector('animate, animateTransform, animateMotion, set');
+
+      if (held.has(svg) || !timed || typeof svg.pauseAnimations !== 'function') continue;
+
+      held.add(svg);
+      svg.pauseAnimations();
+      svg.setCurrentTime(at * timed.getSimpleDuration());
+    }
+  };
+  const svgsIn = (element) => [...(element instanceof SVGSVGElement ? [element] : []), ...element.querySelectorAll('svg')];
   const blocks = [...new Set(frozen.map((mock) => mock.block))];
   const missing = blocks.filter((block) => !document.querySelector('.' + block));
 
@@ -55,8 +68,14 @@ export const freezeAnimationsScriptOf = (frozen: FrozenAnimation[]) => `(() => {
       const duration = msOf(style.getPropertyValue('--' + block + '-duration')) ?? msOf(style.getPropertyValue('--_' + block + '-duration'));
 
       hold(element.getAnimations({ subtree: true }), at, duration);
+      holdSmil(svgsIn(element), at);
     });
   }
 
-  for (const block of missing) hold(document.getAnimations(), frozen.find((mock) => mock.block === block).at, null);
+  for (const block of missing) {
+    const { at } = frozen.find((mock) => mock.block === block);
+
+    hold(document.getAnimations(), at, null);
+    holdSmil(svgsIn(document), at);
+  }
 })()`;

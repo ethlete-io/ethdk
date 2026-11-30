@@ -106,4 +106,44 @@ describe('freezeAnimationsScriptOf', () => {
     expect(blink.playbackRate).toBe(0);
     expect(fade.currentTime).toBe(123);
   });
+  it('pauses an SVG with SMIL animations at the mock fraction of its first animation duration', () => {
+    document.body.innerHTML =
+      '<div class="st-busy"><svg><path><animate attributeName="d" dur="4.8s" /></path></svg></div><svg id="still"><path /></svg>';
+
+    const paused: { id: string; at: number }[] = [];
+
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', { configurable: true, value: () => [] });
+    Object.defineProperty(SVGElement.prototype, 'getSimpleDuration', { configurable: true, value: () => 4.8 });
+    Object.defineProperty(SVGSVGElement.prototype, 'pauseAnimations', { configurable: true, value: () => undefined });
+    Object.defineProperty(SVGSVGElement.prototype, 'setCurrentTime', {
+      configurable: true,
+      value(this: SVGSVGElement, at: number) {
+        paused.push({ id: this.id, at });
+      },
+    });
+
+    new Function(freezeAnimationsScriptOf([{ block: 'st-busy', at: 0.48 }]))();
+
+    expect(paused).toHaveLength(1);
+    expect(paused[0]?.at).toBeCloseTo(0.48 * 4.8);
+  });
+
+  it('pauses the page SMIL animations at the mock time of a block the app builds with its own classes', () => {
+    document.body.innerHTML = '<svg aria-busy="true"><path><animate attributeName="d" dur="4.8s" /></path></svg>';
+
+    const paused: number[] = [];
+
+    Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => [] });
+    Object.defineProperty(SVGElement.prototype, 'getSimpleDuration', { configurable: true, value: () => 4.8 });
+    Object.defineProperty(SVGSVGElement.prototype, 'pauseAnimations', { configurable: true, value: () => undefined });
+    Object.defineProperty(SVGSVGElement.prototype, 'setCurrentTime', {
+      configurable: true,
+      value: (at: number) => paused.push(at),
+    });
+
+    new Function(freezeAnimationsScriptOf([{ block: 'st-studio-busy', at: 0.48 }]))();
+
+    expect(paused).toHaveLength(1);
+    expect(paused[0]).toBeCloseTo(0.48 * 4.8);
+  });
 });
