@@ -641,6 +641,37 @@ export type StateCompare = {
 
 type Offset = { x: number; y: number };
 
+const containsBox = (outer: PictureBox, inner: PictureBox) =>
+  outer.x <= inner.x &&
+  outer.y <= inner.y &&
+  outer.x + outer.width >= inner.x + inner.width &&
+  outer.y + outer.height >= inner.y + inner.height;
+
+const sameBox = (a: PictureBox, b: PictureBox | undefined) =>
+  b !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+const designRootForCompare = (options: {
+  boxes: { design: CompareBoxes; app: CompareBoxes };
+  design: Pixels;
+  app: Pixels;
+}) => {
+  const { boxes, design, app } = options;
+  const { root, panes } = boxes.design;
+
+  // An in-flow design pane can expand the root around an identical picture of an out-of-flow app pane.
+  if (
+    panes.length === boxes.app.panes.length &&
+    panes.some((pane) => containsBox(root, pane) && !containsBox(boxes.app.root, pane)) &&
+    panes.every((pane, at) => sameBox(pane, boxes.app.panes[at])) &&
+    design.width === app.width &&
+    design.height === app.height &&
+    design.data.equals(app.data)
+  )
+    return boxes.app.root;
+
+  return root;
+};
+
 /**
  * Compares the root box of the design and app pictures of a state, and each overlay pane by its place in top to
  * bottom, then left to right order: its pixels, and its offset from the root box.
@@ -654,6 +685,7 @@ export const stateCompareOf = (options: {
   const { boxes, compare = comparePngs } = options;
   const design = decodePng(options.design);
   const app = decodePng(options.app);
+  const designRoot = designRootForCompare({ boxes, design, app });
   const boxCompareOf = (cut: { design: PictureBox; app: PictureBox }): BoxCompare => {
     const pictures = { design: cropOf(design, cut.design), app: cropOf(app, cut.app) };
 
@@ -662,13 +694,13 @@ export const stateCompareOf = (options: {
   const offsetOf = (pane: PictureBox, root: PictureBox) => ({ x: pane.x - root.x, y: pane.y - root.y });
 
   return {
-    root: boxCompareOf({ design: boxes.design.root, app: boxes.app.root }),
+    root: boxCompareOf({ design: designRoot, app: boxes.app.root }),
     panes: boxes.design.panes.slice(0, boxes.app.panes.length).map((pane, at) => {
       const appPane = boxes.app.panes[at] as PictureBox;
 
       return {
         ...boxCompareOf({ design: pane, app: appPane }),
-        offset: { design: offsetOf(pane, boxes.design.root), app: offsetOf(appPane, boxes.app.root) },
+        offset: { design: offsetOf(pane, designRoot), app: offsetOf(appPane, boxes.app.root) },
       };
     }),
     paneCount: { design: boxes.design.panes.length, app: boxes.app.panes.length },

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR } from '../design-config';
 import { CompareBoxes, PictureBox } from './compare-boxes';
 import { comparePart, ShootStates } from './compare-command';
-import { encodePng } from './part-compare';
+import { encodePng, stateCompareLinesOf, stateCompareOf } from './part-compare';
 import { resolveProduct } from './resolve-product';
 
 const RED = [255, 0, 0, 255];
@@ -74,6 +74,26 @@ const compared = async (shoot: ShootStates) => {
 
 describe('compare checks the part root and each overlay pane as boxes of their own', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('compares identical pictures with an in-flow design pane and an out-of-flow app pane', () => {
+    const boxes = { design: { ...DESIGN_BOXES, root: { x: 0, y: 0, width: 6, height: 6 } }, app: DESIGN_BOXES };
+
+    const result = stateCompareOf({ design, app: design, boxes });
+
+    expect(stateCompareLinesOf('open', result)).toEqual(['open ok']);
+  });
+
+  it('reports pixel differences when an in-flow design pane expands the design root', () => {
+    const boxes = { design: { ...DESIGN_BOXES, root: { x: 0, y: 0, width: 6, height: 6 } }, app: DESIGN_BOXES };
+    const app = pictureOf({ width: 6, height: 6 }, [
+      { box: ROOT, rgba: GREEN },
+      { box: PANE, rgba: BLUE },
+    ]);
+
+    const result = stateCompareOf({ design, app, boxes });
+
+    expect(stateCompareLinesOf('open', result)).toEqual(['open SIZE 6x6 vs 4x4', 'open pane 1 OFFSET 0,0 vs -2,-2']);
+  });
 
   it('passes a state whose root and pane match although the pictures around them differ in size', async () => {
     const app = pictureOf({ width: 9, height: 7 }, [
