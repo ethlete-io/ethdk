@@ -1,6 +1,7 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import '../../test-helpers';
+import { ARROW_RIGHT_ICON, provideIcons } from '../icon';
 import { flushFrames } from '../testing/driver-core';
 import { LayoutRule, fakeElementScroll, fakeLayout, fakeResizeObserver, stackedChildren } from '../testing/fake-layout';
 import { CarouselComponent } from './carousel.component';
@@ -23,6 +24,7 @@ type Slide = { title: string };
       [transition]="transition()"
       [transitionDriver]="transitionDriver()"
       [controlsPosition]="controlsPosition()"
+      [controlIcon]="controlIcon()"
       [pauseTogglePosition]="pauseTogglePosition()"
     >
       <ng-template [etCarouselSlide]="slides()" [autoplayTimeFor]="autoplayTimeFor()" let-slide let-index="index">
@@ -46,6 +48,7 @@ class CarouselHostComponent {
   public transition = signal<'none' | 'dim' | 'wipe' | 'custom'>('none');
   public transitionDriver = signal<'auto' | 'scroll-timeline' | 'js' | 'none'>('auto');
   public controlsPosition = signal<'below' | 'overlay'>('below');
+  public controlIcon = signal('et-chevron');
   public pauseTogglePosition = signal<'controls' | 'start' | 'end' | 'top-start' | 'top-end'>('controls');
   public autoplayTimeFor = signal<((slide: Slide, index: number) => number | null) | null>(null);
 }
@@ -80,6 +83,23 @@ const CAROUSEL_LAYOUT: LayoutRule[] = [
 ];
 
 describe('CarouselComponent', () => {
+  it('renders the registered control icon on both navigation buttons', () => {
+    const customIcon = { ...ARROW_RIGHT_ICON, name: 'custom-arrow' };
+    TestBed.configureTestingModule({ providers: [provideIcons(customIcon)] });
+    const fixture = createHost();
+    const icons = Array.from(
+      host(fixture).querySelectorAll('.et-carousel-control-icon--previous, .et-carousel-control-icon--next'),
+    );
+
+    expect(icons.map((icon) => icon.classList.contains('et-icon--et-chevron'))).toEqual([true, true]);
+
+    fixture.componentInstance.controlIcon.set(customIcon.name);
+    fixture.detectChanges();
+
+    expect(icons.map((icon) => !!icon.querySelector('svg[viewBox="0 0 24 24"]'))).toEqual([true, true]);
+    expect(icons.map((icon) => icon.classList.contains('et-icon--custom-arrow'))).toEqual([true, true]);
+  });
+
   it('is a labelled carousel region wrapping the track and its controls', () => {
     const fixture = createHost();
     const carousel = host(fixture).querySelector('et-carousel');

@@ -1,5 +1,6 @@
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
 import {
+  CarouselCustomControlIconStorybookComponent,
   CarouselHeadlessStorybookComponent,
   CarouselStorybookComponent,
   CarouselVariableWidthsStorybookComponent,
@@ -13,6 +14,7 @@ export default {
     moduleMetadata({
       imports: [
         CarouselStorybookComponent,
+        CarouselCustomControlIconStorybookComponent,
         CarouselHeadlessStorybookComponent,
         CarouselVariableWidthsStorybookComponent,
         CarouselWipeStorybookComponent,
@@ -100,6 +102,10 @@ export const OverlayControls: Story = {
       },
     },
   },
+};
+
+export const CustomControlIcon: Story = {
+  render: (args) => ({ props: args, template: '<et-sb-carousel-custom-control-icon [surface]="surface" />' }),
 };
 
 export const Autoplay: Story = {

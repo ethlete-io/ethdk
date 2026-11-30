@@ -13,7 +13,16 @@ const autoplayCss = read('carousel-autoplay-styles.component.css');
 
 const ACTIVE = 'light-dark(var(--et-tone-text), var(--et-tone-fill))';
 
-describe('carousel colour tokens', () => {
+describe('carousel tokens', () => {
+  it('sizes both dimensions of the navigation icons from a 14px token', () => {
+    expect(carouselCss).toContain(
+      "@property --et-carousel-control-icon-size { syntax: '<length>'; inherits: true; initial-value: 14px; }",
+    );
+    expect(carouselCss).toContain(
+      '.et-carousel-control-icon { inline-size: var(--et-carousel-control-icon-size); block-size: var(--et-carousel-control-icon-size);',
+    );
+  });
+
   it('tints the inactive dot and its hover from --et-carousel-dot-color and --et-carousel-dot-hover', () => {
     expect(carouselCss).toContain('background: var(--et-carousel-dot-color, color-mix(');
     expect(carouselCss).toContain('background: var(--et-carousel-dot-hover, color-mix(');

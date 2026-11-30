@@ -24,7 +24,7 @@
 
     @if (showControls()) {
       <button class="et-carousel-control" et-icon-button etCarouselPrevious size="sm" variant="transparent">
-        <i class="et-carousel-control-icon et-carousel-control-icon--previous" etIcon="et-chevron"></i>
+        <i [etIcon]="controlIcon()" class="et-carousel-control-icon et-carousel-control-icon--previous"></i>
       </button>
     }
 
@@ -62,7 +62,7 @@
 
     @if (showControls()) {
       <button class="et-carousel-control" et-icon-button etCarouselNext size="sm" variant="transparent">
-        <i class="et-carousel-control-icon et-carousel-control-icon--next" etIcon="et-chevron"></i>
+        <i [etIcon]="controlIcon()" class="et-carousel-control-icon et-carousel-control-icon--next"></i>
       </button>
     }
 

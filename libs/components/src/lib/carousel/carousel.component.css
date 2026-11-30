@@ -37,6 +37,12 @@
     initial-value: 12px;
   }
 
+  @property --et-carousel-control-icon-size {
+    syntax: '<length>';
+    inherits: true;
+    initial-value: 14px;
+  }
+
   .et-carousel {
     display: flex;
     flex-direction: column;
@@ -146,9 +152,10 @@
     }
   }
 
-  .et-carousel-control-icon {
-    inline-size: 14px;
-    block-size: 14px;
+  .et-carousel .et-carousel-control .et-icon-button-icon .et-carousel-control-icon {
+    inline-size: var(--et-carousel-control-icon-size);
+    block-size: var(--et-carousel-control-icon-size);
+    flex-shrink: 0;
 
     &:where(.et-carousel-control-icon--previous) {
       rotate: -90deg;

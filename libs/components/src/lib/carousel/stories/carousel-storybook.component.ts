@@ -1,5 +1,6 @@
 import { Component, ViewEncapsulation, computed, input } from '@angular/core';
 import { ProvideColorDirective, ProvideSurfaceDirective } from '@ethlete/core';
+import { provideIcons } from '../../icon';
 import { CAROUSEL_IMPORTS } from '../carousel.imports';
 import { CarouselSlideAlign, CarouselTransition, CarouselTransitionDriver } from '../headless';
 import { SCROLLABLE_DRAG_IMPORTS, SCROLLABLE_IMPORTS } from '../../scrollable';
@@ -77,6 +78,50 @@ export class CarouselStorybookComponent {
   protected shownSlides = computed(() => SLIDES.slice(0, this.slideCount()));
 
   public readonly SLIDES = SLIDES;
+}
+
+@Component({
+  selector: 'et-sb-carousel-custom-control-icon',
+  template: `
+    <div [etProvideSurface]="surface()" [style.max-inline-size.px]="720" class="p-8">
+      <et-carousel
+        style="--et-carousel-control-icon-size: 28px"
+        controlIcon="gallery-arrow"
+        controlsPosition="overlay"
+        loop
+      >
+        <ng-template [etCarouselSlide]="PHOTOS" let-photo>
+          <img [src]="photo.src" [alt]="photo.alt" class="block h-auto w-full rounded-xl" width="960" height="480" />
+        </ng-template>
+      </et-carousel>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [CAROUSEL_IMPORTS, ProvideSurfaceDirective],
+  providers: [
+    provideIcons({
+      name: 'gallery-arrow',
+      data: `
+        <svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+          <path d="M5 11l7-7 7 7M12 4v16" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      `,
+    }),
+  ],
+})
+export class CarouselCustomControlIconStorybookComponent {
+  public surface = input('dark');
+
+  protected readonly PHOTOS = [
+    {
+      src: 'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=960&h=480&q=80',
+      alt: 'Mountain peaks reflected in a still lake',
+    },
+    {
+      src: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=960&h=480&q=80',
+      alt: 'A lakeside town below mountains',
+    },
+  ];
 }
 
 @Component({

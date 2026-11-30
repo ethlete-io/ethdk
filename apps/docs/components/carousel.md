@@ -71,25 +71,26 @@ The template context:
 
 On `<et-carousel>`:
 
-| Input                 | Default      | Description                                                                                             |
-| --------------------- | ------------ | ------------------------------------------------------------------------------------------------------- |
-| `activeIndex`         | `0`          | The current slide, two-way: `[(activeIndex)]`. Setting it scrolls there like `goTo()`.                  |
-| `itemSize`            | `'full'`     | How much of the track one slide takes - `'full'`, `'half'`, `'third'`, `'quarter'`, `'auto'`.           |
-| `loop`                | `true`       | Cross the seam without showing it - see [Looping](#looping).                                            |
-| `slideAlign`          | `'start'`    | Where the current slide rests: `'start'` or `'center'` - see [Alignment](#alignment).                   |
-| `autoplay`            | `false`      | Advance on its own. Renders the required pause control.                                                 |
-| `autoplayTime`        | `5000`       | Milliseconds per slide.                                                                                 |
-| `pauseOnHover`        | `true`       | Pause while a mouse or pen is over the carousel.                                                        |
-| `pauseOnFocus`        | `true`       | Pause while focus is inside the carousel.                                                               |
-| `pauseOnOffScreen`    | `true`       | Pause while the carousel is scrolled out of view or the tab is hidden.                                  |
-| `playOnInit`          | `true`       | Whether autoplay starts by itself. Off waits for the play control (or `start()`).                       |
-| `transition`          | `'none'`     | `'dim'`, `'wipe'` or `'custom'` - see [Transitions](#transitions).                                      |
-| `transitionDriver`    | `'auto'`     | What drives the transition - see [Two drivers](#two-drivers).                                           |
-| `showControls`        | `true`       | Render the previous/next controls.                                                                      |
-| `showDots`            | `true`       | Render the slide dots (which double as the autoplay progress indicator).                                |
-| `controlsPosition`    | `'below'`    | `'below'` the track or `'overlay'` over it - see [Controls over the slides](#controls-over-the-slides). |
-| `pauseTogglePosition` | `'controls'` | Where the autoplay pause control sits: `'controls'`, `'start'`, `'end'`, `'top-start'`, `'top-end'`.    |
-| `labels`              | `null`       | Per-instance string overrides; prefer `provideCarouselLabels` app-wide.                                 |
+| Input                 | Default        | Description                                                                                             |
+| --------------------- | -------------- | ------------------------------------------------------------------------------------------------------- |
+| `activeIndex`         | `0`            | The current slide, two-way: `[(activeIndex)]`. Setting it scrolls there like `goTo()`.                  |
+| `itemSize`            | `'full'`       | How much of the track one slide takes - `'full'`, `'half'`, `'third'`, `'quarter'`, `'auto'`.           |
+| `loop`                | `true`         | Cross the seam without showing it - see [Looping](#looping).                                            |
+| `slideAlign`          | `'start'`      | Where the current slide rests: `'start'` or `'center'` - see [Alignment](#alignment).                   |
+| `autoplay`            | `false`        | Advance on its own. Renders the required pause control.                                                 |
+| `autoplayTime`        | `5000`         | Milliseconds per slide.                                                                                 |
+| `pauseOnHover`        | `true`         | Pause while a mouse or pen is over the carousel.                                                        |
+| `pauseOnFocus`        | `true`         | Pause while focus is inside the carousel.                                                               |
+| `pauseOnOffScreen`    | `true`         | Pause while the carousel is scrolled out of view or the tab is hidden.                                  |
+| `playOnInit`          | `true`         | Whether autoplay starts by itself. Off waits for the play control (or `start()`).                       |
+| `transition`          | `'none'`       | `'dim'`, `'wipe'` or `'custom'` - see [Transitions](#transitions).                                      |
+| `transitionDriver`    | `'auto'`       | What drives the transition - see [Two drivers](#two-drivers).                                           |
+| `showControls`        | `true`         | Render the previous/next controls.                                                                      |
+| `controlIcon`         | `'et-chevron'` | Registered icon name for both navigation controls.                                                      |
+| `showDots`            | `true`         | Render the slide dots (which double as the autoplay progress indicator).                                |
+| `controlsPosition`    | `'below'`      | `'below'` the track or `'overlay'` over it - see [Controls over the slides](#controls-over-the-slides). |
+| `pauseTogglePosition` | `'controls'`   | Where the autoplay pause control sits: `'controls'`, `'start'`, `'end'`, `'top-start'`, `'top-end'`.    |
+| `labels`              | `null`         | Per-instance string overrides; prefer `provideCarouselLabels` app-wide.                                 |
 
 On the `etCarouselSlide` template:
 
@@ -368,6 +369,13 @@ picks.
 
 @example carousel/carousel-overlay 360px
 
+Register an upward-pointing icon with `provideIcons`, then set `controlIcon` on the carousel that uses it.
+The carousel rotates the icon to point left for Previous and right for Next in LTR and mirrors both in RTL.
+
+```html
+<et-carousel controlIcon="gallery-arrow" style="--et-carousel-control-icon-size: 28px">…</et-carousel>
+```
+
 ## Headless
 
 `etCarousel` needs a scrollable to move and finds one three ways: on its own element
@@ -445,17 +453,18 @@ inactive dots a neutral tint. Each colour has a token of its own; unset, it keep
 
 Geometry is tokens too:
 
-| Property                        | Default | Applies to                                                                                           |
-| ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| `--et-carousel-gap`             | `12px`  | gap between the track and the controls row                                                           |
-| `--et-carousel-slide-gap`       | `0px`   | space between slides in the track                                                                    |
-| `--et-carousel-dot-size`        | `8px`   | the dot itself                                                                                       |
-| `--et-carousel-dot-target-size` | `24px`  | the dot's tap target                                                                                 |
-| `--et-carousel-dot-ring-size`   | `18px`  | the autoplay countdown ring                                                                          |
-| `--et-carousel-dot-ring-width`  | `2.5px` | how thick that ring is drawn                                                                         |
-| `--et-carousel-controls-inset`  | `12px`  | how far the overlaid control bar and the pause corner sit from the track's edges                     |
-| `--et-carousel-controls-radius` | `999px` | the corner radius of the overlaid control bar and the pause corner                                   |
-| `--et-carousel-edge-fade`       | `32px`  | how far the track's edges fade where a centred peeking layout cuts a slide off; `0px` for a hard cut |
+| Property                          | Default | Applies to                                                                                           |
+| --------------------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `--et-carousel-gap`               | `12px`  | gap between the track and the controls row                                                           |
+| `--et-carousel-slide-gap`         | `0px`   | space between slides in the track                                                                    |
+| `--et-carousel-dot-size`          | `8px`   | the dot itself                                                                                       |
+| `--et-carousel-dot-target-size`   | `24px`  | the dot's tap target                                                                                 |
+| `--et-carousel-dot-ring-size`     | `18px`  | the autoplay countdown ring                                                                          |
+| `--et-carousel-dot-ring-width`    | `2.5px` | how thick that ring is drawn                                                                         |
+| `--et-carousel-controls-inset`    | `12px`  | how far the overlaid control bar and the pause corner sit from the track's edges                     |
+| `--et-carousel-control-icon-size` | `14px`  | width and height of the previous and next icons                                                      |
+| `--et-carousel-controls-radius`   | `999px` | the corner radius of the overlaid control bar and the pause corner                                   |
+| `--et-carousel-edge-fade`         | `32px`  | how far the track's edges fade where a centred peeking layout cuts a slide off; `0px` for a hard cut |
 
 `wipe` has knobs of its own, matching what cdk's `mask-slide` used:
 

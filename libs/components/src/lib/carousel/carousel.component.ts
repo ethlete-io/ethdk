@@ -13,7 +13,7 @@ import {
 import { RuntimeError, createCanAnimateSignal, injectHostElement } from '@ethlete/core';
 import { BUTTON_IMPORTS } from '../button';
 import { FocusRingDirective } from '../focus-ring';
-import { CHEVRON_ICON, IconDirective, PAUSE_ICON, PLAY_ICON, provideIcons } from '../icon';
+import { CHEVRON_ICON, IconDirective, PAUSE_ICON, PLAY_ICON, RegisteredIconName, provideIcons } from '../icon';
 import {
   SCROLLABLE_DRAG_IMPORTS,
   SCROLLABLE_IMPORTS,
@@ -122,6 +122,9 @@ export class CarouselComponent {
 
   /** Render the previous/next controls. @default true */
   public showControls = input(true, { transform: booleanAttribute });
+
+  /** Registered icon name for the previous and next controls. Use artwork that points up. */
+  public controlIcon = input<RegisteredIconName>('et-chevron');
 
   /** Render the slide dots, which double as the autoplay progress indicator. @default true */
   public showDots = input(true, { transform: booleanAttribute });
