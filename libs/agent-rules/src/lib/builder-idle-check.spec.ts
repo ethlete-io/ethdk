@@ -27,6 +27,13 @@ type RunOptions = {
   localConfig?: Record<string, unknown>;
   consumerPlan?: boolean;
   tmuxPanes?: string;
+  codexUsedPercent?: number;
+};
+
+const codexRolloutLine = (usedPercent: number) => {
+  const resetsAt = Math.floor(Date.now() / 1000) + 3600;
+
+  return `{"timestamp":"${new Date().toISOString()}","ordinal":140,"type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","limit_name":null,"primary":{"used_percent":${usedPercent},"window_minutes":300,"resets_at":${resetsAt}},"secondary":{"used_percent":28.0,"window_minutes":10080,"resets_at":${resetsAt + 86400}},"credits":{"has_credits":false,"unlimited":false,"balance":null},"plan_type":"team"}}}`;
 };
 
 const runHook = (options: RunOptions) => {
@@ -38,6 +45,7 @@ const runHook = (options: RunOptions) => {
     localConfig,
     consumerPlan = false,
     tmuxPanes = '',
+    codexUsedPercent,
   } = options;
   const parent = mkdtempSync(join(tmpdir(), 'agent-rules-builder-idle-'));
   const root = join(parent, 'ethlete-sdk');
@@ -55,6 +63,18 @@ const runHook = (options: RunOptions) => {
 
   if (localConfig) {
     writeFileSync(join(root, 'ethlete-agents.config.local.json'), JSON.stringify(localConfig), 'utf8');
+  }
+
+  const codexHome = join(parent, 'codex');
+
+  mkdirSync(join(codexHome, 'sessions', '2026', '11', '30'), { recursive: true });
+
+  if (codexUsedPercent !== undefined) {
+    writeFileSync(
+      join(codexHome, 'sessions', '2026', '11', '30', 'rollout.jsonl'),
+      `${codexRolloutLine(codexUsedPercent)}\n`,
+      'utf8',
+    );
   }
 
   const bin = join(parent, 'bin');
@@ -78,7 +98,7 @@ esac
 
   const output = execFileSync('python3', [hookPath, '--agent', 'claude'], {
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PROJECT_DIR: root, PATH: `${bin}:${process.env['PATH']}` },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: root, CODEX_HOME: codexHome, PATH: `${bin}:${process.env['PATH']}` },
     input: JSON.stringify({
       cwd: root,
       hook_event_name: 'Stop',
@@ -152,6 +172,34 @@ describe('builder-idle-check', () => {
     const result = runHook({ transcript: 'agent-names-other-row' });
 
     expect(result?.reason).toContain('B1 (Offene Arbeit)');
+  });
+
+  describe('a builder running its own slice while Codex is exhausted (B1072, captured 30.11.)', () => {
+    const queue = [
+      '| ID | Zeile | Ziel | Stand | Wer |',
+      '| --- | --- | --- | --- | --- |',
+      '| B1067 | Logo-Busy | Ziel | Gebaut: q. Offen: Schnee. | Builder |',
+      '| B1068 | Sketch im Aufbau | Ziel | Offen: Zoom-Fall. | Builder |',
+      '',
+    ].join('\n');
+
+    it('uses one slot while Codex has 20% or less of its 5h window left', () => {
+      expect(runHook({ transcript: 'builder-running-own-slice', queue, codexUsedPercent: 100 })).toBeNull();
+      expect(runHook({ transcript: 'builder-running-own-slice', queue, codexUsedPercent: 80 })).toBeNull();
+    });
+
+    it('keeps the slot limit while Codex has more than 20% left', () => {
+      expect(runHook({ transcript: 'builder-running-own-slice', queue, codexUsedPercent: 79 })?.reason).toContain(
+        '1 of 4',
+      );
+    });
+
+    it('treats a row as taken when a running command names its ID in any case', () => {
+      const reason = runHook({ transcript: 'builder-running-own-slice', queue })?.reason;
+
+      expect(reason).toContain('B1068 (Sketch im Aufbau)');
+      expect(reason).not.toContain('B1067 (Logo-Busy)');
+    });
   });
 
   it('counts agents from before a /clear that are unfinished in the session subagents dir', () => {

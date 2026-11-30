@@ -26,6 +26,9 @@ else are skipped. A session counts as a builder when it ran the `builder-agent` 
 
 A tmux agent session with a live Codex pane in this checkout counts as one slot, including
 while Codex waits at its prompt. A builder starts these sessions outside the transcript.
+While the newest Codex rate-limit sample (as `codex-limit` reads it from `$CODEX_HOME/sessions`) shows
+20% or less of the 5h window left, or an exhausted week, the builder builds one slice at a time: the
+slot limit is 1. A row counts as taken when a running task's description or command names its ID.
 
 Fires at most once per idle stop chain: a stop that a Stop hook already
 continued (`stop_hook_active`) passes.
@@ -40,8 +43,10 @@ root, "../" allowed; format "table" for a QUEUE.md table or "checkbox" for `- [ 
 Fail-safe: any error exits 0 with no output.
 """
 
+import glob
 import json
 import os
+import time
 import re
 import subprocess
 import sys
@@ -52,6 +57,8 @@ LOCAL_CONFIG_FILE = "ethlete-agents.config.local.json"
 DEFAULT_QUEUES = [{"path": os.path.join("plans", "QUEUE.md"), "format": "table"}]
 QUEUE_OWNER = "Builder"
 DEFAULT_SLOTS = 4
+CODEX_LOW_LEFT_PERCENT = 20
+CODEX_SCAN_FILES = 12
 EARLIER_TRANSCRIPT_WINDOW = 24 * 3600
 DEFAULT_WAIT_PATTERNS = ("wartet auf", "Offen nur:")
 DEFAULT_ROLES = ("builder", "coordinator")
@@ -112,6 +119,42 @@ def slot_limit(config):
     if isinstance(slots, int) and not isinstance(slots, bool) and slots >= 1:
         return slots
     return DEFAULT_SLOTS
+
+
+def codex_sample():
+    sessions = os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "sessions")
+    files = sorted(glob.glob(os.path.join(sessions, "**", "*.jsonl"), recursive=True), key=os.path.getmtime, reverse=True)
+    latest = None
+    for path in files[:CODEX_SCAN_FILES]:
+        with open(path, encoding="utf-8") as f:
+            for raw in f:
+                if '"rate_limits"' not in raw:
+                    continue
+                try:
+                    event = json.loads(raw)
+                except ValueError:
+                    continue
+                limits = (event.get("payload") or {}).get("rate_limits") or {}
+                at = parse_time(event.get("timestamp"))
+                if limits.get("limit_id") == "codex" and limits.get("primary") and at and (not latest or at >= latest[0]):
+                    latest = (at, limits)
+    return latest[1] if latest else None
+
+
+def used_percent(window, now):
+    if not isinstance(window, dict) or window.get("resets_at", 0) <= now:
+        return 0
+    return window.get("used_percent", 0)
+
+
+def codex_low(now):
+    limits = codex_sample()
+    if not limits:
+        return False
+    return (
+        100 - used_percent(limits["primary"], now) <= CODEX_LOW_LEFT_PERCENT
+        or used_percent(limits.get("secondary"), now) >= 100
+    )
 
 
 def builder_idle_config(config):
@@ -218,6 +261,7 @@ def read_user_line(state, line, content):
                 "kind": "command",
                 "tool_use_id": item.get("tool_use_id"),
                 "label": tool_input.get("description") or tool_input.get("command", "")[:80],
+                "command": tool_input.get("command", ""),
                 "watcher": is_watcher(tool_input.get("command", "")),
                 "ends": started + timeout / 1000 if started and isinstance(timeout, (int, float)) else None,
             }
@@ -418,12 +462,19 @@ def open_builder_rows(root, sources, patterns):
     return rows
 
 
-def not_taken(rows, labels):
+def names_row(row, text, flags=0):
+    return re.search(rf"(?<![A-Za-z0-9]){re.escape(row.split(' ')[0])}(?![A-Za-z0-9])", text, flags)
+
+
+def not_taken(rows, labels, commands):
     return [
         row
         for row in rows
         if row.startswith("(")
-        or not any(re.search(rf"(?<![A-Za-z0-9]){re.escape(row.split(' ')[0])}(?![A-Za-z0-9])", label) for label in labels)
+        or not (
+            any(names_row(row, label) for label in labels)
+            or any(names_row(row, command, re.I) for command in commands)
+        )
     ]
 
 
@@ -459,13 +510,14 @@ def main():
         running = running_tasks(state)
         codex = codex_runs(root)
         working = sum(1 for task in running if not task["watcher"]) + len(codex)
-        slots = slot_limit(config)
+        slots = 1 if codex_low(time.time()) else slot_limit(config)
         if working >= slots:
             return
         sources = queue_sources(settings)
         patterns = string_list(settings.get("waitPatterns"), DEFAULT_WAIT_PATTERNS)
         watchers = [task["label"] for task in running] + codex
-        rows = not_taken(open_builder_rows(root, sources, patterns), watchers)
+        commands = [task.get("command", "") for task in running]
+        rows = not_taken(open_builder_rows(root, sources, patterns), watchers, commands)
         if not rows:
             return
         print(json.dumps({"decision": "block", "reason": reason_for(rows, watchers, working, slots, sources, patterns)}))
