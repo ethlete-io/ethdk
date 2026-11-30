@@ -1,4 +1,17 @@
-import { booleanAttribute, Component, computed, input, model, output, ViewEncapsulation } from '@angular/core';
+import {
+  afterRenderEffect,
+  booleanAttribute,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  model,
+  output,
+  Renderer2,
+  viewChild,
+  ViewEncapsulation,
+} from '@angular/core';
 import { BUTTON_IMPORTS, MENU_IMPORTS } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { STUDIO_MENU_LABELS, DESIGN_SERVER_LABELS } from '../../i18n/shell-labels';
@@ -30,23 +43,25 @@ const SERVER_ROWS: Record<DesignServerStatus, ServerRow[]> = {
   },
 })
 export class StudioMenuComponent {
+  private renderer = inject(Renderer2);
   protected dialogs = injectStudioMenuDialogs();
   protected openAgentMcp = injectAgentMcpDialog();
   public bare = input(false, { transform: booleanAttribute });
   public open = model(false);
-
   public busy = input(false, { transform: booleanAttribute });
+
   public server = input<DesignServerStatus>('running');
   public project = input('');
   public projects = input<readonly string[]>([]);
-
   public serverAction = output<DesignServerAction>();
+
   public reload = output();
   public scanProjects = output();
   public removeProject = output();
   public projectChange = output<string>();
   public openProject = output();
   public openHelp = output();
+  private trigger = viewChild.required('trigger', { read: ElementRef<HTMLButtonElement> });
 
   protected readonly LABELS = STUDIO_MENU_LABELS;
 
@@ -67,6 +82,18 @@ export class StudioMenuComponent {
       label: row === 'reload' ? this.LABELS.reload : DESIGN_SERVER_LABELS[row],
     })),
   );
+
+  constructor() {
+    // The SDK writes aria-busy during render for its loading state, which blocks menu activation.
+    afterRenderEffect({
+      write: () => {
+        const button = this.trigger().nativeElement;
+
+        if (this.busy()) this.renderer.setAttribute(button, 'aria-busy', 'true');
+        else this.renderer.removeAttribute(button, 'aria-busy');
+      },
+    });
+  }
 
   protected runRow(row: ServerRow) {
     if (row === 'reload') this.reload.emit();

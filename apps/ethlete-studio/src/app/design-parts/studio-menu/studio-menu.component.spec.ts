@@ -387,7 +387,8 @@ describe('StudioMenuComponent', () => {
     row('Design-Server neu starten')?.click();
     await fixture.whenStable();
 
-    expect(root?.getAttribute('aria-busy')).toBe('true');
+    expect(trigger?.getAttribute('aria-busy')).toBe('true');
+    expect(trigger?.disabled).toBe(false);
     expect(trigger?.querySelector('et-spinner')).toBeNull();
     expect(trigger?.querySelector('svg[viewBox="0 0 32 32"] rect')).not.toBeNull();
     expect(trigger?.querySelectorAll('path.motion-safe\\:animate-studio-blink')).toHaveLength(2);
@@ -403,7 +404,7 @@ describe('StudioMenuComponent', () => {
     const root = (fixture.nativeElement as HTMLElement).querySelector('[etMenu]');
     const trigger = root?.querySelector('button');
 
-    expect(root?.hasAttribute('aria-busy')).toBe(false);
+    expect(trigger?.hasAttribute('aria-busy')).toBe(false);
     expect(trigger?.querySelector('et-spinner')).toBeNull();
     expect(trigger?.querySelectorAll('svg path')).toHaveLength(1);
     expect(trigger?.querySelector('svg path')?.getAttribute('fill-rule')).toBe('evenodd');

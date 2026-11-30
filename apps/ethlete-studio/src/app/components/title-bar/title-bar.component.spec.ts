@@ -66,6 +66,19 @@ describe('TitleBarComponent', () => {
     expect(buttons[0]?.parentElement?.className).toContain('--et-window-control-button-close-background');
   });
 
+  it('emits maximize when the Windows SDK caption button is activated', () => {
+    const { buttons, fixture } = render({ os: 'windows', left: [], right: ['maximize'] });
+    const maximize = vi.fn();
+    fixture.componentInstance.maximize.subscribe(maximize);
+
+    expect(buttons[0]?.hasAttribute('et-window-control-button')).toBe(true);
+    expect(buttons[0]?.dataset['shape']).toBe('caption');
+    expect(buttons[0]?.getAttribute('aria-pressed')).toBeNull();
+    buttons[0]?.click();
+
+    expect(maximize).toHaveBeenCalledOnce();
+  });
+
   // macOS reserves space for the traffic lights and Studio draws no buttons of its own.
   it('reserves the traffic light space on macOS and draws no buttons', () => {
     const { element, names } = render({ os: 'macos', left: [], right: [] });
