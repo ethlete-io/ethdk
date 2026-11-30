@@ -288,6 +288,35 @@ test.describe('tabs / baseline', () => {
   });
 });
 
+test.describe('tabs / pressed colour', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: hover and press');
+
+  test('a pressed inactive trigger reads --et-tab-pressed-color, else --et-tab-hover-color', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID);
+    const group = root.locator(GROUP_SELECTOR);
+    const inactive = group.locator('[role="tab"][aria-selected="false"]:not([disabled])').first();
+    const colorOf = () => inactive.evaluate((el) => getComputedStyle(el).color);
+
+    await group.evaluate((el) => {
+      (el as HTMLElement).style.setProperty('--et-tab-hover-color', 'rgb(255, 0, 0)');
+    });
+    await inactive.hover();
+    await page.mouse.down();
+    await expect.poll(colorOf).toBe('rgb(255, 0, 0)');
+    await page.mouse.up();
+
+    await group.evaluate((el) => {
+      (el as HTMLElement).style.setProperty('--et-tab-pressed-color', 'rgb(0, 0, 255)');
+    });
+    await page.mouse.move(0, 0);
+    await inactive.hover();
+    await expect.poll(colorOf).toBe('rgb(255, 0, 0)');
+    await page.mouse.down();
+    await expect.poll(colorOf).toBe('rgb(0, 0, 255)');
+    await page.mouse.up();
+  });
+});
+
 test.describe('tabs / touch', () => {
   test.skip(({ isMobile }) => !isMobile, 'touch-only: tap selection');
 

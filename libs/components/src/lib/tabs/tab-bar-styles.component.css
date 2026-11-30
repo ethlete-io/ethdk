@@ -213,12 +213,15 @@
   .et-tab-group__trigger:not(.et-tab-group__trigger--active):not(:disabled):active,
   .et-nav-tab-link:not(.et-nav-tab-link--active):not(.et-nav-tab-link--disabled):active {
     color: var(
-      --et-tab-hover-color,
+      --et-tab-pressed-color,
       var(
-        --et-tab-inactive-color,
+        --et-tab-hover-color,
         var(
-          --et-surface-control-text-active,
-          var(--et-surface-control-text-hover, var(--et-surface-control-text, inherit))
+          --et-tab-inactive-color,
+          var(
+            --et-surface-control-text-active,
+            var(--et-surface-control-text-hover, var(--et-surface-control-text, inherit))
+          )
         )
       )
     );
