@@ -197,8 +197,10 @@
                           class="row-span-2 grid min-w-0 grid-rows-subgrid gap-y-space-1"
                           data-sk-missing
                         >
+                          @let missingSize = matrixMissingSizeOf(row, state);
                           <div
-                            [style.width.px]="row.width * scale()"
+                            [style.width.px]="missingSize.width"
+                            [style.height.px]="missingSize.height"
                             [style.font-size.px]="labelFont()"
                             [style.padding]="chromeSpace()(2)"
                             class="row-start-2 box-border flex items-center justify-center self-start rounded-control-sm relative [--sk-dash:var(--et-surface-border)] p-space-2 text-center font-code leading-[1.35] text-et-surface-text-muted"

@@ -879,6 +879,25 @@ describe('SketchesComponent', () => {
     expect(unsized.querySelector('[data-sk-matrix]')).toBeNull();
   });
 
+  it('sizes a matrix placeholder like the frame of its line in the other variants (tomflix colors scene-dark, B1047)', async () => {
+    const light = { state: 'scene-light', changed: false, height: 2000 };
+    const variant = (key: string): SketchRow => ({
+      key,
+      note: '',
+      width: 4000,
+      sized: true,
+      shots: [light, { state: 'scene-dark', changed: true, height: 2000 }],
+    });
+    const rows = [{ key: 'current', note: '', width: 4000, sized: true, shots: [light] }, variant('a'), variant('b')];
+    const root: HTMLElement = (await render({ rows })).nativeElement;
+    const placeholder = root.querySelector<HTMLElement>('[data-sk-missing][data-sk-state="scene-dark"] > div');
+    const frame = root.querySelector<HTMLElement>('[data-sk-frame="a scene-dark"]');
+
+    expect(root.querySelector('[data-sk-matrix]')).not.toBeNull();
+    expect([placeholder?.style.width, placeholder?.style.height]).toEqual([frame?.style.width, frame?.style.height]);
+    expect(placeholder?.style.height).not.toBe('');
+  });
+
   it('never turns the rows of a page with presets into columns', async () => {
     const wide = ROWS.map((row) => ({ ...row, width: 4000, perLine: 2 }));
     const root: HTMLElement = (await render({ rows: wide })).nativeElement;

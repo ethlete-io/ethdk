@@ -1077,6 +1077,23 @@ export class SketchesComponent {
     return row.key === SKETCH_CURRENT || row.key === 'old' ? SKETCHES_LABELS.newInSketch : SKETCHES_LABELS.removed;
   }
 
+  protected matrixMissingSizeOf(row: SketchRow, state: string) {
+    const scale = this.lineScaleOf(state);
+    const neighbours = this.matrixRows().flatMap((candidate) => {
+      const item = candidate.shots.find((shot) => shot.state === state);
+
+      return item ? [{ width: item.width ?? candidate.width, height: this.shownHeightOf(candidate, item) }] : [];
+    });
+    const widest = neighbours.reduce<{ width: number; height: number } | null>(
+      (best, size) => (best === null || size.width > best.width ? size : best),
+      null,
+    );
+
+    return widest
+      ? { width: widest.width * scale, height: widest.height * scale }
+      : { width: row.width * scale, height: null };
+  }
+
   protected isDrawn(row: SketchRow) {
     return row.key === this.drawnKey() || (this.status() === 'drawing' && row.drawing !== undefined);
   }
