@@ -60,7 +60,7 @@ try {
           await page.waitForTimeout(150);
         }
         await reset.filter({ hasText: new RegExp(`^\\s*${zoom} %\\s*$`) }).waitFor({ timeout: 10_000 });
-        await page.getByText('zeichnet').waitFor({ state: 'hidden', timeout: 60_000 });
+        await sketch.locator('[data-sk-edit-drawing]').waitFor({ state: 'hidden', timeout: 60_000 });
         step(`drawn ${zoom} %`);
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         const heads = await matrix
