@@ -253,6 +253,42 @@ describe('the slow runner of the design server', { timeout: 60_000 }, () => {
     expect(kinds).not.toContain('stale-record');
   });
 
+  it('keeps checking a gitless product without looking up the old design in HEAD', async () => {
+    const { target, dir, config, product } = staleChip();
+    const chip = join(dir, CHIP, 'chip.ts');
+    const lines: string[] = [];
+
+    recordMerged({ product: product(), parts: [CHIP] });
+    writeFileSync(chip, `${readFileSync(chip, 'utf8')}\nexport const changed = true;\n`);
+    const runner = startSlowRunner({
+      target,
+      configOf: () => config,
+      log: (line) => lines.push(line),
+      intervalMs: 3_600_000,
+      runners: {
+        specs: async () => [],
+        start: async () => ({ url: 'http://app', stop: async () => undefined }),
+        live: async () => [],
+        controlState: async () => [],
+        droppedProps: async () => [],
+        actionLost: async () => [],
+        stateInner: async () => [],
+        shoot: async () => ({ states: {}, shots: [] }),
+      },
+      record: async () => undefined,
+    });
+
+    try {
+      await runner.poll();
+      await runner.poll();
+
+      expect(lines).toContain('slow checks: acme done, 0 problem(s)');
+      expect(lines.join('\n')).not.toMatch(/DIRECT EDIT|not a git repository/);
+    } finally {
+      runner.stop();
+    }
+  });
+
   it('opens the new-only sketch of an edit with no old design once and reports it once over several polls', async () => {
     const { target, dir, config } = staleChip();
     const bare = { ...config, products: { acme: { ...config.products.acme, harness: undefined } } };

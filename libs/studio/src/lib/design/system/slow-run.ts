@@ -3,6 +3,7 @@ import { exhaustMap, from, interval } from 'rxjs';
 import { openUndesignedSketches, ShootBuilt, shootBuiltState } from './sketch/undesigned-sketch';
 import { relative, resolve } from 'path';
 import { DesignConfig } from '../design-config';
+import { gitLater } from '../git-reader';
 import { noVisibleChangeProblems } from '../ready-shots';
 import { createRunDraw } from '../warm-draw';
 import { actionLostProblemsOf } from './action-lost';
@@ -510,8 +511,8 @@ const settledEditsOf = ({
 
 /**
  * Keeps the slow results of every harness product fresh while the design server runs: each poll reruns the parts whose
- * inputs changed and then held still for one poll, one run at a time. Before them it settles each direct edit HEAD
- * already holds, and resolves each other direct edit of a merged part that held still for one poll: it holds, or it
+ * inputs changed and then held still for one poll, one run at a time. In a Git worktree it first settles direct edits
+ * that HEAD already holds and resolves each other direct edit of a merged part that held still for one poll: it holds, or it
  * opens the old/new edit sketch. It writes neither `merged.json` nor any other file git tracks for them: the server keeps
  * a held or settled edit in memory and shows it as no open point. After a run it writes or drops the check record of each
  * run part and its hosts in the stamp cache (`withStampsInCache`), never in the tracked `ready.json`.
@@ -538,8 +539,10 @@ export const startSlowRunner = (options: {
 
     try {
       const config = options.configOf() ?? {};
+      const products = Object.entries(config.products ?? {});
+      const inWorktree = (await gitLater(['rev-parse', '--is-inside-work-tree'], { cwd: options.target })) === 'true';
 
-      for (const [name, entry] of Object.entries(config.products ?? {})) {
+      for (const [name, entry] of inWorktree ? products : []) {
         const edited = resolveProduct({ target: options.target, name, config: entry });
 
         const settled: { part: string; hash: string }[] = [];
@@ -568,7 +571,7 @@ export const startSlowRunner = (options: {
         }
       }
 
-      for (const [name, entry] of Object.entries(config.products ?? {})) {
+      for (const [name, entry] of products) {
         if (!entry.harness) continue;
 
         const product = resolveProduct({ target: options.target, name, config: entry });
