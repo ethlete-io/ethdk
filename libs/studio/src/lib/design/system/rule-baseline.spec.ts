@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { DESIGN_DIR } from '../design-config';
 import { Problem } from './problem';
 import { resolveProduct } from './resolve-product';
-import { RULE_BASELINE_FILE, renderProblemOf, ruleBaselineOf } from './rule-baseline';
+import { RULE_BASELINE_FILE, renderProblemOf, ruleBaselineOf, withBaselineShrink } from './rule-baseline';
 import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 
 const checkout = () => {
@@ -115,6 +115,29 @@ describe('rule baseline', () => {
     expect(
       ruleBaselineOf({ product: product(), problems: [], checked: (_, part) => part === 'components/chip' }).problems,
     ).toEqual([]);
+  });
+
+  // A sketch merge checks a clean copy of HEAD, so only the merge itself can drop the entry its part stopped hitting.
+  it('drops an entry of a merged part that no longer hits from the file, and still fails one of another part', () => {
+    const { product, commit, writeBaseline, file } = checkout();
+
+    writeBaseline({
+      'CONTROL-STATE': { 'components/rail: section': entry, 'components/chip: remove': entry },
+    });
+    commit();
+
+    const found = withBaselineShrink(['components/rail'], () =>
+      ruleBaselineOf({ product: product(), problems: [], checked: everywhere }),
+    );
+
+    expect(found.problems).toEqual([
+      {
+        rule: 'CONTROL-STATE',
+        file,
+        message: 'components/chip: remove no longer hits - remove its entry (finding 489)',
+      },
+    ]);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ 'CONTROL-STATE': { 'components/chip: remove': entry } });
   });
 
   // The rule baseline only shrinks and a new hit fails.

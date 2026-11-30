@@ -44,6 +44,38 @@ const baselineOf = (text: string): RuleBaseline => {
   }
 };
 
+let shrinkable: ReadonlySet<string> = new Set();
+
+/**
+ * Runs `run` so that a baselined hit of one of `parts` that no longer hits leaves the baseline file instead of failing
+ * the run: a merge that fixes a hit shrinks the baseline it checks.
+ */
+export const withBaselineShrink = <T>(parts: string[], run: () => T): T => {
+  const before = shrinkable;
+
+  shrinkable = new Set(parts);
+
+  try {
+    return run();
+  } finally {
+    shrinkable = before;
+  }
+};
+
+const dropEntries = (file: string, gone: { rule: string; hit: string }[]) => {
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+
+  if (!isRecord(parsed)) return;
+
+  for (const { rule, hit } of gone) {
+    const hits = parsed[rule];
+
+    if (isRecord(hits)) delete hits[hit];
+  }
+
+  writeFileSync(file, `${JSON.stringify(parsed, null, 2)}\n`);
+};
+
 const flatOf = (baseline: RuleBaseline) =>
   Object.entries(baseline).flatMap(([rule, hits]) =>
     Object.entries(hits).map(([hit, entry]) => ({ rule, hit, entry })),
@@ -121,8 +153,13 @@ export const ruleBaselineOf = (options: {
 
     return false;
   });
-  const stale = flatOf(baseline)
-    .filter(({ rule, hit }) => checked(rule, partOfHit(hit)) && !hits.has(`${rule} ${hit}`))
+  const gone = flatOf(baseline).filter(({ rule, hit }) => checked(rule, partOfHit(hit)) && !hits.has(`${rule} ${hit}`));
+  const shrunk = gone.filter(({ hit }) => shrinkable.has(partOfHit(hit)));
+
+  if (shrunk.length > 0) dropEntries(file, shrunk);
+
+  const stale = gone
+    .filter(({ hit }) => !shrinkable.has(partOfHit(hit)))
     .map(({ rule, hit, entry }): Problem => ({
       rule,
       file,

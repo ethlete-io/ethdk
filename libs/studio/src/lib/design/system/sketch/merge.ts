@@ -16,6 +16,7 @@ import { dirname, relative, resolve } from 'path';
 import { DESIGN_DIR, DesignConfig, readConfig } from '../../design-config';
 import { lintGateLinesOf, variantLintFilesOf } from '../../design-lint';
 import { checkSystem, lineOf, ruleLinesOf } from '../check-system';
+import { ruleBaselineFileOf, withBaselineShrink } from '../rule-baseline';
 import { withMergeTypecheckState } from '../system-tsconfig';
 import { orphanPartsOf } from '../rules/orphan-part';
 import { addressSketchComments, resolveSketchEndComments } from '../comments/comment';
@@ -317,7 +318,14 @@ const checkedMergeOf = (options: MergeOptions & { variant: string }): string | M
     ...sharedChanges,
   ];
   const replaced = entries.map(({ to }) => to);
-  const touched = [...new Set([...replaced, ...mergedKeys.map((key) => resolve(rootOf(key), key))])];
+  const touched = [
+    ...new Set([
+      ...replaced,
+      ...mergedKeys.map((key) => resolve(rootOf(key), key)),
+      ruleBaselineFileOf(product),
+      ...(baseProduct ? [ruleBaselineFileOf(baseProduct)] : []),
+    ]),
+  ];
   const before = contentsBelow(touched);
   const dependents =
     assetFiles.length > 0 || sharedChanges.length > 0 ? unchangedMergedOf({ product, except: mergedKeys }) : [];
@@ -350,7 +358,7 @@ const checkedMergeOf = (options: MergeOptions & { variant: string }): string | M
   const checked = [product.name, ...(baseProduct ? [baseProduct.name] : [])];
 
   const { code, failures } = withPrintedErrors(() =>
-    checkSystem({ target, config, products: checked, known, newParts }),
+    withBaselineShrink(mergedKeys, () => checkSystem({ target, config, products: checked, known, newParts })),
   );
 
   if (code !== 0) {
