@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -61,6 +61,17 @@ describe('snapshotPackage', () => {
   afterEach(() => {
     Object.defineProperty(process, 'pid', { value: realPid, configurable: true, writable: true });
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('skips a package file that is gone between its listing and its read, as a parallel rebuild leaves it', () => {
+    const from = build('a');
+
+    symlinkSync(join(from, 'deleted.txt'), join(from, 'design/rebuild-probe-1.txt'));
+
+    const dir = snapshotPackage(checkout(), { from });
+
+    expect(readFileSync(join(dir, 'src/index.js'), 'utf8')).toBe('a');
+    expect(existsSync(join(dir, 'design/rebuild-probe-1.txt'))).toBe(false);
   });
 
   it('gives two server processes of one build the same folder, so Vite keeps its optimized deps', () => {

@@ -1,6 +1,5 @@
 import { createHash } from 'crypto';
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -62,23 +61,44 @@ const SNAPSHOT_TEMP = /^snapshot-[0-9a-f]{16}\.(\d+)\.tmp$/;
 const USERS = '.users';
 const UNUSED_GRACE_MS = 60_000;
 
-const filesOf = (path: string): string[] =>
-  statSync(path).isDirectory()
-    ? readdirSync(path)
-        .sort()
-        .flatMap((name) => filesOf(join(path, name)))
-    : [path];
+const unlessGone = <T>(read: () => T, gone: T): T => {
+  try {
+    return read();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return gone;
+    throw error;
+  }
+};
 
-/** A key of the package's files: every server of one build reads one snapshot path, so Vite keeps its optimized deps. */
-export const packageKeyOf = (from = builtRoot) => {
+const filesOf = (path: string): string[] => {
+  const stat = unlessGone(() => statSync(path), null);
+
+  if (!stat?.isDirectory()) return stat ? [path] : [];
+
+  return unlessGone(() => readdirSync(path), [])
+    .sort()
+    .flatMap((name) => filesOf(join(path, name)));
+};
+
+type PackageFile = { path: string; content: Buffer };
+
+const packageFilesOf = (from: string): PackageFile[] =>
+  SNAPSHOT_ENTRIES.flatMap((entry) => filesOf(resolve(from, entry))).flatMap((file) => {
+    const content = unlessGone(() => readFileSync(file), null);
+
+    return content === null ? [] : [{ path: relative(from, file), content }];
+  });
+
+const keyOf = (files: PackageFile[]) => {
   const hash = createHash('sha1');
 
-  for (const file of SNAPSHOT_ENTRIES.flatMap((entry) => filesOf(resolve(from, entry)))) {
-    hash.update(relative(from, file)).update('\0').update(readFileSync(file)).update('\0');
-  }
+  for (const { path, content } of files) hash.update(path).update('\0').update(content).update('\0');
 
   return hash.digest('hex').slice(0, 16);
 };
+
+/** A key of the package's files: every server of one build reads one snapshot path, so Vite keeps its optimized deps. */
+export const packageKeyOf = (from = builtRoot) => keyOf(packageFilesOf(from));
 
 const isUnused = (dir: string, now: number) => {
   const users = resolve(dir, USERS);
@@ -109,7 +129,8 @@ const removeOldSnapshots = ({ root, keep, now }: { root: string; keep: string; n
  */
 export const snapshotPackage = (target: string, { from = builtRoot, pid = process.pid, now = Date.now() } = {}) => {
   const root = workRootOf(target);
-  const dir = resolve(root, `snapshot-${packageKeyOf(from)}`);
+  const files = packageFilesOf(from);
+  const dir = resolve(root, `snapshot-${keyOf(files)}`);
 
   mkdirSync(root, { recursive: true });
   removeOldSnapshots({ root, keep: dir, now });
@@ -118,7 +139,10 @@ export const snapshotPackage = (target: string, { from = builtRoot, pid = proces
     const temp = `${dir}.${pid}.tmp`;
 
     rmSync(temp, { recursive: true, force: true });
-    for (const entry of SNAPSHOT_ENTRIES) cpSync(resolve(from, entry), resolve(temp, entry), { recursive: true });
+    for (const { path, content } of files) {
+      mkdirSync(dirname(resolve(temp, path)), { recursive: true });
+      writeFileSync(resolve(temp, path), content);
+    }
 
     try {
       renameSync(temp, dir);
