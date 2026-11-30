@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-next.107
+
+### Patch Changes
+
+- An accordion header hover no longer tints the bottom border: the hover changes only the background, the border keeps its rest colour.
+- Tabs: a pressed inactive trigger reads the new token `--et-tab-pressed-color`. Without it, the trigger keeps today's colour chain, which starts with `--et-tab-hover-color`.
+- Accordion: the new token `--et-accordion-border-hover-color` colours both dividers around a hovered closed header. It defaults to the rest border colour, so nothing changes without it.
+
 ## 1.0.0-next.106
 
 ### Minor Changes
