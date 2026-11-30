@@ -5,14 +5,11 @@ import {
   SAMPLE_POT_SIZES,
   samplePotTile,
 } from '../../../../../../apps/ethlete-studio/src/app/design-harness/sample-product';
-import { SKETCHES_LABELS } from '../../../../../../apps/ethlete-studio/src/app/i18n/sketches-labels';
 import { type Row } from './sketch-rows';
 
 type Box = { x: number; y: number; width: number; height: number };
 
-type VariantReason = { variant: string; text: string };
-
-export type ChangeGroup = { states: string[]; box: Box; areas: Box[]; reasons: VariantReason[] };
+export type ChangeGroup = { states: string[]; box: Box; areas: Box[] };
 
 export const SCREEN_WIDTH = 1440;
 const SCREEN_HEIGHT = 900;
@@ -39,13 +36,11 @@ export const GROUPS: ChangeGroup[] = [
     ],
     box: { x: 842, y: 371, width: 575, height: 45 },
     areas: [842, 1041, 1240].map((x) => ({ x, y: 371, width: 176, height: 45 })),
-    reasons: [{ variant: 'Entwurf 1', text: SKETCHES_LABELS.changedIn(3, null) }],
   },
   {
     states: ['port-after-merge'],
     box: { x: 300, y: 92, width: 420, height: 24 },
     areas: [{ x: 300, y: 92, width: 420, height: 24 }],
-    reasons: [{ variant: 'Entwurf 1', text: SKETCHES_LABELS.changedAt('oben') }],
   },
 ];
 
@@ -73,13 +68,6 @@ export const cropOf = (box: Box): Box => {
 };
 
 const magnifyOf = (crop: Box) => SCREEN_WIDTH / crop.width;
-
-export const reasonLinesOf = (group: ChangeGroup) => {
-  const texts = group.reasons.map((reason) => reason.text);
-  return new Set(texts).size <= 1
-    ? texts.slice(0, 1)
-    : group.reasons.map((reason) => `${reason.variant}: ${reason.text}`);
-};
 
 const cellAt = (x: number, y: number, tile: string, round: boolean) =>
   html`<div

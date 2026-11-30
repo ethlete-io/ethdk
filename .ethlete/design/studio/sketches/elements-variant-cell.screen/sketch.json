@@ -1,11 +1,9 @@
 {
-  "target": "pages/sketches@calm-state-column",
-  "targets": ["pages/sketches", "elements/variant-cell"],
-  "status": "in progress",
-  "createdAt": "2026-11-30T11:47:15.900Z",
+  "target": "elements/variant-cell@screen",
+  "status": "ready",
+  "createdAt": "2026-11-30T11:59:35.705Z",
   "createdBy": {
-    "cmd": "design sketch new pages/sketches elements/variant-cell --variants a --by claude-opus-5-5 --product studio --name calm-state-column --note Die linke Spalte zeigt nur den Zustandsnamen; keine Gleich-Hinweise, keine Gründe; Zoom-Umschalter als blasser Icon-Button im Frame",
-    "session": "67065087-3694-4ee1-b71c-52967d087e6a"
+    "cmd": ""
   },
   "baseline": {
     "foundations/agent-logos": "bc651c568c63f7f1",
@@ -107,27 +105,28 @@
     "pages/system": "a6e5154b1a55366f",
     "fixtures.ts": "3577047c4437f3a2"
   },
-  "baselineTree": "d1bffc076bd4a84658b29c74d1df7db2fbcb8740",
-  "sharedBase": {
-    "pages/sketches/shared/change-crop.ts": "7c5c996fdd44ac57",
-    "pages/sketches/shared/multi-part.ts": "03d5de67a5159fb3",
-    "pages/sketches/shared/open-points.ts": "8032ea3aa0074441",
-    "pages/sketches/shared/sketch-rows.ts": "c603622ca1e7a4e6",
-    "pages/sketches/shared/sketch-status.ts": "a570e2526a940079",
-    "pages/sketches/shared/withdrawn.ts": "90ac9900fea62902"
-  },
+  "baselineTree": "40afe816283d785ae715f007aaee103ec303ac51",
   "rounds": [
     {
       "key": "r1",
-      "title": "",
-      "note": "Die linke Spalte zeigt nur den Zustandsnamen; keine Gleich-Hinweise, keine Gründe; Zoom-Umschalter als blasser Icon-Button im Frame",
-      "drops": ["same-as-rest", "stacked"]
+      "title": "Fehlender Zustand",
+      "note": "Die App zeigt @if (screen()), das Design zeichnet es nicht - übernimm den gebauten Stand oder zeichne eine Variante dazu"
     }
   ],
   "variantInfo": {
-    "a": {
-      "authors": ["claude-opus-5-5"],
-      "round": "r1"
+    "built": {
+      "round": "r1",
+      "note": "der Stand, den der Entwickler gebaut hat (Bild der App)"
     }
+  },
+  "readyContent": {
+    "built": "6d27f8af22d0d46d"
+  },
+  "undesigned": ["@if (screen())"],
+  "portAfterMerge": {
+    "merged": ["pages/sketches", "elements/variant-cell"],
+    "parts": ["elements/variant-cell"],
+    "reasons": ["built: elements/variant-cell/variant-cell.ts - the variant and the product both changed it"],
+    "at": "2026-11-30T12:05:51.922Z"
   }
 }

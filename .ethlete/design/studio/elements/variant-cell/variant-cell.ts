@@ -1,5 +1,7 @@
-import { definePart, drawing, html, slot } from '@design-system';
+import { definePart, drawing, html, slot, withAction } from '@design-system';
 import { control } from '@ethlete/components/design/control';
+import { iconButton, iconButtonStyles } from '@ethlete/components/design/button';
+import { icon } from '@system/foundations/icons';
 import styles from './variant-cell.css?inline';
 import { CANVAS_LABELS } from '../../../../../apps/ethlete-studio/src/app/i18n/canvas-labels';
 import { SKETCHES_LABELS } from '../../../../../apps/ethlete-studio/src/app/i18n/sketches-labels';
@@ -13,7 +15,6 @@ type Props = {
   shot: string;
   look?: string;
   same?: boolean;
-  sameAsRest?: string[];
   place?: string;
   loading?: boolean;
   sample?: string;
@@ -22,12 +23,10 @@ type Props = {
   crop?: string;
   marks?: (MarkBox & { from?: MarkBox })[];
   arrows?: Arrow[];
-  stacked?: string[];
+  screen?: 'whole' | 'crop';
   selected?: boolean;
   overlay?: string;
 };
-
-const STACK_INSETS = [6, 12];
 
 const moveArrows = (arrows: Arrow[]) =>
   arrows.length === 0
@@ -55,7 +54,7 @@ const moveArrows = (arrows: Arrow[]) =>
           .join('')}
       </svg>`;
 
-export const variantCellStyles = styles;
+export const variantCellStyles = styles + iconButtonStyles;
 
 const loadingBadge = html`<span
   class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-space-1 text-ui-xs text-et-surface-text-muted [@container(height<14px)]:hidden"
@@ -70,16 +69,25 @@ const pending = (height?: number) =>
     data-loading
   ></div>`;
 
-const stackButton = (stacked: string[]) =>
-  html`<button
-    class="mt-space-1 w-(--sk-frame) cursor-pointer text-left text-(length:--sk-label) leading-[1.35] text-et-surface-text-muted wrap-anywhere"
-    type="button"
-    aria-expanded="false"
-    data-et-skip="WRAP"
-    data-sk-stack-states
+const screenToggle = (screen: 'whole' | 'crop') =>
+  html`<div
+    class="absolute top-space-2 right-space-2 z-2 opacity-25 transition-opacity group-hover/sk-frame:opacity-60 hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none"
+    data-sk-screen-toggle
   >
-    <span>${SKETCHES_LABELS.stackedStates(stacked)}</span>
-  </button>`;
+    ${withAction(
+      control(
+        iconButton({
+          icon: icon(screen === 'crop' ? 'maximize' : 'minimize', { cls: 'et-icon' }),
+          ariaLabel: screen === 'crop' ? SKETCHES_LABELS.wholeScreen : SKETCHES_LABELS.cropScreen,
+          size: 'sm',
+          variant: 'transparent',
+          color: 'surface',
+        }),
+        'screen',
+      ),
+      'emit:screenToggle',
+    )}
+  </div>`;
 
 const frame = ({
   width,
@@ -91,24 +99,16 @@ const frame = ({
   crop,
   marks = [],
   arrows = [],
-  stacked = [],
+  screen,
   selected = false,
   same = false,
   overlay = '',
 }: Props) => {
   const sized = shown === undefined ? '' : `--sk-shown: ${shown}px`;
-  const stackEdges = STACK_INSETS.map(
-    (inset) =>
-      html`<div
-        class="rounded-b-control-sm bg-et-surface-background sk-fit"
-        style="height: 5px; margin-inline: ${inset}px"
-        data-sk-crop-stack
-      ></div>`,
-  ).join('');
   return html`<div class="relative row-start-2 flex min-w-0 flex-col self-start">
     <div class="contents" ${slot('overlay')}>${overlay}</div>
     <div
-      class="relative w-(--sk-frame) overflow-clip ${shown === undefined ? '' : '@container-size'} [overflow-clip-margin:8px] sk-fit ${stacked.length > 0 ? 'z-1' : ''} ${
+      class="relative w-(--sk-frame) overflow-clip ${shown === undefined ? '' : '@container-size'} [overflow-clip-margin:8px] sk-fit group/sk-frame ${
         shown === undefined ? '' : 'h-[calc(var(--sk-shown)*var(--sk-scale))]'
       } ${same ? 'opacity-50' : ''}"
       style="${sized}"
@@ -150,13 +150,13 @@ const frame = ({
       </div>
       ${loading ? loadingBadge : ''}
       <span class="pointer-events-none absolute inset-0" data-frame-border></span>
+      ${screen ? screenToggle(screen) : ''}
     </div>
-    ${stacked.length > 0 ? html`${stackEdges}${control(stackButton(stacked), 'names')}` : ''}
   </div>`;
 };
 
 export const variantCell = (props: Props) => {
-  const { state, same = false, sameAsRest = [], place = '' } = props;
+  const { state, same = false, place = '' } = props;
   return html`<div
     class="row-span-2 grid min-w-0 grid-rows-subgrid gap-y-space-1"
     data-sk-state="${state}"
@@ -171,7 +171,7 @@ export const variantCell = (props: Props) => {
         }"
         ><span class="in-data-sk-matrix:hidden">${state}${same ? ' · ' : ''}</span
         >${same ? SKETCHES_LABELS.unchanged : ''}</span
-      >${sameAsRest.length > 0 ? html`<span class="min-w-0 font-code text-(length:--sk-label) leading-[1.35] text-et-surface-text-muted wrap-anywhere" data-sk-same-as-rest>${SKETCHES_LABELS.sameAsRest(sameAsRest, state)}</span>` : ''}</span
+      ></span
     >
     ${frame(props)}
   </div>`;
@@ -203,33 +203,33 @@ const crop = {
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/variant-cell/variant-cell.component.ts',
-  note: 'One state of a sketch variant in the sketch matrix: the state name above, then the part drawn at its own width and scaled into the frame. A state the variant leaves as it was is dimmed and reads unverändert; a base-state cell names the states folded as drawn like it after its own state name (hover, active = default). The host sets the frame width, the scale and the label size (`--sk-frame`, `--sk-scale`, `--sk-label`) and places the cell in its grid. While its render is not there yet, the frame is an aria-busy skeleton box at the default height, filled with the surface tint and fading softly in and out (opacity only, static under reduced motion), with the muted Lädt text centered in it and no spinner, losing the text below 18px of frame height and the mark below 14px; the label row is the same loading or not. A cropped cell shows the change magnified, with an accent crop mark on each changed area (a part that only moved gets one solid mark on its new place, a dashed one on its old place and an accent arrow from the old to the new) and, when it stands for a group of states, two card edges under the frame like a stack and one plain line below (+ 2 weitere Zustände sehen genauso aus. Klick zeigt die Namen.) that is a button: a click opens the folded state names under it, a second click closes them; the host places comment pins on their point in the shot through the overlay slot.',
+  note: 'One state of a sketch variant in the sketch matrix: the state name above, then the part drawn at its own width and scaled into the frame. A state the variant leaves as it was is dimmed and reads unverändert. The cell shows only what differs: it renders no note about states that look the same. The host sets the frame width, the scale and the label size (`--sk-frame`, `--sk-scale`, `--sk-label`) and places the cell in its grid. While its render is not there yet, the frame is an aria-busy skeleton box at the default height, filled with the surface tint and fading softly in and out (opacity only, static under reduced motion), with the muted Lädt text centered in it and no spinner, losing the text below 18px of frame height and the mark below 14px; the label row is the same loading or not. A cropped cell shows the change magnified, with an accent crop mark on each changed area (a part that only moved gets one solid mark on its new place, a dashed one on its old place and an accent arrow from the old to the new); a cell that can switch between the crop and the whole screen holds a small transparent icon button in its top right corner, strongly faded (25 %), clearer while the pointer is over the frame (60 %) and full on its own hover or keyboard focus: maximize shows the whole screen, minimize goes back to the crop; the host places comment pins on their point in the shot through the overlay slot.',
   madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5', 'design check'],
-  controls: { names: { kind: 'button', input: ['pointer', 'keyboard'] } },
+  controls: { screen: { kind: 'button', input: ['pointer', 'keyboard'] } },
   widths: [240],
   states: {
     changed: base,
     unchanged: { ...base, state: 'hover', same: true },
-    'same-as-rest': { ...base, sameAsRest: ['hover', 'active'] },
     loading: { ...base, state: 'active', loading: true, shown: 120 },
     'loading-small': { ...base, state: 'focus-visible', loading: true, height: 16, shown: 16 },
     cropped: { ...base, state: 'hover', ...crop },
     moved: { ...base, state: 'hover', ...moved },
-    stacked: { ...base, state: 'hover', ...crop, stacked: ['active', 'focus-visible'] },
+    'crop-toggle': { ...base, state: 'hover', ...crop, screen: 'crop' },
+    'whole-toggle': { ...base, state: 'hover', screen: 'whole' },
   },
   describe: {
     changed:
       'A changed state cell with default above the Speichern shot at its own size; check that the label sits on the first row and the shot fills the 240px frame.',
     unchanged:
       'A state the variant leaves as it was; check that the whole cell is dimmed and the label reads hover · unverändert.',
-    'same-as-rest':
-      'A base-state cell standing in for the folded states the variant draws the same; check that hover, active = default follows default, muted.',
     cropped:
       'A cell cropped to its change; check the magnified Speichern fills the frame and the accent crop mark frames it.',
     moved:
       'A cell whose part only moved; check the old place has a dashed accent mark, the new place a solid one, and one accent arrow runs from edge to edge between them.',
-    stacked:
-      'A cropped cell standing for a group of states; check the two card edges under the frame read as a stack and the plain line below counts the folded states and says that hovering it shows their names.',
+    'crop-toggle':
+      'A cropped cell that can show the whole screen; check the faded maximize icon button sits in the top right corner inside the frame and does not cover the crop mark.',
+    'whole-toggle':
+      'A whole-screen cell that can go back to its crop; check the faded minimize icon button in the top right corner inside the frame.',
     'loading-small':
       'A loading cell whose frame is 16px tall; check that only the pulsing tint fill shows, with no Lädt text, and nothing leaves the frame.',
     loading:

@@ -63,7 +63,6 @@ import {
   cropOf,
   cropShot,
   markedScreen,
-  reasonLinesOf,
   screenOf,
 } from './shared/change-crop';
 import { SKETCHES_LABELS } from '../../../../../apps/ethlete-studio/src/app/i18n/sketches-labels';
@@ -590,44 +589,14 @@ const screenHead = (row: Row, at: number, view: View) =>
     <div class="in-data-sk-head-hidden:hidden" data-sk-head-full>${headOf(row, view)}</div>
   </section>`;
 
-const stackEdges = html`<div
-    class="mx-8 h-5 rounded-b-control-md bg-et-surface-background shadow-[0_0_0_2px_var(--et-surface-border)]"
-  ></div>
-  <div
-    class="mx-16 h-5 rounded-b-control-md bg-et-surface-background shadow-[0_0_0_2px_var(--et-surface-border)]"
-  ></div>`;
-
-const buttonsOf = async () => {
-  const toggleOf = async (label: string) =>
-    withAction(
-      ((await button.render({ label, variant: 'transparent', size: 'sm' })) as { body: string }).body,
-      'emit:screenToggle',
-    );
-  return {
-    wholeButton: await toggleOf(SKETCHES_LABELS.wholeScreen),
-    cropButton: await toggleOf(SKETCHES_LABELS.cropScreen),
-  };
-};
-
-type Buttons = Awaited<ReturnType<typeof buttonsOf>>;
-
-const screenGutter = (group: ChangeGroup, line: number, whole: boolean, buttons: Buttons) => {
-  const { wholeButton, cropButton } = buttons;
-  const [first = ''] = group.states;
-  const count = group.states.length;
-  return html`<div
-    class="flex w-[calc(var(--sk-note)*15)] flex-col justify-center gap-space-1 self-stretch pr-space-3 text-(length:--sk-note) leading-[1.35]"
+const screenGutter = (group: ChangeGroup, line: number) =>
+  html`<div
+    class="flex flex-col justify-center self-stretch pr-space-3 text-(length:--sk-note) leading-[1.35]"
     data-sk-gutter
     style="grid-column: 1; grid-row: ${line} / span 2"
   >
-    <span class="font-ui-medium text-et-surface-text">${first}</span>
-    ${reasonLinesOf(group)
-      .map((line) => html`<span class="text-et-surface-text" data-cc-reason>${line}</span>`)
-      .join('')}
-    ${count > 1 ? html`<span class="text-et-surface-text-muted">${SKETCHES_LABELS.sameCrop(count)}</span>` : ''}
-    <span class="mt-space-1 flex">${whole ? cropButton : wholeButton}</span>
+    <span class="font-ui-medium text-et-surface-text">${group.states[0] ?? ''}</span>
   </div>`;
-};
 
 const shotsOf = async (group: ChangeGroup, whole: boolean) => {
   const state = group.states[0] ?? '';
@@ -635,12 +604,10 @@ const shotsOf = async (group: ChangeGroup, whole: boolean) => {
   const marked = markedScreen(after.body, group.areas);
   if (whole) return { current: before.body, changed: marked };
   const crop = cropOf(group.box);
-  const stack = group.states.length > 1 ? stackEdges : '';
-  return { current: cropShot(before.body, crop), changed: cropShot(marked, crop) + stack };
+  return { current: cropShot(before.body, crop), changed: cropShot(marked, crop) };
 };
 
 const screenWorld = async (view: View, mode: ScreenMode) => {
-  const buttons = await buttonsOf();
   const lines = await Promise.all(
     GROUPS.map(async (group, index) => {
       const line = 2 + index * 2;
@@ -648,14 +615,20 @@ const screenWorld = async (view: View, mode: ScreenMode) => {
       const whole = mode === 'whole' && index === 0;
       const { current, changed } = await shotsOf(group, whole);
       return (
-        screenGutter(group, line, whole, buttons) +
+        screenGutter(group, line) +
         variantCell({
           state,
           width: SCREEN_WIDTH,
           shot: current,
           place: `grid-column: 2; grid-row: ${line} / span 2`,
         }) +
-        variantCell({ state, width: SCREEN_WIDTH, shot: changed, place: `grid-column: 3; grid-row: ${line} / span 2` })
+        variantCell({
+          state,
+          width: SCREEN_WIDTH,
+          shot: changed,
+          screen: whole ? 'whole' : 'crop',
+          place: `grid-column: 3; grid-row: ${line} / span 2`,
+        })
       );
     }),
   );
@@ -718,7 +691,7 @@ const variantComments = async (row: string, phase: CommentPhase | undefined) => 
 };
 
 export default definePart<Props>({
-  note: 'A <part>@edit sketch (a direct edit without an ADR) has the rows old and new and no Verwerfen button: the server refuses a discard (EDIT-DISCARD-REFUSED), it shows both rows named, Änderung behalten (new) and Zuletzt gemergter Stand (old), each with its own Übernehmen, never folded as unverändert. Eine Zeile je Variante, ganz oben Aktuell, bei einem neuen Teil ohne Aktuell und mit dem Badge neu. Links steht der Kopf: Variante, kurzer Modellname (Tooltip mit voller Kennung und Zeit), die Notiz und Übernehmen, das einen Bestätigungsdialog öffnet, erst Bestätigen übernimmt die Variante; Übernehmen steht nur da, wenn der Sketch auf die Wahl wartet. Das Badge oben folgt dem echten Zustand: zeichnet, solange eine Variante gezeichnet wird, Wartet auf deine Wahl, wenn alle stehen (die Wahl übernimmt die Variante sofort, einen Zustand Variante gewählt gibt es nicht); was noch fehlt, steht als erster offener Punkt, sonst Pausiert. Solange sketch ready nicht bestanden hat, steht Noch nicht bereit mit der ersten Zeile seiner letzten Ablehnung und danach der letzten Änderung daneben, ohne aufgezeichnete Ablehnung der Hinweis, sketch ready auszuführen; Übernehmen fehlt dann. Zeichnet eine Variante nicht, während der Sketch wartet oder noch nicht bereit ist, steht Render fehlgeschlagen in der Fehlerfarbe mit dem ersten Fehler daneben (Variante · Zustand: Fehler, weitere als (+N)), wie die Zeile von Noch nicht bereit; solange eine Variante einen Render-Fehler hat, fehlt Übernehmen in jeder Zeile. Setzt eine Variante ein neues data-et-skip, steht im Kopf dieser Variante je Marker eine Zeile mit Warnsymbol über Übernehmen: Neuer Skip <Klassen> in <Teil> - stellt eine Prüfung stumm; wer wählt, sieht so jede stumm geschaltete Prüfung. Die offenen Punkte des Sketches stehen im Kopf der Variante, deren Übernehmen zuletzt lief, als Chip neben Übernehmen, der die Liste Offene Punkte öffnet, auch für einen Teil, der noch keine gemergte Ansicht hat. Die Notiz wächst mit dem Zoom (15 px bei 100 %, nie unter 12 px bis Einpassen); weiter herausgezoomt skaliert der Kopf mit der Fläche, unter 9 px ist sein Text ausgeblendet. Rechts stehen die Zustände in einem Raster, jeder mit Namen (13 px mal Zoom, nie unter 12 px bis Einpassen, danach skaliert er mit der Fläche, unter 9 px ausgeblendet). Die Beispielzeilen tragen eigene Namen (Stand, Entwurf 1, Entwurf 2), damit sie sich von den echten Spalten ums Bild unterscheiden. Ein Teil breiter als ein Viertel der Ansicht zeigt eine Matrix: eine Spalte je Variante, Aktuell zuerst, die Zustände als Zeilen, der Zustandsname einmal je Zeile links; beim Verschieben bleibt diese Spalte am linken Rand stehen. Einpassen nimmt Aktuell und die erste Variante, in der Matrix deren zwei Spalten; weitere erreicht man durch Verschieben. Solange der Vergleich läuft, sind alle Rahmen neutral und der Kopf zeigt vergleicht …; Zustände, deren Vergleich noch aussteht, liegen schon eingeklappt hinter einer Zeile vergleicht N Zustände …, sichtbar sind nur die bisher als geändert bekannten Zustände, neue hängen sich hinten an. Die Antwort ändert nur den Text dieser Zeile zu N unveränderte Zustände eingeklappt, das Raster springt nicht. Die eingeklappte Zeile ist so breit wie das Raster darüber und zoomt mit ihm wie die Frames, ihr Text wächst und schrumpft wie die Notiz. Danach sind unveränderte Zustände gedimmt und der erste geänderte markiert. Fügt eine Variante einen Zustand hinzu, den Aktuell nicht hat, zeigt Aktuell dort einen gestrichelten Rahmen neu in der Skizze, eine Variante ohne ihn fehlt in dieser Variante. Eine Zelle ist so breit wie der gemessene Zustand (etwa die Zoom-Pille mit offenem Tooltip) und schneidet nie ab. Beim Verschieben bleibt der Kopf jeder Zeile (Variante, Modell, Notiz, Übernehmen) wie die Zustandsspalte der Matrix am linken Rand stehen, deckend, ebenso der Text der eingeklappten Zeile. Varianten, die in jedem Zustand gleich Aktuell sind, liegen zusammen in einem zugeklappten Bereich unter den geänderten (in der Matrix eine schmale Spalte rechts), aufgeklappt wie vorher. Schlägt das Auflisten der Sketches fehl, steht im Kopf vor Verwerfen der Button Erneut laden, und jede Zeile, die noch vergleicht, zeigt statt vergleicht … in der Fehlerfarbe Vergleich fehlgeschlagen: <Grund des Servers>; die eingeklappte Zeile liest dann Vergleich von N Zuständen fehlgeschlagen. Schlägt Übernehmen oder eine andere Sketch-Aktion fehl, steht der Grund des Servers in schlichten Worten in der Fehlerfarbe im Kopf dieser Variante unter Übernehmen; der Seitenkopf bleibt ohne Fehler.',
+  note: 'A <part>@edit sketch (a direct edit without an ADR) has the rows old and new and no Verwerfen button: the server refuses a discard (EDIT-DISCARD-REFUSED), it shows both rows named, Änderung behalten (new) and Zuletzt gemergter Stand (old), each with its own Übernehmen, never folded as unverändert. Eine Zeile je Variante, ganz oben Aktuell, bei einem neuen Teil ohne Aktuell und mit dem Badge neu. Links steht der Kopf: Variante, kurzer Modellname (Tooltip mit voller Kennung und Zeit), die Notiz und Übernehmen, das einen Bestätigungsdialog öffnet, erst Bestätigen übernimmt die Variante; Übernehmen steht nur da, wenn der Sketch auf die Wahl wartet. Das Badge oben folgt dem echten Zustand: zeichnet, solange eine Variante gezeichnet wird, Wartet auf deine Wahl, wenn alle stehen (die Wahl übernimmt die Variante sofort, einen Zustand Variante gewählt gibt es nicht); was noch fehlt, steht als erster offener Punkt, sonst Pausiert. Solange sketch ready nicht bestanden hat, steht Noch nicht bereit mit der ersten Zeile seiner letzten Ablehnung und danach der letzten Änderung daneben, ohne aufgezeichnete Ablehnung der Hinweis, sketch ready auszuführen; Übernehmen fehlt dann. Zeichnet eine Variante nicht, während der Sketch wartet oder noch nicht bereit ist, steht Render fehlgeschlagen in der Fehlerfarbe mit dem ersten Fehler daneben (Variante · Zustand: Fehler, weitere als (+N)), wie die Zeile von Noch nicht bereit; solange eine Variante einen Render-Fehler hat, fehlt Übernehmen in jeder Zeile. Setzt eine Variante ein neues data-et-skip, steht im Kopf dieser Variante je Marker eine Zeile mit Warnsymbol über Übernehmen: Neuer Skip <Klassen> in <Teil> - stellt eine Prüfung stumm; wer wählt, sieht so jede stumm geschaltete Prüfung. Die offenen Punkte des Sketches stehen im Kopf der Variante, deren Übernehmen zuletzt lief, als Chip neben Übernehmen, der die Liste Offene Punkte öffnet, auch für einen Teil, der noch keine gemergte Ansicht hat. Die Notiz wächst mit dem Zoom (15 px bei 100 %, nie unter 12 px bis Einpassen); weiter herausgezoomt skaliert der Kopf mit der Fläche, unter 9 px ist sein Text ausgeblendet. Rechts stehen die Zustände in einem Raster, jeder mit Namen (13 px mal Zoom, nie unter 12 px bis Einpassen, danach skaliert er mit der Fläche, unter 9 px ausgeblendet). Die Beispielzeilen tragen eigene Namen (Stand, Entwurf 1, Entwurf 2), damit sie sich von den echten Spalten ums Bild unterscheiden. Ein Teil breiter als ein Viertel der Ansicht zeigt eine Matrix: eine Spalte je Variante, Aktuell zuerst, die Zustände als Zeilen, der Zustandsname einmal je Zeile links; beim Verschieben bleibt diese Spalte am linken Rand stehen. Einpassen nimmt Aktuell und die erste Variante, in der Matrix deren zwei Spalten; weitere erreicht man durch Verschieben. Solange der Vergleich läuft, sind alle Rahmen neutral und der Kopf zeigt vergleicht …; Zustände, deren Vergleich noch aussteht, liegen schon eingeklappt hinter einer Zeile vergleicht N Zustände …, sichtbar sind nur die bisher als geändert bekannten Zustände, neue hängen sich hinten an. Die Antwort ändert nur den Text dieser Zeile zu N unveränderte Zustände eingeklappt, das Raster springt nicht. Die eingeklappte Zeile ist so breit wie das Raster darüber und zoomt mit ihm wie die Frames, ihr Text wächst und schrumpft wie die Notiz. Danach sind unveränderte Zustände gedimmt und der erste geänderte markiert. Fügt eine Variante einen Zustand hinzu, den Aktuell nicht hat, zeigt Aktuell dort einen gestrichelten Rahmen neu in der Skizze, eine Variante ohne ihn fehlt in dieser Variante. Eine Zelle ist so breit wie der gemessene Zustand (etwa die Zoom-Pille mit offenem Tooltip) und schneidet nie ab. Beim Verschieben bleibt der Kopf jeder Zeile (Variante, Modell, Notiz, Übernehmen) wie die Zustandsspalte der Matrix am linken Rand stehen, deckend, ebenso der Text der eingeklappten Zeile. Varianten, die in jedem Zustand gleich Aktuell sind, liegen zusammen in einem zugeklappten Bereich unter den geänderten (in der Matrix eine schmale Spalte rechts), aufgeklappt wie vorher. Schlägt das Auflisten der Sketches fehl, steht im Kopf vor Verwerfen der Button Erneut laden, und jede Zeile, die noch vergleicht, zeigt statt vergleicht … in der Fehlerfarbe Vergleich fehlgeschlagen: <Grund des Servers>; die eingeklappte Zeile liest dann Vergleich von N Zuständen fehlgeschlagen. Schlägt Übernehmen oder eine andere Sketch-Aktion fehl, steht der Grund des Servers in schlichten Worten in der Fehlerfarbe im Kopf dieser Variante unter Übernehmen; der Seitenkopf bleibt ohne Fehler. The compare view shows only what differs: the state column holds only the state name, with no note about states that look the same and no text about where a change sits; a cropped cell switches to the whole screen with a faded icon button inside its frame (elements/variant-cell).',
   madeBy: ['claude-opus-5-5', 'gpt-6', 'claude-sonnet-5-5', 'design check'],
   implements: { route: '/', component: 'apps/ethlete-studio/src/app/design-parts/sketches/sketches.component.ts' },
   data: 'list',

@@ -127,5 +127,11 @@
       "authors": ["claude-opus-5-5"],
       "round": "r1"
     }
+  },
+  "portAfterMerge": {
+    "merged": ["pages/sketches", "elements/variant-cell"],
+    "parts": ["pages/sketches", "elements/variant-cell"],
+    "reasons": ["a: pages/sketches/sketches.ts - the variant and the product both changed it"],
+    "at": "2026-11-30T12:05:52.142Z"
   }
 }
