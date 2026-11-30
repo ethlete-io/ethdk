@@ -90,10 +90,11 @@
     "at": "2026-11-25T23:32:29.768Z"
   },
   "components/title-bar": {
-    "hash": "8bc950b3b56727f7",
-    "variant": "new",
-    "decidedBy": "user",
-    "at": "2026-11-24T02:34:27.155Z"
+    "hash": "31814e2a92c9e422",
+    "variant": "a",
+    "decidedBy": "plan: memory sketch-pick-by-merge (builder merges own ready sketches)",
+    "at": "2026-11-30T11:55:26.850Z",
+    "note": "merged without a pick: allowed by memory sketch-pick-by-merge (builder merges own ready sketches)"
   },
   "components/title-search": {
     "hash": "6e55bd8bc136d053",
@@ -140,10 +141,11 @@
     "note": "merged without a pick: allowed by plans/QUEUE.md B1030"
   },
   "elements/studio-menu": {
-    "hash": "baac40bad8c62600",
+    "hash": "b260917053b2a041",
     "variant": "a",
-    "decidedBy": "auto: no visible change",
-    "at": "2026-11-29T12:32:20.211Z"
+    "decidedBy": "plan: memory sketch-pick-by-merge (builder merges own ready sketches)",
+    "at": "2026-11-30T11:55:26.850Z",
+    "note": "merged without a pick: allowed by memory sketch-pick-by-merge (builder merges own ready sketches)"
   },
   "elements/variant-cell": {
     "hash": "5a6e4aa4e720857e",

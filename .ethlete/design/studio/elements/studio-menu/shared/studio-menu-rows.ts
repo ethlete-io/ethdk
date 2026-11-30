@@ -5,10 +5,15 @@ import { STUDIO_MENU_LABELS } from '../../../../../../apps/ethlete-studio/src/ap
 
 export type MenuInteraction = Exclude<Interaction, 'disabled'>;
 
-export const studioTrigger = (open: boolean, interaction?: MenuInteraction, target = open ? 'closed' : 'open') => {
+export const studioTrigger = (
+  open: boolean,
+  interaction?: MenuInteraction,
+  target = open ? 'closed' : 'open',
+  mark = studioMark(40),
+) => {
   const markup = withAction(
     button({
-      label: studioMark(40),
+      label: mark,
       variant: 'transparent',
       color: 'surface',
       size: 'sm',

@@ -43,8 +43,6 @@ const CONTENTS = {
 type Content = keyof typeof CONTENTS;
 
 const ROWS = [
-  ['linux-full-update', { ...LINUX_FULL, update: true }, 'update'],
-  ['linux-full-notice', { ...LINUX_FULL, ...CONTENTS.notice }, 'notice'],
   ['linux-left', LINUX_LEFT, 'minimize'],
   ['linux-close', LINUX_CLOSE, 'close'],
   ['windows', WINDOWS, 'maximize'],

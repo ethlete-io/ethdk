@@ -1,10 +1,10 @@
-import { definePart, drawing, html, interactionRows } from '@design-system';
+import { definePart, drawing, html } from '@design-system';
 import { buttonStyles } from '@ethlete/components/design/button';
 import type { MenuMockRow } from '@ethlete/components/design/menu';
 import { action, type MenuInteraction, studioTrigger } from './shared/studio-menu-rows';
 import anchoredDialog from '@system/components/anchored-dialog';
 import menu from '@system/components/menu';
-import logo, { studioBusyMark, studioMark } from '@system/foundations/logo';
+import logo, { studioBusyMark } from '@system/foundations/logo';
 import { setupStudioMenu } from './setup';
 import styles from './studio-menu.css?inline';
 import {
@@ -174,8 +174,7 @@ const serverPanel = async (server: Server, busy: boolean) => {
 
 const BUSY_FROZEN = 'data-et-frozen-at style="--st-studio-busy-frozen-at: 0.48"';
 
-const busyTrigger = (trigger: string) =>
-  trigger.replace(/^<button /, '<button aria-busy="true" ').replace(studioMark(40), studioBusyMark(40));
+const busyTrigger = (trigger: string) => trigger.replace(/^<button /, '<button aria-busy="true" ');
 
 export const studioMenu = async ({ open, server = 'running', submenu, interaction, option, busy = false }: Props) => {
   const drawn = typeof location !== 'undefined';
@@ -191,7 +190,7 @@ export const studioMenu = async ({ open, server = 'running', submenu, interactio
     'et-overlay-arrow st-studio-menu-arrow',
   );
   const target = busy ? (open ? 'studio-menu.busy' : 'studio-menu.busy-open') : undefined;
-  const trigger = studioTrigger(open, open ? undefined : interaction, target);
+  const trigger = studioTrigger(open, open ? undefined : interaction, target, busy ? studioBusyMark(40) : undefined);
   return {
     body: html`<div
       class="relative size-10${busy ? ' st-studio-busy' : ''}"
@@ -218,20 +217,12 @@ export const studioMenu = async ({ open, server = 'running', submenu, interactio
   };
 };
 
-const menuRows = interactionRows<Props, 'closed' | 'open', MenuInteraction, 'open'>(
-  { closed: { open: false }, open: { open: true } },
-  {
-    interactions: ['hover', 'active', 'focus-visible'],
-    force: (props, interaction) => ({ ...props, interaction }),
-    restOnly: ['open'],
-  },
-);
-
 export default definePart({
   note: 'Studio-wide actions behind the neutral logo tile: the project (repository) switch with the open one checked, Projekt öffnen…, Checkouts suchen… keeps every checkout with design work below the search folder, Projekt entfernen opens components/remove-project-dialog, whose Entfernen stops keeping the open project and shows the first one left (disabled while an action runs; the app also disables it when only one project is kept). The panel draws the SDK arrow toward the logo tile. The row Design-Server · <state> (läuft, veraltet, gestoppt) opens a submenu to its right with the rows the state allows: Neu laden, restart and stop while it runs (restart first and the label veraltet when the server runs an older cli build than the checkout), start while it is stopped. Neu laden stays enabled while an action runs. Below a separator Tastenkürzel opens components/shortcuts-dialog, Hilfe opens the Studio docs in the system browser and Über Studio opens components/about-dialog; they stay enabled while an action runs. Rows without a target (Erscheinungsbild, Einstellungen) stay hidden until a row builds their target (ADR 0337). The option states draw the second project; a pressed row takes the shared press fill (state-press), darker than the hover fill, until the press picks the row and closes the menu. The element owns its trigger, SDK panel, styles, interaction states and prototype setup. Pages place its 40-px root in the shell rail slot. While a menu action runs (server start, restart or stop, project switch, Projekt öffnen…) the menu closes as usual and the tile is aria-busy and shows the mark with blinking eyes on the unchanged tile background instead of the static mark; reopened, every action row is disabled until the work answers.',
   madeBy: ['gpt-6', 'claude-opus-5-5', 'design check', 'claude-sonnet-5-5'],
   states: {
-    ...menuRows.states,
+    closed: { open: false },
+    open: { open: true },
     'open-focus-visible': { open: true, interaction: 'focus-visible' },
     'studio-menu.server': { open: true, submenu: 'hover' },
     'studio-menu.stale': { open: true, server: 'stale', submenu: 'hover' },
@@ -242,14 +233,10 @@ export default definePart({
     'studio-menu.busy': { open: false, busy: true },
     'studio-menu.busy-open': { open: true, busy: true },
     'studio-menu.busy-server': { open: true, busy: true, submenu: 'hover' },
-    'studio-menu.busy-focus-visible': { open: false, busy: true, interaction: 'focus-visible' },
     'studio-menu.busy-open-focus-visible': { open: true, busy: true, interaction: 'focus-visible' },
   },
   describe: {
     closed: 'The neutral logo tile with the menu closed; check that the tile shows no fill or ring and no menu shows.',
-    'closed-hover': 'The logo tile hovered; check the hover fill on the tile only.',
-    'closed-active': 'The logo tile pressed; check the darker press fill on the tile.',
-    'closed-focus-visible': 'The logo tile focused by keyboard; check the focus ring around the tile, not clipped.',
     open: 'The open menu beside the tile; check Projekt with ethlete-sdk checked, then Projekt öffnen…, Checkouts suchen… and Design-Server · läuft with its arrow, Projekt entfernen in red, and Tastenkürzel, Hilfe and Über Studio, each group below a separator.',
     'open-focus-visible':
       'The menu opened by keyboard; check that the keyboard highlight sits on ethlete-sdk, the first row, and the tile shows no ring.',
@@ -271,12 +258,41 @@ export default definePart({
       'The menu reopened while an action runs; check the blinking mark in the tile, every action row disabled and Tastenkürzel, Hilfe and Über Studio enabled.',
     'studio-menu.busy-server':
       'The server submenu while an action runs; check Neu laden enabled and the restart and stop rows disabled.',
-    'studio-menu.busy-focus-visible':
-      'The busy tile focused by keyboard after the menu closed; check the focus ring around the tile with the blinking mark inside.',
     'studio-menu.busy-open-focus-visible':
       'The busy menu opened by keyboard; check the keyboard highlight on ethlete-sdk, the only enabled project row, and the blinking mark in the tile.',
   },
-  grid: menuRows.grid,
+  groups: [
+    { label: 'Menü', states: ['closed', 'open', 'open-focus-visible'] },
+    { label: 'Design-Server', states: ['studio-menu.server', 'studio-menu.stale', 'studio-menu.stopped'] },
+    {
+      label: 'Projekt',
+      states: ['studio-menu.option-hover', 'studio-menu.option-focus-visible', 'studio-menu.option-active'],
+    },
+    {
+      label: 'Aktion läuft',
+      states: [
+        'studio-menu.busy',
+        'studio-menu.busy-open',
+        'studio-menu.busy-server',
+        'studio-menu.busy-open-focus-visible',
+      ],
+    },
+  ],
+  motions: {
+    open: { from: 'closed', to: 'open' },
+    close: { from: 'open', to: 'closed' },
+    'option-press': { from: 'studio-menu.option-hover', to: 'studio-menu.option-active' },
+    'option-release': { from: 'studio-menu.option-active', to: 'studio-menu.option-hover' },
+    'busy-open': { from: 'studio-menu.busy', to: 'studio-menu.busy-open' },
+    'busy-close': { from: 'studio-menu.busy-open', to: 'studio-menu.busy' },
+    'studio-menu.busy': { from: 'studio-menu.busy', to: 'studio-menu.busy' },
+    'studio-menu.busy-open': { from: 'studio-menu.busy-open', to: 'studio-menu.busy-open' },
+    'studio-menu.busy-server': { from: 'studio-menu.busy-server', to: 'studio-menu.busy-server' },
+    'studio-menu.busy-open-focus-visible': {
+      from: 'studio-menu.busy-open-focus-visible',
+      to: 'studio-menu.busy-open-focus-visible',
+    },
+  },
   controls: { 'studio-menu': { kind: 'menu', input: ['pointer', 'keyboard'], surfaces: { open: 'open' } } },
   styles: styles + logo.styles + buttonStyles,
   implements: 'apps/ethlete-studio/src/app/design-parts/studio-menu/studio-menu.component.ts',

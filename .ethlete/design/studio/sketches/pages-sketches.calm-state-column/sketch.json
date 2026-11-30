@@ -1,11 +1,11 @@
 {
-  "target": "elements/studio-menu@sdk-trigger-states",
-  "targets": ["elements/studio-menu", "components/title-bar"],
+  "target": "pages/sketches@calm-state-column",
+  "targets": ["pages/sketches", "elements/variant-cell"],
   "status": "in progress",
-  "createdAt": "2026-11-29T17:02:00.997Z",
+  "createdAt": "2026-11-30T11:47:15.900Z",
   "createdBy": {
-    "cmd": "design sketch new elements/studio-menu components/title-bar --variants a --by claude-opus-5-5 --product studio --name sdk-trigger-states --note Zeilen entfernen, die nur den SDK-Knopf neu zeichnen; seit B1018 gehören dessen Zustände components/button",
-    "session": "992e6eec-fc56-4a9e-a70a-7d30b365d7a4"
+    "cmd": "design sketch new pages/sketches elements/variant-cell --variants a --by claude-opus-5-5 --product studio --name calm-state-column --note Die linke Spalte zeigt nur den Zustandsnamen; keine Gleich-Hinweise, keine Gründe; Zoom-Umschalter als blasser Icon-Button im Frame",
+    "session": "67065087-3694-4ee1-b71c-52967d087e6a"
   },
   "baseline": {
     "foundations/agent-logos": "bc651c568c63f7f1",
@@ -21,7 +21,7 @@
     "components/accordion": "86d21ed81549091a",
     "components/action-sheet": "40ce5570faa3c1fd",
     "components/agent-connect-dialog": "28374bf7c62d1563",
-    "components/anchored-dialog": "0767fd89c158f134",
+    "components/anchored-dialog": "59aae5e8fb68b5ec",
     "components/avatar": "b76f8b4082501ca7",
     "components/badge": "56f16d7146329a80",
     "components/banner": "9a9ea9d7d09dd15a",
@@ -86,7 +86,7 @@
     "components/tabs": "8d76126d12ac46de",
     "components/textarea": "c2fde5d09d2f49d8",
     "components/timeline": "254df2f6d83f2468",
-    "components/title-bar": "364994a4feaa3960",
+    "components/title-bar": "31814e2a92c9e422",
     "components/title-search": "6e55bd8bc136d053",
     "components/toolbar": "77067553762e0796",
     "components/tooltip": "e3bb771154f0b489",
@@ -96,27 +96,32 @@
     "components/zoom-chip": "c2203ed1933eabff",
     "elements/canvas-frames": "6317941818c9bfd4",
     "elements/part-tree": "9b57c22f1a5a2a2e",
-    "elements/shell-main": "df17e9b84a8dfc49",
-    "elements/studio-menu": "baac40bad8c62600",
+    "elements/shell-main": "49658158fe58c90a",
+    "elements/studio-menu": "b260917053b2a041",
     "elements/variant-cell": "5a6e4aa4e720857e",
     "pages/flows": "5dcd3a832cf3b9fa",
     "pages/inbox": "613e2fcd898f95f7",
     "pages/inventory": "2b5d1be0c74cba02",
     "pages/sketches": "b86641f5660701ee",
     "pages/start": "9ac236d365f1f040",
-    "pages/system": "9822430be1d4da1a",
+    "pages/system": "a6e5154b1a55366f",
     "fixtures.ts": "3577047c4437f3a2"
   },
-  "baselineTree": "21bdf0016815e02b9d83f4cce7400ad044d1dda6",
+  "baselineTree": "d1bffc076bd4a84658b29c74d1df7db2fbcb8740",
   "sharedBase": {
-    "elements/studio-menu/shared/studio-menu-rows.ts": "3f70df901a125036",
-    "components/title-bar/shared/chrome.ts": "f9ffd9eedb2243ad"
+    "pages/sketches/shared/change-crop.ts": "7c5c996fdd44ac57",
+    "pages/sketches/shared/multi-part.ts": "03d5de67a5159fb3",
+    "pages/sketches/shared/open-points.ts": "8032ea3aa0074441",
+    "pages/sketches/shared/sketch-rows.ts": "c603622ca1e7a4e6",
+    "pages/sketches/shared/sketch-status.ts": "a570e2526a940079",
+    "pages/sketches/shared/withdrawn.ts": "90ac9900fea62902"
   },
   "rounds": [
     {
       "key": "r1",
       "title": "",
-      "note": "Zeilen entfernen, die nur den SDK-Knopf neu zeichnen; seit B1018 gehören dessen Zustände components/button"
+      "note": "Die linke Spalte zeigt nur den Zustandsnamen; keine Gleich-Hinweise, keine Gründe; Zoom-Umschalter als blasser Icon-Button im Frame",
+      "drops": ["same-as-rest", "stacked"]
     }
   ],
   "variantInfo": {
