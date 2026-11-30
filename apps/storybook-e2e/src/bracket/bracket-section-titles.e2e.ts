@@ -110,7 +110,9 @@ test.describe('bracket / section titles', () => {
     await expect.poll(() => titleContrastAtStart(page, title.locator(':scope > *').first())).toBeGreaterThan(0.9);
   });
 
-  test('at rest the title starts at the scroll container start, in line with the first cards', async ({ page }) => {
+  test('at rest the title text starts at the scroll container start, in line with the first cards', async ({
+    page,
+  }) => {
     await openStory(page, SECTION_TITLES_ID);
 
     const container = page.locator('.et-scrollable-container').first();
@@ -118,7 +120,20 @@ test.describe('bracket / section titles', () => {
 
     await expect(page.locator('.et-scrollable--can-scroll')).not.toHaveCount(0);
 
-    expect(Math.abs(await textLeft(container, title))).toBeLessThanOrEqual(1);
+    const inkLeft = await title.evaluate((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (node) =>
+        node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+      );
+      const text = walker.nextNode();
+      const range = document.createRange();
+
+      if (text) range.selectNodeContents(text);
+
+      return range.getBoundingClientRect().left;
+    });
+    const containerLeft = await container.evaluate((el) => el.getBoundingClientRect().left);
+
+    expect(Math.abs(inkLeft - containerLeft)).toBeLessThanOrEqual(1);
   });
 });
 
