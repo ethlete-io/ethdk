@@ -755,7 +755,7 @@
     [shown]="shownHeightOf(row, item)"
     [crop]="cropTransform"
     [marks]="marks"
-    [stacked]="cropTransform && marks.length > 0 ? foldedOf(item.state) : []"
+    [stacked]="cropTransform && row.key !== CURRENT ? foldedOf(item.state) : []"
     [selected]="key === selectedFrame()"
   >
     <ng-container ngProjectAs="[overlay]">

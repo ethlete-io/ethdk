@@ -2138,6 +2138,13 @@ describe('SketchesComponent', () => {
       ]);
     });
 
+    it('draws no change mark in a crop of one changed area, so no mark reads as part of the design', async () => {
+      const root: HTMLElement = (await render({ rows: cropRows, camera: '100' })).nativeElement;
+
+      expect(root.querySelector('[data-sk-frame="x open"]')?.hasAttribute('data-sk-cropped')).toBe(true);
+      expect(root.querySelector('[data-sk-state="open"] [data-sk-crop-mark]')).toBeNull();
+    });
+
     it('switches one crop group to the whole screen and back', async () => {
       const fixture = await render({ rows: cropRows, camera: '100' });
       const root: HTMLElement = fixture.nativeElement;

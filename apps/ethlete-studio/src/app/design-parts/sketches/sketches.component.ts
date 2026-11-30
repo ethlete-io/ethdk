@@ -1050,6 +1050,8 @@ export class SketchesComponent {
       (box) => !moved.has(keyOf(box)) && !coversEverything(change, box),
     );
 
+    if (moves.length === 0 && areas.length === 1 && this.croppedOf(item.state)) return [];
+
     return [...moves.map(({ from, to }) => ({ ...markOf(to), from: markOf(from) })), ...areas.map(markOf)];
   }
 

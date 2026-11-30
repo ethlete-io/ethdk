@@ -1817,7 +1817,7 @@ const CASES = [
       }),
   },
   {
-    name: 'an edit of the error-toast dismiss button draws one change mark inside its cell (B997)',
+    name: 'an edit of the error-toast dismiss button shows its crop without a change mark (B997)',
     listingMayPend: 'waits for the listing itself (listingAnswered) before the pick',
     ownShard: true,
     pages: ['System'],
@@ -1831,35 +1831,20 @@ const CASES = [
           await edit();
           await namedWait(
             page,
-            'edit: change mark on the new close cell',
-            (cell) => !!document.querySelector(`${cell} [data-sk-crop-mark]`),
+            'edit: cropped new close cell',
+            (cell) => !!document.querySelector(`${cell} [data-sk-frame][data-sk-cropped]`),
             CELL,
           );
           await page.waitForTimeout(SETTLE_MS);
-          const shown = await page.evaluate((cell) => {
-            const frame = document.querySelector(`${cell} [data-sk-frame]`)?.getBoundingClientRect();
-            const marks = [...document.querySelectorAll(`${cell} [data-sk-crop-mark]`)].map((mark) =>
-              mark.getBoundingClientRect(),
-            );
-            const inside = marks.every(
-              (mark) =>
-                frame &&
-                mark.left >= frame.left - 0.5 &&
-                mark.top >= frame.top - 0.5 &&
-                mark.right <= frame.right + 0.5 &&
-                mark.bottom <= frame.bottom + 0.5,
-            );
-
-            return { count: marks.length, inside, size: marks.map((mark) => Math.round(mark.width)).join() };
-          }, CELL);
+          const marks = await page.evaluate(
+            (cell) => document.querySelectorAll(`${cell} [data-sk-crop-mark]`).length,
+            CELL,
+          );
 
           if (process.env['STUDIO_E2E_MARK_SHOT'])
             await page.locator(CELL).first().screenshot({ path: process.env['STUDIO_E2E_MARK_SHOT'] });
 
-          return {
-            ok: shown.count === 1 && shown.inside,
-            detail: `${shown.count} mark(s), ${shown.size} px wide, inside the frame: ${shown.inside}`,
-          };
+          return { ok: marks === 0, detail: `${marks} mark(s) in the cropped cell` };
         },
         {
           part: 'components/error-toast',
