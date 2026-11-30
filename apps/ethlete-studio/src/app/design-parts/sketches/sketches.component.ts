@@ -982,9 +982,16 @@ export class SketchesComponent {
     );
   }
 
-  /** In the matrix every state line fills the column: a line of narrow shots scales up to it, never past 100 %. */
+  /**
+   * In the matrix every state line fills the column at fit: a line of narrow shots scales up to it, never past 100 %.
+   * A user zoom scales each line by the same factor as the wheel preview, from the fit scale.
+   */
   protected lineScaleOf(state: string, scale = this.scale()) {
-    return this.transposed() ? Math.min(scale * this.lineFactorOf(state), Math.max(1, scale)) : scale;
+    if (!this.transposed()) return scale;
+
+    const fit = this.fitScale();
+
+    return scale * Math.min(this.lineFactorOf(state), Math.max(1, fit) / fit);
   }
 
   protected matrixShiftOf(state: string, column: number) {
