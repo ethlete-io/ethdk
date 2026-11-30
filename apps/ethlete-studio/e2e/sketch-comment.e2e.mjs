@@ -93,6 +93,14 @@ const result = await withStudio(
     if (shot) await page.screenshot({ path: shot });
     if (!placed.ok) return placed;
 
+    const focused = await page.evaluate(
+      () =>
+        document.activeElement?.closest('ethlete-sketches ethlete-comment-draft') !== null &&
+        document.activeElement?.tagName === 'TEXTAREA',
+    );
+
+    if (!focused) return { ok: false, detail: `${placed.detail}; the new draft did not focus its textarea` };
+
     const text = `e2e Kommentar ${Date.now()}`;
     const list = page.locator('ethlete-sketches ethlete-comment-list');
     const before = existsSync(commentsRoot) ? commentFiles() : [];

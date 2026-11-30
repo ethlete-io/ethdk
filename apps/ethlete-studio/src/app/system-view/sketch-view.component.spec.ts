@@ -470,6 +470,17 @@ describe('SketchViewComponent', () => {
     expect(fixture.componentInstance['sketchDraft']()?.shot).toBe('default · desktop');
   });
 
+  it('starts a comment on a named sketch with the bare part key and the sketch target', async () => {
+    const { fixture } = await render({ ...ROUNDED, target: 'components/card@busy-morph' }, noComments);
+
+    fixture.componentInstance['startComment']({ variant: 'b', shot: 'default', point: null });
+
+    expect(fixture.componentInstance.commentStore.draft()?.place).toMatchObject({
+      part: 'components/card',
+      sketch: { target: 'components/card@busy-morph', variant: 'b' },
+    });
+  });
+
   // A comment on a part without widths is fitted, never the measured frame width the server rejects.
   it('starts a comment on a part without widths as fitted, and on a part with widths at its width', async () => {
     const { fixture, root } = await render(ROUNDED, noComments);

@@ -1,5 +1,14 @@
-import { Component, computed, input, model, output, ViewEncapsulation } from '@angular/core';
-import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, TEXTAREA_IMPORTS } from '@ethlete/components';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  input,
+  model,
+  output,
+  viewChild,
+  ViewEncapsulation,
+} from '@angular/core';
+import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, TEXTAREA_IMPORTS, TextareaComponent } from '@ethlete/components';
 import { AutoSurfaceDirective, injectSemanticColorTheme, ProvideColorDirective } from '@ethlete/core';
 import { COMMENT_DRAFT_LABELS } from '../../i18n/comments-labels';
 
@@ -94,9 +103,17 @@ export class CommentDraftComponent {
   public send = output<string>();
   public discard = output();
 
+  private field = viewChild(TextareaComponent);
+
   protected readonly LABELS = COMMENT_DRAFT_LABELS;
 
   protected busy = computed(() => this.phase() === 'busy');
+
+  constructor() {
+    afterNextRender(() => {
+      if (!this.busy()) this.field()?.focus();
+    });
+  }
 
   protected submit() {
     if (this.busy() || !this.text().trim()) return;

@@ -1090,7 +1090,7 @@ export class SketchViewComponent {
 
     this.commentStore.start({
       frameId: `${variant} ${shot}`,
-      place: { part: target, state: preset?.state ?? shot, size, sketch: { target, variant } },
+      place: { part: partKeyOf(this.sketch()), state: preset?.state ?? shot, size, sketch: { target, variant } },
       point,
     });
   }

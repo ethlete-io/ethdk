@@ -24,6 +24,12 @@ const render = async (text: string, phase: CommentSendPhase | null = null, reaso
 };
 
 describe('CommentDraftComponent', () => {
+  it('focuses its textarea as soon as it opens', async () => {
+    const { element } = await render('');
+
+    expect(document.activeElement).toBe(element.querySelector('textarea'));
+  });
+
   it('sends the typed text and cancels through its German buttons', async () => {
     const { fixture, button } = await render('Zu eng\nunter dem Kopf');
     const emitted: string[] = [];
