@@ -174,10 +174,10 @@
     "note": "merged without a pick: allowed by docs/process.md:49"
   },
   "foundations/logo": {
-    "hash": "490f3ea03bd12dc7",
-    "variant": "q",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-11-30T15:43:32.417Z"
+    "hash": "656c581bad8a6293",
+    "variant": "a",
+    "decidedBy": "auto: no visible change",
+    "at": "2026-11-30T15:53:23.613Z"
   },
   "foundations/motion": "ac83e57ab4b998f1",
   "foundations/spacing": "e22f8ddd6616fbd8",

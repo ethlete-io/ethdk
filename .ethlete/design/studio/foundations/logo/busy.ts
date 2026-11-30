@@ -309,22 +309,42 @@ const EYE_TIMELINE = [
   ...steps(BLINK_AT - BLINK_HALF, BLINK_AT + BLINK_HALF, 8),
 ].sort((x, y) => x - y);
 
-const eyePath = (eye: Seg[], at?: number) =>
+const keyTimesOf = (timeline: number[]) => timeline.map((v) => r(v * 10000) / 10000).join(';');
+
+/** The SMIL tracks of the busy mark, one cycle of `dur`: the silhouette and each eye with its resting `d`, `keyTimes` and `values` for `<animate attributeName="d">`. */
+export const STUDIO_BUSY_TRACKS = {
+  dur: `${CYCLE_S}s`,
+  outer: {
+    d: pathOf(BUBBLE),
+    keyTimes: keyTimesOf(TIMELINE),
+    values: TIMELINE.map((t) => pathOf(outerAt(t))).join(';'),
+  },
+  eyes: EYES.map((eye) => ({
+    d: pathOf(eye),
+    keyTimes: keyTimesOf(EYE_TIMELINE),
+    values: EYE_TIMELINE.map((t) => pathOf(blinked(eye, t))).join(';'),
+  })),
+};
+
+const animate = (track: { keyTimes: string; values: string }) =>
+  `<animate attributeName="d" dur="${STUDIO_BUSY_TRACKS.dur}" repeatCount="indefinite" keyTimes="${track.keyTimes}" values="${track.values}" />`;
+
+const eyePath = (eye: Seg[], n: number, at?: number) =>
   at === undefined
-    ? `<path class="lg-busy-eye" fill="var(--st-tile)" d="${pathOf(eye)}"><animate attributeName="d" dur="${CYCLE_S}s" repeatCount="indefinite" keyTimes="${EYE_TIMELINE.map((v) => r(v * 10000) / 10000).join(';')}" values="${EYE_TIMELINE.map((t) => pathOf(blinked(eye, t))).join(';')}" /></path>`
+    ? `<path class="lg-busy-eye" fill="var(--st-tile)" d="${pathOf(eye)}">${animate(item(STUDIO_BUSY_TRACKS.eyes, n))}</path>`
     : `<path class="lg-busy-eye" fill="var(--st-tile)" d="${pathOf(blinked(eye, at))}"></path>`;
 
 /** The mark on a tile coloured by `--st-tile` and `--st-on-tile`; while busy its body melts into a round shape that flows through soft lobed forms as it turns, then melts back into the mark; each morph overshoots and settles like a spring, and the eyes blink once mid-loop. */
 export const studioBusyMark = (size: number, at?: number) => {
   const outer =
     at === undefined
-      ? `d="${pathOf(BUBBLE)}"><animate attributeName="d" dur="${CYCLE_S}s" repeatCount="indefinite" keyTimes="${TIMELINE.map((v) => r(v * 10000) / 10000).join(';')}" values="${TIMELINE.map((t) => pathOf(outerAt(t))).join(';')}" /></path>`
+      ? `d="${STUDIO_BUSY_TRACKS.outer.d}">${animate(STUDIO_BUSY_TRACKS.outer)}</path>`
       : `d="${pathOf(outerAt(at))}"></path>`;
   return `<svg data-et-drawing class="lg-busy block" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">
   <rect width="32" height="32" rx="8" fill="var(--st-tile)" />
   <g class="lg-busy-bubble" color="var(--st-on-tile)">
     <path fill="currentColor" ${outer}
-    ${EYES.map((eye) => eyePath(eye, at)).join('')}
+    ${EYES.map((eye, n) => eyePath(eye, n, at)).join('')}
   </g>
 </svg>`;
 };
