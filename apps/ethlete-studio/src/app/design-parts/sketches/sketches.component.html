@@ -97,50 +97,20 @@
                 @for (block of matrixBlocks(); track $index; let blockIndex = $index) {
                   @let offset = blockIndex * matrixStride();
                   @for (state of block.states; track part() + ' ' + state; let line = $index) {
-                    @let group = headHidden() ? undefined : groupOfState().get(state);
                     <div
                       #gutter
                       [style.font-size.px]="noteSize()"
-                      [style.width.px]="group ? noteSize() * 15 : null"
                       [style.grid-row]="matrixTop() + 1 + line * 2 + ' / span 2'"
                       [style.grid-column]="offset + 1"
                       [style.padding-left.px]="blockIndex > 0 ? COLUMN_GAP : null"
                       [style.zoom]="chromeZoom()"
                       [attr.data-sk-block]="blockIndex"
+                      [attr.data-sk-group-size]="groupOfState().get(state)?.states?.length ?? null"
                       [class]="headHidden() ? 'text-transparent' : 'text-et-surface-text'"
                       class="flex flex-col justify-center gap-space-1 self-stretch pr-space-3 leading-[1.35]"
                       data-sk-gutter
                     >
-                      <span class="font-ui-medium [text-box:trim-both_cap_alphabetic]">{{ state }}</span>
-                      @for (reason of group?.reasons ?? []; track $index) {
-                        <span class="[text-box:trim-both_cap_alphabetic]" data-sk-crop-reason>{{
-                          reasonTextOf(reason)
-                        }}</span>
-                      }
-                      @if (group && group.states.length > 1) {
-                        <span
-                          [class.text-et-surface-text-muted]="!headHidden()"
-                          class="[text-box:trim-both_cap_alphabetic]"
-                          data-sk-crop-count
-                          >{{ LABELS.sameCrop(group.states.length) }}</span
-                        >
-                      }
-                      @if (group && !group.whole) {
-                        @let whole = !croppedOf(state);
-                        <span [style.height.px]="screenToggleHold()" class="mt-space-1 flex">
-                          <button
-                            #screenToggle
-                            (click)="toggleScreen(state)"
-                            et-button
-                            type="button"
-                            variant="transparent"
-                            size="sm"
-                            data-sk-screen-toggle
-                          >
-                            {{ whole ? LABELS.cropScreen : LABELS.wholeScreen }}
-                          </button>
-                        </span>
-                      }
+                      <span class="font-ui-medium [text-box:trim-both_cap_alphabetic]">{{ stateNameOf(state) }}</span>
                     </div>
                   }
                   @for (row of matrixRows(); track row.key; let column = $index) {
@@ -471,16 +441,7 @@
                         context: { $implicit: row, item, column: column + 1, line: gridLineOf(index) }
                       "
                     />
-                  } @else if (restOfIn(row, state)) {
-                    <span
-                      [style.grid-column]="column + 1"
-                      [style.grid-row]="gridLineOf(index)"
-                      [style.font-size.px]="labelFont()"
-                      [attr.data-sk-folded-cell]="state"
-                      class="self-center cap-trim font-code leading-[1.35] whitespace-nowrap text-et-surface-text-muted"
-                      >{{ LABELS.foldedToRest }}</span
-                    >
-                  } @else {
+                  } @else if (!restOfIn(row, state)) {
                     <div
                       [style.grid-column]="column + 1"
                       [style.grid-row]="gridLineOf(index)"
@@ -747,7 +708,6 @@
     [stateHidden]="transposed() || !!grid()"
     [same]="isSame(row, item.changed)"
     [inherited]="!!item.inherited"
-    [sameAsRest]="grid() ? [] : (item.restOf ?? [])"
     [loading]="loadingShots().has(key)"
     [frameKey]="key"
     [width]="item.width ?? row.width"
@@ -755,8 +715,9 @@
     [shown]="shownHeightOf(row, item)"
     [crop]="cropTransform"
     [marks]="marks"
-    [stacked]="cropTransform && row.key !== CURRENT ? foldedOf(item.state) : []"
+    [screen]="row.key === CURRENT ? null : screenOf(item.state)"
     [selected]="key === selectedFrame()"
+    (screenToggle)="toggleScreen(item.state)"
   >
     <ng-container ngProjectAs="[overlay]">
       @if (commentTargeting() && row.key !== CURRENT) {

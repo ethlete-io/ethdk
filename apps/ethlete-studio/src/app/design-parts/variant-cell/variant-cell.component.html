@@ -14,14 +14,6 @@
     ><span [class.hidden]="stateHidden()">{{ state() }}{{ note() ? LABELS.stateSeparator : '' }}</span
     >{{ note() }}</span
   >
-  @if (sameAsRest().length > 0) {
-    <span
-      [style.font-size.px]="labelFont()"
-      class="min-w-0 cap-trim font-code text-(length:--sk-label) leading-[1.35] text-et-surface-text-muted wrap-anywhere"
-      data-sk-same-as-rest
-      >{{ LABELS.sameAsRest(sameAsRest(), state()) }}</span
-    >
-  }
 </span>
 <div class="relative row-start-2 flex min-w-0 flex-col self-start">
   <ng-content select="[overlay]" />
@@ -32,9 +24,9 @@
     [attr.data-sk-frame]="frameKey()"
     [attr.data-selected]="selected() ? '' : null"
     [attr.data-sk-cropped]="crop() ? '' : null"
-    [class]="frameClass()"
+    [class]="FRAME_RING"
     [class.opacity-50]="dimmed()"
-    class="relative overflow-clip @container-size [overflow-clip-margin:8px]"
+    class="group/sk-frame relative overflow-clip @container-size [overflow-clip-margin:8px]"
   >
     <!-- A zoom preview changes the stroke variables; inherited into the shot they re-style all of it, in WebKit every frame. -->
     <div
@@ -115,32 +107,40 @@
       >
     }
     <span class="pointer-events-none absolute inset-0" data-frame-border></span>
-  </div>
-  @if (stacked().length > 0) {
-    @for (inset of STACK_INSETS; track inset) {
-      <div
-        [style.margin-inline.px]="inset / previewScale()"
-        [style.height]="chromeLength()('calc(var(--spacing) * 1.25)')"
-        class="h-1.25 rounded-b-control-sm bg-et-surface-background shadow-[0_0_0_var(--sk-stroke)_var(--et-surface-border)]"
-        data-sk-crop-stack
-      ></div>
+    @if (screen(); as mode) {
+      <span
+        [style.zoom]="chromeZoom()"
+        class="absolute top-space-2 right-space-2 z-2 flex opacity-25 transition-opacity group-hover/sk-frame:opacity-60 focus-within:opacity-100 hover:opacity-100 motion-reduce:transition-none"
+        data-sk-screen-toggle
+      >
+        <button
+          [attr.aria-label]="mode === 'crop' ? LABELS.wholeScreen : LABELS.cropScreen"
+          [attr.data-sk-screen]="mode"
+          (click)="screenToggle.emit()"
+          et-icon-button
+          type="button"
+          variant="transparent"
+          color="surface"
+          size="sm"
+        >
+          <svg
+            class="et-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.3"
+            aria-hidden="true"
+          >
+            @if (mode === 'crop') {
+              <rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1" />
+            } @else {
+              <path d="M4 8h8" stroke-linecap="round" />
+            }
+          </svg>
+        </button>
+      </span>
     }
-    <button
-      [style.font-size.px]="labelFont()"
-      [style.width.px]="frameWidth()"
-      [style.margin-top]="chromeLength()('var(--space-1)')"
-      [attr.aria-expanded]="stackedOpen()"
-      (click)="stackedOpen.set(!stackedOpen())"
-      class="mt-space-1 cursor-pointer text-left text-(length:--sk-label) leading-[1.35] text-et-surface-text-muted wrap-anywhere"
-      data-sk-stack-states
-      type="button"
-    >
-      <span class="block cap-trim">{{ LABELS.stackedStates(stacked()) }}</span>
-      @if (stackedOpen()) {
-        <span class="mt-space-1 block cap-trim font-code" data-sk-stack-names>{{
-          LABELS.stackedStatesNames(stacked())
-        }}</span>
-      }
-    </button>
-  }
+  </div>
 </div>

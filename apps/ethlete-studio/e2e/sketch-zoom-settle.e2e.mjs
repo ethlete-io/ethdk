@@ -35,11 +35,8 @@ const INK_MARGIN_PX = 8;
 const TEXT_INK_MARGIN_PX = 4;
 const TEXT_SELECTORS = [
   '[data-sk-label-text]',
-  '[data-sk-same-as-rest]',
-  '[data-sk-stack-states]',
   '[data-sk-line-head]',
   '[data-sk-column-head]',
-  '[data-sk-folded-cell]',
   '[data-sk-missing] > div',
   '[data-sk-head-name]',
   '[data-sk-head-tag]',
@@ -151,18 +148,13 @@ const startProbe = (page) =>
 
       return spreads.length === 0 ? null : Math.max(...spreads) * scaleOf(element);
     };
-    const stacks = () =>
+    const toggles = () =>
       [...document.querySelectorAll('ethlete-sketches ethlete-variant-cell')].flatMap((cell) => {
         const frame = cell.querySelector('[data-sk-frame]')?.getBoundingClientRect();
-        const states = cell.querySelector('[data-sk-stack-states]')?.getBoundingClientRect();
-        const heights = [...cell.querySelectorAll('[data-sk-crop-stack]')].map(
-          (stack) => stack.getBoundingClientRect().height,
-        );
+        const button = cell.querySelector('[data-sk-screen-toggle] button')?.getBoundingClientRect();
 
-        const text = cell.querySelector('[data-sk-stack-states] > span')?.getBoundingClientRect();
-
-        return frame && states && heights.length > 0
-          ? [{ heights, below: states.top - frame.bottom, text: text ? text.top - states.top : null }]
+        return frame && button
+          ? [{ size: button.width, top: button.top - frame.top, right: frame.right - button.right }]
           : [];
       });
     const read = () =>
@@ -213,7 +205,7 @@ const startProbe = (page) =>
       probe.samples.push({
         at: performance.now(),
         cells: read(),
-        stacks: stacks(),
+        toggles: toggles(),
         dashed: dashed(),
         gutters: gutters(),
       });
@@ -245,20 +237,13 @@ const diffOf = (preview, settled) => {
     if (cell.ring !== null && after.ring !== null && Math.abs(cell.ring - after.ring) > STROKE_TOLERANCE_PX)
       faults.push(`${cell.key} frame ring ${cell.ring.toFixed(2)} -> ${after.ring.toFixed(2)} px`);
   }
-  preview.stacks.forEach((stack, index) => {
-    const after = settled.stacks[index];
+  preview.toggles.forEach((toggle, index) => {
+    const after = settled.toggles[index];
 
     if (!after) return;
-    stack.heights.forEach((height, edge) => {
-      if (Math.abs(height - after.heights[edge]) > POSITION_TOLERANCE_PX)
-        faults.push(`crop stack ${index}.${edge} height ${height.toFixed(1)} -> ${after.heights[edge].toFixed(1)} px`);
-    });
-    if (Math.abs(stack.below - after.below) > POSITION_TOLERANCE_PX)
-      faults.push(`crop stack ${index} label below frame ${stack.below.toFixed(1)} -> ${after.below.toFixed(1)} px`);
-    if (stack.text !== null && after.text !== null && Math.abs(stack.text - after.text) > POSITION_TOLERANCE_PX)
-      faults.push(
-        `crop stack ${index} label text ${stack.text.toFixed(1)} -> ${after.text.toFixed(1)} px below its box`,
-      );
+    for (const side of ['size', 'top', 'right'])
+      if (Math.abs(toggle[side] - after[side]) > POSITION_TOLERANCE_PX)
+        faults.push(`screen toggle ${index} ${side} ${toggle[side].toFixed(1)} -> ${after[side].toFixed(1)} px`);
   });
   const gutterOf = new Map(settled.gutters.map((gutter) => [gutter.key, gutter]));
 
@@ -512,13 +497,13 @@ const chromeHoldsWhenWheelZoomSettles = async (
 
   if (!preview || !settled) return { ok: false, detail: `no preview sample among ${samples.length} frames` };
   if (preview.cells.length === 0) return { ok: false, detail: 'no sketch frame in the preview' };
-  if (preview.stacks.length === 0) return { ok: false, detail: 'no crop stack in the preview' };
+  if (preview.toggles.length === 0) return { ok: false, detail: 'no screen toggle in the preview' };
 
   const faults = [...diffOf(preview, settled), ...(await inkFaultsOf(page, previewInk, settledInk))];
 
   return {
     ok: faults.length === 0,
-    detail: `${preview.cells.length} cells, ${preview.gutters.length} side labels, ${preview.dashed.length} dashed boxes, ${preview.stacks.length} crop stacks compared preview vs settled${
+    detail: `${preview.cells.length} cells, ${preview.gutters.length} side labels, ${preview.dashed.length} dashed boxes, ${preview.toggles.length} screen toggles compared preview vs settled${
       faults.length
         ? `; ${faults.slice(0, 12).join('; ')}${faults.length > 12 ? `; +${faults.length - 12} more` : ''}`
         : ''
