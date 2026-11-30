@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
+import { sizeOf } from './vitest.temp-size';
 
 // Every temp dir a spec or the code under test creates lands in this one, so afterAll removes them all.
 const originalTmpdir = process.env['TMPDIR'];
@@ -20,13 +21,6 @@ const originalStateHome = process.env['XDG_STATE_HOME'];
 process.env['XDG_STATE_HOME'] = join(specTmpdir, 'state');
 
 const TEMP_WARN_BYTES = 50 * 1024 * 1024;
-
-const sizeOf = (dir: string): number =>
-  readdirSync(dir, { withFileTypes: true }).reduce((sum, entry) => {
-    const path = join(dir, entry.name);
-
-    return sum + (entry.isDirectory() ? sizeOf(path) : entry.isFile() ? statSync(path).size : 0);
-  }, 0);
 
 afterAll(() => {
   const size = sizeOf(specTmpdir);
