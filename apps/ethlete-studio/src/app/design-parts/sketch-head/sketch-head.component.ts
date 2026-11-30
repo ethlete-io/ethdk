@@ -90,6 +90,7 @@ export class SketchHeadComponent {
   });
 
   protected hasLead = computed(() => this.badge() !== null || this.withdrawnCount() > 0);
+  protected switchLeads = computed(() => this.badge() === null && this.withdrawnCount() > 0);
 
   protected selectRound(value: unknown) {
     if (typeof value === 'string' && value !== this.round()) this.roundChange.emit(value);

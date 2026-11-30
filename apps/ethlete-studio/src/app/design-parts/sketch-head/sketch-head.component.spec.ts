@@ -114,7 +114,41 @@ describe('SketchHeadComponent', () => {
     }
 
     expect(buttons.size).toBe(1);
-    expect(root.querySelector('[data-sk-toolbar]')?.classList.contains('ps-space-3')).toBe(true);
+  });
+
+  it('pads an icon button at the start as much as the trash at the end', async () => {
+    const { fixture, root, host } = await setup();
+    const padding = () => {
+      const classes = root.querySelector('[data-sk-toolbar]')?.classList;
+
+      return ['ps-space-1', 'ps-space-3', 'pe-space-1'].filter((name) => classes?.contains(name)).join(' ');
+    };
+    const seen: string[] = [];
+
+    for (const [status, withdrawnCount] of [
+      ['waiting', 3],
+      ['waiting', 0],
+      ['drawing', 0],
+      [null, 0],
+    ] as const) {
+      host.status.set(status);
+      host.withdrawnCount.set(withdrawnCount);
+      await fixture.whenStable();
+      seen.push(`${status} ${withdrawnCount}: ${padding()}`);
+    }
+
+    host.status.set(null);
+    host.withdrawnCount.set(3);
+    await fixture.whenStable();
+    seen.push(`switch first: ${padding()}`);
+
+    expect(seen).toEqual([
+      'waiting 3: ps-space-1 pe-space-1',
+      'waiting 0: ps-space-1 pe-space-1',
+      'drawing 0: ps-space-1 pe-space-1',
+      'null 0: ps-space-1 pe-space-1',
+      'switch first: ps-space-3 pe-space-1',
+    ]);
   });
 
   it.each([
