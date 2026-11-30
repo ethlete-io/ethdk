@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0-next.108
+
+### Minor Changes
+
+- New `etScrollableMaskHole` keeps a sticky child opaque at the faded edge of an `et-scrollable`; bracket section titles use it and stick at the container start.
+- Tab groups and nav tabs fade the edges of an overflowing bar like a plain `<et-scrollable>`; the new `renderMasks` input (default `true`) turns the fade off per bar.
+- Customize carousel navigation arrows per carousel with the `controlIcon` input and the `--et-carousel-control-icon-size` token.
+
+### Patch Changes
+
+- A bracket section title at rest starts in line with the first cards again, also when the `<et-scrollable>` can scroll; a stuck title moves just past the start fade only while that fade shows.
+- The default bracket section title has no start padding, so its text lines up with the card edge.
+- Nav tabs draw no underline and select no link when no link matches the current route. Before, the first link showed the underline.
+- `etScrollableMaskHole` finds its scrollable through a small token, so a component that uses it (the bracket) no longer bundles the whole `ScrollableDirective`.
+
 ## 1.0.0-next.107
 
 ### Patch Changes
