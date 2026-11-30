@@ -26,7 +26,7 @@ import {
 import { BRACKET_FINAL_ALIGNMENT, ComputedBracketGrid, CreateBracketGridConfig } from './types';
 import { resolveBracketGridRowSpan } from './row-span';
 import { buildSingleEliminationGrid } from './single-elimination';
-import { createBracketGridSections, doubleEliminationRoundSection } from './sections';
+import { createBracketGridSections, doubleEliminationRoundSection, sectionTitleSpace } from './sections';
 import { BracketRuntimeError } from '../../bracket-runtime-error';
 import { BRACKET_ERROR_CODES } from '../../bracket-errors';
 
@@ -40,16 +40,17 @@ const createOneSidedGrid = <TRoundData, TMatchData>(
   components: BracketComponents<TRoundData, TMatchData>,
   // eslint-disable-next-line max-params -- grid builder signature (data, options, components)
 ): ComputedBracketGrid<TRoundData, TMatchData> => {
-  const titleHeight = options.sectionTitleHeight ?? 0;
-  const grid = buildSingleEliminationGrid(bracketData, options, components, titleHeight);
+  const titleSpace = sectionTitleSpace(options);
+  const grid = buildSingleEliminationGrid(bracketData, options, components, titleSpace);
 
   return {
     ...grid,
     sections: createBracketGridSections({
       columns: grid.columns,
       sectionOf: doubleEliminationRoundSection,
-      titleHeight,
-      tops: { upper: titleHeight, lower: titleHeight, finals: titleHeight },
+      titleHeight: options.sectionTitleHeight ?? 0,
+      titleGap: options.sectionTitleGap,
+      tops: { upper: titleSpace, lower: titleSpace, finals: titleSpace },
     }),
   };
 };
@@ -141,7 +142,7 @@ const buildDoubleEliminationGrid = <TRoundData, TMatchData>(
 ): ComputedBracketGrid<TRoundData, TMatchData> => {
   const resolvedOptions = resolveBracketGridRowSpan(bracketData, options);
   const grid = createBracketGrid<TRoundData, TMatchData>({ spanElementWidth: resolvedOptions.columnWidth });
-  const sectionTitleHeight = options.sectionTitleHeight ?? 0;
+  const titleSpace = sectionTitleSpace(options);
 
   const presentUpperBracketRounds = Array.from(
     bracketData.roundsByType.get(DOUBLE_ELIMINATION_BRACKET_ROUND_TYPE.UPPER_BRACKET)?.values() ?? [],
@@ -232,8 +233,8 @@ const buildDoubleEliminationGrid = <TRoundData, TMatchData>(
     const element = createBracketElement<TRoundData, TMatchData>({
       area: '.',
       type: 'roundGap',
-      elementHeight: options.rowRoundGap + sectionTitleHeight,
-      partHeights: [options.rowRoundGap + sectionTitleHeight],
+      elementHeight: options.rowRoundGap + titleSpace,
+      partHeights: [options.rowRoundGap + titleSpace],
     });
 
     pushElement(element);
@@ -243,7 +244,7 @@ const buildDoubleEliminationGrid = <TRoundData, TMatchData>(
 
   /** The band above the upper bracket and the finals that holds their section titles. */
   const pushSectionTitleBand = (pushSection: (section: BracketMasterColumnSection<TRoundData, TMatchData>) => void) => {
-    if (!sectionTitleHeight) return;
+    if (!titleSpace) return;
 
     const { masterColumnSection, pushSubColumn } = createBracketMasterColumnSection<TRoundData, TMatchData>({
       type: 'gap',
@@ -256,8 +257,8 @@ const buildDoubleEliminationGrid = <TRoundData, TMatchData>(
       createBracketElement<TRoundData, TMatchData>({
         area: '.',
         type: 'colGap',
-        elementHeight: sectionTitleHeight,
-        partHeights: [sectionTitleHeight],
+        elementHeight: titleSpace,
+        partHeights: [titleSpace],
       }),
     );
     pushSubColumn(subColumn);
@@ -460,8 +461,8 @@ const buildDoubleEliminationGrid = <TRoundData, TMatchData>(
     const upperLowerGapElement = createBracketElement<TRoundData, TMatchData>({
       area: '.',
       type: 'roundGap',
-      elementHeight: options.rowRoundGap + sectionTitleHeight,
-      partHeights: [options.rowRoundGap + sectionTitleHeight],
+      elementHeight: options.rowRoundGap + titleSpace,
+      partHeights: [options.rowRoundGap + titleSpace],
     });
 
     upperLowerGapSubColumn.pushElement(upperLowerGapElement);
@@ -551,8 +552,7 @@ const buildDoubleEliminationGrid = <TRoundData, TMatchData>(
           columnWidth: options.continueElement.columnWidth,
           elementHeight: options.continueElement.elementHeight,
           headerOffset:
-            sectionTitleHeight +
-            (options.roundHeaderHeight > 0 ? options.roundHeaderHeight + options.roundHeaderGap : 0),
+            titleSpace + (options.roundHeaderHeight > 0 ? options.roundHeaderHeight + options.roundHeaderGap : 0),
           component: components.continue,
           matches: continueMatches,
         }),
@@ -574,7 +574,8 @@ const buildDoubleEliminationGrid = <TRoundData, TMatchData>(
     sections: createBracketGridSections({
       columns: finalizedGrid.columns,
       sectionOf: doubleEliminationRoundSection,
-      titleHeight: sectionTitleHeight,
+      titleHeight: options.sectionTitleHeight ?? 0,
+      titleGap: options.sectionTitleGap,
       tops: {
         upper: upperRows?.dimensions.top,
         lower: lowerRows?.dimensions.top,

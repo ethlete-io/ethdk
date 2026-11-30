@@ -27,6 +27,7 @@ export const BRACKET_DENSITY_PRESETS: Record<BracketDensity, Partial<BracketLayo
     roundHeaderHeight: 34,
     roundHeaderGap: 12,
     sectionTitleHeight: 28,
+    sectionTitleGap: 8,
     columnGap: 32,
     rowGap: 16,
     rowRoundGap: 12,

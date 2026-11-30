@@ -9,13 +9,19 @@ const FINALS_SECTION = '[data-section="finals"]';
 
 function leftEdges(container: Locator, title: Locator) {
   return Promise.all([
-    container.evaluate(
-      (el) =>
-        el.getBoundingClientRect().left +
-        (parseFloat(getComputedStyle(el).getPropertyValue('--et-scrollable-start-fade')) || 0),
-    ),
+    container.evaluate((el) => el.getBoundingClientRect().left),
     title.evaluate((el) => el.getBoundingClientRect().left),
   ]);
+}
+
+function textLeft(container: Locator, title: Locator) {
+  return Promise.all([
+    container.evaluate((el) => el.getBoundingClientRect().left),
+    title
+      .locator(':scope > *')
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().left),
+  ]).then(([containerLeft, left]) => left - containerLeft);
 }
 
 async function expectTitleStaysAtStart(container: Locator, title: Locator) {
@@ -96,7 +102,28 @@ test.describe('bracket / section titles', () => {
       .poll(() => container.evaluate((el) => getComputedStyle(el).getPropertyValue('--et-scrollable-start-fade')))
       .toBe('25px');
 
-    await expect.poll(() => titleContrastAtStart(page, title)).toBeGreaterThan(0.9);
+    await expect.poll(() => textLeft(container, title)).toBeGreaterThanOrEqual(25);
+    await expect.poll(() => titleContrastAtStart(page, title.locator(':scope > *').first())).toBeGreaterThan(0.9);
+  });
+
+  test('the title text keeps its place from rest through the fade animation to a far scroll', async ({ page }) => {
+    await openStory(page, SECTION_TITLES_ID);
+
+    const container = page.locator('.et-scrollable-container').first();
+    const title = page.locator(UPPER_TITLE);
+    const atRest = await textLeft(container, title);
+
+    expect(atRest).toBeGreaterThanOrEqual(25);
+
+    await container.evaluate((el) => {
+      el.scrollLeft = 60;
+    });
+    expect(Math.abs((await textLeft(container, title)) - atRest)).toBeLessThanOrEqual(1);
+
+    await container.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth / 2;
+    });
+    await expect.poll(async () => Math.abs((await textLeft(container, title)) - atRest)).toBeLessThanOrEqual(1);
   });
 });
 

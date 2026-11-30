@@ -63,6 +63,7 @@ export const createBracketGridConfig = (
   swissGroupPadding: settings.swissGroupPadding,
   swissGroupBorderWidth: settings.swissGroupBorderWidth,
   sectionTitleHeight: settings.showSectionTitles ? settings.sectionTitleHeight : 0,
+  sectionTitleGap: settings.sectionTitleGap,
   finalAlignment: settings.finalAlignment,
   continueElement:
     settings.showContinueElement && dataLayout === BRACKET_DATA_LAYOUT.LEFT_TO_RIGHT

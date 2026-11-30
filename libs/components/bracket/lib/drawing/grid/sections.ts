@@ -27,7 +27,7 @@ export type BracketGridSection<TRoundData = unknown, TMatchData = unknown> = {
   rounds: BracketRound<TRoundData, TMatchData>[];
   /** The box around the section's round headers and matches, from the top of the grid rows it occupies. */
   dimensions: Dimensions;
-  /** The band above `dimensions` the grid reserved for the section's title - `sectionTitleHeight` high. */
+  /** The band the grid reserved for the section's title, `sectionTitleHeight` high and `sectionTitleGap` above `dimensions`. */
   titleDimensions: Dimensions;
 };
 
@@ -48,9 +48,13 @@ export const doubleEliminationRoundSection = (round: BracketRound<unknown, unkno
   }
 };
 
+/** The space a grid reserves above each section for its title and the gap under it. */
+export const sectionTitleSpace = (options: { sectionTitleHeight?: number; sectionTitleGap?: number }) =>
+  options.sectionTitleHeight ? options.sectionTitleHeight + (options.sectionTitleGap ?? 0) : 0;
+
 /**
  * Groups a finalized grid's headers and matches into sections and measures each one, with its title band
- * `titleHeight` px above it. A section starts at its `tops` entry, where the grid builder gives one, so the
+ * `titleHeight` px high, `titleGap` px above it. A section starts at its `tops` entry, where the grid builder gives one, so the
  * titles of sections that share a row line up; otherwise at its highest element. Sections come in
  * {@link BRACKET_SECTION_KEY} order; an empty one is left out.
  */
@@ -58,6 +62,7 @@ export const createBracketGridSections = <TRoundData, TMatchData>(config: {
   columns: FinalizedBracketColumn<TRoundData, TMatchData>[];
   sectionOf: (round: BracketRound<TRoundData, TMatchData>) => BracketSectionKey;
   titleHeight: number;
+  titleGap?: number;
   tops?: Partial<Record<BracketSectionKey, number>>;
 }): BracketGridSection<TRoundData, TMatchData>[] => {
   const found = new Map<
@@ -100,7 +105,12 @@ export const createBracketGridSections = <TRoundData, TMatchData>(config: {
         name: BRACKET_SECTION_DEFAULT_NAMES[key],
         rounds: Array.from(box.rounds),
         dimensions: { top, left: box.left, width, height: box.bottom - top },
-        titleDimensions: { top: top - config.titleHeight, left: box.left, width, height: config.titleHeight },
+        titleDimensions: {
+          top: top - (config.titleGap ?? 0) - config.titleHeight,
+          left: box.left,
+          width,
+          height: config.titleHeight,
+        },
       },
     ];
   });

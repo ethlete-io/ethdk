@@ -181,6 +181,11 @@ export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
     transform: optionalNumberAttribute,
   });
 
+  /** The space between each section title and the first row of its part, in px. */
+  public sectionTitleGap = input<number | undefined, OptionalNumberInput>(undefined, {
+    transform: optionalNumberAttribute,
+  });
+
   /**
    * Where a left-to-right double elimination draws its final and bracket reset: `'upper'` (the default)
    * level with the upper bracket final, or `'center'` between the upper and the lower bracket final.
@@ -289,6 +294,7 @@ export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
         hideRoundHeaders: this.hideRoundHeaders() ?? this.config.hideRoundHeaders,
         showSectionTitles: this.showSectionTitles() ?? this.config.showSectionTitles,
         sectionTitleHeight: this.sectionTitleHeight() ?? this.config.sectionTitleHeight,
+        sectionTitleGap: this.sectionTitleGap() ?? this.config.sectionTitleGap,
         finalAlignment: this.finalAlignment() ?? this.config.finalAlignment,
         showContinueElement: this.showContinueElement() ?? this.config.showContinueElement,
         continueColumnWidth: this.continueColumnWidth() ?? this.config.continueColumnWidth,

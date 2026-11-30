@@ -38,6 +38,7 @@
      measured scrollbar and a solid layer keeps the scrollbar strip opaque. */
   .et-scrollable.et-scrollable--masked.et-scrollable--can-scroll > .et-scrollable-wrapper > .et-scrollable-container {
     --et-scrollable-start-fade: var(--_et-scrollable-mask-start);
+    --et-scrollable-start-fade-size: var(--_et-scrollable-mask-length);
 
     mask-image:
       linear-gradient(
@@ -82,6 +83,7 @@
     > .et-scrollable-wrapper
     > .et-scrollable-container {
     --et-scrollable-start-fade: 0px;
+    --et-scrollable-start-fade-size: 0px;
 
     mask-image:
       linear-gradient(

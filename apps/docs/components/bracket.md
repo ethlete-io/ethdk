@@ -339,6 +339,7 @@ shipped default listed below. The resolved set is on the component as `settings(
 | `roundHeaderLevel`        | `3`          | `aria-level` the default round headers announce themselves at.                                                             |
 | `showSectionTitles`       | `false`      | Title the parts of a double elimination - see [Section titles](#section-titles).                                           |
 | `sectionTitleHeight`      | `40`         | Height of the section title band.                                                                                          |
+| `sectionTitleGap`         | `12`         | Space between the section title band and the first row of its part.                                                        |
 | `finalAlignment`          | `'upper'`    | Where a double elimination draws its finals - see [Final alignment](#final-alignment).                                     |
 
 ### The final's own column
@@ -590,8 +591,10 @@ ignores `finalAlignment`.
 Set `showSectionTitles` to title each part of a double-elimination bracket - the upper bracket, the
 lower bracket and the finals. A title sits in a band of its own above its part, and stays at the inline
 start of the scroll container while the bracket scrolls sideways, so a viewer deep in the later rounds
-still sees which bracket they are in. Inside a faded `<et-scrollable>` a stuck title sits just past the
-start fade, so it stays opaque while the cards and its rule fade at the edge.
+still sees which bracket they are in. Inside a faded `<et-scrollable>` that can scroll, the title text
+starts one fade width in from the start edge, at rest and while scrolling, so it never moves and never
+fades; the cards and the title's rule fade at the edge. `sectionTitleGap` leaves space between the title
+band and the first row of its part.
 
 ```html
 <et-scrollable>
@@ -603,9 +606,10 @@ start fade, so it stays opaque while the cards and its rule fade at the edge.
 | ----------------------- | ------------------------------------- | --------------------------------------------------------- |
 | `showSectionTitles`     | `false`                               | Draw the section titles.                                  |
 | `sectionTitleHeight`    | `40` (`28` in compact density)        | Height of the band each title gets above its part, in px. |
+| `sectionTitleGap`       | `12` (`8` in compact density)         | Space between the title band and its part, in px.         |
 | `sectionTitleComponent` | `BracketDefaultSectionTitleComponent` | The title card, from `BRACKET_DEFAULT_CARDS` or your own. |
 
-All three are also keys of `provideBracketConfig`. The titles are off by default because the band makes
+All four are also keys of `provideBracketConfig`. The titles are off by default because the band makes
 the bracket taller. Only the left-to-right double elimination layout has parts to title; single
 elimination, swiss and the [mirrored layouts](#mirrored-layouts) ignore the setting.
 

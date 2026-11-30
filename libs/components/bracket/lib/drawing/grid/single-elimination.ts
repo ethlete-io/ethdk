@@ -72,7 +72,7 @@ export const buildSingleEliminationGrid = <TRoundData, TMatchData>(
   bracketData: Bracket<TRoundData, TMatchData>,
   options: CreateBracketGridConfig,
   components: BracketComponents<TRoundData, TMatchData>,
-  sectionTitleHeight: number,
+  titleSpace: number,
   // eslint-disable-next-line max-params -- grid builder signature plus the title band height
 ): ComputedBracketGrid<TRoundData, TMatchData> => {
   const grid = createBracketGrid<TRoundData, TMatchData>({ spanElementWidth: options.columnWidth });
@@ -130,7 +130,7 @@ export const buildSingleEliminationGrid = <TRoundData, TMatchData>(
     });
     pushSubColumn(sub);
 
-    if (sectionTitleHeight) mutableMasterColumn.pushSection(createSectionTitleBand(sectionTitleHeight));
+    if (titleSpace) mutableMasterColumn.pushSection(createSectionTitleBand(titleSpace));
 
     mutableMasterColumn.pushSection(masterColumnSection);
 
@@ -181,8 +181,7 @@ export const buildSingleEliminationGrid = <TRoundData, TMatchData>(
           columnWidth: options.continueElement.columnWidth,
           elementHeight: options.continueElement.elementHeight,
           headerOffset:
-            sectionTitleHeight +
-            (options.roundHeaderHeight > 0 ? options.roundHeaderHeight + options.roundHeaderGap : 0),
+            titleSpace + (options.roundHeaderHeight > 0 ? options.roundHeaderHeight + options.roundHeaderGap : 0),
           component: components.continue,
           matches: continueMatches,
         }),

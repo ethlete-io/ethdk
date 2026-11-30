@@ -104,6 +104,8 @@ export type BracketConfig<TRoundData = any, TMatchData = any> = {
   showSectionTitles?: boolean;
   /** The band each section title gets above its part of the bracket, in px. */
   sectionTitleHeight?: number;
+  /** The space between each section title band and the first row of its part, in px. */
+  sectionTitleGap?: number;
   /**
    * Where a left-to-right double elimination draws its final and bracket reset: `'upper'` level with the
    * upper bracket final, or `'center'` on the midpoint between the upper and the lower bracket final.
@@ -196,6 +198,7 @@ export const BRACKET_DEFAULTS: Required<BracketLayoutConfig> = {
   hideRoundHeaders: false,
   showSectionTitles: false,
   sectionTitleHeight: 40,
+  sectionTitleGap: 12,
   finalAlignment: 'upper',
   showContinueElement: false,
   continueColumnWidth: 250,

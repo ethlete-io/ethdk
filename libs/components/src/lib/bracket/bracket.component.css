@@ -47,7 +47,9 @@
 
   .et-bracket-section-title-sticky {
     position: sticky;
-    inset-inline-start: var(--et-scrollable-start-fade, 0px);
+    inset-inline-start: 0;
+    box-sizing: border-box;
+    padding-inline-start: var(--et-scrollable-start-fade-size, 0px);
     inline-size: max-content;
     max-inline-size: 100%;
     block-size: 100%;

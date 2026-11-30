@@ -65,6 +65,9 @@ export type CreateBracketGridConfig = {
    */
   sectionTitleHeight?: number;
 
+  /** The space between a section title band and the first row of its section, in px. Unset reserves none. */
+  sectionTitleGap?: number;
+
   /**
    * Where the left-to-right double elimination grid puts the final and the bracket reset, see
    * {@link BracketFinalAlignment}. Unset means `'upper'`; a centred final never overlaps a third place below it.

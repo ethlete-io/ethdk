@@ -49,9 +49,20 @@ describe('BracketComponent section titles', () => {
   it('pushes the rounds down by the title band', () => {
     const { driver } = mount({});
     const before = driver.positionOf('ub-r0-m0').y;
-    const after = mount({ showSectionTitles: true, sectionTitleHeight: 30 }).driver.positionOf('ub-r0-m0').y;
+    const after = mount({ showSectionTitles: true, sectionTitleHeight: 30, sectionTitleGap: 0 }).driver.positionOf(
+      'ub-r0-m0',
+    ).y;
 
     expect(after - before).toBe(30);
+  });
+
+  it('leaves sectionTitleGap between each title band and the first row of its part', () => {
+    const { driver } = mount({});
+    const before = driver.positionOf('ub-r0-m0').y;
+    const { driver: gapped, titles } = mount({ showSectionTitles: true, sectionTitleHeight: 30, sectionTitleGap: 16 });
+
+    expect(gapped.positionOf('ub-r0-m0').y - before).toBe(46);
+    expect(titles()[0]?.style.height).toBe('30px');
   });
 
   it('draws a custom title component where one is registered', () => {
