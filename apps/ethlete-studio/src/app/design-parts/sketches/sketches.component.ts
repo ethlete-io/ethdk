@@ -639,16 +639,12 @@ export class SketchesComponent {
   private cropGroups = computed(() => (this.transposed() ? cropGroupsOf(this.shownRows()) : []));
 
   protected screenMode = computed(() => this.cropGroups().length > 0);
-  protected groupOfState = computed(
+  private groupOfState = computed(
     () => new Map(this.cropGroups().flatMap((group) => group.states.map((state) => [state, group] as const))),
   );
-  private matrixStates = computed(() => {
-    const groups = this.groupOfState();
-
-    return [...new Set(this.shownRows().flatMap((row) => row.shots.map((shot) => shot.state)))].filter(
-      (state) => (groups.get(state)?.states[0] ?? state) === state,
-    );
-  });
+  private matrixStates = computed(() => [
+    ...new Set(this.shownRows().flatMap((row) => row.shots.map((shot) => shot.state))),
+  ]);
   private stackedFit = signal(false);
   protected stacked = computed(
     () => this.stackedFit() && !this.transposed() && this.listMeasured() && this.changedRows().length > 1,
@@ -1207,7 +1203,7 @@ export class SketchesComponent {
   private croppedOf(state: string) {
     const group = this.groupOfState().get(state);
 
-    return group && !this.wholeScreens().includes(group.states[0] ?? state) ? group : undefined;
+    return this.wholeScreens().includes(state) ? undefined : group;
   }
 
   private matrixShiftPxOf(state: string, column: number) {

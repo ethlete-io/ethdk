@@ -1889,23 +1889,26 @@ describe('SketchesComponent', () => {
       },
     ];
 
-    it('shows states with the same change once, cropped and enlarged, under the state name only', async () => {
+    it('shows each state with the same change, cropped and enlarged under its own name', async () => {
       const root: HTMLElement = (await render({ rows: cropRows, camera: '100' })).nativeElement;
       const gutters = [...root.querySelectorAll('[data-sk-gutter]')];
 
-      expect(gutters.map((gutter) => gutter.querySelector('.font-ui-medium')?.textContent)).toEqual(['open', 'moved']);
-      expect(root.querySelectorAll('[data-sk-state="hover"]')).toHaveLength(0);
-      expect(gutters.map((gutter) => gutter.children.length)).toEqual([1, 1]);
+      expect(gutters.map((gutter) => gutter.querySelector('.font-ui-medium')?.textContent)).toEqual([
+        'open',
+        'hover',
+        'moved',
+      ]);
+      expect(gutters.map((gutter) => gutter.children.length)).toEqual([1, 1, 1]);
       expect(root.querySelector('[data-sk-gutter] .font-code')).toBeNull();
       expect(root.querySelectorAll('[data-sk-state="rest"]')).toHaveLength(0);
 
-      const frame = root.querySelector<HTMLElement>('[data-sk-frame="x open"]');
+      for (const state of ['open', 'hover']) {
+        const frame = root.querySelector<HTMLElement>(`[data-sk-frame="x ${state}"]`);
 
-      expect(frame?.hasAttribute('data-sk-cropped')).toBe(true);
-      expect(parseFloat(frame?.style.height ?? '')).toBeCloseTo((3000 * 98) / 648);
-      expect(root.querySelector<HTMLElement>('[data-sk-frame="current open"]')?.hasAttribute('data-sk-cropped')).toBe(
-        true,
-      );
+        expect(frame?.hasAttribute('data-sk-cropped')).toBe(true);
+        expect(parseFloat(frame?.style.height ?? '')).toBeCloseTo((3000 * 98) / 648);
+        expect(root.querySelector(`[data-sk-frame="current ${state}"]`)?.hasAttribute('data-sk-cropped')).toBe(true);
+      }
       expect(root.querySelector('[data-sk-crop-stack], [data-sk-stack-states], [data-sk-same-as-rest]')).toBeNull();
     });
 
@@ -2117,7 +2120,7 @@ describe('SketchesComponent', () => {
       expect(root.querySelector('[data-sk-state="open"] [data-sk-crop-mark]')).toBeNull();
     });
 
-    it('switches one crop group to the whole screen and back', async () => {
+    it('switches one state to the whole screen and back independently of states with the same crop', async () => {
       const fixture = await render({ rows: cropRows, camera: '100' });
       const root: HTMLElement = fixture.nativeElement;
       const toggleOf = (state: string) =>
@@ -2134,6 +2137,7 @@ describe('SketchesComponent', () => {
       expect(root.querySelector('[data-sk-frame="x open"]')?.hasAttribute('data-sk-cropped')).toBe(false);
       expect(root.querySelector<HTMLElement>('[data-sk-frame="x open"]')?.style.height).toBe('1000px');
       expect(root.querySelector('[data-sk-state="open"] [data-sk-crop-mark]')).not.toBeNull();
+      expect(root.querySelector('[data-sk-frame="x hover"]')?.hasAttribute('data-sk-cropped')).toBe(true);
       expect(root.querySelector('[data-sk-frame="x moved"]')?.hasAttribute('data-sk-cropped')).toBe(true);
 
       toggleOf('open')?.click();
@@ -2167,7 +2171,7 @@ describe('SketchesComponent', () => {
       expect(cell?.querySelectorAll('[data-sk-move-arrow] line')).toHaveLength(1);
     });
 
-    it('draws the crop groups named in wholeScreens whole and reports a toggle back', async () => {
+    it('draws the states named in wholeScreens whole and reports a toggle back', async () => {
       const fixture = await render({ rows: cropRows, camera: '100', wholeScreens: ['moved'] });
       const root: HTMLElement = fixture.nativeElement;
       const reported: (readonly string[])[] = [];

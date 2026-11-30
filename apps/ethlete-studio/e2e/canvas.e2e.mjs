@@ -1915,6 +1915,25 @@ const CASES = [
 
           await cdp.send('Network.setCacheDisabled', { cacheDisabled: false });
           await cdp.detach();
+          const missingStates = await page.evaluate(() => {
+            const states = new Set(
+              [
+                ...document.querySelectorAll(
+                  'ethlete-sketch-view [data-sk-variant][data-sk-state]:not([data-sk-missing])',
+                ),
+              ].map((cell) => `${cell.getAttribute('data-sk-variant')}/${cell.getAttribute('data-sk-state')}`),
+            );
+
+            return ['old', 'new'].flatMap((variant) =>
+              ['farn-page-narrow', 'many-states-wrap']
+                .map((state) => `${variant}/${state}`)
+                .filter((key) => !states.has(key)),
+            );
+          });
+
+          if (process.env['STUDIO_E2E_HEAVY_EDIT_SHOT'])
+            await page.screenshot({ path: process.env['STUDIO_E2E_HEAVY_EDIT_SHOT'] });
+
           const reopenFinished =
             reopen.shownAt !== null && reopen.shownAt <= HEAVY_EDIT_REOPEN_MS && reopen.loadingInView === 0;
           const blankSpan = blank.length > 0 ? `${blank[0]}-${blank.at(-1)} ms (${blank.length} samples)` : 'none';
@@ -1925,8 +1944,9 @@ const CASES = [
               shownAt - cellsAt <= HEAVY_EDIT_HOLD_MS &&
               loadingInView === 0 &&
               blank.length === 0 &&
+              missingStates.length === 0 &&
               reopenFinished,
-            detail: `reopen finished at ${reopen.shownAt ?? 'never'} ms (<= ${HEAVY_EDIT_REOPEN_MS} ms, browser cache off), ${reopen.cells ?? 0} cells laid out at ${reopen.cellsAt ?? '-'} ms, loading in view: ${reopen.loadingInView ?? '-'}, reopen ${reopen.hold}; first open: ${HEAVY_EDIT.part}@edit shown at ${shownAt ?? `never (watched ${HEAVY_EDIT_WATCH_MS} ms past the layout, layout waited up to ${EDIT_WAIT_MS} ms${left ? `, view left at ${left} ms` : ''})`} ms, cells laid out at ${cellsAt ?? '-'} ms (hold <= ${HEAVY_EDIT_HOLD_MS} ms), ${cells ?? 0} cells, loading in view when shown: ${loadingInView ?? '-'}, blank without zeichnet: ${blankSpan}, ${hold}, shot sources ${JSON.stringify(Object.fromEntries(sources))}, shot queue, ms after the reload [${queued.join(', ')}], ${phaseLine()}`,
+            detail: `missing comparison cells: ${missingStates.join(', ') || 'none'}; reopen finished at ${reopen.shownAt ?? 'never'} ms (<= ${HEAVY_EDIT_REOPEN_MS} ms, browser cache off), ${reopen.cells ?? 0} cells laid out at ${reopen.cellsAt ?? '-'} ms, loading in view: ${reopen.loadingInView ?? '-'}, reopen ${reopen.hold}; first open: ${HEAVY_EDIT.part}@edit shown at ${shownAt ?? `never (watched ${HEAVY_EDIT_WATCH_MS} ms past the layout, layout waited up to ${EDIT_WAIT_MS} ms${left ? `, view left at ${left} ms` : ''})`} ms, cells laid out at ${cellsAt ?? '-'} ms (hold <= ${HEAVY_EDIT_HOLD_MS} ms), ${cells ?? 0} cells, loading in view when shown: ${loadingInView ?? '-'}, blank without zeichnet: ${blankSpan}, ${hold}, shot sources ${JSON.stringify(Object.fromEntries(sources))}, shot queue, ms after the reload [${queued.join(', ')}], ${phaseLine()}`,
           };
         },
         HEAVY_EDIT,
@@ -4064,13 +4084,7 @@ const CASES = [
         const cells = await sketchCells(page);
         const keys = new Set(cells.map((cell) => cell.key));
         const stateOf = (key) => key.slice(key.indexOf(' ') + 1);
-        const grouped = await page.evaluate(() =>
-          [...document.querySelectorAll('ethlete-sketch-view [data-sk-group-size]')]
-            .map((gutter) => Number(gutter.getAttribute('data-sk-group-size')) - 1)
-            .filter((extra) => extra > 0)
-            .reduce((sum, extra) => sum + extra, 0),
-        );
-        const covered = new Set([...keys].map(stateOf)).size + grouped;
+        const covered = new Set([...keys].map(stateOf)).size;
 
         if (covered < new Set([...mounted].map(stateOf)).size)
           for (const key of mounted)
