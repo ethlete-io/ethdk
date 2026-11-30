@@ -1,0 +1,149 @@
+# @ethlete/studio
+
+## 0.1.0-next.0
+
+### Minor Changes
+
+- `product new` records the parts it starts (`seeded` in config.json). Studio's tree tooltip says such a part came from creating the product, with its colours and accent, and that nobody picked it yet.
+- `design check` and `sketch check` now print one line, `<product> base: N own tsc errors, skipped`, naming how many type errors an installed base shows on its own and are not counted against the product.
+- `sketch merge`, `part remove` and `commit-hunks` record what they wrote to a merged part, `fixtures.ts` or
+  `capabilities.json` in `.git/et-design-approved.log`, so a pre-commit guard can refuse a hand edit of those files.
+- `definePart` takes `viewports` to draw a state in a short window, and a product's `minWindow` sets the lowest one.
+- `design part remove` refuses while a capability place names the part, repoints them with `--repoint <id>=<part>:<action>` (also on an already removed part), and drops the part's rule baseline entries.
+
+### Patch Changes
+
+- Warm design checks run related specs when the checkout is reached through a symlink.
+- The sketch typecheck resolves real paths only for part files and fixtures, so shared folders keep their given path under a symlinked temp folder.
+- Skip Git-dependent edit checks when serving a design outside a Git worktree.
+- A product typecheck in a checkout reached through a symlink no longer fails on an error its installed base shows
+  on its own, and prints each error once, relative to the checkout.
+- The design server keeps Vite's optimized dependencies across a restart: servers of one build share a package
+  snapshot named by its content, so Vite no longer re-optimizes on every start.
+- `sketch check` and `sketch ready` require a `hover` and a `focus` state when a part declares a pointer or
+  keyboard control, on top of the cases the sketch recorded.
+- Round 1 of a `sketch new --override` with several variants draws each variant at rest plus its `--asks` states, and refuses before drawing past the frame budget.
+- A lib build reader file holds a design run back only while its pid still has the start time recorded at registration.
+- A lib build reader is checked by its process creation time on Windows too, and a reader file without a start time stops blocking after 30 minutes.
+- A part frame shrinks back to its content once its web font loads, so its height no longer flips between loads and a
+  state mark sits on the element it marks.
+- `sketch ready` now typechecks every open variant and refuses a sketch with a TypeScript error, as `sketch check` already did.
+- In the first round of a new part, `sketch check` and `sketch ready` name hover and focus cases as round-2 orders
+  instead of refusing them, so a rest-only round 1 can reach ready.
+- A host part's call to an SDK design function, such as `button()`, draws markup the SDK part of the same name owns,
+  so `design check` no longer asks the host for that control's interaction states.
+- The live action check wheels an element outside the viewport into view before clicking it, and counts a press that sets
+  a model to the value it already holds as its declared change emit.
+- `sketch ready` records the actions each variant declares; the merge keeps only the picked variant's in the check
+  record, so no stale ACTION-LOST remains. ACTION-LOST names `design ready` as the removal path.
+- `design check` and `sketch check` no longer fail on a type error an installed base shows on its own, such as one from
+  another release. Errors the product causes still fail, and each kept error shows its detail lines.
+- `sketch round --asks` now updates the `atRest(...)` wrap of round 1, so an override sketch draws the states it asks for. The asks of the wrap no longer count as undefined classes.
+- `sketch ready` refuses a round-1 override variant that removed the `atRest` wrap the tool added. A source state
+  (`pressed`, `scrolled`) maps only for the part's own elements, or any `group-data` variant for an `elements/` part.
+- `sketch check` and `sketch ready` require a state for each state the source design styles: `aria-pressed` is
+  `pressed`, a Tailwind `data-[x=y]` or `group-data-[x=y]` variant is `y`.
+- `sketch check` and `sketch ready` refuse sketch text whose glyphs run out of an unclipped box (`TEXT-OVERFLOW`), and
+  count a source label only when a state writes it as a text of its own.
+- A sketch variant that changes a token part's stylesheet (for example `foundations/colors`) now counts as changed:
+  Studio shows all its states and `sketch check` no longer folds them as equal to Aktuell.
+- Sketch check and ready refuse two states as alike only when they render the same pixels, not over a faint tint.
+- `sketch check` no longer warns of an unknown colour theme the product's app stylesheet registers, nor of low text contrast on a surface that follows the text colour
+- `design check` now checks an action a part declares on an element an embedded part draws, when that embedded part
+  does not declare the action itself, and reports ACTION-FAILED when the app never fires it.
+- The textless shot of `sketch check` hides glyphs in place instead of emptying text nodes, so a table keeps its layout and icons and TEXT-ONLY only reports states that change their words.
+- `design compare` no longer lets a forced hover or press open a delayed tooltip in a state whose design draws no
+  overlay pane, so a slow run cannot record and cache a stray `PANES 0 vs 1`.
+- `@assets/...` in a part a sketch borrows from another open sketch (for example `foundations/logo`) now resolves to the lending variant's own `assets/` folder instead of failing with "Cannot find module".
+- `sketch check` names every overflowing text of a frame, and no longer asks a part to draw the pressed state of a
+  control inside it or a group state an outer element switches.
+- A layout part is no longer asked to draw a group state the source switches in place on another element, such as the hero's ambient off on the app shell.
+- A sketch frame with a declared width hugs the width its part paints, per state, instead of keeping an empty strip at the right.
+- The design server no longer closes idle keep-alive connections itself. After its event loop was blocked past Node's
+  idle timeout, the close fired before the waiting request was read, and a client that reused the socket got
+  ECONNRESET.
+- A sketch listing waits briefly for a picture whose draw is already running, so the frame of that state is no longer left out.
+- Sketch listings asked at the same time share one `git status` and one `git ls-files` read: a listing
+  reuses a read started after it arrived, so it never answers from a working tree older than its request.
+- Only the listing of one sketch (`&sketch=`) draws an unsized fitted shot of the product's part; the full sketch
+  listing answers without these draws again, and the Studio keeps each shot size the compare of a sketch listed.
+- A sketch listing draws a fitted shot of the product's part that has no kept picture and no recorded size, so the
+  sketch view always gets its frame size and the frame no longer changes width when the picture arrives.
+- With `ETHLETE_DESIGN_LISTING_LOG=1`, a design server logs each sketch listing that leaves a frame out, naming the listed frames and the draw each left-out one waited for.
+- A design server started from Studio's bundled design tool no longer reports restart or update while it meets Studio's API level and build time. A newer build of the project's installed cli still asks for a restart.
+- Move the helpers cli and design share into the private `libs/cli-core` lib; the published `@ethlete/cli` keeps the same file layout.
+- `et design` now needs an installed Ethlete Studio (or `ETHLETE_STUDIO_DESIGN`) and stops with a clear error without one; the cli no longer bundles the design tool.
+- `design-exploration` drops its five Studio reference files; agents read that text from `et design mcp` (server instructions and the `design_guide` tool).
+- The design tool builds on its own (`nx build design`), and Studio's bundled design runtime now takes its dependencies and source hash from `libs/design`.
+- Studio's design runtime builds from the `libs/design` entry (`src/bin.ts`), and the sketch-stylesheets spec names the failed phase and the phase times.
+- Move the design tool into the private `libs/design` lib; the published `@ethlete/cli` keeps the same file layout.
+- Studio's bundled design tool is built from the `libs/design` entry, no longer from the `@ethlete/cli` build; it carries Studio's version.
+- The design server loads vite and @tailwindcss/postcss from the served project first, and falls back to its own copy when the project has none.
+- The design server starts when a package file disappears while it takes its snapshot, for example during a rebuild.
+- The design server identity no longer reports `installed` and `runsInstalledCli`; `judgeServerIdentity` and the editor tsconfig fallback to `node_modules/@ethlete/cli/design` are gone. Studio API level is 16.
+- Drop three design exports only specs used: `writeRuleBaseline`, `journaledPickOf` and `staleSlowPartsOf`.
+- The design server no longer serves `GET /__design/thumb`. Legacy calls draw through `/__design/shot`; Studio API level is 15.
+- Drop three unused design exports.
+- Drop the wireframe kit: `@design-system/kit`, the `WIREFRAME-KIT` rule, the `kitUses` count of a listed part and the
+  Wireframes group of the part tree.
+- A call variant picture from `/__design/shot` now ends with the drawing instead of filling an 800px viewport.
+- `sketch new --cases <state,…>` and `sketch cases` record the cases the source design shows of a part; `sketch check`
+  and `sketch ready` refuse a variant without a state for each and name the missing ones.
+- `sketch check` and `sketch ready` refuse a variant with two states that draw the same picture in every frame (within
+  the judge's tolerance of 12/255), also when one is the other's rest state; this replaces the warning for such pairs.
+- On a product drawn from a source design (`product new|set --source`), `sketch check` and `sketch ready` refuse
+  a sketch until `sketch cases` records its cases.
+- A refused `sketch new` or `sketch add` names the open sketch that already targets the part.
+- A `design check --part` in the resident design process settles the part's slow rules on the harness build the
+  process keeps up, instead of a full build of the harness app per check.
+- The `APP-SPEC` slow rule of `design check` runs only the related specs that did not pass on the files they reach
+  today; which specs passed on which files is kept under `node_modules/.cache/ethlete-design/app-specs`.
+- A design server start hashes the cli files again only when one of them was added, removed or written, so a
+  process that starts servers repeatedly no longer reads every file each time.
+- A resident `design check` keeps the spec ledger and file hashes in memory and walks the reach of all specs in one pass, so the slow spec step is fast both warm and cold.
+- `design check` and `design serve` run the APP-SPEC specs of the slow rules beside the harness compare once the
+  harness app is built, instead of after it stopped.
+- The resident design process keeps one vitest per spec config up between checks, so the slow spec run of
+  `design check --part` no longer starts vitest and compiles unchanged files each time.
+- `sketch ready` runs its picture checks together on one shared shooter, and the region check uses the
+  resident's watch-built harness: about a third faster on a part or page sketch.
+- A resident `design check` that stays silent past the silence limit no longer drops to the in-process path while the
+  resident process still lives; the limit now only catches a resident that is gone.
+- `sketch ready` starts the region check of a page sketch together with the other picture checks, and
+  the live compare shoots the live states of a page together instead of one after the other.
+- A resident `design check` no longer walks the same app files again on each check.
+- `sketch ready` skips drawing states whose markup a merge leaves unchanged, so sketches of widely shown parts get ready much faster.
+- The action and compare shots freeze an app's infinite animations at the design's frame also when the app builds the frozen mock with its own classes instead of the design's block class.
+- A sketch that merges by itself with no visible change merges about twice as fast: app specs run only for changed sources and stylesheets, and the merge typecheck reuses the last merge's state.
+- `design task --verify` accepts `@theme` entries in the app stylesheet that only reference the product's foundation tokens and the SDK `--et-surface-*` tokens.
+- `design sketch ready` refuses a variant that drops a control state a completeness rule requires, naming the state and the rule.
+- `design task --verify` verifies one part on its own when every hunk of the commit only swaps identifiers (a token rename, read from the diff); the files outside the part are listed as a note instead of refusing.
+- A bare `design task --verify` passes over a commit that only restores a part's earlier content (a wiped tree's restore, a revert) and verifies the commit that wrote it.
+- `design sketch merge` no longer writes a `shared/` file that no merged part imports into a target when another part's
+  `shared/` already holds the same file byte for byte; the copy is dropped.
+- `design sketch ready` checks for dropped required control states without drawing the parts their controls name, and
+  reads the merged part from the completeness cache.
+- `design compare` shoots a harness host whose content is inline-level at the box of that content, so the strut of the
+  line box an `inline-flex` root sits on no longer makes the app picture taller than the design.
+- `yarn et:design --working-tree` builds the design tool with the studio build script, so it finds `source-hash.js` and runs.
+- A no-visible-change auto-merge left uncommitted now records its part files as approved, and `design commit-hunks merged.json --part <p>` commits the part's files with its entry when they hold the recorded hash.
+- The focus probe now flags a ring clipped by one pixel, and `sketch ready` accepts a variant that frees a clipped focus ring as its change, though it moves no pixel at rest.
+- Require Studio overlay components to have a design part and include overlay and route targets in design coverage checks.
+- `design check --rules` fails on a view that no design part implements.
+- Studio checks interaction states where controls are owned and flags drawings that duplicate an embedded part's states.
+- Design checks now detect clipped focus rings on embedded controls in rest frames.
+- `sketch check` and `sketch ready` let a variant drop the interaction states of a control the part does not own.
+- The render check flags a scrolling box whose end has less inset than its start (`END-INSET`), and `design shot --states` shows each scrolling state at its end.
+- `design check` raises a `missing-state` open point on a part that draws a box made to scroll vertically but lists
+  no state in `scrolls`, so its scrolled end is drawn and END-INSET can check it.
+- Compare counts a pane mock drawn inside another but reaching outside its box, such as a submenu, as a pane of its own.
+- The design server no longer hangs silently at its memory limit: its scope has no MemoryHigh, so it is killed at
+  MemoryMax. Its warm spec runner, spec runs and harness builds each run in a scope of their own.
+- `sketch merge` with a variant argument now says so, keeps the `--note` text in its suggested command and points to `sketch pick`; `sketch pick --help` says that pick merges at once.
+- The design server logs one line for each event-loop block over 1 s: its length, the main thread's CPU time, run-queue wait and major page faults, the GC pauses, the open requests and the phases that ran in it.
+- A change to a part file, such as a merge, now names the part and every part that embeds it in the `parts` event and lists the new imports, also when no frame drew the part yet
+- A full `design check` right after the resident design process restarted reuses its drawn results again: a module
+  Vite answers with 504 while its dependency optimizer starts is fetched again instead of counting as a change.
+- `sketch ready` refuses a variant that draws no state with a source design label such as a `3D` badge; `sketch cases --not` dismisses one.
+- The warm spec vitest of the resident now notices a file rewritten with an unchanged mtime, so a check no longer passes a spec on the file's old content.
+- Run warm design-check specs with the Vitest CLI test environment and include SDK error details in APP-SPEC findings.

@@ -1,5 +1,17 @@
 # timetrack-app
 
+## 0.2.0-next.28
+
+### Patch Changes
+
+- A dev build shows the agent setup command too, from the staged adapter in `src-tauri/resources`.
+- Agents can now use every Timetrack agent operation through the MCP server, with writes waiting for your approval, and the Suggestions settings show the lines that connect one.
+- Keep the agent setup command from breaking inside a word such as `src-tauri`; it wraps only after a `/` or a space and stays plain ASCII, so text selected by hand runs in a shell.
+- Break the agent setup command only at a path separator or a space, not inside a folder name.
+- Ship the Timetrack MCP stdio adapter as a bundled app resource and show its real path in the agent setup row.
+- A deleted worktree lands in its project's lane even when scratch clones of the repository hold its commits too.
+- A local clone of another checkout is drawn as the work of the checkout whose agent sessions worked in it, and is never picked as the main of a deleted worktree.
+
 ## 0.2.0-next.27
 
 ### Patch Changes

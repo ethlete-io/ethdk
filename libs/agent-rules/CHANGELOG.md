@@ -1,5 +1,30 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.52
+
+### Minor Changes
+
+- The design hooks move to the Ethlete Studio Claude plugin; `background-design-commands` becomes `background-commands`.
+- Add the recommended manual migration `studio-claude-plugin` that points a Studio checkout to the plugin install line
+- Timetrack’s MCP server now provides the tool and approval guidance previously shipped as an agent-rules skill.
+- The `ethlete-agents timetrack` command was removed, and Timetrack's standalone snapshot script can record and compare rows using the existing file format.
+- The `codex-runs` mod shows `codex-agent.mjs` runs live, and `usage-line` writes the rate limits to `state/rate-limits.json`.
+
+### Patch Changes
+
+- The builder idle check counts live Codex tmux agent sessions in the current checkout as occupied slots.
+- `sync` registers the design MCP server when the `et` binary is installed (`node_modules/.bin/et`) instead of when `@ethlete/cli` is a declared or installed dependency, so agent-rules no longer names the CLI.
+- `design-exploration` drops its five Studio reference files; agents read that text from `et design mcp` (server instructions and the `design_guide` tool).
+- Name the `node dist/libs/design/src/bin.js design ...` form in the background-design-commands hook
+- `sync` no longer writes the `ethlete-design` entry into `.mcp.json` when the `ethlete-studio` Claude plugin is enabled for the project, and removes an entry it wrote before, so the server is not registered twice.
+- The away-mode hook records the prompt of each CronCreate call and treats a matching prompt as not typed, so a scheduled wake-up no longer reports "The user is back".
+- The `builder-idle-check` hook counts an agent started before a `/clear` as running while its last notification says it waits on its own background work, even though its meta file is marked finished.
+- The progress report lists rows named at the start of a subject and rows a Close commit finishes.
+- The away-mode hook no longer reports the user back when a resumed session's cron prompt fires.
+- The away-mode hook counts the first cron fire after a cleared or resumed session as not typed.
+- The `codex-runs` mod names runs by their local start time instead of UTC.
+- `builder-idle-check` counts an agent from before a `/clear` that waits on its own background work, also when its waiting notice sits in the transcript file from before the clear.
+
 ## 0.1.0-next.51
 
 ### Minor Changes
