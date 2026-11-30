@@ -35,9 +35,7 @@ You are the doc session. The rules are in `docs/process.md`; read it first. This
 
 ## Night shift
 
-- At its start, read the session-limit reset time from `~/.claude-second/state/rate-limits.json` (`limits[].resetsAt`, written by the usage-line mod). Ask the human only when the file is missing or its `updatedAt` is older than an hour.
-- Set `CronCreate` wake-ups: every 30 min until 09:00 on a weekday, and until the human writes again on a weekend, for each working session (builder, consumer agents), and a one-shot 2-4 min after the reset. A wake-up reads the pane and wakes a stopped session.
-- Tell each session to set its own wake-ups too, offset by a few minutes.
+- Until the human lifts it, no session sets `CronCreate` wake-ups, also not after a usage limit: the sessions work token-saving and stay under the limit.
 
 ## Never
 
