@@ -15,7 +15,9 @@ import { framesOf, SketchPartLoader } from './unchanged-states';
 
 type DrawnState = { hash: string; shot: Buffer };
 
-type Drawn = { name: string; states: Map<string, DrawnState> };
+type Drawing = { states: Map<string, DrawnState>; failed: Set<string> };
+
+type Drawn = { name: string } & Drawing;
 
 const AKTUELL = 'Aktuell';
 
@@ -26,7 +28,7 @@ const drawingOf = async (options: {
   sketch: SketchVariant | null;
   load: SketchPartLoader;
   pictureOf: PictureOf;
-}): Promise<Map<string, DrawnState> | { problem: string }> => {
+}): Promise<Drawing | { problem: string }> => {
   const { product, part, file, sketch, load, pictureOf } = options;
   const read = await readPartModule({
     part: { file },
@@ -44,7 +46,7 @@ const drawingOf = async (options: {
   const drawn = await inOrderAtOnce({
     items: read.states,
     limit: DRAWS_AT_ONCE,
-    run: async (state): Promise<[string, DrawnState] | null> => {
+    run: async (state): Promise<[string, DrawnState] | string> => {
       try {
         const pictures = await Promise.all(
           frames.map((frame) =>
@@ -57,18 +59,23 @@ const drawingOf = async (options: {
 
         return [state, { hash: hash.digest('hex'), shot: pictures[0]?.png ?? Buffer.alloc(0) }];
       } catch {
-        return null;
+        return state;
       }
     },
   });
 
-  return new Map(drawn.filter((entry) => entry !== null));
+  return {
+    states: new Map(drawn.filter((entry) => typeof entry !== 'string')),
+    failed: new Set(drawn.filter((entry) => typeof entry === 'string')),
+  };
 };
 
 const sameInEveryState = (drawn: Drawn, other: Drawn) =>
   drawn.states.size > 0 &&
   drawn.states.size === other.states.size &&
-  [...drawn.states].every(([state, { hash }]) => other.states.get(state)?.hash === hash);
+  [...drawn.states].every(([state, { hash }]) => other.states.get(state)?.hash === hash) &&
+  drawn.failed.size === other.failed.size &&
+  [...drawn.failed].every((state) => other.failed.has(state));
 
 const samePixels = async (boxOf: BoxOf, pair: [DrawnState, DrawnState]) =>
   (await boxOf(pair[0].shot, pair[1].shot)).length === 0;
@@ -203,7 +210,7 @@ export const sketchRendersOf = async (options: {
         ? await drawingOf({ product, part, file, sketch: { target: sketch.target, variant }, load, pictureOf })
         : null;
 
-      if (drawn instanceof Map) variants.push({ name: variant, states: drawn });
+      if (drawn && 'states' in drawn) variants.push({ name: variant, ...drawn });
       else if (drawn)
         notCompared.push({
           variant,
@@ -215,10 +222,10 @@ export const sketchRendersOf = async (options: {
 
     const file = product.parts.find((entry) => partKeyOf(entry) === part)?.file;
     const drawnNow = file ? await drawingOf({ product, part, file, sketch: null, load, pictureOf }) : null;
-    const now = drawnNow instanceof Map ? drawnNow : null;
+    const now = drawnNow && 'states' in drawnNow ? drawnNow : null;
     const of = sketch.targets.length > 1 ? ` ${part}` : '';
 
-    const current = now ? { name: AKTUELL, states: now } : null;
+    const current = now ? { name: AKTUELL, ...now } : null;
 
     if (options.lookAlike)
       lookAlike.push(

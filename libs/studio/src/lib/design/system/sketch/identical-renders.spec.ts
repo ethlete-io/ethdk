@@ -7,7 +7,8 @@ import { BoxOf } from '../../variant-diff';
 import { readConfig } from '../../design-config';
 import { DRAWS_AT_ONCE } from '../../thumb';
 import { resolveProduct } from '../resolve-product';
-import { identicalRenderLinesOf } from './identical-renders';
+import { editHoldsOf } from './edit-sketch';
+import { identicalRenderLinesOf, identicalRendersOf } from './identical-renders';
 import { createSketch, Sketch } from './sketch';
 import { SketchPartLoader } from './unchanged-states';
 
@@ -264,5 +265,24 @@ describe('identicalRenderLinesOf', () => {
     expect(await identicalRenderLinesOf({ product, sketch, load, pictureOf, boxOf })).toEqual([
       'elements/hero@edit variant old draws the same pixels as variant new in every state (drawing, waiting, paused, failed) - it adds nothing visible: withdraw it with `sketch withdraw elements/hero@edit --variant old --by <model id>` or redraw it',
     ]);
+  });
+
+  it('never holds an edit sketch whose new variant adds a state that fails to draw, as in the studio-menu winter edit', async () => {
+    const { product, sketch } = acme(['new', 'old'], 'edit');
+    const withWinter: SketchPartLoader = async ({ sketch: drawn }) => ({
+      default: {
+        note: 'n',
+        states: drawn?.variant === 'new' ? { default: {}, hover: {}, winter: {} } : { default: {}, hover: {} },
+        render: () => ({ body: '', styles: '' }),
+      },
+    });
+    const failingWinter: PictureOf = async ({ state }) => {
+      if (state === 'winter') throw new Error('snow tracks not exported yet');
+
+      return { png: Buffer.from(state), marks: [] };
+    };
+    const renders = await identicalRendersOf({ product, sketch, load: withWinter, pictureOf: failingWinter, boxOf });
+
+    expect(editHoldsOf(sketch, renders)).toBe(false);
   });
 });
