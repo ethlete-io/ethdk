@@ -3,14 +3,33 @@ import { control } from '@ethlete/components/design/control';
 import { iconMarkup } from '@ethlete/components/design/icon';
 import { toggletip, toggletipStyles } from '@ethlete/components/design/toggletip';
 import { definePart, forceInteraction, interactionRows } from '@design-system';
+import inProgressIcon from '@assets/icons/sketch-in-progress.svg?raw';
 import { SKETCHES_LABELS } from '../../../../../apps/ethlete-studio/src/app/i18n/sketches-labels';
 import {
-  SKETCH_STATUS_ICONS,
-  SKETCH_STATUS_TONE,
-  type SketchBadgeStatus,
+  SKETCH_STATUS_ICONS as APP_STATUS_ICONS,
+  SKETCH_STATUS_TONE as APP_STATUS_TONE,
+  type SketchBadgeStatus as AppBadgeStatus,
 } from '../../../../../apps/ethlete-studio/src/app/icons/sketch-status-icons';
 
-export type { SketchBadgeStatus };
+export type SketchBadgeStatus = AppBadgeStatus | 'inProgress';
+
+const SKETCH_STATUS_ICONS = {
+  ...APP_STATUS_ICONS,
+  inProgress: { name: 'sk-status-in-progress', data: inProgressIcon },
+};
+
+const SKETCH_STATUS_TONE: Record<SketchBadgeStatus, string> = {
+  ...APP_STATUS_TONE,
+  inProgress: 'text-et-surface-text-muted',
+};
+
+const STATUS_TIP: Record<SketchBadgeStatus, { label: string; detail: string }> = {
+  ...SKETCHES_LABELS.statusTip,
+  inProgress: {
+    label: 'In Arbeit',
+    detail: 'Die Skizze ist offen, aber gerade zeichnet niemand daran.',
+  },
+};
 
 export type SketchStatus = 'drawing' | 'waiting' | 'paused';
 
@@ -34,6 +53,7 @@ const ROW: Record<SketchBadgeStatus, StatusRow> = {
   failed: 'failed',
   merging: 'merging',
   autoMerge: 'auto-merge',
+  inProgress: 'in-progress',
 };
 
 type StatusRow =
@@ -45,19 +65,23 @@ type StatusRow =
   | 'paused'
   | 'failed'
   | 'merging'
-  | 'auto-merge';
+  | 'auto-merge'
+  | 'in-progress';
 
 type OpenRow = `${StatusRow}-open` | 'paused-open-note';
 
 const tipMarkup = (status: SketchBadgeStatus, note?: string) => {
-  const { label, detail } = SKETCHES_LABELS.statusTip[status];
+  const { label, detail } = STATUS_TIP[status];
   const noteLine = note ? `<span class="text-et-surface-text-muted">${note}</span>` : '';
 
-  return `<span class="absolute bottom-full left-0 z-10 mb-2.5 w-max">${toggletip({
-    content: `<div class="flex flex-col gap-space-1 text-ui-sm" data-toggletip-body data-sk-status-tip><span class="font-ui-medium text-et-surface-text">${label}</span><span class="text-et-surface-text-muted">${detail}</span>${noteLine}</div>`,
-    anchor: '[data-sk-status-button]',
-    ariaLabel: label,
-  })}</span>`;
+  return `<span class="absolute bottom-full left-0 z-10 mb-2.5 w-max">${control(
+    toggletip({
+      content: `<div class="flex flex-col gap-space-1 text-ui-sm" data-toggletip-body data-sk-status-tip data-et-surface="status.tooltip"><span class="font-ui-medium text-et-surface-text">${label}</span><span class="text-et-surface-text-muted">${detail}</span>${noteLine}</div>`,
+      anchor: '[data-sk-status-button]',
+      ariaLabel: label,
+    }),
+    'tip',
+  )}</span>`;
 };
 
 export const sketchStatusBadge = async (
@@ -65,10 +89,10 @@ export const sketchStatusBadge = async (
   open = false,
   { note, interaction, action }: Pick<Props, 'note' | 'interaction'> & { action?: string } = {},
 ) => {
-  const button = control(
+  const trigger = control(
     iconButton({
       icon: iconMarkup(SKETCH_STATUS_ICONS[status], `flex size-4 ${SKETCH_STATUS_TONE[status]}`),
-      ariaLabel: SKETCHES_LABELS.statusTip[status].label,
+      ariaLabel: STATUS_TIP[status].label,
       variant: 'transparent',
       color: 'surface',
       size: 'sm',
@@ -78,7 +102,7 @@ export const sketchStatusBadge = async (
     ),
     'status',
   );
-  const forced = interaction ? forceInteraction(button, interaction) : button;
+  const forced = interaction ? forceInteraction(trigger, interaction) : trigger;
 
   return {
     body: `<span class="relative inline-flex" data-sk-status="${status}"${SCOPE[status] ?? ''}>${forced}${open ? tipMarkup(status, note) : ''}</span>`,
@@ -87,6 +111,7 @@ export const sketchStatusBadge = async (
 };
 
 const statuses = Object.keys(ROW) as SketchBadgeStatus[];
+
 const openRows = [...statuses.map((status) => `${ROW[status]}-open` as const), 'paused-open-note' as const];
 
 const rows = interactionRows<Props, StatusRow | OpenRow, StatusInteraction, OpenRow>(
@@ -175,8 +200,17 @@ export default definePart({
       'Der Toggletip „Wird automatisch übernommen“ nach einem Klick, mittig über dem Knopf mit Pfeil; prüfe Wort und Details und dass das Badge gleich breit bleibt.',
     'paused-open-note':
       'Der Toggletip einer pausierten Skizze mit der Notiz zum Halte-Grund als dritter, gedämpfter Zeile; prüfe, dass sie unter den Details steht.',
+    'in-progress':
+      'Ein offener gestrichelter Kreis, gedämpft: die Skizze ist offen, niemand zeichnet; prüfe, dass er ruhiger wirkt als der pulsierende Stift.',
+    'in-progress-open':
+      'Der Toggletip „In Arbeit“ nach einem Klick: Wort und der Satz, dass gerade niemand zeichnet; prüfe, dass das Badge gleich breit bleibt.',
+    'in-progress-hover': 'In Arbeit gehovert; prüfe die SDK-Hover-Fläche hinter dem Symbol.',
+    'in-progress-active': 'In Arbeit gedrückt; prüfe die SDK-Press-Fläche, kräftiger als beim Hover.',
+    'in-progress-focus-visible': 'In Arbeit per Tastatur fokussiert; prüfe den SDK-Fokusring, nicht abgeschnitten.',
   },
-  controls: { status: { kind: 'button', input: ['pointer', 'keyboard'] } },
+  controls: {
+    status: { kind: 'tooltip', input: ['pointer', 'keyboard'], surfaces: { tooltip: 'in-progress-open' } },
+  },
   instant: 'Das Symbol wechselt sofort; nur Zeichnen und Übernahme blenden sanft per Deckkraft.',
   render: ({ status, open, note, interaction }: Props) =>
     sketchStatusBadge(status, open, { note, interaction, action: open ? ROW[status] : `${ROW[status]}-open` }),

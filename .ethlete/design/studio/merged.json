@@ -78,16 +78,16 @@
     "at": "2026-11-29T13:47:03.129Z"
   },
   "components/sketch-head": {
-    "hash": "1b15c62abac5cd10",
+    "hash": "86c4e0525e3a6c7a",
     "variant": "a",
     "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-29T06:35:56.391Z"
+    "at": "2026-11-30T12:59:28.955Z"
   },
   "components/sketch-status-badge": {
-    "hash": "e4aaa89cc71adb50",
+    "hash": "e5bfbf3588e10bc2",
     "variant": "a",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-11-25T23:32:29.768Z"
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-11-30T12:59:28.955Z"
   },
   "components/title-bar": {
     "hash": "31814e2a92c9e422",

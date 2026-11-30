@@ -193,6 +193,7 @@ export default definePart({
     error: { error: MERGE_ERROR },
     'comments-retry': { commentable: true, listError: true },
     paused: { status: 'paused', hold: HOLD },
+    open: { status: 'inProgress' },
     rounds: {
       round: ROUND,
       rounds: [ROUND, SECOND_ROUND].map((label) => ({ value: label, label })),
@@ -201,7 +202,7 @@ export default definePart({
   },
   groups: [
     { label: 'Runde', states: ['plain', 'edit', 'rounds'] },
-    { label: 'Status', states: ['paused'] },
+    { label: 'Status', states: ['paused', 'open'] },
     { label: 'Agent', states: ['agent'] },
     { label: 'Aktionen', states: ['comments-retry'] },
     { label: 'Fehler', states: ['error'] },
@@ -217,7 +218,9 @@ export default definePart({
     'comments-retry':
       'A commentable sketch whose listing failed; check the Kommentar icon, then Erneut laden, then the Verwerfen icon.',
     paused: 'A paused sketch; check the Pausiert badge, which opens the hold reason on click.',
+    open: 'An open sketch that no agent draws; check the muted In Arbeit badge, calmer than the pulsing zeichnet pen.',
   },
+  instant: 'Der Status-Badge wechselt sofort; nur Zeichnen pulsiert per Deckkraft.',
   controls: {
     status: { kind: 'button', part: 'components/sketch-status-badge' },
     comment: { kind: 'button', part: 'components/button' },
