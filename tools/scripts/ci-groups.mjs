@@ -241,12 +241,21 @@ export const planGroups = ({ workspace, changesFor, bases, fallback, force }) =>
   );
 };
 
+export const retryingTransient = async (request, { delays = [2_000, 5_000], wait = setTimeout } = {}) => {
+  for (const delay of [...delays, null]) {
+    const response = await request().catch((error) => (delay === null ? Promise.reject(error) : null));
+    if (response && (response.status < 500 || delay === null)) return response;
+    await response?.body?.cancel();
+    await new Promise((resolve) => wait(resolve, delay));
+  }
+};
+
 const githubPages = async function* (path, key) {
   const { GITHUB_API_URL, GITHUB_TOKEN } = process.env;
   const headers = { Accept: 'application/vnd.github+json' };
   let url = new URL(`${GITHUB_API_URL}${path}`).href;
   while (url) {
-    const request = (headers) => fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+    const request = (headers) => retryingTransient(() => fetch(url, { headers, signal: AbortSignal.timeout(15_000) }));
     let response = await request(GITHUB_TOKEN ? { ...headers, Authorization: `Bearer ${GITHUB_TOKEN}` } : headers);
     if (GITHUB_TOKEN && [403, 404].includes(response.status)) {
       await response.body?.cancel();

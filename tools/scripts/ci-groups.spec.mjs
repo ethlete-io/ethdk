@@ -7,6 +7,7 @@ import {
   githubOutput,
   lastGreenBases,
   planGroups,
+  retryingTransient,
   rootManifestRule,
   selectGroups,
   usableBase,
@@ -279,4 +280,30 @@ test('a shared CI helper runs every group whose workflows call it, in full', () 
       timetrack: ['timetrack', 'timetrack-app'],
     },
   );
+});
+
+test('a GitHub 5xx or a network error is tried again, a 4xx and the last answer are not', async () => {
+  const answers = (...list) => {
+    const calls = [];
+    const request = async () => {
+      const next = list[calls.push(1) - 1];
+      if (next instanceof Error) throw next;
+      return { status: next, body: null };
+    };
+    return { calls, request };
+  };
+  const now = (resolve) => resolve();
+
+  const flaky = answers(502, new Error('socket hang up'), 200);
+  assert.equal((await retryingTransient(flaky.request, { wait: now })).status, 200);
+  assert.equal(flaky.calls.length, 3);
+
+  const missing = answers(404);
+  assert.equal((await retryingTransient(missing.request, { wait: now })).status, 404);
+  assert.equal(missing.calls.length, 1);
+
+  const down = answers(502, 502, 503);
+  assert.equal((await retryingTransient(down.request, { wait: now })).status, 503);
+
+  await assert.rejects(retryingTransient(answers(502, 502, new Error('reset')).request, { wait: now }), /reset/);
 });
