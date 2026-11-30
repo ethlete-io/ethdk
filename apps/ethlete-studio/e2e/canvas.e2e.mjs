@@ -1574,15 +1574,23 @@ const editLoadTimelineOf = (page, { layoutMs, watchMs }) =>
           if (!pictureAt.has(key) && picture?.complete && picture.naturalWidth > 0) pictureAt.set(key, t);
           if (!frameAt.has(key) && cell.querySelector('iframe[data-painted]')) frameAt.set(key, t);
         }
-        if (cells.length > 0 && cells.every(seen)) {
-          const loading = cells.filter((cell) => inView(cell) && cell.querySelector('[data-loading]')).length;
+        const loading = cells.filter((cell) => inView(cell) && cell.querySelector('[data-loading]')).length;
+        const watchEnded = t > (cellsAt === null ? layoutMs : cellsAt + watchMs);
 
-          return { shownAt: t, cellsAt, loadingInView: loading, cells: cells.length, blank, hold: holdOf() };
-        }
+        const cellsShown = cells.length > 0 && cells.every(seen);
+
+        if (cellsShown && (loading === 0 || watchEnded))
+          return {
+            shownAt: loading === 0 ? t : null,
+            cellsAt,
+            loadingInView: loading,
+            cells: cells.length,
+            blank,
+            hold: holdOf(),
+          };
         if (rowsSeen && !(rows && seen(rows))) return { shownAt: null, cellsAt, left: t, blank, hold: holdOf() };
-        if (rowsSeen && !drawingShown()) blank.push(t);
-        if (t > (cellsAt === null ? layoutMs : cellsAt + watchMs))
-          return { shownAt: null, cellsAt, blank, hold: holdOf() };
+        if (rowsSeen && !cellsShown && !drawingShown()) blank.push(t);
+        if (watchEnded) return { shownAt: null, cellsAt, blank, hold: holdOf() };
 
         await new Promise((done) => setTimeout(done, 50));
       }
@@ -1658,8 +1666,14 @@ const withEditSketch = async (page, designPort, run, edited = { part: EDIT_PART,
         ),
       { checkout, part: edited.part },
     );
+    const reloadAt = Date.now();
+
     await page.reload();
-    if (timeline) return editLoadTimelineOf(page, { layoutMs: EDIT_WAIT_MS, watchMs: HEAVY_EDIT_WATCH_MS });
+    if (timeline)
+      return {
+        ...(await editLoadTimelineOf(page, { layoutMs: EDIT_WAIT_MS, watchMs: HEAVY_EDIT_WATCH_MS })),
+        reloadAt,
+      };
     try {
       await page.waitForSelector('ethlete-sketches [data-sk-state]', { timeout: EDIT_WAIT_MS });
     } catch (error) {
@@ -1864,7 +1878,7 @@ const CASES = [
         designPort,
         async ({ edit, phaseLine }) => {
           const sources = new Map();
-          const queued = [];
+          const shots = [];
           const countSource = (response) => {
             if (!response.url().includes('/__design/shot?')) return;
             const source = response.headers()['x-design-shot'] ?? 'none';
@@ -1873,15 +1887,26 @@ const CASES = [
             const params = new URL(response.url()).searchParams;
             const timing = response.request().timing();
 
-            queued.push(
-              `${params.get('variant') ?? '-'}/${params.get('state') ?? params.get('part') ?? '-'} q${response.headers()['x-design-shot-queue'] ?? '-'}${response.headers()['x-design-shot-draw'] ? ` ${response.headers()['x-design-shot-draw']}` : ''} total ${Math.round(Date.now() - timing.startTime)}`,
-            );
+            shots.push({
+              name: `${params.get('variant') ?? '-'}/${params.get('state') ?? params.get('part') ?? '-'}`,
+              startedAt: timing.startTime,
+              endedAt: Date.now(),
+              queue: response.headers()['x-design-shot-queue'] ?? '-',
+              draw: response.headers()['x-design-shot-draw'],
+              source,
+            });
           };
 
           page.on('response', countSource);
-          const { shownAt, cellsAt, loadingInView, cells, blank, left, hold } = await edit({ timeline: true });
+          const { shownAt, cellsAt, loadingInView, cells, blank, left, hold, reloadAt } = await edit({
+            timeline: true,
+          });
 
           page.off('response', countSource);
+          const queued = shots.map(
+            ({ name, startedAt, endedAt, queue, draw, source }) =>
+              `${name} ${source} start ${Math.round(startedAt - reloadAt)} end ${Math.round(endedAt - reloadAt)} q${queue}${draw ? ` ${draw}` : ''}`,
+          );
           const cdp = await page.context().newCDPSession(page);
 
           await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
@@ -1901,7 +1926,7 @@ const CASES = [
               loadingInView === 0 &&
               blank.length === 0 &&
               reopenFinished,
-            detail: `reopen finished at ${reopen.shownAt ?? 'never'} ms (<= ${HEAVY_EDIT_REOPEN_MS} ms, browser cache off), ${reopen.cells ?? 0} cells laid out at ${reopen.cellsAt ?? '-'} ms, loading in view: ${reopen.loadingInView ?? '-'}, reopen ${reopen.hold}; first open: ${HEAVY_EDIT.part}@edit shown at ${shownAt ?? `never (watched ${HEAVY_EDIT_WATCH_MS} ms past the layout, layout waited up to ${EDIT_WAIT_MS} ms${left ? `, view left at ${left} ms` : ''})`} ms, cells laid out at ${cellsAt ?? '-'} ms (hold <= ${HEAVY_EDIT_HOLD_MS} ms), ${cells ?? 0} cells, loading in view when shown: ${loadingInView ?? '-'}, blank without zeichnet: ${blankSpan}, ${hold}, shot sources ${JSON.stringify(Object.fromEntries(sources))}, shot queue [${queued.join(', ')}], ${phaseLine()}`,
+            detail: `reopen finished at ${reopen.shownAt ?? 'never'} ms (<= ${HEAVY_EDIT_REOPEN_MS} ms, browser cache off), ${reopen.cells ?? 0} cells laid out at ${reopen.cellsAt ?? '-'} ms, loading in view: ${reopen.loadingInView ?? '-'}, reopen ${reopen.hold}; first open: ${HEAVY_EDIT.part}@edit shown at ${shownAt ?? `never (watched ${HEAVY_EDIT_WATCH_MS} ms past the layout, layout waited up to ${EDIT_WAIT_MS} ms${left ? `, view left at ${left} ms` : ''})`} ms, cells laid out at ${cellsAt ?? '-'} ms (hold <= ${HEAVY_EDIT_HOLD_MS} ms), ${cells ?? 0} cells, loading in view when shown: ${loadingInView ?? '-'}, blank without zeichnet: ${blankSpan}, ${hold}, shot sources ${JSON.stringify(Object.fromEntries(sources))}, shot queue, ms after the reload [${queued.join(', ')}], ${phaseLine()}`,
           };
         },
         HEAVY_EDIT,
