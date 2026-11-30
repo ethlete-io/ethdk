@@ -6,7 +6,7 @@ import styles from './logo.css?inline';
 import { studioBusyMark } from './busy';
 import { studioSnowMark } from './snow';
 export { studioBusyMark } from './busy';
-export { isStudioSnowSeason, studioSnowMark } from './snow';
+export { isStudioSnowSeason, studioFrozenSnowMark, studioSnowMark } from './snow';
 
 type View =
   | 'sizes'

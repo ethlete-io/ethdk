@@ -20,31 +20,51 @@ export const isStudioSnowSeason = (date: Date) => [11, 0, 1].includes(date.getMo
 
 const r = (value: number) => Math.round(value * 100) / 100;
 
-const flake = ([x, y, offset]: [number, number, number], at?: number) => {
-  if (at !== undefined) {
+/** The snow cap path and each flake's SMIL tracks and still frame at `at` (0 to 1), for an app that draws the winter mark itself. */
+export const studioSnowTracksOf = (at: number) => ({
+  cap: CAP,
+  dur: `${STUDIO_SNOW_FALL_S}s`,
+  flakes: FLAKES.map(([x, y, offset]) => {
     const phase = (at + offset / STUDIO_SNOW_FALL_S) % 1;
-    const opacity = PEAK_OPACITY * (1 - Math.abs(phase * 2 - 1));
 
-    return `<circle cx="${x}" cy="${r(y - FALL + phase * 2 * FALL)}" r="0.85" fill="var(--st-snow, #fff)" opacity="${r(opacity)}" />`;
+    return {
+      cx: x,
+      begin: `-${offset}s`,
+      cy: `${y - FALL};${y + FALL}`,
+      opacity: `0;${PEAK_OPACITY};0`,
+      still: { cy: r(y - FALL + phase * 2 * FALL), opacity: r(PEAK_OPACITY * (1 - Math.abs(phase * 2 - 1))) },
+    };
+  }),
+});
+
+const flake = (track: ReturnType<typeof studioSnowTracksOf>['flakes'][number], still: boolean) => {
+  if (still) {
+    return `<circle cx="${track.cx}" cy="${track.still.cy}" r="0.85" fill="var(--st-snow, #fff)" opacity="${track.still.opacity}" />`;
   }
 
-  const timing = `dur="${STUDIO_SNOW_FALL_S}s" begin="-${offset}s" repeatCount="indefinite"`;
+  const timing = `dur="${STUDIO_SNOW_FALL_S}s" begin="${track.begin}" repeatCount="indefinite"`;
+  const [from] = track.cy.split(';');
 
-  return `<circle cx="${x}" cy="${y}" r="0.85" fill="var(--st-snow, #fff)" opacity="0">
-    <animate attributeName="cy" values="${y - FALL};${y + FALL}" ${timing} />
-    <animate attributeName="opacity" values="0;${PEAK_OPACITY};0" ${timing} />
+  return `<circle cx="${track.cx}" cy="${from}" r="0.85" fill="var(--st-snow, #fff)" opacity="0">
+    <animate attributeName="cy" values="${track.cy}" ${timing} />
+    <animate attributeName="opacity" values="${track.opacity}" ${timing} />
   </circle>`;
 };
 
 /** The winter mark on a tile coloured by `--st-tile` and `--st-on-tile`: a white snow cap on the quill, parted from it by a gap in the tile colour, and five white flakes that drift down the tile; `at` (0 to 1) draws one still frame of the fall. */
-export const studioSnowMark = (size: number, at?: number) =>
-  `<svg data-et-drawing class="lg-snow block" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">
+export const studioSnowMark = (size: number, at?: number, frozenAt?: number) =>
+  `<svg data-et-drawing${frozenAt === undefined ? '' : ` data-et-frozen-at style="--lg-snow-frozen-at: ${frozenAt}"`} class="lg-snow block" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">
   <rect width="32" height="32" rx="8" fill="var(--st-tile)" />
   <g color="var(--st-on-tile)">
-    ${FLAKES.map((spot) => flake(spot, at)).join('')}
+    ${studioSnowTracksOf(at ?? 0)
+      .flakes.map((track) => flake(track, at !== undefined))
+      .join('')}
     <g transform="translate(16 16) scale(0.72) translate(-16 -16)">
       <path fill="currentColor" fill-rule="evenodd" d="${MARK}" />
       <path fill="var(--st-snow, #fff)" stroke="var(--st-tile)" stroke-width="1.1" paint-order="stroke" d="${CAP}" />
     </g>
   </g>
 </svg>`;
+
+/** The live winter mark held at `frozenAt` (0 to 1) of its fall in a design picture, as an app tile mock draws it. */
+export const studioFrozenSnowMark = (size: number, frozenAt: number) => studioSnowMark(size, undefined, frozenAt);
