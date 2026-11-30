@@ -15,6 +15,7 @@ import {
 import { BUTTON_IMPORTS, MENU_IMPORTS } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { STUDIO_BUSY_TRACKS } from '@studio-design/foundations/logo/busy';
+import { studioSnowTracksOf } from '@studio-design/foundations/logo/snow';
 import { STUDIO_MENU_LABELS, DESIGN_SERVER_LABELS } from '../../i18n/shell-labels';
 import { injectAgentMcpDialog } from '../../agent-mcp/agent-mcp-dialog';
 import { projectEntriesOf } from './project-entries';
@@ -50,6 +51,7 @@ export class StudioMenuComponent {
   public bare = input(false, { transform: booleanAttribute });
   public open = model(false);
   public busy = input(false, { transform: booleanAttribute });
+  public winter = input(false, { transform: booleanAttribute });
   public server = input<DesignServerStatus>('running');
 
   public project = input('');
@@ -64,6 +66,7 @@ export class StudioMenuComponent {
   public openHelp = output();
   private trigger = viewChild.required('trigger', { read: ElementRef<HTMLButtonElement> });
   protected readonly BUSY = STUDIO_BUSY_TRACKS;
+  protected readonly SNOW = studioSnowTracksOf(0.3);
 
   protected readonly LABELS = STUDIO_MENU_LABELS;
 

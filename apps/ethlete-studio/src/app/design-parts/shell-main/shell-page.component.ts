@@ -27,6 +27,7 @@ export type ShellState = {
   startPhase?: { phase: StartPhase; phaseMs: number } | null;
   serverCrash?: ServerCrash | null;
   busy?: boolean;
+  winter?: boolean;
 };
 
 export type ShellAction =
@@ -88,6 +89,7 @@ export const SHELL_SAMPLE: ShellState = {
         [project]="shell().project"
         [projects]="shell().projects"
         [busy]="!!shell().busy"
+        [winter]="!!shell().winter"
         (openChange)="setMenuOpen($event)"
         (projectChange)="action.emit({ kind: 'project', name: $event })"
         (openProject)="action.emit({ kind: 'openProject' })"

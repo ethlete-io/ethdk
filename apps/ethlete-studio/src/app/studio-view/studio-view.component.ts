@@ -39,6 +39,7 @@ import {
   designServerState$,
   designServerStop$,
 } from '../../host/design';
+import { isStudioSnowSeason } from '@studio-design/foundations/logo/snow';
 import { DESIGN_SERVER_LABELS } from '../i18n/shell-labels';
 import { DesignChange, designChanges$ } from '../../host/design-changes';
 import { DESIGN_STAMP_PATH, designServerReplaced$ } from '../../host/design-server-pid';
@@ -112,6 +113,7 @@ const NO_PRODUCTS: ShownProducts = { checkout: null, product: '', products: [], 
           serverStale: serverStale(),
           serverCliOutdated: serverCliOutdated(),
           busy: menuBusy(),
+          winter: winter,
         }"
         (action)="runShellAction($event)"
       >
@@ -204,6 +206,7 @@ export class StudioViewComponent {
 
   private serverStopping = signal(false);
   private projectReads = signal(0);
+  protected winter = isStudioSnowSeason(new Date());
   protected menuBusy = computed(
     () => this.serverBusy() || this.serverStopping() || this.projectReads() > 0 || this.checkouts.adding(),
   );

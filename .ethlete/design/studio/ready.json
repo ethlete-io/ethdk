@@ -382,7 +382,7 @@
   },
   "elements/studio-menu": {
     "actions": ["closed", "open", "studio-menu.busy", "studio-menu.busy-open"],
-    "at": "2026-11-30T14:21:11.340Z"
+    "at": "2026-11-30T15:57:34.095Z"
   },
   "foundations/agent-logos": {
     "hash": "54dbb03f21f15705",

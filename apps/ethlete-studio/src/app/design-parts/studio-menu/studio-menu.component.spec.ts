@@ -14,6 +14,7 @@ const openMenu = async (options: {
   projects: string[];
   server?: DesignServerStatus;
   busy?: boolean;
+  winter?: boolean;
 }) => {
   TestBed.configureTestingModule({
     providers: [provideZonelessChangeDetection(), provideColorThemesWithTailwind4(THEMES)],
@@ -42,6 +43,7 @@ const openMenu = async (options: {
   fixture.componentRef.setInput('projects', options.projects);
   fixture.componentRef.setInput('server', options.server ?? 'running');
   fixture.componentRef.setInput('busy', options.busy ?? false);
+  fixture.componentRef.setInput('winter', options.winter ?? false);
   fixture.componentRef.setInput('open', true);
   fixture.componentInstance.projectChange.subscribe((name: string) => events.push(`project:${name}`));
   fixture.componentInstance.openProject.subscribe(() => events.push('openProject'));
@@ -422,5 +424,23 @@ describe('StudioMenuComponent', () => {
     expect(trigger?.querySelector('svg path')?.getAttribute('fill-rule')).toBe('evenodd');
     expect(trigger?.querySelector('[data-studio-busy-morph]')).toBeNull();
     expect(trigger?.querySelector('animate')).toBeNull();
+  });
+
+  it('caps the idle mark with snow and lets five flakes fall in winter, held still with reduced motion', async () => {
+    const { fixture } = await openMenu({ project: 'a', projects: ['a'], winter: true });
+    const trigger = (fixture.nativeElement as HTMLElement).querySelector('[etMenu] button');
+    const flakes = trigger?.querySelector('[data-studio-snow-flakes]');
+
+    expect(trigger?.querySelector('[data-studio-snow-cap]')?.getAttribute('fill')).toBe('var(--st-snow, #fff)');
+    expect(flakes?.querySelectorAll('circle.motion-reduce\\:hidden animate[repeatCount="indefinite"]')).toHaveLength(
+      10,
+    );
+    expect(flakes?.querySelectorAll('circle.motion-safe\\:hidden')).toHaveLength(5);
+    expect(flakes?.querySelector('animate')?.getAttribute('dur')).toBe('3.2s');
+
+    fixture.componentRef.setInput('busy', true);
+    await fixture.whenStable();
+
+    expect(trigger?.querySelector('[data-studio-snow-cap], [data-studio-snow-flakes]')).toBeNull();
   });
 });

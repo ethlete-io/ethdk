@@ -129,6 +129,7 @@ import {
 import { ListedFlow, flowChanges$ } from '../../host/design-flows';
 import { NO_FRAME_REVISIONS, revisionOf, sketchRevisionOf } from '../studio-view/frame-revisions';
 import { NO_LIST_REVISIONS } from '../studio-view/list-revisions';
+import { isStudioSnowSeason } from '@studio-design/foundations/logo/snow';
 
 type Reading = { products: ListedProduct[]; error: string | null; checkout: string };
 
@@ -539,6 +540,7 @@ export class SystemViewComponent {
 
   public products = computed(() => (this.productsRead() ? (this.reading()?.products ?? []) : []));
 
+  private winter = isStudioSnowSeason(new Date());
   private shellBusy = computed(() => this.busy() || (!!this.port() && !this.productsRead()));
 
   private callReloads = signal(0);
@@ -1282,6 +1284,7 @@ export class SystemViewComponent {
     projects: this.roots().length ? this.roots() : this.projects(),
     panel: this.panel(),
     busy: this.shellBusy(),
+    winter: this.winter,
     serverStale: this.serverStale(),
     serverCliOutdated: this.serverCliOutdated(),
   }));
