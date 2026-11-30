@@ -1,6 +1,6 @@
 import { DestroyRef, Directive, booleanAttribute, effect, inject, input } from '@angular/core';
 import { injectHostElement, signalHostElementDimensions } from '@ethlete/core';
-import { ScrollableDirective, ScrollableMaskHoleRef } from './scrollable.directive';
+import { SCROLLABLE_MASK_HOLES, ScrollableMaskHoleRef } from './scrollable-mask-holes';
 
 /**
  * Keeps the box of this element out of the scrollable's edge masks, so a sticky child stays fully
@@ -10,7 +10,7 @@ import { ScrollableDirective, ScrollableMaskHoleRef } from './scrollable.directi
   selector: '[etScrollableMaskHole]',
 })
 export class ScrollableMaskHoleDirective {
-  private scrollable = inject(ScrollableDirective, { optional: true });
+  private scrollable = inject(SCROLLABLE_MASK_HOLES, { optional: true });
   private element = injectHostElement();
   public enabled = input(true, { alias: 'etScrollableMaskHole', transform: booleanAttribute });
 

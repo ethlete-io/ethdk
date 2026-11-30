@@ -1,3 +1,4 @@
+import { SCROLLABLE_MASK_HOLES, ScrollableMaskHoleRef } from './scrollable-mask-holes';
 import {
   DestroyRef,
   Directive,
@@ -72,6 +73,7 @@ const ELEMENT_INTERSECTION_THRESHOLD = /* @__PURE__ */ (() => [
   providers: [
     provideBreakpointInstance(ScrollableDirective),
     { provide: SCROLLABLE_SCROLL_CONTAINER, useFactory: () => inject(ScrollableDirective).getScrollContainerRef() },
+    { provide: SCROLLABLE_MASK_HOLES, useExisting: ScrollableDirective },
   ],
   host: {
     class: 'et-scrollable',
@@ -561,11 +563,6 @@ export class ScrollableDirective {
 export type ScrollableActiveChildRef = {
   elementRef: ElementRef<HTMLElement>;
   isActiveChildEnabled: Signal<boolean>;
-};
-
-export type ScrollableMaskHoleRef = {
-  element: HTMLElement;
-  dimensions: Signal<unknown>;
 };
 
 export type ScrollableLoadingTemplateRef = {
