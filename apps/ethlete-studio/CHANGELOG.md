@@ -1,5 +1,24 @@
 # ethlete-studio
 
+## 0.2.0-next.43
+
+### Patch Changes
+
+- The sketches matrix shows every comparison state and lets each state switch independently between its crop and the whole screen.
+- The sketch compare view shows only the state name in the left column and puts the crop and whole-screen toggle inside the frame.
+- The sketch head shows the In Arbeit badge while a sketch is not ready yet.
+- The sketch status badge knows the muted In Arbeit status with its dashed circle icon and toggletip text.
+- A variant column head without its own note shows the note of its round, else the note from sketch creation.
+- The Studio menu trigger keeps its tile colour while busy and cuts the blinking eyes out of the mark, as the design draws it.
+- Show a dark animated mark on a light Studio menu tile while a menu action runs, and announce the busy state on the trigger.
+- The sketch toolbar has the same space before its first icon button as after the last one, with and without a status
+  icon. Only a leading Zurückgezogene switch keeps the wider start.
+- While a menu action runs, the Studio logo melts into a turning spinner and back, with a blink.
+- A sketch in progress shows "zeichnet" only while its agent changes files, and a live update keeps the chosen round.
+- A zoom step in a sketch keeps its layout: Current and the variants no longer jump side by side while you zoom.
+- A comment on a named sketch variant sends again, and a new comment draft focuses its text field.
+- From December to the end of February the Studio menu tile shows the logo with a snow cap and falling flakes, held still with reduced motion.
+
 ## 0.2.0-next.42
 
 ### Patch Changes

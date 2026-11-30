@@ -1,5 +1,24 @@
 # @ethlete/studio
 
+## 0.1.0-next.1
+
+### Patch Changes
+
+- Design compare accepts identical screenshots when an in-flow design overlay expands the measured part root.
+- Design action checks ignore unmatched hidden app controls and report what blocked a timed-out click.
+- A sketch merge drops the rule baseline entries of its merged parts that no longer hit, instead of failing on them in its clean copy of HEAD.
+- Auto-sketches use authored inputs when capturing the app, and built variant shots default to the captured state.
+- A design picture holds the SVG SMIL animations of a frozen mock at its frozen fraction, so an action check no longer compares a random animation frame.
+- Frozen design states also hold SVG SMIL animations at their frame.
+- The motion-state check counts SMIL `<animate>`, `<animateTransform>` and `<animateMotion>` as motion.
+- A sketch in progress shows "zeichnet" only while its agent changes files, and a live update keeps the chosen round.
+- `design lint` flags a sentence of 8 or more words that a foundation's `html` template draws (rule `PROSE-IN-DRAWING`): the drawing keeps short labels, and the variant note holds the explanation.
+- `design sketch ready` checks only the variants of the running round, not those of lost rounds.
+- A design picture holds each SMIL animation at its start frame, so two pictures of an animated SVG draw the same pixels.
+- The `MOTION-STILL` check also reads the local files a part imports, so an SVG `<animate>` in a helper file counts as motion.
+- A drawing no longer waits two minutes for a lib build while an `nx run-many` of another target, for example `test`, names the lib.
+- `sketch ready` counts a CSS class as used when a file beside another part's entry draws it, for example `busy.ts` next to `logo.ts`.
+
 ## 0.1.0-next.0
 
 ### Minor Changes
