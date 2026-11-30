@@ -61,6 +61,20 @@
     border-block-end: 1px solid var(--_et-accordion-border-color);
   }
 
+  @media (hover: hover) {
+    .et-accordion:not([data-open]):has(
+        > .et-accordion-heading > .et-accordion-trigger:not([aria-disabled='true']):hover
+      ),
+    .et-accordion:has(
+      + .et-accordion:not([data-open]) > .et-accordion-heading > .et-accordion-trigger:not([aria-disabled='true']):hover
+    ) {
+      --_et-accordion-border-color: var(
+        --et-accordion-border-hover-color,
+        var(--et-surface-border, rgb(128 128 128 / 0.25))
+      );
+    }
+  }
+
   .et-accordion-heading {
     --_et-accordion-header-padding-block: var(--et-accordion-header-padding-block, var(--et-accordion-padding-block));
     --_et-accordion-tint-inset: var(

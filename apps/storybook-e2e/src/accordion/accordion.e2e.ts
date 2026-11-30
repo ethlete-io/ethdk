@@ -207,6 +207,38 @@ async function addButtonToPanel(panel: Locator) {
   return panel.locator('.e2e-panel-button');
 }
 
+test.describe('accordion / hover border', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: hover');
+
+  test('hovering a closed header paints both dividers around it with --et-accordion-border-hover-color', async ({
+    page,
+  }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID);
+    const items = root.locator('.et-accordion');
+    const borderOf = (index: number) => items.nth(index).evaluate((el) => getComputedStyle(el).borderBottomColor);
+    const closed = await items.evaluateAll((els) =>
+      els.findIndex((el, i) => i > 0 && !el.hasAttribute('data-open') && !el.querySelector('[aria-disabled="true"]')),
+    );
+
+    expect(closed).toBeGreaterThan(0);
+    const rest = await borderOf(closed);
+
+    await root
+      .locator('.et-accordion-group')
+      .first()
+      .evaluate((el) => {
+        (el as HTMLElement).style.setProperty('--et-accordion-border-hover-color', 'rgb(255, 0, 0)');
+      });
+    await items.nth(closed).locator('.et-accordion-trigger').hover();
+
+    await expect.poll(() => borderOf(closed)).toBe('rgb(255, 0, 0)');
+    await expect.poll(() => borderOf(closed - 1)).toBe('rgb(255, 0, 0)');
+
+    await page.mouse.move(0, 0);
+    await expect.poll(() => borderOf(closed)).toBe(rest);
+  });
+});
+
 test.describe('accordion / collapse', () => {
   test('the chevron points up while open and turns down once collapsed', async ({ page }) => {
     const root = await openStory(page, DEFAULT_STORY_ID);
