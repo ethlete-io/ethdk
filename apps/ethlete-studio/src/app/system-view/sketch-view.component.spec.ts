@@ -750,6 +750,24 @@ describe('SketchViewComponent', () => {
     expect(root.querySelector('[data-sk-row="a"]')).toBeNull();
   });
 
+  // Decision: a live update keeps the round the user chose (B1068).
+  it('keeps the chosen older round when a live update changes the rows of the sketch', async () => {
+    const { fixture, root } = await render(ROUNDED, noComments);
+    const component = fixture.componentInstance as unknown as { pickRound: (key: string) => void };
+
+    component.pickRound('r1');
+    await settle(fixture);
+
+    fixture.componentRef.setInput('sketch', {
+      ...ROUNDED,
+      variantInfo: { ...ROUNDED.variantInfo, b: { round: 'r2', note: 'Calmer still' } },
+    });
+    await settle(fixture);
+
+    expect(root.querySelector('[data-sk-row="a"]')).not.toBeNull();
+    expect(root.querySelector('[data-sk-row="b"]')).toBeNull();
+  });
+
   it('ignores the round flags remembered for an earlier sketch of the same part', async () => {
     localStorage.setItem(
       'ethlete-studio.call-view',
@@ -966,8 +984,8 @@ describe('SketchViewComponent', () => {
   it('derives the head badge from the drawing report and readiness, never from the sketch status alone', async () => {
     const badgeOf = (root: HTMLElement) =>
       root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status');
-    const fresh = new Date(Date.now() - 5 * 60_000).toISOString();
-    const stale = new Date(Date.now() - 40 * 60_000).toISOString();
+    const fresh = new Date(Date.now() - 2 * 60_000).toISOString();
+    const stale = new Date(Date.now() - 6 * 60_000).toISOString();
     const open = { ...SKETCH, status: 'in progress' as const, decision: undefined };
 
     const drawing = await render(
@@ -1008,7 +1026,7 @@ describe('SketchViewComponent', () => {
   });
 
   it('shows only zeichnet in the toolbar while the drawing report runs: no model, task or time', async () => {
-    const updatedAt = new Date(Date.now() - 7 * 60_000).toISOString();
+    const updatedAt = new Date(Date.now() - 3 * 60_000).toISOString();
     const { root } = await render(
       {
         ...SKETCH,
@@ -1023,7 +1041,7 @@ describe('SketchViewComponent', () => {
     expect(root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status')).toBe('drawing');
     expect(root.querySelector('[data-sk-toolbar] svg[ethlete-agent-logo]')).toBeNull();
     expect(toolbar).not.toContain('Sonnet 5.5');
-    expect(toolbar).not.toContain(SKETCHES_LABELS.since(7));
+    expect(toolbar).not.toContain(SKETCHES_LABELS.since(3));
     expect(toolbar).not.toContain('baut Runde 3');
   });
 
@@ -1088,6 +1106,7 @@ describe('SketchViewComponent', () => {
           { key: 'r2', title: '', note: '' },
         ],
         report: { message: 'baut Runde 3', updatedAt, variant: 'b', author: 'claude-sonnet-5-5' },
+        activity: { c: { changedAt: updatedAt, untouched: false } },
         variantInfo: {
           a: { authors: ['claude-sonnet-5-5'], round: 'r1' },
           b: { authors: ['claude-sonnet-5-5'], round: 'r2' },

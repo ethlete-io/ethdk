@@ -64,6 +64,8 @@ export const SKETCHES_LABELS = {
   wholeScreen: 'Ganze Ansicht zeigen',
   cropScreen: 'Nur die Änderung zeigen',
   drawingMark: 'zeichnet',
+  untouchedMark: 'noch leer',
+  untouchedPart: (part: string) => `${part}: noch keine Variante gezeichnet`,
   drawingPart: (part: string) => `zeichnet ${part}`,
   subParts: 'Unterteile',
   notRebuild: (of: string, difference: string) => `nicht ${of}: ${difference}`,

@@ -30,6 +30,7 @@ import {
   of,
   scan,
   share,
+  interval,
   tap,
 } from 'rxjs';
 import { FrameMessage, followedSizes, frameMessageOf } from '../components/design-canvas/canvas-frame';
@@ -84,8 +85,8 @@ import {
 import {
   CURRENT,
   partKeyOf,
-  sketchMatrixOf,
   sketchRoundsOf,
+  variantStatesOf,
   sketchRowsOf,
   sketchUsingPagesOf,
   variantNoteOf,
@@ -106,6 +107,11 @@ type HeightMessage = Extract<FrameMessage, { type: 'height' }>;
 type FrameSize = { width?: number; height?: number };
 
 const MEASURING_HEIGHT = 150;
+
+const CLOCK_MS = 30_000;
+
+const sameOpenRounds = (a: Record<string, boolean>, b: Record<string, boolean>) =>
+  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, open]) => b[key] === open);
 
 const minutesSince = (at: number) => Math.max(0, Math.round((Date.now() - at) / 60_000));
 
@@ -473,8 +479,9 @@ export class SketchViewComponent {
     computation: (key) => (key === null ? {} : (rememberedView().sketchViews?.[key] ?? {})),
   });
 
-  private openRoundsSource = computed(() =>
-    this.remembered().roundsFor === this.sketch().createdAt ? (this.remembered().rounds ?? {}) : {},
+  private openRoundsSource = computed(
+    () => (this.remembered().roundsFor === this.sketch().createdAt ? (this.remembered().rounds ?? {}) : {}),
+    { equal: sameOpenRounds },
   );
 
   private openRounds = linkedSignal(this.openRoundsSource);
@@ -498,21 +505,6 @@ export class SketchViewComponent {
   });
 
   public shownRoundKey = computed(() => this.shownRounds().find((round) => round.open)?.key ?? '');
-
-  private matrix = computed(() =>
-    sketchMatrixOf({
-      port: this.port(),
-      now: Date.now(),
-      product: this.product(),
-      part: this.part(),
-      sketch: this.sketch(),
-      openRounds: this.openRounds(),
-      epoch: this.epoch(),
-      revision: this.revision(),
-      surface: this.surface(),
-      color: this.color(),
-    }),
-  );
 
   private sketchRows = computed(() =>
     sketchRowsOf({
@@ -727,7 +719,11 @@ export class SketchViewComponent {
 
   protected wholeScreens = signal<readonly string[]>([]);
 
-  protected drawnVariant = computed(() => this.matrix().columns.find((column) => column.drawing)?.key ?? null);
+  private clock = toSignal(interval(CLOCK_MS).pipe(map(() => Date.now())), { initialValue: Date.now() });
+
+  private variantStates = computed(() => variantStatesOf(this.sketch(), this.clock()));
+
+  protected drawnVariant = computed(() => [...this.variantStates().drawing][0] ?? null);
 
   protected rows = computed<SketchRow[]>(() => {
     const sketch = this.sketch();
@@ -747,13 +743,7 @@ export class SketchViewComponent {
     const tallest = tallestOf();
     const partWidth = widestOf(sizes.map(([, size]) => size.width));
 
-    const unreported = new Set(
-      this.drawnVariant() === null || !sketch.rounds?.length
-        ? []
-        : (sketchRoundsOf(sketch).at(-1)?.variants ?? []).filter(
-            (variant) => !sketch.variantInfo?.[variant]?.authors?.length,
-          ),
-    );
+    const { drawing, untouched } = this.variantStates();
 
     return this.sketchRows().map((row) => {
       const author = row.key === CURRENT ? undefined : sketch.variantInfo?.[row.key]?.authors?.[0];
@@ -774,7 +764,8 @@ export class SketchViewComponent {
         key: row.key,
         note: row.key === CURRENT ? '' : variantNoteOf(sketch, row.key),
         ...(subParts.length > 0 ? { subParts } : {}),
-        ...(row.key === this.drawnVariant() || unreported.has(row.key) ? { drawing: true as const } : {}),
+        ...(drawing.has(row.key) ? { drawing: true as const } : {}),
+        ...(untouched.has(row.key) ? { untouched: true as const } : {}),
         ...(rejection?.status === 'withdrawn' ? { withdrawn: rejection.reason ?? '' } : {}),
         ...(author && agent
           ? { model: { short: modelNameOf(author), id: author, agent, ...(when ? { when } : {}) } }
@@ -868,7 +859,7 @@ export class SketchViewComponent {
   protected repicks = computed(() => repicksOf(this.sketch()));
 
   protected sketchStatus = computed<SketchStatus>(() => {
-    if (this.drawnVariant() !== null) return 'drawing';
+    if (this.variantStates().drawing.size > 0) return 'drawing';
     if (this.sketch().hold) return 'paused';
 
     if (this.sketch().status !== 'ready' || this.sketch().readyRefusal) return 'not-ready';

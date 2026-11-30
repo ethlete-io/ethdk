@@ -567,8 +567,17 @@ export class SketchesComponent {
   // Opacity, not visibility: Chromium stops rendering a hidden cross-origin frame, so a live frame would never report painted.
   protected editHeld = computed(() => this.partSized() && !this.editDrawn());
   protected editHolding = computed(() => this.isEdit() && this.sizing());
+  protected buildingRows = computed(() => this.shownRows().filter((row) => !isBaseRow(row)));
+  protected idleBuilding = computed(
+    () =>
+      this.buildingRows().length > 0 &&
+      this.buildingRows().every((row) => row.untouched && !this.isDrawn(row)) &&
+      !this.agent(),
+  );
   protected blankDrawing = computed(
-    () => this.shownStatus() === 'drawing' && this.shownRows().every((row) => row.shots.length === 0),
+    () =>
+      (this.shownStatus() === 'drawing' && this.shownRows().every((row) => row.shots.length === 0)) ||
+      (this.buildingRows().length > 0 && this.buildingRows().every((row) => row.untouched)),
   );
   protected headStatus = computed(() =>
     this.shownStatus() === 'waiting' && !this.editDrawn() ? 'drawing' : this.shownStatus(),
@@ -594,6 +603,7 @@ export class SketchesComponent {
         (row) =>
           !isBaseRow(row) &&
           row.key !== drawn &&
+          !row.untouched &&
           shotsOf(row.key).length > 0 &&
           !dropsBaseState(row.key, listed) &&
           shotsOf(row.key).every((shot) => shot.changed === false || (shot.changed === null && wasSame.has(row.key))),
@@ -618,21 +628,27 @@ export class SketchesComponent {
         states: this.stageStates().length,
       }),
   );
+  private transposedSource = computed(() => ({
+    zoom: this.canvas.zoom(),
+    measured: this.listMeasured(),
+    widest: this.sizedWidest(),
+    content: [this.part(), this.changedRows().length, this.stageStates().length].join(' '),
+    fit: this.fitTransposed(),
+  }));
   // A user zoom holds the layout: a width change from the panel or the viewport would swap rows and columns under the camera.
-  public transposed = linkedSignal<{ zoom: FrameZoom; measured: boolean; widest: number; fit: boolean }, boolean>({
-    source: () => ({
-      zoom: this.canvas.zoom(),
-      measured: this.listMeasured(),
-      widest: this.sizedWidest(),
-      fit: this.fitTransposed(),
-    }),
-    computation: ({ zoom, measured, widest, fit }, previous) =>
+  public transposed = linkedSignal({
+    source: this.transposedSource,
+    computation: (
+      { zoom, measured, widest, content, fit },
+      previous?: { source: { zoom: FrameZoom; measured: boolean; widest: number; content: string }; value: boolean },
+    ): boolean =>
       zoom === 'fit' ||
       !measured ||
       previous === undefined ||
       previous.source.zoom !== zoom ||
       !previous.source.measured ||
-      previous.source.widest !== widest
+      previous.source.widest !== widest ||
+      previous.source.content !== content
         ? fit
         : previous.value,
   });

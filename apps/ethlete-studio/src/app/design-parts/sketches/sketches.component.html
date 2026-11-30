@@ -69,7 +69,7 @@
           #world
           [attr.data-sk-sizing]="sizing() ? '' : null"
           [class.invisible]="!partSized()"
-          [class.opacity-0]="editHeld()"
+          [class.opacity-0]="editHeld() || blankDrawing()"
           [class.w-max]="transposed() || canvas.zoom() !== 'fit'"
           [class.min-w-full]="!transposed() || screenMode()"
           [style.transform]="canvas.transform()"
@@ -317,18 +317,43 @@
           data-sk-drawing-empty
         >
           <span class="flex items-center gap-space-2 text-(length:--text-sm) text-et-surface-text">
-            <span class="size-1.5 animate-pulse rounded-full bg-(--et-tone-fill)"></span>
+            @if (idleBuilding()) {
+              {{ LABELS.untouchedPart(part()) }}
+            } @else {
+              <span class="size-1.5 animate-pulse rounded-full bg-(--et-tone-fill)"></span>
+            }
             @if (agent(); as run) {
               <span class="flex items-center gap-space-1"
                 ><svg [agent]="run.by.agent" class="size-3 flex-none" ethlete-agent-logo></svg>{{ run.by.short }}</span
               >
             }
-            {{ LABELS.drawingPart(part()) }}
+            @if (!idleBuilding()) {
+              {{ LABELS.drawingPart(part()) }}
+            }
           </span>
           @if (agent()?.since; as since) {
             <span class="text-ui-sm text-et-surface-text-muted" data-sk-drawing-since>{{ since }}</span>
           }
-          <span class="text-ui-sm text-et-surface-text-muted">{{ LABELS.drawingHint }}</span>
+          @if (buildingRows().length > 0 && buildingRows().every((row) => row.untouched)) {
+            <ul class="mt-space-3 flex w-2xs flex-col gap-space-2 text-left" data-sk-building>
+              @for (row of buildingRows(); track row.key) {
+                <li [attr.data-sk-building-row]="row.key" class="flex items-baseline gap-space-2 text-ui-sm">
+                  <span
+                    [class.animate-pulse]="isDrawn(row)"
+                    [class.bg-(--et-tone-fill)]="isDrawn(row)"
+                    [class.border]="!isDrawn(row)"
+                    class="size-1.5 flex-none translate-y-[-0.1em] rounded-full border-et-surface-border"
+                  ></span>
+                  <span class="font-medium text-et-surface-text">{{ row.label ?? row.key }}</span>
+                  <span [title]="row.note" class="min-w-0 flex-1 truncate text-et-surface-text-muted">{{
+                    row.note || (isDrawn(row) ? LABELS.drawingMark : LABELS.untouchedMark)
+                  }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <span class="text-ui-sm text-et-surface-text-muted">{{ LABELS.drawingHint }}</span>
+          }
         </div>
       }
     </div>
@@ -536,7 +561,8 @@
 </ng-template>
 <ng-template #mergeTemplate let-row>
   @let mergeOpen = status() === 'waiting';
-  @let take = (mergeOpen || status() === 'drawing') && errored().length === 0 && !sameKeys().has(row.key);
+  @let take =
+    (mergeOpen || status() === 'drawing') && errored().length === 0 && !sameKeys().has(row.key) && !row.untouched;
   @let points = openPoints().length > 0 && row.key === selected();
   @let offer = take && !(subSketch() && row.key === approved());
   @if (offer || points) {
@@ -687,6 +713,8 @@
         <span class="flex items-center gap-space-1 text-ui-sm text-et-surface-text-muted"
           ><span class="size-1.5 animate-pulse rounded-full bg-(--et-tone-fill)"></span>{{ LABELS.drawingMark }}</span
         >
+      } @else if (row.untouched) {
+        <span class="text-ui-sm text-et-surface-text-muted" data-sk-untouched>{{ LABELS.untouchedMark }}</span>
       } @else {
         <ng-container *ngTemplateOutlet="mergeTemplate; context: { $implicit: row }" />
       }

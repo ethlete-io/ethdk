@@ -869,6 +869,13 @@ const noteEdited = (context: Context) =>
 
       if (roundNote === '') return fail('usage: sketch note <layer>/<name> --round <round> <text> --by <model id>');
 
+      const first = roundNote.split(/\s+/u)[0] ?? '';
+
+      if (sketch.variants.includes(first))
+        return fail(
+          `a round note that starts with variant ${first} reads as its note: write it with sketch note ${sketch.target} ${first} <text>`,
+        );
+
       const reworded = editRound({ sketch, round, note: roundNote });
 
       if (typeof reworded === 'string') return fail(reworded);

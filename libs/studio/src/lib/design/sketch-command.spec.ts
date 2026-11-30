@@ -2236,6 +2236,10 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
     expect(write(target, 'note', 'components/button', '--round', 'r9', 'x', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toBe('components/button has no round "r9" - it has r1');
+    expect(write(target, 'note', 'components/button', '--round', 'r1', 'b Die Marke', '--product', 'acme')).toBe(1);
+    expect(lines.pop()).toBe(
+      'a round note that starts with variant b reads as its note: write it with sketch note components/button b <text>',
+    );
     expect(write(target, 'note', 'components/button', '--round', 'r1', 'Pille', 'rund', '--product', 'acme')).toBe(0);
     expect(lines.pop()).toBe('components/button round r1: Pille rund');
     expect(

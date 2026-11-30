@@ -26,6 +26,7 @@ import {
   TreeEntry,
   treeOf,
   variantNoteOf,
+  variantStatesOf,
 } from './system-tree';
 import { SYSTEM_TREE_LABELS } from '../i18n/system-labels';
 import { FrameRevisions, NO_FRAME_REVISIONS, frameRevisionsWith, revisionOf } from '../studio-view/frame-revisions';
@@ -1271,39 +1272,44 @@ describe('sketchMatrixOf', () => {
     expect(matrix.frames[0]?.screenshot).toContain('&width=360');
   });
 
-  it('draws no frames for the variant the agent reports drawing while the sketch is in progress', () => {
+  it('draws no frames for a variant that is still an untouched copy while the sketch is in progress', () => {
     const report = { message: 'variant b, phone', updatedAt: '', variant: 'b' };
-    const drawing = sketchMatrixOf({ ...source, part: part(), sketch: sketch({ report }) });
-    const ready = sketchMatrixOf({ ...source, part: part(), sketch: sketch({ report, status: 'ready' }) });
+    const activity = { b: { changedAt: null, untouched: true } };
+    const copy = sketchMatrixOf({ ...source, part: part(), sketch: sketch({ report, activity }) });
+    const reported = sketchMatrixOf({ ...source, part: part(), sketch: sketch({ report }) });
+    const ready = sketchMatrixOf({ ...source, part: part(), sketch: sketch({ report, activity, status: 'ready' }) });
 
-    expect(drawing.columns.find((column) => column.key === 'b')).toEqual({
+    expect(copy.columns.find((column) => column.key === 'b')).toEqual({
       key: 'b',
       label: 'b · wird gezeichnet …',
       drawing: true,
     });
-    expect(drawing.frames.some((frame) => frame.column === 'b')).toBe(false);
+    expect(copy.frames.some((frame) => frame.column === 'b')).toBe(false);
+    expect(reported.columns.find((column) => column.key === 'b')?.drawing).toBe(false);
+    expect(reported.frames.some((frame) => frame.column === 'b')).toBe(true);
     expect(ready.frames.some((frame) => frame.column === 'b')).toBe(true);
   });
 
-  it('keeps a fresh report drawing and draws the frames of a report 30 minutes old', () => {
+  // B1068: a report or a file change keeps a variant drawing for 5 minutes, then the head ends it by itself.
+  it('labels a variant drawing for 5 minutes after its report or file change, and draws its frames all along', () => {
     const report = { message: 'variant b, phone', updatedAt: '2026-10-27T12:00:00Z', variant: 'b' };
+    const activity = { c: { changedAt: '2026-10-27T12:00:00Z', untouched: false } };
     const at = (time: string) =>
-      sketchMatrixOf({ ...source, part: part(), sketch: sketch({ report }), now: Date.parse(time) });
-    const fresh = at('2026-10-27T12:29:59Z');
-    const silent = at('2026-10-27T12:30:00Z');
+      sketchMatrixOf({
+        ...source,
+        part: part(),
+        sketch: sketch({ report, activity, variants: ['a', 'b', 'c'] }),
+        now: Date.parse(time),
+      });
+    const fresh = at('2026-10-27T12:04:59Z');
+    const silent = at('2026-10-27T12:05:00Z');
+    const labelOf = (matrix: ReturnType<typeof at>, key: string) =>
+      matrix.columns.find((column) => column.key === key)?.label;
 
-    expect(fresh.columns.find((column) => column.key === 'b')).toEqual({
-      key: 'b',
-      label: 'b · wird gezeichnet …',
-      drawing: true,
-    });
-    expect(fresh.frames.some((frame) => frame.column === 'b')).toBe(false);
+    expect([labelOf(fresh, 'b'), labelOf(fresh, 'c')]).toEqual(['b · wird gezeichnet …', 'c · wird gezeichnet …']);
+    expect(fresh.frames.some((frame) => frame.column === 'b')).toBe(true);
     // B695: a silent agent is the host's concern, so the head carries no note about the missing report.
-    expect(silent.columns.find((column) => column.key === 'b')).toEqual({
-      key: 'b',
-      label: 'b',
-      drawing: false,
-    });
+    expect([labelOf(silent, 'b'), labelOf(silent, 'c')]).toEqual(['b', 'c']);
     expect(silent.frames.some((frame) => frame.column === 'b')).toBe(true);
   });
 
@@ -1993,22 +1999,55 @@ describe('sketchRowsOf', () => {
   });
 });
 
+describe('variantStatesOf', () => {
+  const now = Date.parse('2026-11-30T16:00:00.000Z');
+  const sketch = (overrides: Partial<ListedSketch>) =>
+    ({ status: 'in progress', variants: ['g', 'h'], ...overrides }) as ListedSketch;
+
+  // Tom 30.11. (B1068 round 3): h kept "zeichnet" after its agent stopped; g, drawn in too, showed none.
+  it('derives drawing from recent file changes, so a stopped agent ends it', () => {
+    const states = variantStatesOf(
+      sketch({
+        report: { variant: 'h', updatedAt: '2026-11-30T15:40:00.000Z', message: '', author: null },
+        activity: {
+          g: { changedAt: '2026-11-30T15:58:00.000Z', untouched: false },
+          h: { changedAt: '2026-11-30T15:40:00.000Z', untouched: false },
+        },
+      }),
+      now,
+    );
+
+    expect([...states.drawing]).toEqual(['g']);
+  });
+
+  it('marks untouched copies and nothing on a ready sketch', () => {
+    const activity = { g: { changedAt: null, untouched: true }, h: { changedAt: null, untouched: false } };
+
+    expect([...variantStatesOf(sketch({ activity }), now).untouched]).toEqual(['g']);
+    expect(variantStatesOf(sketch({ activity, status: 'ready' }), now).untouched.size).toBe(0);
+  });
+});
+
 describe('variantNoteOf', () => {
   const rounds = [
     { key: 'r1', title: '', note: 'Note from sketch creation' },
     { key: 'r2', title: 'Second', note: 'Note of round two' },
   ];
 
-  it('falls back from the variant note to its round note, then to the first round note', () => {
+  // Tom 30.11. (B1068): d, e and f each showed the one round note instead of a note of their own.
+  it('shows a round note only on the one variant of its round', () => {
     const sketch = {
       rounds,
       variantInfo: { a: { round: 'r1' }, b: { round: 'r2', note: 'Own note' }, c: { round: 'r2' }, d: {} },
     };
 
-    expect(variantNoteOf(sketch, 'a')).toBe('Note from sketch creation');
+    expect(variantNoteOf(sketch, 'a')).toBe('');
     expect(variantNoteOf(sketch, 'b')).toBe('Own note');
-    expect(variantNoteOf(sketch, 'c')).toBe('Note of round two');
-    expect(variantNoteOf(sketch, 'd')).toBe('Note from sketch creation');
+    expect(variantNoteOf(sketch, 'c')).toBe('');
+    expect(variantNoteOf(sketch, 'd')).toBe('');
+    expect(variantNoteOf({ rounds, variantInfo: { a: { round: 'r1' }, b: { round: 'r2' } } }, 'b')).toBe(
+      'Note of round two',
+    );
     expect(variantNoteOf({ variantInfo: {} }, 'a')).toBe('');
   });
 });

@@ -123,6 +123,42 @@ describe('SketchesComponent', () => {
     expect(list?.classList.contains('flex-col')).toBe(!side);
   });
 
+  describe('lays out a live update like a fresh load (foundations/logo@busy-morph, B1068)', () => {
+    const wide = (key: string, changed: boolean): SketchRow => ({
+      key,
+      note: '',
+      width: 3000,
+      sized: true,
+      shots: [{ state: 'motion', changed, height: 400, width: 3000 }],
+    });
+    const before = [wide('current', false), wide('q', false)];
+    const after = [wide('current', false), wide('q', true)];
+    const matrixOf = (fixture: { nativeElement: HTMLElement }) =>
+      fixture.nativeElement.querySelector('[data-sk-matrix]') !== null;
+
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute('data-sk-rows') ? 2500 : 0;
+      });
+    });
+
+    it.each([
+      ['at fit', 'fit'],
+      ['at a user zoom', { zoom: 0.5, x: 0, y: 0 }],
+    ] as const)('stacks the variant that starts to differ %s, as a fresh load does', async (_, camera) => {
+      const fresh = matrixOf(await render({ rows: after, camera }));
+      const fixture = await render({ rows: before, camera });
+
+      expect(matrixOf(fixture)).toBe(true);
+
+      fixture.componentRef.setInput('rows', after);
+      await fixture.whenStable();
+
+      expect(fresh).toBe(false);
+      expect(matrixOf(fixture)).toBe(false);
+    });
+  });
+
   it('gives a side-by-side variant without a shown state the width of a cell (tomflix shell-app run 0236, B676)', async () => {
     const drawn = (key: string): SketchRow => ({
       key,
@@ -380,6 +416,34 @@ describe('SketchesComponent', () => {
     expect(root.querySelector('[data-sk-frame="x open"]')?.hasAttribute('data-selected')).toBe(true);
     expect(activated).not.toHaveBeenCalled();
     expect(fixture.componentInstance.focusFrame('x nowhere')).toBe(false);
+  });
+
+  // Tom 30.11. (B1068): a fresh sketch showed the whole part and a tall column "Unverändert: a, b, c".
+  it('shows a calm building list instead of the part while every variant is an untouched copy', async () => {
+    const rows: SketchRow[] = [
+      ROWS[0]!,
+      {
+        ...ROWS[1]!,
+        key: 'i',
+        note: 'Gelee',
+        untouched: true,
+        shots: ROWS[1]!.shots.map((shot) => ({ ...shot, changed: false })),
+      },
+      {
+        ...ROWS[1]!,
+        key: 'j',
+        note: '',
+        untouched: true,
+        shots: ROWS[1]!.shots.map((shot) => ({ ...shot, changed: false })),
+      },
+    ];
+    const root: HTMLElement = (await render({ rows, camera: '100', status: 'not-ready' })).nativeElement;
+
+    expect(root.querySelector('[data-sk-same]')).toBeNull();
+    expect(root.textContent).not.toContain('Unverändert');
+    expect(textOf(root.querySelector('[data-sk-building-row="i"]'))).toContain('Gelee');
+    expect(textOf(root.querySelector('[data-sk-building-row="j"]'))).toContain('noch leer');
+    expect(root.querySelector('[data-sk-take]')).toBeNull();
   });
 
   it('renders no unchanged state and no fold bar', async () => {

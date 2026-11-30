@@ -31,6 +31,7 @@ export type SketchRow = {
   subParts?: SketchSubPart[];
   model?: SketchModel;
   drawing?: true;
+  untouched?: true;
   width: number;
   sized?: boolean;
   perLine?: number;

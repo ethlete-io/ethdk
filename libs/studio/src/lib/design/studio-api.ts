@@ -49,6 +49,7 @@ import { Problem } from './system/problem';
 import { ResolvedProduct } from './system/resolve-product';
 import { openSketchListingOf } from './system/sketch/check-sketches';
 import { holdTargetEndOf, isEditSketch } from './system/sketch/merged-parts';
+import { variantActivityOf } from './system/sketch/variant-activity';
 import { staleBaseOf } from './system/sketch/stale-base';
 import { rebaseUncommittedOf } from './system/sketch/rebase-uncommitted';
 import { recordedReadyRefusalOf } from './system/sketch/ready-refusal';
@@ -626,6 +627,9 @@ const listingOf = async ({
         : {}),
       ...(listedTargets ? { targets: listedTargets.targets, shotFrames: listedTargets.shotFrames } : {}),
       report: readSketchReport({ checkout: target, sketch }),
+      ...(sketch.status === 'in progress' && !sketch.decision
+        ? { activity: variantActivityOf({ productDir: product.dir, sketch }) }
+        : {}),
     };
   });
 

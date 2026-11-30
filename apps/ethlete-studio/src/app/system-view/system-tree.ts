@@ -828,13 +828,37 @@ export type SketchFramesSource = Omit<FramesSource, 'part'> & {
   now?: number;
 };
 
-const REPORT_EXPIRY_MS = 30 * 60_000;
+/** How long a file change or a report of its agent keeps a variant drawing, in ms. */
+export const DRAWING_MS = 5 * 60_000;
 
-/** When a drawing report stops blocking its variant's column, in ms; `null` for none or an unreadable `updatedAt`. */
-const reportExpiryOf = (report: ListedSketch['report']) => {
-  const updatedAt = report ? Date.parse(report.updatedAt) : NaN;
+const freshAt = (at: string | null | undefined, now: number | undefined) => {
+  const time = at ? Date.parse(at) : NaN;
 
-  return Number.isNaN(updatedAt) ? null : updatedAt + REPORT_EXPIRY_MS;
+  return now === undefined || (!Number.isNaN(time) && now - time < DRAWING_MS);
+};
+
+/**
+ * The variants of the newest round of a sketch in progress that its agent draws now - a file changed or the agent
+ * reported on it in the last `DRAWING_MS` - and the ones that are still an untouched copy. Read from the files, so a
+ * forgotten report or a stopped agent ends `drawing` by itself. Without `now`, a report never expires.
+ */
+export const variantStatesOf = (
+  sketch: Pick<ListedSketch, 'status' | 'decision' | 'report' | 'activity' | 'variants' | 'variantInfo' | 'rounds'>,
+  now?: number,
+) => {
+  const open = sketch.status === 'in progress' && !sketch.decision;
+  const variants = open ? (sketchRoundsOf(sketch as ListedSketch).at(-1)?.variants ?? []) : [];
+  const report = sketch.report;
+  const reported = report?.variant && freshAt(report.updatedAt, now) ? report.variant : null;
+
+  return {
+    drawing: new Set(
+      variants.filter(
+        (variant) => variant === reported || (now !== undefined && freshAt(sketch.activity?.[variant]?.changedAt, now)),
+      ),
+    ),
+    untouched: new Set(variants.filter((variant) => sketch.activity?.[variant]?.untouched)),
+  };
 };
 
 /** The interaction switch value that shows every interaction in its own row. */
@@ -998,8 +1022,7 @@ const rowKeyIn = (section: string | undefined, key: string) => (section === unde
  * `ALL` interactions, one row per state and interaction - state by state, each in Studio order - else one
  * row per state in the picked interaction; the current states come first, then any state only a variant
  * has. Every cell has the one picked size. A column that lacks a row's state or interaction gets an empty
- * cell there. A variant the agent reports drawing while the sketch is in progress gets a column without
- * frames, until the report is 30 minutes old: then it draws. Below
+ * cell there. A variant of the open round that is still an untouched copy gets a column without frames. Below
  * it all, an `in context` band has a row per page that uses the target: that page with each column swapped in.
  */
 export const sketchMatrixOf = ({
@@ -1030,10 +1053,7 @@ export const sketchMatrixOf = ({
   const interaction = pickedInteraction !== null && interactions.includes(pickedInteraction) ? pickedInteraction : ALL;
   const shownInteractions = interaction === ALL ? interactions : [interaction];
   const grouped = shownInteractions.length > 1;
-  const reported = sketch.status === 'in progress' ? (sketch.report?.variant ?? null) : null;
-  const expiry = reportExpiryOf(sketch.report);
-  const silent = reported !== null && now !== undefined && expiry !== null && now >= expiry;
-  const drawing = silent ? null : reported;
+  const { drawing, untouched } = variantStatesOf(sketch, now);
   const idOf = (column: string, { stateKey, state, interaction: shown }: MatrixRow) =>
     [column, stateKey ?? state ?? '', ...(shown === REST ? [] : [shown])].join(' ');
   const targetOf = (variant: string, key = sketchPartOf(sketch)) =>
@@ -1056,10 +1076,10 @@ export const sketchMatrixOf = ({
 
     return {
       key: variant,
-      label: variant === drawing ? `${named} · ${SYSTEM_TREE_LABELS.drawing}` : named,
+      label: drawing.has(variant) ? `${named} · ${SYSTEM_TREE_LABELS.drawing}` : named,
       ...(note === '' ? {} : { note }),
       ...(authors.length > 0 ? { title: SYSTEM_TREE_LABELS.variantBy(variant, authors.join(', ')) } : {}),
-      drawing: variant === drawing,
+      drawing: untouched.has(variant),
       states: target?.states ?? part?.states ?? [],
       interactions: [REST, ...(target?.interactions ?? (part?.composition ? [] : (part?.interactions ?? [])))],
       error: [target?.error, loadErrorOf(problems)].filter(Boolean).join('\n') || undefined,
@@ -1528,11 +1548,13 @@ export const sketchRowsOf = ({
   return [...(part ? [CURRENT] : []), ...variants].map(rowOf);
 };
 
-/** The note a variant's column head shows: its own, else its round's, else the first round's from sketch creation. */
+/** The note a variant's column head shows: its own, else the note of its round when the round holds only this variant. */
 export const variantNoteOf = (sketch: Pick<ListedSketch, 'variantInfo' | 'rounds'>, variant: string) => {
   const info = sketch.variantInfo?.[variant];
   const rounds = sketch.rounds ?? [];
   const round = rounds.find((entry) => entry.key === info?.round) ?? rounds[0];
+  const roundOf = (key: string) => sketch.variantInfo?.[key]?.round ?? rounds[0]?.key;
+  const alone = Object.keys(sketch.variantInfo ?? {}).filter((key) => roundOf(key) === round?.key).length === 1;
 
-  return info?.note?.trim() || round?.note?.trim() || '';
+  return info?.note?.trim() || (alone ? round?.note?.trim() : '') || '';
 };

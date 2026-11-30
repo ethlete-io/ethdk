@@ -1,0 +1,79 @@
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { dirname, resolve } from 'path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Sketch } from './sketch';
+import { variantActivityOf } from './variant-activity';
+
+const roots: string[] = [];
+
+const productWith = (files: Record<string, string>) => {
+  const productDir = mkdtempSync(resolve(tmpdir(), 'variant-activity-'));
+  const sketchDir = resolve(productDir, 'sketches', 'foundations-logo.busy');
+
+  roots.push(productDir);
+
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(resolve(productDir, path)), { recursive: true });
+    writeFileSync(resolve(productDir, path), text);
+  }
+
+  const variants = [
+    ...new Set(
+      Object.keys(files)
+        .filter((path) => path.startsWith('sketches/'))
+        .map((path) => path.split('/')[2] ?? ''),
+    ),
+  ];
+
+  return { productDir, sketch: { dir: sketchDir, variants } as unknown as Sketch };
+};
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+describe('variantActivityOf', () => {
+  it('reads a variant that still equals the current part as untouched', () => {
+    const { productDir, sketch } = productWith({
+      'foundations/logo/logo.ts': 'current',
+      'sketches/foundations-logo.busy/a/foundations/logo/logo.ts': 'current',
+      'sketches/foundations-logo.busy/a/tsconfig.json': '{}',
+      'sketches/foundations-logo.busy/b/foundations/logo/logo.ts': 'drawn',
+    });
+
+    const activity = variantActivityOf({ productDir, sketch });
+
+    expect(activity['a']?.untouched).toBe(true);
+    expect(activity['b']?.untouched).toBe(false);
+  });
+
+  // Tom 30.11. (B1068 round 4): three new variants copied from an old one must not read as three drawn variants.
+  it('reads a copy of an earlier variant as untouched', () => {
+    const { productDir, sketch } = productWith({
+      'foundations/logo/logo.ts': 'current',
+      'sketches/foundations-logo.busy/a/foundations/logo/logo.ts': 'jelly',
+      'sketches/foundations-logo.busy/i/foundations/logo/logo.ts': 'jelly',
+      'sketches/foundations-logo.busy/j/foundations/logo/logo.ts': 'jelly',
+    });
+
+    const activity = variantActivityOf({ productDir, sketch });
+
+    expect(activity['a']?.untouched).toBe(false);
+    expect(activity['i']?.untouched).toBe(true);
+    expect(activity['j']?.untouched).toBe(true);
+  });
+
+  it('reports the newest change time of a variant', () => {
+    const { productDir, sketch } = productWith({
+      'sketches/foundations-logo.busy/a/foundations/logo/logo.ts': 'drawn',
+      'sketches/foundations-logo.busy/a/foundations/logo/logo.css': 'drawn',
+    });
+    const at = new Date('2026-11-30T12:00:00.000Z');
+
+    utimesSync(resolve(sketch.dir, 'a/foundations/logo/logo.ts'), at, at);
+    utimesSync(resolve(sketch.dir, 'a/foundations/logo/logo.css'), at, new Date('2026-11-30T12:05:00.000Z'));
+
+    expect(variantActivityOf({ productDir, sketch })['a']?.changedAt).toBe('2026-11-30T12:05:00.000Z');
+  });
+});
