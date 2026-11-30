@@ -4,7 +4,7 @@ import type { MenuMockRow } from '@ethlete/components/design/menu';
 import { action, type MenuInteraction, studioTrigger } from './shared/studio-menu-rows';
 import anchoredDialog from '@system/components/anchored-dialog';
 import menu from '@system/components/menu';
-import logo, { studioBusyMark } from '@system/foundations/logo';
+import logo, { studioBusyMark, studioFrozenSnowMark } from '@system/foundations/logo';
 import { setupStudioMenu } from './setup';
 import styles from './studio-menu.css?inline';
 import {
@@ -20,6 +20,7 @@ type Props = {
   interaction?: MenuInteraction;
   option?: MenuInteraction;
   busy?: boolean;
+  winter?: boolean;
 };
 
 type Server = 'running' | 'stale' | 'stopped';
@@ -176,7 +177,15 @@ const BUSY_FROZEN = 'data-et-frozen-at style="--st-studio-busy-frozen-at: 0.48"'
 
 const busyTrigger = (trigger: string) => trigger.replace(/^<button /, '<button aria-busy="true" ');
 
-export const studioMenu = async ({ open, server = 'running', submenu, interaction, option, busy = false }: Props) => {
+export const studioMenu = async ({
+  open,
+  server = 'running',
+  submenu,
+  interaction,
+  option,
+  busy = false,
+  winter = false,
+}: Props) => {
   const drawn = typeof location !== 'undefined';
   const panel = drawn
     ? await studioPanel(server, open && !!submenu, busy, open ? interaction : undefined, open ? option : undefined)
@@ -189,8 +198,14 @@ export const studioMenu = async ({ open, server = 'running', submenu, interactio
     'et-overlay-arrow',
     'et-overlay-arrow st-studio-menu-arrow',
   );
+  const snow = winter && !busy;
   const target = busy ? (open ? 'studio-menu.busy' : 'studio-menu.busy-open') : undefined;
-  const trigger = studioTrigger(open, open ? undefined : interaction, target, busy ? studioBusyMark(40) : undefined);
+  const trigger = studioTrigger(
+    open,
+    open ? undefined : interaction,
+    target,
+    busy ? studioBusyMark(40) : snow ? studioFrozenSnowMark(40, 0.3) : undefined,
+  );
   return {
     body: html`<div
       class="relative size-10${busy ? ' st-studio-busy' : ''}"
@@ -234,6 +249,7 @@ export default definePart({
     'studio-menu.busy-open': { open: true, busy: true },
     'studio-menu.busy-server': { open: true, busy: true, submenu: 'hover' },
     'studio-menu.busy-open-focus-visible': { open: true, busy: true, interaction: 'focus-visible' },
+    'studio-menu.winter': { open: false, winter: true },
   },
   describe: {
     closed: 'The neutral logo tile with the menu closed; check that the tile shows no fill or ring and no menu shows.',
@@ -260,6 +276,8 @@ export default definePart({
       'The server submenu while an action runs; check Neu laden enabled and the restart and stop rows disabled.',
     'studio-menu.busy-open-focus-visible':
       'The busy menu opened by keyboard; check the keyboard highlight on ethlete-sdk, the only enabled project row, and the blinking mark in the tile.',
+    'studio-menu.winter':
+      'The closed tile from December to the end of February; check the white snow cap on the mark and the flakes drifting down the tile, still with reduced motion.',
   },
   groups: [
     { label: 'Menü', states: ['closed', 'open', 'open-focus-visible'] },
@@ -277,6 +295,7 @@ export default definePart({
         'studio-menu.busy-open-focus-visible',
       ],
     },
+    { label: 'Winter', states: ['studio-menu.winter'] },
   ],
   motions: {
     open: { from: 'closed', to: 'open' },

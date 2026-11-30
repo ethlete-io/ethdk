@@ -141,11 +141,10 @@
     "note": "merged without a pick: allowed by plans/QUEUE.md B1030"
   },
   "elements/studio-menu": {
-    "hash": "b260917053b2a041",
+    "hash": "e4abbf6f107fb149",
     "variant": "a",
-    "decidedBy": "plan: memory sketch-pick-by-merge (builder merges own ready sketches)",
-    "at": "2026-11-30T11:55:26.850Z",
-    "note": "merged without a pick: allowed by memory sketch-pick-by-merge (builder merges own ready sketches)"
+    "decidedBy": "claude-opus-5-5",
+    "at": "2026-11-30T17:06:01.064Z"
   },
   "elements/variant-cell": {
     "hash": "abe3ad8acf9528c6",
