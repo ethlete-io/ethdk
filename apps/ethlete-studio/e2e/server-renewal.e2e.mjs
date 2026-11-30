@@ -15,6 +15,8 @@ const NAME = 'a cli renewal while the listing loads shows a loading state until 
 const VIEW = { systemProduct: 'studio', systemEntry: 'components/zoom-chip' };
 const DOWN_MS = 3000;
 const SAMPLE_MS = 100;
+// CI run 46391975751 listed the renewed repo cold in more than 30 s; the view must keep loading that long.
+const COLD_LISTING_MS = 35000;
 const TREE_TIMEOUT_MS = 120000;
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -82,12 +84,15 @@ const result = await withStudio(
       { view: VIEW, checkout: root },
     );
     await page.route(/\/__design\/system$/, async (route) => {
-      if (listingSeen) return route.continue();
+      const heldAt = Date.now();
 
-      listingSeen = true;
-      const port = Number(new URL(route.request().url()).port);
+      if (!listingSeen) {
+        listingSeen = true;
+        const port = Number(new URL(route.request().url()).port);
 
-      while (!restarting || !(await refuses(port))) await new Promise((done) => setTimeout(done, SAMPLE_MS));
+        while (!restarting || !(await refuses(port))) await new Promise((done) => setTimeout(done, SAMPLE_MS));
+      }
+      while (Date.now() - heldAt < COLD_LISTING_MS) await new Promise((done) => setTimeout(done, SAMPLE_MS));
 
       return route.continue();
     });

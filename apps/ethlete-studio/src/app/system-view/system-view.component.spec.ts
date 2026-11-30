@@ -1003,12 +1003,16 @@ describe('SystemViewComponent while the design server refuses the listing', () =
 });
 
 describe('SystemViewComponent while the design server never answers the listing', () => {
+  let listingAnswers = false;
+
   beforeEach(() => {
+    listingAnswers = false;
     localStorage.clear();
     vi.stubGlobal('EventSource', SilentEventSource);
     vi.stubGlobal('fetch', (url: string) => {
       if (url.includes('/__design/calls')) return json([]);
       if (url.includes('/__design/comments')) return json({ comments: [], unreadable: [] });
+      if (url.includes('/__design/system') && listingAnswers) return json([PRODUCT]);
 
       return new Promise(() => undefined);
     });
@@ -1023,13 +1027,48 @@ describe('SystemViewComponent while the design server never answers the listing'
     localStorage.clear();
   });
 
-  it('loads for 30 s, then says the design server does not answer', async () => {
+  it('keeps loading a slow listing while the server still answers its stamp', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
 
     const fixture = await mount({});
     const host = fixture.nativeElement as HTMLElement;
     const busy = () => (fixture.componentInstance as unknown as { shellBusy: () => boolean }).shellBusy();
 
+    vi.advanceTimersByTime(40_000);
+    await settle(fixture);
+
+    expect(host.querySelector('[data-listing-error]')).toBeNull();
+    expect(busy()).toBe(true);
+  });
+
+  it('lists again on its own when the silent server answers its stamp again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+
+    const fixture = await mount({});
+    const host = fixture.nativeElement as HTMLElement;
+
+    fixture.componentRef.setInput('serverSilent', true);
+    vi.advanceTimersByTime(31_000);
+    await settle(fixture);
+
+    expect(host.querySelector('[data-listing-error]')).not.toBeNull();
+
+    listingAnswers = true;
+    fixture.componentRef.setInput('serverSilent', false);
+    await settle(fixture);
+
+    expect(host.querySelector('[data-listing-error]')).toBeNull();
+    expect(host.querySelector('aside [role="tree"]')).not.toBeNull();
+  });
+
+  it('loads for 30 s, then says the design server does not answer when its stamp is silent too', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+
+    const fixture = await mount({});
+    const host = fixture.nativeElement as HTMLElement;
+    const busy = () => (fixture.componentInstance as unknown as { shellBusy: () => boolean }).shellBusy();
+
+    fixture.componentRef.setInput('serverSilent', true);
     vi.advanceTimersByTime(29_000);
     await settle(fixture);
 

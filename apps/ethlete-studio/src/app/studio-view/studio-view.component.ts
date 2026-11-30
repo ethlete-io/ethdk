@@ -133,6 +133,7 @@ const NO_PRODUCTS: ShownProducts = { checkout: null, product: '', products: [], 
         [roots]="checkouts.roots()"
         [busy]="menuBusy()"
         [serverStale]="serverStale()"
+        [serverSilent]="serverSilent()"
         [serverCliOutdated]="serverCliOutdated()"
         (projectChange)="checkouts.chooseByName($event)"
         (openProject)="checkouts.openFolder()"

@@ -26,14 +26,17 @@ import {
   debounceTime,
   finalize,
   from,
+  filter,
+  first,
   map,
   of,
+  pairwise,
+  race,
   retry,
   scan,
   switchMap,
   tap,
   throwError,
-  timeout,
   timer,
 } from 'rxjs';
 import {
@@ -440,6 +443,7 @@ export class SystemViewComponent {
   public roots = input<string[]>([]);
   public busy = input(false);
   public serverStale = input(false);
+  public serverSilent = input(false);
   public serverCliOutdated = input(false);
 
   public projectThemes = input<Record<string, Themes>>({});
@@ -481,6 +485,17 @@ export class SystemViewComponent {
 
   private listingReloads = signal(0);
 
+  private serverSilent$ = toObservable(this.serverSilent);
+
+  private serverRevivals = toSignal(
+    this.serverSilent$.pipe(
+      pairwise(),
+      filter(([wasSilent, silent]) => wasSilent && !silent),
+      scan((revivals) => revivals + 1, 0),
+    ),
+    { initialValue: 0 },
+  );
+
   public reading = toSignal(
     toObservable(
       computed(() => ({
@@ -489,19 +504,26 @@ export class SystemViewComponent {
         epoch: this.epoch(),
         revision: this.productsRevision(),
         reloads: this.listingReloads(),
+        revivals: this.serverRevivals(),
       })),
     ).pipe(
       switchMap(({ port, checkout }) =>
         port
-          ? listedSystem$(port).pipe(
-              timeout({
-                first: LISTING_TIMEOUT_MS,
-                with: () => throwError(() => new Error(DESIGN_SERVER_LABELS.unanswered(`http://localhost:${port}`))),
-              }),
-              retry({
-                delay: (error: unknown) =>
-                  error instanceof TypeError ? timer(LISTING_RETRY_MS) : throwError(() => error),
-              }),
+          ? race(
+              listedSystem$(port).pipe(
+                retry({
+                  delay: (error: unknown) =>
+                    error instanceof TypeError ? timer(LISTING_RETRY_MS) : throwError(() => error),
+                }),
+              ),
+              timer(LISTING_TIMEOUT_MS).pipe(
+                switchMap(() => this.serverSilent$),
+                first((silent) => silent),
+                switchMap(() =>
+                  throwError(() => new Error(DESIGN_SERVER_LABELS.unanswered(`http://localhost:${port}`))),
+                ),
+              ),
+            ).pipe(
               map((products): Reading => ({ products, error: null, checkout })),
               catchError((error: unknown) =>
                 of<Reading>({ products: [], error: error instanceof Error ? error.message : String(error), checkout }),

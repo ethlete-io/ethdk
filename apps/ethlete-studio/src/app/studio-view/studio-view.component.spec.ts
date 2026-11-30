@@ -24,6 +24,7 @@ class SystemViewStubComponent {
   public roots = input<string[]>([]);
   public busy = input(false);
   public serverStale = input(false);
+  public serverSilent = input(false);
   public serverCliOutdated = input(false);
   public serverAction = output<DesignServerAction>();
   public reload = output();
