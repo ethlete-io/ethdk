@@ -129,6 +129,7 @@ import {
   rejectionOf,
   staleReadyRefusalOf,
   releaseSketch,
+  openRoundSketchOf,
   removeSketchDir,
   reportSketch,
   runningRoundOf,
@@ -1087,8 +1088,8 @@ const renderedAndReady = async (context: Context, found: { product: ResolvedProd
       target: context.target,
       config: context.config,
       product,
-      entries: sketch.variants
-        .filter((variant) => !rejectionOf(sketch, variant))
+      entries: openRoundSketchOf(sketch)
+        .variants.filter((variant) => !rejectionOf(sketch, variant))
         .map((variant) => ({ sketch, variant })),
       drawn: false,
       warm: context.warm,
@@ -1112,8 +1113,9 @@ const renderedAndReady = async (context: Context, found: { product: ResolvedProd
 };
 
 const loadedAndReady = async (context: Context, { product, sketch }: { product: ResolvedProduct; sketch: Sketch }) => {
+  const checked = openRoundSketchOf(sketch);
   const unloaded = await timedPhase('load', () =>
-    unloadedLinesOf({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
+    unloadedLinesOf({ target: context.target, config: context.config, product, sketch: checked, warm: context.warm }),
   );
 
   if (unloaded.length > 0)
@@ -1122,7 +1124,7 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
       `${unloaded.join('\n')}\n${sketch.target} does not load - fix it before ready`,
     );
 
-  const shots = { target: context.target, config: context.config, product, sketch, warm: context.warm };
+  const shots = { target: context.target, config: context.config, product, sketch: checked, warm: context.warm };
   const checks = {
     drifts: started(timedPhase('mark-drift', () => sampleMarkDriftLines(shots))),
     inner: started(timedPhase('state-inner', () => stateInnerLines(shots))),
@@ -1130,11 +1132,11 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
     repeated: started(timedPhase('interaction-repeat', () => interactionRepeatLines(shots))),
     identical: started(
       timedPhase('identical', async () => {
-        if (!isEditSketch(sketch)) return identicalRenderLines(shots);
+        if (!isEditSketch(checked)) return identicalRenderLines(shots);
 
         const renders = await identicalRenders(shots);
 
-        return editHoldsOf(sketch, renders) ? null : refusingRendersOf(sketch, renders).map((render) => render.line);
+        return editHoldsOf(checked, renders) ? null : refusingRendersOf(checked, renders).map((render) => render.line);
       }),
     ),
     uncovered: started(timedPhase('cases', () => missingCaseLines(shots))),
@@ -1149,7 +1151,7 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
               target: context.target,
               config: context.config,
               product,
-              sketch,
+              sketch: checked,
               start: context.warm?.harness,
             }),
           )
@@ -1158,7 +1160,7 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
   };
 
   try {
-    return await checkedAndReady(context, { product, sketch, checks });
+    return await checkedAndReady(context, { product, sketch, checked, checks });
   } finally {
     await Promise.allSettled(Object.values(checks));
   }
@@ -1175,10 +1177,12 @@ const checkedAndReady = async (
   {
     product,
     sketch,
+    checked,
     checks,
   }: {
     product: ResolvedProduct;
     sketch: Sketch;
+    checked: Sketch;
     checks: {
       drifts: Promise<string[]>;
       inner: Promise<string[]>;
@@ -1284,7 +1288,13 @@ const checkedAndReady = async (
 
   const changes = targetsInProduct({ product, sketch })
     ? await timedPhase('changes-shot', () =>
-        variantChangesShown({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
+        variantChangesShown({
+          target: context.target,
+          config: context.config,
+          product,
+          sketch: checked,
+          warm: context.warm,
+        }),
       )
     : null;
   const forecast = autoMergeForecastOf(changes);
@@ -1293,7 +1303,11 @@ const checkedAndReady = async (
   recordAutoMergeForecast({ sketch, forecast });
 
   const unchangedVariants = Array.isArray(changes)
-    ? noChangedStateLinesOf({ sketch, changes, noVisibleChange: context.args.flags.has('--no-visible-change') })
+    ? noChangedStateLinesOf({
+        sketch: checked,
+        changes,
+        noVisibleChange: context.args.flags.has('--no-visible-change'),
+      })
     : [];
 
   if (unchangedVariants.length > 0)

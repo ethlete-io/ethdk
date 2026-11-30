@@ -615,6 +615,16 @@ const nextRoundKeyOf = (rounds: SketchRound[]) =>
 export const runningRoundOf = (sketch: Pick<Sketch, 'rounds'>) =>
   sketch.rounds[sketch.rounds.length - 1] as SketchRound;
 
+/** The sketch narrowed to the variants of its running round; a variant with no round stays in. */
+export const openRoundSketchOf = <T extends Pick<Sketch, 'rounds' | 'variants' | 'variantInfo'>>(sketch: T): T => {
+  if (sketch.rounds.length < 2) return sketch;
+
+  const running = runningRoundOf(sketch).key;
+  const round = (variant: string) => sketch.variantInfo?.[variant]?.round;
+
+  return { ...sketch, variants: sketch.variants.filter((variant) => (round(variant) ?? running) === running) };
+};
+
 /** The rejection that holds on a variant now, or `null` when it is live. */
 export const rejectionOf = (sketch: Pick<SketchFile, 'rejections'>, variant: string): SketchRejection | null => {
   const history = sketch.rejections?.[variant] ?? [];

@@ -1116,6 +1116,46 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(lines).toContain(weak);
   });
 
+  it('checks on ready only the variants of the running round', async () => {
+    const target = acme();
+
+    output();
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--variants',
+      'a,b',
+      '--note',
+      'n',
+      '--product',
+      'acme',
+    );
+    await write(
+      target,
+      'variant',
+      'components/button',
+      'c,d',
+      '--from',
+      'a',
+      '--round',
+      'Second',
+      '--note',
+      'a and b lost',
+      '--round-note',
+      'c and d',
+      '--product',
+      'acme',
+    );
+    vi.mocked(identicalRenderLines).mockClear();
+    vi.mocked(variantChangesShown).mockClear();
+    await write(target, 'ready', 'components/button', '--product', 'acme');
+
+    expect(vi.mocked(identicalRenderLines).mock.calls[0]?.[0].sketch.variants).toEqual(['c', 'd']);
+    expect(vi.mocked(variantChangesShown).mock.calls[0]?.[0].sketch.variants).toEqual(['c', 'd']);
+  });
+
   it('refuses ready while a variant adds nothing visible, and check warns of it', async () => {
     const target = acme();
     const lines = output();
