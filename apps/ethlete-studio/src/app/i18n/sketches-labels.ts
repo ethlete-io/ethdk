@@ -118,6 +118,7 @@ export const SKETCHES_LABELS = {
     failed: { label: 'Fehler prüfen', detail: 'Der Render ist fehlgeschlagen. Prüfe den Fehler.' },
     merging: { label: 'Variante wird übernommen', detail: 'Die gewählte Variante wird gerade übernommen.' },
     autoMerge: { label: 'Wird automatisch übernommen', detail: 'Die Skizze wird ohne dein Zutun übernommen.' },
+    inProgress: { label: 'In Arbeit', detail: 'Die Skizze ist offen, aber gerade zeichnet niemand daran.' },
   },
   holdUntil: (until: string) => `Wartet auf ${until}`,
   rowFailed: (reason: string) => `Render fehlgeschlagen: ${reason}`,
