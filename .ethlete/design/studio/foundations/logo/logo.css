@@ -1,4 +1,8 @@
 @layer components {
+  .lg-busy {
+    --lg-busy-duration: calc(var(--duration-state) * 24);
+  }
+
   .lg-section {
     display: flex;
     flex-direction: column;
@@ -86,48 +90,25 @@
     pointer-events: none;
   }
 
-  .lg-busy {
-    --lg-busy-duration: calc(var(--duration-state) * 13);
+  .lg-busy-strip {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
   }
 
-  .lg-busy-bubble {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: lg-busy-bob var(--lg-busy-duration) var(--ease-standard) infinite;
+  .lg-strips {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
   }
 
-  .lg-busy-eye {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: lg-busy-blink var(--lg-busy-duration) var(--ease-standard) infinite;
+  .lg-strip-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
   }
 
-  @keyframes lg-busy-bob {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(-0.6px);
-    }
-  }
-
-  @keyframes lg-busy-blink {
-    0%,
-    40%,
-    56%,
-    100% {
-      transform: scaleY(1);
-    }
-    48% {
-      transform: scaleY(0.12);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .lg-busy-bubble,
-    .lg-busy-eye {
-      animation: none;
-    }
+  .lg-strip-label {
+    min-width: 72px;
   }
 }

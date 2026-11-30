@@ -3,6 +3,8 @@ import mark from '@assets/studio-mark.svg?raw';
 import markLine from '@assets/studio-mark-line.svg?raw';
 import appIcon from '@assets/studio-app-icon.svg?raw';
 import styles from './logo.css?inline';
+import { studioBusyMark } from './busy';
+export { studioBusyMark } from './busy';
 
 type View =
   | 'sizes'
@@ -47,25 +49,6 @@ const sidebar = html`<div
     </nav>
   </aside>
 </div>`;
-
-const SILHOUETTE =
-  'M11.5 5.5H24.1C26 5.5 27 6.9 26.4 8.7L22.8 20.9C22.5 22 21.8 22.9 20.8 23.4L8 28L9 21.6L5.9 17.4C5.2 16.5 5.2 15.2 5.9 14.2L9.4 6.8C9.8 6 10.6 5.5 11.5 5.5Z';
-const EYE_LEFT =
-  'M12.8 11.5C12 11.3 11.2 11.8 11 12.6L10.2 15.7C10 16.5 10.5 17.3 11.3 17.5C12.1 17.7 12.9 17.2 13.1 16.4L13.9 13.3C14.1 12.5 13.6 11.7 12.8 11.5Z';
-const EYE_RIGHT =
-  'M20.1 10.6C19.3 10.4 18.5 10.9 18.3 11.7L17.5 14.8C17.3 15.6 17.8 16.4 18.6 16.6C19.4 16.8 20.2 16.3 20.4 15.5L21.2 12.4C21.4 11.6 20.9 10.8 20.1 10.6Z';
-
-/** The mark with blinking eyes on a tile coloured by `--st-tile` and `--st-on-tile`, the busy state of a tile that shows the mark. */
-export const studioBusyMark = (
-  size: number,
-) => `<svg data-et-drawing class="lg-busy block" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">
-  <rect width="32" height="32" rx="8" fill="var(--st-tile)" />
-  <g class="lg-busy-bubble" color="var(--st-on-tile)">
-    <path fill="currentColor" d="${SILHOUETTE}" />
-    <path class="lg-busy-eye" fill="var(--st-tile)" d="${EYE_LEFT}" />
-    <path class="lg-busy-eye" fill="var(--st-tile)" d="${EYE_RIGHT}" />
-  </g>
-</svg>`;
 
 const tileVars =
   'style="--st-tile: var(--accent, var(--et-tone-fill)); --st-on-tile: var(--on-accent, var(--surface-bg))"';
@@ -158,16 +141,26 @@ const misuse = html`<div class="lg-section">
   </div>
 </div>`;
 
+const stripOf = (frames: number[]) =>
+  `<div class="lg-plate lg-busy-strip" ${tileVars}>${frames.map((at) => studioBusyMark(88, at)).join('')}</div>`;
+
 const motion = html`<div class="lg-section">
   <div class="lg-row">
     <div class="lg-cell">
-      <div class="lg-plate" ${tileVars}>${studioBusyMark(96)}</div>
+      <div class="lg-plate" ${tileVars}>${studioBusyMark(160)}</div>
       <span class="lg-caption">Busy</span>
     </div>
-    <span class="lg-caption"
-      >While work runs the silhouette bobs by 0.6 px and the eyes blink, one cycle every thirteen state durations. Under
-      reduced motion the mark stands still.</span
-    >
+    <div class="lg-strips">
+      <div class="lg-strip-row">
+        <span class="lg-caption lg-strip-label">Start</span>${stripOf([0, 0.09, 0.12, 0.2, 0.24])}
+      </div>
+      <div class="lg-strip-row">
+        <span class="lg-caption lg-strip-label">Schleife</span>${stripOf([0.3, 0.4, 0.5, 0.6, 0.7])}
+      </div>
+      <div class="lg-strip-row">
+        <span class="lg-caption lg-strip-label">Ende</span>${stripOf([0.76, 0.8, 0.84, 0.92, 1])}
+      </div>
+    </div>
   </div>
 </div>`;
 
@@ -210,7 +203,8 @@ export default definePart<{ view: View }>({
       'The tile and the line mark on dark and light; check that the tile keeps its accent and the line follows the text colour.',
     misuse:
       'Four wrong uses of the mark (rotated, stretched, recoloured, faded), each outlined; check the outline reads as a warning.',
-    motion: 'The busy mark blinking on its tile; check the silhouette bobs, the eyes blink and nothing else moves.',
+    motion:
+      'Der Spinner-Morph der Marke: die Marke wird zum Spinner, dreht und wird wieder zur Marke; jeder Übergang schwingt über und federt zurück; mitten in der Schleife blinzeln die Augen einmal',
   },
   render: ({ view }) =>
     view === 'sizes'
