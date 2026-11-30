@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'fs';
 import { AddressInfo } from 'net';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
+import { stripVTControlCharacters } from 'util';
 import { chromiumOf } from '../browser';
 import { timedPhase } from '../phase-timing';
 import { DesignConfig, DesignPreset } from '../design-config';
@@ -97,6 +98,25 @@ const APP_ACTION_ROOTS = [HARNESS_HOST_SELECTOR, OVERLAY_ROOTS];
 const sha256Of = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const PLAYWRIGHT_STEP =
+  /^(?:retrying|waiting|attempting|scrolling|done|performing|locator resolved|element is visible, enabled and stable)\b/u;
+
+/** The first line of an error, with the last reason of a Playwright call log: why a click timed out. */
+export const failureLineOf = (error: unknown) => {
+  const [first = '', ...lines] = stripVTControlCharacters(messageOf(error)).split(/\r?\n/u);
+  const callLog = lines.indexOf('Call log:');
+  if (callLog === -1) return first;
+
+  const reasons = lines.slice(callLog + 1).flatMap((line) => {
+    const step = /^\s*-\s+(.+?)\s*$/u.exec(line)?.[1];
+
+    return step && !PLAYWRIGHT_STEP.test(step) ? [step] : [];
+  });
+  const reason = reasons[reasons.length - 1];
+
+  return reason ? `${first} (${reason})` : first;
+};
 
 type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPage']>>;
 
@@ -720,7 +740,7 @@ export const checkActions = async (options: {
               state,
               element: `${name} pointer focus`,
               input: null,
-              failure: messageOf(error).split('\n')[0] ?? '',
+              failure: failureLineOf(error),
             });
           }
           const owners = drawn ? await Promise.all(drawn.owners.map(embeddedOf)) : [];
@@ -918,7 +938,7 @@ export const checkActions = async (options: {
               out.push({ state, element: name, input, failure });
             } catch (error) {
               harnessFailed = true;
-              out.push({ state, element: name, input, failure: messageOf(error).split('\n')[0] ?? '' });
+              out.push({ state, element: name, input, failure: failureLineOf(error) });
             }
           }
 

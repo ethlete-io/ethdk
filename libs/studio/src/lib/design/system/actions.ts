@@ -73,6 +73,8 @@ export type ActionElement = {
   action: string | null;
   control: string | null;
   owners?: readonly string[];
+  /** True when the element sits in a `visibility: hidden` subtree: on screen nobody can see or click it. */
+  hidden?: boolean;
 };
 
 /**
@@ -97,7 +99,7 @@ export const actionScanScriptOf = (roots: string[]) => `(() => {
       const occurrence = counts.get(key) ?? 0;
       counts.set(key, occurrence + 1);
       element.setAttribute('data-et-action-probe', String(found.length));
-      found.push({ key, name, occurrence, probe: found.length, action: element.getAttribute('data-et-action'), control: element.getAttribute('data-et-control') });
+      found.push({ key, name, occurrence, probe: found.length, action: element.getAttribute('data-et-action'), control: element.getAttribute('data-et-control'), ...(getComputedStyle(element).visibility === 'visible' ? {} : { hidden: true }) });
     }
   }
   return found;
@@ -487,7 +489,7 @@ export const nearMissesOf = <TDesign extends ActionElement>(options: {
   );
 };
 
-/** The design and app elements of one state, paired by key and occurrence. */
+/** The design and app elements of one state, paired by key and occurrence; a hidden app element without a design pair drops out. */
 export const pairElementsOf = <TDesign extends ActionElement>(options: {
   design: TDesign[];
   app: ActionElement[];
@@ -500,7 +502,11 @@ export const pairElementsOf = <TDesign extends ActionElement>(options: {
   const renamedDesigns = new Set(renamed.values());
 
   return {
-    paired: options.app.map((app) => ({ app, design: designs.get(idOf(app)) ?? renamed.get(app) ?? null })),
+    paired: options.app.flatMap((app) => {
+      const design = designs.get(idOf(app)) ?? renamed.get(app) ?? null;
+
+      return design === null && app.hidden ? [] : [{ app, design }];
+    }),
     missing: options.design.filter(
       (design) => design.action !== null && !apps.has(idOf(design)) && !renamedDesigns.has(design),
     ),

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { createServer, Server } from 'http';
 import { AddressInfo } from 'net';
 import { tmpdir } from 'os';
@@ -31,7 +31,7 @@ import {
   resolveActionOf,
   targetStateOf,
 } from './actions';
-import { checkActions, designActions, runActionInput } from './actions-command';
+import { checkActions, designActions, failureLineOf, runActionInput } from './actions-command';
 
 const NO_SAMPLES = new Set<string>();
 
@@ -148,6 +148,42 @@ describe('actions', () => {
       ],
       missing: [design[1], design[2]],
     });
+  });
+
+  it('drops a hidden app element the design draws none of, and keeps one the design declares an action on', () => {
+    const take = element({ key: 'button "Übernehmen"', probe: 1, hidden: true });
+    const app = [element({ key: 'button "Ganze Ansicht"' }), take];
+
+    expect(pairElementsOf({ design: [element({ key: 'button "Ganze Ansicht"' })], app, samples: NO_SAMPLES })).toEqual({
+      paired: [{ app: app[0], design: element({ key: 'button "Ganze Ansicht"' }) }],
+      missing: [],
+    });
+
+    const declared = element({ key: 'button "Übernehmen"', action: 'emit:confirmChange' });
+
+    expect(pairElementsOf({ design: [declared], app: [take], samples: NO_SAMPLES }).paired).toEqual([
+      { app: take, design: declared },
+    ]);
+  });
+
+  it('adds the last reason of a captured Playwright call log to a timed-out click', () => {
+    const messages = JSON.parse(
+      readFileSync(join(__dirname, '__fixtures__/b1022-click-timeouts/messages.json'), 'utf8'),
+    ) as Record<'outsideViewport' | 'navIntercepts' | 'textareaIntercepts', string>;
+
+    expect(failureLineOf(new Error(messages.outsideViewport))).toBe(
+      'locator.click: Timeout 15000ms exceeded. (element is outside of the viewport)',
+    );
+    expect(failureLineOf(new Error(messages.navIntercepts))).toMatch(
+      /^locator\.click: Timeout 15000ms exceeded\. \(<nav .*intercepts pointer events\)$/u,
+    );
+    expect(failureLineOf(new Error(messages.textareaIntercepts))).toMatch(
+      /\(<textarea .* subtree intercepts pointer events\)$/u,
+    );
+    expect(failureLineOf(new Error('the element is gone after a fresh load'))).toBe(
+      'the element is gone after a fresh load',
+    );
+    expect(failureLineOf(new Error('harness failed\n  - build diagnostics'))).toBe('harness failed');
   });
 
   it('pairs the only unpaired design and app elements of a role when their accessible names differ', () => {
@@ -445,6 +481,29 @@ describe('runActionInput', () => {
 
     for (const input of ['click', 'Enter', 'Space'] as const)
       expect(await press('button "Go"', input)).toEqual({ emitted: ['go'], prevented: false, app: null });
+  });
+
+  it('marks an element in a visibility-hidden subtree as hidden', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const page = await browser.newPage();
+
+    try {
+      await page.setContent(
+        '<div data-design-harness-host><div class="invisible" style="visibility: hidden"><button>Übernehmen</button></div><button>Go</button></div>',
+      );
+
+      expect(
+        ((await page.evaluate(actionScanScriptOf(['[data-design-harness-host]']))) as ActionElement[]).map(
+          ({ key, hidden }) => ({ key, hidden }),
+        ),
+      ).toEqual([
+        { key: 'button "Übernehmen"', hidden: true },
+        { key: 'button "Go"', hidden: undefined },
+      ]);
+    } finally {
+      await page.close();
+    }
   });
 
   it('finds an opener in an overlay root', async (context) => {
