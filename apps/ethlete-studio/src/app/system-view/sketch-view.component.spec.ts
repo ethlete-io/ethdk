@@ -890,7 +890,7 @@ describe('SketchViewComponent', () => {
     expect(errorText()).toBe(MERGE_LABELS.needsRebase(['components/card']));
   });
 
-  it('shows no status or refusal for a not-ready sketch, offers no merge and does not wait for a pick', async () => {
+  it('shows In Arbeit but no refusal for a not-ready sketch, offers no merge and does not wait for a pick', async () => {
     const refused = {
       ...SKETCH,
       status: 'in progress' as const,
@@ -904,7 +904,7 @@ describe('SketchViewComponent', () => {
     };
     const { root } = await render(refused, noComments);
 
-    expect(root.querySelector('[data-sk-toolbar] [data-sk-status]')).toBeNull();
+    expect(root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status')).toBe('inProgress');
     expect(root.querySelector('[data-sk-toolbar]')?.textContent).not.toContain('SHOT-NOT-VIEWED');
     expect(buttonNamed(root, SKETCHES_LABELS.merge)).toBeUndefined();
   });
@@ -948,7 +948,7 @@ describe('SketchViewComponent', () => {
     };
     const { root } = await render(changed, noComments);
 
-    expect(root.querySelector('[data-sk-toolbar] [data-sk-status]')).toBeNull();
+    expect(root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status')).toBe('inProgress');
     expect(buttonNamed(root, SKETCHES_LABELS.merge)).toBeUndefined();
   });
 
@@ -973,7 +973,7 @@ describe('SketchViewComponent', () => {
       noComments,
     );
 
-    expect(badgeOf(stalled.root)).toBeUndefined();
+    expect(badgeOf(stalled.root)).toBe('inProgress');
     expect(stalled.root.querySelector('[data-sk-toolbar]')?.textContent).not.toContain('Letzte Änderung');
     stalled.fixture.destroy();
 
@@ -986,7 +986,7 @@ describe('SketchViewComponent', () => {
       noComments,
     );
 
-    expect(badgeOf(silent.root)).toBeUndefined();
+    expect(badgeOf(silent.root)).toBe('inProgress');
     expect(buttonNamed(silent.root, SKETCHES_LABELS.merge)).toBeUndefined();
     silent.fixture.destroy();
 

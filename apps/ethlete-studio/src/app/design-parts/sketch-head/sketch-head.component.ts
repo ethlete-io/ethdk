@@ -78,6 +78,7 @@ export class SketchHeadComponent {
     if (status === 'paused' || status === 'failed') return status;
     if (status === 'waiting') return this.waitingBadge();
     if (this.autoMerge()) return 'autoMerge';
+    if (status === 'not-ready') return 'inProgress';
 
     return status === 'drawing' ? 'drawing' : null;
   });

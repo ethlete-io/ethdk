@@ -35,7 +35,7 @@ const HOLD = { until: 'B1', since: 'seit 1 Min' };
 class HostComponent {
   hold = HOLD;
   reasonOpen = signal(false);
-  status = signal<SketchStatus>('waiting');
+  status = signal<SketchStatus | null>('waiting');
   autoMerge = signal(false);
   subSketch = signal(false);
   approved = signal(false);
@@ -159,9 +159,8 @@ describe('SketchHeadComponent', () => {
     );
   });
 
-  // The human decided Studio does not show the new or not-ready badges, the not-ready reason, the last
-  // change line or the description line under the title.
-  it('shows no not-ready badge, reason, last change or description line', async () => {
+  // The human decided 30.11. that a not-ready sketch shows the In Arbeit badge, so the reader sees an agent works on it.
+  it('shows the In Arbeit badge for a not-ready sketch, but no reason, last change or description line', async () => {
     const { fixture, root, host } = await setup();
 
     host.status.set('not-ready');
@@ -169,7 +168,7 @@ describe('SketchHeadComponent', () => {
 
     const text = root.textContent ?? '';
 
-    expect(root.querySelector('[data-sk-toolbar] [data-sk-status]')).toBeNull();
+    expect(root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status')).toBe('inProgress');
     expect(text).not.toContain('Noch nicht bereit');
     expect(text).not.toContain('Grund unbekannt');
     expect(text).not.toContain('Letzte Änderung');
@@ -239,11 +238,11 @@ describe('SketchHeadComponent', () => {
     expect(root.querySelector('.text-ui-lg')).toBeNull();
   });
 
-  // B714: a status outside paused/waiting/failed/drawing leaves nothing before the divider.
+  // B714: no status leaves nothing before the divider.
   it('draws no lone divider and a symmetric padding when nothing precedes it', async () => {
     const { fixture, root, host } = await setup();
 
-    host.status.set('not-ready');
+    host.status.set(null);
     host.withdrawnCount.set(0);
     fixture.componentRef.changeDetectorRef.detectChanges();
     await fixture.whenStable();
