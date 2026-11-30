@@ -71,10 +71,19 @@ export class NavTabLinkDirective {
     effect(() => {
       const tabBar = this.tabBar;
 
-      if (!tabBar || !this.isActive()) return;
+      if (!tabBar) return;
+
+      const isActive = this.isActive();
 
       tabBar.triggers();
-      untracked(() => tabBar.selectTrigger(this.trigger));
+
+      untracked(() => {
+        if (isActive) {
+          tabBar.selectTrigger(this.trigger);
+        } else if (this.trigger.isSelected()) {
+          tabBar.clearSelection();
+        }
+      });
     });
 
     if (ngDevMode) {

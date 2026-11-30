@@ -24,6 +24,7 @@ export default {
             { path: 'two', component: NavRouteTwoComponent },
             { path: 'three', component: NavRouteThreeComponent },
             { path: 'four', component: NavRouteFourComponent },
+            { path: 'elsewhere', component: NavRouteOneComponent },
             { path: '**', redirectTo: 'one' },
           ],
           withHashLocation(),

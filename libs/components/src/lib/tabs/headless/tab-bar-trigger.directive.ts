@@ -59,7 +59,7 @@ export class TabBarTriggerDirective {
 
     const idx = tabBar.triggers().indexOf(this);
 
-    return idx === tabBar.selectedIndex();
+    return idx !== -1 && idx === tabBar.selectedIndex();
   });
 
   public tabIndex = computed(() => {

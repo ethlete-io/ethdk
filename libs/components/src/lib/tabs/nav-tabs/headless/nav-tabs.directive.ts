@@ -33,6 +33,7 @@ export class NavTabsDirective {
   });
 
   constructor() {
+    this.tabBar.clearSelection();
     this.registry.register(this.tabBar);
 
     this.destroyRef.onDestroy(() => {

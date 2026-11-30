@@ -159,6 +159,11 @@ export class TabBarDirective {
     }
   }
 
+  /** @internal Leaves no trigger selected, so no underline is drawn. */
+  public clearSelection() {
+    this.selectedIndex.set(-1);
+  }
+
   public handleKeydown(event: KeyboardEvent) {
     if (!this.triggers().some((trigger) => trigger.getElement() === event.target)) {
       return;
@@ -209,6 +214,10 @@ export class TabBarDirective {
 
     if (currentIndex === -1) {
       currentIndex = this.focusedIndex() === -1 ? this.selectedIndex() : this.focusedIndex();
+    }
+
+    if (currentIndex === -1 && direction === -1) {
+      currentIndex = 0;
     }
 
     let nextIndex = currentIndex;

@@ -137,6 +137,7 @@ describe('NavTabsComponent', () => {
         provideRouter([
           { path: 'one', component: NavTabsRouteOneComponent },
           { path: 'two', component: NavTabsRouteTwoComponent },
+          { path: 'elsewhere', component: NavTabsRouteOneComponent },
         ]),
       ],
     });
@@ -156,6 +157,26 @@ describe('NavTabsComponent', () => {
     expect(secondLink?.getAttribute('aria-selected')).toBe('false');
     expect(outlet?.getAttribute('aria-labelledby')).toBe(firstLink?.id ?? null);
     expect(fixture.nativeElement.textContent).toContain('Route one');
+  });
+
+  it('selects no link and draws no underline when no link is active', async () => {
+    await navigateTo('/elsewhere');
+
+    const activeUnderlines = fixture.nativeElement.querySelectorAll('.et-tab-bar-underline--active');
+
+    expect(getLinks().map((link) => link.getAttribute('aria-selected'))).toEqual(['false', 'false']);
+    expect(activeUnderlines.length).toBe(0);
+  });
+
+  it('removes the selection and the underline when the active link deactivates with no successor', async () => {
+    await navigateTo('/one');
+
+    expect(fixture.nativeElement.querySelectorAll('.et-tab-bar-underline--active').length).toBe(1);
+
+    await navigateTo('/elsewhere');
+
+    expect(getLinks().map((link) => link.getAttribute('aria-selected'))).toEqual(['false', 'false']);
+    expect(fixture.nativeElement.querySelectorAll('.et-tab-bar-underline--active').length).toBe(0);
   });
 
   it('owns its tabs from the tablist', async () => {
