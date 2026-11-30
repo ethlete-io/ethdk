@@ -69,6 +69,29 @@ describe('planOf', () => {
     expect(asked[1]?.[0]?.address.state).toBe('busy');
   });
 
+  it('defaults the built variant of the variant-cell sketch to its captured screen state', () => {
+    const rows = rowsOf({
+      part: 'elements/variant-cell',
+      sketchTarget: 'elements/variant-cell@screen',
+      variants: ['built', 'a'],
+      merged: true,
+      builtState: 'screen',
+    });
+    const options = {
+      base: { ...base, part: 'elements/variant-cell' },
+      rows,
+      statesOf: () => ['changed', 'screen'],
+      states: false,
+    };
+
+    expect(planOf({ ...options, state: null }).map((row) => row[0]?.address.state)).toEqual([
+      'changed',
+      'screen',
+      'changed',
+    ]);
+    expect(planOf({ ...options, state: 'changed' })[1]?.[0]?.address.state).toBe('changed');
+  });
+
   it('crosses variants and states, and skips a state a variant lacks', () => {
     const rows = [
       { label: 'a', sketch: { target: 'components/button', variant: 'a' } },

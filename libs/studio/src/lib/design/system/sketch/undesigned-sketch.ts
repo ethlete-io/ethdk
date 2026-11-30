@@ -106,6 +106,8 @@ ${source.slice(0, exported.start)}((drawn) => {
   type Props = Parameters<typeof drawn.render>[0];
 
   const states = { ...drawn.states, ${key}: ${JSON.stringify(missing.props)} as unknown as Props };
+  const built = JSON.stringify(states[${key}]);
+  const sharedInputs = Object.values(drawn.states ?? {}).some((other) => JSON.stringify(other) === built);
 
   return {
     ...drawn,
@@ -115,7 +117,7 @@ ${source.slice(0, exported.start)}((drawn) => {
       ${key}: 'The look the developer built for a state the design lacked; check it against the app.',
     },
     render: (props: Props, options?: Parameters<typeof drawn.render>[1]) =>
-      JSON.stringify(props) === JSON.stringify(states[${key}])
+      props === states[${key}] || (!sharedInputs && JSON.stringify(props) === built)
         ? { body: \`<img class="et-built-look" src="\${${picture}}" alt="" />\`, styles: '.et-built-look { display: block; }' }
         : drawn.render(props, options),
   };

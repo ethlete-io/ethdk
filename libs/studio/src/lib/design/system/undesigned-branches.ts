@@ -205,13 +205,29 @@ export const undesignedBranchesOf = (options: {
 
 const kebabOf = (name: string) => name.replace(/([a-z0-9])([A-Z])/gu, '$1-$2').toLowerCase();
 
-/** A state that takes `branch`: the first design state's props with the inputs its conditions read set to take it. */
+const declaredValuesOf = (type: string | null): Value[] => {
+  if (type === null) return [];
+
+  const alias = sourceFileOf(`type Input = ${type};`).statements[0];
+
+  if (!alias || !ts.isTypeAliasDeclaration(alias)) return [];
+
+  const members = ts.isUnionTypeNode(alias.type) ? alias.type.types : [alias.type];
+
+  return members.flatMap((member): Value[] => {
+    if (member.kind === ts.SyntaxKind.BooleanKeyword) return [true, false];
+    if (member.kind === ts.SyntaxKind.UndefinedKeyword) return [undefined];
+
+    return ts.isLiteralTypeNode(member) ? [literalValueOf(member.literal)] : [];
+  });
+};
+
+/** A state and the app harness props that take its branch. */
 export type MissingState = { state: string; props: Record<string, unknown> };
 
 /**
- * The state the developer's build of an undesigned `branch` is drawn in (B251b): the first design state's props with
- * each input its conditions read set so the branch is taken, named after the last input set. `null` when a condition
- * is not an input read, a negation, an `&&` / `||` it can split, or a comparison with a literal.
+ * Uses a design state that takes the branch when available. Otherwise adjusts a design state's inputs using values
+ * from the design or from the input declaration. Returns null when the branch cannot be driven with those inputs.
  */
 export const missingStateOf = (options: {
   compiler: Compiler;
@@ -225,10 +241,26 @@ export const missingStateOf = (options: {
   const found = parsed.errors?.length
     ? undefined
     : branchesOf(compiler, { nodes: parsed.nodes, path: [] }).find(({ label }) => label === branch);
-  const base = Object.values(states).find(isRecord);
+  const authored = Object.values(states).filter(isRecord);
 
-  if (!found || !base) return null;
+  if (!found || authored.length === 0) return null;
 
+  const valueOf = (props: Record<string, unknown>, input: InputInitial) =>
+    Object.prototype.hasOwnProperty.call(props, input.input) ? props[input.input] : literalValueOf(input.initial);
+  const takesBranch = (props: Record<string, unknown>) => {
+    const evaluate = evaluatorOf(compiler, (member) => {
+      const input = inputs.get(member);
+
+      return input ? valueOf(props, input) : UNKNOWN;
+    });
+
+    return found.path.every(({ ast, negate }) => {
+      const value = evaluate(ast);
+
+      return value !== UNKNOWN && Boolean(value) !== negate;
+    });
+  };
+  const base = authored.find(takesBranch) ?? authored[0];
   const props: Record<string, unknown> = { ...base };
   let named: string | null = null;
   const inputOf = (node: unknown) => {
@@ -260,18 +292,25 @@ export const missingStateOf = (options: {
 
     if (!input || TEMPLATE_TYPE.test(input.type ?? '')) return false;
 
-    if (want) {
-      const initial = literalValueOf(input.initial);
+    const initial = literalValueOf(input.initial);
+    const values = [
+      valueOf(props, input),
+      ...authored.map((state) => valueOf(state, input)),
+      initial,
+      ...(typeof initial === 'boolean' && input.type === null ? [true, false] : declaredValuesOf(input.type)),
+    ];
+    const index = values.findIndex((value) => value !== UNKNOWN && Boolean(value) === want);
 
-      props[input.input] = typeof initial === 'string' || /\bstring\b/u.test(input.type ?? '') ? input.input : true;
-      named = input.input;
-    } else props[input.input] = false;
+    if (index === -1) return false;
+
+    props[input.input] = values[index];
+    if (want) named = input.input;
 
     return true;
   };
 
   if (!found.path.every(({ ast, negate }) => solve(ast, !negate)) || named === null) return null;
-  if (undesignedBranchesOf({ compiler, template, inputs, states: { built: props } }).includes(branch)) return null;
+  if (!takesBranch(props)) return null;
 
   const name = kebabOf(named);
 

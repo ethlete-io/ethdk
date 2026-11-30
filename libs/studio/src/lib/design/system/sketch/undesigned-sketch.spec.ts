@@ -2,6 +2,7 @@ import { originOf } from '../write-origin';
 import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { runInNewContext } from 'vm';
 import { describe, expect, it, vi } from 'vitest';
 import { readConfig } from '../../design-config';
 import { commitAll, initGitRepo } from '../git-repo.fixtures';
@@ -96,6 +97,73 @@ describe('openUndesignedSketch (B251b)', () => {
 
     const { transformWithOxc } = await import('vite');
     await expect(transformWithOxc(readFileSync(file, 'utf8'), file)).resolves.toBeDefined();
+  });
+
+  it('only shows the app picture for the captured state when another state has the same inputs', async () => {
+    const target = acme(
+      () => `
+      export default definePart({
+        states: { existing: ${JSON.stringify(MISSING.props)} },
+        render: () => ({ body: '<p>Existing design</p>', styles: '' }),
+      });
+    `,
+    );
+    const sketch = openUndesignedSketch({
+      target,
+      product: resolveAcme(target),
+      part: HERO,
+      branch: BRANCH,
+      missing: MISSING,
+      picture: PICTURE,
+    }) as Sketch;
+    const file = join(sketch.dir, BUILT_VARIANT, HERO, 'hero.ts');
+    const source = readFileSync(file, 'utf8').replace(/^import .*;$/mu, "const builtPicture = 'app.png';");
+    const { transformWithOxc } = await import('vite');
+    const { code } = await transformWithOxc(source.replace('export default ', 'part = '), file);
+    const context = { definePart: (part: unknown) => part, part: undefined };
+
+    runInNewContext(code, context);
+
+    const part = context.part as unknown as {
+      states: Record<string, object>;
+      render: (props: object) => { body: string };
+    };
+
+    expect(part.render(part.states['existing'] ?? {}).body).toBe('<p>Existing design</p>');
+    expect(part.render(part.states['untitled'] ?? {}).body).toContain('src="app.png"');
+  });
+
+  it('shows the app picture for a copy of the captured inputs, as a frame with ?props= passes them', async () => {
+    const target = acme(
+      () => `
+      export default definePart({
+        states: { existing: { film: { title: 'Arrival' } } },
+        render: () => ({ body: '<p>Existing design</p>', styles: '' }),
+      });
+    `,
+    );
+    const sketch = openUndesignedSketch({
+      target,
+      product: resolveAcme(target),
+      part: HERO,
+      branch: BRANCH,
+      missing: MISSING,
+      picture: PICTURE,
+    }) as Sketch;
+    const file = join(sketch.dir, BUILT_VARIANT, HERO, 'hero.ts');
+    const source = readFileSync(file, 'utf8').replace(/^import .*;$/mu, "const builtPicture = 'app.png';");
+    const { transformWithOxc } = await import('vite');
+    const { code } = await transformWithOxc(source.replace('export default ', 'part = '), file);
+    const context = { definePart: (part: unknown) => part, part: undefined };
+
+    runInNewContext(code, context);
+
+    const part = context.part as unknown as {
+      states: Record<string, object>;
+      render: (props: object) => { body: string };
+    };
+
+    expect(part.render(JSON.parse(JSON.stringify(part.states['untitled']))).body).toContain('src="app.png"');
   });
 
   it('lets the hit wait while the sketch is open, and fails it again once the sketch has a pick', () => {

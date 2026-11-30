@@ -14,6 +14,7 @@ import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { findSketch, parseTarget, rejectionOf, Sketch, SketchRejection } from './system/sketch/sketch';
 import { noteStep } from './run-deadline';
 import { recordShotViewed, shotFileOf } from './system/sketch/viewed-shots';
+import { BUILT_VARIANT } from './system/sketch/undesigned-sketch';
 import { shownSketchRowsOf, SketchFrameRow } from './sketch-frame-set';
 import { defaultFrameOf, sameAsRestOf, SketchPartLoader, unchangedForFoldOf } from './system/sketch/unchanged-states';
 import { createPartShooter, cropOf, drawParamsOf, isSchemeFlag, PartAddress } from './shot';
@@ -36,7 +37,7 @@ export const shotStateNamesOf = async (definition: unknown): Promise<string[]> =
   return typeof states === 'object' && states !== null && !Array.isArray(states) ? Object.keys(states) : [];
 };
 
-export type Axis = { label: string; sketch: SketchVariant | null };
+export type Axis = { label: string; sketch: SketchVariant | null; defaultState?: string };
 
 type Plan = { label: string; address: PartAddress; absent?: true };
 
@@ -192,9 +193,10 @@ export const planOf = (options: {
   return rows.map((axis) => {
     const own = statesOf(axis);
     const width = base.width ?? (base.preset ? null : (widthOf?.(axis) ?? null));
+    const defaultState = own.find((name) => name === axis.defaultState) ?? own[0] ?? '';
 
     return columns.flatMap((column) => {
-      const name = states ? column : (state ?? own[0] ?? '');
+      const name = states ? column : (state ?? defaultState);
 
       if (states && !own.includes(name)) return [];
 
@@ -285,8 +287,9 @@ export const rowsOf = (options: {
   merged: boolean;
   rejected?: Record<string, SketchRejection>;
   sketchTarget?: string;
+  builtState?: string;
 }): Axis[] => {
-  const { part, variants, merged, rejected = {}, sketchTarget = part } = options;
+  const { part, variants, merged, rejected = {}, sketchTarget = part, builtState } = options;
 
   if (!variants) return [{ label: '', sketch: null }];
 
@@ -295,6 +298,7 @@ export const rowsOf = (options: {
     ...variants.map((variant) => ({
       label: rejectedLabelOf(variant, rejected[variant]),
       sketch: { target: sketchTarget, variant },
+      ...(variant === BUILT_VARIANT && builtState ? { defaultState: builtState } : {}),
     })),
   ];
 };
@@ -632,6 +636,7 @@ export const designShot = async (options: {
   const rows = rowsOf({
     part,
     sketchTarget: sketch?.target,
+    builtState: sketch?.undesigned?.length && sketch.targets[0] === part ? sketch.target.split('@')[1] : undefined,
     variants: shownVariants,
     merged: Boolean(system.partOf({ product, part })),
     rejected: Object.fromEntries(
