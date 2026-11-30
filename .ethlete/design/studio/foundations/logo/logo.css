@@ -3,6 +3,12 @@
     --lg-busy-duration: calc(var(--duration-state) * 24);
   }
 
+  .lg-snow,
+  .lg-snow-live {
+    --lg-snow-duration: 3.2s;
+    --lg-snow-live-duration: 3.2s;
+  }
+
   .lg-section {
     display: flex;
     flex-direction: column;

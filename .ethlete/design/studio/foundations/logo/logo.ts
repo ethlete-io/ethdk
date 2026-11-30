@@ -4,7 +4,9 @@ import markLine from '@assets/studio-mark-line.svg?raw';
 import appIcon from '@assets/studio-app-icon.svg?raw';
 import styles from './logo.css?inline';
 import { studioBusyMark } from './busy';
+import { studioSnowMark } from './snow';
 export { studioBusyMark } from './busy';
+export { isStudioSnowSeason, studioSnowMark } from './snow';
 
 type View =
   | 'sizes'
@@ -15,7 +17,8 @@ type View =
   | 'minimum-size'
   | 'colour-variants'
   | 'misuse'
-  | 'motion';
+  | 'motion'
+  | 'winter';
 
 export const studioMark = (size: number) => svgAsset(mark, { size });
 
@@ -164,6 +167,35 @@ const motion = html`<div class="lg-section">
   </div>
 </div>`;
 
+const winter = html`<div class="lg-section">
+  <div class="lg-row">
+    <div class="lg-cell">
+      <div class="lg-plate lg-snow-live" ${tileVars} data-et-frozen-at style="--lg-snow-live-frozen-at: 0.3">
+        ${studioSnowMark(160)}
+      </div>
+      <span class="lg-caption">Winter</span>
+    </div>
+    <div class="lg-cell">
+      <div class="lg-plate" ${tileVars}>${studioSnowMark(40, 0.3)}</div>
+      <span class="lg-caption">40 px</span>
+    </div>
+    <div class="lg-cell">
+      <div class="lg-plate lg-plate--light" ${tileVars}>${studioSnowMark(64, 0.3)}</div>
+      <span class="lg-caption">Hell</span>
+    </div>
+    <div class="lg-cell">
+      <div class="lg-plate" ${tileVars}>${studioSnowMark(64, 0.5)}</div>
+      <span class="lg-caption">Reduzierte Bewegung</span>
+    </div>
+  </div>
+  <div class="lg-strip-row">
+    <span class="lg-caption lg-strip-label">Fall</span>
+    <div class="lg-plate lg-busy-strip" ${tileVars}>
+      ${[0, 0.2, 0.4, 0.6, 0.8].map((at) => studioSnowMark(88, at)).join('')}
+    </div>
+  </div>
+</div>`;
+
 const sections = {
   anatomy,
   'clear-space': clearSpace,
@@ -171,6 +203,7 @@ const sections = {
   'colour-variants': colourVariants,
   misuse,
   motion,
+  winter,
 };
 
 export default definePart<{ view: View }>({
@@ -187,6 +220,7 @@ export default definePart<{ view: View }>({
     'colour-variants': { view: 'colour-variants' },
     misuse: { view: 'misuse' },
     motion: { view: 'motion' },
+    winter: { view: 'winter' },
   },
   describe: {
     sizes:
@@ -205,6 +239,8 @@ export default definePart<{ view: View }>({
       'Four wrong uses of the mark (rotated, stretched, recoloured, faded), each outlined; check the outline reads as a warning.',
     motion:
       'Der Spinner-Morph der Marke: die Marke wird zum Spinner, dreht und wird wieder zur Marke; jeder Übergang schwingt über und federt zurück; mitten in der Schleife blinzeln die Augen einmal',
+    winter:
+      'Die Wintermarke von Dezember bis Februar: eine Schneehaube auf der Feder, durch eine Fuge in der Kachelfarbe abgesetzt, und fünf Flocken, die über die Kachel treiben; prüfe, dass die Augen frei bleiben und die Haube auch bei 40 px als Schnee lesbar ist.',
   },
   render: ({ view }) =>
     view === 'sizes'
