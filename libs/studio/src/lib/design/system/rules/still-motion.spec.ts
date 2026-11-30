@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ResolvedProduct } from '../resolve-product';
@@ -37,6 +38,25 @@ describe('stillMotionStatesOf', () => {
 
     expect(rulesOf(`${LOGO_1109}\nconst morph = \`${smil}\`;\n`, CSS_1109)).toEqual([]);
     expect(rulesOf(`${LOGO_1109}\nconst turn = \`${turn}\`;\n`, CSS_1109)).toEqual([]);
+  });
+
+  it('passes a part whose local import animates its SVG through SMIL, as the busy-morph logo of B1067 does', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'still-motion-'));
+    const busy = '<path d="M0 0"><animate attributeName="d" dur="2s" values="M0 0;M1 1" /></path>';
+
+    writeFileSync(join(dir, 'busy.ts'), `export const studioBusyMark = () => \`${busy}\`;\n`);
+    const product = {
+      parts: [
+        {
+          file: join(dir, 'logo.ts'),
+          origin: 'product',
+          source: `import { studioBusyMark } from './busy';\n${LOGO_1109}`,
+          cssSource: CSS_1109,
+        },
+      ],
+    } as unknown as ResolvedProduct;
+
+    expect(stillMotionStatesOf(product)).toEqual([]);
   });
 
   it('leaves a part without a motion state alone', () => {
