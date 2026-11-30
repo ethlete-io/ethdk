@@ -78,10 +78,10 @@
     "at": "2026-11-29T13:47:03.129Z"
   },
   "components/sketch-head": {
-    "hash": "86c4e0525e3a6c7a",
+    "hash": "cc359ec82a834d84",
     "variant": "a",
-    "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-30T12:59:28.955Z"
+    "decidedBy": "claude-opus-5-5",
+    "at": "2026-11-30T14:10:34.290Z"
   },
   "components/sketch-status-badge": {
     "hash": "e5bfbf3588e10bc2",

@@ -147,7 +147,7 @@ export const sketchHead = async ({
         : ''
     }
     <div
-      class="flex max-w-full items-center gap-space-2 py-space-1 ps-space-3 pe-space-1 font-ui ${trayClass}"
+      class="flex max-w-full items-center gap-space-2 py-space-1 ps-space-1 pe-space-1 font-ui ${trayClass}"
       role="toolbar"
       aria-label="${SKETCHES_LABELS.toolbar}"
       data-sk-toolbar
