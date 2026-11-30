@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { BUTTON_IMPORTS, MENU_IMPORTS } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
+import { STUDIO_BUSY_TRACKS } from '@studio-design/foundations/logo/busy';
 import { STUDIO_MENU_LABELS, DESIGN_SERVER_LABELS } from '../../i18n/shell-labels';
 import { injectAgentMcpDialog } from '../../agent-mcp/agent-mcp-dialog';
 import { projectEntriesOf } from './project-entries';
@@ -49,19 +50,20 @@ export class StudioMenuComponent {
   public bare = input(false, { transform: booleanAttribute });
   public open = model(false);
   public busy = input(false, { transform: booleanAttribute });
-
   public server = input<DesignServerStatus>('running');
+
   public project = input('');
   public projects = input<readonly string[]>([]);
   public serverAction = output<DesignServerAction>();
-
   public reload = output();
+
   public scanProjects = output();
   public removeProject = output();
   public projectChange = output<string>();
   public openProject = output();
   public openHelp = output();
   private trigger = viewChild.required('trigger', { read: ElementRef<HTMLButtonElement> });
+  protected readonly BUSY = STUDIO_BUSY_TRACKS;
 
   protected readonly LABELS = STUDIO_MENU_LABELS;
 

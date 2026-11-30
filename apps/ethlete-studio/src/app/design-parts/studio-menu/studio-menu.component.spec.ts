@@ -391,15 +391,19 @@ describe('StudioMenuComponent', () => {
     expect(trigger?.disabled).toBe(false);
     expect(trigger?.querySelector('et-spinner')).toBeNull();
     expect(trigger?.querySelector('svg[viewBox="0 0 32 32"] rect')).not.toBeNull();
-    expect(trigger?.querySelectorAll('path.motion-safe\\:animate-studio-blink')).toHaveLength(2);
+    const morph = trigger?.querySelector('[data-studio-busy-morph]');
+    expect(morph?.querySelectorAll('path')).toHaveLength(3);
+    expect(morph?.querySelectorAll('animate[attributeName="d"][repeatCount="indefinite"]')).toHaveLength(3);
+    expect(morph?.querySelector('animate')?.getAttribute('dur')).toBe('4.8s');
+    expect(morph?.getAttribute('class')).toContain('motion-reduce:hidden');
     expect(trigger?.querySelector('svg')?.getAttribute('class')).not.toContain('--tile-fill');
     expect(trigger?.querySelector('svg rect')?.getAttribute('fill')).toBe('var(--accent)');
     expect(trigger?.querySelector('svg g')?.getAttribute('color')).toBe('var(--on-accent)');
-    expect(
-      [...(trigger?.querySelectorAll('path.motion-safe\\:animate-studio-blink') ?? [])].map((eye) =>
-        eye.getAttribute('fill'),
-      ),
-    ).toEqual(['var(--accent)', 'var(--accent)']);
+    expect([...(morph?.querySelectorAll('path') ?? [])].map((path) => path.getAttribute('fill'))).toEqual([
+      'currentColor',
+      'var(--accent)',
+      'var(--accent)',
+    ]);
     expect(row('a')?.getAttribute('aria-disabled')).toBe('true');
     expect(row('b')?.getAttribute('aria-disabled')).not.toBe('true');
     expect(row('Projekt öffnen…')?.getAttribute('aria-disabled')).toBe('true');
@@ -416,6 +420,7 @@ describe('StudioMenuComponent', () => {
     expect(trigger?.querySelector('et-spinner')).toBeNull();
     expect(trigger?.querySelectorAll('svg path')).toHaveLength(1);
     expect(trigger?.querySelector('svg path')?.getAttribute('fill-rule')).toBe('evenodd');
-    expect(trigger?.querySelector('.motion-safe\\:animate-studio-blink')).toBeNull();
+    expect(trigger?.querySelector('[data-studio-busy-morph]')).toBeNull();
+    expect(trigger?.querySelector('animate')).toBeNull();
   });
 });
