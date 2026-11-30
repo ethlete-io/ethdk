@@ -150,6 +150,8 @@ is true:
 - Each self-reporting sub-agent that still runs is named in the handoff file, with its result
   file.
 - No answer you wait for is open: a peer session, a mailbox reply, a CI run.
+- Each question to the user that has no answer yet is in the handoff file, word for word, under
+  `## Open questions`. The resumed session shows them to the user first.
 - The tree is committed, or the handoff file names every uncommitted change.
 - The handoff file is saved and its Next steps are concrete.
 

@@ -35,6 +35,8 @@ Before you save, or when the `context-warning` hook names handoff mode, read `sa
    and stop.
 2. Read the file fully. If its first line starts with `Restarted because:`, show that line to the
    user first, then delete it from the file.
+   Then show each question under `## Open questions` to the user in full. It stays open until
+   the user answers it.
 3. Verify reality still matches: current branch, `git status`, last commit. If
    they diverge from the handoff (e.g. someone committed in between), say what
    changed and adapt - the repo is the truth, the handoff is the guide. Read each
