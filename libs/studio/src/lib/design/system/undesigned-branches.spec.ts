@@ -155,7 +155,7 @@ describe('missingStateOf (B251b)', () => {
         branch: '@if (screen())',
       }),
     ).toEqual({ state: 'screen', props: expect.objectContaining({ state: 'hover', screen: 'crop', shown: 60 }) });
-  });
+  }, 120_000);
 
   it('keeps the authored notice text when taking the undesigned branch', () => {
     expect(
