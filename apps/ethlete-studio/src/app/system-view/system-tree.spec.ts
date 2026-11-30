@@ -25,6 +25,7 @@ import {
   sketchRowsOf,
   TreeEntry,
   treeOf,
+  variantNoteOf,
 } from './system-tree';
 import { SYSTEM_TREE_LABELS } from '../i18n/system-labels';
 import { FrameRevisions, NO_FRAME_REVISIONS, frameRevisionsWith, revisionOf } from '../studio-view/frame-revisions';
@@ -1989,5 +1990,25 @@ describe('sketchRowsOf', () => {
     });
 
     expect(rows[1]?.shots.map((shot) => `${shot.state}:${shot.changed}`)).toEqual(['default:null', 'disabled:null']);
+  });
+});
+
+describe('variantNoteOf', () => {
+  const rounds = [
+    { key: 'r1', title: '', note: 'Note from sketch creation' },
+    { key: 'r2', title: 'Second', note: 'Note of round two' },
+  ];
+
+  it('falls back from the variant note to its round note, then to the first round note', () => {
+    const sketch = {
+      rounds,
+      variantInfo: { a: { round: 'r1' }, b: { round: 'r2', note: 'Own note' }, c: { round: 'r2' }, d: {} },
+    };
+
+    expect(variantNoteOf(sketch, 'a')).toBe('Note from sketch creation');
+    expect(variantNoteOf(sketch, 'b')).toBe('Own note');
+    expect(variantNoteOf(sketch, 'c')).toBe('Note of round two');
+    expect(variantNoteOf(sketch, 'd')).toBe('Note from sketch creation');
+    expect(variantNoteOf({ variantInfo: {} }, 'a')).toBe('');
   });
 });

@@ -88,6 +88,7 @@ import {
   sketchRoundsOf,
   sketchRowsOf,
   sketchUsingPagesOf,
+  variantNoteOf,
   variantSubPartsOf,
 } from './system-tree';
 import { declaredRowWidthOf, rowWidthOf, shotSizesOf } from './shot-frames';
@@ -771,7 +772,7 @@ export class SketchViewComponent {
 
       return {
         key: row.key,
-        note: row.key === CURRENT ? '' : (sketch.variantInfo?.[row.key]?.note ?? ''),
+        note: row.key === CURRENT ? '' : variantNoteOf(sketch, row.key),
         ...(subParts.length > 0 ? { subParts } : {}),
         ...(row.key === this.drawnVariant() || unreported.has(row.key) ? { drawing: true as const } : {}),
         ...(rejection?.status === 'withdrawn' ? { withdrawn: rejection.reason ?? '' } : {}),

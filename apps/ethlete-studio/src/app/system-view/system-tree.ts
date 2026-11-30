@@ -1527,3 +1527,12 @@ export const sketchRowsOf = ({
 
   return [...(part ? [CURRENT] : []), ...variants].map(rowOf);
 };
+
+/** The note a variant's column head shows: its own, else its round's, else the first round's from sketch creation. */
+export const variantNoteOf = (sketch: Pick<ListedSketch, 'variantInfo' | 'rounds'>, variant: string) => {
+  const info = sketch.variantInfo?.[variant];
+  const rounds = sketch.rounds ?? [];
+  const round = rounds.find((entry) => entry.key === info?.round) ?? rounds[0];
+
+  return info?.note?.trim() || round?.note?.trim() || '';
+};
