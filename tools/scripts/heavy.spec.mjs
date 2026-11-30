@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -150,12 +150,24 @@ test('a run writes its temp files into its own TMPDIR, which is gone after the r
 });
 
 const alive = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
+  // A killed caller can leave a zombie that still answers signal 0 until its new parent reaps it.
+  if (process.platform === 'linux') {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+      const state = stat[stat.lastIndexOf(')') + 2];
+      return state !== 'Z';
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ESRCH') return false;
+      throw error;
+    }
   }
+
+  const result = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' });
+
+  if (result.error) throw result.error;
+
+  const state = result.stdout.trim();
+  return state !== '' && !state.startsWith('Z');
 };
 
 const killQuietly = (pid) => {
@@ -222,8 +234,8 @@ test('a heavy job waiting for a slot ends when its caller is killed', { timeout:
 
 test('a running heavy job and its command end when the caller is killed', { timeout: 30_000 }, async () => {
   const { gone, jobGone } = await callerKilled({ waiting: false });
-  assert.equal(gone, true);
-  assert.equal(jobGone, true);
+  assert.equal(gone, true, 'heavy.mjs is still running after its caller was killed');
+  assert.equal(jobGone, true, 'the command is still running after its caller was killed');
 });
 
 const interruptedWhileRunning = async (signal) => {
