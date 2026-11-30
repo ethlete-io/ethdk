@@ -226,7 +226,8 @@ test.describe('overlay sidebar / touch', () => {
     const activePage = page.locator(ACTIVE_PAGE);
 
     await expect(activePage.getByRole('tab')).toHaveCount(3);
-    await expect(activePage.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
+    // The sidebar page is a menu, so no section tab is selected (Tom 30.11.).
+    await expect(activePage.getByRole('tab', { selected: true })).toHaveCount(0);
 
     await tap(activePage.getByRole('tab', { name: 'Notifications' }));
 
