@@ -97,18 +97,18 @@
     "elements/part-tree": "9b57c22f1a5a2a2e",
     "elements/shell-main": "49658158fe58c90a",
     "elements/studio-menu": "b260917053b2a041",
-    "elements/variant-cell": "5a6e4aa4e720857e",
+    "elements/variant-cell": "abe3ad8acf9528c6",
     "pages/flows": "5dcd3a832cf3b9fa",
     "pages/inbox": "613e2fcd898f95f7",
     "pages/inventory": "2b5d1be0c74cba02",
-    "pages/sketches": "b86641f5660701ee",
+    "pages/sketches": "e86254b2496304ca",
     "pages/start": "9ac236d365f1f040",
     "pages/system": "a6e5154b1a55366f",
     "fixtures.ts": "3577047c4437f3a2"
   },
-  "baselineTree": "d1bffc076bd4a84658b29c74d1df7db2fbcb8740",
+  "baselineTree": "4688437ba47d2264b1dfdc85828eeab360c47f9e",
   "sharedBase": {
-    "pages/sketches/shared/change-crop.ts": "7c5c996fdd44ac57",
+    "pages/sketches/shared/change-crop.ts": "5c24babdb984a9cc",
     "pages/sketches/shared/multi-part.ts": "03d5de67a5159fb3",
     "pages/sketches/shared/open-points.ts": "8032ea3aa0074441",
     "pages/sketches/shared/sketch-rows.ts": "c603622ca1e7a4e6",
@@ -127,11 +127,5 @@
       "authors": ["claude-opus-5-5"],
       "round": "r1"
     }
-  },
-  "portAfterMerge": {
-    "merged": ["pages/sketches", "elements/variant-cell"],
-    "parts": ["pages/sketches", "elements/variant-cell"],
-    "reasons": ["a: pages/sketches/sketches.ts - the variant and the product both changed it"],
-    "at": "2026-11-30T12:05:52.142Z"
   }
 }
