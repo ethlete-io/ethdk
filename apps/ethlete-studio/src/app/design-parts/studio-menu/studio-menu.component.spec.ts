@@ -392,6 +392,14 @@ describe('StudioMenuComponent', () => {
     expect(trigger?.querySelector('et-spinner')).toBeNull();
     expect(trigger?.querySelector('svg[viewBox="0 0 32 32"] rect')).not.toBeNull();
     expect(trigger?.querySelectorAll('path.motion-safe\\:animate-studio-blink')).toHaveLength(2);
+    expect(trigger?.querySelector('svg')?.getAttribute('class')).not.toContain('--tile-fill');
+    expect(trigger?.querySelector('svg rect')?.getAttribute('fill')).toBe('var(--accent)');
+    expect(trigger?.querySelector('svg g')?.getAttribute('color')).toBe('var(--on-accent)');
+    expect(
+      [...(trigger?.querySelectorAll('path.motion-safe\\:animate-studio-blink') ?? [])].map((eye) =>
+        eye.getAttribute('fill'),
+      ),
+    ).toEqual(['var(--accent)', 'var(--accent)']);
     expect(row('a')?.getAttribute('aria-disabled')).toBe('true');
     expect(row('b')?.getAttribute('aria-disabled')).not.toBe('true');
     expect(row('Projekt öffnen…')?.getAttribute('aria-disabled')).toBe('true');

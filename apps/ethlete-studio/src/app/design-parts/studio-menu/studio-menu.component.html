@@ -19,7 +19,6 @@
     size="sm"
   >
     <svg
-      [class]="busy() ? '[--tile-fill:var(--et-surface-text)] [--mark-fill:var(--et-surface-background)]' : ''"
       class="[--accent:var(--et-surface-background)] [--on-accent:var(--et-surface-text)] group-hover:[--accent:color-mix(in_srgb,var(--et-surface-control-text-hover)_10%,var(--et-surface-background))] group-active:[--accent:color-mix(in_srgb,var(--et-surface-control-text-active)_18%,var(--et-surface-background))] group-aria-expanded:[--accent:color-mix(in_srgb,var(--et-surface-control-text-hover)_10%,var(--et-surface-background))]"
       etAutoSurface
       width="40"
@@ -27,11 +26,11 @@
       viewBox="0 0 32 32"
       aria-hidden="true"
     >
-      <rect width="32" height="32" rx="8" fill="var(--tile-fill, var(--accent))" />
+      <rect width="32" height="32" rx="8" fill="var(--accent)" />
       <g
         [class]="busy() ? 'motion-safe:animate-studio-bob' : ''"
         class="origin-center scale-[0.72] transform-view"
-        color="var(--mark-fill, var(--on-accent))"
+        color="var(--on-accent)"
       >
         @if (busy()) {
           <path
@@ -40,12 +39,12 @@
           />
           <path
             class="origin-center transform-fill motion-safe:animate-studio-blink"
-            fill="var(--tile-fill)"
+            fill="var(--accent)"
             d="M12.8 11.5C12 11.3 11.2 11.8 11 12.6L10.2 15.7C10 16.5 10.5 17.3 11.3 17.5C12.1 17.7 12.9 17.2 13.1 16.4L13.9 13.3C14.1 12.5 13.6 11.7 12.8 11.5Z"
           />
           <path
             class="origin-center transform-fill motion-safe:animate-studio-blink"
-            fill="var(--tile-fill)"
+            fill="var(--accent)"
             d="M20.1 10.6C19.3 10.4 18.5 10.9 18.3 11.7L17.5 14.8C17.3 15.6 17.8 16.4 18.6 16.6C19.4 16.8 20.2 16.3 20.4 15.5L21.2 12.4C21.4 11.6 20.9 10.8 20.1 10.6Z"
           />
         } @else {
