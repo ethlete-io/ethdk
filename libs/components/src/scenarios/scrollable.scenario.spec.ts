@@ -17,6 +17,7 @@ import {
   ScrollableIgnoreChildDirective,
   ScrollableIntersectionChange,
   ScrollableLoadingTemplateDirective,
+  ScrollableMaskHoleDirective,
   ScrollableMasksComponent,
   ScrollableNavigationComponent,
   ScrollableNavigationDirective,
@@ -159,6 +160,20 @@ class FixtureStripComponent {
   template: `<div class="bare" etScrollable></div>`,
 })
 class HeadlessTrackComponent {}
+
+@Component({
+  selector: 'et-scenario-sticky-title-rail',
+  imports: [ScrollableComponent, ScrollableMaskHoleDirective],
+  template: `
+    <et-scrollable>
+      <h3 [etScrollableMaskHole]="sticky()" class="sticky-title">Round 1</h3>
+      <div class="slide">match-a</div>
+    </et-scrollable>
+  `,
+})
+class StickyTitleRailComponent {
+  sticky = signal(true);
+}
 
 const settle = (s: Scenario) => {
   s.tick();
@@ -424,6 +439,22 @@ describe('scrollable scenarios', () => {
     expect(messages.filter((message) => message.startsWith('Error: ET'))).toEqual([
       expect.stringContaining(`ET${SCROLLABLE_ERROR_CODES.MISSING_SCROLL_CONTAINER}`),
     ]);
+  });
+  it('keeps a sticky title out of the edge masks while its mask hole is on', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(StickyTitleRailComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    const holeImage = () =>
+      query('.et-scrollable-container', host).style.getPropertyValue('--_et-scrollable-mask-hole-image');
+
+    settle(s);
+
+    expect(holeImage()).toBe('linear-gradient(#000 0 0)');
+
+    fixture.componentInstance.sticky.set(false);
+    settle(s);
+
+    expect(holeImage()).toBe('');
   });
 });
 
