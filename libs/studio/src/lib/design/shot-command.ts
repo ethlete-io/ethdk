@@ -15,6 +15,8 @@ import { findSketch, parseTarget, rejectionOf, Sketch, SketchRejection } from '.
 import { noteStep } from './run-deadline';
 import { recordShotViewed, shotFileOf } from './system/sketch/viewed-shots';
 import { BUILT_VARIANT } from './system/sketch/undesigned-sketch';
+import { EDIT_OLD } from './system/sketch/edit-old-base';
+import { isEditSketch } from './system/sketch/merged-parts';
 import { shownSketchRowsOf, SketchFrameRow } from './sketch-frame-set';
 import { defaultFrameOf, sameAsRestOf, SketchPartLoader, unchangedForFoldOf } from './system/sketch/unchanged-states';
 import { createPartShooter, cropOf, drawParamsOf, isSchemeFlag, PartAddress } from './shot';
@@ -37,7 +39,14 @@ export const shotStateNamesOf = async (definition: unknown): Promise<string[]> =
   return typeof states === 'object' && states !== null && !Array.isArray(states) ? Object.keys(states) : [];
 };
 
-export type Axis = { label: string; sketch: SketchVariant | null; defaultState?: string };
+export type Axis = { label: string; sketch: SketchVariant | null; defaultState?: string; base?: true };
+
+/** The row the other rows compare with: the `base` variant of an edit sketch, else the merged part. */
+export const baseRowOf = (rows: Axis[]) => {
+  const base = rows.findIndex((axis) => axis.base);
+
+  return base !== -1 ? base : rows.findIndex((axis) => axis.sketch === null);
+};
 
 type Plan = { label: string; address: PartAddress; absent?: true };
 
@@ -80,7 +89,8 @@ export const withDiffRows = (options: {
   grids?: (ListedGrid | undefined)[];
 }): SheetCell[][] => {
   const { rows, plan, sheet, props, grids } = options;
-  const mergedIndex = rows.findIndex((axis) => axis.sketch === null);
+  const mergedIndex = baseRowOf(rows);
+  const vs = ` vs ${rows[mergedIndex]?.base ? rows[mergedIndex]?.label : 'merged'}`;
   const compares = mergedIndex !== -1 && rows.length > 1;
   const mergedStates = new Set(
     (plan[mergedIndex] ?? []).flatMap((entry) => (entry.absent ? [] : [viewOf(entry.address)])),
@@ -100,12 +110,12 @@ export const withDiffRows = (options: {
     const before = merged.get(state);
 
     if (!cell || !('png' in cell)) return null;
-    if (!mergedStates.has(state)) return { label: `${cell.label} vs merged`, note: 'new state' };
+    if (!mergedStates.has(state)) return { label: `${cell.label}${vs}`, note: 'new state' };
 
     const own = props?.[rowIndex]?.[index];
 
     if (own) {
-      const label = `${cell.label} vs merged with its props`;
+      const label = `${cell.label}${vs} with its props`;
 
       if ('png' in own) return { label, before: own.png, after: cell.png, over: cell.label };
 
@@ -117,7 +127,7 @@ export const withDiffRows = (options: {
     const markupDiffers = before.markup !== undefined && cell.markup !== undefined && before.markup !== cell.markup;
 
     return {
-      label: `${cell.label} vs merged`,
+      label: `${cell.label}${vs}`,
       before: before.png,
       after: cell.png,
       over: cell.label,
@@ -288,17 +298,21 @@ export const rowsOf = (options: {
   rejected?: Record<string, SketchRejection>;
   sketchTarget?: string;
   builtState?: string;
+  editOld?: string;
 }): Axis[] => {
-  const { part, variants, merged, rejected = {}, sketchTarget = part, builtState } = options;
+  const { part, variants, merged, rejected = {}, sketchTarget = part, builtState, editOld } = options;
 
   if (!variants) return [{ label: '', sketch: null }];
 
+  const base = editOld !== undefined && variants.includes(editOld) ? editOld : undefined;
+
   return [
-    ...(merged ? [{ label: 'merged', sketch: null }] : []),
+    ...(merged && !base ? [{ label: 'merged', sketch: null }] : []),
     ...variants.map((variant) => ({
       label: rejectedLabelOf(variant, rejected[variant]),
       sketch: { target: sketchTarget, variant },
       ...(variant === BUILT_VARIANT && builtState ? { defaultState: builtState } : {}),
+      ...(variant === base ? { base: true as const } : {}),
     })),
   ];
 };
@@ -341,7 +355,9 @@ export const shownVariantsOf = (options: {
 export const shotReportOf = (options: { out: string; diffs: string[]; sheet: SheetCell[][] }) => [
   ...options.diffs,
   ...options.sheet.flatMap((row) =>
-    row.flatMap((cell) => ('note' in cell && cell.label.includes(' vs merged') ? [`${cell.label}: ${cell.note}`] : [])),
+    row.flatMap((cell) =>
+      'note' in cell && / vs \S+(?: with its props)?$/u.test(cell.label) ? [`${cell.label}: ${cell.note}`] : [],
+    ),
   ),
   options.out,
 ];
@@ -638,6 +654,7 @@ export const designShot = async (options: {
     sketchTarget: sketch?.target,
     builtState: sketch?.undesigned?.length && sketch.targets[0] === part ? sketch.target.split('@')[1] : undefined,
     variants: shownVariants,
+    editOld: sketch && isEditSketch(sketch) && sketch.targets[0] === part ? EDIT_OLD : undefined,
     merged: Boolean(system.partOf({ product, part })),
     rejected: Object.fromEntries(
       (sketch?.variants ?? []).flatMap((variant) => {
@@ -824,7 +841,7 @@ export const designShot = async (options: {
           return Math.round(share * Math.max(one.width, other.width) * Math.max(one.height, other.height));
         },
       });
-      const mergedIndex = rows.findIndex((axis) => axis.sketch === null);
+      const mergedIndex = baseRowOf(rows);
       const sheetOut = resolve(
         target,
         args.values['--out'] ??

@@ -689,6 +689,19 @@ describe('a state only the variants have', () => {
 });
 
 describe('withDiffRows', () => {
+  it('compares the new of an edit sketch with old, not with the merged part it is', () => {
+    const rows = rowsOf({ part: 'components/button', variants: ['old', 'new'], merged: true, editOld: 'old' });
+    const plan = planOf({ base, rows, statesOf: () => ['rest'], states: true, state: null });
+    const png = (text: string) => Buffer.from(text);
+    const sheet = [[{ label: 'old / rest', png: png('o') }], [{ label: 'new / rest', png: png('n') }]];
+
+    expect(withDiffRows({ rows, plan, sheet })).toEqual([
+      sheet[0],
+      sheet[1],
+      [{ label: 'new / rest vs old', before: png('o'), after: png('n'), over: 'new / rest' }],
+    ]);
+  });
+
   it('adds a row after each variant row that compares each state with the merged one', () => {
     const rows = rowsOf({ part: 'components/button', variants: ['a', 'b'], merged: true });
     const plan = planOf({
