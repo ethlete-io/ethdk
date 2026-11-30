@@ -22,6 +22,7 @@ export type TreeRow = {
 };
 
 const STATUS_TITLE: Partial<Record<TreeRowStatus, string>> = {
+  'in-progress': TREE_ROW_LABELS.sketchInProgress,
   ready: TREE_ROW_LABELS.sketchReady,
   'awaiting-approval': TREE_ROW_LABELS.sketchAwaitingApproval,
   approved: TREE_ROW_LABELS.sketchApproved,

@@ -257,9 +257,9 @@ describe('PartTreeComponent', () => {
       'leaf',
       'part',
     ]);
-    // B695: a sketch in progress only waits on the agent, so its status icon has no tooltip; a ready one keeps it.
     expect(withTooltip(element, TREE_ROW_LABELS.sketchReady)).not.toBeNull();
-    expect(element.querySelectorAll('[aria-describedby]:not(.text-ellipsis)')).toHaveLength(1);
+    expect(withTooltip(element, TREE_ROW_LABELS.sketchInProgress)).not.toBeNull();
+    expect(element.querySelectorAll('[aria-describedby]:not(.text-ellipsis)')).toHaveLength(2);
     expect(rowsOf(element)[7]?.getAttribute('aria-current')).toBe('true');
 
     rowsOf(element)[2]?.click();

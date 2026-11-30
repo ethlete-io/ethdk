@@ -1,4 +1,5 @@
 export const TREE_ROW_LABELS = {
+  sketchInProgress: 'Sketch in Arbeit',
   sketchReady: 'Entwurf fertig',
   sketchApproved: 'Freigegeben',
   sketchAwaitingApproval: 'Wartet auf Freigabe',
