@@ -116,6 +116,7 @@ const LIVE_GRACE_MS = 5000;
 const MAX_LIVE_FRAMES = 6;
 const ZOOM_STEP = 1.5;
 const MEASURE_WRITE_MS = 500;
+const REVEAL_CAP_MS = 1500;
 const DRAG_THRESHOLD = 4;
 const ARROW_STEP = 80;
 
@@ -362,6 +363,34 @@ export class DesignCanvasComponent {
     computation: (key) => (key === null ? {} : frameSizesOf(rememberedView().measuredSizes ?? {}, key)),
   });
   private measure$ = new Subject<{ cameraKey: string; frameId: string; size: FrameSize }>();
+  private freshSides = linkedSignal<string | null, ReadonlySet<string>>({
+    source: this.cameraKey,
+    computation: () => new Set(),
+  });
+  private shown = linkedSignal<string | null, boolean>({ source: this.cameraKey, computation: () => false });
+  private revealCapPassed = toSignal(
+    toObservable(this.cameraKey).pipe(
+      switchMap(() =>
+        timer(REVEAL_CAP_MS).pipe(
+          map(() => true),
+          startWith(false),
+        ),
+      ),
+    ),
+    { initialValue: false },
+  );
+  private measuredInOpening = computed(() => {
+    const fresh = this.freshSides();
+
+    return this.frames().every(
+      (frame) =>
+        frame.empty !== undefined ||
+        frame.error !== undefined ||
+        ((frame.width !== undefined || fresh.has(`${frame.id} width`)) &&
+          (frame.height !== undefined || fresh.has(`${frame.id} height`))),
+    );
+  });
+  protected revealed = computed(() => this.shown() || this.measuredInOpening() || this.revealCapPassed());
 
   private userCamera$ = new Subject<Camera | null>();
   private dimensions = signalElementDimensions(this.host);
@@ -665,6 +694,10 @@ export class DesignCanvasComponent {
     effect(() => {
       this.cameraKey();
       untracked(() => this.panEnd$.next());
+    });
+
+    effect(() => {
+      if (this.revealed()) untracked(() => this.shown.set(true));
     });
 
     effect(() => {
@@ -1083,6 +1116,11 @@ export class DesignCanvasComponent {
   private storeMeasure(id: string, size: FrameSize) {
     const known = this.measured()[id];
     const key = this.cameraKey();
+    const sides = Object.keys(size).map((side) => `${id} ${side}`);
+
+    if (sides.some((side) => !this.freshSides().has(side))) {
+      this.freshSides.update((fresh) => new Set([...fresh, ...sides]));
+    }
 
     if (Object.entries(size).every(([side, value]) => known?.[side as keyof FrameSize] === value)) return;
 

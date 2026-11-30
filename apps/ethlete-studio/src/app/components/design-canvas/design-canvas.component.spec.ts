@@ -408,6 +408,90 @@ describe('DesignCanvasComponent', () => {
     vi.restoreAllMocks();
   });
 
+  describe('opening a part whose remembered sizes are stale', () => {
+    const LIVE: CanvasFrame = { id: 'default', src: 'about:blank', label: 'default' };
+
+    const open = async () => {
+      const resized: (() => void)[] = [];
+      let host: unknown = null;
+
+      localStorage.setItem(
+        'ethlete-studio.call-view',
+        JSON.stringify({ measuredSizes: { 'acme components/button default': { width: 100, height: 68 } } }),
+      );
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this === host ? 1200 : 0;
+      });
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return this === host ? 1000 : 0;
+      });
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: ResizeObserverCallback) {
+            resized.push(() => callback([{ target: this.target } as ResizeObserverEntry], this as never));
+          }
+          private target: Element | null = null;
+          observe(target: Element) {
+            this.target = target;
+          }
+          disconnect() {
+            return undefined;
+          }
+        },
+      );
+
+      const fixture = await render([LIVE]);
+
+      host = fixture.nativeElement;
+      resized.forEach((resize) => resize());
+      await fixture.whenStable();
+
+      const world = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(':scope > div');
+      const visibleCamera = () => (world?.classList.contains('opacity-0') ? null : fixture.componentInstance.camera());
+      const measure = async (width: number, height: number) => {
+        const frame = frameElement(fixture).componentInstance as CanvasFrameComponent;
+
+        frame.widthChange.emit(width);
+        frame.heightChange.emit(height);
+        await fixture.whenStable();
+      };
+
+      return { fixture, visibleCamera, measure };
+    };
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    // Human 30.11. (B1050): the canvas stands at its final place and zoom from the first frame it shows.
+    it('shows the world first at the camera fitted to the fresh measure', async () => {
+      const { fixture, visibleCamera, measure } = await open();
+      const shown = [visibleCamera()];
+
+      await measure(800, 600);
+      shown.push(visibleCamera());
+
+      const final = fixture.componentInstance.camera();
+
+      fixture.componentInstance.fitAll();
+
+      expect(fixture.componentInstance.camera()).toEqual(final);
+      expect(shown.filter((camera) => camera !== null)).toEqual([final]);
+    });
+
+    it('shows the world after a while when a frame never measures itself', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+
+      const { fixture, visibleCamera } = await open();
+
+      expect(visibleCamera()).toBeNull();
+
+      vi.advanceTimersByTime(1500);
+      await fixture.whenStable();
+
+      expect(visibleCamera()).not.toBeNull();
+    });
+  });
+
   it('sizes a fitted frame by its measured content, whatever size an older Studio stored for it', async () => {
     localStorage.setItem(
       'ethlete-studio.call-view',

@@ -2,6 +2,8 @@
   #world
   [class]="smooth() ? 'transition-transform duration-250 ease-[ease]' : ''"
   [style.transform]="worldTransform()"
+  [class.opacity-0]="!revealed()"
+  [attr.data-revealed]="revealed() || null"
   [style.--et-design-canvas-label-scale]="labelScale()"
   (transitionend)="smooth.set(false)"
   class="absolute top-0 left-0 origin-top-left"
