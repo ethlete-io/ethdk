@@ -107,3 +107,14 @@ test('--staged passes a staged spec that asserts a label the app still has', () 
     rmSync(remote, { recursive: true, force: true });
   }
 });
+
+test('ignores a removed text that a spec line holds only as code', () => {
+  const hits = staleSpecHits(['= rest'], () => [
+    'a.spec.ts:3:const states = rest.flatMap((row) => row);',
+    "a.spec.ts:4:expect(cell.textContent).toBe('= rest');",
+  ]);
+  assert.deepEqual(
+    hits.map(({ hit }) => hit),
+    ["a.spec.ts:4:expect(cell.textContent).toBe('= rest');"],
+  );
+});
