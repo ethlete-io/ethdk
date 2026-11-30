@@ -1,5 +1,11 @@
 # @ethlete/cdk
 
+## 5.0.0-next.61
+
+### Patch Changes
+
+- Fix footerless overlays: the last row of a scrolled body now keeps the block padding at the end instead of sitting on the pane edge.
+
 ## 5.0.0-next.60
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @ethlete/timetrack
 
+## 0.1.0-next.20
+
+### Patch Changes
+
+- Agents can now use every Timetrack agent operation through the MCP server, with writes waiting for your approval, and the Suggestions settings show the lines that connect one.
+- Ship the Timetrack MCP stdio adapter as a bundled app resource and show its real path in the agent setup row.
+- A stdio MCP server (`agent-mcp/timetrack-mcp.mts`) serves the Timetrack agent API v3: status, jira_instance, jira_issue, jira_search, jira_create (queued for approval) and approval_status.
+- Timetrack’s MCP server now provides the tool and approval guidance previously shipped as an agent-rules skill.
+- The `ethlete-agents timetrack` command was removed, and Timetrack's standalone snapshot script can record and compare rows using the existing file format.
+- A deleted worktree lands in its project's lane even when scratch clones of the repository hold its commits too.
+- A local clone of another checkout is drawn as the work of the checkout whose agent sessions worked in it, and is never picked as the main of a deleted worktree.
+
 ## 0.1.0-next.19
 
 ### Patch Changes
