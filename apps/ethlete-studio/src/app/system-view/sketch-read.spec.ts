@@ -1,5 +1,6 @@
 import { BehaviorSubject, firstValueFrom, toArray } from 'rxjs';
 import { sketchRead$ } from './sketch-read';
+import type { ListedSketch } from '../../host/design';
 
 const sketch = { target: 'a' };
 
@@ -99,6 +100,33 @@ describe('sketchRead$', () => {
       [compared, other],
       [compared, other],
       [sketch, other],
+    ]);
+  });
+
+  it('keeps the kept entry of the picked sketch when the quick listing answers before its compare', async () => {
+    const other = { target: 'b' };
+    const kept = { ...sketch, unchanged: ['rest'] };
+    const compared = { ...sketch, compared: true };
+
+    vi.stubGlobal('fetch', async (url: string) => {
+      const query = new URL(url).searchParams;
+      const kind = query.get('sketch') ?? (query.get('targets') ? 'names' : query.get('unchanged') ? 'quick' : 'full');
+
+      if (kind === 'a') await new Promise((done) => setTimeout(done, 10));
+
+      return new Response(JSON.stringify({ sketches: kind === 'a' ? [compared] : [sketch, other], unreadable: [] }));
+    });
+
+    const reads = await firstValueFrom(
+      sketchRead$({ port: 1, product: 'p', kept: [kept, other] as unknown as ListedSketch[], picked: 'sketch:a' }).pipe(
+        toArray(),
+      ),
+    );
+
+    expect(reads.map(({ items }) => items).slice(0, 3)).toEqual([
+      [kept, other],
+      [kept, other],
+      [compared, other],
     ]);
   });
 

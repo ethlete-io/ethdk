@@ -84,7 +84,7 @@ const openedOf = (picked: string | null) =>
  * compared sketch kept over its quick entry, then the full listing with each shot size only a compare listed; a failed or timed out listing keeps the
  * last items and carries the error, but a failed compare of a picked sketch only waits for the full listing. A sketch
  * that `picks` names later is compared alone while the full listing runs. A sketch in `kept` that the name listing
- * still lists stays as kept until the quick listing answers.
+ * still lists stays as kept until the quick listing answers; the kept entry of the picked sketch stays until its compare answers.
  */
 export const sketchRead$ = ({
   port,
@@ -103,6 +103,7 @@ export const sketchRead$ = ({
     let items: ListedSketch[] = kept ?? [];
     let compared: ListedSketch[] = [];
     const opened = openedOf(picked);
+    const keptOpened = (kept ?? []).filter((listed) => listed.target === opened);
     const compared$ = (answer$: Observable<ListedSketches>) =>
       answer$.pipe(
         tap((answer) => (compared = answer.sketches)),
@@ -131,7 +132,7 @@ export const sketchRead$ = ({
       concat(
         kept ? names.answer$.pipe(map(keepListed(kept))) : names.answer$,
         merge(
-          quick.answer$.pipe(map((answer) => keepListed(compared)(answer))),
+          quick.answer$.pipe(map((answer) => keepListed([...compared, ...keptOpened])(answer))),
           openedCompare ? compared$(openedCompare.answer$) : EMPTY,
         ),
         merge(
