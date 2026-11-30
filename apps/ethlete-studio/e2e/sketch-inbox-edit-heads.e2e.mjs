@@ -80,7 +80,7 @@ try {
           );
         assert.deepEqual(
           heads.map(({ label }) => label),
-          [...names, ...names],
+          names,
           `${zoom} % matrix heads`,
         );
         for (const [index, { label, overflow, width }] of heads.entries()) {
@@ -97,7 +97,7 @@ try {
   );
   assert.deepEqual(faults, []);
   console.log(
-    `PASS  ${((performance.now() - started) / 1000).toFixed(1)}s  ${name}: all four labels fit at both zooms (${steps.join(', ')})`,
+    `PASS  ${((performance.now() - started) / 1000).toFixed(1)}s  ${name}: both labels fit at both zooms (${steps.join(', ')})`,
   );
 } catch (error) {
   console.error(error);

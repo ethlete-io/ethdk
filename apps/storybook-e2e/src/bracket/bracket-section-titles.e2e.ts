@@ -106,6 +106,7 @@ test.describe('bracket / section titles', () => {
     await expect.poll(() => titleContrastAtStart(page, title.locator(':scope > *').first())).toBeGreaterThan(0.9);
   });
 
+  // Tom decided 30.11.: the title stays inset by one fade width also at rest, so it never moves on scroll.
   test('the title text keeps its place from rest through the fade animation to a far scroll', async ({ page }) => {
     await openStory(page, SECTION_TITLES_ID);
 
