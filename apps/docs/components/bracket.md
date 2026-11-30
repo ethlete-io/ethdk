@@ -592,8 +592,9 @@ Set `showSectionTitles` to title each part of a double-elimination bracket - the
 lower bracket and the finals. A title sits in a band of its own above its part, and stays at the inline
 start of the scroll container while the bracket scrolls sideways, so a viewer deep in the later rounds
 still sees which bracket they are in. At rest the title starts in line with the first cards. Inside a
-faded `<et-scrollable>`, a stuck title moves just past the start fade while it shows, so it stays opaque;
-the cards and the title's rule fade at the edge. `sectionTitleGap` leaves space between the title band
+faded `<et-scrollable>`, a stuck title stays at the scroll container start and keeps full contrast:
+it is a [mask hole](./scrollable.md#sticky-children-over-the-fade), so the cards and the title's rule
+fade at the edge around it. `sectionTitleGap` leaves space between the title band
 and the first row of its part.
 
 ```html

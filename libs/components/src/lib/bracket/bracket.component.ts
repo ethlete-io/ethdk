@@ -29,6 +29,7 @@ import {
 } from '@ethlete/components/bracket';
 import { BracketDataSource } from './integrations';
 import { MATCH_CARD_SIZES, MatchCardSize } from '../match';
+import { ScrollableMaskHoleDirective } from '../scrollable/headless/scrollable-mask-hole.directive';
 import {
   createBracketJourneyParticipants,
   JourneyHighlightController,
@@ -60,7 +61,7 @@ import { BRACKET_DEFAULTS, BracketRoundHeaderAlign, injectBracketConfig } from '
   templateUrl: './bracket.component.html',
   styleUrl: './bracket.component.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [NgComponentOutlet],
+  imports: [NgComponentOutlet, ScrollableMaskHoleDirective],
   providers: [{ provide: BRACKET_CARD_CONTEXT, useExisting: BracketComponent }],
   host: {
     class: 'et-bracket-host',

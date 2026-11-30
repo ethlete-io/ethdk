@@ -57,7 +57,7 @@
         [style.top.px]="section.titleDimensions.top"
         class="et-bracket-section-title"
       >
-        <div class="et-bracket-section-title-sticky">
+        <div class="et-bracket-section-title-sticky" etScrollableMaskHole>
           <ng-container *ngComponentOutlet="resolvedSectionTitleComponent(); inputs: { bracketSection: section }" />
         </div>
       </div>

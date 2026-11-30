@@ -104,18 +104,18 @@ The edge fade is a CSS `mask-image` on the scroll container, so the faded edge s
 
 ### Sticky children over the fade
 
-A `position: sticky; inset-inline-start: 0` child sits inside the faded area, so it fades with the content. Set `--et-scrollable-mask-inset-start` (and `--et-scrollable-mask-inset-end` for a child stuck to the end) on the `<et-scrollable>` to the child's size: the first that many pixels of the track stay fully opaque and the fade continues behind them. Both default to `0px`, which leaves the fade unchanged. Vertical tracks inset from the top and bottom.
-
-A sticky child that should stay opaque while the content beside it keeps the fade can clear the fade instead: the scroll container sets `--et-scrollable-start-fade` to the current width of the start fade (`0px` at the start, animated with the fade), so `inset-inline-start: var(--et-scrollable-start-fade, 0px)` pins the child just past it. Vertical tracks set it to `0px`. A child that must not move when the fade
-appears uses `--et-scrollable-start-fade-size` instead: the full fade width whenever the track can scroll,
-also at the start.
+A `position: sticky; inset-inline-start: 0` child sits inside the faded area, so it fades with the content. Put `etScrollableMaskHole` (in `SCROLLABLE_IMPORTS`) on the child: the box of that element stays fully opaque, wherever it is stuck, while the content around it keeps the fade. It works for sticky children on either axis and in RTL, and for any number of children. `[etScrollableMaskHole]="false"` turns a hole off.
 
 ```html
-<et-scrollable style="--et-scrollable-mask-inset-start: 6rem">
-  <div class="sticky left-0 w-24">Sticky label</div>
+<et-scrollable>
+  <div class="sticky left-0 w-24" etScrollableMaskHole>Sticky label</div>
   ...
 </et-scrollable>
 ```
+
+To keep a fixed strip at an edge opaque instead, set `--et-scrollable-mask-inset-start` (and `--et-scrollable-mask-inset-end` for the end) on the `<et-scrollable>` to the strip size: the first that many pixels of the track stay fully opaque and the fade continues behind them. Both default to `0px`. Vertical tracks inset from the top and bottom.
+
+The scroll container also sets `--et-scrollable-start-fade` to the current width of the start fade (`0px` at the start, animated with the fade), so `inset-inline-start: var(--et-scrollable-start-fade, 0px)` pins a child just past it. Vertical tracks set it to `0px`. `--et-scrollable-start-fade-size` is the full fade width whenever the track can scroll, also at the start.
 
 With `itemSize: 'auto'` a child is as wide as its content (`min-content`) unless it sets its own width, and percent widths and margins resolve against the scroll container: `width: 50%` is half the visible track, and `margin-inline-end: 10%` on the last child leaves a tenth of it as trailing space, no `scrollableClass` needed. An `et-segmented-button-group` as a direct child is sized to its content, so it needs no `w-max`.
 

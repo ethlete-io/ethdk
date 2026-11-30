@@ -10,6 +10,7 @@ export { ScrollableDragDirective } from './scrollable-drag.directive';
 export { SCROLLABLE_ERROR_CODES } from './scrollable-errors';
 export { ScrollableIgnoreChildDirective } from './scrollable-ignore-child.directive';
 export { ScrollableLoadingTemplateDirective } from './scrollable-loading-template.directive';
+export { ScrollableMaskHoleDirective } from './scrollable-mask-hole.directive';
 export { ScrollableMasksComponent } from './scrollable-masks.component';
 export { ScrollableNavigationComponent } from './scrollable-navigation.component';
 export type { ScrollableNavigationConfig } from './scrollable-navigation.directive';

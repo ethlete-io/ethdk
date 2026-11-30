@@ -164,6 +164,9 @@ export class ScrollableDirective {
 
   /** @internal */
   public masksDirective = signal<unknown | null>(null);
+
+  /** @internal */
+  public maskHoles = signal<readonly ScrollableMaskHoleRef[]>([]);
   /** @internal */
   public snapDirective = signal<unknown | null>(null);
   /**
@@ -308,6 +311,16 @@ export class ScrollableDirective {
   /** @internal */
   public unregisterActiveChild(child: ScrollableActiveChildRef) {
     this.activeChildren.update((children) => children.filter((c) => c !== child));
+  }
+
+  /** @internal */
+  public registerMaskHole(hole: ScrollableMaskHoleRef) {
+    this.maskHoles.update((holes) => (holes.includes(hole) ? holes : [...holes, hole]));
+  }
+
+  /** @internal */
+  public unregisterMaskHole(hole: ScrollableMaskHoleRef) {
+    this.maskHoles.update((holes) => holes.filter((h) => h !== hole));
   }
 
   public activateChildIntersections() {
@@ -548,6 +561,11 @@ export class ScrollableDirective {
 export type ScrollableActiveChildRef = {
   elementRef: ElementRef<HTMLElement>;
   isActiveChildEnabled: Signal<boolean>;
+};
+
+export type ScrollableMaskHoleRef = {
+  element: HTMLElement;
+  dimensions: Signal<unknown>;
 };
 
 export type ScrollableLoadingTemplateRef = {

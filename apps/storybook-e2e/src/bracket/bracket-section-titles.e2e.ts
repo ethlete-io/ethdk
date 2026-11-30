@@ -9,11 +9,7 @@ const FINALS_SECTION = '[data-section="finals"]';
 
 function leftEdges(container: Locator, title: Locator) {
   return Promise.all([
-    container.evaluate(
-      (el) =>
-        el.getBoundingClientRect().left +
-        (parseFloat(getComputedStyle(el).getPropertyValue('--et-scrollable-start-fade')) || 0),
-    ),
+    container.evaluate((el) => el.getBoundingClientRect().left),
     title.evaluate((el) => el.getBoundingClientRect().left),
   ]);
 }
@@ -92,7 +88,9 @@ test.describe('bracket / section titles', () => {
     await expectTitleStaysAtStart(container, title);
   });
 
-  test('a stuck title sits past the start fade, so it is drawn at full contrast', async ({ page }) => {
+  test('a stuck title sits at the scroll start inside the start fade and is drawn at full contrast', async ({
+    page,
+  }) => {
     await openStory(page, SECTION_TITLES_ID);
 
     const container = page.locator('.et-scrollable-container').first();
@@ -106,7 +104,7 @@ test.describe('bracket / section titles', () => {
       .poll(() => container.evaluate((el) => getComputedStyle(el).getPropertyValue('--et-scrollable-start-fade')))
       .toBe('25px');
 
-    await expect.poll(() => textLeft(container, title)).toBeGreaterThanOrEqual(25);
+    await expect.poll(() => textLeft(container, title)).toBeLessThanOrEqual(1);
     await expect.poll(() => titleContrastAtStart(page, title.locator(':scope > *').first())).toBeGreaterThan(0.9);
   });
 

@@ -4,13 +4,14 @@ import { ScrollableDarkenDirective } from './headless/scrollable-darken.directiv
 import { ScrollableDragDirective } from './headless/scrollable-drag.directive';
 import { ScrollableIgnoreChildDirective } from './headless/scrollable-ignore-child.directive';
 import { ScrollableLoadingTemplateDirective } from './headless/scrollable-loading-template.directive';
+import { ScrollableMaskHoleDirective } from './headless/scrollable-mask-hole.directive';
 import { ScrollableNavigationDirective } from './headless/scrollable-navigation.directive';
 import { ScrollableSnapDirective } from './headless/scrollable-snap.directive';
 import { ScrollableComponent } from './scrollable.component';
 
 /**
  * The base scrollable: the track, its edge masks, the loading template and the active-child /
- * ignore-child markers. Deliberately lean - the chrome and the gestures ship as their own imports
+ * ignore-child / mask-hole markers. Deliberately lean - the chrome and the gestures ship as their own imports
  * arrays, so a track you only scroll never pulls in the buttons' icon button or the drag primitives.
  */
 export const SCROLLABLE_IMPORTS = [
@@ -18,6 +19,7 @@ export const SCROLLABLE_IMPORTS = [
   ScrollableActiveChildDirective,
   ScrollableIgnoreChildDirective,
   ScrollableLoadingTemplateDirective,
+  ScrollableMaskHoleDirective,
 ] as const;
 
 /**
