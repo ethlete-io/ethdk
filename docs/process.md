@@ -17,7 +17,7 @@ How the doc session and the builder work. A process change edits this page.
 - The builder takes the first open row that can move without the human, then a "Füllarbeit" row, then a parked row. The two top rows in progress get slots first; a free slot goes to the next row that shares no file with a running slice. A free slot never waits, and an empty queue never stops the builder.
 - A started row runs until it is done and verified. Only red CI or a blocked consumer interrupts it.
 - A row that needs an answer waits with the reason in its row; the session takes the next free row. Nobody plays a sound.
-- Feedback on a row in progress stays in that row. Every other new row, a finding of the human too, goes to the end. A row moves up only when the human names its priority.
+- Feedback on a row in progress stays in that row. Every other new row, a finding of the human too, goes to the end. A row moves up only when the human names its priority. An SDK finding for fifagg goes to the top.
 
 ## Proof
 
