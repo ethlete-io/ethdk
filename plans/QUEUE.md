@@ -73,3 +73,5 @@ Geparkt: B1092 `design check` öffnet Auto-Sketches wie der Slow-Runner von `des
 Geparkt: B814 Tempo-Plan Paket 1: Maschinen (01.12. für B1102): offen `VERDACCIO_NPM_TOKEN` von heavy.mjs weitergeben oder laut scheitern, `--forward 4500..4505` dokumentieren; fifagg-Visual auf rack noch nicht pixelgleich.
 
 Geparkt: B1082 Codex-Zeile nur in der startenden Session (54e1bee397 gebaut, Biss rot/grün): wartet auf den Shot von Doc- und Builder-Pane nach einem Codex-Lauf; 01.12. geparkt für B1103.
+
+Geparkt: B1105 Bewegungs-Tool sieht SMIL-Animationen (Fund Builder 01.12. bei B1078): `motion` meldet für `studio-menu.winter-busy` „runs no animation“, Studio zeigt die Busy-Bewegung der Marke nicht; Suspect: SVG `<animate>` (SMIL) wird nicht erkannt. Geparkt, weil die Queue voll ist; nimmt den nächsten freien Platz.
