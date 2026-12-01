@@ -1,5 +1,21 @@
 # ethlete-studio
 
+## 0.2.0-next.46
+
+### Patch Changes
+
+- The pages/sketches design draws the screen-change round as the app does: one line per changed state, each with its
+  own whole-screen toggle.
+- The pages/sketches design declares what the app fires: Übernehmen sets `confirm`, Bestätigen emits `merge`, the
+  screen toggle changes `wholeScreens`, Kommentar toggles `commentMode` and a cell click emits `commentStart`.
+- The sketch compare view puts the whole-screen toggle only on a cell whose state changed, and names every state without the part prefix in a named sketch.
+- A cropped sketch cell draws a dashed edge only on a side past which the picture draws more; empty page beyond a crop
+  gets no edge. A sketch change now carries `drawn`, the box around everything either picture draws.
+- A cropped sketch cell draws a dashed edge on each side where the crop cuts the picture, so the view shows that the
+  screen goes on there; a side the crop does not cut keeps its plain frame.
+- Studio shows the source file and line of a render failure in one alert per sketch variant.
+- The drawing view shows the note of each variant in full, wrapped, and the variant letter once.
+
 ## 0.2.0-next.45
 
 ### Patch Changes
