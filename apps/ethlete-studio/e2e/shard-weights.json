@@ -160,7 +160,7 @@
   "Standalone :: sketch-inbox-edit-heads.e2e.mjs": 64.7,
   "Switch :: a tree switch to a part whose remembered view shows no frame fits instead": 3.9,
   "System :: a click on a frame selects it without a selection outline": 3.9,
-  "System :: a comment of a merged sketch pins on the part frame, replied or not, and a resolved sketch comment pins on its variant": 3.9,
+  "System :: a comment of a merged sketch never pins on the part frame, replied or not, and a resolved sketch comment pins on its variant": 3.9,
   "System :: a frame renders real content, not an error page": 3.7,
   "System :: a heavy edit sketch shows drawn soon after its cells lay out, with zeichnet while it is held": 253.6,
   "System :: a part shown before paints every stored picture in the first frame": 4.1,
@@ -207,7 +207,7 @@
   "System :: window blur keeps the pointer mark": 3.6,
   "System :: zoom chip sits at the canvas bottom right": 4.4,
   "System :: zoom chip sits at the canvas bottom right, the toolbar at the same bottom inset (B1008)": 4.1,
-  "Wide :: a comment of a merged sketch pins on the part frame, replied or not, and a resolved sketch comment pins on its variant": 2.6,
+  "Wide :: a comment of a merged sketch never pins on the part frame, replied or not, and a resolved sketch comment pins on its variant": 2.6,
   "Wide :: Fit shows every column of a wide sketch, heads at the top": 3.5,
   "Wide :: the sketch comment button in a wide sketch: crosshair, a click on a frame places the draft pin": 3.2,
   "Wide :: the sketch view at 30 % and 100 % draws no failed picture and a readable head at both zooms": 16.1
