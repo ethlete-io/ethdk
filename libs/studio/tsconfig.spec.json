@@ -19,6 +19,7 @@
     "vitest.global-setup.ts",
     "src/**/*.test.ts",
     "src/**/*.spec.ts",
+    "generators/**/*.spec.ts",
     "src/**/*.fixtures.ts",
     "src/**/*.d.ts",
     "scripts/**/*.mts"

@@ -1,0 +1,9 @@
+{
+  "generators": {
+    "migrate-part-contrast-field": {
+      "factory": "./migrate-part-contrast-field/migration",
+      "schema": "./migrate-part-contrast-field/schema.json",
+      "description": "Remove the dropped contrast field from definePart calls in Studio part and sketch files"
+    }
+  }
+}

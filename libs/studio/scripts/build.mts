@@ -15,6 +15,27 @@ export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../
 
 export const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
 
+const compileGenerators = (root: string, run: string) => {
+  const tsc = spawnSync(
+    'npx',
+    ['tsc', '-p', join(DESIGN_ROOT, 'generators', 'tsconfig.json'), '--outDir', join(run, 'generators')],
+    {
+      cwd: root,
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    },
+  );
+
+  if (tsc.status !== 0) throw new Error(`tsc exited with ${tsc.status}`);
+
+  cpSync(resolve(root, DESIGN_ROOT, 'migrations.json'), join(run, 'migrations.json'));
+  cpSync(resolve(root, DESIGN_ROOT, 'generators', 'generators.json'), join(run, 'generators', 'generators.json'));
+  cpSync(
+    resolve(root, DESIGN_ROOT, 'generators', 'migrate-part-contrast-field', 'schema.json'),
+    join(run, 'generators', 'migrate-part-contrast-field', 'schema.json'),
+  );
+};
+
 /** Compiles libs/studio and the libs/cli-core it imports into `run`, laid out for the place it is moved to (`final`). */
 export const compileDesign = (root: string, run: string, final = run) => {
   const emitted = `${run}-tsc`;
@@ -31,6 +52,7 @@ export const compileDesign = (root: string, run: string, final = run) => {
     if (tsc.status !== 0) throw new Error(`tsc exited with ${tsc.status}`);
 
     layOutPackage(emitted, run, final);
+    compileGenerators(root, run);
     cpSync(resolve(root, DESIGN_ROOT, 'design'), join(run, 'design'), {
       recursive: true,
       filter: (source) => !(statSync(source).isFile() && source.endsWith(`${sep}tsconfig.json`)),

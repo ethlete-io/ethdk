@@ -1,0 +1,12 @@
+{
+  "migrations": [
+    {
+      "name": "part-contrast-field",
+      "version": "0.1.0-next.2",
+      "kind": "auto",
+      "level": "required",
+      "description": "Remove the dropped contrast field from definePart calls in Studio part and sketch files.",
+      "generator": "@ethlete/studio:migrate-part-contrast-field"
+    }
+  ]
+}

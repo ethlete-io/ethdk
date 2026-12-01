@@ -7,7 +7,7 @@ export default defineConfig({
     name: 'design',
     environment: 'node',
     globals: true,
-    include: ['src/**/*.spec.ts'],
+    include: ['src/**/*.spec.ts', 'generators/**/*.spec.ts'],
     exclude: [
       ...configDefaults.exclude,
       'src/**/*.perf.spec.ts',
