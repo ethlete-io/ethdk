@@ -36,6 +36,7 @@ const mergeOverRelease = () => {
 
   git(source, 'init', '-q', '-b', 'main');
   git(source, 'config', 'user.email', 't@example.com');
+  git(source, 'config', 'user.name', 't');
   put(source, 'package.json', JSON.stringify({ workspaces: ['libs/*'] }));
   put(source, 'libs/cli/package.json', JSON.stringify({ name: '@ethlete/cli' }));
   put(source, '.changeset/pre.json', JSON.stringify({ mode: 'pre', tag: 'next', changesets: [] }));
