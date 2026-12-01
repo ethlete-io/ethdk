@@ -292,7 +292,7 @@ export class PaginationComponent {
       controls.find((control) => control.getAttribute('aria-current') === 'page') ??
       controls.find((control) => !control.matches(':disabled'));
 
-    target?.focus();
+    target?.focus({ preventScroll: true });
   }
 
   private rangeContext([start, end]: [number, number]): PaginationRangeContext {

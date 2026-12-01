@@ -19,6 +19,7 @@ export default {
     pageSizeSelect: false,
     footerRow: false,
     footerColumn: false,
+    scrollToListStart: false,
     surface: 'dark',
     size: 'md',
   },
@@ -36,6 +37,7 @@ export default {
     pageSizeSelect: { control: 'boolean' },
     footerRow: { control: 'boolean' },
     footerColumn: { control: 'boolean' },
+    scrollToListStart: { control: 'boolean' },
     surface: { control: 'text' },
     size: { control: 'radio', options: ['sm', 'md'] },
   },
@@ -115,6 +117,18 @@ export const FooterColumn: Story = {
     docs: {
       description: {
         story: 'A responsive paginator in a flex column. It fills the width and keeps its own height.',
+      },
+    },
+  },
+};
+
+export const ScrollsToListStart: Story = {
+  args: { scrollToListStart: true, totalPages: 10 },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A tall list above the pager; `(pageChange)` scrolls the list start into view. Moving focus back to the current page does not scroll the page away again.',
       },
     },
   },

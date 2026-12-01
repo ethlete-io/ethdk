@@ -8,7 +8,12 @@ import { GERMAN_LABELS } from './pagination-storybook.data';
   selector: 'et-sb-pagination',
   template: `
     <div [etProvideSurface]="surface()" class="p-8 font-sans">
-      @if (pageSizeSelect()) {
+      @if (scrollToListStart()) {
+        <h2 #listStart class="text-lg font-bold" data-list-start>Results</h2>
+        <div class="h-[1400px] opacity-70">A tall list of results sits between its start and the pager.</div>
+        <et-pagination [(page)]="page" [totalPages]="totalPages()" (pageChange)="listStart.scrollIntoView()" />
+        <div class="h-[800px]"></div>
+      } @else if (pageSizeSelect()) {
         <!-- The Material-style controls row: size select, then the compact pager with its own readout.
              Two components, laid out by the app - the paginator owns page, never pageSize. -->
         <div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
@@ -85,6 +90,7 @@ export class PaginationStorybookComponent {
   public pageSizeSelect = input(false);
   public footerRow = input(false);
   public footerColumn = input(false);
+  public scrollToListStart = input(false);
   public surface = input('dark');
   public size = input<'sm' | 'md'>('md');
 

@@ -419,3 +419,39 @@ test.describe('pagination / vertical centring', () => {
     for (const offset of offsets) expect(offset).toBeLessThanOrEqual(0.5);
   });
 });
+
+const SCROLLS_TO_LIST_START_STORY_ID = 'components-navigation-pagination--scrolls-to-list-start';
+
+test.describe('pagination keeps the list start in view after a page change', () => {
+  test.skip(({ isMobile }) => isMobile, 'the compact mobile pager has no last-page control');
+
+  async function expectListStartInView(page: import('@playwright/test').Page) {
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const rect = document.querySelector('[data-list-start]')?.getBoundingClientRect();
+          return rect ? rect.top >= 0 && rect.bottom <= window.innerHeight : false;
+        }),
+      )
+      .toBe(true);
+  }
+
+  test('click', async ({ page }) => {
+    const root = await openStory(page, SCROLLS_TO_LIST_START_STORY_ID);
+
+    await root.getByRole('button', { name: 'Last page' }).click();
+
+    await expectListStartInView(page);
+    await expect(root.locator('.et-pagination-button[aria-current="page"]')).toBeFocused();
+  });
+
+  test('keyboard', async ({ page }) => {
+    const root = await openStory(page, SCROLLS_TO_LIST_START_STORY_ID);
+
+    await root.getByRole('button', { name: 'Last page' }).focus();
+    await page.keyboard.press('Enter');
+
+    await expectListStartInView(page);
+    await expect(root.locator('.et-pagination-button[aria-current="page"]')).toBeFocused();
+  });
+});
