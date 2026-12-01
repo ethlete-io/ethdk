@@ -322,10 +322,15 @@ const fail = (message: string) => {
   return 1;
 };
 
+const goneFail = (sketch: Sketch) =>
+  fail(`${sketch.target} is gone: another run merged or discarded it while this one checked it`);
+
 const readyRefused = (
   { product, sketch, printed = [] }: { product: ResolvedProduct; sketch: Sketch; printed?: string[] },
   message: string,
 ) => {
+  if (!existsSync(resolve(sketch.dir, SKETCH_FILE))) return goneFail(sketch);
+
   recordReadyRefusal({ productDir: product.dir, sketch, message: [...printed, message].join('\n') });
 
   return fail(message);
@@ -1083,6 +1088,19 @@ const gatedAndReady = (
 };
 
 const renderedAndReady = async (context: Context, found: { product: ResolvedProduct; sketch: Sketch }) => {
+  const checks = startedChecksOf(context, found);
+
+  try {
+    return await checkedRenderAndReady(context, { ...found, checks });
+  } finally {
+    await Promise.allSettled(Object.values(checks));
+  }
+};
+
+const checkedRenderAndReady = async (
+  context: Context,
+  { checks, ...found }: { product: ResolvedProduct; sketch: Sketch; checks: ReadyChecks },
+) => {
   const { product, sketch } = found;
   const rendered = await timedPhase('render-check', () =>
     renderedVariantsOf({
@@ -1110,10 +1128,13 @@ const renderedAndReady = async (context: Context, found: { product: ResolvedProd
   if (busyAdded.length > 0)
     return readyRefused(found, `${busyAdded.join('\n')}\n${sketch.target} adds open points - close them before ready`);
 
-  return loadedAndReady(context, found);
+  return loadedAndReady(context, { ...found, checks });
 };
 
-const loadedAndReady = async (context: Context, { product, sketch }: { product: ResolvedProduct; sketch: Sketch }) => {
+const loadedAndReady = async (
+  context: Context,
+  { product, sketch, checks }: { product: ResolvedProduct; sketch: Sketch; checks: ReadyChecks },
+) => {
   const checked = openRoundSketchOf(sketch);
   const unloaded = await timedPhase('load', () =>
     unloadedLinesOf({ target: context.target, config: context.config, product, sketch: checked, warm: context.warm }),
@@ -1125,8 +1146,16 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
       `${unloaded.join('\n')}\n${sketch.target} does not load - fix it before ready`,
     );
 
+  return checkedAndReady(context, { product, sketch, checked, checks });
+};
+
+const startedChecksOf = (
+  context: Context,
+  { product, sketch }: { product: ResolvedProduct; sketch: Sketch },
+): ReadyChecks => {
+  const checked = openRoundSketchOf(sketch);
   const shots = { target: context.target, config: context.config, product, sketch: checked, warm: context.warm };
-  const checks = {
+  return {
     drifts: started(timedPhase('mark-drift', () => sampleMarkDriftLines(shots))),
     inner: started(timedPhase('state-inner', () => stateInnerLines(shots))),
     rounded: started(timedPhase('interaction-round', () => interactionRoundLines(shots))),
@@ -1158,13 +1187,27 @@ const loadedAndReady = async (context: Context, { product, sketch }: { product: 
           )
         : Promise.resolve(null),
     ),
+    changes: started(
+      targetsInProduct({ product, sketch })
+        ? timedPhase('changes-shot', () => variantChangesShown(shots))
+        : Promise.resolve(null),
+    ),
   };
+};
 
-  try {
-    return await checkedAndReady(context, { product, sketch, checked, checks });
-  } finally {
-    await Promise.allSettled(Object.values(checks));
-  }
+type ReadyChecks = {
+  drifts: Promise<string[]>;
+  inner: Promise<string[]>;
+  rounded: Promise<string[]>;
+  repeated: Promise<string[]>;
+  identical: Promise<string[] | null>;
+  uncovered: Promise<CaseLines>;
+  alike: Promise<string[]>;
+  weak: Promise<string[]>;
+  undeclared: Promise<string[] | string>;
+  missing: Promise<string[] | string>;
+  regions: Promise<RegionCheck | null>;
+  changes: Promise<VariantChange[] | string | null>;
 };
 
 const started = <T>(check: Promise<T>) => {
@@ -1184,19 +1227,7 @@ const checkedAndReady = async (
     product: ResolvedProduct;
     sketch: Sketch;
     checked: Sketch;
-    checks: {
-      drifts: Promise<string[]>;
-      inner: Promise<string[]>;
-      rounded: Promise<string[]>;
-      repeated: Promise<string[]>;
-      identical: Promise<string[] | null>;
-      uncovered: Promise<CaseLines>;
-      alike: Promise<string[]>;
-      weak: Promise<string[]>;
-      undeclared: Promise<string[] | string>;
-      missing: Promise<string[] | string>;
-      regions: Promise<RegionCheck | null>;
-    };
+    checks: ReadyChecks;
   },
 ) => {
   const drifts = await checks.drifts;
@@ -1287,17 +1318,7 @@ const checkedAndReady = async (
       `${missing.join('\n')}\n${sketch.target} drops a control state a completeness rule requires - draw it before ready`,
     );
 
-  const changes = targetsInProduct({ product, sketch })
-    ? await timedPhase('changes-shot', () =>
-        variantChangesShown({
-          target: context.target,
-          config: context.config,
-          product,
-          sketch: checked,
-          warm: context.warm,
-        }),
-      )
-    : null;
+  const changes = await checks.changes;
   const forecast = autoMergeForecastOf(changes);
 
   console.log(autoMergeForecastLineOf(forecast));
@@ -1342,8 +1363,7 @@ const checkedAndReady = async (
       `${regions.lines.join('\n')}\n${sketch.target} draws a region it does not claim elsewhere than the app - keep it where the app draws it, or hold its part in the variant, before ready`,
     );
 
-  if (!existsSync(resolve(sketch.dir, SKETCH_FILE)))
-    return fail(`${sketch.target} is gone: another run merged or discarded it while this one checked it`);
+  if (!existsSync(resolve(sketch.dir, SKETCH_FILE))) return goneFail(sketch);
 
   const readyActions = await timedPhase('actions', () =>
     variantDeclaredActions({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
