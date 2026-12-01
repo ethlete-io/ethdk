@@ -71,6 +71,7 @@ export const generateRoundTypeFromEthleteRoundType = (
             ? COMMON_BRACKET_ROUND_TYPE.FINAL
             : SINGLE_ELIMINATION_BRACKET_ROUND_TYPE.SINGLE_ELIMINATION_BRACKET;
         case 'swiss-with-elimination':
+        case 'swiss':
           return SWISS_BRACKET_ROUND_TYPE.SWISS;
         default:
           throw new BracketRuntimeError(

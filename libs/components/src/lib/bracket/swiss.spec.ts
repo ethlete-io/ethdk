@@ -6,16 +6,23 @@ import {
   MatchParticipantSide,
   SWISS_BRACKET_ROUND_TYPE,
   TOURNAMENT_MODE,
+  TournamentMode,
   createBracket,
   generateBracketRoundSwissGroupMaps,
+  resolveBracketLayout,
 } from '@ethlete/components/bracket';
+import { createBracketJourneyParticipants } from './journey-highlight';
+import { ET_DUMMY_DATA_SWISS_NO_ELIMINATION } from './stories/dummy-data';
 import { BracketDataSource } from './integrations';
 import { swissBracketLayout } from './layouts';
 
 type SwissMatchInput = [id: string, home: string, away: string, winner: MatchParticipantSide | null];
 
-const swissSource = (rounds: SwissMatchInput[][]): BracketDataSource<null, null> => ({
-  mode: TOURNAMENT_MODE.SWISS_WITH_ELIMINATION,
+const swissSource = (
+  rounds: SwissMatchInput[][],
+  mode: TournamentMode = TOURNAMENT_MODE.SWISS_WITH_ELIMINATION,
+): BracketDataSource<null, null> => ({
+  mode,
   rounds: rounds.map((_, index) => ({
     id: `r${index}`,
     type: SWISS_BRACKET_ROUND_TYPE.SWISS,
@@ -102,6 +109,46 @@ describe('swiss grouping', () => {
         ]),
       ),
     ).toEqual([{ '0-0': ['r0-m0', 'r0-m1'] }]);
+  });
+});
+
+describe('a swiss stage without elimination', () => {
+  const STAGE = swissSource(ET_DUMMY_DATA_SWISS_NO_ELIMINATION, TOURNAMENT_MODE.SWISS);
+
+  it('groups every match of all five rounds by its record, up to 4-0 and 0-4', () => {
+    const rounds = groupMaps(STAGE);
+
+    expect(rounds.map((groups) => Object.values(groups).flat().length)).toEqual([24, 24, 24, 24, 24]);
+    expect(rounds.map((groups) => Object.keys(groups))).toEqual([
+      ['0-0'],
+      ['1-0', '0-1'],
+      ['2-0', '1-1', '0-2'],
+      ['3-0', '2-1', '1-2', '0-3'],
+      ['4-0', '3-1', '2-2', '1-3', '0-4'],
+    ]);
+  });
+
+  it('eliminates nobody, also after a third loss', () => {
+    const bracket = createBracket(STAGE, { layout: 'left-to-right' });
+    const matches = Array.from(bracket.matches.values());
+
+    expect(matches.some((match) => match.home?.isEliminated || match.away?.isEliminated)).toBe(false);
+    expect(createBracketJourneyParticipants(bracket).filter((participant) => participant.eliminatedAtMatchId)).toEqual(
+      [],
+    );
+  });
+
+  it('gives no group the one-loss-from-out tone', () => {
+    const groups = generateBracketRoundSwissGroupMaps(createBracket(STAGE, { layout: 'left-to-right' }));
+    const tones = Array.from(groups?.values() ?? []).flatMap((round) =>
+      Array.from(round.groups.values()).map((group) => group.colorType),
+    );
+
+    expect(tones).not.toContain('negative');
+  });
+
+  it('draws with the swiss layout', () => {
+    expect(resolveBracketLayout([swissBracketLayout()], TOURNAMENT_MODE.SWISS).name).toBe('swiss-with-elimination');
   });
 });
 

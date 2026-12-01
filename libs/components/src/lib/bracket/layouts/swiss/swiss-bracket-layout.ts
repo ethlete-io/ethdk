@@ -36,9 +36,9 @@ export type SwissBracketLayoutOptions<TRoundData = any, TMatchData = any> = {
 };
 
 /**
- * Draws a swiss stage (with elimination) as standings groups per round - winners climbing, losers
- * sinking, group-to-group connection lines instead of match-to-match. What a `mode` of
- * `'swiss-with-elimination'` renders once this is registered.
+ * Draws a swiss stage as standings groups per round - winners climbing, losers sinking, group-to-group
+ * connection lines instead of match-to-match. What a `mode` of `'swiss-with-elimination'` or `'swiss'`
+ * renders once this is registered.
  *
  * @example
  * provideBracketConfig({ layouts: [swissBracketLayout()] });
@@ -52,6 +52,7 @@ export const swissBracketLayout = <TRoundData = any, TMatchData = any>(
 ): BracketLayout<TRoundData, TMatchData> => ({
   name: 'swiss-with-elimination',
   mode: TOURNAMENT_MODE.SWISS_WITH_ELIMINATION,
+  extraModes: [TOURNAMENT_MODE.SWISS],
   dataLayout: BRACKET_DATA_LAYOUT.LEFT_TO_RIGHT,
   createGrid: createSwissGrid,
   drawEdges: (context) =>

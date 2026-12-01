@@ -1,6 +1,6 @@
 import { Signal } from '@angular/core';
 import { AngularRenderer } from '@ethlete/core';
-import { TOURNAMENT_MODE, Bracket } from '@ethlete/components/bracket';
+import { Bracket, isSwissMode } from '@ethlete/components/bracket';
 
 const PARTICIPANT_SHORT_ID_PATTERN = /^p\d+$/;
 
@@ -72,7 +72,7 @@ export const createBracketJourneyParticipants = <TRoundData, TMatchData>(
       !!lastMatch &&
       matches.every((match) => !!match.winner) &&
       lastMatch.winner?.id !== participant.id &&
-      (bracket.mode !== TOURNAMENT_MODE.SWISS_WITH_ELIMINATION || lastMatch.me.isEliminated);
+      (!isSwissMode(bracket.mode) || lastMatch.me.isEliminated);
 
     return {
       id: participant.id,

@@ -5,12 +5,14 @@ import { TournamentMode } from './core';
 export type BracketLayoutRegistration = {
   name: string;
   mode: TournamentMode;
+  extraModes?: readonly TournamentMode[];
 };
 
 const LAYOUT_FACTORY_SUGGESTION: Record<TournamentMode, string> = {
   'single-elimination': 'singleEliminationBracketLayout()',
   'double-elimination': 'doubleEliminationBracketLayout()',
   'swiss-with-elimination': 'swissBracketLayout()',
+  swiss: 'swissBracketLayout()',
 };
 
 /** Returns the first registered layout matching the tournament mode. */
@@ -18,7 +20,7 @@ export const resolveBracketLayout = <TLayout extends BracketLayoutRegistration>(
   layouts: readonly TLayout[] | undefined,
   mode: TournamentMode,
 ): TLayout => {
-  const layout = layouts?.find((candidate) => candidate.mode === mode);
+  const layout = layouts?.find((candidate) => candidate.mode === mode || candidate.extraModes?.includes(mode));
 
   if (!layout) {
     throw new BracketRuntimeError(

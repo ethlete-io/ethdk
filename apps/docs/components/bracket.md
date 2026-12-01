@@ -1,7 +1,7 @@
 # Bracket
 
 `<et-bracket>` renders a tournament bracket - single-elimination, double-elimination
-(synchronous or deferred/async lower brackets), and swiss-with-elimination stages - as
+(synchronous or deferred/async lower brackets), and swiss stages with or without elimination - as
 an absolutely-positioned grid of match cards wired together with SVG connector lines. You
 feed it a `BracketDataSource` (build one from your API with the bundled integrations) and
 it computes the layout, draws the connectors, and traces a participant's journey through the
@@ -98,13 +98,13 @@ providers: [
 double-elimination grid builder are each several hundred lines - and nothing references them until a
 factory you call does, so an app that only ever shows single-elimination brackets ships neither.
 
-| Factory                                    | Source `mode`            | Draws                                                                                                                           | Roughly adds |
-| ------------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `singleEliminationBracketLayout()`         | `single-elimination`     | Left to right, converging on the final.                                                                                         | ~150 LOC     |
-| `mirroredSingleEliminationBracketLayout()` | `single-elimination`     | The same bracket [folded in half](#mirrored-layouts), final in the middle.                                                      | ~150 LOC     |
-| `doubleEliminationBracketLayout()`         | `double-elimination`     | Upper over lower bracket, converging on the grand final (and the bracket reset).                                                | ~600 LOC     |
-| `mirroredDoubleEliminationBracketLayout()` | `double-elimination`     | The winners bracket [stacked over the losers bracket](#double-elimination-stacks-two-folds), each folded around its own centre. | ~350 LOC     |
-| `swissBracketLayout(options?)`             | `swiss-with-elimination` | Standings groups per round with group-to-group connectors - see [Swiss](#swiss).                                                | ~690 LOC     |
+| Factory                                    | Source `mode`                     | Draws                                                                                                                           | Roughly adds |
+| ------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `singleEliminationBracketLayout()`         | `single-elimination`              | Left to right, converging on the final.                                                                                         | ~150 LOC     |
+| `mirroredSingleEliminationBracketLayout()` | `single-elimination`              | The same bracket [folded in half](#mirrored-layouts), final in the middle.                                                      | ~150 LOC     |
+| `doubleEliminationBracketLayout()`         | `double-elimination`              | Upper over lower bracket, converging on the grand final (and the bracket reset).                                                | ~600 LOC     |
+| `mirroredDoubleEliminationBracketLayout()` | `double-elimination`              | The winners bracket [stacked over the losers bracket](#double-elimination-stacks-two-folds), each folded around its own centre. | ~350 LOC     |
+| `swissBracketLayout(options?)`             | `swiss-with-elimination`, `swiss` | Standings groups per round with group-to-group connectors - see [Swiss](#swiss).                                                | ~690 LOC     |
 
 The two single-elimination variants share their builder, so registering both costs almost nothing
 beyond the first. The two double-elimination variants do not - they draw genuinely different shapes -
@@ -194,7 +194,7 @@ The component never talks to your API directly - it takes a resolved `BracketDat
 
 ```ts
 type BracketDataSource<TRoundData, TMatchData> = {
-  mode: TournamentMode; // 'single-elimination' | 'double-elimination' | 'swiss-with-elimination'
+  mode: TournamentMode; // 'single-elimination' | 'double-elimination' | 'swiss-with-elimination' | 'swiss'
   rounds: BracketRoundSource<TRoundData>[]; // { id, type, name, data }
   matches: BracketMatchSource<TMatchData>[]; // { id, roundId, home, away, winner, status, data }
 };
@@ -681,6 +681,11 @@ group, losers to the `l+1` group) and fade between group colors. A group a round
 no match for is not drawn. A participant who sat a round out - a bye, a walkover, an uneven field -
 reaches the next round with fewer games than the round number implies; that record gets a group of its
 own, sorted in with the rest, best record first.
+
+A `swiss-with-elimination` stage advances a participant at 3 wins and eliminates one at 3 losses. A
+`swiss` stage plays every round and eliminates nobody, so its groups reach every record (`4-0` to `0-4`
+after four rounds) and no group gets the negative tone. The Ethlete API carries no stage type for it:
+pass `generateBracketDataForEthlete(apiRounds, { mode: 'swiss' })`.
 
 Everything swiss-only is an option of the factory:
 

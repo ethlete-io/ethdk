@@ -1,5 +1,5 @@
 import { BracketRoundId } from '../core';
-import { BracketSwissColors, BracketSwissGroupColorType, getSwissGroupColorType } from '../linked/swiss';
+import { BracketSwissColors, BracketSwissGroupColorType } from '../linked/swiss';
 import { curvePath } from './curve';
 import { FinalizedBracketElement, FinalizedMatchBracketElement } from './grid/core/bracket-finalizer';
 import { ComputedBracketGrid } from './grid/types';
@@ -108,7 +108,7 @@ const collectSwissRoundGeometries = <TRoundData, TMatchData>(
       id: group.id,
       wins,
       losses,
-      colorType: getSwissGroupColorType(wins, losses),
+      colorType: group.colorType,
       position,
       winnerShortIds,
       loserShortIds,

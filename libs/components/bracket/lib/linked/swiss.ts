@@ -6,6 +6,8 @@ import {
   SWISS_ADVANCE_WINS,
   SWISS_ELIMINATE_LOSSES,
   TOURNAMENT_MODE,
+  TournamentMode,
+  isSwissMode,
 } from '../core';
 import { Bracket, BracketMatch } from './bracket';
 
@@ -16,6 +18,8 @@ export type BracketRoundSwissGroup<TRoundData, TMatchData> = {
   name: string;
   matches: BracketMap<BracketMatchId, BracketMatch<TRoundData, TMatchData>>;
   allowedMatchCount: number;
+  /** The record tone of the group - see {@link getSwissGroupColorType}. */
+  colorType: BracketSwissGroupColorType;
 };
 
 export type BracketRoundSwissGroupMap<TRoundData, TMatchData> = Map<
@@ -59,9 +63,16 @@ export type BracketSwissGroupColorType =
  */
 export type BracketSwissColors = Partial<Record<BracketSwissGroupColorType, string>>;
 
-export const getSwissGroupColorType = (wins: number, losses: number): BracketSwissGroupColorType => {
+/** The record tone of a swiss group. A `'swiss'` stage eliminates nobody, so it has no negative tone. */
+export const getSwissGroupColorType = (
+  wins: number,
+  losses: number,
+  mode: TournamentMode = TOURNAMENT_MODE.SWISS_WITH_ELIMINATION,
+  // eslint-disable-next-line max-params -- public (wins, losses) signature; the mode is an optional third fact
+): BracketSwissGroupColorType => {
   if (wins === 0 && losses === 0) return BRACKET_SWISS_GROUP_COLOR_TYPE.NEUTRAL;
-  if (losses === SWISS_ELIMINATE_LOSSES - 1) return BRACKET_SWISS_GROUP_COLOR_TYPE.NEGATIVE;
+  if (mode !== TOURNAMENT_MODE.SWISS && losses === SWISS_ELIMINATE_LOSSES - 1)
+    return BRACKET_SWISS_GROUP_COLOR_TYPE.NEGATIVE;
   if (wins > losses) return BRACKET_SWISS_GROUP_COLOR_TYPE.POSITIVE;
 
   return BRACKET_SWISS_GROUP_COLOR_TYPE.WARNING;
@@ -69,9 +80,15 @@ export const getSwissGroupColorType = (wins: number, losses: number): BracketSwi
 
 const factorialCache = /* @__PURE__ */ new Map<number, number>();
 
-export const getAvailableSwissGroupsForRound = (roundNumber: number, totalMatchesInRound: number) => {
-  const advanceWins = SWISS_ADVANCE_WINS;
-  const eliminateLosses = SWISS_ELIMINATE_LOSSES;
+export const getAvailableSwissGroupsForRound = (
+  roundNumber: number,
+  totalMatchesInRound: number,
+  mode: TournamentMode = TOURNAMENT_MODE.SWISS_WITH_ELIMINATION,
+  // eslint-disable-next-line max-params -- public (round, match count) signature; the mode is an optional third fact
+) => {
+  const limited = mode !== TOURNAMENT_MODE.SWISS;
+  const advanceWins = limited ? SWISS_ADVANCE_WINS : Infinity;
+  const eliminateLosses = limited ? SWISS_ELIMINATE_LOSSES : Infinity;
 
   const getFactorial = (n: number): number => {
     if (n <= 1) return 1;
@@ -102,6 +119,8 @@ export const getAvailableSwissGroupsForRound = (roundNumber: number, totalMatche
   }
 
   return validGroups.map(({ wins, losses, combinations }) => ({
+    wins,
+    losses,
     id: `${wins}-${losses}` as BracketRoundSwissGroupId,
     name: `${wins}-${losses}`,
     matchesInGroup: Math.round((combinations / totalCombinations) * totalMatchesInRound),
@@ -119,7 +138,7 @@ const getRecordBeforeMatch = (participant: BracketMatchParticipantBase) => ({
 export const generateBracketRoundSwissGroupMaps = <TRoundData, TMatchData>(
   bracketData: Bracket<TRoundData, TMatchData>,
 ) => {
-  if (bracketData.mode !== TOURNAMENT_MODE.SWISS_WITH_ELIMINATION) {
+  if (!isSwissMode(bracketData.mode)) {
     return null;
   }
 
@@ -127,7 +146,8 @@ export const generateBracketRoundSwissGroupMaps = <TRoundData, TMatchData>(
 
   let roundNumber = 0;
   for (const bracketRound of bracketData.rounds.values()) {
-    const availableGroups = getAvailableSwissGroupsForRound(roundNumber, bracketRound.matchCount);
+    const availableGroups = getAvailableSwissGroupsForRound(roundNumber, bracketRound.matchCount, bracketData.mode);
+    const colorTypeOf = (wins: number, losses: number) => getSwissGroupColorType(wins, losses, bracketData.mode);
 
     const roundSwissData: BracketRoundSwissData<TRoundData, TMatchData> = {
       groups: new Map(),
@@ -139,6 +159,7 @@ export const generateBracketRoundSwissGroupMaps = <TRoundData, TMatchData>(
         name: group.name,
         matches: new BracketMap(),
         allowedMatchCount: group.matchesInGroup,
+        colorType: colorTypeOf(group.wins, group.losses),
       };
 
       roundSwissData.groups.set(group.id, subGroup);
@@ -163,7 +184,13 @@ export const generateBracketRoundSwissGroupMaps = <TRoundData, TMatchData>(
       let group = roundSwissData.groups.get(groupId);
 
       if (!group) {
-        group = { id: groupId, name: `${wins}-${losses}`, matches: new BracketMap(), allowedMatchCount: 0 };
+        group = {
+          id: groupId,
+          name: `${wins}-${losses}`,
+          matches: new BracketMap(),
+          allowedMatchCount: 0,
+          colorType: colorTypeOf(wins, losses),
+        };
         roundSwissData.groups.set(groupId, group);
       }
 
@@ -184,7 +211,13 @@ export const generateBracketRoundSwissGroupMaps = <TRoundData, TMatchData>(
       // swiss-with-elimination stage - has no record groups, and an undrawn match carries no record to
       // build one from. A nameless group keeps the round drawn instead of losing the whole bracket.
       if (!group) {
-        group = { id: UNDRAWN_SWISS_GROUP_ID, name: '', matches: new BracketMap(), allowedMatchCount: 0 };
+        group = {
+          id: UNDRAWN_SWISS_GROUP_ID,
+          name: '',
+          matches: new BracketMap(),
+          allowedMatchCount: 0,
+          colorType: BRACKET_SWISS_GROUP_COLOR_TYPE.NEUTRAL,
+        };
         roundSwissData.groups.set(group.id, group);
       }
 

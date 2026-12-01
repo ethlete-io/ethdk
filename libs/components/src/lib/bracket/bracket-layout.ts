@@ -62,6 +62,9 @@ export type BracketLayout<TRoundData = any, TMatchData = any> = {
    */
   mode: TournamentMode;
 
+  /** More tournament modes this layout draws - `swissBracketLayout()` draws `'swiss'` too. */
+  extraModes?: readonly TournamentMode[];
+
   /**
    * How the engine orders and splits the rounds before this layout ever sees them - `'mirrored'` halves
    * each round up to the first one it cannot halve. An engine detail carried by the layout, not a

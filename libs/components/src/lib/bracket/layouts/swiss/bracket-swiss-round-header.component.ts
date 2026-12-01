@@ -41,6 +41,6 @@ export class BracketSwissRoundHeaderComponent<TRoundData = unknown, TMatchData =
   public bracketRoundSwissGroup = input.required<BracketRoundSwissGroup<TRoundData, TMatchData> | null>();
 
   protected headingLevel = computed(() => this.cardContext?.resolvedRoundHeaderLevel() ?? 3);
-  protected tone = computed(() => swissRecordTone(this.bracketRoundSwissGroup()?.id));
+  protected tone = computed(() => this.bracketRoundSwissGroup()?.colorType ?? swissRecordTone(null));
   protected theme = computed(() => this.toneThemes()[this.tone()]);
 }
