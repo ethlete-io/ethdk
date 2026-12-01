@@ -441,8 +441,8 @@ test.describe('pagination keeps the list start in view after a page change', () 
 
     await root.getByRole('button', { name: 'Last page' }).click();
 
-    await expectListStartInView(page);
     await expect(root.locator('.et-pagination-button[aria-current="page"]')).toBeFocused();
+    await expectListStartInView(page);
   });
 
   test('keyboard', async ({ page }) => {
@@ -451,7 +451,7 @@ test.describe('pagination keeps the list start in view after a page change', () 
     await root.getByRole('button', { name: 'Last page' }).focus();
     await page.keyboard.press('Enter');
 
-    await expectListStartInView(page);
     await expect(root.locator('.et-pagination-button[aria-current="page"]')).toBeFocused();
+    await expectListStartInView(page);
   });
 });
