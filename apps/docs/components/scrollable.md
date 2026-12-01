@@ -70,15 +70,14 @@ providers: [
 provideScrollableConfig({ buttons: { enabled: true, color: 'brand', variant: 'filled' } });
 ```
 
-Three CSS custom properties tune the `'inside'` buttons. Set them on the scrollable or any ancestor:
+Two CSS custom properties tune the `'inside'` buttons. Set them on the scrollable or any ancestor:
 
-| Property                            | Effect                                                                        |
-| ----------------------------------- | ----------------------------------------------------------------------------- |
-| `--et-scrollable-buttons-offset`    | Distance of the buttons from the scroller's start and end edges               |
-| `--et-scrollable-buttons-end-space` | Space reserved at each edge while its inside button is visible                |
-| `--et-scrollable-buttons-extent`    | Box size the buttons are positioned by (default: icon button size + `0.4rem`) |
+| Property                         | Effect                                                                        |
+| -------------------------------- | ----------------------------------------------------------------------------- |
+| `--et-scrollable-buttons-offset` | Distance of the buttons from the scroller's start and end edges               |
+| `--et-scrollable-buttons-extent` | Box size the buttons are positioned by (default: icon button size + `0.4rem`) |
 
-`offset` and `end-space` are `<length>` and default to `0`. The space clips track content behind each visible inside button, up to half the viewport. At either scroll limit, the space clears on the side where the button hides, and items keep their position. Set `extent` to the button size (for example `30px` for a filled button) so the offset is measured from the visible fill.
+`offset` is a `<length>` and defaults to `0`. The inside buttons lie over the items on purpose and hide at the start and end. Set `extent` to the button size (for example `30px` for a filled button) so the offset is measured from the visible fill.
 
 ## Live demo
 

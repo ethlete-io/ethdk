@@ -61,6 +61,11 @@
       "schema": "./migrate-state-token-names/schema.json",
       "description": "Rename the component state tokens to one pattern, state before property"
     },
+    "migrate-scrollable-end-space": {
+      "factory": "./migrate-scrollable-end-space/migration",
+      "schema": "./migrate-scrollable-end-space/schema.json",
+      "description": "Remove the removed --et-scrollable-buttons-end-space declaration from stylesheets and templates"
+    },
     "migrate-tabs-active-underline": {
       "factory": "./migrate-tabs-active-underline/migration",
       "schema": "./migrate-tabs-active-underline/schema.json",

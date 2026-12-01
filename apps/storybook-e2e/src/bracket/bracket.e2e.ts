@@ -377,7 +377,6 @@ test.describe('bracket / scrolled edges', () => {
       await page.addStyleTag({
         content: `
           body { background: #fff; }
-          et-scrollable { --et-scrollable-buttons-end-space: 40px; }
           et-scrollable .et-scrollable-container { background: #000; }
           et-scrollable et-bracket { visibility: hidden; }
         `,

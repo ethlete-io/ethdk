@@ -224,6 +224,15 @@
       "description": "Move @ethlete/bracket imports to @ethlete/components/bracket and remove @ethlete/bracket, which is no longer published, from package.json.",
       "generator": "@ethlete/components:migrate-bracket-entry-point",
       "docs": "/bracket/index"
+    },
+    {
+      "name": "scrollable-end-space",
+      "version": "1.0.0-next.109",
+      "kind": "auto",
+      "level": "required",
+      "description": "Remove --et-scrollable-buttons-end-space, which is removed, from stylesheets and inline styles: the inside buttons lie over the items.",
+      "generator": "@ethlete/components:migrate-scrollable-end-space",
+      "docs": "/components/scrollable"
     }
   ]
 }

@@ -187,7 +187,7 @@ export const ProvidedButtonColor: Story = {
         <et-scrollable
           data-testid="tokens"
           class="block"
-          style="--et-scrollable-buttons-offset: 1rem; --et-scrollable-buttons-end-space: 4rem"
+          style="--et-scrollable-buttons-offset: 1rem"
         >
           <div class="flex gap-2">
             @for (i of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]; track i) {
@@ -198,7 +198,7 @@ export const ProvidedButtonColor: Story = {
         <et-scrollable
           data-testid="extent"
           class="block"
-          style="--et-scrollable-buttons-offset: 1rem; --et-scrollable-buttons-extent: 30px; --et-scrollable-buttons-end-space: 4rem"
+          style="--et-scrollable-buttons-offset: 1rem; --et-scrollable-buttons-extent: 30px"
         >
           <div class="flex gap-2">
             @for (i of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]; track i) {
@@ -209,7 +209,6 @@ export const ProvidedButtonColor: Story = {
         <et-scrollable
           data-testid="short"
           class="block"
-          style="--et-scrollable-buttons-end-space: 4rem"
         >
           <div class="flex gap-2">
             @for (i of [1,2]; track i) {
@@ -221,7 +220,6 @@ export const ProvidedButtonColor: Story = {
           data-testid="tokens-vertical"
           direction="vertical"
           class="block h-64"
-          style="--et-scrollable-buttons-end-space: 4rem"
         >
           <div class="flex flex-col gap-2">
             @for (i of [1,2,3,4,5,6,7,8,9,10,11,12]; track i) {
@@ -247,7 +245,7 @@ export const TabBar: Story = {
         [renderMasks]="false"
         scrollableRole="tablist"
         class="bg-white/5"
-        style="inline-size: min(100%, 320px); --et-scrollable-buttons-end-space: 3.2rem"
+        style="inline-size: min(100%, 320px)"
       >
         @for (label of ['Home', 'Schedule', 'Results', 'Standings']; track label) {
           <button type="button" role="tab" class="h-10 text-small" [style.inline-size.px]="$first ? 136 : 66">

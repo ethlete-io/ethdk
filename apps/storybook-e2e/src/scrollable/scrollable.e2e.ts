@@ -46,21 +46,6 @@ function scrollTrackTo(container: Locator, to: 'start' | 'middle' | 'end'): Prom
   }, to);
 }
 
-function tabsNearTrackEdges(host: Locator): Promise<(string | null)[]> {
-  return host.evaluate((el) => {
-    const { left, right, top, height } = el.getBoundingClientRect();
-    const probeInset = 28;
-
-    return [left + probeInset, right - probeInset].map(
-      (x) =>
-        document
-          .elementFromPoint(x, top + height / 2)
-          ?.closest('[role="tab"]')
-          ?.textContent?.trim() ?? null,
-    );
-  });
-}
-
 function maskOpacities(root: Locator): Promise<[number, number]> {
   return Promise.all([
     root.locator(START_MASK).evaluate((el) => Number(getComputedStyle(el).opacity)),
@@ -509,42 +494,51 @@ test.describe('scrollable / edges and chrome', () => {
   }
 });
 
-test('an inside-button tab bar clears the first label and has no trailing gap at scroll end', async ({ page }) => {
+test('inside buttons lie over the tabs and leave no clipped gap at the edges while scrolled in the middle', async ({
+  page,
+}) => {
   const root = await openStory(page, TAB_BAR_STORY_ID);
   const host = root.locator(HOST);
-  const firstTab = root.getByRole('tab').first();
-  const lastTab = root.getByRole('tab').last();
+  const track = host.locator(CONTAINER);
   const previous = host.locator(PREVIOUS_BUTTON);
   const next = host.locator(NEXT_BUTTON);
 
-  await expect(next).toBeEnabled();
-  await expect(previous).toBeDisabled();
-  expect.soft(await tabsNearTrackEdges(host), 'gutter only at the end').toEqual(['Home', null]);
+  await page.addStyleTag({ content: 'et-scrollable { --et-scrollable-buttons-end-space: 40px; }' });
+  await scrollTrackTo(track, 'middle');
+  await expect(previous).toHaveCSS('opacity', '1');
+  await expect(next).toHaveCSS('opacity', '1');
 
-  const lastImmediatelyAtEnd = await lastTab.evaluate((tab) => {
-    const track = tab.parentElement;
-    if (!track) throw new Error('The last tab has no scroll container');
+  // The buttons lie over the items on purpose and hide at start and end.
+  const tabsUnderEdges = await host.evaluate(
+    (el, selectors) => {
+      const { left, right, top, height } = el.getBoundingClientRect();
+      const tabsAt = (x: number) =>
+        document.elementsFromPoint(x, top + height / 2).filter((hit) => hit.matches('[role="tab"]')).length;
+      const overlaps = selectors.map((selector) => {
+        const button = el.querySelector(selector)?.getBoundingClientRect();
+        if (!button) return false;
 
-    track.scrollLeft = track.scrollWidth - track.clientWidth;
+        return [...el.querySelectorAll('[role="tab"]')].some((tab) => {
+          const rect = tab.getBoundingClientRect();
 
-    return tab.getBoundingClientRect().right;
-  });
-  await expect(next).toBeDisabled();
+          return rect.left < button.right && rect.right > button.left;
+        });
+      });
+
+      return { start: tabsAt(left + 2), end: tabsAt(right - 2), overlaps };
+    },
+    [PREVIOUS_BUTTON, NEXT_BUTTON],
+  );
+
+  expect.soft(tabsUnderEdges.start, 'a tab is reachable at the very start edge').toBeGreaterThan(0);
+  expect.soft(tabsUnderEdges.end, 'a tab is reachable at the very end edge').toBeGreaterThan(0);
+  expect.soft(tabsUnderEdges.overlaps, 'both buttons overlap a tab').toEqual([true, true]);
+
+  await scrollTrackTo(track, 'end');
   await expect(next).toHaveCSS('opacity', '0');
   await expect(previous).toHaveCSS('opacity', '1');
-
-  const [track, last, label, startButton] = await Promise.all([
-    boxOf(host),
-    boxOf(lastTab),
-    boxOf(firstTab.locator('span')),
-    boxOf(previous),
-  ]);
-  const lastRight = last.x + last.width;
-
-  expect.soft(Math.abs(lastImmediatelyAtEnd - lastRight), 'no visual jump').toBeLessThanOrEqual(1);
-  expect.soft(Math.abs(track.x + track.width - lastRight), 'trailing gap').toBeLessThanOrEqual(1);
-  expect.soft(label.x, 'first label clears the start button').toBeGreaterThanOrEqual(startButton.x + startButton.width);
-  expect.soft(await tabsNearTrackEdges(host), 'gutter only at the start').toEqual([null, 'Standings']);
+  await scrollTrackTo(track, 'start');
+  await expect(previous).toHaveCSS('opacity', '0');
 });
 
 test.describe('scrollable / scroll origin and margin', () => {
