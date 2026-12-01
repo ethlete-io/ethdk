@@ -56,12 +56,12 @@ export const studioMergeOf = ({
 
       return mergeSketch({ target, config, product, sketch: toMerge, note, deferRebase: true });
     },
-    finish: (before, sketchDirs) => {
+    finish: (before, { sketchDirs, pickedFiles }) => {
       refreshHarnessMap({ target, product });
 
       if (note?.trim()) for (const part of sketch.targets) recordMergeReason({ product, part, reason: note.trim() });
 
-      return commitMergeResultSync({ target, product, sketch, variant, before, sketchDirs });
+      return commitMergeResultSync({ target, product, sketch, variant, before, sketchDirs, pickedFiles });
     },
   });
 };

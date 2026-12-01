@@ -5,7 +5,7 @@ import { refreshHarnessMap } from '../harness-map';
 import { portItemLineOf, unportedPropsOf } from '../dropped-props';
 import { partKeyOf, resolveProduct, ResolvedProduct } from '../resolve-product';
 import { configOf, isModelId, oneProductOf } from './cli-args';
-import { commitMergeResultSync, dirtyFilesOfSync } from './merge-commit';
+import { commitMergeResultSync, dirtyFilesOfSync, pickedFilesOf } from './merge-commit';
 import { mergeSketch, MergeRefusal, rebaseOthersAfterMerge } from './merge';
 import { embedderCheckAroundMerge } from './merge-embedders';
 import { SketchRebases } from './after-merge';
@@ -138,7 +138,7 @@ export const mergeAndRecord = (options: {
                 : {}),
         });
       },
-      finish: (before, sketchDirs) => {
+      finish: (before, { sketchDirs, pickedFiles }) => {
         const refreshed = timedPhase('harness-map', () => refreshHarnessMap({ target, product }));
 
         if (typeof refreshed === 'string') console.error(`merged, but the harness map is still stale: ${refreshed}`);
@@ -157,6 +157,7 @@ export const mergeAndRecord = (options: {
           before,
           sketchDirs: [...sketchDirs, ...subSketchDirs],
           extraFiles,
+          pickedFiles,
         });
       },
     }),
@@ -197,7 +198,10 @@ export const journaledMergeOf = (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   merge: () => string[] | MergeRefusal;
-  finish: (before: Map<string, string> | null, sketchDirs: string[]) => string | null | void;
+  finish: (
+    before: Map<string, string> | null,
+    merged: { sketchDirs: string[]; pickedFiles: string[] },
+  ) => string | null | void;
 }): string[] | MergeRefusal => {
   const { target, product, sketch } = options;
   const journal = openJournal({
@@ -212,6 +216,8 @@ export const journaledMergeOf = (options: {
 
   try {
     const before = dirtyFilesOfSync({ target, product });
+    const pickedFiles =
+      sketch.decision?.kind === 'pick' ? pickedFilesOf({ product, sketch, variant: sketch.decision.variant }) : [];
 
     merged = appGatedMergeOf({ target, product, sketch, merge: options.merge });
 
@@ -223,7 +229,7 @@ export const journaledMergeOf = (options: {
 
     rebases = rebaseOthersAfterMerge({ target, product, sketch });
 
-    const refused = options.finish(before, rebases.dirs);
+    const refused = options.finish(before, { sketchDirs: rebases.dirs, pickedFiles });
 
     if (refused) {
       journal.rollback();

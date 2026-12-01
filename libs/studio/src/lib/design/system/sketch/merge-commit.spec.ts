@@ -7,7 +7,7 @@ import { gitResult } from '../git-repo.fixtures';
 import { resolveProduct } from '../resolve-product';
 import { formattedTextOf } from '@ethlete/cli-core/prettier';
 import { mergeInWorker } from './merge-runner';
-import { mergeAndRecord } from './merge-step';
+import { mergeAndRecord, mergeStepOf } from './merge-step';
 import { createSketch, decideSketch, findSketch, markSketchReady, Sketch, SketchTarget } from './sketch';
 import { originOf } from '../write-origin';
 
@@ -263,6 +263,47 @@ describe('a merge commits its own result', { timeout: 120_000 }, () => {
     expect(readFileSync(join(hero.dir, 'sketch.json'), 'utf8')).toBe(sketchBefore);
     expect(readFileSync(heroCss, 'utf8')).toBe(cssBefore);
     expect(git('log', '--format=%s').stdout.trim()).toBe('base');
+  });
+
+  it('commits the part files of an edit sketch whose new side the working tree already holds', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const target = acme();
+    const git = gitOf(target);
+
+    git('init');
+    git('config', 'user.name', 't');
+    git('config', 'user.email', 't@t');
+    git('add', '.');
+    git('commit', '-m', 'base');
+
+    writeFileSync(
+      join(target, DESIGN_DIR, 'acme/elements/hero/hero.css'),
+      '.acme-hero {\n  background: var(--acme-accent);\n}\n',
+    );
+
+    const created = createSketch({
+      product: productOf(target),
+      sketch: { layer: 'elements', name: 'hero', sketch: 'edit' },
+      variants: ['new', 'old'],
+    }) as Sketch;
+
+    markSketchReady({ checkout: target, sketch: created });
+
+    const step = mergeStepOf({
+      target,
+      part: 'elements/hero@edit',
+      note: 'docs/process.md:49',
+      variant: 'new',
+      product: 'acme',
+      by: 'claude-opus-5-5',
+    });
+
+    expect(typeof step).toBe('object');
+    expect(await (step as Exclude<typeof step, string>).run()).toBe(0);
+    expect(git('show', '--name-only', '--format=', 'HEAD').stdout).toContain('acme/elements/hero/hero.css');
+    expect(git('status', '--porcelain', '--', `${DESIGN_DIR}/acme/elements`).stdout).toBe('');
   });
 
   it('leaves the files in place outside a git checkout', () => {

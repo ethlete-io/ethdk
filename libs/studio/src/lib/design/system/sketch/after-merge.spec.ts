@@ -196,7 +196,7 @@ export default definePart<{ active: string }>({
         product,
         sketch,
         merge: () => mergeSketch({ target, config, product, sketch, deferRebase: true }),
-        finish: (before, sketchDirs) =>
+        finish: (before, { sketchDirs }) =>
           void commitMergeResultSync({ target, product, sketch, variant: 'a', before, sketchDirs }),
       }),
     ).toEqual(['elements/hero']);

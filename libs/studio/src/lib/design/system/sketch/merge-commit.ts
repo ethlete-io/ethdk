@@ -1,11 +1,13 @@
 import { existsSync, readFileSync, realpathSync } from 'fs';
-import { relative, resolve, sep } from 'path';
+import { dirname, relative, resolve, sep } from 'path';
 import { approveWritesFlow } from '../approved-writes';
 import { withProductLock, writeDecisionFile } from '../product-lock';
 import { openJournalOf } from '../write-journal';
 import { ResolvedProduct } from '../resolve-product';
 import { writeMergeChangeset } from './merge-changeset';
-import { Sketch, sketchesDirOf } from './sketch';
+import { filesBelow } from '../assets';
+import { partFilesOf } from '../product';
+import { Sketch, sketchesDirOf, variantDirOf } from './sketch';
 import { PlainResult, spawnPlain } from '@ethlete/cli-core/plain-output';
 
 type GitCall = { args: string[]; input?: string };
@@ -132,6 +134,7 @@ function* commitFlow(options: {
   before: Map<string, string> | null;
   sketchDirs?: string[];
   extraFiles?: string[];
+  pickedFiles?: string[];
 }): GitFlow<string | null> {
   const { product, sketch, before } = options;
   const after = yield* dirtyFilesFlow(product);
@@ -150,7 +153,7 @@ function* commitFlow(options: {
 
   if (files.length === 0) return null;
 
-  const extra = (options.extraFiles ?? []).filter((file) => !files.includes(file));
+  const extra = [...(options.extraFiles ?? []), ...(options.pickedFiles ?? [])].filter((file) => !files.includes(file));
 
   const restore: { file: string; text: string }[] = [];
 
@@ -199,6 +202,28 @@ type CommitOptions = {
   before: Map<string, string> | null;
   sketchDirs?: string[];
   extraFiles?: string[];
+  pickedFiles?: string[];
+};
+
+/**
+ * The product files a merge of `variant` writes for each part of the variant, also those it leaves unchanged because
+ * the working tree already holds the picked content; read before the merge removes the sketch folder.
+ */
+export const pickedFilesOf = (options: { product: ResolvedProduct; sketch: Sketch; variant: string }) => {
+  const { product, sketch, variant } = options;
+  const roots = [product.dir, ...(product.base ? [product.base.dir] : [])].map((dir) => realpathSync(dir));
+  const files = partFilesOf(variantDirOf(sketch, variant)).parts.flatMap((part) =>
+    filesBelow(dirname(part.file)).flatMap((file) => {
+      const path = relative(dirname(part.file), file);
+      const existing = roots
+        .map((root) => resolve(root, part.layer, part.name, path))
+        .find((candidate) => existsSync(candidate));
+
+      return existing ? [existing] : [];
+    }),
+  );
+
+  return [...new Set(files)];
 };
 
 /** The dirty files of the product's folders by absolute path, each with a hash of its content; `null` outside a git checkout. */
