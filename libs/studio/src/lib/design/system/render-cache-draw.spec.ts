@@ -117,6 +117,7 @@ const fakeBrowser = (base: string) => ({
           emulateMedia: async () => undefined,
           setViewportSize: async () => undefined,
           evaluate: async () => [[], []],
+          url: () => 'about:blank',
           goto: async (url: string) => {
             const search = new URL(url).searchParams;
             const part = (search.get('part') ?? '').replace('components/', '');

@@ -156,10 +156,20 @@ export const bootKeyOf = (search: string) => {
  * its embedded frames. Resolves `false` when the frame cannot switch or drew nothing; open it with `openFrame` then.
  */
 export const switchFrame = async (page: Page, state: string) => {
-  const switched = await page.evaluate(drawnOnLoadedFontsOf({ state, switching: true }));
+  const switched = await page.evaluate(switchScriptOf(state));
 
   if (switched !== true) return false;
 
+  await awaitSwitchedEmbeds(page);
+
+  return true;
+};
+
+/** Evaluates in a part frame to `true` once it drew `state` in place, as the first step of `switchFrame`. */
+export const switchScriptOf = (state: string) => drawnOnLoadedFontsOf({ state, switching: true });
+
+/** Waits for the embedded frames of a part frame that `switchScriptOf` switched, as the last step of `switchFrame`. */
+export const awaitSwitchedEmbeds = async (page: Page) => {
   const timeout = loadScaledMs(DRAW_TIMEOUT_MS);
 
   await embedsDrawnOnLoadedFonts(page, timeout).catch(async () => {
@@ -169,8 +179,6 @@ export const switchFrame = async (page: Page, state: string) => {
       ),
     );
   });
-
-  return true;
 };
 
 /**

@@ -15,15 +15,18 @@ import { classesOf, cssBlocksOf } from './css-source';
 import { createDesignServer } from '../serve';
 import { emptySlotsScriptOf, PartAddress, partFrameOf, viewportOf } from '../shot';
 import {
-  awaitSettled,
+  awaitSwitchedEmbeds,
   bootKeyOf,
   Browser,
   createDrawQueue,
+  DRAW_TIMEOUT_MS,
   INSPECT_BROWSER_ARGS,
   openFrame,
-  switchFrame,
+  settled,
+  switchScriptOf,
   ThumbUnavailableError,
 } from '../thumb';
+import { withinLimit } from '../wait';
 import { gridReportOf } from './grid-report';
 import { watchSdkErrorLines } from './sdk-errors';
 import { partKeyOf, ResolvedPart } from './resolve-product';
@@ -1084,7 +1087,37 @@ const inspectedOptionsOf = (frame: Frame) => ({
   embedControls: frame.embedControls,
 });
 
-const inspectedLoadOf = async (options: { lane: Lane; base: string; frames: Frame[] }): Promise<RenderIssue[][]> => {
+type Inspected = { switched: boolean; embeds?: boolean; found?: Found[]; unstyled?: [Found[], Found[]] | null };
+
+const inspectedScriptOf = (options: {
+  frame: Frame;
+  switchTo: string | null;
+  before?: string;
+  unstyled: string | null;
+}) => `(async () => {
+  ${
+    options.switchTo === null
+      ? ''
+      : `if ((await ${switchScriptOf(options.switchTo)}) !== true) return { switched: false };
+  if (window.frames.length > 0) return { switched: true, embeds: true };`
+  }
+  await (${options.before ?? 'undefined'}, ${settled});
+  const found = ${inspectFrame(inspectedOptionsOf(options.frame))};
+  return { switched: true, found, unstyled: ${options.unstyled === null ? 'null' : `await ${options.unstyled}`} };
+})()`;
+
+const evaluateInspected = (page: Page, script: string) =>
+  withinLimit(page.evaluate(script) as Promise<Inspected>, {
+    ms: DRAW_TIMEOUT_MS,
+    what: `the fonts and the first frames of ${page.url()}`,
+  });
+
+/** @internal Inspects the frames of one load on `lane`, in one evaluate per frame where the page holds no frame of its own. */
+export const inspectedLoadOf = async (options: {
+  lane: Lane;
+  base: string;
+  frames: Frame[];
+}): Promise<RenderIssue[][]> => {
   const { lane, base, frames } = options;
   const { page } = lane;
   const [first] = frames;
@@ -1105,13 +1138,36 @@ const inspectedLoadOf = async (options: { lane: Lane; base: string; frames: Fram
     lane.viewport = viewport;
   }
 
-  if (lane.booted !== booted || !(await switchFrame(page, first.address.state))) {
+  const last = frames.length - 1;
+  // The unstyled pass empties the projected slots: it must run after the measures of the last frame.
+  const unstyledOf = (at: number) =>
+    at === last && (frames[last] as Frame).measures.length === 0
+      ? unstyledPassOf(frames[last] as Frame, emptySlotsScriptOf(first.address.part))
+      : null;
+  const scriptOf = (at: number, switchTo: string | null = null) =>
+    inspectedScriptOf({
+      frame: frames[at] as Frame,
+      switchTo,
+      before: at > 0 ? FINISHED_TRANSITIONS : undefined,
+      unstyled: unstyledOf(at),
+    });
+
+  let inspected: Inspected | null =
+    lane.booted === booted ? await evaluateInspected(page, scriptOf(0, first.address.state)) : null;
+
+  if (inspected?.switched === true && inspected.embeds === true) {
+    await awaitSwitchedEmbeds(page);
+    inspected = { switched: true };
+  }
+
+  if (inspected?.switched !== true) {
     lane.booted = null;
     await openFrame(page, `${base}/frame.html?${first.search}`);
     lane.booted = booted;
   }
 
   const inFrame: Found[][] = [];
+  let unstyledPass: [Found[], Found[]] | null = null;
 
   for (const [at, frame] of frames.entries()) {
     if (at > 0) {
@@ -1119,17 +1175,21 @@ const inspectedLoadOf = async (options: { lane: Lane; base: string; frames: Fram
       lane.scheme = frame.scheme;
     }
 
-    const before = at > 0 ? FINISHED_TRANSITIONS : undefined;
+    const answer = at === 0 && inspected?.found ? inspected : await evaluateInspected(page, scriptOf(at));
 
-    inFrame.push((await awaitSettled(page, { before, after: inspectFrame(inspectedOptionsOf(frame)) })) as Found[]);
+    inFrame.push(answer.found ?? []);
+    unstyledPass = answer.unstyled ?? unstyledPass;
 
     if (frame.measures.length > 0) inFrame[at]?.push(...(await platformMeasureIssuesOf(page, frame.measures)));
   }
 
   // One pass covers every frame of the load: UNSTYLED-SDK reads the SDK visually-hidden rule, which no colour scheme changes.
-  const [unstyled, fontFaces] = (await page.evaluate(
-    unstyledPassOf(frames[frames.length - 1] as Frame, emptySlotsScriptOf(first.address.part)),
-  )) as [Found[], Found[]];
+  const [unstyled = [], fontFaces = []] =
+    unstyledPass ??
+    ((await page.evaluate(unstyledPassOf(frames[last] as Frame, emptySlotsScriptOf(first.address.part)))) as [
+      Found[],
+      Found[],
+    ]);
 
   return frames.map((frame, at) => {
     const { product, part, state, sketch } = frame.address;
