@@ -46,6 +46,7 @@ const THUMBNAIL_SCALE = 1 / 16;
 })
 export class VariantCellComponent {
   public state = input('');
+  public stateName = input<string | undefined>(undefined);
   public variant = input('');
   public changed = input('');
 

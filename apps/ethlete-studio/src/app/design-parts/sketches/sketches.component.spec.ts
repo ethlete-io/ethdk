@@ -2229,6 +2229,55 @@ describe('SketchesComponent', () => {
       expect(root.querySelector('[data-sk-frame="x open"]')?.hasAttribute('data-sk-cropped')).toBe(true);
     });
 
+    it('names every state line without the part prefix in a named sketch (B1055)', async () => {
+      const named = (state: string) => `studio-menu.${state}`;
+      const rows = cropRows.map((row) => ({
+        ...row,
+        shots: row.shots.map((shot) => (shot.state === 'open' ? shot : { ...shot, state: named(shot.state) })),
+      }));
+      const root: HTMLElement = (await render({ rows, camera: '100', part: 'elements/studio-menu@b1055-probe' }))
+        .nativeElement;
+
+      expect([...root.querySelectorAll('[data-sk-gutter] .font-ui-medium')].map((name) => textOf(name))).toEqual([
+        'open',
+        'hover',
+        'moved',
+      ]);
+    });
+
+    it('names the cells of a narrow named sketch without the part prefix (B1055)', async () => {
+      const rows = cropRows.map((row) => ({
+        ...row,
+        width: 300,
+        shots: row.shots.map((shot) => ({ ...shot, state: `studio-menu.${shot.state}` })),
+      }));
+      const root: HTMLElement = (await render({ rows, camera: '100', part: 'elements/studio-menu@b1055-probe' }))
+        .nativeElement;
+      const names = [...root.querySelectorAll('[data-sk-label-text] > span:not(.hidden)')].map((name) => textOf(name));
+
+      expect(root.querySelector('[data-sk-matrix]')).toBeNull();
+      expect(names).toContain('hover');
+      expect(names.join(' ')).not.toContain('studio-menu.');
+    });
+
+    // The compare view shows only what differs, so only a changed cell offers the whole screen.
+    it('puts the screen toggle only on a cell whose state changed (B1055)', async () => {
+      const unchangedOpen: SketchRow = {
+        ...cropRows[1]!,
+        key: 'y',
+        shots: cropRows[1]!.shots.map((shot) =>
+          shot.state === 'open' ? { state: 'open', changed: false, height: 1000 } : shot,
+        ),
+      };
+      const root: HTMLElement = (await render({ rows: [...cropRows, unchangedOpen], camera: '100' })).nativeElement;
+      const toggleOf = (frame: string) => root.querySelector(`[data-sk-frame="${frame}"] [data-sk-screen-toggle]`);
+
+      expect(toggleOf('x open')).not.toBeNull();
+      expect(toggleOf('y hover')).not.toBeNull();
+      expect(root.querySelector('[data-sk-frame="y open"]')).not.toBeNull();
+      expect(toggleOf('y open')).toBeNull();
+    });
+
     it('marks the old and new place of a part that only moved, joined by an arrow (B804)', async () => {
       const from = { x: 2400, y: 100, width: 300, height: 200 };
       const to = { x: 600, y: 700, width: 300, height: 200 };

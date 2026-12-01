@@ -526,7 +526,7 @@
                     ><span
                       [style.font-size.px]="labelFont()"
                       class="min-w-0 cap-trim font-code leading-[1.35] text-et-surface-text-muted wrap-anywhere"
-                      >{{ state }}</span
+                      >{{ stateNameOf(state) }}</span
                     ></span
                   >
                   @if (failures()[row.key] === undefined) {
@@ -742,6 +742,7 @@
   @let cellScale = lineScaleOf(item.state);
   <ethlete-variant-cell
     [state]="item.state"
+    [stateName]="stateNameOf(item.state)"
     [variant]="row.key"
     [changed]="item.changed ?? 'pending'"
     [column]="column"
@@ -764,7 +765,7 @@
     [crop]="cropTransform"
     [marks]="marks"
     [cut]="cutOf(item.state)"
-    [screen]="row.key === CURRENT ? null : screenOf(item.state)"
+    [screen]="screenOf(row, item)"
     [selected]="key === selectedFrame()"
     (screenToggle)="toggleScreen(item.state)"
   >

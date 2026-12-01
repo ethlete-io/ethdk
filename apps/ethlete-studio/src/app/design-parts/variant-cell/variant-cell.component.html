@@ -11,7 +11,7 @@
     [style.font-size.px]="labelFont()"
     class="min-w-0 cap-trim font-code text-(length:--sk-label) leading-[1.35] wrap-anywhere"
     data-sk-label-text
-    ><span [class.hidden]="stateHidden()">{{ state() }}{{ note() ? LABELS.stateSeparator : '' }}</span
+    ><span [class.hidden]="stateHidden()">{{ stateName() ?? state() }}{{ note() ? LABELS.stateSeparator : '' }}</span
     >{{ note() }}</span
   >
 </span>

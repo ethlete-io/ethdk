@@ -973,16 +973,16 @@ export class SketchesComponent {
     return `${this.matrixTop() + 1 + states.indexOf(state) * 2} / span 2`;
   }
 
-  protected screenOf(state: string): 'whole' | 'crop' | null {
-    const group = this.groupOfState().get(state);
+  protected screenOf(row: SketchRow, item: SketchShot): 'whole' | 'crop' | null {
+    const group = this.groupOfState().get(item.state);
 
-    if (!group || group.whole) return null;
+    if (!group || group.whole || row.key === SKETCH_CURRENT || item.changed !== true) return null;
 
-    return this.croppedOf(state) ? 'crop' : 'whole';
+    return this.croppedOf(item.state) ? 'crop' : 'whole';
   }
 
   protected stateNameOf(state: string) {
-    const prefix = `${this.part().split('/').pop()}.`;
+    const prefix = `${this.part().replace(/@.*/, '').split('/').pop()}.`;
 
     return state.startsWith(prefix) ? state.slice(prefix.length) : state;
   }
