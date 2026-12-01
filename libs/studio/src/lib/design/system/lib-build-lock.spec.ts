@@ -1,4 +1,6 @@
-import { mkdirSync, utimesSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import { spawn } from 'child_process';
+import { once } from 'events';
+import { mkdirSync, utimesSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { setTimeout as delay } from 'timers/promises';
@@ -138,6 +140,32 @@ describe('readFreshLibBuild', () => {
     expect((await readFreshLibBuild({ directory, stale, rebuild, env: {}, system: systemOf(102) })).ok).toBe(true);
     expect(state.builds).toBe(1);
   }, 3000);
+
+  it.skipIf(process.platform !== 'linux')(
+    'rebuilds past a reader file whose pid is a zombie',
+    async () => {
+      const directory = mkdtempSync(join(tmpdir(), 'cli-lib-build-lock-'));
+      const { state, stale, rebuild } = fakeBuild();
+      const parent = spawn('sh', ['-c', 'sleep 0 & echo $!; exec sleep 5'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const zombie = Number((await once(parent.stdout, 'data'))[0].toString().trim());
+
+      try {
+        while (!readFileSync(`/proc/${zombie}/stat`, 'utf8').includes(') Z ')) await delay(10);
+
+        mkdirSync(join(directory, 'readers'));
+        writeFileSync(
+          join(directory, 'readers', `${zombie}-zombie.json`),
+          JSON.stringify({ pid: zombie, hostname: 'host', startTime: processStartTime(zombie) }),
+        );
+
+        expect((await readFreshLibBuild({ directory, stale, rebuild, env: {}, system: systemOf(102) })).ok).toBe(true);
+        expect(state.builds).toBe(1);
+      } finally {
+        parent.kill();
+      }
+    },
+    3000,
+  );
 
   it('keeps waiting on a reader file whose pid still has the recorded start time', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'cli-lib-build-lock-'));

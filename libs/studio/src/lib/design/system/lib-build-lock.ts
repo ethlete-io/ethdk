@@ -64,11 +64,33 @@ export const processStartTime = (pid: number, host: StartTimeHost = realHost): s
   }
 };
 
+// A zombie (exited, not yet reaped by its parent) still answers kill(pid, 0).
+const isZombie = (pid: number, host: StartTimeHost = realHost) => {
+  try {
+    if (host.platform === 'linux') {
+      const stat = host.readStat(pid);
+
+      return stat.slice(stat.lastIndexOf(')') + 2).startsWith('Z');
+    }
+
+    if (host.platform === 'win32') return false;
+
+    return host
+      .exec('ps', ['-o', 'stat=', '-p', String(pid)])
+      .trim()
+      .startsWith('Z');
+  } catch {
+    return false;
+  }
+};
+
 const isAlive = (system: LockSystem, reader: Reader) => {
   if (reader.hostname !== system.hostname()) return true;
 
   try {
     system.kill(reader.pid, 0);
+
+    if (isZombie(reader.pid)) return false;
 
     if (!reader.startTime) return system.now() - statSync(reader.file).mtimeMs < LEGACY_READER_MAX_AGE_MS;
 
