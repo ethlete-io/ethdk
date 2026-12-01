@@ -394,18 +394,13 @@ describe('StudioMenuComponent', () => {
     expect(trigger?.querySelector('et-spinner')).toBeNull();
     expect(trigger?.querySelector('svg[viewBox="0 0 32 32"] rect')).not.toBeNull();
     const morph = trigger?.querySelector('[data-studio-busy-morph]');
-    expect(morph?.querySelectorAll('path')).toHaveLength(3);
-    expect(morph?.querySelectorAll('animate[attributeName="d"][repeatCount="indefinite"]')).toHaveLength(3);
-    expect(morph?.querySelector('animate')?.getAttribute('dur')).toBe('4.8s');
+    expect(morph?.querySelectorAll('svg > g > path')).toHaveLength(3);
+    expect(morph?.querySelectorAll('animate[attributeName="d"]')).toHaveLength(9);
+    expect(morph?.querySelectorAll('animate[repeatCount="indefinite"]')).toHaveLength(3);
+    expect(morph?.querySelector('animate')?.getAttribute('dur')).toBe('1.1s');
     expect(morph?.getAttribute('class')).toContain('motion-reduce:hidden');
-    expect(trigger?.querySelector('svg')?.getAttribute('class')).not.toContain('--tile-fill');
-    expect(trigger?.querySelector('svg rect')?.getAttribute('fill')).toBe('var(--accent)');
-    expect(trigger?.querySelector('svg g')?.getAttribute('color')).toBe('var(--on-accent)');
-    expect([...(morph?.querySelectorAll('path') ?? [])].map((path) => path.getAttribute('fill'))).toEqual([
-      'currentColor',
-      'var(--accent)',
-      'var(--accent)',
-    ]);
+    expect(trigger?.querySelector('svg:not([data-et-drawing])')?.getAttribute('class')).toContain('motion-safe:hidden');
+    expect(morph?.querySelector('svg rect')?.getAttribute('fill')).toBe('var(--st-tile)');
     expect(row('a')?.getAttribute('aria-disabled')).toBe('true');
     expect(row('b')?.getAttribute('aria-disabled')).not.toBe('true');
     expect(row('Projekt öffnen…')?.getAttribute('aria-disabled')).toBe('true');
@@ -436,11 +431,83 @@ describe('StudioMenuComponent', () => {
       10,
     );
     expect(flakes?.querySelectorAll('circle.motion-safe\\:hidden')).toHaveLength(5);
-    expect(flakes?.querySelector('animate')?.getAttribute('dur')).toBe('3.2s');
+    expect(flakes?.querySelector('animate')?.getAttribute('dur')).toBe('2.6s');
 
     fixture.componentRef.setInput('busy', true);
     await fixture.whenStable();
 
     expect(trigger?.querySelector('[data-studio-snow-cap], [data-studio-snow-flakes]')).toBeNull();
+  });
+
+  describe('leaving busy', () => {
+    const beginElement = vi.fn();
+
+    beforeEach(() => {
+      beginElement.mockClear();
+      Object.defineProperty(SVGElement.prototype, 'beginElement', { value: beginElement, configurable: true });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      Reflect.deleteProperty(SVGElement.prototype, 'beginElement');
+    });
+
+    it('starts the exit at the next loop boundary and shows the idle mark once it is done', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+      const { fixture } = await openMenu({ project: 'a', projects: ['a'], busy: true });
+      const trigger = (fixture.nativeElement as HTMLElement).querySelector('[etMenu] button');
+      const loop = trigger?.querySelector('[data-studio-busy-morph] animate[repeatCount="indefinite"]');
+
+      fixture.componentRef.setInput('busy', false);
+      await fixture.whenStable();
+
+      expect(beginElement).not.toHaveBeenCalled();
+      expect(trigger?.querySelector('[data-studio-busy-morph]')).not.toBeNull();
+
+      loop?.dispatchEvent(new Event('repeatEvent'));
+      expect(beginElement).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(1500);
+      await fixture.whenStable();
+
+      expect(trigger?.querySelector('[data-studio-busy-morph]')).toBeNull();
+      expect(trigger?.querySelectorAll('svg path')).toHaveLength(1);
+    });
+
+    it('waits for the cover flakes to land in winter before the idle mark returns', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+      const { fixture } = await openMenu({ project: 'a', projects: ['a'], busy: true, winter: true });
+      const trigger = (fixture.nativeElement as HTMLElement).querySelector('[etMenu] button');
+      const loop = trigger?.querySelector('[data-studio-busy-morph] animate[repeatCount="indefinite"]');
+
+      fixture.componentRef.setInput('busy', false);
+      await fixture.whenStable();
+      loop?.dispatchEvent(new Event('beginEvent'));
+      vi.advanceTimersByTime(1500);
+      await fixture.whenStable();
+
+      expect(trigger?.querySelector('[data-studio-busy-morph]')).not.toBeNull();
+
+      vi.advanceTimersByTime(3000);
+      await fixture.whenStable();
+
+      expect(trigger?.querySelector('[data-studio-busy-morph]')).toBeNull();
+      expect(trigger?.querySelector('[data-studio-snow-cap]')).not.toBeNull();
+    });
+
+    it('keeps the busy mark when busy returns before the exit starts', async () => {
+      const { fixture } = await openMenu({ project: 'a', projects: ['a'], busy: true });
+      const trigger = (fixture.nativeElement as HTMLElement).querySelector('[etMenu] button');
+      const loop = trigger?.querySelector('[data-studio-busy-morph] animate[repeatCount="indefinite"]');
+
+      fixture.componentRef.setInput('busy', false);
+      await fixture.whenStable();
+      fixture.componentRef.setInput('busy', true);
+      await fixture.whenStable();
+      loop?.dispatchEvent(new Event('repeatEvent'));
+
+      expect(beginElement).not.toHaveBeenCalled();
+      expect(trigger?.querySelector('[data-studio-busy-morph]')).not.toBeNull();
+    });
   });
 });

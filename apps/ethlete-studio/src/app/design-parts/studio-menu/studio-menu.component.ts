@@ -3,19 +3,23 @@ import {
   booleanAttribute,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
   input,
   model,
   output,
   Renderer2,
+  signal,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
 import { BUTTON_IMPORTS, MENU_IMPORTS } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
-import { STUDIO_BUSY_TRACKS } from '@studio-design/foundations/logo/busy';
-import { studioSnowTracksOf } from '@studio-design/foundations/logo/snow';
+import { DomSanitizer } from '@angular/platform-browser';
+import { BUSY_CYCLE_BUILD_S, BUSY_EXIT_S, studioBusyMark } from '@studio-design/foundations/logo/busy';
+import { studioSnowBusyMark, studioSnowTracksOf } from '@studio-design/foundations/logo/snow';
+import { fromEvent, merge, Subscription, take, tap, switchMap, timer } from 'rxjs';
 import { STUDIO_MENU_LABELS, DESIGN_SERVER_LABELS } from '../../i18n/shell-labels';
 import { injectAgentMcpDialog } from '../../agent-mcp/agent-mcp-dialog';
 import { projectEntriesOf } from './project-entries';
@@ -34,6 +38,11 @@ const SERVER_ROWS: Record<DesignServerStatus, ServerRow[]> = {
   stopped: ['start'],
 };
 
+const animationsIn = (element: Element): SVGAnimationElement[] =>
+  [...element.children].flatMap((child) =>
+    child.localName === 'animate' ? [child as SVGAnimationElement] : animationsIn(child),
+  );
+
 @Component({
   selector: 'ethlete-studio-menu',
   templateUrl: './studio-menu.component.html',
@@ -48,24 +57,31 @@ export class StudioMenuComponent {
   private renderer = inject(Renderer2);
   protected dialogs = injectStudioMenuDialogs();
   protected openAgentMcp = injectAgentMcpDialog();
+  private sanitizer = inject(DomSanitizer);
+  private destroyRef = inject(DestroyRef);
   public bare = input(false, { transform: booleanAttribute });
   public open = model(false);
   public busy = input(false, { transform: booleanAttribute });
+
   public winter = input(false, { transform: booleanAttribute });
   public server = input<DesignServerStatus>('running');
-
   public project = input('');
   public projects = input<readonly string[]>([]);
+
   public serverAction = output<DesignServerAction>();
   public reload = output();
-
   public scanProjects = output();
   public removeProject = output();
   public projectChange = output<string>();
   public openProject = output();
   public openHelp = output();
+  private busyMarkElement = viewChild<ElementRef<HTMLElement>>('busyMark');
   private trigger = viewChild.required('trigger', { read: ElementRef<HTMLButtonElement> });
-  protected readonly BUSY = STUDIO_BUSY_TRACKS;
+  private exitSubscription: Subscription | null = null;
+  protected animating = signal(false);
+  protected busyMarkHtml = computed(() =>
+    this.sanitizer.bypassSecurityTrustHtml(this.winter() ? studioSnowBusyMark(40) : studioBusyMark(40)),
+  );
   protected readonly SNOW = studioSnowTracksOf(0.3);
 
   protected readonly LABELS = STUDIO_MENU_LABELS;
@@ -98,6 +114,15 @@ export class StudioMenuComponent {
         else this.renderer.removeAttribute(button, 'aria-busy');
       },
     });
+
+    afterRenderEffect({
+      read: () => {
+        if (this.busy()) this.startBusy();
+        else if (this.animating()) this.endBusy();
+      },
+    });
+
+    this.destroyRef.onDestroy(() => this.exitSubscription?.unsubscribe());
   }
 
   protected runRow(row: ServerRow) {
@@ -107,5 +132,40 @@ export class StudioMenuComponent {
 
   protected selectProject(value: unknown) {
     if (typeof value === 'string' && value !== this.project()) this.projectChange.emit(value);
+  }
+
+  private startBusy() {
+    this.exitSubscription?.unsubscribe();
+    this.exitSubscription = null;
+    this.animating.set(true);
+  }
+
+  private endBusy() {
+    if (this.exitSubscription) return;
+
+    const mark = this.busyMarkElement()?.nativeElement;
+    const animations = mark ? animationsIn(mark) : [];
+    const loop = animations.find((animation) => animation.getAttribute('repeatCount') === 'indefinite');
+    const exit = animations.find((animation) => animation.id.endsWith('exit'));
+
+    if (!loop || !exit || typeof exit.beginElement !== 'function') {
+      this.animating.set(false);
+
+      return;
+    }
+
+    const exitS = BUSY_EXIT_S + (this.winter() ? BUSY_CYCLE_BUILD_S : 0);
+
+    this.exitSubscription = merge(fromEvent(loop, 'beginEvent'), fromEvent(loop, 'repeatEvent'))
+      .pipe(
+        take(1),
+        tap(() => exit.beginElement()),
+        switchMap(() => timer(exitS * 1000)),
+        tap(() => {
+          this.exitSubscription = null;
+          this.animating.set(false);
+        }),
+      )
+      .subscribe();
   }
 }

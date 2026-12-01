@@ -18,7 +18,17 @@
     color="surface"
     size="sm"
   >
+    @if (animating()) {
+      <span
+        #busyMark
+        [innerHTML]="busyMarkHtml()"
+        class="block size-10 motion-reduce:hidden [--st-on-tile:var(--on-accent)] [--st-tile:var(--accent)] [--accent:var(--et-surface-background)] [--on-accent:var(--et-surface-text)] group-hover:[--accent:color-mix(in_srgb,var(--et-surface-control-text-hover)_10%,var(--et-surface-background))] group-active:[--accent:color-mix(in_srgb,var(--et-surface-control-text-active)_18%,var(--et-surface-background))] group-aria-expanded:[--accent:color-mix(in_srgb,var(--et-surface-control-text-hover)_10%,var(--et-surface-background))]"
+        data-studio-busy-morph
+        etAutoSurface
+      ></span>
+    }
     <svg
+      [class.motion-safe:hidden]="animating()"
       class="[--accent:var(--et-surface-background)] [--on-accent:var(--et-surface-text)] group-hover:[--accent:color-mix(in_srgb,var(--et-surface-control-text-hover)_10%,var(--et-surface-background))] group-active:[--accent:color-mix(in_srgb,var(--et-surface-control-text-active)_18%,var(--et-surface-background))] group-aria-expanded:[--accent:color-mix(in_srgb,var(--et-surface-control-text-hover)_10%,var(--et-surface-background))]"
       etAutoSurface
       width="40"
@@ -27,7 +37,7 @@
       aria-hidden="true"
     >
       <rect width="32" height="32" rx="8" fill="var(--accent)" />
-      @if (winter() && !busy()) {
+      @if (winter() && !animating()) {
         <g data-studio-snow-flakes>
           @for (flake of SNOW.flakes; track $index) {
             <circle
@@ -40,14 +50,14 @@
             />
             <circle [attr.cx]="flake.cx" class="motion-reduce:hidden" r="0.85" fill="var(--st-snow, #fff)" opacity="0">
               <animate
-                [attr.dur]="SNOW.dur"
+                [attr.dur]="flake.dur"
                 [attr.begin]="flake.begin"
                 [attr.values]="flake.cy"
                 attributeName="cy"
                 repeatCount="indefinite"
               />
               <animate
-                [attr.dur]="SNOW.dur"
+                [attr.dur]="flake.dur"
                 [attr.begin]="flake.begin"
                 [attr.values]="flake.opacity"
                 attributeName="opacity"
@@ -58,37 +68,13 @@
         </g>
       }
       <g class="origin-center scale-[0.72] transform-view" color="var(--on-accent)">
-        @if (busy()) {
-          <g class="motion-reduce:hidden" data-studio-busy-morph>
-            <path [attr.d]="BUSY.outer.d" fill="currentColor">
-              <animate
-                [attr.dur]="BUSY.dur"
-                [attr.keyTimes]="BUSY.outer.keyTimes"
-                [attr.values]="BUSY.outer.values"
-                attributeName="d"
-                repeatCount="indefinite"
-              />
-            </path>
-            @for (eye of BUSY.eyes; track $index) {
-              <path [attr.d]="eye.d" fill="var(--accent)">
-                <animate
-                  [attr.dur]="BUSY.dur"
-                  [attr.keyTimes]="eye.keyTimes"
-                  [attr.values]="eye.values"
-                  attributeName="d"
-                  repeatCount="indefinite"
-                />
-              </path>
-            }
-          </g>
-        }
-        <g [class.motion-safe:hidden]="busy()">
+        <g>
           <path
             fill="currentColor"
             fill-rule="evenodd"
             d="M11.5 5.5H24.1C26 5.5 27 6.9 26.4 8.7L22.8 20.9C22.5 22 21.8 22.9 20.8 23.4L8 28L9 21.6L5.9 17.4C5.2 16.5 5.2 15.2 5.9 14.2L9.4 6.8C9.8 6 10.6 5.5 11.5 5.5Z M12.8 11.5C12 11.3 11.2 11.8 11 12.6L10.2 15.7C10 16.5 10.5 17.3 11.3 17.5C12.1 17.7 12.9 17.2 13.1 16.4L13.9 13.3C14.1 12.5 13.6 11.7 12.8 11.5Z M20.1 10.6C19.3 10.4 18.5 10.9 18.3 11.7L17.5 14.8C17.3 15.6 17.8 16.4 18.6 16.6C19.4 16.8 20.2 16.3 20.4 15.5L21.2 12.4C21.4 11.6 20.9 10.8 20.1 10.6Z"
           />
-          @if (winter() && !busy()) {
+          @if (winter() && !animating()) {
             <path
               [attr.d]="SNOW.cap"
               fill="var(--st-snow, #fff)"
