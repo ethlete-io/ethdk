@@ -1,7 +1,7 @@
 import { originOf } from '../write-origin';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { runInNewContext } from 'vm';
 import { describe, expect, it, vi } from 'vitest';
 import { readConfig } from '../../design-config';
@@ -65,14 +65,36 @@ const WINTER_BRANCH = '@if (winter() && !busy())';
 const WINTER_COMPONENT = 'apps/ethlete-studio/src/app/design-parts/studio-menu/studio-menu.component.ts';
 const WINTER_MISSING = { state: 'winter', props: { open: false, winter: true, busy: false } };
 
+const WINTER_COMPONENT_SOURCE = `import { booleanAttribute, Component, input } from '@angular/core';
+
+@Component({
+  selector: 'ethlete-studio-menu',
+  templateUrl: './studio-menu.component.html',
+})
+export class StudioMenuComponent {
+  public open = input(false, { transform: booleanAttribute });
+  public busy = input(false, { transform: booleanAttribute });
+  public winter = input(false, { transform: booleanAttribute });
+}
+`;
+const WINTER_COMPONENT_TEMPLATE = `<svg>
+  @if (winter() && !busy()) {
+    <g data-studio-snow-flakes></g>
+  }
+  @if (busy()) {
+    <g data-studio-busy></g>
+  }
+</svg>
+`;
+
 const winterPart = (covered = true) => {
   const target = acme();
-  const checkout = join(__dirname, '../../../../../../..');
   const dir = join(resolveAcme(target).dir, WINTER_PART);
 
   mkdirSync(dir, { recursive: true });
-  for (const path of [WINTER_COMPONENT, WINTER_COMPONENT.replace(/\.ts$/u, '.html')])
-    cpSync(join(checkout, path), join(target, path));
+  mkdirSync(join(target, dirname(WINTER_COMPONENT)), { recursive: true });
+  writeFileSync(join(target, WINTER_COMPONENT), WINTER_COMPONENT_SOURCE);
+  writeFileSync(join(target, WINTER_COMPONENT.replace(/\.ts$/u, '.html')), WINTER_COMPONENT_TEMPLATE);
 
   writeFileSync(
     join(dir, 'studio-menu.ts'),
