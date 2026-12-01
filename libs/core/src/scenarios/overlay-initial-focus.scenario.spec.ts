@@ -1,5 +1,10 @@
 import { Component } from '@angular/core';
-import { AnimatedLifecycleDirective, injectOverlayRuntime } from '../index';
+import {
+  AnimatedLifecycleDirective,
+  focusOverlayTextField,
+  injectOverlayRuntime,
+  resolveInitialFocusTarget,
+} from '../index';
 import { useScenario } from './harness';
 
 @Component({
@@ -128,5 +133,37 @@ describe('overlay initial focus scenarios', () => {
 
     overlay.close();
     s.flush();
+  });
+  it('focuses the resolved initial text field inside the gesture and releases the pane when it is not editable', () => {
+    const s = scenario();
+    const pane = document.body.appendChild(document.createElement('div'));
+    pane.innerHTML =
+      '<button class="b" type="button">b</button><input class="f" type="search" /><input class="r" readonly />';
+    const layout = vi
+      .spyOn(HTMLElement.prototype, 'getClientRects')
+      .mockReturnValue([{} as DOMRect] as unknown as DOMRectList);
+    const resolve = (autoFocus: string) => () => resolveInitialFocusTarget({ paneElement: pane, autoFocus, document });
+
+    focusOverlayTextField(pane, resolve('first-tabbable'));
+    const afterButton = document.activeElement;
+    const classAfterButton = pane.classList.contains('et-overlay-focus-before-enter');
+
+    focusOverlayTextField(pane, resolve('.f'));
+    const afterField = document.activeElement;
+    const classAfterField = pane.classList.contains('et-overlay-focus-before-enter');
+
+    pane.querySelector<HTMLElement>('.b')?.focus();
+    focusOverlayTextField(pane, resolve('.r'));
+    const afterReadonly = document.activeElement;
+
+    layout.mockRestore();
+    pane.remove();
+    s.flush();
+
+    expect(afterButton).not.toBe(pane.querySelector('.f'));
+    expect(classAfterButton).toBe(false);
+    expect(afterField).toBe(pane.querySelector('.f'));
+    expect(classAfterField).toBe(true);
+    expect(afterReadonly).toBe(pane.querySelector('.b'));
   });
 });
