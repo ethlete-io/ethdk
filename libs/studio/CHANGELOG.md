@@ -1,5 +1,19 @@
 # @ethlete/studio
 
+## 0.1.0-next.2
+
+### Patch Changes
+
+- An edit of the check or compare command no longer redraws every cached render picture.
+- The `built` variant of an auto-sketch for an undesigned branch takes the inputs of the component in the running app, not the first design state's sample inputs.
+- Studio shows the building view for fresh sketch variants whose relative imports were adjusted during copying.
+- Studio shows the building view for a fresh sketch of a part with its own `shared/` folder.
+- `design sketch ready` queues behind an active resident command and waits for the result on the same connection.
+- The auto-merge forecast of an edit sketch names for `new` only the states whose pixels differ from `old`.
+- `sketch ready` counts a state that fails to draw in one variant as a change, so an edit sketch whose new variant adds a state is never held as unchanged.
+- `design check` closes untouched auto-sketches when a design state covers their app branch.
+- `design shot --variants` of an edit sketch compares `new` with `old`, not with the merged part that `new` is.
+
 ## 0.1.0-next.1
 
 ### Patch Changes
