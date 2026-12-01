@@ -9,8 +9,87 @@ import { useScenario } from './harness';
 })
 class ScenarioInitialFocusOverlayComponent {}
 
+@Component({
+  selector: 'et-scenario-search-overlay',
+  template: '<input aria-label="Search" type="search" /><button type="button">Close</button>',
+  hostDirectives: [AnimatedLifecycleDirective],
+})
+class ScenarioSearchOverlayComponent {}
+
 describe('overlay initial focus scenarios', () => {
   const scenario = useScenario();
+
+  it('focuses a first-tabbable search field before mount returns, traps Tab and restores focus', () => {
+    const s = scenario();
+    const trigger = document.createElement('button');
+    document.body.append(trigger);
+    trigger.focus();
+    const activation = vi.spyOn(window, 'navigator', 'get').mockReturnValue({
+      userActivation: { isActive: true },
+    } as Navigator);
+    const layout = vi
+      .spyOn(HTMLElement.prototype, 'getClientRects')
+      .mockReturnValue([{} as DOMRect] as unknown as DOMRectList);
+
+    const overlay = s.run(() =>
+      injectOverlayRuntime().mount({ id: 'search', component: ScenarioSearchOverlayComponent }),
+    );
+    const focusAtReturn = document.activeElement;
+    const pane = overlay.elements.paneElement;
+    const stateAtReturn = overlay.state();
+    s.flush();
+    const field = pane.querySelector('input');
+    const closeButton = pane.querySelector('button');
+    const focusAfterEnter = document.activeElement;
+    const wrap = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true, bubbles: true });
+    field?.dispatchEvent(wrap);
+    const focusAfterWrap = document.activeElement;
+    overlay.close();
+    s.flush();
+    const focusAfterClose = document.activeElement;
+    layout.mockRestore();
+    activation.mockRestore();
+    trigger.remove();
+
+    expect(field).not.toBeNull();
+    expect(focusAfterEnter).toBe(field);
+    expect(focusAtReturn).toBe(field);
+    expect(stateAtReturn).toBe('mounting');
+    expect(focusAfterWrap).toBe(closeButton);
+    expect(focusAfterClose).toBe(trigger);
+  });
+
+  it('waits for enter when a button is the first tabbable and an input follows it', () => {
+    const s = scenario();
+    const trigger = document.body.appendChild(document.createElement('button'));
+    trigger.focus();
+    const activation = vi.spyOn(window, 'navigator', 'get').mockReturnValue({
+      userActivation: { isActive: true },
+    } as Navigator);
+    const layout = vi
+      .spyOn(HTMLElement.prototype, 'getClientRects')
+      .mockReturnValue([{} as DOMRect] as unknown as DOMRectList);
+
+    const overlay = s.run(() =>
+      injectOverlayRuntime().mount({ id: 'button-first', component: ScenarioInitialFocusOverlayComponent }),
+    );
+    const focusAtReturn = document.activeElement;
+    s.frame();
+    const focusAfterFirstFrame = document.activeElement;
+    s.flush();
+    const closeButton = overlay.elements.paneElement.querySelector('button');
+    const focusAfterEnter = document.activeElement;
+
+    overlay.close();
+    s.flush();
+    layout.mockRestore();
+    activation.mockRestore();
+    trigger.remove();
+
+    expect(focusAtReturn).toBe(trigger);
+    expect(focusAfterFirstFrame).toBe(trigger);
+    expect(focusAfterEnter).toBe(closeButton);
+  });
 
   it('keeps focus on a field the user focused while the overlay was still entering', () => {
     const s = scenario();

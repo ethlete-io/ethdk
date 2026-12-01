@@ -163,8 +163,13 @@
     display: none !important;
   }
 
-  .et-force-invisible {
+  .et-force-invisible:not(.et-overlay-focus-before-enter) {
     visibility: hidden !important;
+  }
+
+  .et-force-invisible.et-overlay-focus-before-enter {
+    opacity: 0 !important;
+    pointer-events: none !important;
   }
 
   .et-overlay--dialog .et-button:where([data-variant='filled']) {

@@ -1,5 +1,18 @@
-import { Component, effect, inject, input, inputBinding, signal, viewChild, viewChildren } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  ViewChild,
+  effect,
+  inject,
+  input,
+  inputBinding,
+  signal,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { QueryDirective } from '@ethlete/query';
 import { Subscription } from 'rxjs';
 import {
   ALERT_DIALOG_LABELS,
@@ -11,6 +24,7 @@ import {
   defineOverlay,
   overlayResult,
   dialogOverlayStrategy,
+  fullScreenDialogOverlayStrategy,
   getClosestOverlay,
   injectAlertDialogLabels,
   injectOverlayManager,
@@ -43,6 +57,45 @@ import {
 import { createTestOverlayRef } from '../../testing/fake-overlay-ref';
 import { getOverlayRefInternals } from '../lib/overlay/overlay-ref-internal';
 import { Scenario, useScenario } from './harness';
+
+@Component({
+  selector: 'et-scenario-global-search',
+  imports: [QueryDirective, ReactiveFormsModule],
+  template: `
+    <div *etQuery="null as response; loading as loading; cache: true">
+      <input #searchInput [formControl]="query" aria-label="Search" />
+      <button type="button">Close</button>
+    </div>
+  `,
+})
+class GlobalSearchOverlayComponent {
+  protected query = new FormControl('');
+
+  @ViewChild('searchInput')
+  set searchInput(element: ElementRef<HTMLInputElement> | undefined) {
+    element?.nativeElement.focus();
+  }
+}
+
+const globalSearchOverlay = defineOverlay({
+  component: GlobalSearchOverlayComponent,
+  strategies: fullScreenDialogOverlayStrategy(),
+});
+
+@Component({
+  selector: 'et-scenario-mobile-menu',
+  template: `<button (click)="showSearch()" type="button">Search</button>`,
+})
+class MobileMenuComponent {
+  ref: OverlayRef<GlobalSearchOverlayComponent> | null = null;
+  focusAtOpen: Element | null = null;
+  private search = createOverlayOpener(globalSearchOverlay);
+
+  protected showSearch() {
+    this.ref = this.search.open();
+    this.focusAtOpen = document.activeElement;
+  }
+}
 
 @Component({
   selector: 'et-scenario-rename-overlay',
@@ -280,6 +333,62 @@ describe('overlay dialog scenarios', () => {
     scrollHeight?.mockRestore();
     scrollHeight = null;
     document.documentElement.removeAttribute('style');
+  });
+
+  it('focuses the real full-screen search input inside the mobile menu click', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(MobileMenuComponent);
+    s.flush();
+    const trigger = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    const activation = vi.spyOn(window, 'navigator', 'get').mockReturnValue({
+      userAgent: window.navigator.userAgent,
+      userActivation: { isActive: true },
+    } as Navigator);
+    const layout = vi
+      .spyOn(HTMLElement.prototype, 'getClientRects')
+      .mockReturnValue([{} as DOMRect] as unknown as DOMRectList);
+    const nativeFocus = HTMLInputElement.prototype.focus;
+    const focus = vi.spyOn(HTMLInputElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLInputElement,
+      options,
+    ) {
+      // jsdom allows focus on visibility:hidden inputs, including the app's early ViewChild focus.
+      if (this.closest('.et-force-invisible:not(.et-overlay-focus-before-enter)')) return;
+
+      nativeFocus.call(this, options);
+    });
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    trigger.focus();
+    trigger.click();
+    activation.mockRestore();
+
+    const { ref, focusAtOpen } = fixture.componentInstance;
+    const pane = ref?.elements?.paneElement;
+    const fieldAtOpen = pane?.querySelector('input');
+    s.frame();
+    const fieldAfterFirstFrame = pane?.querySelector('input');
+    const focusAfterFirstFrame = document.activeElement;
+    s.flush();
+    const focusAfterEnter = document.activeElement;
+
+    ref?.close();
+    s.flush();
+    focus.mockRestore();
+    layout.mockRestore();
+    scrollTo.mockRestore();
+
+    expect(focusAfterEnter).toBe(fieldAfterFirstFrame);
+    expect({
+      input: fieldAtOpen ? 'open()' : 'first frame',
+      focus:
+        focusAtOpen === fieldAfterFirstFrame
+          ? 'open()'
+          : focusAfterFirstFrame === fieldAfterFirstFrame
+            ? 'first frame'
+            : 'after enter',
+    }).toEqual({ input: 'open()', focus: 'open()' });
+    expect(focusAfterFirstFrame).toBe(fieldAfterFirstFrame);
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('opens a dialog from an opener, moves focus in, closes with a result and returns focus', async () => {

@@ -1,3 +1,4 @@
+import { InteractivityChecker } from '@angular/cdk/a11y';
 import { coerceCssPixelValue } from '@angular/cdk/coercion';
 import { Dialog as CdkDialog, DialogConfig as CdkDialogConfig, DialogRef } from '@angular/cdk/dialog';
 import { ComponentType, NoopScrollStrategy } from '@angular/cdk/overlay';
@@ -21,6 +22,7 @@ import {
   COLOR_PROVIDER,
   defineRootProvider,
   equal,
+  focusOverlayTextField,
   injectBreakpointObserver,
   injectRenderer,
   ProvideColorDirective,
@@ -73,12 +75,30 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
     const injector = inject(EnvironmentInjector);
     const document = inject(DOCUMENT);
     const renderer = injectRenderer();
+    const interactivity = inject(InteractivityChecker);
 
     const openOverlays = signal<OverlayRef[]>([]);
     const hasOpenOverlays = computed(() => openOverlays().length > 0);
 
     const overlayStrategies = new WeakMap<OverlayRef, OverlayStrategy>();
     const overlayInjectors = new WeakMap<OverlayRef, EnvironmentInjector>();
+
+    const firstTabbable = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll<HTMLElement>('*')).find(
+        (element) => interactivity.isFocusable(element) && interactivity.isTabbable(element),
+      ) ?? null;
+
+    const resolveDialogFocusTarget = (container: HTMLElement, autoFocus: string) => {
+      if (autoFocus !== 'first-tabbable') return container.querySelector<HTMLElement>(autoFocus);
+
+      const initial = container.querySelector<HTMLElement>('[cdk-focus-initial], [cdkFocusInitial]');
+      if (initial) return interactivity.isFocusable(initial) ? initial : firstTabbable(initial);
+
+      return (
+        container.querySelector<HTMLElement>('[cdk-focus-region-start], [cdkFocusRegionstart], [cdk-focus-start]') ??
+        firstTabbable(container)
+      );
+    };
 
     const open = <T, D = unknown, R = unknown>(
       componentOrTemplateRef: ComponentType<T> | TemplateRef<T>,
@@ -154,6 +174,34 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
       setupBreakpointEffects(overlayRef, shallowConfigCopy as OverlayConfig<D>, cdkRef, childInjector);
       setupEnterAnimationHandler(overlayRef, cdkRef.containerInstance as OverlayContainerComponent);
       registerOverlay(overlayRef);
+
+      const autoFocus = shallowConfigCopy.autoFocus;
+      if (
+        typeof autoFocus === 'string' &&
+        autoFocus !== 'dialog' &&
+        autoFocus !== 'first-heading' &&
+        document.defaultView?.navigator.userActivation?.isActive
+      ) {
+        const container = (cdkRef.containerInstance as OverlayContainerComponent).elementRef
+          .nativeElement as HTMLElement;
+        const previousFocus = document.activeElement;
+
+        try {
+          cdkRef.componentRef.changeDetectorRef.detectChanges();
+
+          if (
+            container.isConnected &&
+            openOverlays().at(-1) === overlayRef &&
+            document.activeElement === previousFocus
+          ) {
+            focusOverlayTextField(container, () => resolveDialogFocusTarget(container, autoFocus));
+          }
+        } catch (error) {
+          cdkRef.close();
+
+          throw error;
+        }
+      }
 
       return overlayRef;
     };

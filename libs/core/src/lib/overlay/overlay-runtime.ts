@@ -15,7 +15,15 @@ import { filter, take, tap } from 'rxjs';
 import { ANIMATED_LIFECYCLE_TOKEN, animationDebugLog, nextFrame } from '../animations';
 import { injectRenderer } from '../providers';
 import { defineRootProvider, toInjectFn, toProvideFn } from '../utils';
-import { applyInitialFocus, isElement, isHTMLOrSVGElement, ownsActiveElement, setupFocusTrap } from './overlay-focus';
+import {
+  applyInitialFocus,
+  focusOverlayTextField,
+  isElement,
+  isHTMLOrSVGElement,
+  ownsActiveElement,
+  resolveInitialFocusTarget,
+  setupFocusTrap,
+} from './overlay-focus';
 import { DEFAULT_OVERLAY_LAYER, OVERLAY_LAYER_ATTRIBUTE, isOnHigherOverlayLayer } from './overlay-layer';
 import { overlayContains } from './overlay-foreign-layer';
 import { resetPositioningStyles, setBackdropStyles, setBaseElementStyles, setupPositioning } from './overlay-position';
@@ -29,6 +37,7 @@ import {
 export type OverlayRuntime = {
   mount: <TComponent extends object, TResult = unknown>(
     config: OverlayRuntimeMountConfig<TComponent>,
+    onMount?: (ref: OverlayRuntimeRef<TComponent, TResult>) => void,
   ) => OverlayRuntimeRef<TComponent, TResult>;
   openEntries: Signal<OverlayRuntimeRef<object, unknown>[]>;
 };
@@ -150,7 +159,10 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
       return componentRef.injector.get(ANIMATED_LIFECYCLE_TOKEN, null);
     };
 
-    const mount = <TComponent extends object, TResult = unknown>(config: OverlayRuntimeMountConfig<TComponent>) => {
+    const mount = <TComponent extends object, TResult = unknown>(
+      config: OverlayRuntimeMountConfig<TComponent>,
+      onMount?: (ref: OverlayRuntimeRef<TComponent, TResult>) => void,
+    ) => {
       const targetDocument = config.document ?? document;
       const layer = config.zIndex ?? DEFAULT_OVERLAY_LAYER;
       const root = getRootElement(targetDocument, layer);
@@ -584,7 +596,7 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
         ),
       );
 
-      nextFrame(() => {
+      const cancelEnterFrame = nextFrame(() => {
         if (overlayRef.state() !== 'mounting') {
           animationDebugLog(`runtime ${config.id}`, `enter skipped (state "${overlayRef.state()}" before enter frame)`);
 
@@ -636,6 +648,35 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
           .subscribe();
         cleanupFns.push(() => enteredSubscription.unsubscribe());
       });
+      cleanupFns.push(cancelEnterFrame);
+
+      const canMoveFocus = () =>
+        overlayRef.state() === 'mounting' && isTopMost(overlayRef as OverlayRuntimeRef<object, unknown>);
+
+      try {
+        onMount?.(overlayRef);
+
+        if (
+          autoFocus !== false &&
+          autoFocus !== 'container' &&
+          autoFocus !== 'first-heading' &&
+          targetDocument.defaultView?.navigator.userActivation?.isActive &&
+          canMoveFocus()
+        ) {
+          const previousFocus = targetDocument.activeElement;
+          componentRef.changeDetectorRef.detectChanges();
+
+          if (canMoveFocus() && targetDocument.activeElement === previousFocus) {
+            focusOverlayTextField(paneElement, () =>
+              resolveInitialFocusTarget({ paneElement, autoFocus, document: targetDocument }),
+            );
+          }
+        }
+      } catch (error) {
+        if (overlayRef.state() !== 'closed') forceTeardown();
+
+        throw error;
+      }
 
       return overlayRef;
     };

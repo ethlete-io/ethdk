@@ -18,6 +18,7 @@ import {
   injectOverlayRuntime,
   isElement,
   OverlayRuntimeAnimationDelegate,
+  OverlayRuntimeMountConfig,
   OverlayRuntimeRef,
   resolveOverlayLayer,
   RuntimeError,
@@ -193,7 +194,7 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
         : {
             kind: 'center' as const,
           };
-      const runtimeRef = overlayRuntime.mount<TComponent, TResult>({
+      const mountConfig: OverlayRuntimeMountConfig<TComponent> = {
         id,
         component,
         document: resolveOriginDocument(config.origin, document),
@@ -218,13 +219,15 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
         hostClass: normalizeClassList(config.hostClass),
         backdropClass: normalizeClassList(config.backdropClass),
         paneClass: normalizeClassList(config.panelClass),
-      });
+      };
 
-      internals.attachRuntime(runtimeRef, injector);
-      runtimeToOverlayRef.set(
-        runtimeRef as OverlayRuntimeRef<object, unknown>,
-        overlayRef as OverlayRef<object, unknown>,
-      );
+      overlayRuntime.mount<TComponent, TResult>(mountConfig, (runtimeRef) => {
+        internals.attachRuntime(runtimeRef, injector);
+        runtimeToOverlayRef.set(
+          runtimeRef as OverlayRuntimeRef<object, unknown>,
+          overlayRef as OverlayRef<object, unknown>,
+        );
+      });
 
       return overlayRef;
     };
@@ -248,10 +251,8 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
       const role = resolvedConfig.role ?? (modal ? 'dialog' : undefined);
       const disableClose = resolvedConfig.disableClose ?? false;
 
-      let runtimeRef: OverlayRuntimeRef<OverlayContainerComponent, TResult>;
-
       try {
-        runtimeRef = overlayRuntime.mount<OverlayContainerComponent, TResult>({
+        const mountConfig: OverlayRuntimeMountConfig<OverlayContainerComponent> = {
           id,
           component: OverlayContainerComponent,
           document: resolveOriginDocument(resolvedConfig.origin, document),
@@ -291,25 +292,30 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
           // re-created when a switch turns it back on, and only the config's classes survive that
           backdropClass: normalizeClassList(resolvedConfig.backdropClass),
           paneClass: [...normalizeClassList(resolvedConfig.panelClass), ...controller.initialMountConfig.paneClass],
+        };
+
+        overlayRuntime.mount<OverlayContainerComponent, TResult>(mountConfig, (runtimeRef) => {
+          const typedRuntimeRef = runtimeRef as unknown as OverlayRuntimeRef<TComponent, TResult>;
+
+          internals.attachRuntime(typedRuntimeRef, injector);
+          internals.attachComponentInstanceOverride(
+            () => (runtimeRef.componentInstance()?.contentComponentRef()?.instance as TComponent | null) ?? null,
+          );
+          controller.attach(
+            runtimeRef as OverlayRuntimeRef<object, unknown>,
+            overlayRef as OverlayRef<object, unknown>,
+          );
+
+          runtimeToOverlayRef.set(
+            runtimeRef as OverlayRuntimeRef<object, unknown>,
+            overlayRef as OverlayRef<object, unknown>,
+          );
         });
       } catch (error) {
         controller.destroy();
 
         throw error;
       }
-
-      const typedRuntimeRef = runtimeRef as unknown as OverlayRuntimeRef<TComponent, TResult>;
-
-      internals.attachRuntime(typedRuntimeRef, injector);
-      internals.attachComponentInstanceOverride(
-        () => (runtimeRef.componentInstance()?.contentComponentRef()?.instance as TComponent | null) ?? null,
-      );
-      controller.attach(runtimeRef as OverlayRuntimeRef<object, unknown>, overlayRef as OverlayRef<object, unknown>);
-
-      runtimeToOverlayRef.set(
-        runtimeRef as OverlayRuntimeRef<object, unknown>,
-        overlayRef as OverlayRef<object, unknown>,
-      );
 
       return overlayRef;
     };

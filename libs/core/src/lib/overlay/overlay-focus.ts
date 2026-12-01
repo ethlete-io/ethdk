@@ -97,6 +97,31 @@ export const focusElement = (element: HTMLElement | null) => {
   element.focus({ preventScroll: true });
 };
 
+type InitialFocusOptions = {
+  paneElement: HTMLElement;
+  autoFocus: OverlayRuntimeAutoFocusTarget | string;
+  document: Document;
+  containerElement?: HTMLElement;
+};
+
+export const resolveInitialFocusTarget = ({
+  paneElement,
+  autoFocus,
+  document,
+  containerElement = paneElement,
+}: InitialFocusOptions) => {
+  switch (autoFocus) {
+    case 'container':
+      return containerElement;
+    case 'first-heading':
+      return getHeadingElement(paneElement) ?? paneElement;
+    case 'first-tabbable':
+      return getFocusableElements(paneElement, document)[0] ?? paneElement;
+    default:
+      return paneElement.querySelector<HTMLElement>(autoFocus) ?? paneElement;
+  }
+};
+
 export const applyInitialFocus = (
   paneElement: HTMLElement,
   autoFocus: OverlayRuntimeAutoFocusTarget | string | false,
@@ -107,29 +132,51 @@ export const applyInitialFocus = (
     return;
   }
 
-  if (autoFocus === 'container') {
-    focusElement(containerElement);
-
-    return;
-  }
-
-  if (autoFocus === 'first-heading') {
-    focusElement(getHeadingElement(paneElement) ?? paneElement);
-
-    return;
-  }
-
-  if (autoFocus === 'first-tabbable') {
-    focusElement(getFocusableElements(paneElement, document)[0] ?? paneElement);
-
-    return;
-  }
-
   try {
-    focusElement(paneElement.querySelector<HTMLElement>(autoFocus) ?? paneElement);
+    focusElement(resolveInitialFocusTarget({ paneElement, autoFocus, document, containerElement }));
   } catch {
     focusElement(paneElement);
   }
+};
+
+const TEXT_INPUT_TYPES = /* @__PURE__ */ new Set(['text', 'search', 'tel', 'url', 'email', 'password', 'number']);
+
+const isEditableTextField = (target: HTMLElement | null) => {
+  if (!target || target.closest('[inert], [hidden]') || target.getAttribute('inputmode') === 'none') return false;
+
+  if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+    const field = target as HTMLInputElement | HTMLTextAreaElement;
+
+    return (
+      !field.readOnly &&
+      !field.matches(':disabled') &&
+      (field.tagName === 'TEXTAREA' || TEXT_INPUT_TYPES.has(field.type))
+    );
+  }
+
+  return target.matches('[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]');
+};
+
+/** Focuses the initial editable text field during the current gesture, including in an overlay awaiting enter. */
+export const focusOverlayTextField = (container: HTMLElement, resolveTarget: () => HTMLElement | null) => {
+  const beforeEnterClass = 'et-overlay-focus-before-enter';
+  container.classList.add(beforeEnterClass);
+
+  let target: HTMLElement | null = null;
+
+  try {
+    target = resolveTarget();
+  } catch {
+    // The deferred autofocus path owns fallback for an invalid selector.
+  }
+
+  if (isEditableTextField(target)) {
+    focusElement(target);
+
+    if (container.ownerDocument.activeElement === target) return;
+  }
+
+  container.classList.remove(beforeEnterClass);
 };
 
 export const setupFocusTrap = (

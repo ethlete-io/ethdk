@@ -1,3 +1,4 @@
+import { InteractivityChecker } from '@angular/cdk/a11y';
 import { ESCAPE } from '@angular/cdk/keycodes';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -7,6 +8,9 @@ import { dialogOverlayStrategy } from './strategies';
 
 @Component({ template: '<button type="button">inside</button>' })
 class DialogContentComponent {}
+
+@Component({ template: '<input aria-label="Search" type="search" /><button type="button">Close</button>' })
+class SearchContentComponent {}
 
 const open = () => {
   const ref = TestBed.runInInjectionContext(() =>
@@ -51,6 +55,33 @@ describe('OverlayRef close handlers', () => {
   afterEach(async () => {
     await settle();
     vi.useRealTimers();
+  });
+
+  it('focuses its first tabbable search field before open returns and restores focus on close', async () => {
+    const trigger = document.body.appendChild(document.createElement('button'));
+    const activation = vi.spyOn(window, 'navigator', 'get').mockReturnValue({
+      userActivation: { isActive: true },
+    } as Navigator);
+    const layout = vi.spyOn(TestBed.inject(InteractivityChecker), 'isVisible').mockReturnValue(true);
+    trigger.focus();
+    const ref = TestBed.runInInjectionContext(() =>
+      injectOverlayManager().open(SearchContentComponent, { strategies: dialogOverlayStrategy() }),
+    );
+    const focusAtOpen = document.activeElement;
+    activation.mockRestore();
+    await settle();
+    const field = ref._containerInstance.elementRef.nativeElement.querySelector('input');
+    const focusAfterEnter = document.activeElement;
+    ref.close();
+    await settle();
+    const focusAfterClose = document.activeElement;
+    layout.mockRestore();
+    trigger.remove();
+
+    expect(field).not.toBeNull();
+    expect(focusAfterEnter).toBe(field);
+    expect(focusAtOpen).toBe(field);
+    expect(focusAfterClose).toBe(trigger);
   });
 
   it('closes on an Escape pressed right after open', async () => {
