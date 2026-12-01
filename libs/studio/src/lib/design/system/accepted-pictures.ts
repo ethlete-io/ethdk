@@ -34,7 +34,7 @@ import {
   withHeadSnapshot,
 } from './sketch/edit-sketch';
 import { oldCommitOf } from './sketch/edit-old-base';
-import { discardSketch } from './sketch/merge';
+import { discardSketch } from './sketch/discard-sketch';
 import { changedOutsideSketchOf, readMerged, recordMerged } from './sketch/merged-parts';
 import { listSketches, Sketch } from './sketch/sketch';
 import { createSystemModules, productModuleIdOf, SketchVariant } from './system-modules';

@@ -18,7 +18,8 @@ import {
   replyToComment,
 } from '../comments/comment';
 import { resolveProduct } from '../resolve-product';
-import { discardSketch, mergeSketch } from './merge';
+import { discardSketch } from './discard-sketch';
+import { mergeSketch } from './merge';
 import { drawsAtRest, withAtRest } from './override-round-one';
 import { changedOutsideSketchOf, readMergeDecision, readMergeNote, readMerged, recordMerged } from './merged-parts';
 import {

@@ -29,7 +29,7 @@ import { partActionFailuresOf } from './actions-command';
 import { APP_CODE, renderFindingsOf, tallyKeyOf, withFoundRules } from './render-findings';
 import { ruleBaselineLinesOf, ruleBaselineOf, unbaselinedProblemsOf } from './rule-baseline';
 import { isDrawRule, isSlowRule, unjudgedStateWarningsOf } from './slow-checks';
-import { withoutWaitingUndesigned } from './sketch/undesigned-sketch';
+import { closeCoveredUndesignedSketches, withoutWaitingUndesigned } from './sketch/undesigned-sketch';
 import {
   staleLineOf,
   stalePartsOf,
@@ -1443,6 +1443,7 @@ const checkSystemRenderedOn = async (
     if (!entry) continue;
 
     const product = resolveProduct({ target: options.target, name, config: entry });
+    await closeCoveredUndesignedSketches({ ...options, product });
     const refreshed = timedPhase('harness-map', () => refreshHarnessMap({ target: options.target, product }));
 
     if (typeof refreshed === 'string') console.log(`HARNESS MAP STALE ${name}: ${refreshed}`);

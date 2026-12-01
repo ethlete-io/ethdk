@@ -71,7 +71,8 @@ import {
 import { coverPartProblemOf, editCovers } from './system/sketch/covered-diffs';
 import { unviewedShotLinesOf, VariantChange } from './system/sketch/viewed-shots';
 import { addedMissingStatesOf, addedUndeclaredControlsOf } from './system/complete';
-import { discardSketch, mergeSketch } from './system/sketch/merge';
+import { discardSketch } from './system/sketch/discard-sketch';
+import { mergeSketch } from './system/sketch/merge';
 import { embedderCheckAroundMerge } from './system/sketch/merge-embedders';
 import {
   editRefOf,

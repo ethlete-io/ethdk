@@ -3,7 +3,7 @@ import { readConfig } from '../../design-config';
 import { journaledReadyOf, mergedUnchanged } from '../../sketch-command';
 import { resolveProduct } from '../resolve-product';
 import { openEditSketch } from './edit-sketch';
-import { discardSketch } from './merge';
+import { discardSketch } from './discard-sketch';
 import { mergeAndRecord } from './merge-step';
 import { journaledRebaseOf } from './rebase-port';
 import { findSketch, parseTarget } from './sketch';

@@ -1,10 +1,12 @@
 import { originOf } from '../write-origin';
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { runInNewContext } from 'vm';
 import { describe, expect, it, vi } from 'vitest';
 import { readConfig } from '../../design-config';
+import { checkSystemRendered } from '../check-system';
+import { droppedPropProblemsOf } from '../dropped-props';
 import { commitAll, initGitRepo } from '../git-repo.fixtures';
 import { Problem } from '../problem';
 import { resolveProduct } from '../resolve-product';
@@ -57,6 +59,132 @@ const sketchesOf = (target: string) =>
   listSketches({ productDir: resolveAcme(target).dir, product: 'acme' }).filter(
     (sketch): sketch is Sketch => typeof sketch !== 'string',
   );
+
+const WINTER_PART = 'elements/studio-menu';
+const WINTER_BRANCH = '@if (winter() && !busy())';
+const WINTER_COMPONENT = 'apps/ethlete-studio/src/app/design-parts/studio-menu/studio-menu.component.ts';
+const WINTER_MISSING = { state: 'winter', props: { open: false, winter: true, busy: false } };
+
+const winterPart = (covered = true) => {
+  const target = acme();
+  const checkout = join(__dirname, '../../../../../../..');
+  const dir = join(resolveAcme(target).dir, WINTER_PART);
+
+  mkdirSync(dir, { recursive: true });
+  for (const path of [WINTER_COMPONENT, WINTER_COMPONENT.replace(/\.ts$/u, '.html')])
+    cpSync(join(checkout, path), join(target, path));
+
+  writeFileSync(
+    join(dir, 'studio-menu.ts'),
+    `import { definePart } from '@design-system';
+export default definePart({
+  note: '',
+  implements: '${WINTER_COMPONENT}',
+  states: { closed: { open: false }, busy: { busy: true }, 'studio-menu.winter': { open: false, winter: ${covered} } },
+  describe: { closed: 'The closed menu.', busy: 'The menu while busy.', 'studio-menu.winter': 'The winter logo.' },
+  render: () => ({ body: '<div>Studio</div>', styles: '' }),
+});`,
+  );
+  const product = resolveAcme(target);
+
+  recordMerged({ product, parts: [WINTER_PART] });
+  commitAll(target, 'merged Studio menu winter state');
+
+  return { target, product };
+};
+
+const winterSketch = (covered = true) => {
+  const { target, product } = winterPart(covered);
+  const sketch = openUndesignedSketch({
+    target,
+    product,
+    part: WINTER_PART,
+    branch: WINTER_BRANCH,
+    missing: WINTER_MISSING,
+    picture: PICTURE,
+  });
+
+  if (typeof sketch === 'string') throw new Error(sketch);
+
+  return { target, sketch };
+};
+
+const checkWinter = (target: string) =>
+  checkSystemRendered({
+    target,
+    config: readConfig(target) ?? {},
+    products: ['acme'],
+    part: WINTER_PART,
+    chromiumOf: async () => null,
+  });
+
+describe('design check (B1080)', () => {
+  it('closes the Studio menu winter auto-sketch once the merged state takes its branch', async () => {
+    const { target, sketch } = winterSketch();
+
+    expect(existsSync(sketch.dir)).toBe(true);
+    await checkWinter(target);
+
+    expect(existsSync(sketch.dir)).toBe(false);
+  }, 30_000);
+
+  it('keeps the sketch while the winter state does not take the branch', async () => {
+    const { target, sketch } = winterSketch(false);
+
+    await checkWinter(target);
+
+    expect(existsSync(sketch.dir)).toBe(true);
+  }, 30_000);
+
+  it.each([
+    ['an edit to built', (sketch: Sketch) => writeFileSync(join(variantDirOf(sketch, BUILT_VARIANT), 'draft.ts'), '')],
+    ['another variant', (sketch: Sketch) => mkdirSync(variantDirOf(sketch, 'a'))],
+    [
+      'a decision',
+      (sketch: Sketch) =>
+        decideSketch({ sketch, decision: { kind: 'pick', variant: BUILT_VARIANT, ...originOf('spec') } }),
+    ],
+  ])(
+    'keeps a winter sketch with %s even when its branch is covered',
+    async (_label, addWork) => {
+      const { target, sketch } = winterSketch();
+
+      addWork(sketch);
+      await checkWinter(target);
+
+      expect(existsSync(sketch.dir)).toBe(true);
+    },
+    30_000,
+  );
+
+  it('skips a background finding if the winter state takes the branch by the time the shot returns', async () => {
+    const { target, product } = winterPart(false);
+    const file = join(product.dir, WINTER_PART, 'studio-menu.ts');
+    const config = readConfig(target) ?? {};
+    const problems = await droppedPropProblemsOf({ target, config, product, part: WINTER_PART });
+    const finding = problems.find(({ rule, at }) => rule === 'STATE-UNDESIGNED' && at === WINTER_BRANCH);
+    const log = vi.fn();
+
+    if (!finding?.missing) throw new Error('the initial design must report a missing winter branch');
+
+    await openUndesignedSketches({
+      target,
+      product,
+      problems: [finding],
+      shoot: async () => {
+        writeFileSync(file, readFileSync(file, 'utf8').replace('winter: false', 'winter: true'));
+        recordMerged({ product, parts: [WINTER_PART] });
+        commitAll(target, 'winter state now takes the branch');
+
+        return PICTURE;
+      },
+      log,
+    });
+
+    expect(sketchesOf(target)).toEqual([]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('because the design now covers it'));
+  }, 30_000);
+});
 
 describe('openUndesignedSketch (B251b)', () => {
   it('opens <part>@<state> with the built look as its variant: the state declared, drawn as the app picture', () => {
