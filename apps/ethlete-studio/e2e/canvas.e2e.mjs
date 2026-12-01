@@ -1459,6 +1459,7 @@ const HEAVY_EDIT = {
   file: 'pages/sketches/shared/sketch-rows.ts',
   before: "label: 'Stand',",
   after: "label: 'Stand A',",
+  seedSketch: true,
 };
 // A cold @edit without draw-ahead takes ~3.4 s on 2 cores (accepted 27.11.); do not raise this budget to fit it.
 const HEAVY_EDIT_HOLD_MS = 3000;
@@ -1598,6 +1599,29 @@ const editLoadTimelineOf = (page, { layoutMs, watchMs }) =>
     { layoutMs, watchMs },
   );
 
+const seedEditSketch = ({ studio, part, base, writeEdit }) => {
+  const folder = join(studio, 'sketches', `${part.replace('/', '-')}.edit`);
+  const partFolder = join(studio, part);
+
+  copyPart(partFolder, join(folder, 'old', part));
+  writeEdit();
+  copyPart(partFolder, join(folder, 'new', part));
+  writeFileSync(
+    join(folder, 'sketch.json'),
+    JSON.stringify({
+      target: `${part}@edit`,
+      status: 'ready',
+      createdAt: new Date().toISOString(),
+      editOldCommit: base,
+      rounds: [{ key: 'r1', title: 'Direkte Änderung', note: 'canvas e2e' }],
+      variantInfo: {
+        new: { authors: ['canvas-e2e'], round: 'r1', note: 'Direkt geändert' },
+        old: { authors: ['canvas-e2e'], round: 'r1', note: 'Zuletzt übernommen' },
+      },
+    }),
+  );
+};
+
 const withEditSketch = async (page, designPort, run, edited = { part: EDIT_PART, ...EDIT_LABEL }) => {
   const studio = join(checkout, '.ethlete/design/studio');
   const saved = mkdtempSync(join(tmpdir(), 'studio-e2e-edit-'));
@@ -1644,19 +1668,28 @@ const withEditSketch = async (page, designPort, run, edited = { part: EDIT_PART,
   };
   const phaseLine = () => `phases: ${phases.join(', ')}`;
 
-  const edit = async ({ timeline = false } = {}) => {
+  const writeEdit = () =>
     writeFileSync(
       file,
       edited.file ? before.split(edited.before).join(edited.after) : replaceOnce(before, edited.before, edited.after),
     );
-    const check = spawnSync(
-      process.execPath,
-      [cliEntry, 'design', 'check', '--product', 'studio', '--part', edited.part],
-      { cwd: checkout, stdio: 'pipe', encoding: 'utf8', env: { ...process.env, ETHLETE_DESIGN_PHASES: '1' } },
-    );
-    phase(`check (slowest: ${slowestPhasesOf(check.stderr ?? '')})`);
-    // Only after the check: a check settles a committed direct edit without a sketch, and the sketch listing
-    // offers the pick only once git holds the edit.
+  const edit = async ({ timeline = false } = {}) => {
+    let check;
+
+    if (edited.seedSketch) {
+      seedEditSketch({ studio, part: edited.part, base, writeEdit });
+      phase('seed edit sketch');
+    } else {
+      writeEdit();
+      check = spawnSync(process.execPath, [cliEntry, 'design', 'check', '--product', 'studio', '--part', edited.part], {
+        cwd: checkout,
+        stdio: 'pipe',
+        encoding: 'utf8',
+        env: { ...process.env, ETHLETE_DESIGN_PHASES: '1' },
+      });
+      phase(`check (slowest: ${slowestPhasesOf(check.stderr ?? '')})`);
+    }
+    // The check settles committed edits that have no sketch, and the sketch listing offers the pick only after the commit.
     git('commit', '-qm', 'canvas e2e edit', '--', file);
     await page.evaluate(
       ({ checkout, part }) =>
@@ -1683,10 +1716,11 @@ const withEditSketch = async (page, designPort, run, edited = { part: EDIT_PART,
         missing: !!document.querySelector('[data-sketch-missing]'),
         entry: JSON.parse(localStorage.getItem('ethlete-studio.call-view') ?? '{}').systemEntry,
       }));
-      const output = `${check.stdout ?? ''}${check.stderr ?? ''}`.trim().split('\n').slice(-6).join(' | ');
+      const output = `${check?.stdout ?? ''}${check?.stderr ?? ''}`.trim().split('\n').slice(-6).join(' | ');
+      const setup = check ? `design check exited ${check.status ?? check.signal} (${output})` : 'seeded edit sketch';
 
       throw new Error(
-        `no edit sketch cell after ${EDIT_WAIT_MS} ms: design check exited ${check.status ?? check.signal} (${output}), sketch folder on disk: ${existsSync(join(studio, 'sketches', `${edited.part.replace('/', '-')}.edit`))}, page ${JSON.stringify(shown)}: ${error.message.split('\n')[0]}`,
+        `no edit sketch cell after ${EDIT_WAIT_MS} ms: ${setup}, sketch folder on disk: ${existsSync(join(studio, 'sketches', `${edited.part.replace('/', '-')}.edit`))}, page ${JSON.stringify(shown)}: ${error.message.split('\n')[0]}`,
         { cause: error },
       );
     }
