@@ -5,7 +5,7 @@ How the doc session and the builder work. A process change edits this page.
 ## Roles
 
 - One doc session talks to the human (German) and orders the queue. One builder builds and reports only to the doc session: batched, at most 3 lines per row (row, commit, bite/shot, next), no text in its own chat. The doc session writes the human one line per event.
-- The builder only coordinates. Codex agents write every change, a fresh one per slice, also design work: at most 2 runs at once, effort `medium`, `high` only for a row whose cause is unknown.
+- The builder only coordinates. Codex agents write every change, a fresh one per slice, also design work. Until the human lifts it, at most one subagent (Codex or Claude) runs at a time. Codex effort `medium`, `high` only for a row whose cause is unknown.
 - When `codex-limit` shows 20% or less of the 5h window, or Codex failed a slice twice, a `sonnet` subagent takes that slice (`opus` only for an unknown cause). `haiku` explores. A row whose text grants a Claude subagent runs at once, beside the queue.
 - Until the human lifts it, no session sets `CronCreate` wake-ups, also not after a usage limit or in a resumed handoff.
 - A message to another session starts with the sender's tmux session, e.g. `[claude@ethlete-sdk]`.
