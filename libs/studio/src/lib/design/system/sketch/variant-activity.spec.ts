@@ -87,6 +87,40 @@ describe('variantActivityOf', () => {
     expect(variantActivityOf({ productDir, sketch })['a']?.untouched).toBe(false);
   });
 
+  it('reads newly seeded variants whose shared imports the copy moved to @shared as untouched', () => {
+    const target = mkdtempSync(resolve(tmpdir(), 'variant-activity-'));
+    const productDir = resolve(target, DESIGN_DIR, 'acme');
+    const part = 'elements/tree';
+    const file = resolve(productDir, part, 'tree.ts');
+
+    roots.push(target);
+    mkdirSync(resolve(productDir, part, 'shared'), { recursive: true });
+    writeFileSync(file, "import { rows } from './shared/rows';\nexport const tree = rows;\n");
+    writeFileSync(resolve(productDir, part, 'shared', 'rows.ts'), 'export const rows = [];\n');
+
+    const product = resolveProduct({ target, name: 'acme', config: {} });
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'elements', name: 'tree', sketch: 'seeded' },
+      variants: ['a', 'b', 'c'],
+    });
+
+    if (typeof sketch === 'string') throw new Error(sketch);
+
+    const variant = resolve(sketch.dir, 'a', part, 'tree.ts');
+    const copied = readFileSync(variant, 'utf8');
+
+    expect(copied).toContain("'@shared/rows'");
+    expect(Object.values(variantActivityOf({ productDir, sketch })).map(({ untouched }) => untouched)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+
+    writeFileSync(variant, `${copied}export const drawn = true;\n`);
+    expect(variantActivityOf({ productDir, sketch })['a']?.untouched).toBe(false);
+  });
+
   // Tom 30.11. (B1068 round 4): three new variants copied from an old one must not read as three drawn variants.
   it('reads a copy of an earlier variant as untouched', () => {
     const { productDir, sketch } = productWith({

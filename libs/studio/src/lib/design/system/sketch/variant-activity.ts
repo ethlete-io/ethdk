@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'path';
-import { relativeSpecifierOf, Sketch, SOURCE_FILE, variantDirOf } from './sketch';
+import { relativeSpecifierOf, Sketch, SOURCE_FILE, variantDirOf, withSharedImports } from './sketch';
 
 /** What a variant's files show about its agent: when one last changed, and whether none differs from its copy source yet. */
 export type VariantActivity = { changedAt: string | null; untouched: boolean };
@@ -59,7 +59,12 @@ export const variantActivityOf = (options: { productDir: string; sketch: Sketch 
         return (
           source.equals(copy) ||
           (SOURCE_FILE.test(path) &&
-            relocatedSourceOf({ source: source.toString('utf8'), current, variant, part }) === copy.toString('utf8'))
+            relocatedSourceOf({
+              source: withSharedImports({ source: source.toString('utf8'), file: current, partDir: part }),
+              current,
+              variant,
+              part,
+            }) === copy.toString('utf8'))
         );
       });
       const copiesEarlier = files.length > 0 && [...fingerprints.values()].includes(fingerprint);
