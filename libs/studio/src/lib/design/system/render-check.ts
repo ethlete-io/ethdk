@@ -1317,6 +1317,7 @@ const inspect = async (options: {
   frames: Frame[];
   timeoutMs?: number;
   onPart?: (progress: { done: number; total: number; part: string; ms: number }) => void;
+  onIssues?: (issues: RenderIssue[]) => void;
   cache?: ServedCacheRun<RenderIssue[]>;
 }) => {
   const { browser, base, frames, cache } = options;
@@ -1341,6 +1342,7 @@ const inspect = async (options: {
   const finished = (group: Frame[], { issues, started }: { issues: RenderIssue[]; started: number }) => {
     issuesOf.set(group, issues);
     tookOf.set(group, Date.now() - started);
+    options.onIssues?.(issues);
 
     for (let next = ordered[done]; next && issuesOf.has(next); next = ordered[done]) {
       const first = next[0]?.address;
@@ -1390,6 +1392,8 @@ const inspect = async (options: {
         lane.requested = group.requested;
 
         const issues = await inspectedLoadOf({ lane, base, frames: load.map((index) => group.frames[index] as Frame) });
+
+        options.onIssues?.(issues.flat());
 
         return { issues, lines: lane.sdkErrors.drain() };
       },
@@ -1774,6 +1778,19 @@ export const renderIssuesOf = async (options: {
         : [];
     };
     const askedInProduct = Promise.resolve(inspectBaselineOf([...asked]));
+    const early = new Map<string, Promise<RenderIssue[]>>();
+    const startBaseOf = (issue: RenderIssue) => {
+      const key = JSON.stringify([issue.product, issue.part]);
+
+      if (!issue.sketch || WARNING_RULES.has(issue.rule) || issue.rule === RENDER_TIMEOUT) return;
+      if (issue.rule === BUSY_MARK || issue.rule === SCROLL_BOX_MARK || SKIP_MARKS.has(issue.rule)) return;
+      if (asked.has(key) || early.has(key) || !baselines.has(key)) return;
+
+      const started = Promise.resolve(inspectBaselineOf([key]));
+
+      started.catch(() => undefined);
+      early.set(key, started);
+    };
 
     askedInProduct.catch(() => undefined);
 
@@ -1784,6 +1801,7 @@ export const renderIssuesOf = async (options: {
         frames,
         cache,
         timeoutMs,
+        onIssues: (found) => found.forEach(startBaseOf),
         onPart: ({ done, total, part, ms }) =>
           options.onProgress?.(`[${done}/${total}] ${part} ${Math.round(ms / 1000)}s`),
       }),
@@ -1800,10 +1818,17 @@ export const renderIssuesOf = async (options: {
     const keyOf = (issue: RenderIssue) => JSON.stringify([issue.product, issue.part]);
     const compared = [...new Set([...sketched.map(keyOf), ...asked])];
     const comparedAt = new Map(compared.map((key, index) => [key, index]));
-    const inProduct = [
-      ...(await askedInProduct),
-      ...(await inspectBaselineOf(compared.filter((key) => !asked.has(key)))),
-    ].sort((a, b) => (comparedAt.get(keyOf(a)) ?? 0) - (comparedAt.get(keyOf(b)) ?? 0));
+    const rest = Promise.resolve(inspectBaselineOf(compared.filter((key) => !asked.has(key) && !early.has(key))));
+
+    rest.catch(() => undefined);
+    await Promise.allSettled(early.values());
+
+    const drawnEarly = await Promise.all(
+      compared.filter((key) => early.has(key)).map((key) => early.get(key) as Promise<RenderIssue[]>),
+    );
+    const inProduct = [...(await askedInProduct), ...drawnEarly.flat(), ...(await rest)].sort(
+      (a, b) => (comparedAt.get(keyOf(a)) ?? 0) - (comparedAt.get(keyOf(b)) ?? 0),
+    );
     const elementOf = (issue: RenderIssue) => JSON.stringify([issue.product, issue.part, issue.path]);
     const sameIssueOf = sameRenderIssueKeyOf;
     const framedOf = (issue: RenderIssue, sketch: SketchVariant | null) =>
