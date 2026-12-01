@@ -39,7 +39,7 @@ import {
   typedBreakpointTransform,
   useCursorDragScroll,
 } from '@ethlete/core';
-import { EMPTY, combineLatest, debounceTime, filter, fromEvent, map, switchMap, tap } from 'rxjs';
+import { EMPTY, combineLatest, debounceTime, filter, fromEvent, map, share, switchMap, tap } from 'rxjs';
 import { CHEVRON_ICON } from '../../../icons/chevron-icon';
 import { provideIcons } from '../../../icons/icon-provider';
 import { IconDirective } from '../../../icons/icon.directive';
@@ -217,8 +217,34 @@ export class ScrollableComponent {
     { equal: (a, b) => a.length === b.length && a.every((v, i) => v === b[i]) },
   );
 
-  isAtStart = computed(() => this.scrollObserver().isAtStart());
-  isAtEnd = computed(() => this.scrollObserver().isAtEnd());
+  private containerScrolls$ = toObservable(this.scrollable).pipe(
+    switchMap((ref) => (ref ? fromEvent(ref.nativeElement, 'scroll', { passive: true }) : EMPTY)),
+    share(),
+  );
+
+  private containerScrolls = toSignal(this.containerScrolls$);
+
+  private overscrollEdge = computed(() => {
+    this.containerScrolls();
+
+    const scrollElement = this.scrollable()?.nativeElement;
+    if (!scrollElement) return null;
+
+    const isHorizontal = this.direction() === 'horizontal';
+    const isRtl =
+      isHorizontal && scrollElement.ownerDocument.defaultView?.getComputedStyle?.(scrollElement).direction === 'rtl';
+    const offset = isHorizontal ? scrollElement.scrollLeft * (isRtl ? -1 : 1) : scrollElement.scrollTop;
+    if (offset < 0) return 'start';
+
+    const maxOffset = isHorizontal
+      ? scrollElement.scrollWidth - scrollElement.clientWidth
+      : scrollElement.scrollHeight - scrollElement.clientHeight;
+
+    return offset > maxOffset ? 'end' : null;
+  });
+
+  isAtStart = computed(() => this.overscrollEdge() === 'start' || this.scrollObserver().isAtStart());
+  isAtEnd = computed(() => this.overscrollEdge() === 'end' || this.scrollObserver().isAtEnd());
 
   canScroll = computed(() =>
     this.direction() === 'horizontal'
@@ -366,8 +392,6 @@ export class ScrollableComponent {
 
   constructor() {
     const isDragging$ = toObservable(this.cursorDragScrollState.isDragging);
-    const scrollable$ = toObservable(this.scrollable);
-
     toObservable(this.snap)
       .pipe(
         switchMap((enabled) => {
@@ -407,14 +431,7 @@ export class ScrollableComponent {
     toObservable(this.manualActiveNavigationIndex)
       .pipe(
         filter((i) => i !== null),
-        switchMap(() =>
-          scrollable$.pipe(
-            switchMap((ref) => {
-              if (!ref) return EMPTY;
-              return fromEvent(ref.nativeElement, 'scroll');
-            }),
-          ),
-        ),
+        switchMap(() => this.containerScrolls$),
         debounceTime(50),
         tap(() => this.manualActiveNavigationIndex.set(null)),
         takeUntilDestroyed(),

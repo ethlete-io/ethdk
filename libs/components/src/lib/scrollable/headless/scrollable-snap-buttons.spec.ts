@@ -146,11 +146,14 @@ describe('ScrollableButtonsComponent and container paging', () => {
     const fixture = TestBed.createComponent(ButtonsHost);
     const driver = createScrollableDriver(fixture);
 
-    await settle(fixture);
-
+    fixture.detectChanges();
     const container = driver.container()!;
 
-    Object.defineProperty(container, 'scrollLeft', { configurable: true, value: scrollLeft });
+    Object.defineProperty(container, 'scrollWidth', { configurable: true, value: 900 });
+    container.scrollLeft = scrollLeft;
+    await settle(fixture);
+    container.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
 
     return { fixture, driver, scroll };
   };
@@ -207,6 +210,9 @@ describe('ScrollableButtonsComponent and container paging', () => {
     expect(start!.disabled).toBe(true);
     expect(end!.disabled).toBe(false);
 
+    const container = driver.container()!;
+    container.scrollLeft = container.scrollWidth - container.clientWidth;
+    container.dispatchEvent(new Event('scroll'));
     await reachEdges(fixture, observer, { atStart: false, atEnd: true });
 
     expect(start!.disabled).toBe(false);

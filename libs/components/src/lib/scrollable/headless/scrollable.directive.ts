@@ -136,12 +136,10 @@ export class ScrollableDirective {
     ),
   );
 
-  // The sentinels sit on the first and last child, so they report the edge while the container's own
-  // padding is still left to scroll - the offset has to agree too.
-  public isAtStart = computed(
-    () => (this.scrollObserverRef()?.isAtStart() ?? false) && this.isScrollOffsetAtEdge('start'),
-  );
-  public isAtEnd = computed(() => (this.scrollObserverRef()?.isAtEnd() ?? false) && this.isScrollOffsetAtEdge('end'));
+  private scrollEdges = computed(() => this.measureScrollEdges());
+
+  public isAtStart = computed(() => this.scrollEdges().start);
+  public isAtEnd = computed(() => this.scrollEdges().end);
 
   public canScroll = computed(
     () =>
@@ -536,22 +534,29 @@ export class ScrollableDirective {
     scrollElement.scrollTo({ [isHorizontal ? 'left' : 'top']: offset, behavior: 'smooth' });
   }
 
-  private isScrollOffsetAtEdge(edge: 'start' | 'end') {
+  private measureScrollEdges() {
     this.containerScrolls();
 
+    const observer = this.scrollObserverRef();
+    const start = observer?.isAtStart() ?? false;
+    const end = observer?.isAtEnd() ?? false;
     const scrollElement = this.scrollContainerRef()?.nativeElement;
-    if (!scrollElement) return true;
+    if (!scrollElement) return { start, end };
 
     const isHorizontal = this.direction() === 'horizontal';
-    const offset = Math.abs(isHorizontal ? scrollElement.scrollLeft : scrollElement.scrollTop);
-
-    if (edge === 'start') return offset <= SCROLL_EDGE_TOLERANCE_PX;
-
+    const isRtl =
+      isHorizontal && scrollElement.ownerDocument.defaultView?.getComputedStyle?.(scrollElement).direction === 'rtl';
+    const offset = isHorizontal ? scrollElement.scrollLeft * (isRtl ? -1 : 1) : scrollElement.scrollTop;
     const maxOffset = isHorizontal
       ? scrollElement.scrollWidth - scrollElement.clientWidth
       : scrollElement.scrollHeight - scrollElement.clientHeight;
 
-    return offset >= maxOffset - SCROLL_EDGE_TOLERANCE_PX;
+    // Inside the scroll range, a sentinel can intersect while there is still padding to scroll.
+    // Beyond the range, elastic scrolling can move the sentinel out of the viewport.
+    return {
+      start: offset < 0 || (start && offset <= SCROLL_EDGE_TOLERANCE_PX),
+      end: offset > maxOffset || (end && offset >= maxOffset - SCROLL_EDGE_TOLERANCE_PX),
+    };
   }
 }
 

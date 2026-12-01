@@ -5,13 +5,19 @@ import '../../test-helpers';
 import { fakeElementScroll, fakeIntersectionObserver, fakeLayout, fakeResizeObserver } from '../testing/fake-layout';
 import { ScrollableDirective } from './headless/scrollable.directive';
 import { ScrollableNavigationComponent } from './headless/scrollable-navigation.component';
+import { ScrollableDirection } from './headless/scrollable.types';
 import { SCROLLABLE_IMPORTS, SCROLLABLE_NAVIGATION_IMPORTS } from './scrollable.imports';
 import { createScrollableDriver } from './testing/scrollable-driver';
 
 @Component({
   template: `
     @if (shown()) {
-      <et-scrollable [scrollMargin]="scrollMargin()" etScrollableNavigation>
+      <et-scrollable
+        [direction]="direction()"
+        [scrollMargin]="scrollMargin()"
+        etScrollableButtons
+        etScrollableNavigation
+      >
         @for (item of items(); track item) {
           <div class="et-scrollable-item">{{ item }}</div>
         }
@@ -22,23 +28,27 @@ import { createScrollableDriver } from './testing/scrollable-driver';
 })
 class TestHostComponent {
   public shown = signal(true);
+  public direction = signal<ScrollableDirection>('horizontal');
   public items = signal<number[]>([]);
   public scrollMargin = signal<number | string>(0);
 }
 
-const create = async (items: number[] = []) => {
+const create = async (items: number[] = [], direction: ScrollableDirection = 'horizontal') => {
   const intersections = fakeIntersectionObserver();
   const scroll = fakeElementScroll();
 
-  fakeLayout([{ match: '.et-scrollable-container', clientWidth: 200 }]);
+  fakeLayout([{ match: '.et-scrollable-container', clientWidth: 200, clientHeight: 200 }]);
   Object.defineProperty(Element.prototype, 'scrollWidth', { configurable: true, get: () => 800 });
+  const scrollHeight = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(800);
   onTestFinished(() => {
     Reflect.deleteProperty(Element.prototype, 'scrollWidth');
+    scrollHeight.mockRestore();
   });
 
   const fixture = TestBed.createComponent(TestHostComponent);
 
   fixture.componentInstance.items.set(items);
+  fixture.componentInstance.direction.set(direction);
 
   for (let i = 0; i < 2; i++) {
     fixture.detectChanges();
@@ -56,6 +66,62 @@ const navigationOf = (fixture: ComponentFixture<TestHostComponent>) =>
     .componentInstance as ScrollableNavigationComponent;
 
 describe('ScrollableDirective edge cases', () => {
+  it.each([
+    { direction: 'horizontal', writingDirection: 'ltr', property: 'scrollLeft', start: -30, end: 630, max: 600 },
+    { direction: 'horizontal', writingDirection: 'rtl', property: 'scrollLeft', start: 30, end: -630, max: -600 },
+    { direction: 'vertical', writingDirection: 'ltr', property: 'scrollTop', start: -30, end: 630, max: 600 },
+  ] as const)('keeps the fade and arrow off during $direction $writingDirection overscroll', async (testCase) => {
+    const { direction, writingDirection, property, start, end, max } = testCase;
+    const { fixture, intersections, driver } = await create([0, 1], direction);
+    const host = (fixture.nativeElement as HTMLElement).querySelector('et-scrollable')!;
+    const container = driver.container()!;
+    const startSentinel = container.querySelector('.et-scroll-observer-first-element')!;
+    const endSentinel = container.querySelector('.et-scroll-observer-last-element')!;
+    const startButton = host.querySelector<HTMLButtonElement>('.et-scrollable-button--start')!;
+    const endButton = host.querySelector<HTMLButtonElement>('.et-scrollable-button--end')!;
+
+    const scrollTo = (offset: number) => {
+      container[property] = offset;
+      container.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+    };
+
+    const expectEdges = (atStart: boolean, atEnd: boolean) => {
+      expect.soft(host.classList.contains('et-scrollable--is-at-start')).toBe(atStart);
+      expect.soft(host.classList.contains('et-scrollable--is-at-end')).toBe(atEnd);
+      expect.soft(startButton.disabled).toBe(atStart);
+      expect.soft(endButton.disabled).toBe(atEnd);
+    };
+
+    container.style.direction = writingDirection;
+    intersections.fire(startSentinel, { isIntersecting: true });
+    intersections.fire(endSentinel, { isIntersecting: false });
+    scrollTo(0);
+    expect(host.classList).toContain('et-scrollable--can-scroll');
+    expectEdges(true, false);
+
+    scrollTo(start);
+    expectEdges(true, false);
+
+    intersections.fire(startSentinel, { isIntersecting: false });
+    fixture.detectChanges();
+    expectEdges(true, false);
+
+    scrollTo(max / 2);
+    expectEdges(false, false);
+
+    intersections.fire(endSentinel, { isIntersecting: true });
+    scrollTo(max);
+    expectEdges(false, true);
+
+    scrollTo(end);
+    expectEdges(false, true);
+
+    intersections.fire(endSentinel, { isIntersecting: false });
+    fixture.detectChanges();
+    expectEdges(false, true);
+  });
+
   it('cannot scroll, renders no navigation and pages nowhere without children', async () => {
     const { fixture, scroll } = await create();
     const scrollable = scrollableOf(fixture);

@@ -101,7 +101,7 @@ Two CSS custom properties tune the `'inside'` buttons. Set them on the scrollabl
 
 The edge fade is a CSS `mask-image` on the scroll container, so the faded edge shows whatever is behind the track - a card's class background or a background image - instead of a painted colour. Only an edge that can scroll further fades. The fade is `--et-scrollable-mask-size` wide on the `<et-scrollable>` or any ancestor (`25px` for the gradient variant, `32px` for the border variant, which also draws a line on that edge). The legacy unprefixed `--mask-size` still works as a fallback. `buttons.maskSize` in `provideScrollableConfig` (for example `'6rem'`) sets an app-wide length while the buttons render; either CSS variable on an instance wins over it. The native scrollbar (`renderScrollbars`) is not faded.
 
-The end fade shows while the track can scroll and is not at its end, and the start fade while it is not at its start - also when every visible item is whole. To size or switch off one side, set `--et-scrollable-mask-start-size` or `--et-scrollable-mask-end-size`; each defaults to the mask size above, and `0px` turns that side off. No input is needed, a media query does it:
+The end fade shows while the track can scroll and is not at its end, and the start fade while it is not at its start - also when every visible item is whole. On Safari, the fade and arrow for the reached edge stay off while the track rubber-bands past it. To size or switch off one side, set `--et-scrollable-mask-start-size` or `--et-scrollable-mask-end-size`; each defaults to the mask size above, and `0px` turns that side off. No input is needed, a media query does it:
 
 ```css
 @media (width < 1024px) {
