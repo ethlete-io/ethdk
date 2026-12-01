@@ -31,6 +31,8 @@ const CELLS_TIMEOUT_MS = 180000;
 const SETTLE_MS = 1500;
 const WHEEL_STEPS = 4;
 const AFTER_WHEEL_MS = 3000;
+const PINCH_STEPS = 24;
+const PINCH_DELTA = 12;
 const PREVIEW_SAMPLE_MS = 100;
 const POSITION_TOLERANCE_PX = 1;
 const STROKE_TOLERANCE_PX = 0.25;
@@ -573,7 +575,7 @@ const stopPinProbe = (page) =>
     return window.__pinProbe.samples;
   });
 
-const pinFollowsWheelZoom = async (context) => {
+const pinFollowsZoom = async (context, { tag, zoom }) => {
   const { page } = context;
 
   await openView(context);
@@ -585,7 +587,7 @@ const pinFollowsWheelZoom = async (context) => {
       .first()
       .waitFor({ timeout: CELLS_TIMEOUT_MS });
   } catch {
-    if (shots) await page.screenshot({ path: `${shots}-pin-timeout.png` });
+    if (shots) await page.screenshot({ path: `${shots}-pin${tag}-timeout.png` });
 
     return { ok: false, detail: `no comment pin within ${CELLS_TIMEOUT_MS} ms` };
   }
@@ -599,19 +601,15 @@ const pinFollowsWheelZoom = async (context) => {
 
   if (!frame) return { ok: false, detail: 'no frame under the pin' };
   await startPinProbe(page, PIN_VARIANT, PIN_STATE);
-  if (shots) await page.screenshot({ path: `${shots}-pin-before.png` });
+  if (shots) await page.screenshot({ path: `${shots}-pin${tag}-before.png` });
   await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
   await holdTimers(page, true);
-  await page.keyboard.down('Control');
-  for (let step = 0; step < WHEEL_STEPS; step++) {
-    await page.mouse.wheel(0, -120);
-    await page.waitForTimeout(60);
-    if (shots && step === WHEEL_STEPS / 2) await page.screenshot({ path: `${shots}-pin-mid-zoom.png` });
-  }
-  await page.keyboard.up('Control');
+  await zoom(page, async () => {
+    if (shots) await page.screenshot({ path: `${shots}-pin${tag}-mid-zoom.png` });
+  });
   await holdTimers(page, false);
   await page.waitForTimeout(AFTER_WHEEL_MS);
-  if (shots) await page.screenshot({ path: `${shots}-pin-settled.png` });
+  if (shots) await page.screenshot({ path: `${shots}-pin${tag}-settled.png` });
 
   const samples = (await stopPinProbe(page)).filter((sample) => sample.pin);
 
@@ -639,10 +637,48 @@ const pinFollowsWheelZoom = async (context) => {
   };
 };
 
+const wheelZoom = async (page, midZoom) => {
+  await page.keyboard.down('Control');
+  for (let step = 0; step < WHEEL_STEPS; step++) {
+    await page.mouse.wheel(0, -120);
+    await page.waitForTimeout(60);
+    if (step === WHEEL_STEPS / 2) await midZoom();
+  }
+  await page.keyboard.up('Control');
+};
+
+const pinchZoom = async (page, midZoom) => {
+  await page.keyboard.down('Control');
+  for (let step = 0; step < PINCH_STEPS; step++) {
+    await page.mouse.wheel(0, -PINCH_DELTA);
+    await page.waitForTimeout(16);
+    if (step === PINCH_STEPS / 2) await midZoom();
+  }
+  await page.keyboard.up('Control');
+};
+
+const keyboardZoom = async (page, midZoom) => {
+  await page.keyboard.press('Shift+Digit0');
+  await page.waitForTimeout(60);
+  await midZoom();
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Shift+Digit1');
+  await page.waitForTimeout(60);
+  await midZoom();
+};
+
 const CASES = [
   {
     name: 'comment pin stays on its point at its size in every frame of a wheel zoom',
-    run: pinFollowsWheelZoom,
+    run: (context) => pinFollowsZoom(context, { tag: '', zoom: wheelZoom }),
+  },
+  {
+    name: 'comment pin stays on its point at its size in every frame of a pinch zoom',
+    run: (context) => pinFollowsZoom(context, { tag: '-pinch', zoom: pinchZoom }),
+  },
+  {
+    name: 'comment pin stays on its point at its size in every frame of a keyboard zoom',
+    run: (context) => pinFollowsZoom(context, { tag: '-keyboard', zoom: keyboardZoom }),
   },
   {
     name: 'no row size change after a wheel zoom settles: labels and strokes stay put',
