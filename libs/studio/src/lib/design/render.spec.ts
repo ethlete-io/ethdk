@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { IncomingMessage, ServerResponse } from 'http';
 import { tmpdir } from 'os';
@@ -348,10 +349,15 @@ describe('mountDrawing', () => {
   });
 });
 
-const post = (body: string, middleware: (request: IncomingMessage, response: ServerResponse) => void) =>
+const post = (
+  body: string,
+  middleware: (request: IncomingMessage, response: ServerResponse) => void,
+  { method = 'POST', url = '/' } = {},
+) =>
   new Promise<{ status: number; body: string }>((settle) => {
     const request = Object.assign(Readable.from([Buffer.from(body)]), {
-      method: 'POST',
+      method,
+      url,
       headers: {},
     }) as unknown as IncomingMessage;
     const response = {
@@ -377,5 +383,18 @@ describe('forcing interactions in the CSS a frame receives', () => {
 
   it('rewrites posted CSS, the styles of a drawing', async () => {
     expect(await post('.x:hover{}', forceMiddleware)).toEqual({ status: 200, body: forced });
+  });
+
+  it('answers a frame that asks by key with a rewrite it holds, so the frame posts the CSS only on a miss', async () => {
+    const css = '.y:hover{}';
+    const key = createHash('sha1').update(css).digest('hex');
+    const asked = () => post('', forceMiddleware, { method: 'GET', url: `/?key=${key}` });
+
+    expect((await asked()).status).toBe(404);
+    expect((await post(css, forceMiddleware)).status).toBe(200);
+    expect(await asked()).toEqual({
+      status: 200,
+      body: '.y:is(:hover, [data-et-force~="hover"], [data-et-force~="active"]){}',
+    });
   });
 });

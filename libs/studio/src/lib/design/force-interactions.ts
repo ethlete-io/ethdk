@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import postcss, { Plugin, Root } from 'postcss';
 import selectorParser, { Pseudo } from 'postcss-selector-parser';
 
@@ -87,17 +88,24 @@ const forcedCssOf = (css: string) => {
 export const forceInteractions = (css: string) => {
   if (!MAY_FORCE.test(css)) return css;
 
-  const known = forced.get(css);
+  const key = forceKeyOf(css);
+  const known = forced.get(key);
 
   if (known !== undefined) return known;
   if (forced.size >= FORCED_HELD) forced.clear();
 
   const rewritten = forcedCssOf(css);
 
-  forced.set(css, rewritten);
+  forced.set(key, rewritten);
 
   return rewritten;
 };
+
+/** The key a frame asks `knownForcedOf` with: the hex SHA-1 of the stylesheet's UTF-8 bytes. */
+export const forceKeyOf = (css: string) => createHash('sha1').update(css).digest('hex');
+
+/** The rewrite `forceInteractions` made of the stylesheet with `forceKeyOf` `key`, while it still holds it. */
+export const knownForcedOf = (key: string) => forced.get(key);
 
 export type StyledRendererFactory = { createRenderer(element: unknown, type: { styles: string[] } | null): unknown };
 

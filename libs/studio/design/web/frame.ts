@@ -284,8 +284,20 @@ const force = (element: Element, name: string) => {
   }
 };
 
+const forceKeyOf = async (css: string) =>
+  crypto.subtle
+    ? [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(css)))]
+        .map((byte) => byte.toString(16).padStart(2, '0'))
+        .join('')
+    : null;
+
 const forced = async (css: string) => {
   if (!/:(?:hover|focus-visible|active|focus-within)/iu.test(css)) return css;
+
+  const key = await forceKeyOf(css).catch(() => null);
+  const known = key === null ? null : await fetch(`/__design/force?key=${key}`).catch(() => null);
+
+  if (known?.ok) return known.text();
 
   const response = await fetch('/__design/force', { method: 'POST', body: css }).catch(() => null);
 

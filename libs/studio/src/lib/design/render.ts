@@ -3,7 +3,7 @@ import { statSync } from 'fs';
 import { IncomingMessage, ServerResponse } from 'http';
 import { resolve } from 'path';
 import { Worker } from 'worker_threads';
-import { forceInteractions } from './force-interactions';
+import { forceInteractions, knownForcedOf } from './force-interactions';
 import { DesignConfig } from './design-config';
 import { packageFileOf } from './package-root';
 import { FieldSpec } from './render-fields';
@@ -227,8 +227,23 @@ export const renderMiddleware =
       });
   };
 
-/** Answers `POST /__design/force` with the posted CSS, rewritten so a frame can force its interactions. */
+/**
+ * Answers `POST /__design/force` with the posted CSS, rewritten so a frame can force its interactions, and
+ * `GET /__design/force?key=<forceKeyOf>` with a rewrite it still holds, else a 404.
+ */
 export const forceMiddleware = (request: IncomingMessage, response: ServerResponse) => {
+  const key = request.method === 'GET' ? new URL(request.url ?? '', 'http://localhost').searchParams.get('key') : null;
+
+  if (key !== null) {
+    const known = knownForcedOf(key);
+
+    response.statusCode = known === undefined ? 404 : 200;
+    response.setHeader('content-type', 'text/css; charset=utf-8');
+    response.end(known ?? '');
+
+    return;
+  }
+
   if (request.method !== 'POST') {
     response.statusCode = 405;
     response.end();
