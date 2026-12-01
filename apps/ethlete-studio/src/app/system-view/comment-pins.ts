@@ -26,26 +26,15 @@ export const resolvedCommentsOf = (comments: ListedComment[]): ResolvedComment[]
 
 const interactionOf = (place: { interaction?: string }) => place.interaction ?? REST;
 
-type LiveSketches = { liveSketches?: ReadonlySet<string> };
+type PlacedOn = CommentPlace;
 
-type PlacedOn = CommentPlace & Pick<ListedComment, 'addressed'> & LiveSketches;
-
-const isOnPlace = (comment: PlacedOn, place: FramePlace) => {
-  const { liveSketches } = comment;
-  const gone =
-    comment.addressed?.reason === 'merge' ||
-    (!!liveSketches && !!comment.sketch?.createdAt && !liveSketches.has(comment.sketch.createdAt));
-  const sketch = gone ? undefined : comment.sketch;
-
-  return (
-    comment.part === place.part &&
-    comment.state === place.state &&
-    comment.size === place.size &&
-    interactionOf(comment) === interactionOf(place) &&
-    sketch?.target === place.sketch?.target &&
-    sketch?.variant === place.sketch?.variant
-  );
-};
+const isOnPlace = (comment: PlacedOn, place: FramePlace) =>
+  comment.part === place.part &&
+  comment.state === place.state &&
+  comment.size === place.size &&
+  interactionOf(comment) === interactionOf(place) &&
+  comment.sketch?.target === place.sketch?.target &&
+  comment.sketch?.variant === place.sketch?.variant;
 
 /** Whether the sketch view shows a comment: one made in this sketch, or one on a page the target is used in. */
 export const isInSketch = (
@@ -90,16 +79,13 @@ export const otherSizeCountOf = (frame: CanvasFrame, comments: ListedComment[]) 
     : 0;
 };
 
-/**
- * One pin per comment that sits on one of `frames`, on the frame `otherSizeFrameOf` picks for it. With `liveSketches`
- * (the `createdAt` of every sketch still listed) a comment of a sketch not in it pins on the part frame.
- */
+/** One pin per comment that sits on one of `frames`, on the frame `otherSizeFrameOf` picks for it. */
 export const pinsOf = (
   frames: CanvasFrame[],
-  { comments, liveSketches }: { comments: (ListedComment & { number?: number })[] } & LiveSketches,
+  { comments }: { comments: (ListedComment & { number?: number })[] },
 ): CanvasPin[] =>
   comments.flatMap((comment) => {
-    const frameId = otherSizeFrameOf(frames, { ...comment, liveSketches });
+    const frameId = otherSizeFrameOf(frames, comment);
     const last = comment.replies.at(-1);
 
     return frameId

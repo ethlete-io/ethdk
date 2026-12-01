@@ -3254,7 +3254,7 @@ const CASES = [
     },
   },
   {
-    name: 'a comment of a merged sketch pins on the part frame, replied or not, and a resolved sketch comment pins on its variant',
+    name: 'a comment of a merged sketch never pins on the part frame, replied or not, and a resolved sketch comment pins on its variant',
     pages: ['System', 'Wide'],
     viewport: WIDE,
     run: async (page, _state, target) => {
@@ -3329,9 +3329,9 @@ const CASES = [
           replies: [{ by: 'user', text: 'and one more', createdAt: '2026-11-03T10:00:00.000Z' }],
         });
 
-        const seen = await page
-          .waitForFunction((count) => document.querySelectorAll('ethlete-comment-pin').length >= count + 2, before, {
-            timeout: WAIT_MS,
+        const pinned = await page
+          .waitForFunction((count) => document.querySelectorAll('ethlete-comment-pin').length > count, before, {
+            timeout: 4000,
           })
           .then(
             () => true,
@@ -3339,8 +3339,8 @@ const CASES = [
           );
 
         return {
-          ok: seen,
-          detail: `pins on the part frame before ${before}, both merged-sketch comments pinned: ${seen}`,
+          ok: !pinned,
+          detail: `pins on the part frame before ${before}, a merged-sketch comment pinned: ${pinned}`,
         };
       } finally {
         for (const file of written) rmSync(file, { force: true });
