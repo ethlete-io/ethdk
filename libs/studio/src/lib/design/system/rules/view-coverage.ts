@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve } from 'path';
 import ts from 'typescript';
 import { sourceFileOf as moduleFileOf } from '../../vite-paths';
 import { ResolvedProduct } from '../resolve-product';
-import { partLinkOf } from '../sketch/part-definition';
+import { linkedComponentOf } from '../sketch/part-definition';
 import { sourceFileOf } from '../ts-source';
 
 const NAMED_VIEW_FILE = /-view\.component\.ts$/u;
@@ -17,15 +17,6 @@ const filesUnder = (dir: string): string[] =>
 
     return entry.isFile() ? [path] : [];
   });
-
-const linkedComponentOf = (source: string) => {
-  const link = partLinkOf(source);
-
-  if (link.kind === 'component') return link.path;
-  if (link.kind === 'route') return link.component;
-
-  return null;
-};
 
 const propertyNameOf = (node: ts.Node | undefined) =>
   node && (ts.isIdentifier(node) || ts.isStringLiteral(node)) ? node.text : undefined;

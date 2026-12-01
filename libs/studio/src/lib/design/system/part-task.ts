@@ -1,36 +1,19 @@
 import { writeDesignJsonFile } from './design-file';
 import { createHash } from 'crypto';
-import { posix, relative, resolve } from 'path';
+import { posix, relative } from 'path';
 import { appFilesOf } from './app-files';
-import { changedFilesOf, designHolds, FileHashes, isOptionalFileHashes } from './design-hash';
+import { changedFilesOf, designHolds, FileHashes } from './design-hash';
 import { DESIGN_DIR } from '../design-config';
 import { git, gitStatusOf, showFilesOf } from '../git-reader';
 import { matchesPattern } from './harness-config';
 import { buildReadyOf, BuildReadyInputs, checkBlockersOf } from './part-build-ready';
 import { readyMarkOf, readyPartOf } from './part-ready';
 import { reachableFilesOf, repoRootOf } from './reachable-files';
-import { readStampText } from './stamp-files';
 import { partKeyOf, ResolvedProduct } from './resolve-product';
-import { partLinkOf } from './sketch/part-definition';
+import { linkedComponentOf, partLinkOf } from './sketch/part-definition';
 import { headHoldsPart } from './sketch/edit-sketch';
 import { DIRECT_EDIT_PENDING } from './rules/direct-edit-pending';
-
-export const IMPLEMENTED_FILE = 'implemented.json';
-
-/**
- * The design hash a part was last implemented at, when, the props hash of each state it had then, and the hash of
- * each repository file its app component reached.
- */
-export type PartImplemented = {
-  hash: string;
-  at: string;
-  states: Record<string, string>;
-  files: FileHashes;
-  app: FileHashes;
-};
-
-/** An implemented record stored before file lists or app hashes, which reads as no record until an upgrade adds them. */
-export type LegacyImplemented = Omit<PartImplemented, 'files' | 'app'> & { files?: FileHashes; app?: FileHashes };
+import { implementedFileOf, PartImplemented, readImplemented } from './implemented-record';
 
 /** A part a task can build: its design hash, the component path its `implements` names, and the directory of its records. */
 export type TaskPart = { part: string; hash: string; dir: string; component: string; earlier?: string[] };
@@ -38,25 +21,8 @@ export type TaskPart = { part: string; hash: string; dir: string; component: str
 /** The states a task names: added since the implemented record, with changed props, or all when only the rest changed. */
 export type TaskStates = { added: string[]; changed: string[]; all: boolean };
 
-const implementedFileOf = (dir: string) => resolve(dir, IMPLEMENTED_FILE);
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
-
-const isRecordShape = (value: unknown): value is LegacyImplemented =>
-  isRecord(value) &&
-  typeof value['hash'] === 'string' &&
-  typeof value['at'] === 'string' &&
-  isRecord(value['states']) &&
-  Object.values(value['states']).every((hash) => typeof hash === 'string') &&
-  isOptionalFileHashes(value['files']) &&
-  isOptionalFileHashes(value['app']);
-
-const isImplemented = (value: unknown): value is PartImplemented =>
-  isRecordShape(value) && value.files !== undefined && value.app !== undefined;
-
-const isLegacyImplemented = (value: unknown): value is LegacyImplemented =>
-  isRecordShape(value) && !isImplemented(value);
 
 const sortedKeys = (_key: string, value: unknown) =>
   isRecord(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
@@ -67,26 +33,6 @@ export const stateHashOf = (props: unknown) =>
     .update(JSON.stringify(props, sortedKeys) ?? 'undefined')
     .digest('hex')
     .slice(0, 16);
-
-const implementedEntriesOf = <T>(dir: string, keep: (value: unknown) => value is T): Record<string, T> => {
-  const text = readStampText(implementedFileOf(dir));
-
-  if (text === null) return {};
-
-  try {
-    const parsed: unknown = JSON.parse(text);
-
-    return isRecord(parsed)
-      ? Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, T] => keep(entry[1])))
-      : {};
-  } catch {
-    return {};
-  }
-};
-
-export const readImplemented = (dir: string) => implementedEntriesOf(dir, isImplemented);
-
-export const readLegacyImplemented = (dir: string) => implementedEntriesOf(dir, isLegacyImplemented);
 
 /**
  * Records a part as implemented at its current hash with the props hash of each of its `states` and the `app` file
@@ -579,13 +525,6 @@ export const themingDirectivesOf = (source: string) => [
     (type) => `data-et-semantic-color="${type}" -> [etProvideColor] bound to injectSemanticColorTheme('${type}')`,
   ),
 ];
-
-/** The component an `implements` link names for compare, or `null` for none, an unreadable or a route-only link. */
-export const linkedComponentOf = (source: string) => {
-  const link = partLinkOf(source);
-
-  return link.kind === 'component' ? link.path : link.kind === 'route' ? link.component : null;
-};
 
 /** The repository files of a part's app component that changed since its implemented record. */
 export const changedAppFilesOf = (options: { product: ResolvedProduct; part: string; record: PartImplemented }) => {

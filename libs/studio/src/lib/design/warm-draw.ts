@@ -1,11 +1,11 @@
 import { AddressInfo } from 'net';
 import { chromiumOf } from './browser';
 import { DesignConfig } from './design-config';
-import { createDesignServer } from './serve';
+import { createDesignServer as CreateDesignServer } from './serve';
 import { StartHarnessServer } from './system/harness-server';
 import { createDrawQueue, INSPECT_BROWSER_ARGS } from './thumb';
 
-export type DesignServer = Awaited<ReturnType<typeof createDesignServer>>;
+export type DesignServer = Awaited<ReturnType<typeof CreateDesignServer>>;
 export type DrawQueue = ReturnType<typeof createDrawQueue>;
 
 /** The design server and Chromium the resident design process keeps up between requests. */
@@ -22,6 +22,11 @@ export type WarmDraw = {
 };
 
 export type Drawing = { server: DesignServer; base: string; queue: DrawQueue };
+
+// Imported lazily: a static import closes the cycle serve -> check-system -> warm-draw, and through that
+// cycle check-system can bind this module's real exports before a vi.mock of it applies.
+const createDesignServer = (options: Parameters<typeof CreateDesignServer>[0]) =>
+  import('./serve.js').then((serve) => serve.createDesignServer(options));
 
 const baseOf = (server: DesignServer) => `http://localhost:${(server.httpServer?.address() as AddressInfo).port}`;
 

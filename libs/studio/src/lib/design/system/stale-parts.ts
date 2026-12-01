@@ -13,14 +13,9 @@ import {
 import { partOwnerOf } from './inventory-approval';
 import { READY_FILE, readReady, readReadyEntries } from './part-ready';
 import { withProductLock } from './product-lock';
-import {
-  changedAppFilesOf,
-  doneParts,
-  IMPLEMENTED_FILE,
-  linkedComponentOf,
-  readImplemented,
-  readLegacyImplemented,
-} from './part-task';
+import { changedAppFilesOf, doneParts } from './part-task';
+import { IMPLEMENTED_FILE, readImplemented, readLegacyImplemented } from './implemented-record';
+import { linkedComponentOf } from './sketch/part-definition';
 import {
   addedBaselineEntriesOf,
   baselineLineOf,

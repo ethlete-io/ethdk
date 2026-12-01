@@ -2,7 +2,7 @@ import { writeDesignJsonFile } from './design-file';
 import { existsSync, readFileSync } from 'fs';
 import { relative, resolve } from 'path';
 import { implementationBaselineFileOf } from './implementation-baseline';
-import { IMPLEMENTED_FILE } from './part-task';
+import { IMPLEMENTED_FILE } from './implemented-record';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);

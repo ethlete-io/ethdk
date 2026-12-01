@@ -18,7 +18,7 @@ import {
 import { DesignHash, designHashOf, designHolds, FileHashes, fileHashesOf, hashOfFiles, sha16 } from './design-hash';
 import { harnessOf } from './harness-map';
 import { readRecordedActions } from './part-ready';
-import { readImplemented } from './part-task';
+import { readImplemented } from './implemented-record';
 import { Problem } from './problem';
 import { repoRootOf } from './reachable-files';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from './resolve-product';

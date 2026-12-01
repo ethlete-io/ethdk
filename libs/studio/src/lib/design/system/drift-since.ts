@@ -1,5 +1,5 @@
 import { gitOrNull } from './base-checkout';
-import { PartImplemented } from './part-task';
+import { PartImplemented } from './implemented-record';
 
 const DRIFT_COMMITS_SHOWN = 10;
 

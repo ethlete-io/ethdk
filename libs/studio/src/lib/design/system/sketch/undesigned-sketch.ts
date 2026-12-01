@@ -13,7 +13,6 @@ import { compareFrameOf, harnessShotOf } from '../harness-shot';
 import { harnessUrlOf } from '../part-compare';
 import { LiveError } from '../live-compare';
 import { liveBuiltShotOf } from '../live-built-shot';
-import { linkedComponentOf } from '../part-task';
 import { Problem } from '../problem';
 import { withProductLock } from '../product-lock';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from '../resolve-product';
@@ -21,7 +20,7 @@ import { productModuleIdOf } from '../system-modules';
 import { angularCompilerOf, componentTemplateOf, missingStateOf, undesignedBranchesOf } from '../undesigned-branches';
 import { journaled } from '../write-journal';
 import { discardSketch } from './discard-sketch';
-import { builtPictureModuleOf } from './part-definition';
+import { builtPictureModuleOf, linkedComponentOf } from './part-definition';
 import {
   changedSinceReadyOf,
   createSketch,

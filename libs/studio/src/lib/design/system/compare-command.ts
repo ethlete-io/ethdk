@@ -66,14 +66,8 @@ import {
   pointerOpensOf,
   slotOnlyStatesOf,
 } from './part-compare';
-import {
-  affectedPartsOf,
-  implementedHolds,
-  linkedTaskPartOf,
-  markImplemented,
-  readImplemented,
-  TaskPart,
-} from './part-task';
+import { affectedPartsOf, implementedHolds, linkedTaskPartOf, markImplemented, TaskPart } from './part-task';
+import { readImplemented } from './implemented-record';
 import { appFilesOf } from './app-files';
 import { driftSinceOf } from './drift-since';
 import { repoRootOf } from './reachable-files';

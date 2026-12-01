@@ -513,6 +513,13 @@ export const partLinkOf = (source: string): PartLinkSource => {
     : { kind: 'route', route, component };
 };
 
+/** The component an `implements` link names for compare, or `null` for none, an unreadable or a route-only link. */
+export const linkedComponentOf = (source: string) => {
+  const link = partLinkOf(source);
+
+  return link.kind === 'component' ? link.path : link.kind === 'route' ? link.component : null;
+};
+
 const linkFieldOf = (source: string) => {
   const { file, definition } = definitionOf(source);
   const field = definition ? fieldOf(definition, 'implements') : undefined;

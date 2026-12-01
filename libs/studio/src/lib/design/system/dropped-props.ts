@@ -7,7 +7,7 @@ import { DROPPED_PROP_RULE, STATE_NO_SOURCE_RULE, STATE_UNDESIGNED_RULE } from '
 import { productFedPropsOf, productSampledPropsOf } from './harness-samples';
 import { designOnlyPropsOf, pointerOpensOf } from './part-compare';
 import { Problem } from './problem';
-import { linkedComponentOf } from './part-task';
+import { linkedComponentOf } from './sketch/part-definition';
 import { partKeyOf, ResolvedProduct } from './resolve-product';
 import { appSourcesOf, selectorOf } from './rules/implemented-components';
 import { KNOWN_UNBOUND_INPUTS } from './rules/unbound-input-known';

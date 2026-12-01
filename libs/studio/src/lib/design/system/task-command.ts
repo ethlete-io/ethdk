@@ -27,7 +27,6 @@ import {
   nonIdentifierSwapFilesOf,
   notImplementationFilesOf,
   ownerPartsOf,
-  readImplemented,
   TaskPart,
   themingDirectivesOf,
   taskPartOf,
@@ -36,6 +35,7 @@ import {
   verifyRangeOf,
   wiringFilesOf,
 } from './part-task';
+import { readImplemented } from './implemented-record';
 import { repoRootOf } from './reachable-files';
 import { partKeyOf, ResolvedProduct } from './resolve-product';
 import { THEMING_TEXT } from './theming-text';

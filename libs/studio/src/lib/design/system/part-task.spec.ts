@@ -13,17 +13,15 @@ import {
   filesOutsideOf,
   gitLastCommitOf,
   importersOf,
-  IMPLEMENTED_FILE,
   markImplemented,
   nonIdentifierSwapFilesOf,
-  readImplemented,
-  readLegacyImplemented,
   stateHashOf,
   themingDirectivesOf,
   taskPartOf,
   taskStatesOf,
   verifyRangeOf,
 } from './part-task';
+import { IMPLEMENTED_FILE, readImplemented, readLegacyImplemented } from './implemented-record';
 import { resolveProduct } from './resolve-product';
 import { designTask, PartActionFailures } from './task-command';
 import { THEMING_TEXT } from './theming-text';
