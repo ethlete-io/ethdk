@@ -1,10 +1,15 @@
 import { RoundStageStructureWithMatchesView } from '@ethlete/types';
 import { componentWrapperDecorator, Meta, StoryFn } from '@storybook/angular';
-import { BRACKET_DATA_LAYOUT, BRACKET_FINAL_ALIGNMENT } from '@ethlete/components/bracket';
+import {
+  BRACKET_DATA_LAYOUT,
+  BRACKET_FINAL_ALIGNMENT,
+  SWISS_BRACKET_ROUND_TYPE,
+  TOURNAMENT_MODE,
+} from '@ethlete/components/bracket';
 import { BracketDataSource } from '../integrations/base';
 import { generateBracketDataForEthlete } from '../integrations/ethlete';
 import { StorybookBracketComponent } from './bracket-storybook.component';
-import { ET_DUMMY_DATA_SWISS } from './dummy-data';
+import { ET_DUMMY_DATA_SWISS, ET_DUMMY_DATA_SWISS_NO_ELIMINATION } from './dummy-data';
 import { generateDoubleEliminationBracket, generateSingleEliminationBracket } from './generate-bracket';
 
 export default {
@@ -316,5 +321,32 @@ export const Swiss = {
   render: Template,
   args: {
     source: generateBracketDataForEthlete(ET_DUMMY_DATA_SWISS as unknown as RoundStageStructureWithMatchesView[]),
+  },
+};
+
+/** A swiss stage in `TOURNAMENT_MODE.SWISS`: every team plays every round and nobody is eliminated. */
+export const SwissWithoutElimination = {
+  render: Template,
+  args: {
+    source: {
+      mode: TOURNAMENT_MODE.SWISS,
+      rounds: ET_DUMMY_DATA_SWISS_NO_ELIMINATION.map((_, index) => ({
+        id: `r${index}`,
+        type: SWISS_BRACKET_ROUND_TYPE.SWISS,
+        name: `Round ${index + 1}`,
+        data: null,
+      })),
+      matches: ET_DUMMY_DATA_SWISS_NO_ELIMINATION.flatMap((matches, index) =>
+        matches.map(([id, home, away, winner]) => ({
+          id,
+          roundId: `r${index}`,
+          home,
+          away,
+          winner,
+          status: 'completed' as const,
+          data: null,
+        })),
+      ),
+    } satisfies BracketDataSource<null, null>,
   },
 };
