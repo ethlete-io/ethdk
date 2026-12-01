@@ -55,6 +55,9 @@ export class OverlayRef<T = any, R = any> {
   _isBackdropCloseControlledExternally = false;
   _isCloseFnCloseControlledExternally = false;
 
+  /** @internal */
+  _skipLeaveAnimation = false;
+
   get _internalDisableClose() {
     return this._disableCloseFromInternalInitiators.size > 0;
   }
@@ -76,6 +79,16 @@ export class OverlayRef<T = any, R = any> {
   }
 
   close(result?: R, force?: boolean): void {
+    this.requestClose({ result, force });
+  }
+
+  /** @internal */
+  _closeWithoutAnimation() {
+    this.requestClose({ skipLeaveAnimation: true });
+  }
+
+  private requestClose(options: { result?: R; force?: boolean; skipLeaveAnimation?: boolean }) {
+    const { result, force, skipLeaveAnimation = false } = options;
     if (this._isClosing) {
       return;
     }
@@ -95,28 +108,34 @@ export class OverlayRef<T = any, R = any> {
     this._isClosing = true;
     this._result = result;
 
-    this._containerInstance.animatedLifecycle.state$
-      .pipe(
-        filter((event) => event === 'leaving'),
-        take(1),
-        takeUntil(this.afterClosed()),
-      )
-      .subscribe(() => {
-        this._ref.overlayRef.detachBackdrop();
-      });
+    this._skipLeaveAnimation = skipLeaveAnimation;
 
-    this._containerInstance.animatedLifecycle.state$
-      .pipe(
-        filter((event) => event === 'left'),
-        take(1),
-        takeUntil(this.afterClosed()),
-      )
-      .subscribe(() => {
-        this.finishOverlayClose();
-      });
+    if (!skipLeaveAnimation) {
+      this._containerInstance.animatedLifecycle.state$
+        .pipe(
+          filter((event) => event === 'leaving'),
+          take(1),
+          takeUntil(this.afterClosed()),
+        )
+        .subscribe(() => {
+          this._ref.overlayRef.detachBackdrop();
+        });
+
+      this._containerInstance.animatedLifecycle.state$
+        .pipe(
+          filter((event) => event === 'left'),
+          take(1),
+          takeUntil(this.afterClosed()),
+        )
+        .subscribe(() => {
+          this.finishOverlayClose();
+        });
+    }
 
     this._beforeClosed.next(result);
     this._beforeClosed.complete();
+
+    if (skipLeaveAnimation) this.finishOverlayClose();
   }
 
   afterOpened() {

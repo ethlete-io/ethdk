@@ -17,6 +17,7 @@ import {
   defineRootProvider,
   injectOverlayRuntime,
   isElement,
+  OverlayRuntimeAnimationDelegate,
   OverlayRuntimeRef,
   resolveOverlayLayer,
   RuntimeError,
@@ -111,6 +112,22 @@ const resolveTypedConfig = <TComponent extends object, TResult>(
 
 const stripQueryAndFragment = (url: string) => url.split(/[?#]/, 1)[0];
 
+const withOptionalLeaveAnimation = (
+  shouldSkipLeaveAnimation: () => boolean,
+  delegate?: OverlayRuntimeAnimationDelegate,
+): OverlayRuntimeAnimationDelegate => ({
+  ...delegate,
+  leave: (context) => {
+    if (shouldSkipLeaveAnimation()) {
+      context.lifecycle.forceLeftState();
+    } else if (delegate?.leave) {
+      delegate.leave(context);
+    } else {
+      context.lifecycle.leave();
+    }
+  },
+});
+
 const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
   (): OverlayManager => {
     const overlayRuntime = injectOverlayRuntime();
@@ -187,6 +204,7 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
         bindings: config.bindings,
         role,
         positionStrategy,
+        animationDelegate: withOptionalLeaveAnimation(internals.shouldSkipLeaveAnimation),
         hasBackdrop: resolveOverlayHasBackdrop(config),
         modal,
         autoFocus: config.autoFocus,
@@ -254,7 +272,10 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
           ],
           role,
           positionStrategy: controller.initialMountConfig.positionStrategy,
-          animationDelegate: controller.initialMountConfig.animationDelegate,
+          animationDelegate: withOptionalLeaveAnimation(
+            internals.shouldSkipLeaveAnimation,
+            controller.initialMountConfig.animationDelegate,
+          ),
           hasBackdrop: controller.initialMountConfig.hasBackdrop,
           modal,
           autoFocus: resolvedConfig.autoFocus,

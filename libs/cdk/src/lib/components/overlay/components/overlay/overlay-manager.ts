@@ -449,6 +449,8 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
 
     const setupBeforeClosedHandler = <T, R>(overlayRef: OverlayRef<T, R>) => {
       overlayRef.beforeClosed().subscribe(() => {
+        if (overlayRef._skipLeaveAnimation) return;
+
         const strategy = overlayStrategies.get(overlayRef);
 
         if (strategy?.onBeforeLeave) {

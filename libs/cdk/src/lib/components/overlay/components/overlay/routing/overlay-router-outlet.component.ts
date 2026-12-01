@@ -107,24 +107,20 @@ export class OverlayRouterOutletComponent {
     return wrappers[currentPageIndex]?.nativeElement ?? null;
   });
 
+  private transitionType = computed(() => {
+    const type = this.router.suppressRouteTransition() ? 'none' : this.router.transitionType();
+
+    return type !== 'none' && this.keepDisabledTransition() ? 'fade' : type;
+  });
+
   hostClassBindings = signalHostClasses({
     'et-overlay-router-outlet-nav-dir--backward': computed(() => this.router.navigationDirection() === 'backward'),
     'et-overlay-router-outlet-nav-dir--forward': computed(() => this.router.navigationDirection() === 'forward'),
-    'et-overlay-router-outlet-transition--slide': computed(
-      () => this.router.transitionType() === 'slide' && !this.keepDisabledTransition(),
-    ),
-    'et-overlay-router-outlet-transition--fade': computed(
-      () =>
-        this.router.transitionType() === 'fade' ||
-        (this.keepDisabledTransition() && this.router.transitionType() !== 'none'),
-    ),
-    'et-overlay-router-outlet-transition--overlay': computed(
-      () => this.router.transitionType() === 'overlay' && !this.keepDisabledTransition(),
-    ),
-    'et-overlay-router-outlet-transition--vertical': computed(
-      () => this.router.transitionType() === 'vertical' && !this.keepDisabledTransition(),
-    ),
-    'et-overlay-router-outlet-transition--none': computed(() => this.router.transitionType() === 'none'),
+    'et-overlay-router-outlet-transition--slide': computed(() => this.transitionType() === 'slide'),
+    'et-overlay-router-outlet-transition--fade': computed(() => this.transitionType() === 'fade'),
+    'et-overlay-router-outlet-transition--overlay': computed(() => this.transitionType() === 'overlay'),
+    'et-overlay-router-outlet-transition--vertical': computed(() => this.transitionType() === 'vertical'),
+    'et-overlay-router-outlet-transition--none': computed(() => this.transitionType() === 'none'),
     'et-overlay-router-outlet--disabled': this.disabled,
     'et-overlay-router-outlet--has-disabled-template': this.outletDisabledTemplate,
     'et-overlay-router-outlet--has-shared-route-template': this.sharedRouteTemplate,

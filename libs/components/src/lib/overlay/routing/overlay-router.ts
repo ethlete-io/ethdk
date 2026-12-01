@@ -1,11 +1,13 @@
-import { Location } from '@angular/common';
+import { Location, PopStateEvent } from '@angular/common';
 import {
   DestroyRef,
   InjectionToken,
+  Injector,
   StaticProvider,
   Signal,
   Type,
   WritableSignal,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -13,20 +15,29 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { NavigationCancel, NavigationEnd, NavigationError, NavigationSkipped, Router } from '@angular/router';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import {
+  NavigationCancel,
+  NavigationEnd,
+  NavigationError,
+  NavigationSkipped,
+  NavigationStart,
+  Router,
+} from '@angular/router';
 import {
   createComponentId,
   defineProvider,
   fromNextFrame,
   injectQueryParam,
   injectRoute,
+  nextFrame,
   toInjectFn,
   toProvideFn,
   toToken,
 } from '@ethlete/core';
-import { asapScheduler, filter, map, observeOn, switchMap, take, tap } from 'rxjs';
+import { Subscription, asapScheduler, filter, fromEventPattern, map, observeOn, switchMap, take, tap } from 'rxjs';
 import { OVERLAY_REF } from '../overlay-ref';
+import { getOverlayRefInternals } from '../overlay-ref-internal';
 
 export const OVERLAY_ROUTER_CONFIG_TOKEN = new InjectionToken<OverlayRouterConfig>('OVERLAY_ROUTER_CONFIG_TOKEN');
 
@@ -112,6 +123,9 @@ export type OverlayRouter = {
   /** The transition to play when navigating between routes. */
   transitionType: WritableSignal<OverlayRouterTransitionType>;
 
+  /** @internal */
+  skipRouteTransition: Signal<boolean>;
+
   /** The direction of the current navigation. */
   navigationDirection: WritableSignal<OverlayRouterNavigationDirection>;
 
@@ -157,11 +171,55 @@ export type OverlayRouter = {
   navigateToInitialRoute: () => void;
 };
 
+const watchBrowserVisualTransition = (router: Router, location: Location | null) => {
+  const destroyRef = inject(DestroyRef);
+  let visualTransitionUrl: string | undefined;
+  let visualTransitionId: number | undefined;
+
+  fromEventPattern<PopStateEvent>(
+    (listener) => location?.subscribe(listener),
+    (_, subscription?: Subscription) => subscription?.unsubscribe(),
+  )
+    .pipe(
+      filter((event) => event.type === 'popstate'),
+      tap((event) => {
+        visualTransitionUrl =
+          event.hasUAVisualTransition === true && event.url !== undefined
+            ? router.serializeUrl(router.parseUrl(event.url))
+            : undefined;
+      }),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
+
+  router.events
+    .pipe(
+      filter((event) => event instanceof NavigationStart || event instanceof NavigationSkipped),
+      tap((event) => {
+        const navigation = router.currentNavigation();
+        visualTransitionId =
+          event instanceof NavigationStart &&
+          navigation?.trigger === 'popstate' &&
+          visualTransitionUrl !== undefined &&
+          visualTransitionUrl === router.serializeUrl(navigation.initialUrl)
+            ? event.id
+            : undefined;
+        visualTransitionUrl = undefined;
+      }),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
+
+  return () => visualTransitionId !== undefined && router.lastSuccessfulNavigation()?.id === visualTransitionId;
+};
+
 const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
   (): OverlayRouter => {
     const overlayRef = inject(OVERLAY_REF);
     const config = inject(OVERLAY_ROUTER_CONFIG_TOKEN);
     const location = inject(Location, { optional: true });
+    const injector = inject(Injector);
+    const destroyRef = inject(DestroyRef);
     const id = createComponentId('ovr');
     let syncUrl = config.syncUrl ?? false;
     let ownHistoryEntries = 0;
@@ -194,6 +252,11 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
     const extraRoutes = signal<OverlayRoute[]>([]);
 
     const transitionType = signal<OverlayRouterTransitionType>('slide');
+
+    const skipRouteTransition = signal(false);
+    let cancelTransitionReset: (() => void) | undefined;
+
+    destroyRef.onDestroy(() => cancelTransitionReset?.());
 
     const navigationDirection = signal<OverlayRouterNavigationDirection>('forward');
 
@@ -262,7 +325,7 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
         .then(settled, () => settled(false));
     };
 
-    const updateCurrentRoute = (r: string) => {
+    const updateCurrentRoute = (r: string, skipTransition = false) => {
       if (r === syncCurrentRoute()) return false;
 
       if (routes().findIndex((rt) => rt.path === r) === -1) {
@@ -271,6 +334,22 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
         }
 
         return false;
+      }
+
+      cancelTransitionReset?.();
+      skipRouteTransition.set(skipTransition);
+
+      if (skipTransition) {
+        const render = afterNextRender(
+          () => {
+            // The outlet applies its animation end classes two frames after rendering the new page.
+            cancelTransitionReset = nextFrame(() => {
+              cancelTransitionReset = nextFrame(() => skipRouteTransition.set(false));
+            });
+          },
+          { injector },
+        );
+        cancelTransitionReset = () => render.destroy();
       }
 
       syncCurrentRoute.set(r);
@@ -381,8 +460,9 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
       resolvedRoute: OverlayRouterResolvedPath;
       from: string;
       navigateConfig?: OverlayRouterNavigateConfig;
+      skipTransition?: boolean;
     }) => {
-      const { resolvedRoute, from, navigateConfig } = commit;
+      const { resolvedRoute, from, navigateConfig, skipTransition } = commit;
 
       const allRoutes = routes();
       const targetDirectionHint = allRoutes.find((rt) => rt.path === resolvedRoute.route)?.navigationDirection?.to;
@@ -403,7 +483,7 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
 
       navigationDirection.set(animationDirection);
 
-      if (updateCurrentRoute(resolvedRoute.route)) {
+      if (updateCurrentRoute(resolvedRoute.route, skipTransition)) {
         history.update((h) => (historyDirection === 'backward' ? h.slice(0, -1) : [...h, from]));
       }
     };
@@ -472,6 +552,7 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
       route = injectRoute();
 
       const currentRouteQueryParam = injectQueryParam(id);
+      const browserPlayedTransition = watchBrowserVisualTransition(angularRouter, location);
 
       updateBrowserUrl(syncCurrentRoute());
 
@@ -506,12 +587,20 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
             return;
           }
 
+          const skipTransition = browserPlayedTransition();
+
           // The user navigated back or forward using the browser history
           if (!r) {
             ownHistoryEntries = 0;
 
             // The route query param no longer exists - close the overlay
-            overlayRef.close();
+            const internals = getOverlayRefInternals(overlayRef);
+
+            if (skipTransition && internals) {
+              internals.closeWithoutAnimation();
+            } else {
+              overlayRef.close();
+            }
 
             if (!isClosing) {
               updateBrowserUrl(syncCurrentRoute());
@@ -536,6 +625,7 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
                   resolvedRoute,
                   from: curr,
                   navigateConfig: { navigationDirection: isForward ? 'forward' : 'backward' },
+                  skipTransition,
                 });
                 nativeBrowserBackStack.set(nextStack);
               },
@@ -611,7 +701,7 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
         .subscribe();
     };
 
-    inject(DestroyRef).onDestroy(() => {
+    destroyRef.onDestroy(() => {
       destroyed = true;
 
       if (!syncUrl || closingNavigation === 'pending' || closingNavigation === 'navigated') return;
@@ -630,6 +720,7 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
       currentRoute,
       extraRoutes,
       transitionType,
+      skipRouteTransition: skipRouteTransition.asReadonly(),
       navigationDirection,
       canGoBack,
       navigationPending,

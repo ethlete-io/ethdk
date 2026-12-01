@@ -23,6 +23,8 @@ export type OverlayRefInternals<TComponent extends object = object, TResult = un
   attachRuntime: (runtimeRef: OverlayRuntimeRef<TComponent, TResult>, injector: Injector) => void;
   attachComponentInstanceOverride: (getter: () => TComponent | null) => void;
   closeVia: (source: OverlayRuntimeCloseSource, result?: TResult) => void;
+  closeWithoutAnimation: () => void;
+  shouldSkipLeaveAnimation: () => boolean;
   /** True from the moment a close was accepted until the overlay is destroyed. */
   isClosing: () => boolean;
   attachLayout: (layout: Signal<OverlayLayout | null>) => void;
@@ -43,6 +45,7 @@ export const createOverlayRef = <TComponent extends object, TResult = unknown>(c
   let id = '';
   let _runtimeRef: OverlayRuntimeRef<TComponent, TResult> | null = null;
   let _componentInstanceOverride: (() => TComponent | null) | null = null;
+  let skipLeaveAnimation = false;
   let dismissResult: TResult | undefined;
   let sizing: OverlayRefSizing | null = null;
 
@@ -186,6 +189,16 @@ export const createOverlayRef = <TComponent extends object, TResult = unknown>(c
       _componentInstanceOverride = getter;
     },
     closeVia: (source, result) => _runtimeRef?.close(result, source),
+    closeWithoutAnimation: () => {
+      skipLeaveAnimation = true;
+
+      try {
+        _runtimeRef?.close();
+      } finally {
+        skipLeaveAnimation = false;
+      }
+    },
+    shouldSkipLeaveAnimation: () => skipLeaveAnimation,
     isClosing: () => {
       const state = _runtimeRef?.state();
 

@@ -1,8 +1,11 @@
 import { ComponentType } from '@angular/cdk/portal';
+import { Location, PopStateEvent } from '@angular/common';
 import {
   DestroyRef,
   InjectionToken,
+  Injector,
   Provider,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -10,10 +13,10 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
-import { createComponentId, fromNextFrame, injectQueryParam, injectRoute } from '@ethlete/core';
-import { map, switchMap } from 'rxjs';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationSkipped, NavigationStart, Router } from '@angular/router';
+import { createComponentId, fromNextFrame, injectQueryParam, injectRoute, nextFrame } from '@ethlete/core';
+import { Subscription, filter, fromEventPattern, map, switchMap, tap } from 'rxjs';
 import { OverlayRef } from '../overlay-ref';
 
 /**
@@ -79,10 +82,60 @@ export type OverlayRouterNavigateConfig = {
  */
 export type OverlayRouterTransitionType = 'slide' | 'fade' | 'overlay' | 'vertical' | 'none';
 
+const watchBrowserVisualTransition = (router: Router, location: Location | null) => {
+  const destroyRef = inject(DestroyRef);
+  let visualTransitionUrl: string | undefined;
+  let visualTransitionId: number | undefined;
+
+  fromEventPattern<PopStateEvent>(
+    (listener) => location?.subscribe(listener),
+    (_, subscription?: Subscription) => subscription?.unsubscribe(),
+  )
+    .pipe(
+      filter((event) => event.type === 'popstate'),
+      tap((event) => {
+        visualTransitionUrl =
+          event.hasUAVisualTransition === true && event.url !== undefined
+            ? router.serializeUrl(router.parseUrl(event.url))
+            : undefined;
+      }),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
+
+  router.events
+    .pipe(
+      filter((event) => event instanceof NavigationStart || event instanceof NavigationSkipped),
+      tap((event) => {
+        const navigation = router.currentNavigation();
+        visualTransitionId =
+          event instanceof NavigationStart &&
+          navigation?.trigger === 'popstate' &&
+          visualTransitionUrl !== undefined &&
+          visualTransitionUrl === router.serializeUrl(navigation.initialUrl)
+            ? event.id
+            : undefined;
+        visualTransitionUrl = undefined;
+      }),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
+
+  return () => visualTransitionId !== undefined && router.lastSuccessfulNavigation()?.id === visualTransitionId;
+};
+
 /**
  * @deprecated `@ethlete/cdk` is in maintenance mode. Use the `@ethlete/components` equivalent instead - see https://ethlete-sdk-docs.web.app/cdk/migration, and run `nx g @ethlete/cdk:migrate-from-cdk` to rewrite the mechanical parts. Intent to remove in v6.
  */
 export class OverlayRouterService {
+  private injector = inject(Injector);
+  private destroyRef = inject(DestroyRef);
+  private skipRouteTransition = signal(false);
+  private cancelTransitionReset: (() => void) | undefined;
+
+  /** @internal */
+  readonly suppressRouteTransition = this.skipRouteTransition.asReadonly();
+
   _router = inject(Router);
   _id = createComponentId('ovr');
   _overlayRef = inject(OverlayRef);
@@ -143,6 +196,8 @@ export class OverlayRouterService {
   navigationDirection = signal<OverlayRouterNavigationDirection>('forward');
 
   constructor() {
+    const browserPlayedTransition = watchBrowserVisualTransition(this._router, inject(Location));
+
     this._disableCloseOnNavigation();
     this._updateBrowserUrl(this._syncCurrentRoute());
 
@@ -157,32 +212,25 @@ export class OverlayRouterService {
           return;
         }
 
-        // The user navigated back or forward using the browser history
+        const skipTransition = browserPlayedTransition();
+
         if (!route) {
-          // The route query param no longer exists - close the overlay
-          this._overlayRef.close();
+          if (skipTransition) {
+            this._overlayRef._closeWithoutAnimation();
+          } else {
+            this._overlayRef.close();
+          }
         } else if (route !== this._syncCurrentRoute()) {
           const navStack = this._nativeBrowserTempBackNavigationStack();
-          const currentRoute = this._syncCurrentRoute();
+          const isForward = navStack.length > 0 && route === navStack.at(-1);
+          const nextStack = isForward ? navStack.slice(0, -1) : [...navStack, this._syncCurrentRoute()];
 
-          if (!navStack.length) {
-            // If the nav stack is empty the only way to navigate is back.
-            this.navigate(route, { navigationDirection: 'backward' });
-            this._nativeBrowserTempBackNavigationStack.set([currentRoute]);
-          } else {
-            const lastItem = navStack[navStack.length - 1];
-
-            if (route === lastItem) {
-              // The new route matches the last item in the back nav stack.
-              // This means we are going forward again.
-              this.navigate(route, { navigationDirection: 'forward' });
-              this._nativeBrowserTempBackNavigationStack.set(navStack.slice(0, -1));
-            } else {
-              // Else we are going back.
-              this.navigate(route, { navigationDirection: 'backward' });
-              this._nativeBrowserTempBackNavigationStack.set([...navStack, currentRoute]);
-            }
-          }
+          this.navigateTo({
+            route,
+            config: { navigationDirection: isForward ? 'forward' : 'backward' },
+            skipTransition,
+          });
+          this._nativeBrowserTempBackNavigationStack.set(nextStack);
         } else {
           // The navigation was triggered by ui interaction. Clear the back nav stack.
           this._nativeBrowserTempBackNavigationStack.set([]);
@@ -190,13 +238,26 @@ export class OverlayRouterService {
       });
     });
 
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
+      this.cancelTransitionReset?.();
       // Remove the dialog route from the browser url
       this._updateBrowserUrl(undefined);
     });
   }
 
   navigate(route: string | (string | number)[], config?: OverlayRouterNavigateConfig) {
+    this.navigateTo({ route, config });
+  }
+
+  private navigateTo({
+    route,
+    config,
+    skipTransition,
+  }: {
+    route: string | (string | number)[];
+    config?: OverlayRouterNavigateConfig;
+    skipTransition?: boolean;
+  }) {
     const resolvedRoute = this.resolvePath(route);
     if (config?.navigationDirection) {
       this.navigationDirection.set(config.navigationDirection);
@@ -206,7 +267,7 @@ export class OverlayRouterService {
       this.navigationDirection.set('forward');
     }
 
-    this._updateCurrentRoute(resolvedRoute.route);
+    this.updateCurrentRoute(resolvedRoute.route, skipTransition);
   }
 
   resolvePath(route: string | (string | number)[]) {
@@ -270,11 +331,31 @@ export class OverlayRouterService {
   }
 
   _updateCurrentRoute(route: string) {
+    this.updateCurrentRoute(route);
+  }
+
+  private updateCurrentRoute(route: string, skipTransition = false) {
     if (route === this._syncCurrentRoute()) return;
 
     if (this.routes().findIndex((r) => r.path === route) === -1) {
       console.error(`The route "${route}" does not exist.`, this._config);
       return;
+    }
+
+    this.cancelTransitionReset?.();
+    this.skipRouteTransition.set(skipTransition);
+
+    if (skipTransition) {
+      const render = afterNextRender(
+        () => {
+          // The outlet applies its animation end classes two frames after rendering the new page.
+          this.cancelTransitionReset = nextFrame(() => {
+            this.cancelTransitionReset = nextFrame(() => this.skipRouteTransition.set(false));
+          });
+        },
+        { injector: this.injector },
+      );
+      this.cancelTransitionReset = () => render.destroy();
     }
 
     this._syncCurrentRoute.set(route);
@@ -298,8 +379,16 @@ export class OverlayRouterService {
   }
 
   private _disableCloseOnNavigation() {
-    // @ts-expect-error - private property
-    this._overlayRef._cdkRef.overlayRef._locationChanges?.unsubscribe?.();
+    const cdkRef = this._overlayRef._cdkRef.overlayRef as unknown as {
+      _locationChanges?: (() => void) | { unsubscribe: () => void };
+    };
+    const cleanup = cdkRef._locationChanges;
+
+    if (typeof cleanup === 'function') {
+      cleanup();
+    } else {
+      cleanup?.unsubscribe();
+    }
   }
 }
 

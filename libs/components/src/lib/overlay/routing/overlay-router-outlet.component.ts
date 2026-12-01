@@ -121,7 +121,7 @@ export class OverlayRouterOutletComponent {
   });
 
   protected transitionType = computed(() => {
-    const type = this.router.transitionType();
+    const type = this.router.skipRouteTransition() ? 'none' : this.router.transitionType();
 
     if (type !== 'none' && this.keepDisabledTransition()) {
       return 'fade';
