@@ -398,6 +398,8 @@ Size a non-anchored overlay in percentages rather than viewport units (`80%`, no
 
 On a touch device a bottom sheet sits on the soft keyboard while it is open: the sheet is lifted by the keyboard's height and its `maxHeight` is capped to the space above it, so a focused input inside the sheet stays visible. Desktop and a closed keyboard are unaffected.
 
+A sheet fills the gap past its docked edge with the surface color during the opening bounce and a rubber-band drag. The fill sits on its own layer, so a `box-shadow` that the app sets on the pane through `containerClass` does not remove it.
+
 When a bottom sheet opens over another open bottom sheet, the lower sheet steps back: it scales to `0.92` and moves `10px` up, so its top edge shows above the new sheet, and the new sheet's backdrop darkens it. It returns to its place as soon as the top sheet starts to close. Each lower sheet gets the `et-overlay--stacked` class while it is covered. Other layouts do not stack, and an overlay of another layout on top of a bottom sheet leaves it in place.
 
 ### Strategy stylesheets

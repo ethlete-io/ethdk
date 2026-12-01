@@ -8,19 +8,29 @@
   }
 
   .et-overlay.et-with-default-animation {
-    /* Color of the overshoot filler painted past a sheet's docked edge (see the per-direction
-     box-shadows below). Sourced from the surface token — which the container always forces onto
-     the host by elevation — because most sheet content (e.g. a date picker) paints its background
-     on a nested element, leaving the host itself transparent, so `inherit` would paint nothing.
-     Falls back to transparent (no filler) for overlays opened without surface themes. */
     --_et-overlay-overshoot-fill: var(--et-surface-background, transparent);
 
-    @media (pointer: coarse) {
-      &:where(.et-overlay--bottom-sheet, .et-overlay--top-sheet, .et-overlay--left-sheet, .et-overlay--right-sheet) {
+    &:where(.et-overlay--bottom-sheet, .et-overlay--top-sheet, .et-overlay--left-sheet, .et-overlay--right-sheet) {
+      /* The fill extends past the pane's docked edge. The rounded content root keeps its own overflow clip. */
+      overflow: visible;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+      }
+
+      @media (pointer: coarse) {
         /* Android Chrome can show an unpainted frame when the first drag transforms a large
            scrollable sheet. Keep its compositor layer ready while it is open. */
         will-change: transform;
       }
+    }
+
+    &:is(.et-overlay--bottom-sheet, .et-overlay--top-sheet)::before {
+      inset-inline: calc(-1 * var(--et-overlay-surface-border-width));
     }
 
     &.et-overlay--bottom-sheet {
@@ -41,12 +51,10 @@
         transition: transform 150ms var(--ease-in-5);
       }
 
-      /* Hide the spring overshoot: the sheet momentarily springs past its docked edge, which
-       would reveal the page behind it. A solid, zero-blur offset box-shadow paints a 50px block
-       just past that edge in the surface color, filling the gap. A shadow (not a pseudo-element)
-       is used deliberately: sheets keep `overflow: hidden` to clip their rounded corners, and an
-       element's own box-shadow is not clipped by its own overflow — a child/`::after` would be. */
-      box-shadow: 0 50px 0 0 var(--_et-overlay-overshoot-fill);
+      &::before {
+        inset-block-start: calc(-1 * var(--et-overlay-surface-border-width));
+        box-shadow: 0 50px 0 0 var(--_et-overlay-overshoot-fill);
+      }
 
       /* `translate` and `scale` compose with the `transform` that the enter, leave and drag
        animations write, so the stack never fights them. */
@@ -85,7 +93,10 @@
         transition: transform 150ms var(--ease-in-5);
       }
 
-      box-shadow: 0 -50px 0 0 var(--_et-overlay-overshoot-fill);
+      &::before {
+        inset-block-end: calc(-1 * var(--et-overlay-surface-border-width));
+        box-shadow: 0 -50px 0 0 var(--_et-overlay-overshoot-fill);
+      }
     }
 
     /* Side sheets dock to a *logical* inline edge (the position strategy uses `start`/`end`), but
@@ -117,7 +128,10 @@
         transition: transform 150ms var(--ease-in-5);
       }
 
-      box-shadow: calc(50px * var(--_et-overlay-sheet-slide-sign)) 0 0 0 var(--_et-overlay-overshoot-fill);
+      &::before {
+        inset-inline-end: calc(-1 * var(--et-overlay-surface-border-width));
+        box-shadow: calc(50px * var(--_et-overlay-sheet-slide-sign)) 0 0 0 var(--_et-overlay-overshoot-fill);
+      }
     }
 
     &.et-overlay--right-sheet {
@@ -144,7 +158,10 @@
         transition: transform 150ms var(--ease-in-5);
       }
 
-      box-shadow: calc(50px * var(--_et-overlay-sheet-slide-sign)) 0 0 0 var(--_et-overlay-overshoot-fill);
+      &::before {
+        inset-inline-start: calc(-1 * var(--et-overlay-surface-border-width));
+        box-shadow: calc(50px * var(--_et-overlay-sheet-slide-sign)) 0 0 0 var(--_et-overlay-overshoot-fill);
+      }
     }
   }
 
