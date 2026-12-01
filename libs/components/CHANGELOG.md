@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-next.110
+
+### Minor Changes
+
+- Remove `--et-scrollable-buttons-end-space`: the inside scroll buttons lie over the items and hide at start and end. Run the `scrollable-end-space` migration of `et update`.
+- `etScrollableButtons` takes `position: 'corner'`: both buttons sit as one group in the block-end/inline-end corner over the track, also `sticky`. Set `padding` and `gap` on `.et-scrollable-buttons` to move and space the group.
+
 ## 1.0.0-next.109
 
 ### Minor Changes

@@ -1,5 +1,19 @@
 # @ethlete/studio
 
+## 0.1.0-next.3
+
+### Patch Changes
+
+- `sketch ready` reports the static rule problems of all variants first and runs the per-variant type check only when there are none, so a refused ready no longer pays for tsc.
+- The `built` variant of an auto-sketch draws the app picture at the first width the part declares, so a full-width component no longer shrinks to an unreadable strip in its frame.
+- The render check keeps each page on one part and opens one page per eight states of a part, switching the page into
+  the other states instead of loading it again: the studio-menu round opens 29 pages instead of 64.
+- Add the `part-contrast-field` migration of `et update`: it removes the dropped `contrast` field from `definePart` calls in part and sketch files.
+- The `part-contrast-field` migration now compiles to CommonJS, so `nx migrate` and `et update` can load it.
+- A design part without `describe` now fails its typecheck with "Property 'describe' is missing", not with the `data` and `dataStates` fields of a list part.
+- A design run no longer waits forever on the lib build when a reader process has exited but its parent has not reaped it yet (a zombie).
+- Merging or picking a sketch variant now approves and commits every part file of that variant, also when the working tree already holds its content.
+
 ## 0.1.0-next.2
 
 ### Patch Changes
