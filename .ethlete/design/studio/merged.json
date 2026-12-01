@@ -147,11 +147,10 @@
     "at": "2026-12-01T13:08:25.241Z"
   },
   "elements/variant-cell": {
-    "hash": "abe3ad8acf9528c6",
+    "hash": "33e5157747e7ccb0",
     "variant": "a",
-    "decidedBy": "plan: memory sketch-pick-by-merge (builder merges own ready sketches)",
-    "at": "2026-11-30T12:05:45.565Z",
-    "note": "merged without a pick: allowed by memory sketch-pick-by-merge (builder merges own ready sketches)"
+    "decidedBy": "claude-opus-5-5",
+    "at": "2026-12-01T18:17:12.520Z"
   },
   "foundations/agent-logos": {
     "hash": "bc651c568c63f7f1",

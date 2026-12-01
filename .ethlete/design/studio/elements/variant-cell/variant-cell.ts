@@ -1,4 +1,4 @@
-import { definePart, drawing, html, slot, withAction } from '@design-system';
+import { definePart, drawing, forceInteraction, html, slot, withAction } from '@design-system';
 import { control } from '@ethlete/components/design/control';
 import { iconButton, iconButtonStyles } from '@ethlete/components/design/button';
 import { icon } from '@system/foundations/icons';
@@ -23,7 +23,9 @@ type Props = {
   crop?: string;
   marks?: (MarkBox & { from?: MarkBox })[];
   arrows?: Arrow[];
+  cut?: Edge[];
   screen?: 'whole' | 'crop';
+  force?: 'hover' | 'focus-visible';
   selected?: boolean;
   overlay?: string;
 };
@@ -54,6 +56,23 @@ const moveArrows = (arrows: Arrow[]) =>
           .join('')}
       </svg>`;
 
+type Edge = 'top' | 'right' | 'bottom' | 'left';
+
+const EDGE_PLACE: Record<Edge, string> = {
+  top: 'inset-x-0 top-0',
+  right: 'inset-y-0 right-0',
+  bottom: 'inset-x-0 bottom-0',
+  left: 'inset-y-0 left-0',
+};
+
+const cutEdge = (edge: Edge) =>
+  html`<span
+    class="pointer-events-none absolute z-1 ${EDGE_PLACE[edge]} ${
+      edge === 'top' || edge === 'bottom' ? 'h-0 border-t-2' : 'w-0 border-l-2'
+    } border-dashed border-et-surface-text-muted"
+    data-sk-cut="${edge}"
+  ></span>`;
+
 export const variantCellStyles = styles + iconButtonStyles;
 
 const loadingBadge = html`<span
@@ -69,25 +88,25 @@ const pending = (height?: number) =>
     data-loading
   ></div>`;
 
-const screenToggle = (screen: 'whole' | 'crop') =>
-  html`<div
-    class="absolute top-space-2 right-space-2 z-2 opacity-25 transition-opacity group-hover/sk-frame:opacity-60 hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none"
+const screenToggle = (screen: 'whole' | 'crop', force?: 'hover' | 'focus-visible') => {
+  const button = control(
+    iconButton({
+      icon: icon(screen === 'crop' ? 'maximize' : 'minimize', { cls: 'et-icon' }),
+      ariaLabel: screen === 'crop' ? SKETCHES_LABELS.wholeScreen : SKETCHES_LABELS.cropScreen,
+      size: 'sm',
+      variant: 'transparent',
+      color: 'surface',
+    }),
+    'screen',
+  );
+
+  return html`<div
+    class="absolute top-space-2 right-space-2 z-2 ${force ? 'opacity-100' : 'opacity-25'} transition-opacity group-hover/sk-frame:opacity-60 hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none"
     data-sk-screen-toggle
   >
-    ${withAction(
-      control(
-        iconButton({
-          icon: icon(screen === 'crop' ? 'maximize' : 'minimize', { cls: 'et-icon' }),
-          ariaLabel: screen === 'crop' ? SKETCHES_LABELS.wholeScreen : SKETCHES_LABELS.cropScreen,
-          size: 'sm',
-          variant: 'transparent',
-          color: 'surface',
-        }),
-        'screen',
-      ),
-      'emit:screenToggle',
-    )}
+    ${withAction(force ? forceInteraction(button, force) : button, 'emit:screenToggle')}
   </div>`;
+};
 
 const frame = ({
   width,
@@ -99,7 +118,9 @@ const frame = ({
   crop,
   marks = [],
   arrows = [],
+  cut = [],
   screen,
+  force,
   selected = false,
   same = false,
   overlay = '',
@@ -148,9 +169,9 @@ const frame = ({
           ${moveArrows(arrows)}
         </div>
       </div>
-      ${loading ? loadingBadge : ''}
+      ${loading ? loadingBadge : ''} ${cut.map(cutEdge).join('')}
       <span class="pointer-events-none absolute inset-0" data-frame-border></span>
-      ${screen ? screenToggle(screen) : ''}
+      ${screen ? screenToggle(screen, force) : ''}
     </div>
   </div>`;
 };
@@ -199,6 +220,29 @@ const crop = {
   shown: 60,
   crop: 'scale(2) translate(-60px, -45px)',
   marks: [{ left: 72, top: 46, width: 96, height: 28 }],
+  cut: ['top', 'right', 'bottom', 'left'] as Edge[],
+};
+const pillAt = (left: number, top: number) =>
+  html`<div class="relative h-full bg-et-surface-background">
+    <span
+      class="absolute flex items-center justify-center rounded-control-sm text-ui-sm text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+      style="left: ${left}px; top: ${top}px; width: 84px; height: 22px"
+      >Speichern</span
+    >
+  </div>`;
+const cutTopLeft = {
+  shot: pillAt(140, 94),
+  shown: 60,
+  crop: 'scale(2) translate(-120px, -90px)',
+  marks: [{ left: 136, top: 90, width: 92, height: 30 }],
+  cut: ['top', 'left'] as Edge[],
+};
+const cutBottomRight = {
+  shot: pillAt(16, 4),
+  shown: 60,
+  crop: 'scale(2)',
+  marks: [{ left: 12, top: 0, width: 92, height: 30 }],
+  cut: ['right', 'bottom'] as Edge[],
 };
 
 export default definePart({
@@ -213,9 +257,13 @@ export default definePart({
     loading: { ...base, state: 'active', loading: true, shown: 120 },
     'loading-small': { ...base, state: 'focus-visible', loading: true, height: 16, shown: 16 },
     cropped: { ...base, state: 'hover', ...crop },
+    'cut-top-left': { ...base, state: 'hover', ...cutTopLeft },
+    'cut-bottom-right': { ...base, state: 'hover', ...cutBottomRight },
     moved: { ...base, state: 'hover', ...moved },
     'crop-toggle': { ...base, state: 'hover', ...crop, screen: 'crop' },
     'whole-toggle': { ...base, state: 'hover', screen: 'whole' },
+    'toggle-hover': { ...base, state: 'hover', ...crop, screen: 'crop', force: 'hover' },
+    'toggle-focus': { ...base, state: 'focus-visible', ...crop, screen: 'crop', force: 'focus-visible' },
   },
   describe: {
     changed:
@@ -224,10 +272,18 @@ export default definePart({
       'A state the variant leaves as it was; check that the whole cell is dimmed and the label reads hover · unverändert.',
     cropped:
       'A cell cropped to its change; check the magnified Speichern fills the frame and the accent crop mark frames it.',
+    'cut-top-left':
+      'A crop of the bottom right of the shot; check that only the top and the left edge show the cut hint, and the right and the bottom edge stay plain.',
+    'cut-bottom-right':
+      'A crop of the top left of the shot; check that only the right and the bottom edge show the cut hint, and the top and the left edge stay plain.',
     moved:
       'A cell whose part only moved; check the old place has a dashed accent mark, the new place a solid one, and one accent arrow runs from edge to edge between them.',
     'crop-toggle':
       'A cropped cell that can show the whole screen; check the faded maximize icon button sits in the top right corner inside the frame and does not cover the crop mark.',
+    'toggle-hover':
+      'The pointer is on the screen toggle of a cropped cell; check the icon button shows at full strength with its hover fill.',
+    'toggle-focus':
+      'The screen toggle of a cropped cell has keyboard focus; check the icon button shows at full strength with its focus ring inside the frame.',
     'whole-toggle':
       'A whole-screen cell that can go back to its crop; check the faded minimize icon button in the top right corner inside the frame.',
     'loading-small':
