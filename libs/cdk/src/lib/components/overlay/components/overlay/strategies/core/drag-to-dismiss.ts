@@ -1,4 +1,3 @@
-import { elementCanScroll } from '@ethlete/core';
 import { Subject, fromEvent, merge, takeUntil, tap } from 'rxjs';
 import { SwipeEndEvent, SwipeTracker, SwipeUpdateEvent, createSwipeTracker } from '../../../../../../utils';
 import { OverlayRef } from '../../overlay-ref';
@@ -110,40 +109,65 @@ const defaultSwipeEndStyleInterpolator = (
   }
 };
 
-const recursiveFindScrollableParent = (
-  el: HTMLElement,
-  direction: OverlayDragToDismissConfig['direction'],
-): HTMLElement | null => {
-  if (!el) return null;
+type DismissDirection = OverlayDragToDismissConfig['direction'];
 
-  if (direction === 'to-bottom' || direction === 'to-top') {
-    if (elementCanScroll(el, 'y')) {
-      return el;
-    }
-  } else {
-    if (elementCanScroll(el, 'x')) {
-      return el;
-    }
-  }
-
-  if (!el.parentElement || el.tagName.toLowerCase() === 'et-overlay-container') return null;
-
-  return recursiveFindScrollableParent(el.parentElement, direction);
+type ScrollContainerSnapshot = {
+  element: HTMLElement;
+  position: number;
+  canScrollWithFinger: boolean;
 };
 
-const shouldCancelDragForScrollableElement = (
-  scrollableElement: HTMLElement,
-  direction: OverlayDragToDismissConfig['direction'],
-): boolean => {
-  if (direction === 'to-bottom') {
-    return scrollableElement.scrollTop !== 0;
-  } else if (direction === 'to-top') {
-    return Math.round(scrollableElement.scrollTop) !== scrollableElement.scrollHeight - scrollableElement.clientHeight;
-  } else if (direction === 'to-right') {
-    return scrollableElement.scrollLeft !== 0;
-  } else {
-    return Math.round(scrollableElement.scrollLeft) !== scrollableElement.scrollWidth - scrollableElement.clientWidth;
+const SCROLLING_OVERFLOWS = ['auto', 'scroll', 'overlay'];
+
+const axisOf = (direction: DismissDirection) => (direction === 'to-bottom' || direction === 'to-top' ? 'y' : 'x');
+
+const isScrollContainer = (node: HTMLElement, axis: 'x' | 'y') => {
+  const style = getComputedStyle(node);
+  const overflow = axis === 'x' ? style.overflowX : style.overflowY;
+
+  if (!SCROLLING_OVERFLOWS.includes(overflow)) return false;
+
+  return axis === 'x' ? node.scrollWidth > node.clientWidth : node.scrollHeight > node.clientHeight;
+};
+
+const canScrollWithFinger = (node: HTMLElement, direction: DismissDirection) => {
+  if (direction === 'to-bottom') return node.scrollTop > 0.5;
+  if (direction === 'to-top') return node.scrollTop < node.scrollHeight - node.clientHeight - 0.5;
+
+  const maxScroll = node.scrollWidth - node.clientWidth;
+  const isRtl = getComputedStyle(node).direction === 'rtl';
+  const minLeft = isRtl ? -maxScroll : 0;
+  const maxLeft = isRtl ? 0 : maxScroll;
+
+  return direction === 'to-right' ? node.scrollLeft > minLeft + 0.5 : node.scrollLeft < maxLeft - 0.5;
+};
+
+const snapshotScrollContainers = (target: HTMLElement, boundary: HTMLElement, direction: DismissDirection) => {
+  const axis = axisOf(direction);
+  const snapshots: ScrollContainerSnapshot[] = [];
+
+  for (let node: HTMLElement | null = target; node; node = node.parentElement) {
+    if (isScrollContainer(node, axis)) {
+      snapshots.push({
+        element: node,
+        position: axis === 'x' ? node.scrollLeft : node.scrollTop,
+        canScrollWithFinger: canScrollWithFinger(node, direction),
+      });
+    }
+
+    if (node === boundary || node.tagName.toLowerCase() === 'et-overlay-container') break;
   }
+
+  return snapshots;
+};
+
+const gestureMovesScrollContainer = (snapshots: ScrollContainerSnapshot[], direction: DismissDirection) => {
+  const axis = axisOf(direction);
+
+  return snapshots.some(
+    ({ element, position, canScrollWithFinger }) =>
+      canScrollWithFinger || (axis === 'x' ? element.scrollLeft : element.scrollTop) !== position,
+  );
 };
 
 /**
@@ -157,6 +181,7 @@ export const enableDragToDismiss = <T, R>(context: DragToDismissContext<T, R>): 
   const stop$ = new Subject<void>();
 
   let tracker: SwipeTracker | null = null;
+  let scrollContainers: ScrollContainerSnapshot[] = [];
   let isSelectionActive = false;
   let savedUserSelect: string | null = null;
 
@@ -198,6 +223,7 @@ export const enableDragToDismiss = <T, R>(context: DragToDismissContext<T, R>): 
         if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button' || tag === 'a') return;
 
         tracker = createSwipeTracker(event);
+        scrollContainers = isTouchEvent(event) ? snapshotScrollContainers(target, el, config.direction) : [];
       }),
     )
     .subscribe();
@@ -224,10 +250,7 @@ export const enableDragToDismiss = <T, R>(context: DragToDismissContext<T, R>): 
         if (tracker === null || isSelectionActive) return;
 
         if (isTouchEvent(event)) {
-          const target = event.target as HTMLElement;
-          const scrollableElement = recursiveFindScrollableParent(target, config.direction);
-
-          if (scrollableElement && shouldCancelDragForScrollableElement(scrollableElement, config.direction)) {
+          if (gestureMovesScrollContainer(scrollContainers, config.direction)) {
             cancelDrag();
             return;
           }

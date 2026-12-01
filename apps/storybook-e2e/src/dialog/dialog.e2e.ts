@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { Box, boxOf, openStory, pressKey, setColorScheme, tap, touchSwipe, viewportOf } from '../support';
+import { Box, boxOf, openStory, pressKey, setColorScheme, tap, touchDrag, touchSwipe, viewportOf } from '../support';
 
 const STORY_ID = 'components-overlays-overlay--default';
 
@@ -187,6 +187,28 @@ test.describe('dialog / touch', () => {
     await touchSwipe(page, { x: startX, y: startY }, { x: startX, y: startY + 260 });
 
     await expect(page.locator(DIALOG_ROOT)).toHaveCount(0);
+  });
+
+  test('a swipe on a tab label that scrolls the tabs back leaves the right sheet open', async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+    await tap(root.getByRole('button', { name: 'Right sheet (tabs)' }));
+
+    await waitForEntered(page);
+
+    const scroller = page.locator(`${PANE} .et-scrollable-container`);
+    await scroller.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+    const scrolledLeft = await scroller.evaluate((el) => el.scrollLeft);
+    expect(scrolledLeft).toBeGreaterThan(0);
+
+    const label = page.locator(`${PANE} .et-tab-group__trigger p`).filter({ hasText: 'Game 8' });
+    const box = await boxOf(label);
+    const startY = box.y + box.height / 2;
+
+    await touchDrag(page, { x: box.x + 4, y: startY }, { x: box.x + 164, y: startY }, { steps: 40 });
+
+    await expect(page.locator(DIALOG_ROOT)).toHaveCount(1);
+    await expect(page.locator(PANE)).toHaveCSS('transform', 'none');
+    expect(await scroller.evaluate((el) => el.scrollLeft)).toBeLessThan(scrolledLeft);
   });
 });
 

@@ -374,4 +374,120 @@ describe('overlay drag to dismiss', () => {
 
     ref.unsubscribe();
   });
+
+  describe('in a right sheet over a tab group', () => {
+    const scrollMetrics = (element: HTMLElement, metrics: Record<string, number>) => {
+      for (const [property, value] of Object.entries(metrics)) {
+        Object.defineProperty(element, property, { configurable: true, writable: true, value });
+      }
+    };
+
+    const tabGroupInSheet = (scrollLeft: number) => {
+      const scroller = document.createElement('div');
+      scroller.className = 'et-scrollable-container et-tab-group__header';
+      scroller.style.overflowX = 'auto';
+      scrollMetrics(scroller, { scrollWidth: 627, clientWidth: 439, scrollLeft });
+
+      const trigger = document.createElement('button');
+      trigger.className = 'et-tab-group__trigger';
+      scrollMetrics(trigger, { scrollWidth: 132, clientWidth: 124, scrollLeft: 0 });
+
+      const content = document.createElement('span');
+      content.className = 'et-tab-group__trigger-content';
+      scrollMetrics(content, { scrollWidth: 140, clientWidth: 140, scrollLeft: 0 });
+
+      const tabLabel = document.createElement('app-game-tab-label');
+      const column = document.createElement('div');
+      const label = document.createElement('p');
+      label.textContent = 'Game 4';
+
+      column.appendChild(label);
+      tabLabel.appendChild(column);
+      content.appendChild(tabLabel);
+      trigger.appendChild(content);
+      scroller.appendChild(trigger);
+      pane.appendChild(scroller);
+
+      return { scroller, content, label };
+    };
+
+    const attachRightSheet = () =>
+      enableDragToDismiss({
+        element: pane,
+        overlayRef,
+        renderer,
+        config: { direction: 'to-right' },
+      });
+
+    const swipeRight = (from: HTMLElement, distance: number, onMove?: (travelled: number) => void) => {
+      from.dispatchEvent(pointerEvent('pointerdown', { clientX: 100, clientY: 100 }));
+
+      for (let travelled = 4; travelled <= distance; travelled += 4) {
+        onMove?.(travelled);
+        from.dispatchEvent(pointerEvent('pointermove', { clientX: 100 + travelled, clientY: 100 }));
+      }
+
+      from.dispatchEvent(pointerEvent('pointerup', { clientX: 100 + distance, clientY: 100 }));
+    };
+
+    it('scrolls the tabs back instead of closing when the swipe starts on a tab label', () => {
+      const ref = attachRightSheet();
+      const { label } = tabGroupInSheet(150);
+
+      swipeRight(label, 200);
+
+      expect(pane.style.transform).toBe('');
+      expect(close).not.toHaveBeenCalled();
+
+      ref.unsubscribe();
+    });
+
+    it('scrolls the tabs back instead of closing when the swipe starts in the gap beside a tab label', () => {
+      const ref = attachRightSheet();
+      const { content } = tabGroupInSheet(150);
+
+      swipeRight(content, 200);
+
+      expect(pane.style.transform).toBe('');
+      expect(close).not.toHaveBeenCalled();
+
+      ref.unsubscribe();
+    });
+
+    it('does not close when the native pan already moved the tabs to the start before the commit', () => {
+      const ref = attachRightSheet();
+      const { scroller } = tabGroupInSheet(6);
+
+      swipeRight(scroller, 200, (travelled) => (scroller.scrollLeft = Math.max(0, 6 - travelled)));
+
+      expect(pane.style.transform).toBe('');
+      expect(close).not.toHaveBeenCalled();
+
+      ref.unsubscribe();
+    });
+
+    it('closes when the tabs already sit at the start', () => {
+      const ref = attachRightSheet();
+      const { label } = tabGroupInSheet(0);
+
+      swipeRight(label, 200);
+
+      expect(close).toHaveBeenCalled();
+
+      ref.unsubscribe();
+    });
+
+    it('ignores an element that overflows without being a scroll container', () => {
+      const ref = attachRightSheet();
+      const block = document.createElement('div');
+      scrollMetrics(block, { scrollWidth: 900, clientWidth: 300, scrollLeft: 50 });
+      pane.appendChild(block);
+
+      swipeRight(block, 200);
+
+      expect(close).toHaveBeenCalled();
+
+      ref.unsubscribe();
+    });
+  });
 });

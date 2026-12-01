@@ -5,6 +5,7 @@ import { Breakpoint } from '@ethlete/core';
 import { BUTTON_IMPORTS } from '../../../button';
 import { FORM_FIELD_IMPORTS } from '../../../forms/form-field';
 import { INPUT_IMPORTS } from '../../../forms/input';
+import { TAB_IMPORTS } from '../../../tabs';
 import { OverlayConfig } from '../../overlay-config';
 import { injectOverlayManager } from '../../overlay-manager';
 import { OVERLAY_REF } from '../../overlay-ref';
@@ -83,6 +84,38 @@ export class OverlayExampleOverlayComponent {
 }
 
 @Component({
+  selector: 'et-sb-overlay-tabs-example',
+  template: `
+    <div etOverlayMain>
+      <div etOverlayHeader>
+        <h2 class="text-h6 font-title" et-overlay-title>Match games</h2>
+      </div>
+
+      <div et-overlay-body>
+        <et-tab-group fit="fill">
+          @for (game of GAMES; track game) {
+            <et-tab>
+              <ng-template etTabLabel>
+                <div class="flex flex-col items-center">
+                  <p class="m-0 font-semibold">Game {{ game }}</p>
+                  <span class="text-xs text-white/60">Best of 9</span>
+                </div>
+              </ng-template>
+              <p class="p-4 text-base text-white/80">Details of game {{ game }}.</p>
+            </et-tab>
+          }
+        </et-tab-group>
+      </div>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [OVERLAY_CONTENT_IMPORTS, TAB_IMPORTS],
+})
+export class OverlayTabsExampleOverlayComponent {
+  protected readonly GAMES = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+}
+
+@Component({
   selector: 'et-sb-overlay-popover',
   template: `
     <div class="flex min-w-40 flex-col gap-1 p-2">
@@ -129,6 +162,7 @@ export class OverlayPopoverExampleComponent {}
           <button (click)="openTopSheet()" et-button size="sm">Top sheet</button>
           <button (click)="openLeftSheet()" et-button size="sm">Left sheet</button>
           <button (click)="openRightSheet()" et-button size="sm">Right sheet</button>
+          <button (click)="openRightSheetWithTabs()" et-button size="sm" variant="tonal">Right sheet (tabs)</button>
           <button (click)="openSnappingBottomSheet()" et-button size="sm" variant="tonal">
             Bottom sheet (snap points)
           </button>
@@ -252,6 +286,13 @@ export class OverlayStorybookComponent {
 
   protected openRightSheet() {
     this.open({ strategies: rightSheetOverlayStrategy() });
+  }
+
+  protected openRightSheetWithTabs() {
+    this.overlayManager.open(OverlayTabsExampleOverlayComponent, {
+      strategies: rightSheetOverlayStrategy(),
+      panelClass: 'et-sb-overlay-panel',
+    });
   }
 
   protected openBottomSheetToDialog() {

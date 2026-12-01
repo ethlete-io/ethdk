@@ -1,10 +1,4 @@
-import {
-  AngularRenderer,
-  SwipeTracker,
-  createSwipeTracker,
-  elementCanScroll,
-  matchesReducedMotion,
-} from '@ethlete/core';
+import { AngularRenderer, SwipeTracker, createSwipeTracker, matchesReducedMotion } from '@ethlete/core';
 import { Subject, Subscription, filter, fromEvent, take, takeUntil, tap, timer } from 'rxjs';
 import { claimsPointerAxis, isInteractivePointerTarget } from '../../internals/pointer-gesture-target';
 import { OverlayRef } from '../overlay-ref';
@@ -191,41 +185,67 @@ const resolveSwipeEnd = (input: SwipeEndInput): SwipeEndResolution => {
   return { kind: 'settle', offset: 0 };
 };
 
-const recursiveFindScrollableParent = (
-  el: HTMLElement,
-  direction: OverlayDragToDismissPhysicalDirection,
-): HTMLElement | null => {
-  if (!el) return null;
+const SCROLLING_OVERFLOWS = ['auto', 'scroll', 'overlay'];
 
-  if (isVerticalDismiss(direction)) {
-    if (elementCanScroll(el, 'y')) {
-      return el;
-    }
-  } else {
-    if (elementCanScroll(el, 'x')) {
-      return el;
-    }
-  }
-
-  if (!el.parentElement || el.classList.contains('et-overlay')) return null;
-
-  return recursiveFindScrollableParent(el.parentElement, direction);
+type ScrollContainerSnapshot = {
+  element: HTMLElement;
+  position: number;
+  canScrollWithFinger: boolean;
 };
 
-const shouldCancelDragForScrollableElement = (
-  scrollableElement: HTMLElement,
-  direction: OverlayDragToDismissPhysicalDirection,
-) => {
-  if (direction === 'to-bottom') {
-    return scrollableElement.scrollTop !== 0;
-  } else if (direction === 'to-top') {
-    return Math.round(scrollableElement.scrollTop) !== scrollableElement.scrollHeight - scrollableElement.clientHeight;
-  } else if (direction === 'to-right') {
-    return scrollableElement.scrollLeft !== 0;
-  } else {
-    return Math.round(scrollableElement.scrollLeft) !== scrollableElement.scrollWidth - scrollableElement.clientWidth;
-  }
+const isScrollContainer = (node: HTMLElement, axis: 'x' | 'y') => {
+  const style = getComputedStyle(node);
+  const overflow = axis === 'x' ? style.overflowX : style.overflowY;
+
+  if (!SCROLLING_OVERFLOWS.includes(overflow)) return false;
+
+  return axis === 'x' ? node.scrollWidth > node.clientWidth : node.scrollHeight > node.clientHeight;
 };
+
+const canScrollWithFinger = (node: HTMLElement, direction: OverlayDragToDismissPhysicalDirection) => {
+  if (direction === 'to-bottom') return node.scrollTop > 0.5;
+  if (direction === 'to-top') return node.scrollTop < node.scrollHeight - node.clientHeight - 0.5;
+
+  const maxScroll = node.scrollWidth - node.clientWidth;
+  const isRtl = getComputedStyle(node).direction === 'rtl';
+  const minLeft = isRtl ? -maxScroll : 0;
+  const maxLeft = isRtl ? 0 : maxScroll;
+
+  return direction === 'to-right' ? node.scrollLeft > minLeft + 0.5 : node.scrollLeft < maxLeft - 0.5;
+};
+
+const snapshotScrollContainers = ({
+  target,
+  boundary,
+  direction,
+}: {
+  target: HTMLElement;
+  boundary: HTMLElement;
+  direction: OverlayDragToDismissPhysicalDirection;
+}): ScrollContainerSnapshot[] => {
+  const axis = isVerticalDismiss(direction) ? 'y' : 'x';
+  const snapshots: ScrollContainerSnapshot[] = [];
+
+  for (let node: HTMLElement | null = target; node; node = node.parentElement) {
+    if (isScrollContainer(node, axis)) {
+      snapshots.push({
+        element: node,
+        position: axis === 'x' ? node.scrollLeft : node.scrollTop,
+        canScrollWithFinger: canScrollWithFinger(node, direction),
+      });
+    }
+
+    if (node === boundary) break;
+  }
+
+  return snapshots;
+};
+
+const gestureMovesScrollContainer = (snapshots: ScrollContainerSnapshot[], axis: 'x' | 'y') =>
+  snapshots.some(
+    ({ element, position, canScrollWithFinger }) =>
+      canScrollWithFinger || (axis === 'x' ? element.scrollLeft : element.scrollTop) !== position,
+  );
 
 /**
  * Enables drag-to-dismiss functionality on an overlay element.
@@ -255,6 +275,7 @@ export const enableDragToDismiss = (context: DragToDismissContext): DragToDismis
   let settleSub: Subscription | null = null;
   /** Where a settle that a pointerdown caught was headed, so a tap that never drags lets it finish. */
   let interruptedTarget: number | null = null;
+  let scrollContainers: ScrollContainerSnapshot[] = [];
 
   let isSelectionActive = false;
   let savedUserSelect: string | null = null;
@@ -442,6 +463,14 @@ export const enableDragToDismiss = (context: DragToDismissContext): DragToDismis
         isCommitted = false;
         gestureStartOffset = currentOffset;
         axisExtent = axis.extentOf(el);
+        scrollContainers =
+          event.pointerType === 'mouse'
+            ? []
+            : snapshotScrollContainers({
+                target: event.target as HTMLElement,
+                boundary: el,
+                direction: config.direction,
+              });
       }),
     )
     .subscribe();
@@ -506,15 +535,11 @@ export const enableDragToDismiss = (context: DragToDismissContext): DragToDismis
           if (committedDistance < COMMIT_THRESHOLD_PX) return;
 
           // The threshold doubles as the window in which the browser may claim the gesture for a
-          // scroll: touch input starting on already-scrolled content is a scroll, not a drag.
-          if (event.pointerType !== 'mouse') {
-            const scrollable = recursiveFindScrollableParent(event.target as HTMLElement, config.direction);
+          // scroll: touch input that can move a scroll container under the pointer is a scroll, not a drag.
+          if (gestureMovesScrollContainer(scrollContainers, dismissAxisName)) {
+            forgetGesture();
 
-            if (scrollable && shouldCancelDragForScrollableElement(scrollable, config.direction)) {
-              forgetGesture();
-
-              return;
-            }
+            return;
           }
 
           isCommitted = true;
