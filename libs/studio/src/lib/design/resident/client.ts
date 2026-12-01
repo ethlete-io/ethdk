@@ -446,7 +446,9 @@ export const runThroughResident = async (options: {
     return null;
   }
 
-  if (await staysBusy(found, client)) {
+  const queuesReady = argv[0] === 'sketch' && argv[1] === 'ready';
+
+  if (!queuesReady && (await staysBusy(found, client))) {
     client.err(`the resident design process (pid ${found.pid}) is busy - running in-process\n`);
 
     return null;
@@ -458,7 +460,12 @@ export const runThroughResident = async (options: {
   if (code === null)
     client.err(`the resident design process (pid ${found.pid}) ended without an answer - running in-process\n`);
 
-  if (!servedBy(found) && existsSync(join(target, SCRATCH_MARKER)) && (await stopProcess({ found, target, client }))) {
+  if (
+    !servedBy(found) &&
+    existsSync(join(target, SCRATCH_MARKER)) &&
+    (await pendingOf(found, client)) === 0 &&
+    (await stopProcess({ found, target, client }))
+  ) {
     client.err(`stopped the resident design process (pid ${found.pid}) of this scratch copy\n`);
   }
 

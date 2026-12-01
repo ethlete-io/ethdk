@@ -328,6 +328,34 @@ describe('runThroughResident with a busy resident', () => {
     await holding;
   });
 
+  it('waits on the queued sketch ready request when another command is running', async () => {
+    const target = checkoutOf();
+    const { release, seen, holding } = await holdOne(target);
+    const { client, err } = clientOf({ busyWaitMs: 0 });
+    const argv = ['sketch', 'ready', 'foundations/logo@busy-morph', '--product', 'studio'];
+    const queued = new Promise<string>((resolve) => {
+      client.err = (line) => {
+        err.push(line);
+        resolve(line);
+      };
+    });
+    const ready = runThroughResident({ target, argv, invocation: 'et design', client });
+    const waiting = 'waiting for an earlier request to the resident design process\n';
+
+    try {
+      expect(await Promise.race([ready, queued])).toBe(waiting);
+      expect(seen).toEqual([['compare', 'held']]);
+    } finally {
+      release();
+      await holding;
+      await ready;
+    }
+
+    expect(await ready).toBe(0);
+    expect(seen).toEqual([['compare', 'held'], argv]);
+    expect(err).toEqual([waiting]);
+  });
+
   it('still uses an idle resident', async () => {
     const target = checkoutOf();
     const { seen, release, holding } = await holdOne(target);
