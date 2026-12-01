@@ -5,7 +5,7 @@ import { dirname, join } from 'path';
 import { writeCacheEntry } from '../cache-entry';
 import { evictOldestPast } from './compare-cache';
 import { assetRoot } from '../package-root';
-import { QUIET_HEADER, RENDER_PATH, SERVED_LINES_HEADER } from '../render';
+import { FORCE_PATH, QUIET_HEADER, RENDER_PATH, SERVED_LINES_HEADER } from '../render';
 import { recordNullHashes } from '../timings';
 
 /** A request a drawing made: url, `accept` header and, for a POST, its body. */
@@ -61,6 +61,15 @@ export const withoutStartNoise = (url: string, text: string) => {
 };
 
 const isRender = (url: string) => pathOf(url) === RENDER_PATH;
+
+/**
+ * The key of a forced-stylesheet lookup, which names its source by hash: the answer is a 404 until the server rewrote
+ * that source in this process, but the rewrite it stands for depends only on the key and the cli code.
+ */
+const forceKeyAskedOf = ({ url, post }: ServedRequest) =>
+  typeof post !== 'string' && pathOf(url) === FORCE_PATH
+    ? new URL(url, 'http://registry.invalid').searchParams.get('key')
+    : null;
 
 const SLICE_PARAMS = ['product', 'call', 'sketch', 'variant', 'props', 'props-variant'];
 
@@ -207,7 +216,11 @@ export const createServedHashes = (
 
     if (known) return known;
 
-    const hashed = hashedOf(request, fetchAt(request));
+    const forceKey = forceKeyAskedOf(request);
+    const hashed =
+      forceKey === null
+        ? hashedOf(request, fetchAt(request))
+        : Promise.resolve({ hash: createHash('sha256').update(`force\0${forceKey}`).digest('hex'), lines: [] });
 
     held.set(at, hashed);
 

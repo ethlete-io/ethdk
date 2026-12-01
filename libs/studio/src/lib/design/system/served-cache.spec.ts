@@ -4,7 +4,7 @@ import { AddressInfo } from 'net';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Rendered, renderMiddleware } from '../render';
+import { FORCE_PATH, Rendered, renderMiddleware } from '../render';
 import { recordRun, TimingLine } from '../timings';
 import {
   createServedCache,
@@ -206,5 +206,54 @@ describe('served cache inputs', () => {
     } finally {
       await new Promise((done) => server.close(done));
     }
+  });
+
+  it('hits a drawing that asked for a forced stylesheet in a later run, and misses once an import it loaded changed', async () => {
+    const files = new Map([['/src/pages/sketches/sketches.ts', 'export const v = 1;']]);
+    const serverOf = (): FetchServed => {
+      const held = new Set<string>();
+
+      return async ({ url, post }) => {
+        const asked = new URL(url, BASE);
+
+        if (asked.pathname === FORCE_PATH && typeof post === 'string') {
+          held.add(post);
+
+          return { body: Buffer.from(`200\0forced ${post}`), lines: [] };
+        }
+
+        if (asked.pathname === FORCE_PATH) {
+          const key = asked.searchParams.get('key') ?? '';
+
+          return held.has(key)
+            ? { body: Buffer.from(`200\0forced ${key}`), lines: [] }
+            : { body: Buffer.from('404\0'), lines: [] };
+        }
+
+        const text = files.get(asked.pathname);
+
+        return { body: Buffer.from(text === undefined ? '404\0' : `200\0${text}`), lines: [] };
+      };
+    };
+    const runOf = (fetchServed: FetchServed) => ({
+      store: createServedCache<string>(join(dir, 'cache'), 1e9),
+      served: createServedHashes(BASE, { fetchServed }),
+      salt: '',
+    });
+    const requested = [
+      { url: `${BASE}/src/pages/sketches/sketches.ts`, accept: null },
+      { url: `${BASE}${FORCE_PATH}?key=k1`, accept: null },
+      { url: `${BASE}${FORCE_PATH}`, accept: null, post: 'k1' },
+    ];
+    const drawing = serverOf();
+
+    await drawing({ url: `${BASE}${FORCE_PATH}`, accept: null, post: 'k1' });
+    await writeServed(runOf(drawing), { key: 'k', requested, value: 'drawn' });
+
+    await expect(servedHitOf(runOf(serverOf()), 'k')).resolves.toBe('drawn');
+
+    files.set('/src/pages/sketches/sketches.ts', 'export const v = 2;');
+
+    await expect(servedHitOf(runOf(serverOf()), 'k')).resolves.toBeNull();
   });
 });
