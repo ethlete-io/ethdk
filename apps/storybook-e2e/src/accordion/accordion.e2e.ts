@@ -5,6 +5,96 @@ const DEFAULT_STORY_ID = 'components-layout-accordion--default';
 const SINGLE_OPEN_STORY_ID = 'components-layout-accordion--single-open';
 const ALWAYS_ONE_OPEN_STORY_ID = 'components-layout-accordion--always-one-open';
 const LAZY_CONTENT_STORY_ID = 'components-layout-accordion--lazy-content';
+const SCROLL_ON_OPEN_STORY_ID = 'components-layout-accordion--scroll-on-open';
+const SCROLL_DISABLED_BY_CONFIG_STORY_ID = 'components-layout-accordion--scroll-on-open-disabled-by-config';
+
+const activateHeader = (trigger: Locator, isMobile: boolean) => (isMobile ? tap(trigger) : trigger.click());
+
+test.describe('accordion / scroll on open', () => {
+  const openScrollStory = async (page: Page, options: { id?: string; scrollOnOpen?: boolean } = {}) => {
+    const root = await openStory(page, options.id ?? SCROLL_ON_OPEN_STORY_ID, {
+      args: options.scrollOnOpen === undefined ? undefined : { scrollOnOpen: options.scrollOnOpen },
+    });
+    const scroller = root.getByRole('region', { name: 'Match details' });
+
+    await scroller.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+
+    return {
+      root,
+      scroller,
+      trigger: scroller.getByRole('button', { name: 'Competition Journey' }),
+      panelStart: scroller.getByText('Group stage · Won 2–0'),
+    };
+  };
+
+  test('opening the last panel shows its start and keeps the header in the scrollport', async ({ page, isMobile }) => {
+    const { scroller, trigger, panelStart } = await openScrollStory(page);
+
+    const viewport = await boxOf(scroller);
+    const headerBeforeOpen = await boxOf(trigger);
+    expect(headerBeforeOpen.y + headerBeforeOpen.height).toBeGreaterThanOrEqual(viewport.y + viewport.height - 8);
+
+    await activateHeader(trigger, isMobile);
+
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(panelStart).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await boxOf(trigger)).y).toBeLessThanOrEqual(viewport.y + 1);
+    expect((await boxOf(trigger)).y).toBeGreaterThanOrEqual(viewport.y);
+  });
+
+  test('reduced motion scrolls instantly even with smooth scrolling set in CSS', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { scroller, trigger, panelStart } = await openScrollStory(page);
+    await scroller.evaluate((el) => {
+      el.style.scrollBehavior = 'smooth';
+      const scrollTo = el.scrollTo.bind(el);
+      el.scrollTo = (options?: ScrollToOptions | number, y?: number) => {
+        if (typeof options === 'number') {
+          scrollTo(options, y ?? 0);
+        } else {
+          el.dataset['scrollBehavior'] = options?.behavior;
+          scrollTo(options);
+        }
+      };
+    });
+
+    await trigger.click();
+
+    await expect(scroller).toHaveAttribute('data-scroll-behavior', 'instant');
+    await expect(panelStart).toBeInViewport({ ratio: 1 });
+  });
+
+  for (const { title, id, scrollOnOpen, programmatic } of [
+    { title: 'a programmatic open leaves the scroll position alone', programmatic: true },
+    { title: 'the input can turn scrolling off', scrollOnOpen: false },
+    { title: 'app config can turn scrolling off', id: SCROLL_DISABLED_BY_CONFIG_STORY_ID },
+  ]) {
+    test(title, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const { root, scroller, trigger, panelStart } = await openScrollStory(page, { id, scrollOnOpen });
+      const initialScroll = await scroller.evaluate((el) => el.scrollTop);
+
+      await (programmatic ? root.getByRole('button', { name: 'Open programmatically' }) : trigger).click();
+
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      await expect(panelStart).not.toBeInViewport({ ratio: 1 });
+      expect(await scroller.evaluate((el) => el.scrollTop)).toBe(initialScroll);
+    });
+  }
+
+  test('an explicit true overrides app config', async ({ page, isMobile }) => {
+    const { trigger, panelStart } = await openScrollStory(page, {
+      id: SCROLL_DISABLED_BY_CONFIG_STORY_ID,
+      scrollOnOpen: true,
+    });
+
+    await activateHeader(trigger, isMobile);
+
+    await expect(panelStart).toBeInViewport({ ratio: 1 });
+  });
+});
 
 test.describe('accordion / focus', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard focus order');

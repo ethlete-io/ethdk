@@ -1,6 +1,8 @@
 import { defineStaticRootProvider, toInjectFn, toProvideFn } from '@ethlete/core';
 
 export type AccordionConfig = {
+  /** Default for `scrollOnOpen` on every accordion. An explicit `[scrollOnOpen]` input still wins. */
+  scrollOnOpen?: boolean;
   /** Default for `lastDivider` on every accordion group. An explicit `[lastDivider]` input still wins. */
   lastDivider?: boolean;
 };

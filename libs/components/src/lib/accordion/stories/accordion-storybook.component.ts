@@ -1,5 +1,6 @@
 import { Component, ViewEncapsulation, input, signal } from '@angular/core';
 import { AutoSurfaceDirective, ProvideColorDirective, ProvideSurfaceDirective } from '@ethlete/core';
+import { ButtonComponent } from '../../button/button.component';
 import { IconDirective, PLUS_ICON, provideIcons } from '../../icon';
 import { ACCORDION_IMPORTS } from '../accordion.imports';
 
@@ -42,6 +43,36 @@ export class AccordionStorybookComponent {
   public autoCloseOthers = input(false);
   public preventCloseLast = input(false);
   public lastDivider = input(false);
+}
+
+@Component({
+  selector: 'et-sb-accordion-scroll',
+  template: `
+    <div [etProvideSurface]="surface()" class="text-medium max-w-[480px] space-y-4 p-8 font-sans">
+      <button (click)="isOpen.set(true)" et-button type="button">Open programmatically</button>
+      <div class="h-[240px] overflow-y-auto" aria-label="Match details" role="region">
+        <div class="h-[240px] space-y-4">
+          <h2 class="text-large font-semibold">Match details</h2>
+          <p>Round of 16 · Full time</p>
+        </div>
+        <et-accordion [(isOpen)]="isOpen" [scrollOnOpen]="scrollOnOpen()" label="Competition Journey">
+          <ol class="min-h-[320px] space-y-4">
+            <li>Group stage · Won 2–0</li>
+            <li>Group stage · Drew 1–1</li>
+            <li>Group stage · Won 3–1</li>
+            <li>Round of 16 · Won 2–1</li>
+          </ol>
+        </et-accordion>
+      </div>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [ACCORDION_IMPORTS, ButtonComponent, ProvideSurfaceDirective],
+})
+export class AccordionScrollStorybookComponent {
+  public surface = input('dark');
+  public scrollOnOpen = input<boolean>();
+  protected isOpen = signal(false);
 }
 
 let creationOrder = 0;

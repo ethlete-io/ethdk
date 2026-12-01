@@ -25,7 +25,9 @@ import { ACCORDION_TOKEN } from './accordion.tokens';
 })
 export class AccordionPanelDirective {
   protected accordion = inject(ACCORDION_TOKEN, { optional: true });
-  private hostElement = injectHostElement();
+
+  /** @internal */
+  public hostElement = injectHostElement();
 
   constructor() {
     this.accordion?.registerPanel(this);

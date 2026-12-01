@@ -30,7 +30,7 @@ export type AccordionHeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
   hostDirectives: [
     {
       directive: AccordionDirective,
-      inputs: ['isOpen', 'isOpenByDefault', 'disabled'],
+      inputs: ['isOpen', 'isOpenByDefault', 'disabled', 'scrollOnOpen'],
       outputs: ['isOpenChange'],
     },
   ],

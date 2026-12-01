@@ -2,8 +2,10 @@ import {
   DestroyRef,
   Directive,
   ElementRef,
+  Injector,
   afterNextRender,
   booleanAttribute,
+  computed,
   effect,
   inject,
   input,
@@ -12,7 +14,10 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { RuntimeError, createCanAnimateSignal, createComponentId } from '@ethlete/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RuntimeError, createCanAnimateSignal, createComponentId, matchesReducedMotion } from '@ethlete/core';
+import { from, tap } from 'rxjs';
+import { injectAccordionConfig } from '../accordion-config';
 import { ACCORDION_ERROR_CODES } from '../accordion-errors';
 import { ACCORDION_GROUP_TOKEN, ACCORDION_TOKEN } from './accordion.tokens';
 import { AccordionPanelDirective } from './accordion-panel.directive';
@@ -23,6 +28,7 @@ import {
 } from './accordion-templates.directive';
 import { AccordionTriggerDirective } from './accordion-trigger.directive';
 import { registerPart } from './internals/register-part';
+import { scrollOpenPanel } from './internals/scroll-open-panel';
 
 /**
  * One disclosure: a trigger that expands a panel. Owns the open state, the ids that wire the two
@@ -50,6 +56,9 @@ import { registerPart } from './internals/register-part';
 })
 export class AccordionDirective {
   private group = inject(ACCORDION_GROUP_TOKEN, { optional: true });
+  private config = injectAccordionConfig();
+  private injector = inject(Injector);
+  private destroyRef = inject(DestroyRef);
 
   /** @internal The host element, used by the group to order its accordions the way the DOM does. */
   public elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -68,6 +77,11 @@ export class AccordionDirective {
    * disabled, so screen-reader users can still reach the header and hear that it can't be expanded.
    */
   public disabled = input(false, { transform: booleanAttribute });
+
+  /** Reveal the panel after the user opens it with the trigger. Defaults to `true`. */
+  public scrollOnOpen = input<boolean | undefined, unknown>(undefined, {
+    transform: (value: unknown) => (value === undefined ? undefined : booleanAttribute(value)),
+  });
 
   /**
    * Set one frame after the first render. Gate open/close transitions on `[data-can-animate]` so a
@@ -104,6 +118,9 @@ export class AccordionDirective {
     computation: (isOpen, previous) => isOpen || (previous?.value ?? false),
   });
 
+  private shouldScrollOnOpen = computed(() => this.scrollOnOpen() ?? this.config.scrollOnOpen ?? true);
+  private scrollRequest = 0;
+
   constructor() {
     const seed = effect(() => {
       const isOpenByDefault = this.isOpenByDefault();
@@ -119,7 +136,7 @@ export class AccordionDirective {
 
     this.group?.registerAccordion(this);
 
-    inject(DestroyRef).onDestroy(() => this.group?.unregisterAccordion(this));
+    this.destroyRef.onDestroy(() => this.group?.unregisterAccordion(this));
 
     if (ngDevMode) {
       afterNextRender(() => {
@@ -156,12 +173,13 @@ export class AccordionDirective {
 
   /** Collapse the panel. Works even while `disabled` - a disabled accordion can still be closed programmatically. */
   public close() {
+    this.scrollRequest++;
     this.isOpen.set(false);
   }
 
   /**
-   * Expand or collapse the panel - what the trigger calls. No-op while `disabled`, and no-op when this
-   * is the last open panel of a group with `preventCloseLast`.
+   * Expand or collapse the panel. No-op while `disabled`, and no-op when this is the last open panel of a
+   * group with `preventCloseLast`.
    */
   public toggle() {
     if (this.disabled()) return;
@@ -169,12 +187,23 @@ export class AccordionDirective {
     if (this.isOpen()) {
       if (this.group && !this.group.canCollapse(this)) return;
 
-      this.isOpen.set(false);
+      this.close();
 
       return;
     }
 
     this.isOpen.set(true);
+  }
+
+  /** @internal */
+  public toggleFromTrigger(event: MouseEvent) {
+    const wasOpen = this.isOpen();
+    this.toggle();
+
+    if (wasOpen || !this.isOpen() || !event.isTrusted || !this.shouldScrollOnOpen()) return;
+
+    const request = ++this.scrollRequest;
+    afterNextRender(() => this.revealOpenedPanel(request), { injector: this.injector });
   }
 
   /** @internal Call from the trigger's constructor - it takes over the teardown from the caller's `DestroyRef`. */
@@ -189,5 +218,51 @@ export class AccordionDirective {
    */
   public registerPanel(panel: AccordionPanelDirective) {
     registerPart(this.panel, panel);
+  }
+
+  private revealOpenedPanel(request: number) {
+    const panel = this.panel()?.hostElement;
+    if (!panel || request !== this.scrollRequest || !this.isOpen()) return;
+
+    const reveal = () => {
+      const header = this.trigger()?.elementRef.nativeElement;
+
+      if (
+        !header ||
+        request !== this.scrollRequest ||
+        !this.isOpen() ||
+        !this.shouldScrollOnOpen() ||
+        this.panel()?.hostElement !== panel
+      ) {
+        return;
+      }
+
+      scrollOpenPanel({
+        accordion: this.elementRef.nativeElement,
+        header,
+        panel,
+        reducedMotion: matchesReducedMotion(panel),
+      });
+    };
+
+    // The scroller's available range can still be zero until the panel finishes expanding.
+    const running = matchesReducedMotion(panel)
+      ? []
+      : panel
+          .getAnimations?.()
+          .filter(
+            (animation) =>
+              animation.playState === 'running' && animation.effect?.getComputedTiming().endTime !== Infinity,
+          );
+
+    if (!running?.length) {
+      reveal();
+
+      return;
+    }
+
+    from(Promise.allSettled(running.map((animation) => animation.finished)))
+      .pipe(tap(reveal), takeUntilDestroyed(this.destroyRef))
+      .subscribe();
   }
 }

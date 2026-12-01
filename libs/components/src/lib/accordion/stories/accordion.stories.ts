@@ -5,6 +5,7 @@ import {
   AccordionExpensiveStorybookComponent,
   AccordionHeadlessStorybookComponent,
   AccordionLazyStorybookComponent,
+  AccordionScrollStorybookComponent,
   AccordionStorybookComponent,
   AccordionTokensStorybookComponent,
 } from './accordion-storybook.component';
@@ -34,6 +35,23 @@ export default {
 type Story = StoryObj<AccordionStorybookComponent>;
 
 export const Default: Story = {};
+
+export const ScrollOnOpen: StoryObj = {
+  render: (args) => ({
+    props: { scrollOnOpen: undefined, ...args },
+    template: '<et-sb-accordion-scroll [scrollOnOpen]="scrollOnOpen" [surface]="surface" />',
+  }),
+  argTypes: { scrollOnOpen: { control: 'boolean' } },
+  decorators: [moduleMetadata({ imports: [AccordionScrollStorybookComponent] })],
+};
+
+export const ScrollOnOpenDisabledByConfig: StoryObj = {
+  ...ScrollOnOpen,
+  decorators: [
+    moduleMetadata({ imports: [AccordionScrollStorybookComponent] }),
+    applicationConfig({ providers: [provideAccordionConfig({ scrollOnOpen: false })] }),
+  ],
+};
 
 export const SingleOpen: Story = {
   args: { autoCloseOthers: true },

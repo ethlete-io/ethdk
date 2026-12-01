@@ -23,7 +23,7 @@ import { ACCORDION_TOKEN } from './accordion.tokens';
     '[attr.aria-controls]': 'accordion?.panel() ? accordion?.PANEL_ID : null',
     '[attr.aria-expanded]': 'accordion?.isOpen() ?? false',
     '[attr.aria-disabled]': 'accordion?.disabled() ? "true" : null',
-    '(click)': 'accordion?.toggle()',
+    '(click)': 'accordion?.toggleFromTrigger($event)',
   },
 })
 export class AccordionTriggerDirective {

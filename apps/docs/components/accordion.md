@@ -43,6 +43,19 @@ import { ACCORDION_IMPORTS } from '@ethlete/components';
 | `isOpenByDefault` | `false` | Expand on first render. Only the initial value is honoured - a later change never reopens a closed panel. |
 | `disabled`        | `false` | Refuse to toggle. The header stays focusable and is marked `aria-disabled` rather than natively disabled. |
 | `headingLevel`    | `3`     | The heading level the header reports (`1`–`6`), so the accordion slots into the page outline.             |
+| `scrollOnOpen`    | `true`  | Reveal a panel below the visible area when the user expands it.                                           |
+
+### Revealing the opened panel
+
+When the user expands an accordion with its header, the nearest vertical scroll container
+scrolls just far enough to reveal the panel, stopping before the header would scroll off the top.
+If the page is the scroll container, it scrolls the page. A tall panel may still need manual
+scrolling to reach the end. Scrolling is smooth and becomes instant with `prefers-reduced-motion`.
+Opening through `isOpen`, `isOpenByDefault`, `open()` or `toggle()` leaves the scroll position alone.
+
+Set `[scrollOnOpen]="false"` on one accordion or set the app default with
+`provideAccordionConfig({ scrollOnOpen: false })`. An explicit input takes precedence.
+The same input and default apply to the headless `etAccordion` directive.
 
 ### Group inputs
 
