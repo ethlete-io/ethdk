@@ -141,10 +141,10 @@
     "note": "merged without a pick: allowed by plans/QUEUE.md B1030"
   },
   "elements/studio-menu": {
-    "hash": "e342a2fc3141e807",
-    "variant": "new",
-    "decidedBy": "claude-sonnet-5-5",
-    "at": "2026-12-01T12:36:27.689Z"
+    "hash": "e4abbf6f107fb149",
+    "variant": "a",
+    "decidedBy": "claude-opus-5-5",
+    "at": "2026-11-30T17:06:01.064Z"
   },
   "elements/variant-cell": {
     "hash": "abe3ad8acf9528c6",
@@ -173,10 +173,10 @@
     "note": "merged without a pick: allowed by docs/process.md:49"
   },
   "foundations/logo": {
-    "hash": "578c38aea52b1fab",
-    "variant": "d",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-12-01T12:28:01.130Z"
+    "hash": "db233bc18bda2165",
+    "variant": "a",
+    "decidedBy": "auto: no visible change",
+    "at": "2026-11-30T17:03:26.170Z"
   },
   "foundations/motion": "ac83e57ab4b998f1",
   "foundations/spacing": "e22f8ddd6616fbd8",

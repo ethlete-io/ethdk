@@ -185,11 +185,11 @@ const melted = (segs: Seg[], target: Seg[], p: number): Seg[] => {
   return mixSegs(scaled, target, p < 0 || p > 1 ? p : p * p);
 };
 
-const ENTER_S = 1.1;
-const LOOP_S = 3.2;
-const EXIT_S = 1.1;
-const AT_ENTER_END = 0.24;
-const AT_EXIT_START = 0.76;
+const CYCLE_S = 4.8;
+const T_START = 0.04;
+const T_ROUND = 0.24;
+const T_LOOP_END = 0.76;
+const T_END = 0.96;
 
 const bezier = (x1: number, y1: number, x2: number, y2: number) => (x: number) => {
   const at = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
@@ -208,17 +208,30 @@ const morphEase = (x: number) =>
   x >= 1 ? 1 : 1 - Math.exp(-SPRING_DAMPING * x) * Math.cos(SPRING_SWINGS * Math.PI * x);
 const inOut = bezier(0.45, 0, 0.55, 1);
 
+const morphAt = (t: number) =>
+  t <= T_START
+    ? 0
+    : t < T_ROUND
+      ? morphEase((t - T_START) / (T_ROUND - T_START))
+      : t <= T_LOOP_END
+        ? 1
+        : t < T_END
+          ? 1 - morphEase((t - T_LOOP_END) / (T_END - T_LOOP_END))
+          : 0;
+
 const LOBES = [7, 4, 6, 3] as const;
 const DEPTH = 0.9;
+const SPIN = 450;
 
-const loopProfile = (u: number) => {
-  const f = (((u % 1) + 1) % 1) * LOBES.length;
+const flowAt = (u: number) => {
+  const swell = inOut(Math.min(1, u / 0.12)) * inOut(Math.min(1, (1 - u) / 0.12));
+  const f = Math.min(LOBES.length - 1 - 1e-9, Math.max(0, (u - 0.1) / 0.8) * (LOBES.length - 1));
   const n = Math.floor(f);
   const w = inOut(f - n);
-  const from = LOBES[n % LOBES.length] ?? 0;
-  const to = LOBES[(n + 1) % LOBES.length] ?? 0;
-  const rot = 2 * Math.PI * u;
-  return (a: number) => RING_OUTER + DEPTH * ((1 - w) * Math.cos(from * (a - rot)) + w * Math.cos(to * (a - rot)));
+  const rot = (SPIN * inOut(u) * Math.PI) / 180;
+  return (a: number) =>
+    RING_OUTER +
+    DEPTH * swell * ((1 - w) * Math.cos((LOBES[n] ?? 0) * (a - rot)) + w * Math.cos((LOBES[n + 1] ?? 0) * (a - rot)));
 };
 
 const shaped = (segs: Seg[], profile: (a: number) => number): Seg[] =>
@@ -231,176 +244,109 @@ const shaped = (segs: Seg[], profile: (a: number) => number): Seg[] =>
       }) as Seg,
   );
 
-const LOBED_DISC = shaped(BUBBLE_DISC, loopProfile(0));
-const LOBE_IN_FROM = 0.6;
-const LOBE_OUT_TO = 0.4;
-
-export const STUDIO_BUSY_SETTLE_FROM = 0.2;
+const loopU = (t: number) => (t - T_ROUND) / (T_LOOP_END - T_ROUND);
+const SETTLE_FROM = 0.2;
 const SPRING_IN = { swell: 0.6, squash: 0.5 };
 const SPRING_OUT = { swell: 0.35, squash: 0.35 };
 
-const wobbleAt = (x: number) => (x < STUDIO_BUSY_SETTLE_FROM ? 0 : morphEase(x) - 1);
+const wobbleAt = (t: number) => {
+  const x =
+    t >= T_START && t <= T_ROUND
+      ? (t - T_START) / (T_ROUND - T_START)
+      : t >= T_LOOP_END && t <= T_END
+        ? (t - T_LOOP_END) / (T_END - T_LOOP_END)
+        : 0;
+  return x < SETTLE_FROM ? 0 : morphEase(x) - 1;
+};
 
-const squashed = (segs: Seg[], x: number, spring: { swell: number; squash: number }): Seg[] => {
-  const w = wobbleAt(x);
-  const sx = (1 + spring.swell * w) * (1 + spring.squash * w);
-  const sy = (1 + spring.swell * w) * (1 - spring.squash * w);
+const squashed = (segs: Seg[], t: number): Seg[] => {
+  const w = wobbleAt(t);
+  const { swell, squash } = t < T_LOOP_END ? SPRING_IN : SPRING_OUT;
+  const sx = (1 + swell * w) * (1 + squash * w);
+  const sy = (1 + swell * w) * (1 - squash * w);
   return segs.map(
     (s) => s.map((q) => [CENTER[0] + (q[0] - CENTER[0]) * sx, CENTER[1] + (q[1] - CENTER[1]) * sy] as Pt) as Seg,
   );
 };
 
-const enterOuter = (x: number): Seg[] => {
-  const body = squashed(melted(BUBBLE, BUBBLE_DISC, Math.min(1, morphEase(x))), x, SPRING_IN);
-  const lobes = x <= LOBE_IN_FROM ? 0 : inOut((x - LOBE_IN_FROM) / (1 - LOBE_IN_FROM));
-  return lobes === 0 ? body : mixSegs(body, LOBED_DISC, lobes);
-};
-
-const loopOuter = (u: number): Seg[] => shaped(BUBBLE_DISC, loopProfile(u));
-
-const exitOuter = (x: number): Seg[] => {
-  const body = squashed(melted(BUBBLE, BUBBLE_DISC, 1 - morphEase(x)), x, SPRING_OUT);
-  const lobes = x >= LOBE_OUT_TO ? 0 : 1 - inOut(x / LOBE_OUT_TO);
-  return lobes === 0 ? body : mixSegs(body, LOBED_DISC, lobes);
-};
+const outerAt = (t: number) =>
+  t > T_ROUND && t < T_LOOP_END
+    ? shaped(BUBBLE_DISC, flowAt(loopU(t)))
+    : squashed(melted(BUBBLE, BUBBLE_DISC, t < T_LOOP_END ? Math.min(1, morphAt(t)) : morphAt(t)), t);
 
 const MORPH_STEPS = 24;
-const LOOP_STEPS = 96;
-const steps = (count: number) => Array.from({ length: count + 1 }, (_, k) => k / count);
-const MORPH_TIMELINE = steps(MORPH_STEPS);
-const LOOP_TIMELINE = steps(LOOP_STEPS);
+const LOOP_STEPS = 60;
+const steps = (a: number, b: number, count: number) =>
+  Array.from({ length: count + 1 }, (_, k) => a + ((b - a) * k) / count);
+const TIMELINE = [
+  0,
+  ...steps(T_START, T_ROUND, MORPH_STEPS),
+  ...steps(T_ROUND, T_LOOP_END, LOOP_STEPS).slice(1, -1),
+  ...steps(T_LOOP_END, T_END, MORPH_STEPS),
+  1,
+];
 
 const BLINK_AT = 0.5;
-const BLINK_HALF = 0.05;
+const BLINK_HALF = 0.035;
 const BLINK_CLOSED = 0.12;
 
-const lidAt = (u: number) => {
-  const x = Math.abs(u - BLINK_AT) / BLINK_HALF;
+const lidAt = (t: number) => {
+  const x = Math.abs(t - BLINK_AT) / BLINK_HALF;
   return x >= 1 ? 1 : 1 - (1 - BLINK_CLOSED) * (1 - inOut(x));
 };
 
-const lidded = (eye: Seg[], k: number): Seg[] => {
+const blinked = (eye: Seg[], t: number): Seg[] => {
+  const k = lidAt(t);
   const cy = centroid(eye)[1];
-  return eye.map((s) => s.map((q) => [q[0], cy + (q[1] - cy) * k] as Pt) as Seg);
+  return squashed(
+    eye.map((s) => s.map((q) => [q[0], cy + (q[1] - cy) * k] as Pt) as Seg),
+    t,
+  );
 };
 
-const eyeEnter = (eye: Seg[], x: number) => squashed(eye, x, SPRING_IN);
-const eyeLoop = (eye: Seg[], u: number) => lidded(eye, lidAt(u));
-const eyeExit = (eye: Seg[], x: number) => squashed(eye, x, SPRING_OUT);
-
-const LOOP_EYE_TIMELINE = [...LOOP_TIMELINE, ...steps(8).map((k) => BLINK_AT - BLINK_HALF + k * 2 * BLINK_HALF)]
-  .sort((a, b) => a - b)
-  .filter((v, n, all) => n === 0 || v !== all[n - 1]);
+const EYE_TIMELINE = [
+  ...TIMELINE.filter((t) => t <= T_ROUND || t >= T_LOOP_END),
+  ...steps(BLINK_AT - BLINK_HALF, BLINK_AT + BLINK_HALF, 8),
+].sort((x, y) => x - y);
 
 const keyTimesOf = (timeline: number[]) => timeline.map((v) => r(v * 10000) / 10000).join(';');
 
-const track = (timeline: number[], at: (t: number) => Seg[]) => ({
-  keyTimes: keyTimesOf(timeline),
-  values: timeline.map((t) => pathOf(at(t))).join(';'),
-});
-
-/** The SMIL tracks of the busy mark: `dur` of the `enter`, `loop` and `exit` phases, and for the silhouette and each eye its resting `d` plus a `keyTimes`/`values` track per phase for `<animate attributeName="d">`; the loop is truly periodic. */
+/** The SMIL tracks of the busy mark, one cycle of `dur`: the silhouette and each eye with its resting `d`, `keyTimes` and `values` for `<animate attributeName="d">`. */
 export const STUDIO_BUSY_TRACKS = {
-  dur: { enter: `${ENTER_S}s`, loop: `${LOOP_S}s`, exit: `${EXIT_S}s` },
+  dur: `${CYCLE_S}s`,
   outer: {
     d: pathOf(BUBBLE),
-    enter: track(MORPH_TIMELINE, enterOuter),
-    loop: track(LOOP_TIMELINE, loopOuter),
-    exit: track(MORPH_TIMELINE, exitOuter),
+    keyTimes: keyTimesOf(TIMELINE),
+    values: TIMELINE.map((t) => pathOf(outerAt(t))).join(';'),
   },
   eyes: EYES.map((eye) => ({
     d: pathOf(eye),
-    enter: track(MORPH_TIMELINE, (x) => eyeEnter(eye, x)),
-    loop: track(LOOP_EYE_TIMELINE, (u) => eyeLoop(eye, u)),
-    exit: track(MORPH_TIMELINE, (x) => eyeExit(eye, x)),
+    keyTimes: keyTimesOf(EYE_TIMELINE),
+    values: EYE_TIMELINE.map((t) => pathOf(blinked(eye, t))).join(';'),
   })),
 };
 
-/** Maps a still frame `at` (0 to 1) to a phase: 0 to 0.24 is the enter morph, 0.24 to 0.76 one loop turn, 0.76 to 1 the exit morph; `x` runs 0 to 1 inside the phase. */
-export const studioBusyPhaseAt = (at: number): { phase: 'enter' | 'loop' | 'exit'; x: number } => {
-  if (at < AT_ENTER_END) return { phase: 'enter', x: Math.max(0, at) / AT_ENTER_END };
-  if (at < AT_EXIT_START) return { phase: 'loop', x: (at - AT_ENTER_END) / (AT_EXIT_START - AT_ENTER_END) };
-  return { phase: 'exit', x: Math.min(1, (at - AT_EXIT_START) / (1 - AT_EXIT_START)) };
-};
+const animate = (track: { keyTimes: string; values: string }) =>
+  `<animate attributeName="d" dur="${STUDIO_BUSY_TRACKS.dur}" repeatCount="indefinite" keyTimes="${track.keyTimes}" values="${track.values}" />`;
 
-let busySeq = 0;
+const eyePath = (eye: Seg[], n: number, at?: number) =>
+  at === undefined
+    ? `<path class="lg-busy-eye" fill="var(--st-tile)" d="${pathOf(eye)}">${animate(item(STUDIO_BUSY_TRACKS.eyes, n))}</path>`
+    : `<path class="lg-busy-eye" fill="var(--st-tile)" d="${pathOf(blinked(eye, at))}"></path>`;
 
-/** A document-unique id for the animation elements of one busy mark. */
-export const studioBusyId = () => `lgbusy${++busySeq}`;
-
-type PhaseTrack = { keyTimes: string; values: string };
-
-const animate = (phase: PhaseTrack, timing: string) =>
-  `<animate attributeName="d" ${timing} calcMode="linear" keyTimes="${phase.keyTimes}" values="${phase.values}" />`;
-
-export const BUSY_CYCLE_IDLE_S = 1.5;
-export const BUSY_CYCLE_TURNS = 2;
-export const BUSY_CYCLE_BUILD_S = 3;
-export const BUSY_CYCLE_S = BUSY_CYCLE_IDLE_S * 2 + ENTER_S + LOOP_S * BUSY_CYCLE_TURNS + EXIT_S + BUSY_CYCLE_BUILD_S;
-
-const timingsOf = (id: string, begin: 'own' | 'sync', cycle: boolean) => {
-  const { dur } = STUDIO_BUSY_TRACKS;
-  if (cycle) {
-    return {
-      enter:
-        begin === 'own'
-          ? `id="${id}enter" begin="${id}clock.begin+${BUSY_CYCLE_IDLE_S}s" dur="${dur.enter}" fill="freeze"`
-          : `begin="${id}enter.begin" dur="${dur.enter}" fill="freeze"`,
-      loop: `begin="${id}enter.end" dur="${dur.loop}" repeatCount="${BUSY_CYCLE_TURNS}"`,
-      exit:
-        begin === 'own'
-          ? `id="${id}exit" begin="${id}enter.end+${LOOP_S * BUSY_CYCLE_TURNS}s" dur="${dur.exit}" fill="freeze"`
-          : `begin="${id}exit.begin" dur="${dur.exit}" fill="freeze"`,
-    };
-  }
-  return {
-    enter: `${begin === 'own' ? `id="${id}enter" begin="0s"` : `begin="${id}enter.begin"`} dur="${dur.enter}" fill="freeze"`,
-    loop: `begin="${id}enter.end" end="${id}exit.begin" dur="${dur.loop}" repeatCount="indefinite"`,
-    exit: `${begin === 'own' ? `id="${id}exit" ` : ''}begin="${begin === 'own' ? 'indefinite' : `${id}exit.begin`}" dur="${dur.exit}" fill="freeze"`,
-  };
-};
-
-const stillOf = (eye: Seg[] | undefined, at: number) => {
-  const { phase, x } = studioBusyPhaseAt(at);
-  if (!eye) return phase === 'enter' ? enterOuter(x) : phase === 'loop' ? loopOuter(x) : exitOuter(x);
-  return phase === 'enter' ? eyeEnter(eye, x) : phase === 'loop' ? eyeLoop(eye, x) : eyeExit(eye, x);
-};
-
-/**
- * The silhouette and eyes of the busy mark. Live, three `<animate>` phases chain on `id`: `<id>enter` starts at 0 s and freezes, the loop repeats from its end until `<id>exit` begins, and the app starts the exit with `beginElement()` on `<id>exit` (best on the loop's `repeatEvent`, where the shape is the exit's first frame); `at` draws one still, see `studioBusyPhaseAt`; with `cycle` the phases instead run on a fixed repeating timeline of `BUSY_CYCLE_S` (idle, enter, two loop turns, exit, build time, idle) with no `beginElement()`.
- */
-export const studioBusyBody = (at?: number, id: string = studioBusyId(), cycle = false) => {
-  const { outer, eyes } = STUDIO_BUSY_TRACKS;
-  const own = timingsOf(id, 'own', cycle);
-  const sync = timingsOf(id, 'sync', cycle);
-  const clock = cycle
-    ? `<animate id="${id}clock" attributeName="fill-opacity" values="1;1" dur="${BUSY_CYCLE_S}s" begin="0s;${id}clock.end" />`
-    : '';
-  const live = (t: typeof outer | (typeof eyes)[number], timings: typeof own) =>
-    `${animate(t.enter, timings.enter)}${animate(t.loop, timings.loop)}${animate(t.exit, timings.exit)}`;
-
-  const outerPath =
+/** The mark on a tile coloured by `--st-tile` and `--st-on-tile`; while busy its body melts into a round shape that flows through soft lobed forms as it turns, then melts back into the mark; each morph overshoots and settles like a spring, and the eyes blink once mid-loop. */
+export const studioBusyMark = (size: number, at?: number) => {
+  const outer =
     at === undefined
-      ? `<path fill="currentColor" d="${outer.d}">${clock}${live(outer, own)}</path>`
-      : `<path fill="currentColor" d="${pathOf(stillOf(undefined, at))}"></path>`;
-  const eyePaths = EYES.map((eye, n) => {
-    const track = item(eyes, n);
-    return at === undefined
-      ? `<path class="lg-busy-eye" fill="var(--st-tile)" d="${track.d}">${live(track, sync)}</path>`
-      : `<path class="lg-busy-eye" fill="var(--st-tile)" d="${pathOf(stillOf(eye, at))}"></path>`;
-  });
-  return `${outerPath}
-    ${eyePaths.join('')}`;
-};
-
-/** The mark on a tile coloured by `--st-tile` and `--st-on-tile`; busy morphs its body once into a round shape, flows through soft lobed forms in a seamless loop, and morphs back on exit; each morph overshoots and settles like a spring, and the eyes blink once per loop turn. */
-export const studioBusyMark = (size: number, at?: number) =>
-  `<svg data-et-drawing class="lg-busy block" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">
+      ? `d="${STUDIO_BUSY_TRACKS.outer.d}">${animate(STUDIO_BUSY_TRACKS.outer)}</path>`
+      : `d="${pathOf(outerAt(at))}"></path>`;
+  return `<svg data-et-drawing class="lg-busy block" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">
   <rect width="32" height="32" rx="8" fill="var(--st-tile)" />
   <g class="lg-busy-bubble" color="var(--st-on-tile)">
-    ${studioBusyBody(at)}
+    <path fill="currentColor" ${outer}
+    ${EYES.map((eye, n) => eyePath(eye, n, at)).join('')}
   </g>
 </svg>`;
+};
 
-export const BUSY_ENTER_S = ENTER_S;
-export const BUSY_EXIT_S = EXIT_S;
+export const CYCLE = CYCLE_S;
