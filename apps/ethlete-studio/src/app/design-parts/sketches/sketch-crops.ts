@@ -1,4 +1,5 @@
 import { SketchChange } from '../../../host/design';
+import { VariantCellEdge } from '../variant-cell/variant-cell.component';
 import { SKETCH_CURRENT, SketchRow } from './sketches-sample';
 
 type Box = SketchChange['box'];
@@ -79,3 +80,11 @@ export const cropGroupsOf = (rows: readonly SketchRow[]): SketchCropGroup[] => {
 
   return [...groups.values()];
 };
+
+/** The edges of the picture of `group` its crop cuts: where the picture goes on past the cropped view. */
+export const cutEdgesOf = ({ change, crop }: Pick<SketchCropGroup, 'change' | 'crop'>): VariantCellEdge[] => [
+  ...(crop.y > 0 ? (['top'] as const) : []),
+  ...(crop.x + crop.width < change.width ? (['right'] as const) : []),
+  ...(crop.y + crop.height < change.height ? (['bottom'] as const) : []),
+  ...(crop.x > 0 ? (['left'] as const) : []),
+];

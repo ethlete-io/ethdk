@@ -1977,6 +1977,24 @@ describe('SketchesComponent', () => {
       expect(root.querySelector('[data-sk-crop-stack], [data-sk-stack-states], [data-sk-same-as-rest]')).toBeNull();
     });
 
+    it('marks every edge where the crop cuts the picture, and only those (B1094)', async () => {
+      const corner = { ...change, box: { x: 2700, y: 800, width: 300, height: 200 } };
+      const rows = cropRows.map((row) => ({
+        ...row,
+        shots: row.shots.map((shot) => (shot.state === 'hover' && shot.change ? { ...shot, change: corner } : shot)),
+      }));
+      const root: HTMLElement = (await render({ rows, camera: '100' })).nativeElement;
+      const cutOf = (frame: string) =>
+        [...root.querySelectorAll<HTMLElement>(`[data-sk-frame="${frame}"] [data-sk-cut]`)].map(
+          (edge) => edge.dataset['skCut'],
+        );
+
+      expect(cutOf('x open')).toEqual(['top', 'right', 'bottom', 'left']);
+      expect(cutOf('current open')).toEqual(['top', 'right', 'bottom', 'left']);
+      expect(cutOf('x hover')).toEqual(['top', 'left']);
+      expect(cutOf('x moved')).toEqual([]);
+    });
+
     it('draws the crop matrix like the screen design: no first change, no fold column', async () => {
       const root: HTMLElement = (await render({ rows: cropRows, camera: '100' })).nativeElement;
       const frame = root.querySelector<HTMLElement>('[data-sk-frame="x open"]');

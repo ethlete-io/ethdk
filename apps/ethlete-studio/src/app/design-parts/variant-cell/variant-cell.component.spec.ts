@@ -27,6 +27,20 @@ const setup = async (inputs: Record<string, unknown>) => {
 };
 
 describe('VariantCellComponent', () => {
+  it('draws the cut hint on each edge the crop cuts and on no other edge (B1094)', async () => {
+    const cell = await setup({ state: 'winter', width: 200, height: 100, crop: 'scale(2)', cut: ['top', 'left'] });
+    const edges = [...cell.querySelectorAll<HTMLElement>('[data-sk-frame] [data-sk-cut]')];
+
+    expect(edges.map((edge) => edge.dataset['skCut'])).toEqual(['top', 'left']);
+    expect(edges.every((edge) => edge.classList.contains('border-dashed'))).toBe(true);
+  });
+
+  it('draws no cut hint on a frame that shows the whole picture (B1094)', async () => {
+    const cell = await setup({ state: 'winter', width: 200, height: 100 });
+
+    expect(cell.querySelector('[data-sk-cut]')).toBeNull();
+  });
+
   it('shows the state name and sizes the frame by the scale', async () => {
     const cell = await setup({ state: 'hover-focus-visible', width: 300, height: 90, scale: 0.4 });
     const frame = cell.querySelector<HTMLElement>('[data-sk-frame]');

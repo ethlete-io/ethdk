@@ -106,6 +106,13 @@
         ><span class="[@container(height<18px)]:hidden">{{ LABELS.loading }}</span></span
       >
     }
+    @for (edge of cut(); track edge) {
+      <span
+        [class]="CUT_EDGE[edge]"
+        [attr.data-sk-cut]="edge"
+        class="pointer-events-none absolute z-1 border-dashed border-et-surface-text-muted"
+      ></span>
+    }
     <span class="pointer-events-none absolute inset-0" data-frame-border></span>
     @if (screen(); as mode) {
       <span

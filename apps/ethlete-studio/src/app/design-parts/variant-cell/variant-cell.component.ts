@@ -8,6 +8,16 @@ type MarkBox = { left: number; top: number; width: number; height: number };
 /** A changed area of the shot; with `from`, the new place of a part that moved there from `from`. */
 export type VariantCellMark = MarkBox & { from?: MarkBox };
 
+/** An edge of the frame where the crop cuts the picture. */
+export type VariantCellEdge = 'top' | 'right' | 'bottom' | 'left';
+
+const CUT_EDGE: Record<VariantCellEdge, string> = {
+  top: 'inset-x-0 top-0 h-0 border-t-2',
+  right: 'inset-y-0 right-0 w-0 border-l-2',
+  bottom: 'inset-x-0 bottom-0 h-0 border-t-2',
+  left: 'inset-y-0 left-0 w-0 border-l-2',
+};
+
 // An outset ring is clipped by the frame in WebKit (no overflow-clip-margin), and a border or shadow under 1 px is
 // snapped (to 1 px, or to 0 in WebKit) before the zoom preview scales it, so the ring is a 1 px border scaled down.
 const FRAME_RING =
@@ -55,6 +65,7 @@ export class VariantCellComponent {
   public shown = input<number>();
   public crop = input<string | null>(null);
   public marks = input<readonly VariantCellMark[]>([]);
+  public cut = input<readonly VariantCellEdge[]>([]);
   public screen = input<'whole' | 'crop' | null>(null);
   public selected = input(false);
   public screenToggle = output();
@@ -64,6 +75,7 @@ export class VariantCellComponent {
 
   protected readonly LABELS = SKETCHES_LABELS;
   protected readonly FRAME_RING = FRAME_RING;
+  protected readonly CUT_EDGE = CUT_EDGE;
 
   protected dimmed = computed(() => this.same() || this.inherited());
   protected note = computed(() => (this.inherited() ? this.LABELS.fromSdk : this.same() ? this.LABELS.unchanged : ''));

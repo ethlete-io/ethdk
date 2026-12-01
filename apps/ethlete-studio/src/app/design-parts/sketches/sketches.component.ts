@@ -86,7 +86,7 @@ import {
   variantsLeaveMatrixOf,
 } from './matrix-blocks';
 import { gridColumnWidthOf, gridScaleOf, interactionGridOf, variantsStackedOf } from './interaction-grid';
-import { coversEverything, cropGroupsOf } from './sketch-crops';
+import { coversEverything, cropGroupsOf, cutEdgesOf } from './sketch-crops';
 import {
   SKETCH_CURRENT,
   SKETCH_DRAWN,
@@ -1031,6 +1031,12 @@ export class SketchesComponent {
     const unit = (item.width ?? row.width) / group.change.width;
 
     return `scale(${group.magnify}) translate(${-group.crop.x * unit}px, ${-group.crop.y * unit}px)`;
+  }
+
+  protected cutOf(state: string) {
+    const group = this.croppedOf(state);
+
+    return group ? cutEdgesOf(group) : [];
   }
 
   protected marksOf(row: SketchRow, item: SketchShot): VariantCellMark[] {
