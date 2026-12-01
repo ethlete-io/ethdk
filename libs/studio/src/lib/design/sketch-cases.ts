@@ -226,7 +226,12 @@ export const caseLinesOf = async (options: {
 
     if (parts.length === 0) continue;
 
-    const shown = [...new Set([...cases, ...parts.flatMap(({ part }) => controlCasesOf(part))])];
+    const shown = [
+      ...new Set([
+        ...cases,
+        ...parts.flatMap(({ part }) => controlCasesOf(part)).filter((entry) => !dismissed.has(entry.toLowerCase())),
+      ]),
+    ];
     const deferred = restRoundOf(variant) ? shown.filter((entry) => INTERACTION_CASES.has(entry)) : [];
     const required = shown.filter((entry) => !deferred.includes(entry));
 

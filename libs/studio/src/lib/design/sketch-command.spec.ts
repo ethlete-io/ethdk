@@ -2255,6 +2255,69 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
   });
 
+  it('readies elements/variant-cell@cut-edge without dismissed cases for its screen control (B1110)', async () => {
+    const target = acme();
+    const lines = output();
+    const part = 'elements/variant-cell';
+    const sketch = `${part}@cut-edge`;
+    const product = ['--product', 'acme'];
+    const baseDir = join(target, DESIGN_DIR, 'acme', part);
+    const statesOf = (states: string[]) => `import { definePart, drawing } from '@design-system';
+export default definePart({
+  note: 'One state of a sketch variant in the sketch matrix.',
+  controls: { screen: { kind: 'button', input: ['pointer', 'keyboard'] } },
+  states: ${JSON.stringify(Object.fromEntries(states.map((state) => [state, { state }])))},
+  describe: ${JSON.stringify(Object.fromEntries(states.map((state) => [state, `The ${state} cell.`])))},
+  render: ({ state }) => drawing({
+    body: '<div>' + state + '<button data-sk-screen-toggle data-et-control="screen" data-et-action="emit:screenToggle">Show whole screen</button></div>',
+    styles: '',
+  }),
+});`;
+    const base = [
+      'changed',
+      'unchanged',
+      'loading',
+      'loading-small',
+      'cropped',
+      'moved',
+      'crop-toggle',
+      'whole-toggle',
+    ];
+
+    mkdirSync(baseDir, { recursive: true });
+    writeFileSync(join(baseDir, 'variant-cell.ts'), statesOf(base));
+    expect(
+      await write(target, 'new', sketch, '--variants', 'a', '--note', 'Show which edges are cut.', ...product),
+    ).toBe(0);
+    writeFileSync(
+      join(target, DESIGN_DIR, 'acme/sketches/elements-variant-cell.cut-edge/a', part, 'variant-cell.ts'),
+      statesOf([...base, 'cut-top-left', 'cut-bottom-right']),
+    );
+    expect(await write(target, 'cases', sketch, 'cut-top-left', ...product)).toBe(0);
+
+    expect(await write(target, 'ready', sketch, ...product)).toBe(1);
+    expect(lines.join('\n')).toContain(`${sketch} a: no state draws hover, focus`);
+
+    for (const entry of ['hover', 'Focus']) {
+      expect(
+        await write(
+          target,
+          'cases',
+          sketch,
+          '--not',
+          entry,
+          '--reason',
+          'The crop review covers the cut edges at rest.',
+          ...product,
+        ),
+      ).toBe(0);
+    }
+
+    lines.length = 0;
+    expect(await write(target, 'ready', sketch, ...product), lines.join('\n')).toBe(0);
+    expect(lines.join('\n')).toContain(`${sketch} is ready`);
+  });
+
   it('rewrites the note of a round of a ready sketch with note --round and keeps it ready', async () => {
     const target = acme();
     const lines = output();
