@@ -564,9 +564,6 @@
   "pages/sketches": {
     "actions": [
       "comment-mode",
-      "comments",
-      "comments-draft",
-      "comments-mode",
       "emit:activate",
       "emit:close",
       "emit:collapse",

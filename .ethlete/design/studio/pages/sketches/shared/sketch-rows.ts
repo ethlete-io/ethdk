@@ -282,7 +282,7 @@ export const wrapColumns = (part: SketchPart) =>
 export const takeButton = (disabled = false) =>
   button.render({ label: SKETCHES_LABELS.mergeConfirm.confirm, variant: 'outline', size: 'sm', disabled });
 
-export const takeAction = (take: string) => html`<span class="flex">${withAction(take, 'emit:merge')}</span>`;
+export const takeAction = (take: string) => html`<span class="flex">${withAction(take, 'emit:confirmChange')}</span>`;
 
 export const comparingMark = html`<span
   class="text-ui-xs text-et-surface-text-muted whitespace-nowrap"
