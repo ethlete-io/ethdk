@@ -4,7 +4,7 @@ import type { MenuMockRow } from '@ethlete/components/design/menu';
 import { action, type MenuInteraction, studioTrigger } from './shared/studio-menu-rows';
 import anchoredDialog from '@system/components/anchored-dialog';
 import menu from '@system/components/menu';
-import logo, { studioBusyMark, studioFrozenSnowMark } from '@system/foundations/logo';
+import logo, { studioBusyMark, studioFrozenSnowMark, studioSnowBusyMark } from '@system/foundations/logo';
 import { setupStudioMenu } from './setup';
 import styles from './studio-menu.css?inline';
 import {
@@ -204,7 +204,7 @@ export const studioMenu = async ({
     open,
     open ? undefined : interaction,
     target,
-    busy ? studioBusyMark(40) : snow ? studioFrozenSnowMark(40, 0.3) : undefined,
+    busy ? (winter ? studioSnowBusyMark(40) : studioBusyMark(40)) : snow ? studioFrozenSnowMark(40, 0.3) : undefined,
   );
   return {
     body: html`<div
@@ -233,7 +233,7 @@ export const studioMenu = async ({
 };
 
 export default definePart({
-  note: 'Studio-wide actions behind the neutral logo tile: the project (repository) switch with the open one checked, Projekt öffnen…, Checkouts suchen… keeps every checkout with design work below the search folder, Projekt entfernen opens components/remove-project-dialog, whose Entfernen stops keeping the open project and shows the first one left (disabled while an action runs; the app also disables it when only one project is kept). The panel draws the SDK arrow toward the logo tile. The row Design-Server · <state> (läuft, veraltet, gestoppt) opens a submenu to its right with the rows the state allows: Neu laden, restart and stop while it runs (restart first and the label veraltet when the server runs an older cli build than the checkout), start while it is stopped. Neu laden stays enabled while an action runs. Below a separator Tastenkürzel opens components/shortcuts-dialog, Hilfe opens the Studio docs in the system browser and Über Studio opens components/about-dialog; they stay enabled while an action runs. Rows without a target (Erscheinungsbild, Einstellungen) stay hidden until a row builds their target (ADR 0337). The option states draw the second project; a pressed row takes the shared press fill (state-press), darker than the hover fill, until the press picks the row and closes the menu. The element owns its trigger, SDK panel, styles, interaction states and prototype setup. Pages place its 40-px root in the shell rail slot. While a menu action runs (server start, restart or stop, project switch, Projekt öffnen…) the menu closes as usual and the tile is aria-busy and shows the mark with blinking eyes on the unchanged tile background instead of the static mark; reopened, every action row is disabled until the work answers.',
+  note: 'Studio-wide actions behind the neutral logo tile: the project (repository) switch with the open one checked, Projekt öffnen…, Checkouts suchen… keeps every checkout with design work below the search folder, Projekt entfernen opens components/remove-project-dialog, whose Entfernen stops keeping the open project and shows the first one left (disabled while an action runs; the app also disables it when only one project is kept). The panel draws the SDK arrow toward the logo tile. The row Design-Server · <state> (läuft, veraltet, gestoppt) opens a submenu to its right with the rows the state allows: Neu laden, restart and stop while it runs (restart first and the label veraltet when the server runs an older cli build than the checkout), start while it is stopped. Neu laden stays enabled while an action runs. Below a separator Tastenkürzel opens components/shortcuts-dialog, Hilfe opens the Studio docs in the system browser and Über Studio opens components/about-dialog; they stay enabled while an action runs. Rows without a target (Erscheinungsbild, Einstellungen) stay hidden until a row builds their target (ADR 0337). The option states draw the second project; a pressed row takes the shared press fill (state-press), darker than the hover fill, until the press picks the row and closes the menu. The element owns its trigger, SDK panel, styles, interaction states and prototype setup. Pages place its 40-px root in the shell rail slot. While a menu action runs (server start, restart or stop, project switch, Projekt öffnen…) the menu closes as usual and the tile is aria-busy and shows the mark with blinking eyes on the unchanged tile background instead of the static mark, in winter the busy tile shows the snow logo with the busy motion; reopened, every action row is disabled until the work answers.',
   madeBy: ['gpt-6', 'claude-opus-5-5', 'design check', 'claude-sonnet-5-5'],
   states: {
     closed: { open: false },
@@ -250,6 +250,7 @@ export default definePart({
     'studio-menu.busy-server': { open: true, busy: true, submenu: 'hover' },
     'studio-menu.busy-open-focus-visible': { open: true, busy: true, interaction: 'focus-visible' },
     'studio-menu.winter': { open: false, winter: true },
+    'studio-menu.winter-busy': { open: false, busy: true, winter: true },
   },
   describe: {
     closed: 'The neutral logo tile with the menu closed; check that the tile shows no fill or ring and no menu shows.',
@@ -278,6 +279,8 @@ export default definePart({
       'The busy menu opened by keyboard; check the keyboard highlight on ethlete-sdk, the only enabled project row, and the blinking mark in the tile.',
     'studio-menu.winter':
       'The closed tile from December to the end of February; check the white snow cap on the mark and the flakes drifting down the tile, still with reduced motion.',
+    'studio-menu.winter-busy':
+      'A menu action running in winter; check the snow logo keeps its white cap while the eyes blink.',
   },
   groups: [
     { label: 'Menü', states: ['closed', 'open', 'open-focus-visible'] },
@@ -295,7 +298,7 @@ export default definePart({
         'studio-menu.busy-open-focus-visible',
       ],
     },
-    { label: 'Winter', states: ['studio-menu.winter'] },
+    { label: 'Winter', states: ['studio-menu.winter', 'studio-menu.winter-busy'] },
   ],
   motions: {
     open: { from: 'closed', to: 'open' },
@@ -304,7 +307,10 @@ export default definePart({
     'option-release': { from: 'studio-menu.option-active', to: 'studio-menu.option-hover' },
     'busy-open': { from: 'studio-menu.busy', to: 'studio-menu.busy-open' },
     'busy-close': { from: 'studio-menu.busy-open', to: 'studio-menu.busy' },
+    'winter-busy': { from: 'studio-menu.winter', to: 'studio-menu.winter-busy' },
+    'winter-busy-end': { from: 'studio-menu.winter-busy', to: 'studio-menu.winter' },
     'studio-menu.busy': { from: 'studio-menu.busy', to: 'studio-menu.busy' },
+    'studio-menu.winter-busy': { from: 'studio-menu.winter-busy', to: 'studio-menu.winter-busy' },
     'studio-menu.busy-open': { from: 'studio-menu.busy-open', to: 'studio-menu.busy-open' },
     'studio-menu.busy-server': { from: 'studio-menu.busy-server', to: 'studio-menu.busy-server' },
     'studio-menu.busy-open-focus-visible': {
