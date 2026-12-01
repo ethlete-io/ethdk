@@ -20,7 +20,7 @@ import { productModuleIdOf } from '../system-modules';
 import { angularCompilerOf, componentTemplateOf, missingStateOf, undesignedBranchesOf } from '../undesigned-branches';
 import { journaled } from '../write-journal';
 import { discardSketch } from './discard-sketch';
-import { builtPictureModuleOf, linkedComponentOf } from './part-definition';
+import { builtPictureModuleOf, linkedComponentOf, widthsOf } from './part-definition';
 import {
   changedSinceReadyOf,
   createSketch,
@@ -457,6 +457,8 @@ export const shootBuiltState: ShootBuilt = async ({ target, product, part, state
 
   if (typeof frame === 'string') return frame;
 
+  const source = product.parts.find((candidate) => partKeyOf(candidate) === part)?.source;
+  const width = frame.size === null && source !== undefined ? (widthsOf(source)?.[0] ?? null) : null;
   const loaded = await chromiumOf(target);
 
   if (!loaded) return 'the app picture needs playwright or playwright-core in the checkout';
@@ -481,6 +483,7 @@ export const shootBuiltState: ShootBuilt = async ({ target, product, part, state
           browser,
           url: harnessUrlOf({ url, part, state, props: shown, layout: frame.layout }),
           size: frame.size,
+          width,
         });
 
         return { picture, props: shown };
