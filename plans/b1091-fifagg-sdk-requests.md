@@ -4,7 +4,7 @@ Source of the S-numbers: git history of `plans/sdk/STATUS.md` (S1-S44; S23-S25 a
 
 Rule applied: a request needs a human-confirmed case (screen + reason). An agent fix in fifagg is no reason for SDK API.
 
-Counts: 44 S-numbers (S1-S44, S23-S25 as one row), 19 added public SDK API, 13 are bug fixes or answers with no new API, 3 were never built (S19-S21), 9 other. Recommendation: remove 6, keep-lean 6, keep 7 (see rows). The human decides each removal.
+Counts: 44 S-numbers (S1-S44; S23-S25 are one STATUS line). Remove: 5 open candidates (S22, S28, S2, S3, S11) plus the end space already removed in B1089. Keep-lean, human to confirm: 6 groups. Keep: 7 plus 6 answers or bug fixes with no new API. Never built: S19-S21, S32. The human decides each removal.
 
 ## Remove candidates
 
