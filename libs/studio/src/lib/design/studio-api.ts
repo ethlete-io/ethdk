@@ -141,6 +141,7 @@ type Asked = {
   url: URL;
   request: IncomingMessage;
   load?: VariantPartLoader;
+  errorLocationOf?: (error: Error) => string | undefined;
   pictureOf?: PictureOf;
   /** Where a server keeps compared states across restarts. */
   keptStates?: KeptStates;
@@ -385,6 +386,7 @@ const partTargetsOf = async ({
   sketch,
   part,
   load,
+  errorLocationOf,
   pictureOf,
   keptStates,
   signal,
@@ -395,6 +397,7 @@ const partTargetsOf = async ({
   sketch: Sketch;
   part: string;
   load?: VariantPartLoader;
+  errorLocationOf?: Asked['errorLocationOf'];
   pictureOf?: PictureOf;
   keptStates?: KeptStates;
   signal?: AbortSignal;
@@ -424,17 +427,18 @@ const partTargetsOf = async ({
         ...(file ? {} : { error: `variant ${variant} has no part ${part}` }),
       };
 
-    const { states, interactions, problem, note, ...widths } = await readPartModule({
+    const { states, interactions, problem, note, ...details } = await readPartModule({
       part: { file },
       product: product.name,
       load: () => load({ file, product: product.name, sketch: { target: sketch.target, variant } }),
+      errorLocationOf,
     });
 
     return {
       part,
       variant,
       states,
-      ...('widths' in widths ? { widths: widths.widths } : {}),
+      ...('widths' in details ? { widths: details.widths } : {}),
       interactions,
       ...(compare
         ? await comparedOf({ product, sketch, variant, load, pictureOf, keptStates, part, problem })
@@ -446,6 +450,7 @@ const partTargetsOf = async ({
         ? {}
         : inheritedOf({ base: current.states, drawn: states })),
       ...(problem ? { error: problem } : {}),
+      ...('problemLocation' in details && details.problemLocation ? { errorLocation: details.problemLocation } : {}),
     };
   });
   const drawn = [
@@ -476,6 +481,7 @@ const targetsOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   load?: VariantPartLoader;
+  errorLocationOf?: Asked['errorLocationOf'];
   pictureOf?: PictureOf;
   keptStates?: KeptStates;
   signal?: AbortSignal;
@@ -568,6 +574,7 @@ const listingOf = async ({
           product,
           sketch,
           load: asked.load,
+          errorLocationOf: asked.errorLocationOf,
           pictureOf: listingPictureOf,
           keptStates: asked.keptStates,
           signal,

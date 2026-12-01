@@ -1224,11 +1224,27 @@ describe('SketchViewComponent', () => {
     expect(root.querySelector(`[data-sk-row="${variant}"] [data-sk-row-failed]`)?.textContent?.trim()).toBe(
       SKETCHES_LABELS.rowFailed('default: boom is not defined'),
     );
+    expect(failing.classList.contains('invisible')).toBe(true);
+
+    await report(failing, {
+      errored: true,
+      error: 'design-explore: state "default" failed\nboom is not defined',
+      errorLocation: `${ROUNDED.dir}/${variant}/snow.ts:42`,
+    });
+
+    const alerts = root.querySelectorAll(`[data-sk-row="${variant}"] [data-sk-row-failed]`);
+
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.querySelector('[data-sk-error-message]')?.textContent?.trim()).toBe(
+      SKETCHES_LABELS.rowFailed('default: boom is not defined'),
+    );
+    expect(alerts[0]?.querySelector('[data-sk-error-location]')?.textContent?.trim()).toBe(`${variant}/snow.ts:42`);
     expect(root.querySelector('[data-sk-toolbar]')?.textContent).not.toContain('boom is not defined');
     expect(buttonNamed(root, SKETCHES_LABELS.merge)).toBeUndefined();
 
     await report(failing);
 
+    expect(failing.classList.contains('invisible')).toBe(false);
     expect(badge()).toBe('waiting');
     expect(buttonNamed(root, SKETCHES_LABELS.merge)?.disabled).toBe(false);
   });

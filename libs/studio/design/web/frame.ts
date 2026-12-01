@@ -45,14 +45,41 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 // Listens before the drawing loads, so an error it throws while loading counts; `report` exists only once `reporting` is set.
 let errored = false;
-let errorText: string | null = null;
+type FrameError = { message: string; location?: string };
+let frameError: FrameError | null = null;
 let reporting = false;
 
+const rememberError = (message: string, error?: unknown) => {
+  if (frameError !== null) return;
+
+  const first: FrameError = { message };
+
+  frameError = first;
+  if (!sketch || !(error instanceof Error) || !error.stack) return;
+
+  const stack = error.stack
+    .split('\n')
+    .filter((line) => line.includes('/@fs/'))
+    .join('\n');
+
+  if (!stack) return;
+
+  void fetch(`/__design/frame-error-location?${new URLSearchParams({ stack })}`)
+    .then((response) => response.json() as Promise<{ location?: string }>)
+    .then(({ location }) => {
+      if (!location || frameError !== first) return;
+
+      first.location = location;
+      if (reporting) report();
+    })
+    .catch(() => undefined);
+};
+
 const reportError = (event: Event) => {
+  const error = event instanceof ErrorEvent ? (event.error ?? event.message) : (event as PromiseRejectionEvent).reason;
+
   errored = true;
-  errorText ??= messageOf(
-    event instanceof ErrorEvent ? (event.error ?? event.message) : (event as PromiseRejectionEvent).reason,
-  );
+  rememberError(messageOf(error), error);
   if (reporting) report();
 };
 
@@ -83,9 +110,9 @@ const scheme = params.get('scheme');
 if (scheme === 'light' || scheme === 'dark') pinScheme(document, scheme);
 if (fit) fitRoot(root, { padding: params.has('bare') ? 0 : fitPadding });
 
-const markFailed = (message: string) => {
+const markFailed = (message: string, error?: unknown) => {
   errored = true;
-  errorText ??= message;
+  rememberError(message, error);
   document.documentElement.setAttribute('data-et-error', message);
 };
 
@@ -113,12 +140,12 @@ const showBuilding = (line: string) => {
   return null;
 };
 
-const fail = (message: string) => {
+const fail = (message: string, error?: unknown) => {
   const building = BUILDING.exec(message)?.[0];
 
   if (building) return showBuilding(building);
 
-  markFailed(message);
+  markFailed(message, error);
   paintFailure(root, message);
 
   return null;
@@ -132,8 +159,8 @@ const failMissing = (message: string) => {
 
 const banners: HTMLElement[] = [];
 
-const showSetupError = (message: string) => {
-  markFailed(message);
+const showSetupError = (message: string, error?: unknown) => {
+  markFailed(message, error);
 
   const banner = document.createElement('pre');
 
@@ -235,7 +262,7 @@ const drawPart = async (name: string): Promise<Drawing | null> => {
 
     return await drawState(part as Part<unknown>, holder.states[key]);
   } catch (error) {
-    return fail(`design-explore: state "${key}" of "${partKey}" failed\n${messageOf(error)}`);
+    return fail(`design-explore: state "${key}" of "${partKey}" failed\n${messageOf(error)}`, error);
   }
 };
 
@@ -262,7 +289,7 @@ const drawSheet = async (name: string): Promise<Drawing | null> => {
 
     return { body: sheetMarkupOf(sheetLayoutOf(states, part.grid), bodies), styles: `${SHEET_STYLES}${styles}` };
   } catch (error) {
-    return fail(`design-explore: sheet of "${partKey}" failed\n${messageOf(error)}`);
+    return fail(`design-explore: sheet of "${partKey}" failed\n${messageOf(error)}`, error);
   }
 };
 
@@ -318,7 +345,9 @@ const report = () => {
       ...width,
       viewport: { width: innerWidth, height: innerHeight },
       href: location.href,
-      ...(errored ? { errored: true, ...(errorText ? { error: errorText } : {}) } : {}),
+      ...(errored ? { errored: true } : {}),
+      ...(frameError?.message ? { error: frameError.message } : {}),
+      ...(frameError?.location ? { errorLocation: frameError.location } : {}),
     },
     '*',
   );
@@ -525,7 +554,7 @@ const runPartRules = (drawn: NonNullable<typeof drawnPart>, styles: string) =>
 
       if (interaction && partRoot) force(partRoot, interaction);
     },
-    failed: (error) => showSetupError(`design-explore: switch of part "${partKey}" failed\n${messageOf(error)}`),
+    failed: (error) => showSetupError(`design-explore: switch of part "${partKey}" failed\n${messageOf(error)}`, error),
   });
 
 const keptFaces = keptFacesOf(document);
@@ -555,7 +584,10 @@ const drawKey = async () => {
     if (interaction && partRoot) force(partRoot, interaction);
 
     if (error)
-      showSetupError(`design-explore: setup of ${product ? 'state' : 'variant'} "${key}" failed\n${messageOf(error)}`);
+      showSetupError(
+        `design-explore: setup of ${product ? 'state' : 'variant'} "${key}" failed\n${messageOf(error)}`,
+        error,
+      );
 
     if (flowTo && product) exposeFlowLine({ product, to: flowTo, styles: loaded.styles ?? '' });
     else if (motionName && drawnPart) exposeMotion({ drawn: drawnPart, name: motionName, styles: loaded.styles ?? '' });
@@ -586,7 +618,7 @@ const switchStateOf = (rootAttributes: [string, string][], undone: () => void) =
     (document.activeElement as HTMLElement | null)?.blur?.();
     scrollTo(0, 0);
     errored = false;
-    errorText = null;
+    frameError = null;
     drawnPart = null;
     key = state;
     ngStylesStart?.();
@@ -647,7 +679,7 @@ const drawFrame = async () => {
 };
 
 void drawFrame().catch((error: unknown) => {
-  fail(`design-explore: frame failed\n${messageOf(error)}`);
+  fail(`design-explore: frame failed\n${messageOf(error)}`, error);
   reporting = true;
   report();
   reportPainted();

@@ -187,16 +187,18 @@
                             class="row-start-2 box-border flex items-center justify-center self-start rounded-control-sm relative [--sk-dash:var(--et-surface-border)] p-space-2 text-center font-code leading-[1.35] text-et-surface-text-muted"
                           >
                             <ng-container [ngTemplateOutlet]="dashedEdge" />
-                            <span
-                              [attr.data-sk-text]="missingLabel"
-                              class="relative cap-trim before:invisible before:content-[attr(data-sk-text)]"
-                            >
+                            @if (missingLabel) {
                               <span
-                                [style.font-size.px]="settledLabelFont()"
-                                class="absolute top-1/2 left-0 w-[calc(100%*var(--sk-preview-scale))] origin-top-left transform-[scale(calc(1/var(--sk-preview-scale)))_translateY(-50%)] cap-trim"
-                                >{{ missingLabel }}</span
+                                [attr.data-sk-text]="missingLabel"
+                                class="relative cap-trim before:invisible before:content-[attr(data-sk-text)]"
                               >
-                            </span>
+                                <span
+                                  [style.font-size.px]="settledLabelFont()"
+                                  class="absolute top-1/2 left-0 w-[calc(100%*var(--sk-preview-scale))] origin-top-left transform-[scale(calc(1/var(--sk-preview-scale)))_translateY(-50%)] cap-trim"
+                                  >{{ missingLabel }}</span
+                                >
+                              </span>
+                            }
                           </div>
                         </div>
                       }
@@ -547,7 +549,6 @@
                       data-sk-failed-cell
                     >
                       <ng-container [ngTemplateOutlet]="dashedEdge" />
-                      <span [style.zoom]="chromeZoom()" class="cap-trim"> {{ missingLabelOf(row) }}</span>
                     </div>
                   }
                 </div>
@@ -654,12 +655,21 @@
       @if (failures()[row.key]; as failure) {
         <span
           [etProvideColor]="errorTheme()"
-          [attr.title]="LABELS.rowFailed(failure)"
-          class="line-clamp-3 text-ui-xs text-et-tone-text wrap-anywhere"
+          [attr.title]="LABELS.rowFailed(failure.message)"
+          class="min-w-0 text-ui-xs text-et-tone-text"
           role="alert"
           data-sk-row-failed
-          >{{ LABELS.rowFailed(failure) }}</span
         >
+          <span class="line-clamp-3 wrap-anywhere" data-sk-error-message>{{ LABELS.rowFailed(failure.message) }}</span>
+          @if (failureLocationParts()[row.key]; as location) {
+            <span class="block wrap-anywhere" data-sk-error-location>
+              @for (segment of location; track $index) {
+                <ng-container>{{ segment }}</ng-container
+                ><wbr />
+              }
+            </span>
+          }
+        </span>
       }
       @if (isPending(row)) {
         @if (listError(); as message) {
@@ -709,7 +719,7 @@
           data-sk-withdrawn
           >{{ withdrawnMarkOf(row.withdrawn) }}</span
         >
-      } @else if (drawn) {
+      } @else if (drawn && !failures()[row.key]) {
         <span class="flex items-center gap-space-1 text-ui-sm text-et-surface-text-muted"
           ><span class="size-1.5 animate-pulse rounded-full bg-(--et-tone-fill)"></span>{{ LABELS.drawingMark }}</span
         >

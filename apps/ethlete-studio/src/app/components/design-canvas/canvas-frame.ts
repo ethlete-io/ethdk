@@ -247,6 +247,7 @@ export type FrameMessage =
       href?: string;
       errored?: true;
       error?: string;
+      errorLocation?: string;
     }
   | { type: 'escape' };
 
@@ -282,6 +283,9 @@ export const frameMessageOf = (data: unknown): FrameMessage | null => {
     ...('errored' in data && data.errored === true ? { errored: true as const } : {}),
     ...('errored' in data && data.errored === true && 'error' in data && typeof data.error === 'string'
       ? { error: data.error }
+      : {}),
+    ...('errored' in data && data.errored === true && 'errorLocation' in data && typeof data.errorLocation === 'string'
+      ? { errorLocation: data.errorLocation }
       : {}),
   };
 };

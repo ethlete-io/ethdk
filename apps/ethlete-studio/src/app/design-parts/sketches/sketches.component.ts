@@ -113,6 +113,7 @@ import {
 const MOVE_REST_MS = 200;
 
 export type SketchShotContext = { $implicit: SketchRow; state: string };
+export type SketchRenderFailure = { message: string; location?: string };
 
 const ZOOM_STEP = 1.5;
 
@@ -281,7 +282,7 @@ export class SketchesComponent {
   public drawn = input<string | null>(SKETCH_DRAWN);
   public hold = input<SketchHold>(SKETCH_HOLD);
   public reason = input(false);
-  public failures = input<Readonly<Record<string, string>>>({});
+  public failures = input<Readonly<Record<string, SketchRenderFailure>>>({});
   public agent = input<SketchAgentRun | null>(null);
   public port = input<SketchMergePort | null>(null);
   public rounds = input(SKETCH_ROUNDS);
@@ -392,6 +393,11 @@ export class SketchesComponent {
   private gesture$ = new Subject<void>();
   protected commentTargeting = computed(() => this.commentMode() && this.comments() !== null);
   protected withdrawnCount = computed(() => this.rows().filter(isWithdrawn).length);
+  protected failureLocationParts = computed(() =>
+    Object.fromEntries(
+      Object.entries(this.failures()).map(([key, { location }]) => [key, location?.split(/(?<=\/)/u)]),
+    ),
+  );
   protected errorInRow = computed(
     () => this.error() !== null && this.rows().some((row) => row.key === this.selected() && row.key !== SKETCH_CURRENT),
   );
@@ -1077,7 +1083,7 @@ export class SketchesComponent {
   }
 
   protected missingLabelOf(row: SketchRow) {
-    if (this.failures()[row.key] !== undefined) return SKETCHES_LABELS.status.failed;
+    if (this.failures()[row.key] !== undefined) return null;
 
     return row.key === SKETCH_CURRENT
       ? SKETCHES_LABELS.newInSketch
@@ -1085,7 +1091,7 @@ export class SketchesComponent {
   }
 
   protected matrixMissingLabelOf(row: SketchRow) {
-    if (this.failures()[row.key] !== undefined) return SKETCHES_LABELS.status.failed;
+    if (this.failures()[row.key] !== undefined) return null;
 
     return row.key === SKETCH_CURRENT || row.key === 'old' ? SKETCHES_LABELS.newInSketch : SKETCHES_LABELS.removed;
   }

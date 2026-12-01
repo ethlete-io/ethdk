@@ -1,3 +1,5 @@
+import { SketchRenderFailure } from '../design-parts/sketches/sketches.component';
+
 // A failed dynamic import stays failed for the frame page's lifetime, so a failing frame reloads under a new `retry`
 // param on each design change after the one it failed at, until it draws again.
 export type SketchFrameRetries = {
@@ -5,18 +7,23 @@ export type SketchFrameRetries = {
   failing: Record<string, number>;
   retry: Record<string, number>;
   reported: Record<string, true>;
-  errors: Record<string, string>;
+  errors: Record<string, SketchRenderFailure>;
 };
 
 export type SketchFrameEvent =
-  | { kind: 'report'; shot: string; errored: boolean; error?: string }
+  | { kind: 'report'; shot: string; errored: boolean; error?: string; errorLocation?: string }
   | { kind: 'change'; seq: number }
   | { kind: 'reset' };
 
 export const NO_SKETCH_FRAME_RETRIES: SketchFrameRetries = { seq: 0, failing: {}, retry: {}, reported: {}, errors: {} };
 
-const errorsWith = (errors: Record<string, string>, { shot, error }: { shot: string; error: string | undefined }) => {
-  if (errors[shot] === error) return errors;
+const errorsWith = (
+  errors: SketchFrameRetries['errors'],
+  { shot, error }: { shot: string; error?: SketchRenderFailure },
+) => {
+  const previous = errors[shot];
+
+  if (previous?.message === error?.message && previous?.location === error?.location) return errors;
   if (error !== undefined) return { ...errors, [shot]: error };
 
   const { [shot]: _gone, ...rest } = errors;
@@ -40,7 +47,7 @@ export const sketchFrameRetriesWith = (state: SketchFrameRetries, event: SketchF
     };
   }
 
-  const error = event.errored ? event.error : undefined;
+  const error = event.errored && event.error ? { message: event.error, location: event.errorLocation } : undefined;
   const errors = errorsWith(state.errors, { shot: event.shot, error });
   const reported = event.shot in state.reported ? state.reported : { ...state.reported, [event.shot]: true as const };
   const next = errors === state.errors && reported === state.reported ? state : { ...state, errors, reported };
@@ -81,7 +88,7 @@ export const erroredVariantsOf = ({
     .map((row) => row.key);
 };
 
-export type SketchRender = { state: 'failed' | 'drawing' | 'drawn'; errors: string[] };
+export type SketchRender = { state: 'failed' | 'drawing' | 'drawn'; errors: Record<string, SketchRenderFailure> };
 
 const errorLineOf = (text: string) => {
   const lines = text
@@ -92,10 +99,6 @@ const errorLineOf = (text: string) => {
   return lines.find((line) => !line.startsWith('design-explore:')) ?? lines[0] ?? '';
 };
 
-/**
- * Whether the live variants of a sketch drew: `failed` with one "variant · state: message" line per failing frame and
- * one "variant: message" line per variant that fails to load, `drawing` while a mounted frame has not reported yet.
- */
 export const sketchRenderOf = ({
   rows,
   retries,
@@ -105,28 +108,35 @@ export const sketchRenderOf = ({
   rows: { key: string; shots: { state: string }[] }[];
   retries: Pick<SketchFrameRetries, 'failing' | 'reported' | 'errors'>;
   mounted: Iterable<string>;
-  targets?: { variant: string; error?: string }[];
+  targets?: { variant: string; error?: string; errorLocation?: string }[];
 }): SketchRender => {
   const live = new Set(rows.map((row) => row.key));
-  const unloaded = targets.flatMap((entry) =>
-    entry.error && live.has(entry.variant) ? [`${entry.variant}: ${errorLineOf(entry.error)}`] : [],
-  );
-  const failing = rows.flatMap((row) =>
-    row.shots.flatMap(({ state }) => {
+  const failures = new Map<string, SketchRenderFailure>();
+  const keep = (variant: string, error: SketchRenderFailure) => {
+    const first = failures.get(variant);
+
+    if (!first || (!first.location && error.location)) failures.set(variant, error);
+  };
+
+  for (const { variant, error, errorLocation } of targets)
+    if (error && live.has(variant)) keep(variant, { message: errorLineOf(error), location: errorLocation });
+
+  for (const row of rows) {
+    for (const { state } of row.shots) {
       const shot = `${row.key} ${state}`;
+
+      if (!(shot in retries.failing)) continue;
+
       const error = retries.errors[shot];
 
-      if (!(shot in retries.failing)) return [];
+      keep(row.key, error ? { ...error, message: `${state}: ${errorLineOf(error.message)}` } : { message: state });
+    }
+  }
 
-      return [error ? `${row.key} · ${state}: ${errorLineOf(error)}` : `${row.key} · ${state}`];
-    }),
-  );
-  const errors = [...unloaded, ...failing];
-
-  if (errors.length > 0) return { state: 'failed', errors };
+  if (failures.size > 0) return { state: 'failed', errors: Object.fromEntries(failures) };
 
   const shots = new Set(rows.flatMap((row) => row.shots.map(({ state }) => `${row.key} ${state}`)));
   const waiting = [...mounted].some((shot) => shots.has(shot) && !(shot in retries.reported));
 
-  return { state: waiting ? 'drawing' : 'drawn', errors };
+  return { state: waiting ? 'drawing' : 'drawn', errors: {} };
 };

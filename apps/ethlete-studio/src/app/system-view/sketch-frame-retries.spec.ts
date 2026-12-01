@@ -100,7 +100,7 @@ describe('sketch frame retries', () => {
     it('is drawing while a mounted frame has not reported, though no frame errored', () => {
       const retries = run({ kind: 'report', shot: 'a default', errored: false });
 
-      expect(sketchRenderOf({ rows, retries, mounted })).toEqual({ state: 'drawing', errors: [] });
+      expect(sketchRenderOf({ rows, retries, mounted })).toEqual({ state: 'drawing', errors: {} });
     });
 
     it('is drawn once every mounted frame of a live variant reported without error', () => {
@@ -113,17 +113,19 @@ describe('sketch frame retries', () => {
 
       expect(sketchRenderOf({ rows, retries, mounted: [...mounted, 'old hover'] })).toEqual({
         state: 'drawn',
-        errors: [],
+        errors: {},
       });
     });
 
-    it('fails with the message of each failing frame and of each variant that does not load', () => {
+    it('keeps one error per variant and prefers the error with a source location', () => {
       const retries = run(
+        { kind: 'report', shot: 'a default', errored: true, error: 'boom is not defined' },
         {
           kind: 'report',
           shot: 'a hover',
           errored: true,
           error: 'design-explore: state "hover" of "x" failed\nboom is not defined',
+          errorLocation: 'a/snow.ts:42',
         },
         { kind: 'report', shot: 'b default', errored: true },
       );
@@ -140,7 +142,10 @@ describe('sketch frame retries', () => {
         }),
       ).toEqual({
         state: 'failed',
-        errors: ['b: Failed to load url ./b.ts', 'a · hover: boom is not defined', 'b · default'],
+        errors: {
+          a: { message: 'hover: boom is not defined', location: 'a/snow.ts:42' },
+          b: { message: 'Failed to load url ./b.ts' },
+        },
       });
     });
 

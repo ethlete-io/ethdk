@@ -515,6 +515,7 @@ export type SketchTarget = {
   /** For a part inherited from the base, the base states this variant does not draw. Missing from an `@ethlete/cli` older than this field. */
   inherited?: string[];
   error?: string;
+  errorLocation?: string;
 };
 
 export type SketchChange = {

@@ -108,7 +108,6 @@ export const SKETCHES_LABELS = {
   since: (minutes: number) => `seit ${spanOf(minutes)}`,
   agentRun: {
     failed: (round: number | null) => (round === null ? 'Runde fehlgeschlagen' : `Runde ${round} fehlgeschlagen`),
-    errors: (lines: readonly string[]) => (lines.length > 1 ? `${lines[0]} (+${lines.length - 1})` : (lines[0] ?? '')),
     ago: (minutes: number) => `vor ${spanOf(minutes)}`,
   },
   roundSelect: 'Runde',

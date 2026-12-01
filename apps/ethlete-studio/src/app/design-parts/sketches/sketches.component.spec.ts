@@ -195,7 +195,7 @@ describe('SketchesComponent', () => {
           part: 'elements/shell-app',
           rows: [{ key: 'a', note: '', width: 75, sized: true, shots: [] }, drawn('b'), drawn('c')],
           errored: ['a'],
-          failures: { a: error },
+          failures: { a: { message: error } },
           fresh: true,
           camera: '100',
         })
@@ -205,7 +205,7 @@ describe('SketchesComponent', () => {
       const root = await renderFailed();
       const missing = root.querySelector<HTMLElement>('[data-sk-row="a"] [data-sk-missing][data-sk-state="default"]');
 
-      expect(missing?.querySelector('[data-sk-failed-cell]')?.textContent?.trim()).toBe(LABELS.status.failed);
+      expect(missing?.querySelector('[data-sk-failed-cell]')?.textContent?.trim()).toBe('');
       expect(missing?.textContent).not.toContain(LABELS.removedIn(LABELS.variant('a')));
     });
 
@@ -214,7 +214,7 @@ describe('SketchesComponent', () => {
       const list = root.querySelector<HTMLElement>('[data-sk-changed]');
       const failed = root.querySelector<HTMLElement>('[data-sk-row="a"] [data-sk-row-failed]');
 
-      expect(failed?.classList.contains('line-clamp-3')).toBe(true);
+      expect(failed?.querySelector('[data-sk-error-message]')?.classList.contains('line-clamp-3')).toBe(true);
       expect(failed?.title).toBe(LABELS.rowFailed(error));
       expect(list?.classList.contains('grid')).toBe(true);
       expect(list?.classList.contains('grid-rows-[auto_auto]')).toBe(true);
@@ -1807,7 +1807,7 @@ describe('SketchesComponent', () => {
         status: 'waiting',
         rows: [...ROWS, y],
         errored: ['x'],
-        failures: { x: 'default: boom is not defined' },
+        failures: { x: { message: 'default: boom is not defined' } },
       })
     ).nativeElement;
 

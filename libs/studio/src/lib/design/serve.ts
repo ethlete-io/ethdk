@@ -15,6 +15,7 @@ import { watchLoopBlocks } from './loop-block-watch';
 import { markTransferred, TRANSFER_PATH, withLegacyProducts } from './legacy';
 import { aliasPattern, fsUrl, isCallFile } from './vite-paths';
 import { loadedFilesOf, sourceChangedSince } from './frame-fresh';
+import { browserRenderErrorLocationOf, renderErrorLocationOf } from './render-error-location';
 import {
   Answer,
   COMMENT_DONE_PATH,
@@ -995,6 +996,29 @@ const designExplore = ({
 
       const frameDelayMs = frameDelayMsOf();
 
+      vite.middlewares.use(
+        '/__design/frame-error-location',
+        answer(async (url, { request }) =>
+          request.method === 'GET'
+            ? {
+                status: 200,
+                body: {
+                  location: await browserRenderErrorLocationOf({
+                    target,
+                    stack: url.searchParams.get('stack') ?? '',
+                    mapOf: async (url) => {
+                      const module = await vite.environments.client.moduleGraph.getModuleByUrl(url);
+                      const map = module?.transformResult?.map;
+
+                      return map && 'version' in map ? map : undefined;
+                    },
+                  }),
+                },
+              }
+            : { status: 405, body: { error: 'GET only' } },
+        ),
+      );
+
       if (beforeFrame)
         vite.middlewares.use('/frame.html', (...[, , next]: [unknown, unknown, () => void]) => {
           beforeFrame();
@@ -1137,6 +1161,8 @@ const designExplore = ({
                 request,
                 signal,
                 load: ({ file, product, sketch }) => vite.ssrLoadModule(productModuleIdOf({ file, product, sketch })),
+                errorLocationOf: (error) =>
+                  error.stack ? renderErrorLocationOf(target, vite.ssrRewriteStacktrace(error.stack)) : undefined,
                 pictureOf: shots.pictureOf,
                 ...(shotStore ? { keptStates: shotStore } : {}),
                 warmRenderer: renderer.warm,

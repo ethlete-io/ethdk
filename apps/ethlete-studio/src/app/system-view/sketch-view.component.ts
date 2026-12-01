@@ -366,6 +366,7 @@ export const repicksOf = (sketch: ListedSketch): Record<string, SketchRepick> =>
               [attr.data-state]="state"
               [attr.data-painted]="paintedFrames().get(key)?.frame === shotFrame ? '' : null"
               [class.opacity-0]="paintedFrames().get(key)?.frame !== shotFrame"
+              [class.invisible]="frameRetries().failing[key] !== undefined"
               (paintedChange)="framePainted({ key, frame: shotFrame, url: frame.url, painted: $event })"
               class="absolute inset-0 block size-full border-0 scheme-normal group-data-sk-thumbnail/sk-shot:invisible"
             ></iframe>
@@ -624,7 +625,7 @@ export class SketchViewComponent {
     );
   });
 
-  private frameRetries = toSignal(
+  protected frameRetries = toSignal(
     merge(
       toObservable(computed(() => this.sketch().target)).pipe(map((): SketchFrameEvent => ({ kind: 'reset' }))),
       toObservable(this.changes).pipe(map((seq): SketchFrameEvent => ({ kind: 'change', seq }))),
@@ -639,6 +640,7 @@ export class SketchViewComponent {
           shot,
           errored: !!message.errored,
           ...(message.error ? { error: message.error } : {}),
+          ...(message.errorLocation ? { errorLocation: message.errorLocation } : {}),
         })),
       ),
     ).pipe(scan(sketchFrameRetriesWith, NO_SKETCH_FRAME_RETRIES)),
@@ -837,21 +839,14 @@ export class SketchViewComponent {
   });
 
   protected renderFailures = computed(() => {
-    const { state, errors } = this.renderState();
-
-    if (state !== 'failed') return {};
+    const { errors } = this.renderState();
+    const sketchPrefix = this.sketchDir().replaceAll('\\', '/') + '/';
 
     return Object.fromEntries(
-      this.sketchRows().flatMap(({ key }) => {
-        const lines = errors.flatMap((line) =>
-          line.startsWith(`${key} · `)
-            ? [line.slice(key.length + 3)]
-            : line.startsWith(`${key}: `)
-              ? [line.slice(key.length + 2)]
-              : [],
-        );
+      Object.entries(errors).map(([key, { message, location }]) => {
+        const path = location?.startsWith(sketchPrefix) ? location.slice(sketchPrefix.length) : location;
 
-        return lines.length > 0 ? [[key, SKETCHES_LABELS.agentRun.errors(lines)]] : [];
+        return [key, { message, location: path }];
       }),
     );
   });

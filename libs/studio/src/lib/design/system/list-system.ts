@@ -248,6 +248,7 @@ export const readPartModule = async (options: {
   part: Pick<ResolvedPart, 'file'> & Partial<Pick<ResolvedPart, 'cssSource'>>;
   product: string;
   load: PartLoader;
+  errorLocationOf?: (error: Error) => string | undefined;
 }) => {
   const { part, product, load } = options;
 
@@ -282,12 +283,15 @@ export const readPartModule = async (options: {
       problem: null,
     };
   } catch (error) {
+    const problemLocation = error instanceof Error ? options.errorLocationOf?.(error) : undefined;
+
     return {
       note: null,
       madeBy: [],
       states: [],
       interactions: [],
       problem: error instanceof Error ? error.message : String(error),
+      ...(problemLocation ? { problemLocation } : {}),
     };
   }
 };
