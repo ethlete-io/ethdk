@@ -49,7 +49,7 @@ export default {
     },
     buttonPosition: {
       control: { type: 'select' },
-      options: ['inside', 'footer'],
+      options: ['inside', 'inline', 'footer', 'corner'],
     },
     scrollOrigin: {
       control: { type: 'select' },
@@ -120,6 +120,14 @@ export const WithSnap: Story = {
 
 export const FooterButtons: Story = {
   args: { buttonPosition: 'footer', renderNavigation: true },
+};
+
+export const CornerButtons: Story = {
+  args: { buttonPosition: 'corner', itemSize: 'full' },
+};
+
+export const CornerButtonsSticky: Story = {
+  args: { buttonPosition: 'corner', itemSize: 'full', stickyButtons: true },
 };
 
 export const InlineButtons: Story = {

@@ -18,13 +18,13 @@ import { SCROLLABLE_DRAG_IMPORTS, SCROLLABLE_IMPORTS } from '@ethlete/components
 
 Everything optional is a directive you put on the `<et-scrollable>` itself, and each ships in its own imports array. A track you only scroll therefore carries no buttons, no icon button, no spinner and no drag code - you pay for what you write.
 
-| Imports array                   | Directive                  | What it adds                                                                                                                                                                     |
-| ------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SCROLLABLE_NAVIGATION_IMPORTS` | `[etScrollableButtons]`    | Prev/next buttons. Config: `{ position, sticky, size, variant, enabled }`; `position` is `'inside'`, `'inline'` or `'footer'`, `size` is the icon-button size, `'xs'` by default |
-| `SCROLLABLE_NAVIGATION_IMPORTS` | `[etScrollableNavigation]` | Dot navigation below the track. Config: `{ enabled }`                                                                                                                            |
-| `SCROLLABLE_DRAG_IMPORTS`       | `[etScrollableDrag]`       | Drag the track with a mouse. Takes a boolean to toggle                                                                                                                           |
-| `SCROLLABLE_DRAG_IMPORTS`       | `[etScrollableSnap]`       | Native scroll snap; also takes `snapOrigin` - see [Snapping](#snapping)                                                                                                          |
-| `SCROLLABLE_DARKEN_IMPORTS`     | `[etScrollableDarken]`     | Dims children that are only partly in view. Takes a boolean to toggle                                                                                                            |
+| Imports array                   | Directive                  | What it adds                                                                                                                                                                                 |
+| ------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SCROLLABLE_NAVIGATION_IMPORTS` | `[etScrollableButtons]`    | Prev/next buttons. Config: `{ position, sticky, size, variant, enabled }`; `position` is `'inside'`, `'inline'`, `'footer'` or `'corner'`, `size` is the icon-button size, `'xs'` by default |
+| `SCROLLABLE_NAVIGATION_IMPORTS` | `[etScrollableNavigation]` | Dot navigation below the track. Config: `{ enabled }`                                                                                                                                        |
+| `SCROLLABLE_DRAG_IMPORTS`       | `[etScrollableDrag]`       | Drag the track with a mouse. Takes a boolean to toggle                                                                                                                                       |
+| `SCROLLABLE_DRAG_IMPORTS`       | `[etScrollableSnap]`       | Native scroll snap; also takes `snapOrigin` - see [Snapping](#snapping)                                                                                                                      |
+| `SCROLLABLE_DARKEN_IMPORTS`     | `[etScrollableDarken]`     | Dims children that are only partly in view. Takes a boolean to toggle                                                                                                                        |
 
 ```html
 <et-scrollable
@@ -58,7 +58,7 @@ providers: [
 ];
 ```
 
-- `'inside'` floats the buttons over the track's edges, `'inline'` puts them beside the track at the row's ends (above and below it when vertical), `'footer'` puts them in a row under the track, flanking the dots when navigation is on.
+- `'inside'` floats the buttons over the track's edges, `'inline'` puts them beside the track at the row's ends (above and below it when vertical), `'footer'` puts them in a row under the track, flanking the dots when navigation is on, `'corner'` groups both buttons in the block-end/inline-end corner over the track (with `sticky`, the corner of the viewport while the page scrolls past a tall track). Move or space the group with plain CSS on its host: `.et-scrollable-buttons { padding-block-end: 2rem; padding-inline-end: 2rem; gap: 0.8rem; }`.
 - Below the first `enabled` key the buttons stay off.
 - Inputs on an instance win: `[etScrollableButtons]="{ position: 'footer' }"` or `{ enabled: false }` overrides the provider for that scrollable. An instance `enabled` map with no key at or below the current breakpoint is off, e.g. `{ enabled: { md: true } }` hides the buttons below `md`.
 

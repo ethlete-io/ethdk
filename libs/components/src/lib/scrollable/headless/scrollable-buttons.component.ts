@@ -49,6 +49,7 @@ import { ScrollableButtonPosition } from './scrollable.types';
     '[class.et-scrollable-buttons--inside]': 'position() === "inside"',
     '[class.et-scrollable-buttons--inline]': 'position() === "inline"',
     '[class.et-scrollable-buttons--footer]': 'position() === "footer"',
+    '[class.et-scrollable-buttons--corner]': 'position() === "corner"',
   },
 })
 export class ScrollableButtonsComponent {

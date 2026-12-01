@@ -138,7 +138,8 @@ import { SCROLLABLE_ITEMS } from './scrollable-storybook.data';
       margin-block: -4px;
     }
 
-    .et-scrollable.et-scrollable--sticky-buttons .et-scrollable-container {
+    .et-scrollable.et-scrollable--sticky-buttons .et-scrollable-container,
+    .et-scrollable.et-scrollable--sticky-corner-buttons .et-scrollable-container {
       height: 808px;
     }
   `,

@@ -36,6 +36,7 @@ export const SCROLLABLE_BUTTON_POSITIONS = {
   INSIDE: 'inside',
   INLINE: 'inline',
   FOOTER: 'footer',
+  CORNER: 'corner',
 } as const;
 
 export type ScrollableButtonPosition = (typeof SCROLLABLE_BUTTON_POSITIONS)[keyof typeof SCROLLABLE_BUTTON_POSITIONS];

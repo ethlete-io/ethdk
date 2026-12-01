@@ -11,12 +11,13 @@ export type ScrollableButtonsConfig = {
   /**
    * `'inside'` floats the two buttons over the track's edges; `'inline'` puts them beside the track at
    * the row's ends; `'footer'` puts them in a row below it, next to the dots when `etScrollableNavigation`
-   * is on too. A value per breakpoint is allowed. Falls back to `provideScrollableConfig`. @default 'inside'
+   * is on too; `'corner'` groups both buttons in the block-end/inline-end corner over the track. Set
+   * `padding` and `gap` on `.et-scrollable-buttons` to move the group and space its buttons. A value per breakpoint is allowed. Falls back to `provideScrollableConfig`. @default 'inside'
    */
   position?: ScrollableResponsive<ScrollableButtonPosition>;
   /**
    * Keep the buttons in view while the page scrolls past a tall track, rather than letting them travel
-   * off with it. Only meaningful with `position: 'inside'`. @default false
+   * off with it. Only meaningful with `position: 'inside'` or `'corner'`. @default false
    */
   sticky?: boolean;
   /** Size of the two icon buttons. @default 'xs' */
@@ -42,6 +43,7 @@ export type ScrollableButtonsConfig = {
   selector: 'et-scrollable, [etScrollable]',
   host: {
     '[class.et-scrollable--sticky-buttons]': 'enabled() && sticky() && position() === "inside"',
+    '[class.et-scrollable--sticky-corner-buttons]': 'enabled() && sticky() && position() === "corner"',
     '[class.et-scrollable--inline-buttons]': 'enabled() && position() === "inline"',
     '[style.--_et-scrollable-config-mask-size]': 'enabled() ? maskSize() : null',
   },

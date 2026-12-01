@@ -7,6 +7,8 @@ const NAVIGATION_STORY_ID = 'components-layout-scrollable--with-navigation';
 const SNAP_STORY_ID = 'components-layout-scrollable--with-snap';
 const FOOTER_BUTTONS_STORY_ID = 'components-layout-scrollable--footer-buttons';
 const STICKY_BUTTONS_STORY_ID = 'components-layout-scrollable--sticky-buttons';
+const CORNER_BUTTONS_STORY_ID = 'components-layout-scrollable--corner-buttons';
+const CORNER_BUTTONS_STICKY_STORY_ID = 'components-layout-scrollable--corner-buttons-sticky';
 const BORDER_MASK_STORY_ID = 'components-layout-scrollable--border-mask';
 const PROVIDED_BUTTON_COLOR_STORY_ID = 'components-layout-scrollable--provided-button-color';
 const TAB_BAR_STORY_ID = 'components-layout-scrollable--tab-bar';
@@ -422,6 +424,47 @@ test.describe('scrollable / edges and chrome', () => {
     await expect.poll(async () => (await boxOf(container)).y).toBeLessThanOrEqual(-60);
 
     expect(Math.abs((await boxOf(next)).y - held)).toBeLessThanOrEqual(1);
+  });
+
+  test('the corner position groups both buttons in the block-end/inline-end corner with a gap', async ({ page }) => {
+    const root = await openStory(page, CORNER_BUTTONS_STORY_ID);
+    const container = root.locator(CONTAINER);
+
+    await scrollTrackTo(container, 'middle');
+    await expect(root.locator(PREVIOUS_BUTTON)).toHaveCSS('opacity', '1');
+    await expect(root.locator(NEXT_BUTTON)).toHaveCSS('opacity', '1');
+
+    const track = await boxOf(root.locator('.et-scrollable-wrapper'));
+    const previous = await boxOf(root.locator(PREVIOUS_BUTTON));
+    const next = await boxOf(root.locator(NEXT_BUTTON));
+
+    expect(Math.abs(previous.y - next.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(next.x - (previous.x + previous.width) - 8)).toBeLessThanOrEqual(1);
+    expect(Math.abs(track.x + track.width - (next.x + next.width) - 16)).toBeLessThanOrEqual(1);
+    expect(Math.abs(track.y + track.height - (next.y + next.height) - 16)).toBeLessThanOrEqual(1);
+
+    await root.locator(NEXT_BUTTON).click();
+    await expect.poll(() => readScrollLeft(container)).toBeGreaterThan(0);
+  });
+
+  test('sticky corner buttons hold the block-end corner of the viewport over a tall track', async ({ page }) => {
+    const root = await openStory(page, CORNER_BUTTONS_STICKY_STORY_ID);
+    const container = root.locator(CONTAINER);
+    const next = root.locator(NEXT_BUTTON);
+
+    await expect(root.locator(HOST)).toHaveClass(/et-scrollable--sticky-corner-buttons/);
+    await expect(next).toHaveCSS('opacity', '1');
+    const viewportBottom = await page.evaluate(() => window.innerHeight);
+
+    for (const by of [0, 120]) {
+      await page.evaluate((y) => window.scrollTo(0, y), by);
+      await expect
+        .poll(async () => (await boxOf(container)).y + (await boxOf(container)).height)
+        .toBeGreaterThan(viewportBottom);
+      await expect
+        .poll(async () => Math.round(viewportBottom - ((await boxOf(next)).y + (await boxOf(next)).height)))
+        .toBe(16);
+    }
   });
 
   test('past five dots the dot track slides so the active dot stays inside the visible window', async ({ page }) => {

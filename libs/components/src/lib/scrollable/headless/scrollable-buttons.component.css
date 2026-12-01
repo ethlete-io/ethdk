@@ -213,6 +213,25 @@
       }
     }
 
+    & .et-scrollable-buttons.et-scrollable-buttons--corner {
+      display: flex;
+      gap: 0.8rem;
+      align-self: end;
+      justify-self: end;
+      padding-block-end: 1.6rem;
+      padding-inline-end: 1.6rem;
+
+      & .et-scrollable-button {
+        position: static;
+        transform: none;
+      }
+    }
+
+    &.et-scrollable--sticky-corner-buttons .et-scrollable-buttons--corner {
+      position: sticky;
+      inset-block-end: 0;
+    }
+
     /* Wins the equal-weight tie with the direction rules above only by coming after them - keep the
        footer overrides in this file, below them. */
     & .et-scrollable-footer {
