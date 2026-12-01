@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.54
+
+### Patch Changes
+
+- The `codex-runs` mod counts only the Codex runs the own session started in its status line.
+
 ## 0.1.0-next.53
 
 ### Patch Changes
