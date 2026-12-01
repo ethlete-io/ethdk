@@ -51,6 +51,7 @@ export type PictureOf = (options: {
   sketch: SketchVariant | null;
   interaction: string | null;
   params: URLSearchParams;
+  boxes?: boolean;
   fresh?: boolean;
   priority?: DrawPriority;
   signal?: AbortSignal;

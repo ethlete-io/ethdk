@@ -8,6 +8,7 @@ import { SketchVariant } from '../system-modules';
 import { partHashOf } from './baseline';
 import { hashOf, LoadedPart, renderedOf, restylesProductOf, sameMarkup } from './rendered-markup';
 import { ChangeBox } from './change-box';
+import { changeOnElementsOf } from './change-on-elements';
 import { EDIT_NEW } from './edit-old-base';
 import { EDIT_OLD } from './edit-sketch';
 import { isEditSketch } from './merged-parts';
@@ -114,7 +115,12 @@ const drawsTheSame = async (options: {
 
         const { same, change } = await drawnPair(draw, sketch);
 
-        return same ? null : (change ?? undefined);
+        if (same) return null;
+        if (!change) return undefined;
+
+        const boxed = await pictureOf({ ...asked(sketch), boxes: true });
+
+        return boxed.markup === undefined ? change : changeOnElementsOf(change, boxed.markup);
       }),
     );
 
