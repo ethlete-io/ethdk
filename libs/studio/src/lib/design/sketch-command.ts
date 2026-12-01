@@ -1822,24 +1822,28 @@ const readyRefusalOf = (
 
   found.forEach((entry) => noteProblemsBefore({ target: context.target, ...entry }));
 
-  const problems = found
-    .filter(({ variant }) => !rejectionOf(sketch, variant))
-    .flatMap(({ variant, problems }) => {
-      const typed = timedPhase(`tsc ${variant}`, () =>
-        typecheckVariant({ target: context.target, product, sketch, variant }),
-      );
-      const typeProblems: Problem[] =
-        typed.kind === 'failed'
-          ? [{ rule: 'TYPE-ERROR', file: sketch.dir, message: `\n${typed.output}` }]
-          : typed.kind === 'unavailable'
-            ? [{ rule: 'NO-TYPE-CHECKER', file: sketch.dir, message: typed.message }]
-            : [];
+  const live = found.filter(({ variant }) => !rejectionOf(sketch, variant));
+  const staticProblems = live.flatMap(({ variant, problems }) =>
+    variantGateProblemsOf({ target: context.target, product, sketch, variant, problems }).map((problem) =>
+      lineOf(variant, problem),
+    ),
+  );
+  const problems =
+    staticProblems.length > 0
+      ? staticProblems
+      : live.flatMap(({ variant }) => {
+          const typed = timedPhase(`tsc ${variant}`, () =>
+            typecheckVariant({ target: context.target, product, sketch, variant }),
+          );
+          const typeProblems: Problem[] =
+            typed.kind === 'failed'
+              ? [{ rule: 'TYPE-ERROR', file: sketch.dir, message: `\n${typed.output}` }]
+              : typed.kind === 'unavailable'
+                ? [{ rule: 'NO-TYPE-CHECKER', file: sketch.dir, message: typed.message }]
+                : [];
 
-      return [
-        ...variantGateProblemsOf({ target: context.target, product, sketch, variant, problems }),
-        ...typeProblems,
-      ].map((problem) => lineOf(variant, problem));
-    });
+          return typeProblems.map((problem) => lineOf(variant, problem));
+        });
 
   sketch.variants.forEach((variant) =>
     variantWarningsOf({ target: context.target, product, sketch, variant }).forEach((warning) =>

@@ -5,6 +5,7 @@ import { dirname, join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, DesignDeniedClass, readConfig } from '../../design-config';
 import { checkDesign } from '../../check';
+import * as phaseTiming from '../../phase-timing';
 import { designSketch } from '../../sketch-command';
 import { resolveProduct } from '../resolve-product';
 import { openSketchProblemsOf } from '../sketch/check-sketches';
@@ -220,6 +221,15 @@ describe('a denied class in the flows', () => {
 
     heroSketch(target);
 
+    const phases: string[] = [];
+    const timed = phaseTiming.timedPhase;
+
+    vi.spyOn(phaseTiming, 'timedPhase').mockImplementation((name, run) => {
+      phases.push(name);
+
+      return timed(name, run);
+    });
+
     expect(
       await designSketch({
         target,
@@ -228,6 +238,7 @@ describe('a denied class in the flows', () => {
       }),
     ).toBe(1);
     expect(errors.join('\n')).toMatch(/elements\/hero b: DENIED-CLASS .*`bg-surface` is denied/u);
+    expect(phases.filter((name) => name.startsWith('tsc '))).toEqual([]);
   }, 30_000);
 
   it('refuses sketch merge and keeps the product', () => {
