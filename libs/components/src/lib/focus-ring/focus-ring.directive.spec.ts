@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, Directive, ElementRef, inject } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import '../../test-helpers';
 import { FocusRingDirective } from './focus-ring.directive';
@@ -11,6 +11,17 @@ class FocusRingTestHost {
   disabled = false;
   ringDisabled = false;
 }
+
+@Directive({ selector: '[classAtCreation]' })
+class ClassAtCreationProbe {
+  public hadRing = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement.classList.contains('et-focus-ring');
+}
+
+@Component({
+  template: `<button classAtCreation etFocusRing>Test</button>`,
+  imports: [FocusRingDirective, ClassAtCreationProbe],
+})
+class ClassAtCreationHost {}
 
 describe('FocusRingDirective', () => {
   let fixture: ComponentFixture<FocusRingTestHost>;
@@ -26,6 +37,15 @@ describe('FocusRingDirective', () => {
     it('adds the class when not disabled', () => {
       fixture.detectChanges();
       expect(button.classList.contains('et-focus-ring')).toBe(true);
+    });
+
+    it('has the class from element creation, before the first binding update', () => {
+      const host = TestBed.createComponent(ClassAtCreationHost);
+
+      host.detectChanges();
+      const probe = host.debugElement.children[0]!.injector.get(ClassAtCreationProbe);
+
+      expect(probe.hadRing).toBe(true);
     });
 
     it('omits the class when focusRingDisabled', () => {

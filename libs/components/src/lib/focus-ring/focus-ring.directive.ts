@@ -5,6 +5,7 @@ import { FocusRingStylesComponent } from './focus-ring-styles.component';
 @Directive({
   selector: '[etFocusRing]',
   host: {
+    class: 'et-focus-ring',
     '[class.et-focus-ring]': '!focusRingDisabled()',
     '[class.et-focus-ring--active]': 'active()',
     '(keydown.enter)': 'active.set(true)',
