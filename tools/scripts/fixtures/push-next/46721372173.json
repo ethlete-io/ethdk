@@ -1,0 +1,291 @@
+{
+  "run": {
+    "id": 46721372173,
+    "name": "CI (Next)",
+    "status": "completed",
+    "conclusion": "success",
+    "run_attempt": 3,
+    "head_sha": "508555eeba45feb9ce2b0341e00361c17466975b",
+    "html_url": "https://github.com/ethlete-io/ethdk/actions/runs/46721372173"
+  },
+  "attempts": [
+    {
+      "id": 46721372173,
+      "name": "CI (Next)",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "head_sha": "508555eeba45feb9ce2b0341e00361c17466975b",
+      "html_url": "https://github.com/ethlete-io/ethdk/actions/runs/46721372173"
+    },
+    {
+      "id": 46721372173,
+      "name": "CI (Next)",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 2,
+      "head_sha": "508555eeba45feb9ce2b0341e00361c17466975b",
+      "html_url": "https://github.com/ethlete-io/ethdk/actions/runs/46721372173"
+    },
+    {
+      "id": 46721372173,
+      "name": "CI (Next)",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 3,
+      "head_sha": "508555eeba45feb9ce2b0341e00361c17466975b",
+      "html_url": "https://github.com/ethlete-io/ethdk/actions/runs/46721372173"
+    }
+  ],
+  "jobs": [
+    {
+      "total_count": 29,
+      "jobs": [
+        {
+          "id": 142925175548,
+          "name": "groups / Select groups",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027698
+        },
+        {
+          "id": 142925176215,
+          "name": "ci-apps / WebKit design event stream",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "run_attempt": 2,
+          "runner_id": 0
+        },
+        {
+          "id": 142925177219,
+          "name": "ci-apps / Studio checks",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027705
+        },
+        {
+          "id": 142925177247,
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 2,
+          "runner_id": null
+        },
+        {
+          "id": 142925177573,
+          "name": "ci-apps / Timetrack checks",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 2,
+          "runner_id": null
+        },
+        {
+          "id": 142925178207,
+          "name": "ci-apps / Studio e2e (3/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027710
+        },
+        {
+          "id": 142925178441,
+          "name": "ci-apps / Studio e2e (7/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027712
+        },
+        {
+          "id": 142925178483,
+          "name": "ci-apps / Studio e2e (5/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027704
+        },
+        {
+          "id": 142925178667,
+          "name": "ci-apps / Timetrack e2e",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 2,
+          "runner_id": null
+        },
+        {
+          "id": 142925178767,
+          "name": "publish / publish",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027715
+        },
+        {
+          "id": 142925178850,
+          "name": "ci-apps / Design server changes",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027701
+        },
+        {
+          "id": 142925178938,
+          "name": "ci-apps / CLI dist specs",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 2,
+          "runner_id": null
+        },
+        {
+          "id": 142925178945,
+          "name": "ci-apps / Studio e2e (8/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027703
+        },
+        {
+          "id": 142925178998,
+          "name": "ci-apps / Timetrack verified",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027714
+        },
+        {
+          "id": 142925179009,
+          "name": "ci-apps / Studio e2e (4/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027706
+        },
+        {
+          "id": 142925179229,
+          "name": "ci-apps / Studio e2e (9/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027708
+        },
+        {
+          "id": 142925179312,
+          "name": "ci-apps / Studio e2e (2/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027709
+        },
+        {
+          "id": 142925179787,
+          "name": "ci-apps / Studio e2e (6/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027707
+        },
+        {
+          "id": 142925179795,
+          "name": "ci-apps / Timetrack Rust host",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 2,
+          "runner_id": null
+        },
+        {
+          "id": 142925180626,
+          "name": "ci-apps / Studio e2e (1/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027713
+        },
+        {
+          "id": 142925181068,
+          "name": "ci-apps / Studio e2e (10/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027711
+        },
+        {
+          "id": 142925285476,
+          "name": "repo / Repo checks",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027700
+        },
+        {
+          "id": 142925290615,
+          "name": "ci-apps / Studio Rust host",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027702
+        },
+        {
+          "id": 142935392021,
+          "name": "ci-apps / Studio verified",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027726
+        },
+        {
+          "id": 142935442484,
+          "name": "ci-apps / Apps verified",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027727
+        },
+        {
+          "id": 142935492181,
+          "name": "All verified",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027728
+        },
+        {
+          "id": 142935492401,
+          "name": "release-apps / apps-plan",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "runner_id": 1000027729
+        },
+        {
+          "id": 142935591902,
+          "name": "release-apps / Bundle ${{ matrix.app.project }} (${{ matrix.os }})",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 2,
+          "runner_id": null
+        },
+        {
+          "id": 142935593705,
+          "name": "release-apps / apps-release",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 2,
+          "runner_id": null
+        }
+      ]
+    }
+  ],
+  "annotations": [
+    [
+      {
+        "annotation_level": "failure",
+        "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+      },
+      {
+        "annotation_level": "notice",
+        "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+      }
+    ]
+  ]
+}

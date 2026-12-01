@@ -46,23 +46,70 @@ const defaultSuite = ({ cwd, sha, remote, branch }) => {
 };
 
 const CI_WORKFLOW = 'CI (Next)';
+const RUNNER_NOT_ACQUIRED = 'The job was not acquired by Runner';
+
+const ghJson = (cwd, ...args) => {
+  const result = spawnSync('gh', args, { cwd, encoding: 'utf8' });
+  if (result.status !== 0) return undefined;
+  try {
+    return JSON.parse(result.stdout);
+  } catch {
+    return undefined;
+  }
+};
 
 /** The CI (Next) runs of the head `remote/branch` points to, as `gh run list` reports them; undefined when they cannot be read. */
 const defaultCiRuns = ({ cwd, remote, branch }) => {
   const head = spawnSync('git', ['ls-remote', remote, `refs/heads/${branch}`], { cwd, encoding: 'utf8' });
   const headSha = head.status === 0 ? head.stdout.split(/\s/)[0] : '';
   if (!headSha) return undefined;
-  const list = spawnSync(
-    'gh',
-    ['run', 'list', '-b', branch, '-L', '20', '--json', 'databaseId,status,conclusion,headSha,workflowName,url'],
-    { cwd, encoding: 'utf8' },
+  const runs = ghJson(
+    cwd,
+    'run',
+    'list',
+    '-b',
+    branch,
+    '-L',
+    '20',
+    '--json',
+    'databaseId,status,headSha,workflowName,url',
   );
-  if (list.status !== 0) return undefined;
-  try {
-    return JSON.parse(list.stdout).filter((run) => run.headSha === headSha && run.workflowName === CI_WORKFLOW);
-  } catch {
+  return Array.isArray(runs)
+    ? runs.filter((run) => run.headSha === headSha && run.workflowName === CI_WORKFLOW)
+    : undefined;
+};
+
+const defaultCiAttempt = ({ cwd, run }) => {
+  const repo = 'repos/{owner}/{repo}';
+  const endpoint = `${repo}/actions/runs/${run.databaseId}`;
+  const details = ghJson(cwd, 'api', endpoint);
+  if (!details?.status || !Number.isInteger(details.run_attempt) || details.run_attempt < 1) return undefined;
+  const { status, run_attempt: number } = details;
+  if (status !== 'completed') return { status, number };
+
+  const pages = ghJson(cwd, 'api', `${endpoint}/attempts/${number}/jobs?per_page=100`, '--paginate', '--slurp');
+  if (!Array.isArray(pages) || !pages.every((page) => Array.isArray(page?.jobs))) return undefined;
+  const jobs = pages.flatMap((page) => page.jobs);
+  if (!jobs.length || jobs.length !== pages[0].total_count || jobs.some((job) => job.status !== 'completed'))
     return undefined;
+
+  const redJobs = [];
+  for (const job of jobs) {
+    if (job.conclusion === 'success' || job.conclusion === 'skipped') continue;
+    if (job.conclusion === 'cancelled' && job.runner_id === 0) {
+      const annotations = ghJson(
+        cwd,
+        'api',
+        `${repo}/check-runs/${job.id}/annotations?per_page=100`,
+        '--paginate',
+        '--slurp',
+      );
+      if (!Array.isArray(annotations) || !annotations.every(Array.isArray)) return undefined;
+      if (annotations.flat().some((annotation) => annotation.message?.startsWith(RUNNER_NOT_ACQUIRED))) continue;
+    }
+    redJobs.push(job);
   }
+  return { status, number, redJobs };
 };
 
 /** The newest (highest databaseId) of `runs`, undefined when there is none. */
@@ -72,34 +119,42 @@ const defaultWatch = ({ cwd, id }) =>
   spawnSync('gh', ['run', 'watch', String(id), '--exit-status'], { cwd, stdio: 'ignore' }).status;
 
 /**
- * Judges the newest CI run of the pushed head: `{ ok: true }` when it succeeded or no run exists,
+ * Judges the newest CI run of the pushed head: `{ ok: true }` when its latest attempt has no red jobs or no run exists,
  * otherwise `{ ok: false, message }`. With `wait` an unfinished run is watched to its end first.
- * `fixesRed` (a run id) lets the push pass, with a `notice`, only over that exact completed non-success run.
+ * `fixesRed` (a run id) lets the push pass, with a `notice`, only over that exact run with red jobs.
  */
-export const ciGate = ({ runs, reread, wait = false, watch, remote, branch, fixesRed }) => {
+export const ciGate = ({ runs, reread, readAttempt, wait = false, watch, remote, branch, fixesRed }) => {
   if (!runs)
     return {
       ok: false,
       message: `${CI_WORKFLOW} runs of ${remote}/${branch} could not be read (gh or git ls-remote failed); nothing pushed.`,
     };
   let run = newestRun(runs);
-  if (run && run.status !== 'completed' && wait) {
+  let attempt = run?.status === 'completed' ? readAttempt(run) : undefined;
+  if (run && (attempt?.status ?? run.status) !== 'completed' && wait) {
     watch(run.databaseId);
     const again = reread();
-    run = again && newestRun(again);
     if (!again)
       return {
         ok: false,
         message: `${CI_WORKFLOW} runs of ${remote}/${branch} could not be read after waiting; nothing pushed.`,
       };
+    run = newestRun(again);
+    attempt = run?.status === 'completed' ? readAttempt(run) : undefined;
   }
   if (!run) return { ok: true };
-  if (run.status !== 'completed')
+  const status = attempt?.status ?? run.status;
+  if (status !== 'completed')
     return {
       ok: false,
-      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} is ${run.status} (${run.url}); nothing pushed. Wait for it or pass --wait.`,
+      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} is ${status} (${run.url}); nothing pushed. Wait for it or pass --wait.`,
     };
-  if (run.conclusion !== 'success') {
+  if (!attempt)
+    return {
+      ok: false,
+      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch}: jobs of the newest attempt could not be read (${run.url}); nothing pushed.`,
+    };
+  if (attempt.redJobs.length) {
     if (fixesRed !== undefined && String(run.databaseId) === String(fixesRed))
       return {
         ok: true,
@@ -107,9 +162,10 @@ export const ciGate = ({ runs, reread, wait = false, watch, remote, branch, fixe
       };
     const mismatch =
       fixesRed === undefined ? '' : ` --fixes-red ${fixesRed} does not match the newest run ${run.databaseId}.`;
+    const jobs = attempt.redJobs.map((job) => `${job.name} (${job.conclusion})`).join(', ');
     return {
       ok: false,
-      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} ended ${run.conclusion || 'without a conclusion'} (${run.url}); nothing pushed.${mismatch} Fix it before pushing on top; if this push fixes it: --fixes-red ${run.databaseId}`,
+      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} has red jobs in attempt ${attempt.number} (${run.url}): ${jobs}; nothing pushed.${mismatch} Fix it before pushing on top; if this push fixes it: --fixes-red ${run.databaseId}`,
     };
   }
   return { ok: true };
@@ -133,6 +189,7 @@ export const pushNext = ({
   log = console.error,
   suite = defaultSuite,
   ciRuns = defaultCiRuns,
+  ciAttempt = defaultCiAttempt,
   wait = false,
   watch = defaultWatch,
   fixesRed,
@@ -151,6 +208,7 @@ export const pushNext = ({
   const gate = ciGate({
     runs: ciRuns({ cwd, remote, branch }),
     reread: () => ciRuns({ cwd, remote, branch }),
+    readAttempt: (run) => ciAttempt({ cwd, run }),
     wait,
     watch: (id) => watch({ cwd, id }),
     remote,

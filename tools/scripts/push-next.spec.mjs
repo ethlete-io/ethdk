@@ -7,7 +7,18 @@ import { gitSpawn } from './git-test-env.mjs';
 import { pushNext as realPushNext, suiteStampPath } from './push-next.mjs';
 import { claimSlot, readSlot, releasedLine, SLOT_REF, SLOT_TTL_MS } from './push-slot.mjs';
 
-const pushNext = (options) => realPushNext({ ciRuns: () => [], ...options });
+const pushNext = (options) =>
+  realPushNext({
+    ciRuns: () => [],
+    ciAttempt: ({ run }) => run.attempt,
+    ...options,
+  });
+
+const completedAttempt = (conclusion) => ({
+  status: 'completed',
+  number: 1,
+  redJobs: conclusion === 'success' ? [] : [{ name: 'Repo checks', conclusion }],
+});
 
 for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete process.env[key];
 process.env['ETHLETE_MIRROR_DIR'] = join(tmpdir(), 'push-next-no-mirror');
@@ -206,9 +217,8 @@ test('a failing suite stops the push and records no verdict', (t) => {
   assert.equal(existsSync(suiteStampPath(mac)), false);
 });
 
-const capturedRuns = (conclusion) => [
+const ciRunsWithOutcome = (conclusion) => [
   {
-    conclusion: '',
     databaseId: 46149853621,
     headSha: 'a0fa553fc8a46ad3deb69d6add91dea4d0ef89a2',
     status: 'in_progress',
@@ -216,7 +226,7 @@ const capturedRuns = (conclusion) => [
     workflowName: 'CI (Perf)',
   },
   {
-    conclusion,
+    attempt: completedAttempt(conclusion),
     databaseId: 46147178612,
     headSha: 'dfe75953ddc84f64f5b47eab459d9ddaba8e6493',
     status: 'completed',
@@ -225,7 +235,7 @@ const capturedRuns = (conclusion) => [
   },
 ];
 
-test('a completed CI run of origin/next that is not success refuses the push; success pushes', (t) => {
+test('red jobs on origin/next refuse the push and green jobs allow it', (t) => {
   const { origin, mac, sha } = setup(t);
   const lines = [];
 
@@ -235,26 +245,28 @@ test('a completed CI run of origin/next that is not success refuses the push; su
       suite: () => 0,
       holder: 'mac',
       log: (l) => lines.push(l),
-      ciRuns: () => capturedRuns(conclusion).filter((r) => r.workflowName === 'CI (Next)'),
+      ciRuns: () => ciRunsWithOutcome(conclusion).filter((r) => r.workflowName === 'CI (Next)'),
     });
     assert.equal(code, 1, conclusion);
     assert.notEqual(originRef(origin, 'refs/heads/next'), sha);
   }
-  assert.match(lines.at(-1), /run 46147178612 .* ended neutral \(https:\/\/github\.com\/.*46147178612\)/);
+  assert.match(
+    lines.at(-1),
+    /run 46147178612 .* has red jobs in attempt 1 \(https:\/\/github\.com\/.*46147178612\): Repo checks \(neutral\)/,
+  );
 
   const code = pushNext({
     cwd: mac,
     suite: () => 0,
     holder: 'mac',
     log: () => undefined,
-    ciRuns: () => capturedRuns('success').filter((r) => r.workflowName === 'CI (Next)'),
+    ciRuns: () => ciRunsWithOutcome('success').filter((r) => r.workflowName === 'CI (Next)'),
   });
   assert.equal(code, 0);
   assert.equal(originRef(origin, 'refs/heads/next'), sha);
 });
 
 const ciRun = (overrides) => ({
-  conclusion: '',
   databaseId: 46149853627,
   headSha: 'a0fa553fc8a46ad3deb69d6add91dea4d0ef89a2',
   status: 'queued',
@@ -269,6 +281,75 @@ const gated = (t, options) => {
   const code = pushNext({ cwd: mac, suite: () => 0, holder: 'mac', log: (l) => lines.push(l), ...options });
   return { code, lines, pushed: originRef(origin, 'refs/heads/next') === sha };
 };
+
+const replayCi = (t, id, attempt) => {
+  const { origin, mac, mirror } = setup(t);
+  const fixture = JSON.parse(readFileSync(new URL(`./fixtures/push-next/${id}.json`, import.meta.url), 'utf8'));
+  const run = fixture.attempts.find((run) => run.run_attempt === attempt);
+  const summary = attempt === fixture.run.run_attempt ? fixture.run : run;
+  const jobs = id === 46685339373 && attempt === 1 ? fixture.firstAttemptJobs : fixture.jobs;
+  const responses = {
+    list: [
+      {
+        databaseId: id,
+        headSha: originRef(origin, 'refs/heads/next'),
+        status: summary.status,
+        conclusion: summary.conclusion,
+        url: summary.html_url,
+        workflowName: summary.name,
+      },
+    ],
+    [`actions/runs/${id}`]: summary,
+    [`actions/runs/${id}/attempts/${attempt}/jobs?per_page=100`]: jobs,
+    'check-runs/142925176215/annotations?per_page=100': fixture.annotations,
+  };
+  const bin = join(dirname(mac), 'bin');
+  mkdirSync(bin);
+  for (const [endpoint, response] of Object.entries(responses)) {
+    if (!response) continue;
+    const file = join(bin, `${endpoint}.json`);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(response));
+  }
+  writeFileSync(
+    join(bin, 'gh'),
+    `#!/bin/sh
+bin=$(dirname "$0")
+case "$1" in
+  run) key=list ;;
+  api) key=$(printf '%s' "$2" | cut -d / -f 4-) ;;
+  *) exit 1 ;;
+esac
+cat "$bin/$key.json"
+`,
+    { mode: 0o755 },
+  );
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  t.after(() => {
+    process.env.PATH = path;
+  });
+
+  const lines = [];
+  const code = realPushNext({ cwd: mac, mirror, dryRun: true, log: (line) => lines.push(line) });
+  return { code, output: lines.join('\n') };
+};
+
+test('46685339373 passes with green jobs in attempt 3', (t) => {
+  const { code, output } = replayCi(t, 46685339373, 3);
+  assert.equal(code, 0, output);
+});
+
+test('46721372173 passes when only the WebKit runner abort is red', (t) => {
+  const { code, output } = replayCi(t, 46721372173, 2);
+  assert.equal(code, 0, output);
+});
+
+test('46685339373 with failing Studio jobs in attempt 1 is blocked', (t) => {
+  const { code, output } = replayCi(t, 46685339373, 1);
+  assert.equal(code, 1, output);
+  assert.match(output, /run 46685339373 .* attempt 1 .*Studio e2e \(3\/10\) \(failure\)/);
+});
 
 test('a queued or in_progress CI run refuses the push and names run and url', (t) => {
   for (const status of ['queued', 'in_progress', 'waiting']) {
@@ -286,13 +367,23 @@ test('an unreadable gh or git ls-remote refuses the push', (t) => {
   assert.match(lines.at(-1), /could not be read/);
 });
 
+test('--fixes-red does not pass when the newest attempt cannot be read', (t) => {
+  const { code, lines, pushed } = gated(t, {
+    ciRuns: () => [ciRun({ status: 'completed' })],
+    fixesRed: '46149853627',
+  });
+  assert.equal(code, 1);
+  assert.equal(pushed, false);
+  assert.match(lines.at(-1), /jobs of the newest attempt could not be read/);
+});
+
 test('no CI (Next) run for the sha passes', (t) => {
   assert.equal(gated(t, { ciRuns: () => [] }).pushed, true);
 });
 
 test('of several runs for the sha the newest decides', (t) => {
-  const old = ciRun({ databaseId: 1, status: 'completed', conclusion: 'failure' });
-  const fresh = ciRun({ databaseId: 2, status: 'completed', conclusion: 'success' });
+  const old = ciRun({ databaseId: 1, status: 'completed', attempt: completedAttempt('failure') });
+  const fresh = ciRun({ databaseId: 2, status: 'completed', attempt: completedAttempt('success') });
   assert.equal(gated(t, { ciRuns: () => [old, fresh] }).pushed, true);
   assert.equal(gated(t, { ciRuns: () => [fresh, old, { ...old, databaseId: 3 }] }).code, 1);
 });
@@ -306,7 +397,11 @@ test('--wait watches the unfinished run, then applies the verdict', (t) => {
     let finished = false;
     const result = gated(t, {
       wait: true,
-      ciRuns: () => [finished ? ciRun({ status: 'completed', conclusion }) : ciRun({ status: 'in_progress' })],
+      ciRuns: () => [
+        finished
+          ? ciRun({ status: 'completed', attempt: completedAttempt(conclusion) })
+          : ciRun({ status: 'in_progress' }),
+      ],
       watch: ({ id }) => {
         watched.push(id);
         finished = true;
@@ -319,7 +414,7 @@ test('--wait watches the unfinished run, then applies the verdict', (t) => {
 });
 
 test('--fixes-red passes only over the exact completed red run and logs it', (t) => {
-  const red = ciRun({ status: 'completed', conclusion: 'failure' });
+  const red = ciRun({ status: 'completed', attempt: completedAttempt('failure') });
   const match = gated(t, { ciRuns: () => [red], fixesRed: '46149853627' });
   assert.equal(match.code, 0);
   assert.equal(match.pushed, true);
@@ -351,7 +446,7 @@ test('--fixes-red does not pass an unfinished or unreadable run; a green run pas
   assert.equal(unreadable.pushed, false);
 
   const green = gated(t, {
-    ciRuns: () => [ciRun({ status: 'completed', conclusion: 'success' })],
+    ciRuns: () => [ciRun({ status: 'completed', attempt: completedAttempt('success') })],
     fixesRed: '46149853627',
   });
   assert.equal(green.pushed, true);

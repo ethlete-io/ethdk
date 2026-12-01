@@ -1,0 +1,542 @@
+{
+  "run": {
+    "id": 46685339373,
+    "name": "CI (Next)",
+    "status": "completed",
+    "conclusion": "failure",
+    "run_attempt": 3,
+    "head_sha": "f1a06963a27165b923dac49fd7c55774b9ca5157",
+    "html_url": "https://github.com/ethlete-io/ethdk/actions/runs/46685339373"
+  },
+  "attempts": [
+    {
+      "id": 46685339373,
+      "name": "CI (Next)",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "head_sha": "f1a06963a27165b923dac49fd7c55774b9ca5157",
+      "html_url": "https://github.com/ethlete-io/ethdk/actions/runs/46685339373"
+    },
+    {
+      "id": 46685339373,
+      "name": "CI (Next)",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 2,
+      "head_sha": "f1a06963a27165b923dac49fd7c55774b9ca5157",
+      "html_url": "https://github.com/ethlete-io/ethdk/actions/runs/46685339373"
+    },
+    {
+      "id": 46685339373,
+      "name": "CI (Next)",
+      "status": "queued",
+      "conclusion": null,
+      "run_attempt": 3,
+      "head_sha": "f1a06963a27165b923dac49fd7c55774b9ca5157",
+      "html_url": "https://github.com/ethlete-io/ethdk/actions/runs/46685339373"
+    }
+  ],
+  "jobs": [
+    {
+      "total_count": 32,
+      "jobs": [
+        {
+          "id": 142811363122,
+          "name": "repo / Repo checks",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027532
+        },
+        {
+          "id": 142811363930,
+          "name": "groups / Select groups",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027533
+        },
+        {
+          "id": 142811364394,
+          "name": "ci-apps / Timetrack e2e",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 3,
+          "runner_id": null
+        },
+        {
+          "id": 142811364782,
+          "name": "ci-apps / Studio e2e (1/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027541
+        },
+        {
+          "id": 142811364880,
+          "name": "ci-apps / Studio e2e (2/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027555
+        },
+        {
+          "id": 142811364909,
+          "name": "publish / publish",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027547
+        },
+        {
+          "id": 142811364929,
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 3,
+          "runner_id": null
+        },
+        {
+          "id": 142811364934,
+          "name": "ci-apps / Timetrack verified",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027548
+        },
+        {
+          "id": 142811365038,
+          "name": "ci-apps / Studio e2e (4/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027542
+        },
+        {
+          "id": 142811365046,
+          "name": "ci-apps / Studio e2e (3/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027554
+        },
+        {
+          "id": 142811365114,
+          "name": "ci-apps / Design server changes",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027535
+        },
+        {
+          "id": 142811365238,
+          "name": "ci-apps / WebKit design event stream",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027549
+        },
+        {
+          "id": 142811365302,
+          "name": "ci-apps / Studio Rust host",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027546
+        },
+        {
+          "id": 142811365548,
+          "name": "ci-apps / Studio e2e (5/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027539
+        },
+        {
+          "id": 142811366422,
+          "name": "ci-apps / Studio e2e (7/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027543
+        },
+        {
+          "id": 142811366612,
+          "name": "ci-apps / Studio e2e (8/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027545
+        },
+        {
+          "id": 142811366794,
+          "name": "ci-apps / Studio e2e (6/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027544
+        },
+        {
+          "id": 142811366814,
+          "name": "ci-apps / Studio e2e (9/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027540
+        },
+        {
+          "id": 142811366826,
+          "name": "ci-apps / Studio e2e (10/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027536
+        },
+        {
+          "id": 142811367566,
+          "name": "ci-apps / Studio verified",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027556
+        },
+        {
+          "id": 142811368103,
+          "name": "release-apps / Bundle ethlete-studio (windows-latest)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027564
+        },
+        {
+          "id": 142811368882,
+          "name": "ci-apps / Apps verified",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027557
+        },
+        {
+          "id": 142811369694,
+          "name": "release-apps / apps-plan",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027559
+        },
+        {
+          "id": 142811370370,
+          "name": "All verified",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027558
+        },
+        {
+          "id": 142811370407,
+          "name": "release-apps / Bundle ethlete-studio (macos-latest)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027563
+        },
+        {
+          "id": 142811371841,
+          "name": "release-apps / Bundle ethlete-studio (macos-15-intel)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027560
+        },
+        {
+          "id": 142811371927,
+          "name": "release-apps / Bundle ethlete-studio (ubuntu-latest)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027561
+        },
+        {
+          "id": 142811429733,
+          "name": "ci-apps / Timetrack checks",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 3,
+          "runner_id": null
+        },
+        {
+          "id": 142811446554,
+          "name": "ci-apps / Studio checks",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027534
+        },
+        {
+          "id": 142811455690,
+          "name": "ci-apps / CLI dist specs",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 3,
+          "runner_id": null
+        },
+        {
+          "id": 142811472183,
+          "name": "ci-apps / Timetrack Rust host",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 3,
+          "runner_id": null
+        },
+        {
+          "id": 142818700934,
+          "name": "release-apps / apps-release (ethlete-studio, apps/ethlete-studio, ethlete-studio@0.2.0-next.44, 0.2.0-next.44)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 3,
+          "runner_id": 1000027565
+        }
+      ]
+    }
+  ],
+  "firstAttemptJobs": [
+    {
+      "total_count": 29,
+      "jobs": [
+        {
+          "id": 142777649682,
+          "name": "repo / Repo checks",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027532
+        },
+        {
+          "id": 142777650668,
+          "name": "groups / Select groups",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027533
+        },
+        {
+          "id": 142778388653,
+          "name": "ci-apps / Design server changes",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027535
+        },
+        {
+          "id": 142778388778,
+          "name": "ci-apps / Studio checks",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027534
+        },
+        {
+          "id": 142778388802,
+          "name": "ci-apps / Studio Rust host",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027546
+        },
+        {
+          "id": 142778389211,
+          "name": "ci-apps / Studio e2e (9/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027540
+        },
+        {
+          "id": 142778389259,
+          "name": "ci-apps / Studio e2e (7/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027543
+        },
+        {
+          "id": 142778389268,
+          "name": "ci-apps / Studio e2e (1/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027541
+        },
+        {
+          "id": 142778389274,
+          "name": "ci-apps / Studio e2e (4/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027542
+        },
+        {
+          "id": 142778389292,
+          "name": "ci-apps / Studio e2e (5/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027539
+        },
+        {
+          "id": 142778389309,
+          "name": "ci-apps / Studio e2e (3/10)",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_attempt": 1,
+          "runner_id": 1000027538
+        },
+        {
+          "id": 142778389313,
+          "name": "ci-apps / Studio e2e (2/10)",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_attempt": 1,
+          "runner_id": 1000027537
+        },
+        {
+          "id": 142778389361,
+          "name": "ci-apps / Studio e2e (6/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027544
+        },
+        {
+          "id": 142778389439,
+          "name": "ci-apps / Studio e2e (10/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027536
+        },
+        {
+          "id": 142778389469,
+          "name": "ci-apps / Studio e2e (8/10)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027545
+        },
+        {
+          "id": 142778389843,
+          "name": "publish / publish",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027547
+        },
+        {
+          "id": 142778390201,
+          "name": "ci-apps / Timetrack verified",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027548
+        },
+        {
+          "id": 142778391488,
+          "name": "ci-apps / CLI dist specs",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "runner_id": null
+        },
+        {
+          "id": 142778392152,
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "runner_id": null
+        },
+        {
+          "id": 142778392347,
+          "name": "ci-apps / Timetrack e2e",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "runner_id": null
+        },
+        {
+          "id": 142778392357,
+          "name": "ci-apps / Timetrack checks",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "runner_id": null
+        },
+        {
+          "id": 142778395456,
+          "name": "ci-apps / Timetrack Rust host",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "runner_id": null
+        },
+        {
+          "id": 142778563118,
+          "name": "ci-apps / WebKit design event stream",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027549
+        },
+        {
+          "id": 142790671808,
+          "name": "ci-apps / Studio verified",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_attempt": 1,
+          "runner_id": 1000027550
+        },
+        {
+          "id": 142790723731,
+          "name": "ci-apps / Apps verified",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_attempt": 1,
+          "runner_id": 1000027551
+        },
+        {
+          "id": 142790790516,
+          "name": "All verified",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_attempt": 1,
+          "runner_id": 1000027552
+        },
+        {
+          "id": 142790790768,
+          "name": "release-apps / apps-plan",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "runner_id": 1000027553
+        },
+        {
+          "id": 142790937299,
+          "name": "release-apps / Bundle ${{ matrix.app.project }} (${{ matrix.os }})",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "runner_id": null
+        },
+        {
+          "id": 142790937984,
+          "name": "release-apps / apps-release",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "runner_id": null
+        }
+      ]
+    }
+  ]
+}
