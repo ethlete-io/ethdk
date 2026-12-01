@@ -45,6 +45,18 @@ of the script to `C:\Users\trbor\ethlete-rr\` after its bundle transfer, then ca
 
 The container reaches services on the rack's Windows side or the distro at `host.docker.internal`.
 
+## Machine routing
+
+`heavy.mjs` picks the machine by job:
+
+- tank, 3 slots: visual jobs, builds, e2e, Studio, and anything with `--fix` or `--write`. At most 2 local e2e workers.
+- rack, 2 slots, Linux container: lint, typecheck, unit tests and coverage.
+- Mac, 1 slot: a single spec file and WebKit.
+
+A remote run gets a snapshot of the working tree, not only HEAD. A job falls back to tank when its machine is down
+or full. `--on <machine>` or `HEAVY_ROUTE=off` overrides the pick. Light jobs take no slot: one design check of one
+part, one spec file, one e2e `--case`.
+
 ## Power and wake (B935)
 
 The rack sleeps (S3) after 60 min without input on AC: `STANDBYIDLE` and `UNATTENDSLEEP` (the timeout after a
