@@ -1,5 +1,18 @@
 # @ethlete/studio
 
+## 0.1.0-next.4
+
+### Patch Changes
+
+- Forcing the interaction states of a stylesheet rewrites only the top-level blocks it has not rewritten before.
+- A design frame asks for the forced stylesheet by its hash and posts the stylesheet only when the server does not hold it yet.
+- The render check inspects a switched frame of a page without embedded frames in one round trip to the browser.
+- `sketch ready` finishes faster: its shot checks run while the render check still draws.
+- `sketch ready` finishes faster: the render check, the type check and lint start before the gates.
+- `sketch ready` finishes its render check faster: a part's merged states start drawing while its sketch states are still drawn.
+- A change mark in the sketch view wraps the element that changed instead of its changed pixels, so it no longer sits
+  a few px off a logo or icon, and a cropped view shows the whole changed element.
+
 ## 0.1.0-next.3
 
 ### Patch Changes

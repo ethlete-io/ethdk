@@ -1,5 +1,13 @@
 # ethlete-studio
 
+## 0.2.0-next.45
+
+### Patch Changes
+
+- A project switch no longer shows a light frame around the canvas that fades out over a second.
+- A change mark in the sketch view wraps the element that changed instead of its changed pixels, so it no longer sits
+  a few px off a logo or icon, and a cropped view shows the whole changed element.
+
 ## 0.2.0-next.44
 
 ### Patch Changes

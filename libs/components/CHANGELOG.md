@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-next.111
+
+### Minor Changes
+
+- Remove the `activeUnderline` input of `et-tab-group` and `et-nav-tabs`: a host CSS rule (`--et-tab-bar-underline-size: 0px` with `--et-tab-baseline-size`) replaces it, see the tabs guide. Run the `tab-bar-active-underline-input` migration of `et update`.
+
+### Patch Changes
+
+- An `etFocusRing` host no longer flashes a fading outline when it first renders inside an `outline-color` transition.
+
 ## 1.0.0-next.110
 
 ### Minor Changes
