@@ -12,6 +12,15 @@ rr_remove_containers() {
   [ -z "$ids" ] || docker rm -f $ids >/dev/null 2>&1
 }
 
+# Usage: rr_checkout <work> <source-repo> <sha> checks <sha> out detached with its whole history, merges included:
+# a depth-limited fetch hides the commits behind a merge's second parent from a `<parent>..<sha>` check.
+rr_checkout() {
+  local shallow=()
+  [ ! -f "$1/.git/shallow" ] || shallow=(--unshallow)
+  git -C "$1" fetch --quiet --force "${shallow[@]}" "$2" "$3" || return 1
+  git -C "$1" checkout --quiet --force --detach FETCH_HEAD
+}
+
 # Usage: rr_fetch <dir> <tar> <path>... packs the paths that exist under <dir>; missing ones are reported, not fatal.
 rr_fetch() {
   local dir=$1 tar=$2 path keep=()

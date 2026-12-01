@@ -30,14 +30,13 @@ local_mirror="$HOME/rack-linux/mirror.git"
 [ -d "$local_mirror" ] || git init --quiet --bare "$local_mirror"
 # Git writes commit-graph files read-only, so cp -u cannot replace a changed one in place.
 cp -ru --remove-destination "$mirror/objects/." "$local_mirror/objects/"
-git -C "$work" fetch --quiet --force --depth 2 "$local_mirror" "$sha"
-git -C "$work" checkout --quiet --force --detach FETCH_HEAD
-git -C "$work" clean -fdxq -e node_modules -e .yarn/install-state.gz -e .yarn/cache -e target
 rr_home="${mirror%/*}/ethlete-rr"
+. "$rr_home/remote-guard.sh"
+rr_checkout "$work" "$local_mirror" "$sha"
+git -C "$work" clean -fdxq -e node_modules -e .yarn/install-state.gz -e .yarn/cache -e target
 if [ -f "$rr_home/lfs-lists/$sha" ]; then
   mkdir -p "$HOME/rack-linux/lfs"
   cp -ru "$rr_home/lfs/." "$HOME/rack-linux/lfs/"
-  . "$rr_home/remote-guard.sh"
   rr_lfs "$work" "$HOME/rack-linux/lfs" "$rr_home/lfs-lists/$sha"
 fi
 

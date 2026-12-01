@@ -32,7 +32,7 @@ Windows-side mirror (`/mnt/c/Users/trbor/ethlete-mirror.git`, which `remote-run.
 in the Linux checkout: the Windows worktree's modules hold Windows binaries.
 
 Git reads the mirror on `/mnt/c` through 9p at about 150 objects/s (a first fetch did not finish in 17 min), so the
-script copies the mirror's objects to `~/rack-linux/mirror.git` on ext4 and fetches `--depth 2` from there (the parent makes a `<parent>..<sha>` range work).
+script copies the mirror's objects to `~/rack-linux/mirror.git` on ext4 and fetches the whole history of `<sha>` from there (`rr_checkout` in `remote-guard.sh`; a depth-limited fetch hid the commits behind a merge's second parent from `<parent>..<sha>` checks).
 The CI image has no C linker or Rust, and Studio e2e builds its design host with cargo: the script builds a local
 `rack-linux-ci:<digest>` image on top of the pinned one (build-essential, rustup minimal) once per digest. Browsers
 and fonts stay those of the pin. `target/` survives `git clean`, the cargo registry lives in `~/rack-linux/.cache`.

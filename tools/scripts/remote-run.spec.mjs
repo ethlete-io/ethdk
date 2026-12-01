@@ -426,7 +426,7 @@ test('the rack helper holds a per-slot lock before it touches the slot checkout'
   const lock = helper.indexOf('flock 9');
   assert.ok(lock > 0, 'no flock');
   assert.ok(helper.indexOf('$slot.lock') < lock);
-  assert.ok(lock < helper.indexOf('checkout --quiet --force'));
+  assert.ok(lock < helper.indexOf('rr_checkout "$work"'));
 });
 
 test('--fetch is repeatable and refuses paths outside the repo', () => {
