@@ -1,5 +1,11 @@
 # @ethlete/cdk
 
+## 5.0.0-next.62
+
+### Patch Changes
+
+- The migrate-from-cdk generator lists `et-scrollable--sticky-corner-buttons` and `et-scrollable-buttons--corner` among the components classes.
+
 ## 5.0.0-next.61
 
 ### Patch Changes

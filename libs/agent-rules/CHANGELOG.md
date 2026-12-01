@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.55
+
+### Patch Changes
+
+- `agent-sessions restart --process` is refused while the target pane shows running background shells or agents, and names them. Pass `--force` to stop them anyway. A plain restart still clears and leaves them running.
+
 ## 0.1.0-next.54
 
 ### Patch Changes
