@@ -13,6 +13,7 @@ process.env['DE_PORT'] ??= '4476';
 const CHROME = { os: 'linux', left: [], right: ['minimize', 'maximize', 'close'], preferNoCsd: false };
 const TRIGGER = 'ethlete-studio-menu button[aria-label="Studio-Menü"]';
 const WATCH_MS = 2500;
+const CANVAS_WAIT_MS = 20000;
 const SWITCHES = 2;
 
 const other = mkdtempSync(join(tmpdir(), 'studio-project-switch-'));
@@ -85,6 +86,8 @@ const results = await withStudio(
 
         await pickProject(page, checkout);
         const { frames, lit } = await watched;
+
+        if (checkout === root) await page.locator('ethlete-design-canvas').first().waitFor({ timeout: CANVAS_WAIT_MS });
         const canvas = await page.locator('ethlete-design-canvas').count();
 
         rows.push({
