@@ -2,6 +2,7 @@ import { writeDesignFile } from '../system/design-file';
 import { spawn } from 'child_process';
 import { existsSync, mkdirSync, openSync, readFileSync } from 'fs';
 import { request as httpRequest } from 'http';
+import { finished } from 'node:stream';
 import { join, resolve } from 'path';
 import { setTimeout as delay } from 'timers/promises';
 import { acquireApiLock, releaseApiLock } from '@ethlete/cli-core/api/lock';
@@ -347,8 +348,8 @@ export const ensureResident = async (target: string, client: ResidentClient): Pr
 };
 
 /**
- * Sends one run request and writes its output as it arrives; null when the process ends first, or falls silent and is
- * gone. A silent process that is still alive (a long phase that blocks its event loop) is waited for.
+ * Returns null if the resident disappears before answering or responds with 403 or 404, allowing an in-process run.
+ * On HTTP 200 returns the resident run's exit code. For other responses prints the reason and returns 1.
  */
 export const sendRun = ({
   found,
@@ -370,9 +371,27 @@ export const sendRun = ({
         headers: { [TOKEN_HEADER]: found.token, 'content-type': 'application/json' },
       },
       (response) => {
-        if (response.statusCode !== 200) {
+        if (response.statusCode === 403 || response.statusCode === 404) {
           response.resume();
           done(null);
+
+          return;
+        }
+
+        if (response.statusCode !== 200) {
+          exit = 1;
+          let body = '';
+
+          response.setEncoding('utf8');
+          response.on('data', (chunk: string) => (body += chunk));
+          finished(response, (error) => {
+            const reason = body.trim() || error?.message || response.statusMessage;
+
+            client.err(
+              `the resident design process rejected the request (HTTP ${response.statusCode})${reason ? `: ${reason}` : ''}\n`,
+            );
+            done(1);
+          });
 
           return;
         }

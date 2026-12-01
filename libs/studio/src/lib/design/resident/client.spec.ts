@@ -1,6 +1,7 @@
 import { spawn } from 'child_process';
 import { randomUUID } from 'crypto';
 import { mkdtempSync, writeFileSync } from 'fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { setTimeout as delay } from 'timers/promises';
@@ -90,7 +91,62 @@ const clientOf = (overrides: Partial<ResidentClient> = {}) => {
   return { client, out, err };
 };
 
+it('returns null when the resident rejects the request token with HTTP 403', async () => {
+  const target = checkoutOf();
+
+  await startFake({ target });
+
+  const found = readDiscovery(target);
+
+  if (!found) throw new Error('the resident has no discovery record');
+
+  const { client, err } = clientOf();
+  const code = await sendRun({
+    found: { ...found, token: 'stale' },
+    asked: { argv: ['sketch', 'check', 'elements/studio-menu'], invocation: 'et design', env: {} },
+    client,
+  });
+
+  expect(code).toBeNull();
+  expect(err).toEqual([]);
+});
+
 describe('runThroughResident', () => {
+  it.each([
+    ['check', ['elements/studio-menu'], 'the request is missing its invocation'],
+    ['ready', ['elements/studio-menu', '--by', 'claude-sonnet-5-5'], ''],
+  ])('returns a failure when the server rejects sketch %s with HTTP 400', async (command, args, reason) => {
+    const target = checkoutOf();
+    const pid = nextPid++;
+    const server = createServer((request, response) => {
+      if (request.url === '/ping') {
+        response.end(JSON.stringify({ pid, pending: 0 }));
+      } else {
+        response.writeHead(400).end(reason);
+      }
+    });
+
+    await new Promise<void>((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done));
+    closers.push(() => new Promise<void>((done) => server.close(() => done())));
+
+    const address = server.address();
+
+    if (!address || typeof address === 'string') throw new Error('the server has no TCP address');
+
+    writeDiscovery(target, { pid, port: address.port, checkout: target, build: 'b1', token: 'test', startedAt: '' });
+
+    const { client, err } = clientOf({ alive: (candidate) => candidate === pid });
+    const code = await runThroughResident({
+      target,
+      argv: ['sketch', command, ...args],
+      invocation: 'et design',
+      client,
+    });
+
+    expect(code).toBe(1);
+    expect(err).toEqual([`the resident design process rejected the request (HTTP 400): ${reason || 'Bad Request'}\n`]);
+  });
+
   it('streams the stdout and stderr of the run to the caller and answers its exit code', async () => {
     const target = checkoutOf();
     const seen: string[][] = [];
