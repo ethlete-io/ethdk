@@ -156,10 +156,6 @@
     border-radius: 0 var(--et-tab-bar-underline-size) var(--et-tab-bar-underline-size) 0;
   }
 
-  [data-active-underline='false'] .et-tab-bar-underline--active {
-    opacity: 0;
-  }
-
   [data-underline-width='label'][data-orientation='horizontal'] .et-tab-group__trigger .et-tab-bar-underline {
     left: var(--et-tab-group-trigger-padding-inline);
     right: var(--et-tab-group-trigger-padding-inline);

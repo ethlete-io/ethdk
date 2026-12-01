@@ -233,6 +233,15 @@
       "description": "Remove --et-scrollable-buttons-end-space, which is removed, from stylesheets and inline styles: the inside buttons lie over the items.",
       "generator": "@ethlete/components:migrate-scrollable-end-space",
       "docs": "/components/scrollable"
+    },
+    {
+      "name": "tab-bar-active-underline-input",
+      "version": "1.0.0-next.111",
+      "kind": "auto",
+      "level": "required",
+      "description": "Remove the activeUnderline input of et-tab-group and et-nav-tabs, which is removed: where a bar turned it off, a host CSS rule (--et-tab-bar-underline-size: 0px) replaces it.",
+      "generator": "@ethlete/components:migrate-tab-bar-active-underline-input",
+      "docs": "/components/tabs"
     }
   ]
 }

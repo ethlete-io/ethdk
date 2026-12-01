@@ -96,7 +96,6 @@ Both flavors accept the shared tab-bar inputs:
 | `fit`               | `'content'`    | `'content' \| 'fill'`                                         |
 | `align`             | `'start'`      | `'start' \| 'center' \| 'end'` (horizontal bars)              |
 | `divider`           | `true`         | Divider line under the bar                                    |
-| `activeUnderline`   | `true`         | Underline under the active tab                                |
 | `underlineWidth`    | `'tab'`        | `'tab' \| 'label'`: underline spans the tab or only its label |
 | `size`              | `'md'`         | `'sm' \| 'md' \| 'lg'`                                        |
 | `color` / `surface` | -              | App-registered theme names                                    |
@@ -135,7 +134,20 @@ Both flavors, and the segmented button group's tabs variant (font weight, text t
 providers: [provideTabsConfig({ underlineWidth: 'label' })];
 ```
 
-With `[activeUnderline]="false"` on a bar, tell the active tab apart by colour, e.g. `--et-tab-active-color: var(--et-tone-fill)` with `--et-tab-inactive-color: #fff` on the bar.
+To drop the underline under the active tab and keep the divider line, set the underline size to zero and give the divider its own thickness (2px for the secondary variant, 3px for primary). Tell the active tab apart by colour instead, e.g. `--et-tab-active-color: var(--et-tone-fill)` with `--et-tab-inactive-color: #fff` on the bar.
+
+```css
+.et-tab-group,
+.et-nav-tabs {
+  --et-tab-bar-underline-size: 0px;
+  --et-tab-baseline-size: 2px;
+}
+
+.et-tab-group[data-variant='primary'],
+.et-nav-tabs[data-variant='primary'] {
+  --et-tab-baseline-size: 3px;
+}
+```
 
 ## Error codes
 

@@ -46,7 +46,6 @@ import { NavTabsDirective } from './headless/nav-tabs.directive';
         'align',
         'divider',
         'variant',
-        'activeUnderline',
         'underlineWidth',
         'scrollableButtons',
         'renderMasks',

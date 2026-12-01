@@ -34,7 +34,6 @@ let nextTabBarId = 0;
   selector: '[etTabBar]',
   providers: [{ provide: TAB_BAR_TOKEN, useExisting: TabBarDirective }],
   host: {
-    '[attr.data-active-underline]': 'activeUnderlineResolved()',
     '[attr.data-underline-width]': 'underlineWidthResolved()',
     '[attr.role]': 'hostRole()',
     '[attr.aria-orientation]': "hostRole() === 'tablist' ? orientation() : null",
@@ -54,10 +53,6 @@ export class TabBarDirective {
   public align = input<TabBarAlign>(TAB_BAR_ALIGNS.START);
   public variant = input<TabBarVariant>(TAB_BAR_VARIANTS.SECONDARY);
   public divider = input(true, { transform: booleanAttribute });
-  /** Shows the underline under the active tab. Falls back to `provideTabsConfig`, then `true`. */
-  public activeUnderline = input<boolean | undefined, unknown>(undefined, {
-    transform: (v: unknown) => (v === undefined ? undefined : booleanAttribute(v)),
-  });
   /** Whether the active underline spans the whole tab or only its label. Falls back to `provideTabsConfig`, then `'tab'`. */
   public underlineWidth = input<TabUnderlineWidth | undefined>(undefined);
   /**
@@ -75,8 +70,6 @@ export class TabBarDirective {
 
     return typeof value === 'boolean' ? { enabled: value } : value;
   });
-  /** @internal */
-  public activeUnderlineResolved = computed(() => this.activeUnderline() ?? true);
   /** @internal */
   public underlineWidthResolved = computed(
     () => this.underlineWidth() ?? this.config.underlineWidth ?? TAB_UNDERLINE_WIDTHS.TAB,

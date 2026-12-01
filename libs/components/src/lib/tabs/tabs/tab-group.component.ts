@@ -101,7 +101,6 @@ import { TabComponent } from './tab.component';
         'align',
         'divider',
         'variant',
-        'activeUnderline',
         'underlineWidth',
         'scrollableButtons',
         'renderMasks',

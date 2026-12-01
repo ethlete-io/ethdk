@@ -71,6 +71,11 @@
       "schema": "./migrate-tabs-active-underline/schema.json",
       "description": "Remove the activeUnderline option from provideTabsConfig calls"
     },
+    "migrate-tab-bar-active-underline-input": {
+      "factory": "./migrate-tab-bar-active-underline-input/migration",
+      "schema": "./migrate-tab-bar-active-underline-input/schema.json",
+      "description": "Remove the activeUnderline input from tab group and nav tabs templates"
+    },
     "migrate-youtube-player-slot-directive": {
       "factory": "./migrate-youtube-player-slot-directive/migration",
       "schema": "./migrate-youtube-player-slot-directive/schema.json",

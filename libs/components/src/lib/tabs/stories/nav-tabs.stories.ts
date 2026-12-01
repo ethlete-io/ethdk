@@ -39,7 +39,6 @@ export default {
     align: 'start',
     tokens: null,
     divider: true,
-    activeUnderline: true,
     underlineWidth: 'tab',
     disabled: false,
     color: 'brand',
@@ -51,7 +50,6 @@ export default {
     align: { control: 'radio', options: ['start', 'center', 'end'] },
     tokens: { control: 'object' },
     divider: { control: 'boolean' },
-    activeUnderline: { control: 'boolean' },
     underlineWidth: { control: 'radio', options: ['tab', 'label'] },
     disabled: { control: 'boolean' },
     color: { control: 'select', options: COLOR_OPTIONS },
@@ -114,8 +112,9 @@ export const LabelWidthUnderline: Story = {
 
 export const ColoredLabelsWithoutUnderline: Story = {
   args: {
-    activeUnderline: false,
     tokens: {
+      '--et-tab-bar-underline-size': '0px',
+      '--et-tab-baseline-size': '2px',
       '--et-tab-active-color': 'var(--et-tone-fill)',
       '--et-tab-inactive-color': '#fff',
     },

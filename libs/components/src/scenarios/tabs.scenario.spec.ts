@@ -510,9 +510,8 @@ describe('tabs config scenarios', () => {
 
     expect(TestBed.runInInjectionContext(() => injectTabsConfig())).toEqual({ underlineWidth: 'label' });
 
-    const bar = query('[data-active-underline]', host);
+    const bar = query('[data-underline-width]', host);
 
-    expect(bar.getAttribute('data-active-underline')).toBe('true');
     expect(bar.getAttribute('data-underline-width')).toBe('label');
   });
 });
