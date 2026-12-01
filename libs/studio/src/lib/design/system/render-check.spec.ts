@@ -1879,15 +1879,26 @@ describe('drawPooled', () => {
       requested: [],
     }));
 
-  const poolOf = (groups: Group[], options: { width: number; timeoutMs?: number }) => {
+  const poolOf = (
+    groups: Group[],
+    options: {
+      width: number;
+      timeoutMs?: number;
+      loadsPerLane?: number;
+      keyOf?: (load: Group['loads'][number]) => string;
+    },
+  ) => {
     const lanes: Lane[] = [];
     const answers: [string, string[] | null][] = [];
     const started: string[] = [];
+    const drawnBy: string[][] = [];
     const queue = [...groups];
 
     const pooled = drawPooled<Lane, Group['loads'][number], string, Group>({
       width: options.width,
       timeoutMs: options.timeoutMs ?? 10_000,
+      loadsPerLane: options.loadsPerLane,
+      keyOf: options.keyOf,
       nextGroup: async () => queue.shift() ?? null,
       openLane: async () => {
         const lane = { id: lanes.length, requested: [], closed: false };
@@ -1900,6 +1911,7 @@ describe('drawPooled', () => {
       drawLoad: async ({ lane, load, group }) => {
         lane.requested = group.requested;
         started.push(load.id);
+        (drawnBy[lane.id] ??= []).push(load.id);
 
         if (load.ms < 0) await new Promise(() => undefined);
 
@@ -1911,8 +1923,33 @@ describe('drawPooled', () => {
       onGroup: (group, drawn) => void answers.push([group.name, drawn]),
     });
 
-    return { pooled, lanes, answers, started };
+    return { pooled, lanes, answers, started, drawnBy };
   };
+
+  it('keeps a lane on its group and gives a group one lane per loadsPerLane loads', async () => {
+    const groups = groupsOf(['a', [5, 5, 5, 5, 5, 5]], ['b', [5, 5, 5, 5, 5, 5]]);
+    const { pooled, lanes, answers, drawnBy } = poolOf(groups, { width: 4, loadsPerLane: 3 });
+
+    await pooled;
+
+    expect(lanes).toHaveLength(4);
+    expect(drawnBy.map((ids) => new Set(ids.map((id) => id[0])).size)).toEqual([1, 1, 1, 1]);
+    expect(drawnBy.map((ids) => ids.length)).toEqual([3, 3, 3, 3]);
+    expect(answers.map(([name]) => name).sort()).toEqual(['a', 'b']);
+  });
+
+  it('lets a lane take the load of its group that matches the key of its last load', async () => {
+    const groups = groupsOf(['a', [5, 5, 5, 5, 5, 5]]);
+    const keyOf = (load: Group['loads'][number]) => (Number(load.id.slice(1)) % 2 === 0 ? 'even' : 'odd');
+    const { pooled, drawnBy } = poolOf(groups, { width: 2, keyOf });
+
+    await pooled;
+
+    expect(drawnBy).toEqual([
+      ['a0', 'a2', 'a4'],
+      ['a1', 'a3', 'a5'],
+    ]);
+  });
 
   it('lets a free lane take the next group while a slow load of an earlier group still draws', async () => {
     const groups = groupsOf(['a', [60, 5]], ['b', [5, 5]], ['c', [5]]);

@@ -983,6 +983,9 @@ const PART_TIMEOUT_MS = 120_000;
 /** @internal How many frames of one part `inspect` draws at once, each on a page of its own. */
 export const INSPECTS_AT_ONCE = 8;
 
+/** @internal How many loads of one part a page draws before `inspect` opens another page on it. */
+export const INSPECT_LOADS_PER_PAGE = 8;
+
 /** The cache folder of the render issues of each part, kept with the responses its drawing loaded. */
 export const RENDER_ISSUES = 'render-issues';
 
@@ -1145,7 +1148,8 @@ const inspectedLoadOf = async (options: { lane: Lane; base: string; frames: Fram
 
 type DrawingGroup<TGroup, TResult> = {
   group: TGroup;
-  next: number;
+  untaken: number[];
+  joined: number;
   left: number;
   drawn: TResult[];
   lanes: Set<unknown>;
@@ -1155,13 +1159,16 @@ type DrawingGroup<TGroup, TResult> = {
 };
 
 /**
- * @internal Draws the loads of every group on one pool of at most `width` lanes: a free lane takes the next load of any
- * group, in group order. A group whose loads do not all finish within `timeoutMs` of its first load answers `null`,
- * and the lanes still drawing it are closed.
+ * @internal Draws the loads of every group on one pool of at most `width` lanes. A lane keeps drawing the group it
+ * drew last, preferring a load whose `keyOf` matches its last one, so it can reuse its page; a group takes one lane per
+ * `loadsPerLane` loads. A group whose loads do not all finish within `timeoutMs` of its first load answers `null`, and
+ * the lanes still drawing it are closed.
  */
 export const drawPooled = async <TLane, TLoad, TResult, TGroup extends { loads: TLoad[] }>(options: {
   width: number;
   timeoutMs: number;
+  loadsPerLane?: number;
+  keyOf?: (load: TLoad, group: TGroup) => string;
   nextGroup: () => Promise<TGroup | null>;
   openLane: () => Promise<TLane>;
   closeLane: (lane: TLane) => Promise<unknown>;
@@ -1169,7 +1176,6 @@ export const drawPooled = async <TLane, TLoad, TResult, TGroup extends { loads: 
   onGroup: (group: TGroup, drawn: TResult[] | null) => Promise<void> | void;
 }) => {
   const drawing: DrawingGroup<TGroup, TResult>[] = [];
-  let current: DrawingGroup<TGroup, TResult> | null = null;
   let exhausted = false;
   let taking: Promise<unknown> = Promise.resolve();
   let answered: Promise<void> = Promise.resolve();
@@ -1189,7 +1195,8 @@ export const drawPooled = async <TLane, TLoad, TResult, TGroup extends { loads: 
     let timeOut = () => undefined as void;
     const entry: DrawingGroup<TGroup, TResult> = {
       group,
-      next: 0,
+      untaken: group.loads.map((_, at) => at),
+      joined: 0,
       left: group.loads.length,
       drawn: [],
       lanes: new Set(),
@@ -1213,23 +1220,42 @@ export const drawPooled = async <TLane, TLoad, TResult, TGroup extends { loads: 
     return entry;
   };
 
-  const takeNext = async () => {
-    while (!exhausted) {
-      if (current && !current.ended && current.next < current.group.loads.length)
-        return { entry: current, at: current.next++ };
+  const loadsPerLane = options.loadsPerLane ?? 1;
+  const open = (entry: DrawingGroup<TGroup, TResult>) => !entry.ended && entry.untaken.length > 0;
+  const keyOf = (entry: DrawingGroup<TGroup, TResult>, at: number) =>
+    options.keyOf?.(entry.group.loads[at] as TLoad, entry.group) ?? '';
 
+  const takeFrom = (entry: DrawingGroup<TGroup, TResult>, { key, joins }: { key: string | null; joins: boolean }) => {
+    const found = key === null ? -1 : entry.untaken.findIndex((at) => keyOf(entry, at) === key);
+    const [at] = entry.untaken.splice(Math.max(found, 0), 1) as [number];
+
+    if (joins) entry.joined++;
+
+    return { entry, at, key: keyOf(entry, at) };
+  };
+
+  const takeNext = async (last: { entry: DrawingGroup<TGroup, TResult>; key: string } | null) => {
+    if (last && open(last.entry)) return takeFrom(last.entry, { key: last.key, joins: false });
+
+    const underCap = drawing.find(
+      (entry) => open(entry) && entry.joined < Math.ceil(entry.group.loads.length / loadsPerLane),
+    );
+
+    if (underCap) return takeFrom(underCap, { key: null, joins: true });
+
+    while (!exhausted) {
       const group = await options.nextGroup();
 
       if (!group) exhausted = true;
       else if (group.loads.length === 0) answer(started(group), []);
-      else current = started(group);
+      else return takeFrom(started(group), { key: null, joins: true });
     }
 
     return null;
   };
 
-  const take = () => {
-    const taken = taking.then(takeNext);
+  const take = (last: Parameters<typeof takeNext>[0]) => {
+    const taken = taking.then(() => takeNext(last));
 
     taking = taken.catch(() => undefined);
 
@@ -1239,7 +1265,7 @@ export const drawPooled = async <TLane, TLoad, TResult, TGroup extends { loads: 
   const workers = Array.from({ length: options.width }, async () => {
     let lane: TLane | null = null;
 
-    for (let job = await take(); job; job = await take()) {
+    for (let job = await take(null); job; job = await take(lane ? job : null)) {
       const { entry, at } = job;
 
       if (entry.ended) continue;
@@ -1329,6 +1355,8 @@ const inspect = async (options: {
     await drawPooled<Lane, number[], { issues: RenderIssue[][]; lines: string[] }, InspectedGroup>({
       width: INSPECTS_AT_ONCE,
       timeoutMs,
+      loadsPerLane: INSPECT_LOADS_PER_PAGE,
+      keyOf: (load, group) => bootKeyOf(group.frames[load[0] ?? 0]?.search ?? ''),
       nextGroup: async () => {
         while (at < ordered.length) {
           await yieldRun();
