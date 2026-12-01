@@ -41,7 +41,10 @@ describe('changeOnElementsOf', () => {
       { x: 10, y: 10, width: 40, height: 40 },
     ]);
     expect(
-      changeOnElementsOf({ width: 200, height: 200, box: area, pixels: 25, regions: 1, areas: [area] }, markup),
+      changeOnElementsOf(
+        { width: 200, height: 200, box: area, pixels: 25, regions: 1, areas: [area], drawn: area },
+        markup,
+      ),
     ).toMatchObject({ areas: [{ x: 10, y: 10, width: 40, height: 40 }], box: { x: 10, y: 10, width: 40, height: 40 } });
   });
 });

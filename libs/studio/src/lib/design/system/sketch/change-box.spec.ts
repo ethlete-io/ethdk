@@ -30,7 +30,22 @@ describe('changeBoxOf', () => {
         { x: 20, y: 30, width: 10, height: 1 },
         { x: 150, y: 80, width: 5, height: 2 },
       ],
+      drawn: { x: 20, y: 30, width: 135, height: 52 },
     });
+  });
+
+  it('boxes everything either picture draws on the page, changed or not', () => {
+    const before = pictureOf(200, 100, [{ x: 5, y: 90 }]);
+    const after = pictureOf(200, 100, [{ x: 5, y: 90 }, ...strip(100, 40, 10)]);
+
+    expect(changeBoxOf(before, after)?.drawn).toEqual({ x: 5, y: 40, width: 105, height: 51 });
+  });
+
+  it('boxes only what the real winter state of foundations/logo@snow-busy draws, not the empty page around it', () => {
+    const fixture = (file: string) => readFileSync(join(__dirname, '__fixtures__/logo-snow-busy', file));
+    const change = changeBoxOf(fixture('winter.before.png'), fixture('winter.after.png'));
+
+    expect(change?.drawn).toEqual({ x: 40, y: 40, width: 590, height: 358 });
   });
 
   it('joins regions closer than 16 pixels into one changed area, as the changed crops of a shot do', () => {

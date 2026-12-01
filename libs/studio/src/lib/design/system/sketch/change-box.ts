@@ -1,6 +1,6 @@
 import { pixelsDiffer } from '../anti-alias';
 import { decodePng } from '../part-compare';
-import { ChangedBox, changedAreasOf } from '../../changed-areas';
+import { boundsOf, ChangedBox, changedAreasOf } from '../../changed-areas';
 
 export type ChangeBox = {
   width: number;
@@ -9,6 +9,8 @@ export type ChangeBox = {
   pixels: number;
   regions: number;
   areas: ChangedBox[];
+  /** The box around everything either picture draws: every pixel that differs from the page colour around it. */
+  drawn: ChangedBox;
   /** Each changed area whose content shows up unchanged at another changed area: the same content in a new place. */
   moves?: ChangeMove[];
 };
@@ -182,6 +184,47 @@ const movesOf = ({ before, after }: { before: Picture; after: Picture }, areas: 
   return moves;
 };
 
+const pageColourOf = (picture: Picture) => {
+  const counts = new Map<number, number>();
+  const count = (x: number, y: number) => {
+    const word = wordOf(picture, { x, y });
+
+    counts.set(word, (counts.get(word) ?? 0) + 1);
+  };
+
+  for (let x = 0; x < picture.width; x++) {
+    count(x, 0);
+    count(x, picture.height - 1);
+  }
+
+  for (let y = 0; y < picture.height; y++) {
+    count(0, y);
+    count(picture.width - 1, y);
+  }
+
+  return [...counts].reduce((most, entry) => (entry[1] > most[1] ? entry : most))[0];
+};
+
+const drawnBoxOf = (picture: Picture): ChangedBox | null => {
+  const page = pageColourOf(picture);
+  let left = picture.width;
+  let top = picture.height;
+  let right = -1;
+  let bottom = -1;
+
+  for (let y = 0; y < picture.height; y++)
+    for (let x = 0; x < picture.width; x++) {
+      if (!pixelsDiffer(wordOf(picture, { x, y }), page)) continue;
+
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, y);
+    }
+
+  return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+};
+
 /**
  * `true` when two pictures have the same size and no channel of any pixel differs by more than 8 of 255, so an
  * anti-alias shift on a rounded edge is no change. A picture that does not decode is the same only byte for byte.
@@ -250,14 +293,16 @@ export const changeBoxOf = (before: Buffer, after: Buffer): ChangeBox | null => 
     const regions = regionBoxesOf(cells, columns);
     const areas = changedAreasOf(regions);
     const moves = movesOf({ before: left, after: right }, areas);
+    const box = { x: leftmost, y: top, width: rightmost - leftmost + 1, height: bottom - top + 1 };
 
     return {
       width,
       height,
-      box: { x: leftmost, y: top, width: rightmost - leftmost + 1, height: bottom - top + 1 },
+      box,
       pixels,
       regions: regions.length,
       areas,
+      drawn: boundsOf([box, ...[drawnBoxOf(left), drawnBoxOf(right)].filter((drawn) => drawn !== null)]) ?? box,
       ...(moves.length > 0 ? { moves } : {}),
     };
   } catch {

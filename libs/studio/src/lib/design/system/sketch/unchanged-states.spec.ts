@@ -383,6 +383,7 @@ describe('unchangedStatesOf', () => {
               height: 20,
               box: { x: 30, y: 5, width: 4, height: 1 },
               areas: [{ x: 30, y: 5, width: 4, height: 1 }],
+              drawn: { x: 30, y: 5, width: 4, height: 1 },
               pixels: 4,
               regions: 1,
             },

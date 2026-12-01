@@ -11,6 +11,7 @@ export type SketchCropGroup = {
   states: string[];
   change: SketchChange;
   crop: Box;
+  drawn: Box;
   magnify: number;
   whole: boolean;
 };
@@ -73,6 +74,9 @@ export const cropGroupsOf = (rows: readonly SketchRow[]): SketchCropGroup[] => {
       states: [state],
       change: first,
       crop,
+      drawn: unionOf(
+        changes.map((change) => change.drawn ?? { x: 0, y: 0, width: change.width, height: change.height }),
+      ),
       magnify: first.width / crop.width,
       whole: crop.width >= first.width && crop.height >= first.height,
     });
@@ -81,10 +85,10 @@ export const cropGroupsOf = (rows: readonly SketchRow[]): SketchCropGroup[] => {
   return [...groups.values()];
 };
 
-/** The edges of the picture of `group` its crop cuts: where the picture goes on past the cropped view. */
-export const cutEdgesOf = ({ change, crop }: Pick<SketchCropGroup, 'change' | 'crop'>): VariantCellEdge[] => [
-  ...(crop.y > 0 ? (['top'] as const) : []),
-  ...(crop.x + crop.width < change.width ? (['right'] as const) : []),
-  ...(crop.y + crop.height < change.height ? (['bottom'] as const) : []),
-  ...(crop.x > 0 ? (['left'] as const) : []),
+/** The edges of the crop of `group` past which the picture draws more: drawn content the crop cuts or hides. */
+export const cutEdgesOf = ({ crop, drawn }: Pick<SketchCropGroup, 'crop' | 'drawn'>): VariantCellEdge[] => [
+  ...(drawn.y < crop.y ? (['top'] as const) : []),
+  ...(drawn.x + drawn.width > crop.x + crop.width ? (['right'] as const) : []),
+  ...(drawn.y + drawn.height > crop.y + crop.height ? (['bottom'] as const) : []),
+  ...(drawn.x < crop.x ? (['left'] as const) : []),
 ];
