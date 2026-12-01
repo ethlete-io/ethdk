@@ -22,8 +22,6 @@ Geparkt: B676 Frame-Präsentation je Schicht (Spec-Blatt, Zoom-Sprung, Layout): 
 
 Geparkt: B768 Kalte Sketch-Ansicht, slow-run-Worker-Speicher: Warmer Reload nicht nachgestellt; offen kalter Start (Mac 12,9-24,6 s) und Worker-Wachstum 861 → 1205 MB; wartet auf Mac-Lauf nach B894.
 
-Geparkt: B755 Segment-Tabs lesen et-tab-Tokens (355c96deee, Docs 8c24d2e934, gebaut): wartet auf das nächste Release, dann Nachricht an fifagg-frontend (26.11.).
-
 Geparkt: B687 Automatischer Kunden-Vorlauf (26.11.): `yarn client-run --if-due` gebaut (3d3e0fb8c0); wartet auf Toms nächtliche Cron-Zeile und auf den Doc-Aufruf vor Tomflix-Läufen.
 Geparkt: B713 Timetrack-Absturz 24.11.: nicht wieder aufgetreten (Fernarbeit 2ae1055b6 gebaut); wartet auf einen neuen Absturz mit Zeitpunkt.
 
