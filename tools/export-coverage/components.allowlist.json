@@ -62,6 +62,7 @@
   "components/bracket:getSwissGroupColorType": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
   "components/bracket:gutterPath": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
   "components/bracket:isBracketContinueMatch": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
+  "components/bracket:isSwissMode": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
   "components/bracket:linePath": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
   "components/bracket:path": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
   "components/bracket:resolveBracketGridRowSpan": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
