@@ -162,7 +162,7 @@
   "System :: a click on a frame selects it without a selection outline": 3.9,
   "System :: a comment of a merged sketch pins on the part frame, replied or not, and a resolved sketch comment pins on its variant": 3.9,
   "System :: a frame renders real content, not an error page": 3.7,
-  "System :: a heavy edit sketch shows drawn soon after its cells lay out, with zeichnet while it is held": 163.9,
+  "System :: a heavy edit sketch shows drawn soon after its cells lay out, with zeichnet while it is held": 253.6,
   "System :: a part shown before paints every stored picture in the first frame": 4.1,
   "System :: a part switch asks for its open points once": 8.9,
   "System :: a quick switch product button shows its full name as a tooltip and a click switches the product": 5.8,
