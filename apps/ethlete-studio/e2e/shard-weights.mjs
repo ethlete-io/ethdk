@@ -32,16 +32,20 @@ const medianOf = (values) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-export const weightsOf = (logs) => {
+export const weightsOf = (logs, previous = {}) => {
   const byKey = Object.groupBy(
     logs.flatMap((log) => caseTimesOf(log)),
     (row) => row.key,
   );
 
   return Object.fromEntries(
-    Object.entries(byKey)
-      .map(([key, rows]) => [key, Math.round(medianOf(rows.map((row) => row.seconds)) * 10) / 10])
-      .toSorted(([a], [b]) => a.localeCompare(b)),
+    [
+      ...Object.entries(previous),
+      ...Object.entries(byKey).map(([key, rows]) => [
+        key,
+        Math.round(medianOf(rows.map((row) => row.seconds)) * 10) / 10,
+      ]),
+    ].toSorted(([a], [b]) => a.localeCompare(b)),
   );
 };
 
@@ -66,12 +70,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   if (!logs.length) {
     console.error(
-      'usage: node shard-weights.mjs [--from-ci [runs=5]] | <studio e2e log>... (writes the median case times to shard-weights.json)',
+      'usage: node shard-weights.mjs [--from-ci [runs=5]] | <studio e2e log>... (merges the median case times over the keys of shard-weights.json)',
     );
     process.exit(2);
   }
 
-  const weights = weightsOf(logs);
+  const weights = weightsOf(logs, JSON.parse(readFileSync(SHARD_WEIGHTS_FILE, 'utf8')));
 
   if (!Object.keys(weights).length) {
     console.error(`no case times in ${logs.length} log(s); ${SHARD_WEIGHTS_FILE} unchanged`);

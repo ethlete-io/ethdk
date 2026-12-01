@@ -35,6 +35,13 @@ test('the weight of a case is its median time over the logs', () => {
   );
 });
 
+test('a case missing from the logs keeps its old weight', () => {
+  const weights = weightsOf([log], { 'Gone :: not in the logs': 7.5, 'Inbox :: Tab focus shows the ring': 99 });
+
+  assert.equal(weights['Gone :: not in the logs'], 7.5);
+  assert.equal(weights['Inbox :: Tab focus shows the ring'], 5.2);
+});
+
 test('the CI mode reads the log of every Studio e2e job of the last successful runs', () => {
   const calls = [];
   const run = (args) => {
