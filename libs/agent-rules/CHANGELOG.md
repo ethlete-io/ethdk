@@ -1,5 +1,12 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.53
+
+### Patch Changes
+
+- The builder idle hook allows one slot while Codex has 20% or less of its 5h window left, and counts a row as taken when a running command names its ID.
+- The handoff skill carries open questions to the user word for word into a self-restart, and the resumed session shows them first.
+
 ## 0.1.0-next.52
 
 ### Minor Changes
