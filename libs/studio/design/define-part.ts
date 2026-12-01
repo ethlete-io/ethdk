@@ -99,7 +99,7 @@ export type Part<TProps, TState extends string = string> = {
  */
 export type PartDataStates = { loading: string; error: string; empty: string };
 
-type PartData = { data?: undefined; dataStates?: PartDataStates } | { data: 'list'; dataStates: PartDataStates };
+type PartData = { data: 'list'; dataStates: PartDataStates } | { data?: undefined; dataStates?: PartDataStates };
 
 /** The window a state is drawn in: its height in CSS px. */
 export type PartViewport = { height: number };
