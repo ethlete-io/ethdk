@@ -55,5 +55,4 @@ Geparkt: B1043 Studio und Timetrack starten klein (30.11. für B1073): Studio un
 
 Geparkt: B1042 rack schläft nach 60 min ohne Job ein (30.11. für B1074): rack geht 60 min nach dem letzten Job in S3, wie in `tools/scripts/rack-linux.md` beschrieben.
 
-
 Geparkt: B1077 `sketch ready` löschte einen Sketch mit neuem Zustand (30.11.): 6ac3796992 feat, ein gescheiterter Zustand zählt jetzt in identical-renders (Biss rot/grün). Suspect: vorübergehender Zeichenfehler nach dem Logo-Merge. Nicht nachgestellt: der echte Hold. Hälfte „nie ungesicherte Dateien löschen“ nicht gebaut. Wacht auf, wenn ein Hold wieder einen Sketch mit Änderung schließt.
