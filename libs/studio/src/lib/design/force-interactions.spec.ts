@@ -2,7 +2,8 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { describe, expect, it } from 'vitest';
+import postcss from 'postcss';
+import { describe, expect, it, vi } from 'vitest';
 import { forceComponentStyles, forceInteractions, forceInteractionsPlugin } from './force-interactions';
 
 const HOVER = ':is(:hover, [data-et-force~="hover"], [data-et-force~="active"])';
@@ -82,6 +83,20 @@ describe('forceInteractions', () => {
     expect(forceInteractions(css)).toBe(`.again${HOVER} { color: red; }`);
     expect(forceInteractions('.again:hover {')).toBe('.again:hover {');
     expect(forceInteractions('.again:hover {')).toBe('.again:hover {');
+  });
+
+  it('parses a new stylesheet only in the top-level blocks it has not rewritten before', () => {
+    const shared = '@layer a { .p:hover { color: red; } }';
+
+    forceInteractions(`${shared}\n@layer b { .q:active {} }`);
+
+    const parse = vi.spyOn(postcss, 'parse');
+
+    expect(forceInteractions(`${shared}\n@layer c { .r:focus-visible {} }`)).toBe(
+      `@layer a { .p${HOVER} { color: red; } }\n@layer c { .r${FOCUS} {} }`,
+    );
+    expect(parse.mock.calls.map(([css]) => String(css))).toEqual(['\n@layer c { .r:focus-visible {} }']);
+    parse.mockRestore();
   });
 
   it('returns CSS it cannot parse unchanged', () => {

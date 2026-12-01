@@ -67,7 +67,9 @@ const FORCED_HELD = 4096;
 
 const forced = new Map<string, string>();
 
-const forcedCssOf = (css: string) => {
+const forcedBlocks = new Map<string, string | null>();
+
+const forcedBlockOf = (css: string) => {
   try {
     const root = postcss.parse(css);
 
@@ -75,8 +77,65 @@ const forcedCssOf = (css: string) => {
 
     return root.toString();
   } catch {
-    return css;
+    return null;
   }
+};
+
+const topLevelBlocksOf = (css: string) => {
+  const blocks: string[] = [];
+  let depth = 0;
+  let from = 0;
+
+  for (let at = 0; at < css.length; at++) {
+    const char = css[at];
+
+    if (char === '/' && css[at + 1] === '*') {
+      const end = css.indexOf('*/', at + 2);
+
+      if (end === -1) return null;
+      at = end + 1;
+    } else if (char === '"' || char === "'") {
+      for (at++; at < css.length && css[at] !== char; at++) if (css[at] === '\\') at++;
+      if (at >= css.length) return null;
+    } else if (char === '\\') at++;
+    else if (char === '{') depth++;
+    else if (char === '}') {
+      if (--depth < 0) return null;
+      if (depth === 0) {
+        blocks.push(css.slice(from, at + 1));
+        from = at + 1;
+      }
+    } else if (char === ';' && depth === 0) {
+      blocks.push(css.slice(from, at + 1));
+      from = at + 1;
+    }
+  }
+
+  if (depth !== 0) return null;
+  if (from < css.length) blocks.push(css.slice(from));
+
+  return blocks;
+};
+
+const cachedBlockOf = (block: string) => {
+  const known = forcedBlocks.get(block);
+
+  if (known !== undefined) return known;
+  if (forcedBlocks.size >= FORCED_HELD) forcedBlocks.clear();
+
+  const rewritten = forcedBlockOf(block);
+
+  forcedBlocks.set(block, rewritten);
+
+  return rewritten;
+};
+
+const forcedCssOf = (css: string) => {
+  const blocks = topLevelBlocksOf(css)?.map(cachedBlockOf);
+
+  if (blocks === undefined) return forcedBlockOf(css) ?? css;
+
+  return blocks.includes(null) ? css : blocks.join('');
 };
 
 /**
