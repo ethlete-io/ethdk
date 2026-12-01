@@ -133,10 +133,10 @@ describe('ScrollableComponent masks and child intersections', () => {
     expect(observedItems()).toEqual([]);
   });
 
-  it('observes the children once the track scrolls, since partial items drive the masks', () => {
+  it('observes no children for the masks, which follow the scroll edges', () => {
     const { observedItems } = create({ scrollWidth: 400, clientWidth: 200 });
 
-    expect(observedItems()).toHaveLength(2);
+    expect(observedItems()).toEqual([]);
   });
 });
 

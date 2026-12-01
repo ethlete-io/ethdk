@@ -223,11 +223,6 @@ export class ScrollableDirective {
     'et-scrollable--can-scroll': this.canScroll,
     'et-scrollable--is-at-start': this.isAtStart,
     'et-scrollable--is-at-end': this.isAtEnd,
-    'et-scrollable--has-partial-items': computed(
-      () =>
-        !!this.masksDirective() &&
-        this.childIntersections().some((i) => i.intersectionRatio > 0 && i.intersectionRatio < 1),
-    ),
   });
 
   /** @internal */

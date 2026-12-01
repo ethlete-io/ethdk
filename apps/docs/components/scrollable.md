@@ -85,21 +85,31 @@ Two CSS custom properties tune the `'inside'` buttons. Set them on the scrollabl
 
 ## Options
 
-| Input                     | Default        | Notes                                                                                                         |
-| ------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------- |
-| `direction`               | `'horizontal'` | or `'vertical'`                                                                                               |
-| `itemSize`                | `'auto'`       | `'auto' \| 'same' \| 'half' \| 'third' \| 'quarter' \| 'full'` - sizes children as viewport fractions         |
-| `scrollMode`              | `'container'`  | `'element'` scrolls child-by-child (pair with snap)                                                           |
-| `scrollOrigin`            | `'auto'`       | Where scrolled-to elements align: `'auto' \| 'start' \| 'center' \| 'end'`                                    |
-| `scrollMargin`            | `0`            | Extra margin (px) when scrolling elements into view (incl. snap)                                              |
-| `renderMasks`             | `true`         | Edge fades; `maskVariant: 'gradient' \| 'border'`. Child visibility is only observed once the track overflows |
-| `renderScrollbars`        | `false`        | Show the native scrollbar instead of hiding it                                                                |
-| `loadingTemplatePosition` | `'end'`        | Where `etScrollableLoadingTemplate` content renders                                                           |
-| `scrollableRole`          | -              | `role` attribute for the scroll container (e.g. `list`)                                                       |
-| `scrollableClass`         | -              | Extra class(es) on the scroll container                                                                       |
-| `color`                   | -              | App-registered color theme for buttons/dots                                                                   |
+| Input                     | Default        | Notes                                                                                                 |
+| ------------------------- | -------------- | ----------------------------------------------------------------------------------------------------- |
+| `direction`               | `'horizontal'` | or `'vertical'`                                                                                       |
+| `itemSize`                | `'auto'`       | `'auto' \| 'same' \| 'half' \| 'third' \| 'quarter' \| 'full'` - sizes children as viewport fractions |
+| `scrollMode`              | `'container'`  | `'element'` scrolls child-by-child (pair with snap)                                                   |
+| `scrollOrigin`            | `'auto'`       | Where scrolled-to elements align: `'auto' \| 'start' \| 'center' \| 'end'`                            |
+| `scrollMargin`            | `0`            | Extra margin (px) when scrolling elements into view (incl. snap)                                      |
+| `renderMasks`             | `true`         | Edge fades; `maskVariant: 'gradient' \| 'border'`.                                                    |
+| `renderScrollbars`        | `false`        | Show the native scrollbar instead of hiding it                                                        |
+| `loadingTemplatePosition` | `'end'`        | Where `etScrollableLoadingTemplate` content renders                                                   |
+| `scrollableRole`          | -              | `role` attribute for the scroll container (e.g. `list`)                                               |
+| `scrollableClass`         | -              | Extra class(es) on the scroll container                                                               |
+| `color`                   | -              | App-registered color theme for buttons/dots                                                           |
 
 The edge fade is a CSS `mask-image` on the scroll container, so the faded edge shows whatever is behind the track - a card's class background or a background image - instead of a painted colour. Only an edge that can scroll further fades. The fade is `--et-scrollable-mask-size` wide on the `<et-scrollable>` or any ancestor (`25px` for the gradient variant, `32px` for the border variant, which also draws a line on that edge). The legacy unprefixed `--mask-size` still works as a fallback. `buttons.maskSize` in `provideScrollableConfig` (for example `'6rem'`) sets an app-wide length while the buttons render; either CSS variable on an instance wins over it. The native scrollbar (`renderScrollbars`) is not faded.
+
+The end fade shows while the track can scroll and is not at its end, and the start fade while it is not at its start - also when every visible item is whole. To size or switch off one side, set `--et-scrollable-mask-start-size` or `--et-scrollable-mask-end-size`; each defaults to the mask size above, and `0px` turns that side off. No input is needed, a media query does it:
+
+```css
+@media (width < 1024px) {
+  .stage-nav {
+    --et-scrollable-mask-start-size: 0px;
+  }
+}
+```
 
 ### Sticky children over the fade
 

@@ -31,12 +31,6 @@ export class ScrollableMasksComponent {
     inject(DestroyRef).onDestroy(() => this.scrollable.masksDirective.set(null));
 
     effect(() => {
-      if (this.scrollable.canScroll()) {
-        this.scrollable.activateChildIntersections();
-      }
-    });
-
-    effect(() => {
       this.scrollable.scrollableDimensions();
 
       for (const hole of this.scrollable.maskHoles()) {

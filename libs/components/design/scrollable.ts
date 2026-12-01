@@ -27,8 +27,6 @@ export type ScrollableMockOptions = {
   canScroll?: boolean;
   /** The scroll position the directive reads: it decides the start and end classes. Left out, `start`. */
   position?: 'start' | 'middle' | 'end';
-  /** Draws `et-scrollable--has-partial-items`. Left out, true while the content can scroll and masks render. */
-  partialItems?: boolean;
   /** Left out, the masks render, as `renderMasks` defaults to. */
   renderMasks?: boolean;
   maskVariant?: 'gradient' | 'border';
@@ -145,7 +143,6 @@ export const scrollable = (options: ScrollableMockOptions) => {
     canScroll && 'et-scrollable--can-scroll',
     atStart && 'et-scrollable--is-at-start',
     atEnd && 'et-scrollable--is-at-end',
-    (options.partialItems ?? (canScroll && renderMasks)) && 'et-scrollable--has-partial-items',
     options.darken && 'et-scrollable--darken-non-intersecting-items',
     options.stickyButtons && options.buttons === 'inside' && 'et-scrollable--sticky-buttons',
     options.class,

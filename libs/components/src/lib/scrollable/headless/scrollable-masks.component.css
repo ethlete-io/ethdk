@@ -123,9 +123,9 @@
     }
   }
 
-  .et-scrollable.et-scrollable--can-scroll.et-scrollable--has-partial-items:not(.et-scrollable--is-at-start) {
+  .et-scrollable.et-scrollable--can-scroll:not(.et-scrollable--is-at-start) {
     & > .et-scrollable-wrapper > .et-scrollable-container {
-      --_et-scrollable-mask-start: var(--_et-scrollable-mask-length);
+      --_et-scrollable-mask-start: var(--et-scrollable-mask-start-size, var(--_et-scrollable-mask-length));
     }
 
     & > .et-scrollable-wrapper > .et-scrollable-masks .et-scrollable-mask--start {
@@ -133,9 +133,9 @@
     }
   }
 
-  .et-scrollable.et-scrollable--can-scroll.et-scrollable--has-partial-items:not(.et-scrollable--is-at-end) {
+  .et-scrollable.et-scrollable--can-scroll:not(.et-scrollable--is-at-end) {
     & > .et-scrollable-wrapper > .et-scrollable-container {
-      --_et-scrollable-mask-end: var(--_et-scrollable-mask-length);
+      --_et-scrollable-mask-end: var(--et-scrollable-mask-end-size, var(--_et-scrollable-mask-length));
     }
 
     & > .et-scrollable-wrapper > .et-scrollable-masks .et-scrollable-mask--end {

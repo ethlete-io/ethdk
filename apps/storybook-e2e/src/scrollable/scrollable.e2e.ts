@@ -11,6 +11,7 @@ const CORNER_BUTTONS_STORY_ID = 'components-layout-scrollable--corner-buttons';
 const CORNER_BUTTONS_STICKY_STORY_ID = 'components-layout-scrollable--corner-buttons-sticky';
 const BORDER_MASK_STORY_ID = 'components-layout-scrollable--border-mask';
 const PROVIDED_BUTTON_COLOR_STORY_ID = 'components-layout-scrollable--provided-button-color';
+const MASK_AT_REST_STORY_ID = 'components-layout-scrollable--mask-at-rest';
 const TAB_BAR_STORY_ID = 'components-layout-scrollable--tab-bar';
 const EMPTY_IN_FLEX_ROW_STORY_ID = 'components-layout-scrollable--empty-in-flex-row';
 
@@ -353,6 +354,36 @@ test.describe('scrollable / edges and chrome', () => {
     await expect.poll(() => maskOpacities(root)).toEqual([1, 0]);
 
     expect(await container.evaluate((el) => getComputedStyle(el).maskImage)).toContain('linear-gradient');
+  });
+
+  test('the end mask shows at rest while every visible item is whole, and the sides follow the scroll edges', async ({
+    page,
+  }) => {
+    const root = await openStory(page, MASK_AT_REST_STORY_ID);
+    const host = root.getByTestId('mask-at-rest');
+    const container = host.locator(CONTAINER);
+
+    await expect.poll(() => maskOpacities(host)).toEqual([0, 1]);
+
+    await scrollTrackTo(container, 'middle');
+    await expect.poll(() => maskOpacities(host)).toEqual([1, 1]);
+
+    await scrollTrackTo(container, 'end');
+    await expect.poll(() => maskOpacities(host)).toEqual([1, 0]);
+  });
+
+  test('a mask size variable of 0px takes that side off the fade', async ({ page }) => {
+    const root = await openStory(page, MASK_AT_REST_STORY_ID);
+    const container = root.getByTestId('mask-start-off').locator(CONTAINER);
+
+    await scrollTrackTo(container, 'middle');
+
+    await expect
+      .poll(() => container.evaluate((el) => getComputedStyle(el).getPropertyValue('--_et-scrollable-mask-start')))
+      .toBe('0px');
+    await expect
+      .poll(() => container.evaluate((el) => getComputedStyle(el).getPropertyValue('--_et-scrollable-mask-end')))
+      .toBe('25px');
   });
 
   test('inside buttons preserve a soft fade within the gutter after scrolling', async ({ page }) => {

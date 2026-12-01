@@ -248,7 +248,7 @@
     }
   }
 
-  &.et-scrollable--can-scroll.et-scrollable--has-partial-items:not(.et-scrollable--is-at-start) {
+  &.et-scrollable--can-scroll:not(.et-scrollable--is-at-start) {
     .et-scrollable-masks .et-scrollable-mask--start {
       opacity: 1;
       transform: translate(0);
@@ -263,7 +263,7 @@
     }
   }
 
-  &.et-scrollable--can-scroll.et-scrollable--has-partial-items:not(.et-scrollable--is-at-end) {
+  &.et-scrollable--can-scroll:not(.et-scrollable--is-at-end) {
     .et-scrollable-masks .et-scrollable-mask--end {
       opacity: 1;
       transform: translate(0);

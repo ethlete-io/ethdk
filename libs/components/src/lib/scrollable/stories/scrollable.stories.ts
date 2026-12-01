@@ -352,6 +352,34 @@ export const BorderMask: Story = {
   args: { maskVariant: 'border' },
 };
 
+export const MaskAtRest: Story = {
+  decorators: [moduleMetadata({ imports: [SCROLLABLE_IMPORTS] })],
+  render: () => ({
+    template: `
+      <div class="flex flex-col gap-8">
+        <et-scrollable data-testid="mask-at-rest" class="block w-[400px]">
+          <div class="flex">
+            @for (i of [1,2,3,4]; track i) {
+              <div class="shrink-0 w-[200px] h-16 flex items-center justify-center" style="background: #7a8ba0; outline: 1px solid #fff">{{ i }}</div>
+            }
+          </div>
+        </et-scrollable>
+        <et-scrollable
+          data-testid="mask-start-off"
+          class="block w-[400px]"
+          style="--et-scrollable-mask-start-size: 0px"
+        >
+          <div class="flex">
+            @for (i of [1,2,3,4]; track i) {
+              <div class="shrink-0 w-[200px] h-16 flex items-center justify-center" style="background: #7a8ba0; outline: 1px solid #fff">{{ i }}</div>
+            }
+          </div>
+        </et-scrollable>
+      </div>
+    `,
+  }),
+};
+
 export const OnClassBackgroundCard: Story = {
   args: { card: 'class' },
 };
