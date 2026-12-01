@@ -26,6 +26,7 @@ const SENTINEL = '.et-scroll-observer-first-element';
 const START_MASK = '.et-scrollable-mask--start';
 const END_MASK = '.et-scrollable-mask--end';
 const DOTS_CONTAINER = '.et-scrollable-dots-container';
+const FADE_CONTRAST = 40;
 
 /** The story renders two toolbar buttons above the track, so the third Tab lands on its first child. */
 const TABS_TO_FIRST_CHILD = 3;
@@ -75,6 +76,41 @@ async function readFadePixels(page: Page, track: Locator): Promise<number[]> {
 
     return [...data].filter((_, index) => index % 16 === 0);
   }, screenshot.toString('base64'));
+}
+
+async function readEndEdgeFade(page: Page, track: Locator): Promise<number> {
+  const { x, y, width, height } = await boxOf(track);
+  const screenshot = await page.screenshot({
+    clip: { x: Math.floor(x + width) - 60, y: Math.round(y + height / 2), width: 60, height: 1 },
+    scale: 'css',
+  });
+
+  return page.evaluate(async (base64) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext('2d');
+
+    if (!context) throw new Error('No 2d context for the fade sample');
+
+    context.drawImage(bitmap, 0, 0);
+    const inner = context.getImageData(0, 0, 1, 1).data;
+    const edge = context.getImageData(bitmap.width - 2, 0, 1, 1).data;
+
+    return Math.max(...[0, 1, 2].map((channel) => Math.abs((inner[channel] ?? 0) - (edge[channel] ?? 0))));
+  }, screenshot.toString('base64'));
+}
+
+function cutItemCount(container: Locator): Promise<number> {
+  return container.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+
+    return [...el.children]
+      .filter((child) => !child.hasAttribute('etscrollableignorechild'))
+      .map((child) => child.getBoundingClientRect())
+      .filter(
+        (rect) => rect.left < box.right && rect.right > box.left && (rect.left < box.left || rect.right > box.right),
+      ).length;
+  });
 }
 
 function childOffsets(root: Locator): Promise<{ start: number; end: number; width: number }[]> {
@@ -363,7 +399,9 @@ test.describe('scrollable / edges and chrome', () => {
     const host = root.getByTestId('mask-at-rest');
     const container = host.locator(CONTAINER);
 
+    expect(await cutItemCount(container)).toBe(0);
     await expect.poll(() => maskOpacities(host)).toEqual([0, 1]);
+    await expect.poll(() => readEndEdgeFade(page, container)).toBeGreaterThan(FADE_CONTRAST);
 
     await scrollTrackTo(container, 'middle');
     await expect.poll(() => maskOpacities(host)).toEqual([1, 1]);
@@ -372,18 +410,13 @@ test.describe('scrollable / edges and chrome', () => {
     await expect.poll(() => maskOpacities(host)).toEqual([1, 0]);
   });
 
-  test('a mask size variable of 0px takes that side off the fade', async ({ page }) => {
+  test('a mask end size of 0px takes the fade off the end edge', async ({ page }) => {
     const root = await openStory(page, MASK_AT_REST_STORY_ID);
-    const container = root.getByTestId('mask-start-off').locator(CONTAINER);
+    const faded = root.getByTestId('mask-at-rest').locator(CONTAINER);
+    const unfaded = root.getByTestId('mask-end-off').locator(CONTAINER);
 
-    await scrollTrackTo(container, 'middle');
-
-    await expect
-      .poll(() => container.evaluate((el) => getComputedStyle(el).getPropertyValue('--_et-scrollable-mask-start')))
-      .toBe('0px');
-    await expect
-      .poll(() => container.evaluate((el) => getComputedStyle(el).getPropertyValue('--_et-scrollable-mask-end')))
-      .toBe('25px');
+    await expect.poll(() => readEndEdgeFade(page, faded)).toBeGreaterThan(FADE_CONTRAST);
+    await expect.poll(() => readEndEdgeFade(page, unfaded)).toBeLessThan(2);
   });
 
   test('inside buttons preserve a soft fade within the gutter after scrolling', async ({ page }) => {
