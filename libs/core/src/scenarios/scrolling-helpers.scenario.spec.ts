@@ -520,6 +520,29 @@ describe('scrolling helper scenarios', () => {
       expect(getScrollItemTarget(only(0), track, 'start', 'auto', 'horizontal')).toBeNull();
       unmount();
     });
+
+    it('counts a sub-pixel edge offset as aligned at a fractional device pixel ratio', () => {
+      scenario();
+      vi.stubGlobal('devicePixelRatio', 1.25);
+      const container = document.createElement('div');
+      const card = document.createElement('div');
+      const next = document.createElement('div');
+      container.getBoundingClientRect = () => rect(1648.8, 0, 374.4, 300);
+      card.getBoundingClientRect = () => rect(1648.4, 0, 600, 300);
+      next.getBoundingClientRect = () => rect(2248.4, 0, 600, 300);
+      const entries = [entry(card, 0.4), entry(next, 0)];
+
+      expect(getScrollItemTarget(entries, container, 'start', 'auto', 'horizontal')).toBeNull();
+
+      const previous = document.createElement('div');
+      previous.getBoundingClientRect = () => rect(1048.4, 0, 600, 300);
+      expect(getScrollItemTarget([entry(previous, 0), ...entries], container, 'start', 'auto', 'horizontal')).toEqual({
+        element: previous,
+        index: 0,
+        origin: 'end',
+      });
+      vi.unstubAllGlobals();
+    });
   });
 
   describe('useCursorDragScroll', () => {

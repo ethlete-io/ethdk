@@ -117,6 +117,8 @@ export const getScrollContainerTarget = (
   return { element, origin: direction === 'end' ? 'start' : 'end' };
 };
 
+const EDGE_TOLERANCE = 1;
+
 export type ScrollItemTarget = {
   element: HTMLElement;
   index: number;
@@ -144,12 +146,12 @@ export const getScrollItemTarget = (
     const itemRect = firstVisible.target.getBoundingClientRect();
     const isStartEdgeVisible =
       axisDirection === 'horizontal'
-        ? Math.round(itemRect.left) >= Math.round(containerRect.left)
-        : Math.round(itemRect.top) >= Math.round(containerRect.top);
+        ? itemRect.left >= containerRect.left - EDGE_TOLERANCE
+        : itemRect.top >= containerRect.top - EDGE_TOLERANCE;
     const isEndEdgeVisible =
       axisDirection === 'horizontal'
-        ? Math.round(itemRect.right) <= Math.round(containerRect.right)
-        : Math.round(itemRect.bottom) <= Math.round(containerRect.bottom);
+        ? itemRect.right <= containerRect.right + EDGE_TOLERANCE
+        : itemRect.bottom <= containerRect.bottom + EDGE_TOLERANCE;
 
     if (!isStartEdgeVisible || !isEndEdgeVisible) {
       if (direction === 'start') {
