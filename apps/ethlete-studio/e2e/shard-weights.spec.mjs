@@ -16,7 +16,7 @@ test('a CI log yields every row of its per-case time table and nothing after it'
   assert.deepEqual(rows.at(-1), { key: 'Inbox :: Tab focus shows the ring', seconds: 5.2 });
 });
 
-test('a standalone file\'s detail row does not end the table', () => {
+test("a standalone file's detail row does not end the table", () => {
   const standalone = readFileSync(new URL('./fixtures/studio-e2e-case-times-standalone.log', import.meta.url), 'utf8');
   const rows = caseTimesOf(standalone);
 
