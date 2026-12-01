@@ -1,0 +1,40 @@
+2026-12-01T13:49:33.2267322Z Time per case, slowest first:
+2026-12-01T13:49:33.2267610Z   69.6s  Standalone server-renewal.e2e.mjs
+2026-12-01T13:49:33.2268171Z   69.4s              a cli renewal while the listing loads shows a loading state until the tree, never a listing error
+2026-12-01T13:49:33.2268762Z   35.8s  Chip      the last width a fitted sketch frame reports is its drawn width
+2026-12-01T13:49:33.2269239Z   15.6s  System    restart button reloads a changed UI
+2026-12-01T13:49:33.2269633Z    9.2s  System    a part switch asks for its open points once
+2026-12-01T13:49:33.2270320Z    7.0s  Chip      no row size change after a wheel zoom settles
+2026-12-01T13:49:33.2270735Z    6.5s  Large     Fit is stable, + steps from it, 25 % report
+2026-12-01T13:49:33.2271517Z    5.3s  Chip      a live sketch frame shows the Live badge and Esc ends it, also from inside the frame
+2026-12-01T13:49:33.2272217Z    5.2s  Large     a live sketch frame shows the Live badge and Esc ends it, also from inside the frame
+2026-12-01T13:49:33.2272718Z    4.6s  System    pan beyond every edge of the content
+2026-12-01T13:49:33.2273122Z    4.2s  Sketches  pointer click on a frame keeps the ring off
+2026-12-01T13:49:33.2273591Z    4.2s  System    ctrl-wheel keeps the world point under the pointer
+2026-12-01T13:49:33.2274046Z    3.8s  Chip      pointer click on a frame keeps the ring off
+2026-12-01T13:49:33.2274451Z    3.7s  Sketches  hiding the panel keeps the frames
+2026-12-01T13:49:33.2274911Z    3.6s  Legacy    a legacy call keeps the variant labels of a narrow frame apart
+2026-12-01T13:49:33.2275338Z    3.3s  Standalone frame-scrollbar.e2e.mjs
+2026-12-01T13:49:33.2275792Z    3.3s  Switch    a tree switch to a part whose remembered view shows no frame fits instead
+2026-12-01T13:49:33.2276304Z    3.2s  System    the canvas runs under the open panel, clipped only at the window edge
+2026-12-01T13:49:33.2276722Z    3.0s  System    hiding the panel keeps the frames
+2026-12-01T13:49:33.2277273Z    3.0s  System    comment mode: the crosshair with the Esc oder C hint, and C or Esc each leave it
+2026-12-01T13:49:33.2277925Z    2.9s  Wide      the sketch comment button in a wide sketch: crosshair, a click on a frame places the draft pin
+2026-12-01T13:49:33.2278610Z    2.9s  System    wheel over an iframe pans when iframes take pointer events, as in WKWebView
+2026-12-01T13:49:33.2279083Z    2.9s  Large     pan beyond every edge of the content
+2026-12-01T13:49:33.2279457Z    2.8s  System    left drag on an empty area pans
+2026-12-01T13:49:33.2280059Z    2.8s  Sketches  double-click makes a sketch frame live
+2026-12-01T13:49:33.2280495Z    2.6s  Sketches  double-click leaves the viewport unchanged
+2026-12-01T13:49:33.2281069Z    2.5s  Chip      the first zoom-chip listing the view opens sizes every fitted state of the product part
+2026-12-01T13:49:33.2281683Z    2.4s  Large     wheel and ctrl-wheel over a frame centre move the camera
+2026-12-01T13:49:33.2282420Z    2.3s  Sketches  wheel and ctrl-wheel over a frame centre move the camera
+2026-12-01T13:49:33.2282828Z    2.3s  Chip      middle drag pans
+2026-12-01T13:49:33.2283273Z    2.3s  Large     every live sketch frame sits at 0/0, fills its cell and paints its picture
+2026-12-01T13:49:33.2283887Z    2.1s  Sketches  wheel over an iframe pans when iframes take pointer events, as in WKWebView
+2026-12-01T13:49:33.2284399Z    2.1s  Large     frames of one grid row share their top edge
+2026-12-01T13:49:33.2284860Z    2.1s  Inbox     wheel and ctrl-wheel over a frame centre move the camera
+2026-12-01T13:49:33.2285247Z    2.0s  Large     arrow key pans
+2026-12-01T13:49:33.2285621Z    2.0s  Chip      frames of one grid row share their top edge
+2026-12-01T13:49:33.2286218Z    1.8s  Large     zoom chip sits at the canvas bottom right, the toolbar at the same bottom inset (B1008)
+2026-12-01T13:49:33.2286592Z 
+2026-12-01T13:49:33.2286707Z   36 passed (169.7s)

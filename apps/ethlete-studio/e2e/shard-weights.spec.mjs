@@ -16,6 +16,18 @@ test('a CI log yields every row of its per-case time table and nothing after it'
   assert.deepEqual(rows.at(-1), { key: 'Inbox :: Tab focus shows the ring', seconds: 5.2 });
 });
 
+test('a standalone file\'s detail row does not end the table', () => {
+  const standalone = readFileSync(new URL('./fixtures/studio-e2e-case-times-standalone.log', import.meta.url), 'utf8');
+  const rows = caseTimesOf(standalone);
+
+  assert.equal(rows.length, 36);
+  assert.deepEqual(rows[0], { key: 'Standalone :: server-renewal.e2e.mjs', seconds: 69.6 });
+  assert.deepEqual(rows.at(-1), {
+    key: 'Large :: zoom chip sits at the canvas bottom right, the toolbar at the same bottom inset (B1008)',
+    seconds: 1.8,
+  });
+});
+
 test('a job log from gh run view --job keeps its rows behind the job and step columns', () => {
   const jobLog = log
     .split('\n')

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 export const SHARD_WEIGHTS_FILE = join(dirname(fileURLToPath(import.meta.url)), 'shard-weights.json');
 
 const ROW = /^\s*(\d+(?:\.\d+)?)s {2}(\S+)\s+(.+?)\s*$/;
+const DETAIL_ROW = /^\s*\d+(?:\.\d+)?s {3,}\S/;
 
 export const caseTimesOf = (log) => {
   const lines = log.split('\n').map((line) => line.replace(/^[^\t]*\t[^\t]*\t/, '').replace(/^\S+Z /, ''));
@@ -18,6 +19,7 @@ export const caseTimesOf = (log) => {
   for (const line of lines.slice(start + 1)) {
     const match = ROW.exec(line);
 
+    if (!match && DETAIL_ROW.test(line)) continue;
     if (!match) break;
     rows.push({ key: `${match[2]} :: ${match[3]}`, seconds: Number(match[1]) });
   }
