@@ -1,8 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, resolve } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Sketch } from './sketch';
+import { DESIGN_DIR } from '../../design-config';
+import { resolveProduct } from '../resolve-product';
+import { createSketch, Sketch } from './sketch';
 import { variantActivityOf } from './variant-activity';
 
 const roots: string[] = [];
@@ -46,6 +48,43 @@ describe('variantActivityOf', () => {
 
     expect(activity['a']?.untouched).toBe(true);
     expect(activity['b']?.untouched).toBe(false);
+  });
+
+  it('reads newly seeded variants whose relative imports the copy moved as untouched', () => {
+    const target = mkdtempSync(resolve(tmpdir(), 'variant-activity-'));
+    const productDir = resolve(target, DESIGN_DIR, 'acme');
+    const part = 'components/chip';
+    const file = resolve(productDir, part, 'chip.ts');
+
+    roots.push(target);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      "import { LABELS } from '../../../../../app/labels';\nimport { size } from './size';\nexport const chip = LABELS;\n",
+    );
+    writeFileSync(resolve(productDir, part, 'size.ts'), 'export const size = 1;\n');
+
+    const product = resolveProduct({ target, name: 'acme', config: {} });
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'components', name: 'chip', sketch: 'seeded' },
+      variants: ['a', 'b', 'c'],
+    });
+
+    if (typeof sketch === 'string') throw new Error(sketch);
+
+    const variant = resolve(sketch.dir, 'a', part, 'chip.ts');
+    const copied = readFileSync(variant, 'utf8');
+
+    expect(copied).not.toBe(readFileSync(file, 'utf8'));
+    expect(Object.values(variantActivityOf({ productDir, sketch })).map(({ untouched }) => untouched)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+
+    writeFileSync(variant, copied.replace('app/labels', 'app/other-labels'));
+    expect(variantActivityOf({ productDir, sketch })['a']?.untouched).toBe(false);
   });
 
   // Tom 30.11. (B1068 round 4): three new variants copied from an old one must not read as three drawn variants.

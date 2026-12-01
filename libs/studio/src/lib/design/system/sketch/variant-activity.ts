@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
-import { resolve } from 'path';
-import { Sketch, variantDirOf } from './sketch';
+import { dirname, isAbsolute, relative, resolve, sep } from 'path';
+import { relativeSpecifierOf, Sketch, SOURCE_FILE, variantDirOf } from './sketch';
 
 /** What a variant's files show about its agent: when one last changed, and whether none differs from its copy source yet. */
 export type VariantActivity = { changedAt: string | null; untouched: boolean };
@@ -16,6 +16,19 @@ const filesOf = (dir: string) =>
     : [];
 
 const hashOf = (path: string) => createHash('sha1').update(readFileSync(path)).digest('hex');
+
+const relocatedSourceOf = (options: { source: string; current: string; variant: string; part: string }) => {
+  const { source, current, variant, part } = options;
+
+  return source.replace(/(['"])(\.{1,2}\/[^'"]+)\1/gu, (...[match = '', quote = '', specifier = '']: string[]) => {
+    const target = resolve(dirname(current), specifier);
+    const fromPart = relative(part, target);
+
+    return fromPart.startsWith('..') || isAbsolute(fromPart)
+      ? `${quote}${relativeSpecifierOf({ from: variant, to: target })}${quote}`
+      : match;
+  });
+};
 
 /**
  * Per variant: the newest change time of its files, and whether its files are still a copy - of the product's current
@@ -36,7 +49,18 @@ export const variantActivityOf = (options: { productDir: string; sketch: Sketch 
       const copiesCurrent = files.every((path) => {
         const current = resolve(productDir, path);
 
-        return existsSync(current) && statSync(current).isFile() && hashOf(current) === hashOf(resolve(dir, path));
+        if (!existsSync(current) || !statSync(current).isFile()) return false;
+
+        const variant = resolve(dir, path);
+        const copy = readFileSync(variant);
+        const source = readFileSync(current);
+        const part = resolve(productDir, ...path.split(sep).slice(0, 2));
+
+        return (
+          source.equals(copy) ||
+          (SOURCE_FILE.test(path) &&
+            relocatedSourceOf({ source: source.toString('utf8'), current, variant, part }) === copy.toString('utf8'))
+        );
       });
       const copiesEarlier = files.length > 0 && [...fingerprints.values()].includes(fingerprint);
 
