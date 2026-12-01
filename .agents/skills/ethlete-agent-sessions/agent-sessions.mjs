@@ -90,10 +90,11 @@ Run:     node ${script} run <name> <command...> [--role builder] [--dry-run]
 Install: node ${script} shell-install [<agent>...] [--file <path>] [--remove] [--dry-run]
                                                       (write the shell functions into ~/.zshrc or ~/.bashrc)
 Shell:   node ${script} shell-init [<agent>...]       (print shell functions that wrap each agent with run; default: claude codex)
-Restart: node ${script} restart <name> [--after <seconds>] [--notify <agent,...>] [--process [--config <dir>]] [--role builder|none] <prompt...>
+Restart: node ${script} restart <name> [--after <seconds>] [--notify <agent,...>] [--process [--force] [--config <dir>]] [--role builder|none] <prompt...>
                                                       (type the clear command and then the prompt into the tmux session of <name>;
                                                        a long wait on a draft and a give-up go to <name> and each --notify agent;
-                                                       --process ends the agent and starts it again in the same pane with the prompt;
+                                                       --process ends the agent and starts it again in the same pane with the prompt,
+                                                       and is refused while the pane shows background shells or agents unless --force;
                                                        --config changes the saved CLAUDE_CONFIG_DIR for a process restart;
                                                        it takes --role, else the role a builder-*/doc-agent-* handoff names, else keeps the role, and refuses
                                                        a session with no role while another agent session runs in the repo;
@@ -650,6 +651,12 @@ const typeResume = (session, prompt) => {
   return false;
 };
 
+const runningWorkOf = (lines) =>
+  lines
+    .slice(lastRuleIndex(lines) + 1)
+    .map((line) => plain(line).trim())
+    .filter((line) => BACKGROUND_FOOTER.test(line) || isPanelRow(line));
+
 const backgroundWorkOf = (lines) => {
   const footer = lines.slice(lastRuleIndex(lines) + 1).map(plain);
   return footer.find((line) => BACKGROUND_FOOTER.test(line) || isPanelRow(line))?.trim() ?? null;
@@ -1173,6 +1180,13 @@ if (command === 'stop-own') {
         );
         process.exit(1);
       }
+      const running = force ? [] : runningWorkOf(paneLines(session));
+      if (running.length) {
+        restartNotice(
+          `restart --process of ${session} refused, it still runs background work: ${running.join('; ')}. Wait for it, or pass --force to stop it`,
+        );
+        process.exit(1);
+      }
       if (stored !== recorded) {
         tmux('set-option', '-t', pane, COMMAND_OPTION, stored);
         restartLog(`${session} stored command could not restart, healed to: ${stored}`);
@@ -1257,12 +1271,18 @@ if (command === 'stop-own') {
         process.exitCode = 1;
       }
     }
+  } else if (newProcess && !force && runningWorkOf(paneLines(session)).length) {
+    process.stderr.write(
+      `Refused: ${session} runs background work that --process would stop: ${runningWorkOf(paneLines(session)).join('; ')}\nWait for it, or pass --force to stop it.\n`,
+    );
+    process.exitCode = 1;
   } else {
     if (own && own !== session) restartLog(`peer restart: ${own} restarted ${session}`);
     const delay = Number(afterSeconds ?? RESTART_AFTER_SECONDS);
     const forward = notify ? ['--notify', notify] : [];
     const mode = [
       ...(newProcess ? ['--process'] : []),
+      ...(newProcess && force ? ['--force'] : []),
       ...(configOverride === undefined ? [] : ['--config', configOverride]),
       ...(role ? ['--role', role] : []),
     ];

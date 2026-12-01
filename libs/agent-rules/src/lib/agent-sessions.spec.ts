@@ -1442,6 +1442,81 @@ process.stdin.on('data', (data) => {
     }, 30_000);
   });
 
+  describe.skipIf(!hasTmux)('restart --process with running background work', () => {
+    const rule = '─'.repeat(40);
+    const startBusyPane = (agent: string) => {
+      const scoped = `${agent}@${basename(dir)}`;
+      const exited = join(dir, 'exited.log');
+      const fakeAgent = join(dir, 'claude');
+      writeFileSync(fakeAgent, '#!/bin/sh\nexec cat\n', { mode: 0o755 });
+      spawnSync('tmux', [
+        'new-session',
+        '-d',
+        '-s',
+        scoped,
+        `printf '  ◯ general-purpose Wait for build\\n${rule}\\n❯ \\n${rule}\\n  ⏵⏵ auto mode on · 2 shells · ↓ to manage\\n'; read line; echo "$line" > ${exited}; exec cat`,
+      ]);
+      spawnSync('tmux', ['set-option', '-t', `=${scoped}:`, '@ethlete_command', fakeAgent]);
+      for (
+        let wait = 0;
+        wait < 50 &&
+        !spawnSync('tmux', ['capture-pane', '-p', '-t', `=${scoped}:`], { encoding: 'utf8' }).stdout.includes(
+          '2 shells',
+        );
+        wait++
+      )
+        spawnSync('sleep', ['0.1']);
+      return { scoped, exited };
+    };
+    const env = (scoped: string) => ({ TMUX_PANE: paneOf(scoped), SHELL: 'sh', AGENT_RESTART_EXIT_WAIT_MS: '1000' });
+
+    it('refuses and leaves a session with one subagent and two shells running', () => {
+      const agent = `claude-busyproc-${process.pid}`;
+      const { scoped, exited } = startBusyPane(agent);
+      try {
+        const result = run(['restart', agent, '--now', '--after', '0', '--process', 'resume'], undefined, env(scoped));
+
+        expect(result.status).toBe(1);
+        expect(readFileSync(join(dir, 'restart.log'), 'utf8')).toMatch(
+          /refused, it still runs background work.*2 shells/,
+        );
+        expect(existsSync(exited)).toBe(false);
+        expect(
+          spawnSync('tmux', ['display-message', '-p', '-t', `=${scoped}:`, '#{pane_dead}'], { encoding: 'utf8' })
+            .stdout,
+        ).toBe('0\n');
+      } finally {
+        spawnSync('tmux', ['kill-session', '-t', `=${scoped}`]);
+      }
+    }, 30_000);
+
+    it('refuses in the foreground call with the running work named', () => {
+      const agent = `claude-busyfg-${process.pid}`;
+      const { scoped } = startBusyPane(agent);
+      try {
+        const result = run(['restart', agent, '--process', 'resume'], undefined, env(scoped));
+
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('2 shells');
+        expect(result.stderr).toContain('--force');
+      } finally {
+        spawnSync('tmux', ['kill-session', '-t', `=${scoped}`]);
+      }
+    }, 30_000);
+
+    it('stops the work with --force', () => {
+      const agent = `claude-busyforce-${process.pid}`;
+      const { scoped } = startBusyPane(agent);
+      try {
+        run(['restart', agent, '--now', '--after', '0', '--process', '--force', 'resume'], undefined, env(scoped));
+
+        expect(readFileSync(join(dir, 'restart.log'), 'utf8')).toContain(`${scoped} started a new process`);
+      } finally {
+        spawnSync('tmux', ['kill-session', '-t', `=${scoped}`]);
+      }
+    }, 30_000);
+  });
+
   describe.skipIf(!hasTmux)('restart with the captured fifagg log of a bare shell', () => {
     const [footerLine, startedLine] = readFileSync(join(__dirname, 'fixtures/restart-log-bare-shell.txt'), 'utf8')
       .trim()
