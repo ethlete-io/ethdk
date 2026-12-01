@@ -1319,9 +1319,13 @@ const inspect = async (options: {
   onPart?: (progress: { done: number; total: number; part: string; ms: number }) => void;
   onIssues?: (issues: RenderIssue[]) => void;
   cache?: ServedCacheRun<RenderIssue[]>;
+  signal?: AbortSignal;
 }) => {
-  const { browser, base, frames, cache } = options;
+  const { browser, base, frames, cache, signal } = options;
   const timeoutMs = options.timeoutMs ?? PART_TIMEOUT_MS;
+
+  signal?.throwIfAborted();
+
   const context = await browser.newContext();
   const groups = new Map<string, Frame[]>();
 
@@ -1362,6 +1366,7 @@ const inspect = async (options: {
       nextGroup: async () => {
         while (at < ordered.length) {
           await yieldRun();
+          signal?.throwIfAborted();
 
           const group = ordered[at++] as Frame[];
           const started = Date.now();
@@ -1453,6 +1458,8 @@ const inspect = async (options: {
     await context.close();
   }
 
+  signal?.throwIfAborted();
+
   return ordered.flatMap((group) => issuesOf.get(group) ?? []);
 };
 
@@ -1491,6 +1498,8 @@ export const renderIssuesOf = async (options: {
   onProgress?: (line: string) => void;
   warm?: WarmDraw;
   cached?: boolean;
+  /** Stops the drawing after the loads in flight: the call rejects with the abort reason. */
+  signal?: AbortSignal;
 }): Promise<
   | {
       issues: RenderIssue[];
@@ -1564,6 +1573,8 @@ export const renderIssuesOf = async (options: {
       const schemes = schemesOf(drawn.parts.map((part) => part.cssSource));
 
       for (const part of drawn.parts) {
+        options.signal?.throwIfAborted();
+
         const key = partKeyOf(part);
         const loaded = await server
           .ssrLoadModule(productModuleIdOf({ file: part.file, product, sketch }))
@@ -1774,7 +1785,7 @@ export const renderIssuesOf = async (options: {
       );
 
       return baseline.length > 0
-        ? queue.run((browser) => inspect({ browser, base, frames: baseline, cache, timeoutMs }))
+        ? queue.run((browser) => inspect({ browser, base, frames: baseline, cache, timeoutMs, signal: options.signal }))
         : [];
     };
     const askedInProduct = Promise.resolve(inspectBaselineOf([...asked]));
@@ -1801,6 +1812,7 @@ export const renderIssuesOf = async (options: {
         frames,
         cache,
         timeoutMs,
+        signal: options.signal,
         onIssues: (found) => found.forEach(startBaseOf),
         onPart: ({ done, total, part, ms }) =>
           options.onProgress?.(`[${done}/${total}] ${part} ${Math.round(ms / 1000)}s`),

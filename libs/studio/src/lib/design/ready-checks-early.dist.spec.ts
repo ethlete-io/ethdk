@@ -59,13 +59,25 @@ describe('sketch ready on the studio-menu arrow round', () => {
 
   afterAll(() => rmSync(target, { recursive: true, force: true }));
 
+  let readied: ReturnType<typeof design> | undefined;
+  const ready = () => (readied ??= design('sketch', 'ready', `${TARGET}@arrow`, '--product', 'studio', '--by', 'spec'));
+
   it('runs the shot checks while the render check still draws', () => {
-    const ready = design('sketch', 'ready', `${TARGET}@arrow`, '--product', 'studio', '--by', 'spec');
-    const phases = [...ready.stderr.matchAll(/^PHASE (\S+(?: \S+)?) [\d.]+s$/gmu)].map(([, name]) => name);
+    const phases = [...ready().stderr.matchAll(/^PHASE (\S+(?: \S+)?) [\d.]+s$/gmu)].map(([, name]) => name);
 
     expect(phases).toContain('render-check');
     expect(phases).toContain('identical');
     expect(phases.indexOf('identical')).toBeLessThan(phases.indexOf('render-check'));
     expect(phases.indexOf('changes-shot')).toBeLessThan(phases.indexOf('render-check'));
+  }, 600_000);
+
+  it('starts the render check before the lint gate', () => {
+    ready();
+
+    const timings = readFileSync(resolve(target, '.ethlete/design/.timings.jsonl'), 'utf8').trim().split('\n');
+    const { phases } = JSON.parse(timings.at(-1) ?? '{}') as { phases: { name: string; at: number }[] };
+    const startOf = (name: string) => phases.find((phase) => phase.name === name)?.at ?? Number.NaN;
+
+    expect(startOf('render-check')).toBeLessThan(startOf('lint'));
   }, 600_000);
 });

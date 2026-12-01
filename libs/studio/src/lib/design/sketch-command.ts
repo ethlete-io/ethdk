@@ -29,7 +29,6 @@ import {
   openSketchProblemsOf,
   startVariantTypechecks,
   statesDroppingPartsOf,
-  typecheckVariant,
   typecheckVariantAsync,
   variantKeyOf,
   variantProblemsOf,
@@ -147,7 +146,7 @@ import {
 import { spawnPlain } from '@ethlete/cli-core/plain-output';
 import { TypecheckResult } from './typecheck';
 import { hasPersonName, PERSON_NAME_REFUSAL } from './person-names';
-import { lintGateLinesOf, variantLintFilesOf } from './design-lint';
+import { LintFinding, lintFindingsAsync, lintGateLinesOf, variantLintFilesOf } from './design-lint';
 import { builderPickOf } from './system/sketch/undesigned-sketch';
 import {
   addCases,
@@ -300,6 +299,10 @@ const WRITES = new Set([
 ]);
 
 const RETRIES = new Set([...WRITES, 'check']);
+
+type Printer = Pick<Console, 'log' | 'warn' | 'error'>;
+
+type RenderedVariants = Awaited<ReturnType<typeof renderedVariantsOf>>;
 
 type Context = {
   target: string;
@@ -1040,54 +1043,114 @@ const readied = (context: Context) => {
       }).then((unowned) => gatedAndReady(context, { ...current, unowned }));
 };
 
-const gatedAndReady = (
+const gatedAndReady = async (
   context: Context,
   gated: { product: ResolvedProduct; sketch: Sketch; unowned: ReadonlyMap<string, readonly string[]> },
 ) => {
   const current = { product: gated.product, sketch: gated.sketch };
-  const reopened = current.sketch;
-  const refused = timedPhase('gates', () => readyRefusalOf(context, gated));
-
-  if (refused !== null) return refused;
-
-  const unlinted = timedPhase('lint', () =>
-    lintGateLinesOf({
-      target: context.target,
-      productDir: current.product.dir,
-      files: variantLintFilesOf(
-        reopened,
-        reopened.variants.filter((variant) => !rejectionOf(reopened, variant)),
-      ),
-    }),
-  );
-
-  if (unlinted.length > 0)
-    return readyRefused(
-      current,
-      `${unlinted.join('\n')}\n${reopened.target} adds lint warnings - fix them before ready`,
-    );
-
-  const unlock = lockedReady(reopened);
-
-  if (!unlock) return fail(`another sketch ready run on ${reopened.target} is going - wait for it`);
-
   const run = context.warm
     ? { warm: { ...context.warm, perRun: true }, close: async () => undefined }
     : createRunDraw(context.target);
+  const live = current.sketch.variants.filter((variant) => !rejectionOf(current.sketch, variant));
+  const typechecks = startVariantTypechecks({
+    entries: live.map((variant) => ({ sketch: current.sketch, variant })),
+    limit: TYPECHECKS_AT_ONCE,
+    run: ({ sketch, variant }) =>
+      typecheckVariantAsync({ target: context.target, product: current.product, sketch, variant }),
+  });
+  const files = variantLintFilesOf(current.sketch, live);
+  const linting = started(lintFindingsAsync({ target: context.target, files }));
+  const drawing = startedRenderCheckOf({ ...context, warm: run.warm }, current);
+  let unlock: (() => void) | null = null;
 
-  return renderedAndReady({ ...context, warm: run.warm }, current)
-    .then((code) => {
-      if (code === 0) clearReadyRefusal({ productDir: current.product.dir, sketch: reopened });
+  try {
+    const refused = await gateRefusalOf(context, { ...gated, typechecks, files, linting });
 
-      return code;
-    })
-    .finally(async () => {
-      unlock();
-      await run.close();
-    });
+    if (refused !== null) return refused;
+
+    unlock = lockedReady(current.sketch);
+
+    if (!unlock) return fail(`another sketch ready run on ${current.sketch.target} is going - wait for it`);
+
+    drawing.release();
+
+    const code = await renderedAndReady({ ...context, warm: run.warm }, { ...current, rendered: drawing.rendered });
+
+    if (code === 0) clearReadyRefusal({ productDir: current.product.dir, sketch: current.sketch });
+
+    return code;
+  } finally {
+    drawing.abort();
+    await Promise.allSettled([drawing.rendered, linting, ...typechecks.values()]);
+    unlock?.();
+    await run.close();
+  }
 };
 
-const renderedAndReady = async (context: Context, found: { product: ResolvedProduct; sketch: Sketch }) => {
+const startedRenderCheckOf = (context: Context, { product, sketch }: { product: ResolvedProduct; sketch: Sketch }) => {
+  const held: [keyof Printer, unknown[]][] = [];
+  let released = false;
+  const printed =
+    (stream: keyof Printer) =>
+    (...args: unknown[]) =>
+      released ? console[stream](...args) : held.push([stream, args]);
+  const controller = new AbortController();
+  const rendered = started(
+    timedPhase('render-check', () =>
+      renderedVariantsOf({
+        target: context.target,
+        config: context.config,
+        product,
+        entries: openRoundSketchOf(sketch)
+          .variants.filter((variant) => !rejectionOf(sketch, variant))
+          .map((variant) => ({ sketch, variant })),
+        drawn: false,
+        warm: context.warm,
+        print: { log: printed('log'), warn: printed('warn'), error: printed('error') },
+        signal: controller.signal,
+      }),
+    ),
+  );
+
+  return {
+    rendered,
+    release: () => {
+      released = true;
+      held.splice(0).forEach(([stream, args]) => console[stream](...args));
+    },
+    abort: () => {
+      if (!released) controller.abort();
+    },
+  };
+};
+
+const gateRefusalOf = async (
+  context: Context,
+  gated: ReadyGates & { files: string[]; linting: Promise<LintFinding[] | null | undefined> },
+) => {
+  const current = { product: gated.product, sketch: gated.sketch };
+  const reopened = current.sketch;
+  const refused = await timedPhase('gates', () => readyRefusalOf(context, gated));
+
+  if (refused !== null) return refused;
+
+  const findings = await timedPhase('lint', () => gated.linting);
+  const unlinted = lintGateLinesOf({
+    target: context.target,
+    productDir: current.product.dir,
+    files: gated.files,
+    ...(findings === undefined ? {} : { findings }),
+  });
+
+  return unlinted.length > 0
+    ? readyRefused(current, `${unlinted.join('\n')}\n${reopened.target} adds lint warnings - fix them before ready`)
+    : null;
+};
+
+const renderedAndReady = async (
+  context: Context,
+  found: { product: ResolvedProduct; sketch: Sketch; rendered: Promise<RenderedVariants> },
+) => {
   const checks = startedChecksOf(context, found);
 
   try {
@@ -1099,21 +1162,14 @@ const renderedAndReady = async (context: Context, found: { product: ResolvedProd
 
 const checkedRenderAndReady = async (
   context: Context,
-  { checks, ...found }: { product: ResolvedProduct; sketch: Sketch; checks: ReadyChecks },
+  {
+    checks,
+    rendered: rendering,
+    ...found
+  }: { product: ResolvedProduct; sketch: Sketch; checks: ReadyChecks; rendered: Promise<RenderedVariants> },
 ) => {
   const { product, sketch } = found;
-  const rendered = await timedPhase('render-check', () =>
-    renderedVariantsOf({
-      target: context.target,
-      config: context.config,
-      product,
-      entries: openRoundSketchOf(sketch)
-        .variants.filter((variant) => !rejectionOf(sketch, variant))
-        .map((variant) => ({ sketch, variant })),
-      drawn: false,
-      warm: context.warm,
-    }),
-  );
+  const rendered = await rendering;
 
   if ('issues' in rendered && rendered.noVerdict) return 1;
 
@@ -1817,14 +1873,17 @@ const baseCommitOf = (options: { context: Context; product: ResolvedProduct; ske
   return log.status === 0 && log.stdout.trim() ? log.stdout.trim() : null;
 };
 
-const readyRefusalOf = (
+type ReadyGates = {
+  product: ResolvedProduct;
+  sketch: Sketch;
+  unowned: ReadonlyMap<string, readonly string[]>;
+  typechecks: ReadonlyMap<string, Promise<TypecheckResult>>;
+};
+
+const readyRefusalOf = async (
   context: Context,
-  {
-    product,
-    sketch,
-    unowned,
-  }: { product: ResolvedProduct; sketch: Sketch; unowned: ReadonlyMap<string, readonly string[]> },
-): number | null => {
+  { product, sketch, unowned, typechecks }: ReadyGates,
+): Promise<number | null> => {
   const lineOf = (variant: string, problem: Problem) =>
     `${sketch.target} ${variant}: ${problem.rule} ${relative(context.target, problem.file)}: ${problem.message}`;
   const stale = staleBasesOf(context, { product, targets: new Set([sketch.target]) });
@@ -1851,19 +1910,26 @@ const readyRefusalOf = (
   const problems =
     staticProblems.length > 0
       ? staticProblems
-      : live.flatMap(({ variant }) => {
-          const typed = timedPhase(`tsc ${variant}`, () =>
-            typecheckVariant({ target: context.target, product, sketch, variant }),
-          );
-          const typeProblems: Problem[] =
-            typed.kind === 'failed'
-              ? [{ rule: 'TYPE-ERROR', file: sketch.dir, message: `\n${typed.output}` }]
-              : typed.kind === 'unavailable'
-                ? [{ rule: 'NO-TYPE-CHECKER', file: sketch.dir, message: typed.message }]
-                : [];
+      : (
+          await Promise.all(
+            live.map(async ({ variant }) => {
+              const typed = await timedPhase(
+                `tsc ${variant}`,
+                () =>
+                  typechecks.get(variantKeyOf(sketch.target, variant)) ??
+                  typecheckVariantAsync({ target: context.target, product, sketch, variant }),
+              );
+              const typeProblems: Problem[] =
+                typed.kind === 'failed'
+                  ? [{ rule: 'TYPE-ERROR', file: sketch.dir, message: `\n${typed.output}` }]
+                  : typed.kind === 'unavailable'
+                    ? [{ rule: 'NO-TYPE-CHECKER', file: sketch.dir, message: typed.message }]
+                    : [];
 
-          return typeProblems.map((problem) => lineOf(variant, problem));
-        });
+              return typeProblems.map((problem) => lineOf(variant, problem));
+            }),
+          )
+        ).flat();
 
   sketch.variants.forEach((variant) =>
     variantWarningsOf({ target: context.target, product, sketch, variant }).forEach((warning) =>
@@ -2078,12 +2144,17 @@ const unchangedAffectedOf = (options: {
     ),
   );
 
-const unbaselinedIssuesOf = (options: { target: string; product: ResolvedProduct; issues: RenderIssue[] }) => {
-  const { target, product, issues } = options;
+const unbaselinedIssuesOf = (options: {
+  target: string;
+  product: ResolvedProduct;
+  issues: RenderIssue[];
+  print: Printer;
+}) => {
+  const { target, product, issues, print } = options;
   const found = renderFindingsOf({ target, resolved: [product], issues });
   const kept = new Set(found.issues);
 
-  found.baselineLines.forEach((line) => console.log(line));
+  found.baselineLines.forEach((line) => print.log(line));
 
   return issues.filter((issue) => kept.has(issue) || found.isInBase(issue));
 };
@@ -2096,6 +2167,8 @@ const renderedVariantsOf = async ({
   drawn,
   warm,
   drawOn,
+  print = console,
+  signal,
 }: {
   target: string;
   config: DesignConfig;
@@ -2104,6 +2177,8 @@ const renderedVariantsOf = async ({
   drawn: boolean;
   warm?: WarmDraw;
   drawOn?: WarmDraw;
+  print?: Printer;
+  signal?: AbortSignal;
 }) => {
   const jobs = await Promise.all(
     entries.map(async ({ sketch, variant }) => {
@@ -2121,7 +2196,7 @@ const renderedVariantsOf = async ({
   );
   for (const { sketch, unchanged } of jobs)
     for (const [part, states] of Object.entries(unchanged).filter(([, states]) => states.length > 0))
-      console.log(
+      print.log(
         `NOTE ${sketch.target} ${sketch.variant}: ${part} draws ${states.length} state${states.length === 1 ? '' : 's'} as merged, not inspected`,
       );
 
@@ -2131,7 +2206,8 @@ const renderedVariantsOf = async ({
     warm: drawOn ?? warm,
     jobs,
     cached: true,
-    onProgress: (line) => console.error(line),
+    signal,
+    onProgress: (line) => print.error(line),
     before: [...new Set(entries.flatMap(({ sketch }) => sketch.targets))].map((part) => ({
       product: product.name,
       part,
@@ -2145,15 +2221,15 @@ const renderedVariantsOf = async ({
       ({ sketch, variant }) => variant === EDIT_OLD && isEditSketch(sketch) && sketch.target === issue.sketch?.target,
     );
   const unbaselined =
-    'unavailable' in drawnIssues ? [] : unbaselinedIssuesOf({ target, product, issues: drawnIssues.issues });
+    'unavailable' in drawnIssues ? [] : unbaselinedIssuesOf({ target, product, issues: drawnIssues.issues, print });
   const rendered =
     'unavailable' in drawnIssues
       ? drawnIssues
       : { ...drawnIssues, issues: unbaselined.filter((issue) => !isEditOldIssue(issue)) };
 
-  groupedIssueLinesOf(unbaselined.filter(isEditOldIssue)).forEach((line) => console.log(`NOTE ${line} (there before)`));
+  groupedIssueLinesOf(unbaselined.filter(isEditOldIssue)).forEach((line) => print.log(`NOTE ${line} (there before)`));
 
-  if ('unavailable' in rendered) console.log(`RENDER CHECK SKIPPED - ${rendered.unavailable}`);
+  if ('unavailable' in rendered) print.log(`RENDER CHECK SKIPPED - ${rendered.unavailable}`);
   else {
     for (const { sketch, part, state, size } of drawn ? rendered.drawn : []) {
       const rules = [
@@ -2171,28 +2247,28 @@ const renderedVariantsOf = async ({
         ),
       ];
 
-      console.log(
+      print.log(
         `${sketch?.target ?? ''} ${sketch?.variant ?? ''}: ${part} ${state} at ${size} ${rules.join(' ') || 'ok'}`,
       );
     }
 
     if (drawn)
       rendered.grids.forEach(({ sketch, part, line }) =>
-        console.log(`${sketch?.target ?? ''} ${sketch?.variant ?? ''}: ${part} ${line}`),
+        print.log(`${sketch?.target ?? ''} ${sketch?.variant ?? ''}: ${part} ${line}`),
       );
     rendered.warnings.forEach((issue) =>
-      console.warn(`${issue.sketch?.target ?? ''} ${issue.sketch?.variant ?? ''}: WARNING ${renderIssueLineOf(issue)}`),
+      print.warn(`${issue.sketch?.target ?? ''} ${issue.sketch?.variant ?? ''}: WARNING ${renderIssueLineOf(issue)}`),
     );
     const { noVerdict } = rendered;
 
     if (noVerdict)
       [...new Set(entries.map((entry) => entry.sketch.target))].forEach((sketchTarget) =>
-        console.error(noVerdictLineOf(sketchTarget, noVerdict)),
+        print.error(noVerdictLineOf(sketchTarget, noVerdict)),
       );
-    else groupedIssueLinesOf(rendered.issues).forEach((line) => console.error(line));
+    else groupedIssueLinesOf(rendered.issues).forEach((line) => print.error(line));
 
     beforeLinesOf({ sketches: entries.map((entry) => entry.sketch), before: rendered.before ?? [] }).forEach((line) =>
-      console.log(line),
+      print.log(line),
     );
   }
 
