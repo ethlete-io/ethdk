@@ -1,5 +1,17 @@
 # @ethlete/studio
 
+## 0.1.0-next.5
+
+### Patch Changes
+
+- `sketch ready` no longer draws an unchanged merged baseline again each round: kept render checks of parts with
+  forced interactions now hit in a later run.
+- A cropped sketch cell draws a dashed edge only on a side past which the picture draws more; empty page beyond a crop
+  gets no edge. A sketch change now carries `drawn`, the box around everything either picture draws.
+- Studio API level is 17: the design server has the `/__design/frame-error-location` route.
+- Studio shows the source file and line of a render failure in one alert per sketch variant.
+- Design commands that the resident server rejects now print its reason and exit with an error.
+
 ## 0.1.0-next.4
 
 ### Patch Changes
