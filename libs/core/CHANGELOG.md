@@ -1,5 +1,11 @@
 # @ethlete/core
 
+## 5.0.0-next.83
+
+### Patch Changes
+
+- Fix the scroll Back button doing nothing at a fractional devicePixelRatio: an oversized item's edge within 1 px of the container edge now counts as aligned.
+
 ## 5.0.0-next.82
 
 ### Patch Changes
