@@ -600,6 +600,7 @@ export const COMPONENTS_CLASSES: readonly string[] = [
   'et-overlay-body-end-element',
   'et-overlay-body-start-element',
   'et-overlay-container-drag-handle',
+  'et-overlay-focus-before-enter',
   'et-overlay-footer',
   'et-overlay-header',
   'et-overlay-main',
