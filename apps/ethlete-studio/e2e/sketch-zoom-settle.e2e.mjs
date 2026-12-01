@@ -24,6 +24,9 @@ const VIEW = {
   systemProduct: valueOf('--product') ?? 'studio',
   systemEntry: valueOf('--entry') ?? `sketch:${FIXTURE_TARGET}`,
 };
+const PIN_VARIANT = 'b';
+const PIN_STATE = 'typed';
+const PIN_POINT = { x: 120, y: 40 };
 const CELLS_TIMEOUT_MS = 180000;
 const SETTLE_MS = 1500;
 const WHEEL_STEPS = 4;
@@ -84,6 +87,19 @@ if (!valueOf('--project')) {
         a: { authors: ['sketch-zoom-settle-e2e'], round: 'r1' },
         b: { authors: ['sketch-zoom-settle-e2e'], round: 'r1' },
       },
+    }),
+  );
+  mkdirSync(join(studioDir, 'comments'), { recursive: true });
+  writeFileSync(
+    join(studioDir, 'comments', '20260101T000000Z-b110.json'),
+    JSON.stringify({
+      part: FIXTURE_TARGET,
+      state: PIN_STATE,
+      size: 360,
+      text: 'sketch-zoom-settle e2e pin',
+      point: PIN_POINT,
+      sketch: { target: FIXTURE_TARGET, variant: PIN_VARIANT, createdAt: '2026-01-01T00:00:00.000Z' },
+      createdAt: '2026-01-01T00:00:00.000Z',
     }),
   );
 }
@@ -513,7 +529,121 @@ const chromeHoldsWhenWheelZoomSettles = async (
   };
 };
 
+const startPinProbe = (page, variant, state) =>
+  page.evaluate(
+    ({ variant, state }) => {
+      const read = () => {
+        const cell = document.querySelector(
+          `ethlete-sketches ethlete-variant-cell[data-sk-variant="${CSS.escape(variant)}"][data-sk-state="${CSS.escape(state)}"]`,
+        );
+        const frame = cell?.querySelector('[data-sk-frame]');
+        const inner = cell?.querySelector('[data-sk-fit-inner]');
+        const pin = cell?.querySelector('ethlete-comment-pin');
+
+        if (!frame || !inner || !pin) return null;
+        const frameBox = frame.getBoundingClientRect();
+        const pinBox = pin.getBoundingClientRect();
+
+        return {
+          scale: frameBox.width / inner.offsetWidth,
+          frameLeft: frameBox.left,
+          frameTop: frameBox.top,
+          pinLeft: pinBox.left,
+          pinBottom: pinBox.bottom,
+          pinHeight: pinBox.height,
+        };
+      };
+      const probe = { samples: [], stop: false };
+
+      window.__pinProbe = probe;
+      const tick = () => {
+        probe.samples.push({ at: performance.now(), pin: read() });
+        if (!probe.stop) requestAnimationFrame(tick);
+      };
+
+      requestAnimationFrame(tick);
+    },
+    { variant, state },
+  );
+
+const stopPinProbe = (page) =>
+  page.evaluate(() => {
+    window.__pinProbe.stop = true;
+
+    return window.__pinProbe.samples;
+  });
+
+const pinFollowsWheelZoom = async (context) => {
+  const { page } = context;
+
+  await openView(context);
+  try {
+    await page
+      .locator(
+        `ethlete-sketches ethlete-variant-cell[data-sk-variant="${PIN_VARIANT}"][data-sk-state="${PIN_STATE}"] ethlete-comment-pin`,
+      )
+      .first()
+      .waitFor({ timeout: CELLS_TIMEOUT_MS });
+  } catch {
+    if (shots) await page.screenshot({ path: `${shots}-pin-timeout.png` });
+
+    return { ok: false, detail: `no comment pin within ${CELLS_TIMEOUT_MS} ms` };
+  }
+  await page.waitForTimeout(SETTLE_MS);
+
+  const frame = await page
+    .locator(
+      `ethlete-sketches ethlete-variant-cell[data-sk-variant="${PIN_VARIANT}"][data-sk-state="${PIN_STATE}"] [data-sk-frame]`,
+    )
+    .boundingBox();
+
+  if (!frame) return { ok: false, detail: 'no frame under the pin' };
+  await startPinProbe(page, PIN_VARIANT, PIN_STATE);
+  if (shots) await page.screenshot({ path: `${shots}-pin-before.png` });
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  await holdTimers(page, true);
+  await page.keyboard.down('Control');
+  for (let step = 0; step < WHEEL_STEPS; step++) {
+    await page.mouse.wheel(0, -120);
+    await page.waitForTimeout(60);
+    if (shots && step === WHEEL_STEPS / 2) await page.screenshot({ path: `${shots}-pin-mid-zoom.png` });
+  }
+  await page.keyboard.up('Control');
+  await holdTimers(page, false);
+  await page.waitForTimeout(AFTER_WHEEL_MS);
+  if (shots) await page.screenshot({ path: `${shots}-pin-settled.png` });
+
+  const samples = (await stopPinProbe(page)).filter((sample) => sample.pin);
+
+  if (samples.length < 2) return { ok: false, detail: `only ${samples.length} frames with a pin` };
+  const restHeight = samples[0].pin.pinHeight;
+  const scales = new Set(samples.map((sample) => sample.pin.scale.toFixed(3)));
+  const faults = samples.flatMap(({ at, pin }) => {
+    const x = pin.frameLeft + PIN_POINT.x * pin.scale;
+    const y = pin.frameTop + PIN_POINT.y * pin.scale;
+    const off = Math.hypot(pin.pinLeft - x, pin.pinBottom - y);
+    const grown = Math.abs(pin.pinHeight - restHeight);
+
+    return off > POSITION_TOLERANCE_PX || grown > POSITION_TOLERANCE_PX
+      ? [
+          `${at.toFixed(0)} ms scale ${pin.scale.toFixed(2)}: ${off.toFixed(1)} px off its point, ${pin.pinHeight.toFixed(1)} px tall (rest ${restHeight.toFixed(1)})`,
+        ]
+      : [];
+  });
+
+  return {
+    ok: scales.size > 1 && faults.length === 0,
+    detail: `${samples.length} frames, ${scales.size} zoom scales${scales.size > 1 ? '' : ' (the zoom did not move)'}${
+      faults.length ? `; ${faults.length} off: ${faults.slice(0, 8).join('; ')}` : ''
+    }`,
+  };
+};
+
 const CASES = [
+  {
+    name: 'comment pin stays on its point at its size in every frame of a wheel zoom',
+    run: pinFollowsWheelZoom,
+  },
   {
     name: 'no row size change after a wheel zoom settles: labels and strokes stay put',
     run: chromeHoldsWhenWheelZoomSettles,

@@ -734,6 +734,7 @@
     @if (pinOf(row.key); as pin) {
       <span [class.hidden]="headHidden()" class="absolute top-space-1 right-space-1 z-1 flex">
         <ethlete-comment-pin
+          [style.zoom]="chromeZoom()"
           [author]="pin.author"
           [initials]="pin.initials"
           [agent]="pin.agent"
@@ -802,7 +803,12 @@
           [style.top.px]="(draft.point?.y ?? 0) * cellScale"
           class="absolute z-10 flex -translate-y-full"
         >
-          <ethlete-comment-pin [author]="draft.author" [initials]="draft.initials" [selected]="true" />
+          <ethlete-comment-pin
+            [style.zoom]="chromeZoom()"
+            [author]="draft.author"
+            [initials]="draft.initials"
+            [selected]="true"
+          />
         </span>
         <ethlete-comment-draft
           [(text)]="draftText"
@@ -823,6 +829,7 @@
 </ng-template>
 <ng-template #commentPinTemplate let-comment>
   <ethlete-comment-pin
+    [style.zoom]="chromeZoom()"
     [author]="comment.author"
     [initials]="comment.initials"
     [agent]="comment.agent"
