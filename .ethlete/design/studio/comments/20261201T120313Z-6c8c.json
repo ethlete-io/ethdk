@@ -1,0 +1,37 @@
+{
+  "part": "foundations/logo",
+  "state": "winter-busy",
+  "size": "fitted",
+  "text": "ich brauche noch einen frame wo ich nicht nur die busy loop sehe sonder die ganze transition von idle zu busy zu idle.",
+  "point": {
+    "x": 129,
+    "y": 131
+  },
+  "sketch": {
+    "target": "foundations/logo@snow-busy",
+    "variant": "c",
+    "createdAt": "2026-12-01T11:37:53.858Z"
+  },
+  "createdAt": "2026-12-01T12:03:13.252Z",
+  "replies": [
+    {
+      "by": "agent",
+      "author": "claude-opus-5-5",
+      "text": "Ja. Variante d bekommt einen eigenen Zustand winter-busy-cycle: idle mit Schnee, Start, zwei Runden busy, Ende, wieder idle - als eine durchlaufende Animation.",
+      "createdAt": "2026-12-01T12:06:40.401Z"
+    }
+  ],
+  "addressed": {
+    "by": "agent",
+    "author": "claude-opus-5-5",
+    "reason": "round",
+    "addressedAt": "2026-12-01T12:06:41.714Z",
+    "note": "c spielt beim Ende den Start rückwärts und zeigt nur die busy-Schleife",
+    "round": "r3"
+  },
+  "resolved": {
+    "by": "user",
+    "resolvedAt": "2026-12-01T12:28:04.349Z",
+    "note": "resolved by the merge of foundations/logo@snow-busy variant d"
+  }
+}

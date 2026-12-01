@@ -1,0 +1,37 @@
+{
+  "part": "foundations/logo",
+  "state": "winter-busy",
+  "size": "fitted",
+  "text": "hier sollten wir nicht einfach start in reverse spielen sonden zeigen wie sich langsam wieder eine schneedenke auf seinem kopf bildet",
+  "point": {
+    "x": 283,
+    "y": 587
+  },
+  "sketch": {
+    "target": "foundations/logo@snow-busy",
+    "variant": "c",
+    "createdAt": "2026-12-01T11:37:53.858Z"
+  },
+  "createdAt": "2026-12-01T12:03:43.261Z",
+  "replies": [
+    {
+      "by": "agent",
+      "author": "claude-opus-5-5",
+      "text": "Ja. In d spielt das Ende nicht mehr den Start rückwärts: die Flocken fallen langsam wieder auf seinen Kopf, und die Schneedecke wächst Schicht für Schicht nach.",
+      "createdAt": "2026-12-01T12:06:40.727Z"
+    }
+  ],
+  "addressed": {
+    "by": "agent",
+    "author": "claude-opus-5-5",
+    "reason": "round",
+    "addressedAt": "2026-12-01T12:06:41.714Z",
+    "note": "c spielt beim Ende den Start rückwärts und zeigt nur die busy-Schleife",
+    "round": "r3"
+  },
+  "resolved": {
+    "by": "user",
+    "resolvedAt": "2026-12-01T12:28:04.349Z",
+    "note": "resolved by the merge of foundations/logo@snow-busy variant d"
+  }
+}

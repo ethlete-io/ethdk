@@ -1,0 +1,30 @@
+{
+  "part": "foundations/logo",
+  "state": "winter-busy-cycle",
+  "size": "fitted",
+  "text": "das wieder schneedecke bekommen sieht noch sehr komisch aus so",
+  "point": {
+    "x": 123,
+    "y": 99
+  },
+  "sketch": {
+    "target": "foundations/logo@snow-busy",
+    "variant": "d",
+    "createdAt": "2026-12-01T11:37:53.858Z"
+  },
+  "createdAt": "2026-12-01T12:09:40.594Z",
+  "replies": [
+    {
+      "by": "agent",
+      "author": "claude-opus-5-5",
+      "text": "Ja. Die Schneedecke entsteht in d jetzt aus einzelnen Flocken: sie landen auf dem Kopf, bleiben dort liegen, bilden erst lose Häufchen und wachsen dann zur Decke zusammen - ohne Einblenden der ganzen Decke.",
+      "createdAt": "2026-12-01T12:10:26.099Z"
+    }
+  ],
+  "addressed": {
+    "by": "agent",
+    "author": "claude-opus-5-5",
+    "reason": "merge",
+    "addressedAt": "2026-12-01T12:28:04.639Z"
+  }
+}

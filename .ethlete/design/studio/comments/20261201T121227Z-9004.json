@@ -1,0 +1,30 @@
+{
+  "part": "foundations/logo",
+  "state": "winter-busy-cycle",
+  "size": "fitted",
+  "text": "schneedecke wiedererscheinen ist schon deutlich besser nun aber ein klein wenig choppy ist es noch. die flocken animieren ein stück vor ihrere finalen position und dann springen sie zum ziel",
+  "point": {
+    "x": 158,
+    "y": 121
+  },
+  "sketch": {
+    "target": "foundations/logo@snow-busy",
+    "variant": "d",
+    "createdAt": "2026-12-01T11:37:53.858Z"
+  },
+  "createdAt": "2026-12-01T12:12:27.037Z",
+  "replies": [
+    {
+      "by": "agent",
+      "author": "claude-opus-5-5",
+      "text": "Ja. Jede Flocke endet ihren Fall jetzt genau auf der Stelle ihres Häufchens, ohne Sprung; ein Bild-für-Bild-Test prüft, dass sie beim Landen nie mehr als 1 px springt.",
+      "createdAt": "2026-12-01T12:12:58.006Z"
+    }
+  ],
+  "addressed": {
+    "by": "agent",
+    "author": "claude-opus-5-5",
+    "reason": "merge",
+    "addressedAt": "2026-12-01T12:28:04.639Z"
+  }
+}

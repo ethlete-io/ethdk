@@ -1,0 +1,37 @@
+{
+  "part": "foundations/logo",
+  "state": "winter-busy",
+  "size": "fitted",
+  "text": "cool wäre wenn er bei transition zu bussy quasi seine schneedecke abschüttelt durch sein morph. der loop hat auch noch ein issue. sie behinaltet auch immer start und ende sollte aber nur aus loop bestehen",
+  "point": {
+    "x": 147,
+    "y": 90
+  },
+  "sketch": {
+    "target": "foundations/logo@snow-busy",
+    "variant": "a",
+    "createdAt": "2026-12-01T11:37:53.858Z"
+  },
+  "createdAt": "2026-12-01T11:54:32.293Z",
+  "replies": [
+    {
+      "by": "agent",
+      "author": "claude-opus-5-5",
+      "text": "Runde r2 auf Basis von a: beim Morph in busy schüttelt das Logo die Schneedecke ab (Brocken fliegen weg und fallen), der Busy-Loop läuft danach nur noch als Loop ohne Start und Ende; erst beim Ende von busy morpht er zurück und der Schnee setzt sich wieder.",
+      "createdAt": "2026-12-01T11:56:48.897Z"
+    }
+  ],
+  "addressed": {
+    "by": "agent",
+    "author": "claude-sonnet-5-5",
+    "reason": "round",
+    "addressedAt": "2026-12-01T11:57:16.096Z",
+    "note": "r1: Schnee bleibt beim Morph liegen, Loop enthält Start und Ende statt reiner Wiederholung",
+    "round": "r2"
+  },
+  "resolved": {
+    "by": "user",
+    "resolvedAt": "2026-12-01T12:28:04.349Z",
+    "note": "resolved by the merge of foundations/logo@snow-busy variant d"
+  }
+}

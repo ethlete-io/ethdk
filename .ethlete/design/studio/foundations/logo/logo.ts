@@ -4,9 +4,9 @@ import markLine from '@assets/studio-mark-line.svg?raw';
 import appIcon from '@assets/studio-app-icon.svg?raw';
 import styles from './logo.css?inline';
 import { studioBusyMark } from './busy';
-import { studioSnowMark } from './snow';
+import { studioSnowBusyMark, studioSnowMark } from './snow';
 export { studioBusyMark } from './busy';
-export { isStudioSnowSeason, studioFrozenSnowMark, studioSnowMark } from './snow';
+export { isStudioSnowSeason, studioFrozenSnowMark, studioSnowBusyMark, studioSnowMark } from './snow';
 
 type View =
   | 'sizes'
@@ -18,7 +18,9 @@ type View =
   | 'colour-variants'
   | 'misuse'
   | 'motion'
-  | 'winter';
+  | 'winter'
+  | 'winter-busy'
+  | 'winter-busy-cycle';
 
 export const studioMark = (size: number) => svgAsset(mark, { size });
 
@@ -196,6 +198,76 @@ const winter = html`<div class="lg-section">
   </div>
 </div>`;
 
+const winterBusy = html`<div class="lg-section">
+  <div class="lg-row">
+    <div class="lg-cell">
+      <div class="lg-plate" ${tileVars}>${studioSnowBusyMark(160)}</div>
+      <span class="lg-caption">Winter, busy</span>
+    </div>
+    <div class="lg-cell">
+      <div class="lg-plate" ${tileVars}>${studioSnowBusyMark(40, 0.5)}</div>
+      <span class="lg-caption">40 px</span>
+    </div>
+    <div class="lg-cell">
+      <div class="lg-plate lg-plate--light" ${tileVars}>${studioSnowBusyMark(64, 0.5)}</div>
+      <span class="lg-caption">Hell</span>
+    </div>
+  </div>
+  <div class="lg-strip-row">
+    <span class="lg-caption lg-strip-label">Start</span>
+    <div class="lg-plate lg-busy-strip" ${tileVars}>
+      ${[0, 0.06, 0.12, 0.18, 0.24].map((at) => studioSnowBusyMark(88, at)).join('')}
+    </div>
+  </div>
+  <div class="lg-strip-row">
+    <span class="lg-caption lg-strip-label">Schleife</span>
+    <div class="lg-plate lg-busy-strip" ${tileVars}>
+      ${[0.3, 0.4, 0.5, 0.6, 0.7].map((at) => studioSnowBusyMark(88, at)).join('')}
+    </div>
+  </div>
+  <div class="lg-strip-row">
+    <span class="lg-caption lg-strip-label">Ende</span>
+    <div class="lg-plate lg-busy-strip" ${tileVars}>
+      ${[0.78, 0.84, 0.9, 0.95, 1].map((at) => studioSnowBusyMark(88, at)).join('')}
+    </div>
+  </div>
+</div>`;
+
+const winterBusyCycle = html`<div class="lg-section">
+  <div class="lg-row">
+    <div class="lg-cell">
+      <div class="lg-plate" ${tileVars}>${studioSnowBusyMark(160, undefined, true)}</div>
+      <span class="lg-caption">Winter, ganzer Ablauf</span>
+    </div>
+    <div class="lg-cell">
+      <div class="lg-plate" ${tileVars}>${studioSnowBusyMark(40, 0.5)}</div>
+      <span class="lg-caption">40 px</span>
+    </div>
+    <div class="lg-cell">
+      <div class="lg-plate lg-plate--light" ${tileVars}>${studioSnowBusyMark(64, 0.5)}</div>
+      <span class="lg-caption">Hell</span>
+    </div>
+  </div>
+  <div class="lg-strip-row">
+    <span class="lg-caption lg-strip-label">Start</span>
+    <div class="lg-plate lg-busy-strip" ${tileVars}>
+      ${[0, 0.06, 0.12, 0.18, 0.24].map((at) => studioSnowBusyMark(88, at)).join('')}
+    </div>
+  </div>
+  <div class="lg-strip-row">
+    <span class="lg-caption lg-strip-label">Schleife</span>
+    <div class="lg-plate lg-busy-strip" ${tileVars}>
+      ${[0.3, 0.4, 0.5, 0.6, 0.7].map((at) => studioSnowBusyMark(88, at)).join('')}
+    </div>
+  </div>
+  <div class="lg-strip-row">
+    <span class="lg-caption lg-strip-label">Ende</span>
+    <div class="lg-plate lg-busy-strip" ${tileVars}>
+      ${[0.78, 0.84, 0.9, 0.95, 1].map((at) => studioSnowBusyMark(88, at)).join('')}
+    </div>
+  </div>
+</div>`;
+
 const sections = {
   anatomy,
   'clear-space': clearSpace,
@@ -204,6 +276,8 @@ const sections = {
   misuse,
   motion,
   winter,
+  'winter-busy': winterBusy,
+  'winter-busy-cycle': winterBusyCycle,
 };
 
 export default definePart<{ view: View }>({
@@ -221,6 +295,8 @@ export default definePart<{ view: View }>({
     misuse: { view: 'misuse' },
     motion: { view: 'motion' },
     winter: { view: 'winter' },
+    'winter-busy': { view: 'winter-busy' },
+    'winter-busy-cycle': { view: 'winter-busy-cycle' },
   },
   describe: {
     sizes:
@@ -239,6 +315,10 @@ export default definePart<{ view: View }>({
       'Four wrong uses of the mark (rotated, stretched, recoloured, faded), each outlined; check the outline reads as a warning.',
     motion:
       'Der Spinner-Morph der Marke: die Marke wird zum Spinner, dreht und wird wieder zur Marke; jeder Übergang schwingt über und federt zurück; mitten in der Schleife blinzeln die Augen einmal',
+    'winter-busy':
+      'Die Wintermarke im Busy-Zustand: die Marke dreht zum Spinner, die Flocken fallen weiter, jede in eigenem Tempo; die Schneehaube wird weggeschüttelt und baut sich am Ende aus fallendem Schnee Schicht für Schicht neu auf; prüfe, dass nichts springt.',
+    'winter-busy-cycle':
+      'Der ganze Ablauf der Wintermarke in einer Endlosschleife: 1,5 s Ruhe, Busy-Morph, zwei Drehungen, zurück zur Marke, dann fällt Schnee auf den Kopf und baut Schicht für Schicht die Haube neu auf; prüfe, dass die Haube wächst statt rückwärts zu laufen und der Neustart nicht springt.',
     winter:
       'Die Wintermarke von Dezember bis Februar: eine Schneehaube auf der Feder, durch eine Fuge in der Kachelfarbe abgesetzt, und fünf Flocken, die über die Kachel treiben; prüfe, dass die Augen frei bleiben und die Haube auch bei 40 px als Schnee lesbar ist.',
   },
