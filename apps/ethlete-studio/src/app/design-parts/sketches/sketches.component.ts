@@ -1107,6 +1107,12 @@ export class SketchesComponent {
       : { width: row.width * scale, height: null };
   }
 
+  protected buildingNoteOf(row: SketchRow) {
+    const lead = `${row.key}:`;
+
+    return row.note.startsWith(lead) ? row.note.slice(lead.length).trim() : row.note;
+  }
+
   protected isDrawn(row: SketchRow) {
     return row.key === this.drawnKey() || (this.status() === 'drawing' && row.drawing !== undefined);
   }

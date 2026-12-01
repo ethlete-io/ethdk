@@ -345,8 +345,8 @@
                     class="size-1.5 flex-none translate-y-[-0.1em] rounded-full border-et-surface-border"
                   ></span>
                   <span class="font-medium text-et-surface-text">{{ row.label ?? row.key }}</span>
-                  <span [title]="row.note" class="min-w-0 flex-1 truncate text-et-surface-text-muted">{{
-                    row.note || (isDrawn(row) ? LABELS.drawingMark : LABELS.untouchedMark)
+                  <span class="min-w-0 flex-1 text-et-surface-text-muted wrap-anywhere" data-sk-building-note>{{
+                    buildingNoteOf(row) || (isDrawn(row) ? LABELS.drawingMark : LABELS.untouchedMark)
                   }}</span>
                 </li>
               }

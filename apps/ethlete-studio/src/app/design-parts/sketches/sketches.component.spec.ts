@@ -447,6 +447,29 @@ describe('SketchesComponent', () => {
     expect(root.querySelector('[data-sk-take]')).toBeNull();
   });
 
+  // Tom 01.12. (B1096): "c  c: Schneedecke wird beim ..." - the note was cut off and the letter showed twice.
+  it('shows the whole note of a building row, wrapped, with the variant letter once', async () => {
+    const note =
+      'c: Schneedecke wird beim Wechsel in busy abgeschüttelt, Brocken fliegen weg und fallen, danach läuft nur noch der Loop';
+    const rows: SketchRow[] = [
+      ROWS[0]!,
+      {
+        ...ROWS[1]!,
+        key: 'c',
+        note,
+        untouched: true,
+        shots: ROWS[1]!.shots.map((shot) => ({ ...shot, changed: false })),
+      },
+    ];
+    const root: HTMLElement = (await render({ rows, camera: '100', status: 'not-ready' })).nativeElement;
+    const row = root.querySelector('[data-sk-building-row="c"]');
+    const noteEl = row?.querySelector('[data-sk-building-note]');
+
+    expect(textOf(noteEl)).toBe(note.slice(3));
+    expect(textOf(row)).toMatch(/^cSchneedecke/);
+    expect(noteEl?.classList.contains('truncate')).toBe(false);
+  });
+
   it('renders no unchanged state and no fold bar', async () => {
     // The human found the fold bar bloat: an unchanged state is never drawn and nothing offers to show it.
     const rows: SketchRow[] = [

@@ -11,6 +11,7 @@ export const STANDALONE_FILES = [
   { file: 'project-switch.e2e.mjs', takesBuilt: true },
   { file: 'server-renewal.e2e.mjs', takesBuilt: true },
   { file: 'server-restart.e2e.mjs', takesBuilt: true },
+  { file: 'sketch-building-note.e2e.mjs', takesBuilt: true },
   { file: 'sketch-inbox-edit-heads.e2e.mjs', takesBuilt: true },
 ];
 
