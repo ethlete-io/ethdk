@@ -38,7 +38,7 @@ How the doc session and the builder work. A process change edits this page.
 ## Git
 
 - `git commit -- <paths>`; never amend, stash or rewrite history. What was built lives in the commit message, not in a plan file.
-- CI is the only push gate. While CI runs, pushes wait and the builder works on. Nobody waits in the foreground for CI or a subagent.
+- CI is the only push gate. While CI runs, pushes wait and the builder works on.
 - The doc session merges the prerelease PR at midday and in the evening when the SDK jobs on `next` are green; a red `ci-apps` job does not block it.
 - A consumer fix never waits for a release: with its proof in, the builder copies the built dist into the consumer's `node_modules` and tells the consumer session. A hotfix for a bug live at a consumer is released at once when the SDK jobs are green and it has its bite and shot; the consumer's visual run follows on the version bump.
 
@@ -46,6 +46,7 @@ How the doc session and the builder work. A process change edits this page.
 
 - A decision of the human becomes a test with a one-sentence comment, or a tool (a live check, or a generator for the base of a sketch). No ADRs.
 - Before a question, search the tests and this page; a repeated question is a defect. Every question has a recommendation.
+- An SDK request from a consumer needs a case the human confirmed (screen and reason). An agent fix in a consumer is no reason for SDK API.
 - How a thing looks is never a question: the builder builds its pick, checks its shot and merges the ready sketch; the human reviews the merged state.
 
 ## Rules about rules
