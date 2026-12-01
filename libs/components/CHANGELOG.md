@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-next.109
+
+### Minor Changes
+
+- Add the `'swiss'` tournament mode for swiss stages that eliminate nobody; `swissBracketLayout()` draws it.
+
 ## 1.0.0-next.108
 
 ### Minor Changes
