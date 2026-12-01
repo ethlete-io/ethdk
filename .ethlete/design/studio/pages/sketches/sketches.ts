@@ -592,17 +592,16 @@ const screenHead = (row: Row, at: number, view: View) =>
     <div class="in-data-sk-head-hidden:hidden" data-sk-head-full>${headOf(row, view)}</div>
   </section>`;
 
-const screenGutter = (group: ChangeGroup, line: number) =>
+const screenGutter = (state: string, line: number) =>
   html`<div
     class="flex flex-col justify-center self-stretch pr-space-3 text-(length:--sk-note) leading-[1.35]"
     data-sk-gutter
     style="grid-column: 1; grid-row: ${line} / span 2"
   >
-    <span class="font-ui-medium text-et-surface-text">${group.states[0] ?? ''}</span>
+    <span class="font-ui-medium text-et-surface-text">${state}</span>
   </div>`;
 
-const shotsOf = async (group: ChangeGroup, whole: boolean) => {
-  const state = group.states[0] ?? '';
+const shotsOf = async (group: ChangeGroup, state: string, whole: boolean) => {
   const [before, after] = await Promise.all([screenOf(state, false), screenOf(state, true)]);
   const marked = markedScreen(after.body, group.areas);
   if (whole) return { current: before.body, changed: marked };
@@ -611,14 +610,14 @@ const shotsOf = async (group: ChangeGroup, whole: boolean) => {
 };
 
 const screenWorld = async (view: View, mode: ScreenMode) => {
+  const wholeState = GROUPS[0]?.states[0];
   const lines = await Promise.all(
-    GROUPS.map(async (group, index) => {
+    GROUPS.flatMap((group) => group.states.map((state) => ({ group, state }))).map(async ({ group, state }, index) => {
       const line = 2 + index * 2;
-      const state = group.states[0] ?? '';
-      const whole = mode === 'whole' && index === 0;
-      const { current, changed } = await shotsOf(group, whole);
+      const whole = mode === 'whole' && state === wholeState;
+      const { current, changed } = await shotsOf(group, state, whole);
       return (
-        screenGutter(group, line) +
+        screenGutter(state, line) +
         variantCell({
           state,
           width: SCREEN_WIDTH,
