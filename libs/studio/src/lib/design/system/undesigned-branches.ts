@@ -226,8 +226,8 @@ const declaredValuesOf = (type: string | null): Value[] => {
 export type MissingState = { state: string; props: Record<string, unknown> };
 
 /**
- * Uses a design state that takes the branch when available. Otherwise adjusts a design state's inputs using values
- * from the design or from the input declaration. Returns null when the branch cannot be driven with those inputs.
+ * Drives the branch with the live inputs when available, or with a design state's inputs. Returns null when the
+ * branch cannot be driven with values from those inputs or the input declarations.
  */
 export const missingStateOf = (options: {
   compiler: Compiler;
@@ -235,8 +235,9 @@ export const missingStateOf = (options: {
   inputs: ReadonlyMap<string, InputInitial>;
   states: Record<string, unknown>;
   branch: string;
+  liveProps?: Record<string, unknown>;
 }): MissingState | null => {
-  const { compiler, template, inputs, states, branch } = options;
+  const { compiler, template, inputs, states, branch, liveProps } = options;
   const parsed = compiler.parseTemplate(template, 'template.html', {});
   const found = parsed.errors?.length
     ? undefined
@@ -260,7 +261,7 @@ export const missingStateOf = (options: {
       return value !== UNKNOWN && Boolean(value) !== negate;
     });
   };
-  const base = authored.find(takesBranch) ?? authored[0];
+  const base = liveProps ?? authored.find(takesBranch) ?? authored[0];
   const props: Record<string, unknown> = { ...base };
   let named: string | null = null;
   const inputOf = (node: unknown) => {

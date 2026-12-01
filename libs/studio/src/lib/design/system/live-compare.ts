@@ -277,6 +277,7 @@ export const openLivePage = async (options: {
   server: string;
   checkout: string;
   timeout: number;
+  useLiveData?: boolean;
 }) => {
   const { context, spec, size, server, checkout, timeout } = options;
   const host = options.page.host ?? spec.host;
@@ -285,9 +286,9 @@ export const openLivePage = async (options: {
   const sdkErrors = watchSdkErrors(page);
 
   if (spec.now !== undefined) await page.clock.setFixedTime(spec.now);
-  const answers = { ...spec.answers, ...options.page.answers, ...options.state.answers };
+  const answers = options.useLiveData ? {} : { ...spec.answers, ...options.page.answers, ...options.state.answers };
   const invoke = { ...spec.invoke, ...options.page.invoke, ...options.state.invoke };
-  const frame = spec.frame ? readFileSync(resolve(options.dir, spec.frame)) : null;
+  const frame = spec.frame && !options.useLiveData ? readFileSync(resolve(options.dir, spec.frame)) : null;
   const frameAnswers: Record<string, { contentType: string; body: Buffer | string }> = frame
     ? {
         '/__design/shot': { contentType: 'image/png', body: frame },

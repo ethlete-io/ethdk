@@ -8,7 +8,7 @@ import { productModuleIdOf } from './system-modules';
 import { angularCompilerOf, componentTemplateOf, missingStateOf } from './undesigned-branches';
 
 describe('missingStateOf on the committed Studio parts', () => {
-  it('uses the authored crop-toggle inputs for the Studio variant-cell screen branch (B1064)', async () => {
+  const variantCellOf = async () => {
     const compiler = await angularCompilerOf();
 
     if (!compiler) throw new Error('@angular/compiler is not installed');
@@ -25,14 +25,55 @@ describe('missingStateOf on the committed Studio parts', () => {
       return loaded.default.states;
     });
 
-    expect(
-      missingStateOf({
-        compiler,
-        template: componentTemplateOf(component) ?? '',
-        inputs: inputInitialsOf(readFileSync(component, 'utf8')),
-        states,
-        branch: '@if (screen())',
-      }),
-    ).toEqual({ state: 'screen', props: expect.objectContaining({ state: 'hover', screen: 'crop', shown: 60 }) });
+    return {
+      compiler,
+      template: componentTemplateOf(component) ?? '',
+      inputs: inputInitialsOf(readFileSync(component, 'utf8')),
+      states,
+      branch: '@if (screen())',
+    };
+  };
+
+  it('uses the authored crop-toggle inputs when the app has no variant-cell (B1064)', async () => {
+    expect(missingStateOf(await variantCellOf())).toEqual({
+      state: 'screen',
+      props: expect.objectContaining({ state: 'hover', screen: 'crop', shown: 60 }),
+    });
+  }, 120_000);
+
+  it('drives the Studio variant-cell screen branch with the live winter cell inputs (B1064)', async () => {
+    const liveProps = {
+      state: 'winter',
+      variant: 'built',
+      frameKey: 'built winter',
+      width: 512,
+      height: 512,
+      shown: 512,
+      screen: null,
+    };
+
+    expect(missingStateOf({ ...(await variantCellOf()), liveProps })).toEqual({
+      state: 'screen',
+      props: { ...liveProps, screen: 'crop' },
+    });
+  }, 120_000);
+
+  it('keeps the built System sketch crop when VariantCell has no authored screen state (B1064)', async () => {
+    const variantCell = await variantCellOf();
+    const states = Object.fromEntries(
+      Object.entries(variantCell.states).filter(([, props]) => !(props as { screen?: unknown }).screen),
+    );
+    const liveProps = {
+      state: 'part',
+      variant: 'a',
+      frameKey: 'a part',
+      width: 1440,
+      height: 900,
+      shown: 1260,
+      crop: 'scale(2.4) translate(-519px, -337px)',
+      screen: 'crop',
+    };
+
+    expect(missingStateOf({ ...variantCell, states, liveProps })).toEqual({ state: 'screen', props: liveProps });
   }, 120_000);
 });

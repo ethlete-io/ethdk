@@ -6,6 +6,8 @@ import { STATE_UNDESIGNED_RULE } from '../build-ready-contract';
 import { withHarnessUrl } from '../harness-server';
 import { compareFrameOf, harnessShotOf } from '../harness-shot';
 import { harnessUrlOf } from '../part-compare';
+import { LiveError } from '../live-compare';
+import { liveBuiltShotOf } from '../live-built-shot';
 import { Problem } from '../problem';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { builtPictureModuleOf } from './part-definition';
@@ -42,7 +44,10 @@ export type ShootBuilt = (options: {
   part: string;
   state: string;
   props: Record<string, unknown>;
-}) => Promise<Buffer | string>;
+  branch?: string;
+}) => Promise<Buffer | string | BuiltShot>;
+
+type BuiltShot = { picture: Buffer; props: Record<string, unknown> };
 
 const DEFAULT_EXPORT = 'export default definePart';
 
@@ -214,20 +219,24 @@ export const openUndesignedSketches = async (options: {
       continue;
     }
 
-    const picture = await options.shoot({
+    const shot = await options.shoot({
       target,
       product,
       part,
       state: problem.missing.state,
       props: problem.missing.props,
+      branch,
     });
 
-    if (typeof picture === 'string') {
-      log(`undesigned state: ${part} ${branch} - the app picture failed: ${picture}`);
+    if (typeof shot === 'string') {
+      log(`undesigned state: ${part} ${branch} - the app picture failed: ${shot}`);
       continue;
     }
 
-    const opened = openUndesignedSketch({ target, product, part, branch, missing: problem.missing, picture });
+    const { picture, props } = Buffer.isBuffer(shot) ? { picture: shot, props: problem.missing.props } : shot;
+    const missing = { ...problem.missing, props };
+
+    const opened = openUndesignedSketch({ target, product, part, branch, missing, picture });
 
     log(
       typeof opened === 'string'
@@ -237,7 +246,7 @@ export const openUndesignedSketches = async (options: {
   }
 };
 
-export const shootBuiltState: ShootBuilt = async ({ target, product, part, state, props }) => {
+export const shootBuiltState: ShootBuilt = async ({ target, product, part, state, props, branch }) => {
   const frame = compareFrameOf({ presets: product.presets, part, preset: null });
 
   if (typeof frame === 'string') return frame;
@@ -253,12 +262,23 @@ export const shootBuiltState: ShootBuilt = async ({ target, product, part, state
       target,
       product,
       url: undefined,
-      run: (url) =>
-        harnessShotOf({
+      run: async (url) => {
+        const live =
+          branch === undefined
+            ? null
+            : await liveBuiltShotOf({ target, product, browser, url, part, branch, props }).catch((error: unknown) => {
+                if (error instanceof LiveError) return null;
+                throw error;
+              });
+        const shown = live?.props ?? props;
+        const picture = await harnessShotOf({
           browser,
-          url: harnessUrlOf({ url, part, state, props, layout: frame.layout }),
+          url: harnessUrlOf({ url, part, state, props: shown, layout: frame.layout }),
           size: frame.size,
-        }),
+        });
+
+        return { picture, props: shown };
+      },
     });
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
