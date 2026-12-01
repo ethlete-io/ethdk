@@ -99,7 +99,7 @@ async function refreshAgentRuns($: EngineInterface, sessionId: string, now: numb
     await update($, toolRuns, () => paired.claimed);
     await update($, waitingCalls, () => open);
   }
-  setStatus($, statusOf(next, now));
+  setStatus($, statusOf(next, sessionId, now));
 }
 
 async function refresh($: EngineInterface) {

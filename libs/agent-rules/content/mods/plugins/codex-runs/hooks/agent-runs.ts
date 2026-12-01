@@ -263,8 +263,8 @@ export function durationOf(run: { startedAt: number; endedAt: number | null }, n
   return minutes ? `${minutes}m${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`;
 }
 
-export function statusOf(runs: AgentRun[], now: number) {
-  const running = runs.filter((run) => run.state === 'running');
+export function statusOf(runs: AgentRun[], session: string, now: number) {
+  const running = runs.filter((run) => run.state === 'running' && run.session === session);
   if (running.length === 0) return undefined;
   const oldest = Math.min(...running.map((run) => run.startedAt));
   return `Codex: ${running.length} running, ${Math.max(0, Math.floor((now - oldest) / 60_000))}m`;

@@ -147,8 +147,16 @@ describe('codex-agent runs', () => {
     const running = runOf();
     const done = runOf({ index: { ...index, endedAt: started + 1000 } });
 
-    expect(statusOf([running, done], started + 3 * 60_000 + 5000)).toBe('Codex: 1 running, 3m');
-    expect(statusOf([done], started)).toBeUndefined();
+    expect(statusOf([running, done], 'session-a', started + 3 * 60_000 + 5000)).toBe('Codex: 1 running, 3m');
+    expect(statusOf([done], 'session-a', started)).toBeUndefined();
+  });
+
+  it('counts only the running runs the own session started in the status line', () => {
+    const own = runOf();
+    const other: AgentRun = { ...own, id: 'other', session: 'session-b' };
+
+    expect(statusOf([own, other], 'session-a', started + 60_000)).toBe('Codex: 1 running, 1m');
+    expect(statusOf([other], 'session-a', started + 60_000)).toBeUndefined();
   });
 
   it('toasts a run of the own session once it leaves running', () => {
