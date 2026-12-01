@@ -46,7 +46,7 @@ How the doc session and the builder work. A process change edits this page.
 
 - A decision of the human becomes a test with a one-sentence comment, or a tool (a live check, or a generator for the base of a sketch). No ADRs.
 - Before a question, search the tests and this page; a repeated question is a defect. Every question has a recommendation.
-- An SDK request from a consumer needs a case the human confirmed (screen and reason). An agent fix in a consumer is no reason for SDK API.
+- An SDK request from a consumer needs a case the human confirmed (screen and reason). An agent fix in a consumer is no reason for SDK API. An SDK API stays only if a plain CSS rule in the consumer cannot do the same.
 - How a thing looks is never a question: the builder builds its pick, checks its shot and merges the ready sketch; the human reviews the merged state.
 
 ## Rules about rules
