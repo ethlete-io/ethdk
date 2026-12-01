@@ -146,7 +146,7 @@ describe('readFreshLibBuild', () => {
     async () => {
       const directory = mkdtempSync(join(tmpdir(), 'cli-lib-build-lock-'));
       const { state, stale, rebuild } = fakeBuild();
-      const parent = spawn('sh', ['-c', 'sleep 0 & echo $!; exec sleep 5'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const parent = spawn('sh', ['-c', 'sleep 0.3 & echo $!; exec sleep 5'], { stdio: ['ignore', 'pipe', 'ignore'] });
       const zombie = Number((await once(parent.stdout, 'data'))[0].toString().trim());
 
       try {
