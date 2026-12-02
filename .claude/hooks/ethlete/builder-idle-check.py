@@ -186,7 +186,15 @@ def role_launch(roles):
     return re.compile(BUILDER_SKILL_LAUNCH.pattern + rf"|<command-args>\s*resume\s+(?:{names})\b")
 
 
+QUOTED_ARGUMENT = re.compile(r'"(?:[^"\\]|\\.)*"' + r"|'[^']*'", re.S)
+
+
+def literal_quotes_removed(command):
+    return QUOTED_ARGUMENT.sub(lambda quoted: quoted[0] if "$(" in quoted[0] else '""', command)
+
+
 def is_watcher(command):
+    command = literal_quotes_removed(command)
     if WATCHER_COMMAND.search(command) or SERVER_COMMAND.search(command):
         return True
     return bool(CI_POLL.search(command) and LOOP.search(command) and "sleep" in command)

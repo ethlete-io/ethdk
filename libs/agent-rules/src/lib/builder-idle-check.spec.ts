@@ -138,6 +138,17 @@ describe('builder-idle-check', () => {
     expect(result?.reason).toContain('still watching: Watch CI run 45579656348 until it ends');
   });
 
+  // A server command quoted inside an argument, here a Codex prompt, is not a running server.
+  it('counts a Codex run whose prompt mentions a server command', () => {
+    expect(runHook({ transcript: 'codex-resume-running', localConfig: { builderSlots: 1 } })).toBeNull();
+  });
+
+  it('still treats a CI poll loop with a quoted command substitution as a watcher', () => {
+    expect(runHook({ transcript: 'ci-poll-watcher', localConfig: { builderSlots: 1 } })?.reason).toContain(
+      'still watching: Watch CI run for the pushed B1000 fixes',
+    );
+  });
+
   it('stays silent in a session that is not the builder', () => {
     expect(runHook({ transcript: 'non-builder' })).toBeNull();
   });
