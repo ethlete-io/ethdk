@@ -62,11 +62,9 @@ Geparkt: B1093 Built-Bild auf lesbarem Grund (01.12. für B1095): erledigter Thr
 Geparkt: B931 Spec-Sweep wieder grün (01.12. für B1096): cbea4a36c1 gebaut; wartet auf den nächsten Spec-Sweep-Lauf auf next.
 Geparkt: B1070 Kommentar auf den ganzen Sketch (01.12. für B1097): noch nichts gebaut; Tom weiß noch nicht, wie es aussehen soll.
 
-
 Geparkt: B814 Tempo-Plan Paket 1: Maschinen (01.12. für B1102): offen `VERDACCIO_NPM_TOKEN` von heavy.mjs weitergeben oder laut scheitern (wieder gesehen 02.12.: fifagg-Lauf lint+test aus ../fifagg-frontend-sc1 scheiterte auf rack am fehlenden Token, lief dann lokal), `--forward 4500..4505` dokumentieren; fifagg-Visual auf rack noch nicht pixelgleich.
 
 Geparkt: B1082 Codex-Zeile nur in der startenden Session (54e1bee397 gebaut, Biss rot/grün): wartet auf den Shot von Doc- und Builder-Pane nach einem Codex-Lauf; 01.12. geparkt für B1103.
-
 
 Geparkt: B1073 Schnellste Design-Schleife ist im Sketch (01.12. für B1022): Runde 2 mit echter Änderung ~13,8 s statt Ziel 10 s; r16-r18 brachten nichts (r18 Bild-Store: Treffer 86/22, aber 9038 vs. 8955 ms); nächster Hebel r19 = die parallele Kette render-check / undeclared / missing-states (je ~6-7 s) kürzen.
 
