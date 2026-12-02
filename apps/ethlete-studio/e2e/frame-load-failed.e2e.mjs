@@ -19,6 +19,9 @@ import { copyPart } from './copy-part.mjs';
 const root = resolve(import.meta.dirname, '../../..');
 const args = process.argv.slice(2);
 const built = args.includes('--built') ? resolve(args[args.indexOf('--built') + 1]) : undefined;
+const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+const onlyCase = valueOf('--case');
+const skipCase = valueOf('--skip-case');
 
 process.env['DE_PORT'] ??= '4478';
 
@@ -487,7 +490,9 @@ const results = await withStudio(
   async (context) => {
     const rows = [];
 
-    for (const testCase of CASES) {
+    for (const testCase of CASES.filter(
+      ({ name }) => (!onlyCase || name.includes(onlyCase)) && (!skipCase || !name.includes(skipCase)),
+    )) {
       const startedAt = performance.now();
 
       rows.push({ name: testCase.name, ...(await testCase.run(context)), ms: performance.now() - startedAt });

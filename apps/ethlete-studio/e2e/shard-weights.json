@@ -152,7 +152,7 @@
   "Sketches :: zoom chip sits at the canvas bottom right": 3.9,
   "Sketches :: zoom chip sits at the canvas bottom right, the toolbar at the same bottom inset (B1008)": 3.9,
   "Standalone :: frame-link.e2e.mjs": 38,
-  "Standalone :: frame-load-failed.e2e.mjs": 135.2,
+  "Standalone :: frame-load-failed.e2e.mjs": 62,
   "Standalone :: frame-scrollbar.e2e.mjs": 3.6,
   "Standalone :: frontend-restart.e2e.mjs": 25.7,
   "Standalone :: project-switch.e2e.mjs": 38.5,

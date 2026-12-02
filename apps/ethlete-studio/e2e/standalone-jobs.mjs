@@ -5,7 +5,14 @@ export const STANDALONE_PAGE = 'Standalone';
 
 export const STANDALONE_FILES = [
   { file: 'frame-link.e2e.mjs', takesBuilt: true },
-  { file: 'frame-load-failed.e2e.mjs', takesBuilt: true, ownShard: true },
+  {
+    file: 'frame-load-failed.e2e.mjs',
+    name: 'frame-load-failed.e2e.mjs#many-states',
+    args: ['--case', 'many states'],
+    takesBuilt: true,
+    ownShard: true,
+  },
+  { file: 'frame-load-failed.e2e.mjs', args: ['--skip-case', 'many states'], takesBuilt: true },
   { file: 'frame-scrollbar.e2e.mjs', takesBuilt: false },
   { file: 'frontend-restart.e2e.mjs', takesBuilt: true },
   { file: 'project-switch.e2e.mjs', takesBuilt: true },
@@ -22,10 +29,11 @@ export const standaloneJobsOf = ({ only, pageGroups } = {}) =>
     ({ file }) =>
       (!only || only.split('|').some((part) => file.includes(part))) &&
       (!pageGroups || pageGroups.includes(STANDALONE_PAGE)),
-  ).map(({ file, takesBuilt, ownShard = false }) => ({
+  ).map(({ file, name = file, args = [], takesBuilt, ownShard = false }) => ({
     page: STANDALONE_PAGE,
-    name: file,
+    name,
     file,
+    args,
     takesBuilt,
     ownShard,
   }));
@@ -44,7 +52,11 @@ export const runStandalone = (job, { built, port, env = process.env }) =>
     const startedAt = performance.now();
     const child = spawn(
       process.execPath,
-      [join(import.meta.dirname, job.file), ...(job.takesBuilt && built ? ['--built', built] : [])],
+      [
+        join(import.meta.dirname, job.file),
+        ...(job.args ?? []),
+        ...(job.takesBuilt && built ? ['--built', built] : []),
+      ],
       { env: { ...env, DE_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] },
     );
     let output = '';

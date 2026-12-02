@@ -82,7 +82,7 @@ test('every standalone e2e file runs in exactly one of the 10 shards', () => {
       .map((line) => line.trim().split(/\s+/).at(-1)),
   );
 
-  assert.deepEqual(listed.toSorted(), STANDALONE_FILES.map(({ file }) => file).toSorted());
+  assert.deepEqual(listed.toSorted(), STANDALONE_FILES.map(({ file, name = file }) => name).toSorted());
 });
 
 test('each ownShard job runs alone in one of the last shards', () => {
