@@ -330,10 +330,16 @@ const createQueryParamOverlayOpener = <TComponent extends object, TResult>(
     return !!navigation && !navigation.extractedUrl.queryParamMap.has(definition.queryParamKey);
   };
 
+  const normalizeUrl = (value: string) => value.replace(/^\/?(?=$|[?#])/, '/');
+
+  const popstatePending = () => normalizeUrl(location.path(true)) !== normalizeUrl(untracked(url));
+
   const clearQueryParam = () => {
     if (untracked(queryParamValue) === null) return;
 
-    if (pendingNavigationDropsParam()) {
+    // Angular starts a popstate navigation in a timer: the browser URL has moved, the router URL has not.
+    // A second location.back() here would leave one entry too many.
+    if (pendingNavigationDropsParam() || popstatePending()) {
       ownEntryUrl = null;
 
       return;

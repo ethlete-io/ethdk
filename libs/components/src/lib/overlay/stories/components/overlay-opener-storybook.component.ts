@@ -11,7 +11,7 @@ import { OverlayMainDirective } from '../../overlay-main.directive';
 import { createOverlayOpener } from '../../overlay-opener';
 import { OverlayTitleDirective } from '../../overlay-title.directive';
 import { QueryParamOverlayLinkDirective } from '../../query-param-overlay-link.directive';
-import { dialogOverlayStrategy } from '../../strategies';
+import { dialogOverlayStrategy, rightSheetOverlayStrategy } from '../../strategies';
 
 @Component({
   selector: 'et-sb-qp-overlay',
@@ -63,6 +63,52 @@ const demoOverlay = defineQueryParamOverlay({
   strategies: dialogOverlayStrategy({ maxWidth: '480px' }),
   panelClass: 'et-sb-qp-panel',
   queryParamKey: 'demo',
+});
+
+@Component({
+  selector: 'et-sb-sheet-qp-overlay',
+  template: `
+    <div etOverlayHeader>
+      <h2 class="text-h6 font-title" etOverlayTitle>Sheet query-param overlay</h2>
+    </div>
+
+    <et-overlay-body>
+      <p class="text-medium text-white/70">
+        Driven by the <code class="rounded bg-white/10 px-1 py-0.5 text-small">?sheet=</code> query param. Current
+        value: <strong class="font-semibold text-white">{{ overlayQueryParam() }}</strong>
+      </p>
+    </et-overlay-body>
+
+    <div class="flex justify-end" etOverlayFooter>
+      <button et-button etOverlayClose size="sm" variant="outline">Close</button>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [
+    BUTTON_IMPORTS,
+    OverlayHeaderDirective,
+    OverlayBodyComponent,
+    OverlayFooterDirective,
+    OverlayTitleDirective,
+    OverlayCloseDirective,
+  ],
+  hostDirectives: [OverlayMainDirective],
+  styles: `
+    et-sb-sheet-qp-overlay {
+      display: block;
+      width: 100%;
+    }
+  `,
+})
+export class SheetQueryParamOverlayComponent {
+  public overlayQueryParam = model<string>();
+}
+
+const sheetOverlay = defineQueryParamOverlay({
+  component: SheetQueryParamOverlayComponent,
+  strategies: rightSheetOverlayStrategy(),
+  panelClass: 'et-sb-qp-panel',
+  queryParamKey: 'sheet',
 });
 
 @Component({
@@ -142,6 +188,7 @@ const mergeDemoOverlay = defineOverlay({
           Open via link
         </a>
         <button (click)="demo.close()" et-button size="sm" variant="transparent">Close</button>
+        <button (click)="sheet.open('one')" et-button size="sm" variant="outline">Open sheet</button>
       </div>
 
       <p class="text-small text-white/50">
@@ -186,6 +233,8 @@ export class OverlayOpenerStorybookComponent {
 
   // Initialized once - reacts to any ?demo= param for the component's lifetime.
   protected demo = createOverlayOpener(demoOverlay);
+
+  protected sheet = createOverlayOpener(sheetOverlay);
 
   protected lastMergeResult = signal<string | null>(null);
 

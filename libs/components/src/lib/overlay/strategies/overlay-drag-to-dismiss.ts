@@ -82,6 +82,18 @@ const resolvePhysicalDirection = (
   return pointsToStart === isRtl ? 'to-right' : 'to-left';
 };
 
+const SYSTEM_EDGE_GESTURE_ZONE = 20;
+
+const startsInSystemEdgeZone = (event: PointerEvent, el: HTMLElement) => {
+  const viewportWidth = el.ownerDocument.documentElement.clientWidth;
+  const nearLeft = event.clientX < SYSTEM_EDGE_GESTURE_ZONE;
+  const nearRight = viewportWidth - event.clientX < SYSTEM_EDGE_GESTURE_ZONE;
+
+  if (!nearLeft && !nearRight) return false;
+
+  return getComputedStyle(el).direction === 'rtl' ? nearRight : nearLeft;
+};
+
 const isVerticalDismiss = (direction: OverlayDragToDismissPhysicalDirection) =>
   direction === 'to-bottom' || direction === 'to-top';
 
@@ -453,6 +465,7 @@ export const enableDragToDismiss = (context: DragToDismissContext): DragToDismis
         if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
         if (isInteractivePointerTarget(event.target as HTMLElement)) return;
         if (claimsPointerAxis(event.target as HTMLElement, { boundary: el, axis: dismissAxisName })) return;
+        if (event.pointerType === 'touch' && startsInSystemEdgeZone(event, el)) return;
 
         // A settle still animating would otherwise smooth the drag and leave the overlay's real
         // position behind its tracked one.
