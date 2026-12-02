@@ -9,20 +9,25 @@ import { SHELL_LABELS } from '../i18n/shell-labels';
 import { CANVAS_LIVE_REST_MS } from '../components/design-canvas/design-canvas.component';
 import { FRAME_UNREPORTED_PAINT_MS } from '../components/design-canvas/frame-paint';
 import {
-  buildReadySampleOf,
   DEVELOPER_REASONS_SAMPLE,
   BuildReadySample,
   LEGACY_CALL_SAMPLE,
   LISTING_ERROR_SAMPLE,
-  OPEN_POINTS_SAMPLE,
   FOLDED_STATES_SAMPLE,
-  PART_EXCEPTIONS_SAMPLE,
   SYSTEM_COMMENT_WRITER_SAMPLE,
-  SYSTEM_COMMENTS_SAMPLE,
-  systemThreadSampleOf,
   THEME_SWITCHES_SAMPLE,
 } from '../design-parts/system-page/system-page-sample';
+import {
+  FARN_SYSTEM_COMMENTS,
+  FARN_SYSTEM_EXCEPTIONS,
+  FARN_SYSTEM_OPEN_POINTS,
+  FARN_SYSTEM_PART,
+  FARN_SYSTEM_TREE,
+  farnBuildReadyOf,
+  farnSystemThreadOf,
+} from './design-harness-system-farn';
 import { DesignHarnessSketchShotsComponent } from './design-harness-sketch-shots.component';
+import { DesignHarnessSystemShotComponent } from './design-harness-system-shot.component';
 import { DesignHarnessUpdateStageComponent } from './design-harness-update-stage.component';
 import {
   SKETCH_ADDED_STATE,
@@ -471,13 +476,17 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
       : props;
   },
   'pages/system': ({ build, call, listingError, folded, comments, developer, thread, ...props }) => {
-    const exceptions = PART_EXCEPTIONS_SAMPLE;
-    const openCount = OPEN_POINTS_SAMPLE.reduce((sum, group) => sum + group.lines.length, exceptions.length);
+    const exceptions = FARN_SYSTEM_EXCEPTIONS;
+    const openCount = FARN_SYSTEM_OPEN_POINTS.reduce((sum, group) => sum + group.lines.length, exceptions.length);
 
     return {
       exceptions,
+      openPoints: FARN_SYSTEM_OPEN_POINTS,
       ...props,
       shell: { ...SHELL_SAMPLE, product: 'farn' },
+      tree: FARN_SYSTEM_TREE,
+      part: `components/${FARN_SYSTEM_PART}`,
+      frame: FARN_SYSTEM_PART,
       listingError: listingError ? LISTING_ERROR_SAMPLE : null,
       call: call ? { ...LEGACY_CALL_SAMPLE, transferred: call === 'transferred' } : null,
       themeSwitches: call ? THEME_SWITCHES_SAMPLE : [],
@@ -491,17 +500,17 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
         : {}),
       ...(comments
         ? {
-            comments: SYSTEM_COMMENTS_SAMPLE,
+            comments: FARN_SYSTEM_COMMENTS,
             selectedComment:
               props['draft'] === undefined
-                ? (SYSTEM_COMMENTS_SAMPLE[(thread as number | undefined) ?? 0]?.id ?? null)
+                ? (FARN_SYSTEM_COMMENTS[(thread as number | undefined) ?? 0]?.id ?? null)
                 : null,
             writer: SYSTEM_COMMENT_WRITER_SAMPLE,
-            thread: thread === undefined ? null : systemThreadSampleOf(thread as number),
+            thread: thread === undefined ? null : farnSystemThreadOf(thread as number),
           }
         : {}),
       buildReady: {
-        ...buildReadySampleOf(
+        ...farnBuildReadyOf(
           (build as BuildReadySample | undefined) ?? (props['nothingOpen'] ? 'ready' : 'blocked'),
           openCount,
         ),
@@ -514,6 +523,7 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
 /** Template inputs a part takes, read from `templates()` of a component the harness creates beside it. */
 export const DESIGN_HARNESS_TEMPLATES: Record<string, Type<{ templates: () => Record<string, unknown> }>> = {
   'pages/sketches': DesignHarnessSketchShotsComponent,
+  'pages/system': DesignHarnessSystemShotComponent,
 };
 
 /** Providers the harness mounts a part with, beside its own. */
