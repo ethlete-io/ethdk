@@ -1,5 +1,11 @@
 # @ethlete/studio
 
+## 0.1.0-next.6
+
+### Patch Changes
+
+- `sketch cases --not` now also drops hover and focus cases that come from a control of the part, so `sketch ready` no longer asks for a state for them.
+
 ## 0.1.0-next.5
 
 ### Patch Changes
