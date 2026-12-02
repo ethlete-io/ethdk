@@ -1,0 +1,15 @@
+● The e2e run started in the background. I report when it ends.
+
+✻ Worked for 2m 14s
+
+──────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ e2e-progress: run1 w1 588/655 ✓525 ✘37 -26 ~1m left
+  ⏵⏵ auto mode on · 9 background tasks · ↓ to manage
+
+  ● main
+  ◯ general-purpose  waiting on 1 shell · Visual re-record · since 1:49 PM
+  ◯ general-purpose  Waiting for Playwright E2E run              56m 25s · ↓ 85.2k tokens
+  ◯ general-purpose  Checking project.json build con… stopped · 19m 30s · ↓ 88.8k tokens
+  ↓ 2 more

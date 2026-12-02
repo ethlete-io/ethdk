@@ -395,6 +395,17 @@ process.stdin.on('data', (data) => {
   );
 
   it.skipIf(!hasTmux)(
+    'treats a captured idle pane with a "Waiting for" background agent row as idle',
+    () => {
+      const { log } = restartOverFixture('real-agent-panel', 'claude-pane-idle-agent-panel-waiting.txt');
+
+      expect(log).not.toMatch(/busy:/);
+      expect(log).not.toMatch(/gave up after/);
+    },
+    30_000,
+  );
+
+  it.skipIf(!hasTmux)(
     'tells the caller and each --notify agent when a draft blocks the restart and when it gives up',
     () => {
       const agent = `claude-notice-${process.pid}`;

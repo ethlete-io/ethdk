@@ -557,10 +557,11 @@ const BACKGROUND_FOOTER = /\b\d+ (?:shells?|agents?)\b/i;
  */
 const SGR = `${String.fromCharCode(27)}\\[([0-9;]*)m`;
 const BUSY_TEXT = /esc to interrupt|Waiting for/i;
-const isTranscript = (line) => /^\s*[●⎿]/.test(line);
+const isTranscript = (line) => /^\s*[●⎿◯]/.test(line);
 /**
  * The line that shows a running turn: the spinner line right above the input box, or a footer line below it.
- * A transcript line (`●`, `⎿`) never counts, since an agent can end its turn with its own "Waiting for ..." text.
+ * A transcript line (`●`, `⎿`) or a background agent row (`◯`) never counts, since its own text can read
+ * "Waiting for ...".
  */
 const busyLineOf = (lines) => {
   const bottom = lastRuleIndex(lines);
