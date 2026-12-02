@@ -1861,7 +1861,7 @@ const addedGapLinesOf = async (
   return lines;
 };
 
-const undeclaredLinesOf = (options: VariantGapsOptions) =>
+export const undeclaredLinesOf = (options: VariantGapsOptions) =>
   addedGapLinesOf(options, {
     addedOf: addedUndeclaredControlsOf,
     partsOf: (variant, changed) =>

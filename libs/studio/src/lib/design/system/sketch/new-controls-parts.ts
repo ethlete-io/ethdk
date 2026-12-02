@@ -31,7 +31,7 @@ export const partsWithNewControlsOf = async (options: {
         : undefined;
       const current = product.parts.find((entry) => partKeyOf(entry) === part);
 
-      if (!drawn || !current) return true;
+      if (!drawn || !current || drawn.cssSource !== current.cssSource) return true;
 
       try {
         const [unchanged, variantModule, productModule] = await Promise.all([

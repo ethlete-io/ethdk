@@ -3,13 +3,14 @@ import { partsWithNewControlsOf } from './new-controls-parts';
 import { unchangedStatesOf } from './unchanged-states';
 import { ResolvedProduct } from '../resolve-product';
 import { Sketch } from './sketch';
+import { overlaySketch } from './overlay';
 
 vi.mock('./unchanged-states', () => ({ unchangedStatesOf: vi.fn() }));
 vi.mock('./overlay', () => ({
-  overlaySketch: () => ({
+  overlaySketch: vi.fn(() => ({
     sketched: ['elements/hero'],
     parts: [{ layer: 'elements', name: 'hero', file: '/sketch/hero.ts' }],
-  }),
+  })),
 }));
 
 const product = {
@@ -49,6 +50,19 @@ describe('partsWithNewControlsOf', () => {
     expect(
       await run({ '/sketch/hero.ts': { states, controls: {} }, '/product/hero.ts': { states, controls } }),
     ).toEqual(['elements/hero']);
+  });
+
+  it('keeps a part whose stylesheet differs without comparing its states', async () => {
+    const same = { states: { rest: {}, open: {} }, controls };
+
+    vi.mocked(unchangedStatesOf).mockClear();
+    vi.mocked(overlaySketch).mockReturnValueOnce({
+      sketched: ['elements/hero'],
+      parts: [{ layer: 'elements', name: 'hero', file: '/sketch/hero.ts', cssSource: '.a{}' }],
+    } as never);
+
+    expect(await run({ '/sketch/hero.ts': same, '/product/hero.ts': same })).toEqual(['elements/hero']);
+    expect(unchangedStatesOf).not.toHaveBeenCalled();
   });
 
   it('keeps a part the variant does not hold of its own', async () => {
