@@ -4,6 +4,7 @@ import {
   computed,
   ElementRef,
   input,
+  linkedSignal,
   model,
   output,
   TemplateRef,
@@ -212,7 +213,7 @@ export const FRAME_HEAD_CLASS =
         </ethlete-canvas-frames>
       } @else {
         @if (canvas(); as canvas) {
-          <ng-container *ngTemplateOutlet="canvas; context: { $implicit: thread() ? threadCard : null }" />
+          <ng-container *ngTemplateOutlet="canvas; context: { $implicit: openThread() ? threadCard : null }" />
         } @else {
           <ethlete-canvas-frames
             [fitted]="fit()"
@@ -347,7 +348,7 @@ export const FRAME_HEAD_CLASS =
     </ethlete-shell-page>
 
     <ng-template #threadCard>
-      @if (thread(); as opened) {
+      @if (openThread(); as opened) {
         <ethlete-thread-card
           [(text)]="replyText"
           [place]="opened.place"
@@ -357,7 +358,7 @@ export const FRAME_HEAD_CLASS =
           (replyComment)="replyComment.emit($event)"
           (resolveThread)="resolveThread.emit()"
           (withdrawComment)="withdrawComment.emit($event)"
-          (dismiss)="closeThread.emit()"
+          (dismiss)="closeOpenThread()"
         />
       }
     </ng-template>
@@ -473,14 +474,20 @@ export class SystemPageComponent {
   protected readonly FRAME_CLASS = FRAME_CLASS;
   protected readonly FRAME_HEAD_CLASS = FRAME_HEAD_CLASS;
 
+  protected openThread = linkedSignal({ source: this.thread, computation: (thread) => thread });
   public groups = computed(() => (this.nothingOpen() ? [] : this.openPoints()));
   public openExceptions = computed(() => (this.nothingOpen() ? [] : this.exceptions()));
   protected threadAt = computed(() => {
-    const id = this.thread()?.id;
+    const id = this.openThread()?.id;
 
     return this.comments()?.find((comment) => comment.id === id)?.at ?? null;
   });
   protected callFrame = computed(() => this.call()?.slug.split('/').pop() ?? '');
+
+  protected closeOpenThread() {
+    this.openThread.set(null);
+    this.closeThread.emit();
+  }
 
   protected setComments(on: boolean) {
     this.commentMode.set(on);

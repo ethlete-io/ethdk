@@ -163,6 +163,12 @@ describe('DESIGN_HARNESS_SAMPLES', () => {
     expect(sample?.({})['listingError']).toBeNull();
   });
 
+  it('draws the system page in the farn product the design draws, not in studio', () => {
+    const shell = DESIGN_HARNESS_SAMPLES['pages/system']?.({})['shell'] as { product: string };
+
+    expect(shell.product).toBe('farn');
+  });
+
   it('tints the hovered stepper field as a translucent wash, not the full light interaction colour', () => {
     const count = /<span[^>]*data-farn-count/.exec(sampleStepper('count-hover'))?.[0] ?? '';
 

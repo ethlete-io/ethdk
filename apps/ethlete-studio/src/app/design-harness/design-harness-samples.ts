@@ -477,6 +477,7 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
     return {
       exceptions,
       ...props,
+      shell: { ...SHELL_SAMPLE, product: 'farn' },
       listingError: listingError ? LISTING_ERROR_SAMPLE : null,
       call: call ? { ...LEGACY_CALL_SAMPLE, transferred: call === 'transferred' } : null,
       themeSwitches: call ? THEME_SWITCHES_SAMPLE : [],

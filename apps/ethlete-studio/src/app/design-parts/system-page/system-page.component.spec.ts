@@ -86,6 +86,10 @@ describe('SystemPageComponent', () => {
 
     expect(withdrawn).toEqual([1]);
     expect(closed).toEqual([true]);
+
+    await fixture.whenStable();
+
+    expect(root.querySelector('ethlete-thread-card')).toBeNull();
   });
 
   it('shows a failed listing as an error card with the reason, an empty tree and no frames', async () => {
