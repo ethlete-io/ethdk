@@ -1317,8 +1317,23 @@ test.describe('stream / pip over a sheet', () => {
 test.describe('stream / dialog opened from a pip window', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only');
 
-  test('a dialog opened from one of two pip windows stays below both of them', async ({ page }) => {
+  test('a dialog opened from one of two pip windows stays below both of them', async ({ page }, testInfo) => {
     await blockThirdParty(page);
+    const feeds = [
+      { channel: 'xqc', label: 'PiP 1', background: '#155e75' },
+      { channel: 'asmongold247', label: 'PiP 2', background: '#6b21a8' },
+    ];
+
+    for (const { channel, label, background } of feeds) {
+      await page.route(`https://player.kick.com/${channel}?*`, (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: `<!doctype html><body style="margin:0;min-height:100vh;display:grid;place-items:center;
+            background:${background};color:white;font:600 36px system-ui">${label}</body>`,
+        }),
+      );
+    }
+
     const root = await openStory(page, KICK_TWO_PIP_STORY_ID);
 
     await root.getByRole('button', { name: 'Enter PIP first' }).click();
@@ -1341,9 +1356,38 @@ test.describe('stream / dialog opened from a pip window', () => {
     await revealTitleBar(secondWindow);
     await secondWindow.getByRole('button', { name: 'Focus' }).click();
 
-    const dialog = page.getByText('Match details');
+    const dialog = page.locator('.et-overlay-runtime-pane').filter({ hasText: 'Match details' });
 
     await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveCSS('opacity', '1');
+    await expect(pipWindows.nth(0).frameLocator('iframe').getByText('PiP 1')).toBeVisible();
+    await expect(pipWindows.nth(1).frameLocator('iframe').getByText('PiP 2')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('overlap.png') });
+
+    const dialogBox = await boxOf(dialog);
+
+    for (let index = 0; index < 2; index++) {
+      const pipWindow = pipWindows.nth(index);
+      const box = await boxOf(pipWindow);
+      const x = Math.max(box.x, dialogBox.x);
+      const y = Math.max(box.y, dialogBox.y);
+      const width = Math.min(box.x + box.width, dialogBox.x + dialogBox.width) - x;
+      const height = Math.min(box.y + box.height, dialogBox.y + dialogBox.height) - y;
+
+      expect(width, `pip window ${index} overlaps the dialog horizontally`).toBeGreaterThan(0);
+      expect(height, `pip window ${index} overlaps the dialog vertically`).toBeGreaterThan(0);
+
+      const hit = await pipWindow.evaluate((windowElement, point) => {
+        const element = document.elementFromPoint(point.x, point.y);
+
+        return { pip: windowElement.contains(element), dialog: !!element?.closest('.et-overlay-runtime-pane') };
+      }, centerOf({ x, y, width, height }));
+
+      expect(hit, `pip window ${index} is hit inside its overlap with the dialog`).toEqual({
+        pip: true,
+        dialog: false,
+      });
+    }
 
     const layers = await page.evaluate((selector) => {
       const zIndexOf = (element: Element | null | undefined) => Number(getComputedStyle(element as Element).zIndex);
@@ -1372,8 +1416,5 @@ test.describe('stream / dialog opened from a pip window', () => {
 
       expect(hitsWindow, `pip window ${index} is hit at its center`).toBe(true);
     }
-
-    await expect(page.locator('.et-overlay-runtime-pane')).toHaveCSS('opacity', '1');
-    await page.screenshot({ path: '.claude/handoffs/agent-results/b1140-standin.png' });
   });
 });

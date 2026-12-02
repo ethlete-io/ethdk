@@ -11,9 +11,9 @@ import { STREAM_SLOT_DEMO_STYLES } from './stream-slot-demo-styles';
 @Component({
   selector: 'et-sb-kick-player-slot-two-pip-dialog-content',
   template: `
-    <div class="p-6 bg-white text-black rounded-lg shadow-2xl">
+    <div class="min-h-[400px] p-6 bg-white text-black rounded-lg shadow-2xl">
       <p class="text-large font-semibold">Match details</p>
-      <p class="mt-2 text-small">Both PiP windows stay above this dialog.</p>
+      <p class="mt-2 text-small">Two streams are playing in picture-in-picture.</p>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -46,7 +46,9 @@ class KickPlayerSlotTwoPipPlayerComponent {
   public label = input.required<string>();
 
   protected openDialog() {
-    this.overlayManager.open(KickPlayerSlotTwoPipDialogContentComponent, { strategies: dialogOverlayStrategy() });
+    this.overlayManager.open(KickPlayerSlotTwoPipDialogContentComponent, {
+      strategies: dialogOverlayStrategy({ width: 'min(960px, 80%)' }),
+    });
   }
 }
 
