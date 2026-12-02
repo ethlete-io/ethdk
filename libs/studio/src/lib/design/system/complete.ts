@@ -1281,6 +1281,7 @@ const controlPartsOf = `((control) => [
 
 export const seeFrame = (options: {
   discover: boolean;
+  undeclaredOnly?: boolean;
   part: string;
   ownCss: string[];
   controlParts: Record<string, string | null>;
@@ -1443,6 +1444,9 @@ export const seeFrame = (options: {
     options: [...element.querySelectorAll(${JSON.stringify(OPTION_SELECTOR)})].filter((option) => ownerOf(option) === null && shown(option)).map((option) => ({ ...tagged(option), named: option.id !== '' && named.has(option.id), keyboard: isKeyboard(option) })),
   }));
   const discover = ${options.discover};
+  if (${options.undeclaredOnly ?? false}) return {
+    controls: [], surfaces: [], found: ${discoverControls}(root), items: [], overrides: [], backdrop: null,
+  };
   return {
     controls,
     surfaces,
@@ -1518,13 +1522,14 @@ const seeFrames = async (options: {
   base: string;
   frames: CompleteFrame[];
   part: string;
+  undeclaredOnly: boolean;
   ownCss: string[];
   controlParts: Record<string, string | null>;
   requested?: ServedRequest[];
   served?: ServedHashes;
   spare?: PageSlots['spare'];
 }): Promise<Sight> => {
-  const { browser, base, frames, part, ownCss, controlParts, requested, served, spare } = options;
+  const { browser, base, frames, part, undeclaredOnly, ownCss, controlParts, requested, served, spare } = options;
   const context = await browser.newContext();
   const outcomes: { seen?: SeenFrame; refused?: string; shot?: { state: string; png: Buffer } }[] = frames.map(
     () => ({}),
@@ -1548,11 +1553,30 @@ const seeFrames = async (options: {
       await awaitSettled(page);
 
       const found = (await page.evaluate(
-        seeFrame({ discover: frame.interaction === null, part, ownCss, controlParts, clip: frame.clip }),
+        seeFrame({
+          discover: frame.interaction === null,
+          undeclaredOnly,
+          part,
+          ownCss,
+          controlParts,
+          clip: frame.clip,
+        }),
       )) as Seen;
 
       if ('refused' in found) {
         outcome.refused = `${frame.state}: ${found.refused}`;
+
+        return;
+      }
+
+      if (undeclaredOnly) {
+        outcome.seen = {
+          state: frame.state,
+          interaction: frame.interaction,
+          controls: [],
+          surfaces: [],
+          found: found.found,
+        };
 
         return;
       }
@@ -1753,8 +1777,8 @@ type PartModule = {
 export type FrameAddress = { state: string; preset: string | null; width: number | null };
 
 /**
- * Draws every state of one part of the product, at rest and, unless `restOnly`, in each interaction it declares,
- * once at its first preset or width, and answers what each frame showed, or why its module did not load as a string.
+ * Draws a part's states and interactions at the first preset or width and answers what each frame
+ * showed, or why the module did not load. With `restOnly` or `undeclaredOnly`, draws only the rest frames.
  */
 export const seePart = async (options: {
   product: ResolvedProduct;
@@ -1764,11 +1788,12 @@ export const seePart = async (options: {
   load: (id: string) => Promise<unknown>;
   draw: <T>(job: (browser: Browser) => Promise<T>) => Promise<T>;
   restOnly?: boolean;
+  undeclaredOnly?: boolean;
   sketch?: SketchVariant | null;
   cache?: CompletenessCache;
   spare?: PageSlots['spare'];
 }) => {
-  const { product, part, system, base, load, draw, restOnly = false, sketch = null, cache, spare } = options;
+  const { product, part, system, base, load, draw, undeclaredOnly = false, sketch = null, cache, spare } = options;
   const key = partKeyOf(part);
   const loaded = await load(productModuleIdOf({ file: part.file, product: product.name, sketch }))
     .then((module) => ({ module: module as PartModule }))
@@ -1788,6 +1813,7 @@ export const seePart = async (options: {
   const preset = part.layer === 'pages' ? (presets[0] ?? null) : null;
   const width = preset === null ? (widths[0] ?? null) : null;
   const frames: CompleteFrame[] = [];
+  const restOnly = options.restOnly || undeclaredOnly;
 
   for (const state of states)
     for (const interaction of [null, ...(restOnly ? [] : interactions)]) {
@@ -1820,7 +1846,9 @@ export const seePart = async (options: {
   const controlParts = Object.fromEntries(
     Object.entries(declaredControlsOf(definition?.controls) ?? {}).map(([id, control]) => [id, control.part]),
   );
-  const cacheKey = cache ? cacheKeyOf([cache.salt, product.name, sketch, key, frames, ownCss, controlParts]) : null;
+  const cacheKey = cache
+    ? cacheKeyOf([cache.salt, product.name, sketch, key, frames, ownCss, controlParts, undeclaredOnly])
+    : null;
   const held = cache && cacheKey ? await servedHitOf(cache, cacheKey) : null;
   const requested: ServedRequest[] = [];
   const drawn = async (): Promise<Sight> => {
@@ -1830,6 +1858,7 @@ export const seePart = async (options: {
         base,
         frames,
         part: key,
+        undeclaredOnly,
         ownCss,
         controlParts,
         spare,
@@ -1976,7 +2005,7 @@ export const partsCompletenessOf = async (options: {
           spare: sparePages.spare,
           sketch,
           cache,
-          restOnly: options.undeclaredOnly,
+          undeclaredOnly: options.undeclaredOnly,
         }),
       );
 

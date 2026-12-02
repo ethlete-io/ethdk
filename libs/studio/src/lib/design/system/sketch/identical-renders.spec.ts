@@ -1,14 +1,14 @@
 import { cpSync, mkdtempSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PictureOf } from '../../merge-compare';
 import { BoxOf } from '../../variant-diff';
 import { readConfig } from '../../design-config';
 import { DRAWS_AT_ONCE } from '../../thumb';
 import { resolveProduct } from '../resolve-product';
 import { editHoldsOf } from './edit-sketch';
-import { identicalRenderLinesOf, identicalRendersOf } from './identical-renders';
+import { identicalRenderLinesOf, identicalRendersOf, sketchRendersOf } from './identical-renders';
 import { createSketch, Sketch } from './sketch';
 import { SketchPartLoader } from './unchanged-states';
 
@@ -126,10 +126,36 @@ describe('identicalRenderLinesOf', () => {
     ).toEqual([]);
   });
 
-  it('leaves a lone variant that draws like the product to the no-visible-change merge', async () => {
+  it('loads a lone variant without shooting it or loading the merged part', async () => {
     const { product, sketch } = acme(['a']);
+    const pictureOf = vi.fn(drawing({}));
+    const loadPart = vi.fn(load);
 
-    expect(await identicalRenderLinesOf({ product, sketch, load, pictureOf: drawing({}), boxOf })).toEqual([]);
+    expect(await identicalRenderLinesOf({ product, sketch, load: loadPart, pictureOf, boxOf })).toEqual([]);
+    expect(loadPart).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ sketch: { target: sketch.target, variant: 'a' } }),
+    );
+    expect(pictureOf).not.toHaveBeenCalled();
+  });
+
+  it('still shoots a lone variant for the look-alike warnings', async () => {
+    const { product, sketch } = acme(['a']);
+    const pictureOf = vi.fn(drawing({}));
+
+    await sketchRendersOf({ product, sketch, load, pictureOf, boxOf, lookAlike: true });
+
+    expect(pictureOf).toHaveBeenCalled();
+  });
+
+  it('reports the load error of a lone variant', async () => {
+    const { product, sketch } = acme(['a']);
+    const loadPart = async () => {
+      throw new Error('boom');
+    };
+
+    expect(await identicalRenderLinesOf({ product, sketch, load: loadPart, pictureOf: drawing({}), boxOf })).toEqual([
+      'elements/hero variant a was not compared: it failed to load (boom)',
+    ]);
   });
 
   it('skips a rejected variant', async () => {

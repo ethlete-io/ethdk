@@ -28,7 +28,8 @@ const drawingOf = async (options: {
   sketch: SketchVariant | null;
   load: SketchPartLoader;
   pictureOf: PictureOf;
-}): Promise<Drawing | { problem: string }> => {
+  loadOnly?: boolean;
+}): Promise<Drawing | { problem: string } | null> => {
   const { product, part, file, sketch, load, pictureOf } = options;
   const read = await readPartModule({
     part: { file },
@@ -37,6 +38,7 @@ const drawingOf = async (options: {
   });
 
   if (read.problem) return { problem: read.problem };
+  if (options.loadOnly) return null;
 
   const layer = product.parts.find((entry) => partKeyOf(entry) === part)?.layer ?? part.split('/')[0];
   const frames = framesOf(
@@ -198,6 +200,7 @@ export const sketchRendersOf = async (options: {
   const lookAlike: string[] = [];
   const alike: string[] = [];
   const live = sketch.variants.filter((variant) => !rejectionOf(sketch, variant));
+  const loadOnly = live.length < 2 && !options.lookAlike;
   const found: IdenticalRender[] = [];
   const notCompared: IdenticalRender[] = [];
 
@@ -207,7 +210,15 @@ export const sketchRendersOf = async (options: {
     for (const variant of live) {
       const file = overlaySketch({ product, sketch, variant }).parts.find((entry) => partKeyOf(entry) === part)?.file;
       const drawn = file
-        ? await drawingOf({ product, part, file, sketch: { target: sketch.target, variant }, load, pictureOf })
+        ? await drawingOf({
+            product,
+            part,
+            file,
+            sketch: { target: sketch.target, variant },
+            load,
+            pictureOf,
+            loadOnly,
+          })
         : null;
 
       if (drawn && 'states' in drawn) variants.push({ name: variant, ...drawn });
@@ -219,6 +230,8 @@ export const sketchRendersOf = async (options: {
           line: `${sketch.target} variant ${variant}${sketch.targets.length > 1 ? ` ${part}` : ''} was not compared: it failed to load (${drawn.problem})`,
         });
     }
+
+    if (loadOnly) continue;
 
     const file = product.parts.find((entry) => partKeyOf(entry) === part)?.file;
     const drawnNow = file ? await drawingOf({ product, part, file, sketch: null, load, pictureOf }) : null;

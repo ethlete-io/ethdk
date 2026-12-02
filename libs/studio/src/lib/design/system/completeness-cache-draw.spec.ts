@@ -35,6 +35,7 @@ const WARNING = 'etProvideColor="brand" has no effect because no color themes ar
 const served = new Map<string, string>();
 const states = new Map<string, Record<string, unknown>>();
 const printed: string[] = [];
+const screenshot = vi.fn(async () => Buffer.from('png'));
 
 vi.mock('../code-hash', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../code-hash')>()),
@@ -93,6 +94,7 @@ const fakeBrowser = (base: string) => ({
       );
     };
     let part = '';
+    let state: string | null = null;
 
     return {
       on: (event: string, listener: (request: Request) => void) => event === 'request' && listeners.push(listener),
@@ -103,11 +105,16 @@ const fakeBrowser = (base: string) => ({
         setViewportSize: async () => undefined,
         addStyleTag: async () => undefined,
         locator: () => ({ boundingBox: async () => null }),
-        screenshot: async () => Buffer.from('png'),
+        screenshot,
         evaluate: async () => ({
           controls: [],
           surfaces: [],
-          found: EMBEDS[part] ? [{ kind: 'control', what: 'button', path: 'button', owner: EMBEDS[part] }] : [],
+          found: [
+            ...(EMBEDS[part] ? [{ kind: 'control', what: 'button', path: 'button', owner: EMBEDS[part] }] : []),
+            ...(part === 'b' && state === 'open'
+              ? [{ kind: 'control', what: 'button', path: 'button', marked: null, within: [] }]
+              : []),
+          ],
           overrides: [],
           backdrop: null,
         }),
@@ -115,7 +122,8 @@ const fakeBrowser = (base: string) => ({
           const search = new URL(url).searchParams;
 
           part = (search.get('part') ?? '').replace('components/', '');
-          draws.drawn('design', `${part} ${search.get('state')}`);
+          state = search.get('state');
+          draws.drawn('design', `${part} ${state}`);
           request('/frame.html');
           (SERVED_BY[part] ?? []).forEach((file) => request(file));
 
@@ -214,6 +222,7 @@ describe('completeness cache', () => {
     });
     vi.spyOn(console, 'warn').mockImplementation((line: string) => printed.push(line));
     draws.take();
+    screenshot.mockClear();
   });
 
   afterEach(() => {
@@ -229,6 +238,40 @@ describe('completeness cache', () => {
     expect(warm.redrawn).toEqual([]);
     expect(cold.output).toContain('has no effect');
     expect(warm.output).toEqual(cold.output);
+  });
+
+  it('finds controls in every rest state without taking screenshots or caching a full sight', async () => {
+    const options = {
+      target,
+      config: {} as never,
+      product,
+      parts: ['components/b'],
+      chromiumOf: async () => ({ chromium: {} as never, from: '/playwright' }),
+      warm: warmOn(1),
+      cached: true,
+    };
+    const discovery = await partsCompletenessOf({ ...options, undeclaredOnly: true });
+
+    expect([...draws.take().keys()]).toEqual(['design b default', 'design b open']);
+    expect(screenshot).not.toHaveBeenCalled();
+    expect(discovery).toMatchObject({
+      gaps: new Map([
+        [
+          'components/b',
+          [expect.objectContaining({ code: 'CONTROL-UNDECLARED', detail: expect.stringContaining('in open') })],
+        ],
+      ]),
+    });
+
+    expect(await partsCompletenessOf({ ...options, undeclaredOnly: true })).toEqual(discovery);
+    expect(draws.take().size).toBe(0);
+
+    const full = await partsCompletenessOf(options);
+
+    expect(screenshot).toHaveBeenCalledTimes(2);
+    expect(full).toMatchObject({
+      hints: new Map([['components/b', [expect.stringContaining('CONTROL-UNDECLARED')]]]),
+    });
   });
 
   it('hits after a resident restart on another port, whose host is in urls and bodies', async () => {
