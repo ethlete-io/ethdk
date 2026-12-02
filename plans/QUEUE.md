@@ -76,3 +76,4 @@ Geparkt: B1042 rack-Sleep über Nacht (02.12., a7bd05e33b gebaut): SYSTEM-Aufgab
 
 Geparkt: B1147 render-early-base auf rack (aus B1000, 02.12.): Shard 2 zweimal rot, „page-100 did not draw its content within 15000 ms“ (thumb.ts:97); in CI nicht gesehen (46933827602, 46938591520 grün). Wacht beim nächsten Rot auf.
 Geparkt: B1148 Rad-Zoom ändert die Zeilengröße unter Last (aus B1000, 02.12.): nur als Beobachtung behalten, kein Shot, kein Log. Wacht beim nächsten Rot oder Sehen auf.
+Geparkt: B1149 `sketch ready` kalt in 10 s (aus B1141, 02.12.): warm 8,9-9,3 s (50de21ebc4), kalt noch 29,9 s. Nimmt einen freien Platz nach B1092/B1105.
