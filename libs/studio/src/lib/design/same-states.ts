@@ -138,7 +138,7 @@ export const sameStateLines = async (options: {
         product: options.product,
         sketch: options.sketch,
         load: ({ file, product, sketch }) => server.ssrLoadModule(productModuleIdOf({ file, product, sketch })),
-        pictureOf: shooterOf(options, { base, queue }).pictureOf,
+        pictureOf: shooterOf(options, { base, queue, server }).pictureOf,
       }),
     );
   } catch (error) {

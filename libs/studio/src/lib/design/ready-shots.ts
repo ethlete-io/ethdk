@@ -1,4 +1,7 @@
+import { resolve } from 'path';
 import { couldNotRenderText } from './failure-line';
+import { SHOT_STORE_DIR } from './shot-store';
+import { workRootOf } from './work-root';
 import { createPartShooter } from './shot';
 import { DesignConfig } from './design-config';
 import { ResolvedProduct } from './system/resolve-product';
@@ -45,9 +48,16 @@ const loaderOf =
 
 const runShooters = new WeakMap<WarmDraw, ReturnType<typeof createPartShooter>>();
 
-/** The part shooter of the ready run `options.warm` belongs to, so every check of one run shares its drawn pictures. */
-export const shooterOf = (options: SketchShots, { base, queue }: Pick<Drawing, 'base' | 'queue'>) => {
+/**
+ * The part shooter of the ready run `options.warm` belongs to, so every check of one run shares its drawn pictures.
+ * With `server`, it reads and writes the checkout's disk store of part pictures, which Studio's server shares.
+ */
+export const shooterOf = (
+  options: SketchShots,
+  { base, queue, server }: Pick<Drawing, 'base' | 'queue'> & Partial<Pick<Drawing, 'server'>>,
+) => {
   const kept = options.warm?.perRun ? runShooters.get(options.warm) : undefined;
+  const storeOf = () => server?.shotStore?.(resolve(workRootOf(options.target), SHOT_STORE_DIR), '');
   const shooter =
     kept ??
     createPartShooter({
@@ -55,6 +65,7 @@ export const shooterOf = (options: SketchShots, { base, queue }: Pick<Drawing, '
       base,
       system: createSystemModules({ target: options.target, config: options.config }),
       queue,
+      store: storeOf(),
     });
 
   if (options.warm?.perRun) runShooters.set(options.warm, shooter);
