@@ -261,7 +261,7 @@ export const FLOWS_SHOT = { width: 1440, height: 900, scale: 0.18, colGap: 140, 
                       <button
                         [attr.aria-label]="LABELS.deleteNote"
                         (pointerdown)="$event.stopPropagation()"
-                        (click)="noteDelete.emit(note.id)"
+                        (click)="deleteNote.emit(note.id)"
                         et-icon-button
                         type="button"
                         variant="transparent"
@@ -520,7 +520,7 @@ export class FlowsPageComponent {
   public addNote = output<{ x: number; y: number }>();
   public noteMove = output<FlowsPageNoteMove>();
   public noteText = output<FlowsPageNoteText>();
-  public noteDelete = output<string>();
+  public deleteNote = output<string>();
   public jumpToNote = output<string>();
   public commentToggle = output();
   public pointPick = output<FramePoint>();
@@ -773,7 +773,7 @@ export class FlowsPageComponent {
     if (event.key === 'Escape') {
       this.editing.set(null);
       this.written.set('');
-      if (!note.text) this.noteDelete.emit(note.id);
+      if (!note.text) this.deleteNote.emit(note.id);
     } else if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       this.commit(note);
@@ -789,7 +789,7 @@ export class FlowsPageComponent {
     this.written.set('');
 
     if (!text) {
-      if (!note.text) this.noteDelete.emit(note.id);
+      if (!note.text) this.deleteNote.emit(note.id);
     } else if (text !== note.text) {
       this.noteText.emit({ id: note.id, text });
     }

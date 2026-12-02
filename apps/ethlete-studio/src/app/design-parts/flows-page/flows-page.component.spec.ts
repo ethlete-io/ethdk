@@ -138,7 +138,7 @@ describe('FlowsPageComponent', () => {
     const { fixture, element } = await render();
     const deleted: string[] = [];
 
-    fixture.componentInstance.noteDelete.subscribe((id) => deleted.push(id));
+    fixture.componentInstance.deleteNote.subscribe((id) => deleted.push(id));
     fixture.componentRef.setInput('notes', [
       { id: 'a', text: 'Eine sehr lange Notiz über den fehlenden Rückweg aus dem System', x: 12, y: 340 },
       { id: 'b', text: 'Zweite', x: -200, y: 0 },
@@ -188,7 +188,7 @@ describe('FlowsPageComponent', () => {
     const deleted: string[] = [];
 
     fixture.componentInstance.noteText.subscribe((text) => written.push(text));
-    fixture.componentInstance.noteDelete.subscribe((id) => deleted.push(id));
+    fixture.componentInstance.deleteNote.subscribe((id) => deleted.push(id));
     fixture.componentRef.setInput('notes', [{ id: 'draft', text: '', x: 0, y: 0 }]);
     await fixture.whenStable();
 
