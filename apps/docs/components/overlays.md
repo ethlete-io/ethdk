@@ -25,7 +25,7 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
-The lock sets `overflow: hidden` and `scrollbar-gutter: stable` on `<html>`, so the page keeps its scroll position and layout while locked.
+The lock sets `overflow: hidden` on `<html>`, and `scrollbar-gutter: stable` when the page shows a classic scrollbar, so the page keeps its scroll position and layout while locked.
 
 Without it, overlays still open but the page keeps scrolling behind a modal one. In dev mode the first modal overlay logs a warning that names `provideOverlay()`.
 

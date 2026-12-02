@@ -27,7 +27,13 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
           if (hasOpenOverlays && scrollState.canScrollVertically && savedTop === null) {
             savedTop = document.defaultView?.scrollY ?? 0;
 
-            renderer.setStyle(root, { overflow: 'hidden', 'scrollbar-gutter': 'stable' } as any);
+            const view = document.defaultView;
+            const showsClassicScrollbar = !!view && view.innerWidth > root.clientWidth;
+
+            renderer.setStyle(root, {
+              overflow: 'hidden',
+              'scrollbar-gutter': showsClassicScrollbar ? 'stable' : null,
+            } as any);
           } else if (!hasOpenOverlays && savedTop !== null) {
             const top = savedTop;
             savedTop = null;

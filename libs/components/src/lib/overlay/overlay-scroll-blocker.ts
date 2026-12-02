@@ -51,9 +51,15 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
     };
 
     const lock = (target: Document) => {
-      savedOffsets.set(target, { top: target.defaultView?.scrollY ?? 0, left: target.defaultView?.scrollX ?? 0 });
+      const view = target.defaultView;
+      const root = target.documentElement;
 
-      renderer.setStyle(target.documentElement, { overflow: 'hidden', scrollbarGutter: 'stable' });
+      savedOffsets.set(target, { top: view?.scrollY ?? 0, left: view?.scrollX ?? 0 });
+
+      // eslint-disable-next-line ethlete/prefer-viewport-size -- a one-off read in the window of target, which may be a pop-up
+      const showsClassicScrollbar = !!view && view.innerWidth > root.clientWidth;
+
+      renderer.setStyle(root, { overflow: 'hidden', scrollbarGutter: showsClassicScrollbar ? 'stable' : null });
     };
 
     const unlock = (target: Document) => {

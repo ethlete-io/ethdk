@@ -176,6 +176,19 @@ describe('overlay scroll blocker', () => {
     vi.restoreAllMocks();
   });
 
+  it('reserves no gutter when the page shows no classic scrollbar', async () => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(window.innerWidth);
+    setup();
+    const overlayRef = open({ mode: 'modal' });
+
+    expect(isLocked()).toBe(true);
+    expect(document.documentElement.style.scrollbarGutter).toBe('');
+
+    await closeAndSettle(overlayRef);
+
+    vi.restoreAllMocks();
+  });
+
   describe('in a pop-up window', () => {
     let frame: HTMLIFrameElement;
     let popupDocument: Document;
