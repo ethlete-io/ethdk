@@ -3,7 +3,10 @@
     {
       "id": "comment-write",
       "label": "Kommentar schreiben",
-      "place": { "part": "components/comment-draft", "action": "emit:sendComment" },
+      "place": {
+        "part": "components/comment-draft",
+        "action": "emit:send"
+      },
       "confirmed": true
     },
     {
@@ -51,7 +54,10 @@
     {
       "id": "comments-retry",
       "label": "Kommentare erneut laden",
-      "place": { "part": "pages/inbox", "action": "emit:retry" },
+      "place": {
+        "part": "pages/inbox",
+        "action": "emit:retry"
+      },
       "confirmed": true
     },
     {
@@ -98,19 +104,28 @@
     {
       "id": "exception-approve",
       "label": "Ausnahme freigeben",
-      "place": { "part": "pages/system", "action": "emit:approveException" },
+      "place": {
+        "part": "pages/system",
+        "action": "emit:approveException"
+      },
       "confirmed": true
     },
     {
       "id": "inventory-reload",
       "label": "Inventory neu laden",
-      "place": { "part": "pages/inventory", "action": "emit:reloadInventory" },
+      "place": {
+        "part": "pages/inventory",
+        "action": "emit:reloadInventory"
+      },
       "confirmed": true
     },
     {
       "id": "inventory-toggle",
       "label": "Inventory ein- und ausblenden",
-      "place": { "part": "components/command-palette", "action": "emit:choose" },
+      "place": {
+        "part": "components/command-palette",
+        "action": "emit:choose"
+      },
       "confirmed": true
     },
     {
@@ -182,13 +197,19 @@
     {
       "id": "call-transfer",
       "label": "Auftrag als übertragen markieren",
-      "place": { "part": "pages/system", "action": "emit:markTransferred" },
+      "place": {
+        "part": "pages/system",
+        "action": "emit:markTransferred"
+      },
       "confirmed": true
     },
     {
       "id": "theme-pick",
       "label": "Theme wählen",
-      "place": { "part": "pages/system", "action": "emit:pickTheme" },
+      "place": {
+        "part": "pages/system",
+        "action": "emit:pickTheme"
+      },
       "confirmed": true
     },
     {
@@ -401,7 +422,10 @@
     {
       "id": "frame-select",
       "label": "Frame wählen",
-      "place": { "part": "elements/canvas-frames", "action": "selected" },
+      "place": {
+        "part": "elements/canvas-frames",
+        "action": "selected"
+      },
       "confirmed": true
     },
     {
@@ -415,13 +439,19 @@
     {
       "id": "grid-columns-toggle",
       "label": "Spalten und Gruppen im Raster umschalten",
-      "place": { "part": "elements/canvas-frames", "action": "emit:columnToggle" },
+      "place": {
+        "part": "elements/canvas-frames",
+        "action": "emit:columnToggle"
+      },
       "confirmed": true
     },
     {
       "id": "frame-reload",
       "label": "Frame neu laden",
-      "place": { "part": "elements/canvas-frames", "action": "emit:reload" },
+      "place": {
+        "part": "elements/canvas-frames",
+        "action": "emit:reload"
+      },
       "confirmed": true
     },
     {
