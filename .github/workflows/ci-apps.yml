@@ -175,6 +175,9 @@ jobs:
           name: studio-e2e-dist
           path: dist
 
+      # The design server exits when the components base is missing; the build job stages it outside dist.
+      - run: node tools/scripts/stage-design-base.mjs sdk libs/components/.design-base
+
       - run: set -o pipefail; yarn studio:e2e 2>&1 | tee "$RUNNER_TEMP/studio-e2e.log"
         timeout-minutes: 40
         env:
