@@ -438,6 +438,7 @@ describe('runActionInput', () => {
         <input role="combobox" aria-label="Find" aria-controls="find-list" onkeydown="if (event.key === 'ArrowDown') this.setAttribute('aria-activedescendant', this.getAttribute('aria-activedescendant') === 'find-a' ? 'find-b' : 'find-a'); if (event.key === 'Enter') __etDesignEmits.push({ output: 'choose:' + this.getAttribute('aria-activedescendant') })" />
         <div id="find-list" role="listbox"><div id="find-a" role="option" aria-label="A">A</div><div id="find-b" role="option" aria-label="B">B</div></div>
         <select aria-label="Size" onchange="__etDesignEmits.push({ output: 'sizeChange' })"><option>S</option><option>M</option></select>
+        <div style="position: relative; width: 120px; height: 60px"><div role="button" tabindex="0" aria-label="Cell" style="position: absolute; inset: 0" onclick="__etDesignEmits.push({ output: 'cellClick' })"></div><textarea aria-label="Draft" style="position: absolute; left: 30px; top: 10px; width: 60px; height: 40px"></textarea></div>
         <button role="combobox" aria-label="Mode" aria-controls="mode-list" onclick="document.getElementById('mode-list').hidden = false">Auto</button>
         <div id="mode-list" role="listbox" hidden><div role="option" aria-selected="true">Auto</div><div role="option" aria-label="Dark" onclick="__etDesignEmits.push({ output: 'modeChange' })">Dark</div></div>
         <app-part-a><button aria-label="Pick" onclick="__etDesignEmits.push({ output: 'pageAction' }); listeners.forEach((listener) => listener())">Pick</button></app-part-a>
@@ -662,6 +663,12 @@ describe('runActionInput', () => {
 
     for (const input of actionInputsOf('combobox "Size"', { kind: 'emit', output: 'sizeChange' }))
       expect((await press('combobox "Size"', input)).emitted).toEqual(['sizeChange']);
+  });
+
+  it('clicks a point of a target that a draft card covers at its centre, as the comment target of pages/sketches comments-draft', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    expect((await press('button "Cell"', 'click')).emitted).toEqual(['cellClick']);
   });
 
   it('picks another option of a custom select trigger that declares an emit, since it takes no text', async (context) => {

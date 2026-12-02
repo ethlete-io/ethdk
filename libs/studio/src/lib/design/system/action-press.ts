@@ -5,6 +5,39 @@ type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPa
 
 type Locator = ReturnType<Page['locator']>;
 
+const REACH_MS = 1_000;
+
+/**
+ * The point of `target` a pointer reaches when its centre lies under another element, such as a draft card laid over a
+ * comment target; `undefined` when the centre is reachable or no point of the target is.
+ */
+export const reachablePointOf = (target: Locator) =>
+  target
+    .evaluate(
+      (element) => {
+        const box = element.getBoundingClientRect();
+        const reaches = (x: number, y: number) => {
+          const hit = element.ownerDocument.elementFromPoint(x, y);
+
+          return !!hit && (hit === element || element.contains(hit));
+        };
+
+        if (reaches(box.left + box.width / 2, box.top + box.height / 2)) return undefined;
+
+        const steps = [0.1, 0.3, 0.5, 0.7, 0.9];
+
+        for (const dy of steps)
+          for (const dx of steps)
+            if (reaches(box.left + box.width * dx, box.top + box.height * dy))
+              return { x: box.width * dx, y: box.height * dy };
+
+        return undefined;
+      },
+      undefined,
+      { timeout: REACH_MS },
+    )
+    .catch(() => undefined);
+
 /**
  * Types into a text-entry control; a native `<select>` takes no text, so it picks an option other than the current one,
  * and so does a custom combobox that is no text field: it opens and clicks an option that is not selected.

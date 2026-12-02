@@ -54,6 +54,7 @@ import {
   focusKeyTarget,
   INIT_SCRIPT,
   OVERLAY_ROOTS,
+  reachablePointOf,
   settle,
   watchMutations,
   wheelIntoView,
@@ -200,7 +201,8 @@ const shotOf = async (options: { page: Page; size: DesignPreset | null; room: bo
 };
 
 const wheelUnlessClickable = async (options: { page: Page; target: Locator; timeout: number }) => {
-  const clickable = await options.target.click({ trial: true, timeout: TRIAL_CLICK_MS }).then(
+  const position = await reachablePointOf(options.target);
+  const clickable = await options.target.click({ trial: true, position, timeout: TRIAL_CLICK_MS }).then(
     () => true,
     () => false,
   );
@@ -281,7 +283,9 @@ export const runActionInput = async (options: {
     await watchMutations(page);
 
     if (input === 'click' || input === 'dblclick') {
-      await (input === 'click' ? target.click({ timeout }) : target.dblclick({ timeout }));
+      const position = await reachablePointOf(target);
+
+      await (input === 'click' ? target.click({ position, timeout }) : target.dblclick({ position, timeout }));
       await page.mouse.move(-1, -1);
     } else if (input === 'type') {
       await enterValue(target, timeout);
@@ -300,7 +304,9 @@ export const runActionInput = async (options: {
 
       if (fired.length > 0 && !fired.includes(options.output)) {
         await watchMutations(page);
-        await target.click({ timeout: TRIAL_CLICK_MS }).catch(() => undefined);
+        await target
+          .click({ position: await reachablePointOf(target), timeout: TRIAL_CLICK_MS })
+          .catch(() => undefined);
         await page.mouse.move(-1, -1);
         await awaitOutput(page, options.output);
       }

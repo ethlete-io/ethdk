@@ -475,8 +475,8 @@ export const SKETCH_COMMENTS_SAMPLE: SketchComment[] = [
 
 export const SKETCH_COMMENT_DRAFT_SAMPLE: SketchCommentDraft = {
   variant: 'b',
-  shot: 'count',
-  point: { x: 316.1871, y: 22.4194 },
+  shot: 'add',
+  point: { x: 20, y: 22.4194 },
   author: 'human',
   initials: 'H',
 };
