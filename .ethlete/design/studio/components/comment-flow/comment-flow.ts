@@ -172,10 +172,7 @@ export const threadCard = async ({ place, messages, closeTo, text = '', phase, r
       aria-label="${COMMENT_THREAD_LABELS.dialog}"
     >
       <div class="flex items-center gap-space-2 border-b border-et-surface-border px-space-3 py-space-2">
-        <span
-          class="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-code text-ui-xs text-et-surface-text-muted"
-          title="${place}"
-          data-et-skip="TRUNCATED"
+        <span class="min-w-0 flex-1 font-code text-ui-xs text-et-surface-text-muted wrap-anywhere" title="${place}"
           >${place}</span
         >
         ${control(withAction(resolve.body, 'emit:resolveThread'), 'thread-resolve')}${control(
@@ -271,7 +268,7 @@ type Props = { phase?: CommentPhase; threads?: PlacedThread[]; reply?: string; r
 
 export default definePart({
   note: 'The one comment flow of every view that shows a design (ADR 0322), after pages/system variant b: the Kommentar toggle at the top right of the canvas, numbered pins on the frame, the crosshair layer in comment mode, the draft card beside its pin, and the open comments listed in the side panel under the tree. The view passes its own threads with their pin positions as data. listed shows the list with the first thread selected, mode turns the toggle on with the hint that Esc or C leaves comment mode and lays the crosshair over the frame, draft adds the new pin and the draft card, thread opens a pin as its thread card beside it: the place, Erledigen and close, the messages with Zurückziehen under each own one, and a focused reply field with Antworten; Esc or close shuts it.',
-  madeBy: ['claude-opus-5-5'],
+  madeBy: ['claude-opus-5-5', 'codex'],
   widths: [720],
   motions: { 'thread-busy': { from: 'thread-busy', to: 'thread-busy' } },
   instant:

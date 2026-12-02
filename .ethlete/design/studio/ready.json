@@ -11,19 +11,13 @@
     "actions": ["emit:choose", "emit:queryChange", "opens:command-palette"],
     "at": "2026-11-29T03:02:35.530Z"
   },
-  "components/comment-draft": {
-    "actions": ["comment-mode", "emit:sendComment"],
-    "at": "2026-11-27T14:39:58.105Z"
-  },
   "components/comment-flow": {
     "actions": [
-      "comment-mode",
       "draft",
       "emit:pick",
       "emit:pinToggle",
       "emit:replyComment",
       "emit:resolveThread",
-      "emit:sendComment",
       "emit:withdrawComment",
       "listed",
       "mode",

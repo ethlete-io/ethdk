@@ -24,16 +24,16 @@
     "at": "2026-11-29T05:00:06.820Z"
   },
   "components/comment-draft": {
-    "hash": "7d28ba291026d963",
-    "variant": "raised",
-    "decidedBy": "user",
-    "at": "2026-11-05T15:36:53.628Z"
+    "hash": "1ad57391739eb1f3",
+    "variant": "a",
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-12-02T09:49:19.753Z"
   },
   "components/comment-flow": {
-    "hash": "c9ed266d935fb3d4",
+    "hash": "a247037db9996042",
     "variant": "a",
-    "decidedBy": "auto: no visible change",
-    "at": "2026-11-29T04:21:08.465Z"
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-12-02T09:49:19.753Z"
   },
   "components/comment-pin": {
     "hash": "ce3a1315718e3b7d",

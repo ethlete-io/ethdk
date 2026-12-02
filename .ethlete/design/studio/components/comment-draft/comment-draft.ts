@@ -37,7 +37,7 @@ export const commentDraft = async ({ text = '', phase, reason = '' }: Props) => 
     disabled: !text,
     loading: busy,
   });
-  const sendMarkup = busy || !text ? send.body : withAction(send.body, 'emit:sendComment');
+  const sendMarkup = busy || !text ? send.body : withAction(send.body, 'emit:send');
   const cancel = await button.render({
     label: COMMENT_DRAFT_LABELS.cancel,
     variant: 'transparent',
@@ -45,7 +45,7 @@ export const commentDraft = async ({ text = '', phase, reason = '' }: Props) => 
     size: 'xs',
     disabled: busy,
   });
-  const cancelMarkup = busy ? cancel.body : withAction(cancel.body, 'comment-mode');
+  const cancelMarkup = busy ? cancel.body : withAction(cancel.body, 'emit:discard');
   return {
     body: html`<div
       class="relative z-20 flex w-80 flex-col gap-space-2 rounded-md border border-(--et-surface-border) bg-(--et-surface-background) p-space-3 shadow-lg"
@@ -65,7 +65,7 @@ export const commentDraft = async ({ text = '', phase, reason = '' }: Props) => 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/system-page/comment-draft.component.ts',
   note: 'Shared comment draft after the system page: a bordered card with a three-row textarea, Abbrechen and a filled Senden, and the send error line. It stacks at z-20 so a canvas frame overlay no longer covers it.',
-  madeBy: ['claude-sonnet-5-5', 'claude-opus-5-5'],
+  madeBy: ['claude-sonnet-5-5', 'claude-opus-5-5', 'codex'],
   widths: [360],
   motions: { busy: { from: 'busy', to: 'busy' } },
   instant: 'Typing and the error line change the draft at once; only the Senden spinner loops while busy.',
