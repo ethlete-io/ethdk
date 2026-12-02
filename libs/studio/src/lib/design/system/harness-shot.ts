@@ -395,6 +395,8 @@ type HarnessDrive = {
   ambient?: TextAmbient;
   /** Fails with the props the mounted component has no input for, but `designOnly`; skipped in a production build. */
   props?: { sent: unknown; designOnly: ReadonlySet<string> };
+  /** Keeps the app's own page background behind the part instead of the compare checkerboard. */
+  appBackdrop?: boolean;
   /** Records the steps of the shot as `<phase> load|prepare|drive|settle|screenshot` timing phases. */
   phase?: string;
   /** Draws every `slot()` region of the app as filled by the app, with `markSlotsScriptOf`. */
@@ -592,7 +594,7 @@ export const boxedHarnessShotOf = (options: HarnessDrive): Promise<{ png: Buffer
         return { x: Math.round(x + scrollX), y: Math.round(y + scrollY) };
       });
 
-      await page.evaluate(checkerScriptOf(hostBox));
+      if (!options.appBackdrop) await page.evaluate(checkerScriptOf(hostBox));
 
       const png = await step('screenshot', () => host.screenshot({ type: 'png', animations: 'disabled', timeout }));
 
@@ -641,7 +643,7 @@ export const boxedHarnessShotOf = (options: HarnessDrive): Promise<{ png: Buffer
 
     const boxes = options.size ? null : compareBoxesIn(await page.evaluate(APP_BOXES_SCRIPT), clip);
 
-    await page.evaluate(checkerScriptOf(clip));
+    if (!options.appBackdrop) await page.evaluate(checkerScriptOf(clip));
 
     const png = await step('screenshot', () =>
       page.screenshot({

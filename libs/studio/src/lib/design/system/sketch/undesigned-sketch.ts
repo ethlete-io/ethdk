@@ -484,6 +484,7 @@ export const shootBuiltState: ShootBuilt = async ({ target, product, part, state
           url: harnessUrlOf({ url, part, state, props: shown, layout: frame.layout }),
           size: frame.size,
           width,
+          appBackdrop: true,
         });
 
         return { picture, props: shown };

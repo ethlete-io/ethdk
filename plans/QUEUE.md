@@ -56,7 +56,6 @@ Geparkt: B1083 Tasten im Codex-Pane (01.12. für B1087/B1088): ↑/↓ wählen e
 Geparkt: B1068 Zoom-Fall (01.12.): Tom sah die Varianten beim Zoomen manchmal nebeneinander; nicht nachgestellt (listWidth konstant über 7 Zoom-Stufen und 8 Breiten, Suspect widerlegt). Wacht auf, wenn Tom es wieder sieht. Rest von B1068 fertig (c86510426d).
 Geparkt: B1085 Design-Check schließt Auto-Sketch eines verschwundenen Zweigs (01.12. für B1090/B1091): `variant-cell@screen` blieb offen, obwohl `@if (screen())` aus dem Template verschwand.
 Geparkt: B1087 Design-Check läuft nur einmal (01.12. für B1090/B1091): fällt der residente Design-Prozess aus, liefen alle 54 tomflix-Parts zweimal (b1064-check-tomflix.log); Cause unbekannt.
-Geparkt: B1093 Built-Bild auf lesbarem Grund (01.12. für B1095): erledigter Thread zeichnet blassen Text über das Schachbrett (Shot /tmp/b1064/crop.png).
 Geparkt: B931 Spec-Sweep wieder grün (01.12. für B1096): cbea4a36c1 gebaut; wartet auf den nächsten Spec-Sweep-Lauf auf next.
 Geparkt: B1070 Kommentar auf den ganzen Sketch (01.12. für B1097): noch nichts gebaut; Tom weiß noch nicht, wie es aussehen soll.
 
