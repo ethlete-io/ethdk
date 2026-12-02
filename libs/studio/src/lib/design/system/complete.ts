@@ -2139,7 +2139,16 @@ export const addedUndeclaredControlsOf = async (options: {
   warm?: WarmDraw;
 }): Promise<{ lines: string[] } | { unavailable: string }> => {
   const { target, config, product, sketch, parts, warm } = options;
-  const drawn = await partsCompletenessOf({ target, config, product, parts, sketch, warm, undeclaredOnly: true });
+  const drawn = await partsCompletenessOf({
+    target,
+    config,
+    product,
+    parts,
+    sketch,
+    warm,
+    cached: true,
+    undeclaredOnly: true,
+  });
 
   if ('unavailable' in drawn) return drawn;
 
