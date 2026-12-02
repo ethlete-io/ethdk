@@ -1,5 +1,11 @@
 # ethlete-studio
 
+## 0.2.0-next.50
+
+### Patch Changes
+
+- The design harness renders the system page with the farn sample data and a shot box that matches the drawing.
+
 ## 0.2.0-next.49
 
 ### Patch Changes
