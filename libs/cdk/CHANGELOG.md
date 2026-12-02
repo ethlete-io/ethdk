@@ -1,5 +1,16 @@
 # @ethlete/cdk
 
+## 5.0.0-next.63
+
+### Patch Changes
+
+- Keep the scrollable’s edge fade and arrow off during elastic overscroll on Safari.
+- A drag-to-dismiss swipe that can scroll a container under the pointer (a tab bar) scrolls it and no longer closes the sheet.
+- Overlay routers skip their slide and close animations when the browser has already animated a history navigation.
+- Scrollable masks show on every edge that can still scroll, also when no item is cut off. `--et-scrollable-mask-start-size` and `--et-scrollable-mask-end-size` size one side; `0px` turns it off.
+- Overlays opened during a user gesture focus an available initial text field immediately so iOS Safari can open the keyboard.
+- The migrate-from-cdk class list knows the new `et-overlay-focus-before-enter` class of the components overlay.
+
 ## 5.0.0-next.62
 
 ### Patch Changes

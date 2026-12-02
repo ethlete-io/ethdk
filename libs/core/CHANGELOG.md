@@ -1,5 +1,11 @@
 # @ethlete/core
 
+## 5.0.0-next.84
+
+### Patch Changes
+
+- Overlays opened during a user gesture focus an available initial text field immediately so iOS Safari can open the keyboard.
+
 ## 5.0.0-next.83
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.56
+
+### Patch Changes
+
+- The `builder-idle-check` and `human-wait-check` hooks use a default slot limit of 2, one Claude subagent and one Codex agent. Set `builderSlots` in `ethlete-agents.config.local.json` to change it.
+
 ## 0.1.0-next.55
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # ethlete-studio
 
+## 0.2.0-next.47
+
+### Patch Changes
+
+- Sketch comment pins keep their size during a wheel zoom preview instead of growing with the canvas and snapping back when it settles.
+- A comment made in a sketch shows only in that sketch's view; the part view no longer pins it after the sketch is merged or replied to.
+
 ## 0.2.0-next.46
 
 ### Patch Changes
