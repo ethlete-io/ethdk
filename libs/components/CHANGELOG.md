@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-next.117
+
+### Patch Changes
+
+- An iOS edge swipe back out of a query-param overlay now goes back one history entry instead of two.
+- An overlay router shows the destination route at once when the browser already animated a Back or Forward gesture between two of its routes, so Safari no longer flashes a frame of the old route.
+- An open accordion or collapse inside a parent with `visibility: hidden` stays hidden instead of showing through.
+
 ## 1.0.0-next.116
 
 ### Patch Changes
