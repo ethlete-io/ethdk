@@ -102,4 +102,34 @@ describe('cachedActionsOf', () => {
 
     expect(runs).toBe(2);
   });
+
+  it('stores no result that holds a failed action, and keeps a passing one', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'action-cache-'));
+    const failing = {
+      lines: [
+        { state: 'fit', element: 'button "Freigeben"', input: 'Enter', failure: null },
+        { state: 'fit', element: 'button "Freigeben"', input: 'Space', failure: 'fired no approveException output' },
+      ],
+      hosts: [],
+      keep: true,
+      embedded: 31,
+    };
+    const passing = { ...failing, lines: [{ ...failing.lines[0] }] };
+    let runs = 0;
+    const check = (key: string, value: unknown) =>
+      cachedActionsOf({
+        cache: createActionCache(dir),
+        key,
+        printOf: async () => '',
+        run: async () => ((runs += 1), { value, keep: true }),
+      });
+
+    dirs.push(dir);
+
+    await check('failing', failing);
+    expect((await check('failing', failing)).hit).toBe(false);
+    await check('passing', passing);
+    expect((await check('passing', passing)).hit).toBe(true);
+    expect(runs).toBe(3);
+  });
 });

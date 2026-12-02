@@ -59,9 +59,13 @@ export const createActionCache = (dir: string, limit = ENTRY_LIMIT): ActionCache
   };
 };
 
+const holdsFailure = (value: unknown) =>
+  Array.isArray((value as { lines?: unknown })?.lines) &&
+  (value as { lines: { failure?: unknown }[] }).lines.some((line) => !!line?.failure);
+
 /**
  * The value `run` returns for `key`, kept in `cache` while every input `run` tracked prints the same through `printOf`.
- * A `keep: false` result, or one of an aborted run, is not kept. Without a cache `run` always runs.
+ * A `keep: false` result, one holding a failed line, or one of an aborted run, is not kept. Without a cache `run` always runs.
  */
 export const cachedActionsOf = async <T>(options: {
   cache: ActionCache | null;
@@ -81,7 +85,7 @@ export const cachedActionsOf = async <T>(options: {
   const deps = new Map<string, { dep: ActionDep; print: string }>();
   const { value, keep } = await run((dep, print) => deps.set(JSON.stringify(dep), { dep, print }));
 
-  if (cache && keep) cache.write({ key, value, deps: [...deps.values()] });
+  if (cache && keep && !holdsFailure(value)) cache.write({ key, value, deps: [...deps.values()] });
 
   return { value, hit: false };
 };
