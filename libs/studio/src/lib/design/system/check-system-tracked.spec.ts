@@ -38,6 +38,22 @@ vi.mock('./action-lost', async (actual) => ({
 
 const harness = { app: 'apps/app-a', map: 'apps/app-a/src/map.ts' };
 
+const actionCases = [
+  {
+    actions: [
+      'drawing button "Suchen in studio, Title bar" (19.) pointer focus FAILED locator.click: Timeout 15000ms exceeded.',
+      'comments-mode button "Kommentar zu a reset" FAILED the design draws no element of this name',
+    ],
+    summary: '2 problems (ACTION-FAILED)',
+    count: 'ACTION-FAILED 2',
+  },
+  {
+    actions: { noVerdict: 'the action runner is unavailable' },
+    summary: 'actions not checked: the action runner is unavailable',
+    count: 'ACTION-FAILED not checked',
+  },
+];
+
 const committedAcme = () => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-check-tracked-'));
 
@@ -142,62 +158,63 @@ describe('a design check and the tracked stamp files', () => {
     120_000,
   );
 
-  it('counts each failed action of a part it left without a record as a finding that fails the check', async () => {
-    const { target } = committedAcme();
-    const dir = join(target, DESIGN_DIR, 'acme');
+  it.each(actionCases)(
+    'reports $count',
+    async ({ actions, summary, count }) => {
+      const { target } = committedAcme();
+      const dir = join(target, DESIGN_DIR, 'acme');
 
-    targets.push(target);
-    mkdirSync(join(target, 'apps/app-a/src'), { recursive: true });
-    writeFileSync(join(target, 'apps/app-a/src/chip.component.ts'), '@Component({})\nexport class Chip {}\n');
-    mkdirSync(join(dir, 'components/chip'), { recursive: true });
-    writeFileSync(
-      join(dir, 'components/chip/chip.ts'),
-      [
-        "import { definePart, drawing, html } from '@design-system';",
-        '',
-        'export default definePart({',
-        "  note: 'A chip.',",
-        "  implements: 'apps/app-a/src/chip.component.ts',",
-        '  controls: {},',
-        '  states: { default: {} },',
-        "  describe: { default: 'The chip.' },",
-        '  render: () => drawing({ body: html`<span>Chip</span>` }),',
-        '});',
-        '',
-      ].join('\n'),
-    );
-    writeFileSync(
-      join(dir, 'ready.json'),
-      JSON.stringify({ 'components/chip': { hash: 'stale', at: '2026-11-06T00:00:00Z' } }),
-    );
-    vi.mocked(renderIssuesOf).mockResolvedValue({ issues: [], warnings: [] } as never);
-    vi.mocked(partsCompletenessOf).mockResolvedValue({ gaps: new Map(), exceptions: [], hints: new Map() });
-    vi.mocked(slowProblemsOf).mockReturnValue([]);
-    vi.mocked(partActionFailuresOf).mockResolvedValue([
-      'drawing button "Suchen in studio, Title bar" (19.) pointer focus FAILED locator.click: Timeout 15000ms exceeded.',
-      'comments-mode button "Kommentar zu a reset" FAILED the design draws no element of this name',
-    ]);
-    const lines: string[] = [];
+      targets.push(target);
+      mkdirSync(join(target, 'apps/app-a/src'), { recursive: true });
+      writeFileSync(join(target, 'apps/app-a/src/chip.component.ts'), '@Component({})\nexport class Chip {}\n');
+      mkdirSync(join(dir, 'components/chip'), { recursive: true });
+      writeFileSync(
+        join(dir, 'components/chip/chip.ts'),
+        [
+          "import { definePart, drawing, html } from '@design-system';",
+          '',
+          'export default definePart({',
+          "  note: 'A chip.',",
+          "  implements: 'apps/app-a/src/chip.component.ts',",
+          '  controls: {},',
+          '  states: { default: {} },',
+          "  describe: { default: 'The chip.' },",
+          '  render: () => drawing({ body: html`<span>Chip</span>` }),',
+          '});',
+          '',
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(dir, 'ready.json'),
+        JSON.stringify({ 'components/chip': { hash: 'stale', at: '2026-11-06T00:00:00Z' } }),
+      );
+      vi.mocked(renderIssuesOf).mockResolvedValue({ issues: [], warnings: [] } as never);
+      vi.mocked(partsCompletenessOf).mockResolvedValue({ gaps: new Map(), exceptions: [], hints: new Map() });
+      vi.mocked(slowProblemsOf).mockReturnValue([]);
+      vi.mocked(partActionFailuresOf).mockResolvedValue(actions);
+      const lines: string[] = [];
 
-    vi.spyOn(console, 'log').mockImplementation((line: unknown) => void lines.push(String(line)));
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.spyOn(console, 'log').mockImplementation((line: unknown) => void lines.push(String(line)));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    const loaded = readConfig(target) ?? {};
+      const loaded = readConfig(target) ?? {};
 
-    const exit = await checkSystemRendered({
-      target,
-      config: { ...loaded, products: { ...loaded.products, acme: { ...loaded.products?.['acme'], harness } } },
-      products: ['acme'],
-      part: 'components/chip',
-      drawPictures: async ({ parts }) => new Map(parts.map((name) => [name, 'not drawn in this spec'])),
-    });
+      const exit = await checkSystemRendered({
+        target,
+        config: { ...loaded, products: { ...loaded.products, acme: { ...loaded.products?.['acme'], harness } } },
+        products: ['acme'],
+        part: 'components/chip',
+        drawPictures: async ({ parts }) => new Map(parts.map((name) => [name, 'not drawn in this spec'])),
+      });
 
-    expect(lines).toContain('PART acme components/chip: 2 problems (ACTION-FAILED)');
-    expect(lines).toContain('ACTION-FAILED 2');
-    expect(lines).not.toContain('ok');
-    expect(exit).toBe(1);
-  }, 120_000);
+      expect(lines).toContain(`PART acme components/chip: ${summary}`);
+      expect(lines).toContain(count);
+      expect(lines).not.toContain('ok');
+      expect(exit).toBe(1);
+    },
+    120_000,
+  );
 
   it('names the edit sketch it opened in its summary', async () => {
     const { target, dir } = committedAcme();
@@ -221,6 +238,10 @@ describe('a design check and the tracked stamp files', () => {
     });
 
     expect(existsSync(join(dir, 'sketches/elements-hero.edit'))).toBe(true);
+    expect(lines).toContainEqual(
+      expect.stringMatching(/^PART acme elements\/hero: .*actions not checked: .*changed outside a sketch/u),
+    );
+    expect(lines).toContain('ACTION-FAILED not checked');
     const tail = lines.slice(lines.findIndex((line) => line.startsWith('check complete')) - 1);
 
     expect(tail.filter((line) => !line.startsWith('READY UNCOMMITTED '))).toEqual([

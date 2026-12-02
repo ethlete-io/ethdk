@@ -1094,8 +1094,10 @@ export const actionLineOf = ({ state, element, input, failure, warning }: Line) 
 export const hostLineOf = (host: string) =>
   `host ${host}: skipped - the app's own chrome around the part, which the design does not draw`;
 
+const UNLINKED_ACTIONS_REASON = 'no implements link, nothing to click';
+
 /** The line the action check prints for a part it skips because no app component renders it in the harness. */
-export const unlinkedSkipLineOf = (part: string) => `actions ${part}: skipped - no implements link, nothing to click`;
+export const unlinkedSkipLineOf = (part: string) => `actions ${part}: skipped - ${UNLINKED_ACTIONS_REASON}`;
 
 /** The failed lines `design actions` prints for a part, or why the check could not run (`[]` for a part without an implements link); with `harness` it checks the part harness at that URL instead of starting one. */
 export const partActionFailuresOf = async (options: {
@@ -1109,6 +1111,7 @@ export const partActionFailuresOf = async (options: {
   check?: typeof checkActions;
   checkLive?: typeof checkLiveActions;
   onNote?: (line: string) => void;
+  onSkip?: (reason: string) => void;
   appRoot?: string | null;
   designsDrawn?: Promise<unknown>;
   /** Checks only these states of the part's harness; `null` or omitted checks every state. */
@@ -1118,7 +1121,8 @@ export const partActionFailuresOf = async (options: {
   const source = product.parts.find((candidate) => partKeyOf(candidate) === part)?.source;
 
   if (source !== undefined && partLinkOf(source).kind === 'none') {
-    options.onNote?.(unlinkedSkipLineOf(part));
+    if (options.onSkip) options.onSkip(UNLINKED_ACTIONS_REASON);
+    else options.onNote?.(unlinkedSkipLineOf(part));
 
     return [];
   }

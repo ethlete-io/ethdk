@@ -101,8 +101,8 @@ export const buildReadyOf = (target: Target): BuildReady => {
 const isDefinite = (blocker: Blocker, unverifiedActions: boolean) =>
   blocker.kind !== 'pending' && blocker.kind !== 'stale-record' && !(unverifiedActions && blocker.kind === 'action');
 
-/** The action-check failures of a part, or why they could not run. */
-export type ActionsOf = (part: string) => Promise<string[] | NoVerdict>;
+/** The action-check failures of a part, or why they could not run. `onSkip` reports a skip that permits recording. */
+export type ActionsOf = (part: string, onSkip: (reason: string) => void) => Promise<string[] | NoVerdict>;
 
 /** The action keys a part declares now, or why they could not be read. */
 export type DeclaredActionsOf = (part: string) => Promise<string[] | string>;
@@ -123,8 +123,11 @@ const noRecordLineOf = (options: { product: string; part: string; blockers: Bloc
   return `NO RECORD ${options.product} ${options.part}: ${reason}`;
 };
 
-/** The verdict of one part, with what `actionsOf` answered when the actions ran. */
-export type PartVerdict = { verdict: BuildReady; actions?: string[] | NoVerdict };
+/** Readiness after deciding the record, including why this decision skipped the action checks. */
+export type RecordedBuildReady = BuildReady & { actionsNotChecked?: string };
+
+/** The verdict of one part, with what `actionsOf` answered when it was called. */
+export type PartVerdict = { verdict: RecordedBuildReady; actions?: string[] | NoVerdict };
 
 /**
  * Decides one part and writes or drops its check record: the record is written when the own check passes, an embedded
@@ -142,6 +145,7 @@ export const decidePartBuildReady = async (options: {
   fresh?: boolean;
   at?: string;
   actionsOf?: ActionsOf;
+  actionsUnavailable?: string;
   declaredActionsOf?: DeclaredActionsOf;
   onNoRecord?: (line: string) => void;
   onRecordDropped?: (line: string) => void;
@@ -155,12 +159,20 @@ export const decidePartBuildReady = async (options: {
   );
   let unverified = false;
   let ran: string[] | NoVerdict | undefined;
+  const found = own.length === 0 ? readyPartOf({ product, part }) : blockersTextOf(own);
+  const actionStatus: Pick<RecordedBuildReady, 'actionsNotChecked'> = {};
 
-  if (own.length === 0 && typeof readyPartOf({ product, part }) !== 'string') {
+  if (typeof found === 'string') {
+    actionStatus.actionsNotChecked = found;
+  } else {
     const recorded = recordBlockersOf(target);
     const rerun = options.fresh === true || recorded.length > 0;
 
-    ran = rerun ? await options.actionsOf?.(part) : undefined;
+    if (rerun) {
+      ran = await options.actionsOf?.(part, (reason) => {
+        actionStatus.actionsNotChecked = reason;
+      });
+    }
 
     const actions = rerun ? ran : [];
 
@@ -178,12 +190,19 @@ export const decidePartBuildReady = async (options: {
       } else if (builderChangedOf({ product, part })) writePartBuilder({ product, part });
 
       return {
-        verdict: embedded.length === 0 ? { ready: true } : { ready: false, blockers: embedded },
+        verdict:
+          embedded.length === 0
+            ? { ready: true, ...actionStatus }
+            : { ready: false, blockers: embedded, ...actionStatus },
         ...(ran ? { actions: ran } : {}),
       };
     }
 
     unverified = actions === undefined;
+    if (actions === undefined)
+      actionStatus.actionsNotChecked = options.actionsUnavailable ?? 'no action checker was provided';
+    else if (!Array.isArray(actions)) actionStatus.actionsNotChecked = actions.noVerdict;
+
     own.push(
       ...(actions === undefined
         ? recorded
@@ -201,7 +220,10 @@ export const decidePartBuildReady = async (options: {
   if (readyMarkOf({ product, part }) === null)
     options.onNoRecord?.(noRecordLineOf({ product: product.name, part, blockers: own, unverified }));
 
-  return { verdict: { ready: false, blockers: [...own, ...embedded] }, ...(ran ? { actions: ran } : {}) };
+  return {
+    verdict: { ready: false, blockers: [...own, ...embedded], ...actionStatus },
+    ...(ran ? { actions: ran } : {}),
+  };
 };
 
 /**
@@ -216,12 +238,13 @@ export const recordBuildReady = async (options: {
   parts: string[];
   inputs: BuildReadyInputs;
   actionsOf?: ActionsOf;
+  actionsUnavailable?: string;
   declaredActionsOf?: DeclaredActionsOf;
   onNoRecord?: (line: string) => void;
   onRecordDropped?: (line: string) => void;
-}): Promise<Map<string, BuildReady>> => {
+}): Promise<Map<string, RecordedBuildReady>> => {
   const { product, inputs, by, cmd, parts, ...decide } = options;
-  const results = new Map<string, BuildReady>();
+  const results = new Map<string, RecordedBuildReady>();
   const embeddedCountOf = (part: string) => {
     const resolved = product.parts.find((candidate) => partKeyOf(candidate) === part);
 

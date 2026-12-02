@@ -119,6 +119,49 @@ describe('buildReadyOf', () => {
 });
 
 describe('recordBuildReady', () => {
+  it('reports that a direct-edit open point kept the actions from being checked', async () => {
+    const { target } = checkout();
+    const product = productOf(target);
+    const part = 'components/chip';
+    const actionsOf = vi.fn<ActionsOf>(async () => ['would fail if checked']);
+
+    const recorded = await recordBuildReady({
+      product,
+      by: 'spec',
+      cmd: 'check',
+      parts: [part],
+      inputs: { ...green, pointsOf: () => [{ kind: 'direct-edit', sketch: 'chip@edit' }] },
+      actionsOf,
+    });
+
+    expect(actionsOf).not.toHaveBeenCalled();
+    expect(recorded.get(part)).toMatchObject({
+      ready: false,
+      actionsNotChecked: 'open-point: changed outside a sketch - pick old or new in sketch chip@edit',
+    });
+  });
+
+  it('keeps the part ready when it reuses a current check record', async () => {
+    const { target } = checkout();
+    const product = productOf(target);
+    const part = 'components/chip';
+    const actionsOf = vi.fn<ActionsOf>(async () => ['would fail if checked']);
+
+    writePartRecord({ product, part, origin: originOf('spec') });
+
+    const recorded = await recordBuildReady({
+      product,
+      by: 'spec',
+      cmd: 'check',
+      parts: [part],
+      inputs: green,
+      actionsOf,
+    });
+
+    expect(actionsOf).not.toHaveBeenCalled();
+    expect(recorded.get(part)).toEqual({ ready: true });
+  });
+
   it('writes embedded parts before their hosts once the actions pass, and drops a record that turns blocked', async () => {
     const { target, dir } = checkout();
     const product = productOf(target);
@@ -147,7 +190,7 @@ describe('recordBuildReady', () => {
       actionsOf,
     });
 
-    expect(blocked.get('components/chip')).toEqual({
+    expect(blocked.get('components/chip')).toMatchObject({
       ready: false,
       blockers: [expect.objectContaining({ kind: 'problem' })],
     });
@@ -307,7 +350,7 @@ describe('recordBuildReady', () => {
     const { target } = checkout();
     const lines: string[] = [];
 
-    await recordBuildReady({
+    const recorded = await recordBuildReady({
       product: productOf(target),
       by: 'spec',
       cmd: 'check',
@@ -317,6 +360,7 @@ describe('recordBuildReady', () => {
     });
 
     expect(lines).toEqual(['NO RECORD app-a components/chip: the actions did not run']);
+    expect(recorded.get('components/chip')?.actionsNotChecked).toBe('no action checker was provided');
   });
 
   // A part of a product without a harness gets the definite blocker no-harness.

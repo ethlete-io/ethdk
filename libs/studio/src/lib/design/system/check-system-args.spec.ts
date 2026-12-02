@@ -28,19 +28,26 @@ describe('checkDesign', () => {
     expect(withoutBrowserLines(lines)).toEqual([expect.stringMatching(/^IMPLEMENTS-MISSING .*hero\.ts: "src\/gone/)]);
   });
 
-  it('ends with one line per part with findings and the count of the clean parts', async () => {
+  it('lists skipped action checks alongside findings and leaves those parts out of the clean count', async () => {
     const target = acme();
     const lines = output();
 
     writeFileSync(join(target, DESIGN_DIR, 'acme/elements/hero/hero.css'), '.acme-hero { border-color: #fff; }');
 
     expect(await checkDesign({ target, argv: ['--product', 'acme'], invocation: 'et design' })).toBe(1);
+    const buttonWarnings = renderWarningsOf(lines).length > 0 ? '1 warning, ' : '';
+
     expect(lines.filter((line) => /^PARTS? /u.test(line))).toEqual([
-      `PART acme components/button: ${renderWarningsOf(lines).length > 0 ? '1 warning, ' : ''}1 open point`,
-      'PART acme elements/hero: 1 problem (HARD-CODED-COLOUR), 1 open point',
+      expect.stringMatching(/^PART acme foundations\/palette: actions not checked: no-harness:/u),
+      expect.stringContaining(`PART acme components/button: ${buttonWarnings}1 open point, actions not checked: `),
+      expect.stringContaining(
+        'PART acme elements/hero: 1 problem (HARD-CODED-COLOUR), 1 open point, actions not checked: ',
+      ),
+      expect.stringMatching(/^PART acme pages\/home: actions not checked: no-harness:/u),
       'PART acme components/card: 1 open point',
-      'PARTS acme: 2 of 4 clean',
+      'PARTS acme: 0 of 4 clean',
     ]);
+    expect(lines).toContain('ACTION-FAILED not checked for 4 parts');
   });
 
   it('ends with a count per rule, zeros included, then the complete line', async () => {
@@ -71,7 +78,9 @@ describe('checkDesign', () => {
       expect.stringMatching(/^HARD-CODED-COLOUR .*hero\.css: #fff/),
       'OPEN POINTS acme: 1 in 1 part',
       '  elements/hero: no controls declared',
-      'PART acme elements/hero: 1 problem (HARD-CODED-COLOUR), 1 open point',
+      expect.stringMatching(
+        /^PART acme elements\/hero: 1 problem \(HARD-CODED-COLOUR\), 1 open point, actions not checked: /u,
+      ),
     ]);
     const noRecord = lines.find((line) => line.startsWith('NO RECORD acme elements/hero: '));
 

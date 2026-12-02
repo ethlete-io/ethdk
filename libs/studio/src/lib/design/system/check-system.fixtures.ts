@@ -40,6 +40,7 @@ export const withoutOpenPoints = (lines: string[]) =>
       !line.startsWith('PARTS ') &&
       !line.startsWith('DONE ') &&
       !/^[A-Z][A-Z-]+ \d+$/.test(line) &&
+      !/^ACTION-FAILED (?:not checked|\d+ \(not checked)/u.test(line) &&
       !line.startsWith('check complete:'),
   );
 

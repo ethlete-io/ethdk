@@ -311,8 +311,8 @@ export const readyInputPartsOf = (product: ResolvedProduct, part: string) => {
 export const lineOf = (target: string, problem: Problem) =>
   `${problem.rule} ${relative(target, problem.file)}: ${problem.message}`;
 
-/** What `design check` found per part of each product: the rules of its problems, its warnings and open points. */
-type PartTally = { problems: string[]; warnings: number; open: number };
+/** Findings and any skipped action checks for one part in `design check`. */
+type PartTally = { problems: string[]; warnings: number; open: number; actionsNotChecked?: string };
 
 type Tally = Map<string, Map<string, PartTally>>;
 
@@ -356,8 +356,8 @@ const tallyOf = (tally: Tally | undefined, at: { product: string; part: string }
 const countText = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /**
- * One line per part with findings, then one line with the count of clean parts; with `only`, one line for that part
- * even when it is clean.
+ * One line per part with findings or skipped action checks, then the clean part count.
+ * With `only`, prints a line for that part even when it is clean.
  */
 export const summaryText = (options: {
   product: string;
@@ -375,6 +375,7 @@ export const summaryText = (options: {
       ...(entry?.problems.length ? [`${countText(entry.problems.length, 'problem')} (${rules})`] : []),
       ...(entry?.warnings ? [countText(entry.warnings, 'warning')] : []),
       ...(entry?.open ? [countText(entry.open, 'open point')] : []),
+      ...(entry?.actionsNotChecked === undefined ? [] : [`actions not checked: ${entry.actionsNotChecked}`]),
     ];
 
     if (items.length === 0) return null;
@@ -398,15 +399,25 @@ export const summaryText = (options: {
   ];
 };
 
-/** One line per rule with how many problems this run found, zeros included, rules outside `CHECK_RULES` after them. */
+/** One line per rule with its findings count, including whether the action checks were skipped. */
 export const ruleSummaryText = (tally: Tally): string[] => {
   const counts = new Map<string, number>(CHECK_RULES.map((rule) => [rule, 0]));
+  let partsWithoutActionChecks = 0;
 
   for (const parts of tally.values())
-    for (const { problems } of parts.values())
+    for (const { problems, actionsNotChecked } of parts.values()) {
+      if (actionsNotChecked !== undefined) partsWithoutActionChecks += 1;
       for (const rule of problems) counts.set(rule, (counts.get(rule) ?? 0) + 1);
+    }
 
-  return [...counts].map(([rule, n]) => `${rule} ${n}`);
+  return [...counts].map(([rule, n]) => {
+    if (rule !== ACTION_FAILED_RULE || partsWithoutActionChecks === 0) return `${rule} ${n}`;
+    if (n === 0 && partsWithoutActionChecks === 1) return `${rule} not checked`;
+
+    const skipped = `not checked for ${countText(partsWithoutActionChecks, 'part')}`;
+
+    return n === 0 ? `${rule} ${skipped}` : `${rule} ${n} (${skipped})`;
+  });
 };
 
 const typecheckOpenSketches = (options: {
@@ -754,11 +765,18 @@ const printProductOpenPoints = async (
       ),
     ),
     ...(rendered === null
-      ? {}
+      ? { actionsUnavailable: options.notDrawn ?? 'render checks did not run' }
       : {
-          actionsOf: (part: string) =>
+          actionsOf: (part, onSkip) =>
             timedPhase('open-points actions', () =>
-              partActionFailuresOf({ target, config, product, part, ...(options.part ? { onNote: console.log } : {}) }),
+              partActionFailuresOf({
+                target,
+                config,
+                product,
+                part,
+                onSkip,
+                ...(options.part ? { onNote: console.log } : {}),
+              }),
             ),
           declaredActionsOf: async (part: string) => {
             const declared = await timedPhase('open-points declared-actions', () =>
@@ -785,20 +803,28 @@ const printProductOpenPoints = async (
     },
   });
 
-  const actionFailures = actionFailuresOf({ product, recorded });
+  const actionBlockers = actionFailuresOf({ product, recorded });
 
-  for (const { part, failures } of actionFailures) {
+  for (const { part, failures } of actionBlockers) {
+    if (recorded.get(part)?.actionsNotChecked !== undefined) continue;
+
     const counted = tallyOf(options.tally, { product: name, part });
 
     if (counted) counted.problems.push(...failures.map(() => ACTION_FAILED_RULE));
   }
 
-  for (const [part] of recorded) {
+  for (const [part, verdict] of recorded) {
     const warnings = timedPhase('open-points unjudged', () => unjudgedStateWarningsOf({ product, parts: [part] }));
-    const counted = warnings.length > 0 ? tallyOf(options.tally, { product: name, part }) : null;
+    const counted =
+      warnings.length > 0 || verdict.actionsNotChecked !== undefined
+        ? tallyOf(options.tally, { product: name, part })
+        : null;
 
     warnings.forEach((line) => console.warn(line));
-    if (counted) counted.warnings += warnings.length;
+    if (counted) {
+      counted.warnings += warnings.length;
+      if (verdict.actionsNotChecked !== undefined) counted.actionsNotChecked = verdict.actionsNotChecked;
+    }
   }
 
   const waiting = [...recorded.values()].filter(
@@ -833,7 +859,7 @@ const printProductOpenPoints = async (
     console.log(staleLineOf(name, stale)),
   );
 
-  return slowFailures + noRecords + actionFailures.reduce((count, { failures }) => count + failures.length, 0);
+  return slowFailures + noRecords + actionBlockers.reduce((count, { failures }) => count + failures.length, 0);
 };
 
 const notCheckedLineOf = (options: { product: string; parts: string; why: string }) =>
