@@ -19,7 +19,6 @@ import {
   bootKeyOf,
   Browser,
   createDrawQueue,
-  DRAW_TIMEOUT_MS,
   INSPECT_BROWSER_ARGS,
   openFrame,
   settled,
@@ -1106,9 +1105,9 @@ const inspectedScriptOf = (options: {
   return { switched: true, found, unstyled: ${options.unstyled === null ? 'null' : `await ${options.unstyled}`} };
 })()`;
 
-const evaluateInspected = (page: Page, script: string) =>
+const evaluateInspected = (page: Page, { script, ms }: { script: string; ms: number }) =>
   withinLimit(page.evaluate(script) as Promise<Inspected>, {
-    ms: DRAW_TIMEOUT_MS,
+    ms,
     what: `the fonts and the first frames of ${page.url()}`,
   });
 
@@ -1117,8 +1116,10 @@ export const inspectedLoadOf = async (options: {
   lane: Lane;
   base: string;
   frames: Frame[];
+  timeoutMs?: number;
 }): Promise<RenderIssue[][]> => {
   const { lane, base, frames } = options;
+  const timeoutMs = options.timeoutMs ?? PART_TIMEOUT_MS;
   const { page } = lane;
   const [first] = frames;
 
@@ -1153,7 +1154,9 @@ export const inspectedLoadOf = async (options: {
     });
 
   let inspected: Inspected | null =
-    lane.booted === booted ? await evaluateInspected(page, scriptOf(0, first.address.state)) : null;
+    lane.booted === booted
+      ? await evaluateInspected(page, { script: scriptOf(0, first.address.state), ms: timeoutMs })
+      : null;
 
   if (inspected?.switched === true && inspected.embeds === true) {
     await awaitSwitchedEmbeds(page);
@@ -1175,7 +1178,8 @@ export const inspectedLoadOf = async (options: {
       lane.scheme = frame.scheme;
     }
 
-    const answer = at === 0 && inspected?.found ? inspected : await evaluateInspected(page, scriptOf(at));
+    const answer =
+      at === 0 && inspected?.found ? inspected : await evaluateInspected(page, { script: scriptOf(at), ms: timeoutMs });
 
     inFrame.push(answer.found ?? []);
     unstyledPass = answer.unstyled ?? unstyledPass;
@@ -1456,7 +1460,12 @@ const inspect = async (options: {
       drawLoad: async ({ lane, load, group }) => {
         lane.requested = group.requested;
 
-        const issues = await inspectedLoadOf({ lane, base, frames: load.map((index) => group.frames[index] as Frame) });
+        const issues = await inspectedLoadOf({
+          lane,
+          base,
+          frames: load.map((index) => group.frames[index] as Frame),
+          timeoutMs,
+        });
 
         options.onIssues?.(issues.flat());
 

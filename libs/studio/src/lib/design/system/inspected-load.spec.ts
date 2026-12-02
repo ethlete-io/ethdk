@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bootKeyOf } from '../thumb';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { bootKeyOf, DRAW_TIMEOUT_MS } from '../thumb';
 import { inspectedLoadOf } from './render-check';
 
 const SEARCH = 'part=components%2Fa&state=open';
@@ -48,9 +48,9 @@ const counted = (page: Page) => {
   return { proxy, calls };
 };
 
-const inspectedOn = async (page: Page, body: string) => {
+const inspectedOn = async (page: Page, body: string, switchState = 'async () => undefined') => {
   await page.setViewportSize({ width: 200, height: 100 });
-  await page.setContent(`<div id="root">${body}</div><script>window.etSwitchState = async () => undefined;</script>`);
+  await page.setContent(`<div id="root">${body}</div><script>window.etSwitchState = ${switchState};</script>`);
 
   const { proxy, calls } = counted(page);
   const lane = {
@@ -94,6 +94,28 @@ describe('inspectedLoadOf', () => {
       expect(calls).toEqual(['evaluate', 'emulateMedia', 'evaluate']);
       expect(issues).toHaveLength(2);
     } finally {
+      await page.close();
+    }
+  });
+
+  it('inspects a frame that draws for longer than one picture may take, within the budget of its part', async (context) => {
+    if (!browser) return context.skip();
+
+    const page = await browser.newPage();
+
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+
+    try {
+      const inspected = inspectedOn(page, '<p>drawn</p>', '() => new Promise((done) => (window.release = done))');
+
+      inspected.catch(() => undefined);
+      await page.waitForFunction('typeof window.release === "function"');
+      await vi.advanceTimersByTimeAsync(DRAW_TIMEOUT_MS + 1000);
+      await page.evaluate('window.release()');
+
+      expect((await inspected).issues).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
       await page.close();
     }
   });
