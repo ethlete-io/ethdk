@@ -65,23 +65,23 @@ Again: this is the raw layer - in app code, prefer an [overlay opener](/componen
 
 Defaults worth knowing:
 
-| Option                                   | Default                                                                                                                             |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`                                   | `'modal'` - set `'non-modal'` for popover-style overlays                                                                            |
-| `role`                                   | `'dialog'` when modal                                                                                                               |
-| `hasBackdrop`                            | The strategy's own default when it sets one, otherwise follows `mode` (modal → backdrop)                                            |
-| `closeOnEscape`, `closeOnOutsidePointer` | `true`; `disableClose: true` forces both off                                                                                        |
-| `closeOnNavigation`                      | `true`, `false` with `disableClose` - see [Closing on navigation](#closing-on-navigation)                                           |
-| Position                                 | Anchored to `origin` when it's an element or an event (its clickable target), otherwise centered                                    |
-| `origin` (with strategies)               | Falls back to the currently focused element (used as transform origin too); `null` opens without one, so anchored strategies center |
-| `customAnimated`                         | `false` - set `true` to disable the built-in animations and drive your own via the [animation lifecycle](/core/animations)          |
-| `zIndex`                                 | The level declared by the nearest `data-et-overlay-layer` ancestor of `origin`, else `2147483003`                                   |
+| Option                                   | Default                                                                                                                                            |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                                   | `'modal'` - set `'non-modal'` for popover-style overlays                                                                                           |
+| `role`                                   | `'dialog'` when modal                                                                                                                              |
+| `hasBackdrop`                            | The strategy's own default when it sets one, otherwise follows `mode` (modal → backdrop)                                                           |
+| `closeOnEscape`, `closeOnOutsidePointer` | `true`; `disableClose: true` forces both off                                                                                                       |
+| `closeOnNavigation`                      | `true`, `false` with `disableClose` - see [Closing on navigation](#closing-on-navigation)                                                          |
+| Position                                 | Anchored to `origin` when it's an element or an event (its clickable target), otherwise centered                                                   |
+| `origin` (with strategies)               | Falls back to the currently focused element (used as transform origin too); `null` opens without one, so anchored strategies center                |
+| `customAnimated`                         | `false` - set `true` to disable the built-in animations and drive your own via the [animation lifecycle](/core/animations)                         |
+| `zIndex`                                 | The level declared by the nearest `data-et-overlay-layer` ancestor. Defaults to `2147483003` for PiP origins and origins without a declared layer. |
 
 Data goes in via `inputs` (typed against the component's signal inputs: `{ productId: () => id }`), `bindings` (Angular's `inputBinding` / `outputBinding` / `twoWayBinding`) and `providers`. `result: overlayResult<ProductResult>()` types the ref's close result - see [passing data](/components/overlay-openers#passing-data-into-the-overlay).
 
 Popovers stack safely: a pane opened from **inside** another overlay (a select body, menu or tooltip within a dialog or anchored panel) renders as a sibling in the overlay root, but the parent still treats a pointer interaction with it as "inside". Clicking a nested popover never dismisses the overlay that opened it - dismissal is resolved against the whole nested tree, anchored by each pane's `origin`.
 
-Open order decides what paints on top, and one stacking level is all an app needs. Something that must sit above _every_ overlay - a devtools panel, an always-on-top widget - declares its own level with `data-et-overlay-layer` and every overlay opened from inside it follows, resolved from `origin`. `zIndex` on a single `open()` does it for a one-off. See [stacking levels](/core/overlay-runtime#stacking-levels).
+Open order decides what paints on top, and one stacking level is all an app needs. Something that must sit above _every_ overlay - a devtools panel, an always-on-top widget - declares its own level with `data-et-overlay-layer` and overlays opened from inside it inherit that level from their origin. Overlays opened from a picture-in-picture window use the default layer so the PiP windows stay above them. Set `zIndex` on a single `open()` to choose its layer explicitly. See [stacking levels](/core/overlay-runtime#stacking-levels).
 
 A press on such a higher level is never an outside press either: working in a devtools panel leaves an open dialog, sheet, menu or select alone. See [a press on a level above](/core/overlay-runtime#a-press-on-a-level-above-never-closes-what-is-below).
 

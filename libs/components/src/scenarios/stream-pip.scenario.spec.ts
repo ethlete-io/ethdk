@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { ColorTheme, DEFAULT_OVERLAY_LAYER, provideColorThemesWithTailwind4, ThemeSwatch } from '@ethlete/core';
 import {
   createPipChromeAnimations,
+  dialogOverlayStrategy,
   injectOverlayManager,
   PIP_WINDOW_OVERLAY_LAYER,
   provideOverlay,
@@ -52,6 +53,9 @@ const query = <T extends HTMLElement = HTMLElement>(selector: string, root: Pare
   return element;
 };
 
+const overlayLayerOf = (element: HTMLElement | undefined) =>
+  Number(element?.closest('[data-et-overlay-layer]')?.getAttribute('data-et-overlay-layer'));
+
 @Component({
   selector: 'et-scenario-match-center',
   imports: [STREAM_IMPORTS, STREAM_KICK_IMPORTS, STREAM_TIKTOK_IMPORTS],
@@ -80,6 +84,20 @@ class MatchCenterComponent {
 
 @Component({ selector: 'et-scenario-sheet-content', template: '<p>Match details</p>' })
 class SheetContentComponent {}
+
+@Component({
+  imports: [PipWindowComponent, PipTitleBarTemplateDirective],
+  providers: [{ provide: PIP_WINDOW_ASPECT_RATIO_TOKEN, useValue: () => 16 / 9 }],
+  template: `
+    <et-pip-window>
+      <ng-template etPipTitleBar><button type="button">Back to match</button></ng-template>
+    </et-pip-window>
+    <et-pip-window>
+      <ng-template etPipTitleBar>Second player</ng-template>
+    </et-pip-window>
+  `,
+})
+class TwoPipWindowsComponent {}
 
 const floatAndSettle = async (s: Scenario, fixture: { componentInstance: MatchCenterComponent }, index: number) => {
   fixture.componentInstance.float(index);
@@ -363,6 +381,43 @@ describe('stream picture-in-picture scenarios', () => {
 
     sheet.close();
     s.flush();
+  });
+
+  it('opens a dialog from the focused PiP control below both PiP windows', async () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(TwoPipWindowsComponent);
+    const manager = s.run(() => injectOverlayManager());
+
+    s.flush();
+    const host: HTMLElement = fixture.nativeElement;
+    const back = query('et-pip-window button', host);
+    back.focus();
+    expect(document.activeElement).toBe(back);
+
+    const dialog = manager.open(SheetContentComponent, { strategies: dialogOverlayStrategy() });
+    await s.settle();
+
+    const windowLayers = Array.from(host.querySelectorAll('et-pip-window'), (window) =>
+      Number(window.getAttribute('data-et-overlay-layer')),
+    );
+    const dialogLayer = overlayLayerOf(dialog.elements?.hostElement);
+    expect(windowLayers).toEqual([PIP_WINDOW_OVERLAY_LAYER, PIP_WINDOW_OVERLAY_LAYER]);
+    expect(dialogLayer).toBe(DEFAULT_OVERLAY_LAYER);
+    expect(windowLayers.every((layer) => layer > dialogLayer)).toBe(true);
+  });
+
+  it('inherits the layer of a normal parent dialog', async () => {
+    const s = scenario();
+    const manager = s.run(() => injectOverlayManager());
+    const parentLayer = PIP_WINDOW_OVERLAY_LAYER;
+    const parent = manager.open(SheetContentComponent, { strategies: dialogOverlayStrategy(), zIndex: parentLayer });
+    await s.settle();
+
+    const nested = manager.open(SheetContentComponent, { origin: query('p', parent.elements?.hostElement) });
+    await s.settle();
+
+    expect(overlayLayerOf(parent.elements?.hostElement)).toBe(parentLayer);
+    expect(overlayLayerOf(nested.elements?.hostElement)).toBe(parentLayer);
   });
 
   it('moves and resizes the PiP window from the keyboard', async () => {

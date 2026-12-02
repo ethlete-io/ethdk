@@ -25,10 +25,9 @@ export type OverlayConfig = {
   disableClose?: boolean;
 
   /**
-   * The stacking level the overlay mounts at. Defaults to the level declared by the nearest
-   * `data-et-overlay-layer` ancestor of `origin`, and to `DEFAULT_OVERLAY_LAYER` when there is none -
-   * declaring it on the element is what makes every overlay opened inside it (menus, tooltips, nested
-   * dialogs) follow, so set this only for a one-off.
+   * The stacking level the overlay mounts at. Defaults to the nearest `data-et-overlay-layer`
+   * ancestor of the origin. Origins inside a PiP window and origins without a declared layer use
+   * `DEFAULT_OVERLAY_LAYER`.
    */
   zIndex?: number;
 

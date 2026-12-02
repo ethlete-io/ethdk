@@ -14,6 +14,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, ROUTES, Router } from '@angular/router';
 import {
   anchoredOverlayPosition,
+  DEFAULT_OVERLAY_LAYER,
   defineRootProvider,
   injectOverlayRuntime,
   isElement,
@@ -75,12 +76,14 @@ const resolveOriginDocument = (origin: Element | Event | null | undefined, fallb
 
 const resolveZIndex = (origin: Element | Event | null | undefined, document: Document) => {
   const resolved = resolveOrigin(origin, document);
+  const target = isElement(resolved) ? resolved : resolved?.target;
+  const element = isElement(target) ? target : null;
 
-  if (isElement(resolved)) {
-    return resolveOverlayLayer(resolved);
+  for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+    if (ancestor.localName === 'et-pip-window') return DEFAULT_OVERLAY_LAYER;
   }
 
-  return resolveOverlayLayer(resolved?.target instanceof Element ? resolved.target : null);
+  return resolveOverlayLayer(element);
 };
 
 const overlayInputBindings = <TComponent>(
