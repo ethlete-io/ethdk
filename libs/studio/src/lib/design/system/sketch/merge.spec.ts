@@ -221,6 +221,32 @@ describe('mergeSketch', { timeout: 60_000 }, () => {
     });
   });
 
+  it('drops the keys a merged part lost from the recorded actions of a part that embeds it', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const target = acme();
+    const ready = join(target, DESIGN_DIR, 'acme', 'ready.json');
+    const at = '2026-10-01T09:00:00.000Z';
+
+    writeFileSync(
+      ready,
+      JSON.stringify({
+        'elements/hero': { hash: 'h', at, actions: ['acme-hero', 'emit:gone'] },
+        'pages/home': { hash: 'p', at, actions: ['acme-hero', 'emit:gone', 'emit:own'] },
+        'components/button': { actions: ['emit:gone'], at },
+      }),
+    );
+
+    const found = readySketch(target);
+
+    expect(merge(target, { ...found, sketch: picked(found.sketch) })).toEqual(['elements/hero']);
+    expect(JSON.parse(readFileSync(ready, 'utf8'))).toEqual({
+      'elements/hero': { hash: 'h', at, actions: ['acme-hero'] },
+      'pages/home': { hash: 'p', at, actions: ['acme-hero', 'emit:own'] },
+      'components/button': { actions: ['emit:gone'], at },
+    });
+  });
+
   it('keeps of the recorded actions only the ones the picked variant declared at sketch ready', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
 

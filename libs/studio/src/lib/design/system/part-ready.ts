@@ -3,7 +3,7 @@ import { resolve } from 'path';
 import { DesignConfig } from '../design-config';
 import { designHashOf, FileHashes, isOptionalFileHashes, recordHolds } from './design-hash';
 import { drawnFindingsOf } from './drawn-open-points';
-import { appHashOf, changedEmbeddedOf, EmbeddedHashes, embeddedHashesOf } from './embedded-actions';
+import { appHashOf, changedEmbeddedOf, EmbeddedHashes, embeddedHashesOf, embeddedPartsOf } from './embedded-actions';
 import { partOwnerOf } from './inventory-approval';
 import { partBuilderOf, PartBuilder } from './part-builder';
 import { OpenPoint } from './open-points';
@@ -324,36 +324,65 @@ const namedInFilesOf = (product: ResolvedProduct, found: Exclude<ReturnType<type
   return (key: string) => text.includes(key);
 };
 
+const keepActionsIn = ({ dir, part, keep }: { dir: string; part: string; keep: (key: string) => boolean }) =>
+  withProductLock(dir, () => {
+    const existing = readReadyEntries(dir);
+    const entry = existing[part];
+
+    if (!entry?.actions?.length) return [];
+
+    const actions = entry.actions.filter(keep);
+
+    if (actions.length === entry.actions.length) return [];
+
+    const rest = Object.fromEntries(Object.entries(existing).filter(([key]) => key !== part));
+
+    writeReady(dir, isReady(entry) || actions.length > 0 ? { ...rest, [part]: { ...entry, actions } } : rest);
+
+    return entry.actions.filter((key) => !actions.includes(key));
+  });
+
 /**
  * Drops from the recorded actions of each of `parts` the keys its `declared` list (the picked variant's actions at
  * `sketch ready`) lacks, or, for a part without one, the keys none of its design files names any more, as the merge
- * that removed them confirms; an action baseline left without keys goes.
+ * that removed them confirms; an action baseline left without keys goes. A part that embeds one of `parts` loses the
+ * dropped keys too, unless one of its own design files still names them.
  */
 export const forgetUnnamedActions = (options: {
   product: ResolvedProduct;
   parts: string[];
   declared?: Record<string, string[]>;
 }) => {
+  const dropped = new Set<string>();
+  const merged = new Set<string>();
+
   for (const part of options.parts) {
     const found = readyPartOf({ product: options.product, part });
 
     if (typeof found === 'string') continue;
 
-    withProductLock(found.dir, () => {
-      const existing = readReadyEntries(found.dir);
-      const entry = existing[part];
+    merged.add(found.resolved.file);
 
-      if (!entry?.actions?.length) return;
+    const declared = options.declared?.[part];
+    const named = declared ? (key: string) => declared.includes(key) : namedInFilesOf(options.product, found);
 
-      const declared = options.declared?.[part];
-      const named = declared ? (key: string) => declared.includes(key) : namedInFilesOf(options.product, found);
-      const actions = entry.actions.filter(named);
+    for (const key of keepActionsIn({ dir: found.dir, part, keep: named })) dropped.add(key);
+  }
 
-      if (actions.length === entry.actions.length) return;
+  if (dropped.size === 0) return;
 
-      const rest = Object.fromEntries(Object.entries(existing).filter(([key]) => key !== part));
+  for (const resolved of options.product.parts) {
+    const part = partKeyOf(resolved);
 
-      writeReady(found.dir, isReady(entry) || actions.length > 0 ? { ...rest, [part]: { ...entry, actions } } : rest);
-    });
+    if (options.parts.includes(part)) continue;
+    if (!embeddedPartsOf({ product: options.product, part: resolved }).some(({ file }) => merged.has(file))) continue;
+
+    const found = readyPartOf({ product: options.product, part });
+
+    if (typeof found === 'string') continue;
+
+    const named = namedInFilesOf(options.product, found);
+
+    keepActionsIn({ dir: found.dir, part, keep: (key) => !dropped.has(key) || named(key) });
   }
 };

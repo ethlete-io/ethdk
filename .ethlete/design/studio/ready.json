@@ -848,7 +848,6 @@
       "emit:sameToggle",
       "emit:screenToggle",
       "emit:sectionChange",
-      "emit:sendComment",
       "emit:sideWidthChange",
       "emit:withdrawnToggle",
       "emit:zoomIn",
