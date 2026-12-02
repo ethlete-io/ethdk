@@ -45,6 +45,24 @@ describe('SystemPageComponent', () => {
     expect(actions()).not.toContain(LABELS.commentModeEnds);
   });
 
+  it.each(['error', 'rejected'])('clears the %s alert when starting a new draft on the frame', async (send) => {
+    const fixture = await render({
+      closed: true,
+      commentMode: true,
+      draft: 'Zu blass.',
+      send,
+      reason: 'Teil fehlt.',
+    });
+    const root: HTMLElement = fixture.nativeElement;
+
+    expect(root.querySelector('ethlete-comment-draft [role="alert"]')).not.toBeNull();
+    root.querySelector<HTMLElement>('ethlete-comment-target')?.click();
+    await fixture.whenStable();
+
+    expect(root.querySelector('ethlete-comment-draft [role="alert"]')).toBeNull();
+    expect(root.querySelector<HTMLTextAreaElement>('ethlete-comment-draft textarea')?.value).toBe('');
+  });
+
   it('opens a thread beside its pin and emits the withdrawn message index and the close', async () => {
     const fixture = await render({
       comments: [

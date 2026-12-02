@@ -254,7 +254,7 @@ export const FRAME_HEAD_CLASS =
                   </div>
                 }
                 @if (commentMode()) {
-                  <ethlete-comment-target [frame]="frame()" (comment)="draft.set('')" class="absolute inset-0" />
+                  <ethlete-comment-target [frame]="frame()" (comment)="startDraft()" class="absolute inset-0" />
                   @if (draft() !== null) {
                     @if (comments()) {
                       <span class="absolute top-[42%] left-[38%] z-10 flex -translate-y-full">
@@ -267,7 +267,7 @@ export const FRAME_HEAD_CLASS =
                     }
                     <ethlete-comment-draft
                       [text]="draft() ?? ''"
-                      [phase]="send()"
+                      [phase]="draftPhase()"
                       [reason]="reason()"
                       [class]="comments() ? 'left-[calc(38%+var(--space-6))]' : 'left-[38%]'"
                       (textChange)="draft.set($event)"
@@ -475,6 +475,7 @@ export class SystemPageComponent {
   protected readonly FRAME_HEAD_CLASS = FRAME_HEAD_CLASS;
 
   protected openThread = linkedSignal({ source: this.thread, computation: (thread) => thread });
+  protected draftPhase = linkedSignal({ source: this.send, computation: (send) => send });
   public groups = computed(() => (this.nothingOpen() ? [] : this.openPoints()));
   public openExceptions = computed(() => (this.nothingOpen() ? [] : this.exceptions()));
   protected threadAt = computed(() => {
@@ -487,6 +488,13 @@ export class SystemPageComponent {
   protected closeOpenThread() {
     this.openThread.set(null);
     this.closeThread.emit();
+  }
+
+  protected startDraft() {
+    if (this.draftPhase() === 'busy') return;
+
+    this.draftPhase.set(null);
+    this.draft.set('');
   }
 
   protected setComments(on: boolean) {

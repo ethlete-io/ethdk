@@ -475,9 +475,10 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
       ? { ...props, selectedId: opened.id, thread: inboxThreadSampleOf(opened), replyText: opened.text ?? '' }
       : props;
   },
-  'pages/system': ({ build, call, listingError, folded, comments, developer, thread, ...props }) => {
+  'pages/system': ({ build, call, listingError, folded, comments, developer, thread, selectedThread, ...props }) => {
     const exceptions = FARN_SYSTEM_EXCEPTIONS;
     const openCount = FARN_SYSTEM_OPEN_POINTS.reduce((sum, group) => sum + group.lines.length, exceptions.length);
+    const selected = (thread ?? selectedThread ?? 0) as number;
 
     return {
       exceptions,
@@ -501,10 +502,7 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
       ...(comments
         ? {
             comments: FARN_SYSTEM_COMMENTS,
-            selectedComment:
-              props['draft'] === undefined
-                ? (FARN_SYSTEM_COMMENTS[(thread as number | undefined) ?? 0]?.id ?? null)
-                : null,
+            selectedComment: props['draft'] === undefined ? (FARN_SYSTEM_COMMENTS[selected]?.id ?? null) : null,
             writer: SYSTEM_COMMENT_WRITER_SAMPLE,
             thread: thread === undefined ? null : farnSystemThreadOf(thread as number),
           }
