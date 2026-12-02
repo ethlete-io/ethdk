@@ -29,6 +29,7 @@ const TIKTOK_STORY_ID = 'components-media-stream-tiktok--default';
 const MIXED_STORY_ID = 'components-media-stream-mixed--mixed-aspect-ratios';
 const YOUTUBE_PIP_STORY_ID = 'components-media-stream-youtube--slot-picture-in-picture';
 const KICK_PIP_OVER_SHEET_STORY_ID = 'components-media-stream-kick--slot-picture-in-picture-over-sheet';
+const KICK_TWO_PIP_STORY_ID = 'components-media-stream-kick--slot-two-picture-in-picture-windows';
 const PIP_WINDOW = 'et-pip-window';
 const PIP_TITLE_BAR = '.et-pip-window__title-bar';
 const PIP_WINDOW_DEFAULT_LAYER = '2147483005';
@@ -1310,5 +1311,69 @@ test.describe('stream / pip over a sheet', () => {
 
     await expect(pipWindow).toHaveCount(0);
     await expect(sheet).toBeVisible();
+  });
+});
+
+test.describe('stream / dialog opened from a pip window', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only');
+
+  test('a dialog opened from one of two pip windows stays below both of them', async ({ page }) => {
+    await blockThirdParty(page);
+    const root = await openStory(page, KICK_TWO_PIP_STORY_ID);
+
+    await root.getByRole('button', { name: 'Enter PIP first' }).click();
+    await root.getByRole('button', { name: 'Enter PIP second' }).click();
+
+    const pipWindows = page.locator(PIP_WINDOW);
+
+    await expect(pipWindows).toHaveCount(2);
+    await expect(pipWindows.nth(0)).toBeVisible();
+    await expect(pipWindows.nth(1)).toBeVisible();
+
+    const secondWindow = pipWindows.nth(1);
+    const grip = await titleBarGrip(page, {
+      root,
+      pipWindow: secondWindow,
+      titleBar: secondWindow.locator(PIP_TITLE_BAR),
+    });
+
+    await mouseDrag(page, grip, { x: grip.x - PIP_MAX_WIDTH, y: grip.y });
+    await revealTitleBar(secondWindow);
+    await secondWindow.getByRole('button', { name: 'Focus' }).click();
+
+    const dialog = page.getByText('Match details');
+
+    await expect(dialog).toBeVisible();
+
+    const layers = await page.evaluate((selector) => {
+      const zIndexOf = (element: Element | null | undefined) => Number(getComputedStyle(element as Element).zIndex);
+      const dialogRoot = Array.from(document.querySelectorAll('p')).find((p) => p.textContent === 'Match details');
+      const dialogLayer = dialogRoot?.closest('[data-et-overlay-layer]');
+
+      return {
+        dialog: zIndexOf(dialogLayer),
+        windows: Array.from(document.querySelectorAll(selector), zIndexOf),
+      };
+    }, PIP_WINDOW);
+
+    expect(layers.windows).toHaveLength(2);
+    for (const windowLayer of layers.windows) expect(windowLayer).toBeGreaterThan(layers.dialog);
+
+    for (let index = 0; index < 2; index++) {
+      const box = await boxOf(pipWindows.nth(index));
+      const hitsWindow = await page.evaluate(
+        ({ x, y, selector, index }) => {
+          const hit = document.elementFromPoint(x, y);
+
+          return hit?.closest(selector) === document.querySelectorAll(selector)[index];
+        },
+        { x: box.x + box.width / 2, y: box.y + box.height / 2, selector: PIP_WINDOW, index },
+      );
+
+      expect(hitsWindow, `pip window ${index} is hit at its center`).toBe(true);
+    }
+
+    await expect(page.locator('.et-overlay-runtime-pane')).toHaveCSS('opacity', '1');
+    await page.screenshot({ path: '.claude/handoffs/agent-results/b1140-standin.png' });
   });
 });

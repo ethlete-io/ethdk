@@ -2,6 +2,7 @@ import { Meta, StoryFn, moduleMetadata } from '@storybook/angular';
 import {
   KickPlayerSlotOverSheetStorybookComponent,
   KickPlayerSlotStorybookComponent,
+  KickPlayerSlotTwoPipStorybookComponent,
   KickPlayerStorybookComponent,
 } from './components';
 
@@ -42,4 +43,9 @@ export const SlotPictureInPictureOverSheet = {
   }),
   decorators: [moduleMetadata({ imports: [KickPlayerSlotOverSheetStorybookComponent] })],
   args: { channel: 'xqc' },
+};
+
+export const SlotTwoPictureInPictureWindows = {
+  render: () => ({ template: `<et-sb-kick-player-slot-two-pip />` }),
+  decorators: [moduleMetadata({ imports: [KickPlayerSlotTwoPipStorybookComponent] })],
 };
