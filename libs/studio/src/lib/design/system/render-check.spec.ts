@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { pageSlotsOf } from '../page-slots';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -1886,6 +1887,7 @@ describe('drawPooled', () => {
       timeoutMs?: number;
       loadsPerLane?: number;
       keyOf?: (load: Group['loads'][number]) => string;
+      spare?: () => (() => void) | null;
     },
   ) => {
     const lanes: Lane[] = [];
@@ -1899,6 +1901,7 @@ describe('drawPooled', () => {
       timeoutMs: options.timeoutMs ?? 10_000,
       loadsPerLane: options.loadsPerLane,
       keyOf: options.keyOf,
+      spare: options.spare,
       nextGroup: async () => queue.shift() ?? null,
       openLane: async () => {
         const lane = { id: lanes.length, requested: [], closed: false };
@@ -1936,6 +1939,19 @@ describe('drawPooled', () => {
     expect(drawnBy.map((ids) => new Set(ids.map((id) => id[0])).size)).toEqual([1, 1, 1, 1]);
     expect(drawnBy.map((ids) => ids.length)).toEqual([3, 3, 3, 3]);
     expect(answers.map(([name]) => name).sort()).toEqual(['a', 'b']);
+  });
+
+  it('opens a lane beyond the first only on a spare page and closes it before giving the page back', async () => {
+    const slots = pageSlotsOf(1);
+    const groups = groupsOf(['a', [5, 5, 5, 5]], ['b', [5, 5, 5, 5]]);
+    const { pooled, lanes, answers } = poolOf(groups, { width: 4, spare: slots.spare });
+
+    await pooled;
+
+    expect(lanes).toHaveLength(2);
+    expect(lanes.map(({ closed }) => closed)).toEqual([false, true]);
+    expect(answers.map(([name]) => name).sort()).toEqual(['a', 'b']);
+    expect(slots.spare()).not.toBeNull();
   });
 
   it('lets a lane take the load of its group that matches the key of its last load', async () => {

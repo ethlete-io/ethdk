@@ -16,6 +16,7 @@ import {
   ThumbUnavailableError,
 } from '../thumb';
 import { yieldRun } from '../run-yield';
+import { PageSlots, pageSlotsOf, sparePages } from '../page-slots';
 import { WarmDraw } from '../warm-draw';
 import { declaresConsumerActionOf, INTERACTIVE_SELECTOR } from './actions';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from './resolve-product';
@@ -1509,7 +1510,7 @@ const FORCEABLE = new Set(['hover', 'focus-visible', 'active']);
 
 type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPage']>>;
 
-/** @internal How many pages `seeFrames` draws the frames of one part on at most, while its run has spare pages. */
+/** @internal How many pages `seeFrames` draws the frames of one part on at most, while the process has spare pages. */
 export const SEE_PAGES_AT_ONCE = 4;
 
 const seeFrames = async (options: {
@@ -1913,44 +1914,6 @@ export const completenessOf = async (options: {
   };
 };
 
-/** Pages a run may open at once: `run` waits for one, `spare` takes one only when it is free. */
-export type PageSlots = {
-  run: <T>(work: () => Promise<T>) => Promise<T>;
-  spare: () => (() => void) | null;
-};
-
-/** @internal */
-export const pageSlotsOf = (size: number): PageSlots => {
-  let free = size;
-  const waiting: (() => void)[] = [];
-  const give = () => {
-    const next = waiting.shift();
-
-    if (next) next();
-    else free++;
-  };
-
-  return {
-    run: async (work) => {
-      if (free > 0) free--;
-      else await new Promise<void>((resolve) => waiting.push(resolve));
-
-      try {
-        return await work();
-      } finally {
-        give();
-      }
-    },
-    spare: () => {
-      if (free === 0 || waiting.length > 0) return null;
-
-      free--;
-
-      return give;
-    },
-  };
-};
-
 /**
  * Checks each named part as `completenessOf` does, sharing one server, browser and cache, and answers the gaps of
  * each part, or why it could not be checked as a string.
@@ -2010,7 +1973,7 @@ export const partsCompletenessOf = async (options: {
           base,
           load: (id) => server.ssrLoadModule(id),
           draw: (job) => queue.run(job),
-          spare: pages.spare,
+          spare: sparePages.spare,
           sketch,
           cache,
           restOnly: options.undeclaredOnly,

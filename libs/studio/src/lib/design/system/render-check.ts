@@ -1,4 +1,5 @@
 import { filter, Subscription, tap, timer } from 'rxjs';
+import { sparePages } from '../page-slots';
 import { stripVTControlCharacters } from 'util';
 import { AddressInfo } from 'net';
 import { yieldRun } from '../run-yield';
@@ -1238,6 +1239,7 @@ export const drawPooled = async <TLane, TLoad, TResult, TGroup extends { loads: 
   nextGroup: () => Promise<TGroup | null>;
   openLane: () => Promise<TLane>;
   closeLane: (lane: TLane) => Promise<unknown>;
+  spare?: () => (() => void) | null;
   drawLoad: (drawn: { lane: TLane; load: TLoad; group: TGroup }) => Promise<TResult>;
   onGroup: (group: TGroup, drawn: TResult[] | null) => Promise<void> | void;
 }) => {
@@ -1328,38 +1330,71 @@ export const drawPooled = async <TLane, TLoad, TResult, TGroup extends { loads: 
     return taken;
   };
 
-  const workers = Array.from({ length: options.width }, async () => {
+  const workers: Promise<void>[] = [];
+  let running = 0;
+  const work = async (giveBack: (() => void) | null) => {
     let lane: TLane | null = null;
 
-    for (let job = await take(null); job; job = await take(lane ? job : null)) {
-      const { entry, at } = job;
+    try {
+      for (let job = await take(null); job; job = await take(lane ? job : null)) {
+        widen();
 
-      if (entry.ended) continue;
+        const { entry, at } = job;
 
-      lane ??= await options.openLane();
-      entry.lanes.add(lane);
+        if (entry.ended) continue;
 
-      const drawn = options.drawLoad({ lane, load: entry.group.loads[at] as TLoad, group: entry.group });
+        lane ??= await options.openLane();
+        entry.lanes.add(lane);
 
-      drawn.catch(() => undefined);
+        const drawn = options.drawLoad({ lane, load: entry.group.loads[at] as TLoad, group: entry.group });
 
-      const result = await Promise.race([drawn.then((value) => ({ value })), entry.timedOut]);
+        drawn.catch(() => undefined);
 
-      entry.lanes.delete(lane);
+        const result = await Promise.race([drawn.then((value) => ({ value })), entry.timedOut]);
 
-      if (result === 'timeout' || entry.ended) {
-        lane = null;
-        continue;
+        entry.lanes.delete(lane);
+
+        if (result === 'timeout' || entry.ended) {
+          lane = null;
+          continue;
+        }
+
+        entry.drawn[at] = result.value;
+
+        if (--entry.left === 0) answer(entry, entry.drawn);
       }
+    } finally {
+      running--;
 
-      entry.drawn[at] = result.value;
-
-      if (--entry.left === 0) answer(entry, entry.drawn);
+      if (giveBack) {
+        if (lane) await options.closeLane(lane);
+        giveBack();
+      }
     }
-  });
+  };
+  const widen = () => {
+    while (running < options.width) {
+      const giveBack = options.spare ? options.spare() : null;
+
+      if (options.spare && !giveBack) return;
+
+      start(giveBack);
+    }
+  };
+  const start = (giveBack: (() => void) | null) => {
+    running++;
+
+    const worker = work(giveBack);
+
+    worker.catch(() => undefined);
+    workers.push(worker);
+  };
+
+  start(null);
+  widen();
 
   try {
-    await Promise.all(workers);
+    for (let waited = 0; waited < workers.length; waited++) await workers[waited];
   } finally {
     for (const entry of drawing) entry.timer?.unsubscribe();
   }
@@ -1428,6 +1463,7 @@ const inspect = async (options: {
       width: INSPECTS_AT_ONCE,
       timeoutMs,
       loadsPerLane: INSPECT_LOADS_PER_PAGE,
+      spare: sparePages.spare,
       keyOf: (load, group) => bootKeyOf(group.frames[load[0] ?? 0]?.search ?? ''),
       nextGroup: async () => {
         while (at < ordered.length) {
