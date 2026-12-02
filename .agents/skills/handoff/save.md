@@ -151,10 +151,9 @@ the agent-sessions script `restart` finds the session)? Then you may clear and
 resume yourself after the save, instead of asking the user to. You decide. Do it only if every line
 is true:
 
-- No sub-agent whose answer you need still runs, and no workflow or background command. A
-  background command from the old session reports back into the new one.
-- Each self-reporting sub-agent that still runs is named in the handoff file, with its result
-  file.
+- Each sub-agent, workflow and background command that still runs is named in the handoff file:
+  its ID, its task, and where its result lands. A restart never waits for them: they keep running
+  after the `/clear` and report into the new session.
 - No answer you wait for is open: a peer session, a mailbox reply, a CI run.
 - Each question to the user that has no answer yet is in the handoff file, word for word, under
   `## Open questions`. The resumed session shows them to the user first.
@@ -163,10 +162,11 @@ is true:
 
 When you spawn a sub-agent, decide which kind it is:
 
-- **Answer needed.** You act on its answer. A restart waits for it.
+- **Answer needed.** You act on its answer. Its notification reaches the resumed session, which
+  acts on it.
 - **Self-reporting.** It commits its own slice and writes its result to
-  `.claude/handoffs/agent-results/<name>.md`. Tell it so in its prompt. A restart does not wait
-  for it: the resumed session reads the result file.
+  `.claude/handoffs/agent-results/<name>.md`. Tell it so in its prompt. The resumed session reads
+  the result file.
 
 If one line is false, finish or collect that first. If you cannot, hand the prompt to the user as
 before. Then run, with the slug of the file you saved:
