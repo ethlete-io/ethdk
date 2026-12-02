@@ -44,7 +44,7 @@ const readyLinesOf = (product: ResolvedProduct) => {
   const head = entriesOf(gitIn(product.dir, ['show', `HEAD:./${READY_FILE}`]));
   const prefix = (part: string, what: string) => `READY UNCOMMITTED ${product.name} ${part}: ${what}`;
   const line = (part: string, what: string) =>
-    `${prefix(part, what)} - run \`design ready ${part} --product ${product.name}\` to commit it (takes minutes)`;
+    `${prefix(part, what)} - run \`design ready ${part} --product ${product.name} --by <model id | designer>\` to commit it (takes minutes)`;
   const removal = (part: string, what: string) =>
     `${prefix(part, what)} - commit \`ready.json\` of ${product.name} with git to keep the removal`;
 

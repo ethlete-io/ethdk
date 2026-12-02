@@ -69,8 +69,8 @@ describe('design status and uncommitted design state', () => {
     });
 
     expect(statusLines(target)).toEqual([
-      'READY UNCOMMITTED acme components/button: marked ready, HEAD has no mark - run `design ready components/button --product acme` to commit it (takes minutes)',
-      'READY UNCOMMITTED acme pages/home: the mark differs from HEAD - run `design ready pages/home --product acme` to commit it (takes minutes)',
+      'READY UNCOMMITTED acme components/button: marked ready, HEAD has no mark - run `design ready components/button --product acme --by <model id | designer>` to commit it (takes minutes)',
+      'READY UNCOMMITTED acme pages/home: the mark differs from HEAD - run `design ready pages/home --product acme --by <model id | designer>` to commit it (takes minutes)',
     ]);
 
     writeReady(target, {});
@@ -84,7 +84,7 @@ describe('design status and uncommitted design state', () => {
     );
 
     expect(statusLines(target)).toEqual([
-      'READY UNCOMMITTED acme pages/home: the mark HEAD holds is gone, the stamp cache holds a new one - run `design ready pages/home --product acme` to commit it (takes minutes)',
+      'READY UNCOMMITTED acme pages/home: the mark HEAD holds is gone, the stamp cache holds a new one - run `design ready pages/home --product acme --by <model id | designer>` to commit it (takes minutes)',
     ]);
   });
 
