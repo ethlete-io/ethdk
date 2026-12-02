@@ -6,6 +6,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { setTimeout as delay } from 'timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { acquireApiLock } from '@ethlete/cli-core/api/lock';
 import {
   ResidentClient,
   runThroughResident,
@@ -14,7 +15,7 @@ import {
   stopResident,
   takeResidentForServe,
 } from './client';
-import { isAlive, processStartOf, readDiscovery, writeDiscovery } from './discovery';
+import { isAlive, processStartOf, readDiscovery, residentDirOf, writeDiscovery } from './discovery';
 import { ResidentRun, startResidentServer } from './server';
 
 const DEAD_PID = 2 ** 22 + 17;
@@ -323,6 +324,46 @@ describe('runThroughResident', () => {
       `the resident design process (pid ${fake.pid}) ended without an answer - running in-process\n`,
     ]);
   });
+});
+
+describe('runThroughResident when the resident cannot start', () => {
+  const sketchReady = ['sketch', 'ready', 'pages/sketches@probe', '--product', 'studio'];
+
+  it('runs in-process after the start lock wait when a live process holds the start lock', async () => {
+    const target = checkoutOf();
+    const held = await acquireApiLock({
+      directory: join(residentDirOf(target), 'start'),
+      command: 'design resident start',
+      cwd: target,
+    });
+    const { client, err } = clientOf({ startTimeoutMs: 120_000, startLockWaitMs: 1_000 });
+    const began = Date.now();
+
+    expect(held.ok).toBe(true);
+    expect(await runThroughResident({ target, argv: sketchReady, invocation: 'et design', client })).toBe(null);
+    expect(Date.now() - began).toBeLessThan(5_000);
+    expect(client.start).not.toHaveBeenCalled();
+    expect(err.at(-1)).toContain(`the start lock of the resident design process stayed taken (pid ${process.pid} `);
+  }, 10_000);
+
+  it('runs in-process at once when the started resident is on another cli build', async () => {
+    const target = checkoutOf();
+    const { client, err } = clientOf({
+      startTimeoutMs: 120_000,
+      start: vi.fn(() => void startFake({ target, build: 'b0' })),
+    });
+
+    expect(await runThroughResident({ target, argv: sketchReady, invocation: 'et design', client })).toBe(null);
+    expect(err.at(-1)).toMatch(/started on cli build b0, this call is on b1 - running in-process\n$/);
+  }, 10_000);
+
+  it('runs in-process at once when the started resident ends before it answers', async () => {
+    const target = checkoutOf();
+    const { client, err } = clientOf({ startTimeoutMs: 120_000, start: vi.fn(() => DEAD_PID) });
+
+    expect(await runThroughResident({ target, argv: sketchReady, invocation: 'et design', client })).toBe(null);
+    expect(err.at(-1)).toContain(`the resident design process (pid ${DEAD_PID}) ended during its start`);
+  }, 10_000);
 });
 
 describe('runThroughResident with a busy resident', () => {

@@ -5,7 +5,7 @@ import { request as httpRequest } from 'http';
 import { finished } from 'node:stream';
 import { join, resolve } from 'path';
 import { setTimeout as delay } from 'timers/promises';
-import { acquireApiLock, releaseApiLock } from '@ethlete/cli-core/api/lock';
+import { acquireApiLock, ApiLock, describeApiLock, releaseApiLock } from '@ethlete/cli-core/api/lock';
 import { LIB_READER_ENV } from '../system/lib-build-lock';
 import {
   Discovery,
@@ -39,12 +39,13 @@ export type ResidentClient = {
   alive: IsAlive;
   startOf: StartOf;
   kill: (pid: number, signal: NodeJS.Signals) => void;
-  start: (target: string) => void;
+  start: (target: string) => number | void;
   out: (text: string) => void;
   err: (text: string) => void;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   startTimeoutMs: number;
+  startLockWaitMs?: number;
   pingTimeoutMs: number;
   stopGraceMs: number;
   silenceMs: number;
@@ -62,12 +63,16 @@ const startDetached = (target: string) => {
   delete env[LIB_READER_ENV];
   FORWARDED_ENV.forEach((key) => delete env[key]);
 
-  spawn(process.execPath, [process.argv[1] ?? '', 'design', RESIDENT_SERVE, '--checkout', target], {
+  const child = spawn(process.execPath, [process.argv[1] ?? '', 'design', RESIDENT_SERVE, '--checkout', target], {
     cwd: target,
     detached: true,
     stdio: ['ignore', log, log],
     env,
-  }).unref();
+  });
+
+  child.unref();
+
+  return child.pid;
 };
 
 export const realResidentClient = (build: string): ResidentClient => ({
@@ -88,6 +93,7 @@ export const realResidentClient = (build: string): ResidentClient => ({
   now: () => Date.now(),
   sleep: async (ms) => void (await delay(ms)),
   startTimeoutMs: 120_000,
+  startLockWaitMs: 10_000,
   pingTimeoutMs: 5_000,
   stopGraceMs: 5_000,
   silenceMs: 60_000,
@@ -241,12 +247,20 @@ const startResident = async (target: string, client: ResidentClient): Promise<Di
 
   const began = client.now();
 
-  client.start(target);
+  const pid = client.start(target);
 
   while (client.now() - began < client.startTimeoutMs) {
     await client.sleep(200);
 
     const started = liveDiscoveryOf({ target, alive: client.alive });
+
+    if (started && started.checkout === resolve(target) && started.build !== client.build) {
+      return `the resident design process (pid ${started.pid}) started on cli build ${started.build}, this call is on ${client.build}`;
+    }
+
+    if (!started && pid && !client.alive(pid)) {
+      return `the resident design process (pid ${pid}) ended during its start (log: ${residentLogOf(target)})`;
+    }
 
     if (started && fits({ found: started, target, client }) && (await answers(started, client))) {
       writeDesignFile(coldStartFileOf(target), JSON.stringify({ seconds: Math.ceil((client.now() - began) / 1000) }));
@@ -299,6 +313,9 @@ export const takeResidentForServe = async (
   return { ok: true, release };
 };
 
+const startLockTakenOf = (holder: ApiLock | undefined, directory: string) =>
+  `the start lock of the resident design process stayed taken (${describeApiLock(holder, directory)})`;
+
 /**
  * The live resident process of the checkout, started detached when there is none or the one there runs another CLI
  * build; a reason string when it cannot be reached and the call must run in its own process.
@@ -313,12 +330,13 @@ export const ensureResident = async (target: string, client: ResidentClient): Pr
   const lock = await acquireApiLock({
     directory,
     command: 'design resident start',
-    wait: client.startTimeoutMs / 1000,
+    wait: (client.startLockWaitMs ?? client.startTimeoutMs) / 1000,
     cwd: target,
-    onHeld: () => client.err('waiting for the resident design process to start\n'),
+    onHeld: (holder) =>
+      client.err(`waiting for the resident design process to start (${describeApiLock(holder, directory)})\n`),
   });
 
-  if (!lock.ok) return 'the start lock of the resident design process stayed taken';
+  if (!lock.ok) return startLockTakenOf(lock.holder, directory);
 
   try {
     const found = liveDiscoveryOf({ target, alive: client.alive });
