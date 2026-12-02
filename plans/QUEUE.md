@@ -47,7 +47,6 @@ Geparkt: B1017 inventory-page Langsam-Rot unter Last (29.11.): auf rack nicht na
 
 Geparkt: B1043 Studio und Timetrack starten klein (30.11.): beide sollen unter niri gleich in ihrer Kachelgröße öffnen, ohne kleines Fenster beim Start.
 
-
 Geparkt: B1077 `sketch ready` löschte einen Sketch mit neuem Zustand (30.11., 6ac3796992 gebaut): Hold nicht nachgestellt, „nie ungesicherte Dateien löschen“ nicht gebaut; wacht auf, wenn ein Hold wieder einen Sketch mit Änderung schließt.
 Geparkt: B1040 CI-Split wirkt auch nach rotem CI (01.12. für B1084): Basis = letzter Lauf mit grüner Gruppe; Biss braucht den ersten CI-Lauf nach dem nächsten Push, wartet auf B1000.
 Geparkt: B934 Design-Server blockiert nicht (01.12. für B1086): Probe ef8000fdf1 liegt bereit; wacht beim nächsten Shard-10-Rot auf (Artefakt studio-e2e-server-log-10).
