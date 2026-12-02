@@ -1,10 +1,11 @@
-import { cpSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'fs';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pngSizeOf } from './contact-sheet';
 import { readConfig } from './design-config';
 import { createTestDesignServer } from './design-server.fixtures';
+import { installSdkBase } from './system/check-system.fixtures';
 import { reachableBaseOf } from './system/served-cache';
 
 const dirs: string[] = [];
@@ -17,9 +18,12 @@ afterEach(() => {
 });
 
 const checkout = () => {
-  const target = realpathSync(mkdtempSync(join(tmpdir(), 'cli-design-shot-width-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cli-design-shot-width-')));
+  const target = join(root, 'app');
 
-  dirs.push(target);
+  dirs.push(root);
+  mkdirSync(target);
+  installSdkBase(root);
   cpSync(join(__dirname, '__fixtures__/b687-title-card'), target, { recursive: true });
   symlinkSync(resolve(__dirname, '../../../../../node_modules'), join(target, 'node_modules'), 'dir');
 

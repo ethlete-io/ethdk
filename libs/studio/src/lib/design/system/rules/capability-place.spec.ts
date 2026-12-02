@@ -3,6 +3,7 @@ import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../../design-config';
+import { componentsBaseInstalled } from '../check-system.fixtures';
 import { resolveProduct } from '../resolve-product';
 import { capabilityPlaceOf, capabilityPlaceVerdictOf, readCapabilities } from './capability-place';
 
@@ -151,7 +152,7 @@ describe('CAPABILITY-PLACE', () => {
 
   const repo = resolve(__dirname, '../../../../../../..');
 
-  it.runIf(existsSync(join(repo, 'dist/libs/components')))(
+  it.runIf(existsSync(join(repo, 'dist/libs/components')) && componentsBaseInstalled(repo))(
     'reports the confirmed studio list: every place resolves, the known missing ones are warnings',
     async () => {
       const target = repo;

@@ -3,6 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { expect, vi } from 'vitest';
 import { readConfig } from '../design-config';
+import { baseDirOf } from './base';
 import { checkSystem } from './check-system';
 
 export const HEAVY_DESIGN_SPEC_TIMEOUT_MS = 60_000;
@@ -20,6 +21,16 @@ export const installSdkBase = (target: string) => {
       products: { sdk: { presets: { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } } } },
     }),
   );
+};
+
+export const componentsBaseInstalled = (target: string) => {
+  try {
+    baseDirOf({ target, base: '@ethlete/components' });
+
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export const acme = () => {

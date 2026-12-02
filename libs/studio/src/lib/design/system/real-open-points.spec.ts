@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readConfig } from '../design-config';
+import { componentsBaseInstalled } from './check-system.fixtures';
 import { readOpenPoints } from './read-open-points';
 import { resolveProduct } from './resolve-product';
 
@@ -34,7 +35,7 @@ const countsOf = (): Budget => {
 };
 
 describe('open points of the real design system', () => {
-  it('stay within the committed budget', () => {
+  it.runIf(componentsBaseInstalled(REPO))('stay within the committed budget', () => {
     const actual = countsOf();
 
     if (process.env['WRITE_BUDGET']) writeFileSync(BUDGET_FILE, `${JSON.stringify(actual, null, 2)}\n`);
