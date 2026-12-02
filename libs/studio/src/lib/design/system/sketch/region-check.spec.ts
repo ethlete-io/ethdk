@@ -146,7 +146,7 @@ describe('sketchRegionCheckOf', () => {
     const three = { ...sketch, variants: ['a', 'b', 'c'] };
     let appShotsTaken = 0;
     const shoot: ShootStates = async ({ sketch: variant, appShots }) => {
-      const cached = appShots?.get('default');
+      const cached = await appShots?.get('default');
       const app = typeof cached === 'object' ? cached : { app: Buffer.from(''), regions: [heroOf(760)] };
 
       if (!cached) {

@@ -4,6 +4,8 @@ import { dirname, resolve } from 'path';
 import { chromiumOf } from '../browser';
 import { createDesignServer } from '../serve';
 import { createPartShooter, Pan } from '../shot';
+import { SHOT_STORE_DIR } from '../shot-store';
+import { workRootOf } from '../work-root';
 import { awaitFonts, Browser, createDrawQueue, DRAW_TIMEOUT_MS } from '../thumb';
 import { ShootStates, StateShot } from './compare-command';
 import { harnessOf } from './harness-map';
@@ -555,6 +557,7 @@ export const shootLiveStates: ShootStates = async ({
   preset,
   sketch,
   appShots,
+  warm,
 }) => {
   if (!part.startsWith('pages/')) return `--live compares a pages part only, not ${part}`;
 
@@ -582,17 +585,23 @@ export const shootLiveStates: ShootStates = async ({
   const size = { width: presetSize.width, height: presetSize.height };
   if (!(await chromiumOf(target))) return 'compare needs playwright or playwright-core in the checkout';
 
-  const queue = createDrawQueue({ target });
-  const server = await createDesignServer({ target, config, listen: true, port: 0 });
+  const queue = warm ? warm.queue() : createDrawQueue({ target });
+  const server = warm ? await warm.server(config) : await createDesignServer({ target, config, listen: true, port: 0 });
   let shooter: ReturnType<typeof createPartShooter> | undefined;
 
   try {
-    await server.listen();
+    if (!warm) await server.listen();
 
     const base = `http://localhost:${(server.httpServer?.address() as AddressInfo).port}`;
     const system = createSystemModules({ target, config });
 
-    const partShooter = createPartShooter({ target, base, system, queue });
+    const partShooter = createPartShooter({
+      target,
+      base,
+      system,
+      queue,
+      store: server.shotStore(resolve(workRootOf(target), SHOT_STORE_DIR), ''),
+    });
 
     shooter = partShooter;
 
@@ -628,7 +637,7 @@ export const shootLiveStates: ShootStates = async ({
         compose: state.compose ?? null,
         params: new URLSearchParams(),
       });
-      const cached = appShots?.get(name);
+      const cached = await appShots?.get(name);
       let appRegions: Region[] = typeof cached === 'object' ? cached.regions : [];
       const app = cached
         ? typeof cached === 'string'
@@ -685,8 +694,10 @@ export const shootLiveStates: ShootStates = async ({
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   } finally {
-    await shooter?.close();
-    await queue.close();
-    await server.close();
+    if (!warm) {
+      await shooter?.close();
+      await queue.close();
+      await server.close();
+    }
   }
 };

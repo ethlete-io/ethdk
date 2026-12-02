@@ -1239,6 +1239,7 @@ const startedChecksOf = (
               product,
               sketch: checked,
               start: context.warm?.harness,
+              ...(context.warm ? { warm: context.warm } : {}),
             }),
           )
         : Promise.resolve(null),

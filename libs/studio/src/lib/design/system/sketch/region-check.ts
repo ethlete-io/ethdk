@@ -1,5 +1,6 @@
 import { DesignConfig } from '../../design-config';
-import { AppShots, ShootStates } from '../compare-command';
+import { AppShots, LiveAppShot, ShootStates } from '../compare-command';
+import { WarmDraw } from '../../warm-draw';
 import { StartHarnessServer, withHarnessUrl } from '../harness-server';
 import { liveSpecOf, shootLiveStates } from '../live-compare';
 import { partFilesOf } from '../product';
@@ -39,6 +40,7 @@ export const sketchRegionCheckOf = async (options: {
   sketch: Sketch;
   shoot?: ShootStates;
   start?: StartHarnessServer;
+  warm?: WarmDraw;
 }): Promise<RegionCheck> => {
   const { target, config, product, sketch } = options;
   const part = partKeyOf(sketch);
@@ -59,8 +61,8 @@ export const sketchRegionCheckOf = async (options: {
     start: options.start,
     run: async (url) => {
       const found: RegionCheck = { lines: [], notes: [] };
-      const appShots: AppShots = new Map();
-      const shootOf = (sketched: string | null) =>
+      const mergedAppShots = new Map<string, LiveAppShot>();
+      const shootOf = (sketched: string | null, appShots: AppShots) =>
         (options.shoot ?? shootLiveStates)({
           target,
           config,
@@ -70,20 +72,38 @@ export const sketchRegionCheckOf = async (options: {
           only: null,
           sketch: sketched,
           appShots,
+          ...(options.warm ? { warm: options.warm } : {}),
         });
-      const merged = await shootOf(null);
+      const mergedShot = shootOf(null, mergedAppShots);
+      const variantAppShots = () =>
+        new Map(
+          Object.keys(live.spec.pages[part]?.states ?? {}).map((state) => [
+            state,
+            mergedShot.then(
+              () => mergedAppShots.get(state),
+              () => undefined,
+            ),
+          ]),
+        );
+      const [merged, ...shots] = await Promise.all([
+        mergedShot,
+        ...variants.map((variant) => shootOf(variant, variantAppShots())),
+      ]);
       const mergedRegionsOf = (state: string) => {
         const shot = typeof merged === 'string' ? undefined : merged.shots.find((entry) => entry.state === state);
 
         return shot && 'regions' in shot ? (shot.regions?.design ?? []) : [];
       };
 
-      for (const variant of variants) {
-        const shot = await shootOf(variant);
+      variants.forEach((variant, index) => {
+        const shot = shots[index];
+
+        if (shot === undefined) return;
 
         if (typeof shot === 'string') {
           found.notes.push(`variant ${variant}: ${shot}`);
-          continue;
+
+          return;
         }
 
         const claimed = claimedPartsOf(sketch, variant);
@@ -103,7 +123,7 @@ export const sketchRegionCheckOf = async (options: {
               .map((delta) => `variant ${variant} ${state.state}: ${regionDeltaLineOf(delta)}`),
           );
         }
-      }
+      });
 
       return found;
     },

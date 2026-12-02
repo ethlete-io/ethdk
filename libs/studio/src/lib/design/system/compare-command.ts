@@ -101,7 +101,10 @@ export type StateShot =
   | { state: string; width?: number; problem: string; undrivable?: true; missingPanes?: true; appError?: true };
 
 /** A live app shot of one state with its measured regions, or the reason it failed. */
-export type AppShots = Map<string, { app: Buffer; regions: Region[] } | string>;
+export type LiveAppShot = { app: Buffer; regions: Region[] } | string;
+
+/** The app shots of a page by state name; a promise answers once another run has shot that state, or not at all. */
+export type AppShots = Map<string, LiveAppShot | Promise<LiveAppShot | undefined>>;
 
 export type ShootStates = (options: {
   target: string;
@@ -120,6 +123,8 @@ export type ShootStates = (options: {
   onDesignShots?: () => void;
   /** Live app shots by state, shared between calls: a state found here is not shot again, a new one is added. */
   appShots?: AppShots;
+  /** Draws on the run's design server and queue, which it leaves open, instead of starting its own. */
+  warm?: WarmDraw;
 }) => Promise<{ states: Record<string, unknown>; shots: StateShot[]; skipped?: string[]; waiting?: string[] } | string>;
 
 export type ComparePart = (options: {

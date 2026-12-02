@@ -15,6 +15,7 @@ vi.mock('../serve', () => ({
     close: async () => undefined,
     httpServer: { address: () => ({ port: 1 }) },
     ssrLoadModule: async () => ({ default: { states: { one: {}, two: {} } } }),
+    shotStore: () => undefined,
   })),
 }));
 
