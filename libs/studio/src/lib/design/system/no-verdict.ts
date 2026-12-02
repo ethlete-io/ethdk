@@ -15,6 +15,14 @@ export const noVerdictLineOf = (subject: string, result: NoVerdict) =>
 
 const MAX_LOAD_FACTOR = 8;
 
-/** `ms` stretched by how far the machine load exceeds its physical cores, at least `ms` and at most 8 times it. */
-export const loadScaledMs = (ms: number, load = { avg1: loadavg()[0] ?? 0, cores: physicalCoresOf() }) =>
-  Math.round(ms * Math.min(MAX_LOAD_FACTOR, Math.max(1, load.avg1 / Math.max(1, load.cores))));
+const currentLoad = () => {
+  const quota = Number(process.env['RR_CPUS']);
+  const physicalCores = physicalCoresOf();
+  const cores = Number.isFinite(quota) && quota > 0 ? Math.min(physicalCores, quota) : physicalCores;
+
+  return { avg1: loadavg()[0] ?? 0, cores };
+};
+
+/** `ms` stretched by how far the machine load exceeds the available cores, bounded between 1 and 8 times `ms`. */
+export const loadScaledMs = (ms: number, load = currentLoad()) =>
+  Math.round(ms * Math.min(MAX_LOAD_FACTOR, Math.max(1, load.avg1 / (load.cores > 0 ? load.cores : 1))));

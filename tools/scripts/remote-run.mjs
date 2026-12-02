@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import {
   createWriteStream,
   existsSync,
@@ -260,7 +261,7 @@ ${
   ${rackLinux ? cpuExports(cpus) : ':'}
   ${
     bundle
-      ? `git -C "$mirror" fetch --quiet --force "$HOME/${bundle}" "refs/remote-run/$sha:refs/heads/remote-run-$sha" || return 1
+      ? `git -C "$mirror" fetch --quiet --no-write-fetch-head "$HOME/${bundle}" "refs/remote-run/$sha-${runId}:refs/heads/remote-run-$sha-${runId}" || return 1
   rm -f "$HOME/${bundle}"`
       : ':'
   }
@@ -349,9 +350,10 @@ const isReachable = (sha, bases) => {
 
 const removeStaleBundles = (dir) => {
   for (const name of readdirSync(dir)) {
-    if (!/^ethlete-rr-[0-9a-f]+\.bundle$/.test(name)) continue;
+    if (!/^ethlete-rr-[0-9a-f]+(?:-[0-9a-f-]+)?\.bundle$/.test(name)) continue;
     const file = join(dir, name);
-    if (Date.now() - statSync(file).mtimeMs > STALE_MIN * 60_000) rmSync(file, { force: true });
+    const stat = statSync(file, { throwIfNoEntry: false });
+    if (stat && Date.now() - stat.mtimeMs > STALE_MIN * 60_000) rmSync(file, { force: true });
   }
 };
 
@@ -383,7 +385,8 @@ export const remoteRun = async (opts) => {
     process.stderr.write(`[remote-run] --env ${unset.join(', ')} is not set here\n`);
     return 2;
   }
-  const log = opts.log ?? join(tmpdir(), 'remote-run', `${opts.host}-${sha.slice(0, 12)}-${Date.now()}.log`);
+  const runId = randomUUID();
+  const log = opts.log ?? join(tmpdir(), 'remote-run', `${opts.host}-${sha.slice(0, 12)}-${runId}.log`);
   mkdirSync(dirname(log), { recursive: true });
   removeStaleBundles(dirname(log));
   const file = createWriteStream(log);
@@ -425,10 +428,11 @@ export const remoteRun = async (opts) => {
   const bases = commitsHere(known);
   let bundle;
   if (!isReachable(sha, bases)) {
-    bundle = `ethlete-rr-${sha.slice(0, 12)}.bundle`;
+    bundle = `ethlete-rr-${sha.slice(0, 12)}-${runId}.bundle`;
     const local = join(dirname(log), bundle);
-    const ref = `refs/remote-run/${sha}`;
-    git(['update-ref', ref, sha]);
+    const ref = `refs/remote-run/${sha}-${runId}`;
+    const updated = git(['update-ref', ref, sha]);
+    if (updated.status !== 0) return noVerdict(1, `bundle ref failed: ${updated.stderr.trim()}`);
     const created = git(['bundle', 'create', '--quiet', local, ref, ...bases.map((have) => `^${have}`)]);
     git(['update-ref', '-d', ref]);
     if (created.status !== 0) return noVerdict(1, `bundle failed: ${created.stderr.trim()}`);
@@ -437,7 +441,6 @@ export const remoteRun = async (opts) => {
     if (copy.status !== 0) return noVerdict(copy.status, `scp failed: ${copy.stderr.trim()}`);
   }
 
-  const runId = `${Date.now().toString(36)}-${process.pid}`;
   if (opts.yarnCache) {
     const seeded = await seedYarnCache(host, opts.slot, runId, tee);
     if (seeded !== 0) return noVerdict(seeded, 'yarn cache seed failed');

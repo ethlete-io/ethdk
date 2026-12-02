@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execSync, spawnSync } from 'node:child_process';
+import { execFile, execSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -15,6 +15,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import { gitEnv } from './git-test-env.mjs';
 import {
   initScript,
@@ -52,6 +55,19 @@ exit 0
 printf 'git %s\\n' "$*" >> "$STUB_LOG"
 [ "$1" = rev-parse ] && [ "$2" = --show-toplevel ] && { echo "$FAKE_TOP"; exit 0; }
 [ "$1" = rev-parse ] && echo ${SHA}
+if [ "$1" = bundle ] && [ -n "$BUNDLE_BARRIER" ]; then
+  acquired=no
+  mkdir "$4.lock" 2>/dev/null && acquired=yes
+  touch "$BUNDLE_BARRIER/attempt-$$"
+  for ((i = 0; i < 500; i++)); do
+    attempts=("$BUNDLE_BARRIER"/attempt-*)
+    [ "\${#attempts[@]}" -ge 2 ] && break
+    sleep 0.01
+  done
+  [ "$acquired" = yes ] || { echo "bundle lock already held" >&2; exit 1; }
+  rmdir "$4.lock"
+  [ "\${#attempts[@]}" -ge 2 ] || exit 1
+fi
 [ "$1" = bundle ] && touch "$4"
 [ "$1" = cat-file ] && { while read -r have; do echo "$have commit"; done; exit 0; }
 [ "$1" = rev-list ] && { cat > /dev/null; [ -n "$FAKE_ANCESTOR" ] || echo ${SHA}; exit 0; }
@@ -147,11 +163,43 @@ test('exits with the suite exit code and tees the log', () => {
   assert.equal(failed.status, 7);
   assert.match(failed.stdout, /suite output/);
   assert.match(failed.log, /suite output/);
-  assert.match(failed.calls, /git bundle create --quiet \S+ refs\/remote-run\/a{40}\n/);
-  assert.match(failed.calls, /scp -q (-o \S+ )+\S+ trbor@192\.168\.1\.115:ethlete-rr-a{12}\.bundle/);
+  assert.match(failed.calls, /git bundle create --quiet \S+ refs\/remote-run\/a{40}-[\da-f-]+\n/);
+  assert.match(failed.calls, /scp -q (-o \S+ )+\S+ trbor@192\.168\.1\.115:ethlete-rr-a{12}-[\da-f-]+\.bundle/);
   assert.doesNotMatch(failed.calls, /git push|origin/);
 
   assert.equal(run(['--host', 'mac', '--', 'yarn test']).status, 0);
+});
+
+test('both concurrent rack runs finish when the mirror needs the same commit', async (t) => {
+  const dir = stubDir();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = gitEnv({
+    PATH: `${dir}:${process.env.PATH}`,
+    STUB_LOG: join(dir, 'calls.log'),
+    BUNDLE_BARRIER: dir,
+    REMOTE_RUN_WAKE: 'off',
+    REMOTE_RUN_NO_REGISTRY: '1',
+    TMPDIR: dir,
+  });
+  const execute = promisify(execFile);
+  const runs = await Promise.allSettled(
+    ['w1', 'w2'].map((slot) =>
+      execute(
+        process.execPath,
+        [SCRIPT, '--host', 'rack', '--linux', '--slot', slot, '--log', join(dir, `${slot}.log`), '--', 'true'],
+        { env, timeout: 10_000 },
+      ),
+    ),
+  );
+  assert.deepEqual(
+    runs.map((run) => (run.status === 'fulfilled' ? 0 : run.reason.code)),
+    [0, 0],
+  );
+  const calls = readFileSync(env.STUB_LOG, 'utf8');
+  const refs = [...calls.matchAll(/^git bundle create --quiet \S+ (\S+)$/gm)].map((match) => match[1]);
+  assert.equal(new Set(refs).size, 2);
+  const uploads = [...calls.matchAll(/^scp .* trbor@192\.168\.1\.115:(\S+\.bundle)$/gm)].map((match) => match[1]);
+  assert.equal(new Set(uploads).size, 2);
 });
 
 test('exits with NO_VERDICT_EXIT when the suite never reported an exit code', () => {
@@ -186,7 +234,7 @@ test('sends no bundle when the commit is an ancestor of a ref the remote mirror 
   assert.doesNotMatch(reached.calls, /git bundle|scp/);
 
   const unreached = run(['--host', 'rack', '--', 'yarn test'], { FAKE_HAVE: 'b'.repeat(40) });
-  assert.match(unreached.calls, /git bundle create --quiet \S+ refs\/remote-run\/a{40} \^b{40}\n/);
+  assert.match(unreached.calls, /git bundle create --quiet \S+ refs\/remote-run\/a{40}-[\da-f-]+ \^b{40}\n/);
 });
 
 test('--linux runs the suite in the pinned Playwright image, on the rack through the WSL helper', () => {
@@ -858,6 +906,28 @@ test('--cpus is a rack Linux option that reaches the docker run of the rack help
   assert.match(script, /export RR_CPUS='0\.25'/);
   assert.match(script, /export WSLENV="RR_CPUS\/u\$\{WSLENV:\+:\$WSLENV\}"/);
   const helper = readFileSync(join(dirname(SCRIPT), 'rack-docker-run.sh'), 'utf8');
-  assert.match(helper, /cpu_args=\(--cpus "\$RR_CPUS"\)/);
+  assert.match(helper, /cpu_args=\(--cpus "\$RR_CPUS" -e "RR_CPUS=\$RR_CPUS"\)/);
   assert.match(helper, /docker run [^\n]*"\$\{cpu_args\[@\]\}"/);
+});
+
+test('Studio scales the frame timeout using the rack quota on a 32-core host', () => {
+  const source = readFileSync(
+    new URL('../../libs/studio/src/lib/design/system/no-verdict.ts', import.meta.url),
+    'utf8',
+  );
+  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
+  const exports = {};
+  const env = {};
+  runInNewContext(outputText, {
+    exports,
+    process: { env },
+    require: (name) => {
+      if (name === 'os') return { loadavg: () => [16] };
+      assert.equal(name, '../physical-cores');
+      return { physicalCoresOf: () => 32 };
+    },
+  });
+  assert.equal(exports.loadScaledMs(15_000), 15_000);
+  env.RR_CPUS = '4';
+  assert.equal(exports.loadScaledMs(15_000), 60_000);
 });
