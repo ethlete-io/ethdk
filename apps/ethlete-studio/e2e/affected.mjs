@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { STANDALONE_FILES } from './standalone-jobs.mjs';
 
-const MAX_SHARDS = 10;
+const MAX_SHARDS = 13;
 const E2E = 'apps/ethlete-studio/e2e';
 const APP = 'apps/ethlete-studio/src/app';
 const INBOX_EDIT = 'sketch-inbox-edit-heads.e2e.mjs';

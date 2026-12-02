@@ -12,7 +12,7 @@ const diff = (prefix) => {
   return diffs[revision];
 };
 const agentConnect = 'the Agent verbinden command shows the plugin install and MCP setup lines for the open checkout';
-const full = { cases: null, count: 10, shards: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] };
+const full = { cases: null, count: 13, shards: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] };
 
 test('a leaf component change selects its canvas case and one shard', () => {
   assert.deepEqual(planStudioE2e(diff('d097e8db7a')), { cases: [agentConnect], count: 1, shards: [1] });
