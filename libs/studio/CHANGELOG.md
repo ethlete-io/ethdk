@@ -1,5 +1,19 @@
 # @ethlete/studio
 
+## 0.1.0-next.7
+
+### Patch Changes
+
+- The render check gives slow-loading fonts the part's render budget before reporting a timeout.
+- The render check no longer aborts when one frame of a large page needs more than 15 s to draw on a busy machine; it waits up to the part's budget.
+- The action check clicks a point of a target that another element covers at its centre, and the sketches comment draft sample opens below the last row so its card covers no cell.
+- `design actions` wheels a control beyond the viewport into view before its fresh-page click, counts a press that sets the declared model to the value it holds, and clicks once more when the first click only closed an open surface.
+- The flows harness draws the farn sample flow the design draws, the flows page closes its thread card on the close button, and the action check picks an option of a custom select trigger.
+- Uncommitted ready marks now show the required `--by <model id | designer>` argument in the suggested `design ready` command.
+- Keep the full declared width when comparing a design component with its app harness.
+- Idle drawings use the free draw places while no other drawing waits, so a sketch listing that compares many pictures ends sooner. A waiting low drawing stops the newest idle drawings above the kept few.
+- A sketches listing still pending after 50 s, or whose request aborts while pending, logs which part waits: targets, rule check, and the rule worker state.
+
 ## 0.1.0-next.6
 
 ### Patch Changes
