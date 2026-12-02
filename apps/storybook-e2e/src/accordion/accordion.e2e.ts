@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { boxOf, expectFocusVisible, openStory, pressKey, tap } from '../support';
+import { boxOf, expectFocusVisible, openStory, pressKey, settle, tap } from '../support';
 
 const DEFAULT_STORY_ID = 'components-layout-accordion--default';
 const SINGLE_OPEN_STORY_ID = 'components-layout-accordion--single-open';
@@ -32,17 +32,29 @@ test.describe('accordion / scroll on open under a fixed header', () => {
   });
 
   test('opening an item whose header and panel start are visible does not scroll', async ({ page, isMobile }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const root = await openStory(page, FIXED_HEADER_STORY_ID);
-    const trigger = root.getByRole('button', { name: 'Item 3' });
-    await page.evaluate(() => window.scrollTo(0, 60));
+    const trigger = root.getByRole('button', { name: 'Long item' });
+    await trigger.evaluate((el) => {
+      window.scrollBy(0, el.getBoundingClientRect().bottom - document.documentElement.clientHeight + 128);
+    });
     await expect(trigger).toBeInViewport({ ratio: 1 });
-    const scrollBefore = await page.evaluate(() => window.scrollY);
+    const { scrollBefore, inset, viewportBottom } = await page.evaluate(() => ({
+      scrollBefore: window.scrollY,
+      inset: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+      viewportBottom: document.documentElement.clientHeight,
+    }));
+    expect((await boxOf(trigger)).y).toBeGreaterThanOrEqual(inset);
 
     await activateHeader(trigger, isMobile);
 
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 800)));
+    await settle(page, 100);
     expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+    await expect(root.getByText('Long panel line 1', { exact: true })).toBeInViewport();
+    const panel = await boxOf(root.getByRole('region', { name: 'Long item' }));
+    expect(panel.y + (await boxOf(trigger)).height).toBeLessThanOrEqual(viewportBottom);
+    expect(panel.y + panel.height).toBeGreaterThan(viewportBottom);
   });
 
   test('a wheel during the open animation leaves the page where the user scrolled it', async ({ page }) => {

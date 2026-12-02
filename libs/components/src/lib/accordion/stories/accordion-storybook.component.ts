@@ -98,6 +98,13 @@ export class AccordionScrollStorybookComponent {
             <p class="h-[80px]">Short panel for item {{ item }}.</p>
           </et-accordion>
         }
+        <et-accordion [scrollOnOpen]="scrollOnOpen()" label="Long item">
+          <ol class="space-y-4">
+            @for (line of LONG_PANEL; track line) {
+              <li class="h-[120px]">Long panel line {{ line }}</li>
+            }
+          </ol>
+        </et-accordion>
         <et-accordion [scrollOnOpen]="scrollOnOpen()" label="Bottom item">
           <ol class="space-y-4">
             @for (line of LONG_PANEL; track line) {
@@ -120,7 +127,7 @@ export class AccordionFixedHeaderStorybookComponent {
   public surface = input('dark');
   public scrollOnOpen = input<boolean>();
 
-  protected readonly ITEMS = Array.from({ length: 24 }, (_, index) => index + 1);
+  protected readonly ITEMS = Array.from({ length: 23 }, (_, index) => index + 1);
   protected readonly LONG_PANEL = Array.from({ length: 20 }, (_, index) => index + 1);
 }
 
