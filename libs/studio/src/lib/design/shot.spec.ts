@@ -387,6 +387,39 @@ describe('createPartShooter', () => {
     );
   });
 
+  it('keeps unpainted space in a comparison at a declared width', async () => {
+    const { shots } = acme();
+    const address = {
+      product: 'acme',
+      part: 'components/card',
+      state: 'long',
+      preset: null,
+      width: 480,
+      sketch: null,
+      interaction: null,
+      params: new URLSearchParams(),
+      checker: true,
+    };
+    const evaluateFrame = evaluate.getMockImplementation()!;
+
+    await evaluate.withImplementation(
+      async (script) => (script.includes('right - origin') ? 160 : evaluateFrame(script)),
+      async () => {
+        await shots.pictureOf(address);
+        await shots.pictureOf({ ...address, keepWidth: true });
+      },
+    );
+
+    expect(screenshot).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ clip: { x: 10, y: 20, width: 160, height: 80 } }),
+    );
+    expect(screenshot).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ clip: { x: 10, y: 20, width: 200, height: 80 } }),
+    );
+  });
+
   it('fits a state without a preset or a width to its content', async () => {
     const { shots } = acme();
     const shot = await ask(shots, 'product=acme&part=components/card&state=long');

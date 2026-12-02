@@ -206,6 +206,7 @@ type Frame = {
   textless: boolean;
   titleless: boolean;
   fitHeight: boolean;
+  keepWidth: boolean;
 };
 
 type GraphModule = { id: string | null; file?: string | null; importers: Set<GraphModule> };
@@ -285,9 +286,9 @@ const paintedBoxOf = async ({
 }: {
   page: { evaluate: (script: string) => Promise<unknown> };
   box: Box | null;
-  frame: Pick<Frame, 'size' | 'crop'>;
+  frame: Pick<Frame, 'size' | 'crop' | 'keepWidth'>;
 }): Promise<Box | null> => {
-  if (!box || !frame.size || frame.crop) return box;
+  if (!box || !frame.size || frame.crop || frame.keepWidth) return box;
 
   const painted = await page.evaluate(PAINTED_WIDTH_SCRIPT);
 
@@ -551,6 +552,8 @@ export type PartAddress = {
   compose?: Record<string, Record<string, unknown>> | null;
   /** Draws the part over the compare checkerboard instead of a transparent page, so a background shows in the picture. */
   checker?: boolean;
+  /** Keeps the full frame width, including any unpainted space at the right edge. */
+  keepWidth?: boolean;
   /** Pans part of the picture before the shot, as the live compare moves the app's canvas camera. */
   pan?: Pan | null;
   /** Marks each element of the markup with its box, as `design dom` prints it. */
@@ -576,6 +579,7 @@ export const partFrameOf = (options: PartAddress & { system: SystemModules }) =>
     slotFill,
     compose,
     checker,
+    keepWidth,
     pan,
     boxes,
     scrollEnd,
@@ -610,6 +614,7 @@ export const partFrameOf = (options: PartAddress & { system: SystemModules }) =>
       ...(emptySlots && slotFill ? ['slot-fill', createHash('sha1').update(slotFill).digest('hex')] : []),
       ...(compose ? ['compose', JSON.stringify(compose)] : []),
       ...(checker ? ['checker'] : []),
+      ...(keepWidth ? ['keep-width'] : []),
       ...(pan ? ['pan', pan.selector, pan.x, pan.y] : []),
       ...(boxes ? ['boxes'] : []),
       ...(scrollEnd ? ['scroll-end'] : []),
@@ -630,6 +635,7 @@ export const partFrameOf = (options: PartAddress & { system: SystemModules }) =>
     emptySlots: emptySlots ? part : null,
     slotFill: emptySlots ? (slotFill ?? null) : null,
     checker: checker ?? false,
+    keepWidth: keepWidth ?? false,
     pan: pan ?? null,
     boxes: boxes ?? false,
     scrollEnd: scrollEnd ?? false,
@@ -924,6 +930,7 @@ export const createPartShooter = (options: {
     emptySlots?: string | null;
     slotFill?: string | null;
     checker?: boolean;
+    keepWidth?: boolean;
     pan?: Pan | null;
     boxes?: boolean;
     scrollEnd?: boolean;
@@ -993,6 +1000,7 @@ export const createPartShooter = (options: {
       emptySlots: options.emptySlots ?? null,
       slotFill: options.slotFill ?? null,
       checker: options.checker ?? false,
+      keepWidth: options.keepWidth ?? false,
       pan: options.pan ?? null,
       boxes: options.boxes ?? false,
       scrollEnd: options.scrollEnd ?? false,

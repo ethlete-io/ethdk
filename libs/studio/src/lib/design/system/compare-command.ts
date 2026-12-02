@@ -366,6 +366,7 @@ export const shootStatesWith =
             bare: true,
             emptySlots,
             checker: true,
+            keepWidth: width !== null,
             params: new URLSearchParams(),
           });
 
