@@ -1105,8 +1105,8 @@ const inspectedScriptOf = (options: {
   return { switched: true, found, unstyled: ${options.unstyled === null ? 'null' : `await ${options.unstyled}`} };
 })()`;
 
-const evaluateInspected = (page: Page, { script, ms }: { script: string; ms: number }) =>
-  withinLimit(page.evaluate(script) as Promise<Inspected>, {
+const evaluateInspected = <T>(page: Page, { script, ms }: { script: string; ms: number }) =>
+  withinLimit(page.evaluate(script) as Promise<T>, {
     ms,
     what: `the fonts and the first frames of ${page.url()}`,
   });
@@ -1155,7 +1155,7 @@ export const inspectedLoadOf = async (options: {
 
   let inspected: Inspected | null =
     lane.booted === booted
-      ? await evaluateInspected(page, { script: scriptOf(0, first.address.state), ms: timeoutMs })
+      ? await evaluateInspected<Inspected>(page, { script: scriptOf(0, first.address.state), ms: timeoutMs })
       : null;
 
   if (inspected?.switched === true && inspected.embeds === true) {
@@ -1179,7 +1179,9 @@ export const inspectedLoadOf = async (options: {
     }
 
     const answer =
-      at === 0 && inspected?.found ? inspected : await evaluateInspected(page, { script: scriptOf(at), ms: timeoutMs });
+      at === 0 && inspected?.found
+        ? inspected
+        : await evaluateInspected<Inspected>(page, { script: scriptOf(at), ms: timeoutMs });
 
     inFrame.push(answer.found ?? []);
     unstyledPass = answer.unstyled ?? unstyledPass;
@@ -1190,10 +1192,10 @@ export const inspectedLoadOf = async (options: {
   // One pass covers every frame of the load: UNSTYLED-SDK reads the SDK visually-hidden rule, which no colour scheme changes.
   const [unstyled = [], fontFaces = []] =
     unstyledPass ??
-    ((await page.evaluate(unstyledPassOf(frames[last] as Frame, emptySlotsScriptOf(first.address.part)))) as [
-      Found[],
-      Found[],
-    ]);
+    (await evaluateInspected<[Found[], Found[]]>(page, {
+      script: unstyledPassOf(frames[last] as Frame, emptySlotsScriptOf(first.address.part)),
+      ms: timeoutMs,
+    }));
 
   return frames.map((frame, at) => {
     const { product, part, state, sketch } = frame.address;

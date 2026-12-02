@@ -1,7 +1,5 @@
 export const FONT_FACE_RULE = 'FONT-FACE';
 
-const FONT_FACE_LOAD_MS = 5000;
-
 const SYSTEM_FONTS = [
   'serif',
   'sans-serif',
@@ -49,8 +47,8 @@ const SYSTEM_FONTS = [
 ];
 
 /**
- * Loads each `@font-face` rule of the drawn frame as a FontFace and answers one problem per rule that does not reach
- * status `loaded`, naming its family and source. A string, not a function: the build would add helpers to a function's
+ * Loads each `@font-face` rule of the drawn frame as a FontFace and reports load errors with their family and source.
+ * A string, not a function: the build would add helpers to a function's
  * source that the page does not have.
  */
 export const FONT_FACES_SCRIPT = `(async () => {
@@ -85,17 +83,12 @@ export const FONT_FACES_SCRIPT = `(async () => {
       const value = rule.style.getPropertyValue(name).trim();
       if (value) descriptors[key] = value;
     }
-    let status = 'error';
     try {
-      const face = new FontFace(family, absolute, descriptors);
-      await Promise.race([face.load().catch(() => undefined), new Promise((done) => setTimeout(done, ${FONT_FACE_LOAD_MS}))]);
-      status = face.status;
+      await new FontFace(family, absolute, descriptors).load();
     } catch {
-      status = 'error';
+      failed.add(family);
+      found.push({ rule: '${FONT_FACE_RULE}', path: '@font-face', detail: '@font-face "' + family + '" from ' + src + ' does not load (FontFace status error), so its text draws in a fallback font' });
     }
-    if (status !== 'loaded') failed.add(family);
-    if (status !== 'loaded')
-      found.push({ rule: '${FONT_FACE_RULE}', path: '@font-face', detail: '@font-face "' + family + '" from ' + src + ' does not load (FontFace status ' + status + '), so its text draws in a fallback font' });
   }
   await document.fonts?.ready;
   const system = new Set(${JSON.stringify(SYSTEM_FONTS)}.map((name) => name.toLowerCase()));
