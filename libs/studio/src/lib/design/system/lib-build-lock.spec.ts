@@ -142,6 +142,30 @@ describe('readFreshLibBuild', () => {
   }, 3000);
 
   it.skipIf(process.platform !== 'linux')(
+    "rebuilds past a reader file whose pid now belongs to another user's process",
+    async () => {
+      const directory = mkdtempSync(join(tmpdir(), 'cli-lib-build-lock-'));
+      const { state, stale, rebuild } = fakeBuild();
+      const system: LockSystem = {
+        ...systemOf(102),
+        kill: () => {
+          throw Object.assign(new Error('not permitted'), { code: 'EPERM' });
+        },
+      };
+
+      mkdirSync(join(directory, 'readers'));
+      writeFileSync(
+        join(directory, 'readers', '1-old.json'),
+        JSON.stringify({ pid: 1, hostname: 'host', startTime: 'started-after-boot' }),
+      );
+
+      expect((await readFreshLibBuild({ directory, stale, rebuild, env: {}, system })).ok).toBe(true);
+      expect(state.builds).toBe(1);
+    },
+    3000,
+  );
+
+  it.skipIf(process.platform !== 'linux')(
     'rebuilds past a reader file whose pid is a zombie',
     async () => {
       const directory = mkdtempSync(join(tmpdir(), 'cli-lib-build-lock-'));

@@ -98,7 +98,15 @@ const isAlive = (system: LockSystem, reader: Reader) => {
 
     return !current || current === reader.startTime;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+    const code = (error as NodeJS.ErrnoException).code;
+
+    if (code === 'EPERM' && reader.startTime) {
+      const current = processStartTime(reader.pid);
+
+      return !current || current === reader.startTime;
+    }
+
+    return code !== 'ESRCH';
   }
 };
 
