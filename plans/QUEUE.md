@@ -16,6 +16,8 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)). Der Builder 
 | B1123 | Studio-e2e-Shards bleiben unter dem Zeitbudget | Jeder Studio-e2e-Shard läuft in CI mit Abstand unter 5 min. | CI 46871407870: Shard 10 324 s (`frame-load-failed.e2e.mjs` allein, 193 s → 269 s). CI 46876015681 (b9156999de): Shard 3 5m21s, 40/40 grün; langsamster Fall server-restart.e2e 109,5 s (paint 52177 ms). Suspect: beide Fälle wurden selbst langsamer. Wartet auf den CI-Lauf nach 31e393e715; dann Phasenzeiten von server-restart (paint) und frame-load-failed messen. | Builder |
 | B1131 | Discord-Call endet, wenn Tom ihn verlässt | Ein Discord-Meeting von etwa 30 min zeichnet in Timetrack eine Call-Zeile von etwa 30 min, nicht bis Mitternacht. | Tom 02.12.: am 01.12. „Not yet named · 13h 15m“ für den Discord-Call ab ~11:00; Tom verließ den Sprachkanal nach ~30-40 min. day.events: call-start Vesktop 11:00:06, Flackern 11:42:20, offen bis 02.12. 01:28 (stoppedWatching). journalctl: 11:42:20 und 20:50:19 „card removed“ für ALSA front:4c. Suspect: Vesktops Capture-Stream lief nach dem Verlassen mit einer Ersatzquelle weiter. Tom OK: Logger `pw-dump --monitor` beim nächsten Discord-Call (beitreten, verlassen, Headset aus). Wartet auf den nächsten Discord-Call. | Builder |
 | B1146 | Rust audit wieder grün (chrono) | Rust audit auf `next` ist grün. | Rust audit 46934985277 (6e294e8268) rot: neue Meldung RUSTSEC-2026-0543 „chrono is unmaintained“ (14.09.2026), keine Lücke. chrono nutzt Timetrack direkt (Cargo.toml:17, rusqlite-Feature `chrono`), dazu serde_with in Timetrack und Studio. Wartet auf Tom: Ignore-Zeile in `apps/timetrack/src-tauri/.cargo/audit.toml` wie RUSTSEC-2026-0620, oder chrono ersetzen. | Builder |
+| B1092 | `design check` öffnet Auto-Sketches wie der Slow-Runner | `design check` öffnet dieselben Auto-Sketches wie der Slow-Runner von `design serve`. | Fund Builder 01.12. aus B1064, geparkt für B1101; jetzt frei (02.12.). | Builder |
+| B1105 | Bewegungs-Tool sieht SMIL-Animationen | `motion` meldet für `studio-menu.winter-busy` die Busy-Bewegung der Marke. | Fund Builder 01.12. bei B1078: `motion` meldet „runs no animation“, Studio zeigt die Busy-Bewegung der Marke nicht. Suspect: SVG `<animate>` (SMIL) wird nicht erkannt. | Builder |
 
 Geparkt: B676 Frame-Präsentation je Schicht (Spec-Blatt, Zoom-Sprung, Layout): Studio-Teil des Komponenten-Blatts reverted, Patch `.claude/handoffs/b676-sheet/studio-part.patch` plus `untracked/`; wartet auf Tom (Entscheidung Zoom 25.11.: Beschriftungen skalieren mit).
 
@@ -60,13 +62,11 @@ Geparkt: B1093 Built-Bild auf lesbarem Grund (01.12. für B1095): erledigter Thr
 Geparkt: B931 Spec-Sweep wieder grün (01.12. für B1096): cbea4a36c1 gebaut; wartet auf den nächsten Spec-Sweep-Lauf auf next.
 Geparkt: B1070 Kommentar auf den ganzen Sketch (01.12. für B1097): noch nichts gebaut; Tom weiß noch nicht, wie es aussehen soll.
 
-Geparkt: B1092 `design check` öffnet Auto-Sketches wie der Slow-Runner von `design serve` (Fund Builder 01.12. aus B1064): geparkt für B1101; nimmt den nächsten freien Platz.
 
 Geparkt: B814 Tempo-Plan Paket 1: Maschinen (01.12. für B1102): offen `VERDACCIO_NPM_TOKEN` von heavy.mjs weitergeben oder laut scheitern (wieder gesehen 02.12.: fifagg-Lauf lint+test aus ../fifagg-frontend-sc1 scheiterte auf rack am fehlenden Token, lief dann lokal), `--forward 4500..4505` dokumentieren; fifagg-Visual auf rack noch nicht pixelgleich.
 
 Geparkt: B1082 Codex-Zeile nur in der startenden Session (54e1bee397 gebaut, Biss rot/grün): wartet auf den Shot von Doc- und Builder-Pane nach einem Codex-Lauf; 01.12. geparkt für B1103.
 
-Geparkt: B1105 Bewegungs-Tool sieht SMIL-Animationen (Fund Builder 01.12. bei B1078): `motion` meldet für `studio-menu.winter-busy` „runs no animation“, Studio zeigt die Busy-Bewegung der Marke nicht; Suspect: SVG `<animate>` (SMIL) wird nicht erkannt. Geparkt, weil die Queue voll ist; nimmt den nächsten freien Platz.
 
 Geparkt: B1073 Schnellste Design-Schleife ist im Sketch (01.12. für B1022): Runde 2 mit echter Änderung ~13,8 s statt Ziel 10 s; r16-r18 brachten nichts (r18 Bild-Store: Treffer 86/22, aber 9038 vs. 8955 ms); nächster Hebel r19 = die parallele Kette render-check / undeclared / missing-states (je ~6-7 s) kürzen.
 
@@ -75,3 +75,4 @@ Geparkt: B1097 Kommentar-Marke öffnet per Klick (01.12.): r1/r2 nicht nachgeste
 Geparkt: B1042 rack-Sleep über Nacht (02.12., a7bd05e33b gebaut): SYSTEM-Aufgabe EthleteRackIdleSleep schlief im 5-min-Test; offen der echte Fall: rack schläft in der Nacht 02./03.12. nach dem letzten Job (Kernel-Power 42 am 03.12. lesen).
 
 Geparkt: B1147 render-early-base auf rack (aus B1000, 02.12.): Shard 2 zweimal rot, „page-100 did not draw its content within 15000 ms“ (thumb.ts:97); in CI nicht gesehen (46933827602, 46938591520 grün). Wacht beim nächsten Rot auf.
+Geparkt: B1148 Rad-Zoom ändert die Zeilengröße unter Last (aus B1000, 02.12.): nur als Beobachtung behalten, kein Shot, kein Log. Wacht beim nächsten Rot oder Sehen auf.
