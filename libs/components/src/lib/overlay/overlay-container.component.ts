@@ -182,29 +182,26 @@ export class OverlayContainerComponent {
           this.renderer.setCssProperties(host, { '--_et-overlay-overshoot-fill': sheetBackground });
         }
       }
+    });
+
+    afterRenderEffect(() => {
+      this.ownSurfaceProvider.activeTheme();
 
       if (!this.renderArrow()) return;
 
+      const host = this.elementRef.nativeElement;
       const pane = this.resolvePaintedPaneElement(host);
       const style = getComputedStyle(pane);
-      const props: Record<string, string> = {};
       const borderWidth = parseFloat(style.borderTopWidth) || 0;
 
       const background = style.backgroundColor;
       const panePaints = !!background && background !== 'transparent' && background !== 'rgba(0, 0, 0, 0)';
 
-      if (panePaints) {
-        props['--_et-overlay-arrow-pane-background'] = background;
-        props['--_et-overlay-arrow-pane-border-width'] = `${borderWidth}px`;
-        props['--_et-overlay-arrow-pane-border-color'] = borderWidth ? style.borderTopColor : 'transparent';
-      } else if (borderWidth) {
-        props['--_et-overlay-arrow-pane-border-width'] = `${borderWidth}px`;
-        props['--_et-overlay-arrow-pane-border-color'] = style.borderTopColor;
-      }
-
-      if (Object.keys(props).length) {
-        this.renderer.setCssProperties(host, props);
-      }
+      this.renderer.setCssProperties(host, {
+        '--_et-overlay-arrow-pane-background': panePaints ? background : null,
+        '--_et-overlay-arrow-pane-border-width': panePaints || borderWidth ? `${borderWidth}px` : null,
+        '--_et-overlay-arrow-pane-border-color': borderWidth ? style.borderTopColor : panePaints ? 'transparent' : null,
+      });
     });
 
     this.animatedLifecycle()

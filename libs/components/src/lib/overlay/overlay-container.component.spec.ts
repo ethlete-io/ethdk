@@ -310,6 +310,32 @@ describe('OverlayContainerComponent surface elevation', () => {
 
     expect(surfaceName()).toBe('et-surface--night-1');
   });
+
+  it('paints the arrow in the pane background of the surface it settles on', async () => {
+    const paint = document.createElement('style');
+    paint.textContent =
+      '.et-surface--night-1 { background-color: rgb(1, 1, 1); } .et-surface--night-2 { background-color: rgb(2, 2, 2); }';
+    document.head.appendChild(paint);
+
+    try {
+      const trigger = createElevatedOrigin();
+      const context = trigger.parentElement as HTMLElement;
+      context.classList.replace('et-surface--night-1', 'et-surface--night');
+
+      await driver.open(OverlayContentComponent, { origin: trigger, strategies: anchoredDialogOverlayStrategy() });
+
+      expect(surfaceName()).toBe('et-surface--night-1');
+
+      context.classList.replace('et-surface--night', 'et-surface--night-1');
+      await driver.settle();
+      TestBed.tick();
+
+      expect(surfaceName()).toBe('et-surface--night-2');
+      expect(driver.pane()?.style.getPropertyValue('--_et-overlay-arrow-pane-background')).toBe('rgb(2, 2, 2)');
+    } finally {
+      paint.remove();
+    }
+  });
 });
 
 const lightSurface = (name: string, elevation: number, isDefault?: boolean): SurfaceTheme => ({
