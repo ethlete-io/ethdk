@@ -12,7 +12,7 @@ export type LoadedPart = {
   frame?: (body: string, props: unknown) => string;
 };
 
-export type Markup = { body: string; styles: string };
+export type Markup = { body: string; styles: string; size: number };
 
 export type Rendered = { part: LoadedPart; frames: string; states: Map<string, Markup | null> };
 
@@ -25,7 +25,11 @@ const markupOf = async (part: LoadedPart, props: unknown): Promise<Markup | null
     const styles = drawn?.styles ?? '';
 
     return typeof drawn?.body === 'string' && typeof styles === 'string'
-      ? { body: hashOf(part.frame ? part.frame(drawn.body, props) : drawn.body), styles: hashOf(styles) }
+      ? {
+          body: hashOf(part.frame ? part.frame(drawn.body, props) : drawn.body),
+          styles: hashOf(styles),
+          size: drawn.body.length,
+        }
       : null;
   } catch {
     return null;

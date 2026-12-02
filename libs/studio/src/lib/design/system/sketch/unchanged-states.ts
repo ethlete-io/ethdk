@@ -6,6 +6,7 @@ import { ShotStore } from '../../shot-store';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { SketchVariant } from '../system-modules';
 import { partHashOf } from './baseline';
+import { recordStateWeight } from '../state-weight';
 import { hashOf, LoadedPart, renderedOf, restylesProductOf, sameMarkup } from './rendered-markup';
 import { ChangeBox } from './change-box';
 import { changeOnElementsOf } from './change-on-elements';
@@ -283,6 +284,10 @@ export const unchangedStatesOf = async (options: {
   ]);
 
   if (!now || !after) return [];
+
+  for (const rendered of [now, after])
+    for (const [state, markup] of rendered.states)
+      if (markup) recordStateWeight({ product: product.name, part: compared, state, weight: markup.size });
 
   const parts: DrawnPart[] = [
     { product: product.name, part: compared, sketch: null },

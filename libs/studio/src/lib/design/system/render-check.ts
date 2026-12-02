@@ -55,6 +55,7 @@ import {
 import { renderInspectCodeOf } from '../code-hash';
 import { PlatformMeasure, platformMeasureIssuesOf, platformMeasuresOf } from './platform-measures';
 import { FORCE_ATTRIBUTE } from '../force-interactions';
+import { stateWeightOf } from './state-weight';
 
 /** One drawing of one state that breaks a render rule. `path` is a short selector path to the element. */
 export type RenderIssue = {
@@ -144,6 +145,7 @@ type Frame = {
   controlInputs: boolean;
   embedControls: string[];
   measures: PlatformMeasure[];
+  weight?: number;
 };
 
 type PartModule = {
@@ -1044,8 +1046,11 @@ type Lane = {
   viewport?: string;
 };
 
-/** @internal The frames of a part that draw the same page and differ only in their colour scheme, in drawing order. */
-export const loadsOf = <T extends Pick<Frame, 'search' | 'viewport'>>(frames: T[]) => {
+/**
+ * @internal The frames of a part that draw the same page and differ only in their colour scheme, heaviest page first
+ * (by `weight`, stable where equal), so the slowest load starts on the first free lane instead of the last.
+ */
+export const loadsOf = <T extends Pick<Frame, 'search' | 'viewport' | 'weight'>>(frames: T[]) => {
   const loads = new Map<string, number[]>();
 
   frames.forEach((frame, at) => {
@@ -1054,7 +1059,9 @@ export const loadsOf = <T extends Pick<Frame, 'search' | 'viewport'>>(frames: T[
     loads.set(key, [...(loads.get(key) ?? []), at]);
   });
 
-  return [...loads.values()];
+  const weightOf = (load: number[]) => Math.max(...load.map((at) => frames[at]?.weight ?? 0));
+
+  return [...loads.values()].sort((a, b) => weightOf(b) - weightOf(a));
 };
 
 const FINISHED_TRANSITIONS = `document.getAnimations()
@@ -1871,6 +1878,7 @@ export const renderIssuesOf = async (options: {
                       controlInputs,
                       embedControls: mergedEmbedControls,
                       measures: platformMeasuresOf(mergedDefinition, state),
+                      weight: stateWeightOf({ product, part: key, state }),
                     },
                   ];
                 }),
@@ -1905,6 +1913,7 @@ export const renderIssuesOf = async (options: {
                 embedControls,
                 scheme,
                 measures: platformMeasuresOf(definition, state),
+                weight: stateWeightOf({ product, part: key, state }),
               });
             }
           }
