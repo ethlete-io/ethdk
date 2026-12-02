@@ -59,10 +59,7 @@ part, one spec file, one e2e `--case`.
 
 ## Power and wake (B935)
 
-The rack sleeps (S3) after 60 min without input on AC: `STANDBYIDLE` and `UNATTENDSLEEP` (the timeout after a
-wake without user input, Windows default 2 min) are both 3600 s in the active scheme, set with
-`powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP <alias> 3600` and `powercfg /setactive SCHEME_CURRENT`.
-Hibernate is off on this machine, so S3 is the only sleep state. The NIC (Intel I226-V, MAC `58:47:CA:75:FE:EF`) is
+Hibernate is off on this machine, so S3 is the only sleep state (`powercfg /a`). The NIC (Intel I226-V, MAC `58:47:CA:75:FE:EF`) is
 wake-armed (`powercfg /devicequery wake_armed`) for magic packets from S3 and S5 only: `WakeOnPattern` is
 Disabled, so a ping or TCP connect to `192.168.1.115` does not wake a sleeping rack (B938). Set once in the rack's
 PowerShell, and again after a reinstall:
@@ -89,6 +86,26 @@ starts a PowerShell `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
 ends. Windows OpenSSH passes neither EOF nor the disconnect on to the session's processes, so the loop ends after
 90 s without a heartbeat. `powercfg /requests` lists the holder as `[PROCESS] ...powershell.exe` under `SYSTEM`.
 `REMOTE_RUN_WAKE=off` turns wake and hold off (the remote-run spec sets it).
+
+### Headless idle sleep (B1042)
+
+`EthleteRackIdleSleep` runs as SYSTEM at boot and every five minutes. It requests S3 after at least 60 minutes
+of idle time. It checks SSH child processes, established remote connections on port 22, and OpenSSH's
+authenticated session events between checks. It also checks Windows job processes. The on-demand WSL probe
+runs under `trbor` without a console logon and checks job processes, running Docker containers, and live
+`flock` locks in `~/rack-linux` and `~/ethlete-rr/locks`. These are the rack-side locks for the slots that
+`heavy.mjs` dispatches. A failed check restarts the idle window.
+
+Copy `install-rack-idle-sleep.ps1`, `rack-idle-sleep.ps1`, and `rack-idle-probe.sh` to the same folder on rack.
+From that folder, in an elevated PowerShell as the account that owns WSL's `ethlete` distro, run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-rack-idle-sleep.ps1
+```
+
+For a test install, pass `-IdleMinutes 5`. To change an existing install, write the new value to
+`C:\Program Files\EthleteRackSleep\idle-minutes.txt`. The next check reads it and records the result in
+`state.json` in the same folder. Run the installer with `-Remove` to unregister both tasks and remove the installed files.
 
 ## The `next` mirror (B815)
 
