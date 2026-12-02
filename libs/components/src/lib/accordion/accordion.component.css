@@ -182,7 +182,7 @@
 
     &:where([data-open]) {
       grid-template-rows: 1fr;
-      visibility: visible;
+      visibility: inherit;
     }
   }
 

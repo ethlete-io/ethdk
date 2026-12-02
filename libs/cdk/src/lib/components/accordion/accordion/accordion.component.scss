@@ -64,7 +64,7 @@
 
   .et-accordion-body--open {
     grid-template-rows: 1fr;
-    visibility: visible;
+    visibility: inherit;
     // becomes visible immediately when opening
     transition:
       grid-template-rows 300ms cubic-bezier(0.25, 0, 0.1, 1),

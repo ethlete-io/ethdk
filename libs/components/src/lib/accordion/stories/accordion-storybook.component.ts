@@ -2,6 +2,7 @@ import { Component, ViewEncapsulation, input, signal } from '@angular/core';
 import { AutoSurfaceDirective, ProvideColorDirective, ProvideSurfaceDirective } from '@ethlete/core';
 import { ButtonComponent } from '../../button/button.component';
 import { IconDirective, PLUS_ICON, provideIcons } from '../../icon';
+import { COLLAPSE_IMPORTS } from '../../collapse/collapse.imports';
 import { ACCORDION_IMPORTS } from '../accordion.imports';
 
 @Component({
@@ -409,3 +410,22 @@ export class AccordionTokensStorybookComponent {}
   imports: [ACCORDION_IMPORTS, ProvideSurfaceDirective],
 })
 export class AccordionConfigStorybookComponent {}
+
+@Component({
+  selector: 'et-sb-accordion-hidden-parent',
+  template: `
+    <div [style.visibility]="hiddenParent() ? 'hidden' : 'visible'" class="max-w-[480px] space-y-4 p-8 font-sans">
+      <et-accordion label="Open accordion" isOpenByDefault>
+        <p data-test="accordion-content">Accordion content</p>
+      </et-accordion>
+      <et-collapse open>
+        <p data-test="collapse-content">Collapse content</p>
+      </et-collapse>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [ACCORDION_IMPORTS, COLLAPSE_IMPORTS],
+})
+export class AccordionHiddenParentStorybookComponent {
+  public hiddenParent = input(true);
+}

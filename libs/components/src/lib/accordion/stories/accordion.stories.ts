@@ -5,6 +5,7 @@ import {
   AccordionExpensiveStorybookComponent,
   AccordionFixedHeaderStorybookComponent,
   AccordionHeadlessStorybookComponent,
+  AccordionHiddenParentStorybookComponent,
   AccordionLazyStorybookComponent,
   AccordionScrollStorybookComponent,
   AccordionStorybookComponent,
@@ -152,4 +153,14 @@ export const ProvidedLastDivider: StoryObj = {
       },
     },
   },
+};
+
+export const HiddenParent: StoryObj = {
+  args: { hiddenParent: true },
+  argTypes: { hiddenParent: { control: 'boolean' } },
+  render: (args) => ({
+    props: args,
+    template: '<et-sb-accordion-hidden-parent [hiddenParent]="hiddenParent" />',
+  }),
+  decorators: [moduleMetadata({ imports: [AccordionHiddenParentStorybookComponent] })],
 };
