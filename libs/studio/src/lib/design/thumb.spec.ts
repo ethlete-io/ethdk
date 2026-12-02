@@ -131,7 +131,7 @@ describe('createDrawQueue', () => {
     expect(started).toEqual(['old 1', 'new 1', ...oldNames.slice(1)]);
   });
 
-  it('keeps places free of idle jobs, so a low job asked behind them starts at once', async () => {
+  it('lets idle jobs take every free place but the spare one while nothing else waits', async () => {
     const queue = createDrawQueue({ target: '/co', chromiumOf: withBrowser });
     const started: string[] = [];
     let release = () => undefined as void;
@@ -141,15 +141,49 @@ describe('createDrawQueue', () => {
       await held;
     };
     const idleNames = Array.from({ length: DRAWS_AT_ONCE }, (_, at) => `idle ${at + 1}`);
-    const drawn = [...idleNames.map((name) => queue.run(busy(name), 'idle')), queue.run(busy('low'), 'low')];
+    const drawn = idleNames.map((name) => queue.run(busy(name), 'idle'));
 
-    await vi.waitFor(() => expect(started).toEqual([...idleNames.slice(0, IDLE_DRAWS_AT_ONCE), 'low']));
-    await new Promise((done) => setTimeout(done, 5));
-    expect(started).toHaveLength(IDLE_DRAWS_AT_ONCE + 1);
+    await vi.waitFor(() => expect(started).toEqual(idleNames.slice(0, DRAWS_AT_ONCE - 1)));
 
     release();
     await Promise.all(drawn);
-    expect(started).toHaveLength(DRAWS_AT_ONCE + 1);
+    expect(started).toEqual(idleNames);
+  });
+
+  it('stops the newest idle jobs above the kept few when a low job waits, so it starts at once', async () => {
+    const queue = createDrawQueue({ target: '/co', chromiumOf: withBrowser });
+    const started: string[] = [];
+    const stopped: string[] = [];
+    let release = () => undefined as void;
+    const held = new Promise<void>((done) => (release = done));
+    const stoppable = (name: string) => async (browser: Parameters<typeof abortingOf>[0]) => {
+      started.push(name);
+
+      const { signal } = abortingOf(browser);
+
+      await new Promise<void>((done, fail) => {
+        signal?.addEventListener('abort', () => {
+          stopped.push(name);
+          fail(new Error('the context closed'));
+        });
+        void held.then(done);
+      });
+    };
+    const idleNames = Array.from({ length: DRAWS_AT_ONCE }, (_, at) => `idle ${at + 1}`);
+    const drawn = idleNames.map((name) => queue.run(stoppable(name), 'idle'));
+
+    await vi.waitFor(() => expect(started).toHaveLength(DRAWS_AT_ONCE - 1));
+
+    const lows = ['low 1', 'low 2'].map((name) => queue.run(stoppable(name), 'low'));
+
+    drawn.push(...lows);
+    await vi.waitFor(() => expect(started).toEqual(expect.arrayContaining(['low 1', 'low 2'])));
+    expect(stopped).toEqual(['idle 7']);
+
+    release();
+    await Promise.all(drawn);
+    expect(stopped).toEqual(['idle 7']);
+    expect(started.filter((name) => name === 'idle 7')).toHaveLength(2);
   });
 
   it('starts one spare job at a time in a place of its own beside the idle jobs', async () => {
@@ -167,9 +201,9 @@ describe('createDrawQueue', () => {
       queue.run(busy('idle 3'), 'idle'),
     ];
 
-    await vi.waitFor(() => expect(started).toEqual(['idle 1', 'idle 2', 'spare 1']));
+    await vi.waitFor(() => expect(started).toEqual(['idle 1', 'idle 2', 'spare 1', 'idle 3']));
     await new Promise((done) => setTimeout(done, 5));
-    expect(started).toEqual(['idle 1', 'idle 2', 'spare 1']);
+    expect(started).toEqual(['idle 1', 'idle 2', 'spare 1', 'idle 3']);
 
     release();
     await Promise.all(drawn);

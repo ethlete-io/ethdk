@@ -296,8 +296,9 @@ const SPARE_DRAWS_AT_ONCE = 1;
  * One shared headless Chromium, launched on the first ask, that runs up to `DRAWS_AT_ONCE` drawings at once.
  * A waiting `high` drawing runs first; of the `low` ones, those for the active frame of the shown view,
  * then its visible cells, then the rest, then those of views no longer shown, then the `idle` ones, then the `spare`
- * ones, each lane in the order asked. `idle` drawings take at most `IDLE_DRAWS_AT_ONCE` places and `spare` ones one
- * place of their own, so a spare drawing does not wait for every idle one; none start while a shown shot draws, so a
+ * ones, each lane in the order asked. `idle` drawings take every free place but the one `spare` drawings keep, so a
+ * spare drawing does not wait for every idle one. When all places are taken and a `low` drawing waits, the newest idle
+ * drawings above `IDLE_DRAWS_AT_ONCE` stop and wait in their lane again. None start while a shown shot draws, so a
  * shot the viewer waits for starts at once and shares the CPU with few of them. A shown shot that starts stops the running `idle` and `spare` drawings no other ask joined; each waits in
  * its lane again and draws anew. Drawings that name the same `turn` draw one after another (one warm page serves
  * them), so only one of them holds a place at a time and the others leave their places to other drawings.
@@ -405,7 +406,7 @@ export const createDrawQueue = (options: {
         lane >= IDLE_LANE &&
         (shownDrawing ||
           drawingLanes.filter((running) => running === lane).length >=
-            (lane === SPARE_LANE ? SPARE_DRAWS_AT_ONCE : IDLE_DRAWS_AT_ONCE));
+            (lane === SPARE_LANE ? SPARE_DRAWS_AT_ONCE : DRAWS_AT_ONCE - SPARE_DRAWS_AT_ONCE));
       const lanes = waiting.map((entry) => {
         const lane = entryLaneOf(entry);
 
@@ -437,6 +438,21 @@ export const createDrawQueue = (options: {
         next();
       });
     }
+
+    makeRoomForWaiting();
+  };
+
+  const makeRoomForWaiting = () => {
+    if (drawingLanes.length < DRAWS_AT_ONCE) return;
+
+    const startable = waiting.filter(
+      (entry) => entryLaneOf(entry) < IDLE_LANE && (entry.turn === null || !drawingTurns.includes(entry.turn)),
+    ).length;
+    const idle = [...runningIdle].filter(([, running]) => entryLaneOf(running) === IDLE_LANE);
+    const live = idle.filter(([stopped]) => !stopped.signal.aborted);
+    const stopping = Math.min(startable - (idle.length - live.length), live.length - IDLE_DRAWS_AT_ONCE);
+
+    if (stopping > 0) live.slice(-stopping).forEach(([stopped]) => stopped.abort());
   };
 
   const withdraw = (entry: WaitingDraw, want: DrawWant) => {
