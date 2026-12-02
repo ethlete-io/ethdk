@@ -810,16 +810,20 @@
             [selected]="true"
           />
         </span>
-        <ethlete-comment-draft
-          [(text)]="draftText"
-          [phase]="sendPhase()"
-          [reason]="sendReason()"
+        <span
           [style.left]="'calc(' + (draft.point?.x ?? 0) * cellScale + 'px + var(--space-6))'"
           [style.top.px]="(draft.point?.y ?? 0) * cellScale"
-          (send)="sendComment.emit($event)"
-          (discard)="commentCancel.emit()"
-          class="absolute z-20"
-        />
+          class="absolute z-20 flex"
+        >
+          <ethlete-comment-draft
+            [(text)]="draftText"
+            [style.zoom]="chromeZoom()"
+            [phase]="sendPhase()"
+            [reason]="sendReason()"
+            (send)="sendComment.emit($event)"
+            (discard)="commentCancel.emit()"
+          />
+        </span>
       }
     </ng-container>
     @if (shot(); as template) {

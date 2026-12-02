@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, syml
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { copyPart } from './copy-part.mjs';
+import { placeSketchDraft } from './sketch-comment-draft.mjs';
 import { withStudio } from '../../../tools/scripts/verify-studio-headless.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -35,6 +36,7 @@ const PINCH_STEPS = 24;
 const PINCH_DELTA = 12;
 const PREVIEW_SAMPLE_MS = 100;
 const POSITION_TOLERANCE_PX = 1;
+const DRAFT_HEIGHT_TOLERANCE = 0.1;
 const STROKE_TOLERANCE_PX = 0.25;
 const INK_MARGIN_PX = 8;
 const TEXT_INK_MARGIN_PX = 4;
@@ -667,7 +669,100 @@ const keyboardZoom = async (page, midZoom) => {
   await midZoom();
 };
 
+const draftFollowsWheelZoom = async (context) => {
+  const { page } = context;
+
+  await openView(context);
+  try {
+    await page
+      .locator(`ethlete-sketches ethlete-variant-cell[data-sk-variant="${PIN_VARIANT}"] [data-sk-frame]`)
+      .first()
+      .waitFor({ timeout: CELLS_TIMEOUT_MS });
+  } catch {
+    return { ok: false, detail: `no frame within ${CELLS_TIMEOUT_MS} ms` };
+  }
+  await page.waitForTimeout(SETTLE_MS);
+
+  const placed = await placeSketchDraft(page);
+
+  if (!placed.ok) return { ok: false, detail: `no draft card: ${placed.detail}` };
+  await page.waitForTimeout(SETTLE_MS);
+  await page.evaluate(() => {
+    const read = () => {
+      const draft = document.querySelector('ethlete-sketches ethlete-comment-draft');
+      const cell = draft?.closest('ethlete-variant-cell');
+      const frame = cell?.querySelector('[data-sk-frame]');
+      const inner = cell?.querySelector('[data-sk-fit-inner]');
+
+      if (!draft || !frame || !inner) return null;
+      const box = draft.getBoundingClientRect();
+
+      return { scale: frame.getBoundingClientRect().width / inner.offsetWidth, width: box.width, height: box.height };
+    };
+    const probe = { samples: [], stop: false };
+
+    window.__draftProbe = probe;
+    const tick = () => {
+      probe.samples.push(read());
+      if (!probe.stop) requestAnimationFrame(tick);
+    };
+
+    requestAnimationFrame(tick);
+  });
+
+  const frame = await page
+    .locator('ethlete-sketches ethlete-comment-draft')
+    .locator('xpath=ancestor::ethlete-variant-cell//*[@data-sk-frame]')
+    .first()
+    .boundingBox();
+
+  if (!frame) return { ok: false, detail: 'no frame under the draft card' };
+  if (shots) await page.screenshot({ path: `${shots}-draft-before.png` });
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  await holdTimers(page, true);
+  await wheelZoom(page, async () => {
+    if (shots) await page.screenshot({ path: `${shots}-draft-mid-zoom.png` });
+  });
+  await holdTimers(page, false);
+  await page.waitForTimeout(AFTER_WHEEL_MS);
+  if (shots) await page.screenshot({ path: `${shots}-draft-settled.png` });
+
+  const samples = await page.evaluate(() => {
+    window.__draftProbe.stop = true;
+
+    return window.__draftProbe.samples;
+  });
+  const frames = samples.filter(Boolean);
+
+  if (frames.length < 2) return { ok: false, detail: `only ${frames.length} frames with a draft card` };
+  const rest = frames[0];
+  const scales = new Set(frames.map((sample) => sample.scale.toFixed(3)));
+  const faults = frames.filter(
+    (sample) =>
+      Math.abs(sample.width - rest.width) > POSITION_TOLERANCE_PX ||
+      Math.abs(sample.height - rest.height) > rest.height * DRAFT_HEIGHT_TOLERANCE,
+  );
+
+  return {
+    ok: scales.size > 1 && faults.length === 0,
+    detail: `${frames.length} frames, ${scales.size} zoom scales${scales.size > 1 ? '' : ' (the zoom did not move)'}; rest ${rest.width.toFixed(1)}x${rest.height.toFixed(1)}${
+      faults.length
+        ? `; ${faults.length} frames changed size: ${faults
+            .slice(0, 6)
+            .map(
+              (sample) => `${sample.width.toFixed(1)}x${sample.height.toFixed(1)} at scale ${sample.scale.toFixed(2)}`,
+            )
+            .join('; ')}`
+        : ''
+    }`,
+  };
+};
+
 const CASES = [
+  {
+    name: 'comment draft card keeps its size in every frame of a wheel zoom',
+    run: draftFollowsWheelZoom,
+  },
   {
     name: 'comment pin stays on its point at its size in every frame of a wheel zoom',
     run: (context) => pinFollowsZoom(context, { tag: '', zoom: wheelZoom }),
