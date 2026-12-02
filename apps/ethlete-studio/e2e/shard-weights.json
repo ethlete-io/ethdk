@@ -115,7 +115,7 @@
   "Large :: zoom chip sits at the canvas bottom right, the toolbar at the same bottom inset (B1008)": 2.3,
   "Legacy :: a legacy call keeps the variant labels of a narrow frame apart": 2.6,
   "Legacy :: a legacy call shows a picture of every variant": 4.8,
-  "Merge :: a sketch merged while its view is open opens the part view of the target": 102,
+  "Merge :: a sketch merged while its view is open opens the part view of the target": 135.5,
   "Sketches :: a click on a frame selects it without a selection outline": 2.4,
   "Sketches :: a frame renders real content, not an error page": 4.1,
   "Sketches :: a live sketch frame shows the Live badge and Esc ends it, also from inside the frame": 7.1,
