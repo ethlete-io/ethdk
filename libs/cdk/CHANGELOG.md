@@ -1,5 +1,11 @@
 # @ethlete/cdk
 
+## 5.0.0-next.64
+
+### Patch Changes
+
+- Hide history-backed overlays immediately when a browser-animated Back or Forward gesture dismisses them, preventing a flash after an iOS swipe-back.
+
 ## 5.0.0-next.63
 
 ### Patch Changes
