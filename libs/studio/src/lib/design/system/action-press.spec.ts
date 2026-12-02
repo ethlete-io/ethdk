@@ -4,6 +4,7 @@ import {
   awaitOutput,
   dropKeyboardFocus,
   EMIT_WAIT_MS,
+  reachablePointOf,
   settle,
   SETTLE_TIMEOUT_MS,
   SettleTimeoutError,
@@ -271,6 +272,63 @@ describe('wheelIntoView', () => {
     await wheelIntoView({ page, target: page.locator('button'), timeout: 3000 });
 
     expect(await page.locator('button').boundingBox()).toEqual(before);
+    await page.close();
+  });
+}, 30_000);
+
+describe('reachablePointOf', () => {
+  let browser: Browser | undefined;
+
+  beforeAll(async () => {
+    browser = await chromium.launch().catch(() => undefined);
+  });
+
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  const pageWith = async (cover: string) => {
+    const page = await browser!.newPage({ viewport: { width: 800, height: 600 } });
+
+    await page.setContent(`<style>body { margin: 0 }</style>
+      <button id="pin" style="position: absolute; left: 100px; top: 100px; width: 100px; height: 100px" onclick="window.pressed = true">Pin</button>
+      <div style="position: absolute; ${cover}; background: white">Draft</div>`);
+
+    return page;
+  };
+
+  it('finds an uncovered point of a target whose centre lies under a draft card, and the click there lands', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const page = await pageWith('left: 130px; top: 130px; width: 200px; height: 200px');
+    const pin = page.locator('#pin');
+    const position = await reachablePointOf(pin);
+
+    expect(position).toBeDefined();
+    await pin.click({ position, timeout: 2000 });
+    expect(await page.evaluate('window.pressed')).toBe(true);
+    await page.close();
+  });
+
+  it('returns no point for a fully covered target, so the click still fails as ACTION-FAILED', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const page = await pageWith('left: 50px; top: 50px; width: 300px; height: 300px');
+    const pin = page.locator('#pin');
+    const position = await reachablePointOf(pin);
+
+    expect(position).toBeUndefined();
+    await expect(pin.click({ position, timeout: 500 })).rejects.toThrow();
+    expect(await page.evaluate('window.pressed')).toBeUndefined();
+    await page.close();
+  });
+
+  it('returns no point for a target whose centre is reachable', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const page = await pageWith('left: 400px; top: 400px; width: 10px; height: 10px');
+
+    expect(await reachablePointOf(page.locator('#pin'))).toBeUndefined();
     await page.close();
   });
 }, 30_000);
