@@ -179,6 +179,25 @@ describe('design check (B1080)', () => {
     30_000,
   );
 
+  it('opens the auto-sketch of an undrawn branch with the built look, as the design serve slow runner does', async () => {
+    const { target } = winterPart(false);
+    const shootBuilt = vi.fn(async () => PICTURE);
+
+    await checkSystemRendered({
+      target,
+      config: readConfig(target) ?? {},
+      products: ['acme'],
+      part: WINTER_PART,
+      chromiumOf: async () => null,
+      shootBuilt,
+    });
+
+    expect(shootBuilt).toHaveBeenCalledWith(
+      expect.objectContaining({ part: WINTER_PART, branch: WINTER_BRANCH, state: WINTER_MISSING.state }),
+    );
+    expect(sketchesOf(target).map(({ targets }) => targets)).toEqual([[WINTER_PART]]);
+  }, 30_000);
+
   it('skips a background finding if the winter state takes the branch by the time the shot returns', async () => {
     const { target, product } = winterPart(false);
     const file = join(product.dir, WINTER_PART, 'studio-menu.ts');

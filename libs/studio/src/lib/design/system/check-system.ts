@@ -29,7 +29,13 @@ import { partActionFailuresOf } from './actions-command';
 import { APP_CODE, renderFindingsOf, tallyKeyOf, withFoundRules } from './render-findings';
 import { ruleBaselineLinesOf, ruleBaselineOf, unbaselinedProblemsOf } from './rule-baseline';
 import { isDrawRule, isSlowRule, unjudgedStateWarningsOf } from './slow-checks';
-import { closeCoveredUndesignedSketches, withoutWaitingUndesigned } from './sketch/undesigned-sketch';
+import {
+  closeCoveredUndesignedSketches,
+  openUndesignedSketches,
+  ShootBuilt,
+  shootBuiltState,
+  withoutWaitingUndesigned,
+} from './sketch/undesigned-sketch';
 import {
   staleLineOf,
   stalePartsOf,
@@ -333,6 +339,8 @@ type CheckOptions = {
   typechecks?: Map<string, ReturnType<typeof typecheckProduct>>;
   /** The typecheck of each open sketch variant by product, keyed by `variantKeyOf`; a variant missing here runs then. */
   sketchTypechecks?: Map<string, Map<string, TypecheckResult>>;
+  /** Shoots the app's build of an undrawn branch for its auto-sketch; defaults to `shootBuiltState`. */
+  shootBuilt?: ShootBuilt;
 };
 
 const PRODUCT_LEVEL = PRODUCT_PART_KEY;
@@ -1153,15 +1161,25 @@ const checkProductTail = async (
     invocation: options.invocation ?? repoInvocation({ root: options.target, subcommand: 'design' }),
   });
   const actionScanFailures = actionProblems.filter((problem) => problem.rule === ACTION_SCAN_FAILED_RULE);
+  const ruleProblems = [
+    ...(await droppedPropProblemsOf({ ...options, product: resolved })),
+    ...(await bespokeControlProblemsOf({ ...options, product: resolved })),
+    ...(await contrastPairProblemsOf({ ...options, product: resolved })),
+    ...(await stateInnerProblemsOf({ ...options, product: resolved })),
+    ...actionProblems.filter((problem) => problem.rule === ACTION_LOST_RULE),
+  ].filter(isWanted);
+
+  await openUndesignedSketches({
+    target: options.target,
+    product: resolved,
+    problems: ruleProblems,
+    shoot: options.shootBuilt ?? shootBuiltState,
+    log: (line) => console.log(line),
+  });
+
   const drawn = ruleBaselineOf({
     product: resolved,
-    problems: [
-      ...(await droppedPropProblemsOf({ ...options, product: resolved })),
-      ...(await bespokeControlProblemsOf({ ...options, product: resolved })),
-      ...(await contrastPairProblemsOf({ ...options, product: resolved })),
-      ...(await stateInnerProblemsOf({ ...options, product: resolved })),
-      ...actionProblems.filter((problem) => problem.rule === ACTION_LOST_RULE),
-    ].filter(isWanted),
+    problems: ruleProblems,
     checked: (rule, part) =>
       isDrawRule(rule) &&
       (!options.part || part === options.part) &&
