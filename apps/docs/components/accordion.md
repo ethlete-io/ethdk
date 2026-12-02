@@ -51,6 +51,10 @@ When the user expands an accordion with its header, the nearest vertical scroll 
 scrolls just far enough to reveal the panel, stopping before the header would scroll off the top.
 If the page is the scroll container, it scrolls the page. A tall panel may still need manual
 scrolling to reach the end. Scrolling is smooth and becomes instant with `prefers-reduced-motion`.
+The scroll stops short of the scroller's `scroll-padding-top`, so a fixed header or sticky nav does not cover
+the header. It is skipped when the header is already below that inset and the start of the panel is visible. A wheel,
+touch move or scroll key (arrows, Page Up/Down, Home, End, Space) while the panel is still opening cancels it, so the
+page never moves against the user.
 Opening through `isOpen`, `isOpenByDefault`, `open()` or `toggle()` leaves the scroll position alone.
 
 Set `[scrollOnOpen]="false"` on one accordion or set the app default with

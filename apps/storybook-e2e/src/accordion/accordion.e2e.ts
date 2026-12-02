@@ -44,6 +44,32 @@ test.describe('accordion / scroll on open', () => {
     expect((await boxOf(trigger)).y).toBeGreaterThanOrEqual(viewport.y);
   });
 
+  test('the header stops below the scroller scroll-padding-top', async ({ page, isMobile }) => {
+    const { scroller, trigger } = await openScrollStory(page);
+    await scroller.evaluate((el) => (el.style.scrollPaddingTop = '60px'));
+    const viewport = await boxOf(scroller);
+
+    await activateHeader(trigger, isMobile);
+
+    await expect.poll(async () => (await boxOf(trigger)).y).toBeGreaterThanOrEqual(viewport.y + 59);
+    await expect.poll(async () => (await boxOf(trigger)).y).toBeLessThanOrEqual(viewport.y + 62);
+  });
+
+  test('a wheel scroll during the open animation cancels the auto-scroll', async ({ page }) => {
+    test.skip(test.info().project.name === 'touch', 'wheel input');
+    const { scroller, trigger } = await openScrollStory(page);
+    const viewport = await boxOf(scroller);
+    const before = await scroller.evaluate((el) => el.scrollTop);
+
+    await trigger.click();
+    await page.mouse.wheel(0, 1);
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1200)));
+
+    const after = await scroller.evaluate((el) => el.scrollTop);
+    expect(after).toBeLessThanOrEqual(before + 40);
+    expect((await boxOf(trigger)).y).toBeGreaterThan(viewport.y + 100);
+  });
+
   test('reduced motion scrolls instantly even with smooth scrolling set in CSS', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const { scroller, trigger, panelStart } = await openScrollStory(page);

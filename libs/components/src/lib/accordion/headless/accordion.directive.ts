@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RuntimeError, createCanAnimateSignal, createComponentId, matchesReducedMotion } from '@ethlete/core';
-import { from, tap } from 'rxjs';
+import { from, takeUntil, tap } from 'rxjs';
 import { injectAccordionConfig } from '../accordion-config';
 import { ACCORDION_ERROR_CODES } from '../accordion-errors';
 import { ACCORDION_GROUP_TOKEN, ACCORDION_TOKEN } from './accordion.tokens';
@@ -28,7 +28,7 @@ import {
 } from './accordion-templates.directive';
 import { AccordionTriggerDirective } from './accordion-trigger.directive';
 import { registerPart } from './internals/register-part';
-import { scrollOpenPanel } from './internals/scroll-open-panel';
+import { scrollOpenPanel, watchUserScroll } from './internals/scroll-open-panel';
 
 /**
  * One disclosure: a trigger that expands a panel. Owns the open state, the ids that wire the two
@@ -262,7 +262,7 @@ export class AccordionDirective {
     }
 
     from(Promise.allSettled(running.map((animation) => animation.finished)))
-      .pipe(tap(reveal), takeUntilDestroyed(this.destroyRef))
+      .pipe(takeUntil(watchUserScroll(panel.ownerDocument)), tap(reveal), takeUntilDestroyed(this.destroyRef))
       .subscribe();
   }
 }
