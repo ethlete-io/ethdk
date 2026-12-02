@@ -78,7 +78,7 @@ describe('human-wait-check', () => {
     expect(result?.decision).toBe('block');
     expect(result?.reason).toContain('.claude/handoffs/coordinator-1.md');
     expect(result?.reason).toContain('2. Spawn slice 3 (libs/shared)');
-    expect(result?.reason).toContain('0 of 4 slots');
+    expect(result?.reason).toContain('0 of 2 slots');
     expect(result?.reason).toContain('propose a permission rule');
   });
 

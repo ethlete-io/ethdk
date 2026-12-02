@@ -169,7 +169,7 @@ describe('builder-idle-check', () => {
   it('treats a row as taken when a running agent description names its ID as a whole token', () => {
     expect(runHook({ transcript: 'agent-names-row' })).toBeNull();
 
-    const result = runHook({ transcript: 'agent-names-other-row' });
+    const result = runHook({ transcript: 'agent-names-other-row', localConfig: { builderSlots: 4 } });
 
     expect(result?.reason).toContain('B1 (Offene Arbeit)');
   });
@@ -189,9 +189,14 @@ describe('builder-idle-check', () => {
     });
 
     it('keeps the slot limit while Codex has more than 20% left', () => {
-      expect(runHook({ transcript: 'builder-running-own-slice', queue, codexUsedPercent: 79 })?.reason).toContain(
-        '1 of 4',
-      );
+      expect(
+        runHook({
+          transcript: 'builder-running-own-slice',
+          queue,
+          codexUsedPercent: 79,
+          localConfig: { builderSlots: 4 },
+        })?.reason,
+      ).toContain('1 of 4');
     });
 
     it('treats a row as taken when a running command names its ID in any case', () => {
@@ -203,7 +208,7 @@ describe('builder-idle-check', () => {
   });
 
   it('counts agents from before a /clear that are unfinished in the session subagents dir', () => {
-    const result = runHook({ transcript: 'cleared-session' });
+    const result = runHook({ transcript: 'cleared-session', localConfig: { builderSlots: 4 } });
 
     expect(result?.reason).toContain('3 of 4');
     expect(result?.reason).toContain('B832 sample-aware matching');
@@ -259,18 +264,18 @@ describe('builder-idle-check', () => {
 
   it('reports three occupied slots for the captured builder checkout Codex panes', () => {
     const tmuxPanes = readFileSync(resolve(__dirname, 'fixtures/builder-idle-check/tmux-panes.txt'), 'utf8');
-    const result = runHook({ transcript: 'idle-all-done', tmuxPanes });
+    const result = runHook({ transcript: 'idle-all-done', tmuxPanes, localConfig: { builderSlots: 4 } });
 
     expect(result?.reason).toContain('3 of 4 slots in use');
     expect(result?.reason).toContain('b1000-2@ethlete-sdk, b1022@ethlete-sdk, b1041@ethlete-sdk');
     expect(runHook({ transcript: 'idle-all-done', tmuxPanes, localConfig: { builderSlots: 3 } })).toBeNull();
   });
 
-  it('uses 4 slots without a config', () => {
-    expect(runHook({ transcript: 'two-agents-running' })?.reason).toContain('2 of 4');
-    expect(runHook({ transcript: 'two-agents-running', localConfig: { builderSlots: 'many' } })?.reason).toContain(
-      '2 of 4',
-    );
+  // One Claude subagent and one Codex agent at a time, as docs/process.md allows.
+  it('uses 2 slots without a config', () => {
+    expect(runHook({ transcript: 'subagent-running' })?.reason).toContain('1 of 2');
+    expect(runHook({ transcript: 'two-agents-running' })).toBeNull();
+    expect(runHook({ transcript: 'two-agents-running', localConfig: { builderSlots: 'many' } })).toBeNull();
   });
 
   it('stays silent with a free slot when no Builder row is free', () => {
@@ -290,7 +295,11 @@ describe('builder-idle-check', () => {
     };
 
     it('blocks a coordinator session at 0 of 4 agents while a checkbox plan has open rows', () => {
-      const result = runHook({ transcript: 'coordinator-idle', consumerPlan: true, localConfig: consumerConfig });
+      const result = runHook({
+        transcript: 'coordinator-idle',
+        consumerPlan: true,
+        localConfig: { ...consumerConfig, builderSlots: 4 },
+      });
 
       expect(result?.decision).toBe('block');
       expect(result?.reason).toContain('0 of 4');

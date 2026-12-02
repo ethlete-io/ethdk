@@ -6,7 +6,8 @@ builder-...`) must not end a turn with free slots. When a turn ends with fewer
 subagents and background commands running than the slot limit - a CI watcher or a
 dev server does not count - and the queue (`plans/QUEUE.md`, rows owned by `Builder`) has open
 rows without a wait reason, the stop is blocked and the reason names those rows, so
-the turn goes on. The slot limit is `builderSlots` in the local config (default 4).
+the turn goes on. The slot limit is `builderSlots` in the local config (default 2:
+one Claude subagent and one Codex agent).
 
 Agents started before a `/clear` are read from the meta files in the session's `subagents/`
 directory (an unfinished meta whose launch is not in the transcript counts as running; a finished one too while
@@ -55,7 +56,7 @@ HOOK_NAME = "builder-idle-check"
 LOCAL_CONFIG_FILE = "ethlete-agents.config.local.json"
 DEFAULT_QUEUES = [{"path": os.path.join("plans", "QUEUE.md"), "format": "table"}]
 QUEUE_OWNER = "Builder"
-DEFAULT_SLOTS = 4
+DEFAULT_SLOTS = 2
 CODEX_LOW_LEFT_PERCENT = 20
 CODEX_SCAN_FILES = 12
 EARLIER_TRANSCRIPT_WINDOW = 24 * 3600
