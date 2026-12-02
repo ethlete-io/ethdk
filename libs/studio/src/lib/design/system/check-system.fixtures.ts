@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { expect, vi } from 'vitest';
@@ -28,9 +28,19 @@ export const componentsBaseInstalled = (target: string) => {
     baseDirOf({ target, base: '@ethlete/components' });
 
     return true;
-  } catch {
+  } catch (error) {
+    if (process.env['CI']) throw error;
+
     return false;
   }
+};
+
+export const componentsDistBuilt = (repo: string) => {
+  const built = existsSync(join(repo, 'dist/libs/components'));
+
+  if (!built && process.env['CI']) throw new Error('dist/libs/components is not built');
+
+  return built;
 };
 
 export const acme = () => {

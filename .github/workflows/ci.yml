@@ -182,6 +182,10 @@ jobs:
 
       - run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
 
+      # real-open-points and capability-place need the real components base and build; they fail in CI instead of skipping.
+      - run: node tools/scripts/stage-design-base.mjs sdk libs/components/.design-base
+      - run: yarn nx build components
+
       - name: Create a symlinked temp directory
         run: mkdir -p "$RUNNER_TEMP/real-tmp" && ln -s "$RUNNER_TEMP/real-tmp" "$RUNNER_TEMP/link-tmp"
 

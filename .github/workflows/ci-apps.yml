@@ -63,6 +63,9 @@ jobs:
       - run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
       - run: yarn nx run-many -t typecheck -p "$PROJECTS"
       - run: yarn nx run-many -t lint -p "$PROJECTS"
+      # real-open-points and capability-place need the real components base and build; they fail in CI instead of skipping.
+      - run: node tools/scripts/stage-design-base.mjs sdk libs/components/.design-base
+      - run: yarn nx build components
       - run: yarn nx run-many -t test -p "$PROJECTS" --output-style=static --parallel 1
       - run: yarn nx run-many -t build -p "$PROJECTS"
 
