@@ -39,6 +39,7 @@ import {
   ownScopeOf,
   embeddersOf,
   listenEmbeddedScriptOf,
+  listenUnchangedScriptOf,
   accessibleNameDriftsOf,
   accessibleNameFailureOf,
   pairElementsOf,
@@ -55,6 +56,7 @@ import {
   OVERLAY_ROOTS,
   settle,
   watchMutations,
+  wheelIntoView,
 } from './action-press';
 import { waitForHarnessHost } from './harness-host-wait';
 import { compareFrameOf } from './harness-shot';
@@ -119,6 +121,9 @@ export const failureLineOf = (error: unknown) => {
 };
 
 type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPage']>>;
+type Locator = ReturnType<Page['locator']>;
+
+const TRIAL_CLICK_MS = 1500;
 
 /** A state the check starts from: its harness props, and the trigger a click opens first when the state is an open surface. */
 export type ActionStart = { state: string; props: unknown; opener: string | null };
@@ -194,6 +199,15 @@ const shotOf = async (options: { page: Page; size: DesignPreset | null; room: bo
   return { png: await page.screenshot({ type: 'png', fullPage: true, animations: 'disabled', clip, timeout }), boxes };
 };
 
+const wheelUnlessClickable = async (options: { page: Page; target: Locator; timeout: number }) => {
+  const clickable = await options.target.click({ trial: true, timeout: TRIAL_CLICK_MS }).then(
+    () => true,
+    () => false,
+  );
+
+  if (!clickable) await wheelIntoView(options);
+};
+
 /**
  * Loads the harness page of `start`, clicks its opener, then presses `input` on the element `pick` names and returns
  * the outputs it fired, whether its keydown default was prevented, and the host shot when `shoot` asks for one. The
@@ -240,7 +254,10 @@ export const runActionInput = async (options: {
 
       if (!opener) throw new Error(`the app has no ${start.opener} to open state ${start.state} with`);
 
-      await page.locator(probeOf(opener.probe)).click({ timeout });
+      const openerTarget = page.locator(probeOf(opener.probe));
+
+      await wheelUnlessClickable({ page, target: openerTarget, timeout });
+      await openerTarget.click({ timeout });
       await page.mouse.move(-1, -1);
       await settle(page, timeout);
     }
@@ -257,6 +274,10 @@ export const runActionInput = async (options: {
 
     const target = page.locator(probeOf(element.probe));
 
+    if (options.output) await page.evaluate(listenUnchangedScriptOf(options.output));
+
+    if (input === 'click' || input === 'dblclick') await wheelUnlessClickable({ page, target, timeout });
+
     await watchMutations(page);
 
     if (input === 'click' || input === 'dblclick') {
@@ -271,6 +292,20 @@ export const runActionInput = async (options: {
     }
 
     await awaitOutput(page, options.output ?? null);
+
+    if (input === 'click' && options.output) {
+      const fired = (await page.evaluate(
+        '[...(window.__etDesignEmits ?? []).map((emit) => emit.output), ...(window.__etUnchanged ?? [])]',
+      )) as string[];
+
+      if (fired.length > 0 && !fired.includes(options.output)) {
+        await watchMutations(page);
+        await target.click({ timeout: TRIAL_CLICK_MS }).catch(() => undefined);
+        await page.mouse.move(-1, -1);
+        await awaitOutput(page, options.output);
+      }
+    }
+
     await settle(page, timeout);
 
     if (shoot && input !== 'click' && input !== 'dblclick' && input !== 'type' && !options.focused) {
@@ -279,6 +314,7 @@ export const runActionInput = async (options: {
     }
 
     const emitted = (await page.evaluate('(window.__etDesignEmits ?? []).map((emit) => emit.output)')) as string[];
+    const unchanged = options.output ? ((await page.evaluate('window.__etUnchanged ?? []')) as string[]) : [];
     const embedded = listened > 0 ? ((await page.evaluate('window.__etEmbeddedEmits')) as string[]) : [];
     const prevented = ((await page.evaluate('window.__etPrevented')) as string[]).length > 0;
     const after = expanded ? await expandedScanOf(page, APP_ACTION_ROOTS) : null;
@@ -288,6 +324,7 @@ export const runActionInput = async (options: {
 
     return {
       emitted: [...emitted, ...embedded],
+      ...(unchanged.length > 0 && { unchanged }),
       prevented,
       app: shot?.png ?? null,
       ...(shot?.boxes && { appBoxes: shot.boxes }),
@@ -849,6 +886,7 @@ export const checkActions = async (options: {
               const result = compared?.result ?? null;
               const outcome: ActionOutcome = {
                 emitted: run.emitted,
+                unchanged: run.unchanged,
                 prevented: run.prevented,
                 compare:
                   embeddedState && action.kind === 'state'

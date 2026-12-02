@@ -483,6 +483,122 @@ describe('runActionInput', () => {
       expect(await press('button "Go"', input)).toEqual({ emitted: ['go'], prevented: false, app: null });
   });
 
+  it('wheels a button beyond the viewport into view before the fresh-page click, as on pages/sketches page-100', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const canvas = createServer((_, response) => {
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.end(`<body style="margin: 0"><div data-design-harness-host id="clip" style="position: fixed; inset: 32px 0 0 340px; overflow: clip">
+        <div id="world" style="width: 3000px; height: 1500px; position: relative">
+          <button style="position: absolute; left: 1617px; top: 400px" aria-label="Take" onclick="__etDesignEmits.push({ output: 'confirmChange' })">Take</button>
+        </div></div>
+        <script>
+          window.__etDesignEmits = [];
+          const camera = { x: 0, y: 0 };
+          clip.addEventListener('wheel', (event) => {
+            event.preventDefault();
+            camera.x -= event.deltaX;
+            camera.y -= event.deltaY;
+            world.style.transform = 'translate(' + camera.x + 'px, ' + camera.y + 'px)';
+          }, { passive: false });
+        </script></body>`);
+    });
+
+    await new Promise<void>((resolve) => canvas.listen(0, '127.0.0.1', resolve));
+
+    try {
+      const result = await runActionInput({
+        browser,
+        url: `http://127.0.0.1:${(canvas.address() as AddressInfo).port}/`,
+        start: { state: 'page-100', props: {}, opener: null },
+        pick: { key: 'button "Take"', occurrence: 0 },
+        input: 'click',
+        size: null,
+        shoot: null,
+        timeout: 4000,
+      });
+
+      expect(result.emitted).toEqual(['confirmChange']);
+    } finally {
+      await new Promise((resolve) => canvas.close(resolve));
+    }
+  });
+
+  it('counts a press that sets the declared model to the value it holds, as on pages/sketches merge-confirm', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const model = createServer((_, response) => {
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.end(`<body><div data-design-harness-host><app-sketches>
+        <button aria-label="Take" onclick="confirm.set('merge')">Take</button>
+      </app-sketches></div>
+      <script>
+        let value = 'merge';
+        const confirm = Object.assign(() => value, { set: (next) => { value = next; } });
+        window.ng = {
+          getComponent: (element) => (element.localName === 'app-sketches' ? { confirm } : null),
+          getDirectiveMetadata: () => ({ outputs: { confirmChange: 'confirm' } }),
+        };
+        window.__etDesignEmits = [];
+      </script></body>`);
+    });
+
+    await new Promise<void>((resolve) => model.listen(0, '127.0.0.1', resolve));
+
+    try {
+      const result = await runActionInput({
+        browser,
+        url: `http://127.0.0.1:${(model.address() as AddressInfo).port}/`,
+        start: { state: 'merge-confirm', props: {}, opener: null },
+        pick: { key: 'button "Take"', occurrence: 0 },
+        input: 'click',
+        size: null,
+        shoot: null,
+        timeout: 4000,
+        output: 'confirmChange',
+      });
+
+      expect(result).toMatchObject({ emitted: [], unchanged: ['confirmChange'] });
+    } finally {
+      await new Promise((resolve) => model.close(resolve));
+    }
+  });
+
+  it('clicks again when the first click only closed an open surface, as on pages/sketches sketch-only-points-open', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const popover = createServer((_, response) => {
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.end(`<body><div data-design-harness-host>
+        <button aria-label="Take" onclick="if (open) { open = false; __etDesignEmits.push({ output: 'pointsClosedChange' }); } else { __etDesignEmits.push({ output: 'confirmChange' }); }">Take</button>
+      </div>
+      <script>
+        let open = true;
+        window.__etDesignEmits = [];
+      </script></body>`);
+    });
+
+    await new Promise<void>((resolve) => popover.listen(0, '127.0.0.1', resolve));
+
+    try {
+      const result = await runActionInput({
+        browser,
+        url: `http://127.0.0.1:${(popover.address() as AddressInfo).port}/`,
+        start: { state: 'sketch-only-points-open', props: {}, opener: null },
+        pick: { key: 'button "Take"', occurrence: 0 },
+        input: 'click',
+        size: null,
+        shoot: null,
+        timeout: 4000,
+        output: 'confirmChange',
+      });
+
+      expect(result.emitted).toEqual(['pointsClosedChange', 'confirmChange']);
+    } finally {
+      await new Promise((resolve) => popover.close(resolve));
+    }
+  });
+
   it('marks an element in a visibility-hidden subtree as hidden', async (context) => {
     if (!browser) return context.skip('no browser');
 

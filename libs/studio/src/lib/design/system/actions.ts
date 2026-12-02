@@ -295,6 +295,29 @@ export const listenEmbeddedScriptOf = (selectors: string[]) => `(() => {
   return listened.size;
 })()`;
 
+/**
+ * A script that records in `window.__etUnchanged` when the model behind the component output `output` is set to the
+ * value it already holds, which Angular does not emit; it wraps only that model, on the harness host's components.
+ */
+export const listenUnchangedScriptOf = (output: string) => `(() => {
+  window.__etUnchanged = [];
+  if (!window.ng) return;
+
+  for (const host of document.querySelectorAll('[data-design-harness-host], [data-design-harness-host] *')) {
+    const component = window.ng.getComponent(host);
+    const property = component ? window.ng.getDirectiveMetadata(component)?.outputs?.[${JSON.stringify(output)}] : undefined;
+    const model = property === undefined ? undefined : component[property];
+
+    if (typeof model !== 'function' || typeof model.set !== 'function' || model.__etWrapped) continue;
+
+    const set = model.set;
+
+    model.__etWrapped = true;
+    model.set = (value) => (Object.is(model(), value) && window.__etUnchanged.push(${JSON.stringify(output)}), set.call(model, value));
+    if (typeof model.update === 'function') model.update = (update) => model.set(update(model()));
+  }
+})()`;
+
 /** The state a key press on an element must reach: the declared state's `-focus-visible` row when the part draws one. */
 export const targetStateOf = (options: { state: string; input: ActionInput; states: readonly string[] }) => {
   const { state, input, states } = options;
