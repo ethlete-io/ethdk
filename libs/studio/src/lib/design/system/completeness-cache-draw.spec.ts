@@ -99,6 +99,7 @@ const fakeBrowser = (base: string) => ({
       newCDPSession: async () => ({ send: async () => undefined }),
       close: async () => undefined,
       newPage: async () => ({
+        close: async () => undefined,
         setViewportSize: async () => undefined,
         addStyleTag: async () => undefined,
         locator: () => ({ boundingBox: async () => null }),

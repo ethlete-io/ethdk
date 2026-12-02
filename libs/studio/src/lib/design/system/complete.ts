@@ -1507,6 +1507,11 @@ type CompleteFrame = {
 
 const FORCEABLE = new Set(['hover', 'focus-visible', 'active']);
 
+type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPage']>>;
+
+/** @internal How many pages `seeFrames` draws the frames of one part on at most, while its run has spare pages. */
+export const SEE_PAGES_AT_ONCE = 4;
+
 const seeFrames = async (options: {
   browser: Browser;
   base: string;
@@ -1516,21 +1521,26 @@ const seeFrames = async (options: {
   controlParts: Record<string, string | null>;
   requested?: ServedRequest[];
   served?: ServedHashes;
+  spare?: PageSlots['spare'];
 }): Promise<Sight> => {
-  const { browser, base, frames, part, ownCss, controlParts, requested, served } = options;
+  const { browser, base, frames, part, ownCss, controlParts, requested, served, spare } = options;
   const context = await browser.newContext();
-  const seen: SeenFrame[] = [];
-  const refused: string[] = [];
-  const shots: { state: string; png: Buffer }[] = [];
+  const outcomes: { seen?: SeenFrame; refused?: string; shot?: { state: string; png: Buffer } }[] = frames.map(
+    () => ({}),
+  );
 
   if (requested) recordRequests(context, { into: () => requested, served });
 
   try {
-    const page = await context.newPage();
-
-    if (requested) await (await context.newCDPSession(page)).send('Network.setCacheDisabled', { cacheDisabled: true });
-
-    const seeOne = async (frame: CompleteFrame) => {
+    const seeOne = async ({
+      page,
+      frame,
+      outcome,
+    }: {
+      page: Page;
+      frame: CompleteFrame;
+      outcome: (typeof outcomes)[number];
+    }) => {
       await page.setViewportSize(viewportOf(frame.size));
       await openFrame(page, `${base}/frame.html?${frame.search}`);
       await page.addStyleTag({ content: NO_MOTION });
@@ -1541,7 +1551,7 @@ const seeFrames = async (options: {
       )) as Seen;
 
       if ('refused' in found) {
-        refused.push(`${frame.state}: ${found.refused}`);
+        outcome.refused = `${frame.state}: ${found.refused}`;
 
         return;
       }
@@ -1549,10 +1559,10 @@ const seeFrames = async (options: {
       if (frame.interaction === null) {
         const box = frame.clip ? await page.locator('#root').boundingBox() : null;
 
-        shots.push({
+        outcome.shot = {
           state: frame.state,
           png: await page.screenshot({ type: 'png', fullPage: true, animations: 'disabled', clip: box ?? undefined }),
-        });
+        };
       }
 
       const forcedOf = async (element: Tagged) => {
@@ -1625,7 +1635,7 @@ const seeFrames = async (options: {
         surfaces.push({ id: surface.id, shown: surface.shown, options });
       }
 
-      seen.push({
+      outcome.seen = {
         state: frame.state,
         interaction: frame.interaction,
         controls,
@@ -1634,21 +1644,63 @@ const seeFrames = async (options: {
         items: found.items,
         overrides: found.overrides,
         backdrop: found.backdrop,
-      });
+      };
     };
+    let at = 0;
+    const failures: unknown[] = [];
+    const lanes: Promise<void>[] = [];
+    const seeOnPage = async (giveBack: (() => void) | null) => {
+      const page = await context.newPage();
 
-    for (const frame of frames) {
       try {
-        await seeOne(frame);
-      } catch (error) {
-        refused.push(
-          `${frame.state}: design check could not draw this frame (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`,
-        );
+        if (requested)
+          await (await context.newCDPSession(page)).send('Network.setCacheDisabled', { cacheDisabled: true });
+
+        for (let index = at++; index < frames.length; index = at++) {
+          const frame = frames[index] as CompleteFrame;
+          const outcome = outcomes[index] as (typeof outcomes)[number];
+
+          try {
+            await seeOne({ page, frame, outcome });
+          } catch (error) {
+            outcome.refused = `${frame.state}: design check could not draw this frame (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`;
+          }
+
+          widen();
+        }
+      } finally {
+        if (giveBack) {
+          await page.close().catch(() => undefined);
+          giveBack();
+        }
       }
-    }
+    };
+    const widen = () => {
+      while (lanes.length < SEE_PAGES_AT_ONCE && frames.length - at > lanes.length) {
+        const giveBack = spare?.() ?? null;
+
+        if (!giveBack) return;
+
+        lanes.push(laneOf(giveBack));
+      }
+    };
+    const laneOf = (giveBack: (() => void) | null) =>
+      seeOnPage(giveBack).catch((error: unknown) => {
+        failures.push(error);
+      });
+
+    lanes.push(laneOf(null));
+
+    for (let waited = 0; waited < lanes.length; waited++) await lanes[waited];
+
+    if (failures.length > 0) throw failures[0];
   } finally {
     await context.close();
   }
+
+  const seen = outcomes.flatMap(({ seen }) => (seen ? [seen] : []));
+  const refused = outcomes.flatMap(({ refused }) => (refused ? [refused] : []));
+  const shots = outcomes.flatMap(({ shot }) => (shot ? [shot] : []));
 
   const [first, ...others] = shots;
   const shares = first ? await changedSharesOf({ browser, base: first.png, others: others.map(({ png }) => png) }) : [];
@@ -1713,8 +1765,9 @@ export const seePart = async (options: {
   restOnly?: boolean;
   sketch?: SketchVariant | null;
   cache?: CompletenessCache;
+  spare?: PageSlots['spare'];
 }) => {
-  const { product, part, system, base, load, draw, restOnly = false, sketch = null, cache } = options;
+  const { product, part, system, base, load, draw, restOnly = false, sketch = null, cache, spare } = options;
   const key = partKeyOf(part);
   const loaded = await load(productModuleIdOf({ file: part.file, product: product.name, sketch }))
     .then((module) => ({ module: module as PartModule }))
@@ -1778,6 +1831,7 @@ export const seePart = async (options: {
         part: key,
         ownCss,
         controlParts,
+        spare,
         ...(cache ? { requested, served: cache.served } : {}),
       }),
     );
@@ -1859,22 +1913,41 @@ export const completenessOf = async (options: {
   };
 };
 
-const slotsOf = (size: number) => {
+/** Pages a run may open at once: `run` waits for one, `spare` takes one only when it is free. */
+export type PageSlots = {
+  run: <T>(work: () => Promise<T>) => Promise<T>;
+  spare: () => (() => void) | null;
+};
+
+/** @internal */
+export const pageSlotsOf = (size: number): PageSlots => {
   let free = size;
   const waiting: (() => void)[] = [];
+  const give = () => {
+    const next = waiting.shift();
 
-  return async <T>(work: () => Promise<T>) => {
-    if (free > 0) free--;
-    else await new Promise<void>((resolve) => waiting.push(resolve));
+    if (next) next();
+    else free++;
+  };
 
-    try {
-      return await work();
-    } finally {
-      const next = waiting.shift();
+  return {
+    run: async (work) => {
+      if (free > 0) free--;
+      else await new Promise<void>((resolve) => waiting.push(resolve));
 
-      if (next) next();
-      else free++;
-    }
+      try {
+        return await work();
+      } finally {
+        give();
+      }
+    },
+    spare: () => {
+      if (free === 0 || waiting.length > 0) return null;
+
+      free--;
+
+      return give;
+    },
   };
 };
 
@@ -1911,7 +1984,7 @@ export const partsCompletenessOf = async (options: {
     : createDrawQueue({ target, chromiumOf: resolveChromium, args: INSPECT_BROWSER_ARGS });
   const server = warm ? await warm.server(config) : await createDesignServer({ target, config, listen: true, port: 0 });
   const sights = new Map<string, ReturnType<typeof seePart>>();
-  const atOnce = slotsOf(INSPECTS_AT_ONCE);
+  const pages = pageSlotsOf(INSPECTS_AT_ONCE);
 
   try {
     if (!warm) await server.listen();
@@ -1929,7 +2002,7 @@ export const partsCompletenessOf = async (options: {
 
       if (known) return known;
 
-      const sight = atOnce(() =>
+      const sight = pages.run(() =>
         seePart({
           product,
           part: resolved,
@@ -1937,6 +2010,7 @@ export const partsCompletenessOf = async (options: {
           base,
           load: (id) => server.ssrLoadModule(id),
           draw: (job) => queue.run(job),
+          spare: pages.spare,
           sketch,
           cache,
           restOnly: options.undeclaredOnly,
