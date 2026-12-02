@@ -69,6 +69,27 @@ export default definePart({
 });
 `;
 
+const SVG_MARKUP = `<svg width="120" height="40">
+  <circle id="dot" cx="12" cy="20" r="8">
+    <animate id="slide" attributeName="cx" from="12" to="72" dur="400ms" fill="freeze" />
+    <animateTransform attributeName="transform" type="translate" from="0 0" to="12 0" begin="slide.end" dur="200ms" />
+    <set attributeName="fill" to="red" begin="100ms" dur="150ms" />
+  </circle>
+  <circle cx="12" cy="20" r="4">
+    <animateMotion path="M0 0 L40 0" dur="1s" repeatCount="indefinite" />
+  </circle>
+</svg>`;
+
+const SVG = `import { definePart, drawing } from '@design-system';
+
+export default definePart({
+  note: 'A fixture.',
+  states: { idle: { active: false }, active: { active: true } },
+  motions: { move: { from: 'idle', to: 'active' } },
+  render: ({ active }) => drawing({ body: '<div>' + (active ? ${JSON.stringify(SVG_MARKUP)} : '') + '</div>' }),
+});
+`;
+
 const EMBEDDED = `<style>body{margin:0}.b{width:20px;height:20px;background:white;transition:background-color 10s linear}.b.on{background:black}</style><div class="b"></div><script>const b=document.querySelector('.b');b.addEventListener('transitionend',()=>parent.document.documentElement.classList.add('done'));requestAnimationFrame(()=>requestAnimationFrame(()=>b.classList.add('on')));</script>`;
 
 const FRAMED_STYLES = [
@@ -104,6 +125,8 @@ const checkout = () => {
   writeFileSync(join(design, 'app-a', 'components', 'framed', 'framed.ts'), FRAMED);
   mkdirSync(join(design, 'app-a', 'components', 'swing'), { recursive: true });
   writeFileSync(join(design, 'app-a', 'components', 'swing', 'swing.ts'), SWING);
+  mkdirSync(join(design, 'app-a', 'components', 'svg'), { recursive: true });
+  writeFileSync(join(design, 'app-a', 'components', 'svg', 'svg.ts'), SVG);
 
   return { target, config: readConfig(target) ?? {} };
 };
@@ -128,6 +151,56 @@ describe('keyframeTimesOf', () => {
 });
 
 describe('createPartShooter motionOf', () => {
+  it('reports SVG animation tracks and draws their poses at the keyframe times', async (context) => {
+    const { target, config } = checkout();
+    const server = await createTestDesignServer({ target, config, listen: true, port: 0 });
+
+    await server.listen();
+
+    const { port } = server.httpServer?.address() as AddressInfo;
+    const shooter = createPartShooter({
+      target,
+      base: `http://localhost:${port}`,
+      system: createSystemModules({ target, config }),
+    });
+
+    try {
+      const motion = await shooter
+        .motionOf({
+          product: 'app-a',
+          part: 'components/svg',
+          state: 'idle',
+          preset: null,
+          width: null,
+          sketch: null,
+          interaction: null,
+          motion: 'move',
+          mode: 'full',
+          params: new URLSearchParams(),
+        })
+        .catch((error: Error) => error);
+
+      if (motion instanceof Error && isMissingBrowser(motion)) return context.skip(motion.message);
+      if (motion instanceof Error) throw motion;
+
+      expect(motion.end).toBe(1000);
+      expect(motion.tracks).toHaveLength(4);
+      expect(motion.tracks).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ element: 'circle#dot', properties: ['cx'], duration: 400, end: 400 }),
+          expect.objectContaining({ properties: ['transform'], delay: 400, duration: 200, end: 600 }),
+          expect.objectContaining({ properties: ['fill'], delay: 100, duration: 150, end: 250 }),
+          expect.objectContaining({ properties: ['transform'], duration: 1000, iterations: null, end: null }),
+        ]),
+      );
+      expect(motion.keyframes.map(({ ms }) => ms)).toEqual([0, 250, 500, 750, 1000]);
+      expect(new Set(motion.keyframes.map(({ png }) => png.toString('base64'))).size).toBeGreaterThan(1);
+    } finally {
+      await shooter.close();
+      await server.close();
+    }
+  }, 120_000);
+
   it('steps a motion: CSS transitions and the ctx.at clock are drawn at each keyframe time', async (context) => {
     const { target, config } = checkout();
     const server = await createTestDesignServer({ target, config, listen: true, port: 0 });

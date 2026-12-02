@@ -75,12 +75,20 @@ export const flowReportOf = (options: {
   ),
 });
 
-/** One line per mode: when the motion ends and what runs, or that it runs no animation. */
+const isOngoingSmil = (track: unknown) =>
+  typeof track === 'object' &&
+  track !== null &&
+  'kind' in track &&
+  track.kind === 'smil' &&
+  'end' in track &&
+  track.end === null;
+
+/** One line per mode with its tracks and sampled times. */
 export const motionSummaryOf = (drawn: Partial<Record<MotionMode, MotionPictures>>) =>
   Object.entries(drawn).map(([mode, { end, tracks, keyframes }]) =>
     tracks.length === 0
       ? `${mode}: runs no animation`
-      : `${mode}: ends at ${end} ms, ${tracks.length} track${tracks.length === 1 ? '' : 's'}, keyframes at ${keyframes.map((keyframe) => keyframe.ms).join(', ')} ms`,
+      : `${mode}: ${tracks.some(isOngoingSmil) ? 'sampled through' : 'ends at'} ${end} ms, ${tracks.length} track${tracks.length === 1 ? '' : 's'}, keyframes at ${keyframes.map((keyframe) => keyframe.ms).join(', ')} ms`,
   );
 
 type DrawnModes = Partial<Record<MotionMode, MotionPictures>>;

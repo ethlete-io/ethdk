@@ -1,5 +1,6 @@
 import { Browser, DRAW_TIMEOUT_MS, openFrame, ShotUnprocessableError } from './thumb';
 import { settleFrames } from './settle-frames';
+import { installSmilMotion } from './motion-smil';
 
 type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPage']>>;
 
@@ -66,6 +67,7 @@ export const motionPicturesOf = async (options: {
     await failureOf(page);
     await page.evaluate('window.etMotion.start()');
     await settleFrames({ frames: () => page.frames().slice(1) });
+    await page.evaluate(installSmilMotion, MOTION_LIMIT_MS);
   };
 
   await start();
