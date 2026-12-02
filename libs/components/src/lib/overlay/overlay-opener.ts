@@ -15,6 +15,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { injectQueryParam, injectUrl } from '@ethlete/core';
 import { take, tap } from 'rxjs';
+import { watchBrowserVisualTransition } from './browser-visual-transition';
 import { OverlayConfig } from './overlay-config';
 import { mergeOverlayConfigs } from './overlay-config-merger';
 import {
@@ -294,6 +295,13 @@ const createQueryParamOverlayOpener = <TComponent extends object, TResult>(
   let openValue: string | null = null;
   let ownEntryUrl: string | null = null;
 
+  const { browserPlayedTransition, revealOverlay } = watchBrowserVisualTransition({
+    router,
+    location,
+    queryParam: definition.queryParamKey,
+    getElements: () => [overlayRef?.elements?.hostElement],
+  });
+
   const ownsTopEntry = () => ownEntryUrl !== null && untracked(url) === ownEntryUrl;
 
   const updateQueryParam = (value: string | null, replaceUrl = false) => {
@@ -403,7 +411,14 @@ const createQueryParamOverlayOpener = <TComponent extends object, TResult>(
       if (!value) {
         const closingRef = overlayRef;
 
-        closingRef?.close();
+        const internals = getOverlayRefInternals(closingRef);
+
+        if (internals && browserPlayedTransition()) {
+          internals.closeWithoutAnimation();
+          revealOverlay();
+        } else {
+          closingRef?.close();
+        }
 
         if (closingRef && overlayRef === closingRef) {
           updateQueryParam(openValue);

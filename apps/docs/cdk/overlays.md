@@ -76,7 +76,7 @@ For a one-off overlay you can skip the handler and call `injectOverlayManager().
 
 ### Query-param overlays
 
-`createOverlayHandlerWithQueryParamLifecycle` ties an overlay to a query parameter: the overlay opens whenever the param is present and closes when it disappears, so it survives a reload and is shareable as a URL.
+`createOverlayHandlerWithQueryParamLifecycle` ties an overlay to a query parameter: the overlay opens whenever the param is present and closes when it disappears, so it survives a reload and is shareable as a URL. If the browser already animated the history step that removes the param, the overlay is hidden immediately while navigation settles.
 
 ```ts
 export const createProductOverlay = createOverlayHandlerWithQueryParamLifecycle<ProductOverlayComponent>({

@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { ComponentType } from '@angular/cdk/overlay';
 import {
   DestroyRef,
@@ -15,6 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { injectQueryParam } from '@ethlete/core';
 import { tap } from 'rxjs';
+import { watchBrowserVisualTransition } from './browser-visual-transition';
 import { OverlayConfig, OverlayConsumerConfig } from './overlay-config';
 import { injectOverlayManager, OVERLAY_DATA } from './overlay-manager';
 import { OverlayRef } from './overlay-ref';
@@ -229,6 +231,16 @@ export const createOverlayHandlerWithQueryParamLifecycle = <
     let currentOverlayRef: OverlayRef<TComponent, TResult> | null = null;
     let inputSignalEffect: EffectRef | null = null;
 
+    const { browserPlayedTransition, revealOverlay } = watchBrowserVisualTransition({
+      router,
+      location: inject(Location),
+      queryParam: config.queryParamKey,
+      getElements: () => {
+        const overlay = currentOverlayRef?._cdkRef.overlayRef;
+        return [overlay?.hostElement, overlay?.backdropElement];
+      },
+    });
+
     destroyRef.onDestroy(() => {
       fnCalled = false;
       router = null;
@@ -284,7 +296,12 @@ export const createOverlayHandlerWithQueryParamLifecycle = <
           if (currentOverlayRef) {
             inputSignalEffect?.destroy();
             inputSignalEffect = null;
-            currentOverlayRef.close();
+            if (browserPlayedTransition()) {
+              currentOverlayRef._closeWithoutAnimation();
+              revealOverlay();
+            } else {
+              currentOverlayRef.close();
+            }
             currentOverlayRef = null;
           }
         }

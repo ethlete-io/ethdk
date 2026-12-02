@@ -1,4 +1,4 @@
-import { Location, PopStateEvent } from '@angular/common';
+import { Location } from '@angular/common';
 import {
   DestroyRef,
   InjectionToken,
@@ -15,15 +15,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import {
-  NavigationCancel,
-  NavigationEnd,
-  NavigationError,
-  NavigationSkipped,
-  NavigationStart,
-  Router,
-} from '@angular/router';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationCancel, NavigationEnd, NavigationError, NavigationSkipped, Router } from '@angular/router';
 import {
   createComponentId,
   defineProvider,
@@ -35,7 +28,8 @@ import {
   toProvideFn,
   toToken,
 } from '@ethlete/core';
-import { Subscription, asapScheduler, filter, fromEventPattern, map, observeOn, switchMap, take, tap } from 'rxjs';
+import { asapScheduler, filter, map, observeOn, switchMap, take, tap } from 'rxjs';
+import { watchBrowserVisualTransition } from '../browser-visual-transition';
 import { OVERLAY_REF } from '../overlay-ref';
 import { getOverlayRefInternals } from '../overlay-ref-internal';
 
@@ -169,48 +163,6 @@ export type OverlayRouter = {
 
   /** @internal */
   navigateToInitialRoute: () => void;
-};
-
-const watchBrowserVisualTransition = (router: Router, location: Location | null) => {
-  const destroyRef = inject(DestroyRef);
-  let visualTransitionUrl: string | undefined;
-  let visualTransitionId: number | undefined;
-
-  fromEventPattern<PopStateEvent>(
-    (listener) => location?.subscribe(listener),
-    (_, subscription?: Subscription) => subscription?.unsubscribe(),
-  )
-    .pipe(
-      filter((event) => event.type === 'popstate'),
-      tap((event) => {
-        visualTransitionUrl =
-          event.hasUAVisualTransition === true && event.url !== undefined
-            ? router.serializeUrl(router.parseUrl(event.url))
-            : undefined;
-      }),
-      takeUntilDestroyed(destroyRef),
-    )
-    .subscribe();
-
-  router.events
-    .pipe(
-      filter((event) => event instanceof NavigationStart || event instanceof NavigationSkipped),
-      tap((event) => {
-        const navigation = router.currentNavigation();
-        visualTransitionId =
-          event instanceof NavigationStart &&
-          navigation?.trigger === 'popstate' &&
-          visualTransitionUrl !== undefined &&
-          visualTransitionUrl === router.serializeUrl(navigation.initialUrl)
-            ? event.id
-            : undefined;
-        visualTransitionUrl = undefined;
-      }),
-      takeUntilDestroyed(destroyRef),
-    )
-    .subscribe();
-
-  return () => visualTransitionId !== undefined && router.lastSuccessfulNavigation()?.id === visualTransitionId;
 };
 
 const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
@@ -552,7 +504,12 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
       route = injectRoute();
 
       const currentRouteQueryParam = injectQueryParam(id);
-      const browserPlayedTransition = watchBrowserVisualTransition(angularRouter, location);
+      const { browserPlayedTransition, revealOverlay } = watchBrowserVisualTransition({
+        router: angularRouter,
+        location,
+        queryParam: id,
+        getElements: () => [overlayRef.elements?.hostElement],
+      });
 
       updateBrowserUrl(syncCurrentRoute());
 
@@ -603,6 +560,7 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
             }
 
             if (!isClosing) {
+              revealOverlay();
               updateBrowserUrl(syncCurrentRoute());
             }
           } else if (r !== syncCurrentRoute()) {

@@ -1,5 +1,5 @@
 import { ComponentType } from '@angular/cdk/portal';
-import { Location, PopStateEvent } from '@angular/common';
+import { Location } from '@angular/common';
 import {
   DestroyRef,
   InjectionToken,
@@ -13,10 +13,11 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { NavigationSkipped, NavigationStart, Router } from '@angular/router';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 import { createComponentId, fromNextFrame, injectQueryParam, injectRoute, nextFrame } from '@ethlete/core';
-import { Subscription, filter, fromEventPattern, map, switchMap, tap } from 'rxjs';
+import { map, switchMap } from 'rxjs';
+import { watchBrowserVisualTransition } from '../browser-visual-transition';
 import { OverlayRef } from '../overlay-ref';
 
 /**
@@ -81,48 +82,6 @@ export type OverlayRouterNavigateConfig = {
  * @deprecated `@ethlete/cdk` is in maintenance mode. Use the `@ethlete/components` equivalent instead - see https://ethlete-sdk-docs.web.app/cdk/migration, and run `nx g @ethlete/cdk:migrate-from-cdk` to rewrite the mechanical parts. Intent to remove in v6.
  */
 export type OverlayRouterTransitionType = 'slide' | 'fade' | 'overlay' | 'vertical' | 'none';
-
-const watchBrowserVisualTransition = (router: Router, location: Location | null) => {
-  const destroyRef = inject(DestroyRef);
-  let visualTransitionUrl: string | undefined;
-  let visualTransitionId: number | undefined;
-
-  fromEventPattern<PopStateEvent>(
-    (listener) => location?.subscribe(listener),
-    (_, subscription?: Subscription) => subscription?.unsubscribe(),
-  )
-    .pipe(
-      filter((event) => event.type === 'popstate'),
-      tap((event) => {
-        visualTransitionUrl =
-          event.hasUAVisualTransition === true && event.url !== undefined
-            ? router.serializeUrl(router.parseUrl(event.url))
-            : undefined;
-      }),
-      takeUntilDestroyed(destroyRef),
-    )
-    .subscribe();
-
-  router.events
-    .pipe(
-      filter((event) => event instanceof NavigationStart || event instanceof NavigationSkipped),
-      tap((event) => {
-        const navigation = router.currentNavigation();
-        visualTransitionId =
-          event instanceof NavigationStart &&
-          navigation?.trigger === 'popstate' &&
-          visualTransitionUrl !== undefined &&
-          visualTransitionUrl === router.serializeUrl(navigation.initialUrl)
-            ? event.id
-            : undefined;
-        visualTransitionUrl = undefined;
-      }),
-      takeUntilDestroyed(destroyRef),
-    )
-    .subscribe();
-
-  return () => visualTransitionId !== undefined && router.lastSuccessfulNavigation()?.id === visualTransitionId;
-};
 
 /**
  * @deprecated `@ethlete/cdk` is in maintenance mode. Use the `@ethlete/components` equivalent instead - see https://ethlete-sdk-docs.web.app/cdk/migration, and run `nx g @ethlete/cdk:migrate-from-cdk` to rewrite the mechanical parts. Intent to remove in v6.
@@ -196,7 +155,15 @@ export class OverlayRouterService {
   navigationDirection = signal<OverlayRouterNavigationDirection>('forward');
 
   constructor() {
-    const browserPlayedTransition = watchBrowserVisualTransition(this._router, inject(Location));
+    const { browserPlayedTransition, revealOverlay } = watchBrowserVisualTransition({
+      router: this._router,
+      location: inject(Location),
+      queryParam: this._id,
+      getElements: () => {
+        const { hostElement, backdropElement } = this._overlayRef._cdkRef.overlayRef;
+        return [hostElement, backdropElement];
+      },
+    });
 
     this._disableCloseOnNavigation();
     this._updateBrowserUrl(this._syncCurrentRoute());
@@ -217,6 +184,7 @@ export class OverlayRouterService {
         if (!route) {
           if (skipTransition) {
             this._overlayRef._closeWithoutAnimation();
+            revealOverlay();
           } else {
             this._overlayRef.close();
           }

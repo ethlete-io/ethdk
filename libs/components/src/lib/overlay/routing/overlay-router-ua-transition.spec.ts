@@ -1,8 +1,11 @@
 import { APP_BASE_HREF, BrowserPlatformLocation, PlatformLocation } from '@angular/common';
-import { Component } from '@angular/core';
+import { Component, model } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { NavigationCancel, Router, provideRouter } from '@angular/router';
+import { Observable, ReplaySubject, filter, firstValueFrom } from 'rxjs';
 import '../../../test-helpers';
+import { defineQueryParamOverlay } from '../overlay-definition';
+import { createOverlayOpener } from '../overlay-opener';
 import { provideOverlay } from '../overlay.imports';
 import { injectOverlayManager } from '../overlay-manager';
 import { dialogOverlayStrategy } from '../strategies';
@@ -23,6 +26,52 @@ class FilterOverlay {
   readonly router = injectOverlayRouter();
 }
 
+@Component({ template: 'Match details' })
+class MatchOverlay {
+  readonly overlayQueryParam = model<string>();
+}
+
+const matchOverlay = defineQueryParamOverlay({
+  component: MatchOverlay,
+  queryParamKey: 'match-details',
+  strategies: dialogOverlayStrategy(),
+});
+
+@Component({ template: '' })
+class MatchOverlayHost {
+  readonly opener = createOverlayOpener(matchOverlay);
+}
+
+const elementPaints = (element: HTMLElement) => element.isConnected && getComputedStyle(element).opacity !== '0';
+
+const popWithBrowserTransition = (entry: { url: string; state: unknown }, hasUAVisualTransition?: boolean) => {
+  window.history.replaceState(entry.state, '', entry.url);
+  const event = new PopStateEvent('popstate', { state: entry.state });
+  if (hasUAVisualTransition !== undefined) {
+    Object.defineProperty(event, 'hasUAVisualTransition', { value: hasUAVisualTransition });
+  }
+  window.dispatchEvent(event);
+};
+
+const overlayPaints = () =>
+  [...document.querySelectorAll<HTMLElement>('.et-overlay-runtime-entry')].some(elementPaints);
+
+const recordPaints = async () => {
+  const paints = [overlayPaints()];
+
+  await Promise.resolve();
+  paints.push(overlayPaints());
+
+  for (let frame = 0; frame < 3; frame++) {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    paints.push(overlayPaints());
+    TestBed.tick();
+    paints.push(overlayPaints());
+  }
+
+  return paints;
+};
+
 const settle = async () => {
   for (let i = 0; i < 3; i++) {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -31,8 +80,10 @@ const settle = async () => {
   }
 };
 
-describe('Overlay router after a browser visual transition', () => {
+describe('Overlays after a browser visual transition', () => {
+  let allowNavigation: boolean | Observable<boolean>;
   beforeEach(() => {
+    allowNavigation = true;
     const { state } = window.history;
     const url = window.location.href;
 
@@ -41,7 +92,14 @@ describe('Overlay router after a browser visual transition', () => {
     TestBed.configureTestingModule({
       providers: [
         provideOverlay(),
-        provideRouter([{ path: '**', children: [] }]),
+        provideRouter([
+          {
+            path: '**',
+            children: [],
+            canActivate: [() => allowNavigation],
+            runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+          },
+        ]),
         { provide: APP_BASE_HREF, useValue: '/' },
         { provide: PlatformLocation, useClass: BrowserPlatformLocation },
       ],
@@ -92,12 +150,14 @@ describe('Overlay router after a browser visual transition', () => {
     const nationsEntry = { url: router.url, state: window.history.state };
     const transition = hasUAVisualTransition ? 'none' : 'slide';
     const pop = async (entry: typeof rootEntry, expectedRoute?: string) => {
-      window.history.replaceState(entry.state, '', entry.url);
-      const event = new PopStateEvent('popstate', { state: entry.state });
-      if (hasUAVisualTransition !== undefined) {
-        Object.defineProperty(event, 'hasUAVisualTransition', { value: hasUAVisualTransition });
+      const host = ref.elements!.hostElement;
+      expect(elementPaints(host)).toBe(true);
+      popWithBrowserTransition(entry, hasUAVisualTransition);
+
+      if (hasUAVisualTransition && !expectedRoute) {
+        expect.soft(await recordPaints()).not.toContain(true);
       }
-      window.dispatchEvent(event);
+
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       TestBed.tick();
 
@@ -128,5 +188,52 @@ describe('Overlay router after a browser visual transition', () => {
     await pop(pageEntry);
     expect(leave).toHaveBeenCalledTimes(hasUAVisualTransition ? 0 : 1);
     expect(outlet.isConnected).toBe(false);
+  });
+
+  const openMatchOverlay = async () => {
+    const router = TestBed.inject(Router);
+    router.setUpLocationChangeListener();
+    await router.navigateByUrl('/fc/competitions');
+
+    const pageEntry = { url: router.url, state: window.history.state };
+    const fixture = TestBed.createComponent(MatchOverlayHost);
+    fixture.detectChanges();
+    fixture.componentInstance.opener.open('123_0');
+    await settle();
+
+    const host = document.querySelector<HTMLElement>('.et-overlay-runtime-entry')!;
+    expect(elementPaints(host)).toBe(true);
+    return { router, pageEntry, host };
+  };
+
+  it('hides a query-param overlay through the first frames and removes it', async () => {
+    const { pageEntry, host } = await openMatchOverlay();
+    const guard = new ReplaySubject<boolean>(1);
+    allowNavigation = guard;
+    popWithBrowserTransition(pageEntry, true);
+
+    expect.soft(await recordPaints()).not.toContain(true);
+    expect(host.isConnected).toBe(true);
+    guard.next(true);
+    guard.complete();
+    expect.soft(await recordPaints()).not.toContain(true);
+    expect(host.isConnected).toBe(false);
+  });
+
+  it('reveals the query-param overlay again when a route guard cancels the navigation', async () => {
+    const { router, pageEntry, host } = await openMatchOverlay();
+    const cancelled = firstValueFrom(router.events.pipe(filter((event) => event instanceof NavigationCancel)));
+    host.style.setProperty('opacity', '0.75', 'important');
+
+    allowNavigation = false;
+    popWithBrowserTransition(pageEntry, true);
+
+    expect.soft(overlayPaints()).toBe(false);
+    await cancelled;
+
+    expect(overlayPaints()).toBe(true);
+    expect(host.style.getPropertyValue('opacity')).toBe('0.75');
+    expect(host.style.getPropertyPriority('opacity')).toBe('important');
+    expect(router.parseUrl(router.url).queryParamMap.get('match-details')).toBe('123_0');
   });
 });
