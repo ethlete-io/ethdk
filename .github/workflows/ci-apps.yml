@@ -153,6 +153,10 @@ jobs:
       matrix:
         shard: ${{ fromJSON(inputs.studio_e2e).shards }}
     timeout-minutes: 45
+    # The Playwright container runs `run:` steps with sh, which has no pipefail.
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: read
     steps:
