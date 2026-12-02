@@ -504,11 +504,55 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
       route = injectRoute();
 
       const currentRouteQueryParam = injectQueryParam(id);
+      let routeMovedByBrowser: string | null = null;
+
+      const moveToBrowserRoute = (r: string, skipTransition: boolean) => {
+        const navStack = nativeBrowserBackStack();
+        const curr = syncCurrentRoute();
+
+        // An empty nav stack means the only way to have got here is back.
+        const isForward = navStack.length > 0 && r === navStack[navStack.length - 1];
+        const nextStack = !navStack.length ? [curr] : isForward ? navStack.slice(0, -1) : [...navStack, curr];
+
+        ownHistoryEntries = Math.max(0, ownHistoryEntries + (isForward ? 1 : -1));
+
+        const resolvedRoute = resolvePath(r);
+
+        whenAllowed({
+          from: curr,
+          to: resolvedRoute.route,
+          allowed: () => {
+            commitNavigation({
+              resolvedRoute,
+              from: curr,
+              navigateConfig: { navigationDirection: isForward ? 'forward' : 'backward' },
+              skipTransition,
+            });
+            nativeBrowserBackStack.set(nextStack);
+          },
+          // The browser already moved, so a veto has to step it back to the entry it left, or
+          // the URL names a route that is not being rendered.
+          blocked: () => {
+            ownHistoryEntries = Math.max(0, ownHistoryEntries + (isForward ? -1 : 1));
+            isUndoingVetoedMove = true;
+            location?.historyGo(isForward ? -1 : 1);
+          },
+        });
+      };
+
       const { browserPlayedTransition, revealOverlay } = watchBrowserVisualTransition({
         router: angularRouter,
         location,
         queryParam: id,
         getElements: () => [overlayRef.elements?.hostElement],
+        onBrowserRoute: (r) => {
+          routeMovedByBrowser = null;
+
+          if (r === syncCurrentRoute()) return;
+
+          routeMovedByBrowser = r;
+          moveToBrowserRoute(r, true);
+        },
       });
 
       updateBrowserUrl(syncCurrentRoute());
@@ -563,38 +607,10 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
               revealOverlay();
               updateBrowserUrl(syncCurrentRoute());
             }
+          } else if (r === routeMovedByBrowser) {
+            routeMovedByBrowser = null;
           } else if (r !== syncCurrentRoute()) {
-            const navStack = nativeBrowserBackStack();
-            const curr = syncCurrentRoute();
-
-            // An empty nav stack means the only way to have got here is back.
-            const isForward = navStack.length > 0 && r === navStack[navStack.length - 1];
-            const nextStack = !navStack.length ? [curr] : isForward ? navStack.slice(0, -1) : [...navStack, curr];
-
-            ownHistoryEntries = Math.max(0, ownHistoryEntries + (isForward ? 1 : -1));
-
-            const resolvedRoute = resolvePath(r);
-
-            whenAllowed({
-              from: curr,
-              to: resolvedRoute.route,
-              allowed: () => {
-                commitNavigation({
-                  resolvedRoute,
-                  from: curr,
-                  navigateConfig: { navigationDirection: isForward ? 'forward' : 'backward' },
-                  skipTransition,
-                });
-                nativeBrowserBackStack.set(nextStack);
-              },
-              // The browser already moved, so a veto has to step it back to the entry it left, or
-              // the URL names a route that is not being rendered.
-              blocked: () => {
-                ownHistoryEntries = Math.max(0, ownHistoryEntries + (isForward ? -1 : 1));
-                isUndoingVetoedMove = true;
-                location?.historyGo(isForward ? -1 : 1);
-              },
-            });
+            moveToBrowserRoute(r, skipTransition);
           } else if (isUndoingVetoedMove) {
             isUndoingVetoedMove = false;
           } else {

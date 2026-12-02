@@ -16,8 +16,9 @@ export const watchBrowserVisualTransition = (options: {
   location: Location | null;
   queryParam: string;
   getElements: () => (HTMLElement | null | undefined)[];
+  onBrowserRoute?: (route: string) => void;
 }) => {
-  const { router, location, queryParam, getElements } = options;
+  const { router, location, queryParam, getElements, onBrowserRoute } = options;
   const destroyRef = inject(DestroyRef);
   const renderer = inject(RendererFactory2).createRenderer(null, null);
   let visualTransitionUrl: string | undefined;
@@ -74,6 +75,10 @@ export const watchBrowserVisualTransition = (options: {
 
         // Angular schedules popstate navigation in a timer, so the first paint can precede NavigationStart.
         const currentParams = router.routerState.snapshot.root.queryParamMap;
+        const targetRoute = target?.queryParamMap.get(queryParam);
+
+        if (targetRoute && currentParams.get(queryParam)) onBrowserRoute?.(targetRoute);
+
         if (target && !target.queryParamMap.get(queryParam) && currentParams.get(queryParam)) {
           hideOverlay();
         } else {

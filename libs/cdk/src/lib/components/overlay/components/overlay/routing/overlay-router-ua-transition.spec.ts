@@ -205,6 +205,56 @@ describe('Overlays after a browser visual transition', () => {
     return { router, pageEntry, host };
   };
 
+  it('shows the target route before the popstate navigation starts', async () => {
+    const router = TestBed.inject(Router);
+    router.setUpLocationChangeListener();
+    await router.navigateByUrl('/fc/competitions');
+
+    const ref = TestBed.runInInjectionContext(() =>
+      injectOverlayManager().open(FilterOverlay, {
+        strategies: dialogOverlayStrategy(),
+        providers: [
+          { provide: OverlayRouterService, useClass: OverlayRouterService, deps: [] },
+          {
+            provide: OVERLAY_ROUTER_CONFIG_TOKEN,
+            useValue: {
+              routes: [
+                { path: '/', component: FiltersPage },
+                { path: '/nations', component: NationsPage },
+              ],
+            } satisfies OverlayRouterConfig,
+          },
+        ],
+      }),
+    );
+    await settle();
+
+    const overlayRouter = ref.componentInstance!.router;
+    const outlet = document.querySelector('et-overlay-router-outlet')!;
+    const rootEntry = { url: router.url, state: window.history.state };
+
+    overlayRouter.navigate('/nations');
+    await settle();
+
+    const nationsEntry = { url: router.url, state: window.history.state };
+    const activePage = () => outlet.querySelector('.et-overlay-router-outlet-page--active')?.textContent;
+    expect(activePage()).toBe('Nations');
+
+    popWithBrowserTransition(rootEntry, true);
+    await Promise.resolve();
+    TestBed.tick();
+    expect(activePage()).toBe('Filters');
+    await settle();
+
+    popWithBrowserTransition(nationsEntry, true);
+    await Promise.resolve();
+    TestBed.tick();
+    expect(activePage()).toBe('Nations');
+    await settle();
+    expect(overlayRouter.currentPage()?.path).toBe('/nations');
+    expect(overlayRouter.navigationDirection()).toBe('forward');
+  });
+
   it('hides a query-param overlay through the first frames and removes it', async () => {
     const { pageEntry, host } = await openMatchOverlay();
     const guard = new ReplaySubject<boolean>(1);

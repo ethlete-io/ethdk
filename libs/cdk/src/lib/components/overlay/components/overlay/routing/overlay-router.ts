@@ -155,6 +155,21 @@ export class OverlayRouterService {
   navigationDirection = signal<OverlayRouterNavigationDirection>('forward');
 
   constructor() {
+    let routeMovedByBrowser: string | null = null;
+
+    const moveToBrowserRoute = (route: string, skipTransition: boolean) => {
+      const navStack = this._nativeBrowserTempBackNavigationStack();
+      const isForward = navStack.length > 0 && route === navStack.at(-1);
+      const nextStack = isForward ? navStack.slice(0, -1) : [...navStack, this._syncCurrentRoute()];
+
+      this.navigateTo({
+        route,
+        config: { navigationDirection: isForward ? 'forward' : 'backward' },
+        skipTransition,
+      });
+      this._nativeBrowserTempBackNavigationStack.set(nextStack);
+    };
+
     const { browserPlayedTransition, revealOverlay } = watchBrowserVisualTransition({
       router: this._router,
       location: inject(Location),
@@ -162,6 +177,14 @@ export class OverlayRouterService {
       getElements: () => {
         const { hostElement, backdropElement } = this._overlayRef._cdkRef.overlayRef;
         return [hostElement, backdropElement];
+      },
+      onBrowserRoute: (route) => {
+        routeMovedByBrowser = null;
+
+        if (route === this._syncCurrentRoute()) return;
+
+        routeMovedByBrowser = route;
+        moveToBrowserRoute(route, true);
       },
     });
 
@@ -188,17 +211,10 @@ export class OverlayRouterService {
           } else {
             this._overlayRef.close();
           }
+        } else if (route === routeMovedByBrowser) {
+          routeMovedByBrowser = null;
         } else if (route !== this._syncCurrentRoute()) {
-          const navStack = this._nativeBrowserTempBackNavigationStack();
-          const isForward = navStack.length > 0 && route === navStack.at(-1);
-          const nextStack = isForward ? navStack.slice(0, -1) : [...navStack, this._syncCurrentRoute()];
-
-          this.navigateTo({
-            route,
-            config: { navigationDirection: isForward ? 'forward' : 'backward' },
-            skipTransition,
-          });
-          this._nativeBrowserTempBackNavigationStack.set(nextStack);
+          moveToBrowserRoute(route, skipTransition);
         } else {
           // The navigation was triggered by ui interaction. Clear the back nav stack.
           this._nativeBrowserTempBackNavigationStack.set([]);
