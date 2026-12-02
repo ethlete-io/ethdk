@@ -123,7 +123,7 @@ jobs:
         with:
           nx-cache-key: test
 
-      - run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright
 
       - name: Create a symlinked temp directory
         run: mkdir -p "$RUNNER_TEMP/real-tmp" && ln -s "$RUNNER_TEMP/real-tmp" "$RUNNER_TEMP/link-tmp"
@@ -180,7 +180,7 @@ jobs:
         with:
           nx-cache-key: test-studio-${{ matrix.shard }}
 
-      - run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright
 
       # real-open-points and capability-place need the real components base and build; they fail in CI instead of skipping.
       - run: node tools/scripts/stage-design-base.mjs sdk libs/components/.design-base
@@ -332,7 +332,7 @@ jobs:
         with:
           nx-cache-key: storybook-test
 
-      - run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright
 
       # Renders every story in Chromium through Vitest, which builds the stories itself; a11y
       # violations are reported, not failed.
@@ -361,7 +361,7 @@ jobs:
         uses: ./.github/actions/setup
 
       - if: env.E2E_FOLDERS != ''
-        run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
+        uses: ./.github/actions/playwright
 
       - if: env.E2E_FOLDERS != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -391,7 +391,7 @@ jobs:
         with:
           nx-cache-key: csp-e2e
 
-      - run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright
 
       - run: yarn nx e2e csp-e2e
 
@@ -410,7 +410,7 @@ jobs:
         with:
           nx-cache-key: docs-examples-e2e
 
-      - run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright
 
       - run: yarn nx e2e docs-examples-e2e
 
@@ -436,7 +436,7 @@ jobs:
         with:
           nx-cache-key: cli-dist
 
-      - run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright
 
       - run: yarn nx run-many -t build -p cli,components,core,studio
 

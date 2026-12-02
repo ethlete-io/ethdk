@@ -1,0 +1,28 @@
+name: Playwright
+description: >-
+  Install Playwright browsers and their system packages. The browsers and the downloaded apt packages are cached per
+  runner image and Playwright version, so a warm job does not touch the apt mirror.
+
+inputs:
+  browsers:
+    description: Space-separated browser names for `playwright install`.
+    default: chromium
+
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      run: |
+        version=$(node -p "require('playwright-core/package.json').version")
+        echo "key=pw1-${RUNNER_OS}-${ImageOS:-none}-${ImageVersion:-none}-${version}-$(tr ' ' '-' <<< '${{ inputs.browsers }}')" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-debs
+        key: ${{ steps.key.outputs.key }}
+
+    - shell: bash
+      run: bash tools/scripts/ci-playwright-deps.sh ~/.cache/playwright-debs ${{ inputs.browsers }}

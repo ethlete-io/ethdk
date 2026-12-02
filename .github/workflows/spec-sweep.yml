@@ -51,7 +51,7 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      - run: bash tools/scripts/ci-apt-retry.sh yarn playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright
 
       # spec:stress --slow needs `systemd-run --user` with the cpu controller delegated; the runner has no login
       # session, so its user manager only starts with linger.
