@@ -46,6 +46,7 @@ const defaultSuite = ({ cwd, sha, remote, branch }) => {
 };
 
 const CI_WORKFLOW = 'CI (Next)';
+const MAX_WATCHES = 10;
 const RUNNER_NOT_ACQUIRED = 'The job was not acquired by Runner';
 
 const ghJson = (cwd, ...args) => {
@@ -131,7 +132,11 @@ export const ciGate = ({ runs, reread, readAttempt, wait = false, watch, remote,
     };
   let run = newestRun(runs);
   let attempt = run?.status === 'completed' ? readAttempt(run) : undefined;
-  if (run && (attempt?.status ?? run.status) !== 'completed' && wait) {
+  for (
+    let watched = 0;
+    run && (attempt?.status ?? run.status) !== 'completed' && wait && watched < MAX_WATCHES;
+    watched++
+  ) {
     watch(run.databaseId);
     const again = reread();
     if (!again)

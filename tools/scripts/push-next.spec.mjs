@@ -413,6 +413,26 @@ test('--wait watches the unfinished run, then applies the verdict', (t) => {
   }
 });
 
+test('--wait watches a rerun that starts while it waits, then pushes', (t) => {
+  const states = [
+    ciRun({ status: 'in_progress' }),
+    ciRun({ status: 'completed', attempt: { status: 'in_progress', number: 2, redJobs: [] } }),
+    ciRun({ status: 'completed', attempt: { ...completedAttempt('success'), number: 2 } }),
+  ];
+  let step = 0;
+  const watched = [];
+  const result = gated(t, {
+    wait: true,
+    ciRuns: () => [states[step]],
+    watch: ({ id }) => {
+      watched.push(id);
+      step++;
+    },
+  });
+  assert.deepEqual(watched, [46149853627, 46149853627]);
+  assert.equal(result.pushed, true);
+});
+
 test('--fixes-red passes only over the exact completed red run and logs it', (t) => {
   const red = ciRun({ status: 'completed', attempt: completedAttempt('failure') });
   const match = gated(t, { ciRuns: () => [red], fixesRed: '46149853627' });
