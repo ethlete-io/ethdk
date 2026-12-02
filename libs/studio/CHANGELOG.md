@@ -1,5 +1,30 @@
 # @ethlete/studio
 
+## 0.1.0-next.9
+
+### Patch Changes
+
+- `design check` opens the auto-sketch of an undrawn branch with the app's built look, as the `design serve` slow runner does.
+- Studio motion reports now include SVG animations and capture their keyframes.
+- A second `sketch ready` on an unchanged app build reuses the region check's live app shots, so it finishes faster.
+- The shots of `sketch ready` (identical, same-states, changes) read and write the shared disk store of part pictures, so an unchanged state is not drawn again.
+- The region check of `sketch ready` shoots the merged design and every variant at once on the run's design server, and keeps its design pictures in the shared disk store.
+- A design call no longer waits 120 s for a resident that cannot start: a held start lock runs it in-process after 10 s, a resident on another build or one that ends during its start at once.
+- The render and undeclared-control checks share one budget of extra Chromium pages per process, so a resident `sketch ready` stays far below its memory limit.
+- The undeclared-control check of `sketch ready` reuses the cached drawings of the merged parts.
+- The undeclared-control check draws the states of one part on several pages while the run has pages to spare.
+- The undeclared-control check of `sketch ready` reuses the cached drawings of the sketch variant while its served files are unchanged.
+- Cold `sketch ready` finishes faster, especially when embedded regions keep their geometry.
+- Speed up sketch checks by reusing parallel drawing pages and stopping comparisons once two states differ.
+- Two render inspections of one run that ask for the same frames at once now draw them once, so a cold `sketch ready` whose variant draws no changed state no longer inspects the sketch twice.
+- `sketch ready` no longer inspects or focus-ring-checks a target state the variant draws from the product's markup and styles.
+- Render check draws the largest-markup states of a part first, so the slowest load no longer starts last.
+- `sketch ready` skips the control check for a part that draws as the product does and draws a run's part pictures on four pages per boot.
+- `sketch ready` no longer reads the modules of a part whose stylesheet the variant changed for the undeclared-controls skip, which keeps the warm run as fast as before.
+- A sketch merge that removes an action of a part also drops it from the check records of the parts embedding it, so `design check` reports no false ACTION-LOST there.
+- The built-in `@ethlete/components` base comes from the installed package (`design/sdk` or a workspace's staged `.design-base/sdk`) and a missing base fails with the searched paths. The one-button stand-in is gone.
+- The design action cache no longer stores a result that holds a failed action, so the next run measures it fresh.
+
 ## 0.1.0-next.8
 
 ### Patch Changes

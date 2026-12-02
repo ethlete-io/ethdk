@@ -1,5 +1,11 @@
 # ethlete-studio
 
+## 0.2.0-next.52
+
+### Patch Changes
+
+- Update `pin-project-lite` from the yanked 0.2.17 to 0.2.19.
+
 ## 0.2.0-next.51
 
 ### Patch Changes
