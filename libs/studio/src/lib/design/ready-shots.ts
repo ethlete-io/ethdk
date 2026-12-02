@@ -46,6 +46,8 @@ const loaderOf =
   ({ file, product, sketch }: { file: string; product: string; sketch: SketchVariant | null }) =>
     server.ssrLoadModule(productModuleIdOf({ file, product, sketch }));
 
+const PAGES_PER_BOOT = 4;
+
 const runShooters = new WeakMap<WarmDraw, ReturnType<typeof createPartShooter>>();
 
 /**
@@ -65,7 +67,7 @@ export const shooterOf = (
       base,
       system: createSystemModules({ target: options.target, config: options.config }),
       queue,
-      pagesPerBoot: options.warm?.perRun ? 2 : 1,
+      pagesPerBoot: options.warm?.perRun ? PAGES_PER_BOOT : 1,
       store: storeOf(),
     });
 

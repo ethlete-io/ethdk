@@ -99,6 +99,7 @@ import { instantLinesOf, sketchOpenPointsOf } from './system/read-open-points';
 import { addedSkipsOf } from './system/sketch/added-skips';
 import { overlaySketch } from './system/sketch/overlay';
 import { productModuleIdOf, SketchVariant } from './system/system-modules';
+import { partsWithNewControlsOf } from './system/sketch/new-controls-parts';
 import { unchangedStatesOf } from './system/sketch/unchanged-states';
 import { rebaseAfterCommit, SketchRebases } from './system/sketch/after-merge';
 import { conflictVariantOf, journaledRebaseOf, keptByPortedOf } from './system/sketch/rebase-port';
@@ -1832,20 +1833,25 @@ type VariantGapsOptions = {
   warm?: WarmDraw;
 };
 
+type GapSource = {
+  addedOf: typeof addedUndeclaredControlsOf;
+  partsOf?: (variant: string, changed: string[]) => Promise<string[]>;
+};
+
 const addedGapLinesOf = async (
   options: VariantGapsOptions,
-  addedOf: typeof addedUndeclaredControlsOf,
+  { addedOf, partsOf = async (_, changed) => changed }: GapSource,
 ): Promise<string[] | string> => {
   const { sketch } = options;
   const lines: string[] = [];
 
   for (const variant of sketch.variants.filter((name) => !rejectionOf(sketch, name))) {
     const { changed } = mergePreviewOf({ product: options.product, sketch, variant });
-    const added = await addedOf({
-      ...options,
-      sketch: { target: sketch.target, variant },
-      parts: changed,
-    });
+    const parts = await partsOf(variant, changed);
+
+    if (parts.length === 0) continue;
+
+    const added = await addedOf({ ...options, sketch: { target: sketch.target, variant }, parts });
 
     if ('unavailable' in added) return added.unavailable;
 
@@ -1855,9 +1861,23 @@ const addedGapLinesOf = async (
   return lines;
 };
 
-const undeclaredLinesOf = (options: VariantGapsOptions) => addedGapLinesOf(options, addedUndeclaredControlsOf);
+const undeclaredLinesOf = (options: VariantGapsOptions) =>
+  addedGapLinesOf(options, {
+    addedOf: addedUndeclaredControlsOf,
+    partsOf: (variant, changed) =>
+      loadingOn(options, (server) =>
+        partsWithNewControlsOf({
+          product: options.product,
+          sketch: options.sketch,
+          variant,
+          parts: changed,
+          load: ({ file, product, sketch }) => server.ssrLoadModule(productModuleIdOf({ file, product, sketch })),
+        }),
+      ),
+  });
 
-const missingStateLinesOf = (options: VariantGapsOptions) => addedGapLinesOf(options, addedMissingStatesOf);
+const missingStateLinesOf = (options: VariantGapsOptions) =>
+  addedGapLinesOf(options, { addedOf: addedMissingStatesOf });
 
 const baseCommitOf = (options: { context: Context; product: ResolvedProduct; sketch: Sketch }) => {
   const { context, product, sketch } = options;
