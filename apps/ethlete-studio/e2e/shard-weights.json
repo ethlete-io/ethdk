@@ -157,7 +157,7 @@
   "Standalone :: frontend-restart.e2e.mjs": 32.7,
   "Standalone :: project-switch.e2e.mjs": 36.9,
   "Standalone :: server-renewal.e2e.mjs": 78,
-  "Standalone :: server-restart.e2e.mjs": 89.8,
+  "Standalone :: server-restart.e2e.mjs": 105,
   "Standalone :: sketch-building-note.e2e.mjs": 76.7,
   "Standalone :: sketch-inbox-edit-heads.e2e.mjs": 92,
   "Standalone :: sketch-render-error.e2e.mjs": 50.8,
