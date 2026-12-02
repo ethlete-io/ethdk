@@ -2150,7 +2150,7 @@ export const addedUndeclaredControlsOf = async (options: {
   const merged = [...failed.keys()].filter((part) => product.parts.some((candidate) => partKeyOf(candidate) === part));
   const before =
     merged.length > 0
-      ? await partsCompletenessOf({ target, config, product, parts: merged, warm, undeclaredOnly: true })
+      ? await partsCompletenessOf({ target, config, product, parts: merged, warm, cached: true, undeclaredOnly: true })
       : null;
 
   if (before && 'unavailable' in before) return before;
