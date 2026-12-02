@@ -70,3 +70,5 @@ Geparkt: B1073 Schnellste Design-Schleife ist im Sketch (01.12. für B1022): Run
 Geparkt: B1097 Kommentar-Marke öffnet per Klick (01.12.): r1/r2 nicht nachgestellt; e2e auf zoom-chip öffnet Marken mit und ohne Agenten-Antwort (aria-pressed, Thread-Panel nicht im Shot). Toms Sketch logo@snow-busy ist nach Merge 7b8fd7c36b weg, Thread addc erledigt. e2e-Entwurf uncommittet, Bericht `.claude/handoffs/agent-results/b1097-r2-result.md`. Wacht auf, wenn Tom es wieder sieht (Sketch und Kommentar-ID nennen).
 
 Geparkt: B1116 Overlay-Router nach iOS-Zurück-Wisch (32c12338db gebaut, Biss rot ohne Fix: components 1/3, cdk 3/3): nicht belegt. iOS-Sim kann es nicht zeigen: der idb-Rand-Wisch löst `popstate` aus, aber `hasUAVisualTransition` ist false (keine System-Zurück-Geste; `.claude/handoffs/b1116-sim-shots/`). Beweis: Tom wischt auf dem iPhone auf fifagg-Staging nach dem Hotfix (Filter-Overlay `/fc/competitions`, „Nations“).
+
+Geparkt: B1042 rack-Sleep über Nacht (02.12., a7bd05e33b gebaut): SYSTEM-Aufgabe EthleteRackIdleSleep schlief im 5-min-Test; offen der echte Fall: rack schläft in der Nacht 02./03.12. nach dem letzten Job (Kernel-Power 42 am 03.12. lesen).
