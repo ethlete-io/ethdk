@@ -744,6 +744,20 @@ const leavePanel = (session) => {
   return false;
 };
 const hasDraft = (session) => draftLine(session) !== null;
+const promptText = (lines) =>
+  lines
+    .join('\n')
+    .replace(/^\s*[❯›]/, '')
+    .replace(IDE_CHIP, '')
+    .trim();
+const paneStateOf = (session) => {
+  const busy = busyLine(session);
+  if (busy !== null) return `busy: ${busy.trim()}`;
+  const draft = draftLine(session);
+  if (draft !== null) return `draft: ${draft}`;
+  const suggestion = promptText(promptLines(paneLines(session)).map(plain));
+  return suggestion ? `empty; CLI suggestion, not typed: ${suggestion}` : 'empty';
+};
 const isAttached = (name) => tmux('list-clients', '-t', `=${name}`).stdout.trim() !== '';
 const freeSessionFor = (agent) => {
   for (let number = 1; ; number++) {
@@ -1375,6 +1389,13 @@ if (command === 'stop-own') {
   };
   process.stdout.write(`Dispatching for ${resolve(mailbox)}\n`);
   setInterval(poll, 1000);
+} else if (command === 'pane' && sender) {
+  const session = localSessionFor(sender) ?? (sessionExists(sender) ? sender : null);
+  if (session) process.stdout.write(`${paneStateOf(session)}\n`);
+  else {
+    process.stderr.write(`No tmux session for ${sender}.\n`);
+    process.exitCode = 1;
+  }
 } else if (command === 'inbox' && sender) {
   showInbox(sender, Number(waitSeconds ?? 0));
 } else if (command === 'read') {

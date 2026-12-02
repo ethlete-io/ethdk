@@ -405,6 +405,52 @@ process.stdin.on('data', (data) => {
     30_000,
   );
 
+  const paneOver = (name: string, fixture: string) => {
+    const agent = `claude-${name}-${process.pid}`;
+    const scoped = `${agent}@${basename(dir)}`;
+
+    spawnSync('tmux', [
+      'new-session',
+      '-d',
+      '-s',
+      scoped,
+      '-x',
+      '120',
+      '-y',
+      '40',
+      `cat ${join(__dirname, 'fixtures', fixture)}; cat`,
+    ]);
+    const end = Date.now() + 5000;
+    while (
+      !spawnSync('tmux', ['capture-pane', '-p', '-t', `=${scoped}:`], { encoding: 'utf8' }).stdout.includes('─') &&
+      Date.now() < end
+    )
+      spawnSync('sleep', ['0.05']);
+
+    try {
+      return run(['pane', agent]);
+    } finally {
+      spawnSync('tmux', ['kill-session', '-t', `=${scoped}`]);
+    }
+  };
+
+  // Captured with `capture-pane -e`: Claude Code draws its own suggestion after ❯ dim (SGR 2, grey), typed text in
+  // the default colour (white).
+  it.skipIf(!hasTmux)(
+    'pane tells a typed draft, a CLI suggestion and a busy session apart',
+    () => {
+      expect(paneOver('pane-draft', 'claude-pane-typed-draft.txt').stdout).toBe('draft: typed draft text\n');
+      expect(paneOver('pane-suggestion', 'claude-pane-idle-suggestion.txt').stdout).toBe(
+        'empty; CLI suggestion, not typed: run the e2e suite again\n',
+      );
+      expect(paneOver('pane-busy', 'claude-pane-busy.txt').stdout).toMatch(
+        /^busy: ✻ Waiting for 1 background agent to finish/,
+      );
+      expect(paneOver('pane-idle', 'claude-pane-idle-agent-panel-waiting.txt').stdout).toBe('empty\n');
+    },
+    30_000,
+  );
+
   it.skipIf(!hasTmux)(
     'tells the caller and each --notify agent when a draft blocks the restart and when it gives up',
     () => {

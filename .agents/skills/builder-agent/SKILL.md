@@ -36,3 +36,4 @@ Compute by ssh: `ethlete-mac`, Windows "rack" `trbor@192.168.1.115` (never shut 
 - Report to the doc session with `SendMessage`: commits, Suspect or Cause, proof (bite + shot) or "not verified".
 - Never ask the human. Send a question with facts and your recommendation to the doc session; build on meanwhile.
 - When your context runs high, write a handoff.
+- To read another session's input box, run `agent-sessions pane <name>`, never raw `tmux capture-pane`: grey text after ❯ is a CLI suggestion, not typed.

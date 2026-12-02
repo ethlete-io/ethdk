@@ -78,6 +78,7 @@ If the prompt of the agent holds typed text, the dispatcher waits until that tex
 
 - `inbox` keeps one cursor per sender name, so it never repeats a message. The first call shows the last 20.
 - `read` shows the last 20 messages. Use `--all` for the full history.
+- `pane <name>` prints the state of a session's input box: `busy: <reason>`, `draft: <typed text>`, or `empty`, with the grey CLI suggestion if one shows. Use it instead of `tmux capture-pane`: a suggestion is not typed text.
 - `send` with no message reads it from standard input, so a long message needs no shell quoting.
 - `watch` is optional. It runs until you stop it. In Claude Code, start it with the `Monitor` tool, so a new message wakes the session. Without such a feature, rely on `inbox`.
 - Never rewrite or truncate the file. Only the script appends to it.

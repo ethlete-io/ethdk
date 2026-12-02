@@ -30,7 +30,7 @@ You are the doc session. The rules are in `docs/process.md`; read it first. This
 - Commit only plan and docs files with `git commit -- <paths>`.
 - Check each builder report against the proof rule; without bite and shot it is "not verified".
 - Send the builder what it needs in batched English messages; what blocks its row goes at once.
-- If the builder looks stuck, read its pane (`tmux capture-pane`) before you ask it.
+- If the builder looks stuck, run `agent-sessions pane <name>` before you ask it: it tells a typed draft from a grey CLI suggestion.
 - Consumers keep their own decisions.
 
 ## Never
