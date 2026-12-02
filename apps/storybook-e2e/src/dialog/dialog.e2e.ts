@@ -94,16 +94,20 @@ test.describe('dialog / focus', () => {
       document.body.appendChild(spacer);
     });
 
-    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).position)).not.toBe('fixed');
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overflowY))
+      .not.toBe('hidden');
 
     await root.getByRole('button', { name: 'Dialog', exact: true }).click();
     await waitForEntered(page);
 
-    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).position)).toBe('fixed');
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe('hidden');
 
     await pressKey(page, 'Escape');
 
-    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).position)).not.toBe('fixed');
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overflowY))
+      .not.toBe('hidden');
   });
 });
 

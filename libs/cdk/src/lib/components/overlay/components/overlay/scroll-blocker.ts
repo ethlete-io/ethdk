@@ -27,29 +27,18 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
           if (hasOpenOverlays && scrollState.canScrollVertically && savedTop === null) {
             savedTop = document.defaultView?.scrollY ?? 0;
 
-            renderer.setStyle(root, {
-              position: 'fixed',
-              top: `-${savedTop}px`,
-              left: '0',
-              right: '0',
-              'overflow-y': 'scroll',
-            } as any);
+            renderer.setStyle(root, { overflow: 'hidden', 'scrollbar-gutter': 'stable' } as any);
           } else if (!hasOpenOverlays && savedTop !== null) {
             const top = savedTop;
             savedTop = null;
 
-            renderer.setStyle(root, {
-              position: null,
-              top: null,
-              left: null,
-              right: null,
-              'overflow-y': null,
-              'scroll-behavior': 'auto',
-            } as any);
+            renderer.setStyle(root, { overflow: null, 'scrollbar-gutter': null } as any);
 
-            document.defaultView?.scrollTo(0, top);
-
-            renderer.setStyle(root, { 'scroll-behavior': null } as any);
+            if (document.defaultView && document.defaultView.scrollY !== top) {
+              renderer.setStyle(root, { 'scroll-behavior': 'auto' } as any);
+              document.defaultView.scrollTo(document.defaultView.scrollX, top);
+              renderer.setStyle(root, { 'scroll-behavior': null } as any);
+            }
           }
         }),
         takeUntilDestroyed(),

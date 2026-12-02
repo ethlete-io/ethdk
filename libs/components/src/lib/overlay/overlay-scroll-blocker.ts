@@ -51,18 +51,9 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
     };
 
     const lock = (target: Document) => {
-      const top = target.defaultView?.scrollY ?? 0;
-      const left = target.defaultView?.scrollX ?? 0;
+      savedOffsets.set(target, { top: target.defaultView?.scrollY ?? 0, left: target.defaultView?.scrollX ?? 0 });
 
-      savedOffsets.set(target, { top, left });
-
-      renderer.setStyle(target.documentElement, {
-        position: 'fixed',
-        top: `-${top}px`,
-        left: `${-left}px`,
-        right: `${left}px`,
-        overflowY: 'scroll',
-      });
+      renderer.setStyle(target.documentElement, { overflow: 'hidden', scrollbarGutter: 'stable' });
     };
 
     const unlock = (target: Document) => {
@@ -73,18 +64,14 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
       savedOffsets.delete(target);
 
       const root = target.documentElement;
+      const view = target.defaultView;
 
-      renderer.setStyle(root, {
-        position: null,
-        top: null,
-        left: null,
-        right: null,
-        overflowY: null,
-        scrollBehavior: 'auto',
-      });
+      renderer.setStyle(root, { overflow: null, scrollbarGutter: null });
 
-      target.defaultView?.scrollTo(offsets.left, offsets.top);
+      if (!view || (view.scrollX === offsets.left && view.scrollY === offsets.top)) return;
 
+      renderer.setStyle(root, { scrollBehavior: 'auto' });
+      view.scrollTo(offsets.left, offsets.top);
       renderer.setStyle(root, { scrollBehavior: null });
     };
 

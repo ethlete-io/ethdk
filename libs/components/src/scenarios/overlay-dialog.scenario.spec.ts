@@ -415,7 +415,7 @@ describe('overlay dialog scenarios', () => {
     expect(ref.componentInstance()?.container).toBeInstanceOf(OverlayContainerComponent);
     expect(ref.componentInstance()?.title()).toBeInstanceOf(OverlayTitleDirective);
     expect(ref.componentInstance()?.closers()).toHaveLength(2);
-    expect(document.documentElement.style.position).toBe('fixed');
+    expect(document.documentElement.style.overflow).toBe('hidden');
 
     query('.confirm').click();
     s.flush();
@@ -423,7 +423,7 @@ describe('overlay dialog scenarios', () => {
     expect(page.results()).toEqual(['renamed']);
     expect(document.activeElement).toBe(trigger);
     expect(overlayRoots()).toBe(0);
-    expect(document.documentElement.style.position).toBe('');
+    expect(document.documentElement.style.overflow).toBe('');
     expect(s.run(() => injectOverlayManager().openOverlays())).toEqual([]);
   });
 
@@ -653,7 +653,7 @@ describe('overlay dialog scenarios', () => {
 
     s.flush();
     expect(elementsOf(ref).backdropElement()).toBeNull();
-    expect(document.documentElement.style.position).toBe('');
+    expect(document.documentElement.style.overflow).toBe('');
     expect(resolveOverlayHasBackdrop({ mode: 'non-modal' })).toBe(false);
     expect(resolveOverlayHasBackdrop({ mode: 'non-modal' }, { hasBackdrop: true })).toBe(true);
     expect(resolveOverlayHasBackdrop({ hasBackdrop: false }, { hasBackdrop: true })).toBe(false);
@@ -688,12 +688,12 @@ describe('overlay dialog scenarios', () => {
 
     app.run(() => injectOverlayManager()).open(NoteOverlayComponent, { strategies: dialogOverlayStrategy() });
     s.flush();
-    expect(document.documentElement.style.position).toBe('fixed');
+    expect(document.documentElement.style.overflow).toBe('hidden');
 
     app.destroy();
     s.flush();
     expect(overlayRoots()).toBe(0);
-    expect(document.documentElement.style.position).toBe('');
+    expect(document.documentElement.style.overflow).toBe('');
   });
 
   it('provides the layout regions to content and rejects a body without a main', () => {

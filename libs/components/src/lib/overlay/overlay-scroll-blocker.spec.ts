@@ -64,7 +64,7 @@ describe('overlay scroll blocker', () => {
     TestBed.tick();
   };
 
-  const isLocked = () => document.documentElement.style.position === 'fixed';
+  const isLocked = () => document.documentElement.style.overflow === 'hidden';
 
   it('does not lock the page for a non-modal overlay without a backdrop', () => {
     setup();
@@ -111,24 +111,67 @@ describe('overlay scroll blocker', () => {
     expect(isLocked()).toBe(false);
   });
 
-  it('keeps the horizontal scroll position while locked and restores it on close', async () => {
-    vi.spyOn(window, 'scrollX', 'get').mockReturnValue(300);
-    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(500);
+  const closeAndSettle = async (overlayRef: OverlayRef<OverlayContentComponent, unknown>) => {
+    overlayRef.close();
+    openedRef = null;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    TestBed.tick();
+  };
+
+  it('keeps the page in place while locked, without moving it out of the flow', () => {
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+    setup();
+    open({ mode: 'modal' });
+
+    expect(document.documentElement.style.position).toBe('');
+    expect(document.documentElement.style.top).toBe('');
+    expect(scrollToSpy).not.toHaveBeenCalled();
+
+    vi.restoreAllMocks();
+  });
+
+  it('restores the scroll position on close if the page moved while locked', async () => {
+    const scrollX = vi.spyOn(window, 'scrollX', 'get').mockReturnValue(300);
+    const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(500);
     const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 
     setup();
     const overlayRef = open({ mode: 'modal' });
 
-    expect(document.documentElement.style.left).toBe('-300px');
-    expect(document.documentElement.style.right).toBe('300px');
-    expect(document.documentElement.style.top).toBe('-500px');
+    scrollX.mockReturnValue(0);
+    scrollY.mockReturnValue(0);
 
-    overlayRef.close();
-    openedRef = null;
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    TestBed.tick();
+    await closeAndSettle(overlayRef);
 
+    expect(isLocked()).toBe(false);
     expect(scrollToSpy).toHaveBeenCalledWith(300, 500);
+
+    vi.restoreAllMocks();
+  });
+
+  it('does not scroll on close when the page kept its position', async () => {
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(500);
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+    setup();
+    await closeAndSettle(open({ mode: 'modal' }));
+
+    expect(isLocked()).toBe(false);
+    expect(scrollToSpy).not.toHaveBeenCalled();
+
+    vi.restoreAllMocks();
+  });
+
+  it('reserves the scrollbar gutter while locked so the page does not shift', async () => {
+    setup();
+    const overlayRef = open({ mode: 'modal' });
+
+    expect(document.documentElement.style.scrollbarGutter).toBe('stable');
+
+    await closeAndSettle(overlayRef);
+
+    expect(document.documentElement.style.scrollbarGutter).toBe('');
 
     vi.restoreAllMocks();
   });
@@ -159,7 +202,7 @@ describe('overlay scroll blocker', () => {
       frame.remove();
     });
 
-    const isPopupLocked = () => popupDocument.documentElement.style.position === 'fixed';
+    const isPopupLocked = () => popupDocument.documentElement.style.overflow === 'hidden';
 
     it('locks the window the modal overlay is mounted in, not the main page', () => {
       setup();
@@ -207,19 +250,20 @@ describe('overlay scroll blocker', () => {
       expect(isLocked()).toBe(false);
     });
 
-    it('restores the scroll position on release', () => {
-      vi.spyOn(window, 'scrollY', 'get').mockReturnValue(500);
+    it('restores the scroll position on release if the page moved while locked', () => {
+      const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(500);
       const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
       const { lock } = lockPage();
 
       const release = lock();
 
-      expect(document.documentElement.style.top).toBe('-500px');
+      expect(isLocked()).toBe(true);
 
+      scrollY.mockReturnValue(0);
       release();
 
       expect(scrollToSpy).toHaveBeenCalledWith(0, 500);
-      expect(document.documentElement.style.top).toBe('');
+      expect(isLocked()).toBe(false);
     });
 
     it('keeps the page locked when the overlay closes while a manual lock is held', () => {
