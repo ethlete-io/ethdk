@@ -159,6 +159,13 @@ async function sweepAnimationName(dot: Locator): Promise<string> {
     .evaluate((half) => getComputedStyle(half, '::before').animationName);
 }
 
+async function sweepPlayState(dot: Locator): Promise<string> {
+  return dot
+    .locator('.et-carousel-dot-progress-half')
+    .first()
+    .evaluate((half) => getComputedStyle(half, '::before').animationPlayState);
+}
+
 async function expectReducedMotion(page: Page): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
@@ -465,7 +472,7 @@ test.describe('carousel / autoplay', () => {
     await expect(dots.nth(1)).toHaveAttribute('data-counting', '');
   });
 
-  test('hovering the carousel stops the countdown ring', async ({ page }) => {
+  test('hovering the carousel holds the countdown ring at its fill', async ({ page }) => {
     const root = await openStory(page, AUTOPLAY_STORY_ID);
     const firstDot = root.locator(DOT).first();
 
@@ -473,8 +480,15 @@ test.describe('carousel / autoplay', () => {
 
     await root.locator(TRACK).hover();
 
-    await expect(firstDot).not.toHaveAttribute('data-counting', '');
-    expect(await sweepAnimationName(firstDot)).toBe('none');
+    await expect(firstDot).toHaveAttribute('data-paused', '');
+    await expect(firstDot).toHaveAttribute('data-counting', '');
+    expect(await sweepAnimationName(firstDot)).toBe('et-carousel-autoplay-sweep');
+    expect(await sweepPlayState(firstDot)).toBe('paused');
+
+    await page.mouse.move(0, 0);
+
+    await expect(firstDot).not.toHaveAttribute('data-paused', '');
+    expect(await sweepPlayState(firstDot)).toBe('running');
   });
 
   test('the pause control stops autoplay until it is pressed again', async ({ page }) => {
