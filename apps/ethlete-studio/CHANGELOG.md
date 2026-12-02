@@ -1,5 +1,11 @@
 # ethlete-studio
 
+## 0.2.0-next.49
+
+### Patch Changes
+
+- The pages/system harness draws the farn product the design draws, and the system page closes its thread card on the close button, so the action check reaches every action.
+
 ## 0.2.0-next.48
 
 ### Patch Changes
