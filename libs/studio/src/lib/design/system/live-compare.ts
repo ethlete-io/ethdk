@@ -8,6 +8,15 @@ import { SHOT_STORE_DIR } from '../shot-store';
 import { workRootOf } from '../work-root';
 import { awaitFonts, Browser, createDrawQueue, DRAW_TIMEOUT_MS } from '../thumb';
 import { ShootStates, StateShot } from './compare-command';
+import {
+  cachedLiveShotOf,
+  CachedLiveShot,
+  liveShotCachesOf,
+  liveShotKeyOf,
+  ServedAnswer,
+  servedAnswerOf,
+} from './live-shot-cache';
+import { fetchServedOf, reachableBaseOf } from './served-cache';
 import { harnessOf } from './harness-map';
 import { occludedFramesOf } from './occluded';
 import { partKeyOf, ResolvedProduct } from './resolve-product';
@@ -280,6 +289,7 @@ export const openLivePage = async (options: {
   checkout: string;
   timeout: number;
   useLiveData?: boolean;
+  onServed?: (answer: { path: string; accept: string | null; status: number; body: Buffer }) => void;
 }) => {
   const { context, spec, size, server, checkout, timeout } = options;
   const host = options.page.host ?? spec.host;
@@ -361,6 +371,14 @@ export const openLivePage = async (options: {
 
     const response = await route.fetch({ url: `${server}${url.pathname}${url.search}` }).catch(() => null);
 
+    if (response && options.onServed)
+      options.onServed({
+        path: `${url.pathname}${url.search}`,
+        accept: route.request().headers()['accept'] ?? null,
+        status: response.status(),
+        body: await response.body(),
+      });
+
     return response
       ? route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': '*' } })
       : route.abort();
@@ -422,6 +440,7 @@ export const liveShotOf = async (options: {
   timeout?: number;
   regions?: RegionSelector[];
   onRegions?: (regions: Region[]) => void;
+  onServed?: (answer: { path: string; accept: string | null; status: number; body: Buffer }) => void;
 }) => {
   const { browser, spec, size } = options;
   const timeout = options.timeout ?? DRAW_TIMEOUT_MS;
@@ -528,6 +547,14 @@ export const liveSketchOf = (options: {
   return file ? { file, drawn: { target: sketch.target, variant } } : `variant "${variant}" holds no part ${part}`;
 };
 
+/** The answer and frame files, relative to the spec, that the app page of `state` loads. */
+export const sampleFilesOf = (options: { spec: LiveSpec; page: LivePage; state: LiveState }) => [
+  ...(options.spec.frame ? [options.spec.frame] : []),
+  ...[options.spec.answers, options.page.answers, options.state.answers].flatMap((answers) =>
+    Object.values(answers ?? {}),
+  ),
+];
+
 /** Draws each live state of a page part, or the `only` ones: its design state, and the app's real page on the sample. */
 /**
  * The `STATE-UNDESIGNED` failure of the live state `state` whose design state `design` the part lacks, or `null`
@@ -557,6 +584,7 @@ export const shootLiveStates: ShootStates = async ({
   preset,
   sketch,
   appShots,
+  appRoot,
   warm,
 }) => {
   if (!part.startsWith('pages/')) return `--live compares a pages part only, not ${part}`;
@@ -583,7 +611,9 @@ export const shootLiveStates: ShootStates = async ({
   if (presetSize?.height === undefined) return `the product has no preset "${presetName}" with a height`;
 
   const size = { width: presetSize.width, height: presetSize.height };
-  if (!(await chromiumOf(target))) return 'compare needs playwright or playwright-core in the checkout';
+  const chromium = await chromiumOf(target);
+
+  if (!chromium) return 'compare needs playwright or playwright-core in the checkout';
 
   const queue = warm ? warm.queue() : createDrawQueue({ target });
   const server = warm ? await warm.server(config) : await createDesignServer({ target, config, listen: true, port: 0 });
@@ -592,7 +622,9 @@ export const shootLiveStates: ShootStates = async ({
   try {
     if (!warm) await server.listen();
 
-    const base = `http://localhost:${(server.httpServer?.address() as AddressInfo).port}`;
+    const address = server.httpServer?.address() as AddressInfo;
+    const base = `http://localhost:${address.port}`;
+    const fetchServed = fetchServedOf(reachableBaseOf(address));
     const system = createSystemModules({ target, config });
 
     const partShooter = createPartShooter({
@@ -616,6 +648,7 @@ export const shootLiveStates: ShootStates = async ({
     const parts = partCoverOf({ target, product });
     const regions = partSelectorsOf({ target, product }).filter((entry) => entry.name !== part);
     const slotFill = live.spec.frame ? frameContentOf(readFileSync(resolve(live.dir, live.spec.frame))) : null;
+    const appCache = appRoot ? liveShotCachesOf({ target, root: appRoot, browser: chromium.from }) : null;
     const shotOf = async (name: string, state: LiveState): Promise<StateShot | null> => {
       if (!(state.design in states)) {
         const problem = undesignedLiveProblemOf({ product, part, state: name, design: state.design, states });
@@ -639,28 +672,58 @@ export const shootLiveStates: ShootStates = async ({
       });
       const cached = await appShots?.get(name);
       let appRegions: Region[] = typeof cached === 'object' ? cached.regions : [];
+      const frozen = frozenAnimationsOf(design.markup ?? '');
+      const drawApp = (): Promise<CachedLiveShot> => {
+        const served: ServedAnswer[] = [];
+
+        return queue.run((browser) =>
+          liveShotOf({
+            browser,
+            parts,
+            url,
+            size,
+            spec: live.spec,
+            dir: live.dir,
+            page,
+            state,
+            server: base,
+            checkout: target,
+            frozen,
+            regions,
+            onRegions: (found) => (appRegions = found),
+            onServed: (answer) => served.push(servedAnswerOf({ ...answer, server: base })),
+          }).then((app) => ({ app, regions: appRegions, served })),
+        );
+      };
       const app = cached
         ? typeof cached === 'string'
           ? cached
           : cached.app
-        : await queue
-            .run((browser) =>
-              liveShotOf({
-                browser,
-                parts,
-                url,
-                size,
-                spec: live.spec,
-                dir: live.dir,
-                page,
-                state,
-                server: base,
-                checkout: target,
-                frozen: frozenAnimationsOf(design.markup ?? ''),
-                regions,
-                onRegions: (found) => (appRegions = found),
-              }),
-            )
+        : await cachedLiveShotOf({
+            cache: appCache?.cache ?? null,
+            key: appCache
+              ? liveShotKeyOf({
+                  salt: appCache.salt,
+                  built: await appCache.built,
+                  spec: live.spec,
+                  page,
+                  state,
+                  size,
+                  frozen,
+                  regions: regions.map((entry) => entry.name),
+                  parts,
+                  files: sampleFilesOf({ spec: live.spec, page, state }).map((file) => resolve(live.dir, file)),
+                })
+              : null,
+            server: base,
+            fetchServed,
+            draw: drawApp,
+          })
+            .then((shot) => {
+              appRegions = shot.regions;
+
+              return shot.app;
+            })
             .catch((error: unknown) => (error instanceof LiveError ? error.message : Promise.reject(error)));
 
       if (!cached) appShots?.set(name, typeof app === 'string' ? app : { app, regions: appRegions });

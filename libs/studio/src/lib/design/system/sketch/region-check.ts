@@ -59,7 +59,7 @@ export const sketchRegionCheckOf = async (options: {
     product,
     url: undefined,
     start: options.start,
-    run: async (url) => {
+    run: async (url, root) => {
       const found: RegionCheck = { lines: [], notes: [] };
       const mergedAppShots = new Map<string, LiveAppShot>();
       const shootOf = (sketched: string | null, appShots: AppShots) =>
@@ -72,6 +72,7 @@ export const sketchRegionCheckOf = async (options: {
           only: null,
           sketch: sketched,
           appShots,
+          appRoot: root,
           ...(options.warm ? { warm: options.warm } : {}),
         });
       const mergedShot = shootOf(null, mergedAppShots);

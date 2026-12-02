@@ -130,6 +130,9 @@ export const completenessCodeOf = () => codeHashOf({ entries: COMPLETENESS_MODUL
 /** @internal The code an app picture is drawn and kept with. */
 export const appPictureCodeOf = () => codeHashOf({ entries: ['system/harness-shot', 'system/compare-cache'] });
 
+/** @internal The code a live app shot is drawn and kept with. */
+export const liveShotCodeOf = () => codeHashOf({ entries: ['system/live-compare', 'system/live-shot-cache'] });
+
 /** @internal The code that finds where a sketch state changed, and what moved: a kept sketch compare holds its result. */
 export const sketchCompareCodeOf = () =>
   codeHashOf({ entries: ['system/sketch/change-box', 'system/sketch/change-on-elements'] });
