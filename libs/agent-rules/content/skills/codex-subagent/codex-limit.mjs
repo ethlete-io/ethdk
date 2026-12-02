@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Print how much of the Codex 5h and weekly limit is left and when each resets.
- * Exit code 0 when Codex can start a task, 1 when a window is exhausted, 2 without data.
+ * Exit code 1 at 5% or less of the 5h window or at the weekly limit, 2 without data, and 0 otherwise.
  *
  * Usage: node codex-limit.mjs [--json]
  */
@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const SCAN_FILES = 12;
-const EXHAUSTED_AT = 100;
+const FIVE_HOUR_RESERVE_PERCENT = 5;
 
 /** Reads the `codex` rate limits out of one rollout line, or undefined when the line carries none. */
 export function parseRateLimitLine(line) {
@@ -34,9 +34,9 @@ export function parseRateLimitLine(line) {
 export function windowStatus(window, now) {
   if (!window) return undefined;
   const resetsAt = window.resets_at * 1000;
-  const expired = resetsAt <= now;
-  const usedPercent = expired ? 0 : window.used_percent;
-  return { leftPercent: Math.max(0, 100 - usedPercent), resetsAt, exhausted: usedPercent >= EXHAUSTED_AT };
+  const leftPercent = resetsAt <= now ? 100 : Math.max(0, 100 - window.used_percent);
+  const reservePercent = window.window_minutes === 5 * 60 ? FIVE_HOUR_RESERVE_PERCENT : 0;
+  return { leftPercent, resetsAt, exhausted: leftPercent <= reservePercent };
 }
 
 export function limitStatus(sample, now) {
