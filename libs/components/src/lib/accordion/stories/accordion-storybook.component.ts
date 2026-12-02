@@ -75,6 +75,55 @@ export class AccordionScrollStorybookComponent {
   protected isOpen = signal(false);
 }
 
+@Component({
+  selector: 'et-sb-accordion-fixed-header',
+  template: `
+    <div [etProvideSurface]="surface()" class="text-medium font-sans">
+      <header
+        class="fixed inset-x-0 top-0 z-20 flex h-[64px] items-center px-8 font-semibold"
+        style="background: var(--et-surface-background)"
+      >
+        Fixed header bar
+      </header>
+      <nav
+        class="sticky top-[64px] z-10 flex h-[48px] items-center px-8"
+        style="background: var(--et-surface-background)"
+        aria-label="Sections"
+      >
+        Sticky section nav
+      </nav>
+      <div [style.max-inline-size.px]="560" class="space-y-4 p-8 pt-[96px] pb-0">
+        @for (item of ITEMS; track item) {
+          <et-accordion [label]="'Item ' + item">
+            <p class="h-[80px]">Short panel for item {{ item }}.</p>
+          </et-accordion>
+        }
+        <et-accordion [scrollOnOpen]="scrollOnOpen()" label="Bottom item">
+          <ol class="space-y-4">
+            @for (line of LONG_PANEL; track line) {
+              <li class="h-[120px]">Bottom panel line {{ line }}</li>
+            }
+          </ol>
+        </et-accordion>
+      </div>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [ACCORDION_IMPORTS, ProvideSurfaceDirective],
+  styles: `
+    html {
+      scroll-padding-top: 112px;
+    }
+  `,
+})
+export class AccordionFixedHeaderStorybookComponent {
+  public surface = input('dark');
+  public scrollOnOpen = input<boolean>();
+
+  protected readonly ITEMS = Array.from({ length: 24 }, (_, index) => index + 1);
+  protected readonly LONG_PANEL = Array.from({ length: 20 }, (_, index) => index + 1);
+}
+
 let creationOrder = 0;
 
 /** Stands in for something worth deferring - it records when, and in which order, it was constructed. */

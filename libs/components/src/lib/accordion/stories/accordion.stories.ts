@@ -3,6 +3,7 @@ import { provideAccordionConfig } from '../accordion-config';
 import {
   AccordionConfigStorybookComponent,
   AccordionExpensiveStorybookComponent,
+  AccordionFixedHeaderStorybookComponent,
   AccordionHeadlessStorybookComponent,
   AccordionLazyStorybookComponent,
   AccordionScrollStorybookComponent,
@@ -43,6 +44,15 @@ export const ScrollOnOpen: StoryObj = {
   }),
   argTypes: { scrollOnOpen: { control: 'boolean' } },
   decorators: [moduleMetadata({ imports: [AccordionScrollStorybookComponent] })],
+};
+
+export const ScrollOnOpenFixedHeader: StoryObj = {
+  render: (args) => ({
+    props: { scrollOnOpen: undefined, ...args },
+    template: '<et-sb-accordion-fixed-header [scrollOnOpen]="scrollOnOpen" [surface]="surface" />',
+  }),
+  argTypes: { scrollOnOpen: { control: 'boolean' } },
+  decorators: [moduleMetadata({ imports: [AccordionFixedHeaderStorybookComponent] })],
 };
 
 export const ScrollOnOpenDisabledByConfig: StoryObj = {

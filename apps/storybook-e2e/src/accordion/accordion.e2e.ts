@@ -6,9 +6,58 @@ const SINGLE_OPEN_STORY_ID = 'components-layout-accordion--single-open';
 const ALWAYS_ONE_OPEN_STORY_ID = 'components-layout-accordion--always-one-open';
 const LAZY_CONTENT_STORY_ID = 'components-layout-accordion--lazy-content';
 const SCROLL_ON_OPEN_STORY_ID = 'components-layout-accordion--scroll-on-open';
+const FIXED_HEADER_STORY_ID = 'components-layout-accordion--scroll-on-open-fixed-header';
 const SCROLL_DISABLED_BY_CONFIG_STORY_ID = 'components-layout-accordion--scroll-on-open-disabled-by-config';
 
 const activateHeader = (trigger: Locator, isMobile: boolean) => (isMobile ? tap(trigger) : trigger.click());
+
+test.describe('accordion / scroll on open under a fixed header', () => {
+  const openFixedHeaderStory = async (page: Page) => {
+    const root = await openStory(page, FIXED_HEADER_STORY_ID);
+    const bottomTrigger = root.getByRole('button', { name: 'Bottom item' });
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(bottomTrigger).toBeInViewport({ ratio: 1 });
+
+    return { root, bottomTrigger };
+  };
+
+  test('the header stops at the html scroll-padding-top, not under the bars', async ({ page, isMobile }) => {
+    const { bottomTrigger } = await openFixedHeaderStory(page);
+
+    await activateHeader(bottomTrigger, isMobile);
+
+    await expect(bottomTrigger).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(async () => Math.abs((await boxOf(bottomTrigger)).y - 112)).toBeLessThanOrEqual(2);
+  });
+
+  test('opening an item whose header and panel start are visible does not scroll', async ({ page, isMobile }) => {
+    const root = await openStory(page, FIXED_HEADER_STORY_ID);
+    const trigger = root.getByRole('button', { name: 'Item 3' });
+    await page.evaluate(() => window.scrollTo(0, 60));
+    await expect(trigger).toBeInViewport({ ratio: 1 });
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+
+    await activateHeader(trigger, isMobile);
+
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 800)));
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+  });
+
+  test('a wheel during the open animation leaves the page where the user scrolled it', async ({ page }) => {
+    test.skip(test.info().project.name === 'touch', 'wheel input');
+    const { bottomTrigger } = await openFixedHeaderStory(page);
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+
+    await bottomTrigger.click();
+    await page.mouse.wheel(0, 1);
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1200)));
+
+    expect(await page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(scrollBefore + 40);
+    expect((await boxOf(bottomTrigger)).y).toBeGreaterThan(200);
+  });
+});
 
 test.describe('accordion / scroll on open', () => {
   const openScrollStory = async (page: Page, options: { id?: string; scrollOnOpen?: boolean } = {}) => {
