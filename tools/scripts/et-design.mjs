@@ -45,6 +45,18 @@ const alive = (pid) => {
   }
 };
 
+const startOf = (pid) => {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+
+    return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+  } catch {
+    return null;
+  }
+};
+
+const holds = (held) => alive(held.pid) && (held.start == null || startOf(held.pid) === held.start);
+
 const ppidOf = (parent) => {
   try {
     const stat = readFileSync('/proc/self/stat', 'utf8');
@@ -72,7 +84,10 @@ const lock = () => {
   const draft = `${file}.${process.pid}`;
 
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(draft, JSON.stringify({ pid: process.pid, args, started: new Date().toISOString() }));
+  writeFileSync(
+    draft,
+    JSON.stringify({ pid: process.pid, start: startOf(process.pid), args, started: new Date().toISOString() }),
+  );
 
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -86,7 +101,7 @@ const lock = () => {
 
         const held = heldOf(file);
 
-        if (held && alive(held.pid)) return held;
+        if (held && holds(held)) return held;
 
         rmSync(file, { force: true });
       }

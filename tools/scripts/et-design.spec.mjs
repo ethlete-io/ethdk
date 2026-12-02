@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -90,6 +91,31 @@ test('refuses a second run of the same command and names the pid of the first', 
   first.kill('SIGTERM');
 
   assert.ok(await until(() => !alive(cli), 10_000), 'SIGTERM reached the cli');
+});
+
+test('treats a lock as stale when its pid now belongs to another process', async () => {
+  const root = join(dirname(wrapper), '../..');
+  const key = createHash('sha1')
+    .update(JSON.stringify([root, ['reused']]))
+    .digest('hex')
+    .slice(0, 16);
+
+  mkdirSync(join(stateDir, 'locks'), { recursive: true });
+  writeFileSync(
+    join(stateDir, 'locks', `${key}.json`),
+    JSON.stringify({
+      pid: 1,
+      start: 'from-another-pid-namespace',
+      args: ['reused'],
+      started: new Date().toISOString(),
+    }),
+  );
+
+  const run = spawn(process.execPath, [wrapper, 'reused'], { env, stdio: 'ignore' });
+
+  started.add(run.pid);
+  await cliPidOf('reused');
+  run.kill('SIGTERM');
 });
 
 test('ends a run past its deadline with a log', async () => {
