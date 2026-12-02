@@ -16,5 +16,17 @@
     "part": "components/toolbar",
     "property": "text",
     "count": 1
+  },
+  {
+    "product": "timetrack",
+    "part": "components/toolbar",
+    "property": "text",
+    "count": 1
+  },
+  {
+    "product": "timetrack",
+    "part": "foundations/icons",
+    "property": "text",
+    "count": 2
   }
 ]
