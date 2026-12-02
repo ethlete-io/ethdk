@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parse, parseUnit, registryRuns } from '../../content/mods/plugins/e2e-progress/hooks/progress';
+import {
+  parse,
+  parseUnit,
+  registryRuns,
+  setupRuns,
+  worktreeRoots,
+} from '../../content/mods/plugins/e2e-progress/hooks/progress';
 
 const fixture = (name: string) => readFileSync(resolve(__dirname, 'fixtures/e2e-progress', name), 'utf8');
 
@@ -72,5 +78,54 @@ describe('e2e-progress registry', () => {
 
     expect(await runPids(sdk)).toEqual([1001, 1004]);
     expect(await runPids(fifagg)).toEqual([1002, 1005]);
+  });
+});
+
+describe('e2e-progress sibling worktrees', () => {
+  const porcelain = [
+    'worktree /home/tom/dev/fifagg/fifagg-frontend',
+    'HEAD 1111111111111111111111111111111111111111',
+    'branch refs/heads/next',
+    '',
+    'worktree /home/tom/dev/fifagg/fifagg-frontend-sdk113',
+    'HEAD 2222222222222222222222222222222222222222',
+    'branch refs/heads/sdk113',
+    '',
+  ].join('\n');
+  const gate = '/home/tom/dev/fifagg/fifagg-frontend-sdk113/.claude/handoffs/sdk113/gate.log';
+  const now = 1_000_000;
+
+  it('lists every worktree of the repository', () => {
+    expect(worktreeRoots(porcelain)).toEqual([
+      '/home/tom/dev/fifagg/fifagg-frontend',
+      '/home/tom/dev/fifagg/fifagg-frontend-sdk113',
+    ]);
+  });
+
+  it('shows a fresh empty log as setup while playwright runs in that worktree', () => {
+    const shown = setupRuns(
+      [{ path: gate, mtimeMs: now - 30_000 }],
+      worktreeRoots(porcelain),
+      ['/home/tom/dev/fifagg/fifagg-frontend-sdk113/apps/e2e'],
+      now,
+    );
+
+    expect(shown).toMatchObject([{ path: gate, isSetup: true, isDone: false }]);
+  });
+
+  it('shows nothing without a playwright process in that worktree, or for a stale log', () => {
+    const roots = worktreeRoots(porcelain);
+
+    expect(
+      setupRuns([{ path: gate, mtimeMs: now - 30_000 }], roots, ['/home/tom/dev/fifagg/fifagg-frontend'], now),
+    ).toEqual([]);
+    expect(
+      setupRuns(
+        [{ path: gate, mtimeMs: now - 3_600_000 }],
+        roots,
+        ['/home/tom/dev/fifagg/fifagg-frontend-sdk113'],
+        now,
+      ),
+    ).toEqual([]);
   });
 });

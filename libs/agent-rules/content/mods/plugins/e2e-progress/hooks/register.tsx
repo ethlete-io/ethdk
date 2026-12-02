@@ -2,7 +2,19 @@ import { atom, read, update } from 'claude-code';
 import type { EngineInterface, Register, Timer } from 'claude-code';
 
 import type { Progress } from '../types';
-import { FAIL_LINE, HIDE_AFTER_MS, REGISTRY, doneOf, parse, parseUnit, registryRuns, summary } from './progress';
+import {
+  FAIL_LINE,
+  HIDE_AFTER_MS,
+  REGISTRY,
+  doneOf,
+  parse,
+  parseUnit,
+  SETUP_MAX_MS,
+  registryRuns,
+  setupRuns,
+  summary,
+  worktreeRoots,
+} from './progress';
 import type { RegistryRun } from './progress';
 
 const PANE = 'e2e-progress';
@@ -165,15 +177,48 @@ async function baseDirs($: EngineInterface) {
   return [...bases];
 }
 
+let cachedRoots: { at: number; roots: string[] } | undefined;
+const ROOTS_TTL_MS = 30_000;
+
+async function gitWorktrees($: EngineInterface, nowMs: number) {
+  if (cachedRoots && nowMs - cachedRoots.at < ROOTS_TTL_MS) return cachedRoots.roots;
+  const result = await $.process
+    .run(['git', 'worktree', 'list', '--porcelain'], { cwd: await $.session.root() })
+    .catch(() => undefined);
+  const roots = result?.exitCode === 0 ? worktreeRoots(result.stdout) : [];
+  cachedRoots = { at: nowMs, roots };
+  return roots;
+}
+
 async function handoffDirs($: EngineInterface) {
+  const gitRoots = await gitWorktrees($, await $.clock.now());
   const perBase = await Promise.all(
     (await baseDirs($)).map(async (base) => {
       const worktrees = await $.fs.list(`${base}/${WORKTREES}`).catch(() => []);
-      const roots = [base, ...worktrees.filter((d) => d.kind === 'dir').map((d) => `${base}/${WORKTREES}/${d.name}`)];
-      return roots.flatMap((root) => HANDOFFS.map((dir) => `${root}/${dir}`));
+      return [base, ...worktrees.filter((d) => d.kind === 'dir').map((d) => `${base}/${WORKTREES}/${d.name}`)];
     }),
   );
-  return perBase.flat();
+  const roots = new Set([...perBase.flat(), ...gitRoots]);
+  return [...roots].flatMap((root) => HANDOFFS.map((dir) => `${root}/${dir}`));
+}
+
+async function playwrightCwds($: EngineInterface) {
+  const result = await $.process.run(['ps', '-eo', 'pid=,args=']).catch(() => undefined);
+  if (result?.exitCode !== 0) return [];
+  const pids = result.stdout
+    .split('\n')
+    .map((line) => line.trim().match(/^(\d+)\s+(.*)$/))
+    .filter((m) => m !== null && /\bplaywright\b.*\btest\b/.test(m[2] ?? ''))
+    .map((m) => m?.[1]);
+  const cwds = await Promise.all(
+    pids.map((pid) =>
+      $.fs.stat(`/proc/${pid}/cwd`, { resolve: true }).then(
+        (s) => s.realPath,
+        () => undefined,
+      ),
+    ),
+  );
+  return cwds.filter((cwd) => cwd !== undefined);
 }
 
 const nameOf = (path: string) => (path.split('/').pop() ?? path).replace(/\.log$/, '');
@@ -263,8 +308,10 @@ const unitStatusOf = (p: Progress) =>
 const statusOf = (p: Progress, nowMs: number) =>
   p.kind === 'unit'
     ? unitStatusOf(p)
-    : `${titleOfRun(p)} w${p.workers} ${p.isDone ? `done ${p.duration ?? ''}`.trim() : `${doneOf(p)}/${p.total}`} ✓${p.passed} ✘${p.failed}` +
-      `${p.flaky ? ` ~${p.flaky}` : ''}${p.skipped ? ` -${p.skipped}` : ''}${p.didNotRun ? ` ⊘${p.didNotRun}` : ''}${formatEta(remainingMs(p, nowMs))}`;
+    : p.isSetup
+      ? `${titleOfRun(p)} setup`
+      : `${titleOfRun(p)} w${p.workers} ${p.isDone ? `done ${p.duration ?? ''}`.trim() : `${doneOf(p)}/${p.total}`} ✓${p.passed} ✘${p.failed}` +
+        `${p.flaky ? ` ~${p.flaky}` : ''}${p.skipped ? ` -${p.skipped}` : ''}${p.didNotRun ? ` ⊘${p.didNotRun}` : ''}${formatEta(remainingMs(p, nowMs))}`;
 
 async function tick($: EngineInterface) {
   const nowMs = await $.clock.now();
@@ -272,18 +319,21 @@ async function tick($: EngineInterface) {
   const logs = pinned ? [pinned] : await candidateLogs($);
   const last = new Map((await read($, runs)).map((p) => [p.path, p]));
   const next: Progress[] = [];
+  const setupCandidates: LogFile[] = [];
   for (const log of logs) {
     const previous = last.get(log.path);
-    if (previous?.mtimeMs === log.mtimeMs) {
+    if (previous?.mtimeMs === log.mtimeMs && !previous.isSetup) {
       next.push(previous);
       continue;
     }
+    if (nowMs - log.mtimeMs <= SETUP_MAX_MS) setupCandidates.push(log);
     if (notRunLogs.get(log.path) === log.mtimeMs) continue;
     const text = await $.fs.read(log.path).catch(() => '');
     if (!isRunLog(text)) {
       notRunLogs.set(log.path, log.mtimeMs);
       continue;
     }
+    setupCandidates.pop();
     sourceCache.clear();
     const parsed = parse(
       log.path,
@@ -294,6 +344,12 @@ async function tick($: EngineInterface) {
       previous ?? null,
     );
     next.push(await withRecords($, parsed, text));
+  }
+  if (setupCandidates.length > 0) {
+    const known = new Set(next.map((p) => p.path));
+    const roots = await gitWorktrees($, nowMs);
+    const shown = setupRuns(setupCandidates, roots, await playwrightCwds($), nowMs);
+    next.push(...shown.filter((p) => !known.has(p.path)));
   }
   if (!pinned) {
     const [root, sessionId] = await Promise.all([$.session.root(), $.session.id()]);

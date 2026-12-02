@@ -158,3 +158,48 @@ export async function registryRuns(
   );
   return found.filter((r) => r !== undefined);
 }
+
+export const SETUP_MAX_MS = 10 * 60_000;
+
+export const worktreeRoots = (porcelain: string) =>
+  porcelain
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length).trim());
+
+const ownerOf = (path: string, roots: string[]) =>
+  roots.filter((root) => path === root || path.startsWith(`${root}/`)).sort((a, b) => b.length - a.length)[0];
+
+export const setupRuns = (
+  logs: { path: string; mtimeMs: number }[],
+  roots: string[],
+  playwrightCwds: string[],
+  nowMs: number,
+): Progress[] => {
+  const live = new Set(playwrightCwds.map((cwd) => ownerOf(cwd, roots)));
+  const newest = new Map<string, { path: string; mtimeMs: number }>();
+  for (const log of logs) {
+    const root = ownerOf(log.path, roots);
+    if (root === undefined || !live.has(root) || nowMs - log.mtimeMs > SETUP_MAX_MS) continue;
+    if (log.mtimeMs > (newest.get(root)?.mtimeMs ?? -1)) newest.set(root, log);
+  }
+  return [...newest.values()].map(({ path, mtimeMs }) => ({
+    path,
+    kind: 'e2e' as const,
+    total: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    flaky: 0,
+    didNotRun: 0,
+    workers: 1,
+    duration: undefined,
+    expected: 0,
+    isDone: false,
+    isSetup: true,
+    failures: [],
+    mtimeMs,
+    firstSeenMs: nowMs,
+    firstDone: 0,
+  }));
+};
