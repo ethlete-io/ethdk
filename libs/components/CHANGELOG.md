@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-next.115
+
+### Patch Changes
+
+- The carousel's active dot ring now holds its fill while hover, focus, touch or a hidden page pauses autoplay, and the slide continues with its remaining time instead of a new full interval.
+- Accordion `scrollOnOpen` stops when the user scrolls (wheel, touch or a scroll key) during the open animation, keeps the header below the scroller's `scroll-padding-top`, and skips the scroll when the header and the start of the panel are already visible.
+- Overlays opened from a picture-in-picture window use the default layer so the PiP windows stay above them.
+
 ## 1.0.0-next.114
 
 ### Patch Changes
