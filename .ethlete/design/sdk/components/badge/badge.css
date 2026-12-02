@@ -6,12 +6,6 @@
   color: var(--et-surface-text);
 }
 
-@layer components {
-  .et-badge:where([data-variant='filled'], [data-variant='tonal']) {
-    --_et-badge-border-color: var(--et-tone-text);
-  }
-}
-
 .badge-frame-narrow {
   inline-size: 16rem;
 }

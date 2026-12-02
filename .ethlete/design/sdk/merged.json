@@ -16,10 +16,10 @@
   },
   "components/avatar": "ab91be6f22c2651e",
   "components/badge": {
-    "hash": "a0c3671045f0e0d0",
-    "variant": "b",
-    "decidedBy": "builder",
-    "at": "2026-11-17T20:31:21.565Z"
+    "hash": "a930c662be28c23c",
+    "variant": "a",
+    "decidedBy": "user",
+    "at": "2026-12-02T19:36:03.443Z"
   },
   "components/banner": {
     "hash": "15630976270c5744",

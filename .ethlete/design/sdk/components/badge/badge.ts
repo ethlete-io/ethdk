@@ -43,7 +43,7 @@ const longLabel = (variant: Variant): Props => ({
 
 export default definePart({
   note: 'Decided rules only',
-  madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5'],
+  madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5', 'opus'],
   states: {
     filled: themed('filled'),
     tonal: themed('tonal'),
