@@ -470,6 +470,7 @@ const stillInFit = async (page, after) =>
     : null;
 
 const SCROLL_STEP_PX = 300;
+const STEADY_READS = 4;
 const SCROLL_SAMPLES_MS = [30, 300];
 const SHOT_URL = '**/__design/shot?**';
 const EDITED_SHOT_DELAY_MS = 3000;
@@ -3800,11 +3801,17 @@ const CASES = [
       await zoomSketchTo100(page);
 
       let first = await sketchCells(page);
+      let lastShape = '';
+      let steady = 0;
 
       for (const until = Date.now() + WAIT_MS; Date.now() < until; first = await sketchCells(page)) {
         const visible = first.filter((cell) => cell.visible);
 
-        if (visible.length > 0 && visible.every((cell) => cell.shows)) break;
+        const shape = `${first.length}/${Math.round(Math.max(...first.map((cell) => cell.below)))}`;
+
+        steady = shape === lastShape ? steady + 1 : 0;
+        lastShape = shape;
+        if (visible.length > 0 && visible.every((cell) => cell.shows) && steady >= STEADY_READS) break;
         await page.waitForTimeout(250);
       }
       const scrollSteps = Math.ceil(Math.max(...first.map((cell) => cell.below)) / SCROLL_STEP_PX);
@@ -3825,7 +3832,10 @@ const CASES = [
         };
       }
       if (scrollSteps < 3)
-        return { ok: false, detail: `the sketch is ${scrollSteps} scroll steps tall, not 3 or more` };
+        return {
+          ok: false,
+          detail: `the sketch is ${scrollSteps} scroll steps tall, not 3 or more (${first.length} cells, below ${first.map((cell) => Math.round(cell.below)).join(',')})`,
+        };
 
       for (const [name, by] of [
         ['down', SCROLL_STEP_PX],
