@@ -186,11 +186,10 @@
     "at": "2026-11-19T10:25:13.055Z"
   },
   "pages/flows": {
-    "hash": "5dcd3a832cf3b9fa",
-    "variant": "new",
-    "decidedBy": "plan: docs/process.md:49",
-    "at": "2026-11-26T20:38:54.954Z",
-    "note": "merged without a pick: allowed by docs/process.md:49"
+    "hash": "31f12897f49b48d1",
+    "variant": "a",
+    "decidedBy": "auto: no visible change",
+    "at": "2026-12-02T10:19:11.399Z"
   },
   "pages/inbox": {
     "hash": "613e2fcd898f95f7",

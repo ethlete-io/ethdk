@@ -108,7 +108,10 @@ export const presetPickerOf = async () => {
     ariaLabel: FLOWS_LABELS.presetAria,
     size: 'sm',
     value: 'desktop',
-    options: [{ value: 'desktop', label: 'Desktop · 1440 × 900' }],
+    options: [
+      { value: 'desktop', label: 'Desktop · 1440 × 900' },
+      { value: 'phone', label: 'Handy · 390 × 844' },
+    ],
   });
 
   return { ...picker, body: withAction(picker.body, { action: 'emit:presetChange', on: '.et-select-trigger' }) };
