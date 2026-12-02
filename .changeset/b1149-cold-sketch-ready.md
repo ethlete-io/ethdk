@@ -2,4 +2,4 @@
 '@ethlete/studio': patch
 ---
 
-`sketch ready` runs faster by skipping unnecessary screenshots for control discovery and lone variants.
+Cold `sketch ready` finishes faster, especially when embedded regions keep their geometry.

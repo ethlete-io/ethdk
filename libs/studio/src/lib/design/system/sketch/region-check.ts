@@ -2,7 +2,7 @@ import { DesignConfig } from '../../design-config';
 import { AppShots, LiveAppShot, ShootStates } from '../compare-command';
 import { WarmDraw } from '../../warm-draw';
 import { StartHarnessServer, withHarnessUrl } from '../harness-server';
-import { liveSpecOf, shootLiveStates } from '../live-compare';
+import { liveSpecOf, shootLiveDesignRegions, shootLiveStates } from '../live-compare';
 import { partFilesOf } from '../product';
 import { Region, RegionDelta, regionDeltaLineOf, regionDeltasOf } from '../region-geometry';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
@@ -13,16 +13,33 @@ import { rejectionOf, Sketch, variantDirOf } from './sketch';
 export const claimedPartsOf = (sketch: Sketch, variant: string) =>
   new Set([...sketch.targets, ...partFilesOf(variantDirOf(sketch, variant)).parts.map(partKeyOf)]);
 
-const drawnBefore = (merged: Region[], delta: RegionDelta) => {
-  const rect = merged.find((region) => region.name === delta.name)?.[delta.rect];
+const sameRect = (a: Region['box'] | undefined, b: Region['box']) =>
+  a !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
-  return (
-    rect !== undefined &&
-    rect.x === delta.design.x &&
-    rect.y === delta.design.y &&
-    rect.width === delta.design.width &&
-    rect.height === delta.design.height
-  );
+const drawnBefore = (merged: Region[], delta: RegionDelta) =>
+  sameRect(merged.find((region) => region.name === delta.name)?.[delta.rect], delta.design);
+
+type DesignRegions = Awaited<ReturnType<typeof shootLiveDesignRegions>>;
+
+const needsAppComparison = (options: { merged: DesignRegions; variant: DesignRegions; claimed: Set<string> }) => {
+  const { merged, variant, claimed } = options;
+
+  if (typeof merged === 'string' || typeof variant === 'string') return true;
+
+  return variant.shots.some((shot) => {
+    if ('problem' in shot) return true;
+
+    const before = merged.shots.find(({ state }) => state === shot.state);
+    const regions = before && 'regions' in before ? before.regions : [];
+
+    return shot.regions.some((region) => {
+      if (claimed.has(region.name)) return false;
+
+      const previous = regions.find(({ name }) => name === region.name);
+
+      return !sameRect(previous?.box, region.box) || !sameRect(previous?.clip, region.clip);
+    });
+  });
 };
 
 export type RegionCheck = { lines: string[]; notes: string[] };
@@ -39,6 +56,7 @@ export const sketchRegionCheckOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   shoot?: ShootStates;
+  inspect?: typeof shootLiveDesignRegions;
   start?: StartHarnessServer;
   warm?: WarmDraw;
 }): Promise<RegionCheck> => {
@@ -54,6 +72,30 @@ export const sketchRegionCheckOf = async (options: {
   if (typeof live === 'string' || !live.spec.pages[part]) return none;
 
   const variants = sketch.variants.filter((variant) => !rejectionOf(sketch, variant));
+  const inspect = (variant: string | null) =>
+    (options.inspect ?? shootLiveDesignRegions)({
+      target,
+      config,
+      product,
+      part,
+      only: null,
+      sketch: variant,
+      warm: options.warm,
+    });
+  const [mergedDesign, ...variantDesigns] = await Promise.all([inspect(null), ...variants.map(inspect)]);
+  const claimed = variants.map((variant) => claimedPartsOf(sketch, variant));
+
+  if (
+    !variantDesigns.some((variant, index) =>
+      needsAppComparison({
+        merged: mergedDesign,
+        variant,
+        claimed: claimed[index] ?? new Set(),
+      }),
+    )
+  )
+    return none;
+
   const checked = await withHarnessUrl({
     target,
     product,
@@ -107,7 +149,7 @@ export const sketchRegionCheckOf = async (options: {
           return;
         }
 
-        const claimed = claimedPartsOf(sketch, variant);
+        const claims = claimed[index];
 
         for (const state of shot.shots) {
           if ('problem' in state) {
@@ -120,7 +162,7 @@ export const sketchRegionCheckOf = async (options: {
 
           found.lines.push(
             ...deltas
-              .filter((delta) => !claimed.has(delta.name) && !drawnBefore(before, delta))
+              .filter((delta) => !claims?.has(delta.name) && !drawnBefore(before, delta))
               .map((delta) => `variant ${variant} ${state.state}: ${regionDeltaLineOf(delta)}`),
           );
         }

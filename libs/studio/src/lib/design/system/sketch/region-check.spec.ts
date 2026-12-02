@@ -71,11 +71,27 @@ const shootWith =
 
 const start = vi.fn(async () => ({ url: 'http://app', stop: async () => undefined }));
 
+const inspectWith =
+  (design: Region, merged = heroOf(760)): NonNullable<Parameters<typeof sketchRegionCheckOf>[0]['inspect']> =>
+  async ({ sketch }) => ({
+    states: {},
+    waiting: [],
+    shots: [{ state: 'default', regions: [sketch ? design : merged] }],
+  });
+
 describe('sketchRegionCheckOf', () => {
   it('fails a variant whose embedded part box ends 20 px above the window bottom, naming the region and the delta', async () => {
     const { target, product, sketch, config } = liveAcme();
 
-    const check = await sketchRegionCheckOf({ target, config, product, sketch, shoot: shootWith(heroOf(740)), start });
+    const check = await sketchRegionCheckOf({
+      target,
+      config,
+      product,
+      sketch,
+      shoot: shootWith(heroOf(740)),
+      inspect: inspectWith(heroOf(740)),
+      start,
+    });
 
     expect(check).toEqual({
       lines: [
@@ -95,6 +111,7 @@ describe('sketchRegionCheckOf', () => {
       product,
       sketch,
       shoot: shootWith(heroOf(760, 740)),
+      inspect: inspectWith(heroOf(760, 740)),
       start,
     });
 
@@ -107,12 +124,21 @@ describe('sketchRegionCheckOf', () => {
     const { target, product, sketch, config } = liveAcme();
 
     expect(
-      await sketchRegionCheckOf({ target, config, product, sketch, shoot: shootWith(heroOf(760)), start }),
+      await sketchRegionCheckOf({
+        target,
+        config,
+        product,
+        sketch,
+        shoot: shootWith(heroOf(760), heroOf(740)),
+        inspect: inspectWith(heroOf(760), heroOf(740)),
+        start,
+      }),
     ).toEqual({ lines: [], notes: [] });
   });
 
-  it('passes a variant that keeps a drift the merged design already draws', async () => {
+  it('skips the harness build when a variant keeps the merged geometry', async () => {
     const { target, product, sketch, config } = liveAcme();
+    const startHarness = vi.fn(start);
 
     expect(
       (
@@ -121,11 +147,12 @@ describe('sketchRegionCheckOf', () => {
           config,
           product,
           sketch,
-          shoot: shootWith(heroOf(740), heroOf(740)),
-          start,
+          inspect: inspectWith(heroOf(740), heroOf(740)),
+          start: startHarness,
         })
       ).lines,
     ).toEqual([]);
+    expect(startHarness).not.toHaveBeenCalled();
   });
 
   it('skips a region whose part the variant holds: the variant claims to change it', async () => {
@@ -136,9 +163,18 @@ describe('sketchRegionCheckOf', () => {
       readFileSync(join(target, DESIGN, 'elements/hero/hero.ts'), 'utf8'),
     );
 
-    expect(
-      (await sketchRegionCheckOf({ target, config, product, sketch, shoot: shootWith(heroOf(740)), start })).lines,
-    ).toEqual([]);
+    const startHarness = vi.fn(start);
+    const result = await sketchRegionCheckOf({
+      target,
+      config,
+      product,
+      sketch,
+      inspect: inspectWith(heroOf(740)),
+      start: startHarness,
+    });
+
+    expect(result).toEqual({ lines: [], notes: [] });
+    expect(startHarness).not.toHaveBeenCalled();
   });
 
   it('shoots the app once per state for the merged design and three variants', async () => {
@@ -167,7 +203,15 @@ describe('sketchRegionCheckOf', () => {
       };
     };
 
-    const check = await sketchRegionCheckOf({ target, config, product, sketch: three, shoot, start });
+    const check = await sketchRegionCheckOf({
+      target,
+      config,
+      product,
+      sketch: three,
+      shoot,
+      inspect: inspectWith(heroOf(740)),
+      start,
+    });
 
     expect(appShotsTaken).toBe(1);
     expect(check.lines).toHaveLength(6);
@@ -175,14 +219,14 @@ describe('sketchRegionCheckOf', () => {
 
   it('checks nothing for a page the live spec has no states of', async () => {
     const { target, product, sketch, config } = liveAcme();
-    const shoot = vi.fn(shootWith(heroOf(740)));
+    const inspect = vi.fn(inspectWith(heroOf(740)));
 
     write(join(target, 'app/live.json'), JSON.stringify({ host: 'app-root', pages: {} }));
 
-    expect(await sketchRegionCheckOf({ target, config, product, sketch, shoot, start })).toEqual({
+    expect(await sketchRegionCheckOf({ target, config, product, sketch, inspect, start })).toEqual({
       lines: [],
       notes: [],
     });
-    expect(shoot).not.toHaveBeenCalled();
+    expect(inspect).not.toHaveBeenCalled();
   });
 });

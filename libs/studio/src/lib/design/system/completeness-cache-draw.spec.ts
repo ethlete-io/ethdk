@@ -36,6 +36,8 @@ const served = new Map<string, string>();
 const states = new Map<string, Record<string, unknown>>();
 const printed: string[] = [];
 const screenshot = vi.fn(async () => Buffer.from('png'));
+const opened = vi.fn();
+const switched = vi.fn<(part: string, state: string) => boolean>(() => true);
 
 vi.mock('../code-hash', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../code-hash')>()),
@@ -44,6 +46,7 @@ vi.mock('../code-hash', async (importOriginal) => ({
 vi.mock('../thumb', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../thumb')>()),
   openFrame: async (page: { goto: (url: string) => Promise<unknown> }, url: string) => page.goto(url),
+  switchFrame: async (page: { switchState: (state: string) => boolean }, state: string) => page.switchState(state),
   awaitSettled: async () => undefined,
 }));
 vi.mock('../shot', async (importOriginal) => ({
@@ -103,7 +106,7 @@ const fakeBrowser = (base: string) => ({
       newPage: async () => ({
         close: async () => undefined,
         setViewportSize: async () => undefined,
-        addStyleTag: async () => undefined,
+        addStyleTag: async () => ({ evaluate: async () => undefined }),
         locator: () => ({ boundingBox: async () => null }),
         screenshot,
         evaluate: async () => ({
@@ -123,11 +126,20 @@ const fakeBrowser = (base: string) => ({
 
           part = (search.get('part') ?? '').replace('components/', '');
           state = search.get('state');
+          opened(part, state);
           draws.drawn('design', `${part} ${state}`);
           request('/frame.html');
           (SERVED_BY[part] ?? []).forEach((file) => request(file));
 
           if (part === 'host') request(RENDERED.path, RENDERED.body);
+        },
+        switchState: (next: string) => {
+          if (!switched(part, next)) return false;
+
+          state = next;
+          draws.drawn('design', `${part} ${state}`);
+
+          return true;
         },
       }),
     };
@@ -223,6 +235,8 @@ describe('completeness cache', () => {
     vi.spyOn(console, 'warn').mockImplementation((line: string) => printed.push(line));
     draws.take();
     screenshot.mockClear();
+    opened.mockClear();
+    switched.mockClear();
   });
 
   afterEach(() => {
@@ -253,6 +267,8 @@ describe('completeness cache', () => {
     const discovery = await partsCompletenessOf({ ...options, undeclaredOnly: true });
 
     expect([...draws.take().keys()]).toEqual(['design b default', 'design b open']);
+    expect(opened.mock.calls).toEqual([['b', 'default']]);
+    expect(switched.mock.calls).toEqual([['b', 'open']]);
     expect(screenshot).not.toHaveBeenCalled();
     expect(discovery).toMatchObject({
       gaps: new Map([
@@ -278,6 +294,26 @@ describe('completeness cache', () => {
     await check(1);
 
     expect(await check(2)).toEqual([]);
+  });
+
+  it('navigates to a rest state when the frame cannot switch in place', async () => {
+    switched.mockReturnValueOnce(false);
+
+    await partsCompletenessOf({
+      target,
+      config: {} as never,
+      product,
+      parts: ['components/b'],
+      chromiumOf: async () => ({ chromium: {} as never, from: '/playwright' }),
+      warm: warmOn(1),
+      undeclaredOnly: true,
+    });
+
+    expect(switched.mock.calls).toEqual([['b', 'open']]);
+    expect(opened.mock.calls).toEqual([
+      ['b', 'default'],
+      ['b', 'open'],
+    ]);
   });
 
   it('redraws a part and every part that embeds it after an edit of the embedded part', async () => {

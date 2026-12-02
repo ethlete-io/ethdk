@@ -3,7 +3,7 @@ import { AddressInfo } from 'net';
 import { dirname, resolve } from 'path';
 import { chromiumOf } from '../browser';
 import { createDesignServer } from '../serve';
-import { createPartShooter, Pan } from '../shot';
+import { createPartShooter, Pan, Picture } from '../shot';
 import { SHOT_STORE_DIR } from '../shot-store';
 import { workRootOf } from '../work-root';
 import { awaitFonts, Browser, createDrawQueue, DRAW_TIMEOUT_MS } from '../thumb';
@@ -574,19 +574,27 @@ export const undesignedLiveProblemOf = (options: {
     : `${STATE_UNDESIGNED_RULE}: the app state "${state}" of ${part} has no design state "${design}" - draw it: the missing-state sketch with the built look as variant a; its states: ${Object.keys(states).join(', ')}`;
 };
 
-export const shootLiveStates: ShootStates = async ({
-  target,
-  config,
-  product,
-  part,
-  url,
-  only,
-  preset,
-  sketch,
-  appShots,
-  appRoot,
-  warm,
-}) => {
+type LiveDesignOptions = Pick<
+  Parameters<ShootStates>[0],
+  'target' | 'config' | 'product' | 'part' | 'only' | 'preset' | 'sketch' | 'warm'
+>;
+type LiveDesignShot = { name: string; state: LiveState; design: Picture; designRegions: Region[] };
+type LiveStateProblem = { state: string; problem: string };
+type LiveDraw = {
+  live: { spec: LiveSpec; dir: string };
+  page: LivePage;
+  size: { width: number; height: number };
+  base: string;
+  browserFrom: string;
+  address: AddressInfo;
+  queue: ReturnType<typeof createDrawQueue>;
+  regions: RegionSelector[];
+};
+
+const drawLiveDesignStates = async <T>(
+  { target, config, product, part, only, preset, sketch, warm }: LiveDesignOptions,
+  useShot: (draw: LiveDraw) => (shot: LiveDesignShot) => T | Promise<T>,
+) => {
   if (!part.startsWith('pages/')) return `--live compares a pages part only, not ${part}`;
 
   const live = liveSpecOf({ target, product });
@@ -624,7 +632,6 @@ export const shootLiveStates: ShootStates = async ({
 
     const address = server.httpServer?.address() as AddressInfo;
     const base = `http://localhost:${address.port}`;
-    const fetchServed = fetchServedOf(reachableBaseOf(address));
     const system = createSystemModules({ target, config });
 
     const partShooter = createPartShooter({
@@ -645,11 +652,11 @@ export const shootLiveStates: ShootStates = async ({
     };
     const loaded = module.default?.states;
     const states = loaded && typeof loaded === 'object' && !Array.isArray(loaded) ? loaded : {};
-    const parts = partCoverOf({ target, product });
     const regions = partSelectorsOf({ target, product }).filter((entry) => entry.name !== part);
+    const regionNames = regions.map((entry) => entry.name);
     const slotFill = live.spec.frame ? frameContentOf(readFileSync(resolve(live.dir, live.spec.frame))) : null;
-    const appCache = appRoot ? liveShotCachesOf({ target, root: appRoot, browser: chromium.from }) : null;
-    const shotOf = async (name: string, state: LiveState): Promise<StateShot | null> => {
+    const ofShot = useShot({ live, page, size, base, browserFrom: chromium.from, address, queue, regions });
+    const shotOf = async (name: string, state: LiveState): Promise<T | LiveStateProblem | null> => {
       if (!(state.design in states)) {
         const problem = undesignedLiveProblemOf({ product, part, state: name, design: state.design, states });
 
@@ -670,6 +677,42 @@ export const shootLiveStates: ShootStates = async ({
         compose: state.compose ?? null,
         params: new URLSearchParams(),
       });
+      return ofShot({ name, state, design, designRegions: designRegionsOf(design.marks, regionNames) });
+    };
+    const entries = Object.entries(page.states).filter(([name]) => only === null || only.includes(name));
+    const settled = await Promise.allSettled(entries.map(([name, state]) => shotOf(name, state)));
+    const failed = settled.find((result) => result.status === 'rejected');
+
+    if (failed) throw failed.reason;
+
+    const found = settled.map((result) => (result.status === 'fulfilled' ? result.value : null));
+    const shots = found.flatMap((shot) => (shot === null ? [] : [shot]));
+    const waiting = entries.filter((_, index) => found[index] === null).map(([name]) => name);
+
+    return { states: page.states, shots, waiting };
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  } finally {
+    if (!warm) {
+      await shooter?.close();
+      await queue.close();
+      await server.close();
+    }
+  }
+};
+
+/** Measures the design side of each live state at the same viewport and placement as live compare. */
+export const shootLiveDesignRegions = (options: LiveDesignOptions) =>
+  drawLiveDesignStates(options, () => ({ name, designRegions }) => ({ state: name, regions: designRegions }));
+
+export const shootLiveStates: ShootStates = ({ url, appShots, appRoot, ...options }) =>
+  drawLiveDesignStates<StateShot>(options, ({ live, page, size, base, browserFrom, address, queue, regions }) => {
+    const { target, product } = options;
+    const parts = partCoverOf({ target, product });
+    const fetchServed = fetchServedOf(reachableBaseOf(address));
+    const appCache = appRoot ? liveShotCachesOf({ target, root: appRoot, browser: browserFrom }) : null;
+
+    return async ({ name, state, design, designRegions }) => {
       const cached = await appShots?.get(name);
       let appRegions: Region[] = typeof cached === 'object' ? cached.regions : [];
       const frozen = frozenAnimationsOf(design.markup ?? '');
@@ -734,33 +777,7 @@ export const shootLiveStates: ShootStates = async ({
             state: name,
             design: design.png,
             app,
-            regions: {
-              design: designRegionsOf(
-                design.marks,
-                regions.map((entry) => entry.name),
-              ),
-              app: appRegions,
-            },
+            regions: { design: designRegions, app: appRegions },
           };
     };
-    const entries = Object.entries(page.states).filter(([name]) => only === null || only.includes(name));
-    const settled = await Promise.allSettled(entries.map(([name, state]) => shotOf(name, state)));
-    const failed = settled.find((result) => result.status === 'rejected');
-
-    if (failed) throw failed.reason;
-
-    const found = settled.map((result) => (result.status === 'fulfilled' ? result.value : null));
-    const shots = found.filter((shot): shot is StateShot => shot !== null);
-    const waiting = entries.filter((_, index) => found[index] === null).map(([name]) => name);
-
-    return { states: page.states, shots, waiting };
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  } finally {
-    if (!warm) {
-      await shooter?.close();
-      await queue.close();
-      await server.close();
-    }
-  }
-};
+  });

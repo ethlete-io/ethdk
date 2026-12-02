@@ -9,10 +9,12 @@ import { createDesignServer } from '../serve';
 import { partFrameOf, viewportOf } from '../shot';
 import {
   awaitSettled,
+  bootKeyOf,
   Browser,
   createDrawQueue,
   INSPECT_BROWSER_ARGS,
   openFrame,
+  switchFrame,
   ThumbUnavailableError,
 } from '../thumb';
 import { yieldRun } from '../run-yield';
@@ -1097,7 +1099,7 @@ const FOCUS_CONTAINER = [
 
 export const PLAIN_CONTROL_SELECTOR = `:is(${PLAIN_CONTROLS.join(', ')}):not(${FOCUS_CONTAINER})`;
 
-const discoverControls = `((root) => {
+const discoverControls = (undeclaredOnly = false) => `((root) => {
   const LIKELY = ${JSON.stringify(LIKELY_CONTROLS)};
   const likely = LIKELY.join(', ');
   const container = ${JSON.stringify(FOCUS_CONTAINER)};
@@ -1142,7 +1144,7 @@ const discoverControls = `((root) => {
       } else if (rule.cssRules) walk(rule.cssRules, parent);
     }
   };
-  for (const sheet of document.styleSheets) {
+  for (const sheet of ${undeclaredOnly ? '[]' : 'document.styleSheets'}) {
     try {
       walk(sheet.cssRules, null);
     } catch {}
@@ -1169,15 +1171,36 @@ const discoverControls = `((root) => {
   const labelOf = (element) =>
     (element.getAttribute('aria-label') ?? element.innerText ?? element.textContent ?? '').replace(/\\s+/g, ' ').trim().slice(0, 60) || null;
   const found = [];
-  for (const element of root.querySelectorAll('*')) {
+  for (const element of root.querySelectorAll(${undeclaredOnly ? 'likely' : "'*'"})) {
     if (!rendered(element)) continue;
     const what = !element.matches(container) && LIKELY.find((selector) => element.matches(selector));
     if (what) {
       const inSdk = element.parentElement.closest(sdk);
       if (inSdk !== null && root.contains(inSdk)) continue;
-      found.push({ kind: 'control', what: what.startsWith('[') ? element.tagName.toLowerCase() + what : what, path: pathOf(element), label: labelOf(element), marked: markedOf(element), within: withinOf(element), owner: ownerOf(element)?.key ?? null, box: frameBoxOf(element), covered: isCovered(element), ...(element.matches(${JSON.stringify(INTERACTIVE_SELECTOR)}) ? { action: element.getAttribute('data-et-action') } : {}) });
+      const owner = ownerOf(element)?.key ?? null;
+      const marked = markedOf(element);
+      if (${undeclaredOnly} && (owner !== null || marked !== null)) continue;
+      found.push({
+        kind: 'control',
+        what: what.startsWith('[') ? element.tagName.toLowerCase() + what : what,
+        path: pathOf(element),
+        label: labelOf(element),
+        marked,
+        within: withinOf(element),
+        owner,
+        ${
+          undeclaredOnly
+            ? ''
+            : `
+        box: frameBoxOf(element),
+        covered: isCovered(element),
+        ...(element.matches(${JSON.stringify(INTERACTIVE_SELECTOR)}) ? { action: element.getAttribute('data-et-action') } : {}),
+        `
+        }
+      });
       continue;
     }
+    if (${undeclaredOnly}) continue;
     const cursor = getComputedStyle(element).cursor;
     const pointer = cursor === 'pointer' && getComputedStyle(element.parentElement).cursor !== 'pointer';
     if (!pointer && !hovered.has(element)) continue;
@@ -1427,6 +1450,7 @@ export const seeFrame = (options: {
     const parts = ${controlPartsOf}(element);
     const forced = new Set(parts.flatMap((part) => tokensOf(part, 'data-et-force')));
     for (const part of parts) if (forced.size > 0) part.setAttribute('data-et-force', [...forced].join(' '));
+    if (${options.undeclaredOnly ?? false}) return [];
     return [{
       id,
       owner,
@@ -1437,6 +1461,12 @@ export const seeFrame = (options: {
       ...tagged(element),
     }];
   });
+  ${
+    options.undeclaredOnly
+      ? `return {
+    controls: [], surfaces: [], found: ${discoverControls(true)}(root), items: [], overrides: [], backdrop: null,
+  };`
+      : `
   const partRoot = [root, ...root.querySelectorAll('[data-et-part]')].find((element) => (element.getAttribute('data-et-part') ?? '').split(' ').includes(${JSON.stringify(options.part)}));
   const surfaces = [...root.querySelectorAll('[data-et-surface]')].filter((element) => ownerOf(element) === null && !(element === partRoot && element.getAttribute('data-et-surface') === '')).map((element) => ({
     id: element.getAttribute('data-et-surface'),
@@ -1444,17 +1474,16 @@ export const seeFrame = (options: {
     options: [...element.querySelectorAll(${JSON.stringify(OPTION_SELECTOR)})].filter((option) => ownerOf(option) === null && shown(option)).map((option) => ({ ...tagged(option), named: option.id !== '' && named.has(option.id), keyboard: isKeyboard(option) })),
   }));
   const discover = ${options.discover};
-  if (${options.undeclaredOnly ?? false}) return {
-    controls: [], surfaces: [], found: ${discoverControls}(root), items: [], overrides: [], backdrop: null,
-  };
   return {
     controls,
     surfaces,
-    found: discover ? ${discoverControls}(root) : [],
+    found: discover ? ${discoverControls()}(root) : [],
     items: discover ? ${discoverItems}(root) : [],
     overrides: discover ? ${findOverrides}(${JSON.stringify(options.ownCss)}) : [],
     backdrop: discover ? ${findDemoBackdrop(options.part)}(root) : null,
   };
+  `
+  }
 })()`;
 
 const forceOn = ({
@@ -1542,14 +1571,18 @@ const seeFrames = async (options: {
       page,
       frame,
       outcome,
+      switched,
     }: {
       page: Page;
       frame: CompleteFrame;
       outcome: (typeof outcomes)[number];
+      switched: boolean;
     }) => {
-      await page.setViewportSize(viewportOf(frame.size));
-      await openFrame(page, `${base}/frame.html?${frame.search}`);
-      await page.addStyleTag({ content: NO_MOTION });
+      if (!switched) {
+        await page.setViewportSize(viewportOf(frame.size));
+        await openFrame(page, `${base}/frame.html?${frame.search}`);
+      }
+      const noMotion = await page.addStyleTag({ content: NO_MOTION });
       await awaitSettled(page);
 
       const found = (await page.evaluate(
@@ -1562,6 +1595,8 @@ const seeFrames = async (options: {
           clip: frame.clip,
         }),
       )) as Seen;
+
+      if (undeclaredOnly) await noMotion.evaluate((style) => (style as ChildNode).remove());
 
       if ('refused' in found) {
         outcome.refused = `${frame.state}: ${found.refused}`;
@@ -1676,6 +1711,7 @@ const seeFrames = async (options: {
     const lanes: Promise<void>[] = [];
     const seeOnPage = async (giveBack: (() => void) | null) => {
       const page = await context.newPage();
+      let booted: string | null = null;
 
       try {
         if (requested)
@@ -1686,8 +1722,14 @@ const seeFrames = async (options: {
           const outcome = outcomes[index] as (typeof outcomes)[number];
 
           try {
-            await seeOne({ page, frame, outcome });
+            const boot = undeclaredOnly ? bootKeyOf(frame.search) : null;
+            const switched =
+              boot !== null && boot === booted && (await switchFrame(page, frame.state).catch(() => false));
+
+            await seeOne({ page, frame, outcome, switched });
+            booted = boot;
           } catch (error) {
+            booted = null;
             outcome.refused = `${frame.state}: design check could not draw this frame (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`;
           }
 
