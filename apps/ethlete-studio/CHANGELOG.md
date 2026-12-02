@@ -1,5 +1,11 @@
 # ethlete-studio
 
+## 0.2.0-next.51
+
+### Patch Changes
+
+- Reset failed send feedback when starting a new System page comment draft and align the design harness with the selected thread state.
+
 ## 0.2.0-next.50
 
 ### Patch Changes

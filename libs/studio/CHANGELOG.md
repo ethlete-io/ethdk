@@ -1,5 +1,12 @@
 # @ethlete/studio
 
+## 0.1.0-next.8
+
+### Patch Changes
+
+- `design check` reports why it skipped a part's action checks.
+- Design runs no longer wait forever on a lib build reader whose pid now belongs to another user's process.
+
 ## 0.1.0-next.7
 
 ### Patch Changes
