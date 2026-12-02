@@ -65,8 +65,8 @@ task auto-syncing a lib's `package.json` `dependencies` (it prunes deps you stop
 
 ### Nx Cloud is temporarily off
 
-Every workflow sets `NX_NO_CLOUD: 'true'`; run `export NX_NO_CLOUD=true` locally too. To re-enable, delete
-the `env:` block from `.github/workflows/*.yml` (`neverConnectToCloud` does **not** work here).
+Every workflow sets `NX_NO_CLOUD: 'true'`, and the root `.env` sets it for every local `nx` call. To re-enable,
+delete the `env:` block from `.github/workflows/*.yml` and the line from `.env` (`neverConnectToCloud` does **not** work here).
 
 ## Releasing
 
