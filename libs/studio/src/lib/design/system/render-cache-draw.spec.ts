@@ -224,6 +224,24 @@ describe('render inspect cache', () => {
     expect(warm.output).toEqual(cold.output);
   });
 
+  it('draws each frame once when two checks of one run ask for it at the same time', async () => {
+    const checked = () =>
+      renderIssuesOf({
+        target,
+        config: {} as never,
+        jobs: [{ product: 'studio', sketch: null, parts: null }],
+        chromiumOf: async () => ({ chromium: {} as never, from: '/playwright' }),
+        warm: warmOn(1),
+        cached: true,
+      });
+    const [first, second] = await Promise.all([checked(), checked()]);
+    const counts = draws.take();
+
+    expect(drawnMoreThanOnce(counts)).toEqual([]);
+    expect([...new Set([...counts.keys()].map((key) => key.split(' ')[1]))].sort()).toEqual(['a', 'b', 'c']);
+    expect(second).toEqual(first);
+  });
+
   it('hits after a resident restart on another port, whose host is in urls and bodies', async () => {
     await check(1);
 

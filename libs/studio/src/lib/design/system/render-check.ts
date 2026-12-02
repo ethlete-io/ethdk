@@ -1412,6 +1412,8 @@ type InspectedGroup = {
   loads: number[][];
 };
 
+const inspecting = new Map<string, Promise<RenderIssue[] | null>>();
+
 const inspect = async (options: {
   browser: Browser;
   base: string;
@@ -1443,6 +1445,21 @@ const inspect = async (options: {
   let at = 0;
 
   const tookOf = new Map<Frame[], number>();
+  const drawing = new Map<string, (issues: RenderIssue[] | null) => void>();
+  const shareOf = (key: string) => {
+    const shared = `${base} ${key}`;
+    let answer: (issues: RenderIssue[] | null) => void = () => undefined;
+
+    inspecting.set(shared, new Promise((resolve) => (answer = resolve)));
+    drawing.set(key, (issues) => {
+      drawing.delete(key);
+      inspecting.delete(shared);
+      answer(issues);
+    });
+  };
+  const shared = (key: string | null, issues: RenderIssue[] | null) => {
+    if (key) drawing.get(key)?.(issues);
+  };
 
   const finished = (group: Frame[], { issues, started }: { issues: RenderIssue[]; started: number }) => {
     issuesOf.set(group, issues);
@@ -1474,11 +1491,20 @@ const inspect = async (options: {
           const started = Date.now();
           const key = cache ? cacheKeyOf([cache.salt, group]) : null;
           const hit = cache && key ? await servedHitOf(cache, key) : null;
+          const cached = hit && isCacheableRender(hit) ? hit : null;
+          const other = key && !cached ? inspecting.get(`${base} ${key}`) : undefined;
 
-          if (!hit || !isCacheableRender(hit))
+          if (key && !cached && !other) shareOf(key);
+
+          const drawn = cached ?? (await other) ?? null;
+
+          if (!drawn || !isCacheableRender(drawn)) {
+            if (key && !drawing.has(key)) shareOf(key);
+
             return { frames: group, key, started, requested: [], loads: loadsOf(group) };
+          }
 
-          finished(group, { issues: hit, started });
+          finished(group, { issues: drawn, started });
         }
 
         return null;
@@ -1529,6 +1555,7 @@ const inspect = async (options: {
               ]
             : [];
 
+          shared(group.key, null);
           finished(group.frames, { issues: timedOut, started: group.started });
 
           return;
@@ -1555,6 +1582,8 @@ const inspect = async (options: {
               sketch: first.sketch,
             });
 
+        shared(group.key, groupIssues);
+
         if (cache && group.key && isCacheableRender(groupIssues))
           await writeServed(cache, { key: group.key, requested: group.requested, value: groupIssues });
 
@@ -1562,6 +1591,7 @@ const inspect = async (options: {
       },
     });
   } finally {
+    [...drawing.values()].forEach((answer) => answer(null));
     await context.close();
   }
 
