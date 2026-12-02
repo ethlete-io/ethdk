@@ -28,7 +28,7 @@ const pixelsOf = (png: Buffer): Pixels | null => {
   }
 };
 
-const samePicture = (one: Pixels | null, two: Pixels | null) => {
+const samePicture = (one: Pixels | null | undefined, two: Pixels | null | undefined) => {
   if (!one || !two || one.width !== two.width || one.height !== two.height) return false;
 
   for (let at = 0; at < one.data.length; at++)
@@ -86,11 +86,21 @@ export const sameStateLinesOf = async (options: {
       const names = Object.keys(loaded['states']);
       const requiredByGrid = requiredByGridOf(loaded);
       const frames = framesOf(loaded, drawnPart.layer === 'pages' ? Object.keys(product.presets) : null);
-      const pictures = await Promise.all(
-        names.map((state) =>
-          Promise.all(
-            frames.map((frame) =>
-              pictureOf({
+      let pairs = names.flatMap((one, index) =>
+        names
+          .slice(index + 1)
+          .filter((other) => !requiredByGrid(one, other))
+          .map((other) => [one, other] as const),
+      );
+
+      for (const frame of frames) {
+        if (pairs.length === 0) break;
+
+        const states = new Set(pairs.flat());
+        const pictures = new Map(
+          await Promise.all(
+            [...states].map(async (state) => {
+              const pixels = await pictureOf({
                 product: product.name,
                 part: target,
                 state,
@@ -98,27 +108,23 @@ export const sameStateLinesOf = async (options: {
                 sketch: on,
                 params: new URLSearchParams(),
                 priority: 'low',
-              }).then((picture) => pixelsOf(picture.png)),
-            ),
-          ).catch(() => null),
-        ),
-      );
+              })
+                .then((picture) => pixelsOf(picture.png))
+                .catch(() => null);
 
-      names.forEach((one, index) => {
-        const shots = pictures[index];
+              return [state, pixels] as const;
+            }),
+          ),
+        );
 
-        for (let other = index + 1; other < names.length; other++) {
-          const seen = pictures[other];
+        pairs = pairs.filter(([one, other]) => samePicture(pictures.get(one), pictures.get(other)));
+      }
 
-          if (requiredByGrid(one, names[other] as string)) continue;
-
-          if (shots && seen && shots.every((pixels, frame) => samePicture(pixels, seen[frame] ?? null)))
-            lines.push(
-              `${sketch.target} ${variant}: ${target} ${one} draws the same as ${names[other]} in every frame - ` +
-                `give one a change the user sees, or drop it`,
-            );
-        }
-      });
+      for (const [one, other] of pairs)
+        lines.push(
+          `${sketch.target} ${variant}: ${target} ${one} draws the same as ${other} ` +
+            'in every frame - give one a change the user sees, or drop it',
+        );
     }
 
   return lines;

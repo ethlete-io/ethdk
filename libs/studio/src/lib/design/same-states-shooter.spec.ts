@@ -33,5 +33,6 @@ describe('sameStateLines in a ready run', () => {
     await sameStateLines(options);
 
     expect(vi.mocked(createPartShooter)).toHaveBeenCalledTimes(1);
+    expect(createPartShooter).toHaveBeenCalledWith(expect.objectContaining({ pagesPerBoot: 2 }));
   });
 });

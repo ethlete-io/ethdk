@@ -662,6 +662,7 @@ export const createPartShooter = (options: {
   defaultWidthOf?: (address: Pick<PartAddress, 'product' | 'part' | 'sketch'>) => Promise<number | null>;
   store?: ShotStore;
   queue?: ReturnType<typeof createDrawQueue>;
+  pagesPerBoot?: number;
   /** Called when a part's picture changed although no `forget` or announced `clear` dropped it. */
   changed?: (part: DrawnPart) => void;
   /** Shoots a state in the product's harness app, for `source=app`; without it the route refuses that source. */
@@ -711,14 +712,31 @@ export const createPartShooter = (options: {
   // The shooter number keeps a page another shooter left on its drawing, of another server or edit, from being lent as booted.
   const bootOf = (frame: Frame) =>
     frame.checker || frame.textless || frame.titleless ? null : `${shooter}.${edits} ${bootKeyOf(frame.search)}`;
-  const turnOf = (frame: Frame) => {
+  const pagesPerBoot = options.pagesPerBoot ?? 1;
+  const nextPages = new Map<string, number>();
+  const drawSlotOf = (frame: Frame) => {
     const boot = bootOf(frame);
 
-    return boot === null ? null : JSON.stringify([contextOf(frame), boot]);
+    if (boot === null) return { pageIndex: null, turn: null };
+
+    const turn = JSON.stringify([contextOf(frame), boot]);
+
+    if (pagesPerBoot === 1) return { pageIndex: null, turn };
+
+    const pageIndex = nextPages.get(turn) ?? 0;
+
+    nextPages.set(turn, (pageIndex + 1) % pagesPerBoot);
+
+    return { pageIndex, turn: JSON.stringify([turn, pageIndex]) };
   };
 
-  const draw = (browser: Browser, frame: Frame): Promise<Picture> => {
-    const boot = bootOf(frame);
+  const draw = (
+    browser: Browser,
+    { frame, pageIndex }: { frame: Frame; pageIndex: number | null },
+  ): Promise<Picture> => {
+    let boot = bootOf(frame);
+
+    if (boot !== null && pageIndex !== null) boot = JSON.stringify([boot, pageIndex]);
 
     return warmPages.run(
       {
@@ -1008,8 +1026,10 @@ export const createPartShooter = (options: {
       titleless,
       fitHeight: options.fitHeight ?? false,
     };
-    const drawHere = () =>
-      (waiting.queued = drawQueue.run(
+    const drawHere = () => {
+      const { pageIndex, turn } = drawSlotOf(frame);
+
+      waiting.queued = drawQueue.run(
         (browser) => {
           const gone = options.gone?.();
           const startedAt = performance.now();
@@ -1018,14 +1038,17 @@ export const createPartShooter = (options: {
 
           return gone
             ? Promise.reject(gone)
-            : draw(browser, frame).then((picture) => {
+            : draw(browser, { frame, pageIndex }).then((picture) => {
                 drawStarts.set(picture, startedAt);
 
                 return picture;
               });
         },
-        { want: waiting.wants, turn: turnOf(frame) },
-      ));
+        { want: waiting.wants, turn },
+      );
+
+      return waiting.queued;
+    };
 
     const { address } = options;
     const shared = address && !options.fresh ? store : undefined;

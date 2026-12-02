@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readConfig } from './design-config';
 import { PictureOf } from './merge-compare';
 import { sameStateLinesOf } from './same-states';
@@ -123,5 +123,27 @@ describe('sameStateLinesOf', () => {
     expect(
       await sameStateLinesOf({ product, sketch, load: loadOf(['danger', 'danger-hover']), pictureOf: clientRun }),
     ).toEqual([]);
+  });
+
+  it('draws later widths only for pairs that still match', async () => {
+    const { product, sketch } = buttonSketch();
+    const states = { rest: {}, 'sort-header': {}, 'row-hover': {} };
+    const load: SketchPartLoader = async () => ({
+      default: { states, widths: [300, 600, 900] },
+    });
+    const pictureOf = vi.fn<PictureOf>((address) => {
+      const changesAtWidth = address.state === 'sort-header' && address.width === 600;
+
+      return sdkTable({ ...address, state: changesAtWidth ? 'row-hover' : address.state });
+    });
+
+    expect(await sameStateLinesOf({ product, sketch, load, pictureOf })).toEqual([]);
+    expect(pictureOf.mock.calls.map(([{ state, width }]) => [state, width])).toEqual([
+      ['rest', 300],
+      ['sort-header', 300],
+      ['row-hover', 300],
+      ['rest', 600],
+      ['sort-header', 600],
+    ]);
   });
 });

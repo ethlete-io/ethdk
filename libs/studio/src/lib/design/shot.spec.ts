@@ -795,6 +795,41 @@ describe('createPartShooter', () => {
     await Promise.all(asked);
   });
 
+  it('reuses two pages for a batch of frames with the same boot', async () => {
+    const { target, system } = acme();
+    const shots = createPartShooter({
+      target,
+      base: 'http://localhost:1',
+      system,
+      chromiumOf: withBrowser,
+      pagesPerBoot: 2,
+    });
+    const part = 'product=acme&part=components/card';
+    const sameBoot = () => drawnUrls().filter((url) => !url.includes('interaction='));
+    let release = () => undefined as void;
+    const held = new Promise<void>((done) => (release = done));
+    const opening = goto.getMockImplementation();
+
+    closing.push(() => shots.close());
+    onTestFinished(() => void goto.mockImplementation(opening as never));
+    goto.mockImplementation((url) =>
+      url.includes('interaction=') || url === 'about:blank' ? Promise.resolve() : held,
+    );
+
+    const batch = Array.from({ length: 6 }, (_, index) => ask(shots, `${part}&state=s${index}`));
+
+    try {
+      await ask(shots, `${part}&state=long&interaction=hover`);
+      expect(sameBoot()).toHaveLength(2);
+    } finally {
+      release();
+      await Promise.all(batch);
+    }
+
+    expect(sameBoot()).toHaveLength(2);
+    expect(switchedStates()).toHaveLength(4);
+  });
+
   it('draws the active frame of a newly shown view next, then its visible cells, before the backlog of the old view', async () => {
     const { shots } = acme();
     let release = () => undefined as void;

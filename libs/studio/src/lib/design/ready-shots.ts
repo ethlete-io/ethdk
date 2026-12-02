@@ -65,6 +65,7 @@ export const shooterOf = (
       base,
       system: createSystemModules({ target: options.target, config: options.config }),
       queue,
+      pagesPerBoot: options.warm?.perRun ? 2 : 1,
       store: storeOf(),
     });
 
