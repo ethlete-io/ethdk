@@ -5,11 +5,10 @@ import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readConfig } from './design-config';
 import { createTestDesignServer } from './design-server.fixtures';
-import { settleFrames } from './settle-frames';
 import { partKeyOf } from './system/resolve-product';
 import { reachableBaseOf } from './system/served-cache';
 import { createSystemModules, productModuleIdOf } from './system/system-modules';
-import { facesInUse, openFrame, switchFrame } from './thumb';
+import { awaitFonts, facesInUse, openFrame, switchFrame } from './thumb';
 
 const TARGET = resolve(__dirname, '../../../../..');
 const RED_FILE = resolve(__dirname, 'font-proof-red.json');
@@ -104,10 +103,18 @@ const systemFontsOf = async (session: CDPSession) => {
   };
   const failing = new Map<string, string>();
 
-  for (const { nodeId, path } of textElementsOf(root)) {
-    const { fonts } = (await session.send('CSS.getPlatformFontsForNode', { nodeId })) as unknown as {
-      fonts: PlatformFont[];
-    };
+  const platformFonts = await Promise.all(
+    textElementsOf(root).map(async ({ nodeId, path }) => ({
+      path,
+      fonts: (
+        (await session.send('CSS.getPlatformFontsForNode', { nodeId })) as unknown as {
+          fonts: PlatformFont[];
+        }
+      ).fonts,
+    })),
+  );
+
+  for (const { path, fonts } of platformFonts) {
     const system = fonts.filter((font) => !font.isCustomFont).map((font) => font.familyName);
 
     if (system.length > 0) failing.set(path, `${path}: ${system.join(', ')}`);
@@ -179,7 +186,7 @@ describe('fonts of every committed design part', () => {
           if (index === 0 || !(await switchFrame(page, state)))
             await openFrame(page, `${base}/frame.html?${new URLSearchParams({ product, part: key, state, fit: '' })}`);
 
-          await settleFrames(page);
+          for (const frame of page.frames()) await awaitFonts(frame);
 
           const why = (await page.evaluate(undrawnOf)) as string | null;
 
