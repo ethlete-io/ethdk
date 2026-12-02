@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-next.113
+
+### Patch Changes
+
+- Keep the scrollable’s edge fade and arrow off during elastic overscroll on Safari.
+- A drag-to-dismiss swipe that can scroll a container under the pointer (a tab bar) scrolls it and no longer closes the sheet.
+- Overlay routers skip their slide and close animations when the browser has already animated a history navigation.
+- `et-scrollable` no longer sets the host class `et-scrollable--has-partial-items`. Style on `et-scrollable--can-scroll` together with `et-scrollable--is-at-start` or `et-scrollable--is-at-end` instead. `@ethlete/cdk` keeps the class.
+- Scrollable masks show on every edge that can still scroll, also when no item is cut off. `--et-scrollable-mask-start-size` and `--et-scrollable-mask-end-size` size one side; `0px` turns it off.
+- Overlays opened during a user gesture focus an available initial text field immediately so iOS Safari can open the keyboard.
+- Sheet overshoot stays filled during the opening bounce and rubber-band drag when the app adds a shadow to the pane.
+
 ## 1.0.0-next.112
 
 ### Minor Changes
