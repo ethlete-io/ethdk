@@ -36,8 +36,8 @@ import {
   developerReasons,
 } from './shared/build-ready';
 import { buildReadyView } from './build-ready-footer';
+import { commentDraft } from '@system/components/comment-draft';
 import {
-  commentDraftAt,
   commentLayer,
   commentList,
   commentModeHint,
@@ -276,10 +276,7 @@ const popover = async (
     </div>`,
   });
   return {
-    body: html`<div
-      class="absolute bottom-[calc(100%+var(--space-1))] left-1/2 mb-2.5"
-      style="transform: translate3d(-50%, 0, 0)"
-    >
+    body: html`<div class="absolute bottom-full left-1/2 mb-2.5" style="transform: translate3d(-50%, 0, 0)">
       ${dialog.body}
     </div>`,
     styles: dialog.styles + (exceptions?.styles ?? '') + build.styles,
@@ -325,13 +322,14 @@ export default definePart<{
   send?: SendPhase;
   reason?: string;
   thread?: number;
+  selectedThread?: number;
   build?: 'one-blocker' | 'checking' | 'blocked-checking' | 'direct-edit';
   blockersOpen?: boolean;
   call?: 'open' | 'transferred';
   developer?: boolean;
 }>({
   note: 'The System page: the shell, a quiet collapsible tree of the product parts, and the infinite canvas. A product without parts shows a short line in the panel and a centred card on the canvas, the same card as the empty Flows page: a ghost of four boxes, a title, what the layers are, an example prompt for the agent and a copy button. At the bottom centre of the canvas the sketch bar holds two icon buttons: the Kommentar toggle and the open points, a speech bubble with a small count badge in the accent colour from one open point on, no badge at nothing open, and the tooltip n offen or Nichts offen; its popover opens centred above it with the arrow from its centre; at the screen edge it shifts further and the arrow follows the chip. The Kommentar toggle turns comment mode on: each frame becomes a crosshair target, and a click opens a draft at that point with a text field, Abbrechen and Senden. While a comment is sent, the field and Abbrechen are disabled and Senden shows a spinner; a failed send keeps the text: a network or server error shows "Kommentar nicht gesendet. Erneut versuchen." under the field and turns Senden into Erneut senden; a send the server refuses with a 4xx shows the server reason there and keeps Senden, with no retry. The open-points popover also lists the exceptions of the part as an Ausnahmen group, each with its reason, state and a Freigeben button, and ends in a footer with the computed build-ready status as a badge (Baubereit, Nicht baubereit (n) in the warning colour, Wird geprüft only while slow rules run and no blocker is definite: as soon as one blocker is definite the badge reads Nicht baubereit, even while a slow rule still runs, ADR 0270); Gründe opens the blockers grouped by kind, and a direct edit offers Sketch öffnen; the chip counts the exceptions with the points. A failed listing read shows an error card centred in the canvas, like the empty-product card: a small error icon, the title Auflistung fehlgeschlagen, the server reason as the muted line, for example "missing build: pages/system", and an Erneut laden button; the tree is empty and there are no frames and no open-points chip. Steht statt eines Teils ein Hinweis auf der Fläche (Design-Server nicht gestartet, Lesefehler), zeigt sie eine Karte wie die leere Seite: ein Icon, ein kurzer Titel und darunter der Hinweis; keine Rahmen, kein Chip, keine Kommentar-Taste. A legacy call has no header bar: its headline and slug sit top left on the canvas, and top right the surface and colour theme switches and Als übertragen markieren, which turns into an übertragen badge. A part with 12 or more states opens on the states with an open comment and folds the rest behind a pill at the bottom centre of the canvas: "13 weitere Zustände eingeklappt" and the disclosure Alle Zustände zeigen, which shows every state and leaves only the disclosure, open, in the pill. When no state or every state has an open comment, nothing folds.',
-  madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-6', 'design check'],
+  madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-6', 'design check', 'codex'],
   implements: {
     route: '/',
     component: 'apps/ethlete-studio/src/app/design-parts/system-page/system-page.component.ts',
@@ -355,6 +353,7 @@ export default definePart<{
         'comments-mode',
         'comments-draft',
         'thread',
+        'thread-closed',
         'thread-own',
       ],
     },
@@ -412,6 +411,7 @@ export default definePart<{
     'comments-mode': { closed: true, comments: true, commentMode: true },
     'comments-draft': { closed: true, comments: true, commentMode: true, draft: '' },
     thread: { closed: true, comments: true, thread: 1 },
+    'thread-closed': { closed: true, comments: true, selectedThread: 1 },
     'thread-own': { closed: true, comments: true, thread: 0 },
     'one-blocker': { nothingOpen: true, build: 'one-blocker' },
     checking: { nothingOpen: true, build: 'checking' },
@@ -449,6 +449,7 @@ export default definePart<{
     'comments-draft': 'A draft beside existing pins; check that the draft pin does not cover a numbered pin.',
     thread:
       'The second pin opened as its thread card beside its pin on the frame; check the four messages, Zurückziehen under each own message, Erledigen, the focused empty reply field and the disabled Antworten.',
+    'thread-closed': 'The second thread closed; check that its row and pin stay selected.',
     'thread-own':
       'A thread the user started, with their own reply last; check Zurückziehen under the root and under the own reply, the selected first pin and the focused reply field.',
     'one-blocker': 'One definite blocker; check that the badge reads Nicht baubereit (1) in the warning colour.',
@@ -499,6 +500,7 @@ export default definePart<{
     send,
     reason,
     thread,
+    selectedThread = 0,
     build,
     blockersOpen = false,
     call,
@@ -588,9 +590,9 @@ export default definePart<{
       ? html`<div class="w-md h-45" ${slot('shot')}></div>`
       : html`<div class="min-w-md min-h-45" ${slot('shot')}>${stateGrid(stepperGrid())}</div>`;
     const at = comments ? 'left-[calc(38%+var(--space-6))] top-[42%]' : DRAFT_AT;
-    const writing = draft === undefined ? undefined : await commentDraftAt(at, { text: draft, phase: send, reason });
+    const writing = draft === undefined ? undefined : await commentDraft({ text: draft, phase: send, reason });
     const target = commentLayer(FARN_PART, comments ? 'comments-draft' : 'comment-draft');
-    const selected = writing ? -1 : (thread ?? 0);
+    const selected = writing ? -1 : (thread ?? selectedThread);
     const pins = comments ? commentPins(PART_THREADS, selected) + (writing ? draftPin(DRAFT_AT) : '') : '';
     const opened =
       thread === undefined
@@ -598,13 +600,15 @@ export default definePart<{
         : await threadCardAt(CARD_AT[thread] ?? '', {
             place: `${PART_THREADS[thread]?.part ?? ''} › ${PART_THREADS[thread]?.state ?? ''}`,
             messages: PART_MESSAGES[thread] ?? [],
-            closeTo: 'comments',
+            closeTo: thread === 0 ? 'comments' : 'thread-closed',
           });
     const hint = commentMode && draft === undefined ? commentModeHint() : undefined;
     const body =
       commentMode || comments
         ? html`<div class="relative">
-            ${shot}${pins}${commentMode ? target : ''}${writing?.body ?? ''}${opened?.body ?? ''}
+            ${shot}${pins}${commentMode ? target : ''}${
+              writing ? html`<div class="absolute z-4 ${at}">${writing.body}</div>` : ''
+            }${opened?.body ?? ''}
           </div>`
         : shot;
     const frames = await canvasView([canvasFrame(FARN_PART, body)], '100%', {}, 'w-full', true);
@@ -617,9 +621,11 @@ export default definePart<{
       commentMode,
       acting && thread === undefined
         ? comments
-          ? commentMode
-            ? 'comments'
-            : 'comments-mode'
+          ? selectedThread === 0
+            ? commentMode
+              ? 'comments'
+              : 'comments-mode'
+            : 'emit:commentModeChange'
           : commentMode
             ? 'points-closed'
             : 'comment-mode'
@@ -656,6 +662,7 @@ export default definePart<{
           <div
             class="pointer-events-auto relative flex items-center gap-space-2 p-space-1 font-ui ${TRAY}"
             role="toolbar"
+            data-et-auto-surface
             data-sk-toolbar
           >
             ${comment.body}<span class="relative flex">${toggle.body}${dialog?.body ?? ''}</span>
