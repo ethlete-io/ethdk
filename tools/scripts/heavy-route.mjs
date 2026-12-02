@@ -31,6 +31,29 @@ const NEEDS_CARGO = /\bstudio:e2e\b|ethlete-studio\/e2e\//;
 const TANK_JOB = /\b(build|serve|storybook|e2e|playwright|tauri|cargo|affected|design|push-suite|release)\b/i;
 const UNIT_JOB = /\b(lint|eslint|typecheck|tsc|vitest|jest|test|coverage)\b/i;
 const SPEC_FILE = /\.(spec|test)\.[cm]?[jt]sx?$/;
+const SELECTS_MANY_SPECS = /^(related|--changed(=.*)?|--shard(=.*)?)$/;
+const DRAWS_IN_A_BROWSER = /playwright|chromium/i;
+
+/**
+ * Whether a unit job can draw in a browser, whose text metrics differ on macOS from the Linux of CI: it selects an
+ * unknown set of specs (`vitest related`, `--changed`, `--shard`), or a spec file it names loads Playwright or
+ * Chromium.
+ */
+export const jobMayNeedLinuxBrowser = (command, cwd = process.cwd()) => {
+  const words = command.join(' ').split(/\s+/).filter(Boolean);
+  if (!UNIT_JOB.test(words.filter((word) => !word.includes('/')).join(' '))) return false;
+  if (words.some((word) => SELECTS_MANY_SPECS.test(word))) return true;
+  return words
+    .map((word) => word.replace(/['"]/g, ''))
+    .filter((word) => SPEC_FILE.test(word))
+    .some((file) => {
+      try {
+        return DRAWS_IN_A_BROWSER.test(readFileSync(resolve(cwd, file), 'utf8'));
+      } catch {
+        return false;
+      }
+    });
+};
 
 const playwrightConfig = (words, cwd) => {
   const at = words.findIndex((word) => word === '--config' || word === '-c');
@@ -95,7 +118,7 @@ export const jobMachine = (command, cwd = process.cwd()) => {
   if (NEEDS_CARGO.test(command.join(' '))) return 'tank';
   if (WEBKIT.test(verbs)) return 'mac';
   if (TANK_JOB.test(verbs)) return 'tank';
-  if (UNIT_JOB.test(verbs)) return specFiles.length === 1 ? 'mac' : 'rack';
+  if (UNIT_JOB.test(verbs)) return specFiles.length === 1 && !jobMayNeedLinuxBrowser(command, cwd) ? 'mac' : 'rack';
   return 'tank';
 };
 

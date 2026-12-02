@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   jobIsPinned,
   jobMachine,
+  jobMayNeedLinuxBrowser,
   machineHealth,
   machineOrder,
   MACHINES,
@@ -138,12 +139,13 @@ const runMachines = (command, wanted, remoteOpts) => {
     process.env.HEAVY_ROUTE !== 'off' &&
     !jobIsPinned(command) &&
     (preferred !== 'tank' || remoteOpts.movable || remoteOpts.fetch.length > 0);
+  const noMac = wanted !== 'mac' && jobMayNeedLinuxBrowser(command);
   let loaded = false;
   const order = machineOrder({
     preferred,
     movable,
     tankLoaded: () => (loaded = tankIsLoaded()),
-    usable: (machine) => usableRemote(machine),
+    usable: (machine) => !(machine === 'mac' && noMac) && usableRemote(machine),
     limited: Boolean(remoteOpts.cpus),
   });
   if (loaded && order.length > 1) console.error(`heavy: tank is loaded, trying ${order.join(', ')}`);

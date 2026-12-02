@@ -3,7 +3,15 @@ import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { jobIsPinned, jobMachine, machineOrder, probeScript, probeVerdict, remoteSuite } from './heavy-route.mjs';
+import {
+  jobIsPinned,
+  jobMachine,
+  jobMayNeedLinuxBrowser,
+  machineOrder,
+  probeScript,
+  probeVerdict,
+  remoteSuite,
+} from './heavy-route.mjs';
 import { NO_VERDICT_EXIT } from './remote-run.mjs';
 import { tempDir } from './temp-dir.mjs';
 
@@ -117,7 +125,8 @@ test('a command goes to the machine of its job class', () => {
     [['npx nx run-many -t test --projects=components'], 'rack'],
     [['node', '--test', 'tools/scripts/a.spec.mjs', 'tools/scripts/b.spec.mjs'], 'rack'],
     [['npx', 'vitest', 'run', '--coverage'], 'rack'],
-    [['npx', 'vitest', 'related', '--run', 'libs/studio/src/lib/design/thumb.spec.ts'], 'mac'],
+    [['npx', 'vitest', 'related', '--run', 'libs/studio/src/lib/design/thumb.spec.ts'], 'rack'],
+    [['npx', 'vitest', '--run', 'libs/none/plain.spec.ts'], 'mac'],
     [['npx', 'playwright', 'test', '--project=webkit'], 'mac'],
     [['yarn', 'studio:e2e', '--engine', 'webkit', '--workers', '2'], 'tank'],
     [['node', 'apps/ethlete-studio/e2e/canvas.e2e.mjs', '--engine', 'webkit'], 'tank'],
@@ -492,4 +501,30 @@ test('a --cpus run never falls back to an unlimited tank run', () => {
   });
   assert.doesNotMatch(busy.stdout, /ran-unlimited/);
   assert.match(busy.stderr, /slots are taken/);
+});
+
+test('a run that may draw in a browser never goes to the Mac', () => {
+  const dir = tempDir('heavy-browser-spec-');
+  writeFileSync(join(dir, 'draws.spec.ts'), "import { chromium } from 'playwright';\n");
+  writeFileSync(join(dir, 'plain.spec.ts'), "it('adds', () => {});\n");
+
+  assert.equal(jobMachine(['npx', 'vitest', '--run', 'plain.spec.ts'], dir), 'mac');
+  assert.equal(jobMachine(['npx', 'vitest', '--run', 'draws.spec.ts'], dir), 'rack');
+  assert.equal(jobMachine(['npx', 'vitest', 'related', '--run', 'part.ts', 'plain.spec.ts'], dir), 'rack');
+  assert.equal(jobMayNeedLinuxBrowser(['npx', 'vitest', '--changed', '--run'], dir), true);
+  assert.equal(jobMayNeedLinuxBrowser(['npx', 'vitest', '--run', 'plain.spec.ts'], dir), false);
+  assert.equal(jobMayNeedLinuxBrowser(['yarn', 'build'], dir), false);
+});
+
+test('a vitest related run on a loaded tank with rack down waits on tank, never on the Mac', () => {
+  const ctx = setup();
+  loadTank(ctx);
+  writeFileSync(join(ctx.dir, 'probe-rack'), 'free_kb=3145728 disk=C:\n');
+  const result = spawnSync(
+    process.execPath,
+    [heavy, 'run', '--movable', '--', 'npx', 'vitest', 'related', '--run', 'a.ts', 'b.spec.ts'],
+    { cwd: ctx.repo, env: ctx.env, encoding: 'utf8', timeout: 4000 },
+  );
+  assert.deepEqual(ctx.remoteCalls(), [], result.stderr);
+  assert.match(result.stderr, /rack has 3\.0 GB free on C:, skipping it/);
 });
