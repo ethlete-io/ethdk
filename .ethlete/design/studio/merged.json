@@ -218,9 +218,9 @@
     "at": "2026-11-27T14:03:06.759Z"
   },
   "pages/system": {
-    "hash": "a6e5154b1a55366f",
+    "hash": "9fb5567555e7b1e5",
     "variant": "a",
-    "decidedBy": "builder: claude-sonnet-5-5",
-    "at": "2026-11-29T18:52:50.646Z"
+    "decidedBy": "claude-opus-5-5",
+    "at": "2026-12-02T14:47:08.687Z"
   }
 }

@@ -88,7 +88,11 @@ export const buildReadyView = async (status: BuildReady, open: boolean, develope
           body: list.body,
           open,
           size: 'sm',
-          action: open ? 'part' : 'blockers-open',
+          action: open
+            ? 'part'
+            : status.blockers.some(({ kind }) => kind === 'direct-edit')
+              ? 'direct-edit'
+              : 'blockers-open',
         })
       : '';
 

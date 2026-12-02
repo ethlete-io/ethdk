@@ -886,7 +886,6 @@
       "emit:reload",
       "emit:resolveThread",
       "emit:sectionChange",
-      "emit:sendComment",
       "emit:showAllStates",
       "emit:sideWidthChange",
       "emit:withdrawComment",

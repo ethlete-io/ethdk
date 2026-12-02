@@ -410,7 +410,7 @@ export default definePart<{
     },
     comments: { closed: true, comments: true },
     'comments-mode': { closed: true, comments: true, commentMode: true },
-    'comments-draft': { closed: true, comments: true, commentMode: true, draft: TYPED },
+    'comments-draft': { closed: true, comments: true, commentMode: true, draft: '' },
     thread: { closed: true, comments: true, thread: 1 },
     'thread-own': { closed: true, comments: true, thread: 0 },
     'one-blocker': { nothingOpen: true, build: 'one-blocker' },
@@ -586,10 +586,10 @@ export default definePart<{
     const tree = await partTree.render(FARN_TREE);
     const shot = fit
       ? html`<div class="w-md h-45" ${slot('shot')}></div>`
-      : html`<div ${slot('shot')}>${stateGrid(stepperGrid())}</div>`;
+      : html`<div class="min-w-md min-h-45" ${slot('shot')}>${stateGrid(stepperGrid())}</div>`;
     const at = comments ? 'left-[calc(38%+var(--space-6))] top-[42%]' : DRAFT_AT;
     const writing = draft === undefined ? undefined : await commentDraftAt(at, { text: draft, phase: send, reason });
-    const target = commentLayer(FARN_PART, 'comment-draft');
+    const target = commentLayer(FARN_PART, comments ? 'comments-draft' : 'comment-draft');
     const selected = writing ? -1 : (thread ?? 0);
     const pins = comments ? commentPins(PART_THREADS, selected) + (writing ? draftPin(DRAFT_AT) : '') : '';
     const opened =
@@ -615,7 +615,15 @@ export default definePart<{
     const toggle = chip(openCount, !closed, acting && !commentMode && !comments);
     const comment = commentToggle(
       commentMode,
-      acting && thread === undefined ? (commentMode ? 'points-closed' : 'comment-mode') : undefined,
+      acting && thread === undefined
+        ? comments
+          ? commentMode
+            ? 'comments'
+            : 'comments-mode'
+          : commentMode
+            ? 'points-closed'
+            : 'comment-mode'
+        : undefined,
     );
     const status: BuildReady =
       build === 'checking'
