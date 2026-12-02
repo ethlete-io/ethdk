@@ -1,5 +1,13 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.57
+
+### Patch Changes
+
+- The e2e-progress mod finds run logs in every `git worktree` of the repository and shows a fresh log as `setup` while a `playwright test` runs there.
+- Report Codex as exhausted for new runs when 5% or less of its 5-hour window remains.
+- The handoff skill lets a session restart while sub-agents, workflows or background commands still run; the handoff file names each one.
+
 ## 0.1.0-next.56
 
 ### Patch Changes

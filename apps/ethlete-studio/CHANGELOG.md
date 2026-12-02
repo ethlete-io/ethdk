@@ -1,5 +1,15 @@
 # ethlete-studio
 
+## 0.2.0-next.48
+
+### Patch Changes
+
+- The comment draft card in the sketch view keeps its size during a wheel zoom preview instead of growing with the canvas.
+- The action check clicks a point of a target that another element covers at its centre, and the sketches comment draft sample opens below the last row so its card covers no cell.
+- The flows page names its note delete output `deleteNote`, as the design declares it.
+- The flows harness draws the farn sample flow the design draws, the flows page closes its thread card on the close button, and the action check picks an option of a custom select trigger.
+- Wrap long comment thread titles so the full part and state are visible beside the thread controls.
+
 ## 0.2.0-next.47
 
 ### Patch Changes
