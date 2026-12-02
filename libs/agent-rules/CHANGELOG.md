@@ -1,5 +1,15 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.58
+
+### Minor Changes
+
+- `agent-sessions pane <name>` reports whether a session is busy, holds a typed draft, or shows only a CLI suggestion.
+
+### Patch Changes
+
+- `agent-sessions restart` no longer waits on an idle session whose background agent row reads "Waiting for ...".
+
 ## 0.1.0-next.57
 
 ### Patch Changes

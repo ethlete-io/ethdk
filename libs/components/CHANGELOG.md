@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-next.116
+
+### Patch Changes
+
+- The overlay scroll lock reserves the scrollbar gutter only when the page shows a classic scrollbar, so a modal overlay no longer narrows the viewport on pages without one.
+- Masked horizontal scrollables no longer go blank on iOS Safari when a modal overlay closes.
+- An anchored overlay paints its arrow in the pane background of the surface it settles on, also when that surface changes after the overlay opened.
+
 ## 1.0.0-next.115
 
 ### Patch Changes
