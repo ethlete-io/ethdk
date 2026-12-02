@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync } from 'fs';
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { expect, vi } from 'vitest';
@@ -9,10 +9,24 @@ export const HEAVY_DESIGN_SPEC_TIMEOUT_MS = 60_000;
 
 vi.setConfig({ testTimeout: HEAVY_DESIGN_SPEC_TIMEOUT_MS });
 
+export const installSdkBase = (target: string) => {
+  const design = join(target, 'node_modules/@ethlete/components/design');
+
+  mkdirSync(join(design, 'sdk/components/button'), { recursive: true });
+  writeFileSync(join(design, 'sdk/components/button/button.ts'), 'export {};');
+  writeFileSync(
+    join(design, 'config.json'),
+    JSON.stringify({
+      products: { sdk: { presets: { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } } } },
+    }),
+  );
+};
+
 export const acme = () => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-system-'));
 
   cpSync(join(__dirname, '__fixtures__'), target, { recursive: true });
+  installSdkBase(target);
 
   return target;
 };

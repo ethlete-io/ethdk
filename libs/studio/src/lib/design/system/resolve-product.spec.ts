@@ -3,12 +3,14 @@ import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../design-config';
+import { installSdkBase } from './check-system.fixtures';
 import { resolveProduct } from './resolve-product';
 
 const acme = () => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-system-'));
 
   cpSync(join(__dirname, '__fixtures__'), target, { recursive: true });
+  installSdkBase(target);
 
   return target;
 };

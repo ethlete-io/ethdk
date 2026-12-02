@@ -269,6 +269,11 @@ describe('editor tsconfigs', () => {
   it('writes the same editor tsconfig from two servers that each serve their own package snapshot', () => {
     const target = acme();
     const productDir = join(target, DESIGN_DIR, 'app');
+    const installedBase = join(target, 'node_modules/@ethlete/components/design/sdk');
+
+    mkdirSync(join(installedBase, 'components/button'), { recursive: true });
+    writeFileSync(join(installedBase, 'components/button/button.ts'), 'export {};');
+    writeFileSync(join(target, 'node_modules/@ethlete/components/design/config.json'), '{"products":{"sdk":{}}}');
     const snapshotOf = (server: string) => {
       const dir = join(target, 'node_modules/.design-explore', server, 'design');
 
@@ -296,7 +301,7 @@ describe('editor tsconfigs', () => {
 
     expect(texts[1]).toBe(texts[0]);
     expect(texts[0]).not.toContain('.design-explore');
-    expect(texts[0]).toContain(join(installedAssetRoot(), 'systems/ethlete-components'));
+    expect(texts[0]).toContain(installedBase);
   });
 });
 

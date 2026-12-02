@@ -3,12 +3,13 @@ import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../design-config';
-import { assetRoot } from '../package-root';
+import { baseDirOf } from './base';
 import { designProduct } from '../product-command';
 import { partKeyOf, resolveProduct } from './resolve-product';
 import { createSystemModules } from './system-modules';
 
 const SDK_BUTTON = resolve(__dirname, '../../../../../../.ethlete/design/sdk/components/button');
+const SDK_FOUNDATION = resolve(__dirname, '../../../../../../.ethlete/design/sdk/foundations/colors');
 const INSTALLED = 'node_modules/@ethlete/components/design';
 
 const writeJson = (file: string, value: unknown) => {
@@ -58,15 +59,29 @@ describe('the built-in @ethlete/components base', () => {
     expect(button?.source).toMatch(/tonal: \{[\s\S]*outline: \{|outline: \{[\s\S]*tonal: \{/);
   });
 
-  it("falls back to the CLI's stand-in without an installed package", () => {
-    const button = buttonOf(tomflix({ installed: false }));
-
-    expect(button?.file).toBe(join(assetRoot(), 'systems/ethlete-components/components/button/button.ts'));
+  it('throws with the searched paths without an installed package', () => {
+    expect(() => tomflix({ installed: false })).toThrow(
+      /base "@ethlete\/components" is not installed: found none of node_modules\/@ethlete\/components\/design\/sdk, node_modules\/@ethlete\/components\/\.design-base\/sdk in /,
+    );
   });
 
-  it('draws the tomflix foundation of client run 1751 under its colours without an installed package', () => {
+  it('takes the staged .design-base of a workspace-linked package', () => {
+    const target = mkdtempSync(join(tmpdir(), 'cli-built-in-base-'));
+
+    mkdirSync(join(target, 'node_modules/@ethlete/components/.design-base/sdk'), { recursive: true });
+
+    expect(baseDirOf({ target, base: '@ethlete/components' })).toBe(
+      join(target, 'node_modules/@ethlete/components/.design-base/sdk'),
+    );
+  });
+
+  it('draws the tomflix foundation of client run 1751 under its colours with an installed package', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const target = mkdtempSync(join(tmpdir(), 'cli-built-in-base-'));
+    writeJson(join(target, INSTALLED, 'config.json'), {
+      products: { sdk: { tokens: ['foundations/colors'], presets: { desktop: { width: 1440 } } } },
+    });
+    cpSync(SDK_FOUNDATION, join(target, INSTALLED, 'sdk/foundations/colors'), { recursive: true });
     const argv = ['new', 'tomflix', '--base', '@ethlete/components', '--colors', 'dark', '--accent', '#2dd4cc'];
 
     expect(designProduct({ target, argv, invocation: 'et design' })).toBe(0);
