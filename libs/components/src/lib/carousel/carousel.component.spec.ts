@@ -459,6 +459,46 @@ describe('CarouselComponent', () => {
     expect(autoplay.pauseReason()).toBe('hover');
   });
 
+  it('holds the dot ring while hover pauses and resumes with the remaining time', () => {
+    vi.useFakeTimers();
+
+    try {
+      const fixture = createHost();
+      fixture.componentInstance.autoplay.set(true);
+      fixture.detectChanges();
+
+      const autoplay = fixture.componentInstance.autoplayDirective();
+      const activeDot = () => host(fixture).querySelector('.et-carousel-dot[data-active]') as HTMLElement;
+      const index = () => host(fixture).querySelector('.et-carousel-dot[data-active]')?.getAttribute('aria-label');
+      const initial = index();
+
+      vi.advanceTimersByTime(3000);
+      autoplay.isHovered.set(true);
+      fixture.detectChanges();
+
+      expect(activeDot().hasAttribute('data-counting')).toBe(true);
+      expect(activeDot().hasAttribute('data-paused')).toBe(true);
+
+      vi.advanceTimersByTime(60000);
+      fixture.detectChanges();
+      expect(index()).toBe(initial);
+
+      autoplay.isHovered.set(false);
+      fixture.detectChanges();
+      expect(activeDot().hasAttribute('data-paused')).toBe(false);
+
+      vi.advanceTimersByTime(1900);
+      fixture.detectChanges();
+      expect(index()).toBe(initial);
+
+      vi.advanceTimersByTime(200);
+      fixture.detectChanges();
+      expect(index()).not.toBe(initial);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('pauses for a hovering mouse but not for a touch tap', () => {
     const fixture = createHost();
     fixture.componentInstance.autoplay.set(true);

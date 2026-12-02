@@ -151,6 +151,8 @@ export class CarouselComponent {
 
   protected isAutoplayRunning = computed(() => this.autoplayDirective.isPlaying());
 
+  protected isAutoplayHolding = computed(() => this.autoplayDirective.isHolding());
+
   protected hasNavigation = computed(() => this.carousel.hasMultipleSlides());
 
   protected isPlayToggleInCorner = computed(

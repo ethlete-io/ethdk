@@ -127,6 +127,10 @@
       }
     }
 
+    &:where([data-paused]) .et-carousel-dot-progress-half::before {
+      animation-play-state: paused;
+    }
+
     &:where([data-counting])::before {
       scale: 0.75;
     }

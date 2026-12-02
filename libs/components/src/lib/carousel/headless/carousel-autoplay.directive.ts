@@ -187,6 +187,19 @@ export class CarouselAutoplayDirective {
   /** Whether autoplay is counting down right now. */
   public isPlaying = computed(() => this.pauseReason() === null);
 
+  /** Whether autoplay is paused for a reason that keeps the slide's elapsed time, so the countdown resumes where it stopped. */
+  public isHolding = computed(() => {
+    const reason = this.pauseReason();
+
+    return (
+      reason === 'hover' ||
+      reason === 'focus' ||
+      reason === 'touch' ||
+      reason === 'off-screen' ||
+      reason === 'page-hidden'
+    );
+  });
+
   constructor() {
     let hasMountedStyles = false;
 
@@ -204,15 +217,48 @@ export class CarouselAutoplayDirective {
         isPlaying: this.isPlaying(),
         duration: this.duration(),
         activeIndex: this.carousel?.currentIndex() ?? -1,
+        isHolding: this.isHolding(),
       }),
       {
-        equal: (a, b) => a.isPlaying === b.isPlaying && a.duration === b.duration && a.activeIndex === b.activeIndex,
+        equal: (a, b) =>
+          a.isPlaying === b.isPlaying &&
+          a.duration === b.duration &&
+          a.activeIndex === b.activeIndex &&
+          a.isHolding === b.isHolding,
       },
     );
 
+    let slideKey = '';
+    let remaining = 0;
+    let startedAt = 0;
+
     toObservable(run)
       .pipe(
-        switchMap(({ isPlaying, duration }) => (isPlaying ? timer(duration).pipe(tap(() => this.advance())) : EMPTY)),
+        switchMap(({ isPlaying, duration, activeIndex, isHolding }) => {
+          const key = `${activeIndex}:${duration}`;
+
+          if (key !== slideKey) {
+            slideKey = key;
+            remaining = duration;
+            startedAt = 0;
+          }
+
+          if (isPlaying) {
+            startedAt = Date.now();
+
+            return timer(Math.max(remaining, 0)).pipe(tap(() => this.advance()));
+          }
+
+          if (startedAt && isHolding) {
+            remaining -= Date.now() - startedAt;
+          } else if (!isHolding) {
+            remaining = duration;
+          }
+
+          startedAt = 0;
+
+          return EMPTY;
+        }),
         takeUntilDestroyed(),
       )
       .subscribe();

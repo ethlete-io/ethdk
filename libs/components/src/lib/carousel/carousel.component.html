@@ -35,7 +35,8 @@
             [attr.aria-label]="dot.label"
             [attr.aria-current]="dot.isActive ? 'true' : null"
             [attr.data-active]="dot.isActive ? '' : null"
-            [attr.data-counting]="dot.isActive && isAutoplayRunning() ? '' : null"
+            [attr.data-counting]="dot.isActive && (isAutoplayRunning() || isAutoplayHolding()) ? '' : null"
+            [attr.data-paused]="dot.isActive && isAutoplayHolding() ? '' : null"
             (click)="carousel.goTo(dot.index)"
             class="et-carousel-dot"
             etFocusRing
