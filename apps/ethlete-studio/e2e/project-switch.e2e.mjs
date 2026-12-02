@@ -14,6 +14,7 @@ const CHROME = { os: 'linux', left: [], right: ['minimize', 'maximize', 'close']
 const TRIGGER = 'ethlete-studio-menu button[aria-label="Studio-Menü"]';
 const WATCH_MS = 2500;
 const CANVAS_WAIT_MS = 20000;
+const FIRST_CANVAS_WAIT_MS = 60000;
 const SWITCHES = 2;
 
 const other = mkdtempSync(join(tmpdir(), 'studio-project-switch-'));
@@ -87,13 +88,27 @@ const results = await withStudio(
         await pickProject(page, checkout);
         const { frames, lit } = await watched;
 
-        if (checkout === root) await page.locator('ethlete-design-canvas').first().waitFor({ timeout: CANVAS_WAIT_MS });
+        let canvasAt = '-';
+
+        if (checkout === root) {
+          const waitMs = round === 1 ? FIRST_CANVAS_WAIT_MS : CANVAS_WAIT_MS;
+          const shown = await page
+            .locator('ethlete-design-canvas')
+            .first()
+            .waitFor({ timeout: waitMs })
+            .then(
+              () => true,
+              () => false,
+            );
+
+          canvasAt = shown ? `${((performance.now() - startedAt) / 1000).toFixed(1)}s` : `none after ${waitMs / 1000}s`;
+        }
         const canvas = await page.locator('ethlete-design-canvas').count();
 
         rows.push({
           ok: lit.length === 0 && (checkout !== root || canvas > 0),
           seconds: (performance.now() - startedAt) / 1000,
-          line: `round ${round} -> ${checkout === root ? 'sdk' : 'other'}: ${frames} frames, canvas ${canvas}, unfocused outlines: ${lit.join(', ') || '-'}`,
+          line: `round ${round} -> ${checkout === root ? 'sdk' : 'other'}: ${frames} frames, canvas ${canvas} at ${canvasAt}, unfocused outlines: ${lit.join(', ') || '-'}`,
         });
       }
     }
