@@ -647,6 +647,9 @@ const startOf = (camera: Props['camera']) => (typeof camera === 'object' ? { x: 
 
 type RowThread = PlacedThread & { row: string };
 
+const SECOND_THREAD_TOP = 'top-[55%]';
+const COMMENT_DRAFT_TOP = `${SECOND_THREAD_TOP} mt-space-1`;
+
 const VARIANT_THREADS: RowThread[] = [
   {
     row: 'a',
@@ -661,7 +664,7 @@ const VARIANT_THREADS: RowThread[] = [
   },
   {
     row: 'b',
-    at: 'left-[52%] top-[55%]',
+    at: `left-[52%] ${SECOND_THREAD_TOP}`,
     author: 'Claude',
     initials: 'C',
     agent: 'claude',
@@ -674,20 +677,18 @@ const VARIANT_THREADS: RowThread[] = [
   },
 ];
 
-const COMMENT_DRAFT_AT = 'left-[30%] top-[40%]';
-
 const variantComments = async (row: string, phase: CommentPhase | undefined) => {
   if (!phase) return { body: '', styles: '' };
   const own = VARIANT_THREADS.filter((thread) => thread.row === row);
   const pins = commentPins(own, phase === 'listed' ? own.findIndex((thread) => thread === VARIANT_THREADS[0]) : -1);
   const drafting = phase === 'draft' && row === 'b';
   const draft = drafting
-    ? await commentDraftAt('top-[40%] left-[calc(30%+var(--space-6))] z-20', {
+    ? await commentDraftAt(`${COMMENT_DRAFT_TOP} left-[calc(30%+var(--space-6))] z-20`, {
         text: 'Der Korb-Knopf braucht hier mehr Luft zur Anzahl.',
       })
     : undefined;
   return {
-    body: pins + (drafting ? draftPin(COMMENT_DRAFT_AT) : '') + (draft?.body ?? ''),
+    body: pins + (drafting ? draftPin(`left-[30%] ${COMMENT_DRAFT_TOP}`) : '') + (draft?.body ?? ''),
     styles: draft?.styles ?? '',
   };
 };
