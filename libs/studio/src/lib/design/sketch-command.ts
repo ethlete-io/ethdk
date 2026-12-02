@@ -2184,13 +2184,14 @@ const renderedVariantsOf = async ({
   const jobs = await Promise.all(
     entries.map(async ({ sketch, variant }) => {
       const preview = mergePreviewOf({ product, sketch, variant });
+      const compared = drawn ? preview.affected : [...preview.changed, ...preview.affected];
 
       return {
         product: product.name,
         sketch: { target: sketch.target, variant },
         parts: [...preview.changed, ...preview.affected],
         unchanged: warm
-          ? await unchangedAffectedOf({ target, config, warm, product, sketch, variant, affected: preview.affected })
+          ? await unchangedAffectedOf({ target, config, warm, product, sketch, variant, affected: compared })
           : {},
       };
     }),

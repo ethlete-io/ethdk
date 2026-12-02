@@ -131,4 +131,20 @@ describe('sketch ready in the resident', { timeout: 120_000 }, () => {
     expect(await write('new', 'pages/home', '--variants', 'a', '--note', 'n', '--product', 'acme')).toBe(0);
     expect(await write('ready', 'pages/home', '--product', 'acme')).toBe(0);
   });
+
+  it('does not inspect a target state the variant draws from the product markup and styles', async () => {
+    const target = acme();
+    const write = (...argv: string[]) =>
+      designSketch({ target, argv: [...argv, '--by', 'claude-opus-5-5'], invocation: 'et design' });
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(renderIssuesOf).mockClear();
+
+    expect(await write('new', 'pages/home', '--variants', 'a', '--note', 'n', '--product', 'acme')).toBe(0);
+    expect(await write('ready', 'pages/home', '--product', 'acme')).toBe(0);
+    expect(vi.mocked(renderIssuesOf).mock.calls[0]?.[0].jobs).toEqual([
+      expect.objectContaining({ unchanged: expect.objectContaining({ 'pages/home': ['default', 'empty'] }) }),
+    ]);
+  });
 });

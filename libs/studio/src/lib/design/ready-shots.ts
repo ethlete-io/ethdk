@@ -158,7 +158,9 @@ export const variantChangesShown = async (options: SketchShots): Promise<Variant
       }),
     );
 
-    return typeof changes === 'string' ? changes : await withFixedFocusRings({ ...options, changes });
+    return typeof changes === 'string'
+      ? changes
+      : await loadingOn(options, (server) => withFixedFocusRings({ ...options, changes, load: loaderOf(server) }));
   } catch (error) {
     return `the shots failed: ${error instanceof Error ? error.message : String(error)}`;
   }

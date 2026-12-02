@@ -4,8 +4,10 @@ import { join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { chromiumOf } from '../../browser';
 import { DESIGN_DIR, readConfig } from '../../design-config';
+import { DrawQueue, loadingOn, WarmDraw } from '../../warm-draw';
 import { renderIssueLineOf, renderIssuesOf } from '../render-check';
 import { resolveProduct } from '../resolve-product';
+import { productModuleIdOf } from '../system-modules';
 import { withFixedFocusRings } from './fixed-focus-rings';
 import { readSketch } from './sketch';
 
@@ -41,7 +43,7 @@ export default definePart({
 });
 `;
 
-const checkout = () => {
+const checkout = (variantStyle = '') => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-focus-ring-'));
   const shop = join(target, DESIGN_DIR, 'shop');
   const part = join(shop, 'components', 'agent-dialog');
@@ -56,7 +58,7 @@ const checkout = () => {
   writeFileSync(join(part, 'agent-dialog.css'), DIALOG_CSS);
   writeFileSync(join(part, 'agent-dialog.ts'), dialogPart('overflow: hidden'));
   writeFileSync(join(variant, 'agent-dialog.css'), DIALOG_CSS);
-  writeFileSync(join(variant, 'agent-dialog.ts'), dialogPart(''));
+  writeFileSync(join(variant, 'agent-dialog.ts'), dialogPart(variantStyle));
   writeFileSync(
     join(shop, 'sketches', 'components-agent-dialog', 'sketch.json'),
     JSON.stringify({ target: 'components/agent-dialog', status: 'in progress' }),
@@ -68,6 +70,30 @@ const checkout = () => {
 const cwd = process.cwd();
 
 afterEach(() => process.chdir(cwd));
+
+const changesOf = (target: string, warm?: WarmDraw) => {
+  const config = readConfig(target) ?? {};
+  const product = resolveProduct({ target, name: 'shop', config: config.products?.['shop'] ?? {} });
+  const sketch = readSketch({
+    product: 'shop',
+    dir: join(target, DESIGN_DIR, 'shop', 'sketches', 'components-agent-dialog'),
+  });
+
+  if (typeof sketch === 'string') throw new Error(sketch);
+
+  return loadingOn({ target, config }, (server) =>
+    withFixedFocusRings({
+      target,
+      config,
+      product,
+      sketch,
+      changes: [{ variant: 'a', changed: 0, change: null }],
+      ...(warm ? { warm } : {}),
+      load: ({ file, product: name, sketch: drawn }) =>
+        server.ssrLoadModule(productModuleIdOf({ file, product: name, sketch: drawn })),
+    }),
+  );
+};
 
 describe('withFixedFocusRings', () => {
   it('reports the copy button ring a code block card clips by one pixel at its corner', async (context) => {
@@ -93,22 +119,7 @@ describe('withFixedFocusRings', () => {
 
     if (!chromium) return skipWithoutBrowser(context, 'no Chromium resolves');
 
-    const config = readConfig(target) ?? {};
-    const product = resolveProduct({ target, name: 'shop', config: config.products?.['shop'] ?? {} });
-    const sketch = readSketch({
-      product: 'shop',
-      dir: join(target, DESIGN_DIR, 'shop', 'sketches', 'components-agent-dialog'),
-    });
-
-    if (typeof sketch === 'string') throw new Error(sketch);
-
-    const changes = await withFixedFocusRings({
-      target,
-      config,
-      product,
-      sketch,
-      changes: [{ variant: 'a', changed: 0, change: null }],
-    });
+    const changes = await changesOf(target);
 
     expect(changes).toEqual([
       {
@@ -119,5 +130,21 @@ describe('withFixedFocusRings', () => {
         ),
       },
     ]);
+  }, 120_000);
+
+  it('draws nothing for a variant whose states keep the product markup and styles', async (context) => {
+    const target = checkout('overflow: hidden');
+
+    if (!(await chromiumOf(target))) return skipWithoutBrowser(context, 'no Chromium resolves');
+
+    const asked: string[] = [];
+    const unused = (name: string) => () => {
+      asked.push(name);
+      throw new Error(`${name} was asked`);
+    };
+    const warm: WarmDraw = { server: unused('server'), queue: unused('queue') as () => DrawQueue };
+
+    expect(await changesOf(target, warm)).toEqual([{ variant: 'a', changed: 0, change: null }]);
+    expect(asked).toEqual([]);
   }, 120_000);
 });
