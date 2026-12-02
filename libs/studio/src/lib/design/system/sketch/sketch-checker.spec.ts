@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { Worker } from 'worker_threads';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { readConfig } from '../../design-config';
 import { ruleProblemsOf } from '../check-system';
 import { resolveProduct } from '../resolve-product';
@@ -96,6 +96,46 @@ const fakeWorkers = () => {
 };
 
 describe('createSketchChecker rules', () => {
+  it('reports the current job and the phase of a requested job as the queue advances', async () => {
+    const { started, startWorker } = fakeWorkers();
+    const check = createSketchChecker({ startWorker });
+    const rules = { target: '/checkout', product: 'acme' };
+    const sketches = { target: '/checkout', product: 'other', kind: 'sketches' } as const;
+    const listing = { variants: [], unreadable: [] };
+    const now = vi.spyOn(Date, 'now').mockReturnValue(100);
+
+    try {
+      const running = check.rules(rules);
+      const queued = check(sketches);
+
+      now.mockReturnValue(250);
+      expect(check.stateOf(sketches)).toEqual({
+        currentKey: 'rules\n/checkout\nacme',
+        runningFor: 150,
+        queueLength: 1,
+        phase: 'queued',
+      });
+
+      started[0]?.answer({ id: 0, result: [] });
+      await running;
+
+      now.mockReturnValue(300);
+      expect(check.stateOf(sketches)).toEqual({
+        currentKey: 'sketches\n/checkout\nother',
+        runningFor: 50,
+        queueLength: 0,
+        phase: 'running',
+      });
+
+      started[0]?.answer({ id: 1, result: listing });
+      await expect(queued).resolves.toEqual(listing);
+      expect(check.stateOf(sketches)).toEqual({ currentKey: null, runningFor: null, queueLength: 0, phase: null });
+    } finally {
+      now.mockRestore();
+      await check.close();
+    }
+  });
+
   it('runs parallel rules of one product once, and ends the run when its last waiter aborts', async () => {
     const { started, startWorker } = fakeWorkers();
     const check = createSketchChecker({ startWorker });

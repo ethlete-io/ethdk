@@ -14,7 +14,18 @@ export type SketchCheckRequest = { id: number; target: string; product: string; 
 
 export type SketchCheckResponse = { id: number; result?: OpenSketchListing | Problem[]; error?: string };
 
-export type CheckSketches = (options: { target: string; product: string }) => Promise<OpenSketchListing>;
+type SketchCheckJob = Omit<SketchCheckRequest, 'id'>;
+type SketchCheckState = Readonly<{
+  currentKey: string | null;
+  runningFor: number | null;
+  queueLength: number;
+  phase: 'queued' | 'running' | null;
+}>;
+
+export type CheckSketches = {
+  (options: { target: string; product: string }): Promise<OpenSketchListing>;
+  readonly stateOf?: (request: SketchCheckJob) => SketchCheckState;
+};
 
 /** The problems the rules find in a product, read from the files as they are when it runs. */
 export type CheckRules = (options: { target: string; product: string; signal?: AbortSignal }) => Promise<Problem[]>;
@@ -54,10 +65,12 @@ type SketchCheckWorker = Pick<Worker, 'postMessage' | 'terminate' | 'unref' | 'o
 type Job = {
   id: number;
   key: string;
-  request: Omit<SketchCheckRequest, 'id'>;
+  request: SketchCheckJob;
   waiters: Set<(response: SketchCheckResponse) => void>;
   open?: Promise<OpenSketchListing | Problem[]>;
 };
+
+const jobKeyOf = ({ kind, target, product }: SketchCheckJob) => `${kind}\n${target}\n${product}`;
 
 /**
  * Runs the rule checks of a product's open sketches in a worker, so the server keeps answering
@@ -71,7 +84,19 @@ export const createSketchChecker = (options: { startWorker?: () => SketchCheckWo
   const asked = new Map<string, Job>();
   let worker: SketchCheckWorker | null = null;
   let current: Job | null = null;
+  let startedAt = 0;
   let nextId = 0;
+
+  const stateOf = (request: SketchCheckJob): SketchCheckState => {
+    const key = jobKeyOf(request);
+
+    return {
+      currentKey: current?.key ?? null,
+      runningFor: current ? Date.now() - startedAt : null,
+      queueLength: queued.length,
+      phase: current?.key === key ? 'running' : queued.some((job) => job.key === key) ? 'queued' : null,
+    };
+  };
 
   const finish = (job: Job, response: Omit<SketchCheckResponse, 'id'>) => {
     if (asked.get(job.key) === job) asked.delete(job.key);
@@ -86,6 +111,7 @@ export const createSketchChecker = (options: { startWorker?: () => SketchCheckWo
     if (!next) return;
 
     current = next;
+    startedAt = Date.now();
     worker ??= start();
     worker.postMessage({ ...next.request, id: next.id } satisfies SketchCheckRequest);
   };
@@ -167,13 +193,10 @@ export const createSketchChecker = (options: { startWorker?: () => SketchCheckWo
           .subscribe();
     });
 
-  const join = <T extends OpenSketchListing | Problem[]>(
-    request: Omit<SketchCheckRequest, 'id'>,
-    signal?: AbortSignal,
-  ): Promise<T> => {
+  const join = <T extends OpenSketchListing | Problem[]>(request: SketchCheckJob, signal?: AbortSignal): Promise<T> => {
     if (signal?.aborted) return Promise.reject(signal.reason);
 
-    const key = `${request.kind}\n${request.target}\n${request.product}`;
+    const key = jobKeyOf(request);
     let job = asked.get(key);
 
     if (!job) {
@@ -204,5 +227,5 @@ export const createSketchChecker = (options: { startWorker?: () => SketchCheckWo
     await stopping?.terminate();
   };
 
-  return Object.assign(check, { rules, close });
+  return Object.assign(check, { rules, close, stateOf });
 };

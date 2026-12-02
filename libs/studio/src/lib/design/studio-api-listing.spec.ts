@@ -2,7 +2,7 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFile
 import { IncomingMessage } from 'http';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readConfig } from './design-config';
 import { PictureOf } from './merge-compare';
 import { detachRunningListings, sketchesAnswer } from './studio-api';
@@ -25,11 +25,16 @@ type Listed = {
   }[];
 };
 
-const acme = () => {
+const acmeWithoutSketches = () => {
   const target = mkdtempSync(join(tmpdir(), 'cli-studio-listing-'));
 
   cpSync(join(__dirname, 'system/__fixtures__'), target, { recursive: true });
 
+  return target;
+};
+
+const acme = () => {
+  const target = acmeWithoutSketches();
   const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
   const parsed = parseTarget('components/card');
   const created = typeof parsed === 'string' ? parsed : createSketch({ product, sketch: parsed, variants: ['a', 'b'] });
@@ -66,6 +71,56 @@ const listing = async (
 
   return answer.body as Listed;
 };
+
+describe('pending sketch listing diagnostics', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('logs a pending rule check once at 50 seconds and again when the client aborts', async () => {
+    const target = acmeWithoutSketches();
+    const client = new AbortController();
+    const check = vi.fn<CheckSketches>(() => new Promise(() => undefined));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    void listing(target, '', async () => undefined, { checkSketches: check, signal: client.signal });
+
+    await vi.advanceTimersByTimeAsync(49_999);
+    expect(check).toHaveBeenCalledOnce();
+    expect(warn).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(warn.mock.calls).toEqual([
+      [
+        'design-explore: sketches product=acme pending 50000 ms: targets=fulfilled ruleCheck=pending job=- phase=- queue=0 runningFor=-',
+      ],
+    ]);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    client.abort();
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenLastCalledWith(
+      'design-explore: sketches product=acme pending 60000 ms: targets=fulfilled ruleCheck=pending job=- phase=- queue=0 runningFor=-',
+    );
+  });
+
+  it('logs nothing when the listing settles before 50 seconds', async () => {
+    const target = acme();
+    const client = new AbortController();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    await listing(target, '', async () => ({ default: { note: 'n', render: () => ({ body: 'x' }) } }), {
+      signal: client.signal,
+    });
+    client.abort();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
 
 describe('the sketch listing tiers', () => {
   it('lists the sketches without targets and without loading a part module while every module load hangs', async () => {

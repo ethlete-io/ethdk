@@ -13,7 +13,7 @@ import {
   subSketchesOf,
   unapprovedSubSketchesRefusalOf,
 } from './system/sketch/sub-sketches';
-import { fromEvent, take } from 'rxjs';
+import { fromEvent, take, timer } from 'rxjs';
 import { setImmediate } from 'timers/promises';
 import { repoInvocation } from '@ethlete/cli-core/invocation';
 import { DesignConfig, readConfig } from './design-config';
@@ -535,16 +535,28 @@ const noChangedStateProblemsOf = ({ sketch, targets }: { sketch: Sketch; targets
   );
 };
 
+type ListingBranch = 'pending' | 'fulfilled' | 'rejected';
+type ListingProgress = { targets: ListingBranch; ruleCheck: ListingBranch | 'none' };
+
+const trackListingBranch = (promise: Promise<unknown>, update: (state: ListingBranch) => void) => {
+  void promise.then(
+    () => update('fulfilled'),
+    () => update('rejected'),
+  );
+};
+
 const listingOf = async ({
   asked,
   product,
   light,
   signal,
+  progress,
 }: {
   asked: Asked;
   product: ResolvedProduct;
   light: boolean;
   signal: AbortSignal;
+  progress: ListingProgress;
 }) => {
   const { target } = asked;
   const listOnly = light && asked.url.searchParams.get('targets') === 'no';
@@ -582,14 +594,17 @@ const listingOf = async ({
           drawUnsized: !light && only !== null,
         }),
   );
-  const [checked, sketchTargets] = await Promise.all([
-    light || only !== null
+  trackListingBranch(targetsListed, (state) => (progress.targets = state));
+
+  const ruleCheck =
+    progress.ruleCheck === 'none'
       ? null
       : asked.checkSketches
         ? asked.checkSketches({ target, product: product.name })
-        : openSketchListingOf(product),
-    targetsListed,
-  ]);
+        : openSketchListingOf(product);
+  if (ruleCheck) trackListingBranch(Promise.resolve(ruleCheck), (state) => (progress.ruleCheck = state));
+
+  const [checked, sketchTargets] = await Promise.all([ruleCheck, targetsListed]);
   const unreadable =
     checked?.unreadable ??
     listed.flatMap((sketch): Problem[] =>
@@ -650,7 +665,7 @@ const listingOf = async ({
   };
 };
 
-const runningListings = new Map<string, { answer: Promise<Answer>; askers: number; stop: AbortController }>();
+const runningListings = new Map<string, ReturnType<typeof startedListing>>();
 
 /**
  * Lets the next sketch listing start anew instead of joining one that started before a file changed. A running listing
@@ -670,10 +685,39 @@ const startedListing = ({
   light: boolean;
 }) => {
   const stop = new AbortController();
+  const startedAt = Date.now();
+  const progress: ListingProgress = {
+    targets: 'pending',
+    ruleCheck: light || asked.url.searchParams.has('sketch') ? 'none' : 'pending',
+  };
+  let pending = true;
+  const logPending = () => {
+    if (!pending) return;
+
+    const state = asked.checkSketches?.stateOf?.({ kind: 'sketches', target: asked.target, product: product.name });
+    const job = state?.currentKey ? JSON.stringify(state.currentKey) : '-';
+    const phase = progress.ruleCheck === 'pending' ? (state?.phase ?? '-') : '-';
+
+    console.warn(
+      `design-explore: sketches product=${product.name} pending ${Date.now() - startedAt} ms: ` +
+        `targets=${progress.targets} ruleCheck=${progress.ruleCheck} job=${job} ` +
+        `phase=${phase} queue=${state?.queueLength ?? 0} runningFor=${state?.runningFor ?? '-'}`,
+    );
+  };
+  const pendingLog = timer(50_000).subscribe(logPending);
   const listing = {
     askers: 0,
     stop,
-    answer: listingOf({ asked: stoppingOn(asked, stop.signal), product, light, signal: stop.signal }).finally(() => {
+    logPending,
+    answer: listingOf({
+      asked: stoppingOn(asked, stop.signal),
+      product,
+      light,
+      signal: stop.signal,
+      progress,
+    }).finally(() => {
+      pending = false;
+      pendingLog.unsubscribe();
       if (runningListings.get(key) === listing) runningListings.delete(key);
     }),
   };
@@ -711,6 +755,7 @@ export const sketchesAnswer = withProduct('GET', ({ asked, config, product }) =>
   ]);
   const listing = runningListings.get(key) ?? startedListing({ key, asked, product, light });
   const leave = () => {
+    listing.logPending();
     listing.askers -= 1;
 
     if (listing.askers > 0) return;
