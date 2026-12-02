@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { toolbarSystemViolationsOf } from '../sketch-head/toolbar-system';
-import { FLOWS_SAMPLE_DRAFT, FLOWS_SAMPLE_PINS, FlowsPageComponent } from './flows-page.component';
+import { FLOWS_SAMPLE_DRAFT, FLOWS_SAMPLE_PINS, FLOWS_SAMPLE_THREAD, FlowsPageComponent } from './flows-page.component';
 
 class SilentResizeObserver {
   public observe() {
@@ -309,6 +309,25 @@ describe('FlowsPageComponent', () => {
       expect(targets).toHaveLength(4);
       expect(sketch.getAttribute('aria-label')).toBe('Kommentar zu sketch');
       expect(picks).toEqual([{ frameId: 'sketch', point: { x: 720, y: 100 } }]);
+    });
+
+    it('closes the open thread card on its close button even when the host keeps the thread bound', async () => {
+      const { fixture, element } = await render();
+      const closed = vi.fn();
+
+      fixture.componentInstance.closeThread.subscribe(closed);
+      fixture.componentRef.setInput('pins', FLOWS_SAMPLE_PINS);
+      fixture.componentRef.setInput('thread', FLOWS_SAMPLE_THREAD);
+      await fixture.whenStable();
+
+      expect(element.querySelector('ethlete-thread-card')).not.toBeNull();
+
+      element.querySelector<HTMLElement>('ethlete-thread-card button[aria-label="Faden schließen"]')?.click();
+      await fixture.whenStable();
+
+      expect(closed).toHaveBeenCalledTimes(1);
+      expect(element.querySelector('ethlete-thread-card')).toBeNull();
+      expect(element.querySelector('[data-comment-text]')).toBeNull();
     });
 
     it('places a pin and the draft on their point of the frame and opens the pin text on a click', async () => {

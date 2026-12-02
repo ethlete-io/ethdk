@@ -46,13 +46,9 @@ import {
   SketchRow,
 } from '../design-parts/sketches/sketches-sample';
 import { SHELL_SAMPLE } from '../design-parts/shell-main/shell-page.component';
-import {
-  FLOWS_SAMPLE_DRAFT,
-  FLOWS_SAMPLE_NOTES,
-  FLOWS_SAMPLE_ORPHANS,
-  FLOWS_SAMPLE_PINS,
-  FLOWS_SAMPLE_THREAD,
-} from '../design-parts/flows-page/flows-page.component';
+import { CanvasPin, FramePoint } from '../components/design-canvas/canvas-pin';
+import { CommentThread } from '../design-parts/comment-flow/thread-card.component';
+import { FlowsPageFrame, FlowsPageLine, FlowsPageNote } from '../design-parts/flows-page/flows-page.component';
 import { inboxThreadSampleOf } from '../design-parts/inbox/inbox-sample';
 import { CommentSendPhase } from '../design-parts/system-page/comment-draft.component';
 
@@ -253,17 +249,75 @@ const diffFramesOf = (part: string) => [
   },
 ];
 
+const FARN_FLOW = 'Pflanze bestellen';
+
+const FARN_FRAMES: FlowsPageFrame[] = [
+  { id: 'start', title: 'Shop · Monstera', src: '', col: 0, row: 0 },
+  { id: 'plant', title: 'Shop · Calathea', src: '', col: 1, row: 0 },
+  { id: 'pot', title: 'Shop · Geigenfeige', src: '', col: 1, row: 1 },
+  { id: 'basket', title: 'Shop · Zamioculcas', src: '', col: 2, row: 0 },
+];
+
+const FARN_LINES: FlowsPageLine[] = [
+  { from: 'start', to: 'plant', label: "Nutzer klickt 'Calathea' in der Liste" },
+  { from: 'start', to: 'pot', label: "Nutzer klickt 'Geigenfeige'" },
+  { from: 'plant', to: 'basket', label: "Nutzer klickt 'In den Korb'" },
+];
+
+const FARN_PIN_TEXT = 'Der Korb-Knopf ist hier zu leise.';
+
+const FARN_DRAFT: FramePoint = { frameId: 'plant', point: { x: 900, y: 520 } };
+
+const FARN_PINS: CanvasPin[] = [
+  {
+    id: 'flow-pin',
+    frameId: 'plant',
+    label: '1',
+    text: FARN_PIN_TEXT,
+    author: 'Hanna',
+    initials: 'H',
+    count: 1,
+    point: { x: 520, y: 301 },
+  },
+];
+
+const FARN_THREAD: CommentThread = {
+  id: 'flow-pin',
+  place: 'pages/shop › 2',
+  messages: [
+    { author: 'Hanna', initials: 'H', when: 'vor 2 Std.', text: FARN_PIN_TEXT },
+    { author: 'human', initials: 'H', own: true, when: 'vor 1 Std.', text: 'Ich ziehe ihn eine Stufe an.' },
+  ],
+};
+
+const FARN_NOTES: FlowsPageNote[] = [
+  { id: 'gap', text: 'Hier fehlt noch der Weg, wenn der Korb leer bleibt.', x: 790, y: 262 },
+  { id: 'new', text: '', x: 0, y: 262 },
+];
+
+const FARN_ORPHANS: FlowsPageNote[] = [
+  { id: 'lost-1', text: 'Rückweg bei leerem Korb', x: 1420, y: 60 },
+  { id: 'lost-2', text: 'Lieferzeit klären', x: 1420, y: 300 },
+];
+
 /** Replaces a design-only prop that picks sample data with the inputs that data needs. */
 export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
   'pages/flows': ({ notes, orphans, comments, thread, draft, ...props }) => ({
     ...props,
-    ...(comments ? { pins: FLOWS_SAMPLE_PINS } : {}),
-    ...(thread ? { thread: FLOWS_SAMPLE_THREAD } : {}),
-    ...(draft === undefined ? {} : { draft: FLOWS_SAMPLE_DRAFT, draftText: draft }),
-    notes: [
-      ...(notes ? FLOWS_SAMPLE_NOTES : FLOWS_SAMPLE_NOTES.filter((note) => note.text)),
-      ...(orphans ? FLOWS_SAMPLE_ORPHANS : []),
+    shell: { ...SHELL_SAMPLE, product: 'farn' },
+    flows: [FARN_FLOW, 'Konto anlegen', 'Retoure melden'],
+    selected: FARN_FLOW,
+    presets: [
+      { value: 'desktop', label: 'Desktop · 1440 × 900' },
+      { value: 'phone', label: 'Handy · 390 × 844' },
     ],
+    preset: 'desktop',
+    frames: FARN_FRAMES,
+    lines: FARN_LINES,
+    ...(comments ? { pins: FARN_PINS } : {}),
+    ...(thread ? { thread: FARN_THREAD } : {}),
+    ...(draft === undefined ? {} : { draft: FARN_DRAFT, draftText: draft }),
+    notes: [...(notes ? FARN_NOTES : FARN_NOTES.filter((note) => note.text)), ...(orphans ? FARN_ORPHANS : [])],
   }),
   'components/comment-pin': ({ class: extra, ...props }) => ({
     ...props,

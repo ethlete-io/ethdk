@@ -335,7 +335,7 @@ export const FLOWS_SHOT = { width: 1440, height: 900, scale: 0.18, colGap: 140, 
                               (replyComment)="replyComment.emit($event)"
                               (resolveThread)="resolveThread.emit()"
                               (withdrawComment)="withdrawComment.emit($event)"
-                              (dismiss)="closeThread.emit()"
+                              (dismiss)="closeOpenThread()"
                             />
                           </div>
                         }
@@ -693,6 +693,11 @@ export class FlowsPageComponent {
       y: Math.round(start.y + stage.offsetHeight / 2 - centre.y * zoom),
       zoom,
     });
+  }
+
+  protected closeOpenThread() {
+    this.openPin.set(null);
+    this.closeThread.emit();
   }
 
   protected togglePin(id: string) {

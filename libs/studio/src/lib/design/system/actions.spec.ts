@@ -438,6 +438,8 @@ describe('runActionInput', () => {
         <input role="combobox" aria-label="Find" aria-controls="find-list" onkeydown="if (event.key === 'ArrowDown') this.setAttribute('aria-activedescendant', this.getAttribute('aria-activedescendant') === 'find-a' ? 'find-b' : 'find-a'); if (event.key === 'Enter') __etDesignEmits.push({ output: 'choose:' + this.getAttribute('aria-activedescendant') })" />
         <div id="find-list" role="listbox"><div id="find-a" role="option" aria-label="A">A</div><div id="find-b" role="option" aria-label="B">B</div></div>
         <select aria-label="Size" onchange="__etDesignEmits.push({ output: 'sizeChange' })"><option>S</option><option>M</option></select>
+        <button role="combobox" aria-label="Mode" aria-controls="mode-list" onclick="document.getElementById('mode-list').hidden = false">Auto</button>
+        <div id="mode-list" role="listbox" hidden><div role="option" aria-selected="true">Auto</div><div role="option" aria-label="Dark" onclick="__etDesignEmits.push({ output: 'modeChange' })">Dark</div></div>
         <app-part-a><button aria-label="Pick" onclick="__etDesignEmits.push({ output: 'pageAction' }); listeners.forEach((listener) => listener())">Pick</button></app-part-a>
       </div>
       <div class="et-overlay-runtime-root">
@@ -660,6 +662,13 @@ describe('runActionInput', () => {
 
     for (const input of actionInputsOf('combobox "Size"', { kind: 'emit', output: 'sizeChange' }))
       expect((await press('combobox "Size"', input)).emitted).toEqual(['sizeChange']);
+  });
+
+  it('picks another option of a custom select trigger that declares an emit, since it takes no text', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    for (const input of actionInputsOf('combobox "Mode"', { kind: 'emit', output: 'modeChange' }))
+      expect((await press('combobox "Mode"', input)).emitted).toEqual(['modeChange']);
   });
 
   it('sees a Space whose keydown default the app prevents, so it fires nothing', async (context) => {

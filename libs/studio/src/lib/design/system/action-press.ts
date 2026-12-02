@@ -5,7 +5,10 @@ type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPa
 
 type Locator = ReturnType<Page['locator']>;
 
-/** Types into a text-entry control; a native `<select>` takes no text, so it picks an option other than the current one. */
+/**
+ * Types into a text-entry control; a native `<select>` takes no text, so it picks an option other than the current one,
+ * and so does a custom combobox that is no text field: it opens and clicks an option that is not selected.
+ */
 export const enterValue = async (target: Locator, timeout: number) => {
   const other = await target.evaluate((element) =>
     element instanceof HTMLSelectElement
@@ -14,8 +17,34 @@ export const enterValue = async (target: Locator, timeout: number) => {
       : undefined,
   );
 
-  if (other === undefined) await target.fill('a', { timeout });
-  else if (other !== null) await target.selectOption(other, { timeout });
+  if (other !== undefined) {
+    if (other !== null) await target.selectOption(other, { timeout });
+
+    return;
+  }
+
+  const typable = await target.evaluate(
+    (element) =>
+      element instanceof HTMLInputElement ||
+      element instanceof HTMLTextAreaElement ||
+      (element instanceof HTMLElement && element.isContentEditable),
+  );
+
+  if (typable) {
+    await target.fill('a', { timeout });
+
+    return;
+  }
+
+  await target.click({ timeout });
+
+  const listbox = await target.getAttribute('aria-controls', { timeout });
+  const scope = listbox ? target.page().locator(`[id="${listbox}"]`) : target.page();
+
+  await scope
+    .locator('[role="option"]:not([aria-selected="true"]):not([aria-disabled="true"])')
+    .first()
+    .click({ timeout });
 };
 
 const ACTIVE_STEP_MS = 1_000;
