@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-next.114
+
+### Patch Changes
+
+- Hide history-backed overlays immediately when a browser-animated Back or Forward gesture dismisses them, preventing a flash after an iOS swipe-back.
+
 ## 1.0.0-next.113
 
 ### Patch Changes
