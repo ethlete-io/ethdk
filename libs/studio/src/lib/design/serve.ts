@@ -1436,9 +1436,10 @@ export const createDesignServer = async (options: {
                 if (!id || !product) return;
 
                 const resolved = system.productOf(product);
-                const file = resolve(fileOfModuleId(id));
+                const realFile = (path: string) => (existsSync(path) ? realpathSync(path) : resolve(path));
+                const file = realFile(fileOfModuleId(id));
 
-                if (!resolved?.config.styles?.some((style) => resolve(target, style) === file)) return;
+                if (!resolved?.config.styles?.some((style) => realFile(resolve(target, style)) === file)) return;
 
                 const sources = new Set(
                   [resolved.dir, ...(sketchesRoot ? [sketchesRoot] : [])]
