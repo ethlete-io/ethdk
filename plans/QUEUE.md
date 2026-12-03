@@ -52,7 +52,6 @@ Geparkt: B1043 Studio und Timetrack starten klein (30.11.): beide sollen unter n
 Geparkt: B1077 `sketch ready` löschte einen Sketch mit neuem Zustand (30.11., 6ac3796992 gebaut): Hold nicht nachgestellt, „nie ungesicherte Dateien löschen“ nicht gebaut; wacht auf, wenn ein Hold wieder einen Sketch mit Änderung schließt.
 Geparkt: B1040 CI-Split wirkt auch nach rotem CI (01.12. für B1084): Basis = letzter Lauf mit grüner Gruppe; Biss braucht den ersten CI-Lauf nach dem nächsten Push, wartet auf B1000.
 Geparkt: B934 Design-Server blockiert nicht (01.12. für B1086): Probe ef8000fdf1 liegt bereit; wacht beim nächsten Shard-10-Rot auf (Artefakt studio-e2e-server-log-10).
-Geparkt: B1083 Tasten im Codex-Pane (01.12. für B1087/B1088): ↑/↓ wählen einen Lauf, Esc schließt; nach B1082.
 Geparkt: B1068 Zoom-Fall (01.12.): Tom sah die Varianten beim Zoomen manchmal nebeneinander; nicht nachgestellt (listWidth konstant über 7 Zoom-Stufen und 8 Breiten, Suspect widerlegt). Wacht auf, wenn Tom es wieder sieht. Rest von B1068 fertig (c86510426d).
 Geparkt: B1085 Design-Check schließt Auto-Sketch eines verschwundenen Zweigs (01.12. für B1090/B1091): `variant-cell@screen` blieb offen, obwohl `@if (screen())` aus dem Template verschwand.
 Geparkt: B1087 Design-Check läuft nur einmal (01.12. für B1090/B1091): fällt der residente Design-Prozess aus, liefen alle 54 tomflix-Parts zweimal (b1064-check-tomflix.log); Cause unbekannt.

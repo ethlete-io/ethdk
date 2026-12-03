@@ -15,6 +15,7 @@ import {
 } from './agent-runs';
 import type { AgentRun, Trace } from './agent-runs';
 import { discoverRuns, durationOf } from './progress';
+import type { CodexRun } from './progress';
 
 const PANE = 'codex-runs';
 const POLL_MS = 3000;
@@ -140,6 +141,11 @@ async function runsForSession($: EngineInterface) {
   return shown.filter((run) => !run.owner || run.owner === sessionId);
 }
 
+function selectedRunId({ id, agents, terminals }: { id: string | null; agents: AgentRun[]; terminals: CodexRun[] }) {
+  if (agents.some((run) => run.id === id) || terminals.some((run) => run.id === id)) return id;
+  return (agents.find((run) => run.state === 'running') ?? agents[0] ?? terminals[0])?.id ?? null;
+}
+
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -194,9 +200,25 @@ export const register: Register = (on) => {
     if (name && !run && !agentRun) return { text: `No visible Codex run named ${name}.` };
 
     await update($, selected, () => agentRun?.id ?? run?.id ?? null);
-    await $.ui.open({ id: PANE, title: 'Codex' });
+    await $.ui.open({ id: PANE, title: 'Codex', focus: true, closeOnEscape: true });
     if (agentRun) return { text: `Showing the trace of the Codex run ${name}.` };
     return { text: run ? `Showing recent output for ${run.name}.` : 'Codex pane opened.' };
+  });
+
+  on('ui.key', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    if ((e.key !== 'up' && e.key !== 'down') || e.ctrl || e.shift || e.meta) return next(e);
+
+    const [agents, terminals] = await Promise.all([read($, agentRuns), runsForSession($)]);
+    const visible = [...agents, ...terminals];
+    if (visible.length === 0) return next(e);
+
+    const step = e.key === 'up' ? -1 : 1;
+    await update($, selected, (id) => {
+      const activeId = selectedRunId({ id, agents, terminals });
+      const index = visible.findIndex((run) => run.id === activeId);
+      return visible[index + step]?.id ?? activeId;
+    });
+    return {};
   });
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -210,10 +232,9 @@ export const register: Register = (on) => {
     ]);
     if (shown.length === 0 && agents.length === 0) return <Text dimColor>No Codex runs found.</Text>;
 
-    const run = shown.find((run) => run.id === selectedId);
-    const traced =
-      agents.find((agent) => agent.id === selectedId) ??
-      (run ? undefined : (agents.find((agent) => agent.state === 'running') ?? agents[0]));
+    const activeId = selectedRunId({ id: selectedId, agents, terminals: shown });
+    const run = shown.find((run) => run.id === activeId);
+    const traced = agents.find((agent) => agent.id === activeId);
     return (
       <Box flexDirection="column">
         {agents.map((agent) => (
@@ -224,7 +245,7 @@ export const register: Register = (on) => {
           </Text>
         ))}
         {shown.map((run) => (
-          <Text key={run.id} wrap="truncate-end">
+          <Text key={run.id} wrap="truncate-end" bold={run.id === activeId}>
             {run.name} · {run.state} · {durationOf(run, now)}
           </Text>
         ))}
