@@ -131,6 +131,14 @@ esac
     expect(readFileSync(join(dir, 'opened-udid'), 'utf8')).toBe(NEW_UDID);
   });
 
+  it('waits for SpringBoard in the launchd list and opens Simulator.app on the requested device', () => {
+    run(['sim-open', 'https://example.com', 'iPhone 16']);
+
+    expect(remoteCommands()).toContain(`xcrun simctl spawn ${NEW_UDID} launchctl list`);
+    expect(remoteCommands()).not.toContain('launchctl print system');
+    expect(remoteCommands()).toContain(`--args -CurrentDeviceUDID ${NEW_UDID}`);
+  });
+
   it('never shuts down a simulator it did not ask for', () => {
     run(['sim-open', 'https://example.com']);
     run(['sim-shot']);

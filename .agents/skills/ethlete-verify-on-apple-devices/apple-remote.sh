@@ -88,9 +88,9 @@ sim_boot() {
     return 255
   fi
   echo "booting $1 ($udid; cold boot can take ~60s; anything past that is an error, not patience)..." >&2
-  mac "open -g \"\$(xcode-select -p)/Applications/Simulator.app\"; xcrun simctl boot $udid 2>/dev/null || true; xcrun simctl bootstatus $udid" >/dev/null
+  mac "open -g \"\$(xcode-select -p)/Applications/Simulator.app\" --args -CurrentDeviceUDID $udid; xcrun simctl boot $udid 2>/dev/null || true; xcrun simctl bootstatus $udid" >/dev/null
   mac "for i in \$(seq 1 20); do
-         xcrun simctl spawn $udid launchctl print system 2>/dev/null | grep -q com.apple.SpringBoard && exit 0
+         xcrun simctl spawn $udid launchctl list 2>/dev/null | grep -q com.apple.SpringBoard && exit 0
          sleep 3
        done
        echo 'SpringBoard did not come up within 60s' >&2; exit 1"
