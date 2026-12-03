@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-next.119
+
+### Minor Changes
+
+- Bracket skeletons now draw placeholders for enabled section titles and support custom placeholders for matches, finals, and section titles through bracket configuration.
+
+### Patch Changes
+
+- Prevent overlay page and header flicker on iOS browser back and forward swipes.
+
 ## 1.0.0-next.118
 
 ### Minor Changes

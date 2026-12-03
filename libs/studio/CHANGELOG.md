@@ -1,5 +1,12 @@
 # @ethlete/studio
 
+## 0.1.0-next.11
+
+### Patch Changes
+
+- The design server's first system listing loads a product's part modules while its rule problems run, so a cold start on a busy machine answers sooner.
+- The design server logs the phase times of its first system listing: the rules of each product, the part modules, and the total.
+
 ## 0.1.0-next.10
 
 ### Patch Changes
