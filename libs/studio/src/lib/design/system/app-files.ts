@@ -210,7 +210,7 @@ const reachWalkerOf = (root: string) => {
     return next;
   };
 
-  return (component: string) => {
+  return (component: string, stopAt?: (file: string) => boolean) => {
     const files = new Set<string>();
     const queue = [resolve(root, component)];
 
@@ -222,7 +222,7 @@ const reachWalkerOf = (root: string) => {
       if (next === null) continue;
 
       files.add(file);
-      queue.push(...next);
+      if (!stopAt?.(file)) queue.push(...next);
     }
 
     return [...files];
@@ -233,10 +233,14 @@ const reachWalkerOf = (root: string) => {
  * The files each of `components` reaches, as `appFilesOf` walks them, read and parsed once for all of them. Absolute
  * paths.
  */
-export const reachedFilesOfAll = (options: { root: string; components: string[] }): Map<string, string[]> => {
+export const reachedFilesOfAll = (options: {
+  root: string;
+  components: string[];
+  stopAt?: (file: string) => boolean;
+}): Map<string, string[]> => {
   const reach = reachWalkerOf(options.root);
 
-  return new Map(options.components.map((component) => [component, reach(component)]));
+  return new Map(options.components.map((component) => [component, reach(component, options.stopAt)]));
 };
 
 /**

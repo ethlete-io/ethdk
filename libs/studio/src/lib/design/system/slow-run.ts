@@ -49,6 +49,7 @@ import {
   readStoredSlowResults,
   isSlowRule,
   slowInputsOf,
+  slowProblemsOf,
   UnjudgedState,
   unjudgedStateWarningsOf,
   writeSlowResults,
@@ -122,6 +123,57 @@ const defaultRunners: SlowRunners = {
 
 const merge = (into: Map<string, Problem[]>, from: Map<string, Problem[]>) => {
   for (const [part, problems] of from) into.set(part, [...(into.get(part) ?? []), ...problems]);
+};
+
+const appSpecPlanOf = (options: { product: ResolvedProduct; keys: string[]; whole: boolean }) => {
+  const { product, keys, whole } = options;
+  const harness = product.config.harness;
+
+  if (!harness?.specs || (!whole && keys.length === 0)) return undefined;
+
+  const root = repoRootOf(product);
+  const shared = [harness.map, ...(harness.shared ?? [])];
+  const parts = keys.map((part) => {
+    const found = product.parts.find((candidate) => partKeyOf(candidate) === part);
+    const component = found ? linkedComponentOf(found) : null;
+
+    return { part, component, files: component === null ? [] : Object.keys(appFilesOf({ root, component })) };
+  });
+  const files = whole
+    ? [harness.app]
+    : specSeedsOf({
+        root,
+        app: harness.app,
+        components: parts.flatMap(({ component }) => (component === null ? [] : [component])),
+        files: parts.flatMap((part) => part.files),
+        shared,
+      });
+
+  return { parts, request: { root, config: harness.specs, files, shared } };
+};
+
+export const prefetchPartSpecsOf = (options: { product: ResolvedProduct; part: string }) => {
+  const { product, part } = options;
+
+  if (!product.config.harness?.specs || slowProblemsOf({ product, part }) !== 'pending') return undefined;
+
+  const inputOf = () => slowInputsOf({ product, only: [part] })[part];
+  const input = inputOf();
+
+  if (!input?.rules.includes(APP_SPEC_RULE)) return undefined;
+
+  const plan = appSpecPlanOf({ product, keys: [part], whole: false });
+
+  if (!plan) return undefined;
+
+  const { request } = plan;
+  const result = timedPhase('early specs', async () => runRelatedSpecs(request));
+  const run: RunRelatedSpecs = (asked) =>
+    inputOf()?.hash === input.hash && JSON.stringify(asked) === JSON.stringify(request)
+      ? result
+      : runRelatedSpecs(asked);
+
+  return { run, settled: result.catch(() => undefined) };
 };
 
 /** @internal The compare problems of a part: one per failing state, or per failing box of a state compared by its boxes. */
@@ -310,40 +362,20 @@ export const runSlowChecks = async (options: {
   }
 
   if (harness && keys.length + (whole ? 1 : 0) > 0) {
-    const specsConfig = ruled(APP_SPEC_RULE).length > 0 || whole ? harness.specs : undefined;
-    const runSpecs = specsConfig
-      ? () => {
-          const parts = ruled(APP_SPEC_RULE).map((part) => {
-            const found = product.parts.find((candidate) => partKeyOf(candidate) === part);
-            const component = found ? linkedComponentOf(found) : null;
-
-            return { part, files: component === null ? [] : Object.keys(appFilesOf({ root, component })) };
-          });
-
-          return runners
-            .specs({
-              root,
-              config: specsConfig,
-              files: whole
-                ? [harness.app]
-                : specSeedsOf({
-                    root,
-                    files: parts.flatMap(({ files }) => files),
-                    shared: harness.shared ?? [],
-                  }),
-            })
-            .then((failures) => {
-              if (typeof failures === 'string')
-                results.set(PRODUCT_PART, [{ rule: APP_SPEC_RULE, file: specsConfig, message: failures }]);
-              else merge(results, appSpecProblemsOf({ parts, failures }));
-            });
-        }
-      : undefined;
     const harnessResults = new Map<string, Problem[]>();
     const server: HarnessServer | string = await timedPhase('slow harness-start', () =>
       runners.start({ target, product }),
     );
-    const specsRun = runSpecs ? timedPhase('slow specs', runSpecs) : undefined;
+    const plan = appSpecPlanOf({ product, keys: ruled(APP_SPEC_RULE), whole });
+    const specsRun = plan
+      ? timedPhase('slow specs', async () => {
+          const failures = await runners.specs(plan.request);
+
+          if (typeof failures === 'string')
+            results.set(PRODUCT_PART, [{ rule: APP_SPEC_RULE, file: plan.request.config, message: failures }]);
+          else merge(results, appSpecProblemsOf({ parts: plan.parts, failures }));
+        })
+      : undefined;
 
     specsRun?.catch(() => undefined);
 

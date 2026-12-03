@@ -1,9 +1,11 @@
-import { readFileSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../design-config';
 import { checkSystemRendered, summaryText } from './check-system';
 import { acme, output, noBrowser, check } from './check-system.fixtures';
+import * as appSpecs from './rules/app-spec';
+import * as systemTsconfig from './system-tsconfig';
 
 describe('checkSystem', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -159,6 +161,58 @@ describe('summaryText', () => {
         /^RENDER CHECK FAILED - no usable browser: neither .+ nor this package .+ resolves playwright/,
       ),
     );
+  });
+
+  it('starts app specs for a pending part before static typechecking and waits for them', async () => {
+    const target = acme();
+    const config = readConfig(target) ?? {};
+    const hero = join(target, DESIGN_DIR, 'acme/elements/hero/hero.ts');
+    const component = 'apps/acme/src/hero.component.ts';
+    const events: string[] = [];
+    let finishSpecs: (() => void) | undefined;
+
+    mkdirSync(join(target, 'apps/acme/src'), { recursive: true });
+    writeFileSync(join(target, component), '@Component({})\nexport class HeroComponent {}\n');
+    writeFileSync(hero, readFileSync(hero, 'utf8').replace('  note:', `  implements: '${component}',\n  note:`));
+    output();
+
+    vi.spyOn(appSpecs, 'runRelatedSpecs').mockImplementation(async () => {
+      events.push('specs started');
+      await new Promise<void>((done) => {
+        finishSpecs = done;
+      });
+      events.push('specs finished');
+
+      return [];
+    });
+
+    const typecheck = systemTsconfig.typecheckProductAsync;
+
+    vi.spyOn(systemTsconfig, 'typecheckProductAsync').mockImplementation(async (options) => {
+      events.push('typecheck started');
+      finishSpecs?.();
+
+      return typecheck(options);
+    });
+
+    await checkSystemRendered({
+      target,
+      config: {
+        ...config,
+        products: {
+          ...config.products,
+          acme: {
+            ...config.products?.['acme'],
+            harness: { app: 'apps/acme', map: 'apps/acme/src/map.ts', specs: 'apps/acme/vite.config.mts' },
+          },
+        },
+      },
+      products: ['acme'],
+      part: 'elements/hero',
+      chromiumOf: noBrowser,
+    });
+
+    expect(events).toEqual(['specs started', 'typecheck started', 'specs finished']);
   });
 
   it('skips the render check without a browser under CI', async () => {

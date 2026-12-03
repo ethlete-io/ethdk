@@ -29,6 +29,29 @@ const projectOf = () => {
   return { root, write, remove: () => rmSync(dir, { recursive: true, force: true }) };
 };
 
+it('runs resident app specs in worker threads', async () => {
+  const { root, write, remove } = projectOf();
+  const config = 'app/vite.config.mts';
+  const spec = 'app/src/worker.spec.ts';
+
+  write(
+    spec,
+    "import { isMainThread } from 'node:worker_threads';\nit('uses a worker thread', () => expect(isMainThread).toBe(false));",
+  );
+
+  try {
+    const warm = await startWarmVitest({ root, config });
+
+    try {
+      expect(await warm.run([spec])).toEqual([]);
+    } finally {
+      await warm.close();
+    }
+  } finally {
+    remove();
+  }
+}, 60_000);
+
 it('loads the config with the CLI test environment and restores the resident environment', async () => {
   const { root, write, remove } = projectOf();
   const config = 'app/vite.config.mts';

@@ -23,10 +23,12 @@ const projectOf = () => {
   write(
     'app/src/sum.spec.ts',
     `import { readFileSync, writeFileSync } from 'fs';
+import { isMainThread } from 'node:worker_threads';
 import { sum } from './sum';
 
 it('adds', () => {
-  writeFileSync(${JSON.stringify(seen)}, process.ppid + '\\n' + readFileSync('/proc/self/cgroup', 'utf8'));
+  const hostPid = isMainThread ? process.ppid : process.pid;
+  writeFileSync(${JSON.stringify(seen)}, hostPid + '\\n' + readFileSync('/proc/self/cgroup', 'utf8'));
   expect(sum(1, 2)).toBe(3);
 });
 `,

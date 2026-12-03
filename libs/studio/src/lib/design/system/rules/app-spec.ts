@@ -23,6 +23,7 @@ export type RunRelatedSpecs = (options: {
   root: string;
   config: string;
   files: string[];
+  shared?: string[];
 }) => Promise<SpecFailure[] | string>;
 
 type VitestJson = {
@@ -75,10 +76,11 @@ export const specRunArgsOf = (options: { root: string; config: string; report: s
   ...options.specs.map((spec) => resolve(options.root, spec)),
 ];
 
+type SpecReach = { files: FileHashes; related?: string[] };
 /** What a spec reached when it was last read, and whether it passed on exactly those files. */
-type SpecEntry = { files: FileHashes; passed: boolean };
+type SpecEntry = SpecReach & { passed: boolean };
 
-/** The specs of a vitest config as of `env`, the hash of the config and the files it names. */
+/** The specs of a vitest config as of `env`, which also covers the shared-file scope. */
 export type SpecLedger = { env: string; specs: Record<string, SpecEntry> };
 
 const ledgerDirOf = (root: string) => join(root, 'node_modules', '.cache', 'ethlete-design', 'app-specs');
@@ -152,22 +154,28 @@ export const specsToRunOf = (options: {
   files: string[];
   specs: string[];
   ledger: SpecLedger | null;
-  reachOf: (specs: string[]) => Map<string, FileHashes>;
+  shared?: string[];
+  reachOf: (specs: string[]) => Map<string, SpecReach>;
 }) => {
   const { root, config, ledger } = options;
-  const env = specEnvOf(root, config);
+  const env = sha16(JSON.stringify([specEnvOf(root, config), options.shared ?? []]));
   const known = ledger?.env === env ? ledger.specs : {};
   const isFresh = (entry: SpecEntry | undefined): entry is SpecEntry =>
     !!entry && Object.entries(entry.files).every(([path, hash]) => heldHashOf(root, path) === hash);
   const stale = options.specs.filter((spec) => !isFresh(known[spec]));
-  const reached = stale.length > 0 ? options.reachOf(stale) : new Map<string, FileHashes>();
+  const reached = stale.length > 0 ? options.reachOf(stale) : new Map<string, SpecReach>();
   const seeds = options.files.map((file) => toRepoPath(root, file));
   const specs: Record<string, SpecEntry> = {};
   const run: string[] = [];
 
   for (const spec of options.specs) {
-    const next = reached.has(spec) ? { files: reached.get(spec) ?? {}, passed: false } : (known[spec] as SpecEntry);
-    const related = seeds.some((seed) => seed === spec || seed in next.files || spec.startsWith(`${seed}/`));
+    const fresh = reached.get(spec);
+    const next = fresh ? { ...fresh, passed: false } : (known[spec] as SpecEntry);
+    const relatedFiles = next.related && new Set(next.related);
+    const related = seeds.some(
+      (seed) =>
+        seed === spec || spec.startsWith(`${seed}/`) || (relatedFiles ? relatedFiles.has(seed) : seed in next.files),
+    );
 
     specs[spec] = next;
 
@@ -180,8 +188,17 @@ export const specsToRunOf = (options: {
 };
 
 /** The hashes of the files each spec reaches, walked together and hashed once per file stat. */
-const reachOfSpecs = (root: string, specs: string[]) =>
-  new Map(
+const reachOfSpecs = (options: { root: string; specs: string[]; shared: string[] }) => {
+  const { root, specs, shared } = options;
+  const related = shared.length
+    ? reachedFilesOfAll({
+        root,
+        components: specs,
+        stopAt: (file) => shared.some((pattern) => matchesPattern(toRepoPath(root, file), pattern)),
+      })
+    : undefined;
+
+  return new Map(
     [...reachedFilesOfAll({ root, components: specs })].map(([spec, files]) => {
       const hashes: FileHashes = {};
 
@@ -191,9 +208,20 @@ const reachOfSpecs = (root: string, specs: string[]) =>
         if (hash !== undefined) hashes[file] = hash;
       }
 
-      return [spec, hashes] as const;
+      const reachable = related?.get(spec);
+
+      return [
+        spec,
+        {
+          files: hashes,
+          ...(reachable && reachable.length < files.length
+            ? { related: reachable.map((file) => toRepoPath(root, file)) }
+            : {}),
+        },
+      ] as const;
     }),
   );
+};
 
 const spawnSpecFiles = (options: {
   root: string;
@@ -307,7 +335,7 @@ const heldLedgers = new Map<string, SpecLedger>();
  * Runs the specs of `config` related to `files` that did not pass on the files they reach today. The ledger of which
  * specs passed on which files stays in memory for the next check and in `node_modules/.cache` for the next process.
  */
-export const runRelatedSpecs: RunRelatedSpecs = ({ root, config, files }) => {
+export const runRelatedSpecs: RunRelatedSpecs = ({ root, config, files, shared = [] }) => {
   const specs = specFilesOf(root, config);
 
   if (specs === null) return Promise.resolve('the specs of the vitest config could not be listed with git');
@@ -318,8 +346,9 @@ export const runRelatedSpecs: RunRelatedSpecs = ({ root, config, files }) => {
     config,
     files,
     specs,
+    shared,
     ledger: heldLedgers.get(slot) ?? readLedger(root, config),
-    reachOf: (stale) => reachOfSpecs(root, stale),
+    reachOf: (stale) => reachOfSpecs({ root, specs: stale, shared }),
   });
 
   heldLedgers.set(slot, ledger);
@@ -343,13 +372,27 @@ export const runRelatedSpecs: RunRelatedSpecs = ({ root, config, files }) => {
 };
 
 /**
- * The files to run related specs for: the app files of the parts, where a shared file (`harness.shared`) stands for its
- * own spec only, since every spec importing a shared file would otherwise count as related to every part.
+ * The linked components and the files they reach inside the harness app. A shared dependency stands for its own spec.
  */
-export const specSeedsOf = (options: { root: string; files: string[]; shared: string[] }): string[] => {
+export const specSeedsOf = (options: {
+  root: string;
+  app: string;
+  components: string[];
+  files: string[];
+  shared: string[];
+}): string[] => {
   const seeds = new Set<string>();
+  const app = toRepoPath(options.root, options.app);
+  const components = new Set(options.components.map((file) => toRepoPath(options.root, file)));
 
   for (const file of options.files) {
+    if (components.has(file)) {
+      seeds.add(file);
+      continue;
+    }
+
+    if (app && !file.startsWith(`${app}/`)) continue;
+
     if (!options.shared.some((pattern) => matchesPattern(file, pattern))) {
       seeds.add(file);
       continue;

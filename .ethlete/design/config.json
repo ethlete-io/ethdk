@@ -87,6 +87,8 @@
         "map": "apps/ethlete-studio/src/app/design-harness/design-harness-parts.ts",
         "live": "apps/ethlete-studio/design-live.json",
         "shared": [
+          "apps/ethlete-studio/src/app/design-harness/design-harness-samples.ts",
+          "apps/ethlete-studio/src/app/design-parts/studio-menu/studio-menu-dialogs.ts",
           "apps/ethlete-studio/src/app/i18n/**",
           "apps/ethlete-studio/src/app/icons/agent-logos.ts",
           "apps/ethlete-studio/src/app/agent-mcp/design-mcp-lines.ts",

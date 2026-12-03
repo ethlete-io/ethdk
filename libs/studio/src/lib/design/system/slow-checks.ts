@@ -252,6 +252,9 @@ const partInputsOf = (context: PartContext, part: ResolvedPart): SlowInputs => {
         design.withLinks,
         hashOfFiles(app),
         hashOfFiles(specs),
+        rules.includes(APP_SPEC_RULE)
+          ? JSON.stringify(['app-spec-scope', harness?.app, harness?.map, harness?.shared])
+          : '',
         hashOfFiles(live),
         rules.includes(STATE_NO_SOURCE_RULE) ? hashOfFiles(consumersOf(root, linked)) : '',
         sketch ? partHashOf({ product, dir: sketch.dir }) : '',

@@ -1,10 +1,11 @@
-import { Component } from '@angular/core';
+import { Component, getDebugNode } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { injectColorThemes, injectSurfaceThemes } from '@ethlete/core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { THEMES } from '../themes';
 import { appConfig } from './app.config';
+import { AboutDialogComponent } from './design-parts/about-dialog/about-dialog.component';
 import { injectStudioMenuDialogs } from './design-parts/studio-menu/studio-menu-dialogs';
 
 vi.mock('../host/window', () => ({ provideWindowChrome: () => [] }));
@@ -43,7 +44,11 @@ describe('appConfig overlays', () => {
     document.body.appendChild(fixture.nativeElement);
     fixture.componentInstance.dialogs.about();
     await fixture.whenStable();
-    await vi.waitFor(() => expect(document.querySelector('ethlete-about-dialog')).not.toBeNull());
+    await vi.waitFor(() => {
+      const dialog = document.querySelector('ethlete-about-dialog');
+
+      expect(dialog && getDebugNode(dialog)?.componentInstance).toBeInstanceOf(AboutDialogComponent);
+    });
 
     expect(warn.mock.calls.flat().filter((line) => String(line).startsWith('[Overlay]'))).toEqual([]);
   });

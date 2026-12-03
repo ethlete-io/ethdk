@@ -29,6 +29,8 @@ import { partActionFailuresOf } from './actions-command';
 import { APP_CODE, renderFindingsOf, tallyKeyOf, withFoundRules } from './render-findings';
 import { ruleBaselineLinesOf, ruleBaselineOf, unbaselinedProblemsOf } from './rule-baseline';
 import { isDrawRule, isSlowRule, unjudgedStateWarningsOf } from './slow-checks';
+import { prefetchPartSpecsOf } from './slow-run';
+import { RunRelatedSpecs } from './rules/app-spec';
 import {
   closeCoveredUndesignedSketches,
   openUndesignedSketches,
@@ -667,6 +669,7 @@ const printOpenPoints = async (
     boxes?: ScrollBox[];
     notDrawn?: string;
     completeness?: Map<string, Completeness | null>;
+    partSpecs?: RunRelatedSpecs;
   },
 ) => {
   const { target, config, products, rendered } = options;
@@ -700,6 +703,7 @@ const printProductOpenPoints = async (
     notDrawn?: string;
     product: ResolvedProduct;
     findings: Partial<DrawnFindings>;
+    partSpecs?: RunRelatedSpecs;
   },
 ) => {
   const { target, config, rendered, product, findings } = options;
@@ -758,7 +762,10 @@ const printProductOpenPoints = async (
     target,
     config,
     settle: options.part && rendered !== null ? [options.part] : [],
-    ...(options.warm?.harness ? { runners: { start: options.warm.harness } } : {}),
+    runners: {
+      ...(options.warm?.harness ? { start: options.warm.harness } : {}),
+      ...(options.partSpecs ? { specs: options.partSpecs } : {}),
+    },
     product,
     parts: options.part
       ? [options.part]
@@ -1505,9 +1512,32 @@ const checkSystemRenderedOn = async (
 
   options.afterEdits?.(options.part);
 
-  const { code, rendered, busy, boxes, notDrawn, completeness } = await renderSystem(counted);
+  const [name] = options.products;
+  const entry = name && options.config.products?.[name];
+  const specs =
+    options.part && options.products.length === 1 && name && entry
+      ? prefetchPartSpecsOf({
+          product: resolveProduct({ target: options.target, name, config: entry }),
+          part: options.part,
+        })
+      : undefined;
+  const checkAndRecord = async () => {
+    const { code, rendered, busy, boxes, notDrawn, completeness } = await renderSystem(counted);
+    const failed = await printOpenPoints({
+      ...counted,
+      rendered,
+      busy,
+      boxes,
+      notDrawn,
+      completeness,
+      partSpecs: specs?.run,
+    });
 
-  let failed = await printOpenPoints({ ...counted, rendered, busy, boxes, notDrawn, completeness });
+    return { code, failed };
+  };
+  const { code, failed: openFailures } = await checkAndRecord().finally(() => specs?.settled);
+
+  let failed = openFailures;
   let partsTotal = 0;
 
   for (const name of options.products) {

@@ -197,7 +197,7 @@ export const startWarmVitest = async (options: {
   const createVitest = options.createVitest ?? (await loadCreateVitest(root));
   const vitest = await createVitestInTestEnv(() =>
     createVitest(
-      { config: toVitestPath(options.config), watch: false, passWithNoTests: true, pool: 'forks', reporters: [] },
+      { config: toVitestPath(options.config), watch: false, passWithNoTests: true, pool: 'threads', reporters: [] },
       {},
       { stdout: quiet(), stderr: quiet() },
     ),

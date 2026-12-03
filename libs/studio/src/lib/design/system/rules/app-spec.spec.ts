@@ -2,8 +2,18 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { describe, expect, it } from 'vitest';
+import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 import { fileHashesOf } from '../design-hash';
-import { appSpecProblemsOf, specFailuresOf, specRunArgsOf, specSeedsOf, SpecLedger, specsToRunOf } from './app-spec';
+import {
+  appSpecProblemsOf,
+  keepSpecRunsWarm,
+  runRelatedSpecs,
+  specFailuresOf,
+  specRunArgsOf,
+  specSeedsOf,
+  SpecLedger,
+  specsToRunOf,
+} from './app-spec';
 
 const report = readFileSync(join(__dirname, 'app-spec.vitest-related.json'), 'utf8');
 
@@ -52,10 +62,12 @@ describe('specsToRunOf', () => {
         return new Map(
           stale.map((spec) => [
             spec,
-            fileHashesOf(
-              root,
-              (reach[spec] ?? []).map((file) => join(root, file)),
-            ),
+            {
+              files: fileHashesOf(
+                root,
+                (reach[spec] ?? []).map((file) => join(root, file)),
+              ),
+            },
           ]),
         );
       },
@@ -91,6 +103,51 @@ describe('specsToRunOf', () => {
 
   it('runs every spec under a folder, as a whole-app check passes the app folder', () => {
     expect(pick(['app'], null).run).toEqual(specs);
+  });
+});
+
+describe('runRelatedSpecs', () => {
+  it('skips specs that reach a part only through shared files and keeps specs that render it directly or through a helper', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'spec-shared-'));
+    const component = 'app/chip.ts';
+    const config = 'app/vite.config.ts';
+    const files = {
+      [component]: 'export class Chip {}',
+      [config]: 'export default {};',
+      'app/parts.ts': "export const parts = { chip: () => import('./chip') };",
+      'app/menu.ts': "import { Chip } from './chip'; export const menu = { Chip };",
+      'app/parts.spec.ts': "import { parts } from './parts'; expect(Object.keys(parts)).toContain('chip');",
+      'app/menu.spec.ts': "import { menu } from './menu'; expect(Object.keys(menu)).toContain('Chip');",
+      'app/render-chip.ts': "import { Chip } from './chip'; export const renderChip = () => new Chip();",
+      'app/host.spec.ts': "import { renderChip } from './render-chip'; expect(renderChip()).toBeDefined();",
+      'app/chip.spec.ts': "import { Chip } from './chip'; expect(new Chip()).toBeDefined();",
+    };
+
+    mkdirSync(join(root, 'app'));
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(root, file), source);
+    gitExec(['init', '-q'], { cwd: root });
+
+    const runs: string[][] = [];
+    const close = keepSpecRunsWarm(async () => ({
+      run: async (specs) => {
+        runs.push(specs);
+
+        return [];
+      },
+      close: async () => undefined,
+    }));
+
+    try {
+      const shared = ['app/parts.ts', 'app/menu.ts'];
+
+      expect(await runRelatedSpecs({ root, config, files: [component], shared })).toEqual([]);
+      expect(runs).toEqual([['app/chip.spec.ts', 'app/host.spec.ts']]);
+
+      expect(await runRelatedSpecs({ root, config, files: ['app'], shared })).toEqual([]);
+      expect(runs[1]).toEqual(['app/menu.spec.ts', 'app/parts.spec.ts']);
+    } finally {
+      await close();
+    }
   });
 });
 
@@ -140,13 +197,21 @@ describe('specSeedsOf', () => {
   writeFileSync(join(root, 'app/i18n/labels.spec.ts'), '');
   writeFileSync(join(root, 'app/i18n/plain.ts'), '');
 
-  it('keeps part files and swaps a shared file for its own spec', () => {
+  it('keeps a linked component outside the app, limits dependencies to the app and swaps a shared file for its spec', () => {
     expect(
       specSeedsOf({
         root,
-        files: ['app/part/part.ts', 'app/i18n/labels.ts', 'app/i18n/plain.ts'],
+        app: 'app',
+        components: ['libs/ui/chip.ts'],
+        files: [
+          'app/part/part.ts',
+          'app/i18n/labels.ts',
+          'app/i18n/plain.ts',
+          'libs/core/button.ts',
+          'libs/ui/chip.ts',
+        ],
         shared: ['app/i18n/**'],
       }),
-    ).toEqual(['app/part/part.ts', 'app/i18n/labels.spec.ts']);
+    ).toEqual(['app/part/part.ts', 'app/i18n/labels.spec.ts', 'libs/ui/chip.ts']);
   });
 });
