@@ -25,6 +25,10 @@ const skipCase = valueOf('--skip-case');
 
 process.env['DE_PORT'] ??= '4478';
 
+const requestLogFile = join(tmpdir(), `studio-frame-load-failed-requests-${process.pid}.jsonl`);
+
+process.env['DE_REQUEST_LOG'] = requestLogFile;
+
 const SYSTEM_VIEW = { systemProduct: 'studio', systemEntry: 'components/zoom-chip' };
 const SKETCH_TARGET = 'components/zoom-chip';
 const SKETCH_VIEW = { systemProduct: 'studio', systemEntry: `sketch:${SKETCH_TARGET}` };
@@ -109,7 +113,7 @@ const openView = async ({ page, studioUrl }, view) => {
 };
 
 const silentFrame = async (context) => {
-  const { page } = context;
+  const { page, staticRequestLog } = context;
   const isPartFrame = (url) => url.searchParams.has('product') && url.searchParams.has('part');
   const silence = (route) =>
     route.request().resourceType() === 'document'
@@ -117,6 +121,76 @@ const silentFrame = async (context) => {
       : route.continue();
 
   const startedAt = Date.now();
+  const timeline = [];
+  const stamp = (text) => timeline.push(`  +${String(Date.now() - startedAt).padStart(6)} ms ${text}`);
+  const isTracked = (url) => /\.(js|mjs)$/.test(url.pathname) || url.pathname === '/__design/system';
+  const trackedUrl = (request) => {
+    const url = new URL(request.url());
+
+    return isTracked(url) ? url.pathname : undefined;
+  };
+  const onTrackedRequest = (request) => {
+    const path = trackedUrl(request);
+
+    if (path) stamp(`request   ${path}`);
+  };
+  const onTrackedResponse = (response) => {
+    const path = trackedUrl(response.request());
+
+    if (path) stamp(`headers   ${path} ${response.status()}`);
+  };
+  const onTrackedFinished = (request) => {
+    const path = trackedUrl(request);
+
+    if (path) stamp(`finished  ${path}`);
+  };
+  const onTrackedFailed = (request) => {
+    const path = trackedUrl(request);
+
+    if (path) stamp(`failed    ${path} ${request.failure()?.errorText ?? ''}`);
+  };
+  const onConsole = (message) => stamp(`console.${message.type()} ${message.text().slice(0, 300)}`);
+  const onPageError = (error) => stamp(`pageerror ${String(error.message ?? error).slice(0, 300)}`);
+  const serverTimeline = () => {
+    let lines = [];
+
+    const staticLines = staticRequestLog
+      .filter((entry) => entry.received >= startedAt - 1000 && /\.(js|mjs)$/.test(entry.url))
+      .map(
+        (entry) =>
+          `  +${String(entry.received - startedAt).padStart(6)} ms ${entry.url} received, headers ${entry.headers === null ? '-' : `+${entry.headers - entry.received}`} ms, done ${entry.done === null ? '-' : `+${entry.done - entry.received}`} ms`,
+      );
+
+    try {
+      lines = readFileSync(requestLogFile, 'utf8').split('\n').filter(Boolean);
+    } catch {
+      lines = [];
+    }
+
+    return [
+      ' static server (serves the chunks, runs in this process):',
+      ...(staticLines.length ? staticLines : ['  (none)']),
+      ' design server (finished requests only, a request still open is missing):',
+      ...designLines(lines),
+    ];
+  };
+  const designLines = (lines) =>
+    lines
+      .map((line) => JSON.parse(line))
+      .filter(
+        (entry) =>
+          Date.parse(entry.start) >= startedAt - 1000 && /\.(js|mjs)(\?|$)|^\/__design\/system/.test(entry.url),
+      )
+      .map(
+        (entry) =>
+          `  +${String(Date.parse(entry.start) - startedAt).padStart(6)} ms ${entry.url.split('?')[0]} status ${entry.status} headers after ${entry.head ?? '-'} ms, done after ${entry.ms} ms, ${entry.bytes} bytes, ${entry.open} open at start`,
+      );
+  const diagnostics = () =>
+    [
+      '\n page timeline (ms since case start):',
+      ...(timeline.length ? timeline : ['  (nothing)']),
+      ...serverTimeline(),
+    ].join('\n');
   const seen = { system: null, document: null, documents: 0, server: null };
   const onResponse = (response) => {
     if (seen.system === null && new URL(response.url()).pathname === '/__design/system')
@@ -164,6 +238,12 @@ const silentFrame = async (context) => {
   page.on('request', onRequest);
   page.on('requestfinished', onDone);
   page.on('requestfailed', onDone);
+  page.on('request', onTrackedRequest);
+  page.on('response', onTrackedResponse);
+  page.on('requestfinished', onTrackedFinished);
+  page.on('requestfailed', onTrackedFailed);
+  page.on('console', onConsole);
+  page.on('pageerror', onPageError);
 
   try {
     await openView(context, SYSTEM_VIEW);
@@ -177,7 +257,7 @@ const silentFrame = async (context) => {
 
       return {
         ok: false,
-        detail: `no failed-load banner for a frame page that sends no frame message: /__design/system ${seen.system ?? 'never answered'}, first part frame page asked at ${seen.document ?? '-'} ms (${seen.documents} asked), ${frames} canvas frames, failed-load reason fetches ${reasons.answered}/${reasons.asked} answered, design server requests in flight: ${pending()}`,
+        detail: `no failed-load banner for a frame page that sends no frame message: /__design/system ${seen.system ?? 'never answered'}, first part frame page asked at ${seen.document ?? '-'} ms (${seen.documents} asked), ${frames} canvas frames, failed-load reason fetches ${reasons.answered}/${reasons.asked} answered, design server requests in flight: ${pending()}${diagnostics()}`,
       };
     }
 
@@ -194,6 +274,12 @@ const silentFrame = async (context) => {
     page.off('request', onRequest);
     page.off('requestfinished', onDone);
     page.off('requestfailed', onDone);
+    page.off('request', onTrackedRequest);
+    page.off('response', onTrackedResponse);
+    page.off('requestfinished', onTrackedFinished);
+    page.off('requestfailed', onTrackedFailed);
+    page.off('console', onConsole);
+    page.off('pageerror', onPageError);
     await page.unroute(isPartFrame, silence);
   }
 };
@@ -501,7 +587,10 @@ const results = await withStudio(
     return rows;
   },
   { checkout, built },
-).finally(() => rmSync(checkout, { recursive: true, force: true }));
+).finally(() => {
+  rmSync(checkout, { recursive: true, force: true });
+  rmSync(requestLogFile, { force: true });
+});
 
 for (const result of results)
   console.log(`${result.ok ? 'PASS' : 'FAIL'}  ${(result.ms / 1000).toFixed(1)}s  ${result.name}: ${result.detail}`);

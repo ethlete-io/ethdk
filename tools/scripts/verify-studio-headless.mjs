@@ -34,15 +34,26 @@ export const phaseLine = (phase, startedAt, now = Date.now()) =>
 
 export const listen = (server) => new Promise((done) => server.listen(0, '::1', () => done(server.address().port)));
 
-export const serveStatic = (dir, answer) =>
-  createServer(async (request, response) => {
+export const serveStatic = (dir, answer) => {
+  const requestLog = [];
+  const server = createServer(async (request, response) => {
+    const entry = { url: new URL(request.url, 'http://x').pathname, received: Date.now(), headers: null, done: null };
+
+    requestLog.push(entry);
+    response.once('finish', () => (entry.done = Date.now()));
     if (await answer?.(request, response)) return;
     const file = resolve(dir, `.${decodeURIComponent(new URL(request.url, 'http://x').pathname)}`);
     const path = file.startsWith(dir) && existsSync(file) && extname(file) ? file : join(dir, 'index.html');
 
     response.setHeader('content-type', TYPES[extname(path)] ?? 'application/octet-stream');
+    entry.headers = Date.now();
     response.end(readFileSync(path));
   });
+
+  server.requestLog = requestLog;
+
+  return server;
+};
 
 export const designServerLogFile = (pid, env = process.env) => {
   const dir = resolve(root, env['STUDIO_E2E_LOG_DIR'] ?? 'tmp/studio-e2e-logs');
@@ -522,6 +533,7 @@ export const withStudio = async (
       designPort: design.port,
       restartDesign,
       studioServer,
+      staticRequestLog: app.requestLog,
       designChildState: (...shape) => designChildState(design?.child, ...shape),
     });
   } finally {

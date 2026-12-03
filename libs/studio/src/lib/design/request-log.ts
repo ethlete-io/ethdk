@@ -17,6 +17,7 @@ export type RequestLogLine = {
   method: string;
   url: string;
   status: number;
+  head: number | null;
   ms: number;
   bytes: number;
   open: number;
@@ -34,6 +35,15 @@ export const logRequests = (server: RequestEmitter, file: string) => {
     const openAtStart = open;
     const writtenAtStart = request.socket.bytesWritten;
 
+    let head: number | null = null;
+    const writeHead = response.writeHead;
+
+    response.writeHead = function (this: ServerResponse, ...args: never[]) {
+      head ??= Math.round((performance.now() - begin) * 10) / 10;
+
+      return (writeHead as (...rest: never[]) => ServerResponse).apply(this, args);
+    } as typeof response.writeHead;
+
     open++;
 
     let logged = false;
@@ -48,6 +58,7 @@ export const logRequests = (server: RequestEmitter, file: string) => {
         method: request.method ?? '',
         url: request.url ?? '',
         status: response.statusCode,
+        head,
         ms: Math.round((performance.now() - begin) * 10) / 10,
         bytes: request.socket.bytesWritten - writtenAtStart,
         open: openAtStart,
