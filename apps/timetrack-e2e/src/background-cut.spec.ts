@@ -66,6 +66,10 @@ const world = (backgroundProjects: string[]) => ({
     ...defaultSettings(),
     favoriteProjects: [ABC, XYZ],
     backgroundProjects,
+    // Tom 03.12.: Link the SDK checkout to Beta so it has its own column.
+    projectLinks: [
+      { id: 'link-sdk', path: SDK, target: { kind: 'project' as const, projectKey: XYZ.key }, createdAt: new Date(0) },
+    ],
     attributionRules: [
       {
         id: 'rule-sdk',

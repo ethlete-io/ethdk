@@ -24,7 +24,14 @@ const EVENTS: CollectedEvent[] = [
   ...sessionIn({ cwd: WORKTREE, branch: 'feat/login-altcha' }),
 ];
 
-const headers = (page: Page) => page.locator('[data-lane-header]');
+const unlinkedLane = async (page: Page) => {
+  // Tom 03.12.: Checkouts without a project share the Ohne Projekt column.
+  const headers = page.locator('[data-lane-header]');
+  await expect(headers.and(page.getByText('No project', { exact: true }))).toHaveCount(1);
+
+  const labels = await headers.allTextContents();
+  return page.locator('[data-lane]').nth(labels.findIndex((label) => label.trim() === 'No project'));
+};
 
 const boxOf = async (row: ReturnType<Page['locator']>) => {
   const box = await row.boundingBox();
@@ -46,15 +53,16 @@ test.describe('a linked worktree that worked beside its main checkout', () => {
   });
 
   test('draws in its main checkout’s lane rather than in one of its own', async ({ page }) => {
-    const titles = await headers(page).evaluateAll((nodes) => nodes.map((node) => node.getAttribute('title')));
+    const lane = await unlinkedLane(page);
+    const header = page.locator('[data-lane-header]').and(page.getByText('No project', { exact: true }));
 
-    expect(titles).toContain(`repo:${E2E_REPO}`);
-    expect(titles).not.toContain(`repo:${WORKTREE}`);
+    await expect(page.locator('[data-lane]')).toHaveCount(2);
+    await expect(header).toHaveAttribute('title', 'fut-frontend');
+    await expect(lane.locator('[data-kind="row"]')).toHaveCount(1);
   });
 
   test('books the hour the two shared once, as one row across the lane', async ({ page }) => {
-    const titles = await headers(page).evaluateAll((nodes) => nodes.map((node) => node.getAttribute('title')));
-    const lane = page.locator('[data-lane]').nth(titles.indexOf(`repo:${E2E_REPO}`));
+    const lane = await unlinkedLane(page);
     const rows = lane.locator('[data-kind="row"]');
 
     await expect(rows).toHaveCount(1);
@@ -83,8 +91,7 @@ test.describe('a linked worktree that overlaps its main checkout for part of an 
   });
 
   test('books the union of the two once, as one row across the lane', async ({ page }) => {
-    const titles = await headers(page).evaluateAll((nodes) => nodes.map((node) => node.getAttribute('title')));
-    const lane = page.locator('[data-lane]').nth(titles.indexOf(`repo:${E2E_REPO}`));
+    const lane = await unlinkedLane(page);
     const rows = lane.locator('[data-kind="row"]');
 
     await expect(rows).toHaveCount(1);
@@ -113,8 +120,7 @@ test.describe('a linked worktree its main checkout held every minute of', () => 
   });
 
   test('books nothing, and says in the lane where its minutes went', async ({ page }) => {
-    const titles = await headers(page).evaluateAll((nodes) => nodes.map((node) => node.getAttribute('title')));
-    const lane = page.locator('[data-lane]').nth(titles.indexOf(`repo:${E2E_REPO}`));
+    const lane = await unlinkedLane(page);
 
     await expect(lane.locator(`[data-kind="row"][title*="${E2E_ISSUE_KEY}"]`)).toHaveCount(0);
     await expect(lane.locator('[data-behind]')).toHaveAttribute('title', `${E2E_ISSUE_KEY} · in the background · 30m`);
