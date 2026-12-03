@@ -102,6 +102,7 @@ export const liveBuiltShotOf = async (options: {
   const inspect = async (page: Page) => {
     const hosts = page.locator(selector).filter({ visible: true });
 
+    await page.waitForLoadState('networkidle', { timeout: DRAW_TIMEOUT_MS }).catch(() => undefined);
     await hosts
       .first()
       .waitFor({ timeout: COMPONENT_WAIT_MS })
@@ -109,7 +110,6 @@ export const liveBuiltShotOf = async (options: {
     if ((await hosts.count()) === 0) return null;
     visible = true;
     await awaitFonts(page);
-    await page.waitForLoadState('networkidle', { timeout: DRAW_TIMEOUT_MS }).catch(() => undefined);
 
     const started = Date.now();
     let wait = COMPONENT_WAIT_MS;
