@@ -1,5 +1,6 @@
 import { booleanAttribute, Component, computed, input, ViewEncapsulation } from '@angular/core';
 import {
+  BracketGridSection,
   BracketMatch,
   BracketRound,
   BracketRoundSwissGroup,
@@ -70,6 +71,19 @@ export class BracketSkeletonRoundHeaderComponent<TRoundData = unknown, TMatchDat
 }
 
 @Component({
+  selector: 'et-bracket-skeleton-section-title',
+  template: `<et-skeleton-item class="et-bracket-skeleton-section-title-bone" shape="text" />`,
+  encapsulation: ViewEncapsulation.None,
+  imports: [SKELETON_IMPORTS],
+  host: {
+    class: 'et-bracket-skeleton-section-title',
+  },
+})
+class BracketSkeletonSectionTitleComponent {
+  public bracketSection = input.required<BracketGridSection>();
+}
+
+@Component({
   selector: 'et-bracket-skeleton-continue',
   template: `<et-skeleton-item class="et-bracket-skeleton-continue-bone" shape="rect" />`,
   encapsulation: ViewEncapsulation.None,
@@ -120,8 +134,12 @@ export class BracketSkeletonContinueComponent<TRoundData = unknown, TMatchData =
         [swissGroupBorderWidth]="swissGroupBorderWidth()"
         [thirdPlaceTopOffset]="thirdPlaceTopOffset()"
         [hideRoundHeaders]="hideRoundHeaders()"
+        [showSectionTitles]="showSectionTitles()"
+        [sectionTitleHeight]="sectionTitleHeight()"
+        [sectionTitleGap]="sectionTitleGap()"
+        [sectionTitleComponent]="SECTION_TITLE_COMPONENT"
         [matchComponent]="MATCH_COMPONENT"
-        [finalMatchComponent]="FINAL_MATCH_COMPONENT"
+        [finalMatchComponent]="useRegularFinalMatch() ? MATCH_COMPONENT : FINAL_MATCH_COMPONENT"
         [roundHeaderComponent]="ROUND_HEADER_COMPONENT"
         [showContinueElement]="showContinueElement()"
         [continueColumnWidth]="continueColumnWidth()"
@@ -163,6 +181,8 @@ export class BracketSkeletonComponent {
   public finalMatchHeight = input<number | undefined, OptionalNumberInput>(undefined, {
     transform: optionalNumberAttribute,
   });
+  /** Draws the regular match skeleton in the final match slot. @default false */
+  public useRegularFinalMatch = input(false, { transform: booleanAttribute });
   public roundHeaderHeight = input<number | undefined, OptionalNumberInput>(undefined, {
     transform: optionalNumberAttribute,
   });
@@ -189,6 +209,15 @@ export class BracketSkeletonComponent {
   public hideRoundHeaders = input<boolean | undefined, OptionalBooleanInput>(undefined, {
     transform: optionalBooleanAttribute,
   });
+  public showSectionTitles = input<boolean | undefined, OptionalBooleanInput>(undefined, {
+    transform: optionalBooleanAttribute,
+  });
+  public sectionTitleHeight = input<number | undefined, OptionalNumberInput>(undefined, {
+    transform: optionalNumberAttribute,
+  });
+  public sectionTitleGap = input<number | undefined, OptionalNumberInput>(undefined, {
+    transform: optionalNumberAttribute,
+  });
   public showContinueElement = input<boolean | undefined, OptionalBooleanInput>(undefined, {
     transform: optionalBooleanAttribute,
   });
@@ -204,5 +233,6 @@ export class BracketSkeletonComponent {
   protected readonly MATCH_COMPONENT = BracketSkeletonMatchComponent;
   protected readonly FINAL_MATCH_COMPONENT = BracketSkeletonFinalMatchComponent;
   protected readonly ROUND_HEADER_COMPONENT = BracketSkeletonRoundHeaderComponent;
+  protected readonly SECTION_TITLE_COMPONENT = BracketSkeletonSectionTitleComponent;
   protected readonly CONTINUE_COMPONENT = BracketSkeletonContinueComponent;
 }

@@ -921,6 +921,20 @@ It reads `provideBracketConfig` like any bracket, and takes the layout inputs th
 `thirdPlaceTopOffset`, `hideRoundHeaders`, `swissGroupPadding`, `swissGroupBorderWidth`, `showContinueElement`, `continueColumnWidth` and
 `continueElementHeight`. Bind the same values as the bracket it replaces. Journey highlight is always off.
 
+With `showSectionTitles` enabled, the skeleton draws its own text placeholder in each section title
+slot. It uses the same settings as the loaded bracket, whether supplied on the component or through
+`provideBracketConfig`.
+
+| Skeleton input         | Default | Effect                                                                                                                       |
+| ---------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `showSectionTitles`    | `false` | Draws a title placeholder for each section of a left-to-right double elimination bracket.                                    |
+| `sectionTitleHeight`   | `40`    | Height in pixels of each title row.                                                                                          |
+| `sectionTitleGap`      | `12`    | Space in pixels below each title row.                                                                                        |
+| `useRegularFinalMatch` | `false` | Uses the two-sided match skeleton in the final match slot. By default, the final has a dedicated skeleton with a title bone. |
+
+Set `[useRegularFinalMatch]="true"` on `<et-bracket-skeleton>` when the loaded final uses a regular
+match card. Set `finalColumnWidth` and `finalMatchHeight` to match the loaded final's dimensions.
+
 The drawing is hidden from assistive tech; the [`et-skeleton`](/components/skeleton) around it
 announces the wait once. Set `loadingAllyText` for something more specific than the `LOADER_LABELS`
 default, and `animated="false"` to drop the shimmer.

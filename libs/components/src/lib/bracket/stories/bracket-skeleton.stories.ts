@@ -22,7 +22,9 @@ export default {
     },
     animated: { control: { type: 'boolean' } },
     loaded: { control: { type: 'boolean' } },
+    showSectionTitles: { control: { type: 'boolean' } },
     showContinueElement: { control: { type: 'boolean' } },
+    useRegularFinalMatch: { control: { type: 'boolean' } },
     includeFinal: { control: { type: 'boolean' } },
   },
   args: {
@@ -31,7 +33,9 @@ export default {
     density: BRACKET_DENSITY.DEFAULT,
     animated: true,
     loaded: false,
+    showSectionTitles: false,
     showContinueElement: false,
+    useRegularFinalMatch: false,
     includeFinal: true,
   },
 } as Meta<StorybookBracketSkeletonComponent>;
@@ -46,6 +50,14 @@ export const DoubleElimination = {
   render: Template,
   args: {
     mode: TOURNAMENT_MODE.DOUBLE_ELIMINATION,
+    showSectionTitles: true,
+  },
+};
+
+export const RegularFinal = {
+  render: Template,
+  args: {
+    useRegularFinalMatch: true,
   },
 };
 
