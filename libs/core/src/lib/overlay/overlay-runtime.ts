@@ -487,6 +487,8 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
 
       const closeOnOutsidePointer = config.closeOnOutsidePointer ?? config.modal === false;
       if (closeOnOutsidePointer) {
+        let pressClickClosesOrigin = false;
+
         const onPointerDown = (event: PointerEvent) => {
           if (!isTopMost(overlayRef as OverlayRuntimeRef<object, unknown>)) {
             return;
@@ -525,6 +527,12 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
             return;
           }
 
+          if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+            armPressClickClose(onOrigin);
+
+            return;
+          }
+
           overlayRef.close(undefined, 'outside-pointer');
 
           if (originElement && onOrigin) {
@@ -551,6 +559,8 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
           }
         };
 
+        // A touch or pen press decides on its click: an iOS edge back-swipe delivers a pointerdown on the
+        // backdrop but never a click, and must not close the overlay.
         // pointerdown carries no click count, so a press during enter decides on its click: the second
         // click of a double-click that opened the overlay must not close it again, but a single click
         // after a keyboard open must.
@@ -562,8 +572,17 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
             return;
           }
 
-          if (getOriginElement()?.contains(target) || !isTopMost(overlayRef as OverlayRuntimeRef<object, unknown>)) {
+          if (!isTopMost(overlayRef as OverlayRuntimeRef<object, unknown>)) {
             return;
+          }
+
+          if (getOriginElement()?.contains(target)) {
+            if (!pressClickClosesOrigin) {
+              return;
+            }
+
+            event.stopImmediatePropagation();
+            event.preventDefault();
           }
 
           overlayRef.close(undefined, 'outside-pointer');
@@ -574,7 +593,9 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
           targetDocument.removeEventListener('pointerdown', disarmPressClickClose, true);
         };
 
-        const armPressClickClose = () => {
+        const armPressClickClose = (closesOrigin = false) => {
+          disarmPressClickClose();
+          pressClickClosesOrigin = closesOrigin;
           targetDocument.addEventListener('click', onPressClick, true);
           targetDocument.addEventListener('pointerdown', disarmPressClickClose, true);
         };
