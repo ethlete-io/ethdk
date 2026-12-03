@@ -54,7 +54,6 @@ Geparkt: B1077 `sketch ready` löschte einen Sketch mit neuem Zustand (30.11., 6
 Geparkt: B1040 CI-Split wirkt auch nach rotem CI (01.12. für B1084): Basis = letzter Lauf mit grüner Gruppe; Biss braucht den ersten CI-Lauf nach dem nächsten Push, wartet auf B1000.
 Geparkt: B934 Design-Server blockiert nicht (01.12. für B1086): Probe ef8000fdf1 liegt bereit; wacht beim nächsten Shard-10-Rot auf (Artefakt studio-e2e-server-log-10).
 Geparkt: B1068 Zoom-Fall (01.12.): Tom sah die Varianten beim Zoomen manchmal nebeneinander; nicht nachgestellt (listWidth konstant über 7 Zoom-Stufen und 8 Breiten, Suspect widerlegt). Wacht auf, wenn Tom es wieder sieht. Rest von B1068 fertig (c86510426d).
-Geparkt: B1085 Design-Check schließt Auto-Sketch eines verschwundenen Zweigs (01.12. für B1090/B1091): `variant-cell@screen` blieb offen, obwohl `@if (screen())` aus dem Template verschwand.
 Geparkt: B1087 Design-Check läuft nur einmal (01.12. für B1090/B1091): fällt der residente Design-Prozess aus, liefen alle 54 tomflix-Parts zweimal (b1064-check-tomflix.log); Cause unbekannt.
 Geparkt: B931 Spec-Sweep wieder grün (01.12. für B1096): cbea4a36c1 gebaut; wartet auf den nächsten Spec-Sweep-Lauf auf next.
 Geparkt: B1070 Kommentar auf den ganzen Sketch (01.12. für B1097): noch nichts gebaut; Tom weiß noch nicht, wie es aussehen soll.
