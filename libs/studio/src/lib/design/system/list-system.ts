@@ -308,19 +308,33 @@ export const listSystem = async (options: {
   products: string[];
   load: PartLoader;
   problemsOf?: (name: string, product: ResolvedProduct) => Problem[] | Promise<Problem[]>;
+  /** Receives one line per phase: the rules of each product, the load of all part modules, and the whole listing. */
+  log?: (line: string) => void;
 }): Promise<ListedProduct[]> => {
-  const { target, system, products, load, problemsOf = (_name, product) => ruleProblemsOf(product) } = options;
+  const { target, system, products, load, problemsOf = (_name, product) => ruleProblemsOf(product), log } = options;
+  const startedAt = performance.now();
+  const msSinceStart = () => `${Math.round(performance.now() - startedAt)} ms`;
+  const timed = <T>(promise: Promise<T>, line: () => string) => {
+    if (log)
+      void promise.then(
+        () => log(line()),
+        () => undefined,
+      );
+
+    return promise;
+  };
+  const modules: Promise<unknown>[] = [];
   const relativeTo = (problem: Problem) => ({ ...problem, file: relative(target, problem.file) });
   const pages = pageReachOf(system);
   const usedInOf = (part: ResolvedPart) => pages.filter(({ files }) => files.has(part.file)).map(({ use }) => use);
 
-  return Promise.all(
+  const listed = Promise.all(
     products.flatMap((name) => {
       const product = system.productOf(name);
 
       if (!product) return [];
 
-      const ruled = problemsOf(name, product);
+      const ruled = timed(Promise.resolve(problemsOf(name, product)), () => `system rules ${name} ${msSinceStart()}`);
       const changedOutsideSketch = new Set(openDirectEditPartsOf(product));
       const changedStates = changedStatesSinceMergeOf({ target, product });
       const unused = unusedBasePartsOf(product);
@@ -333,6 +347,8 @@ export const listSystem = async (options: {
             part,
             module: readPartModule({ part, product: name, load }),
           }));
+
+          modules.push(...loading.map(({ module }) => module));
           const problems = await ruled;
 
           return {
@@ -380,4 +396,8 @@ export const listSystem = async (options: {
       ];
     }),
   );
+
+  timed(Promise.all(modules), () => `system part modules ${modules.length} ${msSinceStart()}`);
+
+  return timed(listed, () => `system total ${msSinceStart()}`);
 };

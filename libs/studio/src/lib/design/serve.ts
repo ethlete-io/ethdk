@@ -699,6 +699,7 @@ const designExplore = ({
       const inventoryDraws = createDrawQueue({ target, ledger, chromiumOf });
       const sketchChecker = checkSketches ? undefined : createSketchChecker();
       const ruleChecker = checkSketches ? undefined : createSketchChecker();
+      let systemListedOnce = false;
       const events = createDesignEvents();
       let revision = 0;
       const partDefinitionOf = async ({
@@ -1098,6 +1099,7 @@ const designExplore = ({
             system,
             products: asked ? [asked] : system.products(),
             load: ({ file, product }) => vite.ssrLoadModule(productModuleIdOf({ file, product })),
+            ...(!systemListedOnce && { log: (line: string) => console.log(`design-explore: ${line}`) }),
             ...(ruleChecker && {
               problemsOf: (name: string, product: ResolvedProduct) =>
                 ruleChecker
@@ -1105,6 +1107,8 @@ const designExplore = ({
                   .catch((error: unknown) => (signal.aborted ? Promise.reject(error) : ruleProblemsOf(product))),
             }),
           });
+
+          systemListedOnce = true;
 
           return { status: 200, body: products };
         }),

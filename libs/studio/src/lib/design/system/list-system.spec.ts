@@ -285,6 +285,27 @@ export default definePart({ note: '', family: 'components/button', describe: { r
     await listing;
   });
 
+  it('logs one line per phase: the rules of each product, the part modules, and the whole listing', async () => {
+    const target = acme();
+    const system = createSystemModules({ target, config: readConfig(target) ?? {} });
+    const lines: string[] = [];
+
+    await listSystem({
+      target,
+      system,
+      products: ['acme'],
+      load: () => Promise.resolve({ default: { states: {}, render: () => '' } }),
+      problemsOf: () => [],
+      log: (line) => lines.push(line),
+    });
+
+    expect(lines.map((line) => line.replace(/\d+ ms$/, 'N ms'))).toEqual([
+      'system rules acme N ms',
+      `system part modules ${system.productOf('acme')?.parts.length} N ms`,
+      'system total N ms',
+    ]);
+  });
+
   it('lists the states a problem of the part is placed at', async () => {
     const target = acme();
     const config = readConfig(target) ?? {};
