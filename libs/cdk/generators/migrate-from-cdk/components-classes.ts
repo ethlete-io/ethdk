@@ -620,6 +620,7 @@ export const COMPONENTS_CLASSES: readonly string[] = [
   'et-overlay-router-outlet-transition--slide',
   'et-overlay-router-outlet-transition--vertical',
   'et-overlay-runtime-backdrop',
+  'et-overlay-runtime-entry',
   'et-overlay-shared-route-template-outlet-host',
   'et-overlay-sidebar--visible',
   'et-overlay-sidebar-host',
