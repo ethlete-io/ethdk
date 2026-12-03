@@ -1,5 +1,12 @@
 # ethlete-studio
 
+## 0.2.0-next.53
+
+### Patch Changes
+
+- A wheel zoom no longer settles early when a long task delays the next wheel, so the sketch rows keep one size per zoom gesture.
+- Studio lists the open product first and shows it before the rest of the system listing arrives. `GET /__design/system?names` answers the product names alone, and `?product=` may be repeated to list several products.
+
 ## 0.2.0-next.52
 
 ### Patch Changes

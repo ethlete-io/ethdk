@@ -1,5 +1,12 @@
 # @ethlete/timetrack
 
+## 0.1.0-next.21
+
+### Patch Changes
+
+- End the displayed break where confirmed work resumed on the timeline.
+- Count phone work on an overlapping row when the phone checkout has no row for that slot.
+
 ## 0.1.0-next.20
 
 ### Patch Changes

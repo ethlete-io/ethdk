@@ -1,5 +1,12 @@
 # @ethlete/cdk
 
+## 5.0.0-next.69
+
+### Patch Changes
+
+- The line into a bracket match fed by two matches is drawn once, so it no longer looks brighter or flickers on journey highlight.
+- The `migrate-from-cdk` generator knows the `et-bracket-host--motion` class of `@ethlete/components`.
+
 ## 5.0.0-next.68
 
 ### Patch Changes

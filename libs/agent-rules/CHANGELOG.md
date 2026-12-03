@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.61
+
+### Patch Changes
+
+- Count live Codex wrappers alongside Claude subagents and keep away mode active on agent messages.
+
 ## 0.1.0-next.60
 
 ### Patch Changes

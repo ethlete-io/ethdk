@@ -1,5 +1,23 @@
 # @ethlete/studio
 
+## 0.1.0-next.13
+
+### Patch Changes
+
+- A built-look shot reads a part's live inputs only after the app page has loaded its data, so a slow design server no longer drops the inputs and fails with NG0950.
+- Studio lists the open product first and shows it before the rest of the system listing arrives. `GET /__design/system?names` answers the product names alone, and `?product=` may be repeated to list several products.
+- A cold design server answers its first system listing sooner: part modules warm up only after that listing.
+- The design CLI turns on Node's module compile cache, so a warm `et design` command starts about 110 ms faster.
+- The design CLI loads a command's module only when it runs it, and prints `--help` without loading any, so `et design --help` starts about 40 ms faster.
+- Speed up design CLI startup by loading TypeScript only when a command needs it.
+- Start pending app specs alongside the static checks for a single part.
+- Speed up single-part design checks by selecting app specs through part-specific dependencies.
+- `et design system --json` lists through the warm design server of a resident design process that already runs and is idle, instead of starting a Vite server of its own. It never starts a resident.
+- Run app specs in worker threads during resident design checks.
+- Studio previews use the product’s surface color behind components such as buttons.
+- Studio compiles Tailwind classes used only in a sketch, also when the product's app stylesheet limits its sources with `source(none)`; the product stylesheet needs no `@source` line for the design folder.
+- Studio also compiles sketch-only Tailwind classes when the project folder is reached through a symlink.
+
 ## 0.1.0-next.12
 
 ### Patch Changes
