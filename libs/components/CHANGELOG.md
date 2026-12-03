@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-next.120
+
+### Patch Changes
+
+- Buttons, icon buttons, FABs, text buttons and window-control buttons swap their colours instantly on a theme change instead of fading through an unreadable mix; hover and press still transition.
+- The line into a bracket match fed by two matches is drawn once, so it no longer looks brighter or flickers on journey highlight.
+- `et-bracket` now draws its first render and a new `source` in place; only a relayout of the same source animates.
+
 ## 1.0.0-next.119
 
 ### Minor Changes

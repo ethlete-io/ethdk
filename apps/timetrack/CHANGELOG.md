@@ -1,5 +1,12 @@
 # timetrack-app
 
+## 0.2.0-next.30
+
+### Patch Changes
+
+- A dev start of Timetrack while another instance holds the CEF profile exits with one sentence naming that instance's executable and PID, instead of panicking.
+- The day review draws every checkout with no project link in one shared "No project" lane instead of one lane each.
+
 ## 0.2.0-next.29
 
 ### Patch Changes
