@@ -152,7 +152,7 @@ const silentFrame = async (context) => {
   const onConsole = (message) => stamp(`console.${message.type()} ${message.text().slice(0, 300)}`);
   const onPageError = (error) => stamp(`pageerror ${String(error.message ?? error).slice(0, 300)}`);
   const serverTimeline = () => {
-    let lines = [];
+    let lines;
 
     const staticLines = staticRequestLog
       .filter((entry) => entry.received >= startedAt - 1000 && /\.(js|mjs)$/.test(entry.url))
