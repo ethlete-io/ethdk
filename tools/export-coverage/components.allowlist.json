@@ -48,6 +48,7 @@
   "components/bracket:createSingleEliminationGrid": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
   "components/bracket:createSwissGrid": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
   "components/bracket:curvePath": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
+  "components/bracket:curveStraightStart": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
   "components/bracket:doubleEliminationRoundSection": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
   "components/bracket:drawMan": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
   "components/bracket:drawSwissMan": "framework-free bracket engine: covered by the unit specs in libs/components/bracket, no component scenario",
