@@ -27,6 +27,7 @@ type ZoomGesture = FrameZoomPreview & {
 };
 
 const GESTURE_IDLE_MS = 150;
+const LATE_TIMER_MS = 50;
 const MIN_PREVIEW_SCALE = 0.25;
 
 const PRESSABLE =
@@ -120,6 +121,18 @@ export const mountFrameZoomViewport = (options: FrameZoomViewportOptions) => {
     if (anchor) options.afterRender(holdAnchor);
   };
 
+  // Chromium runs a timer that a long task made late before the wheel events queued during that task, so a late timer
+  // waits once more for them instead of settling a zoom that is still running.
+  const settleWhenIdle = (retry = true): ReturnType<typeof setTimeout> => {
+    const due = performance.now() + GESTURE_IDLE_MS;
+
+    return setTimeout(() => {
+      if (!gesture) return;
+      if (retry && performance.now() - due > LATE_TIMER_MS) gesture = { ...gesture, idle: settleWhenIdle(false) };
+      else settle();
+    }, GESTURE_IDLE_MS);
+  };
+
   // WebKit re-rasterizes every scaled cell on a layout zoom (about 20 fps over 100 cells, finding 418), so a wheel
   // zoom shows as one transform of the laid-out content and lays out at the new zoom once the wheel rests.
   const previewZoom = (event: WheelEvent, zoom: number) => {
@@ -151,7 +164,7 @@ export const mountFrameZoomViewport = (options: FrameZoomViewportOptions) => {
       zoom,
       last: event,
       held: gesture.held && { ...gesture.held, x: event.clientX, y: event.clientY },
-      idle: setTimeout(settle, GESTURE_IDLE_MS),
+      idle: settleWhenIdle(),
     };
     options.preview({ x: gesture.x, y: gesture.y, scale, zoom }, settle);
     if (scale < MIN_PREVIEW_SCALE) settle();

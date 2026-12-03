@@ -54,6 +54,7 @@ const mount = () => {
 
 describe('mountFrameZoomViewport', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     document.body.replaceChildren();
   });
@@ -84,6 +85,32 @@ describe('mountFrameZoomViewport', () => {
     expect(moves.at(-1)?.zoom).toBe(zoom);
     expect(under().fx).toBeCloseTo(before.fx);
     expect(under().fy).toBeCloseTo(before.fy);
+    stop();
+  });
+
+  it('keeps one preview when a long task makes the idle timer late and a queued wheel follows it', () => {
+    vi.useFakeTimers();
+    const { wheel, moves, preview, stop } = mount();
+    const now = performance.now.bind(performance);
+    let longTask = 0;
+
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + longTask);
+    wheel(200, 120);
+    const first = preview()?.scale ?? 1;
+
+    longTask = 200;
+    vi.advanceTimersByTime(150);
+    wheel(200, 120);
+
+    expect(moves).toEqual([]);
+    expect(preview()?.scale).toBeCloseTo(first * first);
+
+    const zoom = preview()?.zoom;
+
+    vi.runAllTimers();
+
+    expect(preview()).toBeNull();
+    expect(moves.at(-1)?.zoom).toBe(zoom);
     stop();
   });
 
