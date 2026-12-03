@@ -68,6 +68,7 @@ export const COMPONENTS_CLASSES: readonly string[] = [
   'et-bracket-final-trophy',
   'et-bracket-host--journey-focused',
   'et-bracket-host--journey-hover',
+  'et-bracket-host--motion',
   'et-bracket-journey-active',
   'et-bracket-journey-eliminated',
   'et-bracket-journey-endpoint',

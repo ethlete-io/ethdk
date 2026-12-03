@@ -2,6 +2,8 @@ export type DesignMockShape = { tag: string; classes: string[]; attributes: stri
 
 const RELEVANT_ATTRIBUTE = /^(data-|aria-|disabled$|type$|role$|hidden$)/;
 
+const TRANSIENT_ATTRIBUTE = /^data-et-theme-swap$/;
+
 const ID_REFERENCE_ATTRIBUTE = /^aria-(labelledby|describedby|controls|activedescendant)$/;
 
 const valueOf = (attribute: Attr) =>
@@ -12,7 +14,7 @@ export const shapeOf = (element: Element): DesignMockShape => ({
   tag: element.tagName.toLowerCase(),
   classes: [...element.classList].sort(),
   attributes: [...element.attributes]
-    .filter((attribute) => RELEVANT_ATTRIBUTE.test(attribute.name))
+    .filter((attribute) => RELEVANT_ATTRIBUTE.test(attribute.name) && !TRANSIENT_ATTRIBUTE.test(attribute.name))
     .map((attribute) => `${attribute.name}=${valueOf(attribute)}`)
     .sort(),
   children: [...element.children].map(shapeOf),
