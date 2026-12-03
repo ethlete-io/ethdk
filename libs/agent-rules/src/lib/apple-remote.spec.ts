@@ -22,11 +22,13 @@ if [[ $1 = -G ]]; then
   echo 'hostname 192.0.2.2'
   exit
 fi
-printf '%s\n' "${'$'}{!#}" >> "$TMPDIR/ssh.log"
+printf '@@ %s\n' "${'$'}{!#}" >> "$TMPDIR/ssh.log"
 case "${'$'}{!#}" in
   *'grep -qF'*) exit 1 ;;
   *'list devices booted'*) printf '%s\\n' '00000000-0000-0000-0000-00000000000B' '00000000-0000-0000-0000-00000000000C' ;;
   *'list devices available -j'*) cat "$TMPDIR/devices.json" ;;
+  *'list devicetypes -j'*) cat "$TMPDIR/devicetypes.json" ;;
+  *'simctl create '*) printf '%s\\n' '00000000-0000-0000-0000-0000000000A4' ;;
   'xcrun simctl openurl '*)
     if [[ -n $FAIL_FIRST_OPENURL && ! -e "$TMPDIR/openurl-failed" ]]; then
       touch "$TMPDIR/openurl-failed"
@@ -52,6 +54,12 @@ esac
             { name: 'iPad Pro', udid: OTHER_UDID, isAvailable: true },
           ],
         },
+      }),
+    );
+    writeFileSync(
+      join(dir, 'devicetypes.json'),
+      JSON.stringify({
+        devicetypes: [{ name: 'iPhone 16', identifier: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16' }],
       }),
     );
     writeFileSync(join(dir, 'ip'), '#!/bin/sh\necho "192.0.2.2 dev eth0 src 192.0.2.1"\n', { mode: 0o755 });
@@ -187,5 +195,44 @@ esac
 
     expect(shot.status).toBe(0);
     expect(shot.stderr).toContain('page still loading after 3s');
+  });
+
+  it('passes the chosen Xcode to every remote call', () => {
+    const developerDir = '/Applications/Xcode-26.3.0.app/Contents/Developer';
+    run(['sim-open', 'https://example.com'], '', { SIM_DEVELOPER_DIR: developerDir });
+    run(['sim-shot'], '', { SIM_DEVELOPER_DIR: developerDir });
+    run(['sim-stop'], '', { SIM_DEVELOPER_DIR: developerDir });
+
+    const lines = remoteCommands().split('@@ ').filter(Boolean);
+    expect(lines.length).toBeGreaterThan(5);
+    for (const line of lines) {
+      expect(line).toContain(`export DEVELOPER_DIR='${developerDir}'; `);
+    }
+    expect(remoteCommands()).toContain('xcrun simctl openurl');
+  });
+
+  it('keeps the remote calls unprefixed without an Xcode choice', () => {
+    run(['sim-open', 'https://example.com']);
+
+    expect(remoteCommands()).not.toContain('DEVELOPER_DIR');
+  });
+
+  it('picks the device on the requested runtime', () => {
+    const result = run(['sim-open', 'https://example.com'], '', { SIM_RUNTIME: 'iOS-17-5' });
+
+    expect(result.status).toBe(0);
+    expect(remoteCommands()).toContain(`xcrun simctl boot ${OLD_UDID}`);
+    expect(remoteCommands()).not.toContain('simctl create');
+  });
+
+  it('creates the device when the runtime has none', () => {
+    const result = run(['sim-open', 'https://example.com'], '', { SIM_RUNTIME: 'iOS-26-3' });
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("no 'iPhone 16' on com.apple.CoreSimulator.SimRuntime.iOS-26-3: creating one");
+    expect(remoteCommands()).toContain(
+      "xcrun simctl create 'iPhone 16' com.apple.CoreSimulator.SimDeviceType.iPhone-16 com.apple.CoreSimulator.SimRuntime.iOS-26-3",
+    );
+    expect(remoteCommands()).toContain('xcrun simctl boot 00000000-0000-0000-0000-0000000000A4');
   });
 });

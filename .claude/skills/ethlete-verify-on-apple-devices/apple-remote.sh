@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Drive the team Mac's iOS Simulator and the real iPad from a Linux PC over LAN.
 # See SKILL.md in this directory for setup, gotchas, and usage examples.
+# SIM_DEVELOPER_DIR picks the Xcode, SIM_RUNTIME the iOS runtime (e.g. iOS-26-3) for every simulator call.
 set -euo pipefail
 
 MAC_HOST=${ETHLETE_MAC_HOST:-ethlete-mac}
@@ -9,7 +10,15 @@ DRIVER_PORT=${ETHLETE_SAFARIDRIVER_PORT:-4444}
 STATE_DIR=${TMPDIR:-/tmp}/ethlete-apple-remote
 SID_FILE=$STATE_DIR/ipad-session-id
 
-mac() { ssh -T -o BatchMode=yes -o ConnectTimeout=8 "$MAC_HOST" "$@"; }
+SIM_DEVELOPER_DIR=${SIM_DEVELOPER_DIR:-}
+SIM_RUNTIME=${SIM_RUNTIME:-}
+[[ -z $SIM_RUNTIME || $SIM_RUNTIME == com.apple.CoreSimulator.SimRuntime.* ]] || SIM_RUNTIME=com.apple.CoreSimulator.SimRuntime.$SIM_RUNTIME
+
+mac() {
+  local prefix=
+  [[ -z $SIM_DEVELOPER_DIR ]] || prefix="export DEVELOPER_DIR=$(remote_arg "$SIM_DEVELOPER_DIR"); "
+  ssh -T -o BatchMode=yes -o ConnectTimeout=8 "$MAC_HOST" "$prefix$*"
+}
 
 remote_arg() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
 
@@ -53,9 +62,11 @@ SIM_UDID_FILE=$STATE_DIR/sim-udid
 sim_udid() {
   mac 'xcrun simctl list devices available -j' | python3 -I -c '
 import json, re, sys
-name = sys.argv[1]
+name, wanted = sys.argv[1], sys.argv[2]
 best = None
 for runtime, devices in json.load(sys.stdin)["devices"].items():
+    if wanted and runtime != wanted:
+        continue
     match = re.search(r"\.iOS-(\d+(?:-\d+)*)$", runtime)
     if not match:
         continue
@@ -65,7 +76,21 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
             best = (version, device["udid"])
 if best:
     print(best[1])
-' "$1"
+' "$1" "$SIM_RUNTIME"
+}
+
+sim_create() {
+  local type_id
+  type_id=$(mac 'xcrun simctl list devicetypes -j' | python3 -I -c '
+import json, sys
+for t in json.load(sys.stdin)["devicetypes"]:
+    if t["name"] == sys.argv[1]:
+        print(t["identifier"])
+        break
+' "$1")
+  [[ -n $type_id ]] || { echo "no device type named '$1'" >&2; return 1; }
+  echo "no '$1' on $SIM_RUNTIME: creating one" >&2
+  mac "xcrun simctl create $(remote_arg "$1") $type_id $SIM_RUNTIME"
 }
 
 sim_target() {
@@ -79,6 +104,9 @@ sim_boot() {
   # Only the UDID of the requested device is ever passed to simctl: other agents' simulators stay untouched.
   local udid
   udid=$(sim_udid "$1")
+  if [[ -z $udid && -n $SIM_RUNTIME ]]; then
+    udid=$(sim_create "$1") || return 1
+  fi
   [[ -n $udid ]] || { echo "no available device named '$1'" >&2; return 1; }
   mkdir -p "$STATE_DIR"
   printf '%s\n' "$udid" > "$SIM_UDID_FILE"

@@ -34,7 +34,10 @@ bash <skill-dir>/apple-remote.sh sim-shot safari.png
   over USB and enable Web Inspector and Remote Automation under Settings → Apps → Safari → Advanced.
 
 Use Xcode 26 with an iOS 26 runtime to verify Safari 26 behavior such as toolbar tinting.
-The team Mac has Xcode 16.4 with the iOS 18.6 runtime. Record the runtime used in the verification report.
+Pick the Xcode and the runtime per call with `SIM_DEVELOPER_DIR` (the Xcode's `Contents/Developer` path, passed
+to every remote `xcrun`, `simctl` and `open`) and `SIM_RUNTIME` (for example `iOS-26-3`). When the runtime has no
+device of the requested name, `sim-open` creates one. Without them the Mac's selected Xcode and the newest runtime
+are used. Never switch the Mac's Xcode with `xcode-select -s`. Record the runtime used in the verification report.
 [Apple's Xcode simulator requirements](https://developer.apple.com/xcode/system-requirements)
 and [WebKit issue 301756](https://bugs.webkit.org/show_bug.cgi?id=301756) cover the version requirements and tinting behavior.
 
