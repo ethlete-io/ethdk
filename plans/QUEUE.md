@@ -59,7 +59,7 @@ Geparkt: B1070 Kommentar auf den ganzen Sketch (01.12. für B1097): noch nichts 
 Geparkt: B814 Tempo-Plan Paket 1: Maschinen (01.12. für B1102): Token-Weitergabe und `--forward` fertig (10a8f6c48b); offen fifagg-Visual auf rack noch nicht pixelgleich.
 Geparkt: B1167 rack-Spiegel-Kopie gegen laufenden Fetch (03.12., aus B814): erster rack-Lauf scheiterte mit „cp: cannot stat …/ethlete-mirror.git/objects/pack/tmp_pack_*“, heavy fiel auf tank zurück; Suspect: die Kopie läuft parallel zu einem Fetch in den Spiegel. Wacht beim nächsten Auftreten auf.
 
-Geparkt: B1073 Schnellste Design-Schleife ist im Sketch (01.12. für B1022): Runde 2 mit echter Änderung ~13,8 s statt Ziel 10 s; r16-r18 brachten nichts (r18 Bild-Store: Treffer 86/22, aber 9038 vs. 8955 ms); nächster Hebel r19 = die parallele Kette render-check / undeclared / missing-states (je ~6-7 s) kürzen.
+Geparkt: B1073 Schnellste Design-Schleife ist im Sketch (01.12. für B1022): Runde 2 mit echter Änderung 18,8 s (studio-menu-Replay, r19 03.12.: Runde 1 25,8 s, Runde 2 ohne Änderung 9,1 s) statt Ziel 10 s; r16-r19 ohne Gewinn. Kritischer Pfad ist der Render-Check: unchangedAffectedOf 4,8 s, 97 SSR-Module seriell 1,5-2,2 s, 18 Seiten-Öffnungen nach der Änderung (b1073-r19-result.md).
 
 Geparkt: B1097 Kommentar-Marke öffnet per Klick (01.12.): r1/r2 nicht nachgestellt; e2e auf zoom-chip öffnet Marken mit und ohne Agenten-Antwort (aria-pressed, Thread-Panel nicht im Shot). Toms Sketch logo@snow-busy ist nach Merge 7b8fd7c36b weg, Thread addc erledigt. e2e-Entwurf uncommittet, Bericht `.claude/handoffs/agent-results/b1097-r2-result.md`. Wacht auf, wenn Tom es wieder sieht (Sketch und Kommentar-ID nennen).
 
