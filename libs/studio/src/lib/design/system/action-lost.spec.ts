@@ -216,4 +216,25 @@ describe('ACTION-LOST', () => {
     expect(await actionLostProblemsOf({ target, config: {}, product, invocation: 'et design', load })).toEqual([]);
     expect(load).not.toHaveBeenCalled();
   });
+
+  it('reads each part once for callers sharing a memo', async () => {
+    const { product } = checkout({});
+    const load = vi.fn(async () => ({ default: { states: {} } }));
+    const memo = new Map();
+
+    await partActionsOf({ load, product, part: 'components/chip', memo });
+    await productActionsOf({ load, product, memo });
+
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads a part again for callers without a shared memo', async () => {
+    const { product } = checkout({});
+    const load = vi.fn(async () => ({ default: { states: {} } }));
+
+    await partActionsOf({ load, product, part: 'components/chip' });
+    await productActionsOf({ load, product });
+
+    expect(load).toHaveBeenCalledTimes(3);
+  });
 });

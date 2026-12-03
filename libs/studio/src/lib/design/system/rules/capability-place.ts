@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { DesignConfig } from '../../design-config';
-import { actionKeysOfMarkup, PartModuleLoader, partActionsOf, withPartLoader } from '../action-lost';
+import { actionKeysOfMarkup, PartActionsMemo, PartModuleLoader, partActionsOf, withPartLoader } from '../action-lost';
 import { Problem } from '../problem';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 
@@ -126,7 +126,12 @@ export const capabilityPlaceVerdictOf = (options: {
 const placedPartsOf = (capabilities: unknown[]) =>
   new Set(capabilities.flatMap((entry) => (isCapability(entry) && entry.place ? [entry.place.part] : [])));
 
-const declaredOf = async (options: { load: PartModuleLoader; product: ResolvedProduct; parts: Set<string> }) => {
+const declaredOf = async (options: {
+  load: PartModuleLoader;
+  product: ResolvedProduct;
+  parts: Set<string>;
+  memo?: PartActionsMemo;
+}) => {
   const declared = new Map<string, string[]>();
 
   for (const part of options.product.parts) {
@@ -134,7 +139,12 @@ const declaredOf = async (options: { load: PartModuleLoader; product: ResolvedPr
 
     if (!options.parts.has(key)) continue;
 
-    const rendered = await partActionsOf({ load: options.load, product: options.product, part: key });
+    const rendered = await partActionsOf({
+      load: options.load,
+      product: options.product,
+      part: key,
+      memo: options.memo,
+    });
     const literal = actionKeysOfMarkup(part.source).filter((action) => !action.includes('${'));
 
     declared.set(
@@ -155,6 +165,7 @@ export const capabilityPlaceOf = async (options: {
   config: DesignConfig;
   product: ResolvedProduct;
   load?: PartModuleLoader;
+  memo?: PartActionsMemo;
 }): Promise<CapabilityVerdict> => {
   const capabilities = readCapabilities(options.product.dir);
 
@@ -163,7 +174,7 @@ export const capabilityPlaceOf = async (options: {
   if (!Array.isArray(capabilities)) return { errors: [capabilities], warnings: [] };
 
   const parts = placedPartsOf(capabilities);
-  const read = (load: PartModuleLoader) => declaredOf({ load, product: options.product, parts });
+  const read = (load: PartModuleLoader) => declaredOf({ load, product: options.product, parts, memo: options.memo });
   const declared =
     parts.size === 0 ? new Map() : options.load ? await read(options.load) : await withPartLoader(options, read);
 

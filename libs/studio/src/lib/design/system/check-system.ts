@@ -9,7 +9,13 @@ import { autoAcceptOf, DrawStates, settleCommittedEdits } from './accepted-pictu
 import { importProblemsOf } from './imports';
 import { CompletenessGap, partsCompletenessOf } from './complete';
 import { actionsRerunLineOf } from './embedded-actions';
-import { ACTION_SCAN_FAILED_RULE, actionLostProblemsOf, declaredPartActionsOf, withPartLoader } from './action-lost';
+import {
+  ACTION_SCAN_FAILED_RULE,
+  actionLostProblemsOf,
+  declaredPartActionsOf,
+  PartActionsMemo,
+  withPartLoader,
+} from './action-lost';
 import { ACTION_LOST_RULE } from './build-ready-contract';
 import { stateInnerProblemsOf } from './rules/state-inner';
 import { refreshHarnessMap } from './harness-map';
@@ -1147,7 +1153,8 @@ const checkProductTail = async (
 ) => {
   const { tally, name, entry } = options;
   const resolved = resolveProduct({ target: options.target, name, config: entry });
-  const capabilities = await capabilityPlaceOf({ ...options, product: resolved });
+  const memo: PartActionsMemo = new Map();
+  const capabilities = await capabilityPlaceOf({ ...options, product: resolved, memo });
 
   const isWanted = (problem: { file: string }) => !options.part || partOfFile(resolved, problem.file) === options.part;
 
@@ -1165,6 +1172,7 @@ const checkProductTail = async (
   const actionProblems = await actionLostProblemsOf({
     ...options,
     product: resolved,
+    memo,
     invocation: options.invocation ?? repoInvocation({ root: options.target, subcommand: 'design' }),
   });
   const actionScanFailures = actionProblems.filter((problem) => problem.rule === ACTION_SCAN_FAILED_RULE);

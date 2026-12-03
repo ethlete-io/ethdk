@@ -21,8 +21,28 @@ const definitionOf = async (options: { load: PartModuleLoader; product: Resolved
   return isRecord(module) ? module['default'] : undefined;
 };
 
-/** The declared action keys of one part, or why they could not be read. */
-export const partActionsOf = async (options: {
+export type PartActionsMemo = Map<string, Promise<string[] | string>>;
+
+/** The declared action keys of one part, or why they could not be read. A `memo` shares the result between callers of one run. */
+export const partActionsOf = (options: {
+  load: PartModuleLoader;
+  product: ResolvedProduct;
+  part: string;
+  memo?: PartActionsMemo;
+}): Promise<string[] | string> => {
+  const { memo } = options;
+  const known = memo?.get(options.part);
+
+  if (known) return known;
+
+  const read = readPartActionsOf(options);
+
+  memo?.set(options.part, read);
+
+  return read;
+};
+
+const readPartActionsOf = async (options: {
   load: PartModuleLoader;
   product: ResolvedProduct;
   part: string;
@@ -38,7 +58,11 @@ export const partActionsOf = async (options: {
   }
 };
 
-export const productActionsOf = async (options: { load: PartModuleLoader; product: ResolvedProduct }) => {
+export const productActionsOf = async (options: {
+  load: PartModuleLoader;
+  product: ResolvedProduct;
+  memo?: PartActionsMemo;
+}) => {
   const keys = new Set<string>();
   const problems: Problem[] = [];
 
@@ -105,14 +129,15 @@ export const actionLostProblemsOf = async (options: {
   part?: string;
   load?: PartModuleLoader;
   warm?: WarmDraw;
+  memo?: PartActionsMemo;
 }) => {
   const recorded = Object.values(readRecordedActions(options.product.dir)).some((record) => record.actions.length > 0);
 
   if (!recorded) return [];
 
   const { keys, problems } = options.load
-    ? await productActionsOf({ load: options.load, product: options.product })
-    : await withPartLoader(options, (load) => productActionsOf({ load, product: options.product }));
+    ? await productActionsOf({ load: options.load, product: options.product, memo: options.memo })
+    : await withPartLoader(options, (load) => productActionsOf({ load, product: options.product, memo: options.memo }));
 
   return problems.length > 0 ? problems : actionLostOf({ ...options, declared: keys });
 };
