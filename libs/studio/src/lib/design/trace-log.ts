@@ -1,0 +1,95 @@
+import { appendFileSync, mkdirSync } from 'fs';
+import { dirname } from 'path';
+import { monitorEventLoopDelay, performance } from 'perf_hooks';
+import { threadId } from 'worker_threads';
+
+export const TRACE_LOG_ENV = 'DE_TRACE_LOG';
+
+export const LAG_SAMPLE_MS = 1_000;
+export const LAG_REPORT_MS = 100;
+
+export type TraceLine = { at: number; thread: number; line: string };
+
+let madeDir = '';
+
+/** Whether {@link trace} writes anywhere: `DE_TRACE_LOG` names a file in this thread's environment. */
+export const tracing = () => !!process.env[TRACE_LOG_ENV];
+
+/** Appends `line` with the wall clock and this thread's id to the file `DE_TRACE_LOG` names; does nothing without it. */
+export const trace = (line: string) => {
+  const file = process.env[TRACE_LOG_ENV];
+
+  if (!file) return;
+
+  try {
+    if (madeDir !== file) {
+      mkdirSync(dirname(file), { recursive: true });
+      madeDir = file;
+    }
+
+    appendFileSync(file, `${JSON.stringify({ at: Date.now(), thread: threadId, line } satisfies TraceLine)}\n`);
+  } catch {
+    // a full disk must not break serving
+  }
+};
+
+/** Runs `run` and traces how long its promise took to settle, as `<name> <ms> ms` or `<name> failed after <ms> ms`. */
+export const traced = <T>(name: string, run: () => Promise<T>): Promise<T> => {
+  const start = performance.now();
+  const msSince = () => Math.round(performance.now() - start);
+
+  trace(`${name} start`);
+
+  return run().then(
+    (value) => {
+      trace(`${name} ${msSince()} ms`);
+
+      return value;
+    },
+    (error: unknown) => {
+      trace(`${name} failed after ${msSince()} ms: ${error instanceof Error ? error.message : String(error)}`);
+
+      throw error;
+    },
+  );
+};
+
+/**
+ * Traces, once per `sampleMs` in which the event loop lagged past `reportMs`, how late a timer of this thread fired and
+ * the loop delay histogram of that window. Does nothing without `DE_TRACE_LOG`. Answers a function that stops it.
+ */
+export const traceLoopLag = (options: { sampleMs?: number; reportMs?: number } = {}) => {
+  const { sampleMs = LAG_SAMPLE_MS, reportMs = LAG_REPORT_MS } = options;
+
+  if (!tracing()) return () => undefined;
+
+  const histogram = monitorEventLoopDelay({ resolution: 20 });
+  const ms = (ns: number) => Math.round(ns / 1e6);
+  let last = performance.now();
+
+  histogram.enable();
+
+  // An RxJS interval cannot unref, and a ref'd timer keeps the process alive after the server closed.
+  // eslint-disable-next-line ethlete/prefer-rxjs-timer
+  const timer = setInterval(() => {
+    const now = performance.now();
+    const late = Math.round(now - last - sampleMs);
+
+    last = now;
+
+    if (late > reportMs || ms(histogram.max) > reportMs)
+      trace(
+        `loop lag: timer late ${late} ms, delay max ${ms(histogram.max)} ms, p99 ${ms(histogram.percentile(99))} ms, mean ${Number.isNaN(histogram.mean) ? '-' : ms(histogram.mean)} ms`,
+      );
+
+    histogram.reset();
+  }, sampleMs);
+
+  timer.unref();
+
+  return () => {
+    // eslint-disable-next-line ethlete/prefer-rxjs-timer
+    clearInterval(timer);
+    histogram.disable();
+  };
+};

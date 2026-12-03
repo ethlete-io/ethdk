@@ -285,7 +285,7 @@ export default definePart({ note: '', family: 'components/button', describe: { r
     await listing;
   });
 
-  it('logs one line per phase: the rules of each product, the part modules, and the whole listing', async () => {
+  it('logs one line per phase: the page reach, the reads, rules and part modules of each product, and the whole listing', async () => {
     const target = acme();
     const system = createSystemModules({ target, config: readConfig(target) ?? {} });
     const lines: string[] = [];
@@ -299,9 +299,14 @@ export default definePart({ note: '', family: 'components/button', describe: { r
       log: (line) => lines.push(line),
     });
 
+    const parts = system.productOf('acme')?.parts.length;
+
     expect(lines.map((line) => line.replace(/\d+ ms$/, 'N ms'))).toEqual([
+      'system page reach N ms',
+      'system reads acme N ms',
       'system rules acme N ms',
-      `system part modules ${system.productOf('acme')?.parts.length} N ms`,
+      `system part modules acme ${parts} N ms`,
+      `system part modules ${parts} N ms`,
       'system total N ms',
     ]);
   });

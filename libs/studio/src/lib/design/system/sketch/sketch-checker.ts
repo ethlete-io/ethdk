@@ -6,6 +6,7 @@ import { Worker } from 'worker_threads';
 import { packageFileOf } from '../../package-root';
 import { readConfig } from '../../design-config';
 import { ruleProblemsOf } from '../check-system';
+import { trace } from '../../trace-log';
 import { Problem } from '../problem';
 import { OpenSketchListing, openSketchListingOf } from './check-sketches';
 import { oneProductOf } from './cli-args';
@@ -65,12 +66,15 @@ type SketchCheckWorker = Pick<Worker, 'postMessage' | 'terminate' | 'unref' | 'o
 type Job = {
   id: number;
   key: string;
+  queuedAt: number;
   request: SketchCheckJob;
   waiters: Set<(response: SketchCheckResponse) => void>;
   open?: Promise<OpenSketchListing | Problem[]>;
 };
 
 const jobKeyOf = ({ kind, target, product }: SketchCheckJob) => `${kind}\n${target}\n${product}`;
+
+const jobNameOf = ({ id, request }: Job) => `checker job ${id} ${request.kind} ${request.product}`;
 
 /**
  * Runs the rule checks of a product's open sketches in a worker, so the server keeps answering
@@ -112,6 +116,9 @@ export const createSketchChecker = (options: { startWorker?: () => SketchCheckWo
 
     current = next;
     startedAt = Date.now();
+    trace(
+      `${jobNameOf(next)} posted after ${startedAt - next.queuedAt} ms in the queue${worker ? '' : ', starting the worker'}`,
+    );
     worker ??= start();
     worker.postMessage({ ...next.request, id: next.id } satisfies SketchCheckRequest);
   };
@@ -136,6 +143,9 @@ export const createSketchChecker = (options: { startWorker?: () => SketchCheckWo
 
       const answered = current;
 
+      trace(
+        `${jobNameOf(answered)} answered ${Date.now() - startedAt} ms after it was posted${response.error ? `: ${response.error}` : ''}`,
+      );
       current = null;
       finish(answered, response);
       pump();
@@ -159,6 +169,7 @@ export const createSketchChecker = (options: { startWorker?: () => SketchCheckWo
 
     if (current !== job) return;
 
+    trace(`${jobNameOf(job)} cancelled after ${Date.now() - startedAt} ms in the worker, ending the worker`);
     const stopping = worker;
 
     worker = null;
@@ -200,9 +211,10 @@ export const createSketchChecker = (options: { startWorker?: () => SketchCheckWo
     let job = asked.get(key);
 
     if (!job) {
-      job = { id: nextId++, key, request, waiters: new Set() };
+      job = { id: nextId++, key, queuedAt: Date.now(), request, waiters: new Set() };
       asked.set(key, job);
       queued.push(job);
+      trace(`${jobNameOf(job)} queued behind ${queued.length - 1}, running ${current ? jobNameOf(current) : 'none'}`);
     }
 
     const waited = signal ? wait<T>(job, signal) : ((job.open ??= wait<T>(job)) as Promise<T>);

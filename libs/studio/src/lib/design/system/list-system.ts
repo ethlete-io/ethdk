@@ -308,7 +308,7 @@ export const listSystem = async (options: {
   products: string[];
   load: PartLoader;
   problemsOf?: (name: string, product: ResolvedProduct) => Problem[] | Promise<Problem[]>;
-  /** Receives one line per phase: the rules of each product, the load of all part modules, and the whole listing. */
+  /** Receives one line per phase: the page reach, the reads and rules of each product, the part module loads, and the whole listing. */
   log?: (line: string) => void;
 }): Promise<ListedProduct[]> => {
   const { target, system, products, load, problemsOf = (_name, product) => ruleProblemsOf(product), log } = options;
@@ -326,6 +326,8 @@ export const listSystem = async (options: {
   const modules: Promise<unknown>[] = [];
   const relativeTo = (problem: Problem) => ({ ...problem, file: relative(target, problem.file) });
   const pages = pageReachOf(system);
+
+  log?.(`system page reach ${msSinceStart()}`);
   const usedInOf = (part: ResolvedPart) => pages.filter(({ files }) => files.has(part.file)).map(({ use }) => use);
 
   const listed = Promise.all(
@@ -341,6 +343,8 @@ export const listSystem = async (options: {
       const users = partUsersOf(product);
       const slow = readSlowCache(product);
 
+      log?.(`system reads ${name} ${msSinceStart()}`);
+
       return [
         (async (): Promise<ListedProduct> => {
           const loading = product.parts.map((part) => ({
@@ -349,6 +353,10 @@ export const listSystem = async (options: {
           }));
 
           modules.push(...loading.map(({ module }) => module));
+          timed(
+            Promise.all(loading.map(({ module }) => module)),
+            () => `system part modules ${name} ${loading.length} ${msSinceStart()}`,
+          );
           const problems = await ruled;
 
           return {

@@ -29,6 +29,41 @@ const requestLogFile = join(tmpdir(), `studio-frame-load-failed-requests-${proce
 
 process.env['DE_REQUEST_LOG'] = requestLogFile;
 
+const traceLogFile = join(tmpdir(), `studio-frame-load-failed-trace-${process.pid}.jsonl`);
+
+process.env['DE_TRACE_LOG'] = traceLogFile;
+
+const TRACE_WINDOW_MS = 20000;
+const SHOWN_TRACE_LINES = 150;
+const SHOWN_DESIGN_REQUESTS = 40;
+const SHOWN_LINE_CHARS = 260;
+
+const jsonLinesOf = (file) => {
+  try {
+    return readFileSync(file, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .flatMap((line) => {
+        try {
+          return [JSON.parse(line)];
+        } catch {
+          return [];
+        }
+      });
+  } catch {
+    return [];
+  }
+};
+
+const boundedOf = (lines, shown) =>
+  lines.length <= shown
+    ? lines
+    : [
+        ...lines.slice(0, shown / 2),
+        `  ... ${lines.length - shown} line(s) left out ...`,
+        ...lines.slice(lines.length - shown / 2),
+      ];
+
 const SYSTEM_VIEW = { systemProduct: 'studio', systemEntry: 'components/zoom-chip' };
 const SKETCH_TARGET = 'components/zoom-chip';
 const SKETCH_VIEW = { systemProduct: 'studio', systemEntry: `sketch:${SKETCH_TARGET}` };
@@ -152,8 +187,6 @@ const silentFrame = async (context) => {
   const onConsole = (message) => stamp(`console.${message.type()} ${message.text().slice(0, 300)}`);
   const onPageError = (error) => stamp(`pageerror ${String(error.message ?? error).slice(0, 300)}`);
   const serverTimeline = () => {
-    let lines;
-
     const staticLines = staticRequestLog
       .filter((entry) => entry.received >= startedAt - 1000 && /\.(js|mjs)$/.test(entry.url))
       .map(
@@ -161,29 +194,31 @@ const silentFrame = async (context) => {
           `  +${String(entry.received - startedAt).padStart(6)} ms ${entry.url} received, headers ${entry.headers === null ? '-' : `+${entry.headers - entry.received}`} ms, done ${entry.done === null ? '-' : `+${entry.done - entry.received}`} ms`,
       );
 
-    try {
-      lines = readFileSync(requestLogFile, 'utf8').split('\n').filter(Boolean);
-    } catch {
-      lines = [];
-    }
+    const designLines = designRequestLines();
+    const traceLines = designTraceLines();
 
     return [
       ' static server (serves the chunks, runs in this process):',
       ...(staticLines.length ? staticLines : ['  (none)']),
-      ' design server (finished requests only, a request still open is missing):',
-      ...designLines(lines),
+      ' design server, every finished request (a request still open is missing):',
+      ...(designLines.length ? boundedOf(designLines, SHOWN_DESIGN_REQUESTS) : ['  (none)']),
+      ` design server trace (DE_TRACE_LOG, t<n> is the thread, from ${TRACE_WINDOW_MS} ms before the case):`,
+      ...(traceLines.length ? boundedOf(traceLines, SHOWN_TRACE_LINES) : ['  (none)']),
     ];
   };
-  const designLines = (lines) =>
-    lines
-      .map((line) => JSON.parse(line))
-      .filter(
-        (entry) =>
-          Date.parse(entry.start) >= startedAt - 1000 && /\.(js|mjs)(\?|$)|^\/__design\/system/.test(entry.url),
-      )
+  const designRequestLines = () =>
+    jsonLinesOf(requestLogFile)
+      .filter((entry) => Date.parse(entry.start) >= startedAt - 1000)
       .map(
         (entry) =>
-          `  +${String(Date.parse(entry.start) - startedAt).padStart(6)} ms ${entry.url.split('?')[0]} status ${entry.status} headers after ${entry.head ?? '-'} ms, done after ${entry.ms} ms, ${entry.bytes} bytes, ${entry.open} open at start`,
+          `  +${String(Date.parse(entry.start) - startedAt).padStart(6)} ms ${entry.url.split('?')[0].slice(0, 120)} status ${entry.status} headers after ${entry.head ?? '-'} ms, done after ${entry.ms} ms, ${entry.bytes} bytes, ${entry.open} open at start`,
+      );
+  const designTraceLines = () =>
+    jsonLinesOf(traceLogFile)
+      .filter((entry) => entry.at >= startedAt - TRACE_WINDOW_MS)
+      .sort((a, b) => a.at - b.at)
+      .map((entry) =>
+        `  +${String(entry.at - startedAt).padStart(6)} ms t${entry.thread} ${entry.line}`.slice(0, SHOWN_LINE_CHARS),
       );
   const diagnostics = () =>
     [
@@ -590,6 +625,7 @@ const results = await withStudio(
 ).finally(() => {
   rmSync(checkout, { recursive: true, force: true });
   rmSync(requestLogFile, { force: true });
+  rmSync(traceLogFile, { force: true });
 });
 
 for (const result of results)

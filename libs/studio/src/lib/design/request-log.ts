@@ -33,6 +33,7 @@ export const logRequests = (server: RequestEmitter, file: string) => {
     const started = Date.now();
     const begin = performance.now();
     const openAtStart = open;
+    const url = request.url ?? '';
     const writtenAtStart = request.socket.bytesWritten;
 
     let head: number | null = null;
@@ -56,7 +57,7 @@ export const logRequests = (server: RequestEmitter, file: string) => {
       const line: RequestLogLine = {
         start: new Date(started).toISOString(),
         method: request.method ?? '',
-        url: request.url ?? '',
+        url,
         status: response.statusCode,
         head,
         ms: Math.round((performance.now() - begin) * 10) / 10,

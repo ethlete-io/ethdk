@@ -119,6 +119,7 @@ import { defaultFrameOf, forgetUnchangedStates } from './system/sketch/unchanged
 import { inventoryOf } from './system/inventory';
 import { SHOT_VIEW_PATH } from './shot-board';
 import { logRequests } from './request-log';
+import { trace, traced, traceLoopLag } from './trace-log';
 import { leaveIdleConnectionsToClients } from './idle-connections';
 import { STUDIO_LIST_WIDTH_PATH, studioListWidthMiddleware } from './studio-list-width';
 import { createAppStateShots } from './system/app-state-shot';
@@ -701,6 +702,7 @@ const designExplore = ({
       const sketchChecker = checkSketches ? undefined : createSketchChecker();
       const ruleChecker = checkSketches ? undefined : createSketchChecker();
       let systemListedOnce = false;
+      let systemAsked = 0;
       const events = createDesignEvents();
       let revision = 0;
       const partDefinitionOf = async ({
@@ -1088,28 +1090,43 @@ const designExplore = ({
         SYSTEM_PATH,
         answer(async (url, { signal }) => {
           const asked = url.searchParams.get('product');
+          const requestName = `system request ${++systemAsked}`;
+          const traceLine = (line: string) => trace(`${requestName}: ${line}`);
+
+          traceLine(`handler entered${asked ? ` for ${asked}` : ''}`);
 
           if (asked && !config.products?.[asked]) return { status: 404, body: { error: `no product "${asked}"` } };
 
           const missing = missingDistOf({ target, config });
 
+          traceLine('dist checked');
+
           if (missing.length > 0) return { status: 503, body: { error: `missing build: ${missing.join('; ')}` } };
 
+          const firstListing = !systemListedOnce;
           const products = await listSystem({
             target,
             system,
             products: asked ? [asked] : system.products(),
             load: ({ file, product }) => vite.ssrLoadModule(productModuleIdOf({ file, product })),
-            ...(!systemListedOnce && { log: (line: string) => console.error(`design-explore: ${line}`) }),
+            log: (line: string) => {
+              traceLine(line);
+              if (firstListing) console.error(`design-explore: ${line}`);
+            },
             ...(ruleChecker && {
               problemsOf: (name: string, product: ResolvedProduct) =>
-                ruleChecker
-                  .rules({ target, product: name, signal })
-                  .catch((error: unknown) => (signal.aborted ? Promise.reject(error) : ruleProblemsOf(product))),
+                ruleChecker.rules({ target, product: name, signal }).catch((error: unknown) => {
+                  if (signal.aborted) return Promise.reject(error);
+
+                  traceLine(`rules ${name} run on the main thread: ${String(error)}`);
+
+                  return ruleProblemsOf(product);
+                }),
             }),
           });
 
           systemListedOnce = true;
+          traceLine(signal.aborted ? 'listed after the client left' : 'listed, writing the answer');
 
           return { status: 200, body: products };
         }),
@@ -1524,6 +1541,23 @@ export const createDesignServer = async (options: {
   return designServer;
 };
 
+const TRACED_PATHS = new Set([SYSTEM_PATH, '/__design/sketches']);
+
+const traceStudioRequest = (request: IncomingMessage, response: ServerResponse) => {
+  const path = new URL(request.url ?? '', 'http://localhost').pathname;
+
+  if (!TRACED_PATHS.has(path)) return;
+
+  const begin = performance.now();
+  const msSince = () => Math.round(performance.now() - begin);
+
+  trace(`http ${path} received`);
+  response.once('finish', () => trace(`http ${path} ${response.statusCode} written after ${msSince()} ms`));
+  response.once('close', () => {
+    if (!response.writableFinished) trace(`http ${path} closed unanswered after ${msSince()} ms`);
+  });
+};
+
 const exitWhenParentIsGone = (server: { close: () => Promise<void> }) =>
   exitWhenParentGone({ onGone: () => void server.close().finally(() => process.exit(0)) });
 
@@ -1569,6 +1603,9 @@ export const serveDesign = async (options: {
     return 1;
   }
 
+  trace(`serve start, process up ${Math.round(process.uptime() * 1000)} ms`);
+
+  const stopLoopLag = traceLoopLag();
   let crashPort = portOf(config);
 
   installCrashLog({ target, port: () => crashPort });
@@ -1582,21 +1619,25 @@ export const serveDesign = async (options: {
   const portPinned = ownedByStudio || !!Number(process.env['DE_PORT']);
   const freePort = portPinned ? undefined : await freePortOf();
   const chromiumOf = hostResident ? sharedChromiumOf() : undefined;
-  const server = await createDesignServer({
-    target,
-    config,
-    listen: true,
-    host,
-    listenOn: freePort,
-    checkSketches,
-    chromiumOf,
-  });
+  const server = await traced('serve create', () =>
+    createDesignServer({
+      target,
+      config,
+      listen: true,
+      host,
+      listenOn: freePort,
+      checkSketches,
+      chromiumOf,
+    }),
+  );
 
   if (server.httpServer && 'keepAliveTimeout' in server.httpServer) leaveIdleConnectionsToClients(server.httpServer);
   if (options.requestLog && server.httpServer) logRequests(server.httpServer, options.requestLog);
+  server.httpServer?.prependListener('request', traceStudioRequest);
+  server.httpServer?.once('close', stopLoopLag);
 
   try {
-    await server.listen();
+    await traced('serve listen', () => server.listen());
   } catch (error) {
     await server.close();
 
@@ -1605,7 +1646,7 @@ export const serveDesign = async (options: {
 
   const stopHosting =
     hostResident && chromiumOf
-      ? await hostResident({ server, chromiumOf }).catch((error: unknown) => {
+      ? await traced('serve host resident', () => hostResident({ server, chromiumOf })).catch((error: unknown) => {
           console.error(`design-explore: the server hosts no resident design process: ${String(error)}`);
 
           return async () => undefined;
@@ -1631,7 +1672,10 @@ export const serveDesign = async (options: {
 
   watchHeap({ log: (line) => console.log(`design-explore: ${line}`) });
   const stopLoopBlocks = watchLoopBlocks({
-    log: (line) => console.log(`design-explore: ${line}`),
+    log: (line) => {
+      trace(line);
+      console.log(`design-explore: ${line}`);
+    },
     ...(server.httpServer ? { server: server.httpServer } : {}),
   });
 
@@ -1642,28 +1686,33 @@ export const serveDesign = async (options: {
     let started = false;
     let closedEarly = false;
     let stopSlow = async () => undefined as void;
-    const startWarmups = () => {
+    const startWarmups = (cause: string) => {
       if (started || closedEarly) return;
 
       started = true;
+      trace(`warm-ups start ${cause}`);
 
       const slow = startSlowRunnerInWorker({ target, log: (line) => console.log(`design-explore: ${line}`) });
 
       stopSlow = slow.stop;
-      void warmOpenPointsOf(
-        Object.keys(config.products ?? {}).flatMap((asked) => {
-          const product = oneProductOf({ target, config, asked });
+      void traced('warm open points', () =>
+        warmOpenPointsOf(
+          Object.keys(config.products ?? {}).flatMap((asked) => {
+            const product = oneProductOf({ target, config, asked });
 
-          return typeof product === 'string' ? [] : [product];
-        }),
-        (line) => console.log(`design-explore: ${line}`),
+            return typeof product === 'string' ? [] : [product];
+          }),
+          (line) => console.log(`design-explore: ${line}`),
+        ),
       );
     };
-    const fallback = timer(WARMUP_FALLBACK_MS).subscribe(startWarmups);
+    const fallback = timer(WARMUP_FALLBACK_MS)
+      .pipe(tap(() => startWarmups(`after the ${WARMUP_FALLBACK_MS} ms fallback`)))
+      .subscribe();
 
     server.httpServer?.on('request', (request: IncomingMessage, response: ServerResponse) => {
       if (new URL(request.url ?? '', 'http://localhost').pathname === SYSTEM_PATH)
-        response.once('finish', startWarmups);
+        response.once('finish', () => startWarmups('after the first /system answer'));
     });
     server.httpServer?.once('close', () => {
       closedEarly = true;
