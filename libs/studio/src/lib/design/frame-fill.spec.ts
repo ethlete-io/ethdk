@@ -1,6 +1,13 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { paintFill } from '../../../design/web/frame-fill';
+import { createDesignServer } from './serve';
+import { decodePng } from './system/part-compare';
+import { reachableBaseOf } from './system/served-cache';
+import { openFrame } from './thumb';
 
 const PAGE_COLOUR = 'rgb(250, 250, 250)';
 
@@ -49,5 +56,71 @@ describe('paintFill', () => {
     if (!browser) return context.skip('no browser');
 
     expect(await paintedPixel(browser, ':root { --surface: rgb(10, 20, 30); }')).toBe('rgb(10, 20, 30)');
+  });
+
+  it('paints the product surface around a dark preview button without a fill parameter', async (context) => {
+    if (!browser) return context.skip('no browser');
+
+    const cwd = process.cwd();
+    const target = mkdtempSync(join(tmpdir(), 'design-frame-fill-'));
+    const product = '.ethlete/design/demo';
+    const part = join(target, product, 'components/button');
+    const style = `${product}/styles.css`;
+
+    try {
+      mkdirSync(part, { recursive: true });
+      writeFileSync(join(target, style), ':root { --et-surface-background: rgb(0, 0, 0); }');
+      writeFileSync(
+        join(part, 'button.ts'),
+        `import { definePart } from '@design-system';
+        export default definePart({
+          states: { outline: {} },
+          render: () => ({ body: '<button>Play</button>', styles: '' }),
+        });`,
+      );
+
+      const server = await createDesignServer({
+        target,
+        config: { products: { demo: { styles: [style] } } },
+        listen: true,
+        port: 0,
+      });
+
+      try {
+        await server.listen();
+        const address = server.httpServer?.address();
+        if (!address || typeof address === 'string') throw new Error('the design server has no address');
+
+        const page = await browser.newPage({ viewport: { width: 100, height: 100 } });
+
+        try {
+          const frame = `${reachableBaseOf(address)}/frame.html?product=demo&part=components%2Fbutton&state=outline&scheme=dark`;
+          const groundPixel = async (url: string) => {
+            await openFrame(page, url);
+            const png = await page.screenshot({ omitBackground: true, clip: { x: 80, y: 80, width: 1, height: 1 } });
+
+            return [...decodePng(png).data];
+          };
+
+          expect(await groundPixel(frame)).toEqual([0, 0, 0, 255]);
+          expect(await groundPixel(`${frame}&fill=`)).toEqual([0, 0, 0, 0]);
+
+          await page.setContent(`<iframe data-et-embed style="border: 0" src="${frame}"></iframe>`);
+          const embedded = page.frameLocator('[data-et-embed]');
+
+          await expect.poll(() => embedded.getByRole('button', { name: 'Play' }).count()).toBe(1);
+          await expect
+            .poll(() => embedded.locator('body').evaluate((body) => getComputedStyle(body).backgroundImage))
+            .toBe('none');
+        } finally {
+          await page.close();
+        }
+      } finally {
+        await server.close();
+      }
+    } finally {
+      process.chdir(cwd);
+      rmSync(target, { recursive: true, force: true });
+    }
   });
 }, 30_000);

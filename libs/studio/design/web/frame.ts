@@ -98,7 +98,8 @@ addEventListener('auxclick', stayOnLink, { capture: true });
 const root = document.querySelector('#root') as HTMLElement;
 const surface = params.get('surface');
 const color = params.get('color');
-const fill = params.get('fill');
+const embedded = frameElement?.hasAttribute('data-et-embed');
+const fill = params.get('fill') ?? (product && !embedded ? 'et-surface-background' : '');
 
 // On <html> a theme class ties with the `:root` defaults of the theme CSS, which come later and win.
 if (surface) root.classList.add(`et-surface--${surface}`);

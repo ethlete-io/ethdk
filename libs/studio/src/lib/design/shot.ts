@@ -629,6 +629,7 @@ export const partFrameOf = (options: PartAddress & { system: SystemModules }) =>
       ...(interaction ? { interaction } : {}),
       ...(props ? { props: props.target, 'props-variant': props.variant } : {}),
       ...(compose ? { compose: JSON.stringify(compose) } : {}),
+      fill: '',
     }),
     size: size ?? null,
     clip: !preset,

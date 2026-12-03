@@ -236,7 +236,7 @@ describe('createPartShooter', () => {
     expect(shot).toMatchObject({ status: 200, type: 'image/png' });
     expect(newContext).toHaveBeenCalledWith({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
     expect(drawnUrls()[0]).toBe(
-      'http://localhost:1/frame.html?product=acme&part=components%2Fcard&state=long&surface=dark',
+      'http://localhost:1/frame.html?product=acme&part=components%2Fcard&state=long&fill=&surface=dark',
     );
     expect(screenshot).toHaveBeenCalledWith(expect.objectContaining({ fullPage: true, type: 'png' }));
   });
@@ -321,9 +321,9 @@ describe('createPartShooter', () => {
     expect(await ask(shots, `${part}&sketch=components/button&variant=a`)).toMatchObject({ status: 200 });
     expect(await ask(shots, part)).toMatchObject({ status: 200 });
     expect(drawnUrls().map((url) => new URL(url).search)).toEqual([
-      '?product=acme&part=elements%2Fhero&state=default&sketch=components%2Fbutton&variant=b',
-      '?product=acme&part=elements%2Fhero&state=default&sketch=components%2Fbutton&variant=a',
-      '?product=acme&part=elements%2Fhero&state=default',
+      '?product=acme&part=elements%2Fhero&state=default&sketch=components%2Fbutton&variant=b&fill=',
+      '?product=acme&part=elements%2Fhero&state=default&sketch=components%2Fbutton&variant=a&fill=',
+      '?product=acme&part=elements%2Fhero&state=default&fill=',
     ]);
   });
 
@@ -425,7 +425,7 @@ describe('createPartShooter', () => {
     const shot = await ask(shots, 'product=acme&part=components/card&state=long');
 
     expect(shot).toMatchObject({ status: 200, body: Buffer.from('png') });
-    expect(new URL(drawnUrls()[0] ?? '').search).toBe('?product=acme&part=components%2Fcard&state=long&fit=');
+    expect(new URL(drawnUrls()[0] ?? '').search).toBe('?product=acme&part=components%2Fcard&state=long&fit=&fill=');
     expect(screenshot).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'png', clip: { x: 10, y: 20, width: 200, height: 80 } }),
     );
@@ -461,7 +461,9 @@ describe('createPartShooter', () => {
 
     expect(drawnUrls()).toHaveLength(2);
     expect(new URL(drawnUrls()[0] ?? '').searchParams.has('bare')).toBe(false);
-    expect(new URL(drawnUrls()[1] ?? '').search).toBe('?product=acme&part=components%2Fcard&state=long&fit=&bare=');
+    expect(new URL(drawnUrls()[1] ?? '').search).toBe(
+      '?product=acme&part=components%2Fcard&state=long&fit=&bare=&fill=',
+    );
   });
 
   it('names a picture drawn now apart from one kept in memory or bypassing the cache', async () => {
@@ -564,7 +566,7 @@ describe('createPartShooter', () => {
 
     expect(drawnUrls()).toHaveLength(2);
     expect(new URL(drawnUrls()[0] ?? '').search).toBe(
-      '?product=acme&part=components%2Fcard&state=long&fit=&props=components%2Fcard&props-variant=a',
+      '?product=acme&part=components%2Fcard&state=long&fit=&props=components%2Fcard&props-variant=a&fill=',
     );
     expect(new URL(drawnUrls()[1] ?? '').searchParams.has('props')).toBe(false);
   });
@@ -1085,8 +1087,8 @@ describe('createPartShooter', () => {
     await ask(shots, `${part}&scheme=dark`);
 
     expect(drawnUrls()).toEqual([
-      'http://localhost:1/frame.html?product=acme&part=components%2Fcard&state=long&fit=',
-      'http://localhost:1/frame.html?product=acme&part=components%2Fcard&state=long&fit=',
+      'http://localhost:1/frame.html?product=acme&part=components%2Fcard&state=long&fit=&fill=',
+      'http://localhost:1/frame.html?product=acme&part=components%2Fcard&state=long&fit=&fill=',
     ]);
   });
 
@@ -1100,7 +1102,7 @@ describe('createPartShooter', () => {
     expect(drawnUrls()).toHaveLength(1);
   });
 
-  it('draws a part and a call on a transparent page in either colour scheme, as a live frame does', async () => {
+  it('draws a part and a call on a transparent page in either colour scheme', async () => {
     const { shots } = acme();
     const part = 'product=acme&part=components/card&state=long';
 

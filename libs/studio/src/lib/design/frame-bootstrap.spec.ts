@@ -110,8 +110,9 @@ describe('design frame bootstrap', { timeout: 30_000 }, () => {
     expect(bootstrap('resolve', undefined, '&fill=surface').pageFill).toBe('surface');
   });
 
-  it('leaves the page fill to the product without `fill`', () => {
-    expect(bootstrap('resolve').pageFill).toBe('');
+  it('defaults to the product surface and skips painting when `fill` is empty', () => {
+    expect(bootstrap('resolve').pageFill).toBe('et-surface-background');
+    expect(bootstrap('resolve', undefined, '&fill=').pageFill).toBe('');
   });
 
   it('draws the part when its import fails once while the part file changes', () => {
