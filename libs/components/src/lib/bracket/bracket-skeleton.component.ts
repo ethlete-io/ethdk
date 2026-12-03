@@ -18,6 +18,7 @@ import {
 } from './bracket-input-transforms';
 import { BracketLayout } from './bracket-layout';
 import { BracketComponent } from './bracket.component';
+import { injectBracketConfig } from './bracket.config';
 
 @Component({
   selector: 'et-bracket-skeleton-match',
@@ -139,7 +140,7 @@ export class BracketSkeletonContinueComponent<TRoundData = unknown, TMatchData =
         [sectionTitleGap]="sectionTitleGap()"
         [sectionTitleComponent]="SECTION_TITLE_COMPONENT"
         [matchComponent]="MATCH_COMPONENT"
-        [finalMatchComponent]="useRegularFinalMatch() ? MATCH_COMPONENT : FINAL_MATCH_COMPONENT"
+        [finalMatchComponent]="FINAL_MATCH_COMPONENT"
         [roundHeaderComponent]="ROUND_HEADER_COMPONENT"
         [showContinueElement]="showContinueElement()"
         [continueColumnWidth]="continueColumnWidth()"
@@ -158,6 +159,8 @@ export class BracketSkeletonContinueComponent<TRoundData = unknown, TMatchData =
   },
 })
 export class BracketSkeletonComponent {
+  private config = injectBracketConfig();
+
   /** The structure to draw - match it to the bracket that is loading. */
   public shape = input.required<PlaceholderBracketShape>();
 
@@ -181,8 +184,6 @@ export class BracketSkeletonComponent {
   public finalMatchHeight = input<number | undefined, OptionalNumberInput>(undefined, {
     transform: optionalNumberAttribute,
   });
-  /** Draws the regular match skeleton in the final match slot. @default false */
-  public useRegularFinalMatch = input(false, { transform: booleanAttribute });
   public roundHeaderHeight = input<number | undefined, OptionalNumberInput>(undefined, {
     transform: optionalNumberAttribute,
   });
@@ -230,9 +231,11 @@ export class BracketSkeletonComponent {
 
   protected source = computed(() => createPlaceholderBracketSource(this.shape()));
 
-  protected readonly MATCH_COMPONENT = BracketSkeletonMatchComponent;
-  protected readonly FINAL_MATCH_COMPONENT = BracketSkeletonFinalMatchComponent;
+  protected readonly MATCH_COMPONENT = this.config.skeletonMatchComponent ?? BracketSkeletonMatchComponent;
+  protected readonly FINAL_MATCH_COMPONENT =
+    this.config.skeletonFinalMatchComponent ?? BracketSkeletonFinalMatchComponent;
   protected readonly ROUND_HEADER_COMPONENT = BracketSkeletonRoundHeaderComponent;
-  protected readonly SECTION_TITLE_COMPONENT = BracketSkeletonSectionTitleComponent;
+  protected readonly SECTION_TITLE_COMPONENT =
+    this.config.skeletonSectionTitleComponent ?? BracketSkeletonSectionTitleComponent;
   protected readonly CONTINUE_COMPONENT = BracketSkeletonContinueComponent;
 }

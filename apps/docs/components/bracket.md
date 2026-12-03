@@ -921,19 +921,30 @@ It reads `provideBracketConfig` like any bracket, and takes the layout inputs th
 `thirdPlaceTopOffset`, `hideRoundHeaders`, `swissGroupPadding`, `swissGroupBorderWidth`, `showContinueElement`, `continueColumnWidth` and
 `continueElementHeight`. Bind the same values as the bracket it replaces. Journey highlight is always off.
 
-With `showSectionTitles` enabled, the skeleton draws its own text placeholder in each section title
-slot. It uses the same settings as the loaded bracket, whether supplied on the component or through
+With `showSectionTitles` enabled, the skeleton draws a placeholder in each section title slot.
+It uses the same settings as the loaded bracket, whether supplied on the component or through
 `provideBracketConfig`.
 
-| Skeleton input         | Default | Effect                                                                                                                       |
-| ---------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `showSectionTitles`    | `false` | Draws a title placeholder for each section of a left-to-right double elimination bracket.                                    |
-| `sectionTitleHeight`   | `40`    | Height in pixels of each title row.                                                                                          |
-| `sectionTitleGap`      | `12`    | Space in pixels below each title row.                                                                                        |
-| `useRegularFinalMatch` | `false` | Uses the two-sided match skeleton in the final match slot. By default, the final has a dedicated skeleton with a title bone. |
+| Skeleton input       | Default | Effect                                                                                    |
+| -------------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `showSectionTitles`  | `false` | Draws a title placeholder for each section of a left-to-right double elimination bracket. |
+| `sectionTitleHeight` | `40`    | Height in pixels of each title row.                                                       |
+| `sectionTitleGap`    | `12`    | Space in pixels below each title row.                                                     |
 
-Set `[useRegularFinalMatch]="true"` on `<et-bracket-skeleton>` when the loaded final uses a regular
-match card. Set `finalColumnWidth` and `finalMatchHeight` to match the loaded final's dimensions.
+Use the optional slots in `provideBracketConfig` to match your app's loaded cards and titles.
+Each slot falls back to its SDK placeholder when unset.
+
+| Config slot                     | Component type                 | SDK fallback                                   |
+| ------------------------------- | ------------------------------ | ---------------------------------------------- |
+| `skeletonMatchComponent`        | `BracketMatchComponent`        | Two side bones                                 |
+| `skeletonFinalMatchComponent`   | `BracketMatchComponent`        | A title bone and two side bones                |
+| `skeletonSectionTitleComponent` | `BracketSectionTitleComponent` | A text bone in each enabled section title slot |
+
+Match and final skeleton components receive `bracketRound`, `bracketMatch` and
+`bracketRoundSwissGroup` from the placeholder bracket. The record group is `null` outside Swiss.
+Section title skeleton components receive `bracketSection`. Placeholder round and match data are
+`null`. If your loaded final uses a regular card, you can register the same ghost component in both
+match slots and use the loaded final's `finalColumnWidth` and `finalMatchHeight`.
 
 The drawing is hidden from assistive tech; the [`et-skeleton`](/components/skeleton) around it
 announces the wait once. Set `loadingAllyText` for something more specific than the `LOADER_LABELS`

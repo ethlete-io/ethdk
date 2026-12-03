@@ -18,7 +18,7 @@ export const BRACKET_ROUND_HEADER_ALIGN = {
 export type BracketRoundHeaderAlign = (typeof BRACKET_ROUND_HEADER_ALIGN)[keyof typeof BRACKET_ROUND_HEADER_ALIGN];
 
 /**
- * Default values for the et-bracket component inputs. Inputs set on the component
+ * Defaults for et-bracket and et-bracket-skeleton. Inputs set on the component
  * always win over the config.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -121,6 +121,9 @@ export type BracketConfig<TRoundData = any, TMatchData = any> = {
   finalMatchComponent?: BracketMatchComponent<TRoundData, TMatchData>;
   continueComponent?: BracketContinueComponent<TRoundData, TMatchData>;
   sectionTitleComponent?: BracketSectionTitleComponent<TRoundData, TMatchData>;
+  skeletonMatchComponent?: BracketMatchComponent<TRoundData, TMatchData>;
+  skeletonFinalMatchComponent?: BracketMatchComponent<TRoundData, TMatchData>;
+  skeletonSectionTitleComponent?: BracketSectionTitleComponent<TRoundData, TMatchData>;
 
   /**
    * Cards for swiss sources only. A `roundHeaderComponent` here beats the swiss default header, which in
@@ -154,6 +157,9 @@ export type BracketLayoutConfig = Omit<
   | 'finalMatchComponent'
   | 'continueComponent'
   | 'sectionTitleComponent'
+  | 'skeletonMatchComponent'
+  | 'skeletonFinalMatchComponent'
+  | 'skeletonSectionTitleComponent'
   | 'swiss'
   | 'matchNormalizer'
 >;

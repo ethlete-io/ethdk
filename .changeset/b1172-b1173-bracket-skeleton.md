@@ -2,5 +2,4 @@
 '@ethlete/components': minor
 ---
 
-Bracket skeletons now draw placeholders for enabled section titles.
-Set `useRegularFinalMatch` to draw the final with the regular match skeleton.
+Bracket skeletons now draw placeholders for enabled section titles and support custom placeholders for matches, finals, and section titles through bracket configuration.

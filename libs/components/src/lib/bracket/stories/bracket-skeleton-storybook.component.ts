@@ -6,12 +6,9 @@ import {
   TOURNAMENT_MODE,
 } from '@ethlete/components/bracket';
 import { SCROLLABLE_IMPORTS, SCROLLABLE_NAVIGATION_IMPORTS } from '../../scrollable/scrollable.imports';
-import { BRACKET_DEFAULT_CARDS } from '../bracket-default-cards';
 import { BRACKET_DENSITY, BracketDensity } from '../bracket-density';
 import { BracketSkeletonComponent } from '../bracket-skeleton.component';
 import { BracketComponent } from '../bracket.component';
-import { BRACKET_DEFAULTS, provideBracketConfig } from '../bracket.config';
-import { doubleEliminationBracketLayout, singleEliminationBracketLayout, swissBracketLayout } from '../layouts';
 import { demoMatchNormalizer } from './demo-match-normalizer';
 import { ET_DUMMY_DATA_SWISS_NO_ELIMINATION } from './dummy-data/ET_DUMMY_DATA_SWISS_NO_ELIMINATION';
 import { generateDoubleEliminationBracket, generateSingleEliminationBracket } from './generate-bracket';
@@ -28,9 +25,6 @@ type SkeletonMode = PlaceholderBracketShape['mode'];
           [density]="density()"
           [showSectionTitles]="showSectionTitles()"
           [showContinueElement]="showContinueElement()"
-          [finalColumnWidth]="finalColumnWidth()"
-          [finalMatchHeight]="finalMatchHeight()"
-          [finalMatchComponent]="useRegularFinalMatch() ? REGULAR_MATCH_COMPONENT : undefined"
           [matchNormalizer]="MATCH_NORMALIZER"
         />
       } @else {
@@ -39,9 +33,6 @@ type SkeletonMode = PlaceholderBracketShape['mode'];
           [density]="density()"
           [showSectionTitles]="showSectionTitles()"
           [showContinueElement]="showContinueElement()"
-          [finalColumnWidth]="finalColumnWidth()"
-          [finalMatchHeight]="finalMatchHeight()"
-          [useRegularFinalMatch]="useRegularFinalMatch()"
           [animated]="animated()"
         />
       }
@@ -49,12 +40,6 @@ type SkeletonMode = PlaceholderBracketShape['mode'];
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [BracketComponent, BracketSkeletonComponent, ...SCROLLABLE_IMPORTS, ...SCROLLABLE_NAVIGATION_IMPORTS],
-  providers: [
-    provideBracketConfig({
-      layouts: [singleEliminationBracketLayout(), doubleEliminationBracketLayout(), swissBracketLayout()],
-      ...BRACKET_DEFAULT_CARDS,
-    }),
-  ],
 })
 export class StorybookBracketSkeletonComponent {
   public mode = input<SkeletonMode>(TOURNAMENT_MODE.SINGLE_ELIMINATION);
@@ -63,14 +48,10 @@ export class StorybookBracketSkeletonComponent {
   public animated = input(true, { transform: booleanAttribute });
   public showSectionTitles = input(false, { transform: booleanAttribute });
   public showContinueElement = input(false, { transform: booleanAttribute });
-  public useRegularFinalMatch = input(false, { transform: booleanAttribute });
   public includeFinal = input(true, { transform: booleanAttribute });
 
   /** Swaps in the real bracket of the same shape, to check that nothing moves. */
   public loaded = input(false, { transform: booleanAttribute });
-
-  protected finalColumnWidth = computed(() => (this.useRegularFinalMatch() ? BRACKET_DEFAULTS.columnWidth : undefined));
-  protected finalMatchHeight = computed(() => (this.useRegularFinalMatch() ? BRACKET_DEFAULTS.matchHeight : undefined));
 
   protected shape = computed<PlaceholderBracketShape>(() => {
     const mode = this.mode();
@@ -100,7 +81,6 @@ export class StorybookBracketSkeletonComponent {
   });
 
   protected readonly MATCH_NORMALIZER = demoMatchNormalizer;
-  protected readonly REGULAR_MATCH_COMPONENT = BRACKET_DEFAULT_CARDS.matchComponent;
 }
 
 // In the first four rounds of this fixture, all pairings fit within their record groups.

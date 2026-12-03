@@ -1,6 +1,13 @@
 import { Meta, StoryFn } from '@storybook/angular';
 import { TOURNAMENT_MODE } from '@ethlete/components/bracket';
+import { BRACKET_DEFAULT_CARDS } from '../bracket-default-cards';
 import { BRACKET_DENSITY } from '../bracket-density';
+import { BracketConfig, provideBracketConfig } from '../bracket.config';
+import { doubleEliminationBracketLayout, singleEliminationBracketLayout, swissBracketLayout } from '../layouts';
+import {
+  StorybookBracketMatchGhostComponent,
+  StorybookBracketSectionTitleGhostComponent,
+} from './bracket-skeleton-ghost-components';
 import { StorybookBracketSkeletonComponent } from './bracket-skeleton-storybook.component';
 
 export default {
@@ -24,7 +31,6 @@ export default {
     loaded: { control: { type: 'boolean' } },
     showSectionTitles: { control: { type: 'boolean' } },
     showContinueElement: { control: { type: 'boolean' } },
-    useRegularFinalMatch: { control: { type: 'boolean' } },
     includeFinal: { control: { type: 'boolean' } },
   },
   args: {
@@ -35,12 +41,26 @@ export default {
     loaded: false,
     showSectionTitles: false,
     showContinueElement: false,
-    useRegularFinalMatch: false,
     includeFinal: true,
   },
 } as Meta<StorybookBracketSkeletonComponent>;
 
-const Template: StoryFn<StorybookBracketSkeletonComponent> = (args) => ({ props: args });
+const renderBracketSkeleton =
+  (config: BracketConfig = {}): StoryFn<StorybookBracketSkeletonComponent> =>
+  (args) => ({
+    props: args,
+    moduleMetadata: {
+      providers: [
+        provideBracketConfig({
+          layouts: [singleEliminationBracketLayout(), doubleEliminationBracketLayout(), swissBracketLayout()],
+          ...BRACKET_DEFAULT_CARDS,
+          ...config,
+        }),
+      ],
+    },
+  });
+
+const Template = renderBracketSkeleton();
 
 export const SingleElimination = {
   render: Template,
@@ -54,11 +74,25 @@ export const DoubleElimination = {
   },
 };
 
-export const RegularFinal = {
-  render: Template,
-  args: {
-    useRegularFinalMatch: true,
-  },
+const customGhostTemplate = renderBracketSkeleton({
+  columnGap: 40,
+  matchHeight: 82,
+  finalMatchHeight: 82,
+  finalColumnWidth: 250,
+  finalMatchComponent: BRACKET_DEFAULT_CARDS.matchComponent,
+  skeletonMatchComponent: StorybookBracketMatchGhostComponent,
+  skeletonFinalMatchComponent: StorybookBracketMatchGhostComponent,
+  skeletonSectionTitleComponent: StorybookBracketSectionTitleGhostComponent,
+});
+
+export const DoubleEliminationCustomGhosts = {
+  render: customGhostTemplate,
+  args: { ...DoubleElimination.args, participantCount: 4, animated: false },
+};
+
+export const DoubleEliminationCustomGhostsLoaded = {
+  render: customGhostTemplate,
+  args: { ...DoubleEliminationCustomGhosts.args, loaded: true },
 };
 
 export const DoubleEliminationContinue = {

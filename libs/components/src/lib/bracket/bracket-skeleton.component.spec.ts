@@ -1,9 +1,15 @@
-import { Component, signal } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import '../../test-helpers';
 import { mountControl } from '../testing/control-driver';
 import { directiveAt, query, queryAll, textOf } from '../testing/driver-core';
-import { PlaceholderBracketShape } from '@ethlete/components/bracket';
+import {
+  BracketGridSection,
+  BracketMatch,
+  BracketRound,
+  BracketRoundSwissGroup,
+  PlaceholderBracketShape,
+} from '@ethlete/components/bracket';
 import { BRACKET_DEFAULT_CARDS } from './bracket-default-cards';
 import { BracketSkeletonComponent } from './bracket-skeleton.component';
 import { BracketComponent } from './bracket.component';
@@ -21,7 +27,6 @@ import { testBracketLayouts } from './testing/bracket-driver';
       [swissGroupPadding]="swissGroupPadding()"
       [swissGroupBorderWidth]="swissGroupBorderWidth()"
       [showContinueElement]="showContinueElement()"
-      [useRegularFinalMatch]="useRegularFinalMatch()"
     />
   `,
   imports: [BracketSkeletonComponent],
@@ -34,7 +39,27 @@ class BracketSkeletonTestHost {
   public readonly swissGroupPadding = signal<number | undefined>(undefined);
   public readonly swissGroupBorderWidth = signal<number | undefined>(undefined);
   public readonly showContinueElement = signal<boolean | undefined>(undefined);
-  public readonly useRegularFinalMatch = signal(false);
+}
+
+const ghostMatchTemplate = `{{ bracketRound().id }}/{{ bracketMatch().id }}/{{ bracketRoundSwissGroup() === null }}`;
+
+@Component({ selector: 'et-test-bracket-match-ghost', template: ghostMatchTemplate })
+class TestBracketMatchGhostComponent {
+  public bracketRound = input.required<BracketRound<null, null>>();
+  public bracketMatch = input.required<BracketMatch<null, null>>();
+  public bracketRoundSwissGroup = input.required<BracketRoundSwissGroup<null, null> | null>();
+}
+
+@Component({ selector: 'et-test-bracket-final-ghost', template: ghostMatchTemplate })
+class TestBracketFinalGhostComponent {
+  public bracketRound = input.required<BracketRound<null, null>>();
+  public bracketMatch = input.required<BracketMatch<null, null>>();
+  public bracketRoundSwissGroup = input.required<BracketRoundSwissGroup<null, null> | null>();
+}
+
+@Component({ selector: 'et-test-bracket-section-title-ghost', template: '{{ bracketSection().key }}' })
+class TestBracketSectionTitleGhostComponent {
+  public bracketSection = input.required<BracketGridSection<null, null>>();
 }
 
 const mountBracketSkeleton = (config: BracketConfig = {}) => {
@@ -56,8 +81,8 @@ describe('BracketSkeletonComponent', () => {
     const driver = mountBracketSkeleton();
 
     expect(driver.matchCells()).toHaveLength(7);
-    expect(queryAll(driver.fixture, '.et-bracket-element--match .et-bracket-skeleton-match')).toHaveLength(7);
-    expect(queryAll(driver.fixture, '.et-bracket-skeleton-final-match')).toHaveLength(1);
+    expect(queryAll(driver.fixture, '.et-bracket-element--match et-bracket-skeleton-match')).toHaveLength(6);
+    expect(queryAll(driver.fixture, '[data-match-id="final-m0"] et-bracket-skeleton-final-match')).toHaveLength(1);
     expect(queryAll(driver.fixture, '.et-bracket-element--header .et-bracket-skeleton-round-header')).toHaveLength(3);
   });
 
@@ -95,17 +120,34 @@ describe('BracketSkeletonComponent', () => {
     }
   });
 
-  it('draws a regular match bone in the final only when requested', () => {
-    const driver = mountBracketSkeleton({ matchHeight: 82, finalMatchHeight: 82 });
-    const final = () => query(driver.fixture, '[data-match-id="final-m0"]');
-
-    expect(final()?.querySelector('et-bracket-skeleton-final-match')).toBeTruthy();
-
-    driver.host.useRegularFinalMatch.set(true);
+  it('renders configured ghosts in every match, final and section title slot with their inputs', () => {
+    const config = {
+      showSectionTitles: true,
+      skeletonMatchComponent: TestBracketMatchGhostComponent,
+      skeletonFinalMatchComponent: TestBracketFinalGhostComponent,
+      skeletonSectionTitleComponent: TestBracketSectionTitleGhostComponent,
+    };
+    const driver = mountBracketSkeleton(config);
+    driver.host.shape.set({ mode: 'double-elimination', participantCount: 8, includeReverseFinal: false });
     driver.detectChanges();
 
-    expect(final()?.querySelectorAll('et-bracket-skeleton-match et-skeleton-item')).toHaveLength(2);
-    expect(final()?.querySelector('et-bracket-skeleton-final-match')).toBeNull();
+    const cells = driver.matchCells();
+    expect(cells).toHaveLength(14);
+    for (const cell of cells) {
+      const id = cell.dataset['matchId'] ?? '';
+      const selector = id === 'final-m0' ? 'et-test-bracket-final-ghost' : 'et-test-bracket-match-ghost';
+      expect(cell.querySelector(selector)?.textContent).toBe(`${id.slice(0, id.lastIndexOf('-'))}/${id}/true`);
+    }
+
+    expect(
+      queryAll(driver.fixture, '.et-bracket-section-title et-test-bracket-section-title-ghost').map(textOf),
+    ).toEqual(['upper', 'lower', 'finals']);
+    expect(
+      queryAll(
+        driver.fixture,
+        'et-bracket-skeleton-match, et-bracket-skeleton-final-match, et-bracket-skeleton-section-title',
+      ),
+    ).toHaveLength(0);
   });
 
   it('draws a skeleton header and match cards for each Swiss record group', () => {
