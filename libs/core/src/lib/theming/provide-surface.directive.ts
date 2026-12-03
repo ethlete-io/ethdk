@@ -33,6 +33,7 @@ import {
   RegisteredSurfaceThemeName,
   SurfaceTheme,
 } from './surface-theme.util';
+import { createThemeSwapSignal } from './theme-swap';
 
 export const COLOR_PROVIDER = new InjectionToken<ProvideColorDirective>('ColorProvider');
 
@@ -66,6 +67,7 @@ type ForcedColorState = ColorThemeInput | typeof FORCED_COLOR_UNSET;
   providers: [{ provide: COLOR_PROVIDER, useExisting: ProvideColorDirective }],
   host: {
     '[class]': 'themeClass()',
+    '[attr.data-et-theme-swap]': 'themeSwap() || null',
   },
 })
 export class ProvideColorDirective {
@@ -163,6 +165,8 @@ export class ProvideColorDirective {
     return name ? `${prefix}-color--${name}` : `${prefix}-color--inherited`;
   });
 
+  protected themeSwap = createThemeSwapSignal(this.themeClass);
+
   syncWithProvider(provider: ProvideColorDirective) {
     this.currentProviderSync?.destroy();
 
@@ -218,6 +222,7 @@ type ForcedSurfaceState = RegisteredSurfaceThemeName | null | typeof FORCED_SURF
   providers: [{ provide: SURFACE_PROVIDER, useExisting: ProvideSurfaceDirective }],
   host: {
     '[class]': 'surfaceClass()',
+    '[attr.data-et-theme-swap]': 'surfaceSwap() || null',
   },
 })
 export class ProvideSurfaceDirective {
@@ -337,6 +342,8 @@ export class ProvideSurfaceDirective {
 
     return colorThemeClass ? `${surfaceClass} ${colorThemeClass}` : surfaceClass;
   });
+
+  protected surfaceSwap = createThemeSwapSignal(this.surfaceClass);
 
   syncWithProvider(provider: ProvideSurfaceDirective) {
     this.currentProviderSync?.destroy();

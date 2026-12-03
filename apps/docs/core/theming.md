@@ -361,6 +361,11 @@ generated CSS also records a color theme's `type` as `--et-color-theme-type` and
 | `ColorInteractiveExcludeDirective`   | `[etColorInteractiveExclude]`   | Marks a descendant as not triggering an ancestor's interactive reaction.                                                                                                                                                                                                                                                                                                                                                                                        |
 | `ColorInteractiveHasFocusDirective`  | `[etColorInteractiveHasFocus]`  | Tints tokens to the **base** accent while the host contains a `:focus-visible` element - never on hover/active, and not the `-focus` variant.                                                                                                                                                                                                                                                                                                                   |
 
+When a provider's theme changes, it carries `data-et-theme-swap` for two frames. SDK buttons skip their colour
+transitions while they sit on or inside such a host, so a theme change swaps their colours at once; hover and press
+still transition. Use `:not([data-et-theme-swap], [data-et-theme-swap] *)` on your own colour transitions for the same
+behaviour.
+
 ### Injectors
 
 | Function                                              | Returns                                                                                                     |

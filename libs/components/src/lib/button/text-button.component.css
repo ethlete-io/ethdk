@@ -24,7 +24,7 @@
     line-height: var(--et-button-line-height);
     white-space: nowrap;
 
-    &[data-can-animate] {
+    &[data-can-animate]:not([data-et-theme-swap], [data-et-theme-swap] *) {
       transition:
         color 120ms ease,
         box-shadow 120ms ease,

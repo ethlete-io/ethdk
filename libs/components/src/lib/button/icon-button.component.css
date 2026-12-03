@@ -45,7 +45,7 @@
     overflow: hidden;
     flex-shrink: 0;
 
-    &[data-can-animate] {
+    &[data-can-animate]:not([data-et-theme-swap], [data-et-theme-swap] *) {
       transition:
         background 120ms ease,
         color 120ms ease,
