@@ -147,6 +147,41 @@ const openView = async ({ page, studioUrl }, view) => {
   await page.goto(studioUrl);
 };
 
+const serverTimelineSince = (staticRequestLog, startedAt) => {
+  const staticLines = staticRequestLog
+    .filter((entry) => entry.received >= startedAt - 1000 && /\.(js|mjs)$/.test(entry.url))
+    .map(
+      (entry) =>
+        `  +${String(entry.received - startedAt).padStart(6)} ms ${entry.url} received, headers ${entry.headers === null ? '-' : `+${entry.headers - entry.received}`} ms, done ${entry.done === null ? '-' : `+${entry.done - entry.received}`} ms`,
+    );
+
+  const designLines = designRequestLines(startedAt);
+  const traceLines = designTraceLines(startedAt);
+
+  return [
+    ' static server (serves the chunks, runs in this process):',
+    ...(staticLines.length ? staticLines : ['  (none)']),
+    ' design server, every finished request (a request still open is missing):',
+    ...(designLines.length ? boundedOf(designLines, SHOWN_DESIGN_REQUESTS) : ['  (none)']),
+    ` design server trace (DE_TRACE_LOG, t<n> is the thread, from ${TRACE_WINDOW_MS} ms before the case):`,
+    ...(traceLines.length ? boundedOf(traceLines, SHOWN_TRACE_LINES) : ['  (none)']),
+  ];
+};
+const designRequestLines = (startedAt) =>
+  jsonLinesOf(requestLogFile)
+    .filter((entry) => Date.parse(entry.start) >= startedAt - 1000)
+    .map(
+      (entry) =>
+        `  +${String(Date.parse(entry.start) - startedAt).padStart(6)} ms ${entry.url.split('?')[0].slice(0, 120)} status ${entry.status} headers after ${entry.head ?? '-'} ms, done after ${entry.ms} ms, ${entry.bytes} bytes, ${entry.open} open at start`,
+    );
+const designTraceLines = (startedAt) =>
+  jsonLinesOf(traceLogFile)
+    .filter((entry) => entry.at >= startedAt - TRACE_WINDOW_MS)
+    .sort((a, b) => a.at - b.at)
+    .map((entry) =>
+      `  +${String(entry.at - startedAt).padStart(6)} ms t${entry.thread} ${entry.line}`.slice(0, SHOWN_LINE_CHARS),
+    );
+
 const silentFrame = async (context) => {
   const { page, staticRequestLog } = context;
   const isPartFrame = (url) => url.searchParams.has('product') && url.searchParams.has('part');
@@ -186,40 +221,7 @@ const silentFrame = async (context) => {
   };
   const onConsole = (message) => stamp(`console.${message.type()} ${message.text().slice(0, 300)}`);
   const onPageError = (error) => stamp(`pageerror ${String(error.message ?? error).slice(0, 300)}`);
-  const serverTimeline = () => {
-    const staticLines = staticRequestLog
-      .filter((entry) => entry.received >= startedAt - 1000 && /\.(js|mjs)$/.test(entry.url))
-      .map(
-        (entry) =>
-          `  +${String(entry.received - startedAt).padStart(6)} ms ${entry.url} received, headers ${entry.headers === null ? '-' : `+${entry.headers - entry.received}`} ms, done ${entry.done === null ? '-' : `+${entry.done - entry.received}`} ms`,
-      );
-
-    const designLines = designRequestLines();
-    const traceLines = designTraceLines();
-
-    return [
-      ' static server (serves the chunks, runs in this process):',
-      ...(staticLines.length ? staticLines : ['  (none)']),
-      ' design server, every finished request (a request still open is missing):',
-      ...(designLines.length ? boundedOf(designLines, SHOWN_DESIGN_REQUESTS) : ['  (none)']),
-      ` design server trace (DE_TRACE_LOG, t<n> is the thread, from ${TRACE_WINDOW_MS} ms before the case):`,
-      ...(traceLines.length ? boundedOf(traceLines, SHOWN_TRACE_LINES) : ['  (none)']),
-    ];
-  };
-  const designRequestLines = () =>
-    jsonLinesOf(requestLogFile)
-      .filter((entry) => Date.parse(entry.start) >= startedAt - 1000)
-      .map(
-        (entry) =>
-          `  +${String(Date.parse(entry.start) - startedAt).padStart(6)} ms ${entry.url.split('?')[0].slice(0, 120)} status ${entry.status} headers after ${entry.head ?? '-'} ms, done after ${entry.ms} ms, ${entry.bytes} bytes, ${entry.open} open at start`,
-      );
-  const designTraceLines = () =>
-    jsonLinesOf(traceLogFile)
-      .filter((entry) => entry.at >= startedAt - TRACE_WINDOW_MS)
-      .sort((a, b) => a.at - b.at)
-      .map((entry) =>
-        `  +${String(entry.at - startedAt).padStart(6)} ms t${entry.thread} ${entry.line}`.slice(0, SHOWN_LINE_CHARS),
-      );
+  const serverTimeline = () => serverTimelineSince(staticRequestLog, startedAt);
   const diagnostics = () =>
     [
       '\n page timeline (ms since case start):',
@@ -373,6 +375,7 @@ const failedSketchModule = async (context) => {
   const isSketchModule = (url) => url.pathname.endsWith(SKETCH_MODULE);
   const fail = (route) => route.abort('failed');
   const variantFrames = 'iframe[data-variant="a"]';
+  const startedAt = Date.now();
 
   await page.route(isSketchModule, fail);
   await openView(context, SKETCH_VIEW);
@@ -381,7 +384,13 @@ const failedSketchModule = async (context) => {
     await page.locator('[data-sk-render-error]').waitFor({ timeout: FAILED_TIMEOUT_MS });
   } catch {
     await page.unroute(isSketchModule, fail);
-    return { ok: false, detail: 'no render-error badge for a variant whose module fails to import' };
+
+    const mounted = await page.locator(variantFrames).count();
+
+    return {
+      ok: false,
+      detail: `no render-error badge for a variant whose module fails to import, ${mounted} variant iframe(s) mounted\n${serverTimelineSince(context.staticRequestLog, startedAt).join('\n')}`,
+    };
   }
 
   const badge = (await page.locator('[data-sk-render-error] [data-sk-status-button]').getAttribute('aria-label')) ?? '';
