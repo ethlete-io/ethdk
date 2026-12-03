@@ -6,6 +6,8 @@ mod calls;
 mod calls_linux;
 #[cfg(target_os = "macos")]
 mod calls_macos;
+#[cfg(all(debug_assertions, any(target_os = "linux", target_os = "macos")))]
+mod cef_profile;
 #[cfg(target_os = "linux")]
 mod cef_pump;
 mod child_env;
@@ -58,6 +60,12 @@ mod window_wayland;
 use tauri::Manager;
 
 pub fn run() {
+    let context = tauri::generate_context!();
+    // A dev start reaches CEF before the single-instance plugin, so a running instance's profile lock
+    // panics as WebviewRuntimeNotInstalled. Release builds leave a second launch to that plugin.
+    #[cfg(all(debug_assertions, any(target_os = "linux", target_os = "macos")))]
+    cef_profile::exit_if_locked(&cef_profile::path(&context.config().identifier));
+
     // A Finder/Dock launch gets launchd's bare PATH, not the login shell's, so `run_process` cannot
     // find `claude`/`codex`/`git` outside /usr/bin. This reads the PATH from the user's shell; if
     // that fails the app still runs, only PATH-dependent spawns stay degraded.
@@ -286,7 +294,7 @@ pub fn run() {
             window::window_request_accessibility,
             window::window_source_status,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("timetrack failed to start")
         .run(|app, event| {
             #[cfg(target_os = "macos")]
