@@ -153,6 +153,7 @@ type ViteDevServer = import('vite', { with: { 'resolution-mode': 'import' } }).V
 
 const VIRTUAL = 'virtual:design-explore';
 const REBUILD_SETTLE_MS = 300;
+const WARMUP_FALLBACK_MS = 30_000;
 
 /** What a slug says about which project drew it: its first segment. */
 const projectOf = (slug: string) => slug.split('/')[0] ?? '';
@@ -1638,17 +1639,37 @@ export const serveDesign = async (options: {
   server.httpServer?.once('close', () => void stopOpenPointsWorkers());
 
   if (process.env['ETHLETE_DESIGN_SLOW_CHECKS'] !== 'off') {
-    const slow = startSlowRunnerInWorker({ target, log: (line) => console.log(`design-explore: ${line}`) });
+    let started = false;
+    let closedEarly = false;
+    let stopSlow = async () => undefined as void;
+    const startWarmups = () => {
+      if (started || closedEarly) return;
 
-    server.httpServer?.once('close', () => void slow.stop());
-    void warmOpenPointsOf(
-      Object.keys(config.products ?? {}).flatMap((asked) => {
-        const product = oneProductOf({ target, config, asked });
+      started = true;
 
-        return typeof product === 'string' ? [] : [product];
-      }),
-      (line) => console.log(`design-explore: ${line}`),
-    );
+      const slow = startSlowRunnerInWorker({ target, log: (line) => console.log(`design-explore: ${line}`) });
+
+      stopSlow = slow.stop;
+      void warmOpenPointsOf(
+        Object.keys(config.products ?? {}).flatMap((asked) => {
+          const product = oneProductOf({ target, config, asked });
+
+          return typeof product === 'string' ? [] : [product];
+        }),
+        (line) => console.log(`design-explore: ${line}`),
+      );
+    };
+    const fallback = timer(WARMUP_FALLBACK_MS).subscribe(startWarmups);
+
+    server.httpServer?.on('request', (request: IncomingMessage, response: ServerResponse) => {
+      if (new URL(request.url ?? '', 'http://localhost').pathname === SYSTEM_PATH)
+        response.once('finish', startWarmups);
+    });
+    server.httpServer?.once('close', () => {
+      closedEarly = true;
+      fallback.unsubscribe();
+      void stopSlow();
+    });
   }
 
   if (ownedByStudio) {
