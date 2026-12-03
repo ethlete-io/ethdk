@@ -1427,6 +1427,28 @@ export const createDesignServer = async (options: {
             }),
             importedAssetUrlsPlugin(system.withAssetUrls),
             importedSourcesPlugin(),
+            {
+              postcssPlugin: 'ethlete-product-sources',
+              Once: (root, { result }) => {
+                const id = result.opts.from;
+                const product = productOfModuleId(id);
+
+                if (!id || !product) return;
+
+                const resolved = system.productOf(product);
+                const file = resolve(fileOfModuleId(id));
+
+                if (!resolved?.config.styles?.some((style) => resolve(target, style) === file)) return;
+
+                const sources = new Set(
+                  [resolved.dir, ...(sketchesRoot ? [sketchesRoot] : [])]
+                    .filter((dir) => existsSync(dir))
+                    .map((dir) => realpathSync(dir).split(sep).join('/')),
+                );
+
+                for (const source of sources) root.append({ name: 'source', params: JSON.stringify(source) });
+              },
+            },
             tailwind(),
             forceInteractionsPlugin(),
             stylesheetImportsPlugin(stylesheetImports),
