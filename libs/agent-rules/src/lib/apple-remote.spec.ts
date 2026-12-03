@@ -36,6 +36,7 @@ case "${'$'}{!#}" in
     xcrun() { printf '%s' "$4" > "$TMPDIR/opened-url"; printf '%s' "$3" > "$TMPDIR/opened-udid"; }
     eval "${'$'}{!#}" ;;
   *'curl '*) printf '200' ;;
+  *'StopButton'*) [[ -n $FAIL_LOAD ]] && exit 3 ;;
   *'screenshot -') printf 'simulator screenshot' ;;
 esac
 `,
@@ -110,6 +111,7 @@ esac
   });
 
   it('defaults the screenshot output when no filename is passed', () => {
+    run(['sim-open', 'https://example.com']);
     expect(run(['sim-shot']).status).toBe(0);
     expect(readFileSync(join(dir, 'sim.png'), 'utf8')).toBe('simulator screenshot');
   });
@@ -167,5 +169,23 @@ esac
     expect(remoteCommands()).not.toContain('killall Simulator');
     expect(keyboard.stderr).toContain('not restarting Simulator.app');
     expect(remoteCommands()).toContain(`xcrun simctl shutdown ${NEW_UDID}`);
+  });
+
+  it('waits for Safari to finish loading before the screenshot', () => {
+    run(['sim-open', 'https://example.com']);
+    const shot = run(['sim-shot']);
+
+    expect(shot.status).toBe(0);
+    const log = remoteCommands();
+    expect(log).toContain('StopButton');
+    expect(log.indexOf('StopButton')).toBeLessThan(log.indexOf('screenshot'));
+  });
+
+  it('says so when the page is still loading at the time limit', () => {
+    run(['sim-open', 'https://example.com']);
+    const shot = run(['sim-shot'], '', { FAIL_LOAD: '1', SIM_LOAD_TIMEOUT: '3' });
+
+    expect(shot.status).toBe(0);
+    expect(shot.stderr).toContain('page still loading after 3s');
   });
 });

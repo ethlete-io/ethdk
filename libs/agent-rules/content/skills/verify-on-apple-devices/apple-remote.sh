@@ -116,6 +116,20 @@ sim_openurl() {
   mac "$cmd"
 }
 
+sim_wait_loaded() {
+  local udid limit
+  udid=$(sim_target)
+  limit=${SIM_LOAD_TIMEOUT:-30}
+  mac "export PATH=/usr/local/bin:\$PATH; idle=0
+       for i in \$(seq 1 $limit); do
+         if ~/Library/Python/*/bin/idb ui describe-all --udid $udid --json 2>/dev/null | grep -q StopButton; then idle=0; else idle=\$((idle + 1)); fi
+         (( idle >= 2 )) && exit 0
+         sleep 1
+       done
+       exit 3" && return 0
+  echo "page still loading after ${limit}s (Safari StopButton present): shot may be partial; raise SIM_LOAD_TIMEOUT" >&2
+}
+
 find_el() {
   local body
   body=$(python3 -c 'import json,sys; print(json.dumps({"using": "css selector", "value": sys.argv[1]}))' "$1")
@@ -182,6 +196,7 @@ case ${1:-help} in
   sim-shot) # [out.png] — save a full-device screenshot
     (( $# <= 2 )) || usage_error 'sim-shot [out.png]'
     OUTPUT=${2:-sim.png}
+    sim_wait_loaded
     TEMP_SHOT=$(mktemp -- "$OUTPUT.XXXXXX")
     trap 'rm -f -- "$TEMP_SHOT"' EXIT
     mac "xcrun simctl io $(sim_target) screenshot -" > "$TEMP_SHOT"
