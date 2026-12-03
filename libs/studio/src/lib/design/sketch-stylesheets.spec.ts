@@ -288,4 +288,33 @@ describe('a design server that draws on after a variant changed', () => {
 
     expect(await compiled('a')).toContain(edited);
   });
+
+  it('forgets only what a changed source made stale: the next draw sees an edit, an untouched graph stays compiled', async () => {
+    const { vite, compiled, variantCss: css } = await serveAcme();
+    const edited = '#2a9d8f';
+    const compiledModules = () =>
+      Object.values(vite.environments).reduce(
+        (count, environment) =>
+          count + [...environment.moduleGraph.idToModuleMap.values()].filter((module) => module.transformResult).length,
+        0,
+      );
+
+    expect(await compiled('a')).toContain(SKETCHED);
+
+    const before = compiledModules();
+
+    expect(before).toBeGreaterThan(0);
+
+    vite.forgetChanged();
+
+    expect(compiledModules()).toBe(before);
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    writeFileSync(css, readFileSync(css, 'utf8').replace(SKETCHED, edited));
+
+    vite.forgetChanged();
+
+    expect(await compiled('a')).toContain(edited);
+  });
 });

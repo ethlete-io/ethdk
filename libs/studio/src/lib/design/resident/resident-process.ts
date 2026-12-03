@@ -119,7 +119,7 @@ export const createWarmRuns = (options: { target: string; shared?: SharedDraw })
     }
 
     stamp = next;
-    (await server?.catch(() => null))?.forgetDrawn();
+    (await server?.catch(() => null))?.forgetChanged();
   };
 
   const dispatch = async ({ argv, invocation }: { argv: string[]; invocation: string }) => {
@@ -160,7 +160,7 @@ export const createWarmRuns = (options: { target: string; shared?: SharedDraw })
     active++;
 
     try {
-      if (inside) (await server?.catch(() => null))?.forgetDrawn();
+      if (inside) (await server?.catch(() => null))?.forgetChanged();
       else await refresh(config);
 
       const { result, stalls } = await watchEmbedStalls(() => dispatch({ argv, invocation }));

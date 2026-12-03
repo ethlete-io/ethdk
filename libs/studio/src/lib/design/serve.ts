@@ -1510,6 +1510,12 @@ export const createDesignServer = async (options: {
     system.forget();
     Object.values(server.environments).forEach((environment) => environment.moduleGraph.invalidateAll());
   };
+  const forgetChanged = () => {
+    if (sourceChangedSince(loadedFilesOf(server), drawnSince)) return forgetDrawn();
+
+    drawnSince = Date.now();
+    system.forget();
+  };
   const closing = server.close.bind(server);
   const closed = new AbortController();
 
@@ -1560,6 +1566,8 @@ export const createDesignServer = async (options: {
     },
     /** Forgets every loaded part, sketch and module, so the next draw reads the files as they are now: a server started with `port` does not watch them, and forgets on its own only when a frame is asked for after a loaded source changed. */
     forgetDrawn,
+    /** Like `forgetDrawn`, but keeps the compiled modules when no loaded source file changed since the last forget. */
+    forgetChanged,
     /** Loads the part modules of every product and open sketch in the background, so the first page does not pay for them. */
     warmPartModules: () => warmPartModules({ system, load: (id) => server.ssrLoadModule(id), signal: closed.signal }),
   });

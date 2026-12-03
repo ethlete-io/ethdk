@@ -108,7 +108,7 @@ const clientOf = (overrides: Partial<ResidentClient> = {}) => {
 };
 
 const sharedOf = (): SharedDraw => {
-  const server = { forgetDrawn: vi.fn(), close: vi.fn(), takeDeniedIds: () => [] };
+  const server = { forgetChanged: vi.fn(), close: vi.fn(), takeDeniedIds: () => [] };
 
   return { server: server as unknown as SharedDraw['server'], chromiumOf: vi.fn() };
 };
@@ -160,7 +160,7 @@ describe('a design serve that hosts the resident', () => {
     const run = () =>
       runThroughResident({ target, argv: ['sketch', 'check', 'pages/start'], invocation: 'et', client });
 
-    const forgetDrawn = vi.mocked(shared.server.forgetDrawn);
+    const forgetChanged = vi.mocked(shared.server.forgetChanged);
     const drawing = async ({ warm }: { warm: { server: (options: object) => Promise<unknown> } }) => {
       await warm.server({});
 
@@ -171,11 +171,11 @@ describe('a design serve that hosts the resident', () => {
     closers.push(await hostResidentInServe({ target, shared, client, log: () => undefined }));
 
     await run();
-    const forgotten = forgetDrawn.mock.calls.length;
+    const forgotten = forgetChanged.mock.calls.length;
 
     await run();
 
-    expect(forgetDrawn.mock.calls.length).toBeGreaterThan(forgotten);
+    expect(forgetChanged.mock.calls.length).toBeGreaterThan(forgotten);
   });
 
   it('leaves the resident to a serve that already hosts one', async () => {

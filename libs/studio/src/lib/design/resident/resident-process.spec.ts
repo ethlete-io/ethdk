@@ -10,7 +10,7 @@ const designSketch = vi.hoisted(() => vi.fn());
 const designCompare = vi.hoisted(() => vi.fn());
 const designShot = vi.hoisted(() => vi.fn());
 const designSystem = vi.hoisted(() => vi.fn());
-const forgetDrawn = vi.hoisted(() => vi.fn());
+const forgetChanged = vi.hoisted(() => vi.fn());
 const checkDesign = vi.hoisted(() => vi.fn());
 const readFreshDist = vi.hoisted(() => vi.fn());
 const current = vi.hoisted(() => vi.fn());
@@ -32,7 +32,7 @@ vi.mock('../system/stale-dist', () => ({
 }));
 vi.mock('../design-config', () => ({ readConfig: () => ({}) }));
 vi.mock('../serve', () => ({
-  createDesignServer: async () => ({ listen: async () => undefined, close: closeServer, forgetDrawn }),
+  createDesignServer: async () => ({ listen: async () => undefined, close: closeServer, forgetChanged }),
 }));
 vi.mock('../thumb', () => ({
   INSPECT_BROWSER_ARGS: [],
@@ -117,7 +117,7 @@ describe('the resident design process', () => {
     await runs.run({ argv: ['sketch', 'ready', 'pages/start'], invocation: 'et design', env: {} });
     await runs.run({ argv: ['sketch', 'ready', 'pages/start'], invocation: 'et design', env: {} });
 
-    expect(forgetDrawn).toHaveBeenCalledTimes(2);
+    expect(forgetChanged).toHaveBeenCalledTimes(2);
   });
 
   it('runs a check of a product on its warm design server and Chromium', async () => {
