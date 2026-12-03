@@ -122,13 +122,17 @@ describe('a project is one lane', () => {
     const both = [project, link('/home/human/dev/web', { kind: 'project', projectKey: 'FIP' })];
     const drawn = lanes({ keys: [API, WEB, SIDE], links: both });
 
-    expect(drawn.map(laneTitleOf).sort()).toEqual(['api, web', SIDE]);
+    expect(drawn.map(laneTitleOf).sort()).toEqual(['api, web', 'side']);
   });
 
-  it('keeps a checkout with no link in its own lane', () => {
-    const drawn = lanes({ keys: [API, SIDE], links: [project] });
+  it('draws every checkout with no link in one shared lane', () => {
+    const drawn = lanes({ keys: [API, SIDE, MODELS], links: [project] });
 
-    expect(drawn.map((lane) => lane.label).sort()).toEqual(['FIP', 'side']);
+    expect(drawn.map((lane) => [lane.key, lane.label]).sort()).toEqual([
+      ['lane:unlinked', 'No project'],
+      ['project:FIP', 'FIP'],
+    ]);
+    expect(drawn.map(laneTitleOf).sort()).toEqual(['api', 'side, 3d-projekte']);
   });
 
   it('keeps a checkout with a private link in its own lane', () => {

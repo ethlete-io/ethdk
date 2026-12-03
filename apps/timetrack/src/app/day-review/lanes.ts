@@ -55,10 +55,16 @@ const peerLaneKeyOf = (band: PeerBand) => `${PEER_LANE_PREFIX}${band.machineId}`
 
 const PROJECT_LANE_PREFIX = 'project:';
 
+const UNLINKED_LANE_KEY = 'lane:unlinked';
+
 const isProjectLaneKey = (key: string) => key.startsWith(PROJECT_LANE_PREFIX);
 
+const holdsSeveralCheckouts = (key: string) => isProjectLaneKey(key) || key === UNLINKED_LANE_KEY;
+
 const labelOf = (key: string) =>
-  TRAILING_LABELS[key] ?? (isProjectLaneKey(key) ? key.slice(PROJECT_LANE_PREFIX.length) : streamKeyLabel(key));
+  key === UNLINKED_LANE_KEY
+    ? 'No project'
+    : (TRAILING_LABELS[key] ?? (isProjectLaneKey(key) ? key.slice(PROJECT_LANE_PREFIX.length) : streamKeyLabel(key)));
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -236,7 +242,7 @@ export const laneKeyOfRow = (row: ReviewedRow) => row.laneKey ?? NO_LANE_KEY;
 /**
  * The column a row's lane is drawn in: a linked worktree's lane is drawn in its main checkout's, and a
  * checkout a project link covers is drawn in that project's, so the checkouts of one project read as
- * one lane. A checkout with no link, or a `private` one, keeps its own. The row keeps its own lane key,
+ * one lane. Every checkout with no link shares one lane, and a `private` one keeps its own. The row keeps its own lane key,
  * which is what its stand-in, its branch and its naming history are kept by.
  */
 export const laneColumnOf =
@@ -247,12 +253,14 @@ export const laneColumnOf =
     const repoPath = streamKeyRepoPath(checkout);
     const target = repoPath ? matchProjectLink({ context: { repoPath }, links: options.links })?.target : undefined;
 
-    return target?.kind === 'project' ? `${PROJECT_LANE_PREFIX}${target.projectKey}` : checkout;
+    if (target?.kind === 'project') return `${PROJECT_LANE_PREFIX}${target.projectKey}`;
+
+    return repoPath && !target ? UNLINKED_LANE_KEY : checkout;
   };
 
-/** The lane key a row drawn on empty grid in `lane` is filed under: a project lane files it under its first checkout. */
+/** The lane key a row drawn on empty grid in `lane` is filed under: a shared lane files it under its first checkout. */
 export const drawKeyOfLane = (lane: DayLane) =>
-  isProjectLaneKey(lane.key) ? (lane.blocks[0] ? laneKeyOfBlock(lane.blocks[0].block) : undefined) : lane.key;
+  holdsSeveralCheckouts(lane.key) ? (lane.blocks[0] ? laneKeyOfBlock(lane.blocks[0].block) : undefined) : lane.key;
 
 const laneKeyOfBlock = (block: SchedulerTimeGridBlock<TimelineEntry>) => {
   const entry = rowEntryOf(block.node.appointment);
@@ -260,9 +268,9 @@ const laneKeyOfBlock = (block: SchedulerTimeGridBlock<TimelineEntry>) => {
   return entry ? laneKeyOfRow(entry.row) : NO_LANE_KEY;
 };
 
-/** The lane header's tooltip: a project lane names the checkouts it holds, any other lane its own key. */
+/** The lane header's tooltip: a shared lane names the checkouts it holds, any other lane its own key. */
 export const laneTitleOf = (lane: DayLane) =>
-  isProjectLaneKey(lane.key)
+  holdsSeveralCheckouts(lane.key)
     ? [
         ...new Set(
           [
