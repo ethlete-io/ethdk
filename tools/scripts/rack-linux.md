@@ -57,6 +57,12 @@ A remote run gets a snapshot of the working tree, not only HEAD. A job falls bac
 or full. `--on <machine>` or `HEAVY_ROUTE=off` overrides the pick. Light jobs take no slot: one design check of one
 part, one spec file, one e2e `--case`.
 
+For a remote suite that needs a service on tank, pass `--forward <port>` before `--` (repeat per port): the remote
+reaches it at `127.0.0.1:<port>`, for example `heavy.mjs run --on rack --forward 4500 --forward 4501 -- <cmd>`.
+Remote runs forward each variable set on tank that the snapshot's root `.yarnrc.yml` references as `${NAME}` or
+`${NAME:-default}`. If one is missing, a movable run stays on tank and an `--on rack|mac` run exits 2: `export NAME`
+or use `--on tank`.
+
 ## Power and wake (B935)
 
 Hibernate is off on this machine, so S3 is the only sleep state (`powercfg /a`). The NIC (Intel I226-V, MAC `58:47:CA:75:FE:EF`) is
