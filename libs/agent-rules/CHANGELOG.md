@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.60
+
+### Patch Changes
+
+- verify-on-apple-devices: Checks run on iOS 26 only
+
 ## 0.1.0-next.59
 
 ### Minor Changes
