@@ -38,7 +38,7 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
 
 - `variant`: `'filled' | 'outline' | 'tonal' | 'transparent'` - surface buttons default to `filled`, icon buttons to `transparent`. Text buttons and window controls have no variant.
 - `size`: `'xs' | 'sm' | 'md' | 'lg' | 'xl'` (default `md`; window controls: `sm | md | lg`). An `xs` button draws its [focus ring](/components/focus-ring) 1px from its edge instead of 3px, so it fits a 32px bar.
-- `color` applies one of your app's [registered color themes](/core/theming), or `'surface'` - see below. Theme names are project-specific - the SDK ships none; examples in these guides use the names this repo's Storybook registers (`brand`, `danger`, …).
+- `color` applies one of your app's [registered color themes](/core/theming), or `'surface'` - see below. Theme names are project-specific - the SDK ships none; examples in these guides use the names this repo's Storybook registers (`brand`, `danger`, …). A change of `color` or of the surrounding theme swaps the colors at once; hover and press still fade.
 - `iconAlignment`: `'start' | 'end'` positions the `[etIcon]` slot relative to the label (surface, text and FAB buttons - the single-icon flavors don't have it).
 - `pressed` makes surface, icon and window-control buttons toggles; `pressedColor` swaps the color theme and `pressedVariant` the variant while pressed - see [toggle buttons](#toggle-buttons).
 - `stretchContents` (surface buttons, default `false`) lets the label box fill the button beside the icon - see below.
