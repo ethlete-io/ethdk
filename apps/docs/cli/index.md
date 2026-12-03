@@ -676,7 +676,8 @@ later ones send it their request, get its output and exit code back, and reuse i
 app, which it rebuilds only when an input of the build changed. It exits after 30 minutes without a request
 (`ETHLETE_DESIGN_IDLE_MS` sets another time), and `et design stop` ends it at once. Its discovery file and log are in
 `tmp/design-resident/` of the checkout. When it does not answer, the call prints one line and runs in its own process;
-in CI (`CI` set) or with `ETHLETE_DESIGN_RESIDENT=0` it always does.
+in CI (`CI` set) or with `ETHLETE_DESIGN_RESIDENT=0` it always does. `system --json` runs in it only when one
+already runs and is idle, through its warm design server; it never starts one.
 
 While `et design serve` runs, it hosts the resident itself: it stops a standalone resident of the checkout, and the
 calls above draw with the serve's design server and one Chromium it shares with its own shots. That resident ends only

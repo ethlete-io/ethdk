@@ -27,6 +27,7 @@ vi.mock('../design-config', () => ({ readConfig: () => ({}) }));
 vi.mock('../serve', () => ({ createDesignServer }));
 vi.mock('../thumb', () => ({ createDrawQueue }));
 vi.mock('../shot-command', () => ({ designShot: vi.fn() }));
+vi.mock('../system/system-command', () => ({ designSystem: vi.fn() }));
 
 const live = new Set<number>();
 let nextPid = 60_000;

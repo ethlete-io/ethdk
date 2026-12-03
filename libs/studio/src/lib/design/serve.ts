@@ -1100,7 +1100,7 @@ const designExplore = ({
             system,
             products: asked ? [asked] : system.products(),
             load: ({ file, product }) => vite.ssrLoadModule(productModuleIdOf({ file, product })),
-            ...(!systemListedOnce && { log: (line: string) => console.log(`design-explore: ${line}`) }),
+            ...(!systemListedOnce && { log: (line: string) => console.error(`design-explore: ${line}`) }),
             ...(ruleChecker && {
               problemsOf: (name: string, product: ResolvedProduct) =>
                 ruleChecker

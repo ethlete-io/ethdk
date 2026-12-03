@@ -690,7 +690,7 @@ describe('the design server for a design system', () => {
     writeFileSync(configPath, '{ broken');
     watchers.get('change')?.(configPath);
 
-    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls.filter(([line]) => !String(line).startsWith('design-explore: system '))).toHaveLength(1);
     expect((await ask('/__design/system', '?product=extra')).status).toBe(200);
 
     writeFileSync(configPath, JSON.stringify({ products: { acme: config.products['acme'] } }));

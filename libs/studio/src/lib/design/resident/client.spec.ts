@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { acquireApiLock } from '@ethlete/cli-core/api/lock';
 import {
   ResidentClient,
+  runsInResident,
   runThroughResident,
   sendRun,
   SCRATCH_MARKER,
@@ -464,6 +465,75 @@ describe('runThroughResident with a busy resident', () => {
 
     expect(await runThroughResident({ target, argv: ['compare', 'a/b'], invocation: 'et design', client })).toBe(0);
     expect(seen.at(-1)).toEqual(['compare', 'a/b']);
+  });
+});
+
+describe('runThroughResident for system --json', () => {
+  const argv = ['system', '--json', '--product', 'acme'];
+
+  it('runs in the resident only when one already runs, and never starts one', async () => {
+    const target = checkoutOf();
+    const { client, err } = clientOf({ start: vi.fn(() => void startFake({ target, run: async () => 7 })) });
+
+    expect(runsInResident(argv)).toBe(true);
+    expect(runsInResident(['system'])).toBe(false);
+    expect(await runThroughResident({ target, argv, invocation: 'et design', client })).toBe(null);
+    expect(client.start).not.toHaveBeenCalled();
+    expect(err).toEqual([]);
+
+    const seen: string[][] = [];
+
+    await startFake({
+      target,
+      run: async ({ argv: asked }) => {
+        seen.push(asked);
+
+        return 0;
+      },
+    });
+
+    expect(await runThroughResident({ target, argv, invocation: 'et design', client })).toBe(0);
+    expect(seen).toEqual([argv]);
+  });
+
+  it('runs in-process at once beside a busy resident', async () => {
+    const target = checkoutOf();
+    let release: () => void = vi.fn();
+    const held = new Promise<void>((done) => (release = done));
+    const seen: string[][] = [];
+    const fake = await startFake({
+      target,
+      run: async ({ argv: asked }) => {
+        seen.push(asked);
+        await held;
+
+        return 0;
+      },
+    });
+    const found = readDiscovery(target);
+
+    if (!found) throw new Error('the resident has no discovery record');
+
+    const holding = sendRun({
+      found,
+      asked: { argv: ['compare', 'held'], invocation: 'et design', env: {} },
+      client: clientOf().client,
+    });
+
+    for (let tries = 0; tries < 50 && seen.length === 0; tries++) await delay(20);
+
+    const { client, err } = clientOf({ busyWaitMs: 60_000 });
+    const began = Date.now();
+
+    try {
+      expect(await runThroughResident({ target, argv, invocation: 'et design', client })).toBe(null);
+      expect(Date.now() - began).toBeLessThan(1_500);
+      expect(err).toEqual([]);
+      expect(fake.stopped).not.toHaveBeenCalled();
+    } finally {
+      release();
+      await holding;
+    }
   });
 });
 

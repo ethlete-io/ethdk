@@ -8,6 +8,7 @@ import { createDesignServer } from '../serve';
 import { createDrawQueue, INSPECT_BROWSER_ARGS } from '../thumb';
 import { designShot } from '../shot-command';
 import { designSketch } from '../sketch-command';
+import { designSystem } from '../system/system-command';
 import { designCompare, shootStatesWith } from '../system/compare-command';
 import { StartHarnessServer, startHarnessServer } from '../system/harness-server';
 import { createHarnessWatch } from '../system/harness-watch';
@@ -20,7 +21,7 @@ import { recordPhase, recordRun, timingsFileOf } from '../timings';
 import { WarmDraw } from '../warm-draw';
 import { watchEmbedStalls } from '../embed-stall';
 import { checkoutGoneOf, watchCheckout } from './checkout-gone';
-import { ResidentClient, runsInResident, takeResidentForServe } from './client';
+import { ResidentClient, reusesResident, runsInResident, takeResidentForServe } from './client';
 import { processStartOf, removeDiscovery, writeDiscovery } from './discovery';
 import { ABORTED_EXIT, ResidentRequest, ResidentRun, residentIdleMsOf, startResidentServer } from './server';
 
@@ -127,6 +128,7 @@ export const createWarmRuns = (options: { target: string; shared?: SharedDraw })
     if (argv[0] === 'sketch') return designSketch({ target, argv: rest, invocation, warm });
     if (argv[0] === 'check') return checkDesign({ target, argv: rest, invocation, warm });
     if (argv[0] === 'shot') return designShot({ target, argv: rest, invocation, warm });
+    if (argv[0] === 'system') return designSystem({ target, argv: rest, invocation, warm });
 
     return designCompare({
       target,
@@ -140,7 +142,7 @@ export const createWarmRuns = (options: { target: string; shared?: SharedDraw })
   const runIn = async ({ argv, invocation }: { argv: string[]; invocation: string }) => {
     if (!runsInResident(argv)) {
       console.error(
-        `the resident design process runs compare, shot, check --product/--part, sketch check and sketch ready only, not ${argv.join(' ')}`,
+        `the resident design process runs compare, shot, check --product/--part, sketch check, sketch ready and system --json only, not ${argv.join(' ')}`,
       );
 
       return 2;
@@ -150,7 +152,8 @@ export const createWarmRuns = (options: { target: string; shared?: SharedDraw })
 
     const config = readConfig(target);
     const inside = active > 0;
-    const read = inside ? { ok: true, release: () => undefined } : await readFreshDist({ target, config });
+    const read =
+      inside || reusesResident(argv) ? { ok: true, release: () => undefined } : await readFreshDist({ target, config });
 
     if (!read.ok) return 1;
 

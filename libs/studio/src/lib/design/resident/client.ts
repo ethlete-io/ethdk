@@ -120,11 +120,15 @@ const drawsSystem = (argv: string[]) =>
   argv.some((argument) => CHECK_SCOPES.includes(argument)) &&
   !argv.some((argument) => CHECK_ELSEWHERE.includes(argument));
 
+/** Whether `et design <argv>` runs in a resident design process that already runs and is idle, else in its own process. */
+export const reusesResident = (argv: string[]) => argv[0] === 'system' && argv.includes('--json');
+
 /**
  * Whether `et design <argv>` runs in the resident design process: compare, shot (not an asset shot), check of a
- * product or part (not its source-only modes), sketch check and sketch ready.
+ * product or part (not its source-only modes), sketch check, sketch ready, and `system --json` when one runs.
  */
 export const runsInResident = (argv: string[]) =>
+  reusesResident(argv) ||
   argv[0] === 'compare' ||
   (argv[0] === 'shot' && !argv.includes('--asset')) ||
   (argv[0] === 'check' && drawsSystem(argv.slice(1))) ||
@@ -450,10 +454,13 @@ export const sendRun = ({
     request.end(JSON.stringify(asked));
   });
 
-const servedResidentOf = async (target: string, client: ResidentClient) => {
+const runningResidentOf = async (target: string, client: ResidentClient) => {
   const found = liveDiscoveryOf({ target, alive: client.alive });
+  const onlyServed = !residentWanted(client.env);
 
-  return found && servedBy(found) && fits({ found, target, client }) && (await answers(found, client)) ? found : null;
+  return found && (!onlyServed || servedBy(found)) && fits({ found, target, client }) && (await answers(found, client))
+    ? found
+    : null;
 };
 
 /**
@@ -471,9 +478,11 @@ export const runThroughResident = async (options: {
 
   if (!residentWanted(client.env) && !sharedServeWanted(client.env)) return null;
 
-  const found = residentWanted(client.env)
-    ? await ensureResident(target, client)
-    : await servedResidentOf(target, client);
+  const reuseOnly = reusesResident(argv);
+  const found =
+    residentWanted(client.env) && !reuseOnly
+      ? await ensureResident(target, client)
+      : await runningResidentOf(target, client);
 
   if (found === null) return null;
 
@@ -485,7 +494,9 @@ export const runThroughResident = async (options: {
 
   const queuesReady = argv[0] === 'sketch' && argv[1] === 'ready';
 
-  if (!queuesReady && (await staysBusy(found, client))) {
+  if (reuseOnly && (await pendingOf(found, client)) > 0) return null;
+
+  if (!reuseOnly && !queuesReady && (await staysBusy(found, client))) {
     client.err(`the resident design process (pid ${found.pid}) is busy - running in-process\n`);
 
     return null;

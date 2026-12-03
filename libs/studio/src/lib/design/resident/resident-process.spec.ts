@@ -9,6 +9,7 @@ import { createWarmRuns } from './resident-process';
 const designSketch = vi.hoisted(() => vi.fn());
 const designCompare = vi.hoisted(() => vi.fn());
 const designShot = vi.hoisted(() => vi.fn());
+const designSystem = vi.hoisted(() => vi.fn());
 const forgetDrawn = vi.hoisted(() => vi.fn());
 const checkDesign = vi.hoisted(() => vi.fn());
 const readFreshDist = vi.hoisted(() => vi.fn());
@@ -18,6 +19,7 @@ const closeServer = vi.hoisted(() => vi.fn());
 
 vi.mock('../sketch-command', () => ({ designSketch }));
 vi.mock('../shot-command', () => ({ designShot }));
+vi.mock('../system/system-command', () => ({ designSystem }));
 vi.mock('../check', () => ({ checkDesign }));
 vi.mock('../system/compare-command', () => ({ designCompare, shootStatesWith: () => vi.fn() }));
 vi.mock('../system/harness-watch', () => ({ createHarnessWatch: () => ({ current, stop: vi.fn() }) }));
@@ -43,6 +45,7 @@ beforeEach(() => {
   checkDesign.mockResolvedValue(0);
   designCompare.mockResolvedValue(0);
   designShot.mockResolvedValue(0);
+  designSystem.mockResolvedValue(0);
   readFreshDist.mockResolvedValue({ ok: true, release: () => undefined });
 });
 
@@ -88,6 +91,16 @@ describe('the resident design process', () => {
         warm: expect.objectContaining({ server: expect.any(Function), queue: expect.any(Function) }),
       }),
     );
+  });
+
+  it('lists the system on its warm design server without taking the lib build', async () => {
+    const runs = runsIn();
+
+    expect(await runs.run({ argv: ['system', '--json'], invocation: 'et design', env: {} })).toBe(0);
+    expect(designSystem).toHaveBeenCalledWith(
+      expect.objectContaining({ argv: ['--json'], warm: expect.objectContaining({ server: expect.any(Function) }) }),
+    );
+    expect(readFreshDist).not.toHaveBeenCalled();
   });
 
   it('refuses a command it does not run', async () => {

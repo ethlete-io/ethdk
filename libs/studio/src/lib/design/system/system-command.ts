@@ -1,15 +1,28 @@
+import { AddressInfo } from 'net';
 import { configPathOf, readConfig } from '../design-config';
 import { createDesignServer } from '../serve';
-import { listSystem } from './list-system';
+import { WarmDraw } from '../warm-draw';
+import { listSystem, SYSTEM_PATH } from './list-system';
 import { argsOf } from './sketch/cli-args';
 import { createSystemModules, productModuleIdOf } from './system-modules';
+
+const loopbackBaseOf = ({ address, family, port }: AddressInfo) => {
+  if (family === 'IPv6') return `http://[${address === '::' ? '::1' : address}]:${port}`;
+
+  return `http://${address === '0.0.0.0' ? '127.0.0.1' : address}:${port}`;
+};
 
 /**
  * `et design system --json [--product <name>]` prints the parts list the design server answers on
  * `/__design/system`, loading each part through the same Vite setup.
  */
-export const designSystem = async (options: { target: string; argv: string[]; invocation: string }) => {
-  const { target, argv, invocation } = options;
+export const designSystem = async (options: {
+  target: string;
+  argv: string[];
+  invocation: string;
+  warm?: WarmDraw;
+}) => {
+  const { target, argv, invocation, warm } = options;
   const args = argsOf(argv, { values: ['--product'], switches: ['--json'] });
   const usage = `usage: ${invocation} system --json [--product <name>]`;
   const asked = typeof args === 'string' ? null : (args.values['--product'] ?? null);
@@ -34,6 +47,26 @@ export const designSystem = async (options: { target: string; argv: string[]; in
     console.error(`NO PRODUCT "${asked}" - config.json declares ${declared.join(', ') || 'none'}.`);
 
     return 1;
+  }
+
+  if (warm) {
+    const server = await warm.server(config);
+    const answer = await fetch(
+      `${loopbackBaseOf(server.httpServer?.address() as AddressInfo)}${SYSTEM_PATH}${asked ? `?product=${encodeURIComponent(asked)}` : ''}`,
+    );
+    const body = (await answer.json()) as unknown;
+
+    if (!answer.ok) {
+      console.error(
+        `design-explore: ${(body as { error?: string }).error ?? `system listing answered ${answer.status}`}`,
+      );
+
+      return 1;
+    }
+
+    console.log(JSON.stringify(body, null, 2));
+
+    return 0;
   }
 
   const vite = await createDesignServer({ target, config, listen: false });
