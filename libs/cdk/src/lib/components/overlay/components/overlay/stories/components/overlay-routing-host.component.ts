@@ -92,7 +92,7 @@ const RT_STYLES = `
     display: flex;
     flex-direction: column;
     width: 480px;
-    max-width: 100vw;
+    max-width: 80vw;
   }
 
   et-sb-rt-overlay .et-overlay-header h3 { margin: 0; }
