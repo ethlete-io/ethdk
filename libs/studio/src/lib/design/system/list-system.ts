@@ -329,7 +329,10 @@ export const listSystem = async (options: {
 
       return [
         (async (): Promise<ListedProduct> => {
-          const modules = product.parts.map((part) => readPartModule({ part, product: name, load }));
+          const loading = product.parts.map((part) => ({
+            part,
+            module: readPartModule({ part, product: name, load }),
+          }));
           const problems = await ruled;
 
           return {
@@ -340,8 +343,8 @@ export const listSystem = async (options: {
             schemes: product.schemes,
             themes: { surface: product.config.themes?.surface ?? [], color: product.config.themes?.color ?? [] },
             parts: await Promise.all(
-              product.parts.map(async (part, index) => {
-                const { note, madeBy, states, interactions, problem, ...layout } = await modules[index]!;
+              loading.map(async ({ part, module }) => {
+                const { note, madeBy, states, interactions, problem, ...layout } = await module;
                 const own = problems.filter((found) => belongsTo(part, found));
                 const problemStates = problemStatesOf(states, [...own, ...(slow[partKeyOf(part)]?.problems ?? [])]);
                 const changed = changedStates.get(partKeyOf(part));
