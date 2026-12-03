@@ -24,6 +24,8 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/setup
+        with:
+          nx-shas: 'true'
 
       # Only the files this branch touched. The base commit was formatted when it landed.
       - run: yarn nx format:check ${NX_BASE:+--base=$NX_BASE --head=$NX_HEAD}

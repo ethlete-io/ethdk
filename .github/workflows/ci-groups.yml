@@ -51,6 +51,8 @@ jobs:
 
       - id: setup
         uses: ./.github/actions/setup
+        with:
+          nx-shas: 'true'
 
       # An app version without a published release runs that app's group, so release-apps.yml never
       # releases on checks of an older commit.

@@ -8,6 +8,13 @@ inputs:
       overwrite each other. Leave it empty in a job that runs no cacheable Nx target.
     required: false
     default: ''
+  nx-shas:
+    description: >-
+      Set `true` to run nx-set-shas, which exports NX_BASE and NX_HEAD and lists workflow runs through
+      the GitHub API. Every job that runs it spends installation rate limit, so only enable it where
+      NX_BASE is read.
+    required: false
+    default: 'false'
 
 outputs:
   no-previous-build:
@@ -38,6 +45,7 @@ runs:
     # The lookup branch defaults to main, so a next run would diff from a green main run.
     - name: Derive appropriate SHAs for base and head for `nx affected` commands
       id: nx-shas
+      if: inputs.nx-shas == 'true'
       uses: nrwl/nx-set-shas@3e9ad7370203c1e93d109be57f3b72eb0eb511b1 # v4.4.0
       with:
         main-branch-name: ${{ github.base_ref || github.ref_name }}
