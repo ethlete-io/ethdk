@@ -104,16 +104,23 @@
 
     /* Side sheets span the full viewport height, so their block edges sit flush against the top and
      bottom of the screen — border only the exposed inner edge. */
+    &:is(.et-overlay--left-sheet, .et-overlay--right-sheet) {
+      /* The horizontal radius collapses to 0 once the pane spans its host. It needs the host to be an
+       inline-size container (rule below), and resolves `100%` against the pane's own width. */
+      --_et-overlay-side-sheet-radius: clamp(0px, (100cqi - 100%) * 1000, var(--_et-overlay-radius))
+        var(--_et-overlay-radius);
+    }
+
     &.et-overlay--left-sheet {
       border-inline-end: var(--et-overlay-surface-border-width) solid var(--et-overlay-surface-border-color);
-      border-start-end-radius: var(--_et-overlay-radius);
-      border-end-end-radius: var(--_et-overlay-radius);
+      border-start-end-radius: var(--_et-overlay-side-sheet-radius);
+      border-end-end-radius: var(--_et-overlay-side-sheet-radius);
     }
 
     &.et-overlay--right-sheet {
       border-inline-start: var(--et-overlay-surface-border-width) solid var(--et-overlay-surface-border-color);
-      border-start-start-radius: var(--_et-overlay-radius);
-      border-end-start-radius: var(--_et-overlay-radius);
+      border-start-start-radius: var(--_et-overlay-side-sheet-radius);
+      border-end-start-radius: var(--_et-overlay-side-sheet-radius);
     }
 
     &.et-overlay--bottom-sheet:has(> .et-overlay-container-drag-handle) {
@@ -174,5 +181,9 @@
 
   .et-overlay--dialog .et-button:where([data-variant='filled']) {
     --et-button-shadow: inset 0 0 0 1px light-dark(var(--et-tone-text), transparent);
+  }
+
+  .et-overlay-runtime-entry:has(> :is(.et-overlay--left-sheet, .et-overlay--right-sheet)) {
+    container-type: inline-size;
   }
 }

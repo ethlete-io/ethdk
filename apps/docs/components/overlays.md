@@ -354,7 +354,7 @@ The boxed overlay kinds - `dialog`, `anchoredDialog`, the four sheets and the fu
 
 - **Background & text** from `--et-surface-background` / `--et-surface-text`.
 - **Border** (`0.1rem` of `--et-surface-border`) - all around for dialogs; on a bottom/top sheet every edge but the docked one; on a side sheet only the exposed inner edge (its block edges sit flush against the viewport).
-- **Radius** on the exposed corners - `1.6rem` for dialogs and sheets, `1.2rem` for the anchored dialog. The full-screen dialog stays square (its radius is animated from the origin).
+- **Radius** on the exposed corners - `1.6rem` for dialogs and sheets, `1.2rem` for the anchored dialog. The full-screen dialog stays square (its radius is animated from the origin). A side sheet that spans the whole viewport width (the default below `640px`) has square corners too.
 
 Content inherits the radius through the pane, and the anchored-dialog arrow reads the pane's real background and border so it matches. Anchored/centered panes (menu, tooltip, select, date-picker, …) are deliberately excluded - they paint their own surface, so their pane has no background and the content must supply one.
 
