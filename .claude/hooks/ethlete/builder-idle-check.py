@@ -27,6 +27,7 @@ else are skipped. A session counts as a builder when it ran the `builder-agent` 
 
 A tmux agent session with a live Codex pane in this checkout counts as one slot, including
 while Codex waits at its prompt. A builder starts these sessions outside the transcript.
+Live codex-agent.mjs runs in the checkout count through their run indexes, which survive /clear.
 While the newest Codex rate-limit sample (as `codex-limit` reads it from `$CODEX_HOME/sessions`) shows
 20% or less of the 5h window left, or an exhausted week, the builder builds one slice at a time: the
 slot limit is 1. A row counts as taken when a running task's description or command names its ID.
@@ -51,6 +52,7 @@ import time
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import datetime
 
 HOOK_NAME = "builder-idle-check"
@@ -86,6 +88,7 @@ SERVER_COMMAND = re.compile(
     r"|\bstorybook\s+dev\b"
 )
 CI_POLL = re.compile(r"\b(?:gh\s+run\s+(?:view|list)|glab\s+ci\s+(?:status|list|get))\b")
+CODEX_WRAPPER = re.compile(r"""^\s*(?:\S+/)?node\s+["']?(?:[^\s"']*/)?codex-agent\.mjs["']?(?:\s|$)""")
 LOOP = re.compile(r"\b(?:while|until|for)\b")
 NOTIFICATION = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
 WAITING_SUMMARY = re.compile(r"<summary>[^<]*is waiting on its own background work")
@@ -416,6 +419,31 @@ def codex_runs(root):
     return list(sessions)
 
 
+def codex_wrapper_runs(root):
+    checkout = os.path.realpath(root)
+    labels = {}
+    for path in sorted(glob.glob(os.path.join(tempfile.gettempdir(), "codex-agent", "*.run.json"))):
+        try:
+            with open(path, encoding="utf-8") as file:
+                run = json.load(file)
+            if not isinstance(run, dict) or run.get("endedAt") is not None:
+                continue
+            pid, cwd = run.get("pid"), run.get("cwd")
+            if type(pid) is not int or pid <= 0 or pid in labels or not isinstance(cwd, str) or not cwd:
+                continue
+            if os.path.commonpath((checkout, os.path.realpath(cwd))) != checkout:
+                continue
+            command = subprocess.run(
+                ["ps", "-p", str(pid), "-o", "args="], capture_output=True, text=True, timeout=1, check=True,
+            ).stdout
+            if CODEX_WRAPPER.match(command):
+                prompt = run.get("prompt")
+                labels[pid] = prompt if isinstance(prompt, str) and prompt else f"Codex (pid {pid})"
+        except (OSError, ValueError, subprocess.SubprocessError):
+            continue
+    return list(labels.values())
+
+
 def waits(text, patterns):
     lowered = text.lower()
     return any(pattern.lower() in lowered for pattern in patterns)
@@ -479,12 +507,13 @@ def not_taken(rows, labels, commands):
     ]
 
 
-def reason_for(rows, watchers, working, slots, sources, patterns):
+def reason_for(rows, watchers, workers, slots, sources, patterns):
     watching = f" (still watching: {', '.join(watchers)})" if watchers else ""
+    working = f" (working: {', '.join(workers)})" if workers else ""
     queues = ", ".join(source["path"] for source in sources)
     waiting = " or ".join(f'"{pattern}"' for pattern in patterns)
     return (
-        f"[{HOOK_NAME} hook] This turn ends with {working} of {slots} slots in use, not counting CI watchers and dev servers{watching}, "
+        f"[{HOOK_NAME} hook] This turn ends with {len(workers)} of {slots} slots in use{working}, not counting CI watchers and dev servers{watching}, "
         f"while {queues} has open rows without a wait reason: {', '.join(rows)}. "
         "Do not leave slots idle: take the first of them now, or start a subagent on it. "
         f"A row waits when it contains {waiting}; if a row really waits, "
@@ -509,19 +538,23 @@ def main():
             return
         read_earlier_agents(state, transcript_path)
         running = running_tasks(state)
-        codex = codex_runs(root)
-        working = sum(1 for task in running if not task["watcher"]) + len(codex)
+        codex = codex_runs(root) + codex_wrapper_runs(root)
+        workers = [
+            task["label"] for task in running
+            if not task["watcher"] and not CODEX_WRAPPER.match(task.get("command", ""))
+        ] + codex
         slots = 1 if codex_low(time.time()) else slot_limit(config)
-        if working >= slots:
+        if len(workers) >= slots:
             return
         sources = queue_sources(settings)
         patterns = string_list(settings.get("waitPatterns"), DEFAULT_WAIT_PATTERNS)
-        watchers = [task["label"] for task in running] + codex
+        watchers = [task["label"] for task in running if task["watcher"]]
+        labels = [task["label"] for task in running] + codex
         commands = [task.get("command", "") for task in running]
-        rows = not_taken(open_builder_rows(root, sources, patterns), watchers, commands)
+        rows = not_taken(open_builder_rows(root, sources, patterns), labels, commands)
         if not rows:
             return
-        print(json.dumps({"decision": "block", "reason": reason_for(rows, watchers, working, slots, sources, patterns)}))
+        print(json.dumps({"decision": "block", "reason": reason_for(rows, watchers, workers, slots, sources, patterns)}))
     except Exception:
         return
 

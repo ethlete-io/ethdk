@@ -40,6 +40,8 @@ CONFIG_FILE = "ethlete-agents.config.json"
 LOCAL_CONFIG_FILE = "ethlete-agents.config.local.json"
 DEFAULT_THRESHOLD_MINUTES = 15
 AGENT_SESSIONS_SUFFIX = "[typed by agent-sessions]"
+MAILBOX_PROMPT = re.compile(r"(?:<pasted_content\b[^>]*>\s*)?Mailbox message from ")
+AGENT_MESSAGE = re.compile(r"(?:Another Claude session sent a message:\s*)?<agent-message(?:\s|>)")
 
 BACK_MESSAGE = (
     "The user is back (typed input after {minutes} min away). Leave away mode: put every question you "
@@ -224,7 +226,8 @@ def is_human_typed(prompt, transcript_path=None, cron_prompts=()):
     if stripped in cron_prompts or fired_by_schedule(prompt, transcript_path):
         return False
     return not (
-        stripped.startswith("Mailbox message from ")
+        MAILBOX_PROMPT.match(stripped)
+        or AGENT_MESSAGE.match(stripped)
         or "<cross-session-message" in stripped
         or stripped.endswith(AGENT_SESSIONS_SUFFIX)
         or stripped.startswith("<task-notification")

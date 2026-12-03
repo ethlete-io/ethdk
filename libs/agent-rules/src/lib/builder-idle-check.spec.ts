@@ -1,11 +1,22 @@
 import { execFileSync } from 'child_process';
-import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'fs';
+import {
+  appendFileSync,
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
 
 const hookPath = resolve(__dirname, '../../content/hooks/builder-idle-check.py');
 const fixture = (name: string) => resolve(__dirname, 'fixtures/builder-idle-check', `${name}.jsonl`);
+const CODEX_WRAPPER = 'node .agents/skills/ethlete-codex-subagent/codex-agent.mjs --write --prompt-file /tmp/b1177.md';
 
 const QUEUE = [
   '# Warteschlange',
@@ -28,6 +39,7 @@ type RunOptions = {
   consumerPlan?: boolean;
   tmuxPanes?: string;
   codexUsedPercent?: number;
+  codexWrapperRunning?: boolean;
 };
 
 const codexRolloutLine = (usedPercent: number) => {
@@ -46,6 +58,7 @@ const runHook = (options: RunOptions) => {
     consumerPlan = false,
     tmuxPanes = '',
     codexUsedPercent,
+    codexWrapperRunning = false,
   } = options;
   const parent = mkdtempSync(join(tmpdir(), 'agent-rules-builder-idle-'));
   const root = join(parent, 'ethlete-sdk');
@@ -96,9 +109,33 @@ esac
   );
   chmodSync(join(bin, 'tmux'), 0o755);
 
+  if (codexWrapperRunning) {
+    const runs = join(parent, 'codex-agent');
+    mkdirSync(runs);
+    writeFileSync(
+      join(runs, '2026-12-03T14-14-34-567Z.run.json'),
+      JSON.stringify({
+        pid: 2251423,
+        session: '52f856e0-5e2e-452a-9a4d-533826b07e45',
+        cwd: root,
+        prompt: 'B1177 Codex follow-up',
+        startedAt: 1796307274568,
+      }),
+    );
+    writeFileSync(join(bin, 'ps'), `#!/bin/sh\n[ "$*" = "-p 2251423 -o args=" ] || exit 1\necho "${CODEX_WRAPPER}"\n`, {
+      mode: 0o755,
+    });
+  }
+
   const output = execFileSync('python3', [hookPath, '--agent', 'claude'], {
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PROJECT_DIR: root, CODEX_HOME: codexHome, PATH: `${bin}:${process.env['PATH']}` },
+    env: {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: root,
+      CODEX_HOME: codexHome,
+      PATH: `${bin}:${process.env['PATH']}`,
+      TMPDIR: parent,
+    },
     input: JSON.stringify({
       cwd: root,
       hook_event_name: 'Stop',
@@ -136,6 +173,45 @@ describe('builder-idle-check', () => {
     expect(result?.decision).toBe('block');
     expect(result?.reason).toContain('B1 (Offene Arbeit)');
     expect(result?.reason).toContain('still watching: Watch CI run 45579656348 until it ends');
+  });
+
+  it('counts a live Codex wrapper and a Claude subagent while a CI watcher runs', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agent-rules-builder-idle-b1179-'));
+    const transcriptPath = join(dir, 'current.jsonl');
+    const subagents = join(dir, 'current', 'subagents');
+    copyFileSync(fixture('watcher-only'), transcriptPath);
+    mkdirSync(subagents, { recursive: true });
+    writeFileSync(
+      join(subagents, 'agent-a1ce63083f494610c.meta.json'),
+      JSON.stringify({
+        toolUseId: 'toolu_014AnpVSNCibK8ztE4dAjER4',
+        description: 'B1177 perf: et design system CLI',
+      }),
+    );
+    const options = { transcript: 'watcher-only', transcriptPath, codexWrapperRunning: true };
+    const result = runHook({ ...options, localConfig: { builderSlots: 3 } });
+
+    expect(result?.reason).toContain('2 of 3 slots in use');
+    expect(result?.reason).toContain('still watching: Watch CI run 45579656348 until it ends)');
+    expect(result?.reason).toContain('working: B1177 perf: et design system CLI, B1177 Codex follow-up');
+    expect(runHook(options)).toBeNull();
+
+    const launch = {
+      type: 'assistant',
+      message: {
+        content: [
+          { type: 'tool_use', name: 'Bash', id: 'toolu_01Nza2sHFfB2Mh4ustrcaLd4', input: { command: CODEX_WRAPPER } },
+        ],
+      },
+    };
+    const launched = {
+      type: 'user',
+      message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_01Nza2sHFfB2Mh4ustrcaLd4' }] },
+      toolUseResult: { backgroundTaskId: 'bnrlfaukt' },
+    };
+    appendFileSync(transcriptPath, `\n${JSON.stringify(launch)}\n${JSON.stringify(launched)}\n`);
+
+    expect(runHook({ ...options, localConfig: { builderSlots: 3 } })?.reason).toContain('2 of 3 slots in use');
   });
 
   it('stays silent in a session that is not the builder', () => {

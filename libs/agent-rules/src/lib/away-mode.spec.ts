@@ -229,6 +229,25 @@ describe('away-mode', () => {
     expect(session.state()?.away).toBe(false);
   });
 
+  it.each([
+    ['a bare mailbox prompt', MAILBOX],
+    [
+      'a mailbox prompt wrapped as pasted content',
+      '\n\n<pasted_content id="54a1">\nMailbox message from fifagg-frontend-00 (tmux claude@fifagg-frontend): SDK finding\n</pasted_content id="54a1">\n',
+    ],
+    [
+      'a native subagent hand-back',
+      'Another Claude session sent a message:\n<agent-message from="a2d1aa2350aaf18fa">\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to.\n</agent-message>',
+    ],
+  ])('keeps the session away on %s', (_source, prompt) => {
+    const session = setup({ config });
+    const awayState = { active: true, lastHumanInput: minutesAgo(30), away: true };
+    session.writeState(awayState);
+
+    expect(session.send(prompt)).toContain('The user is still away');
+    expect(session.state()).toEqual(awayState);
+  });
+
   it('goes away on a mailbox prompt after the threshold, then reminds once per prompt', () => {
     const session = setup({ config });
     session.writeState({ active: true, lastHumanInput: minutesAgo(20), away: false });
