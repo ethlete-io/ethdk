@@ -30,6 +30,7 @@ How the doc session and the builder work. A process change edits this page.
 
 - Fix the cause. A new check, gate, hook, cache or lock is never the default fix. Two failed repairs: revert to the last good state.
 - Red CI is first, before every other row.
+- Perf work is hill climbing: measure a baseline, change one thing, measure again, keep it only if it is faster, repeat until no step helps. The report lists each step with its time.
 - Automatic work never waits on a manual approval. If a permission check denies a step, nobody routes around it: the row parks with the denial text, and the doc session plans a tool change.
 - A workflow tweak for Claude sessions (status line, hook, panel, command) ships as a mod in `libs/agent-rules/content/mods`, never only as a script under `~/.claude*`.
 - Every heavy job (design check of a whole project, build, e2e suite, full test run) goes through `node /home/tom/dev/ethlete-sdk/tools/scripts/heavy.mjs run -- <cmd>`, also from other repos; it picks the machine ([routing](../tools/scripts/rack-linux.md#machine-routing)). A server never starts under a slot; one hold lasts at most 15 minutes. An agent stops every process it started before it hands back.
