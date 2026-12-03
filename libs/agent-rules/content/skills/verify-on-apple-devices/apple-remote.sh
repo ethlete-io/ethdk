@@ -162,6 +162,26 @@ sim_wait_loaded() {
   echo "page still loading after ${limit}s (Safari StopButton present): shot may be partial; raise SIM_LOAD_TIMEOUT" >&2
 }
 
+sim_tip_present() {
+  mac "export PATH=/usr/local/bin:\$PATH; ~/Library/Python/*/bin/idb ui describe-all --udid $(sim_target) --json 2>/dev/null | grep -q PopoverDismissRegion"
+}
+
+sim_dismiss_tips() {
+  local udid i
+  udid=$(sim_target)
+  for i in $(seq 0 "${SIM_TIP_WAIT:-5}"); do
+    if sim_tip_present; then
+      mac "export PATH=/usr/local/bin:\$PATH; idb=\$(echo ~/Library/Python/*/bin/idb)
+           set -- \$(\$idb ui describe-all --udid $udid --json | python3 -c \"import json,sys; d=json.load(sys.stdin); print(*next(([int(e['frame']['x']+e['frame']['width']/2), int(e['frame']['y']+e['frame']['height']/2)] for e in d if e.get('AXUniqueId')=='xmark.circle.fill'), []))\")
+           [ -n \"\$1\" ] && \$idb ui tap \$1 \$2 --udid $udid"
+      sleep 1
+      sim_tip_present && echo 'a Safari tip popover is still open after one tap on its close button' >&2
+      return 0
+    fi
+    sleep 1
+  done
+}
+
 find_el() {
   local body
   body=$(python3 -c 'import json,sys; print(json.dumps({"using": "css selector", "value": sys.argv[1]}))' "$1")
@@ -214,6 +234,8 @@ case ${1:-help} in
     URL=$(page_url "$2")
     sim_boot "${3:-iPhone 16}"
     sim_openurl "$URL"
+    sim_wait_loaded
+    sim_dismiss_tips
     echo "opened on simulator: $URL"
     ;;
 
@@ -222,6 +244,8 @@ case ${1:-help} in
     URL="$(storybook_base)/assets/viewport-probe.html?story=$2"
     sim_boot "${3:-iPhone 16}"
     sim_openurl "$URL"
+    sim_wait_loaded
+    sim_dismiss_tips
     echo "opened probe: $URL"
     ;;
 
@@ -229,6 +253,10 @@ case ${1:-help} in
     (( $# <= 2 )) || usage_error 'sim-shot [out.png]'
     OUTPUT=${2:-sim.png}
     sim_wait_loaded
+    if sim_tip_present; then
+      echo 'a Safari tip popover covers the page: the shot would hide the bottom bar. Close it with sim-tap on its close button and shoot again' >&2
+      exit 4
+    fi
     TEMP_SHOT=$(mktemp -- "$OUTPUT.XXXXXX")
     trap 'rm -f -- "$TEMP_SHOT"' EXIT
     mac "xcrun simctl io $(sim_target) screenshot -" > "$TEMP_SHOT"

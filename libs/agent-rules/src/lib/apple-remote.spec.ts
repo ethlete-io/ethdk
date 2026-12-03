@@ -38,6 +38,7 @@ case "${'$'}{!#}" in
     xcrun() { printf '%s' "$4" > "$TMPDIR/opened-url"; printf '%s' "$3" > "$TMPDIR/opened-udid"; }
     eval "${'$'}{!#}" ;;
   *'curl '*) printf '200' ;;
+  *'PopoverDismissRegion'*) [[ -n $TIP_PRESENT ]] || exit 1 ;;
   *'StopButton'*) [[ -n $FAIL_LOAD ]] && exit 3 ;;
   *'screenshot -') printf 'simulator screenshot' ;;
 esac
@@ -76,6 +77,7 @@ esac
         PATH: `${dir}:${process.env['PATH']}`,
         TMPDIR: dir,
         ETHLETE_STORYBOOK_URL: storybookUrl,
+        SIM_TIP_WAIT: '0',
         ...extraEnv,
       },
     });
@@ -164,6 +166,28 @@ esac
     const log = remoteCommands();
     expect(log).toContain('com.apple.mobilesafari');
     expect(log.indexOf('com.apple.mobilesafari')).toBeLessThan(log.indexOf('StopButton'));
+  });
+
+  it('taps the close button of a Safari first-run tip before sim-open returns', () => {
+    run(['sim-open', 'https://example.com'], '', { TIP_PRESENT: '1' });
+
+    expect(remoteCommands()).toContain('xmark.circle.fill');
+    expect(remoteCommands()).toContain('ui tap');
+  });
+
+  it('does not tap anything when no tip is open', () => {
+    run(['sim-open', 'https://example.com']);
+
+    expect(remoteCommands()).not.toContain('xmark.circle.fill');
+  });
+
+  it('fails sim-shot loudly while a tip popover is in the accessibility tree', () => {
+    run(['sim-open', 'https://example.com']);
+    const result = run(['sim-shot'], '', { TIP_PRESENT: '1' });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('tip popover');
+    expect(() => readFileSync(join(dir, 'sim.png'))).toThrow();
   });
 
   it('never shuts down a simulator it did not ask for', () => {
