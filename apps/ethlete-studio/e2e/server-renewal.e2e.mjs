@@ -87,7 +87,7 @@ const result = await withStudio(
       },
       { view: VIEW, checkout: root },
     );
-    await page.route(/\/__design\/system$/, async (route) => {
+    await page.route(/\/__design\/system(\?|$)/, async (route) => {
       const heldAt = Date.now();
 
       if (!listingSeen) {
