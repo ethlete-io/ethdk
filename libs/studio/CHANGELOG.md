@@ -1,5 +1,11 @@
 # @ethlete/studio
 
+## 0.1.0-next.10
+
+### Patch Changes
+
+- The built picture of an auto-sketch keeps the app's own page background behind the part instead of the transparent compare checkerboard, so muted text stays readable.
+
 ## 0.1.0-next.9
 
 ### Patch Changes

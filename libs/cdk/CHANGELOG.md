@@ -1,5 +1,13 @@
 # @ethlete/cdk
 
+## 5.0.0-next.67
+
+### Patch Changes
+
+- `migrate-from-cdk` knows the `et-scrollable--placeholder` class of `@ethlete/components`.
+- The migrate-from-cdk generator knows the components class `et-overlay-runtime-entry`.
+- Add `et-scrollable-placeholder` for static skeleton tracks and document its use in the CDK migration map.
+
 ## 5.0.0-next.66
 
 ### Patch Changes
