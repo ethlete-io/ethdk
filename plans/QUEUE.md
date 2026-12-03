@@ -29,7 +29,6 @@ Geparkt: B713 Timetrack-Absturz 24.11.: nicht wieder aufgetreten (Fernarbeit 2ae
 
 Geparkt: B855/B856 Tools-Specs unter Last (27.11.): nicht nachgestellt; wartet auf das Log eines echten roten Laufs.
 
-
 Geparkt: B909 cli shot-store-reads.spec Timeout (CI Next 46003288890, 27.11.): nicht nachgestellt (75b99d3e17 verkleinert das Bild); wacht beim nächsten Rot auf.
 
 Geparkt: B932 `@ethlete/bracket` als veraltet markieren (`npm deprecate @ethlete/bracket "Use @ethlete/components/bracket"`): Tom 28.11. ok; `@ethlete/components@1.0.0-next.111` hat `/bracket` (01.12.); wartet auf Toms npm-Login (`npm whoami`: 401), dann führt Doc den Befehl aus.
