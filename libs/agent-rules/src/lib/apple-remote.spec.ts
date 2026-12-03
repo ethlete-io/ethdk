@@ -148,4 +148,16 @@ esac
     expect(remoteCommands().match(/simctl openurl/g)).toHaveLength(2);
     expect(readFileSync(join(dir, 'opened-url'), 'utf8')).toBe('https://example.com');
   });
+
+  it('never kills Simulator.app while another device is booted', () => {
+    run(['sim-open', 'https://example.com']);
+    const keyboard = run(['sim-keyboard', 'on']);
+    const reset = run(['sim-keyboard-reset']);
+
+    expect(keyboard.status).toBe(0);
+    expect(reset.status).toBe(0);
+    expect(remoteCommands()).not.toContain('killall Simulator');
+    expect(keyboard.stderr).toContain('not restarting Simulator.app');
+    expect(remoteCommands()).toContain(`xcrun simctl shutdown ${NEW_UDID}`);
+  });
 });

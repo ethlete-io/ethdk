@@ -96,6 +96,16 @@ sim_boot() {
        echo 'SpringBoard did not come up within 60s' >&2; exit 1"
 }
 
+sim_restart_app() {
+  local others
+  others=$(mac "xcrun simctl list devices booted | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | grep -vF $1 || true")
+  if [[ -n $others ]]; then
+    echo "not restarting Simulator.app: other devices are booted ($(echo $others)); only $1 was shut down" >&2
+    return 0
+  fi
+  mac 'killall Simulator 2>/dev/null || true'
+}
+
 sim_openurl() {
   local udid cmd
   udid=$(sim_target)
@@ -208,8 +218,12 @@ case ${1:-help} in
     # `idb ui text` registers as a hardware keyboard; iOS then hides the keys (only the „Fertig"
     # accessory bar shows). That state lives in the RUNNING Simulator.app process — it survives
     # device reboots and pref writes, and dies only with the app. Restart it + reboot the device.
-    mac 'killall Simulator 2>/dev/null || true'
-    [[ ! -s $SIM_UDID_FILE ]] || mac "xcrun simctl shutdown $(sim_target) 2>/dev/null || true"
+    if [[ -s $SIM_UDID_FILE ]]; then
+      mac "xcrun simctl shutdown $(sim_target) 2>/dev/null || true"
+      sim_restart_app "$(sim_target)"
+    else
+      sim_restart_app none
+    fi
     sim_boot "${2:-iPhone 16}"
     echo "keyboard reset for ${2:-iPhone 16} — reopen your URL (sim-open/sim-probe) and tap a field"
     ;;
@@ -221,7 +235,8 @@ case ${1:-help} in
     DEVICE=${3:-iPhone 16}
     UDID=$(sim_udid "$DEVICE")
     [ -n "$UDID" ] || { echo "no available device named '$DEVICE'" >&2; exit 1; }
-    mac "defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool $V; defaults write com.apple.iphonesimulator DevicePreferences -dict-add '$UDID' '{ConnectHardwareKeyboard = $D;}'; xcrun simctl shutdown $UDID 2>/dev/null; killall Simulator 2>/dev/null || true"
+    mac "defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool $V; defaults write com.apple.iphonesimulator DevicePreferences -dict-add '$UDID' '{ConnectHardwareKeyboard = $D;}'; xcrun simctl shutdown $UDID 2>/dev/null || true"
+    sim_restart_app "$UDID"
     echo "soft keyboard $2 for $DEVICE ($UDID); re-run sim-open / sim-probe"
     ;;
 
