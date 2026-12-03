@@ -48,30 +48,62 @@ wd() {
 
 sid() { cat "$SID_FILE"; }
 
+SIM_UDID_FILE=$STATE_DIR/sim-udid
+
+sim_udid() {
+  mac 'xcrun simctl list devices available -j' | python3 -I -c '
+import json, re, sys
+name = sys.argv[1]
+best = None
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    match = re.search(r"\.iOS-(\d+(?:-\d+)*)$", runtime)
+    if not match:
+        continue
+    version = tuple(int(part) for part in match.group(1).split("-"))
+    for device in devices:
+        if device["name"] == name and device.get("isAvailable", True) and (best is None or version > best[0]):
+            best = (version, device["udid"])
+if best:
+    print(best[1])
+' "$1"
+}
+
+sim_target() {
+  [[ -s $SIM_UDID_FILE ]] || { echo 'no simulator booted by this script: run sim-open or sim-probe first' >&2; return 1; }
+  cat "$SIM_UDID_FILE"
+}
+
 sim_boot() {
   # simctl alone boots headless (black framebuffer, blank keyboard area, no window on
-  # the Mac) and openurl right after bootstatus times out — SpringBoard isn't up yet.
-  # Fast path: THIS device already booted + Simulator.app running → return in ~2s. (Checking for
-  # any-booted is not enough: after `killall Simulator`, reopening the app auto-boots its
-  # last-used device, which may be a different model.)
-  if mac "xcrun simctl list devices booted | grep -qF $(remote_arg "$1 (") && pgrep -xq Simulator"; then
+  # the Mac) and openurl right after bootstatus times out - SpringBoard isn't up yet.
+  # Only the UDID of the requested device is ever passed to simctl: other agents' simulators stay untouched.
+  local udid
+  udid=$(sim_udid "$1")
+  [[ -n $udid ]] || { echo "no available device named '$1'" >&2; return 1; }
+  mkdir -p "$STATE_DIR"
+  printf '%s\n' "$udid" > "$SIM_UDID_FILE"
+  if mac "xcrun simctl list devices booted | grep -qF $udid && pgrep -xq Simulator"; then
     return 0
   elif [[ $? == 255 ]]; then
     return 255
   fi
-  mac 'xcrun simctl shutdown booted 2>/dev/null || true'   # a different auto-booted device would win all `booted` commands
-  echo "booting $1 (cold boot can take ~60s; anything past that is an error, not patience)…" >&2
-  mac "open -g \"\$(xcode-select -p)/Applications/Simulator.app\"; xcrun simctl boot $(remote_arg "$1") 2>/dev/null || true; xcrun simctl bootstatus booted" >/dev/null
-  # bounded SpringBoard wait — 20×3s max, then fail loudly instead of hanging forever
-  mac 'for i in $(seq 1 20); do
-         xcrun simctl spawn booted launchctl print system 2>/dev/null | grep -q com.apple.SpringBoard && exit 0
+  echo "booting $1 ($udid; cold boot can take ~60s; anything past that is an error, not patience)..." >&2
+  mac "open -g \"\$(xcode-select -p)/Applications/Simulator.app\"; xcrun simctl boot $udid 2>/dev/null || true; xcrun simctl bootstatus $udid" >/dev/null
+  mac "for i in \$(seq 1 20); do
+         xcrun simctl spawn $udid launchctl print system 2>/dev/null | grep -q com.apple.SpringBoard && exit 0
          sleep 3
        done
-       echo "SpringBoard did not come up within 60s" >&2; exit 1'
+       echo 'SpringBoard did not come up within 60s' >&2; exit 1"
 }
 
-sim_udid() {
-  mac 'xcrun simctl list devices available' | grep -F "$1 (" | grep -oE '[0-9A-F-]{36}' | head -1
+sim_openurl() {
+  local udid cmd
+  udid=$(sim_target)
+  cmd="xcrun simctl openurl $udid $(remote_arg "$1")"
+  mac "$cmd" && return 0
+  echo 'openurl failed, retrying once...' >&2
+  sleep 2
+  mac "$cmd"
 }
 
 find_el() {
@@ -125,7 +157,7 @@ case ${1:-help} in
     [[ -n ${2:-} && $# -le 3 ]] || usage_error 'sim-open <url-or-story-id> [device-name]'
     URL=$(page_url "$2")
     sim_boot "${3:-iPhone 16}"
-    mac "xcrun simctl openurl booted $(remote_arg "$URL")"
+    sim_openurl "$URL"
     echo "opened on simulator: $URL"
     ;;
 
@@ -133,7 +165,7 @@ case ${1:-help} in
              # use with sim-tap/sim-type, read metrics off sim-shot (works without a WebDriver session)
     URL="$(storybook_base)/assets/viewport-probe.html?story=$2"
     sim_boot "${3:-iPhone 16}"
-    mac "xcrun simctl openurl booted $(remote_arg "$URL")"
+    sim_openurl "$URL"
     echo "opened probe: $URL"
     ;;
 
@@ -142,13 +174,13 @@ case ${1:-help} in
     OUTPUT=${2:-sim.png}
     TEMP_SHOT=$(mktemp -- "$OUTPUT.XXXXXX")
     trap 'rm -f -- "$TEMP_SHOT"' EXIT
-    mac 'xcrun simctl io booted screenshot -' > "$TEMP_SHOT"
+    mac "xcrun simctl io $(sim_target) screenshot -" > "$TEMP_SHOT"
     mv -f -- "$TEMP_SHOT" "$OUTPUT"
     file -- "$OUTPUT"
     ;;
 
   sim-tap) # <x> <y> — real touch tap (device points); focusing an input opens the soft keyboard
-    UDID=$(mac 'xcrun simctl list devices booted' | grep -oE '[0-9A-F-]{36}' | head -1)
+    UDID=$(sim_target)
     mac "export PATH=/usr/local/bin:\$PATH; ~/Library/Python/*/bin/idb ui tap $2 $3 --udid $UDID 2>/dev/null"
     ;;
 
@@ -162,12 +194,12 @@ case ${1:-help} in
     for POINT in "$2" "$3" "$4" "$5" "$DURATION"; do
       [[ $POINT =~ ^-?([0-9]+([.][0-9]*)?|[.][0-9]+)$ ]] || usage_error "$SWIPE_USAGE"
     done
-    UDID=$(mac 'xcrun simctl list devices booted' | grep -oE '[0-9A-F-]{36}' | head -1)
+    UDID=$(sim_target)
     mac "export PATH=/usr/local/bin:\$PATH; ~/Library/Python/*/bin/idb ui swipe --duration $DURATION $2 $3 $4 $5 --udid $UDID 2>/dev/null"
     ;;
 
   sim-type) # <text> — types on the open soft keyboard (tap a field first via sim-tap)
-    UDID=$(mac 'xcrun simctl list devices booted' | grep -oE '[0-9A-F-]{36}' | head -1)
+    UDID=$(sim_target)
     TEXT=$(printf %q "$2")
     mac "export PATH=/usr/local/bin:\$PATH; ~/Library/Python/*/bin/idb ui text $TEXT --udid $UDID 2>/dev/null"
     ;;
@@ -176,7 +208,8 @@ case ${1:-help} in
     # `idb ui text` registers as a hardware keyboard; iOS then hides the keys (only the „Fertig"
     # accessory bar shows). That state lives in the RUNNING Simulator.app process — it survives
     # device reboots and pref writes, and dies only with the app. Restart it + reboot the device.
-    mac 'killall Simulator 2>/dev/null || true; xcrun simctl shutdown booted 2>/dev/null || true'
+    mac 'killall Simulator 2>/dev/null || true'
+    [[ ! -s $SIM_UDID_FILE ]] || mac "xcrun simctl shutdown $(sim_target) 2>/dev/null || true"
     sim_boot "${2:-iPhone 16}"
     echo "keyboard reset for ${2:-iPhone 16} — reopen your URL (sim-open/sim-probe) and tap a field"
     ;;
@@ -188,12 +221,12 @@ case ${1:-help} in
     DEVICE=${3:-iPhone 16}
     UDID=$(sim_udid "$DEVICE")
     [ -n "$UDID" ] || { echo "no available device named '$DEVICE'" >&2; exit 1; }
-    mac "defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool $V; defaults write com.apple.iphonesimulator DevicePreferences -dict-add '$UDID' '{ConnectHardwareKeyboard = $D;}'; xcrun simctl shutdown booted 2>/dev/null; killall Simulator 2>/dev/null || true"
+    mac "defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool $V; defaults write com.apple.iphonesimulator DevicePreferences -dict-add '$UDID' '{ConnectHardwareKeyboard = $D;}'; xcrun simctl shutdown $UDID 2>/dev/null; killall Simulator 2>/dev/null || true"
     echo "soft keyboard $2 for $DEVICE ($UDID); re-run sim-open / sim-probe"
     ;;
 
   sim-stop)
-    mac 'xcrun simctl shutdown booted 2>/dev/null || true'
+    [[ ! -s $SIM_UDID_FILE ]] || mac "xcrun simctl shutdown $(sim_target) 2>/dev/null || true"
     ;;
 
   ipad-start) # [sim] — tunnel + safaridriver + session (against the real iPad, or the booted simulator with `sim`)

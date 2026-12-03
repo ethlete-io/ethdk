@@ -6,6 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const script = join(__dirname, '..', '..', 'content', 'skills', 'verify-on-apple-devices', 'apple-remote.sh');
 
+const OLD_UDID = '00000000-0000-0000-0000-0000000000A1';
+const NEW_UDID = '00000000-0000-0000-0000-0000000000A2';
+const OTHER_UDID = '00000000-0000-0000-0000-0000000000A3';
+
 describe('apple-remote', () => {
   let dir: string;
 
@@ -20,9 +24,16 @@ if [[ $1 = -G ]]; then
 fi
 printf '%s\n' "${'$'}{!#}" >> "$TMPDIR/ssh.log"
 case "${'$'}{!#}" in
-  *'list devices booted'*) echo '00000000-0000-0000-0000-000000000001' ;;
+  *'grep -qF'*) exit 1 ;;
+  *'list devices booted'*) printf '%s\\n' '00000000-0000-0000-0000-00000000000B' '00000000-0000-0000-0000-00000000000C' ;;
+  *'list devices available -j'*) cat "$TMPDIR/devices.json" ;;
   'xcrun simctl openurl '*)
-    xcrun() { printf '%s' "$4" > "$TMPDIR/opened-url"; }
+    if [[ -n $FAIL_FIRST_OPENURL && ! -e "$TMPDIR/openurl-failed" ]]; then
+      touch "$TMPDIR/openurl-failed"
+      echo 'NSPOSIXErrorDomain code=60 Operation timed out' >&2
+      exit 60
+    fi
+    xcrun() { printf '%s' "$4" > "$TMPDIR/opened-url"; printf '%s' "$3" > "$TMPDIR/opened-udid"; }
     eval "${'$'}{!#}" ;;
   *'curl '*) printf '200' ;;
   *'screenshot -') printf 'simulator screenshot' ;;
@@ -30,16 +41,34 @@ esac
 `,
       { mode: 0o755 },
     );
+    writeFileSync(
+      join(dir, 'devices.json'),
+      JSON.stringify({
+        devices: {
+          'com.apple.CoreSimulator.SimRuntime.iOS-17-5': [{ name: 'iPhone 16', udid: OLD_UDID, isAvailable: true }],
+          'com.apple.CoreSimulator.SimRuntime.iOS-18-2': [
+            { name: 'iPhone 16', udid: NEW_UDID, isAvailable: true },
+            { name: 'iPad Pro', udid: OTHER_UDID, isAvailable: true },
+          ],
+        },
+      }),
+    );
     writeFileSync(join(dir, 'ip'), '#!/bin/sh\necho "192.0.2.2 dev eth0 src 192.0.2.1"\n', { mode: 0o755 });
   });
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const run = (args: string[], storybookUrl = '') =>
+  const run = (args: string[], storybookUrl = '', extraEnv: Record<string, string> = {}) =>
     spawnSync('bash', [script, ...args], {
       cwd: dir,
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${dir}:${process.env['PATH']}`, TMPDIR: dir, ETHLETE_STORYBOOK_URL: storybookUrl },
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env['PATH']}`,
+        TMPDIR: dir,
+        ETHLETE_STORYBOOK_URL: storybookUrl,
+        ...extraEnv,
+      },
     });
 
   const remoteCommands = () => readFileSync(join(dir, 'ssh.log'), 'utf8');
@@ -86,9 +115,37 @@ esac
   });
 
   it('supports edge-back and the original coordinate swipe', () => {
+    expect(run(['sim-open', 'https://example.com']).status).toBe(0);
     expect(run(['sim-swipe', 'edge-back']).status).toBe(0);
     expect(run(['sim-swipe', '5', '20', '200', '30', '0.5']).status).toBe(0);
     expect(remoteCommands()).toContain('ui swipe --duration 0.3 0 400 200 400');
     expect(remoteCommands()).toContain('ui swipe --duration 0.5 5 20 200 30');
+  });
+
+  it('targets the requested device by UDID while other simulators are booted', () => {
+    const result = run(['sim-open', 'https://example.com', 'iPhone 16']);
+
+    expect(result.status).toBe(0);
+    expect(remoteCommands()).not.toMatch(/simctl (shutdown|bootstatus|spawn|openurl|io) booted/);
+    expect(remoteCommands()).toContain(`xcrun simctl boot ${NEW_UDID}`);
+    expect(readFileSync(join(dir, 'opened-udid'), 'utf8')).toBe(NEW_UDID);
+  });
+
+  it('never shuts down a simulator it did not ask for', () => {
+    run(['sim-open', 'https://example.com']);
+    run(['sim-shot']);
+    run(['sim-stop']);
+
+    expect(remoteCommands()).not.toMatch(/shutdown booted/);
+    expect(remoteCommands()).toContain(`xcrun simctl shutdown ${NEW_UDID}`);
+    expect(remoteCommands()).toContain(`xcrun simctl io ${NEW_UDID} screenshot`);
+  });
+
+  it('retries a timed-out openurl once', () => {
+    const result = run(['sim-open', 'https://example.com'], '', { FAIL_FIRST_OPENURL: '1' });
+
+    expect(result.status).toBe(0);
+    expect(remoteCommands().match(/simctl openurl/g)).toHaveLength(2);
+    expect(readFileSync(join(dir, 'opened-url'), 'utf8')).toBe('https://example.com');
   });
 });
