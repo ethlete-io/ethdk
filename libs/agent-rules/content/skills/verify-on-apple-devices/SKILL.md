@@ -33,7 +33,7 @@ bash <skill-dir>/apple-remote.sh sim-shot safari.png
 - For WebDriver commands, run `safaridriver --enable` on the Mac. For a real iPad, pair it with the Mac
   over USB and enable Web Inspector and Remote Automation under Settings → Apps → Safari → Advanced.
 
-Use Xcode 26 with an iOS 26 runtime to verify Safari 26 behavior such as toolbar tinting.
+Checks run on iOS 26 only; do not install or select an older runtime. Use Xcode 26 with an iOS 26 runtime to verify Safari 26 behavior such as toolbar tinting.
 Pick the Xcode and the runtime per call with `SIM_DEVELOPER_DIR` (the Xcode's `Contents/Developer` path, passed
 to every remote `xcrun`, `simctl` and `open`) and `SIM_RUNTIME` (for example `iOS-26-3`). When the runtime has no
 device of the requested name, `sim-open` creates one. Without them the Mac's selected Xcode and the newest runtime
