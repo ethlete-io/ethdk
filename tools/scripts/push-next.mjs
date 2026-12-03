@@ -80,18 +80,19 @@ const defaultCiRuns = ({ cwd, remote, branch }) => {
     : undefined;
 };
 
-const defaultCiAttempt = ({ cwd, run }) => {
+const defaultCiAttempt = ({ cwd, run, partial = false }) => {
   const repo = 'repos/{owner}/{repo}';
   const endpoint = `${repo}/actions/runs/${run.databaseId}`;
   const details = ghJson(cwd, 'api', endpoint);
   if (!details?.status || !Number.isInteger(details.run_attempt) || details.run_attempt < 1) return undefined;
   const { status, run_attempt: number } = details;
-  if (status !== 'completed') return { status, number };
+  if (status !== 'completed' && !partial) return { status, number };
 
   const pages = ghJson(cwd, 'api', `${endpoint}/attempts/${number}/jobs?per_page=100`, '--paginate', '--slurp');
   if (!Array.isArray(pages) || !pages.every((page) => Array.isArray(page?.jobs))) return undefined;
-  const jobs = pages.flatMap((page) => page.jobs);
-  if (!jobs.length || jobs.length !== pages[0].total_count || jobs.some((job) => job.status !== 'completed'))
+  let jobs = pages.flatMap((page) => page.jobs);
+  if (partial) jobs = jobs.filter((job) => job.status === 'completed');
+  else if (!jobs.length || jobs.length !== pages[0].total_count || jobs.some((job) => job.status !== 'completed'))
     return undefined;
 
   const redJobs = [];
@@ -122,7 +123,7 @@ const defaultWatch = ({ cwd, id }) =>
 /**
  * Judges the newest CI run of the pushed head: `{ ok: true }` when its latest attempt has no red jobs or no run exists,
  * otherwise `{ ok: false, message }`. With `wait` an unfinished run is watched to its end first.
- * `fixesRed` (a run id) lets the push pass, with a `notice`, only over that exact run with red jobs.
+ * `fixesRed` (a run id) lets the push pass, with a `notice`, only over that exact run with red jobs, finished or still running.
  */
 export const ciGate = ({ runs, reread, readAttempt, wait = false, watch, remote, branch, fixesRed }) => {
   if (!runs)
@@ -148,8 +149,10 @@ export const ciGate = ({ runs, reread, readAttempt, wait = false, watch, remote,
     attempt = run?.status === 'completed' ? readAttempt(run) : undefined;
   }
   if (!run) return { ok: true };
+  const matchesFixesRed = fixesRed !== undefined && String(run.databaseId) === String(fixesRed);
+  if (run.status !== 'completed' && matchesFixesRed) attempt = readAttempt(run, { partial: true });
   const status = attempt?.status ?? run.status;
-  if (status !== 'completed')
+  if (status !== 'completed' && !(matchesFixesRed && attempt?.redJobs?.length))
     return {
       ok: false,
       message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} is ${status} (${run.url}); nothing pushed. Wait for it or pass --wait.`,
@@ -160,7 +163,7 @@ export const ciGate = ({ runs, reread, readAttempt, wait = false, watch, remote,
       message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch}: jobs of the newest attempt could not be read (${run.url}); nothing pushed.`,
     };
   if (attempt.redJobs.length) {
-    if (fixesRed !== undefined && String(run.databaseId) === String(fixesRed))
+    if (matchesFixesRed)
       return {
         ok: true,
         notice: `pushing over red ${CI_WORKFLOW} run ${run.databaseId} (${run.url}) via --fixes-red`,
@@ -213,7 +216,7 @@ export const pushNext = ({
   const gate = ciGate({
     runs: ciRuns({ cwd, remote, branch }),
     reread: () => ciRuns({ cwd, remote, branch }),
-    readAttempt: (run) => ciAttempt({ cwd, run }),
+    readAttempt: (run, options) => ciAttempt({ cwd, run, ...options }),
     wait,
     watch: (id) => watch({ cwd, id }),
     remote,

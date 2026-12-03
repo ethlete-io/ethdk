@@ -454,12 +454,39 @@ test('--fixes-red passes only over the exact completed red run and logs it', (t)
   assert.match(plain.lines.at(-1), /if this push fixes it: --fixes-red 46149853627/);
 });
 
-test('--fixes-red does not pass an unfinished or unreadable run; a green run passes unchanged', (t) => {
+test('--fixes-red passes over a running run that already has a red job', (t) => {
+  const running = (id) =>
+    gated(t, {
+      ciRuns: () => [
+        ciRun({
+          status: 'in_progress',
+          attempt: { status: 'in_progress', number: 1, redJobs: [{ name: 'Repo checks', conclusion: 'failure' }] },
+        }),
+      ],
+      fixesRed: id,
+    });
+  const passed = running('46149853627');
+  assert.equal(passed.code, 0);
+  assert.equal(passed.pushed, true);
+  assert.match(passed.lines.join('\n'), /pushing over red .* via --fixes-red/);
+
+  const other = running('1');
+  assert.equal(other.code, 1);
+  assert.equal(other.pushed, false);
+  assert.match(other.lines.at(-1), /is in_progress/);
+});
+
+test('--fixes-red does not pass an unfinished run without a red job, or an unreadable run; a green run passes unchanged', (t) => {
   for (const status of ['queued', 'in_progress']) {
-    const { code, pushed, lines } = gated(t, { ciRuns: () => [ciRun({ status })], fixesRed: '46149853627' });
-    assert.equal(code, 1, status);
-    assert.equal(pushed, false);
-    assert.match(lines.at(-1), new RegExp(`run 46149853627 .* is ${status}`));
+    for (const attempt of [undefined, { status, number: 1, redJobs: [] }]) {
+      const { code, pushed, lines } = gated(t, {
+        ciRuns: () => [ciRun({ status, attempt })],
+        fixesRed: '46149853627',
+      });
+      assert.equal(code, 1, status);
+      assert.equal(pushed, false);
+      assert.match(lines.at(-1), new RegExp(`run 46149853627 .* is ${status}`));
+    }
   }
   const unreadable = gated(t, { ciRuns: () => undefined, fixesRed: '46149853627' });
   assert.equal(unreadable.code, 1);
