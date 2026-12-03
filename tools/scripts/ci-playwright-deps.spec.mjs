@@ -77,7 +77,10 @@ test('a warm cache installs the packages with dpkg and never calls apt', () => {
   const { run, debs } = setup({ cached: ['libnss3.deb'] });
   const { result, calls } = run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.deepEqual(calls, [`dpkg -i ${join(debs, 'libnss3.deb')}`, 'yarn playwright install chromium']);
+  assert.deepEqual(calls, [
+    `dpkg -i --auto-deconfigure ${join(debs, 'libnss3.deb')}`,
+    'yarn playwright install chromium',
+  ]);
 });
 
 test('a warm cache that needed no packages skips dpkg and apt', () => {
@@ -96,4 +99,14 @@ test('a dpkg failure on the cached packages falls back to apt', () => {
   assert.ok(calls.includes('yarn playwright install --with-deps chromium'), calls.join('\n'));
   assert.ok(!existsSync(join(debs, 'libold.deb')));
   assert.deepEqual(readdirSync(debs).sort(), ['complete', 'libnss3.deb']);
+});
+
+test('a dpkg failure repairs the half-configured packages before the apt fallback', () => {
+  const { run } = setup({ cached: ['libold.deb'], dpkgFails: true });
+  const { result, calls } = run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const repair = calls.indexOf('dpkg --configure -a');
+  const fix = calls.indexOf('apt-get -f install -y');
+  const fallback = calls.indexOf('yarn playwright install --with-deps chromium');
+  assert.ok(repair >= 0 && fix > repair && fallback > fix, calls.join('\n'));
 });

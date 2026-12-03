@@ -20,11 +20,13 @@ mkdir -p "$deb_dir"
 if [ -f "$deb_dir/complete" ]; then
   shopt -s nullglob
   debs=("$deb_dir"/*.deb)
-  if [ ${#debs[@]} -eq 0 ] || "${as_root[@]}" dpkg -i "${debs[@]}"; then
+  if [ ${#debs[@]} -eq 0 ] || "${as_root[@]}" dpkg -i --auto-deconfigure "${debs[@]}"; then
     echo "playwright deps: ${#debs[@]} cached packages, apt skipped"
     exec yarn playwright install "$@"
   fi
   echo "playwright deps: dpkg failed on the cached packages, installing through apt"
+  "${as_root[@]}" dpkg --configure -a || true
+  "${as_root[@]}" apt-get -f install -y || true
   rm -rf "${deb_dir:?}"/*
 fi
 
