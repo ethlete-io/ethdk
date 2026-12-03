@@ -8,10 +8,14 @@ export default {
   component: StorybookBracketSkeletonComponent,
   argTypes: {
     mode: {
-      options: [TOURNAMENT_MODE.SINGLE_ELIMINATION, TOURNAMENT_MODE.DOUBLE_ELIMINATION],
+      options: [TOURNAMENT_MODE.SINGLE_ELIMINATION, TOURNAMENT_MODE.DOUBLE_ELIMINATION, TOURNAMENT_MODE.SWISS],
       control: { type: 'inline-radio' },
     },
-    participantCount: { options: [4, 8, 16, 32], control: { type: 'select' } },
+    participantCount: {
+      if: { arg: 'mode', neq: TOURNAMENT_MODE.SWISS },
+      options: [4, 8, 16, 32],
+      control: { type: 'select' },
+    },
     density: {
       options: [BRACKET_DENSITY.DEFAULT, BRACKET_DENSITY.COMPACT],
       control: { type: 'inline-radio' },
@@ -51,5 +55,13 @@ export const DoubleEliminationContinue = {
     mode: TOURNAMENT_MODE.DOUBLE_ELIMINATION,
     includeFinal: false,
     showContinueElement: true,
+  },
+};
+
+export const Swiss = {
+  render: Template,
+  args: {
+    mode: TOURNAMENT_MODE.SWISS,
+    density: BRACKET_DENSITY.COMPACT,
   },
 };

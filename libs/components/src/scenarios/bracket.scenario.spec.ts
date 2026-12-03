@@ -42,9 +42,11 @@ import {
   injectBracketConfig,
   injectBracketLabels,
   normalizeEthleteBracketMatch,
+  PlaceholderBracketShape,
   provideBracketConfig,
   provideBracketLabels,
   singleEliminationBracketLayout,
+  swissBracketLayout,
 } from '../index';
 import '../test-helpers';
 import { useScenario } from './harness';
@@ -231,10 +233,12 @@ class BracketLoadingComponent {
 @Component({
   selector: 'et-scenario-bracket-still-skeleton',
   imports: [BRACKET_SKELETON_IMPORTS],
-  providers: [provideBracketConfig({ layouts: LAYOUTS })],
-  template: `<et-bracket-skeleton [shape]="{ mode: 'single-elimination', participantCount: 2 }" animated="false" />`,
+  providers: [provideBracketConfig({ layouts: [...LAYOUTS, swissBracketLayout()] })],
+  template: `<et-bracket-skeleton [shape]="shape()" animated="false" />`,
 })
-class BracketStillSkeletonComponent {}
+class BracketStillSkeletonComponent {
+  shape = input.required<PlaceholderBracketShape>();
+}
 
 @Component({
   selector: 'et-scenario-bracket-own-skeleton',
@@ -528,16 +532,20 @@ describe('bracket scenarios', () => {
     expect(host.querySelectorAll('.et-bracket-skeleton-side')).toHaveLength(matches.length * 2);
   });
 
-  it('draws a still skeleton from the skeleton imports when the shimmer is off', () => {
+  it.each([
+    { shape: { mode: 'single-elimination', participantCount: 2 }, matchCount: 1 },
+    { shape: { mode: 'swiss', participantCount: 8, roundCount: 3 }, matchCount: 12 },
+  ] as const)('draws a still $shape.mode skeleton when the shimmer is off', ({ shape, matchCount }) => {
     const s = scenario();
     const fixture = TestBed.createComponent(BracketStillSkeletonComponent);
     const host = fixture.nativeElement as HTMLElement;
 
+    fixture.componentRef.setInput('shape', shape);
     s.tick();
     s.flush();
 
     expect(host.querySelector('et-skeleton')?.classList.contains('et-skeleton--animated')).toBe(false);
-    expect(host.querySelectorAll('.et-bracket-skeleton-match')).toHaveLength(1);
+    expect(host.querySelectorAll('.et-bracket-skeleton-match')).toHaveLength(matchCount);
     expect(text(host.querySelector('.et-skeleton-ally-text'))).toBe('Loading…');
   });
 

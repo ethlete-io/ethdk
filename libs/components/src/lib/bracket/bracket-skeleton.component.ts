@@ -116,6 +116,8 @@ export class BracketSkeletonContinueComponent<TRoundData = unknown, TMatchData =
         [columnGap]="columnGap()"
         [rowGap]="rowGap()"
         [rowRoundGap]="rowRoundGap()"
+        [swissGroupPadding]="swissGroupPadding()"
+        [swissGroupBorderWidth]="swissGroupBorderWidth()"
         [thirdPlaceTopOffset]="thirdPlaceTopOffset()"
         [hideRoundHeaders]="hideRoundHeaders()"
         [matchComponent]="MATCH_COMPONENT"
@@ -173,6 +175,12 @@ export class BracketSkeletonComponent {
   public columnGap = input<number | undefined, OptionalNumberInput>(undefined, { transform: optionalNumberAttribute });
   public rowGap = input<number | undefined, OptionalNumberInput>(undefined, { transform: optionalNumberAttribute });
   public rowRoundGap = input<number | undefined, OptionalNumberInput>(undefined, {
+    transform: optionalNumberAttribute,
+  });
+  public swissGroupPadding = input<number | undefined, OptionalNumberInput>(undefined, {
+    transform: optionalNumberAttribute,
+  });
+  public swissGroupBorderWidth = input<number | undefined, OptionalNumberInput>(undefined, {
     transform: optionalNumberAttribute,
   });
   public thirdPlaceTopOffset = input<number | null | undefined, OptionalNumberInput>(undefined, {

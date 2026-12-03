@@ -6,6 +6,7 @@ import { directiveAt, query, queryAll, textOf } from '../testing/driver-core';
 import { PlaceholderBracketShape } from '@ethlete/components/bracket';
 import { BracketSkeletonComponent } from './bracket-skeleton.component';
 import { BracketComponent } from './bracket.component';
+import { swissBracketLayout } from './layouts/swiss/swiss-bracket-layout';
 import { testBracketLayouts } from './testing/bracket-driver';
 
 @Component({
@@ -15,16 +16,20 @@ import { testBracketLayouts } from './testing/bracket-driver';
       [layouts]="layouts"
       [loadingAllyText]="loadingAllyText()"
       [columnWidth]="columnWidth()"
+      [swissGroupPadding]="swissGroupPadding()"
+      [swissGroupBorderWidth]="swissGroupBorderWidth()"
       [showContinueElement]="showContinueElement()"
     />
   `,
   imports: [BracketSkeletonComponent],
 })
 class BracketSkeletonTestHost {
-  public readonly layouts = testBracketLayouts;
+  public readonly layouts = [...testBracketLayouts, swissBracketLayout()];
   public readonly shape = signal<PlaceholderBracketShape>({ mode: 'single-elimination', participantCount: 8 });
   public readonly loadingAllyText = signal<string | null>(null);
   public readonly columnWidth = signal<number | undefined>(undefined);
+  public readonly swissGroupPadding = signal<number | undefined>(undefined);
+  public readonly swissGroupBorderWidth = signal<number | undefined>(undefined);
   public readonly showContinueElement = signal<boolean | undefined>(undefined);
 }
 
@@ -59,6 +64,20 @@ describe('BracketSkeletonComponent', () => {
     driver.detectChanges();
 
     expect(driver.matchCells()).toHaveLength(15);
+  });
+
+  it('draws a skeleton header and match cards for each Swiss record group', () => {
+    const driver = mountBracketSkeleton();
+
+    driver.host.shape.set({ mode: 'swiss', participantCount: 8, roundCount: 3 });
+    driver.host.swissGroupPadding.set(8);
+    driver.host.swissGroupBorderWidth.set(3);
+    driver.detectChanges();
+
+    expect(queryAll(driver.fixture, '.et-bracket-element--header .et-bracket-skeleton-round-header')).toHaveLength(6);
+    expect(queryAll(driver.fixture, '.et-bracket-element--match .et-bracket-skeleton-match')).toHaveLength(12);
+    expect(driver.bracket().settings().swissGroupPadding).toBe(8);
+    expect(driver.bracket().settings().swissGroupBorderWidth).toBe(3);
   });
 
   it('announces the wait once and hides the drawing from assistive tech', () => {

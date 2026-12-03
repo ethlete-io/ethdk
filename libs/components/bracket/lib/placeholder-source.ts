@@ -5,6 +5,7 @@ import {
   COMMON_BRACKET_ROUND_TYPE,
   DOUBLE_ELIMINATION_BRACKET_ROUND_TYPE,
   SINGLE_ELIMINATION_BRACKET_ROUND_TYPE,
+  SWISS_BRACKET_ROUND_TYPE,
 } from './core/round';
 import { TOURNAMENT_MODE } from './core/tournament';
 import { BracketDataSource, BracketMatchSource, BracketRoundSource } from './integrations/base';
@@ -29,16 +30,48 @@ export type DoubleEliminationPlaceholderShape = {
   includeThirdPlace?: boolean;
 };
 
-/** The structure a placeholder bracket is drawn with - see {@link createPlaceholderBracketSource}. */
-export type PlaceholderBracketShape = SingleEliminationPlaceholderShape | DoubleEliminationPlaceholderShape;
+export type SwissPlaceholderShape = {
+  mode: typeof TOURNAMENT_MODE.SWISS;
+  /** An even number, at least 4. Every participant plays each round. */
+  participantCount: number;
+  /** The scheduled number of rounds, from 1 through 171. */
+  roundCount: number;
+};
 
-const MIN_PARTICIPANTS: Record<PlaceholderBracketShape['mode'], number> = {
+/** The structure a placeholder bracket is drawn with - see {@link createPlaceholderBracketSource}. */
+export type PlaceholderBracketShape =
+  SingleEliminationPlaceholderShape | DoubleEliminationPlaceholderShape | SwissPlaceholderShape;
+
+const MIN_PARTICIPANTS: Record<Exclude<PlaceholderBracketShape, SwissPlaceholderShape>['mode'], number> = {
   'single-elimination': 2,
   'double-elimination': 4,
 };
 
-const assertParticipantCount = (shape: PlaceholderBracketShape) => {
+// The Swiss grouping uses factorials of the zero-based round index. 171! overflows a number.
+const MAX_SWISS_ROUNDS = 171;
+
+const assertPlaceholderShape = (shape: PlaceholderBracketShape) => {
   const { participantCount, mode } = shape;
+
+  if (mode === TOURNAMENT_MODE.SWISS) {
+    if (!Number.isSafeInteger(participantCount) || participantCount < 4 || participantCount % 2 !== 0) {
+      throw new BracketRuntimeError(
+        BRACKET_ERROR_CODES.PLACEHOLDER_SHAPE_INVALID,
+        `A Swiss placeholder bracket needs an even participantCount of at least 4, got ${participantCount}.`,
+      );
+    }
+
+    const { roundCount } = shape;
+    if (!Number.isInteger(roundCount) || roundCount < 1 || roundCount > MAX_SWISS_ROUNDS) {
+      throw new BracketRuntimeError(
+        BRACKET_ERROR_CODES.PLACEHOLDER_SHAPE_INVALID,
+        `A Swiss placeholder bracket needs an integer roundCount from 1 through ${MAX_SWISS_ROUNDS}, got ${roundCount}.`,
+      );
+    }
+
+    return;
+  }
+
   const min = MIN_PARTICIPANTS[mode];
   const isPowerOfTwo = Number.isInteger(participantCount) && (participantCount & (participantCount - 1)) === 0;
 
@@ -62,14 +95,13 @@ const halvingCounts = (from: number) => {
 
 /**
  * An empty bracket of the given shape - every match `pending`, both sides `null` - for drawing a loading
- * state with the real layout before the data arrives. Throws `ET3415` for a `participantCount` that is
- * not a power of two (or too small for the mode).
+ * state with the real layout before the data arrives. Throws `ET3415` for invalid shape counts.
  *
  * @example
  * const source = createPlaceholderBracketSource({ mode: 'single-elimination', participantCount: 16 });
  */
 export const createPlaceholderBracketSource = (shape: PlaceholderBracketShape): BracketDataSource<null, null> => {
-  assertParticipantCount(shape);
+  assertPlaceholderShape(shape);
 
   const rounds: BracketRoundSource<null>[] = [];
   const matches: BracketMatchSource<null>[] = [];
@@ -93,6 +125,14 @@ export const createPlaceholderBracketSource = (shape: PlaceholderBracketShape): 
   };
 
   const { participantCount } = shape;
+
+  if (shape.mode === TOURNAMENT_MODE.SWISS) {
+    for (let index = 0; index < shape.roundCount; index++) {
+      addRound({ id: `r${index}`, type: SWISS_BRACKET_ROUND_TYPE.SWISS, matchCount: participantCount / 2 });
+    }
+
+    return { mode: shape.mode, rounds, matches };
+  }
 
   if (shape.mode === TOURNAMENT_MODE.SINGLE_ELIMINATION) {
     const counts = halvingCounts(participantCount / 2);

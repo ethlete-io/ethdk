@@ -1,13 +1,19 @@
 import { booleanAttribute, Component, computed, input, numberAttribute, ViewEncapsulation } from '@angular/core';
-import { PlaceholderBracketShape, TOURNAMENT_MODE } from '@ethlete/components/bracket';
+import {
+  BracketDataSource,
+  PlaceholderBracketShape,
+  SWISS_BRACKET_ROUND_TYPE,
+  TOURNAMENT_MODE,
+} from '@ethlete/components/bracket';
 import { SCROLLABLE_IMPORTS, SCROLLABLE_NAVIGATION_IMPORTS } from '../../scrollable/scrollable.imports';
 import { BRACKET_DEFAULT_CARDS } from '../bracket-default-cards';
 import { BRACKET_DENSITY, BracketDensity } from '../bracket-density';
 import { BracketSkeletonComponent } from '../bracket-skeleton.component';
 import { BracketComponent } from '../bracket.component';
 import { provideBracketConfig } from '../bracket.config';
-import { doubleEliminationBracketLayout, singleEliminationBracketLayout } from '../layouts';
+import { doubleEliminationBracketLayout, singleEliminationBracketLayout, swissBracketLayout } from '../layouts';
 import { demoMatchNormalizer } from './demo-match-normalizer';
+import { ET_DUMMY_DATA_SWISS_NO_ELIMINATION } from './dummy-data/ET_DUMMY_DATA_SWISS_NO_ELIMINATION';
 import { generateDoubleEliminationBracket, generateSingleEliminationBracket } from './generate-bracket';
 
 type SkeletonMode = PlaceholderBracketShape['mode'];
@@ -37,7 +43,7 @@ type SkeletonMode = PlaceholderBracketShape['mode'];
   imports: [BracketComponent, BracketSkeletonComponent, ...SCROLLABLE_IMPORTS, ...SCROLLABLE_NAVIGATION_IMPORTS],
   providers: [
     provideBracketConfig({
-      layouts: [singleEliminationBracketLayout(), doubleEliminationBracketLayout()],
+      layouts: [singleEliminationBracketLayout(), doubleEliminationBracketLayout(), swissBracketLayout()],
       ...BRACKET_DEFAULT_CARDS,
     }),
   ],
@@ -53,23 +59,56 @@ export class StorybookBracketSkeletonComponent {
   /** Swaps in the real bracket of the same shape, to check that nothing moves. */
   public loaded = input(false, { transform: booleanAttribute });
 
-  protected shape = computed<PlaceholderBracketShape>(
-    () =>
-      ({
-        mode: this.mode(),
-        participantCount: this.participantCount(),
-        ...(this.mode() === TOURNAMENT_MODE.DOUBLE_ELIMINATION ? { includeFinal: this.includeFinal() } : {}),
-      }) as PlaceholderBracketShape,
-  );
+  protected shape = computed<PlaceholderBracketShape>(() => {
+    const mode = this.mode();
+    const participantCount = this.participantCount();
 
-  protected source = computed(() =>
-    this.mode() === TOURNAMENT_MODE.SINGLE_ELIMINATION
-      ? generateSingleEliminationBracket(this.participantCount())
-      : generateDoubleEliminationBracket({
-          participantCount: this.participantCount(),
-          includeFinal: this.includeFinal(),
-        }),
-  );
+    switch (mode) {
+      case TOURNAMENT_MODE.SWISS:
+        return { mode, participantCount: (SWISS_ROUNDS[0]?.length ?? 0) * 2, roundCount: SWISS_ROUNDS.length };
+      case TOURNAMENT_MODE.DOUBLE_ELIMINATION:
+        return { mode, participantCount, includeFinal: this.includeFinal() };
+      case TOURNAMENT_MODE.SINGLE_ELIMINATION:
+        return { mode, participantCount };
+    }
+  });
+
+  protected source = computed(() => {
+    const shape = this.shape();
+
+    switch (shape.mode) {
+      case TOURNAMENT_MODE.SWISS:
+        return SWISS_SOURCE;
+      case TOURNAMENT_MODE.DOUBLE_ELIMINATION:
+        return generateDoubleEliminationBracket(shape);
+      case TOURNAMENT_MODE.SINGLE_ELIMINATION:
+        return generateSingleEliminationBracket(shape.participantCount);
+    }
+  });
 
   protected readonly MATCH_NORMALIZER = demoMatchNormalizer;
 }
+
+// In the first four rounds of this fixture, all pairings fit within their record groups.
+const SWISS_ROUNDS = ET_DUMMY_DATA_SWISS_NO_ELIMINATION.slice(0, 4);
+
+const SWISS_SOURCE: BracketDataSource<null, null> = {
+  mode: TOURNAMENT_MODE.SWISS,
+  rounds: SWISS_ROUNDS.map((_, index) => ({
+    id: `r${index}`,
+    type: SWISS_BRACKET_ROUND_TYPE.SWISS,
+    name: `Round ${index + 1}`,
+    data: null,
+  })),
+  matches: SWISS_ROUNDS.flatMap((matches, index) =>
+    matches.map(([id, home, away, winner]) => ({
+      id,
+      roundId: `r${index}`,
+      home,
+      away,
+      winner,
+      status: 'completed',
+      data: null,
+    })),
+  ),
+};

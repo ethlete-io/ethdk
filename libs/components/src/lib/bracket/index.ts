@@ -93,6 +93,7 @@ export type {
   PlaceholderBracketShape,
   SingleEliminationBracketRoundType,
   SwissBracketRoundType,
+  SwissPlaceholderShape,
   TournamentMode,
 } from '@ethlete/components/bracket';
 export * from './integrations';

@@ -900,15 +900,25 @@ that never shows a skeleton bundles none of it.
 }
 ```
 
-`shape` is `{ mode: 'single-elimination', participantCount, includeThirdPlace? }` or
-`{ mode: 'double-elimination', participantCount, includeFinal?, includeReverseFinal?, includeThirdPlace? }`.
-`participantCount` must be a power of two - at least 2, or 4 for double elimination - or it throws
-[`ET3415`](/components/error-codes#bracket-et34xx). Swiss has no skeleton.
+| `shape.mode`         | Required fields                  | Optional fields                                                                                         |
+| -------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `single-elimination` | `participantCount`               | `includeThirdPlace` (defaults to `false`)                                                               |
+| `double-elimination` | `participantCount`               | `includeFinal` and `includeReverseFinal` (default to `true`), `includeThirdPlace` (defaults to `false`) |
+| `swiss`              | `participantCount`, `roundCount` |                                                                                                         |
+
+Elimination shapes require a power-of-two participant count, with a minimum of 2 for single
+elimination and 4 for double elimination. For Swiss, pass an even participant count of at least 4
+and the scheduled number of rounds as an integer from 1 through 171. Invalid counts throw
+[`ET3415`](/components/error-codes#bracket-et34xx).
+
+The Swiss shape assumes every participant plays each round and draws one skeleton header per
+record group. Byes and pairings across records can change those group sizes in the loaded bracket.
+Register `swissBracketLayout()` for both the skeleton and the loaded bracket.
 
 It reads `provideBracketConfig` like any bracket, and takes the layout inputs that change the geometry:
 `layouts`, `density`, `columnWidth`, `matchHeight`, `finalColumnWidth`, `finalMatchHeight`,
 `roundHeaderHeight`, `roundHeaderGap`, `finalRoundHeaderGap`, `columnGap`, `rowGap`, `rowRoundGap`,
-`thirdPlaceTopOffset`, `hideRoundHeaders`, `showContinueElement`, `continueColumnWidth` and
+`thirdPlaceTopOffset`, `hideRoundHeaders`, `swissGroupPadding`, `swissGroupBorderWidth`, `showContinueElement`, `continueColumnWidth` and
 `continueElementHeight`. Bind the same values as the bracket it replaces. Journey highlight is always off.
 
 The drawing is hidden from assistive tech; the [`et-skeleton`](/components/skeleton) around it
