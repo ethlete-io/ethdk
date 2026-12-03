@@ -1,5 +1,5 @@
 import { BRACKET_ROUND_MIRROR_TYPE, COMMON_BRACKET_ROUND_TYPE } from '../core';
-import { CurveOptions, curvePath } from './curve';
+import { CurveOptions, curvePath, curveStraightStart } from './curve';
 import { ComputedBracketGrid, Dimensions, isBracketContinueMatch } from './grid';
 import { linePath } from './line';
 import { BracketPosition } from './math';
@@ -89,11 +89,19 @@ export const drawMan = <TRoundData, TMatchData>(dimensions: DrawManDimensions<TR
 
           const invertCurve = el.round.mirrorRoundType === BRACKET_ROUND_MIRROR_TYPE.RIGHT;
 
-          const curveOptions: CurveOptions = {
+          const baseCurveOptions: CurveOptions = {
             ...dimensions.curve,
             inverted: invertCurve,
             path: { ...dimensions.path, className: '' },
           };
+
+          // Both arms of a merge end on the same straight run into the card. Drawn by each arm, the run is
+          // twice as bright as every other line, and fades with whichever arm the journey highlight leaves out.
+          const sharedEndInline = isLowerUpperMerger
+            ? undefined
+            : curveStraightStart(prevLowerPos, currentPos, baseCurveOptions);
+
+          const curveOptions: CurveOptions = { ...baseCurveOptions, endInline: sharedEndInline };
 
           if (isLowerUpperMerger) {
             svgParts.push(linePath(prevUpperPos, currentPos, { path: pathOptions }));
@@ -119,6 +127,20 @@ export const drawMan = <TRoundData, TMatchData>(dimensions: DrawManDimensions<TR
               },
             }),
           );
+
+          if (sharedEndInline !== undefined) {
+            const winners = [
+              el.match.relation.previousUpperMatch.winner?.shortId,
+              el.match.relation.previousLowerMatch.winner?.shortId,
+            ].filter((shortId) => !!shortId);
+
+            svgParts.push(
+              path(
+                `M ${sharedEndInline} ${currentPos.block.center} H ${invertCurve ? currentPos.inline.end : currentPos.inline.start}`,
+                { ...dimensions.path, className: winners.join(' ') },
+              ),
+            );
+          }
 
           if (
             el.round.mirrorRoundType === BRACKET_ROUND_MIRROR_TYPE.RIGHT &&

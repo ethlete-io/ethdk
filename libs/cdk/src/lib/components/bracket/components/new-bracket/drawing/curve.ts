@@ -6,6 +6,18 @@ export type CurveOptions = {
   lineEndingCurveAmount: number;
   path: PathOptions;
   inverted?: boolean;
+  /** Where the closing straight run stops, as an inline coordinate. Omitted, it runs into the target card. */
+  endInline?: number;
+};
+
+export const curveStraightStart = (from: BracketPosition, to: BracketPosition, options: CurveOptions) => {
+  const inverted = options.inverted ?? false;
+  const fromInline = inverted ? from.inline.start : from.inline.end;
+  const toInline = inverted ? to.inline.end : to.inline.start;
+  const straightLength =
+    (Math.abs(toInline - fromInline) - options.lineStartingCurveAmount - options.lineEndingCurveAmount) / 2;
+
+  return inverted ? toInline + straightLength : toInline - straightLength;
 };
 
 export const curvePath = (
@@ -49,7 +61,7 @@ export const curvePath = (
     `Q ${firstCurveEndX} ${fromBlock}, ${firstCurveEndX} ${firstCurveEndY}`,
     `V ${secondCurveStartY}`,
     `Q ${secondCurveBezierX} ${toBlock}, ${secondCurveEndX} ${secondCurveEndY}`,
-    `H ${toInline}`,
+    `H ${options.endInline ?? toInline}`,
   ].join(' ');
 
   return path(d, options.path);

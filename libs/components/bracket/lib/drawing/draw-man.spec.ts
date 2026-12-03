@@ -99,14 +99,18 @@ describe('drawMan', () => {
     expect(summary(drawDoubleElimination(BRACKET_DATA_LAYOUT.LEFT_TO_RIGHT).edges)).toEqual([
       'u1a|u2a [p26]',
       'u1b|u2a [p23]',
+      'u2a|in [p26 p23]',
       'u1c|u2b [p24]',
       'u1d|u2b [p19]',
+      'u2b|in [p24 p19]',
       'l1a|l2a [p27]',
       'l1b|l2b [p16]',
       'l2a|l3a [p23]',
       'l2b|l3a [p26]',
+      'l3a|in [p23 p26]',
       'u2a|u3a [p26]',
       'u2b|u3a [p24]',
+      'u3a|in [p26 p24]',
       'l3a|l4a [p27]',
       'u3a|gfa [p26 p27]',
       'l4a|gfa [p24]',
@@ -125,6 +129,7 @@ describe('drawMan', () => {
     expect(summary(drawing.edges)).toEqual([
       'u1a|u2a [p26]',
       'u1b|u2a [p23]',
+      'u2a|in [p26 p23]',
       'l1a|l2a [p27]',
       'l2a|l3a [p23]',
       'u2a|u3a [p26]',
@@ -132,14 +137,16 @@ describe('drawMan', () => {
       'u3a|u2b [p24]',
       'u1c|u2b [p24]',
       'u1d|u2b [p19]',
+      'u2b|in [p24 p19]',
       'l3a|l2b [p26]',
       'l1b|l2b [p16]',
       'u3a|gfa [p26 p27]',
       'l4a|gfa [p24]',
     ]);
     expect(drawing.edges.find((e) => e.id === 'u1c|u2b')?.d).toBe(
-      'M 1250 40 H 1235 Q 1225 40, 1225 50 V 75 Q 1225 85, 1215 85 H 1200',
+      'M 1250 40 H 1235 Q 1225 40, 1225 50 V 75 Q 1225 85, 1215 85 H 1215',
     );
+    expect(drawing.edges.find((e) => e.id === 'u2b|in')?.d).toBe('M 1215 85 H 1200');
   });
 
   it('runs the losers champion of a stacked double elimination up a dashed gutter past the cards under it', () => {
@@ -175,7 +182,7 @@ describe('drawMan', () => {
         Number(found[1] ?? found[2] ?? found[3]),
       );
 
-    for (const edge of drawMan({ ...DRAW_OPTIONS, bracketGrid: grid }).edges) {
+    for (const edge of drawMan({ ...DRAW_OPTIONS, bracketGrid: grid }).edges.filter((e) => !e.id.endsWith('|in'))) {
       const [from, ...rest] = blockCoordinates(edge.d);
       const to = rest.at(-1);
 
@@ -187,5 +194,90 @@ describe('drawMan', () => {
 
       expect(blockCoordinates(edge.d).every((y) => y >= low && y <= high)).toBe(true);
     }
+  });
+});
+
+const horizontalRuns = (d: string) => {
+  const runs: { block: number; from: number; to: number }[] = [];
+  const tokens = d.replace(/,/g, ' ').trim().split(/\s+/);
+  let inline = 0;
+  let block = 0;
+
+  for (let i = 0; i < tokens.length;) {
+    const command = tokens[i++];
+    const read = () => Number(tokens[i++]);
+
+    if (command === 'M' || command === 'L') {
+      const [nextInline, nextBlock] = [read(), read()];
+
+      if (command === 'L' && nextBlock === block) runs.push({ block, from: inline, to: nextInline });
+      [inline, block] = [nextInline, nextBlock];
+    } else if (command === 'H') {
+      const nextInline = read();
+
+      runs.push({ block, from: inline, to: nextInline });
+      inline = nextInline;
+    } else if (command === 'V') {
+      block = read();
+    } else if (command === 'Q') {
+      i += 2;
+      [inline, block] = [read(), read()];
+    }
+  }
+
+  return runs.map((run) => ({ block: run.block, start: Math.min(run.from, run.to), end: Math.max(run.from, run.to) }));
+};
+
+const overlappingRuns = (edges: ReturnType<typeof drawMan>['edges']) => {
+  const runs = edges.flatMap((edge) => horizontalRuns(edge.d).map((run) => ({ ...run, id: edge.id })));
+
+  return runs.flatMap((a, index) =>
+    runs
+      .slice(index + 1)
+      .filter((b) => a.id !== b.id && a.block === b.block && Math.min(a.end, b.end) - Math.max(a.start, b.start) > 0)
+      .map((b) => `${a.id} & ${b.id} at ${a.block}`),
+  );
+};
+
+describe('drawMan knockout merges', () => {
+  const knockout: BracketDataSource<null, null> = {
+    mode: 'single-elimination',
+    rounds: [
+      { id: 'qf', name: 'qf', type: 'single-elimination-bracket', data: null },
+      { id: 'sf', name: 'sf', type: 'single-elimination-bracket', data: null },
+      { id: 'f', name: 'f', type: 'final', data: null },
+    ],
+    matches: [
+      match('qfa', 'qf', 'a', 'b', 'home'),
+      match('qfb', 'qf', 'c', 'd', 'home'),
+      match('qfc', 'qf', 'e', 'f', 'home'),
+      match('qfd', 'qf', 'g', 'h', 'home'),
+      match('sfa', 'sf', 'a', 'c', 'home'),
+      match('sfb', 'sf', 'e', 'g', 'home'),
+      match('fa', 'f', 'a', 'e', null),
+    ],
+  };
+
+  const drawKnockout = (layout: BracketDataLayout) =>
+    drawMan({
+      ...DRAW_OPTIONS,
+      bracketGrid: createSingleEliminationGrid(createBracket(knockout, { layout }), config(layout), COMPONENTS),
+    });
+
+  it.each([BRACKET_DATA_LAYOUT.LEFT_TO_RIGHT, BRACKET_DATA_LAYOUT.MIRRORED])(
+    'draws the straight run into a %s merged match once',
+    (layout) => {
+      expect(overlappingRuns(drawKnockout(layout).edges)).toEqual([]);
+    },
+  );
+
+  it('lights the shared run into a merged match for the winner of either feeder', () => {
+    const edges = drawKnockout(BRACKET_DATA_LAYOUT.LEFT_TO_RIGHT).edges;
+    const upper = edges.find((e) => e.id === 'sfa|fa');
+    const lower = edges.find((e) => e.id === 'sfb|fa');
+    const shared = edges.find((e) => e.id === 'fa|in');
+
+    expect(shared?.cssClass.split(' ').sort()).toEqual([upper?.cssClass, lower?.cssClass].sort());
+    expect(shared?.d).toMatch(/^M [\d.]+ [\d.]+ H [\d.]+$/);
   });
 });

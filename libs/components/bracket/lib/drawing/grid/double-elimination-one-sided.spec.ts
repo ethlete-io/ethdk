@@ -81,7 +81,7 @@ describe('a double elimination source with one side', () => {
       const bracket = createBracket(source, { layout });
       const grid = createGrid(bracket, config(layout), COMPONENTS);
       const edges = edgesOf(grid);
-      const linkedMatches = new Set(edges.flatMap((edge) => edge.id.split('|')));
+      const linkedMatches = new Set(edges.flatMap((edge) => edge.id.split('|')).filter((id) => id !== 'in'));
 
       expect([...grid.matchElementMap.keys()].sort()).toEqual(source.matches.map((match) => match.id).sort());
       expect(edges.length).toBeGreaterThan(0);

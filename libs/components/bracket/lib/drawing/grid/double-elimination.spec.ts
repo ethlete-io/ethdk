@@ -232,8 +232,12 @@ describe('double elimination final alignment', () => {
     const final = box(grid, 'final-m0');
 
     for (const id of ['ub-r2-m0|final-m0', 'lb-r3-m0|final-m0']) {
-      expect(edges.find((edge) => edge.id === id)?.d).toMatch(new RegExp(` ${final.center} H ${final.left}$`));
+      expect(edges.find((edge) => edge.id === id)?.d).toMatch(new RegExp(` ${final.center} H [\\d.]+$`));
     }
+
+    expect(edges.find((edge) => edge.id === 'final-m0|in')?.d).toMatch(
+      new RegExp(`^M [\\d.]+ ${final.center} H ${final.left}$`),
+    );
   });
 
   it('stops a centred final above a third place below it', () => {

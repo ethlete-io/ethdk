@@ -1,5 +1,5 @@
 import { BRACKET_ROUND_MIRROR_TYPE, COMMON_BRACKET_ROUND_TYPE } from '../core';
-import { CurveOptions, curvePath } from './curve';
+import { CurveOptions, curvePath, curveStraightStart } from './curve';
 import { Dimensions } from './grid/core/types';
 import { BRACKET_FINAL_ALIGNMENT, ComputedBracketGrid } from './grid/types';
 import { isBracketContinueMatch } from './grid/prebuild/bracket-continue-master-column';
@@ -167,13 +167,40 @@ export const drawMan = <TRoundData, TMatchData>(
 
           const invertCurve = el.round.mirrorRoundType === BRACKET_ROUND_MIRROR_TYPE.RIGHT;
 
-          const curveOptions: CurveOptions = {
+          const baseCurveOptions: CurveOptions = {
             ...dimensions.curve,
             inverted: invertCurve,
             path: { ...dimensions.path, id: upperId, className: '' },
           };
 
-          if (isLowerUpperMerger && dimensions.bracketGrid.finalAlignment !== BRACKET_FINAL_ALIGNMENT.CENTER) {
+          const isUpperStraight =
+            isLowerUpperMerger && dimensions.bracketGrid.finalAlignment !== BRACKET_FINAL_ALIGNMENT.CENTER;
+
+          // A feeder directly *below* in the same column is the one connector a stacked layout has that
+          // crosses its own cards - the losers champion coming up to the grand final, past everything
+          // hanging under it. Every other same-column pair is adjacent, so a straight run is clear.
+          const isBlockToBlock =
+            isSameColumn(prevLowerPos, currentPos) && prevLowerPos.block.start > currentPos.block.end;
+
+          const isSharedEnd =
+            !isUpperStraight &&
+            !isBlockToBlock &&
+            !isSameColumn(prevUpperPos, currentPos) &&
+            !isSameColumn(prevLowerPos, currentPos);
+
+          // Both arms of a merge end on the same straight run into the card. Drawn by each arm, the
+          // run is twice as bright as every other line, and fades with whichever arm the journey
+          // highlight leaves out.
+          const sharedEndInline = isSharedEnd
+            ? (invertCurve ? Math.min : Math.max)(
+                curveStraightStart(prevUpperPos, currentPos, baseCurveOptions),
+                curveStraightStart(prevLowerPos, currentPos, baseCurveOptions),
+              )
+            : undefined;
+
+          const curveOptions: CurveOptions = { ...baseCurveOptions, endInline: sharedEndInline };
+
+          if (isUpperStraight) {
             pushEdge(
               straightPath(prevUpperPos, currentPos, {
                 path: { ...dimensions.path, id: upperId, className: currentMatchParticipantsShortIds },
@@ -198,12 +225,6 @@ export const drawMan = <TRoundData, TMatchData>(
             className: el.match.relation.previousLowerMatch.winner?.shortId || '',
           };
 
-          // A feeder directly *below* in the same column is the one connector a stacked layout has that
-          // crosses its own cards - the losers champion coming up to the grand final, past everything
-          // hanging under it. Every other same-column pair is adjacent, so a straight run is clear.
-          const isBlockToBlock =
-            isSameColumn(prevLowerPos, currentPos) && prevLowerPos.block.start > currentPos.block.end;
-
           pushEdge(
             isBlockToBlock
               ? gutterPath(prevLowerPos, currentPos, {
@@ -219,6 +240,22 @@ export const drawMan = <TRoundData, TMatchData>(
                 })
               : mergePath(prevLowerPos, currentPos, { ...curveOptions, path: lowerPathOptions }),
           );
+
+          if (sharedEndInline !== undefined) {
+            const winners = [
+              el.match.relation.previousUpperMatch.winner?.shortId,
+              el.match.relation.previousLowerMatch.winner?.shortId,
+            ].filter((shortId) => !!shortId);
+            const toInline = invertCurve ? currentPos.inline.end : currentPos.inline.start;
+
+            pushEdge(
+              path(`M ${sharedEndInline} ${currentPos.block.center} H ${toInline}`, {
+                ...dimensions.path,
+                id: edgeId(el.match.id, 'in'),
+                className: winners.join(' '),
+              }),
+            );
+          }
 
           break;
         }

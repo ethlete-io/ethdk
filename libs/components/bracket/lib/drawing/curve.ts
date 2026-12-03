@@ -11,15 +11,15 @@ export type CurveOptions = {
    * it at the middle of the gap.
    */
   turnOffset?: number | null;
+  /**
+   * Where the closing straight run stops, as an inline coordinate. Omitted, it runs into the target card;
+   * a merge stops both arms where they meet and draws the rest once.
+   */
+  endInline?: number;
 };
 
-export const curvePath = (
-  from: BracketPosition,
-  to: BracketPosition,
-  direction: 'up' | 'down',
-  options: CurveOptions,
-  // eslint-disable-next-line max-params -- geometry helper: (from, to, direction, options) reads naturally positional
-) => {
+// eslint-disable-next-line max-params -- geometry helper: (from, to, options) reads naturally positional
+const curveGeometry = (from: BracketPosition, to: BracketPosition, options: CurveOptions) => {
   const inverted = options.inverted ?? false;
 
   const fromInline = inverted ? from.inline.start : from.inline.end;
@@ -47,6 +47,24 @@ export const curvePath = (
   const straightEnd = inverted ? fromInline - leadingStraight : fromInline + leadingStraight;
   const straightStart = inverted ? toInline + trailingStraight : toInline - trailingStraight;
 
+  return { inverted, fromInline, toInline, fromBlock, toBlock, startCurve, endCurve, straightEnd, straightStart };
+};
+
+/** The inline coordinate where a curve's closing straight run into its target card begins. */
+// eslint-disable-next-line max-params -- geometry helper: (from, to, options) reads naturally positional
+export const curveStraightStart = (from: BracketPosition, to: BracketPosition, options: CurveOptions) =>
+  curveGeometry(from, to, options).straightStart;
+
+export const curvePath = (
+  from: BracketPosition,
+  to: BracketPosition,
+  direction: 'up' | 'down',
+  options: CurveOptions,
+  // eslint-disable-next-line max-params -- geometry helper: (from, to, direction, options) reads naturally positional
+) => {
+  const { inverted, fromInline, toInline, fromBlock, toBlock, startCurve, endCurve, straightEnd, straightStart } =
+    curveGeometry(from, to, options);
+
   const firstCurveEndX = inverted ? straightEnd - startCurve : straightEnd + startCurve;
   const firstCurveEndY = direction === 'down' ? fromBlock + startCurve : fromBlock - startCurve;
 
@@ -61,7 +79,7 @@ export const curvePath = (
     `Q ${firstCurveEndX} ${fromBlock}, ${firstCurveEndX} ${firstCurveEndY}`,
     `V ${secondCurveStartY}`,
     `Q ${secondCurveBezierX} ${toBlock}, ${secondCurveEndX} ${secondCurveEndY}`,
-    `H ${toInline}`,
+    `H ${options.endInline ?? toInline}`,
   ].join(' ');
 
   return path(d, options.path);

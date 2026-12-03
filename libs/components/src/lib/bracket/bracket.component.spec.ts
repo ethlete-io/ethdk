@@ -140,7 +140,7 @@ describe('BracketComponent connectors', () => {
   it('draws each connector as its own path, with a CSS path beside the attribute', () => {
     const paths = queryAll(driver.fixture, '.et-bracket-svg path');
 
-    expect(paths.length).toBe(6);
+    expect(paths.length).toBe(6 + 3);
     expect(paths.every((path) => path.getAttribute('d')?.startsWith('M '))).toBe(true);
     expect(driver.element().querySelector('.et-bracket-svg')?.innerHTML).not.toContain('&lt;');
   });
@@ -158,10 +158,10 @@ describe('BracketComponent connectors', () => {
     expect(after.map((path) => (path.getAttribute('d')?.match(/[A-Za-z]/g) ?? []).join(''))).toEqual(shapeBefore);
   });
 
-  it('lights the connectors of a pinned journey', () => {
+  it('lights the connectors of a pinned journey, each straight run into a merge once', () => {
     driver.pin('p1');
 
-    expect(driver.edges().filter((edge) => edge.classes.includes('et-bracket-journey-active')).length).toBe(2);
+    expect(driver.edges().filter((edge) => edge.classes.includes('et-bracket-journey-active')).length).toBe(2 + 2);
   });
 });
 

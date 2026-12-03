@@ -56,7 +56,9 @@ const drawing = (
 
 /** Every connector the bracket draws, by the participant short-ids on it. */
 const connectors = (source: BracketDataSource<null, null>, dataLayout: BracketDataLayout) =>
-  drawing(source, dataLayout).edges.map((edge) => edge.cssClass);
+  drawing(source, dataLayout)
+    .edges.filter((edge) => !edge.id.endsWith('|in'))
+    .map((edge) => edge.cssClass);
 
 /** The command letters of a path, which is what a CSS `d` transition has to find unchanged. */
 const shapeOf = (d: string) => (d.match(/[A-Za-z]/g) ?? []).join('');
