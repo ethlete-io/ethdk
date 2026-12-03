@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   forcedGroups,
   GROUPS,
   githubOutput,
   lastGreenBases,
   planGroups,
+  readWorkflowDependencies,
   retryingTransient,
   rootManifestRule,
   selectGroups,
   usableBase,
-  workflowHelperGroups,
+  workflowHelperGroups as mapWorkflowHelperGroups,
 } from './ci-groups.mjs';
 import { git, tempGitRepo } from './git-test-env.mjs';
 
@@ -36,6 +38,8 @@ const dependencies = {
 const select = (changedFiles, affected, force) => selectGroups({ changedFiles, affected, roots, dependencies, force });
 const summary = (selection) =>
   Object.fromEntries(Object.entries(selection).map(([group, { run, projects }]) => [group, run ? projects : null]));
+const workflowHelperGroups = (workflows) =>
+  mapWorkflowHelperGroups(workflows, readWorkflowDependencies(fileURLToPath(new URL('../..', import.meta.url))));
 
 test('a Timetrack-only change runs only the Timetrack group', () => {
   const selection = select(['apps/timetrack/src/main.ts', '.changeset/tt.md'], ['timetrack-app']);
@@ -280,6 +284,51 @@ test('a shared CI helper runs every group whose workflows call it, in full', () 
       timetrack: ['timetrack', 'timetrack-app'],
     },
   );
+});
+
+test('a composite action and its helpers run the group of the job that uses it', () => {
+  const action = '.github/actions/example/action.yml';
+  const helperGroups = mapWorkflowHelperGroups(
+    {
+      'ci-apps.yml': `jobs:
+  studio-checks:
+    steps:
+      - uses: './.github/actions/example' # local composite
+  timetrack-checks:
+    steps:
+      - uses: actions/checkout@v4
+`,
+    },
+    { actions: { [action]: 'runs:\n  using: composite\n  steps:\n    - run: bash tools/scripts/example.sh' } },
+  );
+
+  assert.deepEqual(helperGroups, { [action]: ['studio'], 'tools/scripts/example.sh': ['studio'] });
+  assert.deepEqual(summary(selectGroups({ changedFiles: [action], affected: [], roots, dependencies, helperGroups })), {
+    sdk: null,
+    studio: ['ethlete-studio'],
+    timetrack: null,
+  });
+});
+
+test('nested helpers inherit every calling group through sibling and repo paths', () => {
+  const helperGroups = mapWorkflowHelperGroups(
+    {
+      'ci.yml': 'jobs:\n  checks:\n    steps:\n      - run: bash tools/scripts/outer.sh',
+      'ci-apps.yml': 'jobs:\n  timetrack-checks:\n    steps:\n      - run: bash tools/scripts/middle.sh',
+    },
+    {
+      scripts: {
+        'tools/scripts/outer.sh': 'bash "$script_dir/middle.sh"',
+        'tools/scripts/middle.sh': 'bash tools/scripts/inner.sh',
+      },
+    },
+  );
+
+  assert.deepEqual(helperGroups, {
+    'tools/scripts/outer.sh': ['sdk'],
+    'tools/scripts/middle.sh': ['sdk', 'timetrack'],
+    'tools/scripts/inner.sh': ['sdk', 'timetrack'],
+  });
 });
 
 test('a GitHub 5xx or a network error is tried again, a 4xx and the last answer are not', async () => {

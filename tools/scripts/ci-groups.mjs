@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, globSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +34,8 @@ const WORKFLOW_GROUPS = {
   'ci-main.yml': () => GROUPS,
 };
 const HELPER = /tools\/scripts\/[\w.-]+/g;
+const SIBLING_HELPER = /\$(?:script_dir|\{script_dir\})\/([\w.-]+)/g;
+const LOCAL_ACTION = /^\s*(?:-\s+)?uses:\s+['"]?\.\/(\.github\/actions\/[\w.-]+)\/?(?=['"\s]|$)/gm;
 
 // First match wins: the broad .github/actions rule must stay below the cef one.
 const UNOWNED_RULES = [
@@ -72,9 +74,24 @@ const dependencyClosure = (project, dependencies) => {
   return seen;
 };
 
-/** Maps each tools/scripts file a CI workflow calls to the groups whose jobs call it. */
-export const workflowHelperGroups = (workflows) => {
+/** Maps local actions and scripts to the CI groups that use them directly or transitively. */
+export const workflowHelperGroups = (workflows, { actions = {}, scripts = {} } = {}) => {
   const helpers = {};
+  const visit = (file, group) => {
+    const groups = (helpers[file] ??= []);
+    if (groups.includes(group)) return;
+    groups.push(group);
+
+    const text = actions[file] ?? scripts[file] ?? '';
+    for (const [helper] of text.matchAll(HELPER)) visit(helper, group);
+    if (file in actions) {
+      for (const [, action] of text.matchAll(LOCAL_ACTION)) visit(`${action}/action.yml`, group);
+    }
+    if (file in scripts) {
+      for (const [, helper] of text.matchAll(SIBLING_HELPER)) visit(`tools/scripts/${helper}`, group);
+    }
+  };
+
   for (const [name, text] of Object.entries(workflows)) {
     const groupsOf = WORKFLOW_GROUPS[name];
     if (!groupsOf) continue;
@@ -85,8 +102,11 @@ export const workflowHelperGroups = (workflows) => {
       else if (/^\S/.test(line)) inJobs = false;
       const jobKey = inJobs && /^ {2}([\w-]+):\s*$/.exec(line);
       if (jobKey) job = jobKey[1];
-      for (const [helper] of line.matchAll(HELPER)) {
-        helpers[helper] = [...new Set([...(helpers[helper] ?? []), ...groupsOf(job)])];
+      for (const group of groupsOf(job)) {
+        for (const [helper] of line.matchAll(HELPER)) visit(helper, group);
+        if (inJobs && job) {
+          for (const [, action] of line.matchAll(LOCAL_ACTION)) visit(`${action}/action.yml`, group);
+        }
       }
     }
   }
@@ -307,6 +327,20 @@ const readWorkflows = () => {
   );
 };
 
+export const readWorkflowDependencies = (cwd = '.') => ({
+  actions: Object.fromEntries(
+    globSync('.github/actions/*/action.yml', { cwd }).map((file) => [file, readFileSync(join(cwd, file), 'utf8')]),
+  ),
+  scripts: Object.fromEntries(
+    readdirSync(join(cwd, 'tools/scripts'), { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map(({ name }) => {
+        const file = `tools/scripts/${name}`;
+        return [file, readFileSync(join(cwd, file), 'utf8')];
+      }),
+  ),
+});
+
 const readWorkspace = () => {
   const dir = mkdtempSync(join(tmpdir(), 'ci-groups-'));
   try {
@@ -320,7 +354,7 @@ const readWorkspace = () => {
         deps.map((dep) => dep.target).filter((target) => target in roots),
       ]),
     );
-    return { roots, dependencies, helperGroups: workflowHelperGroups(readWorkflows()) };
+    return { roots, dependencies, helperGroups: workflowHelperGroups(readWorkflows(), readWorkflowDependencies()) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
