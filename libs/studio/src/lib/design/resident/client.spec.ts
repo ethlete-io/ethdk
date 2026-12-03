@@ -206,6 +206,22 @@ describe('runThroughResident', () => {
     );
   });
 
+  it('sends a cold call as soon as the resident publishes discovery', async () => {
+    const target = checkoutOf();
+    let polled = false;
+    const { client } = clientOf({
+      start: vi.fn(() => void startFake({ target, run: async () => (polled ? 1 : 7) })),
+      sleep: async (_ms, signal) => {
+        await delay(500, undefined, { signal });
+        polled = true;
+      },
+    });
+
+    expect(
+      await runThroughResident({ target, argv: ['sketch', 'check', 'a/b'], invocation: 'et design', client }),
+    ).toBe(7);
+  });
+
   it('replaces a discovery file whose process died', async () => {
     const target = checkoutOf();
 

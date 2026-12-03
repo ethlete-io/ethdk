@@ -1,6 +1,7 @@
 import { writeDesignFile } from '../system/design-file';
 import { spawn } from 'child_process';
-import { existsSync, mkdirSync, openSync, readFileSync } from 'fs';
+import { once } from 'events';
+import { existsSync, mkdirSync, openSync, readFileSync, watch } from 'fs';
 import { request as httpRequest } from 'http';
 import { finished } from 'node:stream';
 import { join, resolve } from 'path';
@@ -43,7 +44,7 @@ export type ResidentClient = {
   out: (text: string) => void;
   err: (text: string) => void;
   now: () => number;
-  sleep: (ms: number) => Promise<void>;
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   startTimeoutMs: number;
   startLockWaitMs?: number;
   pingTimeoutMs: number;
@@ -91,7 +92,7 @@ export const realResidentClient = (build: string): ResidentClient => ({
   out: (text) => void process.stdout.write(text),
   err: (text) => void process.stderr.write(text),
   now: () => Date.now(),
-  sleep: async (ms) => void (await delay(ms)),
+  sleep: async (ms, signal) => void (await delay(ms, undefined, { signal })),
   startTimeoutMs: 120_000,
   startLockWaitMs: 10_000,
   pingTimeoutMs: 5_000,
@@ -246,31 +247,56 @@ const coldStartOf = (target: string) => {
   }
 };
 
+const watchDiscovery = (target: string) => {
+  try {
+    const watcher = watch(residentDirOf(target));
+
+    watcher.on('error', () => watcher.close());
+
+    return watcher;
+  } catch {
+    return null;
+  }
+};
+
 const startResident = async (target: string, client: ResidentClient): Promise<Discovery | string> => {
   client.err(`starting the resident design process (cold start, ~${coldStartOf(target)} s)\n`);
 
   const began = client.now();
 
   const pid = client.start(target);
+  const watcher = watchDiscovery(target);
 
-  while (client.now() - began < client.startTimeoutMs) {
-    await client.sleep(200);
+  try {
+    while (client.now() - began < client.startTimeoutMs) {
+      const started = liveDiscoveryOf({ target, alive: client.alive });
 
-    const started = liveDiscoveryOf({ target, alive: client.alive });
+      if (started && started.checkout === resolve(target) && started.build !== client.build) {
+        return `the resident design process (pid ${started.pid}) started on cli build ${started.build}, this call is on ${client.build}`;
+      }
 
-    if (started && started.checkout === resolve(target) && started.build !== client.build) {
-      return `the resident design process (pid ${started.pid}) started on cli build ${started.build}, this call is on ${client.build}`;
+      if (!started && pid && !client.alive(pid)) {
+        return `the resident design process (pid ${pid}) ended during its start (log: ${residentLogOf(target)})`;
+      }
+
+      if (started && fits({ found: started, target, client }) && (await answers(started, client))) {
+        writeDesignFile(coldStartFileOf(target), JSON.stringify({ seconds: Math.ceil((client.now() - began) / 1000) }));
+
+        return started;
+      }
+
+      const waiting = new AbortController();
+      const poll = client.sleep(200, waiting.signal);
+      const changed = watcher ? once(watcher, 'change', { signal: waiting.signal }).catch(() => poll) : poll;
+
+      try {
+        await Promise.race([poll, changed]);
+      } finally {
+        waiting.abort();
+      }
     }
-
-    if (!started && pid && !client.alive(pid)) {
-      return `the resident design process (pid ${pid}) ended during its start (log: ${residentLogOf(target)})`;
-    }
-
-    if (started && fits({ found: started, target, client }) && (await answers(started, client))) {
-      writeDesignFile(coldStartFileOf(target), JSON.stringify({ seconds: Math.ceil((client.now() - began) / 1000) }));
-
-      return started;
-    }
+  } finally {
+    watcher?.close();
   }
 
   return `the resident design process did not start within ${Math.round(client.startTimeoutMs / 1000)} s (log: ${residentLogOf(target)})`;
