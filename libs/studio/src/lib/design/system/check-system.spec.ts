@@ -1,3 +1,4 @@
+import { setImmediate } from 'timers/promises';
 import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -5,6 +6,7 @@ import { DESIGN_DIR, readConfig } from '../design-config';
 import { checkSystemRendered, summaryText } from './check-system';
 import { acme, output, noBrowser, check } from './check-system.fixtures';
 import * as appSpecs from './rules/app-spec';
+import * as tailwindClasses from './rules/tailwind-classes';
 import * as systemTsconfig from './system-tsconfig';
 
 describe('checkSystem', () => {
@@ -111,6 +113,8 @@ describe('checkSystem', () => {
 });
 
 describe('summaryText', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('prints a clean line for the one part asked for', () => {
     expect(summaryText({ product: 'acme', parts: ['pages/home'], tally: new Map(), only: 'pages/home' })).toEqual([
       'PART acme pages/home: clean',
@@ -161,6 +165,33 @@ describe('summaryText', () => {
         /^RENDER CHECK FAILED - no usable browser: neither .+ nor this package .+ resolves playwright/,
       ),
     );
+  });
+
+  it('reports static rules while the part typecheck is still running', async () => {
+    const target = acme();
+    const lines = output();
+    const finding = `HARD-CODED-COLOUR ${DESIGN_DIR}/acme/elements/hero/hero.css: #fff outside foundations - use a foundations token`;
+    let reportedDuringTypecheck = false;
+
+    writeFileSync(join(target, DESIGN_DIR, 'acme/elements/hero/hero.css'), '.acme-hero { color: #fff; }');
+    vi.spyOn(tailwindClasses, 'prefetchPartClassFactsOf').mockResolvedValue(undefined);
+    vi.spyOn(systemTsconfig, 'writeEditorTsconfig').mockReturnValue(undefined);
+    vi.spyOn(systemTsconfig, 'typecheckProductAsync').mockImplementation(async () => {
+      await setImmediate();
+      reportedDuringTypecheck = lines.includes(finding);
+
+      return { kind: 'ok' };
+    });
+
+    await checkSystemRendered({
+      target,
+      config: readConfig(target) ?? {},
+      products: ['acme'],
+      part: 'elements/hero',
+      chromiumOf: noBrowser,
+    });
+
+    expect(reportedDuringTypecheck).toBe(true);
   });
 
   it('starts app specs for a pending part before static typechecking and waits for them', async () => {

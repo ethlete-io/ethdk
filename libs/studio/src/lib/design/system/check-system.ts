@@ -480,9 +480,9 @@ const printBaseFindings = (product: ResolvedProduct, rules: string[]) => {
   );
 };
 
-const reportSystem = (
+const reportSystemSteps = function* (
   options: CheckOptions & { warn?: boolean; embedder?: boolean },
-): { code: number; fatal: boolean } => {
+): Generator<ResolvedProduct, { code: number; fatal: boolean }, TypecheckResult> {
   const { target, config, products } = options;
   const declared = config.products ?? {};
   let failed = false;
@@ -564,7 +564,7 @@ const reportSystem = (
 
     writeEditorTsconfig({ target, product });
 
-    const result = options.typechecks?.get(name) ?? typecheckProduct({ target, product });
+    const result = options.typechecks?.get(name) ?? (yield product);
 
     options.typechecks?.set(name, result);
 
@@ -592,6 +592,15 @@ const reportSystem = (
   }
 
   return { code: failed ? 1 : 0, fatal: false };
+};
+
+const reportSystem = (options: Parameters<typeof reportSystemSteps>[0]) => {
+  const steps = reportSystemSteps(options);
+  let step = steps.next();
+
+  while (!step.done) step = steps.next(typecheckProduct({ target: options.target, product: step.value }));
+
+  return step.value;
 };
 
 /**
@@ -985,28 +994,58 @@ const sketchTypechecksOf = async (options: CheckOptions) =>
     ),
   );
 
-/** Runs the typecheck and the Tailwind class facts of `part` side by side, for the static rules to read. */
-const prefetchPartChecks = (options: CheckOptions & { part: string; typechecks: Map<string, TypecheckResult> }) =>
-  Promise.all(
-    options.products.map(async (name) => {
-      const entry = options.config.products?.[name];
+const reportPartSystem = async (
+  options: Parameters<typeof reportSystemSteps>[0] & { part: string; typechecks: Map<string, TypecheckResult> },
+) => {
+  const pending = new Map<string, Promise<TypecheckResult>>();
+  const facts = timedPhase('static-prefetch', () =>
+    Promise.all(
+      options.products.map(async (name) => {
+        const entry = options.config.products?.[name];
 
-      if (!entry) return;
+        if (!entry) return;
 
-      const product = resolveProduct({ target: options.target, name, config: entry });
+        const product = resolveProduct({ target: options.target, name, config: entry });
 
-      if (!product.parts.some((part) => partKeyOf(part) === options.part)) return;
+        if (!product.parts.some((part) => partKeyOf(part) === options.part)) return;
 
-      await Promise.all([
-        prefetchPartClassFactsOf(product, readyInputPartsOf(product, options.part)),
-        options.typechecks.has(name)
-          ? undefined
-          : typecheckProductAsync({ target: options.target, product }).then((result) =>
-              options.typechecks.set(name, result),
-            ),
-      ]);
-    }),
+        if (!options.typechecks.has(name) && !pending.has(name)) {
+          const check = async () => {
+            const result = await typecheckProductAsync({ target: options.target, product });
+
+            options.typechecks.set(name, result);
+
+            return result;
+          };
+
+          pending.set(name, check());
+        }
+
+        await prefetchPartClassFactsOf(product, readyInputPartsOf(product, options.part));
+      }),
+    ),
   );
+  const report = async () => {
+    await facts;
+
+    return timedPhase('static', async () => {
+      const steps = reportSystemSteps(options);
+      let step = steps.next();
+
+      while (!step.done) {
+        const product = step.value;
+        const result = await pending.get(product.name);
+
+        step = steps.next(result ?? typecheckProduct({ target: options.target, product }));
+      }
+
+      return step.value;
+    });
+  };
+  const [result] = await Promise.all([report(), ...pending.values()]);
+
+  return result;
+};
 
 const renderSystem = async (
   options: CheckOptions & { embedder?: boolean; states?: Record<string, string[]> },
@@ -1024,14 +1063,12 @@ const renderSystem = async (
   const typechecks = options.typechecks ?? new Map<string, TypecheckResult>();
   const part = options.part;
 
-  if (part) {
-    preloadRenderModules(options).catch(() => undefined);
-    await timedPhase('static-prefetch', () => prefetchPartChecks({ ...options, part, typechecks }));
-  }
+  if (part) preloadRenderModules(options).catch(() => undefined);
 
-  const { code, fatal } = timedPhase('static', () =>
-    reportSystem({ ...options, typechecks, warn: !options.embedder, sketchTypechecks }),
-  );
+  const reporting = { ...options, typechecks, warn: !options.embedder, sketchTypechecks };
+  const { code, fatal } = part
+    ? await reportPartSystem({ ...reporting, part })
+    : timedPhase('static', () => reportSystem(reporting));
 
   if (fatal) return { code, rendered: null };
 
