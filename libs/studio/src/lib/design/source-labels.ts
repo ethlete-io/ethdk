@@ -383,6 +383,10 @@ const namesTag = (options: { tag: string; attributes: string; words: string[] })
   );
 };
 
+// Matches no text run: once a process holds much regexp code, V8 compiles a new regexp unoptimized, and `[^<]+`
+// then pushes a backtrack entry per character, overflowing the regexp stack on a multi-MB inline script.
+const ELEMENT = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)((?:[^<>"']|"[^"]*"|'[^']*')*)>/gu;
+
 const elementStatesOf = (text: string, words: string[]) => {
   const states: string[] = [];
   const open: { named: boolean; groups: string[] }[] = [];
@@ -392,7 +396,7 @@ const elementStatesOf = (text: string, words: string[]) => {
       groups: new Set(open.filter((entry) => entry.named).flatMap((entry) => entry.groups)),
     });
 
-  for (const [, closing, tag, attributes = ''] of text.matchAll(TOKEN)) {
+  for (const [, closing, tag, attributes = ''] of text.matchAll(ELEMENT)) {
     if (tag === undefined) continue;
 
     const name = tag.toLowerCase();
