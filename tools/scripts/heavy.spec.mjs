@@ -122,6 +122,95 @@ test('a malformed --fetch or unknown own option exits 2', { timeout: 30_000 }, a
   assert.equal((await call(['--on', 'rack', '--cpus', 'x', '--', 'true'])).code, 2);
 });
 
+const setupYarnRemote = () => {
+  const { dir } = setup();
+  const repo = join(dir, 'repo');
+  const cwd = join(repo, 'pkg');
+  mkdirSync(cwd, { recursive: true });
+  const env = {
+    ...process.env,
+    HEAVY_LOCK_PREFIX: join(dir, 'lock'),
+    HEAVY_SSH: join(dir, 'fake-ssh'),
+    HEAVY_REMOTE_RUN: join(dir, 'fake-remote.mjs'),
+    RUN_REGISTRY_DIR: join(dir, 'runs'),
+    HEAVY_SPEC_EXPLICIT: 'explicit',
+    VERDACCIO_SET_WITH_DEFAULT: 'custom',
+  };
+  delete env.HEAVY_MACHINE;
+  delete env.VERDACCIO_NPM_TOKEN;
+  delete env.VERDACCIO_UNSET_WITH_DEFAULT;
+  for (const name of Object.keys(env)) if (name.startsWith('GIT_')) delete env[name];
+  for (const args of [
+    ['init', '--quiet'],
+    ['-c', 'user.name=spec', '-c', 'user.email=spec@localhost', 'commit', '--quiet', '--allow-empty', '-m', 'init'],
+  ]) {
+    const result = spawnSync('git', args, { cwd: repo, env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  }
+  writeFileSync(
+    join(repo, '.yarnrc.yml'),
+    'npmAuthToken: "${VERDACCIO_NPM_TOKEN}"\n' +
+      'npmAuthIdent: "${VERDACCIO_NPM_TOKEN:-}"\n' +
+      'npmRegistryServer: "${VERDACCIO_SET_WITH_DEFAULT:-https://registry.example}"\n' +
+      'npmPublishRegistry: "${VERDACCIO_UNSET_WITH_DEFAULT:-https://registry.example}"\n',
+  );
+  writeFileSync(env.HEAVY_SSH, '#!/bin/sh\necho heavy-probe-ok\n', { mode: 0o755 });
+  const remoteArgs = join(dir, 'remote-args.json');
+  writeFileSync(
+    env.HEAVY_REMOTE_RUN,
+    `import { writeFileSync } from 'node:fs';
+writeFileSync(${JSON.stringify(remoteArgs)}, JSON.stringify(process.argv.slice(2)));
+`,
+  );
+  const run = (options) =>
+    spawnSync(process.execPath, [script, 'run', ...options, '--', 'true'], {
+      cwd,
+      env,
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+  return { env, remoteArgs, run };
+};
+
+test('a remote run forwards set Yarn variables from the snapshot root by name', () => {
+  const { env, remoteArgs, run } = setupYarnRemote();
+  const token = 'spec-token-value';
+  env.VERDACCIO_NPM_TOKEN = token;
+  const result = run(['--on', 'rack', '--env', 'HEAVY_SPEC_EXPLICIT']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!(result.stdout + result.stderr).includes(token), 'the token value appeared in output');
+  for (const name of readdirSync(env.RUN_REGISTRY_DIR).filter((name) => name.endsWith('.log'))) {
+    assert.ok(
+      !readFileSync(join(env.RUN_REGISTRY_DIR, name), 'utf8').includes(token),
+      'the token value appeared in a log',
+    );
+  }
+  assert.ok(existsSync(remoteArgs), result.stderr);
+  const args = JSON.parse(readFileSync(remoteArgs, 'utf8'));
+  assert.ok(!args.includes(token), 'the token value appeared in remote arguments');
+  const forwarded = args.flatMap((arg, index) => (arg === '--env' ? [args[index + 1]] : []));
+  assert.deepEqual(forwarded.sort(), ['HEAVY_SPEC_EXPLICIT', 'VERDACCIO_NPM_TOKEN', 'VERDACCIO_SET_WITH_DEFAULT']);
+});
+
+test('an unset required Yarn variable stops a remote run before the runner starts', () => {
+  const { remoteArgs, run } = setupYarnRemote();
+  const result = run(['--on', 'mac']);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /VERDACCIO_NPM_TOKEN.*export VERDACCIO_NPM_TOKEN.*--on tank/);
+  assert.equal(existsSync(remoteArgs), false);
+  assert.equal(run(['--on', 'tank']).status, 0);
+  assert.equal(run([]).status, 0);
+});
+
+test('an unset required Yarn variable keeps a movable run on a loaded tank', () => {
+  const { env, remoteArgs, run } = setupYarnRemote();
+  env.HEAVY_MAX_LOAD = '0.0001';
+  const result = run(['--movable']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /requires VERDACCIO_NPM_TOKEN[\s\S]*keeping the run on tank/);
+  assert.equal(existsSync(remoteArgs), false);
+});
+
 test('a run writes its temp files into its own TMPDIR, which is gone after the run', async () => {
   const dir = tempDir('heavy-tmp-spec-');
   const root = join(dir, 'tmp');

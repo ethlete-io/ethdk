@@ -31,7 +31,8 @@ const busyExit = 200;
 const forwarded = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const signalNumber = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
 const usage =
-  'usage: heavy.mjs run [--on tank|rack|mac] [--movable] [--fetch <path>]... [--env <name>]... [--forward <port>]... [--yarn-cache] [--cpus <n>] -- <command>';
+  'usage: heavy.mjs run [--on tank|rack|mac] [--movable] [--fetch <path>]... [--env <name>]... [--forward <port>]... [--yarn-cache] [--cpus <n>] -- <command>\n' +
+  '  --forward <port> makes a tank port available on the remote at 127.0.0.1. Repeat for each port.';
 
 const slotFile = (machine, n) => slotFileOf(machine, n, prefix);
 
@@ -158,6 +159,30 @@ const remoteTarget = () => {
   return snapshot;
 };
 
+const yarnRemoteEnv = ({ top, sha }, explicitEnv) => {
+  const git = (args) => spawnSync('git', args, { cwd: top, encoding: 'utf8' });
+  const entry = git(['ls-tree', '--format=%(objectname)', sha, '--', '.yarnrc.yml']);
+  const blob = entry.stdout?.trim();
+  const config = blob && git(['cat-file', 'blob', blob]);
+  if (entry.status !== 0 || (config && config.status !== 0)) {
+    console.error('heavy: cannot read .yarnrc.yml from the snapshot');
+    return undefined;
+  }
+  const env = new Set(explicitEnv);
+  const missing = new Set();
+  const source = (config?.stdout ?? '').replace(/^[ \t]*#.*$/gm, '');
+  for (const [, name, fallback] of source.matchAll(/\$\{([A-Za-z_]\w*)(:-[^}]*)?\}/g)) {
+    if (Object.hasOwn(process.env, name)) env.add(name);
+    else if (fallback === undefined) missing.add(name);
+  }
+  for (const name of missing) {
+    console.error(
+      `heavy: .yarnrc.yml requires ${name} on tank. Set it with export ${name} or run on tank with --on tank.`,
+    );
+  }
+  return missing.size ? undefined : [...env];
+};
+
 const remoteArgv = (target, suite, n, { fetch, env, forward, yarnCache, cpus }) => [
   process.execPath,
   remoteRunScript,
@@ -185,7 +210,15 @@ const run = async (command, wanted, remoteOpts) => {
     console.error(`heavy: ${wanted} is not usable, and a --cpus run has no unlimited fallback`);
     return 1;
   }
-  const snapshot = machines.some((machine) => machine !== 'tank') ? remoteTarget() : undefined;
+  let snapshot = machines.some((machine) => machine !== 'tank') ? remoteTarget() : undefined;
+  if (snapshot) {
+    const env = yarnRemoteEnv(snapshot, remoteOpts.env);
+    if (env) remoteOpts = { ...remoteOpts, env };
+    else if (!wanted && machines.includes('tank')) {
+      console.error('heavy: keeping the run on tank');
+      snapshot = undefined;
+    } else return 2;
+  }
   let remotes = snapshot ? machines.filter((machine) => machine !== 'tank') : [];
   let visualRack;
   if (remotes.includes('rack') && visualRendersOnRack(command)) {

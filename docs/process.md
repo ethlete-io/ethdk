@@ -33,6 +33,8 @@ How the doc session and the builder work. A process change edits this page.
 - Automatic work never waits on a manual approval. If a permission check denies a step, nobody routes around it: the row parks with the denial text, and the doc session plans a tool change.
 - A workflow tweak for Claude sessions (status line, hook, panel, command) ships as a mod in `libs/agent-rules/content/mods`, never only as a script under `~/.claude*`.
 - Every heavy job (design check of a whole project, build, e2e suite, full test run) goes through `node /home/tom/dev/ethlete-sdk/tools/scripts/heavy.mjs run -- <cmd>`, also from other repos; it picks the machine ([routing](../tools/scripts/rack-linux.md#machine-routing)). A server never starts under a slot; one hold lasts at most 15 minutes. An agent stops every process it started before it hands back.
+- For a remote suite that needs a service on tank, pass `--forward <port>` before `--`. The remote connects to the service on tank's network address and makes it available at `127.0.0.1:<port>`. Repeat the flag for each port, for example `heavy.mjs run --on rack --forward 4500 --forward 4501 -- <cmd>`.
+- Remote runs forward variables set on tank that the snapshot's root `.yarnrc.yml` references as `${NAME}` or `${NAME:-default}`. If a required variable is missing, a movable run stays on tank; an `--on rack|mac` run stops: set it with `export NAME` or use `--on tank`.
 - A subagent runs the design check with the CLI `design check --product <p> --part <part>`, never with the MCP tool.
 
 ## Git
