@@ -130,7 +130,8 @@ esac
     expect(run(['sim-open', 'https://example.com']).status).toBe(0);
     expect(run(['sim-swipe', 'edge-back']).status).toBe(0);
     expect(run(['sim-swipe', '5', '20', '200', '30', '0.5']).status).toBe(0);
-    expect(remoteCommands()).toContain('ui swipe --duration 0.3 0 400 200 400');
+    expect(remoteCommands()).toContain('xcrun clang -x objective-c');
+    expect(remoteCommands()).not.toContain('ui swipe --duration 0.3 0 400 200 400');
     expect(remoteCommands()).toContain('ui swipe --duration 0.5 5 20 200 30');
   });
 

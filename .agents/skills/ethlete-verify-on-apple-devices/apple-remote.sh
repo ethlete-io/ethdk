@@ -98,6 +98,17 @@ sim_target() {
   cat "$SIM_UDID_FILE"
 }
 
+sim_edge_back() {
+  local udid skill_dir
+  udid=$(sim_target) || return
+  skill_dir=$(dirname -- "${BASH_SOURCE[0]}")
+  mac "set -e
+       work=\$(mktemp -d)
+       trap 'rm -rf -- \"\$work\"' EXIT
+       xcrun clang -x objective-c -fobjc-arc -framework AppKit -o \"\$work/edge-back\" -
+       \"\$work/edge-back\" $(remote_arg "$udid") \"\${DEVELOPER_DIR:-\$(xcode-select -p)}\"" < "$skill_dir/sim-edge-back.m"
+}
+
 sim_boot() {
   # simctl alone boots headless (black framebuffer, blank keyboard area, no window on
   # the Mac) and openurl right after bootstatus times out - SpringBoard isn't up yet.
@@ -271,7 +282,8 @@ case ${1:-help} in
 
   sim-swipe) # edge-back | <x1> <y1> <x2> <y2> [duration-s] — real touch swipe in device points
     if [[ $# == 2 && $2 == edge-back ]]; then
-      set -- "$1" 0 400 200 400
+      sim_edge_back
+      exit
     fi
     SWIPE_USAGE='sim-swipe edge-back | sim-swipe <x1> <y1> <x2> <y2> [duration-s]'
     (( $# == 5 || $# == 6 )) || usage_error "$SWIPE_USAGE"

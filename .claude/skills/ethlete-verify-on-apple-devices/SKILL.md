@@ -27,7 +27,7 @@ bash <skill-dir>/apple-remote.sh sim-shot safari.png
   `0.0.0.0` and use the dev machine's LAN address and port, for example `http://192.168.1.20:4200/`.
   You can also use a staging URL reachable from the Mac. `localhost` in Simulator Safari refers
   to the Mac. The simulator commands open the supplied URL directly.
-- For real taps, swipes and typing, install idb on the Mac. Run
+- For taps, coordinate swipes and typing, install idb on the Mac. Run
   `brew trust facebook/fb && brew install idb-companion` and install the Python CLI with
   `pip3 install --user fb-idb`. The script expects the CLI under `~/Library/Python/*/bin/idb`.
 - For WebDriver commands, run `safaridriver --enable` on the Mac. For a real iPad, pair it with the Mac
@@ -48,17 +48,22 @@ and [WebKit issue 301756](https://bugs.webkit.org/show_bug.cgi?id=301756) cover 
 | `detect`                                   | Check SSH, available iPhone simulators and paired Apple devices.                                                                                                                               |
 | `sim-open <url> [device]`                  | Boot the requested device if needed and open the URL in Safari. Quote URLs containing shell characters.                                                                                        |
 | `sim-shot [file]`                          | Capture the full display, including Safari chrome and the keyboard. Defaults to `sim.png` in the working directory. Waits first until Safari stops loading (`SIM_LOAD_TIMEOUT`, default 30 s). |
-| `sim-swipe edge-back`                      | Swipe from the left edge toward the center in portrait. Visit two pages in the same Safari tab before testing back navigation.                                                                 |
+| `sim-swipe edge-back`                      | Send a left-edge touch gesture in portrait. Visit two pages in the same Safari tab before testing back navigation.                                                                             |
 | `sim-swipe <x1> <y1> <x2> <y2> [duration]` | Swipe using device points. Duration is in seconds and defaults to 0.3.                                                                                                                         |
 | `sim-tap <x> <y>`                          | Tap at device coordinates. Divide screenshot pixels by the display scale, typically 3 on iPhone 16.                                                                                            |
 | `sim-type <text>`                          | Type into a focused field via idb. iOS autocorrect and capitalization apply.                                                                                                                   |
 | `sim-keyboard on\|off [device]`            | Detach or attach the hardware keyboard preference. Reopen the page afterward.                                                                                                                  |
 | `sim-keyboard-reset [device]`              | Restart Simulator.app and boot the device to restore the soft keys after `sim-type`.                                                                                                           |
-| `sim-stop`                                 | Shut down booted simulators at the end of the session.                                                                                                                                         |
+| `sim-stop`                                 | Shut down the device selected by `sim-open` or `sim-probe` at the end of the session.                                                                                                          |
 
 A cold boot can take about a minute. If a command stalls, check the exact SSH or
 Simulator error and whether Simulator.app is running. Simulator.app provides the UI that
 `sim-shot` captures. Keep the device booted between verification rounds.
+
+`sim-swipe edge-back` compiles `sim-edge-back.m` (bundled next to this skill) with the selected Xcode on the Mac.
+The helper sends an edge-tagged SimulatorKit touch directly to the selected device, so the Simulator
+window can stay in the background. Verified with Xcode 26.3 and iOS 26.3. When running parallel sessions,
+use a separate simulator and a separate existing `TMPDIR` on the machine running the script for each session.
 
 ## Optional Storybook commands
 
