@@ -65,6 +65,7 @@ import { BRACKET_DEFAULTS, BracketRoundHeaderAlign, injectBracketConfig } from '
   providers: [{ provide: BRACKET_CARD_CONTEXT, useExisting: BracketComponent }],
   host: {
     class: 'et-bracket-host',
+    '[class.et-bracket-host--motion]': 'relayoutMotion()',
   },
 })
 export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
@@ -254,6 +255,10 @@ export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
 
   private journeyController = signal<JourneyHighlightController | null>(null);
 
+  private paintedSource = signal<BracketDataSource<TRoundData, TMatchData> | null>(null);
+
+  protected relayoutMotion = computed(() => this.paintedSource() === this.source());
+
   private resolvedLayout = createBracketHostLayout(this.layouts, this.source, this.config);
 
   /**
@@ -409,6 +414,7 @@ export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
   constructor() {
     this.setupJourneyHighlight();
     this.setupLayoutStyles();
+    this.setupRelayoutMotion();
 
     warnUnknownBracketRoundIds(this.source, {
       focusRoundId: this.focusRoundId,
@@ -435,6 +441,23 @@ export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
       for (const styles of this.resolvedLayout().styles ?? []) {
         styleManager.mount(styles);
       }
+    });
+  }
+
+  private setupRelayoutMotion() {
+    const elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+    const host = elementRef.nativeElement;
+
+    // The forced layout commits the new positions while the motion class is still off; adding the class
+    // without it lets the browser fold both into one style change and slide the cells in anyway.
+    afterRenderEffect({
+      earlyRead: () => {
+        const source = this.source();
+        host.getBoundingClientRect();
+
+        return source;
+      },
+      write: (source) => this.paintedSource.set(source()),
     });
   }
 

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, Locator, test } from '@playwright/test';
 import { openStory } from '../support';
 
 const PANEL_STORY_ID = 'components-sports-bracket-adaptive--one-round-panel';
@@ -81,5 +81,57 @@ test.describe('bracket relayout / reduced motion', () => {
 
     await expect(root.locator('.et-bracket-element--match').first()).toHaveCSS('transition-duration', '0s');
     await expect(root.locator('.et-bracket-svg path').first()).toHaveCSS('transition-duration', '0s');
+  });
+});
+
+const SOURCE_SWITCH_STORY_ID = 'components-sports-bracket-adaptive--source-switch';
+
+const movingCellsPerFrame = (root: Locator, trigger: string) =>
+  root.evaluate(async (host, testId) => {
+    const read = () =>
+      Array.from(host.querySelectorAll('.et-bracket-element')).map((cell) => {
+        const rect = cell.getBoundingClientRect();
+
+        return `${Math.round(rect.left)},${Math.round(rect.top)}`;
+      });
+
+    host.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.click();
+
+    const frames: string[][] = [];
+    const start = performance.now();
+
+    await new Promise<void>((resolve) => {
+      const sample = () => {
+        frames.push(read());
+
+        if (performance.now() - start < 400) requestAnimationFrame(sample);
+        else resolve();
+      };
+
+      requestAnimationFrame(sample);
+    });
+
+    const settled = frames[frames.length - 1] ?? [];
+
+    return frames.slice(0, -1).map((frame) => frame.filter((position, index) => position !== settled[index]).length);
+  }, trigger);
+
+test.describe('bracket relayout / a new source', () => {
+  test('draws the new bracket in place instead of sliding the old cells over', async ({ page }) => {
+    const root = await openStory(page, SOURCE_SWITCH_STORY_ID);
+    await expect(root.locator('.et-bracket-element--match').first()).toBeVisible();
+
+    const moving = await movingCellsPerFrame(root, 'next-source');
+
+    expect(moving.every((count) => count === 0)).toBe(true);
+  });
+
+  test('a relayout of the same source still moves the cells', async ({ page }) => {
+    const root = await openStory(page, SOURCE_SWITCH_STORY_ID);
+    await expect(root.locator('.et-bracket-element--match').first()).toBeVisible();
+
+    const moving = await movingCellsPerFrame(root, 'relayout');
+
+    expect(moving.some((count) => count > 0)).toBe(true);
   });
 });

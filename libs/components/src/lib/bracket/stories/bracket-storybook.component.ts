@@ -265,6 +265,54 @@ export class StorybookBracketSqueezeComponent {
 }
 
 /**
+ * One bracket instance fed a second source, the way a stage page swaps one stage's bracket for the next.
+ * `Next source` must draw the new bracket in place; `Relayout` changes only the column width and must
+ * still move the cells.
+ */
+@Component({
+  selector: 'et-sb-bracket-source-switch',
+  template: `
+    <div class="flex items-center gap-2">
+      <button (click)="nextSource()" et-button size="sm" type="button" data-testid="next-source">Next source</button>
+      <button (click)="relayout()" et-button size="sm" type="button" data-testid="relayout">Relayout</button>
+      <span class="text-small" data-testid="source-index">{{ sourceIndex() }}</span>
+    </div>
+
+    <div class="mt-4">
+      <et-bracket
+        [source]="source()"
+        [layouts]="LAYOUTS"
+        [matchNormalizer]="MATCH_NORMALIZER"
+        [columnWidth]="columnWidth()"
+      />
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [BracketComponent, BUTTON_IMPORTS],
+  providers: [provideBracketConfig(BRACKET_DEFAULT_CARDS)],
+})
+export class StorybookBracketSourceSwitchComponent {
+  public sources = input.required<[BracketDataSource<unknown, unknown>, BracketDataSource<unknown, unknown>]>();
+
+  public sourceIndex = signal<0 | 1>(0);
+  public columnWidth = signal(250);
+
+  protected source = computed(() => this.sources()[this.sourceIndex()]);
+
+  protected readonly LAYOUTS = LEFT_TO_RIGHT_LAYOUTS;
+
+  protected readonly MATCH_NORMALIZER = demoMatchNormalizer;
+
+  protected nextSource() {
+    this.sourceIndex.update((index) => (index === 0 ? 1 : 0));
+  }
+
+  protected relayout() {
+    this.columnWidth.update((width) => (width === 250 ? 320 : 250));
+  }
+}
+
+/**
  * The density demo, which binds nothing but `density` - the whole point is that one input resizes the
  * bracket, and every explicit layout binding would override the preset it is meant to show.
  */

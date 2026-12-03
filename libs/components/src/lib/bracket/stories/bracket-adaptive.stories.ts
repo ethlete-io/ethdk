@@ -1,6 +1,6 @@
 import { Meta, StoryFn } from '@storybook/angular';
 import { StorybookBracketAdaptiveComponent } from './bracket-rounds-list-storybook.component';
-import { StorybookBracketSqueezeComponent } from './bracket-storybook.component';
+import { StorybookBracketSourceSwitchComponent, StorybookBracketSqueezeComponent } from './bracket-storybook.component';
 import { generateDoubleEliminationBracket, generateSingleEliminationBracket } from './generate-bracket';
 
 export default {
@@ -66,5 +66,25 @@ export const OneRoundPanel = {
     panelWidth: 360,
     focusInset: 40,
     finalRoundHeaderGap: 60,
+  },
+};
+
+const SourceSwitchTemplate: StoryFn<StorybookBracketSourceSwitchComponent> = (args) => ({
+  props: args,
+  template: `<et-sb-bracket-source-switch [sources]="sources" />`,
+  moduleMetadata: { imports: [StorybookBracketSourceSwitchComponent] },
+});
+
+/**
+ * One bracket fed a second source: the new bracket appears in place, while `Relayout` of the same source
+ * still moves the cells.
+ */
+export const SourceSwitch = {
+  render: SourceSwitchTemplate,
+  args: {
+    sources: [
+      generateDoubleEliminationBracket({ participantCount: 8, includeFinal: true }),
+      generateDoubleEliminationBracket({ participantCount: 16, includeFinal: true }),
+    ],
   },
 };

@@ -853,7 +853,8 @@ property as well as in the attribute, so changing either input moves the whole d
 headers and lines together - as one CSS transition, with no layout per frame.
 `--et-bracket-move-duration` (default `0.2s`) sets its pace and `--et-bracket-move-easing` (default
 `ease`) its curve; under `prefers-reduced-motion` there is
-no transition and the new layout appears at once. Vertical scrolling remains available for tall
+no transition and the new layout appears at once. Only a relayout of the `source` already on screen
+moves: the first render and a new `source` draw the bracket in place. Vertical scrolling remains available for tall
 rounds.
 
 `focusInset` keeps room to the inline start of the focused round: it is subtracted from the

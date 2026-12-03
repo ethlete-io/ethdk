@@ -1,7 +1,6 @@
 @layer components.sdk {
   .et-bracket {
     position: relative;
-    transition: transform var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease);
   }
 
   .et-bracket-round {
@@ -11,7 +10,6 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    transition: transform var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease);
   }
 
   .et-bracket-element {
@@ -21,18 +19,13 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    transition:
-      transform var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease),
-      opacity 0.2s;
+    transition: opacity 0.2s;
   }
 
   /* Placed with left/top, not a transform: sticky offsets its title against the untransformed box, so
      a translated section would pin its title to the box's far end. */
   .et-bracket-section-title {
     position: absolute;
-    transition:
-      left var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease),
-      top var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease);
   }
 
   .et-bracket-section-title::after {
@@ -73,19 +66,44 @@
      */
     path {
       color: var(--et-bracket-line-color, var(--et-surface-border, rgb(255 255 255 / 0.1)));
-      transition:
-        d var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease),
-        opacity 0.2s;
+      transition: opacity 0.2s;
     }
 
     /* The swiss group border color lives in BracketSwissStylesComponent, mounted by swissBracketLayout() —
        a bracket that never draws groups never injects it. */
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  .et-bracket-host--motion {
     .et-bracket,
-    .et-bracket-round,
-    .et-bracket-section-title,
+    .et-bracket-round {
+      transition: transform var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease);
+    }
+
+    .et-bracket-element {
+      transition:
+        transform var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease),
+        opacity 0.2s;
+    }
+
+    .et-bracket-section-title {
+      transition:
+        left var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease),
+        top var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease);
+    }
+
+    .et-bracket-svg path {
+      transition:
+        d var(--et-bracket-move-duration, 0.2s) var(--et-bracket-move-easing, ease),
+        opacity 0.2s;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .et-bracket-host--motion .et-bracket,
+    .et-bracket-host--motion .et-bracket-round,
+    .et-bracket-host--motion .et-bracket-section-title,
+    .et-bracket-host--motion .et-bracket-element,
+    .et-bracket-host--motion .et-bracket-svg path,
     .et-bracket-element,
     .et-bracket-svg path {
       transition: none;
