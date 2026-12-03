@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Must stay the first import: the cache only covers modules loaded after it.
+import './lib/design/compile-cache';
 import { repoInvocation } from '@ethlete/cli-core/invocation';
 import { designCommand } from './lib/design/design-command';
 

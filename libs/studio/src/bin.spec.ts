@@ -1,7 +1,12 @@
+import { getCompileCacheDir } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import { runDesignEntry } from './bin';
 
 describe('runDesignEntry', () => {
+  it('turns on the module compile cache', () => {
+    expect(getCompileCacheDir()).toEqual(expect.any(String));
+  });
+
   it('runs `design --help` like `et design --help`', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
