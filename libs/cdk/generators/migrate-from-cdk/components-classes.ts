@@ -893,6 +893,7 @@ export const COMPONENTS_CLASSES: readonly string[] = [
   'et-scrollable--is-at-end',
   'et-scrollable--is-at-start',
   'et-scrollable--masked',
+  'et-scrollable--placeholder',
   'et-scrollable--sticky-buttons',
   'et-scrollable--sticky-corner-buttons',
   'et-scrollable-body--is-at-end',
