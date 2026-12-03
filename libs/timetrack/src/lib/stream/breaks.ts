@@ -1,4 +1,5 @@
 import { CollectedEvent, PresenceEvent } from '../model/event';
+import { WorklogProposal, syncsInState } from '../model/proposal';
 import { PresenceStatement, statementWindows } from '../model/statement';
 import { BookedRemoteWindow } from '../rows/remote-booking';
 import { DEFAULT_ROUND_OPTIONS, RoundOptions } from '../rows/round';
@@ -466,6 +467,8 @@ const stated = (options: {
   });
 };
 
+type BreakRow = TimeWindow & Partial<Pick<WorklogProposal, 'afterBreak' | 'durationMs' | 'issueKey' | 'state'>>;
+
 /**
  * The day's breaks as the rows leave them, on the increment the rows are snapped to.
  *
@@ -476,15 +479,15 @@ const stated = (options: {
  * and the gap says for how long.
  *
  * A break a row runs through leaves no gap. That break is still drawn, snapped to the increment
- * itself, and `propose` cuts it out of the rows the day builds; a row the reviewer pinned over one
- * keeps it.
+ * itself, and `propose` cuts it out of the rows the day builds. Confirmed work marked as resumed
+ * after a break clips the displayed break at the final row bounds.
  *
  * A measured break outside the rows is dropped, however early the machine was left. With no rows at
  * all there is nothing to read a grid or a gap from, so the measured breaks are returned as they are.
  */
 export const breaksBetweenRows = (options: {
   breaks: readonly BreakWindow[];
-  rows: readonly TimeWindow[];
+  rows: readonly BreakRow[];
   /** The increment the rows were snapped to. A break off that grid is drawn beside rows it cannot line up with. */
   round?: Partial<RoundOptions>;
   /**
@@ -522,8 +525,17 @@ export const breaksBetweenRows = (options: {
       .map((window) => snapped(window, incrementMs)),
   ];
 
+  const resumedWork = options.rows.filter(
+    (row) =>
+      row.afterBreak &&
+      row.issueKey &&
+      row.state &&
+      syncsInState(row.state) &&
+      row.durationMs === row.to.getTime() - row.from.getTime(),
+  );
+
   return stated({
-    breaks: clippedToPresence({ breaks: drawn, presence: options.presence ?? [], incrementMs }),
+    breaks: clippedToPresence({ breaks: drawn, presence: [...(options.presence ?? []), ...resumedWork], incrementMs }),
     statements: options.statements ?? [],
     incrementMs,
   }).sort((a, b) => a.from.getTime() - b.from.getTime());

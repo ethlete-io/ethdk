@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DayRows } from '../rows/build-rows';
 import { CALL_LANE_KEY } from '../rows/lane';
+import { breaksBetweenRows } from '../stream/breaks';
 import { WorkGroup } from '../rows/merge';
 import { Confidence, Evidence } from '../model/evidence';
 import { WorklogProposal } from '../model/proposal';
@@ -88,6 +89,58 @@ const rowFor = (review: DayReview, issueKey: string) => {
 };
 
 describe('reviewDay', () => {
+  it('ends a displayed break at the first confirmed quarter of resumed work', () => {
+    const call = {
+      ...proposal({ issueKey: 'ABC-2', from: '09:45', to: '12:45', minutes: 180 }),
+      laneKey: CALL_LANE_KEY,
+    };
+    const resumed = (from: string, to: string) => ({
+      ...proposal({ issueKey: 'ABC-1', from, to, minutes: 15 }),
+      laneKey: 'repo:/app-a',
+      afterBreak: true,
+    });
+    const review = reviewDay({
+      rows: dayRows({
+        proposals: [call, resumed('13:00', '13:15'), resumed('13:15', '13:30')],
+        unnamed: [
+          {
+            id: 'unnamed:repo:/app-b',
+            from: at('12:45'),
+            to: at('13:00'),
+            durationMs: 15 * MINUTE,
+            observedMs: 15 * MINUTE,
+            laneKey: 'repo:/app-b',
+            description: 'unattended agent activity',
+            confidence: 'likely',
+            evidence: [],
+            state: 'suggested',
+            unattended: true,
+          },
+        ],
+      }),
+    });
+    const drawn = breaksBetweenRows({
+      breaks: [{ from: at('12:45'), to: at('13:11'), locked: false }],
+      rows: review.rows,
+      presence: [{ from: at('09:49'), to: at('12:40') }],
+    });
+    const plan = planTempoSync({
+      proposals: review.rows.filter(isNamedRow),
+      ledger: [],
+      remote: [],
+      issueIdsByKey: new Map([
+        ['ABC-1', '10001'],
+        ['ABC-2', '10002'],
+      ]),
+    });
+
+    expect(plan.creates.map(({ proposal: row }) => [row.issueKey, row.from, row.to, row.durationMs / MINUTE])).toEqual([
+      ['ABC-2', at('09:45'), at('12:45'), 180],
+      ['ABC-1', at('13:00'), at('13:30'), 30],
+    ]);
+    expect(drawn).toEqual([{ from: at('12:45'), to: at('13:00'), locked: false }]);
+  });
+
   it('accepts a well-evidenced row on sight and leaves a weak one awaiting review', () => {
     const review = reviewDay({
       rows: dayRows({
