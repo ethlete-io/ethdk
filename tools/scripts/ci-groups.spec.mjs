@@ -361,7 +361,8 @@ test('a GitHub 5xx or a network error is tried again, a 4xx and the last answer 
 const jobsUrl = 'https://api.github.test/repos/ethlete/sdk/actions/runs/123/jobs?per_page=100';
 
 const runWithJobsResponse = (respond) => {
-  const cwd = fileURLToPath(new URL('../..', import.meta.url));
+  // The push suite runs this spec in a commit export with no .git; canDiff needs a checkout to resolve HEAD.
+  const cwd = process.env['ETHLETE_REPO_ROOT'] ?? fileURLToPath(new URL('../..', import.meta.url));
   const script = fileURLToPath(new URL('./ci-groups.mjs', import.meta.url));
   return spawnSync(
     process.execPath,
