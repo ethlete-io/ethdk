@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { dirname, posix, relative, resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../lazy-typescript';
 import { appFilesOf } from './app-files';
 import { exportedComponentClassesOf, sourceFileOf } from './ts-source';
 import { angularCompilerOf, componentTemplateOf } from './undesigned-branches';
@@ -42,7 +42,11 @@ const fixtureValuesOf = (options: { spec: ts.SourceFile; specFile: string; root:
   const names = new Set<string>();
 
   for (const statement of spec.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteralLike(statement.moduleSpecifier)) continue;
+    if (
+      !loadTypeScript().isImportDeclaration(statement) ||
+      !loadTypeScript().isStringLiteralLike(statement.moduleSpecifier)
+    )
+      continue;
 
     const clause = statement.importClause;
 
@@ -55,12 +59,12 @@ const fixtureValuesOf = (options: { spec: ts.SourceFile; specFile: string; root:
         toPosix(relative(root, resolve(dirname(specFile), specifier))).startsWith('.ethlete/'));
     const bindings = clause.namedBindings;
     const named =
-      bindings && ts.isNamedImports(bindings)
+      bindings && loadTypeScript().isNamedImports(bindings)
         ? bindings.elements.filter((element) => !element.isTypeOnly).map((element) => element.name.text)
         : [];
     const whole = [
       ...(clause.name ? [clause.name.text] : []),
-      ...(bindings && ts.isNamespaceImport(bindings) ? [bindings.name.text] : []),
+      ...(bindings && loadTypeScript().isNamespaceImport(bindings) ? [bindings.name.text] : []),
     ];
 
     [...named, ...whole].filter((name) => fromFixture || FIXTURE_NAME.test(name)).forEach((name) => names.add(name));
@@ -72,10 +76,10 @@ const fixtureValuesOf = (options: { spec: ts.SourceFile; specFile: string; root:
 const valueNamesOf = (node: ts.Node) => {
   const names = new Set<string>();
   const visit = (child: ts.Node) => {
-    if (ts.isTypeNode(child)) return;
-    if (ts.isIdentifier(child)) names.add(child.text);
+    if (loadTypeScript().isTypeNode(child)) return;
+    if (loadTypeScript().isIdentifier(child)) names.add(child.text);
 
-    ts.forEachChild(child, visit);
+    loadTypeScript().forEachChild(child, visit);
   };
 
   visit(node);
@@ -87,9 +91,9 @@ const testCallbacksOf = (spec: ts.SourceFile) => {
   const tests: ts.Node[] = [];
   const setups: ts.Node[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+    if (loadTypeScript().isCallExpression(node) && loadTypeScript().isIdentifier(node.expression)) {
       const callback = node.arguments.find(
-        (argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument),
+        (argument) => loadTypeScript().isArrowFunction(argument) || loadTypeScript().isFunctionExpression(argument),
       );
       const name = node.expression.text;
 
@@ -97,7 +101,7 @@ const testCallbacksOf = (spec: ts.SourceFile) => {
       if (callback && name === 'beforeEach') setups.push(callback);
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(spec);
@@ -109,8 +113,8 @@ const rendersOf = (options: { spec: ts.SourceFile; specFile: string; componentFi
   const { spec, specFile, componentFile, classes } = options;
   const imported = spec.statements.some(
     (statement) =>
-      ts.isImportDeclaration(statement) &&
-      ts.isStringLiteralLike(statement.moduleSpecifier) &&
+      loadTypeScript().isImportDeclaration(statement) &&
+      loadTypeScript().isStringLiteralLike(statement.moduleSpecifier) &&
       statement.moduleSpecifier.text.startsWith('.') &&
       resolve(dirname(specFile), `${statement.moduleSpecifier.text}.ts`) === componentFile &&
       !statement.importClause?.isTypeOnly &&

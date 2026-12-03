@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { dirname, join, relative, resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { sourceFileOf as moduleFileOf } from '../../vite-paths';
 import { ResolvedProduct } from '../resolve-product';
 import { linkedComponentOf } from '../sketch/part-definition';
@@ -19,16 +19,16 @@ const filesUnder = (dir: string): string[] =>
   });
 
 const propertyNameOf = (node: ts.Node | undefined) =>
-  node && (ts.isIdentifier(node) || ts.isStringLiteral(node)) ? node.text : undefined;
+  node && (loadTypeScript().isIdentifier(node) || loadTypeScript().isStringLiteral(node)) ? node.text : undefined;
 
 const componentOf = (node: ts.Expression | undefined) => {
   while (
     node &&
-    (ts.isAsExpression(node) ||
-      ts.isNonNullExpression(node) ||
-      ts.isParenthesizedExpression(node) ||
-      ts.isSatisfiesExpression(node) ||
-      ts.isTypeAssertionExpression(node))
+    (loadTypeScript().isAsExpression(node) ||
+      loadTypeScript().isNonNullExpression(node) ||
+      loadTypeScript().isParenthesizedExpression(node) ||
+      loadTypeScript().isSatisfiesExpression(node) ||
+      loadTypeScript().isTypeAssertionExpression(node))
   )
     node = node.expression;
 
@@ -48,19 +48,23 @@ const targetsOf = (file: string) => {
   const localClasses = new Set<string>();
 
   for (const statement of parsed.statements) {
-    if (ts.isClassDeclaration(statement) && statement.name) localClasses.add(statement.name.text);
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (loadTypeScript().isClassDeclaration(statement) && statement.name) localClasses.add(statement.name.text);
+    if (
+      !loadTypeScript().isImportDeclaration(statement) ||
+      !loadTypeScript().isStringLiteral(statement.moduleSpecifier)
+    )
+      continue;
 
     const specifier = statement.moduleSpecifier.text;
     const clause = statement.importClause;
     const bindings = clause?.namedBindings;
 
     if (clause?.name) imports.set(clause.name.text, specifier);
-    if (bindings && ts.isNamespaceImport(bindings)) {
+    if (bindings && loadTypeScript().isNamespaceImport(bindings)) {
       imports.set(bindings.name.text, specifier);
       if (specifier === '@ethlete/components') overlayNamespaces.add(bindings.name.text);
     }
-    if (bindings && ts.isNamedImports(bindings)) {
+    if (bindings && loadTypeScript().isNamedImports(bindings)) {
       for (const binding of bindings.elements) {
         imports.set(binding.name.text, specifier);
         if (
@@ -83,22 +87,22 @@ const targetsOf = (file: string) => {
     const target = componentOf(expression);
 
     if (!target) return;
-    if (ts.isIdentifier(target)) {
+    if (loadTypeScript().isIdentifier(target)) {
       addModule(imports.get(target.text));
       if (localClasses.has(target.text)) targets.add(file);
-    } else if (ts.isPropertyAccessExpression(target) && ts.isIdentifier(target.expression))
+    } else if (loadTypeScript().isPropertyAccessExpression(target) && loadTypeScript().isIdentifier(target.expression))
       addModule(imports.get(target.expression.text));
   };
   const isInjection = (expression: ts.Expression | undefined) => {
-    if (!expression || !ts.isCallExpression(expression)) return false;
+    if (!expression || !loadTypeScript().isCallExpression(expression)) return false;
 
     const callee = expression.expression;
 
     return (
-      (ts.isIdentifier(callee) && overlayFactories.has(callee.text)) ||
-      (ts.isPropertyAccessExpression(callee) &&
+      (loadTypeScript().isIdentifier(callee) && overlayFactories.has(callee.text)) ||
+      (loadTypeScript().isPropertyAccessExpression(callee) &&
         callee.name.text === 'injectOverlayManager' &&
-        ts.isIdentifier(callee.expression) &&
+        loadTypeScript().isIdentifier(callee.expression) &&
         overlayNamespaces.has(callee.expression.text))
     );
   };
@@ -106,23 +110,31 @@ const targetsOf = (file: string) => {
   const overlayFields = new Set<string>();
   const calls: ts.CallExpression[] = [];
   const readLazyTarget = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    if (loadTypeScript().isCallExpression(node) && node.expression.kind === loadTypeScript().SyntaxKind.ImportKeyword) {
       const specifier = node.arguments[0];
 
-      if (specifier && ts.isStringLiteralLike(specifier)) addModule(specifier.text);
+      if (specifier && loadTypeScript().isStringLiteralLike(specifier)) addModule(specifier.text);
     }
-    if (ts.isReturnStatement(node)) addTarget(node.expression);
-    if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) addTarget(node.body);
+    if (loadTypeScript().isReturnStatement(node)) addTarget(node.expression);
+    if (loadTypeScript().isArrowFunction(node) && !loadTypeScript().isBlock(node.body)) addTarget(node.body);
 
-    ts.forEachChild(node, readLazyTarget);
+    loadTypeScript().forEachChild(node, readLazyTarget);
   };
   const visit = (node: ts.Node) => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && isInjection(node.initializer))
+    if (
+      loadTypeScript().isVariableDeclaration(node) &&
+      loadTypeScript().isIdentifier(node.name) &&
+      isInjection(node.initializer)
+    )
       overlayVariables.add(node.name.text);
-    if (ts.isPropertyDeclaration(node) && ts.isIdentifier(node.name) && isInjection(node.initializer))
+    if (
+      loadTypeScript().isPropertyDeclaration(node) &&
+      loadTypeScript().isIdentifier(node.name) &&
+      isInjection(node.initializer)
+    )
       overlayFields.add(node.name.text);
-    if (ts.isCallExpression(node)) calls.push(node);
-    if (ts.isPropertyAssignment(node)) {
+    if (loadTypeScript().isCallExpression(node)) calls.push(node);
+    if (loadTypeScript().isPropertyAssignment(node)) {
       const name = propertyNameOf(node.name);
 
       if (name === 'loadComponent') readLazyTarget(node.initializer);
@@ -136,7 +148,7 @@ const targetsOf = (file: string) => {
         addTarget(node.initializer);
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(parsed);
@@ -144,14 +156,14 @@ const targetsOf = (file: string) => {
   for (const call of calls) {
     const callee = call.expression;
 
-    if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'open') continue;
+    if (!loadTypeScript().isPropertyAccessExpression(callee) || callee.name.text !== 'open') continue;
 
     const receiver = callee.expression;
     const overlay =
       isInjection(receiver) ||
-      (ts.isIdentifier(receiver) && overlayVariables.has(receiver.text)) ||
-      (ts.isPropertyAccessExpression(receiver) &&
-        receiver.expression.kind === ts.SyntaxKind.ThisKeyword &&
+      (loadTypeScript().isIdentifier(receiver) && overlayVariables.has(receiver.text)) ||
+      (loadTypeScript().isPropertyAccessExpression(receiver) &&
+        receiver.expression.kind === loadTypeScript().SyntaxKind.ThisKeyword &&
         overlayFields.has(receiver.name.text));
 
     if (!overlay) continue;
@@ -159,10 +171,14 @@ const targetsOf = (file: string) => {
     const target = componentOf(call.arguments[0]);
 
     addTarget(target);
-    if (!target || !ts.isIdentifier(target) || imports.has(target.text)) continue;
+    if (!target || !loadTypeScript().isIdentifier(target) || imports.has(target.text)) continue;
 
     for (let owner: ts.Node = call.parent; owner !== parsed; owner = owner.parent) {
-      if (!ts.isArrowFunction(owner) || !ts.isVariableDeclaration(owner.parent) || !ts.isIdentifier(owner.parent.name))
+      if (
+        !loadTypeScript().isArrowFunction(owner) ||
+        !loadTypeScript().isVariableDeclaration(owner.parent) ||
+        !loadTypeScript().isIdentifier(owner.parent.name)
+      )
         continue;
 
       const index = owner.parameters.findIndex((parameter) => propertyNameOf(parameter.name) === target.text);
@@ -172,7 +188,8 @@ const targetsOf = (file: string) => {
       const name = owner.parent.name.text;
 
       for (const caller of calls)
-        if (ts.isIdentifier(caller.expression) && caller.expression.text === name) addTarget(caller.arguments[index]);
+        if (loadTypeScript().isIdentifier(caller.expression) && caller.expression.text === name)
+          addTarget(caller.arguments[index]);
 
       break;
     }

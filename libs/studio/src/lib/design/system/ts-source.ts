@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../lazy-typescript';
 
 const PER_SOURCE_LIMIT = 512;
 
@@ -32,13 +32,15 @@ export const perSource = <T>(of: (source: string) => T): ((source: string) => T)
 };
 
 /** The syntax tree of a TS source, parsed once per text and shared by every caller, so never mutate it. */
-export const sourceFileOf = perSource((source) => ts.createSourceFile('part.ts', source, ts.ScriptTarget.Latest, true));
+export const sourceFileOf = perSource((source) =>
+  loadTypeScript().createSourceFile('part.ts', source, loadTypeScript().ScriptTarget.Latest, true),
+);
 
 const nodesOf = perSource((source) => {
   const nodes: ts.Node[] = [];
   const visit = (node: ts.Node) => {
     nodes.push(node);
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(sourceFileOf(source));
@@ -48,17 +50,19 @@ const nodesOf = perSource((source) => {
 
 /** The module specifiers a TS file imports, static and dynamic. */
 export const importsOf = perSource((source) =>
-  ts.preProcessFile(source, true, true).importedFiles.map((imported) => imported.fileName),
+  loadTypeScript()
+    .preProcessFile(source, true, true)
+    .importedFiles.map((imported) => imported.fileName),
 );
 
 /** The text of each string literal and template chunk, so markup and inline CSS can be scanned. */
 export const textsOf = perSource((source) =>
   nodesOf(source).flatMap((node) =>
-    ts.isStringLiteral(node) ||
-    ts.isNoSubstitutionTemplateLiteral(node) ||
-    ts.isTemplateHead(node) ||
-    ts.isTemplateMiddle(node) ||
-    ts.isTemplateTail(node)
+    loadTypeScript().isStringLiteral(node) ||
+    loadTypeScript().isNoSubstitutionTemplateLiteral(node) ||
+    loadTypeScript().isTemplateHead(node) ||
+    loadTypeScript().isTemplateMiddle(node) ||
+    loadTypeScript().isTemplateTail(node)
       ? [node.text]
       : [],
   ),
@@ -67,35 +71,37 @@ export const textsOf = perSource((source) =>
 /** The name of each function a TS file calls, `requestAnimationFrame` for `window.requestAnimationFrame(…)` too. */
 export const calledNamesOf = perSource((source) =>
   nodesOf(source).flatMap((node) => {
-    if (!ts.isCallExpression(node)) return [];
+    if (!loadTypeScript().isCallExpression(node)) return [];
 
     const callee = node.expression;
 
-    if (ts.isIdentifier(callee)) return [callee.text];
-    if (ts.isPropertyAccessExpression(callee)) return [callee.name.text];
+    if (loadTypeScript().isIdentifier(callee)) return [callee.text];
+    if (loadTypeScript().isPropertyAccessExpression(callee)) return [callee.name.text];
 
     return [];
   }),
 );
 
 const hasExportKeyword = (node: ts.Node) =>
-  ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+  loadTypeScript().canHaveModifiers(node) &&
+  (loadTypeScript().getModifiers(node) ?? []).some((m) => m.kind === loadTypeScript().SyntaxKind.ExportKeyword);
 
 const hasDefaultKeyword = (node: ts.Node) =>
-  ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+  loadTypeScript().canHaveModifiers(node) &&
+  (loadTypeScript().getModifiers(node) ?? []).some((m) => m.kind === loadTypeScript().SyntaxKind.DefaultKeyword);
 
 const declaredNamesOf = (statement: ts.Statement): string[] => {
-  if (ts.isVariableStatement(statement))
+  if (loadTypeScript().isVariableStatement(statement))
     return statement.declarationList.declarations.flatMap((declaration) =>
-      ts.isIdentifier(declaration.name) ? [declaration.name.text] : [],
+      loadTypeScript().isIdentifier(declaration.name) ? [declaration.name.text] : [],
     );
   if (hasDefaultKeyword(statement)) return ['default'];
   if (
-    (ts.isFunctionDeclaration(statement) ||
-      ts.isClassDeclaration(statement) ||
-      ts.isInterfaceDeclaration(statement) ||
-      ts.isTypeAliasDeclaration(statement) ||
-      ts.isEnumDeclaration(statement)) &&
+    (loadTypeScript().isFunctionDeclaration(statement) ||
+      loadTypeScript().isClassDeclaration(statement) ||
+      loadTypeScript().isInterfaceDeclaration(statement) ||
+      loadTypeScript().isTypeAliasDeclaration(statement) ||
+      loadTypeScript().isEnumDeclaration(statement)) &&
     statement.name
   )
     return [statement.name.text];
@@ -106,9 +112,9 @@ const declaredNamesOf = (statement: ts.Statement): string[] => {
 /** The names a TS module exports, `default` for its default export; a bare `export *` adds none. */
 export const exportedNamesOf = (source: string): string[] =>
   sourceFileOf(source).statements.flatMap((statement) => {
-    if (ts.isExportAssignment(statement)) return ['default'];
-    if (ts.isExportDeclaration(statement))
-      return statement.exportClause && ts.isNamedExports(statement.exportClause)
+    if (loadTypeScript().isExportAssignment(statement)) return ['default'];
+    if (loadTypeScript().isExportDeclaration(statement))
+      return statement.exportClause && loadTypeScript().isNamedExports(statement.exportClause)
         ? statement.exportClause.elements.map((element) => element.name.text)
         : [];
 
@@ -122,7 +128,7 @@ export const exportedNamesOf = (source: string): string[] =>
 export const importedNamesOf = (source: string): Map<string, Set<string>> => {
   const taken = new Map<string, Set<string>>();
   const take = (specifier: ts.Expression | undefined, names: string[]) => {
-    if (!specifier || !ts.isStringLiteralLike(specifier)) return;
+    if (!specifier || !loadTypeScript().isStringLiteralLike(specifier)) return;
 
     const known = taken.get(specifier.text) ?? new Set<string>();
 
@@ -131,27 +137,30 @@ export const importedNamesOf = (source: string): Map<string, Set<string>> => {
   };
 
   for (const node of nodesOf(source)) {
-    if (ts.isImportDeclaration(node)) {
+    if (loadTypeScript().isImportDeclaration(node)) {
       const clause = node.importClause;
       const bindings = clause?.namedBindings;
 
       take(node.moduleSpecifier, [
         ...(clause?.name ? ['default'] : []),
-        ...(bindings && ts.isNamespaceImport(bindings) ? ['*'] : []),
-        ...(bindings && ts.isNamedImports(bindings)
+        ...(bindings && loadTypeScript().isNamespaceImport(bindings) ? ['*'] : []),
+        ...(bindings && loadTypeScript().isNamedImports(bindings)
           ? bindings.elements.map((element) => (element.propertyName ?? element.name).text)
           : []),
       ]);
-    } else if (ts.isExportDeclaration(node)) {
+    } else if (loadTypeScript().isExportDeclaration(node)) {
       const clause = node.exportClause;
 
       take(
         node.moduleSpecifier,
-        clause && ts.isNamedExports(clause)
+        clause && loadTypeScript().isNamedExports(clause)
           ? clause.elements.map((element) => (element.propertyName ?? element.name).text)
           : ['*'],
       );
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    } else if (
+      loadTypeScript().isCallExpression(node) &&
+      node.expression.kind === loadTypeScript().SyntaxKind.ImportKeyword
+    ) {
       take(node.arguments[0], ['*']);
     }
   }
@@ -162,14 +171,14 @@ export const importedNamesOf = (source: string): Map<string, Set<string>> => {
 /** The exported (not default) classes of a TS module that carry an Angular `@Component` decorator. */
 export const exportedComponentClassesOf = (source: string): string[] =>
   sourceFileOf(source).statements.flatMap((statement) =>
-    ts.isClassDeclaration(statement) &&
+    loadTypeScript().isClassDeclaration(statement) &&
     statement.name &&
     hasExportKeyword(statement) &&
     !hasDefaultKeyword(statement) &&
-    (ts.getDecorators(statement) ?? []).some(
+    (loadTypeScript().getDecorators(statement) ?? []).some(
       (decorator) =>
-        ts.isCallExpression(decorator.expression) &&
-        ts.isIdentifier(decorator.expression.expression) &&
+        loadTypeScript().isCallExpression(decorator.expression) &&
+        loadTypeScript().isIdentifier(decorator.expression.expression) &&
         decorator.expression.expression.text === 'Component',
     )
       ? [statement.name.text]

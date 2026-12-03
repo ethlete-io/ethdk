@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'fs';
 import { dirname, resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../lazy-typescript';
 import { InputInitial } from './dropped-props';
 import { sourceFileOf } from './ts-source';
 
@@ -18,13 +18,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const literalValueOf = (expression: ts.Expression | undefined | null): Value => {
   if (expression === undefined) return undefined;
   if (expression === null) return UNKNOWN;
-  if (ts.isStringLiteralLike(expression)) return expression.text;
-  if (ts.isNumericLiteral(expression)) return Number(expression.text);
-  if (expression.kind === ts.SyntaxKind.TrueKeyword) return true;
-  if (expression.kind === ts.SyntaxKind.FalseKeyword) return false;
-  if (expression.kind === ts.SyntaxKind.NullKeyword) return null;
-  if (ts.isIdentifier(expression) && expression.text === 'undefined') return undefined;
-  if (ts.isArrayLiteralExpression(expression) && expression.elements.length === 0) return [];
+  if (loadTypeScript().isStringLiteralLike(expression)) return expression.text;
+  if (loadTypeScript().isNumericLiteral(expression)) return Number(expression.text);
+  if (expression.kind === loadTypeScript().SyntaxKind.TrueKeyword) return true;
+  if (expression.kind === loadTypeScript().SyntaxKind.FalseKeyword) return false;
+  if (expression.kind === loadTypeScript().SyntaxKind.NullKeyword) return null;
+  if (loadTypeScript().isIdentifier(expression) && expression.text === 'undefined') return undefined;
+  if (loadTypeScript().isArrayLiteralExpression(expression) && expression.elements.length === 0) return [];
 
   return UNKNOWN;
 };
@@ -34,18 +34,18 @@ export const componentTemplateOf = (file: string): string | null => {
   const text = readFileSync(file, 'utf8');
   let found: string | null = null;
   const visit = (node: ts.Node) => {
-    if (found === null && ts.isPropertyAssignment(node) && ts.isIdentifier(node.name)) {
+    if (found === null && loadTypeScript().isPropertyAssignment(node) && loadTypeScript().isIdentifier(node.name)) {
       const value = node.initializer;
 
-      if (node.name.text === 'template' && ts.isStringLiteralLike(value)) found = value.text;
-      if (node.name.text === 'templateUrl' && ts.isStringLiteralLike(value)) {
+      if (node.name.text === 'template' && loadTypeScript().isStringLiteralLike(value)) found = value.text;
+      if (node.name.text === 'templateUrl' && loadTypeScript().isStringLiteralLike(value)) {
         const path = resolve(dirname(file), value.text);
 
         found = existsSync(path) ? readFileSync(path, 'utf8') : null;
       }
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(sourceFileOf(text));
@@ -210,15 +210,15 @@ const declaredValuesOf = (type: string | null): Value[] => {
 
   const alias = sourceFileOf(`type Input = ${type};`).statements[0];
 
-  if (!alias || !ts.isTypeAliasDeclaration(alias)) return [];
+  if (!alias || !loadTypeScript().isTypeAliasDeclaration(alias)) return [];
 
-  const members = ts.isUnionTypeNode(alias.type) ? alias.type.types : [alias.type];
+  const members = loadTypeScript().isUnionTypeNode(alias.type) ? alias.type.types : [alias.type];
 
   return members.flatMap((member): Value[] => {
-    if (member.kind === ts.SyntaxKind.BooleanKeyword) return [true, false];
-    if (member.kind === ts.SyntaxKind.UndefinedKeyword) return [undefined];
+    if (member.kind === loadTypeScript().SyntaxKind.BooleanKeyword) return [true, false];
+    if (member.kind === loadTypeScript().SyntaxKind.UndefinedKeyword) return [undefined];
 
-    return ts.isLiteralTypeNode(member) ? [literalValueOf(member.literal)] : [];
+    return loadTypeScript().isLiteralTypeNode(member) ? [literalValueOf(member.literal)] : [];
   });
 };
 

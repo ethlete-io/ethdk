@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { harnessOf } from '../harness-map';
 import { Problem } from '../problem';
 import { ResolvedProduct } from '../resolve-product';
@@ -36,15 +36,15 @@ const commandsIn = (text: string) => visibleTextIn(text).filter((line) => COMMAN
 const commandsInScript = perSource((source) => {
   const found: string[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isNoSubstitutionTemplateLiteral(node) || ts.isStringLiteral(node)) {
+    if (loadTypeScript().isNoSubstitutionTemplateLiteral(node) || loadTypeScript().isStringLiteral(node)) {
       if (node.text.includes('<')) found.push(...commandsIn(node.text));
-    } else if (ts.isTemplateExpression(node)) {
+    } else if (loadTypeScript().isTemplateExpression(node)) {
       const text = node.head.text + node.templateSpans.map((span) => '\u0001' + span.literal.text).join('');
 
       if (text.includes('<')) found.push(...commandsIn(text));
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(sourceFileOf(source));

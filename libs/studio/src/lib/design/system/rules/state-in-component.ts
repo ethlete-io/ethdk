@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { Problem } from '../problem';
 import { ResolvedProduct } from '../resolve-product';
 import { partLinkOf, stateLiteralPropsOf } from '../sketch/part-definition';
@@ -13,10 +13,12 @@ type PhaseUnion = { name: string; values: string[] };
 const PHASE_NAME = /(?:phase|state)$/iu;
 
 const literalsOf = (type: ts.TypeNode): string[] | null => {
-  if (!ts.isUnionTypeNode(type)) return null;
+  if (!loadTypeScript().isUnionTypeNode(type)) return null;
 
   const values = type.types.flatMap((member) =>
-    ts.isLiteralTypeNode(member) && ts.isStringLiteral(member.literal) ? [member.literal.text] : [],
+    loadTypeScript().isLiteralTypeNode(member) && loadTypeScript().isStringLiteral(member.literal)
+      ? [member.literal.text]
+      : [],
   );
 
   return values.length > 1 ? values : null;
@@ -25,12 +27,12 @@ const literalsOf = (type: ts.TypeNode): string[] | null => {
 const SIGNAL_INPUTS = new Set(['input', 'model']);
 
 const inputTypeOf = (initializer: ts.Expression | undefined) => {
-  if (!initializer || !ts.isCallExpression(initializer)) return undefined;
+  if (!initializer || !loadTypeScript().isCallExpression(initializer)) return undefined;
 
   const callee = initializer.expression;
-  const name = ts.isIdentifier(callee)
+  const name = loadTypeScript().isIdentifier(callee)
     ? callee.text
-    : ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)
+    : loadTypeScript().isPropertyAccessExpression(callee) && loadTypeScript().isIdentifier(callee.expression)
       ? callee.expression.text
       : null;
 
@@ -43,21 +45,21 @@ export const phaseUnionsOf = perSource((source): PhaseUnion[] => {
   const aliases = new Map<string, string[]>();
   const found: PhaseUnion[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isTypeAliasDeclaration(node)) {
+    if (loadTypeScript().isTypeAliasDeclaration(node)) {
       const values = literalsOf(node.type);
 
       if (values) aliases.set(node.name.text, values);
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
   const collect = (node: ts.Node) => {
-    if (ts.isPropertyDeclaration(node) && ts.isIdentifier(node.name)) {
+    if (loadTypeScript().isPropertyDeclaration(node) && loadTypeScript().isIdentifier(node.name)) {
       const type = inputTypeOf(node.initializer);
-      const members = type && ts.isUnionTypeNode(type) ? type.types : type ? [type] : [];
+      const members = type && loadTypeScript().isUnionTypeNode(type) ? type.types : type ? [type] : [];
 
       for (const member of members) {
-        if (ts.isTypeReferenceNode(member) && ts.isIdentifier(member.typeName)) {
+        if (loadTypeScript().isTypeReferenceNode(member) && loadTypeScript().isIdentifier(member.typeName)) {
           const values = aliases.get(member.typeName.text);
 
           if (values && PHASE_NAME.test(member.typeName.text)) found.push({ name: member.typeName.text, values });
@@ -69,7 +71,7 @@ export const phaseUnionsOf = perSource((source): PhaseUnion[] => {
       if (inline && PHASE_NAME.test(node.name.text)) found.push({ name: node.name.text, values: inline });
     }
 
-    ts.forEachChild(node, collect);
+    loadTypeScript().forEachChild(node, collect);
   };
 
   visit(file);

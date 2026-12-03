@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { Problem } from '../problem';
 import { ResolvedProduct } from '../resolve-product';
 import { skipRule } from '../rule-skips';
@@ -38,8 +38,9 @@ const nativeTitleLinesIn = (source: string) => {
   const visit = (node: ts.Node) => {
     const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line;
 
-    if (ts.isNoSubstitutionTemplateLiteral(node) || ts.isStringLiteral(node)) scan(node.text, line);
-    else if (ts.isTemplateExpression(node)) {
+    if (loadTypeScript().isNoSubstitutionTemplateLiteral(node) || loadTypeScript().isStringLiteral(node))
+      scan(node.text, line);
+    else if (loadTypeScript().isTemplateExpression(node)) {
       scan(
         node.head.text +
           node.templateSpans
@@ -54,7 +55,7 @@ const nativeTitleLinesIn = (source: string) => {
       );
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);

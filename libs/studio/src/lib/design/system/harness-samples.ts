@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../lazy-typescript';
 import { harnessOf } from './harness-map';
 import { ResolvedProduct } from './resolve-product';
 import { sourceFileOf } from './ts-source';
@@ -10,14 +10,14 @@ const TEMPLATES_EXPORT = 'DESIGN_HARNESS_TEMPLATES';
 
 const exportedObjectOf = (source: string, exportName: string) => {
   for (const statement of sourceFileOf(source).statements) {
-    if (!ts.isVariableStatement(statement)) continue;
+    if (!loadTypeScript().isVariableStatement(statement)) continue;
 
     for (const declaration of statement.declarationList.declarations)
       if (
-        ts.isIdentifier(declaration.name) &&
+        loadTypeScript().isIdentifier(declaration.name) &&
         declaration.name.text === exportName &&
         declaration.initializer &&
-        ts.isObjectLiteralExpression(declaration.initializer)
+        loadTypeScript().isObjectLiteralExpression(declaration.initializer)
       )
         return declaration.initializer;
   }
@@ -30,16 +30,20 @@ const samplesObjectOf = (source: string) => exportedObjectOf(source, SAMPLES_EXP
 const readPropsOf = (body: ts.Node, parameter: string) => {
   const names: string[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isElementAccessExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === parameter) {
-      if (ts.isStringLiteralLike(node.argumentExpression)) names.push(node.argumentExpression.text);
+    if (
+      loadTypeScript().isElementAccessExpression(node) &&
+      loadTypeScript().isIdentifier(node.expression) &&
+      node.expression.text === parameter
+    ) {
+      if (loadTypeScript().isStringLiteralLike(node.argumentExpression)) names.push(node.argumentExpression.text);
     } else if (
-      ts.isPropertyAccessExpression(node) &&
-      ts.isIdentifier(node.expression) &&
+      loadTypeScript().isPropertyAccessExpression(node) &&
+      loadTypeScript().isIdentifier(node.expression) &&
       node.expression.text === parameter
     )
       names.push(node.name.text);
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(body);
@@ -50,12 +54,15 @@ const readPropsOf = (body: ts.Node, parameter: string) => {
 const derivedPropsOf = (body: ts.Node, reads: (node: ts.Node) => boolean) => {
   const names: string[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name))) {
+    if (
+      loadTypeScript().isPropertyAssignment(node) &&
+      (loadTypeScript().isIdentifier(node.name) || loadTypeScript().isStringLiteralLike(node.name))
+    ) {
       let read = false;
       const find = (inner: ts.Node) => {
         if (reads(inner)) read = true;
 
-        ts.forEachChild(inner, find);
+        loadTypeScript().forEachChild(inner, find);
       };
 
       find(node.initializer);
@@ -63,7 +70,7 @@ const derivedPropsOf = (body: ts.Node, reads: (node: ts.Node) => boolean) => {
       if (read) names.push(node.name.text);
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(body);
@@ -80,28 +87,29 @@ export const harnessSampledPropsOf = (options: { source: string; part: string })
   const samples = samplesObjectOf(options.source);
   const property = samples?.properties.find(
     (candidate): candidate is ts.PropertyAssignment =>
-      ts.isPropertyAssignment(candidate) &&
-      (ts.isStringLiteralLike(candidate.name) || ts.isIdentifier(candidate.name)) &&
+      loadTypeScript().isPropertyAssignment(candidate) &&
+      (loadTypeScript().isStringLiteralLike(candidate.name) || loadTypeScript().isIdentifier(candidate.name)) &&
       candidate.name.text === options.part,
   );
   const sample = property?.initializer;
 
-  if (!sample || !(ts.isArrowFunction(sample) || ts.isFunctionExpression(sample))) return [];
+  if (!sample || !(loadTypeScript().isArrowFunction(sample) || loadTypeScript().isFunctionExpression(sample)))
+    return [];
 
   const parameter = sample.parameters[0]?.name;
 
   if (!parameter) return [];
-  if (ts.isIdentifier(parameter)) {
+  if (loadTypeScript().isIdentifier(parameter)) {
     const text = parameter.text;
     const derived = derivedPropsOf(sample.body, (node) => readPropsOf(node, text).length > 0);
 
     return [...new Set([...readPropsOf(sample.body, text), ...derived])];
   }
-  if (!ts.isObjectBindingPattern(parameter)) return [];
+  if (!loadTypeScript().isObjectBindingPattern(parameter)) return [];
 
   const locals = new Set(
     parameter.elements.flatMap((element) =>
-      !element.dotDotDotToken && ts.isIdentifier(element.name) ? [element.name.text] : [],
+      !element.dotDotDotToken && loadTypeScript().isIdentifier(element.name) ? [element.name.text] : [],
     ),
   );
   const destructured = parameter.elements.flatMap((element) => {
@@ -109,9 +117,9 @@ export const harnessSampledPropsOf = (options: { source: string; part: string })
 
     const name = element.propertyName ?? element.name;
 
-    return ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? [name.text] : [];
+    return loadTypeScript().isIdentifier(name) || loadTypeScript().isStringLiteralLike(name) ? [name.text] : [];
   });
-  const derived = derivedPropsOf(sample.body, (node) => ts.isIdentifier(node) && locals.has(node.text));
+  const derived = derivedPropsOf(sample.body, (node) => loadTypeScript().isIdentifier(node) && locals.has(node.text));
 
   return [...new Set([...destructured, ...derived])];
 };
@@ -145,27 +153,34 @@ export const productSampledPropsOf = (options: {
   return file === null ? [] : harnessSampledPropsOf({ source: readFileSync(file, 'utf8'), part: options.part });
 };
 
-const nameOf = (name: ts.PropertyName) => (ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : null);
+const nameOf = (name: ts.PropertyName) =>
+  loadTypeScript().isIdentifier(name) || loadTypeScript().isStringLiteralLike(name) ? name.text : null;
 
 const templateKeysOfClass = (source: string, className: string) => {
   const keys: string[] = [];
 
   for (const statement of sourceFileOf(source).statements) {
-    if (!ts.isClassDeclaration(statement) || statement.name?.text !== className) continue;
+    if (!loadTypeScript().isClassDeclaration(statement) || statement.name?.text !== className) continue;
 
     const method = statement.members.find(
       (member): member is ts.MethodDeclaration =>
-        ts.isMethodDeclaration(member) && ts.isIdentifier(member.name) && member.name.text === 'templates',
+        loadTypeScript().isMethodDeclaration(member) &&
+        loadTypeScript().isIdentifier(member.name) &&
+        member.name.text === 'templates',
     );
     const visit = (node: ts.Node) => {
-      if (ts.isReturnStatement(node) && node.expression && ts.isObjectLiteralExpression(node.expression))
+      if (
+        loadTypeScript().isReturnStatement(node) &&
+        node.expression &&
+        loadTypeScript().isObjectLiteralExpression(node.expression)
+      )
         for (const property of node.expression.properties) {
           const name = property.name ? nameOf(property.name) : null;
 
           if (name !== null) keys.push(name);
         }
 
-      ts.forEachChild(node, visit);
+      loadTypeScript().forEachChild(node, visit);
     };
 
     if (method?.body) visit(method.body);
@@ -182,10 +197,10 @@ export const harnessFedPropsOf = (options: { source: string; sources: readonly s
   const templates = exportedObjectOf(options.source, TEMPLATES_EXPORT);
   const property = templates?.properties.find(
     (candidate): candidate is ts.PropertyAssignment =>
-      ts.isPropertyAssignment(candidate) && nameOf(candidate.name) === options.part,
+      loadTypeScript().isPropertyAssignment(candidate) && nameOf(candidate.name) === options.part,
   );
 
-  if (!property || !ts.isIdentifier(property.initializer)) return [];
+  if (!property || !loadTypeScript().isIdentifier(property.initializer)) return [];
 
   const className = property.initializer.text;
 

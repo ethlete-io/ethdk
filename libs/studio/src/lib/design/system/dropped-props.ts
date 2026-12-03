@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../lazy-typescript';
 import { INTERACTIONS } from '../force-interactions';
 import { DesignConfig } from '../design-config';
 import { DROPPED_PROP_RULE, STATE_NO_SOURCE_RULE, STATE_UNDESIGNED_RULE } from './build-ready-contract';
@@ -47,14 +47,14 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const aliasOf = (call: ts.CallExpression) => {
   for (const argument of call.arguments) {
-    if (!ts.isObjectLiteralExpression(argument)) continue;
+    if (!loadTypeScript().isObjectLiteralExpression(argument)) continue;
 
     for (const property of argument.properties)
       if (
-        ts.isPropertyAssignment(property) &&
-        ts.isIdentifier(property.name) &&
+        loadTypeScript().isPropertyAssignment(property) &&
+        loadTypeScript().isIdentifier(property.name) &&
         property.name.text === 'alias' &&
-        ts.isStringLiteralLike(property.initializer)
+        loadTypeScript().isStringLiteralLike(property.initializer)
       )
         return property.initializer.text;
   }
@@ -63,13 +63,15 @@ const aliasOf = (call: ts.CallExpression) => {
 };
 
 const signalInputOf = (expression: ts.Expression | undefined) => {
-  if (!expression || !ts.isCallExpression(expression)) return null;
+  if (!expression || !loadTypeScript().isCallExpression(expression)) return null;
 
-  const callee = ts.isPropertyAccessExpression(expression.expression)
+  const callee = loadTypeScript().isPropertyAccessExpression(expression.expression)
     ? expression.expression.expression
     : expression.expression;
 
-  return ts.isIdentifier(callee) && (callee.text === 'input' || callee.text === 'model') ? expression : null;
+  return loadTypeScript().isIdentifier(callee) && (callee.text === 'input' || callee.text === 'model')
+    ? expression
+    : null;
 };
 
 /**
@@ -79,11 +81,11 @@ const signalInputOf = (expression: ts.Expression | undefined) => {
 const componentClassOf = (source: string) =>
   sourceFileOf(source).statements.find(
     (statement): statement is ts.ClassDeclaration =>
-      ts.isClassDeclaration(statement) &&
-      (ts.getDecorators(statement) ?? []).some(
+      loadTypeScript().isClassDeclaration(statement) &&
+      (loadTypeScript().getDecorators(statement) ?? []).some(
         (decorator) =>
-          ts.isCallExpression(decorator.expression) &&
-          ts.isIdentifier(decorator.expression.expression) &&
+          loadTypeScript().isCallExpression(decorator.expression) &&
+          loadTypeScript().isIdentifier(decorator.expression.expression) &&
           decorator.expression.expression.text === 'Component',
       ),
   );
@@ -91,27 +93,30 @@ const componentClassOf = (source: string) =>
 export const componentInputsOf = (source: string): string[] | null => {
   const component = componentClassOf(source);
 
-  if (!component || component.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword))
+  if (
+    !component ||
+    component.heritageClauses?.some((clause) => clause.token === loadTypeScript().SyntaxKind.ExtendsKeyword)
+  )
     return null;
   if (/hostDirectives[\s\S]*\binputs\s*:/.test(component.getText())) return null;
 
   const names: string[] = [];
 
   for (const member of component.members) {
-    if (!ts.isPropertyDeclaration(member) || !ts.isIdentifier(member.name)) continue;
+    if (!loadTypeScript().isPropertyDeclaration(member) || !loadTypeScript().isIdentifier(member.name)) continue;
 
-    const decorator = (ts.getDecorators(member) ?? []).find(
+    const decorator = (loadTypeScript().getDecorators(member) ?? []).find(
       (candidate) =>
-        ts.isCallExpression(candidate.expression) &&
-        ts.isIdentifier(candidate.expression.expression) &&
+        loadTypeScript().isCallExpression(candidate.expression) &&
+        loadTypeScript().isIdentifier(candidate.expression.expression) &&
         candidate.expression.expression.text === 'Input',
     );
     const call = signalInputOf(member.initializer);
     const alias = call
       ? aliasOf(call)
-      : decorator && ts.isCallExpression(decorator.expression)
+      : decorator && loadTypeScript().isCallExpression(decorator.expression)
         ? (decorator.expression.arguments.map((argument) =>
-            ts.isStringLiteralLike(argument) ? argument.text : null,
+            loadTypeScript().isStringLiteralLike(argument) ? argument.text : null,
           )[0] ?? aliasOf(decorator.expression))
         : null;
 
@@ -123,9 +128,10 @@ export const componentInputsOf = (source: string): string[] | null => {
 
 const literalOf = (expression: ts.Expression | undefined): string | null => {
   if (!expression) return null;
-  if (ts.isStringLiteralLike(expression) || ts.isNumericLiteral(expression)) return expression.text;
-  if (expression.kind === ts.SyntaxKind.TrueKeyword) return 'true';
-  if (expression.kind === ts.SyntaxKind.FalseKeyword) return 'false';
+  if (loadTypeScript().isStringLiteralLike(expression) || loadTypeScript().isNumericLiteral(expression))
+    return expression.text;
+  if (expression.kind === loadTypeScript().SyntaxKind.TrueKeyword) return 'true';
+  if (expression.kind === loadTypeScript().SyntaxKind.FalseKeyword) return 'false';
 
   return null;
 };
@@ -135,7 +141,7 @@ export const inputDefaultsOf = (source: string): Record<string, string> => {
   const defaults: Record<string, string> = {};
 
   for (const member of componentClassOf(source)?.members ?? []) {
-    if (!ts.isPropertyDeclaration(member) || !ts.isIdentifier(member.name)) continue;
+    if (!loadTypeScript().isPropertyDeclaration(member) || !loadTypeScript().isIdentifier(member.name)) continue;
 
     const call = signalInputOf(member.initializer);
     const value = call ? literalOf(call.arguments[0]) : null;
@@ -157,18 +163,19 @@ export const inputInitialsOf = (source: string): Map<string, InputInitial> => {
   const initials = new Map<string, InputInitial>();
 
   for (const member of componentClassOf(source)?.members ?? []) {
-    if (!ts.isPropertyDeclaration(member) || !ts.isIdentifier(member.name)) continue;
+    if (!loadTypeScript().isPropertyDeclaration(member) || !loadTypeScript().isIdentifier(member.name)) continue;
 
     const call = signalInputOf(member.initializer);
-    const decorated = (ts.getDecorators(member) ?? []).some(
+    const decorated = (loadTypeScript().getDecorators(member) ?? []).some(
       (decorator) =>
-        ts.isCallExpression(decorator.expression) &&
-        ts.isIdentifier(decorator.expression.expression) &&
+        loadTypeScript().isCallExpression(decorator.expression) &&
+        loadTypeScript().isIdentifier(decorator.expression.expression) &&
         decorator.expression.expression.text === 'Input',
     );
 
     if (call) {
-      const required = ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === 'required';
+      const required =
+        loadTypeScript().isPropertyAccessExpression(call.expression) && call.expression.name.text === 'required';
 
       initials.set(member.name.text, {
         input: aliasOf(call) ?? member.name.text,

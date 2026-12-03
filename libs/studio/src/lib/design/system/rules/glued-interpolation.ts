@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { dirname, resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { Problem } from '../problem';
 import { ResolvedProduct } from '../resolve-product';
 import { perSource, sourceFileOf } from '../ts-source';
@@ -18,11 +18,12 @@ const tsFilesIn = (dir: string) =>
     : [];
 
 const startsWithSpace = (node: ts.Expression): boolean => {
-  if (ts.isParenthesizedExpression(node)) return startsWithSpace(node.expression);
-  if (ts.isStringLiteralLike(node)) return node.text === '' || /^\s/u.test(node.text);
-  if (ts.isTemplateExpression(node)) return /^\s/u.test(node.head.text);
-  if (ts.isConditionalExpression(node)) return startsWithSpace(node.whenTrue) && startsWithSpace(node.whenFalse);
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)
+  if (loadTypeScript().isParenthesizedExpression(node)) return startsWithSpace(node.expression);
+  if (loadTypeScript().isStringLiteralLike(node)) return node.text === '' || /^\s/u.test(node.text);
+  if (loadTypeScript().isTemplateExpression(node)) return /^\s/u.test(node.head.text);
+  if (loadTypeScript().isConditionalExpression(node))
+    return startsWithSpace(node.whenTrue) && startsWithSpace(node.whenFalse);
+  if (loadTypeScript().isBinaryExpression(node) && node.operatorToken.kind === loadTypeScript().SyntaxKind.PlusToken)
     return startsWithSpace(node.left);
 
   return false;
@@ -31,7 +32,7 @@ const startsWithSpace = (node: ts.Expression): boolean => {
 const classValuesIn = perSource((source) => {
   const values: string[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isTemplateExpression(node)) {
+    if (loadTypeScript().isTemplateExpression(node)) {
       const text =
         node.head.text +
         node.templateSpans
@@ -42,7 +43,7 @@ const classValuesIn = perSource((source) => {
         values.push(...[...text.matchAll(/\bclass=["']([^"']*)/gu)].map(([, value]) => value ?? ''));
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(sourceFileOf(source));

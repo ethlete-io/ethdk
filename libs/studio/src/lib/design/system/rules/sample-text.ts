@@ -1,5 +1,5 @@
 import { readFileSync } from 'fs';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { Problem } from '../problem';
 import { isLibraryProduct } from '../library-product';
 import { ResolvedProduct } from '../resolve-product';
@@ -16,8 +16,10 @@ const IDENTIFIER = /^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$/u;
 type Literal = { text: string; line: number };
 
 const piecesOf = (node: ts.Node): string[] | null => {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return [node.text];
-  if (ts.isTemplateExpression(node)) return [node.head.text, ...node.templateSpans.map((span) => span.literal.text)];
+  if (loadTypeScript().isStringLiteral(node) || loadTypeScript().isNoSubstitutionTemplateLiteral(node))
+    return [node.text];
+  if (loadTypeScript().isTemplateExpression(node))
+    return [node.head.text, ...node.templateSpans.map((span) => span.literal.text)];
 
   return null;
 };
@@ -42,15 +44,17 @@ const topLevelOf = (file: ts.SourceFile) => {
   const declared = new Map<string, ts.Expression>();
 
   for (const statement of file.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
+    if (!loadTypeScript().isVariableStatement(statement)) continue;
 
     for (const declaration of statement.declarationList.declarations) {
       if (!declaration.initializer) continue;
 
-      const names = ts.isIdentifier(declaration.name)
+      const names = loadTypeScript().isIdentifier(declaration.name)
         ? [declaration.name.text]
         : declaration.name.elements.flatMap((element) =>
-            ts.isBindingElement(element) && ts.isIdentifier(element.name) ? [element.name.text] : [],
+            loadTypeScript().isBindingElement(element) && loadTypeScript().isIdentifier(element.name)
+              ? [element.name.text]
+              : [],
           );
 
       for (const name of names) declared.set(name, declaration.initializer);
@@ -66,20 +70,20 @@ const statesOf = (file: ts.SourceFile): ts.Node | null => {
     if (found) return;
 
     if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
+      loadTypeScript().isCallExpression(node) &&
+      loadTypeScript().isIdentifier(node.expression) &&
       node.expression.text === 'definePart' &&
       node.arguments[0] &&
-      ts.isObjectLiteralExpression(node.arguments[0])
+      loadTypeScript().isObjectLiteralExpression(node.arguments[0])
     ) {
       for (const property of node.arguments[0].properties)
-        if (property.name && ts.isIdentifier(property.name) && property.name.text === 'states')
-          found = ts.isPropertyAssignment(property) ? property.initializer : property.name;
+        if (property.name && loadTypeScript().isIdentifier(property.name) && property.name.text === 'states')
+          found = loadTypeScript().isPropertyAssignment(property) ? property.initializer : property.name;
 
       return;
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);
@@ -90,10 +94,14 @@ const statesOf = (file: ts.SourceFile): ts.Node | null => {
 const isReference = (node: ts.Identifier) => {
   const parent = node.parent;
 
-  if (ts.isPropertyAssignment(parent) && parent.name === node) return false;
-  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
+  if (loadTypeScript().isPropertyAssignment(parent) && parent.name === node) return false;
+  if (loadTypeScript().isPropertyAccessExpression(parent) && parent.name === node) return false;
 
-  return !(ts.isPropertySignature(parent) || ts.isBindingElement(parent) || ts.isParameter(parent));
+  return !(
+    loadTypeScript().isPropertySignature(parent) ||
+    loadTypeScript().isBindingElement(parent) ||
+    loadTypeScript().isParameter(parent)
+  );
 };
 
 /** Each run of text the states of a part file carry, following the module constants they name. */
@@ -115,14 +123,14 @@ export const stateTextsOf = perSource((source): Literal[] => {
       for (const text of textRunsOf(pieces).filter(isText)) found.push({ text, line });
     }
 
-    if (ts.isIdentifier(node) && isReference(node) && !followed.has(node.text)) {
+    if (loadTypeScript().isIdentifier(node) && isReference(node) && !followed.has(node.text)) {
       const initializer = declared.get(node.text);
 
       followed.add(node.text);
       if (initializer) visit(initializer);
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(states);
@@ -138,7 +146,7 @@ const fixtureTextsOf = (product: ResolvedProduct) => {
     const pieces = piecesOf(node);
 
     if (pieces) textRunsOf(pieces).forEach((text) => texts.add(text));
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(sourceFileOf(readFileSync(product.fixtures, 'utf8')));

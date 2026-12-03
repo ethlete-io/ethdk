@@ -1,7 +1,7 @@
 import { PART_USAGE } from '../usage-lines';
 import { readdirSync, readFileSync, rmSync } from 'fs';
 import { dirname, isAbsolute, relative, resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript } from '../lazy-typescript';
 import { listComments, resolveComment } from './comments/comment';
 import { approveWritesSync } from './approved-writes';
 import { capabilitiesPlacedOn, REPOINT_FLAG, repointProblemOf, repointsOf, writeRepoints } from './capability-repoint';
@@ -40,7 +40,7 @@ const sourceImportsOf = (target: string, folder: string) => {
             fileName: match[1],
             pos: match.index,
           }))
-        : ts.preProcessFile(source, true, true).importedFiles;
+        : loadTypeScript().preProcessFile(source, true, true).importedFiles;
       for (const imported of imports) {
         const specifier = imported.fileName?.split('?')[0];
         if (!specifier) continue;

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { perSource, sourceFileOf } from '../ts-source';
 
 const definitionOf = perSource((source) => {
@@ -8,18 +8,18 @@ const definitionOf = perSource((source) => {
     if (found) return;
 
     if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
+      loadTypeScript().isCallExpression(node) &&
+      loadTypeScript().isIdentifier(node.expression) &&
       node.expression.text === 'definePart' &&
       node.arguments[0] &&
-      ts.isObjectLiteralExpression(node.arguments[0])
+      loadTypeScript().isObjectLiteralExpression(node.arguments[0])
     ) {
       found = node.arguments[0];
 
       return;
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);
@@ -28,7 +28,11 @@ const definitionOf = perSource((source) => {
 });
 
 const nameOf = (name: ts.PropertyName) =>
-  ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name) ? name.text : null;
+  loadTypeScript().isIdentifier(name) ||
+  loadTypeScript().isStringLiteral(name) ||
+  loadTypeScript().isNumericLiteral(name)
+    ? name.text
+    : null;
 
 /** The top-level `definePart` fields this file reads. Each must be a key of `Part`, which a spec checks. */
 export const PARSED_PART_FIELDS = [
@@ -55,7 +59,7 @@ type ParsedPartField = (typeof PARSED_PART_FIELDS)[number];
 const propertyOf = (definition: ts.ObjectLiteralExpression, name: string) =>
   definition.properties.find(
     (property): property is ts.PropertyAssignment =>
-      ts.isPropertyAssignment(property) && nameOf(property.name) === name,
+      loadTypeScript().isPropertyAssignment(property) && nameOf(property.name) === name,
   );
 
 const fieldOf = (definition: ts.ObjectLiteralExpression, name: ParsedPartField) => propertyOf(definition, name);
@@ -70,10 +74,11 @@ export const stateNamesOf = (source: string): string[] | null => {
   const { definition } = definitionOf(source);
   const states = definition ? fieldOf(definition, 'states')?.initializer : undefined;
 
-  if (!states || !ts.isObjectLiteralExpression(states)) return null;
+  if (!states || !loadTypeScript().isObjectLiteralExpression(states)) return null;
 
   const names = states.properties.map((property) =>
-    (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) && property.name
+    (loadTypeScript().isPropertyAssignment(property) || loadTypeScript().isShorthandPropertyAssignment(property)) &&
+    property.name
       ? nameOf(property.name)
       : null,
   );
@@ -90,11 +95,11 @@ export const stateSentencesOf = (source: string): 'none' | 'unknown' | Record<st
   const field = definition ? fieldOf(definition, 'describe') : undefined;
 
   if (!field) return 'none';
-  if (!ts.isObjectLiteralExpression(field.initializer)) return 'unknown';
+  if (!loadTypeScript().isObjectLiteralExpression(field.initializer)) return 'unknown';
 
   const sentences = field.initializer.properties.map((property) => {
-    const name = ts.isPropertyAssignment(property) ? nameOf(property.name) : null;
-    const text = ts.isPropertyAssignment(property) ? literalOf(property.initializer) : null;
+    const name = loadTypeScript().isPropertyAssignment(property) ? nameOf(property.name) : null;
+    const text = loadTypeScript().isPropertyAssignment(property) ? literalOf(property.initializer) : null;
 
     return name === null || text === null ? null : ([name, text] as const);
   });
@@ -107,10 +112,12 @@ export const stateSourcesOf = (source: string): Record<string, string> | null =>
   const { definition, file } = definitionOf(source);
   const states = definition ? fieldOf(definition, 'states')?.initializer : undefined;
 
-  if (!states || !ts.isObjectLiteralExpression(states)) return null;
+  if (!states || !loadTypeScript().isObjectLiteralExpression(states)) return null;
 
   const entries = states.properties.map((property) =>
-    ts.isPropertyAssignment(property) ? ([nameOf(property.name), property.initializer.getText(file)] as const) : null,
+    loadTypeScript().isPropertyAssignment(property)
+      ? ([nameOf(property.name), property.initializer.getText(file)] as const)
+      : null,
   );
 
   return entries.some((entry) => !entry || entry[0] === null)
@@ -123,18 +130,22 @@ export const stateLiteralPropsOf = (source: string): Record<string, Record<strin
   const { definition } = definitionOf(source);
   const states = definition ? fieldOf(definition, 'states')?.initializer : undefined;
 
-  if (!states || !ts.isObjectLiteralExpression(states)) return {};
+  if (!states || !loadTypeScript().isObjectLiteralExpression(states)) return {};
 
   return Object.fromEntries(
     states.properties.flatMap((state) => {
-      const name = ts.isPropertyAssignment(state) ? nameOf(state.name) : null;
+      const name = loadTypeScript().isPropertyAssignment(state) ? nameOf(state.name) : null;
 
-      if (!ts.isPropertyAssignment(state) || name === null || !ts.isObjectLiteralExpression(state.initializer))
+      if (
+        !loadTypeScript().isPropertyAssignment(state) ||
+        name === null ||
+        !loadTypeScript().isObjectLiteralExpression(state.initializer)
+      )
         return [];
 
       const props = state.initializer.properties.flatMap((prop) => {
-        const key = ts.isPropertyAssignment(prop) ? nameOf(prop.name) : null;
-        const value = ts.isPropertyAssignment(prop) ? literalOf(prop.initializer) : null;
+        const key = loadTypeScript().isPropertyAssignment(prop) ? nameOf(prop.name) : null;
+        const value = loadTypeScript().isPropertyAssignment(prop) ? literalOf(prop.initializer) : null;
 
         return key !== null && value !== null ? [[key, value] as const] : [];
       });
@@ -149,9 +160,9 @@ export const madeByOf = (source: string): string[] => {
   const { definition } = definitionOf(source);
   const current = definition ? fieldOf(definition, 'madeBy')?.initializer : undefined;
 
-  if (!current || !ts.isArrayLiteralExpression(current)) return [];
+  if (!current || !loadTypeScript().isArrayLiteralExpression(current)) return [];
 
-  return current.elements.flatMap((element) => (ts.isStringLiteralLike(element) ? [element.text] : []));
+  return current.elements.flatMap((element) => (loadTypeScript().isStringLiteralLike(element) ? [element.text] : []));
 };
 
 /** The `note` literal of a part file's `definePart({ … })`; `null` when it holds none. */
@@ -159,7 +170,10 @@ export const noteOf = (source: string): string | null => {
   const { definition } = definitionOf(source);
   const current = definition ? fieldOf(definition, 'note')?.initializer : undefined;
 
-  return current && (ts.isStringLiteral(current) || ts.isNoSubstitutionTemplateLiteral(current)) ? current.text : null;
+  return current &&
+    (loadTypeScript().isStringLiteral(current) || loadTypeScript().isNoSubstitutionTemplateLiteral(current))
+    ? current.text
+    : null;
 };
 
 const quoted = (text: string) => `'${text.replace(/\\/gu, '\\\\').replace(/'/gu, "\\'").replace(/\r?\n/gu, '\\n')}'`;
@@ -169,7 +183,11 @@ export const withNote = (source: string, note: string): string | null => {
   const { file, definition } = definitionOf(source);
   const current = definition ? fieldOf(definition, 'note')?.initializer : undefined;
 
-  if (!current || !(ts.isStringLiteral(current) || ts.isNoSubstitutionTemplateLiteral(current))) return null;
+  if (
+    !current ||
+    !(loadTypeScript().isStringLiteral(current) || loadTypeScript().isNoSubstitutionTemplateLiteral(current))
+  )
+    return null;
 
   return `${source.slice(0, current.getStart(file))}${quoted(note)}${source.slice(current.getEnd())}`;
 };
@@ -209,18 +227,7 @@ export const withMadeBy = (source: string, madeBy: string[]): string | null => {
   return `${source.slice(0, note.getEnd())},\n${indent}${value}${source.slice(note.getEnd())}`;
 };
 
-const LITERALS = [
-  ts.SyntaxKind.StringLiteral,
-  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
-  ts.SyntaxKind.NumericLiteral,
-  ts.SyntaxKind.TrueKeyword,
-  ts.SyntaxKind.FalseKeyword,
-  ts.SyntaxKind.NullKeyword,
-  ts.SyntaxKind.ObjectLiteralExpression,
-  ts.SyntaxKind.TemplateExpression,
-];
-
-const isPositiveNumber = (node: ts.Expression) => ts.isNumericLiteral(node) && Number(node.text) > 0;
+const isPositiveNumber = (node: ts.Expression) => loadTypeScript().isNumericLiteral(node) && Number(node.text) > 0;
 
 /**
  * Whether the `widths` a part file writes in `definePart({ widths })` break the rule: a literal that
@@ -231,10 +238,21 @@ export const hasBadWidths = (source: string) => {
   const widths = definition ? fieldOf(definition, 'widths')?.initializer : undefined;
 
   if (!widths) return false;
-  if (ts.isArrayLiteralExpression(widths))
+  if (loadTypeScript().isArrayLiteralExpression(widths))
     return widths.elements.length === 0 || !widths.elements.every(isPositiveNumber);
 
-  return LITERALS.includes(widths.kind);
+  const { SyntaxKind } = loadTypeScript();
+
+  return [
+    SyntaxKind.StringLiteral,
+    SyntaxKind.NoSubstitutionTemplateLiteral,
+    SyntaxKind.NumericLiteral,
+    SyntaxKind.TrueKeyword,
+    SyntaxKind.FalseKeyword,
+    SyntaxKind.NullKeyword,
+    SyntaxKind.ObjectLiteralExpression,
+    SyntaxKind.TemplateExpression,
+  ].includes(widths.kind);
 };
 
 /**
@@ -246,13 +264,15 @@ export const viewportHeightsOf = (source: string): Record<string, number> | null
   const viewports = definition ? fieldOf(definition, 'viewports')?.initializer : undefined;
 
   if (!viewports) return {};
-  if (!ts.isObjectLiteralExpression(viewports)) return null;
+  if (!loadTypeScript().isObjectLiteralExpression(viewports)) return null;
 
   const entries = viewports.properties.map((property) => {
-    const state = ts.isPropertyAssignment(property) ? nameOf(property.name) : null;
-    const window = ts.isPropertyAssignment(property) ? property.initializer : undefined;
+    const state = loadTypeScript().isPropertyAssignment(property) ? nameOf(property.name) : null;
+    const window = loadTypeScript().isPropertyAssignment(property) ? property.initializer : undefined;
     const height =
-      window && ts.isObjectLiteralExpression(window) ? propertyOf(window, 'height')?.initializer : undefined;
+      window && loadTypeScript().isObjectLiteralExpression(window)
+        ? propertyOf(window, 'height')?.initializer
+        : undefined;
 
     return state !== null && height && isPositiveNumber(height)
       ? ([state, Number((height as ts.NumericLiteral).text)] as const)
@@ -271,7 +291,8 @@ export const widthsOf = (source: string): number[] | null => {
   const widths = definition ? fieldOf(definition, 'widths')?.initializer : undefined;
 
   if (!widths) return [];
-  if (!ts.isArrayLiteralExpression(widths) || !widths.elements.every(ts.isNumericLiteral)) return null;
+  if (!loadTypeScript().isArrayLiteralExpression(widths) || !widths.elements.every(loadTypeScript().isNumericLiteral))
+    return null;
 
   return widths.elements.map((element) => Number((element as ts.NumericLiteral).text));
 };
@@ -284,10 +305,12 @@ export const interactionNamesOf = (source: string): string[] => {
   const { definition } = definitionOf(source);
   const interactions = definition ? fieldOf(definition, 'interactions')?.initializer : undefined;
 
-  if (!interactions || !ts.isArrayLiteralExpression(interactions)) return [];
+  if (!interactions || !loadTypeScript().isArrayLiteralExpression(interactions)) return [];
 
   return interactions.elements.flatMap((element) =>
-    ts.isStringLiteral(element) || ts.isNoSubstitutionTemplateLiteral(element) ? [element.text] : [],
+    loadTypeScript().isStringLiteral(element) || loadTypeScript().isNoSubstitutionTemplateLiteral(element)
+      ? [element.text]
+      : [],
   );
 };
 
@@ -304,8 +327,8 @@ export const declaresControlsOf = (source: string) => {
   if (!property) return false;
 
   return (
-    !ts.isPropertyAssignment(property) ||
-    !ts.isObjectLiteralExpression(property.initializer) ||
+    !loadTypeScript().isPropertyAssignment(property) ||
+    !loadTypeScript().isObjectLiteralExpression(property.initializer) ||
     property.initializer.properties.length > 0
   );
 };
@@ -319,8 +342,8 @@ export const declaresNoControlsOf = (source: string) => {
 
   return (
     !!property &&
-    ts.isPropertyAssignment(property) &&
-    ts.isObjectLiteralExpression(property.initializer) &&
+    loadTypeScript().isPropertyAssignment(property) &&
+    loadTypeScript().isObjectLiteralExpression(property.initializer) &&
     property.initializer.properties.length === 0
   );
 };
@@ -330,7 +353,11 @@ export const showsDataListOf = (source: string) => {
   const { definition } = definitionOf(source);
   const data = definition ? fieldOf(definition, 'data')?.initializer : undefined;
 
-  return !!data && (ts.isStringLiteral(data) || ts.isNoSubstitutionTemplateLiteral(data)) && data.text === 'list';
+  return (
+    !!data &&
+    (loadTypeScript().isStringLiteral(data) || loadTypeScript().isNoSubstitutionTemplateLiteral(data)) &&
+    data.text === 'list'
+  );
 };
 
 /** The state names a part file writes in `dataStates`, or null without a literal map that names all three. */
@@ -338,7 +365,7 @@ export const dataStatesOf = (source: string): { loading: string; error: string; 
   const { definition } = definitionOf(source);
   const map = definition ? fieldOf(definition, 'dataStates')?.initializer : undefined;
 
-  if (!map || !ts.isObjectLiteralExpression(map)) return null;
+  if (!map || !loadTypeScript().isObjectLiteralExpression(map)) return null;
 
   const [loading, error, empty] = ['loading', 'error', 'empty'].map((key) =>
     literalOf(propertyOf(map, key)?.initializer),
@@ -356,17 +383,17 @@ export const stateGroupsOf = (source: string): 'none' | 'unknown' | { label: str
   const field = definition ? fieldOf(definition, 'groups') : undefined;
 
   if (!field) return 'none';
-  if (!ts.isArrayLiteralExpression(field.initializer)) return 'unknown';
+  if (!loadTypeScript().isArrayLiteralExpression(field.initializer)) return 'unknown';
 
   const groups = field.initializer.elements.map((element) => {
-    if (!ts.isObjectLiteralExpression(element)) return null;
+    if (!loadTypeScript().isObjectLiteralExpression(element)) return null;
 
     const label = literalOf(propertyOf(element, 'label')?.initializer);
     const states = propertyOf(element, 'states')?.initializer;
 
-    if (label === null || !states || !ts.isArrayLiteralExpression(states)) return null;
+    if (label === null || !states || !loadTypeScript().isArrayLiteralExpression(states)) return null;
 
-    const names = states.elements.map((state) => (ts.isExpression(state) ? literalOf(state) : null));
+    const names = states.elements.map((state) => (loadTypeScript().isExpression(state) ? literalOf(state) : null));
 
     return names.includes(null) ? null : { label, states: names as string[] };
   });
@@ -384,7 +411,9 @@ export const builtPlaceholdersOf = (source: string): string[] =>
   [...source.matchAll(BUILT_PICTURE_IMPORT)].map((match) => match[1] ?? '');
 
 const literalOf = (node: ts.Expression | undefined) =>
-  node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null;
+  node && (loadTypeScript().isStringLiteral(node) || loadTypeScript().isNoSubstitutionTemplateLiteral(node))
+    ? node.text
+    : null;
 
 /**
  * The motions a part file writes in `definePart({ motions: { … } })` with the `from` and `to` it gives as string
@@ -397,9 +426,13 @@ export const motionRefsOf = (source: string) => {
 
   return {
     motions:
-      motions && ts.isObjectLiteralExpression(motions)
+      motions && loadTypeScript().isObjectLiteralExpression(motions)
         ? motions.properties.flatMap((property) => {
-            if (!ts.isPropertyAssignment(property) || !ts.isObjectLiteralExpression(property.initializer)) return [];
+            if (
+              !loadTypeScript().isPropertyAssignment(property) ||
+              !loadTypeScript().isObjectLiteralExpression(property.initializer)
+            )
+              return [];
 
             const name = nameOf(property.name);
 
@@ -417,9 +450,11 @@ export const motionRefsOf = (source: string) => {
           })
         : [],
     ruleMotions:
-      rules && ts.isArrayLiteralExpression(rules)
+      rules && loadTypeScript().isArrayLiteralExpression(rules)
         ? rules.elements.flatMap((rule) => {
-            const name = ts.isObjectLiteralExpression(rule) ? literalOf(propertyOf(rule, 'motion')?.initializer) : null;
+            const name = loadTypeScript().isObjectLiteralExpression(rule)
+              ? literalOf(propertyOf(rule, 'motion')?.initializer)
+              : null;
 
             return name === null ? [] : [name];
           })
@@ -433,7 +468,8 @@ export const motionRefsOf = (source: string) => {
  */
 export type UnreachableSource = { from: string | null; to: string | null; reason: string | null; literal: boolean };
 
-const isStringLiteral = (node: ts.Expression) => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+const isStringLiteral = (node: ts.Expression) =>
+  loadTypeScript().isStringLiteral(node) || loadTypeScript().isNoSubstitutionTemplateLiteral(node);
 
 /**
  * The pairs a part file marks unreachable, read without running it: none without `unreachable`, null when it is not
@@ -447,10 +483,15 @@ export const unreachableOf = (source: string): UnreachableSource[] | null => {
 
   if (!property) return [];
 
-  if (!ts.isPropertyAssignment(property) || !ts.isArrayLiteralExpression(property.initializer)) return null;
+  if (
+    !loadTypeScript().isPropertyAssignment(property) ||
+    !loadTypeScript().isArrayLiteralExpression(property.initializer)
+  )
+    return null;
 
   return property.initializer.elements.map((element) => {
-    if (!ts.isObjectLiteralExpression(element)) return { from: null, to: null, reason: null, literal: false };
+    if (!loadTypeScript().isObjectLiteralExpression(element))
+      return { from: null, to: null, reason: null, literal: false };
 
     const fields = ['from', 'to', 'reason'].map((name) => propertyOf(element, name)?.initializer);
 
@@ -459,7 +500,7 @@ export const unreachableOf = (source: string): UnreachableSource[] | null => {
       to: literalOf(fields[1]),
       reason: literalOf(fields[2]),
       literal:
-        element.properties.every(ts.isPropertyAssignment) &&
+        element.properties.every(loadTypeScript().isPropertyAssignment) &&
         fields.every((field) => field === undefined || isStringLiteral(field)),
     };
   });
@@ -502,7 +543,7 @@ export const partLinkOf = (source: string): PartLinkSource => {
 
   if (path !== null) return { kind: 'component', path };
 
-  if (!ts.isObjectLiteralExpression(link)) return { kind: 'unreadable' };
+  if (!loadTypeScript().isObjectLiteralExpression(link)) return { kind: 'unreadable' };
 
   const route = literalOf(propertyOf(link, 'route')?.initializer);
   const componentProperty = propertyOf(link, 'component');
@@ -575,7 +616,8 @@ export const withLinkOf = (source: string, path: string): string | null => {
 export const withRouteComponentOf = (source: string, path: string): string | null => {
   const found = linkFieldOf(source);
   const link = found?.field.initializer;
-  const component = link && ts.isObjectLiteralExpression(link) ? propertyOf(link, 'component') : undefined;
+  const component =
+    link && loadTypeScript().isObjectLiteralExpression(link) ? propertyOf(link, 'component') : undefined;
 
   if (!found || !component) return null;
 

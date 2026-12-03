@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { classifyImport, folderModulesOf, partsReachedFrom } from '../imports';
 import { Problem } from '../problem';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from '../resolve-product';
@@ -8,13 +8,13 @@ type Replace = { method: string; label: string; matches: (source: string) => boo
 const REPLACE_METHODS = new Set(['replace', 'replaceAll']);
 
 const matcherOf = (pattern: ts.Expression): Pick<Replace, 'label' | 'matches'> | null => {
-  if (ts.isStringLiteral(pattern) || ts.isNoSubstitutionTemplateLiteral(pattern)) {
+  if (loadTypeScript().isStringLiteral(pattern) || loadTypeScript().isNoSubstitutionTemplateLiteral(pattern)) {
     const text = pattern.text;
 
     return { label: `'${text}'`, matches: (source) => source.includes(text) };
   }
 
-  if (!ts.isRegularExpressionLiteral(pattern)) return null;
+  if (!loadTypeScript().isRegularExpressionLiteral(pattern)) return null;
 
   const slash = pattern.text.lastIndexOf('/');
 
@@ -36,8 +36,10 @@ const DESIGN_SYSTEM = '@design-system';
 
 const packageNamesOf = (file: ts.SourceFile) =>
   new Set(
-    file.statements.filter(ts.isImportDeclaration).flatMap((declaration) => {
-      const specifier = ts.isStringLiteral(declaration.moduleSpecifier) ? declaration.moduleSpecifier.text : '';
+    file.statements.filter(loadTypeScript().isImportDeclaration).flatMap((declaration) => {
+      const specifier = loadTypeScript().isStringLiteral(declaration.moduleSpecifier)
+        ? declaration.moduleSpecifier.text
+        : '';
       const clause = declaration.importClause;
       const bindings = clause?.namedBindings;
 
@@ -45,8 +47,10 @@ const packageNamesOf = (file: ts.SourceFile) =>
 
       return [
         ...(clause?.name ? [clause.name.text] : []),
-        ...(bindings && ts.isNamespaceImport(bindings) ? [bindings.name.text] : []),
-        ...(bindings && ts.isNamedImports(bindings) ? bindings.elements.map((element) => element.name.text) : []),
+        ...(bindings && loadTypeScript().isNamespaceImport(bindings) ? [bindings.name.text] : []),
+        ...(bindings && loadTypeScript().isNamedImports(bindings)
+          ? bindings.elements.map((element) => element.name.text)
+          : []),
       ];
     }),
   );
@@ -54,9 +58,9 @@ const packageNamesOf = (file: ts.SourceFile) =>
 const initializersOf = (file: ts.SourceFile) => {
   const initializers = new Map<string, ts.Expression>();
   const visit = (node: ts.Node) => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer)
+    if (loadTypeScript().isVariableDeclaration(node) && loadTypeScript().isIdentifier(node.name) && node.initializer)
       initializers.set(node.name.text, node.initializer);
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);
@@ -66,19 +70,19 @@ const initializersOf = (file: ts.SourceFile) => {
 
 const parameterOf = (identifier: ts.Identifier) => {
   for (let scope: ts.Node | undefined = identifier.parent; scope; scope = scope.parent) {
-    if (!ts.isFunctionLike(scope)) continue;
+    if (!loadTypeScript().isFunctionLike(scope)) continue;
 
     const index = scope.parameters.findIndex(
-      (parameter) => ts.isIdentifier(parameter.name) && parameter.name.text === identifier.text,
+      (parameter) => loadTypeScript().isIdentifier(parameter.name) && parameter.name.text === identifier.text,
     );
 
     if (index === -1) continue;
 
     const owner = scope.parent;
     const name =
-      ts.isVariableDeclaration(owner) && ts.isIdentifier(owner.name)
+      loadTypeScript().isVariableDeclaration(owner) && loadTypeScript().isIdentifier(owner.name)
         ? owner.name.text
-        : ts.isFunctionDeclaration(scope)
+        : loadTypeScript().isFunctionDeclaration(scope)
           ? scope.name?.text
           : undefined;
 
@@ -91,9 +95,13 @@ const parameterOf = (identifier: ts.Identifier) => {
 const callsTo = (file: ts.SourceFile, name: string) => {
   const calls: ts.CallExpression[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name)
+    if (
+      loadTypeScript().isCallExpression(node) &&
+      loadTypeScript().isIdentifier(node.expression) &&
+      node.expression.text === name
+    )
       calls.push(node);
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);
@@ -106,12 +114,17 @@ const comesFromPackage = (
   node: ts.Expression,
   context: { file: ts.SourceFile; packages: Set<string>; initializers: Map<string, ts.Expression>; seen: Set<string> },
 ): boolean => {
-  if (ts.isCallExpression(node) || ts.isPropertyAccessExpression(node) || ts.isParenthesizedExpression(node))
+  if (
+    loadTypeScript().isCallExpression(node) ||
+    loadTypeScript().isPropertyAccessExpression(node) ||
+    loadTypeScript().isParenthesizedExpression(node)
+  )
     return comesFromPackage(node.expression, context);
-  if (ts.isConditionalExpression(node))
+  if (loadTypeScript().isConditionalExpression(node))
     return comesFromPackage(node.whenTrue, context) || comesFromPackage(node.whenFalse, context);
-  if (ts.isAsExpression(node) || ts.isNonNullExpression(node)) return comesFromPackage(node.expression, context);
-  if (!ts.isIdentifier(node)) return false;
+  if (loadTypeScript().isAsExpression(node) || loadTypeScript().isNonNullExpression(node))
+    return comesFromPackage(node.expression, context);
+  if (!loadTypeScript().isIdentifier(node)) return false;
   if (context.packages.has(node.text)) return true;
 
   const initializer = context.initializers.get(node.text);
@@ -131,12 +144,12 @@ const comesFromPackage = (
 
 const replacesOf = (source: string) => {
   const replaces: Replace[] = [];
-  const file = ts.createSourceFile('part.ts', source, ts.ScriptTarget.Latest, true);
+  const file = loadTypeScript().createSourceFile('part.ts', source, loadTypeScript().ScriptTarget.Latest, true);
   const context = { file, packages: packageNamesOf(file), initializers: initializersOf(file), seen: new Set<string>() };
   const visit = (node: ts.Node) => {
     if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
+      loadTypeScript().isCallExpression(node) &&
+      loadTypeScript().isPropertyAccessExpression(node.expression) &&
       REPLACE_METHODS.has(node.expression.name.text) &&
       node.arguments[0] &&
       !comesFromPackage(node.expression.expression, context)
@@ -152,7 +165,7 @@ const replacesOf = (source: string) => {
         });
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);

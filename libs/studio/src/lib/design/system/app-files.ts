@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'fs';
 import { dirname, resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript } from '../lazy-typescript';
 import { sourceFileOf as moduleFileOf } from '../vite-paths';
 import { fileHashesOf, FileHashes } from './design-hash';
 import { readsCacheOf } from './tracked-reads';
@@ -13,7 +13,7 @@ const pathsOf = (root: string): Paths => {
 
   if (!existsSync(file)) return {};
 
-  const parsed = ts.parseConfigFileTextToJson(file, readFileSync(file, 'utf8')).config as
+  const parsed = loadTypeScript().parseConfigFileTextToJson(file, readFileSync(file, 'utf8')).config as
     { compilerOptions?: { paths?: Paths } } | undefined;
 
   return parsed?.compilerOptions?.paths ?? {};
@@ -56,13 +56,13 @@ type ReExport = { specifier: string; names: { exported: string; local: string }[
 
 const reExportsOf = (source: string): ReExport[] =>
   sourceFileOf(source).statements.flatMap((statement) => {
-    if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier) return [];
-    if (!ts.isStringLiteral(statement.moduleSpecifier)) return [];
+    if (!loadTypeScript().isExportDeclaration(statement) || !statement.moduleSpecifier) return [];
+    if (!loadTypeScript().isStringLiteral(statement.moduleSpecifier)) return [];
 
     const clause = statement.exportClause;
     const names = !clause
       ? null
-      : ts.isNamedExports(clause)
+      : loadTypeScript().isNamedExports(clause)
         ? clause.elements.map((element) => ({
             exported: element.name.text,
             local: (element.propertyName ?? element.name).text,
@@ -100,7 +100,7 @@ const exportSummaryOf = (file: string, source: string): ExportSummary => {
   const summary = {
     names: exportedNamesOf(source),
     reExports: reExportsOf(source),
-    onlyReExports: sourceFileOf(source).statements.every(ts.isExportDeclaration),
+    onlyReExports: sourceFileOf(source).statements.every(loadTypeScript().isExportDeclaration),
   };
 
   summaries.set(file, { source, summary });

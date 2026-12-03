@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { basename, resolve } from 'path';
 import { isDeepStrictEqual } from 'util';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { chromiumOf } from '../../browser';
 import { DesignConfig, readConfig } from '../../design-config';
 import { loadingOn } from '../../warm-draw';
@@ -88,13 +88,13 @@ const UNKNOWN_DEFAULT = Symbol('unknown input default');
 const inputDefaultOf = (initial: ts.Expression | null | undefined): unknown => {
   if (initial === undefined) return undefined;
   if (initial === null) return UNKNOWN_DEFAULT;
-  if (ts.isStringLiteralLike(initial)) return initial.text;
-  if (ts.isNumericLiteral(initial)) return Number(initial.text);
-  if (initial.kind === ts.SyntaxKind.TrueKeyword) return true;
-  if (initial.kind === ts.SyntaxKind.FalseKeyword) return false;
-  if (initial.kind === ts.SyntaxKind.NullKeyword) return null;
-  if (ts.isIdentifier(initial) && initial.text === 'undefined') return undefined;
-  if (ts.isArrayLiteralExpression(initial) && initial.elements.length === 0) return [];
+  if (loadTypeScript().isStringLiteralLike(initial)) return initial.text;
+  if (loadTypeScript().isNumericLiteral(initial)) return Number(initial.text);
+  if (initial.kind === loadTypeScript().SyntaxKind.TrueKeyword) return true;
+  if (initial.kind === loadTypeScript().SyntaxKind.FalseKeyword) return false;
+  if (initial.kind === loadTypeScript().SyntaxKind.NullKeyword) return null;
+  if (loadTypeScript().isIdentifier(initial) && initial.text === 'undefined') return undefined;
+  if (loadTypeScript().isArrayLiteralExpression(initial) && initial.elements.length === 0) return [];
 
   return UNKNOWN_DEFAULT;
 };
@@ -275,9 +275,16 @@ export const undesignedWaitOf = (product: ResolvedProduct) => {
 const builtModuleOf = (picture: Buffer) => `export default 'data:image/png;base64,${picture.toString('base64')}';\n`;
 
 const defaultExportOf = (source: string) => {
-  const file = ts.createSourceFile('part.ts', source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const file = loadTypeScript().createSourceFile(
+    'part.ts',
+    source,
+    loadTypeScript().ScriptTarget.Latest,
+    false,
+    loadTypeScript().ScriptKind.TS,
+  );
   const exported = file.statements.find(
-    (statement): statement is ts.ExportAssignment => ts.isExportAssignment(statement) && !statement.isExportEquals,
+    (statement): statement is ts.ExportAssignment =>
+      loadTypeScript().isExportAssignment(statement) && !statement.isExportEquals,
   );
 
   return exported && { start: exported.expression.getStart(file), end: exported.expression.end };

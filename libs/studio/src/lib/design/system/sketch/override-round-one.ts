@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { rejectionOf, Sketch } from './sketch';
 import { SKETCH_FRAME_BUDGET } from './frame-budget';
 
@@ -10,9 +10,13 @@ const DESIGN_SYSTEM = '@design-system';
 const callsOf = (file: ts.SourceFile, name: string) => {
   const found: ts.CallExpression[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name)
+    if (
+      loadTypeScript().isCallExpression(node) &&
+      loadTypeScript().isIdentifier(node.expression) &&
+      node.expression.text === name
+    )
       found.push(node);
-    else ts.forEachChild(node, visit);
+    else loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);
@@ -20,13 +24,14 @@ const callsOf = (file: ts.SourceFile, name: string) => {
   return found;
 };
 
-const fileOf = (source: string) => ts.createSourceFile('part.ts', source, ts.ScriptTarget.Latest, true);
+const fileOf = (source: string) =>
+  loadTypeScript().createSourceFile('part.ts', source, loadTypeScript().ScriptTarget.Latest, true);
 
 const designSystemImportOf = (file: ts.SourceFile) =>
   file.statements.find(
     (statement): statement is ts.ImportDeclaration =>
-      ts.isImportDeclaration(statement) &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
+      loadTypeScript().isImportDeclaration(statement) &&
+      loadTypeScript().isStringLiteral(statement.moduleSpecifier) &&
       statement.moduleSpecifier.text === DESIGN_SYSTEM,
   );
 
@@ -45,7 +50,7 @@ export const withAtRest = (source: string, asks: readonly string[]): string | nu
   const wrapped = `${AT_REST}(${call}${asks.length > 0 ? `, ${JSON.stringify(asks)}` : ''})`;
   const body = source.slice(0, definition.getStart(file)) + wrapped + source.slice(definition.getEnd());
 
-  if (named && ts.isNamedImports(named)) {
+  if (named && loadTypeScript().isNamedImports(named)) {
     const last = named.elements[named.elements.length - 1];
 
     return last ? body.slice(0, last.getEnd()) + `, ${AT_REST}` + body.slice(last.getEnd()) : body;
@@ -64,9 +69,12 @@ export const withoutAtRest = (source: string) => {
 
   const body = source.slice(0, wrap.getStart(file)) + inner.getText(file) + source.slice(wrap.getEnd());
   const named = designSystemImportOf(fileOf(body))?.importClause?.namedBindings;
-  const own = named && ts.isNamedImports(named) ? named.elements.find((entry) => entry.name.text === AT_REST) : null;
+  const own =
+    named && loadTypeScript().isNamedImports(named)
+      ? named.elements.find((entry) => entry.name.text === AT_REST)
+      : null;
 
-  if (!own || !named || !ts.isNamedImports(named)) return body;
+  if (!own || !named || !loadTypeScript().isNamedImports(named)) return body;
 
   const rest = named.elements.filter((entry) => entry !== own).map((entry) => entry.getText());
 

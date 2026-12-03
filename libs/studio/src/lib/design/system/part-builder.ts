@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'fs';
 import { dirname, relative, resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../lazy-typescript';
 import { repoRootOf } from './reachable-files';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from './resolve-product';
 import { partLinkOf, showsDataListOf } from './sketch/part-definition';
@@ -24,12 +24,16 @@ const importedFromOf = (source: ts.SourceFile) => {
   const from = new Map<string, string>();
 
   for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (
+      !loadTypeScript().isImportDeclaration(statement) ||
+      !loadTypeScript().isStringLiteral(statement.moduleSpecifier)
+    )
+      continue;
 
     const module = statement.moduleSpecifier.text;
     const bindings = statement.importClause?.namedBindings;
 
-    if (bindings && ts.isNamedImports(bindings))
+    if (bindings && loadTypeScript().isNamedImports(bindings))
       bindings.elements.forEach((element) => from.set(element.name.text, module));
   }
 
@@ -45,12 +49,12 @@ const isService = (name: string, from: Map<string, string>) => {
 const ROUTER_LINK_REASON = 'routes: uses routerLink';
 
 const injectionOf = (call: ts.CallExpression, from: Map<string, string>) => {
-  if (!ts.isIdentifier(call.expression)) return null;
+  if (!loadTypeScript().isIdentifier(call.expression)) return null;
 
   const callee = call.expression.text;
   const token = call.arguments[0];
 
-  if (callee === 'inject' && token && ts.isIdentifier(token) && isService(token.text, from))
+  if (callee === 'inject' && token && loadTypeScript().isIdentifier(token) && isService(token.text, from))
     return `injects the service ${token.text}`;
 
   return INJECT_FUNCTION.test(callee) && isService(callee, from) ? `injects through ${callee}()` : null;
@@ -67,7 +71,7 @@ const sourceReasonsOf = perSource((source): string[] => {
   }
 
   const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+    if (loadTypeScript().isCallExpression(node) && loadTypeScript().isIdentifier(node.expression)) {
       const callee = node.expression.text;
       const injection = injectionOf(node, from);
 
@@ -76,15 +80,16 @@ const sourceReasonsOf = perSource((source): string[] => {
         reasons.add(`${LOADS_DATA}: calls ${callee}()`);
     }
 
-    if (ts.isConstructorDeclaration(node))
+    if (loadTypeScript().isConstructorDeclaration(node))
       node.parameters.forEach((parameter) => {
-        const type = parameter.type && ts.isTypeReferenceNode(parameter.type) ? parameter.type.typeName : null;
+        const type =
+          parameter.type && loadTypeScript().isTypeReferenceNode(parameter.type) ? parameter.type.typeName : null;
 
-        if (type && ts.isIdentifier(type) && isService(type.text, from))
+        if (type && loadTypeScript().isIdentifier(type) && isService(type.text, from))
           reasons.add(`injects the service ${type.text} in its constructor`);
       });
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);
@@ -121,15 +126,20 @@ const readModule = (base: string) =>
 
 const functionOf = (file: ts.SourceFile, name: string): ts.Node | null => {
   for (const statement of file.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement.body ?? null;
-    if (!ts.isVariableStatement(statement)) continue;
+    if (loadTypeScript().isFunctionDeclaration(statement) && statement.name?.text === name)
+      return statement.body ?? null;
+    if (!loadTypeScript().isVariableStatement(statement)) continue;
 
     const declared = statement.declarationList.declarations.find(
-      (declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === name,
+      (declaration) => loadTypeScript().isIdentifier(declaration.name) && declaration.name.text === name,
     );
     const initializer = declared?.initializer;
 
-    if (initializer && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer))) return initializer;
+    if (
+      initializer &&
+      (loadTypeScript().isArrowFunction(initializer) || loadTypeScript().isFunctionExpression(initializer))
+    )
+      return initializer;
   }
 
   return null;
@@ -138,11 +148,11 @@ const functionOf = (file: ts.SourceFile, name: string): ts.Node | null => {
 const injectionsIn = (node: ts.Node, from: Map<string, string>) => {
   const found = new Set<string>();
   const visit = (child: ts.Node) => {
-    const injection = ts.isCallExpression(child) ? injectionOf(child, from) : null;
+    const injection = loadTypeScript().isCallExpression(child) ? injectionOf(child, from) : null;
 
     if (injection) found.add(injection);
 
-    ts.forEachChild(child, visit);
+    loadTypeScript().forEachChild(child, visit);
   };
 
   visit(node);
@@ -153,9 +163,10 @@ const injectionsIn = (node: ts.Node, from: Map<string, string>) => {
 const calledNamesOf = (file: ts.SourceFile) => {
   const called = new Set<string>();
   const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) called.add(node.expression.text);
+    if (loadTypeScript().isCallExpression(node) && loadTypeScript().isIdentifier(node.expression))
+      called.add(node.expression.text);
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);

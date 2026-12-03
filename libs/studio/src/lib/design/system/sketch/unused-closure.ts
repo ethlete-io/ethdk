@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { dirname, resolve, sep } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { ASSETS_FOLDER } from '../assets';
 import { classesOf, cssBlocksOf } from '../css-source';
 import { classifyImport, SHARED_PREFIX, sharedFileOf } from '../imports';
@@ -57,7 +57,7 @@ const nodesOf = (root: ts.Node) => {
   const nodes: ts.Node[] = [];
   const visit = (node: ts.Node) => {
     nodes.push(node);
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(root);
@@ -66,16 +66,16 @@ const nodesOf = (root: ts.Node) => {
 };
 
 const isReference = (node: ts.Node): node is ts.Identifier =>
-  ts.isIdentifier(node) &&
-  !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) &&
-  !(ts.isPropertyAssignment(node.parent) && node.parent.name === node) &&
-  !(ts.isPropertySignature(node.parent) && node.parent.name === node);
+  loadTypeScript().isIdentifier(node) &&
+  !(loadTypeScript().isPropertyAccessExpression(node.parent) && node.parent.name === node) &&
+  !(loadTypeScript().isPropertyAssignment(node.parent) && node.parent.name === node) &&
+  !(loadTypeScript().isPropertySignature(node.parent) && node.parent.name === node);
 
 const unusedImportsOf = (file: string, source: ts.SourceFile): Problem[] => {
-  const declarations = source.statements.filter(ts.isImportDeclaration);
+  const declarations = source.statements.filter(loadTypeScript().isImportDeclaration);
   const used = new Set(
     source.statements
-      .filter((statement) => !ts.isImportDeclaration(statement))
+      .filter((statement) => !loadTypeScript().isImportDeclaration(statement))
       .flatMap((statement) => nodesOf(statement))
       .filter(isReference)
       .map((node) => node.text),
@@ -86,8 +86,10 @@ const unusedImportsOf = (file: string, source: ts.SourceFile): Problem[] => {
     const bindings = clause?.namedBindings;
     const names = [
       ...(clause?.name ? [clause.name.text] : []),
-      ...(bindings && ts.isNamespaceImport(bindings) ? [bindings.name.text] : []),
-      ...(bindings && ts.isNamedImports(bindings) ? bindings.elements.map((element) => element.name.text) : []),
+      ...(bindings && loadTypeScript().isNamespaceImport(bindings) ? [bindings.name.text] : []),
+      ...(bindings && loadTypeScript().isNamedImports(bindings)
+        ? bindings.elements.map((element) => element.name.text)
+        : []),
     ];
 
     return names
@@ -99,15 +101,20 @@ const unusedImportsOf = (file: string, source: ts.SourceFile): Problem[] => {
 type FunctionLike = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression | ts.MethodDeclaration;
 
 const isFunctionLike = (node: ts.Node): node is FunctionLike =>
-  ts.isFunctionDeclaration(node) ||
-  ts.isArrowFunction(node) ||
-  ts.isFunctionExpression(node) ||
-  ts.isMethodDeclaration(node);
+  loadTypeScript().isFunctionDeclaration(node) ||
+  loadTypeScript().isArrowFunction(node) ||
+  loadTypeScript().isFunctionExpression(node) ||
+  loadTypeScript().isMethodDeclaration(node);
 
 const nameOfFunction = (node: FunctionLike) => {
-  if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.name && ts.isIdentifier(node.name))
+  if (
+    (loadTypeScript().isFunctionDeclaration(node) || loadTypeScript().isMethodDeclaration(node)) &&
+    node.name &&
+    loadTypeScript().isIdentifier(node.name)
+  )
     return node.name.text;
-  if (ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name)) return node.parent.name.text;
+  if (loadTypeScript().isVariableDeclaration(node.parent) && loadTypeScript().isIdentifier(node.parent.name))
+    return node.parent.name.text;
 
   return null;
 };
@@ -116,14 +123,14 @@ const unreferencedParamsOf = (file: string, source: ts.SourceFile): Problem[] =>
   nodesOf(source)
     .filter(isFunctionLike)
     .flatMap((fn) => {
-      if (!fn.body || ts.isMethodDeclaration(fn) || nameOfFunction(fn) === null) return [];
+      if (!fn.body || loadTypeScript().isMethodDeclaration(fn) || nameOfFunction(fn) === null) return [];
 
       const used = new Set(
         nodesOf(fn.body)
           .filter(isReference)
           .map((node) => node.text),
       );
-      const params = fn.parameters.map((param) => (ts.isIdentifier(param.name) ? param.name.text : null));
+      const params = fn.parameters.map((param) => (loadTypeScript().isIdentifier(param.name) ? param.name.text : null));
       const lastUsed = Math.max(...params.map((name, index) => (name === null || used.has(name) ? index : -1)), -1);
 
       return params
@@ -137,10 +144,10 @@ const unreferencedParamsOf = (file: string, source: ts.SourceFile): Problem[] =>
     });
 
 const isDeclaredName = (node: ts.Identifier) =>
-  (ts.isVariableDeclaration(node.parent) ||
-    ts.isFunctionDeclaration(node.parent) ||
-    ts.isImportSpecifier(node.parent) ||
-    ts.isExportSpecifier(node.parent)) &&
+  (loadTypeScript().isVariableDeclaration(node.parent) ||
+    loadTypeScript().isFunctionDeclaration(node.parent) ||
+    loadTypeScript().isImportSpecifier(node.parent) ||
+    loadTypeScript().isExportSpecifier(node.parent)) &&
   node.parent.name === node;
 
 const argumentCountsOf = (nodes: ts.Node[], name: string) => {
@@ -151,7 +158,9 @@ const argumentCountsOf = (nodes: ts.Node[], name: string) => {
   if (references.length === 0) return null;
 
   const counts = references.map((node) =>
-    ts.isCallExpression(node.parent) && node.parent.expression === node ? node.parent.arguments.length : null,
+    loadTypeScript().isCallExpression(node.parent) && node.parent.expression === node
+      ? node.parent.arguments.length
+      : null,
   );
 
   return counts.every((count) => count !== null) ? (counts as number[]) : null;
@@ -178,7 +187,7 @@ const unpassedParamsOf = (options: {
           return fn.parameters
             .slice(Math.max(...counts))
             .flatMap((param) =>
-              ts.isIdentifier(param.name) && !param.name.text.startsWith('_')
+              loadTypeScript().isIdentifier(param.name) && !param.name.text.startsWith('_')
                 ? [{ rule: RULE, file, message: `no call of ${name} passes ${param.name.text} - remove the parameter` }]
                 : [],
             );
@@ -230,7 +239,11 @@ export const unusedInVariantOf = (options: {
     .map((file) => {
       const text = readFileSync(file, 'utf8');
 
-      return { file, text, source: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true) };
+      return {
+        file,
+        text,
+        source: loadTypeScript().createSourceFile(file, text, loadTypeScript().ScriptTarget.Latest, true),
+      };
     });
   const otherParts = product.parts.filter((part) => !sketch.targets.includes(partKeyOf(part)));
   const otherSources = otherParts.flatMap((part) => [part.source, ...besideSourcesOf(part.file)]);
@@ -244,7 +257,12 @@ export const unusedInVariantOf = (options: {
   const sketchScripts = sketchFiles.map((file) => readFileSync(file, 'utf8'));
   const callers = sketchFiles.map((file, index) => ({
     file,
-    source: ts.createSourceFile(file, sketchScripts[index] ?? '', ts.ScriptTarget.Latest, true),
+    source: loadTypeScript().createSourceFile(
+      file,
+      sketchScripts[index] ?? '',
+      loadTypeScript().ScriptTarget.Latest,
+      true,
+    ),
   }));
 
   return [

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { extname, isAbsolute, join, resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from './lazy-typescript';
 
 export type SourceFile = { path: string; text: string };
 
@@ -116,7 +116,7 @@ const contentOf = (markup: string, words: string[] | null) => {
 };
 
 const templateOf = (node: ts.TemplateLiteral): { markup: string; holes: Hole[] } => {
-  if (ts.isNoSubstitutionTemplateLiteral(node)) return { markup: node.text, holes: [] };
+  if (loadTypeScript().isNoSubstitutionTemplateLiteral(node)) return { markup: node.text, holes: [] };
 
   return {
     markup:
@@ -128,7 +128,7 @@ const templateOf = (node: ts.TemplateLiteral): { markup: string; holes: Hole[] }
 const enclosingFunctionOf = (node: ts.Node): ts.Node => {
   let at: ts.Node | undefined = node.parent;
 
-  while (at && !ts.isFunctionLike(at) && !ts.isSourceFile(at)) at = at.parent;
+  while (at && !loadTypeScript().isFunctionLike(at) && !loadTypeScript().isSourceFile(at)) at = at.parent;
 
   return at ?? node.getSourceFile();
 };
@@ -137,13 +137,18 @@ const initializerOf = (name: string, from: ts.Node): ts.Expression | null => {
   let found: ts.Expression | null = null;
   const visit = (node: ts.Node): void => {
     if (found) return;
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name && node.initializer) {
+    if (
+      loadTypeScript().isVariableDeclaration(node) &&
+      loadTypeScript().isIdentifier(node.name) &&
+      node.name.text === name &&
+      node.initializer
+    ) {
       found = node.initializer;
 
       return;
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(enclosingFunctionOf(from));
@@ -163,11 +168,13 @@ const valuesOf = (expression: ts.Expression, walk: Walk): string[] => {
   const branch = { ...walk, conditional: true };
 
   if (
-    ts.isStringLiteral(expression) ||
-    ts.isNoSubstitutionTemplateLiteral(expression) ||
-    ts.isTemplateExpression(expression)
+    loadTypeScript().isStringLiteral(expression) ||
+    loadTypeScript().isNoSubstitutionTemplateLiteral(expression) ||
+    loadTypeScript().isTemplateExpression(expression)
   ) {
-    const template = ts.isStringLiteral(expression) ? { markup: expression.text, holes: [] } : templateOf(expression);
+    const template = loadTypeScript().isStringLiteral(expression)
+      ? { markup: expression.text, holes: [] }
+      : templateOf(expression);
 
     if (!walk.conditional) return markupTextsOf(template, { words: null, walk });
 
@@ -175,21 +182,28 @@ const valuesOf = (expression: ts.Expression, walk: Walk): string[] => {
       ? markupTextsOf(template, { words: null, walk })
       : [template.markup];
   }
-  if (ts.isTaggedTemplateExpression(expression)) return valuesOf(expression.template, walk);
-  if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) || ts.isNonNullExpression(expression))
+  if (loadTypeScript().isTaggedTemplateExpression(expression)) return valuesOf(expression.template, walk);
+  if (
+    loadTypeScript().isParenthesizedExpression(expression) ||
+    loadTypeScript().isAsExpression(expression) ||
+    loadTypeScript().isNonNullExpression(expression)
+  )
     return valuesOf(expression.expression, walk);
-  if (ts.isConditionalExpression(expression))
+  if (loadTypeScript().isConditionalExpression(expression))
     return [...valuesOf(expression.whenTrue, branch), ...valuesOf(expression.whenFalse, branch)];
-  if (ts.isBinaryExpression(expression)) {
+  if (loadTypeScript().isBinaryExpression(expression)) {
     const operator = expression.operatorToken.kind;
 
-    if (operator === ts.SyntaxKind.BarBarToken || operator === ts.SyntaxKind.QuestionQuestionToken)
+    if (
+      operator === loadTypeScript().SyntaxKind.BarBarToken ||
+      operator === loadTypeScript().SyntaxKind.QuestionQuestionToken
+    )
       return [...valuesOf(expression.left, branch), ...valuesOf(expression.right, branch)];
-    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return valuesOf(expression.right, branch);
+    if (operator === loadTypeScript().SyntaxKind.AmpersandAmpersandToken) return valuesOf(expression.right, branch);
 
     return [];
   }
-  if (ts.isIdentifier(expression) && walk.depth < MAX_ALIAS_DEPTH) {
+  if (loadTypeScript().isIdentifier(expression) && walk.depth < MAX_ALIAS_DEPTH) {
     const initializer = initializerOf(expression.text, expression);
 
     return initializer ? valuesOf(initializer, { ...walk, depth: walk.depth + 1 }) : [];
@@ -218,16 +232,22 @@ const markupTextsOf = (
 const scriptLabelsOf = ({ path, text }: SourceFile, words: string[]): string[] => {
   if (!text.includes('<')) return [];
 
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const source = loadTypeScript().createSourceFile(
+    path,
+    text,
+    loadTypeScript().ScriptTarget.Latest,
+    true,
+    loadTypeScript().ScriptKind.TSX,
+  );
   const labels: string[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isTemplateExpression(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    if (loadTypeScript().isTemplateExpression(node) || loadTypeScript().isNoSubstitutionTemplateLiteral(node)) {
       const template = templateOf(node);
 
       if (template.markup.includes('<')) labels.push(...markupTextsOf(template, { words, walk: TOP }));
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(source);

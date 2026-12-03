@@ -1,12 +1,13 @@
-import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
+import { loadTypeScript } from '../lazy-typescript';
 import { stateNamesOf } from './sketch/part-definition';
 import { calledNamesOf, textsOf } from './ts-source';
 
-vi.mock('typescript', async (importOriginal) => {
-  const actual = await importOriginal<{ default: typeof ts }>();
+vi.mock('../lazy-typescript', async () => {
+  const { default: ts } = await import('typescript');
+  const compiler = { ...ts, createSourceFile: vi.fn(ts.createSourceFile) };
 
-  return { default: { ...actual.default, createSourceFile: vi.fn(actual.default.createSourceFile) } };
+  return { loadTypeScript: () => compiler };
 });
 
 describe('sourceFileOf', () => {
@@ -15,7 +16,7 @@ describe('sourceFileOf', () => {
       import { definePart } from '@design-system';
       export default definePart({ note: 'a', states: { rest: () => '<p class="x">y</p>' } });
     `;
-    const parses = vi.mocked(ts.createSourceFile);
+    const parses = vi.mocked(loadTypeScript().createSourceFile);
 
     parses.mockClear();
     textsOf(source);

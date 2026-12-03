@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { classifyImport, folderModulesOf, partsReachedFrom } from '../imports';
 import { Problem } from '../problem';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from '../resolve-product';
@@ -13,7 +13,11 @@ const ownPartImportsOf = (source: ts.SourceFile, own: Set<string>) => {
   const locals = new Map<string, string>();
 
   for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (
+      !loadTypeScript().isImportDeclaration(statement) ||
+      !loadTypeScript().isStringLiteral(statement.moduleSpecifier)
+    )
+      continue;
 
     const imported = classifyImport(statement.moduleSpecifier.text);
     const local = statement.importClause?.name?.text;
@@ -32,10 +36,10 @@ const picksOneState = (states: ts.PropertyAccessExpression) => {
   const parent = states.parent;
 
   return (
-    (ts.isPropertyAccessExpression(parent) && parent.expression === states) ||
-    (ts.isElementAccessExpression(parent) &&
+    (loadTypeScript().isPropertyAccessExpression(parent) && parent.expression === states) ||
+    (loadTypeScript().isElementAccessExpression(parent) &&
       parent.expression === states &&
-      ts.isStringLiteralLike(parent.argumentExpression))
+      loadTypeScript().isStringLiteralLike(parent.argumentExpression))
   );
 };
 
@@ -48,9 +52,9 @@ const stateReadsOf = (text: string, own: Set<string>): Read[] => {
 
   const visit = (node: ts.Node) => {
     if (
-      ts.isPropertyAccessExpression(node) &&
+      loadTypeScript().isPropertyAccessExpression(node) &&
       node.name.text === 'states' &&
-      ts.isIdentifier(node.expression) &&
+      loadTypeScript().isIdentifier(node.expression) &&
       locals.has(node.expression.text) &&
       !picksOneState(node)
     ) {
@@ -60,7 +64,7 @@ const stateReadsOf = (text: string, own: Set<string>): Read[] => {
       });
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(source);

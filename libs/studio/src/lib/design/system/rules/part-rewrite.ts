@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { classifyImport, folderModulesOf } from '../imports';
 import { Problem } from '../problem';
 import { perSource } from '../ts-source';
@@ -16,8 +16,10 @@ type Rewrite = { line: number; part: string; call: string };
 const partImportsOf = (file: ts.SourceFile) => {
   const parts = new Map<string, string>();
 
-  for (const declaration of file.statements.filter(ts.isImportDeclaration)) {
-    const specifier = ts.isStringLiteral(declaration.moduleSpecifier) ? declaration.moduleSpecifier.text : '';
+  for (const declaration of file.statements.filter(loadTypeScript().isImportDeclaration)) {
+    const specifier = loadTypeScript().isStringLiteral(declaration.moduleSpecifier)
+      ? declaration.moduleSpecifier.text
+      : '';
     const kind = classifyImport(specifier);
     const clause = declaration.importClause;
     const bindings = clause?.namedBindings;
@@ -27,8 +29,8 @@ const partImportsOf = (file: ts.SourceFile) => {
     const key = `${kind.layer}/${kind.name}`;
     const names = [
       ...(clause?.name ? [clause.name.text] : []),
-      ...(bindings && ts.isNamespaceImport(bindings) ? [bindings.name.text] : []),
-      ...(bindings && ts.isNamedImports(bindings)
+      ...(bindings && loadTypeScript().isNamespaceImport(bindings) ? [bindings.name.text] : []),
+      ...(bindings && loadTypeScript().isNamedImports(bindings)
         ? bindings.elements.filter((element) => !element.isTypeOnly).map((element) => element.name.text)
         : []),
     ];
@@ -40,16 +42,18 @@ const partImportsOf = (file: ts.SourceFile) => {
 };
 
 const bindingNamesOf = (name: ts.BindingName): string[] =>
-  ts.isIdentifier(name)
+  loadTypeScript().isIdentifier(name)
     ? [name.text]
-    : name.elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : bindingNamesOf(element.name)));
+    : name.elements.flatMap((element) =>
+        loadTypeScript().isOmittedExpression(element) ? [] : bindingNamesOf(element.name),
+      );
 
 const initializersOf = (file: ts.SourceFile) => {
   const initializers = new Map<string, ts.Expression>();
   const visit = (node: ts.Node) => {
-    if (ts.isVariableDeclaration(node) && node.initializer)
+    if (loadTypeScript().isVariableDeclaration(node) && node.initializer)
       for (const name of bindingNamesOf(node.name)) initializers.set(name, node.initializer);
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);
@@ -62,18 +66,18 @@ const partBehind = (
   context: { parts: Map<string, string>; initializers: Map<string, ts.Expression>; seen: Set<string> },
 ): string | null => {
   if (
-    ts.isCallExpression(node) ||
-    ts.isPropertyAccessExpression(node) ||
-    ts.isElementAccessExpression(node) ||
-    ts.isParenthesizedExpression(node) ||
-    ts.isAwaitExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isNonNullExpression(node)
+    loadTypeScript().isCallExpression(node) ||
+    loadTypeScript().isPropertyAccessExpression(node) ||
+    loadTypeScript().isElementAccessExpression(node) ||
+    loadTypeScript().isParenthesizedExpression(node) ||
+    loadTypeScript().isAwaitExpression(node) ||
+    loadTypeScript().isAsExpression(node) ||
+    loadTypeScript().isNonNullExpression(node)
   )
     return partBehind(node.expression, context);
-  if (ts.isConditionalExpression(node))
+  if (loadTypeScript().isConditionalExpression(node))
     return partBehind(node.whenTrue, context) ?? partBehind(node.whenFalse, context);
-  if (!ts.isIdentifier(node)) return null;
+  if (!loadTypeScript().isIdentifier(node)) return null;
 
   const part = context.parts.get(node.text);
 
@@ -88,7 +92,7 @@ const partBehind = (
 
 /** @internal Each `.replace`/`.replaceAll` in `source` on markup or a class string that an imported part produced. */
 export const partRewritesIn = perSource((source): Rewrite[] => {
-  const file = ts.createSourceFile('module.ts', source, ts.ScriptTarget.Latest, true);
+  const file = loadTypeScript().createSourceFile('module.ts', source, loadTypeScript().ScriptTarget.Latest, true);
   const context = { parts: partImportsOf(file), initializers: initializersOf(file), seen: new Set<string>() };
   const rewrites: Rewrite[] = [];
 
@@ -96,8 +100,8 @@ export const partRewritesIn = perSource((source): Rewrite[] => {
 
   const visit = (node: ts.Node) => {
     if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
+      loadTypeScript().isCallExpression(node) &&
+      loadTypeScript().isPropertyAccessExpression(node.expression) &&
       REWRITE_METHODS.has(node.expression.name.text)
     ) {
       const part = partBehind(node.expression.expression, context);
@@ -110,7 +114,7 @@ export const partRewritesIn = perSource((source): Rewrite[] => {
         });
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);

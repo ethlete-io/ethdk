@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { DesignConfig } from '../../design-config';
 import { renderPackagesOf, typePathsOf } from '../../render-packages';
 import { ResolvedPart } from '../resolve-product';
@@ -11,12 +11,12 @@ export const optionValuesChecker = (options: { target: string; config: DesignCon
   if (candidates.length === 0) return () => [];
 
   const paths = typePathsOf({ target: options.target, packages: renderPackagesOf(options) });
-  const program = ts.createProgram(
+  const program = loadTypeScript().createProgram(
     candidates.map((part) => part.file),
     {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: loadTypeScript().ScriptTarget.ES2022,
+      module: loadTypeScript().ModuleKind.ESNext,
+      moduleResolution: loadTypeScript().ModuleResolutionKind.Bundler,
       skipLibCheck: true,
       strictNullChecks: true,
       baseUrl: options.target,
@@ -30,9 +30,9 @@ export const optionValuesChecker = (options: { target: string; config: DesignCon
     if (!source) return [];
     const values = new Map<string, Set<string>>();
     for (const statement of source.statements) {
-      if (!ts.isImportDeclaration(statement)) continue;
+      if (!loadTypeScript().isImportDeclaration(statement)) continue;
       const bindings = statement.importClause?.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
+      if (!bindings || !loadTypeScript().isNamedImports(bindings)) continue;
       for (const binding of bindings.elements) {
         if (!(binding.propertyName ?? binding.name).text.endsWith('MockOptions')) continue;
         const symbol = checker.getSymbolAtLocation(binding.name);
@@ -41,7 +41,7 @@ export const optionValuesChecker = (options: { target: string; config: DesignCon
         for (const property of checker.getPropertiesOfType(type)) {
           const propertyType = checker.getTypeOfSymbolAtLocation(property, binding);
           const variants = propertyType.isUnion()
-            ? propertyType.types.filter((item) => !(item.flags & ts.TypeFlags.Undefined))
+            ? propertyType.types.filter((item) => !(item.flags & loadTypeScript().TypeFlags.Undefined))
             : [];
           if (variants.length < 2 || !variants.every((item) => item.isStringLiteral())) continue;
           const known = values.get(property.name) ?? new Set<string>();
@@ -53,14 +53,14 @@ export const optionValuesChecker = (options: { target: string; config: DesignCon
     let definitionNode: ts.ObjectLiteralExpression | undefined;
     const visit = (node: ts.Node) => {
       if (
-        ts.isCallExpression(node) &&
-        ts.isIdentifier(node.expression) &&
+        loadTypeScript().isCallExpression(node) &&
+        loadTypeScript().isIdentifier(node.expression) &&
         node.expression.text === 'definePart' &&
         node.arguments[0] &&
-        ts.isObjectLiteralExpression(node.arguments[0])
+        loadTypeScript().isObjectLiteralExpression(node.arguments[0])
       )
         definitionNode = node.arguments[0];
-      ts.forEachChild(node, visit);
+      loadTypeScript().forEachChild(node, visit);
     };
     visit(source);
     const omits = definitionNode?.properties.find(
@@ -69,16 +69,21 @@ export const optionValuesChecker = (options: { target: string; config: DesignCon
     const problems: { code: string; detail: string; missing?: string[] }[] = [];
     const ignored = new Set<string>();
     if (omits) {
-      if (!ts.isPropertyAssignment(omits) || !ts.isArrayLiteralExpression(omits.initializer))
+      if (
+        !loadTypeScript().isPropertyAssignment(omits) ||
+        !loadTypeScript().isArrayLiteralExpression(omits.initializer)
+      )
         problems.push({ code: 'OPTION-OMITS-LITERAL', detail: 'omits must be an array literal' });
       else
         for (const entry of omits.initializer.elements) {
-          const fields = ts.isObjectLiteralExpression(entry)
+          const fields = loadTypeScript().isObjectLiteralExpression(entry)
             ? ['option', 'value', 'reason'].map((name) => {
                 const field = entry.properties.find(
                   (property) => property.name && property.name.getText(source) === name,
                 );
-                return field && ts.isPropertyAssignment(field) && ts.isStringLiteralLike(field.initializer)
+                return field &&
+                  loadTypeScript().isPropertyAssignment(field) &&
+                  loadTypeScript().isStringLiteralLike(field.initializer)
                   ? field.initializer.text
                   : null;
               })
@@ -91,8 +96,8 @@ export const optionValuesChecker = (options: { target: string; config: DesignCon
             value === undefined ||
             reason === null ||
             reason === undefined ||
-            !ts.isObjectLiteralExpression(entry) ||
-            !entry.properties.every(ts.isPropertyAssignment)
+            !loadTypeScript().isObjectLiteralExpression(entry) ||
+            !entry.properties.every(loadTypeScript().isPropertyAssignment)
           ) {
             problems.push({
               code: 'OPTION-OMITS-LITERAL',

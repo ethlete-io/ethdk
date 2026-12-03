@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { Problem } from '../problem';
 import { SharedDirs } from '../imports';
 import { reachableFilesOf } from '../reachable-files';
@@ -14,15 +14,15 @@ export const topLevelAwaitLinesOf = perSource((source): number[] => {
   const file = sourceFileOf(source);
   const lines: number[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isFunctionLike(node) || ts.isClassStaticBlockDeclaration(node)) return;
-    if (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier)) {
+    if (loadTypeScript().isFunctionLike(node) || loadTypeScript().isClassStaticBlockDeclaration(node)) return;
+    if (loadTypeScript().isAwaitExpression(node) || (loadTypeScript().isForOfStatement(node) && node.awaitModifier)) {
       lines.push(file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1);
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
-  ts.forEachChild(file, visit);
+  loadTypeScript().forEachChild(file, visit);
 
   return [...new Set(lines)];
 });

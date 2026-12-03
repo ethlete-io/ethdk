@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../lazy-typescript';
 import { sourceFileOf } from './ts-source';
 
 const SIGNAL_OUTPUTS = new Set(['output', 'outputFromObservable']);
@@ -7,25 +7,25 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const calleeOf = (expression: ts.Expression | undefined) => {
-  if (!expression || !ts.isCallExpression(expression)) return null;
+  if (!expression || !loadTypeScript().isCallExpression(expression)) return null;
 
-  const callee = ts.isPropertyAccessExpression(expression.expression)
+  const callee = loadTypeScript().isPropertyAccessExpression(expression.expression)
     ? expression.expression.expression
     : expression.expression;
 
-  return ts.isIdentifier(callee) ? { call: expression, name: callee.text } : null;
+  return loadTypeScript().isIdentifier(callee) ? { call: expression, name: callee.text } : null;
 };
 
 const aliasOf = (call: ts.CallExpression) => {
   for (const argument of call.arguments) {
-    if (!ts.isObjectLiteralExpression(argument)) continue;
+    if (!loadTypeScript().isObjectLiteralExpression(argument)) continue;
 
     for (const property of argument.properties)
       if (
-        ts.isPropertyAssignment(property) &&
-        ts.isIdentifier(property.name) &&
+        loadTypeScript().isPropertyAssignment(property) &&
+        loadTypeScript().isIdentifier(property.name) &&
         property.name.text === 'alias' &&
-        ts.isStringLiteralLike(property.initializer)
+        loadTypeScript().isStringLiteralLike(property.initializer)
       )
         return property.initializer.text;
   }
@@ -40,16 +40,19 @@ const aliasOf = (call: ts.CallExpression) => {
 export const componentOutputsOf = (source: string): { outputs: string[]; models: string[] } | null => {
   const component = sourceFileOf(source).statements.find(
     (statement): statement is ts.ClassDeclaration =>
-      ts.isClassDeclaration(statement) &&
-      (ts.getDecorators(statement) ?? []).some(
+      loadTypeScript().isClassDeclaration(statement) &&
+      (loadTypeScript().getDecorators(statement) ?? []).some(
         (decorator) =>
-          ts.isCallExpression(decorator.expression) &&
-          ts.isIdentifier(decorator.expression.expression) &&
+          loadTypeScript().isCallExpression(decorator.expression) &&
+          loadTypeScript().isIdentifier(decorator.expression.expression) &&
           decorator.expression.expression.text === 'Component',
       ),
   );
 
-  if (!component || component.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword))
+  if (
+    !component ||
+    component.heritageClauses?.some((clause) => clause.token === loadTypeScript().SyntaxKind.ExtendsKeyword)
+  )
     return null;
   if (/hostDirectives[\s\S]*\boutputs\s*:/.test(component.getText())) return null;
 
@@ -57,10 +60,10 @@ export const componentOutputsOf = (source: string): { outputs: string[]; models:
   const models: string[] = [];
 
   for (const member of component.members) {
-    if (!ts.isPropertyDeclaration(member) || !ts.isIdentifier(member.name)) continue;
+    if (!loadTypeScript().isPropertyDeclaration(member) || !loadTypeScript().isIdentifier(member.name)) continue;
 
     const signal = calleeOf(member.initializer);
-    const decorator = (ts.getDecorators(member) ?? [])
+    const decorator = (loadTypeScript().getDecorators(member) ?? [])
       .map((candidate) => calleeOf(candidate.expression))
       .find((candidate) => candidate?.name === 'Output');
 
@@ -74,7 +77,7 @@ export const componentOutputsOf = (source: string): { outputs: string[]; models:
     } else if (decorator) {
       const [first] = decorator.call.arguments;
 
-      outputs.push(first && ts.isStringLiteralLike(first) ? first.text : member.name.text);
+      outputs.push(first && loadTypeScript().isStringLiteralLike(first) ? first.text : member.name.text);
     }
   }
 

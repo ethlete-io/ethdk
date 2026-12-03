@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { classifyImport } from '../imports';
 import { partKeyOf } from '../resolve-product';
 import { importsOf } from '../ts-source';
@@ -7,26 +7,33 @@ const IMPORTED = '\u0000';
 
 const importedBindingsOf = (source: ts.SourceFile) =>
   new Set(
-    source.statements.filter(ts.isImportDeclaration).flatMap((declaration) => {
+    source.statements.filter(loadTypeScript().isImportDeclaration).flatMap((declaration) => {
       const clause = declaration.importClause;
       const bindings = clause?.namedBindings;
 
       return [
         ...(clause?.name ? [clause.name.text] : []),
-        ...(bindings && ts.isNamespaceImport(bindings) ? [bindings.name.text] : []),
-        ...(bindings && ts.isNamedImports(bindings) ? bindings.elements.map((element) => element.name.text) : []),
+        ...(bindings && loadTypeScript().isNamespaceImport(bindings) ? [bindings.name.text] : []),
+        ...(bindings && loadTypeScript().isNamedImports(bindings)
+          ? bindings.elements.map((element) => element.name.text)
+          : []),
       ];
     }),
   );
 
 const rootOf = (node: ts.Expression): ts.Expression =>
-  ts.isPropertyAccessExpression(node) ? rootOf(node.expression) : node;
+  loadTypeScript().isPropertyAccessExpression(node) ? rootOf(node.expression) : node;
 
 const tokensOf = (text: string) => {
-  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, text);
+  const scanner = loadTypeScript().createScanner(
+    loadTypeScript().ScriptTarget.Latest,
+    true,
+    loadTypeScript().LanguageVariant.Standard,
+    text,
+  );
   const tokens: string[] = [];
 
-  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan())
+  for (let kind = scanner.scan(); kind !== loadTypeScript().SyntaxKind.EndOfFileToken; kind = scanner.scan())
     tokens.push(scanner.getTokenText());
 
   return tokens;
@@ -34,31 +41,32 @@ const tokensOf = (text: string) => {
 
 /** The source without its import declarations, each use of an imported name (with its member access) as one token. */
 const bodyOf = (text: string) => {
-  const source = ts.createSourceFile('part.ts', text, ts.ScriptTarget.Latest, true);
+  const source = loadTypeScript().createSourceFile('part.ts', text, loadTypeScript().ScriptTarget.Latest, true);
   const imported = importedBindingsOf(source);
   const ranges: { start: number; end: number; with: string }[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node)) {
+    if (loadTypeScript().isImportDeclaration(node)) {
       ranges.push({ start: node.getStart(source), end: node.end, with: ' ' });
 
       return;
     }
 
-    const root = ts.isPropertyAccessExpression(node) || ts.isIdentifier(node) ? rootOf(node) : null;
+    const root =
+      loadTypeScript().isPropertyAccessExpression(node) || loadTypeScript().isIdentifier(node) ? rootOf(node) : null;
 
     if (
       root &&
-      ts.isIdentifier(root) &&
+      loadTypeScript().isIdentifier(root) &&
       imported.has(root.text) &&
-      !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node) &&
-      !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)
+      !(loadTypeScript().isPropertyAccessExpression(node.parent) && node.parent.expression === node) &&
+      !(loadTypeScript().isPropertyAccessExpression(node.parent) && node.parent.name === node)
     ) {
       ranges.push({ start: node.getStart(source), end: node.end, with: ` ${IMPORTED} ` });
 
       return;
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(source);

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { Problem } from '../problem';
 import { Layer } from '../layers';
 import { sourceFileOf } from '../ts-source';
@@ -55,17 +55,17 @@ export const pageAnchoredDialogsOf = (options: {
 const htmlChunksOf = (source: string): ts.Node[] => {
   const chunks: ts.Node[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isTaggedTemplateExpression(node) && node.tag.getText() === 'html') {
+    if (loadTypeScript().isTaggedTemplateExpression(node) && node.tag.getText() === 'html') {
       const { template } = node;
 
       chunks.push(
-        ...(ts.isNoSubstitutionTemplateLiteral(template)
+        ...(loadTypeScript().isNoSubstitutionTemplateLiteral(template)
           ? [template]
           : [template.head, ...template.templateSpans.map((span) => span.literal)]),
       );
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(sourceFileOf(source));

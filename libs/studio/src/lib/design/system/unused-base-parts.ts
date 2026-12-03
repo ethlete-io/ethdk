@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../lazy-typescript';
 import { reachableFilesOf, repoRootOf, sdkDesignFileOf } from './reachable-files';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from './resolve-product';
 import { importsOf, sourceFileOf } from './ts-source';
@@ -11,7 +11,8 @@ const drawsReachedModule = (options: { part: ResolvedPart; root: string; reached
   });
 
 const propertyNameOf = (node: ts.ObjectLiteralElementLike) =>
-  ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))
+  loadTypeScript().isPropertyAssignment(node) &&
+  (loadTypeScript().isIdentifier(node.name) || loadTypeScript().isStringLiteral(node.name))
     ? node.name.text
     : null;
 
@@ -22,22 +23,26 @@ const namedUsesOf = (source: string) => {
   const parts = new Set<string>();
   const imports = new Set<string>();
   const visit = (node: ts.Node, inControls: boolean) => {
-    if (ts.isPropertyAssignment(node) && propertyNameOf(node) === 'controls') inControls = true;
+    if (loadTypeScript().isPropertyAssignment(node) && propertyNameOf(node) === 'controls') inControls = true;
 
-    if (inControls && ts.isPropertyAssignment(node) && propertyNameOf(node) === 'part') {
-      if (ts.isStringLiteralLike(node.initializer)) parts.add(node.initializer.text);
+    if (inControls && loadTypeScript().isPropertyAssignment(node) && propertyNameOf(node) === 'part') {
+      if (loadTypeScript().isStringLiteralLike(node.initializer)) parts.add(node.initializer.text);
     }
 
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'ng') {
+    if (
+      loadTypeScript().isCallExpression(node) &&
+      loadTypeScript().isIdentifier(node.expression) &&
+      node.expression.text === 'ng'
+    ) {
       for (const argument of node.arguments) {
-        if (!ts.isObjectLiteralExpression(argument)) continue;
+        if (!loadTypeScript().isObjectLiteralExpression(argument)) continue;
 
         for (const property of argument.properties) {
-          if (propertyNameOf(property) !== 'imports' || !ts.isPropertyAssignment(property)) continue;
-          if (!ts.isArrayLiteralExpression(property.initializer)) continue;
+          if (propertyNameOf(property) !== 'imports' || !loadTypeScript().isPropertyAssignment(property)) continue;
+          if (!loadTypeScript().isArrayLiteralExpression(property.initializer)) continue;
 
           for (const element of property.initializer.elements) {
-            if (ts.isStringLiteralLike(element) && element.text.endsWith('_IMPORTS')) {
+            if (loadTypeScript().isStringLiteralLike(element) && element.text.endsWith('_IMPORTS')) {
               imports.add(kebabOf(element.text.slice(0, -'_IMPORTS'.length)));
             }
           }
@@ -45,7 +50,7 @@ const namedUsesOf = (source: string) => {
       }
     }
 
-    ts.forEachChild(node, (child) => visit(child, inControls));
+    loadTypeScript().forEachChild(node, (child) => visit(child, inControls));
   };
 
   visit(sourceFileOf(source), false);

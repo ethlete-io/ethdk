@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { posix } from 'path';
-import ts from 'typescript';
+import { loadTypeScript } from '../lazy-typescript';
 
 type Paths = Record<string, string[]>;
 
@@ -18,7 +18,9 @@ const specifiersBySha = new Map<string, string[]>();
 const scannedOf = (path: string, source: string) =>
   SCRIPT.test(path)
     ? [
-        ...ts.preProcessFile(source, true, true).importedFiles.map((file) => file.fileName),
+        ...loadTypeScript()
+          .preProcessFile(source, true, true)
+          .importedFiles.map((file) => file.fileName),
         ...[...source.matchAll(RELATIVE)].map((match) => match[1] as string),
       ]
     : [...source.matchAll(SPECIFIER)].map((match) => match[1] as string);
@@ -37,7 +39,7 @@ const specifiersOf = (options: { path: string; sha: string; read: () => string }
 
 const jsonOf = (path: string, read: (path: string) => string) => {
   try {
-    return ts.parseConfigFileTextToJson(path, read(path)).config as Record<string, unknown> | undefined;
+    return loadTypeScript().parseConfigFileTextToJson(path, read(path)).config as Record<string, unknown> | undefined;
   } catch {
     return undefined;
   }

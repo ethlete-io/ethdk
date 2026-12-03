@@ -11,9 +11,9 @@ import { createSketch, markSketchReady, Sketch, variantDirOf } from './sketch/sk
 
 const walked = vi.hoisted(() => ({ texts: [] as string[] }));
 
-vi.mock('typescript', async (importOriginal) => {
-  const original = await importOriginal<{ default: typeof Ts }>();
-  const ts = { ...original.default };
+vi.mock('../lazy-typescript', async () => {
+  const { default: original } = await import('typescript');
+  const ts = { ...original };
   const forEachChild = ts.forEachChild;
 
   ts.forEachChild = ((node: Ts.Node, ...rest: [never]) => {
@@ -22,7 +22,7 @@ vi.mock('typescript', async (importOriginal) => {
     return forEachChild(node, ...rest);
   }) as typeof ts.forEachChild;
 
-  return { ...ts, default: ts };
+  return { loadTypeScript: () => ts };
 });
 
 const PARTS = ['rating', 'badge', 'chip', 'tag'];

@@ -1,5 +1,5 @@
 import { readFileSync } from 'fs';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../lazy-typescript';
 import { sourceFileOf } from './ts-source';
 
 /**
@@ -12,13 +12,13 @@ export const sampleValuesOf = (fixtures: string | null | undefined): ReadonlySet
   if (!fixtures) return values;
 
   const visit = (node: ts.Node) => {
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    if (loadTypeScript().isStringLiteral(node) || loadTypeScript().isNoSubstitutionTemplateLiteral(node)) {
       const text = node.text.trim();
 
       if (text) values.add(text);
-    } else if (ts.isNumericLiteral(node)) values.add(node.text);
+    } else if (loadTypeScript().isNumericLiteral(node)) values.add(node.text);
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(sourceFileOf(readFileSync(fixtures, 'utf8')));

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 import postcss from 'postcss';
 import { setTimeout as delay } from 'timers/promises';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { ProductSource } from '../base';
 import { ownSharedFilesOf, SharedDirs } from '../imports';
 import { productStylesheetFilesOf } from '../product-stylesheets';
@@ -84,27 +84,32 @@ const remOf = (sheets: string[]) => {
 
 const candidatesIn = (texts: string[]) => texts.flatMap((text) => text.split(/[\s"'`<>]+/u).filter(Boolean));
 
-const COMPARISONS = new Set([
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-]);
+const isComparison = (kind: ts.SyntaxKind) => {
+  const { SyntaxKind } = loadTypeScript();
+
+  return (
+    kind === SyntaxKind.EqualsEqualsEqualsToken ||
+    kind === SyntaxKind.ExclamationEqualsEqualsToken ||
+    kind === SyntaxKind.EqualsEqualsToken ||
+    kind === SyntaxKind.ExclamationEqualsToken
+  );
+};
 
 const isCompared = (node: ts.Node) =>
-  (ts.isBinaryExpression(node.parent) && COMPARISONS.has(node.parent.operatorToken.kind)) ||
-  ts.isCaseClause(node.parent) ||
-  ts.isImportDeclaration(node.parent) ||
-  ts.isExportDeclaration(node.parent) ||
-  (ts.isPropertyAssignment(node.parent) && node.parent.name === node);
+  (loadTypeScript().isBinaryExpression(node.parent) && isComparison(node.parent.operatorToken.kind)) ||
+  loadTypeScript().isCaseClause(node.parent) ||
+  loadTypeScript().isImportDeclaration(node.parent) ||
+  loadTypeScript().isExportDeclaration(node.parent) ||
+  (loadTypeScript().isPropertyAssignment(node.parent) && node.parent.name === node);
 
 const isProse = (text: string) => /[.!?;](?:\s|$)|,\s|(?:^|\s)[A-Z][a-z]/u.test(text);
 
 const literalOf = (node: ts.Node) => {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
+  if (loadTypeScript().isStringLiteral(node) || loadTypeScript().isNoSubstitutionTemplateLiteral(node))
     return { text: node.text, expression: node };
-  if (ts.isTemplateHead(node)) return { text: node.text, expression: node.parent };
-  if (ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) return { text: node.text, expression: node.parent.parent };
+  if (loadTypeScript().isTemplateHead(node)) return { text: node.text, expression: node.parent };
+  if (loadTypeScript().isTemplateMiddle(node) || loadTypeScript().isTemplateTail(node))
+    return { text: node.text, expression: node.parent.parent };
 
   return null;
 };
@@ -115,7 +120,11 @@ const SYSTEM_MODULES = '@system/';
 const rendererNamesOf = (file: ts.SourceFile) =>
   new Set(
     file.statements.flatMap((statement) => {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return [];
+      if (
+        !loadTypeScript().isImportDeclaration(statement) ||
+        !loadTypeScript().isStringLiteral(statement.moduleSpecifier)
+      )
+        return [];
 
       const clause = statement.importClause;
       const module = statement.moduleSpecifier.text;
@@ -124,20 +133,26 @@ const rendererNamesOf = (file: ts.SourceFile) =>
       if (module.startsWith(SYSTEM_MODULES))
         return [
           ...(clause.name ? [clause.name.text] : []),
-          ...(clause.namedBindings && ts.isNamedImports(clause.namedBindings)
+          ...(clause.namedBindings && loadTypeScript().isNamedImports(clause.namedBindings)
             ? clause.namedBindings.elements.map((element) => element.name.text)
             : []),
         ];
 
-      return module.startsWith(RENDERER_MODULES) && clause.namedBindings && ts.isNamedImports(clause.namedBindings)
+      return module.startsWith(RENDERER_MODULES) &&
+        clause.namedBindings &&
+        loadTypeScript().isNamedImports(clause.namedBindings)
         ? clause.namedBindings.elements.map((element) => element.name.text)
         : [];
     }),
   );
 
 const calleeNameOf = (callee: ts.Expression) => {
-  if (ts.isIdentifier(callee)) return callee.text;
-  if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'render' && ts.isIdentifier(callee.expression))
+  if (loadTypeScript().isIdentifier(callee)) return callee.text;
+  if (
+    loadTypeScript().isPropertyAccessExpression(callee) &&
+    callee.name.text === 'render' &&
+    loadTypeScript().isIdentifier(callee.expression)
+  )
     return callee.expression.text;
 
   return null;
@@ -147,15 +162,15 @@ const isRendererOption = (node: ts.Node, renderers: Set<string>) => {
   const property = node.parent;
   const options = property?.parent;
   const call = options?.parent;
-  const callee = call && ts.isCallExpression(call) ? calleeNameOf(call.expression) : null;
+  const callee = call && loadTypeScript().isCallExpression(call) ? calleeNameOf(call.expression) : null;
 
   return (
-    ts.isPropertyAssignment(property) &&
+    loadTypeScript().isPropertyAssignment(property) &&
     property.initializer === node &&
-    !(ts.isIdentifier(property.name) && property.name.text === 'class') &&
-    ts.isObjectLiteralExpression(options) &&
+    !(loadTypeScript().isIdentifier(property.name) && property.name.text === 'class') &&
+    loadTypeScript().isObjectLiteralExpression(options) &&
     call !== undefined &&
-    ts.isCallExpression(call) &&
+    loadTypeScript().isCallExpression(call) &&
     call.arguments.includes(options) &&
     callee !== null &&
     renderers.has(callee)
@@ -166,12 +181,12 @@ const isDataStateName = (node: ts.Node) => {
   const map = node.parent?.parent;
 
   return (
-    ts.isPropertyAssignment(node.parent) &&
+    loadTypeScript().isPropertyAssignment(node.parent) &&
     node.parent.initializer === node &&
     map !== undefined &&
-    ts.isObjectLiteralExpression(map) &&
-    ts.isPropertyAssignment(map.parent) &&
-    ts.isIdentifier(map.parent.name) &&
+    loadTypeScript().isObjectLiteralExpression(map) &&
+    loadTypeScript().isPropertyAssignment(map.parent) &&
+    loadTypeScript().isIdentifier(map.parent.name) &&
     map.parent.name.text === 'dataStates'
   );
 };
@@ -183,14 +198,14 @@ const isGroupStateName = (node: ts.Node) => {
 
   return (
     list !== undefined &&
-    ts.isArrayLiteralExpression(list) &&
+    loadTypeScript().isArrayLiteralExpression(list) &&
     states !== undefined &&
-    ts.isPropertyAssignment(states) &&
-    ts.isIdentifier(states.name) &&
+    loadTypeScript().isPropertyAssignment(states) &&
+    loadTypeScript().isIdentifier(states.name) &&
     states.name.text === 'states' &&
     groups !== undefined &&
-    ts.isPropertyAssignment(groups) &&
-    ts.isIdentifier(groups.name) &&
+    loadTypeScript().isPropertyAssignment(groups) &&
+    loadTypeScript().isIdentifier(groups.name) &&
     groups.name.text === 'groups'
   );
 };
@@ -201,10 +216,10 @@ const isAtRestAsk = (node: ts.Node) => {
 
   return (
     list !== undefined &&
-    ts.isArrayLiteralExpression(list) &&
+    loadTypeScript().isArrayLiteralExpression(list) &&
     call !== undefined &&
-    ts.isCallExpression(call) &&
-    ts.isIdentifier(call.expression) &&
+    loadTypeScript().isCallExpression(call) &&
+    loadTypeScript().isIdentifier(call.expression) &&
     call.expression.text === 'atRest' &&
     call.arguments[1] === list
   );
@@ -234,7 +249,7 @@ const classesIn = perSource((source) => {
   const renderers = rendererNamesOf(file);
   const visit = (node: ts.Node) => {
     texts.push(...classTextsOf(node, renderers));
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);

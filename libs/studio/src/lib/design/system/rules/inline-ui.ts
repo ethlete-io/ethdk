@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { perSource, sourceFileOf } from '../ts-source';
 
 /** One interactive element written as markup in a source instead of embedded from a part's render. */
@@ -49,12 +49,12 @@ const tagKindOf = (name: string, attributes: string): { kind: string; sdk?: stri
 };
 
 const nameOf = (node: ts.Node) =>
-  (ts.isVariableDeclaration(node) ||
-    ts.isFunctionDeclaration(node) ||
-    ts.isMethodDeclaration(node) ||
-    ts.isClassDeclaration(node)) &&
+  (loadTypeScript().isVariableDeclaration(node) ||
+    loadTypeScript().isFunctionDeclaration(node) ||
+    loadTypeScript().isMethodDeclaration(node) ||
+    loadTypeScript().isClassDeclaration(node)) &&
   node.name &&
-  ts.isIdentifier(node.name)
+  loadTypeScript().isIdentifier(node.name)
     ? node.name.text
     : null;
 
@@ -69,12 +69,14 @@ const anchorOf = (node: ts.Node) => {
 };
 
 const markupOf = (node: ts.Node) => {
-  if (ts.isTemplateExpression(node))
+  if (loadTypeScript().isTemplateExpression(node))
     return node.head.text + node.templateSpans.map((span) => `\${}${span.literal.text}`).join('');
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+  if (loadTypeScript().isStringLiteral(node) || loadTypeScript().isNoSubstitutionTemplateLiteral(node)) {
     const parent = node.parent;
 
-    return parent && (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent)) ? null : node.text;
+    return parent && (loadTypeScript().isImportDeclaration(parent) || loadTypeScript().isExportDeclaration(parent))
+      ? null
+      : node.text;
   }
 
   return null;
@@ -108,7 +110,7 @@ export const inlineUiOf = perSource((source): InlineUi[] => {
       }
     }
 
-    ts.forEachChild(node, visit);
+    loadTypeScript().forEachChild(node, visit);
   };
 
   visit(file);

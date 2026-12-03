@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { dirname, resolve } from 'path';
-import ts from 'typescript';
+import { loadTypeScript, ts } from '../../lazy-typescript';
 import { Problem } from '../problem';
 import { ResolvedPart, ResolvedProduct } from '../resolve-product';
 import { partLinkOf } from '../sketch/part-definition';
@@ -39,7 +39,12 @@ const add = <T>(map: Map<string, T[]>, entry: [string, T]) =>
 const ownerOf = (path: string) => path.replace(/\.(?:ts|html)$/u, '');
 
 const nameOf = (name: ts.PropertyName | ts.BindingName | undefined) =>
-  name && (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isPrivateIdentifier(name)) ? name.text : null;
+  name &&
+  (loadTypeScript().isIdentifier(name) ||
+    loadTypeScript().isStringLiteral(name) ||
+    loadTypeScript().isPrivateIdentifier(name))
+    ? name.text
+    : null;
 
 const balancedFrom = (text: string, open: number) => {
   let depth = 0;
@@ -159,17 +164,21 @@ export const callGraphOf = (sources: Source[]) => {
       const file = sourceFileOf(text);
       const visit = (node: ts.Node) => {
         const body =
-          (ts.isMethodDeclaration(node) || ts.isFunctionDeclaration(node) || ts.isGetAccessorDeclaration(node)) &&
+          (loadTypeScript().isMethodDeclaration(node) ||
+            loadTypeScript().isFunctionDeclaration(node) ||
+            loadTypeScript().isGetAccessorDeclaration(node)) &&
           node.body
             ? node.body.getText(file)
-            : (ts.isPropertyDeclaration(node) || ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) &&
+            : (loadTypeScript().isPropertyDeclaration(node) ||
+                  loadTypeScript().isVariableDeclaration(node) ||
+                  loadTypeScript().isPropertyAssignment(node)) &&
                 node.initializer
               ? node.initializer.getText(file)
               : null;
         const name = 'name' in node ? nameOf(node.name as ts.PropertyName) : null;
 
         if (name && body !== null && !SIGNAL_READ.test(body)) add(defs, [name, { owner, text: body }]);
-        ts.forEachChild(node, visit);
+        loadTypeScript().forEachChild(node, visit);
       };
 
       visit(file);
