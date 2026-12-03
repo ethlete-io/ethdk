@@ -128,6 +128,29 @@ The scroll container also sets `--et-scrollable-start-fade` to the current width
 
 With `itemSize: 'auto'` a child is as wide as its content (`min-content`) unless it sets its own width, and percent widths and margins resolve against the scroll container: `width: 50%` is half the visible track, and `margin-inline-end: 10%` on the last child leaves a tenth of it as trailing space, no `scrollableClass` needed. An `et-segmented-button-group` as a direct child is sized to its content, so it needs no `w-max`.
 
+### Skeleton placeholder
+
+Import `ScrollablePlaceholderComponent` from `@ethlete/components` to reserve a track's space while its data loads. Project one skeleton tile per item.
+
+```html
+<et-scrollable-placeholder [style.--item-gap.px]="12" itemSize="third">
+  @for (tile of [1, 2, 3, 4]; track tile) {
+  <et-skeleton-item [style.block-size.px]="96" shape="rect" />
+  }
+</et-scrollable-placeholder>
+```
+
+Import `SkeletonItemComponent` for the tiles in this example. Give both tracks the same dimensions, item sizes and spacing. Set `--item-gap` on the placeholder to the live track's CSS gap. With `itemSize="auto"`, set the tile's own size when its content does not give it the same size as the loaded item. Set a block size on a vertical track to reserve a fixed height.
+
+| Input             | Default        | Effect                                                                                                                                                    |
+| ----------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `direction`       | `'horizontal'` | The track axis. Accepts the same breakpoint map as the live track.                                                                                        |
+| `itemSize`        | `'auto'`       | The track's item sizing. Accepts the same sizes and breakpoint maps as the live track.                                                                    |
+| `renderMasks`     | `true`         | Shows a fixed end fade. Use the same `--et-scrollable-mask-size` and `--et-scrollable-mask-end-size` as the live track. Turn this off when all tiles fit. |
+| `scrollableClass` | `null`         | Extra classes on the track, for example to match the live track's padding.                                                                                |
+
+The track clips overflow with CSS. Its tiles are inert and hidden from assistive technology. Put any loading announcement on the surrounding region.
+
 ### Snapping
 
 Snapping is `[etScrollableSnap]` from `SCROLLABLE_DRAG_IMPORTS`, applied on the `<et-scrollable>` itself.

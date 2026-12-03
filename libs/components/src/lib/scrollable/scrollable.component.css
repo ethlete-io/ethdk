@@ -33,15 +33,15 @@
     }
 
     &[item-size='half'] {
-      --_auto-size: calc((100% - var(--item-gap)) / 2);
+      --_auto-size: calc((100% - var(--item-gap, 0px)) / 2);
     }
 
     &[item-size='third'] {
-      --_auto-size: calc((100% - (var(--item-gap) * 2)) / 3);
+      --_auto-size: calc((100% - (var(--item-gap, 0px) * 2)) / 3);
     }
 
     &[item-size='quarter'] {
-      --_auto-size: calc((100% - (var(--item-gap) * 3)) / 4);
+      --_auto-size: calc((100% - (var(--item-gap, 0px) * 3)) / 4);
     }
 
     &[item-size='full'] {
@@ -128,7 +128,9 @@
          even though the user cannot move it — containing that axis too would swallow the gesture instead
          of letting the page take it. */
         overscroll-behavior-x: contain;
+      }
 
+      &:where(:not(.et-scrollable--placeholder)) .et-scrollable-container {
         & > :nth-child(2) {
           grid-column: 1 / 1;
           grid-row: 1 / 1;
@@ -171,7 +173,9 @@
         overflow-x: hidden;
         overflow-y: auto;
         overscroll-behavior-y: contain;
+      }
 
+      &:where(:not(.et-scrollable--placeholder)) .et-scrollable-container {
         & > :nth-child(2) {
           grid-row: 1 / 1;
           grid-column: 1 / 1;
@@ -230,5 +234,12 @@
         opacity: var(--darken-non-intersecting-items-amount);
       }
     }
+  }
+
+  .et-scrollable--placeholder > .et-scrollable-wrapper > .et-scrollable-container {
+    min-block-size: 0;
+    min-inline-size: 0;
+    gap: var(--item-gap, 0px);
+    overflow: clip;
   }
 }

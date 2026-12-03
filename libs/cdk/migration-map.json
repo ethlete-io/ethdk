@@ -2168,11 +2168,11 @@
   },
   "SCROLLABLE_PLACEHOLDER_ITEM_TEMPLATE_TOKEN": {
     "kind": "removed",
-    "note": "no placeholder scaffold; render your own placeholder items (e.g. et-skeleton) inside the scrollable"
+    "note": "Use ScrollablePlaceholderComponent from @ethlete/components. Project skeleton tiles directly into et-scrollable-placeholder and set their spacing with --item-gap. See /components/scrollable#skeleton-placeholder."
   },
   "SCROLLABLE_PLACEHOLDER_OVERLAY_TEMPLATE_TOKEN": {
     "kind": "removed",
-    "note": "no placeholder scaffold; render your own placeholder items (e.g. et-skeleton) inside the scrollable"
+    "note": "Project skeleton tiles directly into et-scrollable-placeholder from @ethlete/components. Use @for to repeat a tile. See /components/scrollable#skeleton-placeholder."
   },
   "SEARCH_INPUT_TOKEN": {
     "kind": "removed",
@@ -2333,7 +2333,7 @@
   },
   "ScrollablePlaceholderComponent": {
     "kind": "removed",
-    "note": "no placeholder scaffold; render your own placeholder items (e.g. et-skeleton) inside the scrollable"
+    "note": "Place overlay content beside et-scrollable-placeholder from @ethlete/components and position it with your own wrapper. See /components/scrollable#skeleton-placeholder."
   },
   "ScrollablePlaceholderItemTemplateDirective": {
     "kind": "removed",

@@ -1,4 +1,5 @@
 export * from './headless';
+export { ScrollablePlaceholderComponent } from './scrollable-placeholder.component';
 export { ScrollableComponent } from './scrollable.component';
 export {
   SCROLLABLE_DARKEN_IMPORTS,

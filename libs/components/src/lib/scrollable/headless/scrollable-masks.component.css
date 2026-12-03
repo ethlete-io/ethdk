@@ -36,7 +36,9 @@
 
   /* Blink counts a scrollbar into a scroll container's mask boxes, so the fade layer stops short of the
      measured scrollbar and a solid layer keeps the scrollbar strip opaque. */
-  .et-scrollable.et-scrollable--masked.et-scrollable--can-scroll > .et-scrollable-wrapper > .et-scrollable-container {
+  .et-scrollable:is(.et-scrollable--masked.et-scrollable--can-scroll, .et-scrollable--placeholder[render-masks])
+    > .et-scrollable-wrapper
+    > .et-scrollable-container {
     --et-scrollable-start-fade: var(--_et-scrollable-mask-start);
     --et-scrollable-start-fade-size: var(--_et-scrollable-mask-length);
 
@@ -84,7 +86,10 @@
     }
   }
 
-  .et-scrollable[direction='vertical'].et-scrollable--masked.et-scrollable--can-scroll
+  .et-scrollable[direction='vertical']:is(
+      .et-scrollable--masked.et-scrollable--can-scroll,
+      .et-scrollable--placeholder[render-masks]
+    )
     > .et-scrollable-wrapper
     > .et-scrollable-container {
     --et-scrollable-start-fade: 0px;
@@ -133,7 +138,10 @@
     }
   }
 
-  .et-scrollable.et-scrollable--can-scroll:not(.et-scrollable--is-at-end) {
+  .et-scrollable:is(
+    .et-scrollable--can-scroll:not(.et-scrollable--is-at-end),
+    .et-scrollable--placeholder[render-masks]
+  ) {
     & > .et-scrollable-wrapper > .et-scrollable-container {
       --_et-scrollable-mask-end: var(--et-scrollable-mask-end-size, var(--_et-scrollable-mask-length));
     }

@@ -1,5 +1,9 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { applicationConfig, Meta, moduleMetadata, StoryObj } from '@storybook/angular';
 import { provideScrollableConfig } from '../headless/scrollable-config';
+import { ScrollableDirection, ScrollableItemSize } from '../headless/scrollable.types';
+import { ScrollablePlaceholderComponent } from '../scrollable-placeholder.component';
+import { SkeletonItemComponent } from '../../skeleton/skeleton-item.component';
 import { SCROLLABLE_DRAG_IMPORTS, SCROLLABLE_IMPORTS, SCROLLABLE_NAVIGATION_IMPORTS } from '../scrollable.imports';
 import { ScrollableStorybookComponent } from './components';
 
@@ -396,4 +400,65 @@ export const Rtl: Story = {
     document.documentElement.dir = 'rtl';
     return () => document.documentElement.removeAttribute('dir');
   },
+};
+
+export const SkeletonPlaceholder: StoryObj<{
+  compare: boolean;
+  showPlaceholder: boolean;
+  direction: ScrollableDirection;
+  itemSize: ScrollableItemSize;
+  rtl: boolean;
+}> = {
+  decorators: [
+    moduleMetadata({
+      imports: [SCROLLABLE_IMPORTS, ScrollablePlaceholderComponent, SkeletonItemComponent, NgTemplateOutlet],
+    }),
+  ],
+  args: { compare: true, direction: 'horizontal', itemSize: 'third', rtl: false, showPlaceholder: true },
+  render: ({ compare, direction, itemSize, rtl, showPlaceholder }) => ({
+    props: { compare, direction, itemSize, rtl, showPlaceholder, tiles: [1, 2, 3, 4, 5] },
+    template: `
+      <div class="grid w-fit auto-cols-max grid-flow-col gap-8" [attr.dir]="rtl ? 'rtl' : 'ltr'">
+        @if (showPlaceholder) {
+        <section>
+          <h2 class="mb-3">Static placeholder</h2>
+          <et-scrollable-placeholder
+            class="w-[360px] h-[120px]"
+            [direction]="direction"
+            [itemSize]="itemSize"
+            [style.--item-gap.px]="12"
+          >
+            <ng-container *ngTemplateOutlet="tilesTemplate" />
+          </et-scrollable-placeholder>
+        </section>
+        }
+
+        @if (compare) {
+          <section>
+            <h2 class="mb-3">Live scrollable</h2>
+            <et-scrollable
+              class="w-[360px] h-[120px]"
+              scrollableClass="gap-[12px]"
+              [direction]="direction"
+              [itemSize]="itemSize"
+            >
+              <ng-container *ngTemplateOutlet="tilesTemplate" />
+            </et-scrollable>
+          </section>
+        }
+      </div>
+
+      <ng-template #tilesTemplate>
+        @for (tile of tiles; track tile) {
+          <et-skeleton-item
+            shape="rect"
+            [attr.data-tile]="tile"
+            [style.inline-size.px]="itemSize === 'auto' && direction === 'horizontal' ? 100 : null"
+            [style.block-size.px]="direction === 'horizontal' ? 120 : itemSize === 'auto' ? 42 : null"
+            [style.border-radius.px]="8"
+          />
+        }
+      </ng-template>
+    `,
+  }),
 };
