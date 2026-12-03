@@ -149,6 +149,23 @@ esac
     expect(remoteCommands()).toContain(`--args -CurrentDeviceUDID ${NEW_UDID}`);
   });
 
+  it('boots the device before Simulator.app opens it, so the app never boots a booted device', () => {
+    run(['sim-open', 'https://example.com', 'iPhone 16']);
+
+    const log = remoteCommands();
+    expect(log.indexOf(`xcrun simctl boot ${NEW_UDID}`)).toBeGreaterThan(-1);
+    expect(log.indexOf(`xcrun simctl boot ${NEW_UDID}`)).toBeLessThan(log.indexOf('Simulator.app'));
+  });
+
+  it('waits until Safari runs before it judges the page loaded', () => {
+    run(['sim-open', 'https://example.com']);
+    run(['sim-shot']);
+
+    const log = remoteCommands();
+    expect(log).toContain('com.apple.mobilesafari');
+    expect(log.indexOf('com.apple.mobilesafari')).toBeLessThan(log.indexOf('StopButton'));
+  });
+
   it('never shuts down a simulator it did not ask for', () => {
     run(['sim-open', 'https://example.com']);
     run(['sim-shot']);

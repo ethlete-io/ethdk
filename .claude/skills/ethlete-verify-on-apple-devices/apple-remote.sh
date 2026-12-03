@@ -116,7 +116,7 @@ sim_boot() {
     return 255
   fi
   echo "booting $1 ($udid; cold boot can take ~60s; anything past that is an error, not patience)..." >&2
-  mac "open -g \"\$(xcode-select -p)/Applications/Simulator.app\" --args -CurrentDeviceUDID $udid; xcrun simctl boot $udid 2>/dev/null || true; xcrun simctl bootstatus $udid" >/dev/null
+  mac "xcrun simctl boot $udid 2>/dev/null || true; open -g \"\$(xcode-select -p)/Applications/Simulator.app\" --args -CurrentDeviceUDID $udid; xcrun simctl bootstatus $udid" >/dev/null
   mac "for i in \$(seq 1 20); do
          xcrun simctl spawn $udid launchctl list 2>/dev/null | grep -q com.apple.SpringBoard && exit 0
          sleep 3
@@ -149,6 +149,10 @@ sim_wait_loaded() {
   udid=$(sim_target)
   limit=${SIM_LOAD_TIMEOUT:-30}
   mac "export PATH=/usr/local/bin:\$PATH; idle=0
+       for i in \$(seq 1 $limit); do
+         xcrun simctl spawn $udid launchctl list 2>/dev/null | grep -q com.apple.mobilesafari && break
+         sleep 1
+       done
        for i in \$(seq 1 $limit); do
          if ~/Library/Python/*/bin/idb ui describe-all --udid $udid --json 2>/dev/null | grep -q StopButton; then idle=0; else idle=\$((idle + 1)); fi
          (( idle >= 2 )) && exit 0
