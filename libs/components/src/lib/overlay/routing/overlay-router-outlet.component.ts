@@ -7,6 +7,7 @@ import {
   TemplateRef,
   ViewEncapsulation,
   afterNextRender,
+  afterRenderEffect,
   booleanAttribute,
   computed,
   contentChild,
@@ -107,6 +108,7 @@ export class OverlayRouterOutletComponent {
   public outletDisabledTemplate = contentChild(OVERLAY_ROUTER_OUTLET_DISABLED_TEMPLATE_TOKEN, { read: TemplateRef });
 
   public pageWrappers = viewChildren<ElementRef<HTMLElement>>('pageWrapper');
+  private pageLifecycles = viewChildren(AnimatedLifecycleDirective);
   public readonly hasSidebar = !!injectSidebarOverlay({ optional: true });
   public wasDisabled = signal(false);
 
@@ -131,6 +133,19 @@ export class OverlayRouterOutletComponent {
   });
 
   constructor() {
+    afterRenderEffect({
+      write: () => {
+        if (this.transitionType() !== 'none') return;
+
+        for (const lifecycle of this.pageLifecycles()) {
+          const state = lifecycle.state();
+
+          if (state === 'entering') lifecycle.forceEnteredState();
+          if (state === 'leaving') lifecycle.forceLeftState();
+        }
+      },
+    });
+
     afterNextRender(() => {
       const paneElement = this.overlayRef?.elements?.paneElement;
 

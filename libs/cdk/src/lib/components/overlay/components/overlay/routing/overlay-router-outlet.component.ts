@@ -5,6 +5,7 @@ import {
   InjectionToken,
   TemplateRef,
   ViewEncapsulation,
+  afterRenderEffect,
   booleanAttribute,
   computed,
   contentChild,
@@ -91,6 +92,7 @@ export class OverlayRouterOutletComponent {
   outletDisabledTemplate = contentChild(OVERLAY_ROUTER_OUTLET_DISABLED_TEMPLATE_TOKEN, { read: TemplateRef });
 
   pageWrappers = viewChildren<ElementRef<HTMLElement>>('pageWrapper');
+  private pageLifecycles = viewChildren(AnimatedLifecycleDirective);
 
   disabled = input(false, { transform: booleanAttribute });
   wasDisabled = signal(false);
@@ -125,6 +127,21 @@ export class OverlayRouterOutletComponent {
     'et-overlay-router-outlet--has-disabled-template': this.outletDisabledTemplate,
     'et-overlay-router-outlet--has-shared-route-template': this.sharedRouteTemplate,
   });
+
+  constructor() {
+    afterRenderEffect({
+      write: () => {
+        if (this.transitionType() !== 'none') return;
+
+        for (const lifecycle of this.pageLifecycles()) {
+          const state = lifecycle.state();
+
+          if (state === 'entering') lifecycle.forceEnteredState();
+          if (state === 'leaving') lifecycle.forceLeftState();
+        }
+      },
+    });
+  }
 
   scrollActivePageTo(options?: ScrollToOptions | undefined) {
     const activePage = this.activePageElement();

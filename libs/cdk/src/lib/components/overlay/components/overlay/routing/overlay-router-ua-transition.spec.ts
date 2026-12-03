@@ -189,6 +189,85 @@ describe('Overlays after a browser visual transition', () => {
     expect(outlet.isConnected).toBe(false);
   });
 
+  const openRoutedOverlay = async () => {
+    const router = TestBed.inject(Router);
+    router.setUpLocationChangeListener();
+    await router.navigateByUrl('/fc/competitions');
+
+    const ref = TestBed.runInInjectionContext(() =>
+      injectOverlayManager().open(FilterOverlay, {
+        strategies: dialogOverlayStrategy(),
+        providers: [
+          { provide: OverlayRouterService, useClass: OverlayRouterService, deps: [] },
+          {
+            provide: OVERLAY_ROUTER_CONFIG_TOKEN,
+            useValue: {
+              routes: [
+                { path: '/', component: FiltersPage },
+                { path: '/nations', component: NationsPage },
+              ],
+            } satisfies OverlayRouterConfig,
+          },
+        ],
+      }),
+    );
+    await settle();
+
+    const outlet = document.querySelector('et-overlay-router-outlet')!;
+    const [filtersPage, nationsPage] = [...outlet.querySelectorAll<HTMLElement>('.et-overlay-router-outlet-page')];
+
+    return {
+      router,
+      overlayRouter: ref.componentInstance!.router,
+      filtersPage: filtersPage!,
+      nationsPage: nationsPage!,
+    };
+  };
+
+  const transitionClasses = (element: HTMLElement) =>
+    [...element.classList].filter((cls) => /^et-animation-(enter|leave)-(from|active|to)$/.test(cls));
+
+  it('switches both pages and the current route in the first frame of a browser-played transition', async () => {
+    const { router, overlayRouter, filtersPage, nationsPage } = await openRoutedOverlay();
+    const rootEntry = { url: router.url, state: window.history.state };
+
+    overlayRouter.navigate('/nations');
+    await settle();
+    expect(nationsPage.textContent).toBe('Nations');
+
+    popWithBrowserTransition(rootEntry, true);
+    await Promise.resolve();
+    TestBed.tick();
+
+    expect.soft(overlayRouter.currentRoute()).toBe('/');
+    expect.soft(transitionClasses(filtersPage)).toEqual([]);
+    expect.soft(filtersPage.classList).toContain('et-animation-enter-done');
+    expect.soft(filtersPage.textContent).toBe('Filters');
+    expect.soft(transitionClasses(nationsPage)).toEqual([]);
+    expect.soft(nationsPage.classList).toContain('et-animation-leave-done');
+    expect.soft(nationsPage.textContent).toBe('');
+  });
+
+  it('still animates enter and leave on a regular navigation', async () => {
+    const { overlayRouter, filtersPage, nationsPage } = await openRoutedOverlay();
+
+    overlayRouter.navigate('/nations');
+    TestBed.tick();
+
+    expect(overlayRouter.currentRoute()).toBe('/');
+    expect(nationsPage.classList).toContain('et-animation-enter-from');
+    expect(nationsPage.classList).toContain('et-animation-enter-active');
+    expect(filtersPage.classList).toContain('et-animation-leave-from');
+    expect(filtersPage.classList).toContain('et-animation-leave-active');
+
+    await settle();
+
+    expect(overlayRouter.currentRoute()).toBe('/nations');
+    expect(nationsPage.classList).toContain('et-animation-enter-done');
+    expect(filtersPage.classList).toContain('et-animation-leave-done');
+    expect(filtersPage.textContent).toBe('');
+  });
+
   const openMatchOverlay = async () => {
     const router = TestBed.inject(Router);
     router.setUpLocationChangeListener();

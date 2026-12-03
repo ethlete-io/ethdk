@@ -1,20 +1,6 @@
 .et-overlay-router-outlet-host {
   --_et-overlay-router-transition-easing: var(--ease-in-out-4);
 
-  &.et-overlay-router-outlet-transition--none {
-    .et-overlay-router-outlet-page {
-      &.et-animation-enter-from,
-      &.et-animation-leave-to {
-        opacity: 0;
-      }
-
-      &.et-animation-enter-active,
-      &.et-animation-leave-active {
-        transition: opacity 0ms linear;
-      }
-    }
-  }
-
   &.et-overlay-router-outlet-transition--fade {
     .et-overlay-router-outlet-page {
       &.et-animation-enter-from {

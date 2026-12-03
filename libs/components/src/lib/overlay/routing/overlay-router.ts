@@ -28,7 +28,7 @@ import {
   toProvideFn,
   toToken,
 } from '@ethlete/core';
-import { asapScheduler, filter, map, observeOn, switchMap, take, tap } from 'rxjs';
+import { asapScheduler, filter, map, observeOn, of, switchMap, take, tap } from 'rxjs';
 import { watchBrowserVisualTransition } from '../browser-visual-transition';
 import { OVERLAY_REF } from '../overlay-ref';
 import { getOverlayRefInternals } from '../overlay-ref-internal';
@@ -108,7 +108,7 @@ export type OverlayRouterResolvedPath = {
 };
 
 export type OverlayRouter = {
-  /** The current route, but delayed by one frame to ensure that the needed animation classes are applied. */
+  /** The current route. Animated navigation delays the update until the outlet applies its animation classes. */
   currentRoute: Signal<string>;
 
   /** Routes registered at runtime in addition to the configured ones. */
@@ -193,9 +193,12 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
     const nativeBrowserBackStack = signal<string[]>([]);
     const pendingNavigations = signal(0);
 
-    // The current route, but delayed by one frame to ensure that the needed animation classes are applied.
     const currentRoute = toSignal(
-      toObservable(syncCurrentRoute).pipe(switchMap((r) => fromNextFrame().pipe(map(() => r)))),
+      toObservable(syncCurrentRoute).pipe(
+        switchMap((route) =>
+          skipRouteTransition() || transitionType() === 'none' ? of(route) : fromNextFrame().pipe(map(() => route)),
+        ),
+      ),
       { initialValue: getInitialRoute() },
     );
 
@@ -294,10 +297,7 @@ const OVERLAY_ROUTER_DEF = /* @__PURE__ */ defineProvider(
       if (skipTransition) {
         const render = afterNextRender(
           () => {
-            // The outlet applies its animation end classes two frames after rendering the new page.
-            cancelTransitionReset = nextFrame(() => {
-              cancelTransitionReset = nextFrame(() => skipRouteTransition.set(false));
-            });
+            cancelTransitionReset = nextFrame(() => skipRouteTransition.set(false));
           },
           { injector },
         );

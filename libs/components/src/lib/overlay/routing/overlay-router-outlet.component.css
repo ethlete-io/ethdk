@@ -5,20 +5,6 @@
     display: block;
     block-size: 100%;
 
-    &.et-overlay-router-outlet-transition--none {
-      .et-overlay-router-outlet-page {
-        &.et-animation-enter-from,
-        &.et-animation-leave-to {
-          opacity: 0;
-        }
-
-        &.et-animation-enter-active,
-        &.et-animation-leave-active {
-          transition: opacity 0ms linear;
-        }
-      }
-    }
-
     &.et-overlay-router-outlet-transition--fade {
       .et-overlay-router-outlet-page {
         &.et-animation-enter-from {

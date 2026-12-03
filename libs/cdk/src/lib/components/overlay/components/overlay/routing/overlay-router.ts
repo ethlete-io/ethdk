@@ -16,7 +16,7 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { createComponentId, fromNextFrame, injectQueryParam, injectRoute, nextFrame } from '@ethlete/core';
-import { map, switchMap } from 'rxjs';
+import { map, of, switchMap } from 'rxjs';
 import { watchBrowserVisualTransition } from '../browser-visual-transition';
 import { OverlayRef } from '../overlay-ref';
 
@@ -103,9 +103,15 @@ export class OverlayRouterService {
   _syncCurrentRoute = signal(this._getInitialRoute());
   _nativeBrowserTempBackNavigationStack = signal<string[]>([]);
 
-  // The current route, but delayed by one frame to ensure that the needed animation classes are applied.
+  // Animated routes wait for the outlet to apply the animation classes.
   currentRoute = toSignal(
-    toObservable(this._syncCurrentRoute).pipe(switchMap((r) => fromNextFrame().pipe(map(() => r)))),
+    toObservable(this._syncCurrentRoute).pipe(
+      switchMap((route) =>
+        this.skipRouteTransition() || this.transitionType() === 'none'
+          ? of(route)
+          : fromNextFrame().pipe(map(() => route)),
+      ),
+    ),
     { initialValue: this._getInitialRoute() },
   );
 
@@ -332,10 +338,7 @@ export class OverlayRouterService {
     if (skipTransition) {
       const render = afterNextRender(
         () => {
-          // The outlet applies its animation end classes two frames after rendering the new page.
-          this.cancelTransitionReset = nextFrame(() => {
-            this.cancelTransitionReset = nextFrame(() => this.skipRouteTransition.set(false));
-          });
+          this.cancelTransitionReset = nextFrame(() => this.skipRouteTransition.set(false));
         },
         { injector: this.injector },
       );
