@@ -4,45 +4,64 @@
 set -euo pipefail
 
 MAC_HOST=${ETHLETE_MAC_HOST:-ethlete-mac}
+STORYBOOK_URL=${ETHLETE_STORYBOOK_URL:-}
 DRIVER_PORT=${ETHLETE_SAFARIDRIVER_PORT:-4444}
 STATE_DIR=${TMPDIR:-/tmp}/ethlete-apple-remote
 SID_FILE=$STATE_DIR/ipad-session-id
-mkdir -p "$STATE_DIR"
 
 mac() { ssh -T -o BatchMode=yes -o ConnectTimeout=8 "$MAC_HOST" "$@"; }
 
-# The LAN IP of THIS machine as seen from the Mac — Storybook URLs must use it,
-# never localhost (that would be the simulator/iPad itself).
+remote_arg() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
+
+usage_error() { printf 'Usage: apple-remote.sh %s\n' "$1" >&2; exit 2; }
+
 pc_ip() {
   local mac_ip
   mac_ip=$(ssh -G "$MAC_HOST" | awk '/^hostname /{print $2}')
   ip route get "$mac_ip" | grep -oP 'src \K\S+'
 }
 
-story_url() { # <story-id-or-url>
-  case $1 in
-    http*) echo "$1" ;;
-    *) echo "http://$(pc_ip):4400/iframe.html?id=$1&viewMode=story" ;;
-  esac
+storybook_base() {
+  local lan_ip
+  if [[ -n $STORYBOOK_URL ]]; then
+    printf '%s\n' "${STORYBOOK_URL%/}"
+  else
+    lan_ip=$(pc_ip) || return
+    printf 'http://%s:4400\n' "$lan_ip"
+  fi
 }
 
-wd() { # <method> <path> [json-body]  → WebDriver call against the tunnel
+page_url() {
+  local base
+  if [[ $1 =~ ^[a-zA-Z][a-zA-Z0-9+.-]*: ]]; then
+    printf '%s\n' "$1"
+  else
+    base=$(storybook_base) || return
+    printf '%s/iframe.html?id=%s&viewMode=story\n' "$base" "$1"
+  fi
+}
+
+wd() {
   curl -s -X "$1" "http://localhost:$DRIVER_PORT$2" \
     ${3:+-H "Content-Type: application/json" -d "$3"}
 }
 
 sid() { cat "$SID_FILE"; }
 
-sim_boot() { # <device-name> — launch Simulator.app (UI!), boot, and wait for SpringBoard.
+sim_boot() {
   # simctl alone boots headless (black framebuffer, blank keyboard area, no window on
   # the Mac) and openurl right after bootstatus times out — SpringBoard isn't up yet.
   # Fast path: THIS device already booted + Simulator.app running → return in ~2s. (Checking for
   # any-booted is not enough: after `killall Simulator`, reopening the app auto-boots its
   # last-used device, which may be a different model.)
-  if mac "xcrun simctl list devices booted | grep -qF \"$1 (\" && pgrep -xq Simulator"; then return 0; fi
+  if mac "xcrun simctl list devices booted | grep -qF $(remote_arg "$1 (") && pgrep -xq Simulator"; then
+    return 0
+  elif [[ $? == 255 ]]; then
+    return 255
+  fi
   mac 'xcrun simctl shutdown booted 2>/dev/null || true'   # a different auto-booted device would win all `booted` commands
   echo "booting $1 (cold boot can take ~60s; anything past that is an error, not patience)…" >&2
-  mac "open -g \"\$(xcode-select -p)/Applications/Simulator.app\"; xcrun simctl boot \"$1\" 2>/dev/null || true; xcrun simctl bootstatus booted" >/dev/null
+  mac "open -g \"\$(xcode-select -p)/Applications/Simulator.app\"; xcrun simctl boot $(remote_arg "$1") 2>/dev/null || true; xcrun simctl bootstatus booted" >/dev/null
   # bounded SpringBoard wait — 20×3s max, then fail loudly instead of hanging forever
   mac 'for i in $(seq 1 20); do
          xcrun simctl spawn booted launchctl print system 2>/dev/null | grep -q com.apple.SpringBoard && exit 0
@@ -51,19 +70,17 @@ sim_boot() { # <device-name> — launch Simulator.app (UI!), boot, and wait for 
        echo "SpringBoard did not come up within 60s" >&2; exit 1'
 }
 
-sim_udid() { # <device-name> → UDID of that available device
+sim_udid() {
   mac 'xcrun simctl list devices available' | grep -F "$1 (" | grep -oE '[0-9A-F-]{36}' | head -1
 }
 
-find_el() { # <css-selector> → element id
+find_el() {
   local body
   body=$(python3 -c 'import json,sys; print(json.dumps({"using": "css selector", "value": sys.argv[1]}))' "$1")
   wd POST "/session/$(sid)/element" "$body" \
     | python3 -c "import json,sys; v=json.load(sys.stdin)['value']; assert isinstance(v,dict) and 'error' not in v, v; print(list(v.values())[0])"
 }
 
-# Probes the classic mobile-viewport traps: vh/dvh/svh/lvh, safe-area insets,
-# visualViewport (shrinks when the soft keyboard is open / browser bar shown).
 VIEWPORT_PROBE='return (() => {
   const p = document.createElement("div");
   p.style.cssText = "position:fixed;top:0;width:0;";
@@ -82,30 +99,52 @@ VIEWPORT_PROBE='return (() => {
 })()'
 
 case ${1:-help} in
-  detect)
+  detect) # [--storybook [url]] — check Mac and Apple devices, with an optional Storybook probe
+    case ${2:-} in
+      --storybook)
+        (( $# <= 3 )) || usage_error 'detect [--storybook [url]]'
+        STORYBOOK_URL=${3:-$STORYBOOK_URL}
+        ;;
+      '') ;;
+      *) usage_error 'detect [--storybook [url]]' ;;
+    esac
     mac 'echo "mac: $(hostname) ($(sw_vers -productVersion))"'
     mac 'xcrun simctl list devices available | grep -ci iphone | sed "s/^/iphone sims: /"'
     mac 'xcrun devicectl list devices 2>/dev/null | tail -n +3 | sed "s/^/device: /"' || true
-    echo "storybook from mac: $(mac "curl -s -o /dev/null -w '%{http_code}' http://$(pc_ip):4400/" || echo unreachable)"
+    if [[ ${2:-} == --storybook || -n $STORYBOOK_URL ]]; then
+      if URL=$(storybook_base) &&
+         STATUS=$(mac "curl -s --max-time 8 -o /dev/null -w '%{http_code}' -- $(remote_arg "$URL/")"); then
+        printf 'storybook from mac: %s\n' "$STATUS"
+      else
+        echo 'storybook from mac: unreachable'
+      fi
+    fi
     ;;
 
-  sim-open) # <story-id-or-url> [device-name] — boots sim (with UI) if needed, opens URL
+  sim-open) # <url-or-story-id> [device-name] — open a page in the simulator
+    [[ -n ${2:-} && $# -le 3 ]] || usage_error 'sim-open <url-or-story-id> [device-name]'
+    URL=$(page_url "$2")
     sim_boot "${3:-iPhone 16}"
-    mac "xcrun simctl openurl booted '$(story_url "$2")'"
-    echo "opened on simulator: $(story_url "$2")"
+    mac "xcrun simctl openurl booted $(remote_arg "$URL")"
+    echo "opened on simulator: $URL"
     ;;
 
   sim-probe) # <story-id> [device-name] — open story wrapped in the live viewport HUD (assets/viewport-probe.html);
              # use with sim-tap/sim-type, read metrics off sim-shot (works without a WebDriver session)
-    URL="http://$(pc_ip):4400/assets/viewport-probe.html?story=$2"
+    URL="$(storybook_base)/assets/viewport-probe.html?story=$2"
     sim_boot "${3:-iPhone 16}"
-    mac "xcrun simctl openurl booted '$URL'"
+    mac "xcrun simctl openurl booted $(remote_arg "$URL")"
     echo "opened probe: $URL"
     ;;
 
-  sim-shot) # <out.png>
-    mac 'xcrun simctl io booted screenshot -' > "$2" 2>/dev/null
-    file "$2"
+  sim-shot) # [out.png] — save a full-device screenshot
+    (( $# <= 2 )) || usage_error 'sim-shot [out.png]'
+    OUTPUT=${2:-sim.png}
+    TEMP_SHOT=$(mktemp -- "$OUTPUT.XXXXXX")
+    trap 'rm -f -- "$TEMP_SHOT"' EXIT
+    mac 'xcrun simctl io booted screenshot -' > "$TEMP_SHOT"
+    mv -f -- "$TEMP_SHOT" "$OUTPUT"
+    file -- "$OUTPUT"
     ;;
 
   sim-tap) # <x> <y> — real touch tap (device points); focusing an input opens the soft keyboard
@@ -113,9 +152,18 @@ case ${1:-help} in
     mac "export PATH=/usr/local/bin:\$PATH; ~/Library/Python/*/bin/idb ui tap $2 $3 --udid $UDID 2>/dev/null"
     ;;
 
-  sim-swipe) # <x1> <y1> <x2> <y2> [duration-s] — real touch swipe (device points), e.g. to scroll
+  sim-swipe) # edge-back | <x1> <y1> <x2> <y2> [duration-s] — real touch swipe in device points
+    if [[ $# == 2 && $2 == edge-back ]]; then
+      set -- "$1" 0 400 200 400
+    fi
+    SWIPE_USAGE='sim-swipe edge-back | sim-swipe <x1> <y1> <x2> <y2> [duration-s]'
+    (( $# == 5 || $# == 6 )) || usage_error "$SWIPE_USAGE"
+    DURATION=${6:-0.3}
+    for POINT in "$2" "$3" "$4" "$5" "$DURATION"; do
+      [[ $POINT =~ ^-?([0-9]+([.][0-9]*)?|[.][0-9]+)$ ]] || usage_error "$SWIPE_USAGE"
+    done
     UDID=$(mac 'xcrun simctl list devices booted' | grep -oE '[0-9A-F-]{36}' | head -1)
-    mac "export PATH=/usr/local/bin:\$PATH; ~/Library/Python/*/bin/idb ui swipe --duration ${6:-0.3} $2 $3 $4 $5 --udid $UDID 2>/dev/null"
+    mac "export PATH=/usr/local/bin:\$PATH; ~/Library/Python/*/bin/idb ui swipe --duration $DURATION $2 $3 $4 $5 --udid $UDID 2>/dev/null"
     ;;
 
   sim-type) # <text> — types on the open soft keyboard (tap a field first via sim-tap)
@@ -149,6 +197,7 @@ case ${1:-help} in
     ;;
 
   ipad-start) # [sim] — tunnel + safaridriver + session (against the real iPad, or the booted simulator with `sim`)
+    mkdir -p "$STATE_DIR"
     if ! curl -sf "http://localhost:$DRIVER_PORT/status" >/dev/null 2>&1; then
       mac 'pkill -x safaridriver 2>/dev/null || true'   # stale driver from a dead tunnel
       ssh -f -T -o BatchMode=yes -o ExitOnForwardFailure=yes \
@@ -185,8 +234,10 @@ case ${1:-help} in
     ;;
 
   ipad-open) # <story-id-or-url>
-    wd POST "/session/$(sid)/url" "{\"url\":\"$(story_url "$2")\"}" >/dev/null
-    echo "opened on iPad: $(story_url "$2")"
+    URL=$(page_url "$2")
+    BODY=$(python3 -c 'import json,sys; print(json.dumps({"url": sys.argv[1]}))' "$URL")
+    wd POST "/session/$(sid)/url" "$BODY" >/dev/null
+    echo "opened on iPad: $URL"
     ;;
 
   ipad-js) # <script> — sync script, `return` its result
