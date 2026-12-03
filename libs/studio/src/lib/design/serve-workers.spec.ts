@@ -9,6 +9,7 @@ import { serveDesign } from './serve';
 import { liveOpenPointsWorkers, stopOpenPointsWorkers } from './system/open-points-runner';
 
 const httpServer = Object.assign(new EventEmitter(), { address: () => null });
+const partLoads = vi.hoisted(() => vi.fn(async () => ({})));
 
 vi.mock('vite', () => ({
   createLogger: () => ({
@@ -21,10 +22,13 @@ vi.mock('vite', () => ({
     hasWarned: false,
   }),
   createServer: async () => ({
-    httpServer,
+    httpServer: httpServer.on('request', (request: { url: string }) => {
+      request.url = '/';
+    }),
     listen: async () => undefined,
     printUrls: () => undefined,
     close: async () => undefined,
+    ssrLoadModule: partLoads,
     environments: { ssr: { fetchModule: async () => ({}) } },
   }),
 }));
@@ -44,6 +48,7 @@ afterEach(async () => {
   httpServer.removeAllListeners();
   slowStarts.mockClear();
   slowStops.mockClear();
+  partLoads.mockClear();
   process.chdir(cwd);
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -98,6 +103,31 @@ describe('serveDesign workers', () => {
     expect(slowStarts).toHaveBeenCalledTimes(1);
   });
 
+  it('loads no part module before the first system listing is sent', { timeout: 60_000 }, async () => {
+    await served();
+
+    const response = requestOf('/__design/system?product=acme');
+
+    await delay(200);
+
+    expect(partLoads).not.toHaveBeenCalled();
+
+    response.emit('finish');
+    await vi.waitFor(() => expect(partLoads).toHaveBeenCalled());
+  });
+
+  it('waits past the product names answer for the first listing', { timeout: 60_000 }, async () => {
+    await served();
+
+    requestOf('/__design/system?names').emit('finish');
+
+    expect(slowStarts).not.toHaveBeenCalled();
+
+    requestOf('/__design/system?product=acme').emit('finish');
+
+    expect(slowStarts).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores a response to another path', { timeout: 60_000 }, async () => {
     await served();
 
@@ -123,6 +153,21 @@ describe('serveDesign workers', () => {
       expect(liveOpenPointsWorkers()).toBe(2);
     },
   );
+
+  it('holds the fallback while a system listing is still open', { timeout: 60_000 }, async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    await served();
+
+    const response = requestOf('/__design/system?product=acme');
+
+    vi.advanceTimersByTime(60_000);
+
+    expect(slowStarts).not.toHaveBeenCalled();
+
+    response.emit('close');
+
+    expect(slowStarts).toHaveBeenCalledTimes(1);
+  });
 
   it('starts nothing when its server closes before the trigger', { timeout: 60_000 }, async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });

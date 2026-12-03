@@ -788,6 +788,55 @@ describe('SystemViewComponent on a reload', () => {
   });
 });
 
+describe('SystemViewComponent on a listing read product by product', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal('EventSource', SilentEventSource);
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('shows the open product before the rest, and keeps the rest it read before while they are read again', async () => {
+    let restAnswers = false;
+
+    vi.stubGlobal('fetch', (url: string) => {
+      if (url.includes('/__design/system?names')) return json(['lab', 'web']);
+      if (url.includes('/__design/system?product=web')) return json([PRODUCT]);
+      if (url.includes('/__design/system?product=lab') && restAnswers) return json([{ ...PRODUCT, name: 'lab' }]);
+      if (url.includes('/__design/calls')) return json([]);
+      if (url.includes('/__design/comments')) return json({ comments: [], unreadable: [] });
+
+      return new Promise(() => undefined);
+    });
+
+    const fixture = await mount({ systemProduct: 'web' });
+    const view = fixture.componentInstance;
+
+    expect(view.productNames()).toEqual(['web']);
+    expect(view.productName()).toBe('web');
+    expect(view.reading()?.complete).toBe(false);
+
+    restAnswers = true;
+    fixture.componentRef.setInput('epoch', 1);
+    await settle(fixture);
+
+    expect(view.productNames()).toEqual(['lab', 'web']);
+    expect(view.reading()?.complete).toBe(true);
+
+    restAnswers = false;
+    fixture.componentRef.setInput('epoch', 2);
+    await settle(fixture);
+
+    expect(view.productNames()).toEqual(['lab', 'web']);
+    expect(view.productName()).toBe('web');
+    expect(view.reading()?.complete).toBe(false);
+  });
+});
+
 describe('SystemViewComponent on a product without parts or without products', () => {
   const stubProducts = (products: ListedProduct[]) =>
     vi.stubGlobal('fetch', (url: string) => {

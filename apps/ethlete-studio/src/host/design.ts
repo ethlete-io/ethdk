@@ -1,5 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { EMPTY, Observable, defer, from, map, merge, of, switchMap, throwError, timeout } from 'rxjs';
+import { EMPTY, Observable, concat, defer, from, map, merge, of, switchMap, throwError, timeout } from 'rxjs';
 import { fromFetch } from 'rxjs/fetch';
 import { designEvents$, designStreamIsOpen } from './design-events';
 import { preferredScheme } from './color-scheme';
@@ -253,14 +253,64 @@ export const designJson = (response: Response): Promise<unknown> => {
   return response.json();
 };
 
-export const listedSystem$ = (port: number): Observable<ListedProduct[]> =>
-  fromFetch(`http://localhost:${port}/__design/system`).pipe(
+/** A read of the system listing: the product names in listing order, the products listed so far, and whether all are. */
+export type SystemListing = { names: string[]; products: ListedProduct[]; complete: boolean };
+
+const systemJson$ = (url: string): Observable<unknown> =>
+  fromFetch(url).pipe(
     switchMap((response) => {
       if (!response.ok) throw new Error(designReadError(response.status));
 
-      return designJson(response) as Promise<ListedProduct[]>;
+      return designJson(response);
     }),
   );
+
+const productQuery = (names: string[]) => names.map((name) => `product=${encodeURIComponent(name)}`).join('&');
+
+/**
+ * Reads the system listing of the design server at `port`: `open` (or the first product when it is not listed) first,
+ * then the rest. A server older than the names query answers the whole listing at once.
+ */
+export const listedSystem$ = (port: number, open?: string | null): Observable<SystemListing> => {
+  const system = `http://localhost:${port}/__design/system`;
+
+  return systemJson$(`${system}?names`).pipe(
+    switchMap((answer) => {
+      const named = answer as (string | ListedProduct)[];
+
+      if (!named.every((name): name is string => typeof name === 'string')) {
+        const products = named as ListedProduct[];
+
+        return of({ names: products.map((listed) => listed.name), products, complete: true });
+      }
+
+      const first = open && named.includes(open) ? open : named[0];
+      const rest = named.filter((name) => name !== first);
+
+      if (first === undefined) return of({ names: named, products: [], complete: true });
+
+      const listed$ = (names: string[]) =>
+        systemJson$(`${system}?${productQuery(names)}`).pipe(map((products) => products as ListedProduct[]));
+
+      return listed$([first]).pipe(
+        switchMap((opened) =>
+          concat(
+            of({ names: named, products: opened, complete: rest.length === 0 }),
+            rest.length === 0
+              ? EMPTY
+              : listed$(rest).pipe(
+                  map((others) => ({
+                    names: named,
+                    products: named.flatMap((name) => [...opened, ...others].filter((listed) => listed.name === name)),
+                    complete: true,
+                  })),
+                ),
+          ),
+        ),
+      );
+    }),
+  );
+};
 
 export type PartAddress = {
   port: number;

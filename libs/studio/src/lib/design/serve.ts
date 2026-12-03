@@ -98,7 +98,7 @@ import { installCrashLog } from './crash-log';
 import { serverIdentityOf } from './server-identity';
 import { buildStampOf, STAMP_PATH } from './stamp';
 import { designPictureCodeOf } from './code-hash';
-import { listSystem, SYSTEM_PATH } from './system/list-system';
+import { listSystem, SYSTEM_NAMES_PARAM, SYSTEM_PATH } from './system/list-system';
 import { missingDistOf } from './system/stale-dist';
 import { ruleProblemsOf } from './system/check-system';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from './system/resolve-product';
@@ -1089,25 +1089,28 @@ const designExplore = ({
       vite.middlewares.use(
         SYSTEM_PATH,
         answer(async (url, { signal }) => {
-          const asked = url.searchParams.get('product');
+          const asked = url.searchParams.getAll('product');
           const requestName = `system request ${++systemAsked}`;
           const traceLine = (line: string) => trace(`${requestName}: ${line}`);
 
-          traceLine(`handler entered${asked ? ` for ${asked}` : ''}`);
+          traceLine(`handler entered${asked.length ? ` for ${asked.join(', ')}` : ''}`);
 
-          if (asked && !config.products?.[asked]) return { status: 404, body: { error: `no product "${asked}"` } };
+          const unknown = asked.find((name) => !config.products?.[name]);
+
+          if (unknown) return { status: 404, body: { error: `no product "${unknown}"` } };
 
           const missing = missingDistOf({ target, config });
 
           traceLine('dist checked');
 
           if (missing.length > 0) return { status: 503, body: { error: `missing build: ${missing.join('; ')}` } };
+          if (url.searchParams.has(SYSTEM_NAMES_PARAM)) return { status: 200, body: system.products() };
 
           const firstListing = !systemListedOnce;
           const products = await listSystem({
             target,
             system,
-            products: asked ? [asked] : system.products(),
+            products: asked.length ? asked : system.products(),
             load: ({ file, product }) => vite.ssrLoadModule(productModuleIdOf({ file, product })),
             log: (line: string) => {
               traceLine(line);
@@ -1664,8 +1667,6 @@ export const serveDesign = async (options: {
 
   if (listening && typeof listening === 'object') crashPort = listening.port;
 
-  void timedPhase('warm-part-modules', () => server.warmPartModules()).catch(() => undefined);
-
   console.log(`design-explore: drawing ${target}`);
   if (freePort) console.log(terminalPortLine(portOf(config), freePort));
   server.printUrls();
@@ -1682,44 +1683,61 @@ export const serveDesign = async (options: {
   server.httpServer?.once('close', stopLoopBlocks);
   server.httpServer?.once('close', () => void stopOpenPointsWorkers());
 
-  if (process.env['ETHLETE_DESIGN_SLOW_CHECKS'] !== 'off') {
-    let started = false;
-    let closedEarly = false;
-    let stopSlow = async () => undefined as void;
-    const startWarmups = (cause: string) => {
-      if (started || closedEarly) return;
+  const slowChecks = process.env['ETHLETE_DESIGN_SLOW_CHECKS'] !== 'off';
+  let started = false;
+  let closedEarly = false;
+  let stopSlow = async () => undefined as void;
+  const startWarmups = (cause: string) => {
+    if (started || closedEarly) return;
 
-      started = true;
-      trace(`warm-ups start ${cause}`);
+    started = true;
+    trace(`warm-ups start ${cause}`);
+    void timedPhase('warm-part-modules', () => server.warmPartModules()).catch(() => undefined);
 
-      const slow = startSlowRunnerInWorker({ target, log: (line) => console.log(`design-explore: ${line}`) });
+    if (!slowChecks) return;
 
-      stopSlow = slow.stop;
-      void traced('warm open points', () =>
-        warmOpenPointsOf(
-          Object.keys(config.products ?? {}).flatMap((asked) => {
-            const product = oneProductOf({ target, config, asked });
+    const slow = startSlowRunnerInWorker({ target, log: (line) => console.log(`design-explore: ${line}`) });
 
-            return typeof product === 'string' ? [] : [product];
-          }),
-          (line) => console.log(`design-explore: ${line}`),
-        ),
-      );
-    };
-    const fallback = timer(WARMUP_FALLBACK_MS)
-      .pipe(tap(() => startWarmups(`after the ${WARMUP_FALLBACK_MS} ms fallback`)))
-      .subscribe();
+    stopSlow = slow.stop;
+    void traced('warm open points', () =>
+      warmOpenPointsOf(
+        Object.keys(config.products ?? {}).flatMap((asked) => {
+          const product = oneProductOf({ target, config, asked });
 
-    server.httpServer?.on('request', (request: IncomingMessage, response: ServerResponse) => {
-      if (new URL(request.url ?? '', 'http://localhost').pathname === SYSTEM_PATH)
-        response.once('finish', () => startWarmups('after the first /system answer'));
+          return typeof product === 'string' ? [] : [product];
+        }),
+        (line) => console.log(`design-explore: ${line}`),
+      ),
+    );
+  };
+  let listingsOpen = 0;
+  let fallbackDue = false;
+  const fallback = timer(WARMUP_FALLBACK_MS)
+    .pipe(
+      tap(() => {
+        fallbackDue = true;
+        if (listingsOpen === 0) startWarmups(`after the ${WARMUP_FALLBACK_MS} ms fallback`);
+      }),
+    )
+    .subscribe();
+
+  server.httpServer?.prependListener('request', (request: IncomingMessage, response: ServerResponse) => {
+    const url = new URL(request.url ?? '', 'http://localhost');
+
+    if (url.pathname !== SYSTEM_PATH || url.searchParams.has(SYSTEM_NAMES_PARAM)) return;
+
+    listingsOpen++;
+    response.once('finish', () => startWarmups('after the first /system answer'));
+    response.once('close', () => {
+      listingsOpen--;
+      if (fallbackDue && listingsOpen === 0) startWarmups('after the fallback, once no listing was open');
     });
-    server.httpServer?.once('close', () => {
-      closedEarly = true;
-      fallback.unsubscribe();
-      void stopSlow();
-    });
-  }
+  });
+  server.httpServer?.once('close', () => {
+    closedEarly = true;
+    fallback.unsubscribe();
+    void stopSlow();
+  });
 
   if (ownedByStudio) {
     exitWhenStdinCloses(server);

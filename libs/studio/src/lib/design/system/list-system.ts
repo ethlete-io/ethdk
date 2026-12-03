@@ -17,6 +17,9 @@ import { unusedBasePartsOf } from './unused-base-parts';
 
 export const SYSTEM_PATH = '/__design/system';
 
+/** With this query parameter `GET /__design/system` answers the product names only, in listing order. */
+export const SYSTEM_NAMES_PARAM = 'names';
+
 export type ListedPart = {
   layer: string;
   name: string;

@@ -560,6 +560,16 @@ describe('the design server for a design system', () => {
     expect((await ask('/__design/system', '?product=nope')).status).toBe(404);
   });
 
+  it('answers the product names alone, and the listing of several asked products', async () => {
+    const { ask } = await serveAcme(acme());
+    const names = await ask('/__design/system', '?names');
+    const both = (await ask('/__design/system', '?product=acme&product=acme-base')).body as { name: string }[];
+
+    expect(names.body).toEqual(['acme-base', 'acme']);
+    expect(both.map((product) => product.name)).toEqual(['acme', 'acme-base']);
+    expect((await ask('/__design/system', '?product=acme&product=nope')).status).toBe(404);
+  });
+
   it('lists the calls and marks one transferred on POST only', async () => {
     const target = acme();
     const { ask } = await serveAcme(target);

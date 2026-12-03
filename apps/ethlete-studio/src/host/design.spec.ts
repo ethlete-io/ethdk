@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
 import { followScheme } from './color-scheme';
 import {
   OLDER_SERVER_MESSAGE,
@@ -81,6 +81,61 @@ describe('an older design server', () => {
     html();
 
     await expect(firstValueFrom(listedSystem$(1))).rejects.toThrow(OLDER_SERVER_MESSAGE);
+  });
+});
+
+describe('listedSystem$', () => {
+  const listed = (name: string) => ({ name, parts: [], problems: [] });
+  const serve = (answer: (url: URL) => unknown) => {
+    const asked: string[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string) => {
+        const url = new URL(input);
+
+        asked.push(url.search);
+
+        return Promise.resolve(Response.json(answer(url)));
+      }),
+    );
+
+    return asked;
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('lists the open product first, then the rest in listing order', async () => {
+    const asked = serve((url) =>
+      url.searchParams.has('names') ? ['lab', 'sdk', 'studio'] : url.searchParams.getAll('product').map(listed),
+    );
+    const readings = await lastValueFrom(listedSystem$(1, 'studio').pipe(toArray()));
+
+    expect(asked).toEqual(['?names', '?product=studio', '?product=lab&product=sdk']);
+    expect(readings.map(({ products, complete }) => [products.map(({ name }) => name), complete])).toEqual([
+      [['studio'], false],
+      [['lab', 'sdk', 'studio'], true],
+    ]);
+  });
+
+  it('opens the first product when the open one is not listed', async () => {
+    const asked = serve((url) =>
+      url.searchParams.has('names') ? ['lab'] : url.searchParams.getAll('product').map(listed),
+    );
+    const readings = await lastValueFrom(listedSystem$(1, 'gone').pipe(toArray()));
+
+    expect(asked).toEqual(['?names', '?product=lab']);
+    expect(readings).toEqual([{ names: ['lab'], products: [listed('lab')], complete: true }]);
+  });
+
+  it('takes the whole listing from a server older than the names query', async () => {
+    const asked = serve(() => [listed('lab'), listed('studio')]);
+    const readings = await lastValueFrom(listedSystem$(1, 'studio').pipe(toArray()));
+
+    expect(asked).toEqual(['?names']);
+    expect(readings).toEqual([
+      { names: ['lab', 'studio'], products: [listed('lab'), listed('studio')], complete: true },
+    ]);
   });
 });
 

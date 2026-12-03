@@ -131,7 +131,7 @@ import { NO_FRAME_REVISIONS, revisionOf, sketchRevisionOf } from '../studio-view
 import { NO_LIST_REVISIONS } from '../studio-view/list-revisions';
 import { isStudioSnowSeason } from '@studio-design/foundations/logo/snow';
 
-type Reading = { products: ListedProduct[]; error: string | null; checkout: string };
+type Reading = { products: ListedProduct[]; complete: boolean; error: string | null; checkout: string };
 
 const LISTING_RETRY_MS = 1000;
 
@@ -497,6 +497,8 @@ export class SystemViewComponent {
     { initialValue: 0 },
   );
 
+  private pickedProduct = signal(rememberedView().systemProduct ?? null);
+
   public reading = toSignal(
     toObservable(
       computed(() => ({
@@ -508,10 +510,13 @@ export class SystemViewComponent {
         revivals: this.serverRevivals(),
       })),
     ).pipe(
-      switchMap(({ port, checkout }) =>
-        port
+      switchMap(({ port, checkout }) => {
+        const before = this.reading();
+        const kept = before?.checkout === checkout && !before.error ? before.products : [];
+
+        return port
           ? race(
-              listedSystem$(port).pipe(
+              listedSystem$(port, this.pickedProduct()).pipe(
                 retry({
                   delay: (error: unknown) =>
                     error instanceof TypeError ? timer(LISTING_RETRY_MS) : throwError(() => error),
@@ -525,13 +530,30 @@ export class SystemViewComponent {
                 ),
               ),
             ).pipe(
-              map((products): Reading => ({ products, error: null, checkout })),
+              map(({ names, products, complete }): Reading => ({
+                products: complete
+                  ? products
+                  : names.flatMap(
+                      (name) =>
+                        products.find((listed) => listed.name === name) ??
+                        kept.find((listed) => listed.name === name) ??
+                        [],
+                    ),
+                complete,
+                error: null,
+                checkout,
+              })),
               catchError((error: unknown) =>
-                of<Reading>({ products: [], error: error instanceof Error ? error.message : String(error), checkout }),
+                of<Reading>({
+                  products: [],
+                  complete: true,
+                  error: error instanceof Error ? error.message : String(error),
+                  checkout,
+                }),
               ),
             )
-          : of(null),
-      ),
+          : of(null);
+      }),
     ),
     { initialValue: null },
   );
@@ -580,8 +602,6 @@ export class SystemViewComponent {
     ),
     { initialValue: 0 },
   );
-
-  private pickedProduct = signal(rememberedView().systemProduct ?? null);
 
   private picked = signal(rememberedView().systemEntry ?? null);
   private picks$ = toObservable(this.picked);
@@ -1630,13 +1650,14 @@ export class SystemViewComponent {
 
     if (!key) return;
 
-    const existing = this.listsRead()
-      ? new Set([
-          ...this.calls().map((listed) => callKeyOf(listed.slug)),
-          ...this.products().flatMap((listed) => listed.parts.map((part) => `${listed.name} ${partKeyOf(part)}`)),
-          ...this.sketches().map((listed) => `${listed.product} ${sketchKeyOf(listed.target)}`),
-        ])
-      : null;
+    const existing =
+      this.listsRead() && this.reading()?.complete
+        ? new Set([
+            ...this.calls().map((listed) => callKeyOf(listed.slug)),
+            ...this.products().flatMap((listed) => listed.parts.map((part) => `${listed.name} ${partKeyOf(part)}`)),
+            ...this.sketches().map((listed) => `${listed.product} ${sketchKeyOf(listed.target)}`),
+          ])
+        : null;
     const cameras = camerasWith({ cameras: this.cameras(), key, camera, existing });
 
     this.cameras.set(cameras);
