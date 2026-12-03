@@ -21,6 +21,7 @@ import {
   ScrollableMasksComponent,
   ScrollableNavigationComponent,
   ScrollableNavigationDirective,
+  ScrollablePlaceholderComponent,
   ScrollableScrollState,
   ScrollableSnapDirective,
   injectScrollableConfig,
@@ -152,6 +153,21 @@ class FixtureStripComponent {
   fixtures = ['match-1', 'match-2', 'match-3', 'match-4', 'match-5'];
   darken = signal(true);
   drag = signal(true);
+}
+
+@Component({
+  selector: 'et-scenario-skeleton-rail',
+  imports: [ScrollablePlaceholderComponent],
+  template: `
+    <et-scrollable-placeholder itemSize="same">
+      @for (tile of tiles; track tile) {
+        <div class="tile"></div>
+      }
+    </et-scrollable-placeholder>
+  `,
+})
+class SkeletonRailComponent {
+  tiles = [1, 2, 3];
 }
 
 @Component({
@@ -439,6 +455,46 @@ describe('scrollable scenarios', () => {
     expect(messages.filter((message) => message.startsWith('Error: ET'))).toEqual([
       expect.stringContaining(`ET${SCROLLABLE_ERROR_CODES.MISSING_SCROLL_CONTAINER}`),
     ]);
+  });
+  it('renders an inert skeleton track without observing its tiles', () => {
+    const observers: string[] = [];
+    const original = {
+      ResizeObserver: globalThis.ResizeObserver,
+      IntersectionObserver: globalThis.IntersectionObserver,
+    };
+    globalThis.ResizeObserver = class {
+      constructor() {
+        observers.push('resize');
+      }
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    } as unknown as typeof ResizeObserver;
+    globalThis.IntersectionObserver = class {
+      constructor() {
+        observers.push('intersection');
+      }
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    } as unknown as typeof IntersectionObserver;
+
+    try {
+      const s = scenario();
+      const fixture = TestBed.createComponent(SkeletonRailComponent);
+      settle(s);
+
+      const placeholder = query('et-scrollable-placeholder', fixture.nativeElement as HTMLElement);
+
+      expect(placeholder.hasAttribute('inert')).toBe(true);
+      expect(placeholder.getAttribute('aria-hidden')).toBe('true');
+      expect(placeholder.getAttribute('item-size')).toBe('same');
+      expect(placeholder.querySelectorAll('.et-scrollable-container > .tile')).toHaveLength(3);
+      expect(observers).toEqual([]);
+    } finally {
+      globalThis.ResizeObserver = original.ResizeObserver;
+      globalThis.IntersectionObserver = original.IntersectionObserver;
+    }
   });
   it('keeps a sticky title out of the edge masks while its mask hole is on', () => {
     const s = scenario();
