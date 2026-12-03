@@ -39,6 +39,7 @@ export const setBaseElementStyles = (
     right: '0',
     bottom: '0',
     display: 'block',
+    outline: 'none',
     pointerEvents: config.hasBackdrop === false ? 'none' : 'auto',
   });
 

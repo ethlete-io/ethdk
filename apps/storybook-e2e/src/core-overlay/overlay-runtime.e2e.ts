@@ -71,6 +71,22 @@ test.describe('core overlay runtime / focus', () => {
     ).toBeFocused();
   });
 
+  test('a keyboard-focused overlay host draws no outline around the viewport', async ({ page }) => {
+    const root = await openStory(page, MODAL_STORY_ID);
+
+    await root.getByRole('button', { name: 'Open modal' }).click();
+    await waitForEntered(pane(page, 'Modal dialog'));
+    await pressKey(page, 'Tab');
+
+    const host = page.locator('.et-overlay-runtime-entry');
+
+    await host.evaluate((element) => element.focus());
+
+    await expect(host).toBeFocused();
+    expect(await host.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+    await expect(host).toHaveCSS('outline-style', 'none');
+  });
+
   test('Escape closes the modal and returns focus to the trigger', async ({ page }) => {
     const root = await openStory(page, MODAL_STORY_ID);
     const trigger = root.getByRole('button', { name: 'Open modal' });
