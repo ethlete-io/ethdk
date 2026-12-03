@@ -50,6 +50,8 @@ export const baseRowOf = (rows: Axis[]) => {
 
 type Plan = { label: string; address: PartAddress; absent?: true };
 
+type DrawnCell = { cell: SheetCell; notice?: string };
+
 const viewOf = (address: PartAddress) => (address.scrollEnd ? `${address.state}-end` : address.state);
 
 export type ComparedRow = { axis: Axis; names: string[]; unchanged: string[]; sameAsRest?: Record<string, string> };
@@ -801,32 +803,40 @@ export const designShot = async (options: {
     });
 
     try {
-      const shoot = ({ label, address, absent }: Plan, fresh = false): Promise<SheetCell> =>
-        absent
-          ? Promise.resolve({ label, note: NEW_STATE_NOTE })
-          : shooter.pictureOf({ ...address, params, fresh }).then(
-              ({ png, markup, note }) => {
-                if (note) console.log(`${label}: ${note}`);
+      const shoot = async ({ label, address, absent }: Plan, fresh = false): Promise<DrawnCell> => {
+        if (absent) return { cell: { label, note: NEW_STATE_NOTE } };
 
-                return { label, png, ...(markup === undefined ? {} : { markup }) };
-              },
-              (error: unknown) => ({ label, error: error instanceof Error ? error.message : String(error) }),
-            );
-      const shootAll = async (fresh = false) => {
-        const drawn: SheetCell[][] = [];
+        try {
+          const { png, markup, note } = await shooter.pictureOf({ ...address, params, fresh });
 
-        for (const row of plan) {
-          const cells: SheetCell[] = [];
-
-          for (const entry of row) {
-            noteStep(`${fresh ? 'second ' : ''}shot of ${entry.label}`);
-            cells.push(await shoot(entry, fresh));
-          }
-
-          drawn.push(cells);
+          return {
+            cell: { label, png, ...(markup === undefined ? {} : { markup }) },
+            ...(note ? { notice: note } : {}),
+          };
+        } catch (error) {
+          return { cell: { label, error: error instanceof Error ? error.message : String(error) } };
         }
+      };
+      const reportCell = ({ cell, notice }: DrawnCell) => {
+        if (notice) console.log(`${cell.label}: ${notice}`);
 
-        return drawn;
+        return cell;
+      };
+      const shootAll = async (fresh = false) => {
+        const drawn = await Promise.all(
+          plan.map(async (row) => {
+            const cells: DrawnCell[] = [];
+
+            for (const entry of row) {
+              noteStep(`${fresh ? 'second ' : ''}shot of ${entry.label}`);
+              cells.push(await shoot(entry, fresh));
+            }
+
+            return cells;
+          }),
+        );
+
+        return drawn.map((row) => row.map(reportCell));
       };
       let sheet = await shootAll();
       const unstable = await unstableCellsOf({
@@ -889,7 +899,7 @@ export const designShot = async (options: {
           for (const { label, address } of row) {
             cells.push(
               address.sketch && mergedStates.has(address.state)
-                ? await shoot({ label, address: { ...address, sketch: null, props: address.sketch } })
+                ? reportCell(await shoot({ label, address: { ...address, sketch: null, props: address.sketch } }))
                 : { label, note: '' },
             );
           }
