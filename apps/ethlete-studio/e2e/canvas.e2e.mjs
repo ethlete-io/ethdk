@@ -4256,7 +4256,7 @@ const CASES = [
     },
   },
   {
-    name: 'a sketch opens with one /__design/system request until its first cell',
+    name: 'a sketch opens without a repeated listing request and before the rest listing answers',
     pages: ['Sketches'],
     labels: ['Large'],
     run: async (page) => {
@@ -4264,19 +4264,44 @@ const CASES = [
       const count = (request) => {
         if (new URL(request.url()).pathname === '/__design/system') asked.push(request.url());
       };
+      const isProductListing = (url) => url.pathname === '/__design/system' && url.searchParams.has('product');
+      let release = () => undefined;
+      const released = new Promise((done) => (release = done));
+      const inFlight = [];
+      let productListings = 0;
+      const holdRest = (route) => {
+        const passed = (++productListings > 1 ? released : Promise.resolve()).then(() =>
+          route.fallback().catch(() => undefined),
+        );
+
+        inFlight.push(passed);
+
+        return passed;
+      };
 
       page.on('request', count);
+      await page.route(isProductListing, holdRest);
       try {
         await page.reload();
         await page.waitForSelector('ethlete-sketch-view [data-shot]', { timeout: RELOAD_WAIT_MS });
-      } finally {
+      } catch (error) {
         page.off('request', count);
+        throw new Error(`the first cell waits for the rest listing: ${error.message}`, { cause: error });
+      } finally {
+        release();
+        await Promise.all(inFlight);
+        await page.unroute(isProductListing, holdRest);
       }
       await listingAnswered(page);
+      page.off('request', count);
+
+      const repeated = [...new Set(asked.filter((url, index) => asked.indexOf(url) !== index))];
 
       return {
-        ok: asked.length === 1,
-        detail: `${asked.length} /__design/system request(s) until the first cell${asked.length > 1 ? `: ${asked.join(' | ')}` : ''}`,
+        ok: repeated.length === 0,
+        detail: repeated.length
+          ? `repeated: ${repeated.join(' | ')}`
+          : `${asked.length} distinct /__design/system request(s): ${asked.join(' | ')}`,
       };
     },
   },
