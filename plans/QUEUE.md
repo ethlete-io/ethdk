@@ -67,7 +67,7 @@ Geparkt: B1073 Schnellste Design-Schleife ist im Sketch (01.12. für B1022): Run
 
 Geparkt: B1097 Kommentar-Marke öffnet per Klick (01.12.): r1/r2 nicht nachgestellt; e2e auf zoom-chip öffnet Marken mit und ohne Agenten-Antwort (aria-pressed, Thread-Panel nicht im Shot). Toms Sketch logo@snow-busy ist nach Merge 7b8fd7c36b weg, Thread addc erledigt. e2e-Entwurf uncommittet, Bericht `.claude/handoffs/agent-results/b1097-r2-result.md`. Wacht auf, wenn Tom es wieder sieht (Sketch und Kommentar-ID nennen).
 
-Geparkt: B1042 rack-Sleep über Nacht (02.12., a7bd05e33b gebaut): SYSTEM-Aufgabe EthleteRackIdleSleep schlief im 5-min-Test; offen der echte Fall: rack schläft in der Nacht 02./03.12. nach dem letzten Job (Kernel-Power 42 am 03.12. lesen).
+Geparkt: B1042 rack-Sleep über Nacht (02.12., a7bd05e33b gebaut): SYSTEM-Aufgabe EthleteRackIdleSleep schlief im 5-min-Test; offen der echte Fall: rack schläft in der Nacht 02./03.12. nach dem letzten Job. 03.12. morgens: SSH auf rack läuft in den Timeout, Suspect: schläft; wartet darauf, dass Tom rack weckt, dann Kernel-Power 42 lesen.
 
 Geparkt: B1147 render-early-base auf rack (aus B1000, 02.12.): Shard 2 zweimal rot, „page-100 did not draw its content within 15000 ms“ (thumb.ts:97); in CI nicht gesehen (46933827602, 46938591520 grün). Wacht beim nächsten Rot auf.
 Geparkt: B1148 Rad-Zoom ändert die Zeilengröße unter Last (aus B1000, 02.12.): nur als Beobachtung behalten, kein Shot, kein Log. Wacht beim nächsten Rot oder Sehen auf.
