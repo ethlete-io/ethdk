@@ -1,3 +1,4 @@
+import { COMMIT_HUNKS_USAGE } from './usage-lines';
 import { writeDesignFile } from './system/design-file';
 import { approveWritesSync } from './system/approved-writes';
 import { git as gitText } from './git-reader';
@@ -13,8 +14,7 @@ import { MERGED_FILE } from './system/sketch/merged-parts';
 import { argsOf } from './system/sketch/cli-args';
 import { parseTarget } from './system/sketch/sketch';
 
-export const COMMIT_HUNKS_USAGE =
-  'commit-hunks <file> --part <layer>/<name> [--part <layer>/<name>]… [--id <capability>]… [--message <text>]';
+export { COMMIT_HUNKS_USAGE };
 
 type Entry = Record<string, unknown>;
 

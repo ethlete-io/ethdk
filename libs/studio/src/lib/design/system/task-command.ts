@@ -1,3 +1,4 @@
+import { TASK_USAGE } from '../usage-lines';
 import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { createDesignServer } from '../serve';
@@ -45,8 +46,7 @@ import { argsOf, configOf, oneProductOf } from './sketch/cli-args';
 import { parseTarget } from './sketch/sketch';
 import { productModuleIdOf } from './system-modules';
 
-export const TASK_USAGE =
-  'task <layer>/<name> --product <name> [--verify [<rev>] [--url <app dev server url>]] | task <layer>/<name> <layer>/<name>... --product <name> --verify <rev> [--url <app dev server url>]';
+export { TASK_USAGE };
 
 export type PartActionFailures = typeof partActionFailuresOf;
 

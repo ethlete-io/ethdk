@@ -1,3 +1,4 @@
+import { MOTION_MODE_NAMES } from './usage-lines';
 import { Browser, DRAW_TIMEOUT_MS, openFrame, ShotUnprocessableError } from './thumb';
 import { settleFrames } from './settle-frames';
 import { installSmilMotion } from './motion-smil';
@@ -8,7 +9,7 @@ export type MotionMode = 'full' | 'reduced';
 
 type MotionBox = { left: number; top: number; right: number; bottom: number };
 
-export const MOTION_MODES: readonly MotionMode[] = ['full', 'reduced'];
+export const MOTION_MODES: readonly MotionMode[] = MOTION_MODE_NAMES;
 
 /** How far a motion runs to find its end: a step or animation that starts later is not drawn. */
 export const MOTION_LIMIT_MS = 30000;

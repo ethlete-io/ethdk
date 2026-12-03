@@ -1,3 +1,4 @@
+import { MCP_USAGE } from './usage-lines';
 import { spawn } from 'child_process';
 import { existsSync, readFileSync } from 'fs';
 import { isAbsolute, resolve } from 'path';
@@ -7,7 +8,7 @@ import { callsRootOf, DEFAULT_PORT, portOf, readConfig } from './design-config';
 import { buildStampOf } from './stamp';
 import { withinLimit } from './wait';
 
-export const MCP_USAGE = 'mcp';
+export { MCP_USAGE };
 
 export const MCP_PROTOCOL_VERSION = '2025-06-18';
 

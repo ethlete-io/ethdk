@@ -1,3 +1,4 @@
+import { COMPARE_USAGE } from '../usage-lines';
 import { writeDesignFile } from './design-file';
 import { failedText } from '../failure-line';
 import { createHash } from 'crypto';
@@ -84,8 +85,7 @@ import { Region, regionDeltaLineOf, regionDeltasOf } from './region-geometry';
 import { createSystemModules, productModuleIdOf } from './system-modules';
 import { drawnStateNamesOf, skippedStatesLineOf } from './unchanged-rows';
 
-export const COMPARE_USAGE =
-  'compare <layer>/<name> | --all --product <name> | --affected --product <name> [--url <app dev server url>] [--state <name>[,<name>...]] [--preset <name>] [--live [--sketch <variant>]] [--base <rev>]';
+export { COMPARE_USAGE };
 
 /** A state compare could not draw; `undrivable` when the app has no element to force the design's interaction on. */
 /** A drawn state; a live one carries the regions both sides measured. */

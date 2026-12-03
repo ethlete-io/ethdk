@@ -1,3 +1,4 @@
+import { SHOT_USAGE } from './usage-lines';
 import { writeDesignFile } from './system/design-file';
 import { mkdirSync } from 'fs';
 import { AddressInfo } from 'net';
@@ -29,7 +30,7 @@ import { BoxOf } from './variant-diff';
 import { unstableCellsOf, unstableReportOf } from './unstable-cells';
 import { WarmDraw } from './warm-draw';
 
-export const SHOT_USAGE = `shot <layer>/<name>[@<sketch>] --states [--variants [--all-states] [--round <key>[,<key>...]] [--variant <name>[,<name>...]] [--all] [--at <commit>] [--diff-props] [--in <layer>/<name>]] [--state <name>[,<name>...]] [--interaction <${INTERACTIONS.join('|')}>] [--preset <preset> | --width <px>] [--scale <1-4>] [--crop <x,y,width,height> | --crop changed] [--product <name>] [--surface <name>] [--color <name>] [--scheme <light|dark>] [--out <file>]`;
+export { SHOT_USAGE };
 
 /** The state names a shot of a part can draw: every state it defines, so the grid's interaction cells of an unchanged row draw too. */
 export const shotStateNamesOf = async (definition: unknown): Promise<string[]> => {

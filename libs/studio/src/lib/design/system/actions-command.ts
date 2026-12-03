@@ -1,3 +1,4 @@
+import { ACTIONS_USAGE } from '../usage-lines';
 import { declaredActionsOf } from './declared-actions';
 import { writeDesignFile } from './design-file';
 import { failedText } from '../failure-line';
@@ -90,8 +91,7 @@ import { partLinkOf } from './sketch/part-definition';
 import { parseTarget } from './sketch/sketch';
 import { createSystemModules, productModuleIdOf } from './system-modules';
 
-export const ACTIONS_USAGE =
-  'actions <layer>/<name> --product <name> [--url <app dev server url>] [--state <name>] | actions [<layer>/<name>] --product <name> --live [--url <app build url>]';
+export { ACTIONS_USAGE };
 
 const ROOM_PX = 1024;
 

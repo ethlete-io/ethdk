@@ -1,3 +1,4 @@
+import { READY_USAGE } from '../usage-lines';
 import { declaredPartActionsOf } from './action-lost';
 import { settleCommittedEdits } from './accepted-pictures';
 import { PART_HARNESS_ONLY, partActionFailuresOf } from './actions-command';
@@ -21,8 +22,7 @@ import { staleDistWarningsOf } from './stale-dist';
 import { argsOf, authorOf, configOf, oneProductOf } from './sketch/cli-args';
 import { parseTarget } from './sketch/sketch';
 
-export const READY_USAGE =
-  'ready <layer>/<name> --product <name> [--url <app dev server url>] --by <model id | designer>';
+export { READY_USAGE };
 
 /**
  * What `design ready` decides `part` from: the open points of a draw of the part, and the static rule problems of the

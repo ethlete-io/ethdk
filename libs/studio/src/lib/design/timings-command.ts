@@ -1,3 +1,4 @@
+import { TIMINGS_USAGE } from './usage-lines';
 import { git } from './git-reader';
 import { existsSync, readFileSync } from 'fs';
 import {
@@ -12,7 +13,7 @@ import {
   UNEXPLAINED_SHARE,
 } from './timings';
 
-export const TIMINGS_USAGE = 'timings [--since <n>m|h|d] [--command <command>]';
+export { TIMINGS_USAGE };
 
 const LISTED = 10;
 const UNITS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000 };

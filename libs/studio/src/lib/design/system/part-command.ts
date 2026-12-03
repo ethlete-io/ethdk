@@ -1,3 +1,4 @@
+import { PART_USAGE } from '../usage-lines';
 import { readdirSync, readFileSync, rmSync } from 'fs';
 import { dirname, isAbsolute, relative, resolve } from 'path';
 import ts from 'typescript';
@@ -12,8 +13,7 @@ import { forgetMerged } from './sketch/merged-parts';
 import { listSketches, parseTarget } from './sketch/sketch';
 import { writeEditorTsconfig } from './system-tsconfig';
 
-export const PART_USAGE =
-  'part remove <layer>/<name> --by <model id> [--product <name>] [--repoint <capability-id>=<layer>/<name>:<action>]...';
+export { PART_USAGE };
 
 const sourceImportsOf = (target: string, folder: string) => {
   const hits: string[] = [];

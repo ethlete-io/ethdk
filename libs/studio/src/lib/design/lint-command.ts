@@ -1,3 +1,4 @@
+import { LINT_USAGE } from './usage-lines';
 import { existsSync, readFileSync } from 'fs';
 import { dirname, relative, resolve, sep } from 'path';
 import { readConfig } from './design-config';
@@ -12,7 +13,7 @@ import { openSketchProblemsOf } from './system/sketch/check-sketches';
 import { listSketches, Sketch, variantDirOf } from './system/sketch/sketch';
 import { pageAnchoredDialogsOf, proseInDrawingOf, themeClassesOf } from './system/rules/live-rules';
 
-export const LINT_USAGE = 'lint <file>…';
+export { LINT_USAGE };
 
 const isInside = (dir: string, file: string) => {
   const path = relative(dir, file);

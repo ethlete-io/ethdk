@@ -1,3 +1,4 @@
+import { MOTION_USAGE } from './usage-lines';
 import { writeDesignFile } from './system/design-file';
 import { mkdirSync } from 'fs';
 import { AddressInfo } from 'net';
@@ -15,8 +16,7 @@ import { argsOf, configOf, oneProductOf } from './system/sketch/cli-args';
 import { createSystemModules, productModuleIdOf } from './system/system-modules';
 import { createDrawQueue } from './thumb';
 
-export const MOTION_USAGE = `motion shots <layer>/<name> <motion> [--variant <key>] [--mode <${MOTION_MODES.join('|')}>] [--preset <preset> | --width <px>] [--scale <1-4>] [--product <name>] [--surface <name>] [--color <name>] [--scheme <light|dark>] [--out <file>]
-  motion flow <flow> <line id | part#state→part#state> [--mode <${MOTION_MODES.join('|')}>] [--preset <preset>] [--scale <1-4>] [--product <name>] [--surface <name>] [--color <name>] [--scheme <light|dark>] [--out <file>]`;
+export { MOTION_USAGE };
 
 type DeclaredMotion = { from: string; to: string; at?: number[]; interrupt?: number };
 

@@ -1,9 +1,10 @@
+import { INTERACTION_NAMES } from './usage-lines';
 import { createHash } from 'node:crypto';
 import postcss, { Plugin, Root } from 'postcss';
 import selectorParser, { Pseudo } from 'postcss-selector-parser';
 
 /** The interactions a part can declare in `definePart({ interactions })`. Rest is always implied. */
-export const INTERACTIONS = ['hover', 'focus-visible', 'active', 'disabled'] as const;
+export const INTERACTIONS = INTERACTION_NAMES;
 
 export type Interaction = (typeof INTERACTIONS)[number];
 

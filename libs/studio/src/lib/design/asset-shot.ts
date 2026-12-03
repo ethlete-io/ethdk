@@ -1,3 +1,4 @@
+import { ASSET_SHOT_USAGE, TOKEN_USAGE } from './usage-lines';
 import { writeDesignFile } from './system/design-file';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'fs';
 import { dirname, extname, resolve } from 'path';
@@ -7,9 +8,9 @@ import { argsOf, configOf, oneProductOf } from './system/sketch/cli-args';
 import { createSystemModules } from './system/system-modules';
 import { createDrawQueue, ThumbUnavailableError } from './thumb';
 
-export const ASSET_SHOT_USAGE = 'shot --asset <file> [--product <name>] [--width <px>] [--out <file>]';
+export { ASSET_SHOT_USAGE };
 
-export const TOKEN_USAGE = 'token <name> [--product <name>] [--hex]';
+export { TOKEN_USAGE };
 
 const MIME_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',

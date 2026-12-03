@@ -1,3 +1,4 @@
+import { CALL_STATES } from './usage-lines';
 import { writeDesignFile } from './system/design-file';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs';
 import { join } from 'path';
@@ -8,7 +9,7 @@ import { oneProductOf } from './system/sketch/cli-args';
 import { staleSketchBasesOf } from './system/sketch/stale-base';
 import { uncommittedLinesOf } from './uncommitted-state';
 
-export const CALL_STATES = ['scaffolded', 'drawing', 'checking', 'ready', 'failed'] as const;
+export { CALL_STATES };
 
 export type CallState = (typeof CALL_STATES)[number];
 

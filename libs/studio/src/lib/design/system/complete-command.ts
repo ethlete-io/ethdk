@@ -1,3 +1,4 @@
+import { COMPLETE_USAGE } from '../usage-lines';
 import { chromiumOf } from '../browser';
 import { completenessGapLineOf, completenessOf } from './complete';
 import { exceptionLineOf, requestException } from './exceptions';
@@ -6,8 +7,7 @@ import { partKeyOf } from './resolve-product';
 import { argsOf, configOf, oneProductOf } from './sketch/cli-args';
 import { parseTarget } from './sketch/sketch';
 
-export const COMPLETE_USAGE =
-  'complete <layer>/<name> [--variant <key> | --handoff] [--product <name>] | complete --handoff [--product <name>] | complete --request <layer>/<name>.<control>.<requirement> --reason <text> [--product <name>]';
+export { COMPLETE_USAGE };
 
 /** `et design complete <layer>/<name>` exits 1 while a control the part declares lacks a drawn, reviewed state or surface. */
 export const designComplete = async (options: {

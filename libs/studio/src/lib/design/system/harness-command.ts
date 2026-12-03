@@ -1,8 +1,9 @@
+import { HARNESS_USAGE } from '../usage-lines';
 import { relative } from 'path';
 import { harnessMapOf, writeHarnessMap } from './harness-map';
 import { argsOf, configOf, oneProductOf } from './sketch/cli-args';
 
-export const HARNESS_USAGE = 'harness --product <name> [--check]';
+export { HARNESS_USAGE };
 
 /** `et design harness --product <name>` writes the product's part-to-component map into its harness app. */
 export const designHarness = (options: { target: string; argv: string[]; invocation: string }) => {

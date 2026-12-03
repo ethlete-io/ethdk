@@ -1,3 +1,4 @@
+import { DOM_USAGE } from '../usage-lines';
 import { AddressInfo } from 'net';
 import { chromiumOf } from '../browser';
 import { DesignConfig } from '../design-config';
@@ -14,7 +15,7 @@ import { argsOf, configOf, oneProductOf } from './sketch/cli-args';
 import { parseTarget } from './sketch/sketch';
 import { createSystemModules, productModuleIdOf } from './system-modules';
 
-export const DOM_USAGE = 'dom <layer>/<name> --product <name> [--state <name>] [--app] [--url <app dev server url>]';
+export { DOM_USAGE };
 
 export type ReadDom = (options: {
   target: string;
