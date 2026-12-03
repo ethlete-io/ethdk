@@ -113,18 +113,29 @@ export const withMergeTypecheckState = <T>(options: { target: string; copy: stri
 };
 
 /** `typecheckProduct` that does not block the event loop. */
-export const typecheckProductAsync = (options: ProductTypecheck) =>
-  typecheckAsync({
+export const typecheckProductAsync = (options: ProductTypecheck) => {
+  const baseProduct = baseProductOf(options.product);
+  let baseOwn: string[] = [];
+  const baseRun = baseProduct
+    ? typecheckAsync({
+        ...productTypecheckOf({ target: options.target, product: baseProduct }),
+        keep: (own) => (baseOwn = own),
+      })
+    : null;
+
+  baseRun?.catch(() => undefined);
+
+  return typecheckAsync({
     ...productTypecheckOf(options),
     keep: async (diagnostics) => {
-      const base = installedBaseOf(options, diagnostics);
-      let baseOwn: string[] = [];
+      if (!baseRun || !diagnostics.some(isInstalledDiagnostic)) return diagnostics;
 
-      if (base) await typecheckAsync({ ...productTypecheckOf(base), keep: (own) => (baseOwn = own) });
+      await baseRun;
 
       return withoutBaseOwn(diagnostics, baseOwn);
     },
   });
+};
 
 /**
  * Writes `tsconfig.json` into the product's own folder, the nearest tsconfig an editor finds for
