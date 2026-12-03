@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-next.118
+
+### Minor Changes
+
+- `et-bracket-skeleton` can now draw a Swiss stage with a placeholder header for each record group.
+- Add `et-scrollable-placeholder` for static skeleton tracks and document its use in the CDK migration map.
+
+### Patch Changes
+
+- The `et-italic` icon draws its glyph as a path, so it looks the same on every system instead of using the system serif font.
+- A left or right sheet that fills the viewport width now has square corners instead of rounded ones.
+
 ## 1.0.0-next.117
 
 ### Patch Changes

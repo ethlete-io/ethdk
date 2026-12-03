@@ -1,5 +1,23 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.59
+
+### Minor Changes
+
+- Add an opt-in Apple device verification skill that opens any reachable URL in iOS Simulator Safari, captures screenshots, and tests gestures without requiring Storybook.
+
+### Patch Changes
+
+- Use Up and Down to switch between Codex runs in the pane and Escape to close it.
+- The iOS Simulator skill targets its own device by UDID, never `booted`, and waits for SpringBoard and retries a timed-out `openurl` once.
+- sim-keyboard and sim-keyboard-reset no longer kill Simulator.app while another device is booted.
+- The iOS Simulator skill detects a booted SpringBoard on iOS 18 and opens Simulator.app on the requested device only.
+- `sim-open` closes the Safari first-run tip popover of a fresh simulator, and `sim-shot` fails while a tip popover is open.
+- Boot the Simulator device before Simulator.app opens it so no "Unable to boot device" dialog appears, and let `sim-shot` wait until Safari runs.
+- Pick the Xcode and iOS runtime of the Simulator skill with SIM_DEVELOPER_DIR and SIM_RUNTIME; a missing device on that runtime is created.
+- `sim-swipe edge-back` now triggers Safari’s left-edge back gesture in the iOS 26.3 simulator.
+- sim-shot waits until Safari has finished loading (SIM_LOAD_TIMEOUT, default 30 s) and says so when it gives up.
+
 ## 0.1.0-next.58
 
 ### Minor Changes
