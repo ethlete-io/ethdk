@@ -1,5 +1,13 @@
 # @ethlete/studio
 
+## 0.1.0-next.12
+
+### Patch Changes
+
+- The design server request log records the time to the response headers, and the frame-load-failed e2e prints chunk, page-console and server timing on failure.
+- Start the design server's slow-check and open-points warm-up workers after the first system listing is sent, so a cold listing no longer competes with them for CPU.
+- `et design shot` draws variant rows in parallel so contact sheets with multiple variants finish sooner.
+
 ## 0.1.0-next.11
 
 ### Patch Changes
