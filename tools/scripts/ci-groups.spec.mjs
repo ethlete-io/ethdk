@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -355,4 +356,79 @@ test('a GitHub 5xx or a network error is tried again, a 4xx and the last answer 
   assert.equal((await retryingTransient(down.request, { wait: now })).status, 503);
 
   await assert.rejects(retryingTransient(answers(502, 502, new Error('reset')).request, { wait: now }), /reset/);
+});
+
+const jobsUrl = 'https://api.github.test/repos/ethlete/sdk/actions/runs/123/jobs?per_page=100';
+
+const runWithJobsResponse = (respond) => {
+  const cwd = fileURLToPath(new URL('../..', import.meta.url));
+  const script = fileURLToPath(new URL('./ci-groups.mjs', import.meta.url));
+  return spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+        import childProcess from 'node:child_process';
+        import { writeFileSync } from 'node:fs';
+        import { syncBuiltinESMExports } from 'node:module';
+
+        const { execFileSync } = childProcess;
+        childProcess.execFileSync = (command, args, options) => {
+          if (command === 'yarn' && args[1] === 'graph') {
+            writeFileSync(args[2].slice('--file='.length), JSON.stringify({ graph: { nodes: {}, dependencies: {} } }));
+          } else {
+            return execFileSync(command, args, options);
+          }
+        };
+        syncBuiltinESMExports();
+        globalThis.setTimeout = setImmediate;
+        globalThis.fetch = async (url) => url === ${JSON.stringify(jobsUrl)}
+          ? (${respond.toString()})()
+          : Response.json({ workflow_runs: [{ id: 123, run_number: 1, head_sha: 'HEAD' }] });
+        await import(${JSON.stringify(new URL('./ci-groups.mjs', import.meta.url).href)});
+      `,
+      script,
+    ],
+    {
+      cwd,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GITHUB_API_URL: 'https://api.github.test',
+        GITHUB_EVENT_NAME: 'push',
+        GITHUB_REF_NAME: 'next',
+        GITHUB_REPOSITORY: 'ethlete/sdk',
+        GITHUB_RUN_NUMBER: '2',
+        GITHUB_TOKEN: '',
+      },
+    },
+  );
+};
+
+test('a GitHub jobs endpoint returning 502 falls back to default groups', () => {
+  const run = runWithJobsResponse(() => new Response(null, { status: 502 }));
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stderr.trim(), `ci-groups: history read failed (502 ${jobsUrl}), using default groups`);
+  for (const group of GROUPS) assert.match(run.stdout, new RegExp(`^${group} \\(base unavailable\\): runs`, 'm'));
+});
+
+test('a GitHub jobs request with an exhausted network error falls back to default groups', () => {
+  const run = runWithJobsResponse(() => {
+    throw new TypeError('fetch failed');
+  });
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stderr.trim(), `ci-groups: history read failed (network error ${jobsUrl}), using default groups`);
+});
+
+test('a GitHub jobs auth error or a history processing error still fails selection', () => {
+  const unauthorized = runWithJobsResponse(() => new Response(null, { status: 401 }));
+  assert.equal(unauthorized.status, 1);
+  assert.match(unauthorized.stderr, /GitHub API returned HTTP 401/);
+
+  const malformed = runWithJobsResponse(() => new Response('invalid JSON'));
+  assert.equal(malformed.status, 1);
+  assert.match(malformed.stderr, /SyntaxError/);
 });

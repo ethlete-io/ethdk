@@ -270,17 +270,31 @@ export const retryingTransient = async (request, { delays = [2_000, 5_000], wait
   }
 };
 
+class HistoryReadError extends Error {}
+
 const githubPages = async function* (path, key) {
   const { GITHUB_API_URL, GITHUB_TOKEN } = process.env;
   const headers = { Accept: 'application/vnd.github+json' };
   let url = new URL(`${GITHUB_API_URL}${path}`).href;
   while (url) {
-    const request = (headers) => retryingTransient(() => fetch(url, { headers, signal: AbortSignal.timeout(15_000) }));
+    const request = (headers) =>
+      retryingTransient(() =>
+        fetch(url, { headers, signal: AbortSignal.timeout(15_000) }).catch((error) => {
+          if (
+            (error instanceof TypeError && error.message === 'fetch failed') ||
+            (error instanceof DOMException && error.name === 'TimeoutError')
+          ) {
+            throw new HistoryReadError(`network error ${url}`, { cause: error });
+          }
+          throw error;
+        }),
+      );
     let response = await request(GITHUB_TOKEN ? { ...headers, Authorization: `Bearer ${GITHUB_TOKEN}` } : headers);
     if (GITHUB_TOKEN && [403, 404].includes(response.status)) {
       await response.body?.cancel();
       response = await request(headers);
     }
+    if (response.status >= 500 && response.status < 600) throw new HistoryReadError(`${response.status} ${url}`);
     if (!response.ok) throw new Error(`GitHub API returned HTTP ${response.status} for ${new URL(url).pathname}`);
     const next = response.headers.get('link')?.match(/<([^>]+)>; rel="next"/)?.[1];
     if (next && new URL(next).origin !== new URL(GITHUB_API_URL).origin) {
@@ -396,7 +410,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const floor = !args.noPreviousBuild && canDiff(args.base) ? args.base : '';
   const fallback = floor || [args.pushBase, args.base].find(canDiff) || '';
   const history = githubHistory();
-  const bases = history ? await lastGreenBases({ ...history, canDiff, floor }) : {};
+  let bases = {};
+  try {
+    if (history) bases = await lastGreenBases({ ...history, canDiff, floor });
+  } catch (error) {
+    if (!(error instanceof HistoryReadError)) throw error;
+    console.warn(`ci-groups: history read failed (${error.message}), using default groups`);
+  }
   const selection = planGroups({
     workspace: readWorkspace(),
     changesFor: (base) => readChanges(base, args.head),
