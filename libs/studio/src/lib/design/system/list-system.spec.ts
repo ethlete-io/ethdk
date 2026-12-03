@@ -260,6 +260,31 @@ export default definePart({ note: '', family: 'components/button', describe: { r
     expect(problemsOf('home')).toEqual([]);
   });
 
+  it('loads the part modules while the rule problems are still running', async () => {
+    const target = acme();
+    const config = readConfig(target) ?? {};
+    const system = createSystemModules({ target, config });
+    const loaded: string[] = [];
+    let release: () => void = () => undefined;
+    const ruled = new Promise<void>((resolve) => (release = resolve));
+    const listing = listSystem({
+      target,
+      system,
+      products: ['acme'],
+      load: ({ file }) => {
+        loaded.push(file);
+
+        return Promise.resolve({ default: { states: {}, render: () => '' } });
+      },
+      problemsOf: () => ruled.then(() => []),
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(loaded.length).toBe(system.productOf('acme')?.parts.length);
+    release();
+    await listing;
+  });
+
   it('lists the states a problem of the part is placed at', async () => {
     const target = acme();
     const config = readConfig(target) ?? {};

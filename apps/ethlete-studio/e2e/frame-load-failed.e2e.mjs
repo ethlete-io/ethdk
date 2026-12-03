@@ -149,7 +149,7 @@ const silentFrame = async (context) => {
     const byPath = new Map();
 
     for (const { url, at } of inFlight.values()) {
-      if (url.origin !== seen.server) continue;
+      if (seen.server !== null && url.origin !== seen.server) continue;
       const path = isPartFrame(url) ? `${url.pathname}?part` : url.pathname;
       const [count = 0, oldest = 0] = byPath.get(path) ?? [];
 
