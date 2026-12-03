@@ -81,7 +81,8 @@ of handing the prompt to the user.
 Write `.claude/handoffs/<slug>.md` where `<slug>` is a short kebab-case name for
 the task (use the user-provided slug if they gave one, e.g.
 `handoff menu-focus-trap`). If the file exists, overwrite it - a handoff always
-describes the *current* state.
+describes the *current* state. Run `node tools/scripts/expire-copies.mjs --handoffs` first: it deletes
+handoffs and agent results older than 7 days that no running process uses.
 
 **Write for a reader with zero context.** The next session sees none of this
 conversation. No "as discussed above", no shorthand invented mid-session. Every

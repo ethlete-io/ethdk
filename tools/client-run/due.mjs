@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { expireCopies } from '../scripts/expire-copies.mjs';
 
 export const RUN_RECORD = 'run.json';
 export const FINDINGS = 'findings.md';
@@ -42,6 +43,14 @@ export const lastRunOf = (out) => {
   const sdkCommit = record.sdkCommit ?? null;
   return { name, startedAt: startOfStamp(name), sdkCommit, since: sdkCommit ? null : statSync(join(out, name)).mtime };
 };
+
+/** Deletes the runs under `out` older than 7 days that no running process uses; other entries stay. */
+export const expireRuns = (out, options = {}) =>
+  expireCopies({
+    root: out,
+    ...options,
+    accept: (path) => startOfStamp(basename(path)) !== null && existsSync(join(path, RUN_RECORD)),
+  });
 
 /**
  * Counts the commits up to HEAD of `repo` that touch `CLIENT_PATHS`: after `sdkCommit`, or without one, committed

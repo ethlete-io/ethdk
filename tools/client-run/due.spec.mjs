@@ -7,6 +7,7 @@ import {
   CLIENT_PATHS,
   clientCommitsSince,
   dueReasonOf,
+  expireRuns,
   FINDINGS,
   lastRunOf,
   openRowsOfRun,
@@ -173,5 +174,29 @@ describe('openRowsOfRun', () => {
 
   it('lists nothing when no row cites the run', () => {
     assert.deepEqual(openRowsOfRun({ queue, runName: '2026-11-26-0100' }), []);
+  });
+});
+
+describe('expireRuns', () => {
+  const out = mkdtempSync(join(tmpdir(), 'client-run-expire-'));
+  after(() => rmSync(out, { recursive: true, force: true }));
+
+  it('deletes stamped runs older than 7 days that no process uses, and keeps the rest', () => {
+    const old = (Date.now() - 8 * 86_400_000) / 1000;
+    const make = (name, { record = true, at = old } = {}) => {
+      const path = join(out, name);
+      mkdirSync(path);
+      if (record) writeFileSync(join(path, RUN_RECORD), '{}');
+      utimesSync(path, at, at);
+      return path;
+    };
+    const expired = make('2026-11-20-1000');
+    const used = make('2026-11-21-1000');
+    const fresh = make('2026-12-03-1000', { at: Date.now() / 1000 });
+    const foreign = make('b685-live');
+    const unrecorded = make('2026-11-22-1000', { record: false });
+
+    assert.deepEqual(expireRuns(out, { running: [join(used, 'tomflix')] }), [expired]);
+    assert.deepEqual([used, fresh, foreign, unrecorded].map(existsSync), [true, true, true, true]);
   });
 });

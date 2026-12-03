@@ -2,9 +2,10 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { linkInstalledDependencies } from './commit-export.mjs';
+import { expireCopies } from './expire-copies.mjs';
 
 const MARKER = '.scratch-checkout';
 // An Nx daemon installs nx@latest into /tmp/tmp-<pid>-* and leaves it there when the copy goes away under it.
@@ -88,14 +89,19 @@ export const storeEscapes = (repo, dir) => {
     : undefined;
 };
 
+/** Deletes the scratch copies next to a new one that are older than 7 days and no running process uses. */
+export const expireScratches = (root, options = {}) =>
+  expireCopies({ root, ...options, accept: (path) => existsSync(join(path, MARKER)) });
+
 /**
  * Copies the working tree (tracked files with uncommitted edits, plus untracked unignored files, without untracked nested
  * git repos such as a stray scratch copy) into `dir` and links the repo's dependencies. Refuses a `dir` inside `repo`.
  */
-export const scratchCheckout = (repo, dir) => {
+export const scratchCheckout = (repo, dir, { expire = {} } = {}) => {
   if ([resolve(repo), realpathSync(repo)].some((root) => inside(root, resolve(dir))))
     return { error: `${dir} lies inside the checkout ${repo}; the next scratch copy would copy it along` };
   if (existsSync(dir) && readdirSync(dir).length) return { error: `${dir} exists and is not empty` };
+  expireScratches(dirname(resolve(dir)), expire);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, MARKER), '');
   const copy = spawnSync(

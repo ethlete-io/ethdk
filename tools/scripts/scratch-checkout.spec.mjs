@@ -10,6 +10,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -161,4 +162,26 @@ test('removeScratch removes a scratch copy and refuses any other dir', (t) => {
   assert.equal(readdirSync(other).length, 0);
   assert.deepEqual(removeScratch(dir), { removed: dir });
   assert.throws(() => readdirSync(dir));
+});
+
+test('scratchCheckout deletes sibling copies older than 7 days that no process uses, and nothing else', (t) => {
+  const repo = makeRepo(t);
+  const root = tempFor(t, 'scratch-out-');
+  const old = Date.now() - 8 * 24 * 60 * 60 * 1000;
+  const sibling = (name, { marked = true, at = old } = {}) => {
+    const path = join(root, name);
+    mkdirSync(path);
+    if (marked) writeFileSync(join(path, '.scratch-checkout'), '');
+    utimesSync(path, at / 1000, at / 1000);
+    return path;
+  };
+  const expired = sibling('expired');
+  const used = sibling('used');
+  const fresh = sibling('fresh', { at: Date.now() });
+  const foreign = sibling('foreign', { marked: false });
+  const dir = join(root, 'copy');
+
+  assert.deepEqual(scratchCheckout(repo, dir, { expire: { running: [join(used, 'libs')] } }), { dir });
+  assert.equal(existsSync(expired), false);
+  assert.deepEqual([used, fresh, foreign, dir].map(existsSync), [true, true, true, true]);
 });

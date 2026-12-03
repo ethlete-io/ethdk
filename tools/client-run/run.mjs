@@ -7,7 +7,15 @@ import { parseArgs } from 'node:util';
 import { referenceAccentOf } from './accent.mjs';
 import { cliFreshnessOf, cliVersionIn, newestPublishedCli } from './cli-fresh.mjs';
 import { designEnvOf, designToolOf } from './design-tool.mjs';
-import { clientCommitsSince, DEFAULT_MAX_AGE_DAYS, dueReasonOf, lastRunOf, openRowsOfRun, RUN_RECORD } from './due.mjs';
+import {
+  clientCommitsSince,
+  DEFAULT_MAX_AGE_DAYS,
+  dueReasonOf,
+  expireRuns,
+  lastRunOf,
+  openRowsOfRun,
+  RUN_RECORD,
+} from './due.mjs';
 import { writeImageSet } from './image-set.mjs';
 import { SDK_LIBS } from './sdk-skew.mjs';
 import { registerInStudio, registrationOutcomeOf } from './studio-register.mjs';
@@ -149,6 +157,7 @@ if (existsSync(runDir)) {
   console.error(`client-run: ${runDir} exists`);
   process.exit(1);
 }
+expireRuns(resolve(values.out)).forEach((path) => console.error(`client-run: removed ${path} (older than 7 days)`));
 mkdirSync(runDir, { recursive: true });
 writeFileSync(
   join(runDir, RUN_RECORD),
