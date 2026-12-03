@@ -28,7 +28,7 @@ describe('unbookedRemoteByRow', () => {
     expect(bookedMs(rows)).toEqual([0, 60]);
   });
 
-  it('leaves the allowance unbooked where the lane of its prompt holds no row over it', () => {
+  it('clips a booked part to its lane row when it overlaps only part of the window', () => {
     const rows = [
       row('desk', 600, 780, { laneKey: 'repo:/desk', issueKey: 'ET-1' }),
       row('phone', 630, 780, { laneKey: 'repo:/phone', issueKey: 'ET-2' }),
@@ -46,6 +46,38 @@ describe('unbookedRemoteByRow', () => {
     const remote = { ...REMOTE, booked: [{ ...span(600, 660), laneKey: 'repo:/gone' }] };
 
     expect(bookedMs(rows, remote)).toEqual([0, 0, 60]);
+  });
+
+  it('keeps the first phone quarter on its lane and falls back separately for the next two', () => {
+    const rows = [
+      row('owner', 795, 810, { laneKey: 'repo:/app-a', issueKey: 'ABC-1' }),
+      row('short', 810, 825, { laneKey: 'repo:/app-b', issueKey: 'ABC-2' }),
+      row('long', 810, 840, { laneKey: 'repo:/app-b' }),
+    ];
+    const remote = {
+      drawn: [span(795, 840)],
+      booked: [span(795, 810), span(810, 825), span(825, 840)].map((slot) => ({
+        ...slot,
+        laneKey: 'repo:/app-a',
+      })),
+    };
+
+    expect(unbookedRemoteByRow({ rows, remote })).toEqual([[], [], [span(810, 825)]]);
+    expect(bookedMs(rows, remote)).toEqual([15, 15, 15]);
+  });
+
+  it('falls back at 20:00 when the phone lane ends at the quarter boundary', () => {
+    const rows = [
+      row('owner', 1185, 1200, { laneKey: 'repo:/app-a', issueKey: 'ABC-1' }),
+      row('next', 1200, 1215, { laneKey: 'repo:/app-b', issueKey: 'ABC-2' }),
+    ];
+    const remote = {
+      drawn: [span(1185, 1215)],
+      booked: [span(1185, 1200), span(1200, 1215)].map((slot) => ({ ...slot, laneKey: 'repo:/app-a' })),
+    };
+
+    expect(unbookedRemoteByRow({ rows, remote })).toEqual([[], []]);
+    expect(bookedMs(rows, remote)).toEqual([15, 15]);
   });
 
   it('books it on every session row of one ticket in that lane, which share it out later', () => {

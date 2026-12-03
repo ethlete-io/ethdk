@@ -362,7 +362,7 @@ describe('streamDay, on prompts the short input idleness reads as remote', () =>
     expect(phone.map((row) => row.unbookedMs)).toEqual([undefined]);
   });
 
-  it('books the stretch only on the row of the session the prompts were sent to', () => {
+  it('books the stretch on the phone row and falls back for the leading quarter it does not cover', () => {
     const STRETCH = { from: AT(105), to: AT(225) };
     const insideMs = (row: { from: Date; to: Date }) =>
       Math.max(
@@ -374,9 +374,9 @@ describe('streamDay, on prompts the short input idleness reads as remote', () =>
     const review = reviewDay({ rows: steeredDay(EVERY_TEN, [...DESK_STOPPED, ...running(100, 230)]).rows });
     const parallel = review.rows.filter((row) => row.issueKey !== 'ET-900' && insideMs(row) > 0);
 
-    expect(parallel.map((row) => row.issueKey)).toContain('ET-772');
-    expect(parallel.map(bookedInsideMs)).toEqual(parallel.map(() => 0));
-    expect(review.rows.reduce((sum, row) => sum + bookedInsideMs(row), 0)).toBe(105 * MINUTE);
+    expect(parallel.map((row) => [row.issueKey, bookedInsideMs(row)])).toEqual([['ET-772', 15 * MINUTE]]);
+    expect(review.rows.filter((row) => row.issueKey === 'ET-900').map(bookedInsideMs)).toEqual([105 * MINUTE]);
+    expect(review.rows.reduce((sum, row) => sum + bookedInsideMs(row), 0)).toBe(120 * MINUTE);
   });
 
   it('books the whole span of every row on a day without the signal', () => {

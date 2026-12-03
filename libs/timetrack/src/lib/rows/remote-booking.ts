@@ -41,8 +41,8 @@ const ownerOrder = (a: BookingRow, b: BookingRow) =>
 /**
  * The remote time each of `rows` draws and does not book, in their order.
  *
- * A booked part counts only on the rows in the lane of the prompt that bought it. When none of `rows`
- * is in that lane, it counts on the one row over it that names an issue before one that does not, then
+ * A booked part counts only on the rows in the lane of the prompt that bought it. When no row in that
+ * lane overlaps the part, it counts on the one overlapping row that names an issue before one that does not, then
  * has the lowest lane key, then starts first. Every other row over it treats it as unbooked, so the day
  * books each part at most once. The session rows of one ticket in the lane all count it, because
  * `siblingBookingsOf` shares their minutes out and books the clock they cover once.
@@ -55,11 +55,11 @@ export const unbookedRemoteByRow = (options: {
   const indexed = options.rows.map((row, index) => ({ row, index }));
 
   for (const part of options.remote?.booked ?? []) {
-    const lane = indexed.filter(({ row }) => part.laneKey !== undefined && row.laneKey === part.laneKey);
-    const over = (lane.length ? lane : indexed).filter(
+    const over = indexed.filter(
       ({ row }) => row.from.getTime() < part.to.getTime() && row.to.getTime() > part.from.getTime(),
     );
-    const owners = lane.length ? over : over.sort((a, b) => ownerOrder(a.row, b.row)).slice(0, 1);
+    const lane = over.filter(({ row }) => part.laneKey !== undefined && row.laneKey === part.laneKey);
+    const owners = lane.length ? lane : over.sort((a, b) => ownerOrder(a.row, b.row)).slice(0, 1);
     const byTicket = new Map<string, TimeWindow[]>();
     let left: TimeWindow[] = [part];
 
