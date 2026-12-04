@@ -99,6 +99,7 @@ import { openPointsText, PartOpenPoints } from './system/open-points';
 import { instantLinesOf, sketchOpenPointsOf } from './system/read-open-points';
 import { addedSkipsOf } from './system/sketch/added-skips';
 import { overlaySketch } from './system/sketch/overlay';
+import { prefetchSketchClassFactsOf } from './system/rules/tailwind-classes';
 import { productModuleIdOf, SketchVariant } from './system/system-modules';
 import { partsWithNewControlsOf } from './system/sketch/new-controls-parts';
 import { unchangedStatesOf } from './system/sketch/unchanged-states';
@@ -2226,15 +2227,11 @@ const checkedVariants = async (
   const { target, args, product, startServer } = context;
   const asked = args.positional[0];
   const isSkipped = ({ sketch, variant }: { sketch: Sketch; variant: string }) => Boolean(rejectionOf(sketch, variant));
-  const entries = args.flags.has('--fix')
-    ? []
-    : listSketches({ productDir: product.dir, product: product.name })
-        .flatMap((sketch) =>
-          typeof sketch === 'string' || (asked !== undefined && sketch.target !== asked)
-            ? []
-            : sketch.variants.map((variant) => ({ sketch, variant })),
-        )
-        .filter((entry) => !isSkipped(entry));
+  const sketches = listSketches({ productDir: product.dir, product: product.name }).filter(
+    (sketch): sketch is Sketch => typeof sketch !== 'string' && (asked === undefined || sketch.target === asked),
+  );
+  const variants = sketches.flatMap((sketch) => sketch.variants.map((variant) => ({ sketch, variant })));
+  const entries = args.flags.has('--fix') ? [] : variants.filter((entry) => !isSkipped(entry));
   const typechecks = startVariantTypechecks({
     entries,
     limit: TYPECHECKS_AT_ONCE,
@@ -2250,19 +2247,21 @@ const checkedVariants = async (
       config: context.config,
       product,
       warm: context.shots,
-      parts: statesDroppingPartsOf(
-        product,
-        listSketches({ productDir: product.dir, product: product.name }).filter(
-          (sketch): sketch is Sketch => typeof sketch !== 'string' && (asked === undefined || sketch.target === asked),
-        ),
-      ),
+      parts: statesDroppingPartsOf(product, sketches),
     }),
   );
   const {
     unreadable,
     variants: named,
     leftovers,
-  } = timedPhase('gates', () => openSketchProblemsOf(product, { target: asked, unowned }));
+  } = await timedPhase('gates', async () => {
+    await prefetchSketchClassFactsOf([
+      product,
+      ...variants.map(({ sketch, variant }) => overlaySketch({ product, sketch, variant })),
+    ]);
+
+    return openSketchProblemsOf(product, { target: asked, unowned });
+  });
 
   if (asked !== undefined && named.length === 0) return fail(`NO SKETCH on ${asked} in ${product.name}`);
 

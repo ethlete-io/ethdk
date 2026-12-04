@@ -1,9 +1,20 @@
+import * as plainOutput from '@ethlete/cli-core/plain-output';
 import { spawn } from 'child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DESIGN_DIR, readConfig } from '../../design-config';
+import { designSketch } from '../../sketch-command';
+import { resolveProduct } from '../resolve-product';
+import { createSketch, variantDirOf } from '../sketch/sketch';
 import { classFactsOf } from './tailwind-classes';
+
+vi.mock('../../ready-shots', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../ready-shots')>()),
+  variantsThatDoNotLoad: async () => [],
+  sketchRenderLines: async () => ({ refusals: [], warnings: [] }),
+}));
 
 const write = (root: string, path: string, content: string) => {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -235,3 +246,83 @@ describe('classFactsOf', { timeout: 120_000 }, () => {
     });
   });
 });
+
+it('overlaps the cold Tailwind children during sketch check and reports the variant finding', async () => {
+  const target = projectOf();
+
+  try {
+    cpSync(join(__dirname, '../__fixtures__'), target, { recursive: true });
+    write(target, '.prettierignore', '*\n');
+
+    const config = readConfig(target);
+    const productConfig = { ...config?.products?.['acme'], styles: ['styles.css'] };
+    write(
+      target,
+      join(DESIGN_DIR, 'config.json'),
+      JSON.stringify({
+        ...config,
+        products: { ...config?.products, acme: productConfig },
+      }),
+    );
+
+    const product = resolveProduct({ target, name: 'acme', config: productConfig });
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'components', name: 'button' },
+      variants: ['a', 'b', 'c'],
+      merge: 'override',
+    });
+
+    if (typeof sketch === 'string') throw new Error(sketch);
+
+    const classes = Array.from({ length: 192 }, (_, index) => `z-[${index + 1}]`).join(' ');
+    const path = 'components/button/button.ts';
+    const source = readFileSync(join(product.dir, path), 'utf8');
+
+    for (const variant of sketch.variants) {
+      const missing = variant === 'b' ? ' bg-b1177-missing' : '';
+      write(variantDirOf(sketch, variant), path, source.replace('acme-button"', `acme-button ${classes}${missing}"`));
+    }
+
+    const runChild = plainOutput.spawnPlainAsync;
+    let active = 0;
+    let peak = 0;
+    vi.spyOn(plainOutput, 'spawnPlainAsync').mockImplementation(async (argv, options) => {
+      if (!argv[2]?.includes('__unstable__loadDesignSystem')) return runChild(argv, options);
+
+      active++;
+      peak = Math.max(peak, active);
+
+      try {
+        return await runChild(argv, options);
+      } finally {
+        active--;
+      }
+    });
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const code = await designSketch({
+      target,
+      invocation: 'et design',
+      argv: ['check', 'components/button', '--product', 'acme'],
+      warm: {
+        server: () => Promise.reject(new Error('unexpected draw')),
+        queue: () => {
+          throw new Error('unexpected draw');
+        },
+      },
+    });
+
+    expect(code).toBe(1);
+    expect(error.mock.calls.flat().filter((line) => String(line).includes('CLASS-UNDEFINED'))).toEqual([
+      expect.stringMatching(
+        /^components\/button b: CLASS-UNDEFINED .* The class `bg-b1177-missing` compiles to no CSS/,
+      ),
+    ]);
+    expect(peak).toBe(2);
+  } finally {
+    vi.restoreAllMocks();
+    rmSync(target, { recursive: true, force: true });
+  }
+}, 120_000);

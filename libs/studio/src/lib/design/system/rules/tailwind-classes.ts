@@ -32,13 +32,13 @@ const recorded = (read) => (path, ...rest) => {
 fs.readFileSync = recorded(fs.readFileSync.bind(fs));
 fs.promises.readFile = recorded(fs.promises.readFile.bind(fs.promises));
 const { __unstable__loadDesignSystem } = require(process.argv[1]);
-const { css, base, rem, candidates } = JSON.parse(fs.readFileSync(0, 'utf8'));
+const { css, base, rem, candidates, only } = JSON.parse(fs.readFileSync(0, 'utf8'));
 __unstable__loadDesignSystem(css, { base })
   .then((system) => process.stdout.write(JSON.stringify({
     reads: [...reads],
     facts: candidates.map((c) => ({
-      canonical: system.canonicalizeCandidates([c], { rem }).join(' '),
-      emitsNothing: system.parseCandidate(c).some((p) => p.kind !== 'functional' || p.value !== null) && system.candidatesToCss([c])[0] === null,
+      canonical: only !== 'emitsNothing' ? system.canonicalizeCandidates([c], { rem }).join(' ') : c,
+      emitsNothing: only !== 'canonical' && system.parseCandidate(c).some((p) => p.kind !== 'functional' || p.value !== null) && system.candidatesToCss([c])[0] === null,
     })),
   })))
   .catch((error) => { process.stderr.write(String(error && error.message || error)); process.exit(1); });
@@ -58,6 +58,8 @@ export type PartClasses = {
 };
 
 type StyleHolder = ProductSource & { base?: ProductSource | null };
+type ClassFactsRequest = { product: StyleHolder; classes: PartClasses };
+type ClassFactsAnswer = { reads: string[]; facts: ClassFacts[] };
 
 const styleSourceOf = (product: StyleHolder) =>
   [product, product.base].find((each): each is ProductSource => !!each?.config.styles?.length);
@@ -371,6 +373,7 @@ type StoredFacts = {
 const FACTS_DIR_ENV = 'ETHLETE_DESIGN_CLASS_FACTS_DIR';
 const FACTS_LOCK_WAIT_MS = 30_000;
 const UNWRITTEN_LOCK_GRACE_MS = 5_000;
+const PARALLEL_FACTS_MIN_CANDIDATES = 64;
 
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
 
@@ -509,7 +512,7 @@ const factsSlotOf = (options: { product: StyleHolder; classes: PartClasses }) =>
  * `ETHLETE_DESIGN_CLASS_FACTS_DIR` names, shared by every process and worker and by checkouts of the same files, until
  * a file this process or Tailwind read for them changes.
  */
-export const classFactsOf = (options: { product: StyleHolder; classes: PartClasses }) => {
+export const classFactsOf = (options: ClassFactsRequest) => {
   const deadline = Date.now() + FACTS_LOCK_WAIT_MS;
 
   for (;;) {
@@ -530,15 +533,14 @@ export const classFactsOf = (options: { product: StyleHolder; classes: PartClass
 
       if (current.missing.length === 0) return storedFactsOf(current, null);
 
-      return storedFactsOf(
-        current,
-        execFileSync(process.execPath, ['-e', CLASS_FACTS, current.tailwind], {
-          input: current.input,
-          encoding: 'utf8',
-          maxBuffer: 1 << 28,
-          stdio: ['pipe', 'pipe', 'pipe'],
-        }),
-      );
+      const output = execFileSync(process.execPath, ['-e', CLASS_FACTS, current.tailwind], {
+        input: JSON.stringify(current.input),
+        encoding: 'utf8',
+        maxBuffer: 1 << 28,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+
+      return storedFactsOf(current, JSON.parse(output) as ClassFactsAnswer);
     } finally {
       if (lock === 'held') rmSync(lockFile, { force: true });
     }
@@ -546,7 +548,7 @@ export const classFactsOf = (options: { product: StyleHolder; classes: PartClass
 };
 
 /** `classFactsOf` with the Tailwind run in a child process that does not block the event loop; records no reads. */
-const classFactsAsyncOf = async (options: { product: StyleHolder; classes: PartClasses }) => {
+const classFactsAsyncOf = async (options: ClassFactsRequest, parallel = false) => {
   const deadline = Date.now() + FACTS_LOCK_WAIT_MS;
 
   for (;;) {
@@ -567,21 +569,19 @@ const classFactsAsyncOf = async (options: { product: StyleHolder; classes: PartC
 
       if (current.missing.length === 0) return storedFactsOf(current, null);
 
-      const run = await spawnPlainAsync([process.execPath, '-e', CLASS_FACTS, current.tailwind], {
-        input: current.input,
-      });
+      const answer =
+        parallel && current.missing.length >= PARALLEL_FACTS_MIN_CANDIDATES
+          ? await parallelClassFactsOf(current)
+          : await runClassFacts(current);
 
-      if (run.error || run.status !== 0)
-        throw Object.assign(run.error ?? new Error(`Tailwind exited ${run.status}`), { stderr: run.stderr });
-
-      return storedFactsOf(current, run.stdout);
+      return storedFactsOf(current, answer);
     } finally {
       if (lock === 'held') rmSync(lockFile, { force: true });
     }
   }
 };
 
-const factsRequestOf = (options: { product: StyleHolder; classes: PartClasses }) => {
+const factsRequestOf = (options: ClassFactsRequest) => {
   const { target, files } = options.classes;
   const { source, css, slot } = factsSlotOf(options);
   const held = heldFactsOf(target, slot);
@@ -599,16 +599,45 @@ const factsRequestOf = (options: { product: StyleHolder; classes: PartClasses })
     facts,
     missing,
     tailwind: missing.length > 0 ? require.resolve('@tailwindcss/node', { paths: [target, __dirname] }) : '',
-    input: JSON.stringify({ css, base: target, rem: facts.rem, candidates: missing }),
+    input: { css, base: target, rem: facts.rem, candidates: missing },
   };
 };
 
-const storedFactsOf = (request: ReturnType<typeof factsRequestOf>, output: string | null) => {
+const runClassFacts = async (
+  request: ReturnType<typeof factsRequestOf>,
+  only?: keyof ClassFacts,
+): Promise<ClassFactsAnswer> => {
+  const run = await spawnPlainAsync([process.execPath, '-e', CLASS_FACTS, request.tailwind], {
+    input: JSON.stringify({ ...request.input, only }),
+  });
+
+  if (run.error || run.status !== 0)
+    throw Object.assign(run.error ?? new Error(`Tailwind exited ${run.status}`), { stderr: run.stderr });
+
+  return JSON.parse(run.stdout) as ClassFactsAnswer;
+};
+
+const parallelClassFactsOf = async (request: ReturnType<typeof factsRequestOf>): Promise<ClassFactsAnswer> => {
+  const [canonical, generated] = await Promise.allSettled([
+    runClassFacts(request, 'canonical'),
+    runClassFacts(request, 'emitsNothing'),
+  ]);
+  if (canonical.status === 'rejected') throw canonical.reason;
+  if (generated.status === 'rejected') throw generated.reason;
+
+  return {
+    reads: [...new Set([...canonical.value.reads, ...generated.value.reads])],
+    facts: request.missing.map((candidate, index) => ({
+      canonical: canonical.value.facts[index]?.canonical ?? candidate,
+      emitsNothing: generated.value.facts[index]?.emitsNothing ?? false,
+    })),
+  };
+};
+
+const storedFactsOf = (request: ReturnType<typeof factsRequestOf>, answer: ClassFactsAnswer | null) => {
   const { target, slot, held, facts, missing, tailwind } = request;
 
-  if (output !== null) {
-    const answer = JSON.parse(output) as { reads: string[]; facts: ClassFacts[] };
-
+  if (answer !== null) {
     facts.inputs.push(...readInputsOf([tailwind, ...answer.reads]));
     missing.forEach((candidate, index) =>
       facts.known.set(candidate, answer.facts[index] ?? { canonical: candidate, emitsNothing: false }),
@@ -638,27 +667,31 @@ const storedFactsOf = (request: ReturnType<typeof factsRequestOf>, output: strin
 export const tailwindFailureOf = (error: unknown) =>
   (error as { stderr?: string }).stderr?.trim() || (error as Error).message;
 
+const classFactsGroupsOf = (products: (ResolvedProduct & SharedDirs)[]) => {
+  const groups = new Map<string, ClassFactsRequest>();
+
+  for (const product of products) {
+    const classes = partClassesOf(product);
+
+    if (!classes) continue;
+
+    const { slot } = factsSlotOf({ product, classes });
+    const group = groups.get(slot);
+
+    if (group) group.classes.files.push(...classes.files);
+    else groups.set(slot, { product, classes });
+  }
+
+  return groups.values();
+};
+
 /**
  * Puts the class facts of every candidate of `products` on disk with one Tailwind run per stylesheet set, so the rule
  * runs over them that follow start no Tailwind of their own. A Tailwind failure is left to those rule runs to report.
  */
 export const prefetchClassFactsOf = (products: (ResolvedProduct & SharedDirs)[]) =>
   untrackedRun(() => {
-    const groups = new Map<string, { product: ResolvedProduct & SharedDirs; classes: PartClasses }>();
-
-    for (const product of products) {
-      const classes = partClassesOf(product);
-
-      if (!classes) continue;
-
-      const { slot } = factsSlotOf({ product, classes });
-      const group = groups.get(slot);
-
-      if (group) group.classes.files.push(...classes.files);
-      else groups.set(slot, { product, classes: { ...classes, files: [...classes.files] } });
-    }
-
-    for (const group of groups.values()) {
+    for (const group of classFactsGroupsOf(products)) {
       try {
         classFactsOf(group);
       } catch {
@@ -666,6 +699,16 @@ export const prefetchClassFactsOf = (products: (ResolvedProduct & SharedDirs)[])
       }
     }
   });
+
+export const prefetchSketchClassFactsOf = async (products: (ResolvedProduct & SharedDirs)[]) => {
+  for (const group of untrackedRun(() => classFactsGroupsOf(products))) {
+    try {
+      await classFactsAsyncOf(group, true);
+    } catch {
+      continue;
+    }
+  }
+};
 
 /** Puts on disk the class facts of the candidates of `only`'s parts of `product`, in a child process; a failure is left to the rule runs. */
 export const prefetchPartClassFactsOf = async (product: ResolvedProduct & SharedDirs, only: readonly string[]) => {
