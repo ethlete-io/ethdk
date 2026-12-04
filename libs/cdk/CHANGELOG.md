@@ -1,5 +1,11 @@
 # @ethlete/cdk
 
+## 5.0.0-next.70
+
+### Patch Changes
+
+- migrate-from-cdk: The class list knows the bracket busy bar class
+
 ## 5.0.0-next.69
 
 ### Patch Changes

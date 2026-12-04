@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-next.121
+
+### Minor Changes
+
+- `et-bracket` takes a `loading` input: a reload keeps the drawn bracket and runs the same busy bar along its top that `et-table` shows over its rows, and the host carries `aria-busy`.
+
 ## 1.0.0-next.120
 
 ### Patch Changes
