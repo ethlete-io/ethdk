@@ -47,6 +47,7 @@ export const COMPONENTS_CLASSES: readonly string[] = [
   'et-bar-chart-svg',
   'et-bar-chart-value-axis',
   'et-bracket',
+  'et-bracket-busy-bar',
   'et-bracket-default-continue-host',
   'et-bracket-default-continue-icon',
   'et-bracket-default-continue-text',
