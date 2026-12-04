@@ -1,4 +1,4 @@
-import type { Progress } from '../types';
+import type { Progress, ProgressPoint } from '../types';
 
 export const count = (text: string, re: RegExp) => (text.match(re) ?? []).length;
 export const summary = (text: string, word: string) => {
@@ -13,14 +13,7 @@ export const FAIL_LINE = /(?:✘|^\s+x)\s+\d+\s+\[[^\]]+\]\s+›\s+(\S+?):(\d+):
 
 const abortedExitCodes = new Set([129, 130, 137, 143]);
 
-export const parse = (
-  path: string,
-  text: string,
-  expected: Set<string>,
-  mtimeMs: number,
-  nowMs: number,
-  last: Progress | null,
-): Progress => {
+export const parse = (path: string, text: string, expected: Set<string>, mtimeMs: number): Progress => {
   const exit = text.match(/^exit (\d+)\b/im);
   const isAborted = abortedExitCodes.has(Number(exit?.[1])) || /^\s+\d+ interrupted\b/m.test(text);
   const isDone = isAborted || exit !== null || /^\s+\d+ (passed|failed|did not run)\b/m.test(text);
@@ -36,7 +29,7 @@ export const parse = (
   const failures = isDone && lineFailures.size > 0 ? [...lineFailures.values()] : listFailures;
   const started = Math.max(0, ...[...text.matchAll(/^\[(\d+)\/\d+\]/gm)].map((m) => Number(m[1])));
   const ticks = count(text, /✓/g) + count(text, /^\s+ok\s+\d+\s+\[/gm);
-  const p = {
+  return {
     path,
     kind: 'e2e' as const,
     total: Number(text.match(/Running (\d+) tests?/)?.[1] ?? 0),
@@ -52,20 +45,123 @@ export const parse = (
     isAborted,
     failures,
     mtimeMs,
-    firstSeenMs: nowMs,
-    firstDone: 0,
   };
-  const isSameRun =
-    last !== null &&
-    last.path === path &&
-    !last.isDone &&
-    Number.isFinite(last.firstSeenMs) &&
-    Number.isFinite(last.firstDone) &&
-    doneOf(p) >= last.firstDone;
-  return isSameRun
-    ? { ...p, firstSeenMs: last.firstSeenMs, firstDone: last.firstDone }
-    : { ...p, firstDone: doneOf(p) };
 };
+
+const CHECKPOINTS = 20;
+const HISTORY_LIMIT = 40;
+const MATCHING_RUNS = 5;
+const RECENT_SAMPLES = 24;
+const RECENT_WINDOW_MS = 60_000;
+const MIN_ETA_TESTS = 5;
+const MIN_ETA_MS = 30_000;
+
+type FinishedRun = { key: string; path: string; points: ProgressPoint[] };
+
+const lastPoint = (points: ProgressPoint[]) => points[points.length - 1];
+
+const interpolateTime = (from: ProgressPoint, to: ProgressPoint, done: number) =>
+  from.at + ((to.at - from.at) * (done - from.done)) / (to.done - from.done);
+
+export function trackProgress(p: Progress, previous: Progress | undefined, suite: string[]): Progress {
+  const key = JSON.stringify([...suite, p.workers, p.total]);
+  const done = Math.min(doneOf(p), p.total);
+  const point = { done, at: p.mtimeMs };
+  const timing = previous?.timing;
+  const last = timing && lastPoint(timing.recent);
+  if (
+    !timing ||
+    !last ||
+    timing.key !== key ||
+    previous?.isDone ||
+    (!p.isDone && done < last.done) ||
+    point.at < last.at
+  ) {
+    return p.isDone ? p : { ...p, timing: { key, recent: [point], checkpoints: [point] } };
+  }
+  if (p.isDone || done === last.done) return { ...p, timing };
+
+  const checkpoints = [...timing.checkpoints];
+  const step = Math.ceil(p.total / CHECKPOINTS);
+  for (let next = (Math.floor(last.done / step) + 1) * step; next <= done && next < p.total; next += step) {
+    checkpoints.push({ done: next, at: interpolateTime(last, point, next) });
+  }
+  return { ...p, timing: { key, recent: [...timing.recent, point].slice(-RECENT_SAMPLES), checkpoints } };
+}
+
+export function readHistory(value: unknown): FinishedRun[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (run): run is FinishedRun =>
+        typeof run?.key === 'string' &&
+        typeof run.path === 'string' &&
+        Array.isArray(run.points) &&
+        run.points.length >= 2 &&
+        run.points.length <= CHECKPOINTS + 2 &&
+        run.points.every(
+          (point: ProgressPoint, index: number, points: ProgressPoint[]) =>
+            Number.isInteger(point?.done) &&
+            Number.isFinite(point.at) &&
+            (index === 0 || (point.done > points[index - 1]!.done && point.at >= points[index - 1]!.at)),
+        ),
+    )
+    .slice(-HISTORY_LIMIT);
+}
+
+export function rememberRuns(history: FinishedRun[], runs: Progress[]): FinishedRun[] {
+  const finished = runs.flatMap((p): FinishedRun[] => {
+    const first = p.timing?.checkpoints[0];
+    if (
+      !p.isDone ||
+      p.isAborted ||
+      p.didNotRun > 0 ||
+      doneOf(p) + p.flaky !== p.total ||
+      !p.timing ||
+      !first ||
+      first.done >= p.total ||
+      first.at >= p.mtimeMs ||
+      history.some(
+        (run) => run.path === p.path && (run.points[0]?.at === first.at || lastPoint(run.points)?.at === p.mtimeMs),
+      )
+    )
+      return [];
+    return [{ key: p.timing.key, path: p.path, points: [...p.timing.checkpoints, { done: p.total, at: p.mtimeMs }] }];
+  });
+  if (finished.length === 0) return history;
+  return [...history, ...finished]
+    .sort((a, b) => lastPoint(a.points)!.at - lastPoint(b.points)!.at)
+    .slice(-HISTORY_LIMIT);
+}
+
+export function remainingMs(p: Progress, nowMs: number, history: FinishedRun[]): number | undefined {
+  const done = doneOf(p);
+  const remaining = p.total - done;
+  const timing = p.timing;
+  if (p.isDone || remaining <= 0 || !timing) return undefined;
+  const matches = history
+    .filter((run) => run.key === timing.key && done >= run.points[0]!.done)
+    .slice(-MATCHING_RUNS)
+    .map(({ points }) => {
+      const after = points.findIndex((point) => point.done > done);
+      return after > 0 ? lastPoint(points)!.at - interpolateTime(points[after - 1]!, points[after]!, done) : 0;
+    })
+    .filter((ms) => ms > 0)
+    .sort((a, b) => a - b);
+  if (matches.length > 0) {
+    return (matches[Math.floor((matches.length - 1) / 2)]! + matches[Math.floor(matches.length / 2)]!) / 2;
+  }
+
+  const last = lastPoint(timing.recent);
+  if (!last) return undefined;
+  const from =
+    [...timing.recent]
+      .reverse()
+      .find((point) => last.at - point.at >= RECENT_WINDOW_MS && done - point.done >= MIN_ETA_TESTS) ??
+    timing.recent[0];
+  if (!from || last.at - from.at < MIN_ETA_MS || done - from.done < MIN_ETA_TESTS) return undefined;
+  return (remaining * (nowMs - from.at)) / (done - from.done);
+}
 
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 const numberAfter = (text: string, re: RegExp) => {
@@ -74,7 +170,7 @@ const numberAfter = (text: string, re: RegExp) => {
 };
 const sumOf = (text: string, re: RegExp) => [...text.matchAll(re)].reduce((n, m) => n + Number(m[1]), 0);
 
-export const parseUnit = (path: string, raw: string, mtimeMs: number, nowMs: number, isEnded: boolean): Progress => {
+export const parseUnit = (path: string, raw: string, mtimeMs: number, isEnded: boolean): Progress => {
   const text = raw.replace(ANSI, '');
   const vitest = text.match(/^\s*Tests\s+(.*)\((\d+)\)\s*$/m);
   const nodeTotal = numberAfter(text, /^[ℹ#] tests (\d+)/m);
@@ -111,8 +207,6 @@ export const parseUnit = (path: string, raw: string, mtimeMs: number, nowMs: num
     isDone: isEnded || vitest !== null || nodeTotal !== undefined,
     failures,
     mtimeMs,
-    firstSeenMs: nowMs,
-    firstDone: 0,
   };
 };
 
@@ -129,6 +223,7 @@ type RegistryEntry = {
   log: string;
   machine: string;
   label: string;
+  command?: string;
   pid: number;
   cwd?: string;
   sessionId?: string;
@@ -209,7 +304,5 @@ export const setupRuns = (
     isSetup: true,
     failures: [],
     mtimeMs,
-    firstSeenMs: nowMs,
-    firstDone: 0,
   }));
 };

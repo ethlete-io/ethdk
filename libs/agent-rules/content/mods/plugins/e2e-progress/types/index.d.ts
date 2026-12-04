@@ -1,3 +1,11 @@
+export type ProgressPoint = { done: number; at: number };
+
+export type RunTiming = {
+  key: string;
+  recent: ProgressPoint[];
+  checkpoints: ProgressPoint[];
+};
+
 export type Progress = {
   path: string;
   kind: 'e2e' | 'unit';
@@ -17,8 +25,8 @@ export type Progress = {
   isSetup?: boolean;
   failures: string[];
   mtimeMs: number;
-  firstSeenMs: number;
-  firstDone: number;
+  timing?: RunTiming;
+  etaMs?: number;
 };
 
 declare module 'claude-code' {

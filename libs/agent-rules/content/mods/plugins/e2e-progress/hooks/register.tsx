@@ -9,10 +9,14 @@ import {
   doneOf,
   parse,
   parseUnit,
+  readHistory,
   SETUP_MAX_MS,
   registryRuns,
+  remainingMs,
+  rememberRuns,
   setupRuns,
   summary,
+  trackProgress,
   worktreeRoots,
 } from './progress';
 import type { RegistryRun } from './progress';
@@ -22,10 +26,9 @@ const HANDOFFS = ['.claude/handoffs', '.agents/handoffs'];
 const WORKTREES = '.claude/worktrees';
 const TICK_MS = 5000;
 const STALE_MS = 15_000;
-const MIN_ETA_TESTS = 5;
-const MIN_ETA_MS = 30_000;
 const MAX_CANDIDATES = 12;
 const STALLED_MS = 15 * 60_000;
+const ETA_HISTORY = 'eta-history-v1';
 const runs = atom({ plugin: 'e2e-progress', key: 'runs' } as const, []);
 const pinnedPath = atom({ plugin: 'e2e-progress', key: 'path' } as const, null);
 
@@ -139,13 +142,6 @@ async function withRecords($: EngineInterface, p: Progress, text: string): Promi
   const failures = failuresOf(records);
   return { ...p, failures, failed: summary(text, 'failed') ?? failures.length };
 }
-
-const remainingMs = (p: Progress, nowMs: number) => {
-  const doneSince = doneOf(p) - p.firstDone;
-  const elapsed = nowMs - p.firstSeenMs;
-  if (p.isDone || p.total <= 0 || doneSince < MIN_ETA_TESTS || elapsed < MIN_ETA_MS) return undefined;
-  return ((p.total - doneOf(p)) / doneSince) * elapsed;
-};
 
 const formatEta = (ms: number | undefined) => {
   if (ms === undefined) return '';
@@ -264,25 +260,32 @@ const shortLabel = (label: string) => {
 const titleOfRun = (p: Progress) =>
   `${p.machine ? `${p.machine} ` : ''}${p.label ? shortLabel(p.label) : nameOf(p.path)}`;
 
+type RegistryProgressInput = {
+  run: RegistryRun;
+  previous: Progress | undefined;
+  projectRoot: string;
+  repository: string;
+};
+
 async function progressOfRegistryRun(
   $: EngineInterface,
-  { entry, mtimeMs }: RegistryRun,
-  previous: Progress | undefined,
-  nowMs: number,
+  { run: { entry, mtimeMs }, previous, projectRoot, repository }: RegistryProgressInput,
 ): Promise<Progress> {
   const isEnded = entry.endedAt !== undefined;
   const tag = { machine: entry.machine, label: entry.label };
-  if (previous?.mtimeMs === mtimeMs && previous.isDone === isEnded) return { ...previous, ...tag };
+  if (previous?.mtimeMs === mtimeMs && previous.isDone === isEnded && (previous.kind === 'unit' || previous.timing))
+    return { ...previous, ...tag };
   const text = mtimeMs === 0 ? '' : await $.fs.read(entry.log).catch(() => '');
   if (isRunLog(text)) {
     sourceCache.clear();
-    const parsed = parse(entry.log, text, await expectedFailures($, entry.log, text), mtimeMs, nowMs, previous ?? null);
-    return { ...(await withRecords($, parsed, text)), isDone: parsed.isDone || isEnded, ...tag };
+    const parsed = parse(entry.log, text, await expectedFailures($, entry.log, text), mtimeMs);
+    const progress = await withRecords($, parsed, text);
+    const suite = [repository, entry.cwd?.slice(projectRoot.length) ?? '', entry.machine, entry.command ?? entry.label];
+    return trackProgress({ ...progress, isDone: parsed.isDone || isEnded, ...tag }, previous, suite);
   }
-  const unit = parseUnit(entry.log, text, mtimeMs, nowMs, isEnded);
+  const unit = parseUnit(entry.log, text, mtimeMs, isEnded);
   return {
     ...unit,
-    firstSeenMs: previous?.firstSeenMs ?? nowMs,
     mtimeMs: isEnded ? (entry.endedAt ?? mtimeMs) : mtimeMs,
     ...tag,
   };
@@ -320,6 +323,7 @@ async function pinnedLog($: EngineInterface): Promise<LogFile | undefined> {
 let isHidden = false;
 let timer: Timer | undefined;
 let lastTickMs = 0;
+let isTicking = false;
 let shownStatus: string | undefined | null = null;
 
 function setStatus($: EngineInterface, text: string | undefined) {
@@ -331,19 +335,30 @@ function setStatus($: EngineInterface, text: string | undefined) {
 const unitStatusOf = (p: Progress) =>
   `${titleOfRun(p)} ${p.isDone ? 'done' : p.passed + p.failed === 0 ? 'running' : `${p.passed + p.failed}${p.total ? `/${p.total}` : ''}`} ✓${p.passed} ✘${p.failed}`;
 
-const statusOf = (p: Progress, nowMs: number) =>
+const statusOf = (p: Progress) =>
   p.kind === 'unit'
     ? unitStatusOf(p)
     : p.isSetup
       ? `${titleOfRun(p)} setup`
       : `${titleOfRun(p)} w${p.workers} ${p.isDone ? `done ${p.duration ?? ''}`.trim() : `${doneOf(p)}/${p.total}`} ✓${p.passed} ✘${p.failed}` +
-        `${p.flaky ? ` ~${p.flaky}` : ''}${p.skipped ? ` -${p.skipped}` : ''}${p.didNotRun ? ` ⊘${p.didNotRun}` : ''}${formatEta(remainingMs(p, nowMs))}`;
+        `${p.flaky ? ` ~${p.flaky}` : ''}${p.skipped ? ` -${p.skipped}` : ''}${p.didNotRun ? ` ⊘${p.didNotRun}` : ''}${formatEta(p.etaMs)}`;
+
+const handoffSuite = (path: string, roots: string[]) => {
+  for (const dir of HANDOFFS) {
+    const at = path.lastIndexOf(`/${dir}/`);
+    if (at === -1) continue;
+    const root = path.slice(0, at);
+    return [roots.includes(root) ? (roots[0] ?? root) : root, nameOf(path)];
+  }
+  return [path];
+};
 
 async function tick($: EngineInterface) {
   const nowMs = await $.clock.now();
   const pinned = await pinnedLog($);
   const logs = pinned ? [pinned] : await candidateLogs($);
   const last = new Map((await read($, runs)).map((p) => [p.path, p]));
+  const roots = await gitWorktrees($, nowMs);
   const writers = logs.length > 0 ? await logWriters($) : undefined;
   const activePaths = await activeLogPaths($, writers);
   const isLive = async (log: LogFile) => {
@@ -360,7 +375,7 @@ async function tick($: EngineInterface) {
     const live = await isLive(log);
     if (!live && age > HIDE_AFTER_MS) continue;
     const previous = last.get(log.path);
-    if (previous?.mtimeMs === log.mtimeMs && !previous.isSetup) {
+    if (previous?.mtimeMs === log.mtimeMs && (previous.timing || previous.isDone)) {
       if (!previous.isAborted && (previous.isDone ? age <= HIDE_AFTER_MS : live)) visible.push(previous);
       continue;
     }
@@ -371,20 +386,13 @@ async function tick($: EngineInterface) {
       continue;
     }
     sourceCache.clear();
-    const parsed = parse(
-      log.path,
-      text,
-      await expectedFailures($, log.path, text),
-      log.mtimeMs,
-      nowMs,
-      previous ?? null,
-    );
+    const parsed = parse(log.path, text, await expectedFailures($, log.path, text), log.mtimeMs);
     if (!parsed.isAborted && (parsed.isDone ? age <= HIDE_AFTER_MS : live)) {
-      visible.push(await withRecords($, parsed, text));
+      const progress = await withRecords($, parsed, text);
+      visible.push(trackProgress(progress, previous, handoffSuite(log.path, roots)));
     }
   }
   if (setupCandidates.length > 0) {
-    const roots = await gitWorktrees($, nowMs);
     const shown = setupRuns(setupCandidates, roots, await playwrightCwds($, writers ?? []), nowMs);
     visible.push(...shown);
   }
@@ -402,16 +410,29 @@ async function tick($: EngineInterface) {
       { nowMs, projectRoot, sessionId },
     )) {
       if (known.has(run.entry.log)) continue;
-      const progress = await progressOfRegistryRun($, run, last.get(run.entry.log), nowMs);
+      const progress = await progressOfRegistryRun($, {
+        run,
+        previous: last.get(run.entry.log),
+        projectRoot,
+        repository: roots[0] ?? projectRoot,
+      });
       if (!progress.isAborted && (!progress.isDone || nowMs - progress.mtimeMs <= HIDE_AFTER_MS)) {
         visible.push(progress);
       }
     }
   }
   visible.sort((a, b) => a.path.localeCompare(b.path));
-  await update($, runs, () => visible);
+  const history = visible.some((p) => p.timing)
+    ? await $.store.get(ETA_HISTORY).then(readHistory, () => undefined)
+    : undefined;
+  if (history) {
+    const updated = rememberRuns(history, visible);
+    if (updated !== history) await $.store.set(ETA_HISTORY, updated).catch(() => undefined);
+  }
+  const shown = visible.map((p) => ({ ...p, etaMs: remainingMs(p, nowMs, history ?? []) }));
+  await update($, runs, () => shown);
 
-  if (visible.length === 0) {
+  if (shown.length === 0) {
     setStatus($, undefined);
     if (!isHidden) {
       isHidden = true;
@@ -421,15 +442,19 @@ async function tick($: EngineInterface) {
   }
 
   isHidden = false;
-  setStatus($, `runs ${visible.map((p) => statusOf(p, nowMs)).join('  │  ')}`);
+  setStatus($, `runs ${shown.map(statusOf).join('  │  ')}`);
 }
 
 async function run($: EngineInterface) {
-  lastTickMs = await $.clock.now();
+  if (isTicking) return;
+  isTicking = true;
   try {
+    lastTickMs = await $.clock.now();
     await tick($);
   } catch (error) {
     setStatus($, `e2e-progress failed: ${String(error)}`);
+  } finally {
+    isTicking = false;
   }
 }
 
@@ -498,7 +523,6 @@ export const register: Register = (on) => {
         </Text>
       );
 
-    const nowMs = await $.clock.now();
     const room = Math.max(1, Math.floor(((e.viewport?.rows ?? 24) - 6 * shown.length) / shown.length));
     return (
       <Box flexDirection="column">
@@ -515,7 +539,7 @@ export const register: Register = (on) => {
               <Text>
                 {p.isDone ? `finished in ${p.duration ?? '?'}` : p.total > 0 ? `${done} / ${p.total}` : `${done} done`}
                 {p.total > 0 && !p.isDone ? ` (${Math.round((done / p.total) * 100)}%)` : ''}
-                {formatEta(remainingMs(p, nowMs))}
+                {formatEta(p.etaMs)}
               </Text>
               <Text>
                 <Text color="green">✓ {p.passed}</Text> <Text color="red">✘ {p.failed}</Text>{' '}
