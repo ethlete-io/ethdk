@@ -202,16 +202,26 @@ async function handoffDirs($: EngineInterface) {
   return [...roots].flatMap((root) => HANDOFFS.map((dir) => `${root}/${dir}`));
 }
 
-async function playwrightCwds($: EngineInterface) {
+type LogWriter = { pid: string; args: string };
+
+const runsPlaywright = ({ args }: LogWriter) => /\bplaywright\b.*\btest\b/.test(args);
+const runsTee = ({ args }: LogWriter) => /^(?:\S*\/)?tee(?:\s|$)/.test(args);
+
+async function logWriters($: EngineInterface): Promise<LogWriter[] | undefined> {
   const result = await $.process.run(['ps', '-eo', 'pid=,args=']).catch(() => undefined);
-  if (result?.exitCode !== 0) return [];
-  const pids = result.stdout
+  if (result?.exitCode !== 0 || result.isStdoutTruncated) return undefined;
+  return result.stdout
     .split('\n')
-    .map((line) => line.trim().match(/^(\d+)\s+(.*)$/))
-    .filter((m) => m !== null && /\bplaywright\b.*\btest\b/.test(m[2] ?? ''))
-    .map((m) => m?.[1]);
+    .flatMap((line) => {
+      const [, pid, args] = line.trim().match(/^(\d+)\s+(.*)$/) ?? [];
+      return pid && args ? [{ pid, args }] : [];
+    })
+    .filter((writer) => runsPlaywright(writer) || runsTee(writer));
+}
+
+async function playwrightCwds($: EngineInterface, writers: LogWriter[]) {
   const cwds = await Promise.all(
-    pids.map((pid) =>
+    writers.filter(runsPlaywright).map(({ pid }) =>
       $.fs.stat(`/proc/${pid}/cwd`, { resolve: true }).then(
         (s) => s.realPath,
         () => undefined,
@@ -219,6 +229,25 @@ async function playwrightCwds($: EngineInterface) {
     ),
   );
   return cwds.filter((cwd) => cwd !== undefined);
+}
+
+async function activeLogPaths($: EngineInterface, writers: LogWriter[] | undefined) {
+  if (!writers || !(await $.fs.stat('/proc/self/fd').catch(() => undefined))) return undefined;
+  const paths = await Promise.all(
+    writers.map(async (writer) => {
+      const dir = `/proc/${writer.pid}/fd`;
+      const fds = runsTee(writer)
+        ? (await $.fs.list(dir).catch(() => [])).map(({ name }) => name).filter((name) => /^[1-9]\d*$/.test(name))
+        : ['1', '2'];
+      return Promise.all(
+        fds.map(async (fd) => {
+          const stat = await $.fs.stat(`${dir}/${fd}`, { resolve: true }).catch(() => undefined);
+          return stat?.kind === 'file' ? stat.realPath : undefined;
+        }),
+      );
+    }),
+  );
+  return new Set(paths.flat().filter((path) => path !== undefined));
 }
 
 const nameOf = (path: string) => (path.split('/').pop() ?? path).replace(/\.log$/, '');
@@ -288,9 +317,6 @@ async function pinnedLog($: EngineInterface): Promise<LogFile | undefined> {
   return stat === undefined ? undefined : { path: pinned, mtimeMs: stat.mtimeMs };
 }
 
-const isVisible = (p: Progress, nowMs: number) =>
-  p.isDone ? nowMs - p.mtimeMs <= HIDE_AFTER_MS : nowMs - p.mtimeMs <= STALLED_MS;
-
 let isHidden = false;
 let timer: Timer | undefined;
 let lastTickMs = 0;
@@ -318,22 +344,32 @@ async function tick($: EngineInterface) {
   const pinned = await pinnedLog($);
   const logs = pinned ? [pinned] : await candidateLogs($);
   const last = new Map((await read($, runs)).map((p) => [p.path, p]));
-  const next: Progress[] = [];
+  const writers = logs.length > 0 ? await logWriters($) : undefined;
+  const activePaths = await activeLogPaths($, writers);
+  const isLive = async (log: LogFile) => {
+    if (activePaths === undefined) return nowMs - log.mtimeMs <= STALLED_MS;
+    if (activePaths.has(log.path)) return true;
+    if (activePaths.size === 0) return false;
+    const stat = await $.fs.stat(log.path, { resolve: true }).catch(() => undefined);
+    return stat?.realPath !== undefined && activePaths.has(stat.realPath);
+  };
+  const visible: Progress[] = [];
   const setupCandidates: LogFile[] = [];
   for (const log of logs) {
+    const age = nowMs - log.mtimeMs;
+    const live = await isLive(log);
+    if (!live && age > HIDE_AFTER_MS) continue;
     const previous = last.get(log.path);
     if (previous?.mtimeMs === log.mtimeMs && !previous.isSetup) {
-      next.push(previous);
+      if (!previous.isAborted && (previous.isDone ? age <= HIDE_AFTER_MS : live)) visible.push(previous);
       continue;
     }
-    if (nowMs - log.mtimeMs <= SETUP_MAX_MS) setupCandidates.push(log);
-    if (notRunLogs.get(log.path) === log.mtimeMs) continue;
-    const text = await $.fs.read(log.path).catch(() => '');
+    const text = notRunLogs.get(log.path) === log.mtimeMs ? '' : await $.fs.read(log.path).catch(() => '');
     if (!isRunLog(text)) {
       notRunLogs.set(log.path, log.mtimeMs);
+      if (live && age <= SETUP_MAX_MS) setupCandidates.push(log);
       continue;
     }
-    setupCandidates.pop();
     sourceCache.clear();
     const parsed = parse(
       log.path,
@@ -343,19 +379,20 @@ async function tick($: EngineInterface) {
       nowMs,
       previous ?? null,
     );
-    next.push(await withRecords($, parsed, text));
+    if (!parsed.isAborted && (parsed.isDone ? age <= HIDE_AFTER_MS : live)) {
+      visible.push(await withRecords($, parsed, text));
+    }
   }
   if (setupCandidates.length > 0) {
-    const known = new Set(next.map((p) => p.path));
     const roots = await gitWorktrees($, nowMs);
-    const shown = setupRuns(setupCandidates, roots, await playwrightCwds($), nowMs);
-    next.push(...shown.filter((p) => !known.has(p.path)));
+    const shown = setupRuns(setupCandidates, roots, await playwrightCwds($, writers ?? []), nowMs);
+    visible.push(...shown);
   }
   if (!pinned) {
     const [root, sessionId] = await Promise.all([$.session.root(), $.session.id()]);
     const stat = await $.fs.stat(root, { resolve: true }).catch(() => undefined);
     const projectRoot = stat?.realPath ?? root;
-    const known = new Set(next.map((p) => p.path));
+    const known = new Set(visible.map((p) => p.path));
     for (const run of await registryRuns(
       {
         list: (path) => $.fs.list(path),
@@ -365,10 +402,13 @@ async function tick($: EngineInterface) {
       { nowMs, projectRoot, sessionId },
     )) {
       if (known.has(run.entry.log)) continue;
-      next.push(await progressOfRegistryRun($, run, last.get(run.entry.log), nowMs));
+      const progress = await progressOfRegistryRun($, run, last.get(run.entry.log), nowMs);
+      if (!progress.isAborted && (!progress.isDone || nowMs - progress.mtimeMs <= HIDE_AFTER_MS)) {
+        visible.push(progress);
+      }
     }
   }
-  const visible = next.filter((p) => isVisible(p, nowMs)).sort((a, b) => a.path.localeCompare(b.path));
+  visible.sort((a, b) => a.path.localeCompare(b.path));
   await update($, runs, () => visible);
 
   if (visible.length === 0) {

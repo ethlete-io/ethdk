@@ -11,6 +11,8 @@ export const doneOf = (p: Progress) => p.passed + p.failed + p.skipped;
 const FAIL_LISTED = /(?:✘|^\s+x)\s+\d+\s+\[/;
 export const FAIL_LINE = /(?:✘|^\s+x)\s+\d+\s+\[[^\]]+\]\s+›\s+(\S+?):(\d+):\d+\s+›\s+(.*)$/;
 
+const abortedExitCodes = new Set([129, 130, 137, 143]);
+
 export const parse = (
   path: string,
   text: string,
@@ -19,7 +21,9 @@ export const parse = (
   nowMs: number,
   last: Progress | null,
 ): Progress => {
-  const isDone = /^\s+\d+ (passed|failed|did not run)\b/m.test(text) || /^EXIT \d+/m.test(text);
+  const exit = text.match(/^exit (\d+)\b/im);
+  const isAborted = abortedExitCodes.has(Number(exit?.[1])) || /^\s+\d+ interrupted\b/m.test(text);
+  const isDone = isAborted || exit !== null || /^\s+\d+ (passed|failed|did not run)\b/m.test(text);
   const lines = text.split('\n');
   const listFailures = lines
     .filter((line) => FAIL_LISTED.test(line) && !expected.has(line))
@@ -45,6 +49,7 @@ export const parse = (
     duration: text.match(/^\s+\d+ passed \(([^)]+)\)/m)?.[1],
     expected: expected.size,
     isDone,
+    isAborted,
     failures,
     mtimeMs,
     firstSeenMs: nowMs,
@@ -128,6 +133,7 @@ type RegistryEntry = {
   cwd?: string;
   sessionId?: string;
   endedAt?: number;
+  exitCode?: number;
 };
 export type RegistryRun = { entry: RegistryEntry; mtimeMs: number };
 
@@ -151,7 +157,11 @@ export async function registryRuns(
         if (entry.cwd !== root && !entry.cwd.startsWith(`${root}/`)) return undefined;
         if (entry.endedAt === undefined && !(await fs.stat(`/proc/${entry.pid}`).catch(() => undefined)))
           return undefined;
-        if (entry.endedAt !== undefined && nowMs - entry.endedAt > HIDE_AFTER_MS) return undefined;
+        if (
+          entry.endedAt !== undefined &&
+          (nowMs - entry.endedAt > HIDE_AFTER_MS || abortedExitCodes.has(entry.exitCode ?? 0))
+        )
+          return undefined;
         const stat = await fs.stat(entry.log).catch(() => undefined);
         return { entry, mtimeMs: stat?.mtimeMs ?? 0 };
       }),

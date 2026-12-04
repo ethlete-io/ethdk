@@ -13,6 +13,7 @@ export type Progress = {
   duration: string | undefined;
   expected: number;
   isDone: boolean;
+  isAborted?: boolean;
   isSetup?: boolean;
   failures: string[];
   mtimeMs: number;
