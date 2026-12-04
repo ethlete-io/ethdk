@@ -39,18 +39,17 @@ export const placeSketchDraft = async (page, timeout = 30_000) => {
       () => true,
       () => false,
     );
-  const pin = await page.evaluate(
-    ({ x, y }) =>
-      [...document.querySelectorAll('ethlete-sketches ethlete-comment-pin')].some((element) => {
-        const box = element.getBoundingClientRect();
+  const pins = await page.evaluate(() =>
+    [...document.querySelectorAll('ethlete-sketches ethlete-comment-pin')].map((element) => {
+      const box = element.getBoundingClientRect();
 
-        return Math.abs(box.left - x) < 40 && Math.abs(box.bottom - y) < 40;
-      }),
-    aim,
+      return { left: Math.round(box.left), bottom: Math.round(box.bottom) };
+    }),
   );
+  const pin = pins.some(({ left, bottom }) => Math.abs(left - aim.x) < 40 && Math.abs(bottom - aim.y) < 40);
 
   return {
     ok: pressed === 'true' && aim.cursor === 'crosshair' && drafted && pin,
-    detail: `${aim.matrix ? 'matrix' : 'list'} layout, frame ${aim.frame}: comment mode ${pressed}, cursor ${aim.cursor}, draft ${drafted}, draft pin at the click ${pin}`,
+    detail: `${aim.matrix ? 'matrix' : 'list'} layout, frame ${aim.frame}: comment mode ${pressed}, cursor ${aim.cursor}, draft ${drafted}, draft pin at the click ${pin}${pin ? '' : ` (click ${aim.x},${aim.y}; pins ${pins.map(({ left, bottom }) => `${left},${bottom}`).join(' ') || 'none'})`}`,
   };
 };
