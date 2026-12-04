@@ -247,7 +247,7 @@ describe('classFactsOf', { timeout: 120_000 }, () => {
   });
 });
 
-it('overlaps the cold Tailwind children during sketch check and reports the variant finding', async () => {
+it('gives both cold Tailwind children the same input file during sketch check', async () => {
   const target = projectOf();
 
   try {
@@ -280,16 +280,18 @@ it('overlaps the cold Tailwind children during sketch check and reports the vari
     const source = readFileSync(join(product.dir, path), 'utf8');
 
     for (const variant of sketch.variants) {
-      const missing = variant === 'b' ? ' bg-b1177-missing' : '';
+      const missing = variant === 'b' ? ' bg-b1177-missing w-[420px]' : '';
       write(variantDirOf(sketch, variant), path, source.replace('acme-button"', `acme-button ${classes}${missing}"`));
     }
 
     const runChild = plainOutput.spawnPlainAsync;
+    const inputs: (string | undefined)[] = [];
     let active = 0;
     let peak = 0;
     vi.spyOn(plainOutput, 'spawnPlainAsync').mockImplementation(async (argv, options) => {
       if (!argv[2]?.includes('__unstable__loadDesignSystem')) return runChild(argv, options);
 
+      inputs.push(argv[4]);
       active++;
       peak = Math.max(peak, active);
 
@@ -320,7 +322,17 @@ it('overlaps the cold Tailwind children during sketch check and reports the vari
         /^components\/button b: CLASS-UNDEFINED .* The class `bg-b1177-missing` compiles to no CSS/,
       ),
     ]);
+    expect(error.mock.calls.flat().filter((line) => String(line).includes('CANONICAL-CLASS'))).toContainEqual(
+      expect.stringMatching(
+        /^components\/button b: CANONICAL-CLASS .* The class `w-\[420px\]` can be written as `w-105`/,
+      ),
+    );
     expect(peak).toBe(2);
+    const [input] = inputs;
+
+    expect(input).toEqual(expect.any(String));
+    expect(inputs).toEqual([input, input]);
+    expect(existsSync(input ?? '')).toBe(false);
   } finally {
     vi.restoreAllMocks();
     rmSync(target, { recursive: true, force: true });

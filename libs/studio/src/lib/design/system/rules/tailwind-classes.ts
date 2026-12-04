@@ -1,6 +1,7 @@
 import { execFileSync } from 'child_process';
 import { createHash } from 'crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 import postcss from 'postcss';
 import { setTimeout as delay } from 'timers/promises';
@@ -24,6 +25,8 @@ import { spawnPlainAsync } from '@ethlete/cli-core/plain-output';
 
 const CLASS_FACTS = `
 const fs = require('fs');
+const { css, base, rem, candidates } = JSON.parse(fs.readFileSync(process.argv[2] ?? 0, 'utf8'));
+const only = process.argv[3];
 const reads = new Set();
 const recorded = (read) => (path, ...rest) => {
   if (typeof path === 'string') reads.add(path);
@@ -32,7 +35,6 @@ const recorded = (read) => (path, ...rest) => {
 fs.readFileSync = recorded(fs.readFileSync.bind(fs));
 fs.promises.readFile = recorded(fs.promises.readFile.bind(fs.promises));
 const { __unstable__loadDesignSystem } = require(process.argv[1]);
-const { css, base, rem, candidates, only } = JSON.parse(fs.readFileSync(0, 'utf8'));
 __unstable__loadDesignSystem(css, { base })
   .then((system) => process.stdout.write(JSON.stringify({
     reads: [...reads],
@@ -605,11 +607,12 @@ const factsRequestOf = (options: ClassFactsRequest) => {
 
 const runClassFacts = async (
   request: ReturnType<typeof factsRequestOf>,
-  only?: keyof ClassFacts,
+  source?: { file: string; only: keyof ClassFacts },
 ): Promise<ClassFactsAnswer> => {
-  const run = await spawnPlainAsync([process.execPath, '-e', CLASS_FACTS, request.tailwind], {
-    input: JSON.stringify({ ...request.input, only }),
-  });
+  const argv = [process.execPath, '-e', CLASS_FACTS, request.tailwind];
+  const run = source
+    ? await spawnPlainAsync([...argv, source.file, source.only])
+    : await spawnPlainAsync(argv, { input: JSON.stringify(request.input) });
 
   if (run.error || run.status !== 0)
     throw Object.assign(run.error ?? new Error(`Tailwind exited ${run.status}`), { stderr: run.stderr });
@@ -618,20 +621,31 @@ const runClassFacts = async (
 };
 
 const parallelClassFactsOf = async (request: ReturnType<typeof factsRequestOf>): Promise<ClassFactsAnswer> => {
-  const [canonical, generated] = await Promise.allSettled([
-    runClassFacts(request, 'canonical'),
-    runClassFacts(request, 'emitsNothing'),
-  ]);
-  if (canonical.status === 'rejected') throw canonical.reason;
-  if (generated.status === 'rejected') throw generated.reason;
+  const dir = mkdtempSync(join(tmpdir(), 'ethlete-tailwind-'));
+  const file = join(dir, 'input.json');
 
-  return {
-    reads: [...new Set([...canonical.value.reads, ...generated.value.reads])],
-    facts: request.missing.map((candidate, index) => ({
-      canonical: canonical.value.facts[index]?.canonical ?? candidate,
-      emitsNothing: generated.value.facts[index]?.emitsNothing ?? false,
-    })),
-  };
+  try {
+    // Reading the request over a pipe can stall until the caller's event loop delivers EOF.
+    writeFileSync(file, JSON.stringify(request.input));
+
+    const [canonical, generated] = await Promise.allSettled([
+      runClassFacts(request, { file, only: 'canonical' }),
+      runClassFacts(request, { file, only: 'emitsNothing' }),
+    ]);
+
+    if (canonical.status === 'rejected') throw canonical.reason;
+    if (generated.status === 'rejected') throw generated.reason;
+
+    return {
+      reads: [...new Set([...canonical.value.reads, ...generated.value.reads])],
+      facts: request.missing.map((candidate, index) => ({
+        canonical: canonical.value.facts[index]?.canonical ?? candidate,
+        emitsNothing: generated.value.facts[index]?.emitsNothing ?? false,
+      })),
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 };
 
 const storedFactsOf = (request: ReturnType<typeof factsRequestOf>, answer: ClassFactsAnswer | null) => {
