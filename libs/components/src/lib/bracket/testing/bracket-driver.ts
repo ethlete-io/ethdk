@@ -90,6 +90,7 @@ const parseTranslate = (element: HTMLElement | null) => {
         [finalRoundHeaderGap]="finalRoundHeaderGap()"
         [alignRoundHeaders]="alignRoundHeaders()"
         [previousMatchIds]="previousMatchIds"
+        [loading]="loading()"
       />
     }
   `,
@@ -111,6 +112,7 @@ class BracketTestHost {
   public readonly alignRoundHeaders = signal(this.options.alignRoundHeaders);
   public readonly matchComponent = signal(this.options.matchComponent);
   public readonly matchInputs = signal(this.options.matchInputs);
+  public readonly loading = signal(false);
   public readonly matchNormalizer = this.options.matchNormalizer ?? testBracketMatchNormalizer;
   public readonly disableJourneyHighlight = this.options.disableJourneyHighlight ?? false;
   public readonly previousMatchIds = this.options.previousMatchIds;
@@ -139,6 +141,10 @@ export const bracketTestDriver = (options: BracketTestDriverOptions) => {
     host,
     element: () => hostElement(fixture),
     detectChanges: () => fixture.detectChanges(),
+    setLoading: (loading: boolean) => {
+      host.loading.set(loading);
+      fixture.detectChanges();
+    },
 
     pin: (participantId: string | null) => {
       host.focusedParticipantId.set(participantId);

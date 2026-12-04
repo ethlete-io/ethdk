@@ -1,6 +1,7 @@
 import { NgComponentOutlet } from '@angular/common';
 import {
   afterRenderEffect,
+  booleanAttribute,
   Component,
   computed,
   effect,
@@ -15,7 +16,7 @@ import {
   Type,
   ViewEncapsulation,
 } from '@angular/core';
-import { createComponentId, injectRenderer, injectStyleManager } from '@ethlete/core';
+import { createComponentId, injectRenderer, injectStyleManager, signalDeferredLoading } from '@ethlete/core';
 import {
   BracketContinueComponent,
   BracketFinalAlignment,
@@ -66,12 +67,19 @@ import { BRACKET_DEFAULTS, BracketRoundHeaderAlign, injectBracketConfig } from '
   host: {
     class: 'et-bracket-host',
     '[class.et-bracket-host--motion]': 'relayoutMotion()',
+    '[attr.aria-busy]': 'loading() ? "true" : null',
   },
 })
 export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
   private config = injectBracketConfig();
 
   public source = input.required<BracketDataSource<TRoundData, TMatchData>>();
+
+  /**
+   * Marks the bracket as reloading: the drawn bracket stays in place and a busy bar runs along its top,
+   * like `et-table`'s `loading`. The host carries `aria-busy` while it is set.
+   */
+  public loading = input(false, { transform: booleanAttribute });
 
   /**
    * The matches feeding each match, upper arm first - the same option `createBracket` takes. Pass the
@@ -341,6 +349,8 @@ export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
 
     return layout.createGrid(bracketData, options, components);
   });
+
+  protected showBusyBar = signalDeferredLoading(() => this.loading() && !!this.bracketGrid());
 
   protected matchCardInputs = computed(() =>
     createBracketMatchCardInputs(

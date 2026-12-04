@@ -148,4 +148,68 @@
       opacity: 0.25;
     }
   }
+
+  .et-bracket-busy-bar {
+    position: sticky;
+    inset-inline-start: 0;
+    inset-block-start: 0;
+    z-index: 1;
+    display: block;
+    inline-size: 100%;
+    block-size: 2px;
+    /* Contributes no height, so starting a reload never nudges the bracket down by 2px. */
+    margin-block-end: -2px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--et-surface-tint, var(--et-surface-text, gray)) 10%, transparent);
+  }
+
+  .et-bracket-busy-bar.et-bracket-busy-bar--enter {
+    animation: et-bracket-busy-fade 150ms ease;
+  }
+
+  .et-bracket-busy-bar.et-bracket-busy-bar--leave {
+    animation: et-bracket-busy-fade 250ms ease reverse forwards;
+  }
+
+  @keyframes et-bracket-busy-fade {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  .et-bracket-busy-bar::after {
+    content: '';
+    display: block;
+    inline-size: 40%;
+    block-size: 100%;
+    border-radius: 999px;
+    background: light-dark(var(--et-tone-text), var(--et-tone-fill));
+    animation: et-bracket-busy-sweep 1.1s ease-in-out infinite;
+  }
+
+  @keyframes et-bracket-busy-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+
+    to {
+      transform: translateX(250%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .et-bracket-busy-bar::after {
+      inline-size: 100%;
+      animation: none;
+    }
+
+    .et-bracket-busy-bar.et-bracket-busy-bar--enter,
+    .et-bracket-busy-bar.et-bracket-busy-bar--leave {
+      animation: none;
+    }
+  }
 }

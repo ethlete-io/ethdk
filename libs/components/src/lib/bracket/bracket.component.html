@@ -1,3 +1,12 @@
+@if (showBusyBar()) {
+  <div
+    class="et-bracket-busy-bar"
+    animate.enter="et-bracket-busy-bar--enter"
+    animate.leave="et-bracket-busy-bar--leave"
+    role="presentation"
+    aria-hidden="true"
+  ></div>
+}
 @if (bracketGrid(); as grid) {
   <section
     [style.width.px]="grid.raw.grid.dimensions.width"

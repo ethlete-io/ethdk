@@ -484,3 +484,26 @@ describe('BracketComponent unknown round ids', () => {
     warn.mockRestore();
   });
 });
+
+describe('BracketComponent loading', () => {
+  // A reload keeps the drawn bracket and runs a busy bar over it, the same state et-table shows.
+  it('keeps the drawn bracket and shows the busy bar while loading', async () => {
+    const driver = bracketTestDriver({ source: generateSingleEliminationBracket(8), layouts: testBracketLayouts });
+    const bracket = driver.fixture.nativeElement.querySelector('et-bracket') as HTMLElement | null;
+
+    driver.setLoading(true);
+
+    expect(bracket?.getAttribute('aria-busy')).toBe('true');
+    expect(bracket?.querySelector('.et-bracket-busy-bar')).toBeNull();
+
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    driver.detectChanges();
+
+    expect(bracket?.querySelector('.et-bracket-busy-bar')).not.toBeNull();
+    expect(driver.cellFor('se-r1-m0')).not.toBeNull();
+
+    driver.setLoading(false);
+
+    expect(bracket?.getAttribute('aria-busy')).toBeNull();
+  });
+});

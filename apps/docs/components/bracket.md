@@ -302,6 +302,7 @@ shipped default listed below. The resolved set is on the component as `settings(
 | `source`                  | - (required) | The resolved `BracketDataSource`.                                                                                          |
 | `layouts`                 | -            | Replaces the registered layout list for this instance - see [Layouts](#layouts).                                           |
 | `previousMatchIds`        | -            | `(match) => string[]`, the feeders of each match - pass the one your own `createBracket` uses.                             |
+| `loading`                 | `false`      | Keeps the drawn bracket and runs a busy bar along its top - see [Reloading](#reloading).                                   |
 | `density`                 | `'default'`  | `'default'` or `'compact'` - see [Density](#density).                                                                      |
 | `columnWidth`             | `250`        | Width of a round column.                                                                                                   |
 | `matchHeight`             | `75`         | Height of a match card.                                                                                                    |
@@ -955,6 +956,23 @@ For a skeleton of your own, `createPlaceholderBracketSource(shape)` returns the 
 own.
 
 @example bracket/bracket-skeleton-double-elimination 520px
+
+## Reloading
+
+A bracket that is already drawn and loads new data - a stage switch, a refetch - keeps its drawing
+and shows `loading` instead of swapping to the skeleton. A 2px busy bar runs along the top, the same
+one [`et-table`](/components/table) shows over its rows, so a bracket and a table in one view reload
+alike. The bar waits ~200ms before it appears and then stays ~300ms
+([`signalDeferredLoading`](/core/signal-utils#deferred-loading)); the host carries `aria-busy` from
+the first moment. Keep the skeleton for the first load, when there is nothing to draw yet.
+
+```html
+@if (source(); as source) {
+<et-bracket [source]="source" [loading]="reloading()" [columnWidth]="220" />
+} @else {
+<et-bracket-skeleton [shape]="{ mode: 'single-elimination', participantCount: 16 }" [columnWidth]="220" />
+}
+```
 
 ## Journey highlight
 
