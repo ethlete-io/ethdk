@@ -18,6 +18,7 @@ export const placeSketchDraft = async (page, timeout = 30_000) => {
         return {
           x,
           y,
+          top: Math.round(box.top),
           frame: frame.getAttribute('data-sk-frame'),
           cursor: getComputedStyle(top).cursor,
           matrix: !!document.querySelector('ethlete-sketches [data-sk-matrix]'),
@@ -39,17 +40,24 @@ export const placeSketchDraft = async (page, timeout = 30_000) => {
       () => true,
       () => false,
     );
-  const pins = await page.evaluate(() =>
-    [...document.querySelectorAll('ethlete-sketches ethlete-comment-pin')].map((element) => {
-      const box = element.getBoundingClientRect();
+  const { pins, frameTop } = await page.evaluate((frameId) => {
+    const frame = document.querySelector(
+      `ethlete-sketches [data-sk-variant]:not([data-sk-variant="current"]) [data-sk-frame="${frameId}"]`,
+    );
 
-      return { left: Math.round(box.left), bottom: Math.round(box.bottom) };
-    }),
-  );
+    return {
+      pins: [...document.querySelectorAll('ethlete-sketches ethlete-comment-pin')].map((element) => {
+        const box = element.getBoundingClientRect();
+
+        return { left: Math.round(box.left), bottom: Math.round(box.bottom) };
+      }),
+      frameTop: frame ? Math.round(frame.getBoundingClientRect().top) : null,
+    };
+  }, aim.frame);
   const pin = pins.some(({ left, bottom }) => Math.abs(left - aim.x) < 40 && Math.abs(bottom - aim.y) < 40);
 
   return {
     ok: pressed === 'true' && aim.cursor === 'crosshair' && drafted && pin,
-    detail: `${aim.matrix ? 'matrix' : 'list'} layout, frame ${aim.frame}: comment mode ${pressed}, cursor ${aim.cursor}, draft ${drafted}, draft pin at the click ${pin}${pin ? '' : ` (click ${aim.x},${aim.y}; pins ${pins.map(({ left, bottom }) => `${left},${bottom}`).join(' ') || 'none'})`}`,
+    detail: `${aim.matrix ? 'matrix' : 'list'} layout, frame ${aim.frame}: comment mode ${pressed}, cursor ${aim.cursor}, draft ${drafted}, draft pin at the click ${pin}${pin ? '' : ` (click ${aim.x},${aim.y}; frame top ${aim.top} -> ${frameTop}; pins ${pins.map(({ left, bottom }) => `${left},${bottom}`).join(' ') || 'none'})`}`,
   };
 };
