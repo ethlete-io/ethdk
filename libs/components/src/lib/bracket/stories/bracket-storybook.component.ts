@@ -397,6 +397,7 @@ export class StorybookBracketDensityComponent {
         [showSectionTitles]="showSectionTitles()"
         [sectionTitleComponent]="customSectionTitle() ? SECTION_TITLE_COMPONENT : undefined"
         [finalAlignment]="finalAlignment()"
+        [loading]="loading()"
       />
     </et-scrollable>
   `,
@@ -457,6 +458,8 @@ export class StorybookBracketComponent {
   public withParticipantList = input(false, { transform: booleanAttribute });
 
   public liveMatchId = input<string | null>(null);
+
+  public loading = input(false, { transform: booleanAttribute });
 
   protected focusedParticipantId = signal<string | null>(null);
 

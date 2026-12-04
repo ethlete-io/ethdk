@@ -47,6 +47,7 @@ export default {
     showSectionTitles: { control: { type: 'boolean' } },
     customSectionTitle: { control: { type: 'boolean' } },
     iconInCards: { control: { type: 'boolean' } },
+    loading: { control: { type: 'boolean' } },
     finalAlignment: {
       options: [BRACKET_FINAL_ALIGNMENT.UPPER, BRACKET_FINAL_ALIGNMENT.CENTER],
       control: { type: 'select' },
@@ -80,6 +81,7 @@ export default {
     showSectionTitles: false,
     customSectionTitle: false,
     iconInCards: false,
+    loading: false,
     finalAlignment: BRACKET_FINAL_ALIGNMENT.UPPER,
   },
 } as Meta<StorybookBracketComponent>;
@@ -107,6 +109,14 @@ const liveSemiFinalSource = (): BracketDataSource<null, null> => {
       return match;
     }),
   };
+};
+
+export const SingleEliminationLoading = {
+  render: Template,
+  args: {
+    source: generateSingleEliminationBracket(8),
+    loading: true,
+  },
 };
 
 export const SingleEliminationLiveMatch = {
