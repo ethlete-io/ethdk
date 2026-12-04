@@ -1,5 +1,12 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.62
+
+### Patch Changes
+
+- The Claude Code e2e-progress mod drops an aborted run from its band instead of showing it until it times out.
+- The Claude Code e2e-progress mod estimates the remaining time from past runs of the same suite, and from the recent rate when it has none.
+
 ## 0.1.0-next.61
 
 ### Patch Changes

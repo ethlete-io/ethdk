@@ -1,5 +1,19 @@
 # @ethlete/studio
 
+## 0.1.0-next.14
+
+### Patch Changes
+
+- A resident design process keeps its compiled modules between commands and forgets them only when a loaded source file changed, so warm `system --json` and `check` answer faster.
+- `sketch check` checks the format of all variants in one Prettier run that starts beside the typecheck.
+- `design check` starts the installed-base typecheck beside the product typecheck, so a check with installed diagnostics no longer waits for the two one after the other.
+- A cold `design` call that starts the resident process sends its command as soon as the resident is ready instead of on the next 200 ms poll.
+- `design check --part` runs the static rules as soon as the Tailwind class facts are ready, while the part's typecheck still runs.
+- `design check` reads the declared actions of each part once per product tail instead of once for the capability check and again for the action-lost check.
+- `sketch check` runs the Tailwind class canonicalization and CSS generation concurrently.
+- The Tailwind children of `sketch check` read their request from a file, so they start while the design server starts.
+- `sketch ready` no longer stops with "Maximum call stack size exceeded" in a long-running design process when the source design holds a multi-MB inline script.
+
 ## 0.1.0-next.13
 
 ### Patch Changes
