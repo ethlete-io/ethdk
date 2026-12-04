@@ -1,12 +1,16 @@
+import * as plainOutput from '@ethlete/cli-core/plain-output';
 import { spawnSync } from 'child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
-import { describe, expect, it } from 'vitest';
+import { join, relative } from 'path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readConfig } from '../../design-config';
+import { designSketch } from '../../sketch-command';
 import { resolveProduct } from '../resolve-product';
 import { formatProblemsOf, formatSketch } from './check-format';
 import { changedSinceReadyOf, createSketch, markSketchReady, readSketch, Sketch } from './sketch';
+
+afterEach(() => vi.restoreAllMocks());
 
 const createdSketch = () => {
   const target = mkdtempSync(join(tmpdir(), 'cli-check-format-'));
@@ -55,6 +59,36 @@ describe('formatSketch on a ready sketch', () => {
 });
 
 describe('the FORMAT rule', () => {
+  it('checks both variants in one Prettier child and reports only the unignored file', async () => {
+    const { target, created } = createdSketch();
+    const unformatted = '{"a":1}\n';
+
+    formatSketch({ target, sketch: created, variants: created.variants });
+    writeFileSync(join(target, '.prettierignore'), '**/ignored.json\n');
+    writeFileSync(join(created.dir, 'a/ignored.json'), unformatted);
+    const file = join(created.dir, 'b/unformatted.json');
+
+    writeFileSync(file, unformatted);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const syncChild = vi.spyOn(plainOutput, 'spawnPlain');
+    const asyncChild = vi.spyOn(plainOutput, 'spawnPlainAsync');
+
+    const code = await designSketch({
+      target,
+      argv: ['check', created.target, '--product', 'acme'],
+      invocation: 'et design',
+    });
+
+    expect(code).toBe(1);
+    expect(errors.mock.calls.flat().filter((line: string) => line.includes(': FORMAT '))).toEqual([
+      `${created.target} b: FORMAT ${relative(target, file)}: is not formatted - run sketch check ${created.target} --fix`,
+    ]);
+    expect(readFileSync(file, 'utf8')).toBe(unformatted);
+    expect(
+      [...syncChild.mock.calls, ...asyncChild.mock.calls].filter(([argv]) => argv.includes('--list-different')),
+    ).toHaveLength(1);
+  }, 30_000);
+
   it('skips and leaves alone the files git ignores', () => {
     const { target, created } = createdSketch();
     const ignored = join(created.dir, 'a/generated.json');

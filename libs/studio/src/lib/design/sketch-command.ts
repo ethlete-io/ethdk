@@ -15,7 +15,7 @@ import { productDirOf } from './system/product';
 import { deniedLineOf } from './system/check-system';
 import { Problem } from './system/problem';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
-import { formatProblemsOf, formatSketch } from './system/sketch/check-format';
+import { formatProblemsByVariant, formatProblemsOf, formatSketch } from './system/sketch/check-format';
 import { frameBudgetWarningsOf } from './system/sketch/frame-budget';
 import {
   dropAtRest,
@@ -141,6 +141,7 @@ import {
   SketchVariantVerdict,
   SketchVerdictBy,
   sourceFilesIn,
+  variantDirOf,
   withdrawVariant,
   writeSketchFile,
   SKETCH_FILE,
@@ -1627,7 +1628,12 @@ const variantGateProblemsOf = (options: {
   sketch: Sketch;
   variant: string;
   problems: Problem[];
-}): Problem[] => [...options.problems, ...formatProblemsOf(options), ...unusedInVariantOf(options)];
+  formatProblems?: Problem[];
+}): Problem[] => [
+  ...options.problems,
+  ...(options.formatProblems ?? formatProblemsOf(options)),
+  ...unusedInVariantOf(options),
+];
 
 const busyOfVariant = (busy: BusyState[], sketch: SketchVariant) =>
   busy
@@ -2220,19 +2226,22 @@ const checkedVariants = async (
   const { target, args, product, startServer } = context;
   const asked = args.positional[0];
   const isSkipped = ({ sketch, variant }: { sketch: Sketch; variant: string }) => Boolean(rejectionOf(sketch, variant));
-  const typechecks = args.flags.has('--fix')
-    ? new Map<string, Promise<TypecheckResult>>()
-    : startVariantTypechecks({
-        entries: listSketches({ productDir: product.dir, product: product.name })
-          .flatMap((sketch) =>
-            typeof sketch === 'string' || (asked !== undefined && sketch.target !== asked)
-              ? []
-              : sketch.variants.map((variant) => ({ sketch, variant })),
-          )
-          .filter((entry) => !isSkipped(entry)),
-        limit: TYPECHECKS_AT_ONCE,
-        run: ({ sketch, variant }) => typecheckVariantAsync({ target, product, sketch, variant }),
-      });
+  const entries = args.flags.has('--fix')
+    ? []
+    : listSketches({ productDir: product.dir, product: product.name })
+        .flatMap((sketch) =>
+          typeof sketch === 'string' || (asked !== undefined && sketch.target !== asked)
+            ? []
+            : sketch.variants.map((variant) => ({ sketch, variant })),
+        )
+        .filter((entry) => !isSkipped(entry));
+  const typechecks = startVariantTypechecks({
+    entries,
+    limit: TYPECHECKS_AT_ONCE,
+    run: ({ sketch, variant }) => typecheckVariantAsync({ target, product, sketch, variant }),
+  });
+  const formatting =
+    entries.length > 0 ? formatProblemsByVariant({ target, entries }).catch(() => undefined) : undefined;
 
   startServer();
   const unowned = await timedPhase('unowned-states', () =>
@@ -2305,6 +2314,8 @@ const checkedVariants = async (
   stale.forEach((problem) => console.error(problem.line));
   failed ||= stale.length > 0;
 
+  const formatByDir = await formatting;
+
   for (const { sketch, variant, problems, before } of chosen) {
     const typed = await timedPhase(
       `tsc ${variant}`,
@@ -2320,7 +2331,14 @@ const checkedVariants = async (
     );
 
     const all = [
-      ...variantGateProblemsOf({ target, product, sketch, variant, problems }),
+      ...variantGateProblemsOf({
+        target,
+        product,
+        sketch,
+        variant,
+        problems,
+        formatProblems: formatByDir?.get(variantDirOf(sketch, variant)),
+      }),
       ...(typed.kind === 'failed' ? [{ rule: 'TYPE-ERROR', file: sketch.dir, message: `\n${typed.output}` }] : []),
       ...(typed.kind === 'unavailable' ? [{ rule: 'NO-TYPE-CHECKER', file: sketch.dir, message: typed.message }] : []),
     ];

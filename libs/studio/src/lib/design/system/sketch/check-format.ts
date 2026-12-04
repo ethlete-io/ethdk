@@ -1,4 +1,4 @@
-import { spawnPlain } from '@ethlete/cli-core/plain-output';
+import { PlainResult, spawnPlain, spawnPlainAsync } from '@ethlete/cli-core/plain-output';
 import { existsSync, readdirSync } from 'fs';
 import { join, resolve } from 'path';
 import { pathToFileURL } from 'url';
@@ -33,6 +33,21 @@ const unignoredOf = (target: string, files: string[]) => {
 
 const filesOf = (target: string, dir: string) => unignoredOf(target, filesBelowOf(dir));
 
+const differentFilesOf = (target: string, result: PlainResult) =>
+  result.status === 1
+    ? result.stdout
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((file) => resolve(target, file))
+    : [];
+
+const formatProblemOf = (sketch: Sketch, file: string): Problem => ({
+  rule: 'FORMAT',
+  file,
+  message: `is not formatted - run sketch check ${sketch.target} --fix`,
+});
+
 /**
  * The source files of a variant that the checkout's own Prettier would reformat, leaving out the files git ignores. A
  * checkout without Prettier has no format to hold a variant to, so it reports nothing.
@@ -49,20 +64,50 @@ export const formatProblemsOf = (options: { target: string; sketch: Sketch; vari
 
   const result = spawnPlain([process.execPath, prettier, '--list-different', ...files], { cwd: target });
 
-  if (result.status !== 1) return [];
+  return differentFilesOf(target, result).map((file) => formatProblemOf(sketch, file));
+};
 
-  return result.stdout
-    .split('\n')
-    .filter((line) => line.trim() !== '')
-    .map((line) => {
-      const file = resolve(target, line.trim());
+/** Checks the variants in one Prettier invocation and groups findings by variant directory. */
+export const formatProblemsByVariant = async (options: {
+  target: string;
+  entries: readonly { sketch: Sketch; variant: string }[];
+}): Promise<Map<string, Problem[]>> => {
+  const { target, entries } = options;
+  const prettier = binaryOf({ target, pkg: 'prettier', bin: 'prettier' });
+  const byDir = new Map<string, Problem[]>();
+  const byFile = new Map<string, { sketch: Sketch; problems: Problem[] }>();
 
-      return {
-        rule: 'FORMAT',
-        file,
-        message: `is not formatted - run sketch check ${sketch.target} --fix`,
-      };
-    });
+  for (const { sketch, variant } of entries) {
+    const dir = variantDirOf(sketch, variant);
+    const problems: Problem[] = [];
+
+    byDir.set(dir, problems);
+
+    if (prettier) for (const file of filesOf(target, dir)) byFile.set(file, { sketch, problems });
+  }
+
+  if (!prettier || byFile.size === 0) return byDir;
+
+  const result = await spawnPlainAsync([process.execPath, prettier, '--list-different', ...byFile.keys()], {
+    cwd: target,
+  });
+
+  // A Prettier error in one variant must not suppress findings in the other variants.
+  if (result.status === 2 || result.error)
+    return new Map(
+      entries.map(({ sketch, variant }) => [
+        variantDirOf(sketch, variant),
+        formatProblemsOf({ target, sketch, variant }),
+      ]),
+    );
+
+  for (const file of differentFilesOf(target, result)) {
+    const entry = byFile.get(file);
+
+    if (entry) entry.problems.push(formatProblemOf(entry.sketch, file));
+  }
+
+  return byDir;
 };
 
 /**
