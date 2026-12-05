@@ -36,6 +36,7 @@ const context = createContext({
   },
   innerWidth: 800,
   innerHeight: 600,
+  getComputedStyle: (element) => dom.window.getComputedStyle(element),
   frameElement: null,
   parent: { postMessage: (message) => messages.push(message) },
   addEventListener: () => undefined,
