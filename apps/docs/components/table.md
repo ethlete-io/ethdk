@@ -2263,7 +2263,8 @@ so a linked row reads as one link, in one tab stop, and the grid roles stay as t
 Colors come from the [surface theming](/core/theming) tokens of the nearest
 surface scope - header/body text from `--et-surface-text*`, separators
 from `--et-surface-border`, and the row hover tint from
-`--et-surface-tint`. Cell padding is tunable via the
+`--et-surface-tint`. The hover tint fades in over 120 ms (none under
+`prefers-reduced-motion`); set `transition` on `.et-table-cell` to change it. Cell padding is tunable via the
 `--et-table-cell-padding-block` (`10px`) / `--et-table-cell-padding-inline`
 (`12px`) custom properties, a disabled column's header label dims by
 `--et-table-disabled-opacity` (`0.4`), and the utility columns via `--et-table-expander-width`

@@ -373,6 +373,13 @@
   .et-table-cell {
     min-block-size: var(--et-table-row-min-block-size, auto);
     border-block-end: 1px solid var(--_et-table-row-divider);
+    transition: background-color 120ms var(--ease-out-5, ease);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .et-table-cell {
+      transition: none;
+    }
   }
 
   /* Rows are cut off mid-height where they pass under the sticky header and the footer bar, and on
