@@ -83,6 +83,9 @@ const pendingComparisonsOf = (sketch: ListedSketch): ListedSketch => {
   };
 };
 
+const comparisonPending = (sketch: ListedSketch) =>
+  (sketch.targets ?? []).some((target) => !target.error && target.unchanged === undefined);
+
 const keepListed = (kept: ListedSketch[]) => (answer: ListedSketches) => ({
   ...answer,
   sketches: answer.sketches.map((sketch) => {
@@ -161,7 +164,7 @@ export const sketchRead$ = ({
     const full$ = listedSketches$({ port, product }).pipe(share());
     const productListings$ = full$.pipe(
       expand(({ comparisons, sketches }) =>
-        comparisons === 'kept' && sketches.length > 0
+        comparisons === 'kept' && sketches.some(comparisonPending)
           ? timer(KEPT_LIST_REFRESH_MS).pipe(
               switchMap(() => listedSketches$({ port, product }).pipe(retry({ delay: KEPT_LIST_REFRESH_MS }))),
             )

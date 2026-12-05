@@ -186,4 +186,53 @@ describe('sketchRead$', () => {
 
     expect(reads.at(-1)?.items[0]?.shotFrames?.map(({ state }) => state)).toEqual(['one', 'two']);
   });
+
+  describe('the kept product listing', () => {
+    const fullListings = (answers: object[]) => {
+      let full = 0;
+
+      vi.stubGlobal('fetch', async (url: string) => {
+        const query = new URL(url).searchParams;
+        const isFull = !query.get('targets') && !query.get('unchanged') && !query.get('sketch');
+        const answer = isFull ? answers[Math.min(full++, answers.length - 1)] : { sketches: [sketch], unreadable: [] };
+
+        return new Response(JSON.stringify(answer));
+      });
+
+      return () => full;
+    };
+    const kept = (...targets: object[]) => ({
+      sketches: [{ target: 'a', targets }],
+      unreadable: [],
+      comparisons: 'kept',
+    });
+
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('asks again while a target waits for its comparison and stops once every target has one', async () => {
+      const asked = fullListings([
+        kept({ part: 'c/x', variant: 'a' }),
+        kept({ part: 'c/x', variant: 'a', unchanged: [] }),
+      ]);
+      const subscription = sketchRead$({ port: 1, product: 'p' }).subscribe();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      subscription.unsubscribe();
+
+      expect(asked()).toBe(2);
+    });
+
+    it('does not ask again when every target is compared or failed to draw', async () => {
+      const asked = fullListings([
+        kept({ part: 'c/x', variant: 'a', unchanged: ['rest'] }, { part: 'c/y', variant: 'a', error: 'boom' }),
+      ]);
+      const subscription = sketchRead$({ port: 1, product: 'p' }).subscribe();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      subscription.unsubscribe();
+
+      expect(asked()).toBe(1);
+    });
+  });
 });
