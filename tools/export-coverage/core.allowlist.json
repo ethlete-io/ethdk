@@ -205,7 +205,6 @@
   "resolveOverlayLayer": "spec: libs/core/src/lib/overlay/overlay-layer.spec.ts",
   "resolveSurfaceByElevation": "internal: building block of @ethlete/cdk, @ethlete/components, no app imports it",
   "round": "unused: no app or other lib imports it",
-  "routerDisableScrollTop": "spec: libs/core/src/lib/signals/recipes/scroll-restoration.spec.ts",
   "setInputSignal": "internal: building block of @ethlete/cdk, @ethlete/components, no app imports it",
   "setupFocusTrap": "spec: libs/core/src/lib/overlay/overlay-focus.spec.ts",
   "setupPositioning": "internal: plumbing of overlay/overlay-runtime.ts, no app or lib imports it",
