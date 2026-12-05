@@ -54,6 +54,28 @@ export const traced = <T>(name: string, run: () => Promise<T>): Promise<T> => {
   );
 };
 
+const cpuMs = () => {
+  const { user, system } = process.threadCpuUsage();
+
+  return (user + system) / 1000;
+};
+
+/** This thread's CPU time since it started, as `cpu <ms> ms`. */
+export const threadCpuSinceStart = () => `cpu ${Math.round(cpuMs())} ms`;
+
+/** Runs `run` and traces its wall time and this thread's CPU time, as `<name> wall <ms> ms, cpu <ms> ms`. */
+export const tracedSync = <T>(name: string, run: () => T): T => {
+  if (!tracing()) return run();
+
+  const wallStart = performance.now();
+  const cpuStart = cpuMs();
+  const value = run();
+
+  trace(`${name} wall ${Math.round(performance.now() - wallStart)} ms, cpu ${Math.round(cpuMs() - cpuStart)} ms`);
+
+  return value;
+};
+
 /**
  * Traces, once per `sampleMs` in which the event loop lagged past `reportMs`, how late a timer of this thread fired and
  * the loop delay histogram of that window. Does nothing without `DE_TRACE_LOG`. Answers a function that stops it.

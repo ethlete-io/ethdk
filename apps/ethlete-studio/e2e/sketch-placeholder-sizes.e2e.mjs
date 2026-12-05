@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -66,8 +67,10 @@ const coldListings = async (page, slowFrame) => {
     async (route) => {
       const fetchStart = Date.now();
       const response = await route.fetch({ timeout: CELLS_TIMEOUT_MS });
-      listingFetches.push(`${new URL(route.request().url()).pathname} ${Date.now() - fetchStart} ms`);
       const text = await response.text();
+      listingFetches.push(
+        `${new URL(route.request().url()).pathname} ${Date.now() - fetchStart} ms #${createHash('sha1').update(text).digest('hex').slice(0, 8)}`,
+      );
       const parsed = (() => {
         try {
           return JSON.parse(text);
@@ -214,7 +217,8 @@ if (picked.length === 0) {
 
 const listingFetches = [];
 
-const SERVER_TRACE = /^(http \d|sketches |system request|serve |warm|checker job)|loop lag: timer late \d{4,}/;
+const SERVER_TRACE =
+  /^(http \d|sketches |system request|serve |warm|checker job|sketch check worker|open sketches)|loop lag: timer late \d{4,}/;
 
 const jsonLinesOf = (file) => {
   try {

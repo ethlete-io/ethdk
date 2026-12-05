@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'fs';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { goneSketchCommentWarningsOf } from '../rules/stale-comment';
 import { typecheckProduct, typecheckProductAsync } from '../system-tsconfig';
+import { tracedSync } from '../../trace-log';
 import { duplicateClassWarningsOf } from './duplicate-class';
 import { mergedLayoutProblemsOf } from './merged-layout';
 import { lentVariantOf, openSketchesDrawingOf, overlaySketch, sharedPartKeysOf, SketchedProduct } from './overlay';
@@ -312,8 +313,10 @@ export const openSketchProblemsOf = (
   product: ResolvedProduct,
   { target, unowned }: { target?: string; unowned?: ReadonlyMap<string, readonly string[]> } = {},
 ) => {
-  const sketches = listSketches({ productDir: product.dir, product: product.name });
-  const productProblems = ruleProblemsOf(product);
+  const sketches = tracedSync(`open sketches ${product.name} listSketches`, () =>
+    listSketches({ productDir: product.dir, product: product.name }),
+  );
+  const productProblems = tracedSync(`open sketches ${product.name} ruleProblemsOf`, () => ruleProblemsOf(product));
 
   return {
     unreadable: sketches.flatMap((sketch): Problem[] =>
@@ -322,9 +325,11 @@ export const openSketchProblemsOf = (
     variants: sketches.flatMap((sketch) =>
       typeof sketch === 'string' || (target !== undefined && sketch.target !== target)
         ? []
-        : variantProblemsOf({ product, sketch, productProblems, unowned }),
+        : tracedSync(`open sketches ${product.name} variantProblemsOf ${sketch.target}`, () =>
+            variantProblemsOf({ product, sketch, productProblems, unowned }),
+          ),
     ),
-    leftovers: leftoverSketchFoldersOf(product.dir),
+    leftovers: tracedSync(`open sketches ${product.name} leftovers`, () => leftoverSketchFoldersOf(product.dir)),
   };
 };
 
