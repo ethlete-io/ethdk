@@ -8,6 +8,7 @@
     "build": {
       "executor": "nx:run-commands",
       "cache": false,
+      "dependsOn": [{ "projects": ["components"], "target": "stage-design-base" }],
       "options": {
         "command": "node libs/studio/scripts/build.mts dist/libs/studio"
       }
