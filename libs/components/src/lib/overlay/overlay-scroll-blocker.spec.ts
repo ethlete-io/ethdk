@@ -150,6 +150,27 @@ describe('overlay scroll blocker', () => {
     vi.restoreAllMocks();
   });
 
+  it('does not restore the scroll position on close after a navigation to another path while locked', async () => {
+    const startUrl = location.href;
+    const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(557);
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+    history.pushState(null, '', '/team/club/match-history?match-details=1');
+    setup();
+    const overlayRef = open({ mode: 'modal' });
+
+    history.pushState(null, '', '/c/cup');
+    scrollY.mockReturnValue(0);
+
+    await closeAndSettle(overlayRef);
+
+    expect(isLocked()).toBe(false);
+    expect(scrollToSpy).not.toHaveBeenCalled();
+
+    history.replaceState(null, '', startUrl);
+    vi.restoreAllMocks();
+  });
+
   it('does not scroll on close when the page kept its position', async () => {
     vi.spyOn(window, 'scrollY', 'get').mockReturnValue(500);
     const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);

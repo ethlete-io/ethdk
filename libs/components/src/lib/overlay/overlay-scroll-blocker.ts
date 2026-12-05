@@ -40,7 +40,7 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
       { equal: (a, b) => a.size === b.size && [...a].every((entry) => b.has(entry)) },
     );
 
-    const savedOffsets = new Map<Document, { top: number; left: number }>();
+    const savedOffsets = new Map<Document, { top: number; left: number; path: string | null }>();
 
     const canScrollVertically = (target: Document, mainDocumentCanScroll: boolean) => {
       if (target === document) return mainDocumentCanScroll;
@@ -54,7 +54,11 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
       const view = target.defaultView;
       const root = target.documentElement;
 
-      savedOffsets.set(target, { top: view?.scrollY ?? 0, left: view?.scrollX ?? 0 });
+      savedOffsets.set(target, {
+        top: view?.scrollY ?? 0,
+        left: view?.scrollX ?? 0,
+        path: view?.location.pathname ?? null,
+      });
 
       // eslint-disable-next-line ethlete/prefer-viewport-size -- a one-off read in the window of target, which may be a pop-up
       const showsClassicScrollbar = !!view && view.innerWidth > root.clientWidth;
@@ -74,7 +78,8 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
 
       renderer.setStyle(root, { overflow: null, scrollbarGutter: null });
 
-      if (!view || (view.scrollX === offsets.left && view.scrollY === offsets.top)) return;
+      if (!view || view.location.pathname !== offsets.path) return;
+      if (view.scrollX === offsets.left && view.scrollY === offsets.top) return;
 
       renderer.setStyle(root, { scrollBehavior: 'auto' });
       view.scrollTo(offsets.left, offsets.top);

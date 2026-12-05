@@ -41,7 +41,7 @@ const release = scrollBlocker.lock();
 release();
 ```
 
-Locks and modal overlays share one count per document. The page unlocks, and the scroll position is restored, only once the last overlay has closed and the last lock is released, in either order. Calling `release()` again does nothing. `lock()` takes the document of a same-origin pop-up; it defaults to the application document.
+Locks and modal overlays share one count per document. The page unlocks, and the scroll position is restored, only once the last overlay has closed and the last lock is released, in either order. If the page navigated to another path while it was locked (a link inside the overlay), the offset is not restored, so the new page keeps the position the router gave it. Calling `release()` again does nothing. `lock()` takes the document of a same-origin pop-up; it defaults to the application document.
 
 ## Opening an overlay
 
