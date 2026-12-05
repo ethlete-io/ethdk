@@ -346,6 +346,7 @@ const report = () => {
       ...width,
       viewport: { width: innerWidth, height: innerHeight },
       href: location.href,
+      scheme: getComputedStyle(document.documentElement).colorScheme,
       ...(errored ? { errored: true } : {}),
       ...(frameError?.message ? { error: frameError.message } : {}),
       ...(frameError?.location ? { errorLocation: frameError.location } : {}),

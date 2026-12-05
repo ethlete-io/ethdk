@@ -245,6 +245,8 @@ export type FrameMessage =
       width?: number;
       viewport?: { width: number; height: number };
       href?: string;
+      /** The computed `color-scheme` of the page's root element. */
+      scheme?: string;
       errored?: true;
       error?: string;
       errorLocation?: string;
@@ -280,6 +282,7 @@ export const frameMessageOf = (data: unknown): FrameMessage | null => {
     ...('width' in data && typeof data.width === 'number' ? { width: data.width } : {}),
     ...(viewport ? { viewport } : {}),
     ...('href' in data && typeof data.href === 'string' ? { href: data.href } : {}),
+    ...('scheme' in data && typeof data.scheme === 'string' ? { scheme: data.scheme } : {}),
     ...('errored' in data && data.errored === true ? { errored: true as const } : {}),
     ...('errored' in data && data.errored === true && 'error' in data && typeof data.error === 'string'
       ? { error: data.error }

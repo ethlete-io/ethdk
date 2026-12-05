@@ -548,7 +548,7 @@ describe('framesOf', () => {
       ['disabled', 'disabled · desktop', 1280, undefined],
     ]);
     expect(frames[0]?.src).toBe(
-      'http://localhost:4402/frame.html?product=acme&part=pages%2Fhome&state=default&surface=dark&epoch=2&revision=3',
+      'http://localhost:4402/frame.html?product=acme&part=pages%2Fhome&state=default&surface=dark&fill=&epoch=2&revision=3',
     );
     expect(frames[0]?.screenshot).toBe(
       `http://localhost:4402/__design/shot?product=acme&part=pages%2Fhome&state=default&preset=phone&surface=dark&epoch=2&revision=3${SESSION}&priority=low`,
@@ -729,7 +729,7 @@ describe('framesOf', () => {
       ['disabled', 480, undefined],
     ]);
     expect(frames[1]?.src).toBe(
-      'http://localhost:4402/frame.html?product=acme&part=elements%2Fcard&state=default&revision=3',
+      'http://localhost:4402/frame.html?product=acme&part=elements%2Fcard&state=default&fill=&revision=3',
     );
     expect(frames[1]?.screenshot).toBe(
       `http://localhost:4402/__design/shot?product=acme&part=elements%2Fcard&state=default&width=480&revision=3${SESSION}&priority=low`,

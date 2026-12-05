@@ -72,6 +72,7 @@ import { inboxCommentOf, modelNameOf, senderOf } from './inbox-comments';
 import { refusalMessageOf } from './inventory';
 import { FrameShieldComponent } from '../components/design-canvas/partials/frame-shield.component';
 import { FramePaintedDirective } from '../components/design-canvas/partials/frame-painted';
+import { FrameSchemeDirective } from '../components/design-canvas/partials/frame-scheme';
 import { ShotRankDirective } from '../components/design-canvas/partials/shot-rank';
 import { PageShell, PageShellAction } from './page-shell';
 import {
@@ -369,6 +370,7 @@ export const repicksOf = (sketch: ListedSketch): Record<string, SketchRepick> =>
               [class.invisible]="frameRetries().failing[key] !== undefined"
               (paintedChange)="framePainted({ key, frame: shotFrame, url: frame.url, painted: $event })"
               class="absolute inset-0 block size-full border-0 scheme-normal group-data-sk-thumbnail/sk-shot:invisible"
+              ethleteFrameScheme
             ></iframe>
           }
           @if (srcs.length && activeShot() !== key) {
@@ -379,7 +381,7 @@ export const repicksOf = (sketch: ListedSketch): Record<string, SketchRepick> =>
     </ng-template>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [SketchesComponent, FrameShieldComponent, ShotRankDirective, FramePaintedDirective],
+  imports: [SketchesComponent, FrameShieldComponent, ShotRankDirective, FramePaintedDirective, FrameSchemeDirective],
   host: { class: 'block size-full' },
 })
 export class SketchViewComponent {

@@ -47,6 +47,7 @@ import { stateDiff$ } from '../../../../host/design';
 import { Rect, Size } from '../canvas-math';
 import { diffMarkOf } from './diff-mark';
 import { FRAME_UNREPORTED_PAINT_MS, failedLoadReason$, frameLoad$, paintedFrame$ } from '../frame-paint';
+import { FrameSchemeDirective } from './frame-scheme';
 import { ShotRankDirective } from './shot-rank';
 import { ShotStateComponent, ShotStateDirective } from './shot-state';
 
@@ -87,6 +88,7 @@ export const LIVE_REVEAL_TIMEOUT_MS = 3000;
         [style.min-width.px]="cell().width === undefined ? FITTED_VIEWPORT_WIDTH : null"
         [style.min-height.px]="FOLLOWED_VIEWPORT_HEIGHT"
         class="absolute inset-0 size-full border-0 scheme-normal group-data-dragging/canvas:pointer-events-none"
+        ethleteFrameScheme
       ></iframe>
     }
     @if (diffMark(); as mark) {
@@ -102,7 +104,7 @@ export const LIVE_REVEAL_TIMEOUT_MS = 3000;
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [ShotStateDirective, ShotStateComponent, ShotRankDirective],
+  imports: [ShotStateDirective, ShotStateComponent, ShotRankDirective, FrameSchemeDirective],
   host: {
     class: 'relative block overflow-clip',
     '[style.width.px]': 'cell().width ?? size()?.width ?? 0',

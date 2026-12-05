@@ -1,0 +1,27 @@
+{
+  "target": "components/button",
+  "status": "ready",
+  "createdAt": "2026-12-05T14:04:13.758Z",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Form der Tomflix-Buttons",
+      "note": "Zwei Formen auf demselben SDK-Button: a ist die alte Pille mit 44 px und neutraler Tonal-Fläche, b ein weiches Rechteck mit 12 px Radius und feiner Randlinie auf Tonal. Gezeigt in Ruhe an den Fällen des alten Katalogs; gefragt wird an den kurzen Buttons, wo die Ecke den Unterschied macht.",
+      "asks": ["hero", "pressed", "pressed-hover", "pressed-active", "pressed-focus-visible"]
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "authors": ["claude-opus-5-5"],
+      "round": "r1",
+      "note": "Der alte Look: Pille (999 px), 44 px hoch, 14 px Label mit Gewicht 500, Tonal als neutrale Fläche (10 %, Hover 15 %), gefüllt in Akzent. Kostet: wirkt in Karten und Panels verspielter, Pillen brauchen mehr Seitenabstand."
+    },
+    "b": {
+      "authors": ["claude-opus-5-5"],
+      "round": "r1",
+      "note": "Gleicher SDK-Button als weiches Rechteck mit 12 px Radius (klein 8 px), 44 px hoch, tonale Flächen mit feiner Randlinie; sonst wie a. Kostet: verliert die Kapsel-Verwandtschaft zur runden Suchleiste, Icon-Buttons werden abgerundete Quadrate statt Kreise."
+    }
+  },
+  "merge": "override",
+  "cases": ["filled", "outline", "tonal", "icon-tonal", "hero"]
+}

@@ -58,7 +58,7 @@ describe('paintFill', () => {
     expect(await paintedPixel(browser, ':root { --surface: rgb(10, 20, 30); }')).toBe('rgb(10, 20, 30)');
   });
 
-  it('paints the product surface around a dark preview button without a fill parameter', async (context) => {
+  it('paints the product surface behind a dark preview opened outside Studio, none with the fill= Studio passes', async (context) => {
     if (!browser) return context.skip('no browser');
 
     const cwd = process.cwd();

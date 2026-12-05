@@ -1,0 +1,23 @@
+@layer components {
+  .tfx-button {
+    --et-button-border-radius: 999px;
+    --et-button-font-weight: 500;
+  }
+
+  .tfx-button[data-size='md'] {
+    --et-button-padding: 1.1rem 1.6rem;
+    --et-button-line-height: 2rem;
+    --et-button-font-size: 1.4rem;
+    --et-button-icon-size: 1.8rem;
+    --et-button-gap: 0.8rem;
+  }
+
+  .tfx-icon-button {
+    --et-icon-button-border-radius: 999px;
+  }
+
+  .tfx-icon-button[data-size='md'] {
+    --et-icon-button-size: 4.4rem;
+    --et-icon-button-icon-size: 1.8rem;
+  }
+}

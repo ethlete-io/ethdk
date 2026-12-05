@@ -34,6 +34,7 @@ import { FramePoint } from '../components/design-canvas/canvas-pin';
 import { commentDraftOf, otherSizeCountOf, pinsOnPlaceOf } from './comment-pins';
 import { injectCommentStore } from './comment-store';
 import { flowFramesOf, flowKeyOf, frameRatioOf } from './flow-frames';
+import { FrameSchemeDirective } from '../components/design-canvas/partials/frame-scheme';
 import { FrameShieldComponent } from '../components/design-canvas/partials/frame-shield.component';
 import { PageShell, PageShellAction } from './page-shell';
 
@@ -96,6 +97,7 @@ const UNPLACED_NOTE = { x: -320, step: 140 };
             [style.height.px]="shown.height"
             [style.transform]="'scale(' + shown.scale + ')'"
             class="block origin-top-left border-0 scheme-normal"
+            ethleteFrameScheme
             tabindex="-1"
           ></iframe>
           <ethlete-frame-shield class="pointer-events-auto" />
@@ -104,7 +106,7 @@ const UNPLACED_NOTE = { x: -320, step: 140 };
     </ng-template>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [FlowsPageComponent, FrameShieldComponent],
+  imports: [FlowsPageComponent, FrameShieldComponent, FrameSchemeDirective],
   host: { class: 'block size-full' },
 })
 export class FlowViewComponent {

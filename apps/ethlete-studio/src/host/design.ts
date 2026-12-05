@@ -344,8 +344,10 @@ const partQuery = ({ product, part, state, sketch, variant, interaction }: PartA
   (sketch && variant ? `&sketch=${encodeURIComponent(sketch)}&variant=${encodeURIComponent(variant)}` : '') +
   (interaction ? `&interaction=${encodeURIComponent(interaction)}` : '');
 
+/** Without `fill` the page stays transparent, as the part's shot does. */
 export const partFrameUrl = (address: PartAddress) =>
   `http://localhost:${address.port}/frame.html?${partQuery(address)}${themeQuery(address)}` +
+  (address.fill ? '' : '&fill=') +
   (address.fit ? '&fit' : '') +
   (address.epoch ? `&epoch=${address.epoch}` : '') +
   (address.revision ? `&revision=${address.revision}` : '');

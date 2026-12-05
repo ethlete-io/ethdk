@@ -1,0 +1,27 @@
+@layer components {
+  .tfx-surface-tone.et-color--surface {
+    --et-tone-fill-rest: var(--et-surface-text);
+    --et-tone-fill-hover: color-mix(in srgb, var(--et-surface-text) 90%, transparent);
+    --et-tone-fill-focus: color-mix(in srgb, var(--et-surface-text) 90%, transparent);
+    --et-tone-fill-active: color-mix(in srgb, var(--et-surface-text) 80%, transparent);
+    --et-tone-fill-disabled: var(--et-surface-text);
+    --et-tone-on-fill-rest: var(--et-surface-background);
+    --et-tone-on-fill-hover: var(--et-surface-background);
+    --et-tone-on-fill-focus: var(--et-surface-background);
+    --et-tone-on-fill-active: var(--et-surface-background);
+    --et-tone-on-fill-disabled: var(--et-surface-background);
+    --et-tone-text-rest: var(--et-surface-text);
+    --et-tone-text-hover: var(--et-surface-text);
+    --et-tone-text-focus: var(--et-surface-text);
+    --et-tone-text-active: var(--et-surface-text);
+    --et-tone-text-disabled: var(--et-surface-text);
+  }
+
+  /* The SDK tonal fill is a fixed 16 % of the tone (no public token); 62.5 % of the text colour makes it 10 %, hover 15 %. */
+  .tfx-surface-tone.et-color--surface[data-variant='tonal'] {
+    --et-tone-fill-rest: color-mix(in srgb, var(--et-surface-text) 62.5%, transparent);
+    --et-tone-fill-hover: color-mix(in srgb, var(--et-surface-text) 62.5%, transparent);
+    --et-tone-fill-focus: color-mix(in srgb, var(--et-surface-text) 62.5%, transparent);
+    --et-tone-fill-active: color-mix(in srgb, var(--et-surface-text) 62.5%, transparent);
+  }
+}

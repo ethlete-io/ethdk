@@ -59,6 +59,7 @@ import { CANVAS_LABELS } from '../../../i18n/canvas-labels';
 import { RenderSlotState, injectFrameRenderQueue } from '../frame-render-queue';
 import { CanvasFrameBorderComponent } from './canvas-frame-border.component';
 import { CanvasFrameGridComponent } from './canvas-frame-grid.component';
+import { FrameSchemeDirective } from './frame-scheme';
 import { FrameShieldComponent } from './frame-shield.component';
 import { ShotRankDirective } from './shot-rank';
 import { FAILED_SHOT_SIZE, ShotStateComponent, ShotStateDirective } from './shot-state';
@@ -244,6 +245,7 @@ type Wanted = { kind: 'page' | 'shot'; src: string };
                 [class.pointer-events-none]="!active()"
                 [style.min-height.px]="frame().height === undefined ? FOLLOWED_VIEWPORT_HEIGHT : null"
                 class="absolute inset-0 size-full border-0 scheme-normal group-data-dragging/canvas:pointer-events-none"
+                ethleteFrameScheme
               ></iframe>
             }
           </div>
@@ -283,6 +285,7 @@ type Wanted = { kind: 'page' | 'shot'; src: string };
               [style.min-height.px]="frame().height === undefined ? FOLLOWED_VIEWPORT_HEIGHT : null"
               (load)="loadContent(iframe)"
               class="absolute inset-0 size-full border-0 scheme-normal group-data-dragging/canvas:pointer-events-none"
+              ethleteFrameScheme
             ></iframe>
           }
         </div>
@@ -324,6 +327,7 @@ type Wanted = { kind: 'page' | 'shot'; src: string };
     CanvasFrameBorderComponent,
     CanvasFrameGridComponent,
     FrameShieldComponent,
+    FrameSchemeDirective,
     ShotStateDirective,
     ShotStateComponent,
     ShotRankDirective,
