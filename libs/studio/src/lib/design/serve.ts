@@ -701,6 +701,7 @@ const designExplore = ({
       });
       const inventoryDraws = createDrawQueue({ target, ledger, chromiumOf });
       const sketchChecker = checkSketches ? undefined : createSketchChecker();
+      const ruleChecker = checkSketches ? undefined : createSketchChecker();
       let systemListedOnce = false;
       let systemAsked = 0;
       const events = createDesignEvents();
@@ -1116,9 +1117,9 @@ const designExplore = ({
               traceLine(line);
               if (firstListing) console.error(`design-explore: ${line}`);
             },
-            ...(sketchChecker && {
+            ...(ruleChecker && {
               problemsOf: (name: string, product: ResolvedProduct) =>
-                sketchChecker.rules({ target, product: name, signal }).catch((error: unknown) => {
+                ruleChecker.rules({ target, product: name, signal }).catch((error: unknown) => {
                   if (signal.aborted) return Promise.reject(error);
 
                   traceLine(`rules ${name} run on the main thread: ${String(error)}`);
@@ -1235,7 +1236,7 @@ const designExplore = ({
       vite.httpServer?.on('close', () => {
         events.close();
         settling?.abort();
-        void Promise.all([shots.close(), inventoryDraws.close(), sketchChecker?.close()]);
+        void Promise.all([shots.close(), inventoryDraws.close(), sketchChecker?.close(), ruleChecker?.close()]);
       });
       vite.watcher.add([designRoot, ...baseDirs, ...packageDirs()]);
       skipCoveredAdds(vite.watcher, [designRoot, ...baseDirs]);
