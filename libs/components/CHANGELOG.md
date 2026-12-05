@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-next.123
+
+### Minor Changes
+
+- Add the `streamSlotPipControlsColor` stream slot input, which sets the colour theme of the PiP back and close controls for that slot's player and falls back to `provideStreamPip()`'s `pipChrome.controlsColor`.
+
 ## 1.0.0-next.122
 
 ### Patch Changes

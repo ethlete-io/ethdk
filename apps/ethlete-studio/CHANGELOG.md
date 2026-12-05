@@ -1,5 +1,11 @@
 # ethlete-studio
 
+## 0.2.0-next.55
+
+### Patch Changes
+
+- Zoomed in, a state group on the part canvas no longer starts a screen height below the row above.
+
 ## 0.2.0-next.54
 
 ### Patch Changes
