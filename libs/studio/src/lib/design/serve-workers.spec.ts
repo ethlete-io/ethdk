@@ -85,7 +85,7 @@ const requestOf = (url: string) => {
 };
 
 describe('serveDesign workers', () => {
-  it('starts the warm-ups after the first system listing is sent, not before', { timeout: 60_000 }, async () => {
+  it('starts the warm-ups once every product was listed, not before', { timeout: 60_000 }, async () => {
     await served();
 
     const response = requestOf('/__design/system?product=acme');
@@ -94,6 +94,11 @@ describe('serveDesign workers', () => {
     expect(liveOpenPointsWorkers()).toBe(0);
 
     response.emit('finish');
+
+    expect(slowStarts).not.toHaveBeenCalled();
+    expect(liveOpenPointsWorkers()).toBe(0);
+
+    requestOf('/__design/system?product=acme-base').emit('finish');
 
     expect(slowStarts).toHaveBeenCalledTimes(1);
     expect(liveOpenPointsWorkers()).toBe(2);
@@ -106,7 +111,7 @@ describe('serveDesign workers', () => {
   it('loads no part module before the first system listing is sent', { timeout: 60_000 }, async () => {
     await served();
 
-    const response = requestOf('/__design/system?product=acme');
+    const response = requestOf('/__design/system?product=acme&product=acme-base');
 
     await delay(200);
 
@@ -123,7 +128,7 @@ describe('serveDesign workers', () => {
 
     expect(slowStarts).not.toHaveBeenCalled();
 
-    requestOf('/__design/system?product=acme').emit('finish');
+    requestOf('/__design/system?product=acme&product=acme-base').emit('finish');
 
     expect(slowStarts).toHaveBeenCalledTimes(1);
   });

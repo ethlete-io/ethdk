@@ -1746,6 +1746,7 @@ export const serveDesign = async (options: {
   };
   let listingsOpen = 0;
   let fallbackDue = false;
+  const listedProducts = new Set<string>();
   const fallback = timer(WARMUP_FALLBACK_MS)
     .pipe(
       tap(() => {
@@ -1760,8 +1761,14 @@ export const serveDesign = async (options: {
 
     if (url.pathname !== SYSTEM_PATH || url.searchParams.has(SYSTEM_NAMES_PARAM)) return;
 
+    const asked = url.searchParams.getAll('product');
+
     listingsOpen++;
-    response.once('finish', () => startWarmups('after the first /system answer'));
+    response.once('finish', () => {
+      for (const name of asked.length ? asked : Object.keys(config.products ?? {})) listedProducts.add(name);
+      if (Object.keys(config.products ?? {}).every((name) => listedProducts.has(name)))
+        startWarmups('after every product was listed');
+    });
     response.once('close', () => {
       listingsOpen--;
       if (fallbackDue && listingsOpen === 0) startWarmups('after the fallback, once no listing was open');
