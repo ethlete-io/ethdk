@@ -135,3 +135,28 @@ export const shortcutTarget = (
 
   return null;
 };
+
+/**
+ * The camera that keeps the canvas point under `point` on its row when the room above each headed row changes from
+ * `from` to `to` world px; `rowTops` are the world tops of the headed rows' frames laid out with `from`.
+ */
+export const cameraForHeadRoom = ({
+  camera,
+  point,
+  rowTops,
+  from,
+  to,
+}: {
+  camera: Camera;
+  point: Point;
+  rowTops: readonly number[];
+  from: number;
+  to: number;
+}): Camera => {
+  if (from === to) return camera;
+
+  const y = (point.y - camera.y) / camera.zoom;
+  const rowsAbove = rowTops.filter((top) => top - from <= y).length;
+
+  return { ...camera, y: camera.y - rowsAbove * (to - from) * camera.zoom };
+};

@@ -251,6 +251,12 @@ const PAGES = [
     hides: 'ethlete-sketch-view',
   },
   {
+    name: 'Groups',
+    view: { systemProduct: 'studio', systemEntry: 'pages/sketches' },
+    shows: 'ethlete-system-view ethlete-design-canvas [data-row-head]',
+    hides: 'ethlete-sketch-view',
+  },
+  {
     name: 'Inbox',
     view: { systemProduct: 'studio', systemEntry: 'pages/system', commentsOpen: true },
     shows: 'ethlete-inbox',
@@ -1789,6 +1795,67 @@ const withEditSketch = async (page, designPort, run, edited = { part: EDIT_PART,
 };
 
 const CASES = [
+  {
+    name: 'zoomed in, a state group heading sits close under the row above and the zoom keeps its frame',
+    pages: ['Groups'],
+    viewport: { width: 1680, height: 1400 },
+    run: async (page) => {
+      const canvas = 'ethlete-system-view ethlete-design-canvas';
+      const scene = () =>
+        page.evaluate((canvas) => {
+          const rectOf = (el) => el.getBoundingClientRect();
+          const frames = [...document.querySelectorAll(`${canvas} [data-frame-id]`)].map((el) => ({
+            id: el.dataset.frameId,
+            ...rectOf(el).toJSON(),
+          }));
+          const heads = [...document.querySelectorAll(`${canvas} [data-row-head]`)].map((el) => rectOf(el).toJSON());
+          const zoom = Number(
+            document.querySelector(`${canvas} ethlete-zoom-chip`)?.textContent?.match(/(\d+)\s*%/)?.[1],
+          );
+
+          return { frames, heads, zoom };
+        }, canvas);
+      const start = await scene();
+      const rows = [...new Set(start.frames.map((frame) => Math.round(frame.top)))].sort((a, b) => a - b);
+      const target = start.frames.find((frame) => Math.round(frame.top) === rows[2]);
+
+      if (!target || start.heads.length < 3)
+        return { ok: false, detail: `${rows.length} rows, ${start.heads.length} heads` };
+
+      const point = { x: target.left + target.width / 2, y: target.top + target.height / 2 };
+
+      await page.mouse.move(point.x, point.y);
+      await page.keyboard.down('Control');
+      for (let step = 0; step < 120 && (await scene()).zoom < 150; step++) await page.mouse.wheel(0, -40);
+      await page.keyboard.up('Control');
+      await page.waitForTimeout(1000);
+
+      const zoomed = await scene();
+      const under = await page.evaluate(
+        ({ x, y }) =>
+          document.elementFromPoint(x, y)?.closest('[data-frame-id]')?.getAttribute('data-frame-id') ?? null,
+        point,
+      );
+      const gaps = zoomed.heads.slice(1).map((head) => {
+        const above = zoomed.frames.filter((frame) => frame.bottom <= head.top);
+
+        return Math.round(head.top - Math.max(...above.map((frame) => frame.bottom)));
+      });
+      const widest = Math.max(...gaps);
+      const faults = [
+        ...(zoomed.zoom >= 150 ? [] : [`zoom stopped at ${zoomed.zoom} %`]),
+        ...(under === target.id ? [] : [`the pointer left ${target.id} for ${under}`]),
+        ...(widest <= 400 ? [] : [`${widest} px empty above a heading at ${zoomed.zoom} % (max 400)`]),
+      ];
+
+      return {
+        ok: faults.length === 0,
+        detail: faults.length
+          ? faults.join('; ')
+          : `${zoomed.zoom} %, empty above headings ${gaps.join('/')} px, pointer kept ${under}`,
+      };
+    },
+  },
   {
     name: 'ctrl-wheel zoom over 100 cells keeps the frame interval budget',
     perf: true,

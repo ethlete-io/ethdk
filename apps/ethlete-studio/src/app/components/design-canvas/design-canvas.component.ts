@@ -43,6 +43,7 @@ import {
   CameraScene,
   CameraTarget,
   cameraAfterWheel,
+  cameraForHeadRoom,
   cameraFor,
   inUncoveredView,
   shortcutTarget,
@@ -105,7 +106,10 @@ const START_PADDING = { x: 40, y: 48 };
 const CAPTION_ROOM = 40;
 const COLUMN_HEAD_ROOM = 64;
 const GROUP_HEAD_ROOM = 48;
-const ROW_HEAD_ROOM = 600;
+/** World px above a headed row per unit of label scale, so the room shrinks as its scaled heading does. */
+const ROW_HEAD_ROOM = 150;
+
+const rowHeadRoomOf = (zoom: number) => ROW_HEAD_ROOM * canvasLabelScale(zoom);
 const MIN_FRAME_ROW_HEIGHT = 64;
 const LIVE_MARGIN = 400;
 const LIVE_MIN_ZOOM = 0.5;
@@ -410,6 +414,8 @@ export class DesignCanvasComponent {
 
   protected labelScale = computed(() => canvasLabelScale(this.camera().zoom));
 
+  private rowHeadRoom = computed(() => rowHeadRoomOf(this.camera().zoom));
+
   private layout = computed(() => {
     const measured = this.measured();
     const frames = this.frames();
@@ -478,7 +484,7 @@ export class DesignCanvasComponent {
       matrix ??
       (arrangement === 'grid'
         ? layoutGrid(sized, { ...GRID_SPACING, rowGap })
-        : layoutSheet(sized, { ...SPACING, headed: new Set(rowHeadOf.keys()), headRoom: ROW_HEAD_ROOM }));
+        : layoutSheet(sized, { ...SPACING, headed: new Set(rowHeadOf.keys()), headRoom: this.rowHeadRoom() }));
     const rowHeads =
       arrangement === 'sheet'
         ? sheet.rows.flatMap((row) => {
@@ -907,7 +913,7 @@ export class DesignCanvasComponent {
 
     const camera = this.inView(this.viewport(), (view) => focusRect({ rect: placed, ...view, padding: FIT_PADDING }));
 
-    if (camera) this.moveCamera(camera, true);
+    if (camera) this.moveCamera(camera, { smooth: true });
     this.following = { frame: id };
     this.followsResize = true;
   }
@@ -922,7 +928,7 @@ export class DesignCanvasComponent {
     this.selectedCellId.set(placed.owner === id ? null : id);
     this.moveCamera(
       this.inView(this.viewport(), ({ viewport }) => fitRect({ rect: placed, viewport, padding: FIT_PADDING })),
-      true,
+      { smooth: true },
     );
   }
 
@@ -993,7 +999,9 @@ export class DesignCanvasComponent {
   protected moveCameraByWheel(event: WheelEvent) {
     event.preventDefault();
     this.wheel$.next();
-    this.moveCamera(cameraAfterWheel({ camera: this.camera(), wheel: event, point: this.pointerPosition(event) }));
+    const point = this.pointerPosition(event);
+
+    this.moveCamera(cameraAfterWheel({ camera: this.camera(), wheel: event, point }), { point });
   }
 
   protected handleShortcut(event: KeyboardEvent) {
@@ -1048,7 +1056,7 @@ export class DesignCanvasComponent {
   public fitAll() {
     const bounds = this.bounds();
 
-    if (bounds) this.moveCamera(this.fitted({ bounds, viewport: this.viewport(), fit: 'all' }), true);
+    if (bounds) this.moveCamera(this.fitted({ bounds, viewport: this.viewport(), fit: 'all' }), { smooth: true });
     this.following = 'all';
     this.followsResize = true;
     this.userCamera$.next(null);
@@ -1068,7 +1076,7 @@ export class DesignCanvasComponent {
 
     const camera = cameraFor(target, this.scene(this.bounds(), this.viewport()));
 
-    if (camera) this.moveCamera(camera, true);
+    if (camera) this.moveCamera(camera, { smooth: true });
   }
 
   /** Moves the camera there at once, as a user move does. */
@@ -1079,13 +1087,13 @@ export class DesignCanvasComponent {
   public zoomTo(zoom: number) {
     const point = uncoveredCentre({ viewport: this.viewport(), covered: this.covered() });
 
-    this.moveCamera(zoomAtPoint({ camera: this.camera(), point, zoom }), true);
+    this.moveCamera(zoomAtPoint({ camera: this.camera(), point, zoom }), { smooth: true, point });
   }
 
   protected resetZoom() {
     const bounds = this.bounds();
 
-    if (bounds) this.moveCamera(this.openingCamera(bounds), true);
+    if (bounds) this.moveCamera(this.openingCamera(bounds), { smooth: true });
   }
 
   protected zoomBy(factor: number) {
@@ -1193,10 +1201,24 @@ export class DesignCanvasComponent {
     return inUncoveredView({ camera: this.camera(), viewport, covered: this.covered() }, command);
   }
 
-  private moveCamera(camera: Camera, smooth = false) {
+  private moveCamera(
+    camera: Camera,
+    {
+      smooth = false,
+      point = uncoveredCentre({ viewport: this.viewport(), covered: this.covered() }),
+    }: { smooth?: boolean; point?: Point } = {},
+  ) {
     this.following = null;
     this.smooth.set(smooth);
-    this.camera.set(camera);
+    this.camera.set(
+      cameraForHeadRoom({
+        camera,
+        point,
+        rowTops: this.layout().rowHeads.map((head) => head.y),
+        from: this.rowHeadRoom(),
+        to: rowHeadRoomOf(camera.zoom),
+      }),
+    );
     this.userCamera$.next(camera);
   }
 

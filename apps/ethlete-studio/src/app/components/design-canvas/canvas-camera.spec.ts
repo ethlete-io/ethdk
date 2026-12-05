@@ -1,6 +1,7 @@
 import {
   CameraScene,
   cameraAfterWheel,
+  cameraForHeadRoom,
   cameraFor,
   inUncoveredView,
   shortcutTarget,
@@ -123,5 +124,25 @@ describe('shortcutTarget', () => {
     expect(shortcutTarget(key('Digit2'))).toEqual({ kind: 'focused' });
     expect(shortcutTarget(key('Digit0'))).toEqual({ kind: 'visible', zoom: 1 });
     expect(shortcutTarget(key('Digit0', false))).toBeNull();
+  });
+});
+
+describe('cameraForHeadRoom', () => {
+  const rowTops = [600, 2100, 3600];
+
+  it('keeps the point under the pointer on its row when every row above it loses head room', () => {
+    const camera = { x: 0, y: -1100, zoom: 1.5 };
+    const point = { x: 100, y: 400 };
+    const world = (point.y - camera.y) / camera.zoom;
+    const moved = cameraForHeadRoom({ camera, point, rowTops, from: 600, to: 100 });
+
+    expect(world).toBe(1000);
+    expect((point.y - moved.y) / moved.zoom).toBe(world - 500);
+  });
+
+  it('leaves the camera alone when the head room does not change', () => {
+    const camera = { x: 0, y: -2000, zoom: 0.2 };
+
+    expect(cameraForHeadRoom({ camera, point: { x: 0, y: 0 }, rowTops, from: 600, to: 600 })).toBe(camera);
   });
 });
