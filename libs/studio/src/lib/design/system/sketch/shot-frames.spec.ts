@@ -34,7 +34,7 @@ const checkout = () => {
   );
   writeFileSync(join(design, 'config.json'), JSON.stringify({ products: { 'app-a': {} } }));
 
-  return { chip, productOf: () => resolveProduct({ target, name: 'app-a', config: {} }) };
+  return { target, chip, productOf: () => resolveProduct({ target, name: 'app-a', config: {} }) };
 };
 
 const sketch = { target: ZOOM_CHIP, layer: 'components' } as Sketch;
@@ -147,6 +147,31 @@ describe('shotFramesOf', () => {
       ['b', { width: 1472, height: 718 }],
       ['c', { width: 1472, height: 640 }],
     ]);
+  });
+
+  it('sizes a title-card variant of a dark-only product from its dark picture, not an older light one', async () => {
+    const { target } = checkout();
+    const product = resolveProduct({ target, name: 'app-a', config: { schemes: ['dark'] } });
+    const card = { target: 'components/title-card', layer: 'components' } as Sketch;
+    const asked: string[] = [];
+    const pictureOf: PictureOf = async ({ kept, params }) => {
+      const scheme = params.get('scheme');
+
+      asked.push(`${scheme} ${kept}`);
+
+      return { png: scheme === 'light' ? blankPngOf(1032, 765) : blankPngOf(226, 335) } as SourcedPicture;
+    };
+
+    const frames = await shotFramesOf({
+      product,
+      sketch: card,
+      part: 'components/title-card',
+      drawn: [{ variant: 'a', states: ['film'] }],
+      pictureOf,
+    });
+
+    expect(frames.map(({ frame }) => frame)).toEqual([{ width: 226, height: 335 }]);
+    expect(asked).toEqual(['dark size']);
   });
 
   it('names each zoom-chip shot it leaves out with the draw it waited for, and each shot it lists', async () => {

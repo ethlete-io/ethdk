@@ -1468,11 +1468,11 @@ describe('createPartShooter for a call', () => {
     closing.push(() => shots.close());
     screenshot.mockImplementation(async () => blankPngOf(202, 62));
 
-    for (const state of states.slice(1)) await ask(shots, `product=studio&part=${part}&state=${state}&scheme=light`);
+    for (const state of states.slice(1)) await ask(shots, `product=studio&part=${part}&state=${state}&scheme=dark`);
 
     screenshot.mockImplementationOnce(() => held.then(() => blankPngOf(202, 62)));
 
-    const drawing = ask(shots, `product=studio&part=${part}&state=reset&scheme=light&priority=low`);
+    const drawing = ask(shots, `product=studio&part=${part}&state=reset&scheme=dark&priority=low`);
 
     await vi.waitFor(() => expect(screenshot).toHaveBeenCalledTimes(states.length));
 

@@ -24,8 +24,6 @@ export type LeftOutShot = Omit<ShotFrame, 'frame'> & { heldMs: number | null };
 
 type Drawn = { variant: string | null; states: readonly string[]; widths?: readonly number[] };
 
-const SCHEMES = ['light', 'dark'];
-
 const isProductFit = (shot: Omit<ShotFrame, 'frame'>) =>
   shot.variant === null && shot.preset === null && shot.width === null;
 
@@ -53,8 +51,8 @@ const sizesOf = ({ product, sketch, drawn }: { product: ResolvedProduct; sketch:
 };
 
 /**
- * The frame size of each shot of `part` the sketch view shows, read from the pictures drawn before in the default
- * theme: one per state of the product's part and of each variant in `drawn`, at each preset of a page, else each
+ * The frame size of each shot of `part` the sketch view shows, read from the pictures drawn before in the product's
+ * schemes: one per state of the product's part and of each variant in `drawn`, at each preset of a page, else each
  * declared width, else fitted. A picture an older picture code drew from the same files counts as kept. A fitted shot of
  * the product's part without a kept picture takes the size its record in pictures.json holds, else with `drawUnsized`
  * it is drawn now; any other shot without a kept picture is left out.
@@ -100,14 +98,14 @@ export const shotFramesOf = async ({
   const drawnOf = async (shot: Omit<ShotFrame, 'frame'>) => {
     if (!drawUnsized || !isProductFit(shot)) return [];
 
-    const picture = await pictureOfShot(shot, { scheme: 'light' }).catch(() => null);
+    const picture = await pictureOfShot(shot, { scheme: product.schemes[0] ?? 'light' }).catch(() => null);
 
     return picture ? [{ ...shot, frame: picture.size ?? pngSizeOf(picture.png) }] : [];
   };
   const keptOf = async (shot: Omit<ShotFrame, 'frame'>): Promise<ShotFrame[] | LeftOutShot> => {
     let heldMs: number | null = null;
 
-    for (const scheme of SCHEMES) {
+    for (const scheme of product.schemes) {
       const picture = await pictureOfShot(shot, { scheme, kept: 'size' }).catch((error: unknown) => {
         if (error instanceof NotKeptError && error.heldMs !== null) heldMs = Math.max(heldMs ?? 0, error.heldMs);
 
