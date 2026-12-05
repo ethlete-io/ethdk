@@ -2,8 +2,10 @@ import { AddressInfo } from 'net';
 import { configPathOf, readConfig } from '../design-config';
 import { createDesignServer } from '../serve';
 import { WarmDraw } from '../warm-draw';
+import { ruleProblemsOf } from './check-system';
 import { listSystem, SYSTEM_PATH } from './list-system';
 import { argsOf } from './sketch/cli-args';
+import { createSketchChecker } from './sketch/sketch-checker';
 import { createSystemModules, productModuleIdOf } from './system-modules';
 
 const loopbackBaseOf = ({ address, family, port }: AddressInfo) => {
@@ -69,20 +71,32 @@ export const designSystem = async (options: {
     return 0;
   }
 
-  const vite = await createDesignServer({ target, config, listen: false });
+  const listedNames = asked ? [asked] : declared;
+  const checker = createSketchChecker();
+  const ruled = new Map(listedNames.map((name) => [name, checker.rules({ target, product: name })]));
+
+  ruled.forEach((problems) => void problems.catch(() => undefined));
 
   try {
-    const products = await listSystem({
-      target,
-      system: createSystemModules({ target, config }),
-      products: asked ? [asked] : declared,
-      load: ({ file, product }) => vite.ssrLoadModule(productModuleIdOf({ file, product })),
-    });
+    const vite = await createDesignServer({ target, config, listen: false });
 
-    console.log(JSON.stringify(products, null, 2));
+    try {
+      const products = await listSystem({
+        target,
+        system: createSystemModules({ target, config }),
+        products: listedNames,
+        load: ({ file, product }) => vite.ssrLoadModule(productModuleIdOf({ file, product })),
+        problemsOf: (name, product) =>
+          (ruled.get(name) ?? Promise.reject(new Error('not asked'))).catch(() => ruleProblemsOf(product)),
+      });
 
-    return 0;
+      console.log(JSON.stringify(products, null, 2));
+
+      return 0;
+    } finally {
+      await vite.close();
+    }
   } finally {
-    await vite.close();
+    await checker.close();
   }
 };
