@@ -73,6 +73,20 @@ describe('leftRefusalsOf, a call cut off by the run', () => {
   });
 });
 
+describe('a cut-off design call without a pipe', () => {
+  it('counts as failed, and the interrupted-call handling keeps it out of the refusals', () => {
+    const transcript = readTranscript(
+      readFileSync(join(import.meta.dirname, 'fixtures/transcript-1642-interrupted-design.jsonl'), 'utf8'),
+    );
+    const [call] = transcript.calls;
+
+    assert.equal(call.exitIsOwn, true);
+    assert.equal(call.failed, true);
+    assert.equal(call.interrupted, true);
+    assert.deepEqual(leftRefusalsOf(transcript), []);
+  });
+});
+
 describe('a design command inside a longer Bash call', () => {
   const read = (name) => readTranscript(readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8'));
 
