@@ -220,6 +220,27 @@ test('each group uses its own green run, even when other groups failed in that r
   assert.deepEqual(summary(selection), { sdk: null, studio: ['ethlete-studio'], timetrack: null });
 });
 
+test('a design tool change is tested when the sdk and studio bases place it in each other group', () => {
+  const sdkBase = 'e853ba1b39139686daa0087eddf9bae1cb396533';
+  const studioBase = 'd75ac79f293d0d487c3e49228d50862edd555d2f';
+  const studioChange = ['libs/studio/design/web/frame.ts', 'libs/studio/src/lib/design/frame-fill.spec.ts'];
+  const changes = {
+    [sdkBase]: { changedFiles: studioChange, affected: ['ethlete-studio', 'studio'] },
+    [studioBase]: {
+      changedFiles: ['libs/components/src/lib/stream/stream-player-slot.ts', ...studioChange],
+      affected: ['components', 'ethlete-studio', 'studio', 'timetrack-app'],
+    },
+  };
+  const selection = planGroups({
+    workspace: { roots, dependencies },
+    changesFor: (base) => changes[base],
+    bases: { sdk: sdkBase, studio: studioBase, timetrack: sdkBase },
+    fallback: '',
+    force: [],
+  });
+  assert.deepEqual(summary(selection), { sdk: null, studio: ['ethlete-studio', 'studio'], timetrack: null });
+});
+
 test('a base outside the history of HEAD is not usable', () => {
   const dir = tempGitRepo('ci-groups-');
   try {

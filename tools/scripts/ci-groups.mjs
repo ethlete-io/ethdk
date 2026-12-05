@@ -249,16 +249,26 @@ export const lastGreenBases = async ({ runs, jobsFor, canDiff, floor }) => {
 
 export const planGroups = ({ workspace, changesFor, bases, fallback, force }) => {
   const selections = new Map();
-  return Object.fromEntries(
-    GROUPS.map((group) => {
-      const base = bases[group] || fallback;
-      if (!selections.has(base)) {
-        const changes = base ? changesFor(base) : { changedFiles: [], affected: [] };
-        selections.set(base, selectGroups({ ...workspace, ...changes, force: forcedGroups({ noBase: !base, force }) }));
-      }
-      return [group, selections.get(base)[group]];
-    }),
-  );
+  const selectionFor = (group) => {
+    const base = bases[group] || fallback;
+    if (!selections.has(base)) {
+      const changes = base ? changesFor(base) : { changedFiles: [], affected: [] };
+      selections.set(base, selectGroups({ ...workspace, ...changes, force: forcedGroups({ noBase: !base, force }) }));
+    }
+    return selections.get(base);
+  };
+  const plan = Object.fromEntries(GROUPS.map((group) => [group, selectionFor(group)[group]]));
+
+  // A design tool project moves between the sdk and studio groups with the diff, so each group's base can place it in the other one.
+  const planned = new Set(GROUPS.flatMap((group) => plan[group].projects));
+  const dropped = ['sdk', 'studio']
+    .flatMap((group) => Object.values(selectionFor(group)).flatMap(({ projects }) => projects))
+    .filter((project) => DESIGN_TOOL_PROJECTS.includes(project) && !planned.has(project));
+  if (!dropped.length) return plan;
+  return {
+    ...plan,
+    studio: { run: true, projects: [...new Set([...plan.studio.projects, ...dropped])].sort() },
+  };
 };
 
 export const retryingTransient = async (request, { delays = [2_000, 5_000], wait = setTimeout } = {}) => {
