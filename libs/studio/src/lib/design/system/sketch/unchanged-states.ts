@@ -173,7 +173,8 @@ type KeptOptions = { product: ResolvedProduct; sketch: Sketch; variant: string; 
 
 /**
  * The states `unchangedStatesOf` found unchanged for the same sources with `keepPictures`, and where each state it
- * drew differently differs (`changes`), or `null` while no such comparison is kept. It renders and draws nothing.
+ * drew differently differs (`changes`), or `null` while no such comparison is kept. A part the product lacks has no
+ * unchanged state. It renders and draws nothing.
  */
 export const keptComparisonOf = async (
   options: KeptOptions,
@@ -182,8 +183,8 @@ export const keptComparisonOf = async (
   const overlaid = overlaySketch({ product, sketch, variant });
 
   if (comparesNothing(sketch, variant)) return { unchanged: [], changes: {} };
-  if (!product.parts.some((part) => partKeyOf(part) === compared)) return null;
   if (!overlaid.parts.some((part) => partKeyOf(part) === compared)) return null;
+  if (!product.parts.some((part) => partKeyOf(part) === compared)) return { unchanged: [], changes: {} };
 
   const key = keyOf({
     product,

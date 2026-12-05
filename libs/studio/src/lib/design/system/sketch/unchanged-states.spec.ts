@@ -262,6 +262,23 @@ describe('unchangedStatesOf', () => {
     expect(await unchangedStatesOf({ product, sketch, variant: 'a', load: counting().load })).toEqual([]);
   });
 
+  it('keeps no unchanged state for a part only the sketch draws, as the compare finds', async () => {
+    const { product, sketch, hero } = acme();
+    const banner = resolve(variantDirOf(sketch, 'a'), 'elements', 'banner');
+
+    mkdirSync(banner, { recursive: true });
+    cpSync(resolve(hero, 'hero.ts'), resolve(banner, 'banner.ts'));
+    cpSync(resolve(hero, 'hero.css'), resolve(banner, 'banner.css'));
+
+    const part = 'elements/banner';
+
+    expect(await unchangedStatesOf({ product, sketch, variant: 'a', load: counting().load, part })).toEqual([]);
+    expect(await keptComparisonOf({ product, sketch, variant: 'a', pictured: true, part })).toEqual({
+      unchanged: [],
+      changes: {},
+    });
+  });
+
   describe('when only the markup differs', () => {
     const spaced = () => {
       const made = acme();
