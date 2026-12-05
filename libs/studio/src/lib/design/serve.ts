@@ -1577,19 +1577,21 @@ export const createDesignServer = async (options: {
 };
 
 const TRACED_PATHS = new Set([SYSTEM_PATH, '/__design/sketches']);
+let tracedRequests = 0;
 
 const traceStudioRequest = (request: IncomingMessage, response: ServerResponse) => {
-  const path = new URL(request.url ?? '', 'http://localhost').pathname;
+  const { pathname: path, search } = new URL(request.url ?? '', 'http://localhost');
 
   if (!TRACED_PATHS.has(path)) return;
 
   const begin = performance.now();
   const msSince = () => Math.round(performance.now() - begin);
+  const name = `http ${++tracedRequests} ${path}`;
 
-  trace(`http ${path} received`);
-  response.once('finish', () => trace(`http ${path} ${response.statusCode} written after ${msSince()} ms`));
+  trace(`${name}${search} received`);
+  response.once('finish', () => trace(`${name} ${response.statusCode} written after ${msSince()} ms`));
   response.once('close', () => {
-    if (!response.writableFinished) trace(`http ${path} closed unanswered after ${msSince()} ms`);
+    if (!response.writableFinished) trace(`${name} closed unanswered after ${msSince()} ms`);
   });
 };
 

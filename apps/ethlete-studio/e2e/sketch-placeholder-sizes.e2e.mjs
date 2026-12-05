@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpus, loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withStudio } from '../../../tools/scripts/verify-studio-headless.mjs';
 import { noMatchLineOf } from './case-filter.mjs';
@@ -13,6 +14,10 @@ const shots = valueOf('--shots', undefined);
 const only = valueOf('--case', undefined);
 
 process.env['DE_PORT'] ??= '4487';
+
+const logs = join(root, 'tmp/studio-e2e-logs');
+process.env['DE_TRACE_LOG'] ??= join(logs, `placeholder-sizes-trace-${process.pid}.jsonl`);
+process.env['DE_REQUEST_LOG'] ??= join(logs, `placeholder-sizes-requests-${process.pid}.jsonl`);
 
 const PRODUCT = 'tomflix';
 const PICTURE_DELAY_MS = 12000;
@@ -209,6 +214,45 @@ if (picked.length === 0) {
 
 const listingFetches = [];
 
+const SERVER_TRACE = /^(http \d|sketches |system request|serve |warm|checker job)|loop lag: timer late \d{4,}/;
+
+const jsonLinesOf = (file) => {
+  try {
+    return readFileSync(file, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .flatMap((line) => {
+        try {
+          return [JSON.parse(line)];
+        } catch {
+          return [];
+        }
+      });
+  } catch {
+    return [];
+  }
+};
+
+const serverTimingOf = () => {
+  const traced = jsonLinesOf(process.env['DE_TRACE_LOG']).filter(({ line }) => SERVER_TRACE.test(line));
+  const requests = jsonLinesOf(process.env['DE_REQUEST_LOG']);
+  const startedAt = Math.min(traced[0]?.at ?? Infinity, ...requests.map(({ start }) => Date.parse(start)));
+  const byPath = new Map();
+
+  for (const { url, ms } of requests) {
+    const path = url.split('?')[0].replace(/^(\/__design\/[^/]+|\/[^/]*).*$/, '$1');
+    const seen = byPath.get(path) ?? { count: 0, total: 0, max: 0 };
+
+    byPath.set(path, { count: seen.count + 1, total: seen.total + ms, max: Math.max(seen.max, ms) });
+  }
+
+  return [
+    `server timing on ${cpus().length} cpus, load ${loadavg()[0].toFixed(1)}`,
+    `requests ${[...byPath].map(([path, { count, total, max }]) => `${path} ${count}x sum ${Math.round(total)} max ${Math.round(max)} ms`).join(', ')}`,
+    `trace ${traced.map(({ at, thread, line }) => `+${at - startedAt} t${thread} ${line}`).join(' / ')}`,
+  ].join('; ');
+};
+
 const results = await withStudio(
   async ({ page, studioUrl }) => {
     const outcomes = [];
@@ -235,8 +279,14 @@ const results = await withStudio(
   { built, checkout },
 );
 
-for (const { name, ok, detail } of results)
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${detail}; listing fetches ${listingFetches.join(', ') || '-'}`);
+const serverTiming = serverTimingOf();
+
+for (const [index, { name, ok, detail }] of results.entries())
+  console.log(
+    `${ok ? 'PASS' : 'FAIL'}  ${name}: ${detail}; listing fetches ${listingFetches.join(', ') || '-'}${
+      index === results.length - 1 ? `; ${serverTiming}` : ''
+    }`,
+  );
 const passed = results.filter(({ ok }) => ok).length;
 console.log(`\n${passed}/${results.length} passed`);
 process.exit(passed === results.length ? 0 : 1);

@@ -97,6 +97,7 @@ import {
   unchangedForFoldOf,
 } from './system/sketch/unchanged-states';
 import { LeftOutShot, leftOutLineOf, LISTING_LOG_ENV, shotFramesOf } from './system/sketch/shot-frames';
+import { trace } from './trace-log';
 import { SketchVariant } from './system/system-modules';
 
 export const SKETCHES_PATH = '/__design/sketches';
@@ -572,12 +573,20 @@ const noChangedStateProblemsOf = ({ sketch, targets }: { sketch: Sketch; targets
 };
 
 type ListingBranch = 'pending' | 'fulfilled' | 'rejected';
-type ListingProgress = { targets: ListingBranch; ruleCheck: ListingBranch | 'none' };
+type ListingProgress = { targets: ListingBranch; ruleCheck: ListingBranch | 'none'; name: string; startedAt: number };
 
-const trackListingBranch = (promise: Promise<unknown>, update: (state: ListingBranch) => void) => {
+const trackListingBranch = (
+  promise: Promise<unknown>,
+  { progress, branch }: { progress: ListingProgress; branch: 'targets' | 'ruleCheck' },
+) => {
+  const settled = (state: ListingBranch) => {
+    trace(`${progress.name}: ${branch} ${state} after ${Date.now() - progress.startedAt} ms`);
+    progress[branch] = state;
+  };
+
   void promise.then(
-    () => update('fulfilled'),
-    () => update('rejected'),
+    () => settled('fulfilled'),
+    () => settled('rejected'),
   );
 };
 
@@ -633,7 +642,7 @@ const listingOf = async ({
           drawUnsized: compare && only !== null,
         }),
   );
-  trackListingBranch(targetsListed, (state) => (progress.targets = state));
+  trackListingBranch(targetsListed, { progress, branch: 'targets' });
 
   const ruleCheck =
     progress.ruleCheck === 'none'
@@ -641,7 +650,7 @@ const listingOf = async ({
       : asked.checkSketches
         ? asked.checkSketches({ target, product: product.name })
         : openSketchListingOf(product);
-  if (ruleCheck) trackListingBranch(Promise.resolve(ruleCheck), (state) => (progress.ruleCheck = state));
+  if (ruleCheck) trackListingBranch(Promise.resolve(ruleCheck), { progress, branch: 'ruleCheck' });
 
   const [checked, sketchTargets] = await Promise.all([ruleCheck, targetsListed]);
   const unreadable =
@@ -710,6 +719,7 @@ const listingOf = async ({
 };
 
 const runningListings = new Map<string, ReturnType<typeof startedListing>>();
+let listingsStarted = 0;
 
 type RunningCompare = { checkout: string; product: string; sketch: string | null };
 
@@ -747,7 +757,10 @@ const startedListing = ({
   const progress: ListingProgress = {
     targets: 'pending',
     ruleCheck: light || asked.url.searchParams.has('sketch') ? 'none' : 'pending',
+    name: `sketches listing ${++listingsStarted}`,
+    startedAt,
   };
+  trace(`${progress.name}: started for ${asked.url.search}`);
   let pending = true;
   const logPending = () => {
     if (!pending) return;
@@ -768,6 +781,7 @@ const startedListing = ({
     : null;
   if (running) runningCompares.add(running);
   const listing = {
+    name: progress.name,
     askers: 0,
     stop,
     logPending,
@@ -779,6 +793,7 @@ const startedListing = ({
       signal: stop.signal,
       progress,
     }).finally(() => {
+      trace(`${progress.name}: settled after ${Date.now() - startedAt} ms`);
       pending = false;
       pendingLog.unsubscribe();
       if (running) runningCompares.delete(running);
@@ -816,7 +831,10 @@ export const sketchesAnswer = withProduct('GET', ({ asked, config, product }) =>
   const light = searchParams.get('unchanged') === 'no';
   const compare = !light && (only !== null || searchParams.get('comparisons') !== 'kept');
   const key = JSON.stringify([asked.target, product.name, light, compare, searchParams.get('targets') === 'no', only]);
-  const listing = runningListings.get(key) ?? startedListing({ key, asked, product, light, compare });
+  const running = runningListings.get(key);
+  const listing = running ?? startedListing({ key, asked, product, light, compare });
+
+  if (running) trace(`sketches request joined ${running.name}`);
   const leave = () => {
     listing.logPending();
     listing.askers -= 1;
