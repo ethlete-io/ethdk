@@ -63,21 +63,24 @@ export const runStandalone = (job, { built, port, env = process.env }) =>
 
     child.stdout.on('data', (chunk) => (output += chunk));
     child.stderr.on('data', (chunk) => (output += chunk));
-    child.on('exit', (code) => {
-      const verdicts = output
-        .split('\n')
-        .map((line) => line.trim())
-        .filter((line) => /^(PASS|FAIL)\b/.test(line));
+    child.on('close', (code) => {
+      const lines = output.split('\n');
+      const verdicts = lines.map((line) => line.trim()).filter((line) => /^(PASS|FAIL)\b/.test(line));
+      const diagnostics = (line) => line.startsWith('DIAG ');
+      const failures = lines.flatMap((line) => {
+        if (diagnostics(line)) return [line];
+        return /^FAIL\b/.test(line.trim()) ? [line.trim().slice(0, 1500)] : [];
+      });
 
       done({
         ok: code === 0,
         detail:
           code === 0
             ? verdicts.join(' | ')
-            : `exited with ${code}\n${verdicts
-                .filter((line) => line.startsWith('FAIL'))
-                .map((line) => line.slice(0, 1500))
-                .join('\n')}\n${output.slice(-6000)}`,
+            : `exited with ${code}\n${failures.join('\n')}\n${lines
+                .filter((line) => !diagnostics(line))
+                .join('\n')
+                .slice(-6000)}`,
         ms: performance.now() - startedAt,
         cases: casesOf(verdicts),
       });

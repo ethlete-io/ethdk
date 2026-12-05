@@ -370,14 +370,75 @@ const drawnCells = async (page, { variant, timeout, rows = [], failedSettles = t
   return cells;
 };
 
+const sketchFrameLabel = (href) => {
+  const params = URL.parse(href)?.searchParams ?? new URLSearchParams();
+
+  return `variant ${params.get('variant') ?? 'a'} state ${params.get('state') ?? '?'} retry ${params.get('retry') ?? '0'}`;
+};
+
+const sketchServerEvidence = (startedAt) => {
+  const trace = jsonLinesOf(traceLogFile).sort((a, b) => a.at - b.at);
+  const listings = trace.filter(({ at, line }) => at >= startedAt && line.startsWith('http /__design/sketches '));
+  const warmups = trace.filter(({ line }) => /^(warm-ups start|phase warm-part-modules|warm open points)\b/.test(line));
+
+  return [
+    ...(listings.length ? listings : [{ line: '/__design/sketches has no server trace in this case' }]),
+    ...(warmups.length ? warmups : [{ line: 'warm-ups have no server trace' }]),
+  ];
+};
+
 const failedSketchModule = async (context) => {
   const { page } = context;
   const isSketchModule = (url) => url.pathname.endsWith(SKETCH_MODULE);
-  const fail = (route) => route.abort('failed');
   const variantFrames = 'iframe[data-variant="a"]';
   const startedAt = Date.now();
+  const routeHits = [];
+  const framesByRequest = new Map();
+  const listingResponses = [];
+  const onResponse = (response) => {
+    if (new URL(response.url()).pathname === '/__design/sketches') {
+      listingResponses.push({ at: Date.now(), line: `/__design/sketches browser response ${response.status()}` });
+    }
+  };
+  const fail = (route) => {
+    const at = Date.now();
+    const request = route.request();
+    const frame = request.serviceWorker() ? null : request.frame();
+    const attempts = framesByRequest.get(frame) ?? { id: framesByRequest.size + 1, hits: 0 };
+
+    framesByRequest.set(frame, attempts);
+    routeHits.push({
+      at,
+      line: `zoom-chip.ts abort: ${frame ? `${sketchFrameLabel(frame.url())}, Playwright frame ${attempts.id}` : 'service worker'}, handler hit #${++attempts.hits}`,
+    });
+
+    return route.abort('failed');
+  };
+
+  await page.addInitScript((selector) => {
+    if (window !== window.top) return;
+
+    const heights = new Map();
+
+    window.__frameLoadHeightReports = heights;
+    window.addEventListener('message', (event) => {
+      if (event.data?.type !== 'design-explore:height') return;
+
+      const frame = [...document.querySelectorAll(selector)].find((iframe) => iframe.contentWindow === event.source);
+
+      if (!frame) return;
+
+      const reports = heights.get(frame) ?? {};
+      const key = String(event.data.errored === true);
+      const report = (reports[key] ??= { at: Date.now(), count: 0 });
+
+      report.count++;
+      heights.set(frame, reports);
+    });
+  }, variantFrames);
 
   await page.route(isSketchModule, fail);
+  page.on('response', onResponse);
   await openView(context, SKETCH_VIEW);
 
   try {
@@ -385,12 +446,40 @@ const failedSketchModule = async (context) => {
   } catch {
     await page.unroute(isSketchModule, fail);
 
-    const mounted = await page.locator(variantFrames).count();
+    const { mounted, reports } = await page.evaluate((selector) => {
+      const frames = [...document.querySelectorAll(selector)];
+      const heights = window.__frameLoadHeightReports;
+      const all = new Set([...frames, ...heights.keys()]);
+
+      return {
+        mounted: frames.length,
+        reports: [...all].map((frame) => ({ href: frame.src, heights: heights.get(frame) ?? {} })),
+      };
+    }, variantFrames);
+    const timing = (at) => `${at >= startedAt ? '+' : ''}${at - startedAt} ms`;
+    const heightLines = reports.map(({ href, heights }, index) => {
+      const messages = Object.entries(heights).map(
+        ([errored, { at, count }]) => `errored=${errored} first at ${timing(at)} (${count} message(s))`,
+      );
+
+      return `iframe ${index + 1}, ${sketchFrameLabel(href)}: design-explore:height ${messages.join(', ') || 'not seen'}`;
+    });
+    const diagnostics = [
+      `ms relative to the sub-case start; zoom-chip.ts abort handler hits: ${routeHits.length}`,
+      ...routeHits.map(({ at, line }) => `${timing(at)} ${line}`),
+      ...(heightLines.length ? heightLines : ['no variant iframe observed']),
+      ...(listingResponses.length
+        ? listingResponses.map(({ at, line }) => `${timing(at)} ${line}`)
+        : ['/__design/sketches browser response not seen']),
+      ...sketchServerEvidence(startedAt).map(({ at, line }) => (at === undefined ? line : `${timing(at)} ${line}`)),
+    ].map((line) => `DIAG ${line}`);
 
     return {
       ok: false,
-      detail: `no render-error badge for a variant whose module fails to import, ${mounted} variant iframe(s) mounted\n${serverTimelineSince(context.staticRequestLog, startedAt).join('\n')}`,
+      detail: `no render-error badge for a variant whose module fails to import, ${mounted} variant iframe(s) mounted\n${diagnostics.join('\n')}\n${serverTimelineSince(context.staticRequestLog, startedAt).join('\n')}`,
     };
+  } finally {
+    page.off('response', onResponse);
   }
 
   const badge = (await page.locator('[data-sk-render-error] [data-sk-status-button]').getAttribute('aria-label')) ?? '';
@@ -639,4 +728,4 @@ const results = await withStudio(
 
 for (const result of results)
   console.log(`${result.ok ? 'PASS' : 'FAIL'}  ${(result.ms / 1000).toFixed(1)}s  ${result.name}: ${result.detail}`);
-process.exit(results.every((result) => result.ok) ? 0 : 1);
+process.exitCode = results.every((result) => result.ok) ? 0 : 1;
