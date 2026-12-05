@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { assetRoot } from './package-root';
 import { DESIGN_DIR, readConfig } from './design-config';
 import { workRootOf } from './work-root';
-import { serveDesign } from './serve';
+import { createDesignServer, serveDesign } from './serve';
 import { withRunSignal } from './run-abort';
 import { blankPngOf } from './blank-png';
 import { createShotStore, SHOT_STORE_DIR } from './shot-store';
@@ -32,6 +32,8 @@ type FakeModule = { id: string; file: string; importers: Set<FakeModule>; import
 
 const created: { plugins: Plugin[] }[] = [];
 
+const moduleGraph = vi.hoisted(() => ({ modules: new Map<string, unknown>() }));
+
 vi.mock('vite', () => ({
   createLogger: () => ({
     info: () => undefined,
@@ -46,6 +48,7 @@ vi.mock('vite', () => ({
     created.push(options);
 
     return {
+      moduleGraph: { getModuleById: (id: string) => moduleGraph.modules.get(id) },
       listen: async () => undefined,
       printUrls: () => undefined,
       close: async () => undefined,
@@ -115,6 +118,7 @@ afterEach(() => {
   process.chdir(cwd);
   created.length = 0;
   rendered.clear();
+  moduleGraph.modules.clear();
   vi.restoreAllMocks();
   screenshot.mockClear();
 });
@@ -328,6 +332,76 @@ describe('the shots a design server keeps on disk', () => {
     expect((await (await start(target, graph)).shot(query)).source).toBe('drawn');
     await vi.waitFor(() => expect(storedIn(target)).toHaveLength(1));
     expect((await (await start(target)).shot(query)).source).toBe('disk');
+  });
+});
+
+describe('the store a one-off design server hands the CLI shot', () => {
+  const address = { product: 'acme', part: 'components/card', sketch: null, props: null };
+  const picture = { png: Buffer.from('png'), marks: [] };
+
+  const storeOfOneOffServer = async (target: string, files: ReturnType<typeof acme>['files']) => {
+    moduleGraph.modules = graphOf(files) as Map<string, unknown>;
+
+    const config = readConfig(target) as NonNullable<ReturnType<typeof readConfig>>;
+    const server = await createDesignServer({ target, config, listen: true, port: 0 });
+
+    return server.shotStore(join(workRootOf(target), SHOT_STORE_DIR), '');
+  };
+
+  it('serves a picture again while nothing it was drawn from changed', async () => {
+    const { target, files } = acme();
+    const store = await storeOfOneOffServer(target, files);
+
+    store.write('key', { address, picture });
+
+    expect(store.read('key', address)).toEqual(picture);
+    expect((await storeOfOneOffServer(target, files)).read('key', address)).toEqual(picture);
+  });
+
+  it('misses once the part source changed', async () => {
+    const { target, files } = acme();
+    const store = await storeOfOneOffServer(target, files);
+
+    store.write('key', { address, picture });
+    writeFileSync(files.part, `${readFileSync(files.part, 'utf8')}\n// changed\n`);
+
+    expect(store.read('key', address)).toBeNull();
+  });
+
+  it('misses once a file the part imports changed', async () => {
+    const { target, files } = acme();
+    const store = await storeOfOneOffServer(target, files);
+
+    store.write('key', { address, picture });
+    writeFileSync(files.kit, '/* two */\n');
+
+    expect(store.read('key', address)).toBeNull();
+  });
+
+  it('misses once the product stylesheet changed', async () => {
+    const { target, files } = acme();
+    const store = await storeOfOneOffServer(target, files);
+
+    store.write('key', { address, picture });
+    writeFileSync(files.stylesheet, '/* two */\n');
+
+    expect(store.read('key', address)).toBeNull();
+  });
+
+  it('misses once a package file only the render worker loaded changed', async () => {
+    const { target, files } = acme();
+    const built = join(target, 'dist/libs/components/fesm2022/ethlete-components.mjs');
+
+    mkdirSync(dirname(built), { recursive: true });
+    writeFileSync(built, '/* one */\n');
+    rendered.add(built);
+
+    const store = await storeOfOneOffServer(target, files);
+
+    store.write('key', { address, picture });
+    writeFileSync(built, '/* two */\n');
+
+    expect(store.read('key', address)).toBeNull();
   });
 });
 

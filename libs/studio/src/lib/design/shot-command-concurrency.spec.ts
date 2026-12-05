@@ -6,6 +6,8 @@ import { contactSheetOf } from './contact-sheet';
 import { DESIGN_DIR } from './design-config';
 import type { createPartShooter } from './shot';
 import { designShot } from './shot-command';
+import { SHOT_STORE_DIR } from './shot-store';
+import { workRootOf } from './work-root';
 import { createSketch, parseTarget } from './system/sketch/sketch';
 import { resolveProduct } from './system/resolve-product';
 
@@ -14,6 +16,7 @@ vi.mock('./serve', () => ({
     listen: async () => undefined,
     close: async () => undefined,
     httpServer: { address: () => ({ port: 1 }) },
+    shotStore: (dir: string, salt: string) => ({ dir, salt }),
     ssrLoadModule: async () => ({ default: { states: { idle: {}, open: {} } } }),
   }),
 }));
@@ -33,9 +36,14 @@ vi.mock('./contact-sheet', async (importOriginal) => ({
 
 vi.mock('./shot', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./shot')>()),
-  createPartShooter: () => ({ pictureOf, close: async () => undefined }),
+  createPartShooter: (options: object) => {
+    shooterOptions.push(options);
+
+    return { pictureOf, close: async () => undefined };
+  },
 }));
 
+const shooterOptions: object[] = [];
 const pictureOf = vi.fn<ReturnType<typeof createPartShooter>['pictureOf']>();
 
 it('overlaps variant rows, keeps their cell order, and waits for the first pass before redrawing', async () => {
@@ -88,6 +96,7 @@ it('overlaps variant rows, keeps their cell order, and waits for the first pass 
   }
 
   expect(await shot).toBe(0);
+  expect(shooterOptions[0]).toMatchObject({ store: { dir: join(workRootOf(target), SHOT_STORE_DIR), salt: '' } });
   expect(pictureOf.mock.calls.map(([address]) => address.fresh)).toEqual([
     false,
     false,

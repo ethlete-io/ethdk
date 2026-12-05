@@ -642,6 +642,7 @@ const designExplore = ({
   return {
     name: 'design-explore',
     enforce: 'pre' as const,
+    renderedFiles: renderer.loadedFiles,
     resolveId: (id: string, importer?: string) => {
       if (id === VIRTUAL || id === `${VIRTUAL}/env` || id === `${VIRTUAL}/system` || id === `${VIRTUAL}/frame`)
         return `\0${id}`;
@@ -1410,6 +1411,17 @@ export const createDesignServer = async (options: {
           },
         })
       : null;
+  const explore = designExplore({
+    target,
+    config,
+    system,
+    stylesheetImports,
+    shotCacheDir: listen && !own ? resolve(workRootOf(target), SHOT_STORE_DIR) : null,
+    checkSketches,
+    chromiumOf,
+    ...(own ? { beforeFrame: () => sourceChangedSince(loadedFilesOf(server), drawnSince) && forgetDrawn() } : {}),
+    ...(appShots ? { appShotOf: appShots.shotOf } : {}),
+  });
   const server: ViteDevServer = await timedPhase('server-start', () =>
     createServer({
       configFile: false,
@@ -1470,19 +1482,7 @@ export const createDesignServer = async (options: {
       optimizeDeps: {
         exclude: ['@ethlete/components', '@ethlete/core', '@design-explore', DESIGN_SYSTEM_SPECIFIER],
       },
-      plugins: [
-        designExplore({
-          target,
-          config,
-          system,
-          stylesheetImports,
-          shotCacheDir: listen && !own ? resolve(workRootOf(target), SHOT_STORE_DIR) : null,
-          checkSketches,
-          chromiumOf,
-          ...(own ? { beforeFrame: () => sourceChangedSince(loadedFilesOf(server), drawnSince) && forgetDrawn() } : {}),
-          ...(appShots ? { appShotOf: appShots.shotOf } : {}),
-        }),
-      ],
+      plugins: [explore],
       ...(listen ? {} : { appType: 'custom' as const }),
       ...(listen && !own ? {} : { logLevel: 'error' as const }),
       customLogger: logger,
@@ -1554,6 +1554,7 @@ export const createDesignServer = async (options: {
         salt,
         code: designPictureCodeOf(),
         moduleById: (id) => server.moduleGraph.getModuleById(id),
+        renderedFiles: explore.renderedFiles,
       });
     },
     /** The ids Vite refused to serve as outside `server.fs.allow` since the last call; each answered 403 instead of the file. */

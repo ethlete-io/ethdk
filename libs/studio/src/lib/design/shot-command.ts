@@ -8,6 +8,7 @@ import { configOf, argsOf, oneProductOf } from './system/sketch/cli-args';
 import { createDesignServer } from './serve';
 import { DesignConfig } from './design-config';
 import { workRootOf } from './work-root';
+import { SHOT_STORE_DIR } from './shot-store';
 import { INTERACTIONS } from './force-interactions';
 import { extractSketchAt } from './sketch-at';
 import { productDirOf } from './system/product';
@@ -733,6 +734,7 @@ export const designShot = async (options: {
       target,
       base: `http://localhost:${port}`,
       system,
+      store: server.shotStore?.(resolve(workRootOf(target), SHOT_STORE_DIR), ''),
       ...(warm ? { queue } : {}),
     });
 
