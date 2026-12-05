@@ -155,6 +155,8 @@ is true:
 - Each sub-agent, workflow and background command that still runs is named in the handoff file:
   its ID, its task, and where its result lands. A restart never waits for them: they keep running
   after the `/clear` and report into the new session.
+- Each sub-agent whose result is in is stopped with `TaskStop`, with its monitors and background shells. A finished
+  agent left running holds the pane on "Waiting for 1 background agent to finish", and the restart waits on that line.
 - No answer you wait for is open: a peer session, a mailbox reply, a CI run.
 - Each question to the user that has no answer yet is in the handoff file, word for word, under
   `## Open questions`. The resumed session shows them to the user first.
