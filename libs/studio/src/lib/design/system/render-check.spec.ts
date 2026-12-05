@@ -1001,6 +1001,35 @@ export default definePart({
     expect(rendered.boxes ?? []).toEqual([]);
   }, 120_000);
 
+  it('measures a fitted frame at the height of its Studio cell, where a vh-capped menu scrolls (B1200)', async (context) => {
+    const fixture = join(__dirname, '__fixtures__', 'b1200-app-shell-menu');
+    const captured = readFileSync(join(fixture, 'app-shell-desktop-menu.html'), 'utf8').replace(
+      ' data-et-part="elements/app-shell"',
+      '',
+    );
+    const css = readFileSync(join(fixture, 'app-shell-desktop-menu.css'), 'utf8');
+    const target = checkout({ 'elements/app-shell': { body: captured, css } });
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const rendered = await renderIssuesOf({
+      target,
+      config: readConfig(target) ?? {},
+      jobs: [{ product: 'shop', sketch: null, parts: null }],
+    });
+
+    if ('unavailable' in rendered) return skipWithoutBrowser(context, rendered.unavailable);
+
+    expect(
+      rendered.issues
+        .filter(({ rule }) => rule === 'SCROLLS')
+        .map(({ path, detail }) => `${path}: ${detail.split(' - ')[0]}`),
+    ).toEqual([
+      'div.w-65 > et-menu[data-et-part=components/menu] > div.et-menu-body-wrapper > div.et-menu-body: content 258x221 in 258x210 scrolls in a state that does not ask for it',
+    ]);
+  }, 120_000);
+
   it('names the scroll box of a part that draws one but lists no state in scrolls, and not once a state scrolls', async (context) => {
     const fixture = join(__dirname, '__fixtures__', 'b999-shortcuts-dialog');
     const captured = readFileSync(join(fixture, 'shortcuts-dialog.html'), 'utf8').replace(

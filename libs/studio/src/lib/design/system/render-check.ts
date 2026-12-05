@@ -1119,6 +1119,22 @@ const evaluateInspected = <T>(page: Page, { script, ms }: { script: string; ms: 
     what: `the fonts and the first frames of ${page.url()}`,
   });
 
+const SCROLLING_DOCUMENT_HEIGHT = `(() => {
+  const scrolls = [...document.querySelectorAll('#root *')].some((element) => /auto|scroll/.test(getComputedStyle(element).overflowY));
+  if (!scrolls) return null;
+  const root = getComputedStyle(document.getElementById('root'));
+  return Math.ceil(document.documentElement.getBoundingClientRect().height - parseFloat(root.paddingTop) - parseFloat(root.paddingBottom));
+})()`;
+
+/** A Studio cell draws a fitted frame without the fit padding, as tall as its content, so a `vh` cap on a scroll box resolves against that height there. */
+const cellHeightOf = async (page: Page, frame: Frame) => {
+  if (!frame.fit) return null;
+
+  const height = (await page.evaluate(SCROLLING_DOCUMENT_HEIGHT)) as number | null;
+
+  return height !== null && height > 0 && height < frame.viewport.height ? height : null;
+};
+
 /** @internal Inspects the frames of one load on `lane`, in one evaluate per frame where the page holds no frame of its own. */
 export const inspectedLoadOf = async (options: {
   lane: Lane;
@@ -1186,10 +1202,16 @@ export const inspectedLoadOf = async (options: {
       lane.scheme = frame.scheme;
     }
 
+    const cellHeight = await cellHeightOf(page, frame);
+
+    if (cellHeight !== null) await page.setViewportSize({ width: frame.viewport.width, height: cellHeight });
+
     const answer =
-      at === 0 && inspected?.found
+      at === 0 && inspected?.found && cellHeight === null
         ? inspected
         : await evaluateInspected<Inspected>(page, { script: scriptOf(at), ms: timeoutMs });
+
+    if (cellHeight !== null) await page.setViewportSize(frame.viewport);
 
     inFrame.push(answer.found ?? []);
     unstyledPass = answer.unstyled ?? unstyledPass;
