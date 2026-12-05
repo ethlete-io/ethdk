@@ -1,5 +1,12 @@
 # @ethlete/studio
 
+## 0.1.0-next.16
+
+### Patch Changes
+
+- The kept sketch listing names the sketches a compare of the design server is running for (`comparing`), and Studio's sketch list asks again only while there is one, instead of every 3 s for as long as it is open.
+- A kept sketch listing names no unchanged state for a part only the sketch draws, so Studio no longer shows that part as still compared.
+
 ## 0.1.0-next.15
 
 ### Patch Changes
