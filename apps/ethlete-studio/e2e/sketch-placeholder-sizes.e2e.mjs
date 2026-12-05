@@ -61,7 +61,7 @@ const coldListings = async (page, slowFrame) => {
     async (route) => {
       const fetchStart = Date.now();
       const response = await route.fetch({ timeout: CELLS_TIMEOUT_MS });
-      console.log(`listing fetch ${new URL(route.request().url()).pathname} ${Date.now() - fetchStart} ms`);
+      listingFetches.push(`${new URL(route.request().url()).pathname} ${Date.now() - fetchStart} ms`);
       const text = await response.text();
       const parsed = (() => {
         try {
@@ -207,6 +207,8 @@ if (picked.length === 0) {
   process.exit(1);
 }
 
+const listingFetches = [];
+
 const results = await withStudio(
   async ({ page, studioUrl }) => {
     const outcomes = [];
@@ -233,7 +235,8 @@ const results = await withStudio(
   { built, checkout },
 );
 
-for (const { name, ok, detail } of results) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${detail}`);
+for (const { name, ok, detail } of results)
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${detail}; listing fetches ${listingFetches.join(', ') || '-'}`);
 const passed = results.filter(({ ok }) => ok).length;
 console.log(`\n${passed}/${results.length} passed`);
 process.exit(passed === results.length ? 0 : 1);
