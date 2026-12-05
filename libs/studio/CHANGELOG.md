@@ -1,5 +1,14 @@
 # @ethlete/studio
 
+## 0.1.0-next.15
+
+### Patch Changes
+
+- Studio's sketch list answers from kept comparisons instead of waiting for fresh ones, and shows a fresh comparison once it is drawn.
+- `et design system --json` runs the product rules in a worker thread while the part modules load, so the listing answers faster.
+- `sketch check` and `sketch ready` refuse an app shell that draws no state for a scroll behaviour the source design's notes describe, such as chrome hiding on scroll.
+- The render check draws a fitted state with a scroll box at its Studio cell height, so a `vh`-capped box that scrolls in Studio fails `SCROLLS`.
+
 ## 0.1.0-next.14
 
 ### Patch Changes

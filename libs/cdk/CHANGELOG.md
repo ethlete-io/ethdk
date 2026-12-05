@@ -1,5 +1,11 @@
 # @ethlete/cdk
 
+## 5.0.0-next.71
+
+### Patch Changes
+
+- The overlay scroll blocker no longer restores the old scroll position on close when the page navigated to another path while it was locked.
+
 ## 5.0.0-next.70
 
 ### Patch Changes
