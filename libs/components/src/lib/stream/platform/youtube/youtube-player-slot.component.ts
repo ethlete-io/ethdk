@@ -19,7 +19,7 @@ import { YoutubePlayerComponent } from './youtube-player.component';
     },
     {
       directive: StreamPlayerSlotDirective,
-      inputs: ['streamSlotPriority', 'streamSlotOnPipBack', 'streamSlotLoadingComponent'],
+      inputs: ['streamSlotPriority', 'streamSlotOnPipBack', 'streamSlotPipControlsColor', 'streamSlotLoadingComponent'],
     },
   ],
   host: {

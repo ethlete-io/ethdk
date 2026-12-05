@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ConsentHandler } from '@ethlete/core';
+import { ConsentHandler, RegisteredColorThemeName } from '@ethlete/core';
 import { mountControl } from '../../testing/control-driver';
 import { directiveAt, flushFrames, query } from '../../testing/driver-core';
 import {
@@ -232,6 +232,7 @@ class StreamSlotTestDirective {
   public readonly playerId = signal(this.options.playerId ?? DEFAULT_TEST_PLAYER_ID);
   public readonly priority = signal(this.options.priority ?? false);
   public readonly onPipBack = signal<(() => void) | undefined>(undefined);
+  public readonly pipControlsColor = signal<RegisteredColorThemeName | undefined>(undefined);
   public readonly loadingComponent = signal<Type<unknown> | null | undefined>(this.options.slotLoadingComponent);
 
   public readonly slot = createStreamPlayerSlot({
@@ -239,6 +240,7 @@ class StreamSlotTestDirective {
     aspectRatio: 16 / 9,
     streamSlotPriority: this.priority,
     streamSlotOnPipBack: this.onPipBack,
+    streamSlotPipControlsColor: this.pipControlsColor,
     streamSlotLoadingComponent: this.loadingComponent,
     createPlayer: (envInjector, elementInjector) =>
       createComponent(FakeStreamPlayerComponent, { environmentInjector: envInjector, elementInjector }),
@@ -307,6 +309,9 @@ export const createStreamSlotDriver = (options: StreamSlotDriverOptions = {}) =>
       directive(index).loadingComponent.set(component),
 
     setPriority: (priority: boolean, index = 0) => directive(index).priority.set(priority),
+
+    setPipControlsColor: (color: RegisteredColorThemeName | undefined, index = 0) =>
+      directive(index).pipControlsColor.set(color),
 
     /** Destroys the slot at `index`; the other slots keep their indices. */
     removeSlot: (index: number) =>

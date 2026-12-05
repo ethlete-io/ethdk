@@ -20,6 +20,7 @@ import {
   injectSurfaceThemes,
   resolveSurfaceByElevation,
   setInputSignal,
+  RegisteredColorThemeName,
 } from '@ethlete/core';
 import { STREAM_SLOT_PLAYER_ID_TOKEN, StreamPlayerId } from './stream-manager.types';
 import { createStreamPlayerSlot } from './stream-player-slot';
@@ -70,6 +71,9 @@ export class StreamPlayerSlotDirective {
   public streamSlotPriority = input(false, { transform: booleanAttribute });
   public streamSlotOnPipBack = input<() => void>();
 
+  /** Color theme of the PiP back and close controls while this slot's player floats. Defaults to `provideStreamPip()`'s `pipChrome.controlsColor`. */
+  public streamSlotPipControlsColor = input<RegisteredColorThemeName>();
+
   /** Loading component for this slot. `undefined` uses `StreamConfig.loadingComponent`, `null` shows none. */
   public streamSlotLoadingComponent = input<Type<unknown> | null | undefined>(undefined);
 
@@ -87,6 +91,7 @@ export class StreamPlayerSlotDirective {
     aspectRatio: resolveStreamAspectRatio(this.params.ASPECT_RATIO),
     streamSlotPriority: this.streamSlotPriority,
     streamSlotOnPipBack: this.streamSlotOnPipBack,
+    streamSlotPipControlsColor: this.streamSlotPipControlsColor,
     streamSlotLoadingComponent: this.streamSlotLoadingComponent,
     createPlayer: (envInjector, elementInjector) =>
       createComponent(this.playerComponent, {

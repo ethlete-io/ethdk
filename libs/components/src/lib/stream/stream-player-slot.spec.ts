@@ -1,4 +1,5 @@
 import { ApplicationRef, ErrorHandler } from '@angular/core';
+import { RegisteredColorThemeName } from '@ethlete/core';
 import { ReactiveNode, SIGNAL } from '@angular/core/primitives/signals';
 import { TestBed } from '@angular/core/testing';
 import '../../test-helpers';
@@ -6,6 +7,7 @@ import { Component } from '@angular/core';
 import { PipSlotPlaceholderComponent } from './pip/pip-slot-placeholder.component';
 import { provideStreamConfig } from './stream-config';
 import { provideStreamPip } from './stream-pip.provider';
+import { STREAM_PIP_TOKEN } from './stream-pip.token';
 import {
   FakeStreamConsentComponent,
   FakeStreamSlotChromeComponent,
@@ -305,5 +307,32 @@ describe('PiP slot placeholder default', () => {
     await driver.settle();
 
     expect(placeholders('et-pip-slot-placeholder')).toBe(1);
+  });
+});
+
+describe('streamSlotPipControlsColor', () => {
+  const pipControlsColor = async (
+    slotColor: RegisteredColorThemeName | undefined,
+    providerColor: RegisteredColorThemeName | undefined,
+  ) => {
+    const driver = createStreamSlotDriver({
+      consentGranted: true,
+      providers: [provideStreamPip({ pipChrome: { controlsColor: providerColor } })],
+    });
+    driver.setPipControlsColor(slotColor);
+    await driver.settle();
+
+    driver.slot().pipActivate();
+    await driver.settle();
+
+    return TestBed.inject(STREAM_PIP_TOKEN).manager.pipChromeConfig().controlsColor;
+  };
+
+  it('beats the provideStreamPip() option', async () => {
+    expect(await pipControlsColor('brand', 'neutral')).toBe('brand');
+  });
+
+  it('falls back to the provideStreamPip() option without a slot color', async () => {
+    expect(await pipControlsColor(undefined, 'neutral')).toBe('neutral');
   });
 });

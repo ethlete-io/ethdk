@@ -211,6 +211,12 @@ provideStreamPip({
 });
 ```
 
+A slot overrides the controls colour for its own PiP window with `streamSlotPipControlsColor` (any registered colour theme name). Without it the `pipChrome.controlsColor` option above applies. The PiP chrome renders at the app root, outside any `etProvideColor` around the slot, so the slot input is the way to colour the back and close buttons in the stream's own theme:
+
+```html
+<et-youtube-player-slot videoId="dQw4w9WgXcQ" streamSlotPipControlsColor="brand" />
+```
+
 A custom chrome component composes the headless PiP directives from `STREAM_PIP_IMPORTS`: `etPipClose`,
 `etPipBack`, `etPipBringBack` and `etPipGridToggle`. It must also implement `PipChromeRef` (a `state` and
 an `animations` member) and provide itself under `PIP_CHROME_REF_TOKEN`, which is how the manager reaches

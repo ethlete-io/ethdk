@@ -15,7 +15,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { RuntimeError, injectHostElement, injectRenderer } from '@ethlete/core';
+import { RegisteredColorThemeName, RuntimeError, injectHostElement, injectRenderer } from '@ethlete/core';
 import {
   STREAM_CONSENT_TOKEN,
   STREAM_USER_CONSENT_PROVIDER_TOKEN,
@@ -47,6 +47,8 @@ export type StreamPlayerSlotOptions = {
   streamSlotPriority: Signal<boolean>;
   /** Forwarded from the host directive's `streamSlotOnPipBack` input. */
   streamSlotOnPipBack: Signal<(() => void) | undefined>;
+  /** Forwarded from the host directive's `streamSlotPipControlsColor` input. */
+  streamSlotPipControlsColor?: Signal<RegisteredColorThemeName | undefined>;
   /** Forwarded from the host directive's `streamSlotLoadingComponent` input. */
   streamSlotLoadingComponent: Signal<Type<unknown> | null | undefined>;
   /**
@@ -413,7 +415,10 @@ export const createStreamPlayerSlot = (options: StreamPlayerSlotOptions): Stream
       onBack,
       aspectRatio: options.aspectRatio,
       pipChromeComponent: streamPip.options.pipChromeComponent ?? undefined,
-      pipChromeConfig: streamPip.options.pipChrome,
+      pipChromeConfig: {
+        ...streamPip.options.pipChrome,
+        controlsColor: options.streamSlotPipControlsColor?.() ?? streamPip.options.pipChrome.controlsColor,
+      },
     });
   };
 

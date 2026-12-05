@@ -1,4 +1,5 @@
 import { Component, ViewEncapsulation, input } from '@angular/core';
+import { RegisteredColorThemeName } from '@ethlete/core';
 import { ButtonComponent } from '../../../button/button.component';
 import { injectOverlayManager } from '../../../overlay/overlay-manager';
 import { dialogOverlayStrategy } from '../../../overlay/strategies';
@@ -23,7 +24,12 @@ class KickPlayerSlotTwoPipDialogContentComponent {}
 @Component({
   selector: 'et-sb-kick-player-slot-two-pip-player',
   template: `
-    <et-kick-player-slot #slot [channel]="channel()" class="block relative w-full aspect-video bg-black rounded mb-4" />
+    <et-kick-player-slot
+      #slot
+      [channel]="channel()"
+      [streamSlotPipControlsColor]="pipControlsColor()"
+      class="block relative w-full aspect-video bg-black rounded mb-4"
+    />
 
     <button (click)="slot.controls.pipActivate(() => openDialog())" et-button size="xs" type="button">
       {{ label() }}
@@ -44,6 +50,7 @@ class KickPlayerSlotTwoPipPlayerComponent {
 
   public channel = input.required<string>();
   public label = input.required<string>();
+  public pipControlsColor = input<RegisteredColorThemeName>();
 
   protected openDialog() {
     this.overlayManager.open(KickPlayerSlotTwoPipDialogContentComponent, {
@@ -56,7 +63,7 @@ class KickPlayerSlotTwoPipPlayerComponent {
   selector: 'et-sb-kick-player-slot-two-pip',
   template: `
     <div class="p-5 flex flex-col gap-4">
-      <et-sb-kick-player-slot-two-pip-player channel="xqc" label="Enter PIP first" />
+      <et-sb-kick-player-slot-two-pip-player channel="xqc" label="Enter PIP first" pipControlsColor="chart-orange" />
       <et-sb-kick-player-slot-two-pip-player channel="asmongold247" label="Enter PIP second" />
     </div>
   `,
