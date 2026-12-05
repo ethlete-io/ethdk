@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-next.122
+
+### Patch Changes
+
+- The overlay scroll blocker no longer restores the old scroll position on close when the page navigated to another path while it was locked.
+- `provide*Labels` functions can call `inject()`, so an app can feed labels from its translation service.
+
 ## 1.0.0-next.121
 
 ### Minor Changes

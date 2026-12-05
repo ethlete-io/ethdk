@@ -1,5 +1,15 @@
 # @ethlete/core
 
+## 5.0.0-next.88
+
+### Minor Changes
+
+- A labels function passed to a `provide*Labels` call now runs in an injection context, and `provideLocale` accepts a function too.
+
+### Patch Changes
+
+- `routerDisableScrollTop()` keeps the offset only when arriving from a route with the same parent and path params; any other navigation into it scrolls to top.
+
 ## 5.0.0-next.87
 
 ### Patch Changes
