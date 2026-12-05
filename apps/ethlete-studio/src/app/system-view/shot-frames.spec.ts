@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ShotFrame } from '../../host/design';
-import { rowWidthOf, shotSizesOf } from './shot-frames';
+import { estimatedSizesOf, rowWidthOf, shotSizesOf } from './shot-frames';
 import { CURRENT, SketchRowOf } from './system-tree';
 
 const shotOf = (state: string, size?: string, inherited?: true) => ({
@@ -100,5 +100,37 @@ describe('shotSizesOf', () => {
     });
     expect(rowWidthOf({ row: current, sizes: pictured, fallback: undefined })).toBe(230);
     expect(reported['current reset']).toEqual({ width: 204, height: 62 });
+  });
+});
+
+describe('estimatedSizesOf', () => {
+  const rowOf = (key: string, states: string[]): SketchRowOf => ({
+    key,
+    width: null,
+    shots: states.map((state) => shotOf(state)),
+  });
+
+  it('scales the same state of another variant by a state both have sized', () => {
+    const rows = [rowOf('a', ['film', '3d']), rowOf('b', ['film', '3d'])];
+    const sizes = {
+      'a film': { width: 226, height: 336 },
+      'b film': { width: 376, height: 261 },
+      'b 3d': { width: 376, height: 300 },
+    };
+
+    expect(estimatedSizesOf({ rows, sizes })).toEqual({ 'a 3d': { width: 226, height: 386 } });
+  });
+
+  it('takes the nearest sized shot of its own row when no variant sized the state', () => {
+    const rows = [rowOf('a', ['film', 'new', 'phone'])];
+
+    expect(estimatedSizesOf({ rows, sizes: { 'a film': { width: 226, height: 336 } } })).toEqual({
+      'a new': { width: 226, height: 336 },
+      'a phone': { width: 226, height: 336 },
+    });
+  });
+
+  it('estimates nothing for a row without a sized shot', () => {
+    expect(estimatedSizesOf({ rows: [rowOf('a', ['film'])], sizes: {} })).toEqual({});
   });
 });

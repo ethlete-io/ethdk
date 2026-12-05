@@ -93,7 +93,7 @@ import {
   variantNoteOf,
   variantSubPartsOf,
 } from './system-tree';
-import { declaredRowWidthOf, rowWidthOf, shotSizesOf } from './shot-frames';
+import { declaredRowWidthOf, estimatedSizesOf, rowWidthOf, shotSizesOf } from './shot-frames';
 import { partOpenPoints$ } from '../../host/design-open-points';
 import { keptRead$ } from './kept-read';
 import { sketchPointGroupsOf } from './open-points';
@@ -732,13 +732,14 @@ export class SketchViewComponent {
   protected rows = computed<SketchRow[]>(() => {
     const sketch = this.sketch();
     const pictures = this.pictureSizes();
-    const measured = shotSizesOf({
+    const reported = shotSizesOf({
       rows: this.sketchRows(),
       part: sketchPartOf(sketch),
       frames: sketch.shotFrames,
       pictures,
       live: this.measured(),
     });
+    const measured = { ...estimatedSizesOf({ rows: this.sketchRows(), sizes: reported }), ...reported };
     const sizes = Object.entries(measured);
     const tallestOf = (state?: string) =>
       widestOf(

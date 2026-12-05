@@ -20,6 +20,7 @@ export const STANDALONE_FILES = [
   { file: 'server-restart.e2e.mjs', takesBuilt: true },
   { file: 'sketch-building-note.e2e.mjs', takesBuilt: true },
   { file: 'sketch-frame-transparent.e2e.mjs', takesBuilt: true },
+  { file: 'sketch-placeholder-sizes.e2e.mjs', takesBuilt: true },
   { file: 'sketch-inbox-edit-heads.e2e.mjs', takesBuilt: true },
   { file: 'sketch-render-error.e2e.mjs', takesBuilt: true },
 ];

@@ -88,3 +88,61 @@ export const declaredRowWidthOf = ({
     ? Math.min(width, Math.max(...widths))
     : width;
 };
+
+const fittedShotsOf = (row: SketchRowOf) => (row.width === null ? row.shots.filter((shot) => !shot.place.size) : []);
+
+/**
+ * A size for each fitted shot of `rows` that `sizes` lacks: the same state of another row, scaled by a state both rows
+ * have sized, else the nearest sized shot of its own row. A row without any sized shot gets none.
+ */
+export const estimatedSizesOf = ({
+  rows,
+  sizes,
+}: {
+  rows: readonly SketchRowOf[];
+  sizes: Record<string, FrameSize>;
+}): Record<string, FrameSize> => {
+  const sizeOf = (row: SketchRowOf, state: string) => sizes[`${row.key} ${state}`];
+  const scaled = (side: 'width' | 'height', { row, state }: { row: SketchRowOf; state: string }) => {
+    for (const other of rows) {
+      const known = other === row ? undefined : sizeOf(other, state)?.[side];
+
+      if (known === undefined) continue;
+
+      for (const shot of fittedShotsOf(row)) {
+        const own = sizeOf(row, shot.state)?.[side];
+        const theirs = sizeOf(other, shot.state)?.[side];
+
+        if (own !== undefined && theirs) return Math.round((known * own) / theirs);
+      }
+    }
+
+    return undefined;
+  };
+
+  return Object.fromEntries(
+    rows.flatMap((row) => {
+      const shots = fittedShotsOf(row);
+
+      return shots.flatMap((shot, index) => {
+        if (sizeOf(row, shot.state)) return [];
+
+        const nearest = shots
+          .map((candidate, at) => ({ size: sizeOf(row, candidate.state), distance: Math.abs(at - index) }))
+          .filter((entry): entry is { size: FrameSize; distance: number } => entry.size !== undefined)
+          .sort((a, b) => a.distance - b.distance)[0]?.size;
+        const width = scaled('width', { row, state: shot.state }) ?? nearest?.width;
+        const height = scaled('height', { row, state: shot.state }) ?? nearest?.height;
+
+        return width === undefined && height === undefined
+          ? []
+          : [
+              [
+                `${row.key} ${shot.state}`,
+                { ...(width === undefined ? {} : { width }), ...(height === undefined ? {} : { height }) },
+              ] as const,
+            ];
+      });
+    }),
+  );
+};

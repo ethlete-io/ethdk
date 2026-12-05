@@ -1,0 +1,43 @@
+{
+  "target": "components/title-card",
+  "status": "ready",
+  "createdAt": "2026-12-05T14:17:31.854Z",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Titel als Logo auf der Karte",
+      "note": "Titel als Logo auf der Karte"
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "authors": ["claude-opus-5-5"],
+      "round": "r1",
+      "note": "Variante a."
+    },
+    "b": {
+      "authors": ["claude-opus-5-5"],
+      "round": "r1",
+      "note": "Variante b."
+    },
+    "c": {
+      "authors": ["claude-opus-5-5"],
+      "round": "r1",
+      "note": "Variante c."
+    }
+  },
+  "cases": [
+    "film",
+    "series-season",
+    "new-episode",
+    "new",
+    "4k",
+    "3d",
+    "no-poster",
+    "no-logo",
+    "long-title",
+    "phone",
+    "no-poster-phone",
+    "no-logo-phone"
+  ]
+}

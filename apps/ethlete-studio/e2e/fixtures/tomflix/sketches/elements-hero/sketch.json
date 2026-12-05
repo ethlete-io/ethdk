@@ -1,0 +1,30 @@
+{
+  "target": "elements/hero",
+  "status": "ready",
+  "createdAt": "2026-12-05T14:17:31.854Z",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Anordnung des Heros",
+      "note": "Anordnung des Heros"
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "authors": ["claude-opus-5-5"],
+      "round": "r1",
+      "note": "Variante a."
+    },
+    "b": {
+      "authors": ["claude-opus-5-5"],
+      "round": "r1",
+      "note": "Variante b."
+    },
+    "c": {
+      "authors": ["claude-opus-5-5"],
+      "round": "r1",
+      "note": "Variante c."
+    }
+  },
+  "cases": ["series-desktop", "film-desktop", "no-logo-desktop", "series-phone", "film-phone", "no-logo-phone"]
+}
