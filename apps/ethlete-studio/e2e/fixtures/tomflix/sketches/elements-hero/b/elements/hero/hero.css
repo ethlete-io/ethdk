@@ -1,0 +1,18 @@
+.tfx-hero .tfx-hero-scrim-side {
+  background: linear-gradient(
+    90deg,
+    var(--et-surface-background) 0%,
+    color-mix(in srgb, var(--et-surface-background) 82%, transparent) 24%,
+    color-mix(in srgb, var(--et-surface-background) 35%, transparent) 50%,
+    transparent 72%
+  );
+}
+
+.tfx-hero .tfx-hero-scrim-bottom {
+  background: linear-gradient(
+    0deg,
+    var(--et-surface-background) 0%,
+    color-mix(in srgb, var(--et-surface-background) 70%, transparent) 20%,
+    transparent 55%
+  );
+}

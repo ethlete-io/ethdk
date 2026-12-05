@@ -132,7 +132,7 @@ const CASES = [
   {
     name: 'hero phone frames stand under their column heads from a cold load',
     target: 'elements/hero',
-    viewport: { width: 2100, height: 1750 },
+    viewport: { width: 2100, height: 2600 },
     slowFrame: (state) => state.endsWith('-phone'),
     run: async (page) => {
       await page.waitForTimeout(SLOW_FRAME_MS + LOAD_SETTLE_MS);

@@ -1,0 +1,9 @@
+.tfx-hero .tfx-hero-shade {
+  background: linear-gradient(
+    0deg,
+    var(--et-surface-background) 0%,
+    color-mix(in srgb, var(--et-surface-background) 90%, transparent) 30%,
+    color-mix(in srgb, var(--et-surface-background) 60%, transparent) 62%,
+    transparent 92%
+  );
+}

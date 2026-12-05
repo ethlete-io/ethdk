@@ -1,3 +1,9 @@
+@import 'tailwindcss' source(none);
+
+@theme {
+  --spacing: 0.4rem;
+}
+
 html {
   font-size: 62.5%;
 }

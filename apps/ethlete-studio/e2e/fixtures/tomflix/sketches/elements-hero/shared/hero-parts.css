@@ -1,0 +1,16 @@
+.tfx-hero .tfx-hero-arrow {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--et-surface-background) 60%, transparent);
+}
+
+.tfx-hero .tfx-hero-chevron--previous {
+  rotate: -90deg;
+}
+
+.tfx-hero .tfx-hero-chevron--next {
+  rotate: 90deg;
+}
+
+.tfx-hero .tfx-hero-text-title {
+  text-shadow: 0 0.2rem 1.6rem color-mix(in srgb, var(--et-surface-background) 70%, transparent);
+}

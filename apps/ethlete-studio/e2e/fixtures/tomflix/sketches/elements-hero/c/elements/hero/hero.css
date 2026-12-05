@@ -1,0 +1,12 @@
+.tfx-hero .tfx-hero-fade-start {
+  background: linear-gradient(
+    90deg,
+    var(--et-surface-background) 0%,
+    color-mix(in srgb, var(--et-surface-background) 60%, transparent) 22%,
+    transparent 48%
+  );
+}
+
+.tfx-hero .tfx-hero-fade-bottom {
+  background: linear-gradient(0deg, var(--et-surface-background) 0%, transparent 40%);
+}

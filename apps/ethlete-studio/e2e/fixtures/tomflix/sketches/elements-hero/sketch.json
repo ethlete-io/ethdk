@@ -2,29 +2,169 @@
   "target": "elements/hero",
   "status": "ready",
   "createdAt": "2026-12-05T14:17:31.854Z",
+  "createdBy": {
+    "cmd": "design sketch new elements/hero --variants a,b,c --by claude-opus-5-5 --round Anordnung des Heros --note Drei Anordnungen derselben Teile (Hintergrundbild, Titel-Logo, Metazeile, „Mehr erfahren“-Button aus components/button a): a das alte Karussell mit Nachbarn, b randlos mit Inhalt unten links, c geteilt mit Textspalte links. Gezeigt am Desktop und Handy, mit Serie, Film und einem Titel ohne Logo. --cases series-desktop,film-desktop,no-logo-desktop,series-phone,film-phone,no-logo-phone --variant-note a=Das alte Karussell: mittige Bühne 960×434 mit halb sichtbaren, abgedunkelten Nachbarn, Inhalt mittig unten, runde Pfeile am Desktop. Kostet: Nachbarn kosten Breite und Bildfläche; der Inhalt steht mittig über dem hellsten Teil vieler Bilder. --variant-note b=Randlos über die volle Breite, Inhalt links unten über einem Verlauf von links und unten, keine Nachbarn, kleine Punkte für die Position. Kostet: kein Vorschau-Reiz auf den nächsten Titel; das Bild wird stärker beschnitten und links abgedunkelt. --variant-note c=Geteilt: Bild rechts, Logo, Metazeile und Button links in einer Spalte auf der Seitenfläche; am Handy Bild oben, Text darunter. Kostet: das Bild zeigt nur gut die Hälfte, der Hero wirkt ruhiger und weniger filmisch.",
+    "session": "ab756b93-6c83-4162-9282-0f32cb4f050e"
+  },
+  "baseline": {
+    "foundations/colors": "f21d93b5bcd44b71",
+    "foundations/elevation": "6af976995853a78e",
+    "foundations/icons": "72375c6dbcbf7f74",
+    "components/accent-on-light": "782a9ba67154e1d1",
+    "components/accordion": "86d21ed81549091a",
+    "components/action-sheet": "40ce5570faa3c1fd",
+    "components/anchored-dialog": "59aae5e8fb68b5ec",
+    "components/avatar": "b76f8b4082501ca7",
+    "components/badge": "a930c662be28c23c",
+    "components/banner": "9a9ea9d7d09dd15a",
+    "components/bracket": "493a09cc23820f72",
+    "components/breadcrumb": "e78ed042c705224c",
+    "components/button": "aa36f47d92891728",
+    "components/calendar": "00b8f8af2be4ef4a",
+    "components/card": "83cd0787de640709",
+    "components/carousel": "04e2823c9156c31d",
+    "components/chart": "7c8f222243e833e8",
+    "components/checkbox": "4a6cba11eb8b7334",
+    "components/chip": "dbdca6aaf5454bd3",
+    "components/copy-button": "19702cc5b7f16e4d",
+    "components/description-list": "7739387f87d74077",
+    "components/dialog": "3bc3e3ffcbb5a8c2",
+    "components/divider": "07bbb99d58e652ba",
+    "components/empty-state": "f9bef40ee55b212a",
+    "components/floating-action": "b0155b573126c865",
+    "components/form-field": "6d827bf2d951a53d",
+    "components/grid": "3985b0544fe40bc2",
+    "components/input": "de739e5dec41a757",
+    "components/kbd": "3b49251a319cee63",
+    "components/loader": "405672f927dd645d",
+    "components/masonry": "00c8b58913579fb4",
+    "components/match": "0b4fac7925b28633",
+    "components/menu": "1649e3b767807a39",
+    "components/notification": "d06333b296c7dcc6",
+    "components/otp-input": "c6a8e90bd94aede0",
+    "components/pagination": "ebff1a918ef02571",
+    "components/picture": "61b21fcec330944a",
+    "components/progress-steps": "880b82b4ade82b67",
+    "components/query-error": "50cf76f7c68d87b5",
+    "components/radio-group": "c6a8f12d923427c8",
+    "components/scheduler": "51e5ff77868179e6",
+    "components/scrollable": "f324969dd821071d",
+    "components/scrollbar": "8d47a83581db5854",
+    "components/select": "2c1a65dd660cb3f6",
+    "components/select-panel": "2d6669ef26a3e822",
+    "components/skeleton": "4a9b8f56a4d2f51f",
+    "components/slider": "dead62008c1fd01d",
+    "components/standings": "c1c824802ee9fc58",
+    "components/stat-tile": "6669fe3e05b674b6",
+    "components/stream": "2880babbcd85c922",
+    "components/switch": "46ce9acae6546eb6",
+    "components/table": "09d0f3cf25e7a7e7",
+    "components/tabs": "8d76126d12ac46de",
+    "components/textarea": "c2fde5d09d2f49d8",
+    "components/timeline": "254df2f6d83f2468",
+    "components/toolbar": "77067553762e0796",
+    "components/tooltip": "e3bb771154f0b489",
+    "components/tree": "3f3a8dfbbfc962ac",
+    "fixtures.ts": "909089fbef7b8f34"
+  },
   "rounds": [
     {
       "key": "r1",
       "title": "Anordnung des Heros",
-      "note": "Anordnung des Heros"
+      "note": "Drei Anordnungen derselben Teile (Hintergrundbild, Titel-Logo, Metazeile, „Mehr erfahren“-Button aus components/button a): a das alte Karussell mit Nachbarn, b randlos mit Inhalt unten links, c geteilt mit Textspalte links. Gezeigt am Desktop und Handy, mit Serie, Film und einem Titel ohne Logo."
     }
   ],
   "variantInfo": {
     "a": {
       "authors": ["claude-opus-5-5"],
       "round": "r1",
-      "note": "Variante a."
+      "note": "Das alte Karussell: mittige Bühne 960×434 mit halb sichtbaren, abgedunkelten Nachbarn, Inhalt mittig unten, runde Pfeile am Desktop. Kostet: Nachbarn kosten Breite und Bildfläche; der Inhalt steht mittig über dem hellsten Teil vieler Bilder."
     },
     "b": {
       "authors": ["claude-opus-5-5"],
       "round": "r1",
-      "note": "Variante b."
+      "note": "Randlos über die volle Breite, Inhalt links unten über einem Verlauf von links und unten, keine Nachbarn, kleine Punkte für die Position. Kostet: kein Vorschau-Reiz auf den nächsten Titel; das Bild wird stärker beschnitten und links abgedunkelt."
     },
     "c": {
       "authors": ["claude-opus-5-5"],
       "round": "r1",
-      "note": "Variante c."
+      "note": "Geteilt: Bild rechts, Logo, Metazeile und Button links in einer Spalte auf der Seitenfläche; am Handy Bild oben, Text darunter. Kostet: das Bild zeigt nur gut die Hälfte, der Hero wirkt ruhiger und weniger filmisch."
     }
   },
-  "cases": ["series-desktop", "film-desktop", "no-logo-desktop", "series-phone", "film-phone", "no-logo-phone"]
+  "readyContent": {
+    "a": "1af75d340ce68e6a",
+    "b": "02bfb8f6230bb3f1",
+    "c": "bf37f0d15cd40fb6"
+  },
+  "readyActions": {
+    "a": {
+      "elements/hero": []
+    },
+    "b": {
+      "elements/hero": []
+    },
+    "c": {
+      "elements/hero": []
+    }
+  },
+  "cases": ["series-desktop", "film-desktop", "no-logo-desktop", "series-phone", "film-phone", "no-logo-phone"],
+  "notCases": [
+    {
+      "value": "Katalog",
+      "reason": "Navigationslabel des Kopfbereichs, der über dem alten Hero lag; der Kopf ist ein eigenes Element (elements/header), der Hero zeichnet nur seine eigenen Teile.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-05T14:22:12.364Z"
+    },
+    {
+      "value": "Neuerscheinungen",
+      "reason": "Navigationslabel des Kopfbereichs, der über dem alten Hero lag; der Kopf ist ein eigenes Element (elements/header), der Hero zeichnet nur seine eigenen Teile.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-05T14:22:12.626Z"
+    },
+    {
+      "value": "Wunschliste",
+      "reason": "Navigationslabel des Kopfbereichs, der über dem alten Hero lag; der Kopf ist ein eigenes Element (elements/header), der Hero zeichnet nur seine eigenen Teile.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-05T14:22:12.877Z"
+    },
+    {
+      "value": "Rangliste",
+      "reason": "Navigationslabel des Kopfbereichs, der über dem alten Hero lag; der Kopf ist ein eigenes Element (elements/header), der Hero zeichnet nur seine eigenen Teile.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-05T14:22:13.126Z"
+    },
+    {
+      "value": "Neuheiten",
+      "reason": "Navigationslabel des Kopfbereichs, der über dem alten Hero lag; der Kopf ist ein eigenes Element (elements/header), der Hero zeichnet nur seine eigenen Teile.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-05T14:22:13.381Z"
+    },
+    {
+      "value": "Konto",
+      "reason": "Navigationslabel des Kopfbereichs, der über dem alten Hero lag; der Kopf ist ein eigenes Element (elements/header), der Hero zeichnet nur seine eigenen Teile.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-05T14:22:13.654Z"
+    },
+    {
+      "value": "off",
+      "reason": "„off“ ist der Ambient-Schalter der alten Vorschau (data-ambient=on|off), ein Werkzeug zum Vergleichen, kein Zustand des Heros; der Hero zeigt den Schein immer.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-05T14:22:13.930Z"
+    }
+  ],
+  "mergeHold": {
+    "reason": "new part, the user merges",
+    "at": "2026-12-05T14:27:05.209Z"
+  },
+  "autoMergeForecast": {
+    "merges": false,
+    "reason": "new part, the user merges",
+    "contents": {
+      "a": "1af75d340ce68e6a",
+      "b": "02bfb8f6230bb3f1",
+      "c": "bf37f0d15cd40fb6"
+    },
+    "at": "2026-12-05T14:24:14.523Z"
+  },
+  "recommended": "b"
 }
