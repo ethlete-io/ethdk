@@ -117,6 +117,50 @@ const defaultCiAttempt = ({ cwd, run, partial = false }) => {
 /** The newest (highest databaseId) of `runs`, undefined when there is none. */
 const newestRun = (runs) => runs.reduce((a, b) => (!a || b.databaseId > a.databaseId ? b : a), undefined);
 
+const HOTFIX_AREAS = [
+  { name: 'Studio', job: /studio|webkit design/i, paths: ['apps/ethlete-studio/', 'libs/studio/', '.ethlete/design/'] },
+  { name: 'Timetrack', job: /timetrack/i, paths: ['apps/timetrack/', 'libs/timetrack/'] },
+];
+
+const SUMMARY_JOB = /(^|\/ )(Apps|All) verified$/;
+
+const hotfixVerdict = ({ redJobs, changedPaths, hotfix, run }) => {
+  const outside = redJobs.filter(
+    (job) => !SUMMARY_JOB.test(job.name) && !HOTFIX_AREAS.some((area) => area.job.test(job.name)),
+  );
+  if (outside.length)
+    return {
+      ok: false,
+      message: `--hotfix passes only over red Studio or Timetrack jobs; ${CI_WORKFLOW} run ${run.databaseId} (${run.url}) also has ${outside.map((job) => job.name).join(', ')} red; nothing pushed.`,
+    };
+  if (!changedPaths)
+    return { ok: false, message: '--hotfix: the paths of the pushed range could not be read; nothing pushed.' };
+  const areas = HOTFIX_AREAS.filter((area) => redJobs.some((job) => area.job.test(job.name)));
+  if (!areas.length)
+    return {
+      ok: false,
+      message: `--hotfix: ${CI_WORKFLOW} run ${run.databaseId} (${run.url}) has only summary jobs red; nothing pushed.`,
+    };
+  const touched = changedPaths.filter((path) => areas.some((area) => area.paths.some((p) => path.startsWith(p))));
+  if (touched.length)
+    return {
+      ok: false,
+      message: `--hotfix: the pushed range touches ${touched.join(', ')}, which the red jobs of ${CI_WORKFLOW} run ${run.databaseId} check; nothing pushed.`,
+    };
+  return {
+    ok: true,
+    notice: `hotfix over red ${CI_WORKFLOW} run ${run.databaseId} (${run.url}), red ${areas.map((area) => area.name).join(' and ')} jobs untouched: ${hotfix}`,
+  };
+};
+
+const defaultChangedPaths = ({ cwd, sha, remote, branch }) => {
+  const result = spawnSync('git', ['diff', '--name-only', `refs/remotes/${remote}/${branch}`, sha], {
+    cwd,
+    encoding: 'utf8',
+  });
+  return result.status === 0 ? result.stdout.split('\n').filter(Boolean) : undefined;
+};
+
 const defaultWatch = ({ cwd, id }) =>
   spawnSync('gh', ['run', 'watch', String(id), '--exit-status'], { cwd, stdio: 'ignore' }).status;
 
@@ -124,8 +168,21 @@ const defaultWatch = ({ cwd, id }) =>
  * Judges the newest CI run of the pushed head: `{ ok: true }` when its latest attempt has no red jobs or no run exists,
  * otherwise `{ ok: false, message }`. With `wait` an unfinished run is watched to its end first.
  * `fixesRed` (a run id) lets the push pass, with a `notice`, only over that exact run with red jobs, finished or still running.
+ * `hotfix` (a reason) lets it pass over a finished run whose red jobs are all Studio or Timetrack jobs that no path in
+ * `changedPaths` reaches.
  */
-export const ciGate = ({ runs, reread, readAttempt, wait = false, watch, remote, branch, fixesRed }) => {
+export const ciGate = ({
+  runs,
+  reread,
+  readAttempt,
+  wait = false,
+  watch,
+  remote,
+  branch,
+  fixesRed,
+  hotfix,
+  changedPaths,
+}) => {
   if (!runs)
     return {
       ok: false,
@@ -168,12 +225,14 @@ export const ciGate = ({ runs, reread, readAttempt, wait = false, watch, remote,
         ok: true,
         notice: `pushing over red ${CI_WORKFLOW} run ${run.databaseId} (${run.url}) via --fixes-red`,
       };
+    if (hotfix !== undefined)
+      return hotfixVerdict({ redJobs: attempt.redJobs, changedPaths: changedPaths?.(), hotfix, run });
     const mismatch =
       fixesRed === undefined ? '' : ` --fixes-red ${fixesRed} does not match the newest run ${run.databaseId}.`;
     const jobs = attempt.redJobs.map((job) => `${job.name} (${job.conclusion})`).join(', ');
     return {
       ok: false,
-      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} has red jobs in attempt ${attempt.number} (${run.url}): ${jobs}; nothing pushed.${mismatch} Fix it before pushing on top; if this push fixes it: --fixes-red ${run.databaseId}`,
+      message: `${CI_WORKFLOW} run ${run.databaseId} of ${remote}/${branch} has red jobs in attempt ${attempt.number} (${run.url}): ${jobs}; nothing pushed.${mismatch} Fix it before pushing on top; if this push fixes it: --fixes-red ${run.databaseId}; a hotfix that leaves the red Studio or Timetrack jobs alone: --hotfix <reason>`,
     };
   }
   return { ok: true };
@@ -201,6 +260,8 @@ export const pushNext = ({
   wait = false,
   watch = defaultWatch,
   fixesRed,
+  hotfix,
+  changedPaths = defaultChangedPaths,
 }) => {
   const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).stdout.trim();
   for (const line of uncommittedDesignRecordLines({ cwd })) log(line);
@@ -222,6 +283,8 @@ export const pushNext = ({
     remote,
     branch,
     fixesRed,
+    hotfix,
+    changedPaths: () => changedPaths({ cwd, sha, remote, branch }),
   });
   if (gate.notice) log(`push-next: ${gate.notice}`);
   if (!gate.ok) {
@@ -260,6 +323,17 @@ export const pushNext = ({
   return 0;
 };
 
+const hotfixArg = (argv) => {
+  const at = argv.indexOf('--hotfix');
+  if (at === -1) return undefined;
+  const reason = argv[at + 1];
+  if (!reason || reason.startsWith('--')) {
+    console.error('push-next: --hotfix needs a reason');
+    process.exit(2);
+  }
+  return reason;
+};
+
 const fixesRedArg = (argv) => {
   const at = argv.indexOf('--fixes-red');
   if (at === -1) return undefined;
@@ -278,6 +352,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       dryRun: process.argv.includes('--dry-run'),
       wait: process.argv.includes('--wait'),
       fixesRed: fixesRedArg(process.argv),
+      hotfix: hotfixArg(process.argv),
     }),
   );
 }

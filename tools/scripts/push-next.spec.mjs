@@ -503,3 +503,103 @@ test('--fixes-red does not pass an unfinished run without a red job, or an unrea
   );
   assert.equal(gated(t, { ciRuns: () => [], fixesRed: '46149853627' }).pushed, true);
 });
+
+const redRun = (...names) =>
+  ciRun({
+    status: 'completed',
+    attempt: { status: 'completed', number: 1, redJobs: names.map((name) => ({ name, conclusion: 'failure' })) },
+  });
+
+const run47527798476 = () =>
+  redRun('ci-apps / Studio e2e (6/15)', 'ci-apps / Studio verified', 'ci-apps / Apps verified', 'All verified');
+
+test('--hotfix passes over red Studio jobs when the range leaves Studio alone, and logs the reason', (t) => {
+  const passed = gated(t, {
+    ciRuns: () => [run47527798476()],
+    hotfix: 'B1197 scroll-top live in fifagg',
+    changedPaths: () => ['libs/core/src/lib/router.ts', '.changeset/b1197.md'],
+  });
+  assert.equal(passed.code, 0);
+  assert.equal(passed.pushed, true);
+  assert.ok(
+    passed.lines.includes(
+      'push-next: hotfix over red CI (Next) run 46149853627 (https://github.com/ethlete-io/ethdk/actions/runs/46149853627), red Studio jobs untouched: B1197 scroll-top live in fifagg',
+    ),
+  );
+});
+
+test('--hotfix is refused when the range touches the area of a red job', (t) => {
+  for (const path of ['apps/ethlete-studio/src/main.ts', 'libs/studio/src/bin.ts', '.ethlete/design/config.json']) {
+    const refused = gated(t, {
+      ciRuns: () => [run47527798476()],
+      hotfix: 'live defect',
+      changedPaths: () => ['libs/core/a.ts', path],
+    });
+    assert.equal(refused.code, 1, path);
+    assert.equal(refused.pushed, false);
+    assert.match(refused.lines.at(-1), new RegExp(`touches ${path.replace(/\./g, '\\.')}, which the red jobs`));
+  }
+  const timetrack = gated(t, {
+    ciRuns: () => [redRun('ci-apps / Timetrack e2e')],
+    hotfix: 'live defect',
+    changedPaths: () => ['apps/ethlete-studio/src/main.ts'],
+  });
+  assert.equal(timetrack.pushed, true);
+});
+
+test('--hotfix is refused over a red SDK job, only summary jobs, an unfinished run or unreadable paths', (t) => {
+  const sdk = gated(t, {
+    ciRuns: () => [redRun('ci / Unit tests', 'ci-apps / Studio e2e (6/15)', 'All verified')],
+    hotfix: 'live defect',
+    changedPaths: () => [],
+  });
+  assert.equal(sdk.pushed, false);
+  assert.match(sdk.lines.at(-1), /also has ci \/ Unit tests red/);
+
+  const summary = gated(t, { ciRuns: () => [redRun('All verified')], hotfix: 'x', changedPaths: () => [] });
+  assert.equal(summary.pushed, false);
+  assert.match(summary.lines.at(-1), /only summary jobs red/);
+
+  const running = gated(t, {
+    ciRuns: () => [
+      ciRun({
+        status: 'in_progress',
+        attempt: {
+          status: 'in_progress',
+          number: 1,
+          redJobs: [{ name: 'ci-apps / Studio e2e (6/15)', conclusion: 'failure' }],
+        },
+      }),
+    ],
+    hotfix: 'x',
+    changedPaths: () => [],
+  });
+  assert.equal(running.pushed, false);
+  assert.match(running.lines.at(-1), /is in_progress/);
+
+  const unreadable = gated(t, { ciRuns: () => [run47527798476()], hotfix: 'x', changedPaths: () => undefined });
+  assert.equal(unreadable.pushed, false);
+  assert.match(unreadable.lines.at(-1), /paths of the pushed range could not be read/);
+});
+
+test('--hotfix reads the pushed range from git', (t) => {
+  const { origin, mac, mirror } = setup(t);
+  mkdirSync(join(mac, 'libs/studio'), { recursive: true });
+  writeFileSync(join(mac, 'libs/studio/x.ts'), '');
+  run(mac, 'add', 'libs/studio/x.ts');
+  run(mac, 'commit', '-q', '-m', 'studio');
+  const sha = run(mac, 'rev-parse', 'HEAD');
+  writeVerdict(mirror, sha, 'green');
+  const lines = [];
+  const code = pushNext({
+    cwd: mac,
+    suite: () => 0,
+    holder: 'mac',
+    log: (l) => lines.push(l),
+    ciRuns: () => [run47527798476()],
+    hotfix: 'x',
+  });
+  assert.equal(code, 1);
+  assert.equal(originRef(origin, 'refs/heads/next') === sha, false);
+  assert.match(lines.at(-1), /touches libs\/studio\/x\.ts/);
+});
