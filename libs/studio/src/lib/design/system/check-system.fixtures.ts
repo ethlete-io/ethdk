@@ -29,7 +29,7 @@ export const componentsBaseInstalled = (target: string) => {
 
     return true;
   } catch (error) {
-    if (process.env['CI']) throw error;
+    if (process.env['GITHUB_ACTIONS']) throw error;
 
     return false;
   }
@@ -38,7 +38,7 @@ export const componentsBaseInstalled = (target: string) => {
 export const componentsDistBuilt = (repo: string) => {
   const built = existsSync(join(repo, 'dist/libs/components'));
 
-  if (!built && process.env['CI']) throw new Error('dist/libs/components is not built');
+  if (!built && process.env['GITHUB_ACTIONS']) throw new Error('dist/libs/components is not built');
 
   return built;
 };
