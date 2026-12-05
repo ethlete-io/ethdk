@@ -199,6 +199,14 @@ const frameSizeOf = (frame: HTMLElement) => {
 
 const frameKeyOf = (row: SketchRow, state: string) => `${row.key} ${state}`;
 
+type ShownRowsSource = { scope: string; listed: SketchRow[]; rows: SketchRow[]; pending: boolean };
+
+const keptFramesOf = (listed: SketchRow[], kept: SketchRow[]) => {
+  const keys = new Set(kept.flatMap((row) => row.shots.map((shot) => frameKeyOf(row, shot.state))));
+
+  return listed.map((row) => ({ ...row, shots: row.shots.filter((shot) => keys.has(frameKeyOf(row, shot.state))) }));
+};
+
 const zoomOf = (camera: 'fit' | '100' | Camera): FrameZoom =>
   camera === 'fit' ? 'fit' : camera === '100' ? 1 : camera.zoom;
 
@@ -441,7 +449,18 @@ export class SketchesComponent {
           .map((row) => row.key),
       ),
   );
-  public shownRows = computed(() => this.shownRowsOf());
+  private shownRowsSource = computed<ShownRowsSource>(() => ({
+    scope: `${this.part()} ${this.round()}`,
+    listed: this.listedRows(),
+    rows: this.shownRowsOf(),
+    pending: this.pendingRows().size > 0,
+  }));
+  public shownRows = linkedSignal<ShownRowsSource, SketchRow[]>({
+    source: this.shownRowsSource,
+    computation: ({ scope, listed, rows, pending }, previous) =>
+      pending && previous?.source.scope === scope ? keptFramesOf(listed, [...previous.value, ...rows]) : rows,
+    equal,
+  });
   protected stageStates = computed(() => statesOf(this.shownRows()));
   protected dropping = computed(
     () =>
