@@ -6,7 +6,14 @@ import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { isEditSketch } from './system/sketch/merged-parts';
 import { overlaySketch } from './system/sketch/overlay';
 import { rejectionOf, Sketch, SketchNotCase, writeSketchFile } from './system/sketch/sketch';
-import { readSourceFiles, SourceFile, sourceLabelsOf, sourcePathOf, sourceStatesOf } from './source-labels';
+import {
+  readSourceFiles,
+  readSourceNotes,
+  SourceFile,
+  sourceLabelsOf,
+  sourcePathOf,
+  sourceStatesOf,
+} from './source-labels';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
 import { freshTargetsOf } from './system/sketch/interaction-round';
 import { INTERACTIONS } from './force-interactions';
@@ -274,22 +281,25 @@ export const missingCaseLinesOf = async (options: Parameters<typeof caseLinesOf>
   (await caseLinesOf(options)).refusals;
 
 const sourceFiles = new Map<string, SourceFile[]>();
+const sourceNotes = new Map<string, SourceFile[]>();
 
 const sourceOf = (options: {
   target: string;
   product: ResolvedProduct;
   sketch: Sketch;
-}): { files: SourceFile[]; name: string } | null => {
+}): { files: SourceFile[]; notes: SourceFile[]; name: string } | null => {
   const source = options.product.config.source;
 
   if (!source || isEditSketch(options.sketch)) return null;
 
   const path = sourcePathOf(source, options.target);
   const files = sourceFiles.get(path) ?? readSourceFiles(path);
+  const notes = sourceNotes.get(path) ?? readSourceNotes(path);
 
   sourceFiles.set(path, files);
+  sourceNotes.set(path, notes);
 
-  return { files, name: options.sketch.target.split('/').pop() ?? '' };
+  return { files, notes, name: options.sketch.target.split('/').pop() ?? '' };
 };
 
 /** The source labels of the sketch's target on a product with a `source`; an edit sketch and a product without one have none. */

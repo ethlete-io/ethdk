@@ -7,6 +7,7 @@ export type SourceFile = { path: string; text: string };
 
 const MARKUP_FILES = new Set(['.html', '.htm']);
 const SCRIPT_FILES = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx']);
+const NOTE_FILES = new Set(['.md', '.markdown', '.txt']);
 const MAX_FILE_BYTES = 8_000_000;
 const MAX_FILES = 400;
 const MAX_LABEL_LENGTH = 24;
@@ -451,8 +452,14 @@ const groupStatesOf = (files: SourceFile[]) => {
  * `data-[x=y]` or `group-data-[x=y]` variant is `y` (`group-data-[catalog-mode=scrolled]` is `scrolled`), a boolean
  * `y` is no state. An element inside a mapped one adds none of its own states, and a group state counts only for a
  * group the mapped element or one inside it opens. A layout part (`layoutPart`) with a mapped element that styles no state takes the `group-data-[x=y]` variants of the whole source whose group no element opens with that data attribute.
+ * A layout part with a scroll state also takes each scroll behaviour its `notes` describe (see `scrollNoteStatesOf`).
  */
-export const sourceStatesOf = (options: { files: SourceFile[]; name: string; layoutPart?: boolean }): string[] => {
+export const sourceStatesOf = (options: {
+  files: SourceFile[];
+  name: string;
+  layoutPart?: boolean;
+  notes?: SourceFile[];
+}): string[] => {
   const words = options.name
     .toLowerCase()
     .split(/[-_]/u)
@@ -469,9 +476,29 @@ export const sourceStatesOf = (options: { files: SourceFile[]; name: string; lay
   );
   const own = named ? options.files.flatMap(({ text }) => elementStatesOf(text, named)) : [];
   const states = own.length > 0 || !named || !options.layoutPart ? own : groupStatesOf(options.files);
+  const scrolls = options.layoutPart && states.some((state) => state.includes('scroll'));
 
-  return [...new Set(states)];
+  return [...new Set(scrolls ? [...states, ...scrollNoteStatesOf(options.notes ?? [])] : states)];
 };
+
+const SCROLL_BEHAVIOURS: [RegExp, string][] = [
+  [/\bhid(?:es?|den|ing)\b/iu, 'hidden'],
+  [/\bcollaps(?:es?|ed|ing)\b/iu, 'collapsed'],
+];
+
+const SENTENCE_BREAK = /(?<=[.!?;])\s+|\n\s*\n|\n\s*[-*]\s+/u;
+
+/** The states a sentence of the source's notes gives the chrome on scrolling: `Chrome hides scrolling down` is `hidden`. */
+export const scrollNoteStatesOf = (notes: SourceFile[]): string[] => [
+  ...new Set(
+    notes.flatMap(({ text }) =>
+      text
+        .split(SENTENCE_BREAK)
+        .filter((sentence) => /\bscroll/iu.test(sentence))
+        .flatMap((sentence) => SCROLL_BEHAVIOURS.filter(([verb]) => verb.test(sentence)).map(([, state]) => state)),
+    ),
+  ),
+];
 
 /** The path config `source` names, `~` resolved against the home directory and a relative path against `root`. */
 export const sourcePathOf = (source: string, root: string) =>
@@ -484,7 +511,14 @@ export const sourcePathOf = (source: string, root: string) =>
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage']);
 
 /** The markup and script files under `path` (or `path` itself), skipping dot and dependency folders. */
-export const readSourceFiles = (path: string): SourceFile[] => {
+export const readSourceFiles = (path: string): SourceFile[] =>
+  filesUnder(path, (extension) => MARKUP_FILES.has(extension) || SCRIPT_FILES.has(extension));
+
+/** The prose notes (Markdown, text) under `path`, as `readSourceFiles` walks it. */
+export const readSourceNotes = (path: string): SourceFile[] =>
+  filesUnder(path, (extension) => NOTE_FILES.has(extension));
+
+const filesUnder = (path: string, takes: (extension: string) => boolean): SourceFile[] => {
   const files: SourceFile[] = [];
   const walk = (at: string) => {
     if (files.length >= MAX_FILES) return;
@@ -501,8 +535,7 @@ export const readSourceFiles = (path: string): SourceFile[] => {
 
     const extension = extname(at).toLowerCase();
 
-    if ((MARKUP_FILES.has(extension) || SCRIPT_FILES.has(extension)) && stat.size <= MAX_FILE_BYTES)
-      files.push({ path: at, text: readFileSync(at, 'utf8') });
+    if (takes(extension) && stat.size <= MAX_FILE_BYTES) files.push({ path: at, text: readFileSync(at, 'utf8') });
   };
 
   walk(path);

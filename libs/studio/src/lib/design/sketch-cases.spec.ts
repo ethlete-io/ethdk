@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { readConfig } from './design-config';
 import { interactionRows } from '../../../design/interaction-rows';
 import { addCases, caseLinesOf, casesOf, dismissCase, missingCaseLinesOf, readCases } from './sketch-cases';
-import { sourceLabelsOf, sourceStatesOf } from './source-labels';
+import { readSourceFiles, readSourceNotes, sourceLabelsOf, sourceStatesOf } from './source-labels';
 import { resolveProduct } from './system/resolve-product';
 import { interactionRoundLinesOf } from './system/sketch/interaction-round';
 import { addVariant, createSketch, readSketch, Sketch } from './system/sketch/sketch';
@@ -396,5 +396,54 @@ describe('source labels', () => {
         load: loadOf({ a: runCard, b: runCard }),
       }),
     ).toEqual([]);
+  });
+});
+
+// The source of client run 2026-12-05-1454: its notes say the chrome hides on scrolling down, its markup styles only scrolled.
+const run1454Source = join(__dirname, '__fixtures__', 'b1199-alter-katalog');
+const run1454States = (name: string, layoutPart: boolean) =>
+  sourceStatesOf({ files: readSourceFiles(run1454Source), notes: readSourceNotes(run1454Source), name, layoutPart });
+
+const appShellSketch = () => {
+  const target = mkdtempSync(join(tmpdir(), 'cli-design-sketch-cases-1454-'));
+
+  cpSync(join(__dirname, 'system', '__fixtures__'), target, { recursive: true });
+
+  const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+  const sketch = createSketch({
+    product,
+    sketch: { layer: 'elements', name: 'app-shell' },
+    variants: ['a', 'b'],
+  }) as Sketch;
+
+  return { product, sketch };
+};
+
+describe('scroll behaviours of the source notes', () => {
+  it('refuses the app shell of client run 2026-12-05-1454 that draws no state for the chrome hidden on scrolling', async () => {
+    const shell = appShellSketch();
+    const runShell = {
+      states: states('desktop-top', 'desktop-scrolled', 'desktop-menu', 'phone-top', 'phone-scrolled'),
+    };
+    const lines = await caseLinesOf({
+      product: shell.product,
+      sketch: addCases(shell.sketch, ['desktop', 'phone', 'top', 'scrolled']),
+      states: run1454States('app-shell', true),
+      load: loadOf({ a: runShell, b: runShell }),
+    });
+
+    expect(lines.refusals).toEqual(
+      ['a', 'b'].map(
+        (variant) =>
+          `elements/app-shell ${variant}: no state draws hidden, which the source design shows - ` +
+          'draw a state named after each case; a case never waits for a later round',
+      ),
+    );
+  });
+
+  it('gives the scroll behaviours only to a layout part with a scroll state', () => {
+    expect(run1454States('app-shell', true)).toEqual(['scrolled', 'hidden']);
+    expect(run1454States('app-shell', false)).toEqual([]);
+    expect(run1454States('hero', true)).toEqual([]);
   });
 });
