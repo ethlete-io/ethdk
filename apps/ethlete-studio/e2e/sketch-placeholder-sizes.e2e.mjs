@@ -59,7 +59,9 @@ const coldListings = async (page, slowFrame) => {
   await page.route(
     (url) => /__design\/(sketches|system)/.test(url.pathname),
     async (route) => {
-      const response = await route.fetch();
+      const fetchStart = Date.now();
+      const response = await route.fetch({ timeout: CELLS_TIMEOUT_MS });
+      console.log(`listing fetch ${new URL(route.request().url()).pathname} ${Date.now() - fetchStart} ms`);
       const text = await response.text();
       const parsed = (() => {
         try {
