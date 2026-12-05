@@ -243,6 +243,43 @@ describe('the sketch listing tiers', () => {
     expect(await kept()).toEqual([]);
   });
 
+  it('names a compare in the kept listing while it still waits for its first picture', async () => {
+    const target = acme();
+    const module = { default: { note: 'n', states: { one: {} }, render: () => ({ body: 'x' }) } };
+    let loadStarted = () => undefined as void;
+    let finishLoad = () => undefined as void;
+    const loading = new Promise<void>((resolve) => (loadStarted = resolve));
+    const loaded = new Promise<void>((resolve) => (finishLoad = resolve));
+    const waitingLoad = async () => {
+      loadStarted();
+      await loaded;
+
+      return module;
+    };
+    const pictureOf = vi.fn<PictureOf>(async () => ({
+      png: encodePng({ width: 8, height: 8, data: Buffer.alloc(8 * 8 * 4, 255) }),
+      marks: [],
+    }));
+    const kept = async () =>
+      (
+        await listing(target, '&comparisons=kept', async () => module, {
+          pictureOf: async () => Promise.reject(new Error('not kept')),
+        })
+      ).comparing;
+    const compare = listing(target, '&sketch=components/card', waitingLoad, { pictureOf });
+
+    try {
+      await loading;
+      expect(pictureOf).not.toHaveBeenCalled();
+      expect(await kept()).toEqual(['components/card']);
+    } finally {
+      finishLoad();
+      await compare;
+    }
+
+    expect(await kept()).toEqual([]);
+  });
+
   it('returns Studio sketch rule results before an unrelated sketch can draw', async () => {
     const target = acme();
     const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
