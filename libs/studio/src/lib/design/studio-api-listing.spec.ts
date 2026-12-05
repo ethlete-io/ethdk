@@ -14,6 +14,7 @@ import { CheckSketches, openSketchListingAt } from './system/sketch/sketch-check
 
 type Listed = {
   comparisons?: 'kept';
+  comparing?: string[];
   sketches: {
     target: string;
     dir: string;
@@ -206,6 +207,40 @@ describe('the sketch listing tiers', () => {
     expect(unchangedOf(await fresh)).toEqual([undefined, ['one']]);
     await open();
     expect(unchangedOf(await poll())).toEqual([[], ['one']]);
+  });
+
+  it('names the sketches a compare runs for in the kept listing, also after a file change, and none once it ends', async () => {
+    const target = acme();
+    let drawStarted = () => undefined as void;
+    let finishDraw = () => undefined as void;
+    const drawing = new Promise<void>((resolve) => (drawStarted = resolve));
+    const draw = new Promise<void>((resolve) => (finishDraw = resolve));
+    const load = async () => ({ default: { note: 'n', states: { one: {} }, render: () => ({ body: 'x' }) } });
+    const pictureOf: PictureOf = async ({ kept }) => {
+      if (kept) throw new Error('not kept');
+
+      drawStarted();
+      await draw;
+
+      return { png: encodePng({ width: 8, height: 8, data: Buffer.alloc(8 * 8 * 4, 255) }), marks: [] };
+    };
+    const kept = async () => (await listing(target, '&comparisons=kept', load, { pictureOf })).comparing;
+
+    expect(await kept()).toEqual([]);
+
+    const compare = listing(target, '&sketch=components/card', load, { pictureOf });
+
+    try {
+      await drawing;
+      expect(await kept()).toEqual(['components/card']);
+      detachRunningListings();
+      expect(await kept()).toEqual(['components/card']);
+    } finally {
+      finishDraw();
+      await compare;
+    }
+
+    expect(await kept()).toEqual([]);
   });
 
   it('returns Studio sketch rule results before an unrelated sketch can draw', async () => {

@@ -595,7 +595,12 @@ export type SketchTargetChanges = {
 /** `variant` and `author` are `null` or missing in a report written before they were recorded. */
 export type SketchReport = { message: string; updatedAt: string; variant: string | null; author?: string | null };
 
-export type ListedSketches = { sketches: ListedSketch[]; unreadable: SystemProblem[]; comparisons?: 'kept' };
+export type ListedSketches = {
+  sketches: ListedSketch[];
+  unreadable: SystemProblem[];
+  comparisons?: 'kept';
+  comparing?: string[];
+};
 
 export type SketchAddress = { port: number; product: string; sketch: string };
 

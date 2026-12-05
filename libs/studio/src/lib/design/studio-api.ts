@@ -610,6 +610,7 @@ const listingOf = async ({
         ),
     { since },
   );
+  const comparing = compare ? [] : comparingOf({ checkout: target, product: product.name, sketches });
   if (compare && asked.pictureOf) asked.warmRenderer?.();
 
   const { pictureOf } = asked;
@@ -703,12 +704,24 @@ const listingOf = async ({
     body: {
       sketches: listedSketches,
       unreadable: unreadable.map((problem) => problemOf({ target, problem })),
-      ...(!light && !compare ? { comparisons: 'kept' } : {}),
+      ...(!light && !compare ? { comparisons: 'kept', comparing } : {}),
     },
   };
 };
 
 const runningListings = new Map<string, ReturnType<typeof startedListing>>();
+
+type RunningCompare = { checkout: string; product: string; sketch: string | null };
+
+const runningCompares = new Set<RunningCompare>();
+
+const comparingOf = ({ checkout, product, sketches }: { checkout: string; product: string; sketches: Sketch[] }) => {
+  const running = [...runningCompares].filter((one) => one.checkout === checkout && one.product === product);
+
+  return sketches
+    .map((sketch) => sketch.target)
+    .filter((sketch) => running.some((one) => one.sketch === null || one.sketch === sketch));
+};
 
 /**
  * Lets the next sketch listing start anew instead of joining one that started before a file changed. A running listing
@@ -750,6 +763,10 @@ const startedListing = ({
     );
   };
   const pendingLog = timer(50_000).subscribe(logPending);
+  const running: RunningCompare | null = compare
+    ? { checkout: asked.target, product: product.name, sketch: asked.url.searchParams.get('sketch') }
+    : null;
+  if (running) runningCompares.add(running);
   const listing = {
     askers: 0,
     stop,
@@ -764,6 +781,7 @@ const startedListing = ({
     }).finally(() => {
       pending = false;
       pendingLog.unsubscribe();
+      if (running) runningCompares.delete(running);
       if (runningListings.get(key) === listing) runningListings.delete(key);
     }),
   };
@@ -785,7 +803,8 @@ const startedListing = ({
  * `problems`: no rule check, so it answers before a full listing; it also draws a fitted shot of the product's part with
  * no picture and no recorded size, which the full listing leaves out. `?unchanged=no` answers without `problems`, and with the `unchanged` of a target only
  * while a full listing's comparison of the same sources is kept: no rule check, no pictures. `&targets=no` also leaves out `targets`: no part module loads.
- * `&comparisons=kept` lists rule problems and uses only kept comparisons for the product listing, marked by `comparisons: 'kept'`.
+ * `&comparisons=kept` lists rule problems and uses only kept comparisons for the product listing, marked by `comparisons: 'kept'`,
+ * with `comparing`: the sketches a compare of this server was running for when the listing started.
  * A listing asked while the same one runs gets that one's answer, unless `detachRunningListings` ran since it started; it stops when every client that asked for it has closed its request.
  * Each listing first runs the held automatic merges whose uncommitted files are gone.
  */

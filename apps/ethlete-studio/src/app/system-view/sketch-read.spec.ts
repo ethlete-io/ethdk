@@ -201,38 +201,32 @@ describe('sketchRead$', () => {
 
       return () => full;
     };
-    const kept = (...targets: object[]) => ({
-      sketches: [{ target: 'a', targets }],
+    const kept = (comparing?: string[]) => ({
+      sketches: [{ target: 'a', targets: [{ part: 'c/x', variant: 'a' }] }],
       unreadable: [],
       comparisons: 'kept',
+      ...(comparing ? { comparing } : {}),
     });
+    const listingsIn30s = async (answers: object[]) => {
+      const asked = fullListings(answers);
+      const subscription = sketchRead$({ port: 1, product: 'p' }).subscribe();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      subscription.unsubscribe();
+
+      return asked();
+    };
 
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
 
-    it('asks again while a target waits for its comparison and stops once every target has one', async () => {
-      const asked = fullListings([
-        kept({ part: 'c/x', variant: 'a' }),
-        kept({ part: 'c/x', variant: 'a', unchanged: [] }),
-      ]);
-      const subscription = sketchRead$({ port: 1, product: 'p' }).subscribe();
-
-      await vi.advanceTimersByTimeAsync(30_000);
-      subscription.unsubscribe();
-
-      expect(asked()).toBe(2);
+    it('asks again while the server compares a sketch and stops once it compares none', async () => {
+      expect(await listingsIn30s([kept(['a']), kept(['a']), kept([])])).toBe(3);
     });
 
-    it('does not ask again when every target is compared or failed to draw', async () => {
-      const asked = fullListings([
-        kept({ part: 'c/x', variant: 'a', unchanged: ['rest'] }, { part: 'c/y', variant: 'a', error: 'boom' }),
-      ]);
-      const subscription = sketchRead$({ port: 1, product: 'p' }).subscribe();
-
-      await vi.advanceTimersByTimeAsync(30_000);
-      subscription.unsubscribe();
-
-      expect(asked()).toBe(1);
+    it('does not ask again when the server compares nothing, also for a target without a kept comparison', async () => {
+      expect(await listingsIn30s([kept([])])).toBe(1);
+      expect(await listingsIn30s([kept()])).toBe(1);
     });
   });
 });
