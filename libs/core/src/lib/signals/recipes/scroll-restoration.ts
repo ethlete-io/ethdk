@@ -308,6 +308,21 @@ const getDeepestRouteConfig = (router: Router) => {
   return route.routeConfig;
 };
 
+const getParentRoute = (router: Router) => {
+  let route = router.routerState.snapshot.root;
+
+  while (route.firstChild) {
+    route = route.firstChild;
+  }
+
+  const parent = route.parent;
+
+  return {
+    routeConfig: parent?.routeConfig ?? null,
+    pathParams: Object.assign({}, ...(parent?.pathFromRoot ?? []).map((r) => r.params)) as Params,
+  };
+};
+
 const didPathParamsChange = (prevParams: Params, currParams: Params) =>
   [...new Set(Object.keys(prevParams).concat(Object.keys(currParams)))].some(
     (key) => prevParams[key] !== currParams[key],
@@ -359,6 +374,7 @@ export const setupScrollRestoration = (config: SetupScrollRestorationConfig = {}
     state: createRouterState(router),
     route: createRoute(router, location),
     routeConfig: getDeepestRouteConfig(router),
+    parent: getParentRoute(router),
   };
 
   let pendingRestore: (() => void) | null = null;
@@ -561,12 +577,16 @@ export const setupScrollRestoration = (config: SetupScrollRestorationConfig = {}
       state: createRouterState(router),
       route: createRoute(router, location),
       routeConfig: getDeepestRouteConfig(router),
+      parent: getParentRoute(router),
     };
 
     const prevState = prev.state;
     const currState = curr.state;
     const sameRouteConfig = prev.routeConfig !== null && prev.routeConfig === curr.routeConfig;
     const sameUrlNavigation = prev.route === curr.route;
+    const sameParent =
+      prev.parent.routeConfig === curr.parent.routeConfig &&
+      !didPathParamsChange(prev.parent.pathParams, curr.parent.pathParams);
     const didFragmentChange = prevState.fragment !== currState.fragment;
 
     prev = curr;
@@ -645,8 +665,8 @@ export const setupScrollRestoration = (config: SetupScrollRestorationConfig = {}
       }
     } else {
       const viaReturnRoute =
-        currState.data[ET_DISABLE_SCROLL_TOP_AS_RETURN_ROUTE] && prevState.data[ET_DISABLE_SCROLL_TOP];
-      const explicitly = currState.data[ET_DISABLE_SCROLL_TOP];
+        sameParent && currState.data[ET_DISABLE_SCROLL_TOP_AS_RETURN_ROUTE] && prevState.data[ET_DISABLE_SCROLL_TOP];
+      const explicitly = sameParent && currState.data[ET_DISABLE_SCROLL_TOP];
       const pathParamsChange =
         currState.data[ET_DISABLE_SCROLL_TOP_ON_PATH_PARAM_CHANGE] &&
         sameRouteConfig &&

@@ -41,10 +41,14 @@ through its `data`:
 }
 ```
 
-| Option              | Default | Description                                                                                                                                                                                     |
-| ------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `asReturnRoute`     | `false` | Only skip scroll-to-top when arriving here **from** an opted-out route.                                                                                                                         |
-| `onPathParamChange` | `false` | Also skip it when only a path param changed (e.g. `details/1` → `details/2`). Only needed together with `asReturnRoute: true` - a plain `routerDisableScrollTop()` already skips every arrival. |
+| Option              | Default | Description                                                                                                                                                                                                    |
+| ------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `asReturnRoute`     | `false` | Only skip scroll-to-top when arriving here **from** an opted-out route.                                                                                                                                        |
+| `onPathParamChange` | `false` | Also skip it when only a path param changed (e.g. `details/1` → `details/2`). Only needed together with `asReturnRoute: true` - a plain `routerDisableScrollTop()` already skips every arrival from a sibling. |
+
+An opted-out route keeps its offset only when the route being left has the same parent route with
+the same path params - a tab switch such as `team/:slug/overview` → `team/:slug/history`. Arriving
+from anywhere else (another parent, or the same parent with a different `:slug`) scrolls to top as usual.
 
 `asReturnRoute` describes a **pair** of routes, and both halves have to be marked. A route with
 `routerDisableScrollTop({ asReturnRoute: true })` keeps its offset only if the route being left was

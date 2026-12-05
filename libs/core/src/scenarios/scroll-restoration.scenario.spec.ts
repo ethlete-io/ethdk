@@ -4,7 +4,12 @@ import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NavigationEnd, provideRouter, Router, RouterOutlet } from '@angular/router';
 import { filter, firstValueFrom, Subject, take } from 'rxjs';
-import { registerScrollRestorationState, routerRestoreScroll, setupScrollRestoration } from '../index';
+import {
+  registerScrollRestorationState,
+  routerDisableScrollTop,
+  routerRestoreScroll,
+  setupScrollRestoration,
+} from '../index';
 import { Scenario, useScenario } from './harness';
 
 const createScroller = () => {
@@ -104,6 +109,84 @@ describe('scroll restoration scenarios', () => {
     s.flush();
 
     expect(scroller.el.scrollTop).toBe(0);
+  });
+});
+
+describe('scroll restoration with routes that disable scroll top', () => {
+  const scenario = useScenario({
+    providers: [
+      provideRouter([
+        {
+          path: 'team/:teamSlug',
+          children: [
+            { path: '', children: [], data: routerDisableScrollTop({ asReturnRoute: true }) },
+            { path: 'match-history', children: [], data: routerDisableScrollTop() },
+          ],
+        },
+        {
+          path: 'c/:competitionSlug',
+          children: [
+            { path: '', children: [], data: routerDisableScrollTop({ asReturnRoute: true }) },
+            { path: 'about', children: [], data: routerDisableScrollTop() },
+          ],
+        },
+      ]),
+      provideLocationMocks(),
+    ],
+  });
+
+  const setup = async (s: Scenario, startUrl: string) => {
+    const scroller = createScroller();
+    const c = s.consumer();
+
+    c.run(() => setupScrollRestoration({ scrollElement: scroller.el }));
+    await navigate(s, startUrl);
+    scroller.geometry.height = 2000;
+    scroller.el.scrollTop = 557;
+
+    return { scroller, c };
+  };
+
+  it('scrolls to top when leaving a flagged page for a flagged page under another parent', async () => {
+    const s = scenario();
+    const { scroller, c } = await setup(s, '/team/club/match-history?match-details=1');
+
+    await navigate(s, '/c/cup');
+
+    expect(scroller.el.scrollTop).toBe(0);
+
+    scroller.el.scrollTop = 557;
+    await navigate(s, '/team/club/match-history');
+
+    expect(scroller.el.scrollTop).toBe(0);
+
+    c.destroy();
+  });
+
+  it('scrolls to top when the parent path params change', async () => {
+    const s = scenario();
+    const { scroller, c } = await setup(s, '/c/cup/about');
+
+    await navigate(s, '/c/other-cup');
+
+    expect(scroller.el.scrollTop).toBe(0);
+
+    c.destroy();
+  });
+
+  it('keeps the offset between flagged siblings of the same parent', async () => {
+    const s = scenario();
+    const { scroller, c } = await setup(s, '/c/cup/about');
+
+    await navigate(s, '/c/cup');
+
+    expect(scroller.el.scrollTop).toBe(557);
+
+    await navigate(s, '/c/cup/about');
+
+    expect(scroller.el.scrollTop).toBe(557);
+
+    c.destroy();
   });
 });
 
