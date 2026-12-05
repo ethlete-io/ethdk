@@ -13,13 +13,16 @@ import { createSketch, markSketchReady, parseTarget, readSketch } from './system
 import { CheckSketches, openSketchListingAt } from './system/sketch/sketch-checker';
 
 type Listed = {
+  comparisons?: 'kept';
   sketches: {
     target: string;
     dir: string;
+    comparisonContent?: string;
     changedSinceReady: string[];
     staleBase: string[] | null;
     addedSkips: { variant: string; part: string; classes: string }[];
     readyRefusal: { lines: string[] } | null;
+    problems?: { variant: string; problems: { rule: string; message: string }[] }[];
     targets?: { variant: string; unchanged?: string[]; crops?: Record<string, { box: unknown }> }[];
     shotFrames?: { variant: string | null; state: string; frame: { width: number; height: number } }[];
   }[];
@@ -123,6 +126,145 @@ describe('pending sketch listing diagnostics', () => {
 });
 
 describe('the sketch listing tiers', () => {
+  it('marks an edited comparison pending and returns the fresh result on the next poll', async () => {
+    const target = acme();
+    let edited = false;
+    let targetsRead = () => undefined as void;
+    let finishRules = () => undefined as void;
+    let drawStarted = () => undefined as void;
+    let finishDraw = () => undefined as void;
+    const rules = new Promise<void>((resolve) => (finishRules = resolve));
+    const drawing = new Promise<void>((resolve) => (drawStarted = resolve));
+    const draw = new Promise<void>((resolve) => (finishDraw = resolve));
+    const load = async (file: string) => ({
+      default: { note: 'n', states: { one: {} }, render: () => ({ body: edited && file.includes('/a/') ? 'y' : 'x' }) },
+    });
+    const pictureOf: PictureOf = async ({ kept, sketch }) => {
+      if (kept) {
+        targetsRead();
+        throw new Error('not kept');
+      }
+
+      const changed = edited && sketch?.variant === 'a';
+
+      if (changed) {
+        drawStarted();
+        await draw;
+      }
+
+      const data = Buffer.alloc(8 * 8 * 4, 255);
+
+      if (changed) data.fill(0, 0, 3);
+
+      return { png: encodePng({ width: 8, height: 8, data }), marks: [] };
+    };
+    const open = () => listing(target, '&sketch=components/card', load, { pictureOf });
+    const poll = () => listing(target, '&comparisons=kept', load, { pictureOf });
+    const unchangedOf = (answer: Listed) => answer.sketches[0]?.targets?.map(({ unchanged }) => unchanged);
+    const before = await open();
+    const variantFile = join(target, before.sketches[0]?.dir ?? '', 'a/components/card/card.ts');
+    const contentOf = (answer: Listed) => answer.sketches[0]?.comparisonContent;
+    const initial = await poll();
+
+    expect(unchangedOf(initial)).toEqual([['one'], ['one']]);
+    expect(contentOf(initial)).toBeTypeOf('string');
+    expect(contentOf(initial)).toEqual(contentOf(before));
+
+    let readDuringEdit = () => undefined as void;
+    const reading = new Promise<void>((resolve) => (readDuringEdit = resolve));
+    targetsRead = readDuringEdit;
+    const during = listing(target, '&comparisons=kept', load, {
+      pictureOf,
+      checkSketches: async (request) => {
+        await rules;
+
+        return checkSketches(request);
+      },
+    });
+
+    await reading;
+    appendFileSync(variantFile, '\n');
+    edited = true;
+    finishRules();
+    const stale = await during;
+
+    expect(unchangedOf(stale)).toEqual([undefined, ['one']]);
+    expect(contentOf(stale)).not.toEqual(contentOf(initial));
+    expect(contentOf(await listing(target, '&unchanged=no&targets=no', load))).toEqual(contentOf(stale));
+
+    const fresh = open();
+
+    try {
+      await drawing;
+      expect(unchangedOf(await poll())).toEqual([undefined, ['one']]);
+      appendFileSync(variantFile, '\n');
+    } finally {
+      finishDraw();
+      await fresh;
+    }
+
+    expect(unchangedOf(await fresh)).toEqual([undefined, ['one']]);
+    await open();
+    expect(unchangedOf(await poll())).toEqual([[], ['one']]);
+  });
+
+  it('returns Studio sketch rule results before an unrelated sketch can draw', async () => {
+    const target = acme();
+    const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+    const parsed = parseTarget('components/button');
+
+    if (typeof parsed === 'string') throw new Error(parsed);
+
+    const unrelated = createSketch({ merge: 'override', product, sketch: parsed, variants: ['a'] });
+
+    if (typeof unrelated === 'string') throw new Error(unrelated);
+
+    const buttonFile = join(unrelated.dir, 'a', 'components/button/button.ts');
+
+    writeFileSync(
+      buttonFile,
+      readFileSync(buttonFile, 'utf8').replace("long: 'A long label; check that it fits.'", ''),
+    );
+
+    let startDrawing: (part: string) => void = () => undefined;
+    let releaseRenderer = () => undefined as void;
+    const drawing = new Promise<string>((resolve) => (startDrawing = resolve));
+    const renderer = new Promise<void>((resolve) => (releaseRenderer = resolve));
+    const pictureOf: PictureOf = async ({ part, kept }) => {
+      if (kept) throw new Error('not kept');
+      if (part === 'components/button') {
+        startDrawing(part);
+        await renderer;
+      }
+
+      return { png: encodePng({ width: 1, height: 1, data: Buffer.alloc(4, 255) }), marks: [] };
+    };
+    const load = async (file: string) => ({
+      default: { note: 'n', states: { one: {} }, render: () => ({ body: file.startsWith(unrelated.dir) ? 'y' : 'x' }) },
+    });
+    await listing(target, '&sketch=components/card', load, { pictureOf });
+
+    const request = listing(target, '&comparisons=kept', load, { pictureOf });
+
+    try {
+      const first = await Promise.race([request, drawing]);
+
+      expect(first, 'the unrelated renderer started before Studio received rule results').not.toBe('components/button');
+      if (typeof first === 'string') throw new Error(first);
+
+      const card = first.sketches.find(({ target }) => target === 'components/card');
+      const button = first.sketches.find(({ target }) => target === 'components/button');
+
+      expect(first.comparisons).toBe('kept');
+      expect(card?.targets?.map(({ unchanged }) => unchanged)).toEqual([['one'], ['one']]);
+      expect(button?.targets?.map(({ unchanged }) => unchanged)).toEqual([undefined]);
+      expect(button?.problems?.flatMap(({ problems }) => problems.map(({ rule }) => rule))).toContain('STATE-SENTENCE');
+    } finally {
+      releaseRenderer();
+      await request;
+    }
+  });
+
   it('lists the sketches without targets and without loading a part module while every module load hangs', async () => {
     const target = acme();
     const listed = await listing(target, '&unchanged=no&targets=no', () => new Promise(() => undefined));

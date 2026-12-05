@@ -468,6 +468,7 @@ export type ListedSketch = {
   problems?: { variant: string; problems: SystemProblem[] }[];
   /** Each target part as each variant draws it, the first target's entries first. Missing from an `@ethlete/cli` older than the sketch matrix, and from its quick list before the one that lists them. */
   targets?: SketchTarget[];
+  comparisonContent?: string;
   /** The size of each shot's picture the design server keeps, so a cell is sized before it loads. Missing from the names-only list and from an `@ethlete/cli` older than it. */
   shotFrames?: ShotFrame[];
   /** What the agent draws right now, `null` when it reports nothing. */
@@ -594,7 +595,7 @@ export type SketchTargetChanges = {
 /** `variant` and `author` are `null` or missing in a report written before they were recorded. */
 export type SketchReport = { message: string; updatedAt: string; variant: string | null; author?: string | null };
 
-export type ListedSketches = { sketches: ListedSketch[]; unreadable: SystemProblem[] };
+export type ListedSketches = { sketches: ListedSketch[]; unreadable: SystemProblem[]; comparisons?: 'kept' };
 
 export type SketchAddress = { port: number; product: string; sketch: string };
 
@@ -707,7 +708,6 @@ export const saveListWidth = (port: number, width: number) =>
     () => undefined,
   );
 
-/** A full sketch listing renders and compares every variant, which takes 30 s and more on a cold server. */
 export const LISTED_SKETCHES_TIMEOUT_MS = 120_000;
 
 export const listedSketches$ = ({
@@ -720,7 +720,7 @@ export const listedSketches$ = ({
   quick?: boolean;
 }): Observable<ListedSketches> =>
   designAnswer$<ListedSketches>(
-    `http://localhost:${port}/__design/sketches?product=${encodeURIComponent(product)}${quick ? '&unchanged=no' : ''}`,
+    `http://localhost:${port}/__design/sketches?product=${encodeURIComponent(product)}${quick ? '&unchanged=no' : '&comparisons=kept'}`,
   ).pipe(
     map((listed) => {
       if (Array.isArray(listed?.sketches)) return listed;

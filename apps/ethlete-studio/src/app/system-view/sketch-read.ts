@@ -6,17 +6,20 @@ import {
   concat,
   defer,
   distinctUntilChanged,
+  expand,
   filter,
   ignoreElements,
   map,
   merge,
   of,
+  retry,
   share,
   skipWhile,
   switchMap,
   takeUntil,
   tap,
   timeout,
+  timer,
 } from 'rxjs';
 import {
   LISTED_SKETCHES_TIMEOUT_MS,
@@ -29,6 +32,8 @@ import {
 import { isSketchKey, sketchKeyOf } from './system-tree';
 
 export type SketchRead = { product: string; items: ListedSketch[]; error: string | null };
+
+const KEPT_LIST_REFRESH_MS = 3_000;
 
 const listedOnly$ = ({ port, product }: { port: number; product: string }) =>
   designAnswer$<ListedSketches>(
@@ -55,22 +60,54 @@ const started = <T>(source$: Observable<T>) => {
   };
 };
 
+const pendingComparisonsOf = (sketch: ListedSketch): ListedSketch => {
+  const targets = sketch.targets?.map((target) => {
+    const { unchanged, crops, sameAsRest, sameAsRestAtSizes, ...pending } = target;
+
+    return unchanged || crops || sameAsRest || sameAsRestAtSizes ? pending : target;
+  });
+
+  if (!targets?.some((target, index) => target !== sketch.targets?.[index])) return sketch;
+
+  return {
+    ...sketch,
+    targets,
+    ...(sketch.problems
+      ? {
+          problems: sketch.problems.map(({ variant, problems }) => ({
+            variant,
+            problems: problems.filter(({ rule }) => rule !== 'NO-CHANGED-STATE'),
+          })),
+        }
+      : {}),
+  };
+};
+
 const keepListed = (kept: ListedSketch[]) => (answer: ListedSketches) => ({
   ...answer,
-  sketches: answer.sketches.map((sketch) => kept.find((listed) => listed.target === sketch.target) ?? sketch),
+  sketches: answer.sketches.map((sketch) => {
+    const previous = kept.find((listed) => listed.target === sketch.target);
+
+    if (!previous) return sketch;
+    if (sketch.comparisonContent === undefined || sketch.comparisonContent === previous.comparisonContent)
+      return previous;
+
+    return sketch.targets ? sketch : { ...pendingComparisonsOf(previous), comparisonContent: sketch.comparisonContent };
+  }),
 });
 
 const shotFrameKeyOf = ({ part, variant, state, preset, width }: ShotFrame) =>
   JSON.stringify([part, variant, state, preset, width]);
 
-const withComparedFrames = (compared: ListedSketch[]) => (answer: ListedSketches) => ({
+const keepComparedFrames = (compared: ListedSketch[]) => (answer: ListedSketches) => ({
   ...answer,
   sketches: answer.sketches.map((sketch) => {
-    const listed = new Set((sketch.shotFrames ?? []).map(shotFrameKeyOf));
-    const missing = (compared.find((one) => one.target === sketch.target)?.shotFrames ?? []).filter(
-      (frame) => !listed.has(shotFrameKeyOf(frame)),
-    );
+    const comparison = compared.find((one) => one.target === sketch.target);
 
+    if (!comparison) return sketch;
+
+    const listed = new Set((sketch.shotFrames ?? []).map(shotFrameKeyOf));
+    const missing = (comparison.shotFrames ?? []).filter((frame) => !listed.has(shotFrameKeyOf(frame)));
     return missing.length === 0 ? sketch : { ...sketch, shotFrames: [...(sketch.shotFrames ?? []), ...missing] };
   }),
 });
@@ -78,14 +115,6 @@ const withComparedFrames = (compared: ListedSketch[]) => (answer: ListedSketches
 const openedOf = (picked: string | null) =>
   picked && isSketchKey(picked) ? picked.slice(sketchKeyOf('').length) : null;
 
-/**
- * Reads the sketch names without loading a part module, the quick listing and the compare of the sketch `picked`
- * names alone at once and answers the names first, then the quick listing and the compare as each arrives, with the
- * compared sketch kept over its quick entry, then the full listing with each shot size only a compare listed; a failed or timed out listing keeps the
- * last items and carries the error, but a failed compare of a picked sketch only waits for the full listing. A sketch
- * that `picks` names later is compared alone while the full listing runs. A sketch in `kept` that the name listing
- * still lists stays as kept until the quick listing answers; the kept entry of the picked sketch stays until its compare answers.
- */
 export const sketchRead$ = ({
   port,
   product,
@@ -109,7 +138,19 @@ export const sketchRead$ = ({
         tap((answer) => (compared = answer.sketches)),
         map((answer) => ({
           ...answer,
-          sketches: items.map((listed) => answer.sketches.find((one) => one.target === listed.target) ?? listed),
+          sketches: items.map((listed) => {
+            const comparison = answer.sketches.find((one) => one.target === listed.target);
+
+            if (!comparison) return listed;
+            if (
+              listed.comparisonContent !== undefined &&
+              comparison.comparisonContent !== undefined &&
+              listed.comparisonContent !== comparison.comparisonContent
+            )
+              return listed;
+
+            return listed.problems ? { ...comparison, problems: listed.problems } : comparison;
+          }),
         })),
         // eslint-disable-next-line ethlete/no-silent-catch-error -- the full listing that follows carries a failure
         catchError(() => EMPTY),
@@ -118,6 +159,15 @@ export const sketchRead$ = ({
     const quick = started(listedSketches$({ port, product, quick: true }));
     const openedCompare = opened ? started(openedListed$({ port, product, opened })) : null;
     const full$ = listedSketches$({ port, product }).pipe(share());
+    const productListings$ = full$.pipe(
+      expand(({ comparisons, sketches }) =>
+        comparisons === 'kept' && sketches.length > 0
+          ? timer(KEPT_LIST_REFRESH_MS).pipe(
+              switchMap(() => listedSketches$({ port, product }).pipe(retry({ delay: KEPT_LIST_REFRESH_MS }))),
+            )
+          : EMPTY,
+      ),
+    );
     const laterPicks$ = picks.pipe(
       map(openedOf),
       distinctUntilChanged(),
@@ -136,10 +186,10 @@ export const sketchRead$ = ({
           openedCompare ? compared$(openedCompare.answer$) : EMPTY,
         ),
         merge(
-          full$.pipe(map((answer) => withComparedFrames(compared)(answer))),
+          productListings$.pipe(map((answer) => keepComparedFrames(compared)(answer))),
           laterPicks$.pipe(
             switchMap((sketch) => compared$(openedListed$({ port, product, opened: sketch }))),
-            takeUntil(full$),
+            takeUntil(full$.pipe(filter((answer) => answer.comparisons !== 'kept'))),
           ),
         ),
       ),

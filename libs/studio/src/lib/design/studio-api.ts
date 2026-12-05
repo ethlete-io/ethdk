@@ -82,6 +82,7 @@ import {
   readSketchReport,
   rejectionOf,
   Sketch,
+  variantContentHashOf,
   variantDirOf,
 } from './system/sketch/sketch';
 import { noChangedStateLinesOf } from './system/sketch/no-visible-change';
@@ -324,14 +325,14 @@ const inTurns = async <TItem, TResult>(
 /** Maps `items` one after another, each in its own turn of the event loop, and stops once `signal` aborts. */
 const oneTurnEach = async <TItem, TResult>(
   { items, signal }: { items: readonly TItem[]; signal?: AbortSignal | undefined },
-  run: (item: TItem, index: number) => TResult,
+  run: (item: TItem, index: number) => Promise<TResult>,
 ) => {
   const results: TResult[] = [];
 
   for (const [index, item] of items.entries()) {
     await setImmediate();
     signal?.throwIfAborted();
-    results.push(run(item, index));
+    results.push(await run(item, index));
   }
 
   return results;
@@ -343,11 +344,10 @@ const keptOf = async (options: {
   variant: string;
   part: string;
   pictured: boolean;
-  problem: unknown;
 }) => {
-  const kept = options.problem ? null : await keptComparisonOf(options);
-  const rests = options.problem ? null : await keptSameAsRestOf(options);
-  const restSizes = options.problem ? null : await keptSameAsRestAtSizesOf(options);
+  const kept = await keptComparisonOf(options);
+  const rests = await keptSameAsRestOf(options);
+  const restSizes = await keptSameAsRestAtSizesOf(options);
 
   return {
     ...(kept ? { unchanged: kept.unchanged, crops: kept.changes } : {}),
@@ -365,7 +365,7 @@ const comparedOf = async (options: {
   pictureOf?: PictureOf;
   keptStates?: KeptStates;
   problem: unknown;
-}) => {
+}): Promise<Awaited<ReturnType<typeof keptOf>>> => {
   if (options.problem) return { unchanged: [] };
 
   const unchanged = await unchangedForFoldOf({ ...options, store: options.keptStates });
@@ -440,9 +440,7 @@ const partTargetsOf = async ({
       states,
       ...('widths' in details ? { widths: details.widths } : {}),
       interactions,
-      ...(compare
-        ? await comparedOf({ product, sketch, variant, load, pictureOf, keptStates, part, problem })
-        : await keptOf({ product, sketch, variant, part, pictured: !!pictureOf, problem })),
+      ...(compare ? await comparedOf({ product, sketch, variant, load, pictureOf, keptStates, part, problem }) : {}),
       ...(problem || !current || current.problem
         ? {}
         : { changes: variantChangesOf({ current, drawn: { states, note } }) }),
@@ -477,6 +475,9 @@ const partTargetsOf = async ({
   return { targets, frames };
 };
 
+const sketchContentOf = (sketch: Sketch) =>
+  sketch.variants.map((variant) => variantContentHashOf(sketch, variant)).join(':');
+
 const targetsOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
@@ -488,20 +489,55 @@ const targetsOf = async (options: {
   compare: boolean;
   drawUnsized: boolean;
 }) => {
+  const comparedContent = options.drawUnsized ? sketchContentOf(options.sketch) : null;
   const parts = await inTurns({ items: options.sketch.targets, signal: options.signal }, (part) =>
     partTargetsOf({ ...options, part }),
   );
 
   return {
-    targets: withEditUnchanged(
-      options.sketch,
-      parts.flatMap(({ targets }) => targets),
-    ),
+    targets: parts.flatMap(({ targets }) => targets),
     shotFrames: parts.flatMap(({ frames }) => frames),
+    comparedContent,
   };
 };
 
 type ListedTarget = Awaited<ReturnType<typeof targetsOf>>['targets'][number];
+
+const currentTargetsOf = async ({
+  asked,
+  product,
+  sketch,
+  listed,
+  compare,
+  content,
+}: {
+  asked: Asked;
+  product: ResolvedProduct;
+  sketch: Sketch;
+  listed: Awaited<ReturnType<typeof targetsOf>>;
+  compare: boolean;
+  content: string | null;
+}) => {
+  const { targets, comparedContent } = listed;
+
+  if (compare && (comparedContent === null || comparedContent === content)) return withEditUnchanged(sketch, targets);
+
+  const current = await Promise.all(
+    targets.map(async (entry) => {
+      if ('error' in entry || !asked.load) return entry;
+
+      return {
+        ...entry,
+        ...(compare
+          ? { unchanged: undefined, crops: undefined, sameAsRest: undefined, sameAsRestAtSizes: undefined }
+          : {}),
+        ...(await keptOf({ product, sketch, variant: entry.variant, part: entry.part, pictured: !!asked.pictureOf })),
+      };
+    }),
+  );
+
+  return withEditUnchanged(sketch, current);
+};
 
 const noChangedStateProblemsOf = ({ sketch, targets }: { sketch: Sketch; targets: ListedTarget[] }) => {
   const changes = sketch.variants.flatMap((variant) => {
@@ -549,12 +585,14 @@ const listingOf = async ({
   asked,
   product,
   light,
+  compare,
   signal,
   progress,
 }: {
   asked: Asked;
   product: ResolvedProduct;
   light: boolean;
+  compare: boolean;
   signal: AbortSignal;
   progress: ListingProgress;
 }) => {
@@ -572,7 +610,7 @@ const listingOf = async ({
         ),
     { since },
   );
-  if (!light && asked.pictureOf) asked.warmRenderer?.();
+  if (compare && asked.pictureOf) asked.warmRenderer?.();
 
   const { pictureOf } = asked;
   const listingPictureOf: PictureOf | undefined =
@@ -590,8 +628,8 @@ const listingOf = async ({
           pictureOf: listingPictureOf,
           keptStates: asked.keptStates,
           signal,
-          compare: !light,
-          drawUnsized: !light && only !== null,
+          compare,
+          drawUnsized: compare && only !== null,
         }),
   );
   trackListingBranch(targetsListed, (state) => (progress.targets = state));
@@ -616,14 +654,18 @@ const listingOf = async ({
     dirs: sketches.map((sketch) => sketch.dir),
   });
 
-  const listedSketches = await oneTurnEach({ items: sketches, signal }, (sketch, index) => {
+  const listedSketches = await oneTurnEach({ items: sketches, signal }, async (sketch, index) => {
     const listedTargets = sketchTargets[index] ?? null;
-    const targets = listedTargets?.targets ?? null;
+    const content = !compare || only !== null ? sketchContentOf(sketch) : null;
+    const targets = listedTargets
+      ? await currentTargetsOf({ asked, product, sketch, listed: listedTargets, compare, content })
+      : null;
     const unchanged = checked && targets ? noChangedStateProblemsOf({ sketch, targets }) : [];
     const variants = checked?.variants.filter((entry) => entry.target === sketch.target) ?? [];
 
     return {
       ...sketchOf({ sketch, target }),
+      ...(content === null ? {} : { comparisonContent: content }),
       ...(sketch.subSketches?.length ? { openSubSketches: subSketchesOf({ product, sketch }).open } : {}),
       ...(isEditSketch(sketch) ? { variantInfo: editVariantInfoOf({ product, sketch, targets }) } : {}),
       staleBase: sketch.decision?.kind === 'discard' ? null : staleBaseOf({ product, sketch }),
@@ -648,7 +690,7 @@ const listingOf = async ({
             })),
           }
         : {}),
-      ...(listedTargets ? { targets: listedTargets.targets, shotFrames: listedTargets.shotFrames } : {}),
+      ...(listedTargets ? { targets, shotFrames: listedTargets.shotFrames } : {}),
       report: readSketchReport({ checkout: target, sketch }),
       ...(sketch.status === 'in progress' && !sketch.decision
         ? { activity: variantActivityOf({ productDir: product.dir, sketch }) }
@@ -661,6 +703,7 @@ const listingOf = async ({
     body: {
       sketches: listedSketches,
       unreadable: unreadable.map((problem) => problemOf({ target, problem })),
+      ...(!light && !compare ? { comparisons: 'kept' } : {}),
     },
   };
 };
@@ -678,11 +721,13 @@ const startedListing = ({
   asked,
   product,
   light,
+  compare,
 }: {
   key: string;
   asked: Asked;
   product: ResolvedProduct;
   light: boolean;
+  compare: boolean;
 }) => {
   const stop = new AbortController();
   const startedAt = Date.now();
@@ -713,6 +758,7 @@ const startedListing = ({
       asked: stoppingOn(asked, stop.signal),
       product,
       light,
+      compare,
       signal: stop.signal,
       progress,
     }).finally(() => {
@@ -739,21 +785,19 @@ const startedListing = ({
  * `problems`: no rule check, so it answers before a full listing; it also draws a fitted shot of the product's part with
  * no picture and no recorded size, which the full listing leaves out. `?unchanged=no` answers without `problems`, and with the `unchanged` of a target only
  * while a full listing's comparison of the same sources is kept: no rule check, no pictures. `&targets=no` also leaves out `targets`: no part module loads.
+ * `&comparisons=kept` lists rule problems and uses only kept comparisons for the product listing, marked by `comparisons: 'kept'`.
  * A listing asked while the same one runs gets that one's answer, unless `detachRunningListings` ran since it started; it stops when every client that asked for it has closed its request.
  * Each listing first runs the held automatic merges whose uncommitted files are gone.
  */
 export const sketchesAnswer = withProduct('GET', ({ asked, config, product }) => {
   retriedHeldMerges({ target: asked.target, config });
 
-  const light = asked.url.searchParams.get('unchanged') === 'no';
-  const key = JSON.stringify([
-    asked.target,
-    product.name,
-    light,
-    asked.url.searchParams.get('targets') === 'no',
-    asked.url.searchParams.get('sketch'),
-  ]);
-  const listing = runningListings.get(key) ?? startedListing({ key, asked, product, light });
+  const { searchParams } = asked.url;
+  const only = searchParams.get('sketch');
+  const light = searchParams.get('unchanged') === 'no';
+  const compare = !light && (only !== null || searchParams.get('comparisons') !== 'kept');
+  const key = JSON.stringify([asked.target, product.name, light, compare, searchParams.get('targets') === 'no', only]);
+  const listing = runningListings.get(key) ?? startedListing({ key, asked, product, light, compare });
   const leave = () => {
     listing.logPending();
     listing.askers -= 1;
