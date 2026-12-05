@@ -1210,16 +1210,16 @@ export class DesignCanvasComponent {
   ) {
     this.following = null;
     this.smooth.set(smooth);
-    this.camera.set(
-      cameraForHeadRoom({
-        camera,
-        point,
-        rowTops: this.layout().rowHeads.map((head) => head.y),
-        from: this.rowHeadRoom(),
-        to: rowHeadRoomOf(camera.zoom),
-      }),
-    );
-    this.userCamera$.next(camera);
+    const kept = cameraForHeadRoom({
+      camera,
+      point,
+      rowTops: this.layout().rowHeads.map((head) => head.y),
+      from: this.rowHeadRoom(),
+      to: rowHeadRoomOf(camera.zoom),
+    });
+
+    this.camera.set(kept);
+    this.userCamera$.next(kept);
   }
 
   private pointerPosition(event: MouseEvent): Point {
