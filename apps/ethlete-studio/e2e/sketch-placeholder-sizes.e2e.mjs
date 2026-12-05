@@ -52,6 +52,16 @@ const withoutShotFrames = (value) => {
   );
 };
 
+let listingsInFlight = 0;
+
+const listingsSettled = async (page) => {
+  const deadline = Date.now() + CELLS_TIMEOUT_MS;
+  const seen = (name) => listingFetches.some((entry) => entry.includes(`__design/${name}`));
+
+  while (Date.now() < deadline && !(seen('sketches') && seen('system') && listingsInFlight === 0))
+    await page.waitForTimeout(250);
+};
+
 const coldListings = async (page, slowFrame) => {
   if (slowFrame)
     await page.route(
@@ -66,8 +76,10 @@ const coldListings = async (page, slowFrame) => {
     (url) => /__design\/(sketches|system)/.test(url.pathname),
     async (route) => {
       const fetchStart = Date.now();
+      listingsInFlight++;
       const response = await route.fetch({ timeout: CELLS_TIMEOUT_MS });
       const text = await response.text();
+      listingsInFlight--;
       listingFetches.push(
         `${new URL(route.request().url()).pathname} ${Date.now() - fetchStart} ms #${createHash('sha1').update(text).digest('hex').slice(0, 8)}`,
       );
@@ -166,6 +178,7 @@ const CASES = [
     target: 'components/title-card',
     viewport: { width: 1344, height: 1120 },
     run: async (page) => {
+      await listingsSettled(page);
       await page.waitForTimeout(LOAD_SETTLE_MS);
       const load = await layoutOf(page);
 
