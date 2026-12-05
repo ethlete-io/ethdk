@@ -20,12 +20,14 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
 
     const root = document.documentElement;
     let savedTop: number | null = null;
+    let savedPath: string | null = null;
 
     combineLatest([toObservable(overlayManager.hasOpenOverlays), toObservable(documentScrollState)])
       .pipe(
         tap(([hasOpenOverlays, scrollState]) => {
           if (hasOpenOverlays && scrollState.canScrollVertically && savedTop === null) {
             savedTop = document.defaultView?.scrollY ?? 0;
+            savedPath = document.defaultView?.location.pathname ?? null;
 
             const view = document.defaultView;
             const showsClassicScrollbar = !!view && view.innerWidth > root.clientWidth;
@@ -40,7 +42,11 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
 
             renderer.setStyle(root, { overflow: null, 'scrollbar-gutter': null } as any);
 
-            if (document.defaultView && document.defaultView.scrollY !== top) {
+            if (
+              document.defaultView &&
+              document.defaultView.location.pathname === savedPath &&
+              document.defaultView.scrollY !== top
+            ) {
               renderer.setStyle(root, { 'scroll-behavior': 'auto' } as any);
               document.defaultView.scrollTo(document.defaultView.scrollX, top);
               renderer.setStyle(root, { 'scroll-behavior': null } as any);
