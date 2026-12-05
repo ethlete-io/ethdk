@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { designCommandOf, leftRefusalsOf, readTranscript } from './transcript.mjs';
+import { designCommandOf, designExitIsOwn, leftRefusalsOf, readTranscript, suspectOf } from './transcript.mjs';
 
 const excerpt = readFileSync(join(import.meta.dirname, 'fixtures/transcript-excerpt.jsonl'), 'utf8');
 
@@ -41,7 +41,10 @@ describe('readTranscript', () => {
 });
 
 describe('leftRefusalsOf', () => {
-  const failing = (text, id) => text.replace(new RegExp(`("tool_use_id":"${id}"[^}]*"is_error":)false`), '$1true');
+  const failing = (text, id) =>
+    text
+      .replaceAll('2>&1 | tail -8; $ET design inbox 2>&1 | tail -3; git status --short | head', '')
+      .replace(new RegExp(`("tool_use_id":"${id}"[^}]*"is_error":)false`), '$1true');
 
   it('keeps a failed call that no later call of the same command passed', () => {
     const transcript = readTranscript(excerpt);
@@ -66,7 +69,38 @@ describe('leftRefusalsOf, a call cut off by the run', () => {
     );
 
     assert.equal(transcript.calls.length, 1);
-    assert.equal(transcript.calls[0].failed, true);
     assert.deepEqual(leftRefusalsOf(transcript), []);
+  });
+});
+
+describe('a design command inside a longer Bash call', () => {
+  const read = (name) => readTranscript(readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8'));
+
+  it('does not count the exit code of the python that read its output (run 1454)', () => {
+    const transcript = read('transcript-1454-piped-design.jsonl');
+
+    assert.deepEqual(
+      transcript.calls.map((call) => [call.key, call.failed]),
+      [['system', false]],
+    );
+    assert.deepEqual(leftRefusalsOf(transcript), []);
+  });
+
+  it('keeps a design command that ends the call refused, and suspects its own output (run 1447)', () => {
+    const [refused] = leftRefusalsOf(read('transcript-1447-lint-refused.jsonl'));
+
+    assert.equal(refused.key, 'lint');
+    assert.doesNotMatch(suspectOf(refused), /^\.\.\..*\|/);
+    assert.match(suspectOf(refused), /ACCENT|CLASS|lint|colors/i);
+  });
+});
+
+describe('designExitIsOwn', () => {
+  it('is the design command only when nothing takes its result', () => {
+    assert.equal(designExitIsOwn('cd x; $ET design sketch ready a/b'), true);
+    assert.equal(designExitIsOwn('node cli/src/index.js design lint f.css && echo OK'), true);
+    assert.equal(designExitIsOwn('cat a; node cli/src/index.js design system --json | python3 -c "x"'), false);
+    assert.equal(designExitIsOwn('$ET design check 2>&1 | tail -30'), false);
+    assert.equal(designExitIsOwn('$ET design check || true'), false);
   });
 });

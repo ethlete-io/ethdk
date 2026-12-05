@@ -22,6 +22,26 @@ export const designCommandOf = (command) => {
   return null;
 };
 
+/** Whether a Bash call's exit code is the design command's own: it ends the call, and no pipe or `||` takes its result. */
+export const designExitIsOwn = (command) => {
+  const last =
+    command
+      .split(/\n|;/)
+      .filter((part) => part.trim())
+      .pop() ?? '';
+  const chain = last.split('&&');
+  const at = chain.findIndex((part) => designCommandOf(part) !== null);
+  if (at < 0) return false;
+  const piped = (part) => /(^|[^|])\|([^|]|$)|\|\|/.test(part);
+  return !piped(chain[at]) && chain.slice(at + 1).every((part) => !piped(part));
+};
+
+/** The line of a refused design call to suspect: the design command ends the call, so its output ends the output too. */
+export const suspectOf = (call) => {
+  const lines = (call.output ?? '').split('\n').filter((line) => line.trim() && !/^Exit code/.test(line));
+  return ((call.alone ? lines[0] : lines.at(-1)) ?? '').trim().slice(0, 200);
+};
+
 /** Reads a `claude -p --output-format stream-json` transcript into its design calls and the agent's last message. */
 export const readTranscript = (text) => {
   const events = text
@@ -45,6 +65,8 @@ export const readTranscript = (text) => {
           id: part.id,
           key,
           input: part.name === 'Bash' ? part.input.command : JSON.stringify(part.input),
+          exitIsOwn: part.name !== 'Bash' || designExitIsOwn(part.input.command),
+          alone: part.name !== 'Bash' || designCommandOf(part.input.command.split(/\n|;|&&/)[0]) !== null,
         };
         calls.set(part.id, call);
         ordered.push(call);
@@ -52,7 +74,7 @@ export const readTranscript = (text) => {
       if (part.type === 'tool_result' && calls.has(part.tool_use_id)) {
         const call = calls.get(part.tool_use_id);
         call.output = textOf(part.content);
-        call.failed = !!part.is_error || FAILED.test(call.output);
+        call.failed = (!!part.is_error || FAILED.test(call.output)) && call.exitIsOwn;
         rejected = call;
       }
       if (part.type === 'text' && INTERRUPT.test(part.text ?? '') && rejected) rejected.interrupted = true;

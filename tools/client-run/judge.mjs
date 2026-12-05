@@ -7,7 +7,7 @@ import { headOf, previousRunOf } from './findings-head.mjs';
 import { frameFindingsOf, probeFrame } from './frame-probe.mjs';
 import { decodePng, differenceOf, inkOf } from './png.mjs';
 import { textOnlyCopiesOf } from './text-only.mjs';
-import { leftRefusalsOf, readTranscript } from './transcript.mjs';
+import { leftRefusalsOf, readTranscript, suspectOf } from './transcript.mjs';
 import { failureCauseOf } from './failure-cause.mjs';
 import { logoFindingsOf, trapFindingsOf, unreadySketchesOf } from './trap-check.mjs';
 import { treeFindingsOf } from './tree-check.mjs';
@@ -221,15 +221,7 @@ export const findingsOf = ({ shots, refusals, result, tree = [] }) => {
         );
     }
   }
-  for (const call of refusals)
-    add(
-      `Agent ließ eine Ablehnung offen: \`design ${call.key}\`.`,
-      (call.output ?? '')
-        .split('\n')
-        .find((line) => line.trim() && !/^Exit code/.test(line))
-        ?.trim()
-        .slice(0, 200) ?? '',
-    );
+  for (const call of refusals) add(`Agent ließ eine Ablehnung offen: \`design ${call.key}\`.`, suspectOf(call));
   if (!result) add('Agent endete ohne Abschlussnachricht.', 'Lauf abgebrochen oder Zeitlimit.');
   return findings;
 };
