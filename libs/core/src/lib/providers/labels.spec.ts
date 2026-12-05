@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { inject, InjectionToken } from '@angular/core';
 import { defineLabels } from './labels';
 import { injectLocale } from './locale';
 
@@ -30,6 +31,17 @@ describe('defineLabels', () => {
     TestBed.runInInjectionContext(() => injectLocale()).currentLocale.set('de');
 
     expect(result().close).toBe('close-de');
+  });
+
+  // Decision: a labels source is a value or a function that runs in an injection context.
+  it('runs a function source in an injection context', () => {
+    const WORD = new InjectionToken<string>('WORD');
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: WORD, useValue: 'Fermer' }, labels.provide(() => ({ close: inject(WORD) }))],
+    });
+
+    expect(read()().close).toBe('Fermer');
   });
 
   it('resolves locale-derived defaults', () => {

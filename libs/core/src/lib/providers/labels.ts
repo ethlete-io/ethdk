@@ -1,10 +1,10 @@
-import { computed, inject, InjectionToken, Provider, Signal } from '@angular/core';
+import { computed, inject, Injector, InjectionToken, Provider, runInInjectionContext, Signal } from '@angular/core';
 import { injectLocale } from './locale';
 
 /**
- * A label set, or a function building one for a locale. The function form is called again whenever
- * {@link injectLocale}'s `currentLocale` changes, so a locale switch re-renders the wording without
- * reloading - that is the seam an app's i18n library plugs into.
+ * A label set, or a function building one for a locale. The function form runs in an injection context,
+ * so it may call `inject(TranslateService)`, and it runs again whenever {@link injectLocale}'s
+ * `currentLocale` changes - that is the seam an app's i18n library plugs into.
  */
 export type LabelsSource<T> = Partial<T> | ((locale: string) => Partial<T>);
 
@@ -15,8 +15,10 @@ export type LabelsDefinition<T> = {
   readonly token: InjectionToken<LabelsSource<T>>;
 };
 
-const resolveSource = <T>(source: T | ((locale: string) => T), locale: string): T =>
-  typeof source === 'function' ? (source as (locale: string) => T)(locale) : source;
+const resolveSource = <T>(source: T | ((locale: string) => T), locale: string, injector: Injector): T =>
+  typeof source === 'function'
+    ? runInInjectionContext(injector, () => (source as (locale: string) => T)(locale))
+    : source;
 
 /**
  * The one mechanism for the strings a component renders or announces itself. Every domain in the UI
@@ -50,8 +52,8 @@ const resolveSource = <T>(source: T | ((locale: string) => T), locale: string): 
  * // consumer, fixed wording
  * provideBreadcrumbLabels({ navigation: 'Brotkrumen' });
  *
- * // consumer, driven by the app's i18n and re-resolved on a locale change
- * provideBreadcrumbLabels((locale) => ({ navigation: translate('breadcrumb.nav', locale) }));
+ * // consumer, driven by the app's i18n; runs in an injection context and re-resolves on a locale change
+ * provideBreadcrumbLabels(() => ({ navigation: inject(TranslateService).instant('breadcrumb.nav') }));
  */
 export const defineLabels = <T extends object>(
   name: string,
@@ -67,11 +69,12 @@ export const defineLabels = <T extends object>(
     inject: (): Signal<T> => {
       const source = inject(token);
       const { currentLocale } = injectLocale();
+      const injector = inject(Injector);
 
       return computed(() => {
         const locale = currentLocale();
 
-        return { ...resolveSource(defaults, locale), ...resolveSource(source, locale) };
+        return { ...resolveSource(defaults, locale, injector), ...resolveSource(source, locale, injector) };
       });
     },
     token,

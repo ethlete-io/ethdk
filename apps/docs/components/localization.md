@@ -74,7 +74,15 @@ provideTableLabels((locale) => ({
   empty: translate('table.empty', locale),
   sortAction: (header, next) => translate(`table.sort.${next ?? 'clear'}`, locale, { header }),
 }));
+
+// or read services: the function runs in an injection context
+provideTableLabels(() => {
+  const translate = inject(TranslateService);
+  return { empty: translate.instant('table.empty') };
+});
 ```
+
+`provideLocale` takes the same two forms: `provideLocale('de')` or `provideLocale(() => inject(AppConfig).locale)`.
 
 Three things hold for every token:
 
