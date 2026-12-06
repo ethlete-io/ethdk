@@ -930,7 +930,7 @@ export class SketchViewComponent {
               part: labels.get(variant) ?? variant,
               variant,
               shot: this.shotOfPlace(variant, comment),
-              point: comment.point ?? null,
+              point: comment.sketch?.whole ? null : (comment.point ?? { x: 0, y: 0 }),
             },
           ]
         : [];
@@ -1131,7 +1131,12 @@ export class SketchViewComponent {
 
     this.commentStore.start({
       frameId: `${variant} ${shot}`,
-      place: { part: partKeyOf(this.sketch()), state: preset?.state ?? shot, size, sketch: { target, variant } },
+      place: {
+        part: partKeyOf(this.sketch()),
+        state: preset?.state ?? shot,
+        size,
+        sketch: { target, variant, ...(point ? {} : { whole: true as const }) },
+      },
       point,
     });
   }

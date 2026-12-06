@@ -101,7 +101,7 @@ const lineOf = (item: InboxItem, invocation: string) => {
       ...(item.interaction === REST ? [] : [item.interaction]),
       ...(item.point ? [`at ${item.point.x},${item.point.y}`] : []),
       ...(item.sketch
-        ? [`sketch ${item.sketch.target} variant ${item.sketch.variant}${item.point ? '' : ' (whole variant)'}`]
+        ? [`sketch ${item.sketch.target} variant ${item.sketch.variant}${item.sketch.whole ? ' (whole variant)' : ''}`]
         : []),
     ].join(' · ');
 

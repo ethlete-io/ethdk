@@ -1444,6 +1444,46 @@ describe('SketchViewComponent', () => {
     expect(root.querySelector('[data-sk-row="a"] ethlete-comment-pin')).toBeNull();
   });
 
+  it('keeps a comment from before whole-variant comments on its frame at 0,0 and marks a new whole one', async () => {
+    const listed = (id: string, sketch: Partial<{ whole: true }>): ListedComment => ({
+      id,
+      part: 'components/card',
+      state: 'default',
+      size: 'fit',
+      text: id,
+      createdAt: '2026-10-27T11:00:00Z',
+      replies: [],
+      threadState: 'agent',
+      stale: null,
+      sketch: { target: 'components/card', variant: 'b', createdAt: SKETCH.createdAt, ...sketch },
+    });
+    const { fixture } = await render(SKETCH, (url) =>
+      url.includes('/__design/comments')
+        ? json({ comments: [listed('old', {}), listed('whole', { whole: true })], unreadable: [] })
+        : noComments(url),
+    );
+
+    expect(fixture.componentInstance['sketchCommentRows']()?.map(({ id, point }) => [id, point])).toEqual([
+      ['old', { x: 0, y: 0 }],
+      ['whole', null],
+    ]);
+
+    fixture.componentInstance['startComment']({ variant: 'b', shot: 'default', point: null });
+
+    expect(fixture.componentInstance.commentStore.draft()?.place.sketch).toEqual({
+      target: 'components/card',
+      variant: 'b',
+      whole: true,
+    });
+
+    fixture.componentInstance['startComment']({ variant: 'b', shot: 'default', point: { x: 0, y: 0 } });
+
+    expect(fixture.componentInstance.commentStore.draft()?.place.sketch).toEqual({
+      target: 'components/card',
+      variant: 'b',
+    });
+  });
+
   it('pins a resolved thread of this sketch on its variant, as resolved', async () => {
     const comment: ListedComment = {
       id: 'c2',

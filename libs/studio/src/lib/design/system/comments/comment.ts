@@ -66,8 +66,11 @@ export type CommentFile = {
   /** `rest` or one of the part's interactions; a file without it is on `rest`. */
   interaction?: string;
   point?: CommentPoint;
-  /** `createdAt` is the sketch's own, so a later sketch on the same target shows none of its comments. */
-  sketch?: { target: string; variant: string; createdAt?: string };
+  /**
+   * `createdAt` is the sketch's own, so a later sketch on the same target shows none of its comments. `whole` marks a
+   * comment on the whole variant: it has no point and goes stale only with its variant, not with its `state`.
+   */
+  sketch?: { target: string; variant: string; createdAt?: string; whole?: true };
   text: string;
   createdAt: string;
   replies?: CommentReply[];
@@ -156,9 +159,11 @@ const shapeProblemOf = (value: Partial<CommentFile>) => {
     value.sketch !== undefined &&
     (typeof value.sketch?.target !== 'string' ||
       typeof value.sketch.variant !== 'string' ||
-      (value.sketch.createdAt !== undefined && typeof value.sketch.createdAt !== 'string'))
+      (value.sketch.createdAt !== undefined && typeof value.sketch.createdAt !== 'string') ||
+      (value.sketch.whole !== undefined && value.sketch.whole !== true))
   )
-    return 'sketch must be { target, variant, createdAt? }';
+    return 'sketch must be { target, variant, createdAt?, whole?: true }';
+  if (value.sketch?.whole && value.point !== undefined) return 'a comment on the whole variant has no point';
   if (value.replies !== undefined && !(Array.isArray(value.replies) && value.replies.every(isReply)))
     return 'replies must be [{ by: "user" | "agent", author?, text, createdAt, question?: true }], question only on an agent reply';
   if (value.addressed !== undefined && !isAddressed(value.addressed))
@@ -317,6 +322,11 @@ export const staleReasonOf = (options: {
       return `the sketch on ${comment.sketch.target} has no variant "${comment.sketch.variant}"`;
 
     drawn = overlaySketch({ product, sketch, variant: comment.sketch.variant });
+
+    if (comment.sketch.whole)
+      return drawn.parts.some((part) => partKeyOf(part) === comment.part)
+        ? null
+        : `part ${comment.part} no longer exists`;
   }
 
   const gone = goneStateOf({ product: drawn, part: comment.part, state: comment.state });
@@ -352,7 +362,14 @@ export const createComment = (options: {
   const createdAt = sketch && openSketchOf({ product, target: sketch.target })?.createdAt;
   const comment: CommentFile = {
     ...rest,
-    ...(sketch && { sketch: { target: sketch.target, variant: sketch.variant, ...(createdAt && { createdAt }) } }),
+    ...(sketch && {
+      sketch: {
+        target: sketch.target,
+        variant: sketch.variant,
+        ...(createdAt && { createdAt }),
+        ...(sketch.whole && { whole: true as const }),
+      },
+    }),
     ...(interaction === undefined || interaction === REST ? {} : { interaction }),
     createdAt: strictlyLaterNow(),
   };

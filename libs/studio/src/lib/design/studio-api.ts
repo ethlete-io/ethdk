@@ -1252,7 +1252,7 @@ export const commentsAnswer = withProduct('GET', ({ asked, product }) => {
   };
 });
 
-/** POST `?product=`, body `{ part, state, size, text, interaction?, point?: { x, y }, sketch?: { target, variant } }`: writes a canvas comment. */
+/** POST `?product=`, body `{ part, state, size, text, interaction?, point?: { x, y }, sketch?: { target, variant, whole?: true } }`: writes a canvas comment. */
 export const commentAnswer = withProduct('POST', async ({ asked, product }) => {
   const body = await bodyOf(asked.request);
 
@@ -1268,7 +1268,7 @@ export const commentAnswer = withProduct('POST', async ({ asked, product }) => {
       text: text as string,
       ...(interaction === undefined ? {} : { interaction: interaction as string }),
       ...(point === undefined ? {} : { point: point as { x: number; y: number } }),
-      ...(sketch === undefined ? {} : { sketch: sketch as { target: string; variant: string } }),
+      ...(sketch === undefined ? {} : { sketch: sketch as { target: string; variant: string; whole?: true } }),
     },
   });
 

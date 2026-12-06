@@ -103,19 +103,22 @@ describe('inboxOf', () => {
     expect(inboxOf({ target, config: readConfig(target) ?? {}, products: ['acme-base'] }).waiting).toHaveLength(1);
   });
 
-  it('marks a sketch comment without a point as on the whole variant', () => {
+  it('marks only a comment stored as on the whole variant, not an old one without a point', () => {
     const { target } = setup();
     const base = inboxOf({ target, config: readConfig(target) ?? {} }).items[0];
 
     if (base?.kind !== 'comment') throw new Error('no comment item');
 
     const sketch = { target: 'elements/hero', variant: 'b' };
-    const lines = (point: { x: number; y: number } | undefined) =>
-      inboxText({ items: [{ ...base, sketch, point }], waiting: [] }, 'et design').split('\n')[0];
+    const lineOf = (comment: Pick<typeof base, 'sketch' | 'point'>) =>
+      inboxText({ items: [{ ...base, ...comment }], waiting: [] }, 'et design').split('\n')[0];
 
-    expect(lines(undefined)).toContain('sketch elements/hero variant b (whole variant)');
-    expect(lines({ x: 1, y: 2 })).toContain('at 1,2 · sketch elements/hero variant b');
-    expect(lines({ x: 1, y: 2 })).not.toContain('whole variant');
+    expect(lineOf({ sketch: { ...sketch, whole: true }, point: undefined })).toContain(
+      'sketch elements/hero variant b (whole variant)',
+    );
+    expect(lineOf({ sketch, point: { x: 1, y: 2 } })).toContain('at 1,2 · sketch elements/hero variant b');
+    expect(lineOf({ sketch, point: { x: 1, y: 2 } })).not.toContain('whole variant');
+    expect(lineOf({ sketch, point: undefined })).not.toContain('whole variant');
   });
 
   it('prints each item with the command that settles it', () => {

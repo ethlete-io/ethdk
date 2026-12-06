@@ -123,7 +123,11 @@ const result = await withStudio(
     const listed = await list.innerText().catch(() => '');
 
     const stored = written.length === 1 ? JSON.parse(readFileSync(written[0], 'utf8')) : null;
-    const onDisk = stored !== null && stored.point === undefined && typeof stored.sketch?.variant === 'string';
+    const onDisk =
+      stored !== null &&
+      stored.point === undefined &&
+      typeof stored.sketch?.variant === 'string' &&
+      stored.sketch.whole === true;
     const wholePin = (await page.locator('ethlete-sketches [data-sk-whole-comment] ethlete-comment-pin').count()) === 1;
     const shown = /1\s*offen/.test(listed) && listed.includes(text) && wholePin;
 

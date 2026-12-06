@@ -15,6 +15,7 @@ import {
   listComments,
   replyToComment,
   resolveComment,
+  staleReasonOf,
   threadStateOf,
   withdrawReply,
 } from './comment';
@@ -109,6 +110,51 @@ describe('createComment', () => {
 
     expect(made.sketch).toEqual({ target: sketch.target, variant: 'a', createdAt: sketch.createdAt });
     expect(commentsOnSketch({ productDir: product.dir, product: 'acme', sketch })).toEqual([made]);
+  });
+});
+
+describe('a comment on the whole sketch variant', () => {
+  const comment = { part: 'elements/banner', state: 'default', size: 'desktop', text: 'Calmer.' };
+  const drawn = () => {
+    const product = resolveAcme(acme());
+    const sketch = createSketch({ product, sketch: { layer: 'elements', name: 'banner' }, variants: ['a'] }) as Sketch;
+
+    return { product, sketch };
+  };
+
+  it('stays fresh when the state it was started on goes, and goes stale with its variant', () => {
+    const { product, sketch } = drawn();
+    const whole = createComment({
+      product,
+      comment: { ...comment, sketch: { target: sketch.target, variant: 'a', whole: true } },
+    }) as DesignComment;
+    const framed = createComment({
+      product,
+      comment: { ...comment, point: { x: 0, y: 0 }, sketch: { target: sketch.target, variant: 'a' } },
+    }) as DesignComment;
+    const source = join(sketch.dir, 'a/elements/banner/banner.ts');
+
+    writeFileSync(source, readFileSync(source, 'utf8').replaceAll('default:', 'wide:'));
+
+    expect(whole.sketch).toEqual({ target: sketch.target, variant: 'a', createdAt: sketch.createdAt, whole: true });
+    expect(staleReasonOf({ product, comment: whole })).toBeNull();
+    expect(staleReasonOf({ product, comment: framed })).toBe('elements/banner has no state "default"');
+    const other = { target: sketch.target, variant: 'b', createdAt: sketch.createdAt, whole: true as const };
+
+    expect(staleReasonOf({ product, comment: { ...whole, sketch: other } })).toBe(
+      'the sketch on elements/banner has no variant "b"',
+    );
+  });
+
+  it('refuses a point on a comment on the whole variant', () => {
+    const { product, sketch } = drawn();
+
+    expect(
+      createComment({
+        product,
+        comment: { ...comment, point: { x: 1, y: 1 }, sketch: { target: sketch.target, variant: 'a', whole: true } },
+      }),
+    ).toBe('a comment on the whole variant has no point');
   });
 });
 

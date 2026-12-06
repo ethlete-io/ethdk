@@ -800,8 +800,11 @@ export type CommentPlace = {
   interaction?: string;
   /** CSS pixels from the frame's top left corner. */
   point?: { x: number; y: number };
-  /** `createdAt` is the sketch's own; a comment shows only in the sketch it was made in. */
-  sketch?: { target: string; variant: string; createdAt?: string };
+  /**
+   * `createdAt` is the sketch's own; a comment shows only in the sketch it was made in. `whole` marks a comment on the
+   * whole variant, without a point; a sketch comment without `whole` or a point sits at 0,0 of its state.
+   */
+  sketch?: { target: string; variant: string; createdAt?: string; whole?: true };
 };
 
 /** One answer in a comment thread, by the user in Studio or by the agent through the CLI. */
