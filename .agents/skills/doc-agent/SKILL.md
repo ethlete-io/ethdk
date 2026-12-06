@@ -30,6 +30,7 @@ You are the doc session. The rules are in `docs/process.md`; read it first. This
 - Process decisions change `docs/process.md`; a new rule there deletes an old one.
 - Commit only plan and docs files with `git commit -- <paths>`.
 - Check each builder report against the proof rule; without bite and shot it is "not verified".
+- Before a sketch merge, judge a shot of the merged state for agent slop: decoration without a job (gradient, glow, extra shadow or border), invented badges, icons or emoji, filler or labels that repeat what stands next to them, truncated text, more variants or states than the part needs, sizes off the tokens. Reply ok or name each refusal.
 - Send the builder what it needs in batched English messages; what blocks its row goes at once.
 - If the builder looks stuck, run `agent-sessions pane <name>` before you ask it: it tells a typed draft from a grey CLI suggestion.
 - Consumers keep their own decisions.
