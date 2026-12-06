@@ -172,7 +172,7 @@ describe('sketchRendersOf alike pairs', () => {
     });
 
     expect((await sketchRendersOf({ product, sketch, load, pictureOf, boxOf })).alike).toEqual([
-      'elements/hero: variants a and b look alike in default (800 px, 1.6 % of the region the round changes, under 2 %) - draw the difference larger or name other --asks states',
+      'elements/hero: variants a and b look alike in default (800 px, 1.6 % of the region the round changes, under 2 %) - redraw one variant so it looks distinct in this state',
     ]);
   });
 
@@ -201,7 +201,7 @@ describe('sketchRendersOf alike pairs', () => {
     const loaded = twoStates(['default', 'zoom-7']);
 
     expect((await sketchRendersOf({ product, sketch, load: loaded, pictureOf, boxOf })).alike).toEqual([
-      'elements/hero: variants a and b look alike in zoom-7 (800 px, 1.6 % of the region the round changes, under 2 %) - draw the difference larger or name other --asks states',
+      'elements/hero: variants a and b look alike in zoom-7 (800 px, 1.6 % of the region the round changes, under 2 %) - redraw one variant so it looks distinct in this state',
     ]);
 
     const asked = editRound({ sketch, round: 'r1', asks: ['default'] }) as Sketch;

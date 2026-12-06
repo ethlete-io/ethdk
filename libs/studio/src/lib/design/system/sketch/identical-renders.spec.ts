@@ -51,7 +51,7 @@ describe('identicalRenderLinesOf', () => {
     });
 
     expect(await identicalRenderLinesOf({ product, sketch, load, pictureOf, boxOf })).toEqual([
-      'elements/hero variant b draws the same pixels as variant a in every state (default, hover) - it adds nothing visible: withdraw it with `sketch withdraw elements/hero --variant b --by <model id>` or redraw it',
+      'elements/hero variant b draws the same pixels as variant a in every state (default, hover) - it adds nothing visible: redraw it',
     ]);
   });
 
@@ -72,8 +72,8 @@ describe('identicalRenderLinesOf', () => {
 
     expect(await identicalRenderLinesOf({ product, sketch, load, pictureOf, boxOf })).toEqual([
       'elements/hero variant a draws the same pixels as Aktuell in every state (default, hover) - it adds nothing visible: redraw it',
-      'elements/hero variant b draws the same pixels as variant a in every state (default, hover) - it adds nothing visible: withdraw it with `sketch withdraw elements/hero --variant b --by <model id>` or redraw it',
-      'elements/hero variant c draws the same pixels as variant a in every state (default, hover) - it adds nothing visible: withdraw it with `sketch withdraw elements/hero --variant c --by <model id>` or redraw it',
+      'elements/hero variant b draws the same pixels as variant a in every state (default, hover) - it adds nothing visible: redraw it',
+      'elements/hero variant c draws the same pixels as variant a in every state (default, hover) - it adds nothing visible: redraw it',
     ]);
   });
 
@@ -91,7 +91,7 @@ describe('identicalRenderLinesOf', () => {
     const pictureOf = drawing({ a: { default: 1, hover: 2 }, b: { default: 1, hover: 3 } });
 
     expect(await identicalRenderLinesOf({ product, sketch, load, pictureOf, boxOf })).toEqual([
-      'elements/hero variant b first changes default, which draws the same pixels as variant a draws at its first change default, so the Studio sketch view shows identical frames - withdraw it with `sketch withdraw elements/hero --variant b --by <model id>` or redraw it',
+      'elements/hero variant b first changes default, which draws the same pixels as variant a draws at its first change default, so the Studio sketch view shows identical frames - redraw it',
     ]);
   });
 
@@ -114,7 +114,7 @@ describe('identicalRenderLinesOf', () => {
     const pictureOf = drawing({ a: { default: 1, hover: 2 }, b: { hover: 1 } });
 
     expect(await identicalRenderLinesOf({ product, sketch, load, pictureOf, boxOf })).toEqual([
-      'elements/hero variant b first changes hover, which draws the same pixels as variant a draws at its first change default, so the Studio sketch view shows identical frames - withdraw it with `sketch withdraw elements/hero --variant b --by <model id>` or redraw it',
+      'elements/hero variant b first changes hover, which draws the same pixels as variant a draws at its first change default, so the Studio sketch view shows identical frames - redraw it',
     ]);
   });
 
@@ -231,7 +231,7 @@ describe('identicalRenderLinesOf', () => {
 
     expect(most).toBe(DRAWS_AT_ONCE);
     expect(lines).toEqual([
-      `elements/hero variant b draws the same pixels as variant a in every state (${names.filter((name) => name !== 's1').join(', ')}) - it adds nothing visible: withdraw it with \`sketch withdraw elements/hero --variant b --by <model id>\` or redraw it`,
+      `elements/hero variant b draws the same pixels as variant a in every state (${names.filter((name) => name !== 's1').join(', ')}) - it adds nothing visible: redraw it`,
     ]);
   });
 
@@ -289,7 +289,7 @@ describe('identicalRenderLinesOf', () => {
     const load = badgeLoadOf((variant) => (variant === 'old' ? 'new' : (variant ?? 'product')));
 
     expect(await identicalRenderLinesOf({ product, sketch, load, pictureOf, boxOf })).toEqual([
-      'elements/hero@edit variant old draws the same pixels as variant new in every state (drawing, waiting, paused, failed) - it adds nothing visible: withdraw it with `sketch withdraw elements/hero@edit --variant old --by <model id>` or redraw it',
+      'elements/hero@edit variant old draws the same pixels as variant new in every state (drawing, waiting, paused, failed) - it adds nothing visible: redraw it',
     ]);
   });
 

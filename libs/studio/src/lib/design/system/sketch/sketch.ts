@@ -1743,51 +1743,6 @@ const withVerdict = (sketch: Sketch, verdict: SketchVariantVerdict): Sketch | st
 };
 
 /**
- * Takes a variant out of the open set as `withdrawn` by the agent `by`, with `reason`; refused when `by` did not draw
- * the variant, it is rejected already or it is the picked variant. Writes sketch.json.
- */
-export const withdrawVariant = (options: {
-  sketch: Sketch;
-  variant: string;
-  by: string;
-  reason: string;
-}): Sketch | string => {
-  const { sketch, variant, by, reason } = options;
-
-  if (!sketch.variants.includes(variant))
-    return `${sketch.target} has no variant "${variant}" - it has ${sketch.variants.join(', ')}`;
-  if (rejectionOf(sketch, variant)) return `${sketch.target} variant ${variant} is rejected or withdrawn already`;
-  if (sketch.decision?.kind === 'pick' && sketch.decision.variant === variant)
-    return `${sketch.target} variant ${variant} is the picked variant - it cannot be withdrawn`;
-  if (!authorsOf(sketch, variant).includes(by))
-    return `${sketch.target} variant ${variant} was not drawn by ${by}${drawerNote(sketch, variant)} - only its author withdraws it`;
-
-  const withdrawn = withVerdict(sketch, { kind: 'reject', variant, reason, by: 'agent' });
-
-  if (typeof withdrawn === 'string') return withdrawn;
-
-  const history = withdrawn.rejections?.[variant] ?? [];
-  const last = history[history.length - 1] as SketchRejection;
-  const marked: Sketch = {
-    ...withdrawn,
-    rejections: {
-      ...withdrawn.rejections,
-      [variant]: [...history.slice(0, -1), { ...last, status: 'withdrawn', withdrawnBy: by }],
-    },
-  };
-
-  writeSketchFile(marked, { base: sketch });
-
-  return marked;
-};
-
-const drawerNote = (sketch: Pick<Sketch, 'variantInfo'>, variant: string) => {
-  const authors = authorsOf(sketch, variant);
-
-  return authors.length > 0 ? ` (drawn by ${authors.join(', ')})` : '';
-};
-
-/**
  * Records the user's pick or discard on a sketch, the decision Studio writes and the agent acts on, or a verdict on
  * one variant. A rejected variant cannot be picked; rejecting the picked variant clears the pick.
  */

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR } from './design-config';
-import { identicalRenderLines, identicalRenders, variantChangesShown } from './ready-shots';
+import { identicalRenderLines, variantChangesShown } from './ready-shots';
 import { renderIssuesOf } from './system/render-check';
 import { findSketch, readSketchReport, Sketch, variantContentHashOf } from './system/sketch/sketch';
 import { recordShotViewed, shotFileOf, unviewedShotLinesOf, viewedShotFileOf } from './system/sketch/viewed-shots';
@@ -55,7 +55,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
     const target = acme();
     const lines = output();
     const same =
-      'components/button variant b draws the same pixels as variant a in every state (default, long) - it adds nothing visible: change it or reject it';
+      'components/button variant b draws the same pixels as variant a in every state (default, long) - it adds nothing visible: redraw it';
 
     vi.spyOn(console, 'warn').mockImplementation((line: unknown) => void lines.push(String(line)));
     await write(
@@ -662,10 +662,12 @@ describe('designSketch', { timeout: 120_000 }, () => {
 
     expect(await write(target, 'reject', 'components/button', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toContain('usage: sketch reject <layer>/<name> --variant <key>');
-    expect(await write(target, 'reject', 'components/button', '--variant', 'a', '--product', 'acme')).toBe(0);
+    expect(
+      await run(target, 'reject', 'components/button', '--variant', 'a', '--product', 'acme', '--by', 'designer'),
+    ).toBe(0);
     expect(lines.splice(-2)).toEqual([
       'components/button variant a: rejected',
-      `  rejected by the agent at ${sketchOf().rejections?.['a']?.[0]?.decidedAt}`,
+      `  rejected by the designer at ${sketchOf().rejections?.['a']?.[0]?.decidedAt}`,
     ]);
     expect(
       await run(
@@ -682,7 +684,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
         'acme',
       ),
     ).toBe(0);
-    expect(lines.pop()).toContain('(reason by the designer): too loud');
+    expect(lines.pop()).toContain(': too loud');
     expect(await run(target, 'list')).toBe(0);
     expect(lines.slice(-2)[0]).toBe('acme  components/button  in progress  a, b, rejected a');
     expect(
@@ -702,14 +704,14 @@ describe('designSketch', { timeout: 120_000 }, () => {
     ).toBe(0);
     expect(lines.splice(-3).map((line) => line.replace(/ at \d\S+?Z/u, ''))).toEqual([
       'components/button variant a: live',
-      '  rejected by the agent (reason by the designer): too loud',
+      '  rejected by the designer: too loud',
       '  reopened by the designer: worth a look',
     ]);
     expect(await write(target, 'reopen', 'components/button', '--variant', 'a', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toBe('components/button variant a is not rejected');
     expect(sketchOf().rejections?.['a']).toEqual([
       {
-        by: 'agent',
+        by: 'designer',
         decidedAt: expect.any(String),
         reason: 'too loud',
         reasonBy: 'designer',
@@ -718,12 +720,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
     ]);
   });
 
-  describe('withdraw', () => {
-    afterEach(() => {
-      vi.mocked(identicalRenders).mockReset().mockResolvedValue([]);
-      vi.mocked(identicalRenderLines).mockReset().mockResolvedValue([]);
-    });
-
+  describe('variant decisions', () => {
     const opened = async () => {
       const target = acme();
       const lines = output();
@@ -745,12 +742,6 @@ describe('designSketch', { timeout: 120_000 }, () => {
     };
     const withdraw = (target: string, ...rest: string[]) =>
       run(target, 'withdraw', 'components/button', '--variant', 'b', '--product', 'acme', ...rest);
-    const twinOfA = {
-      variant: 'b',
-      sibling: 'a',
-      everyState: true,
-      line: 'components/button variant b draws like variant a',
-    };
     const sketchOf = (target: string) =>
       findSketch({
         productDir: join(target, DESIGN_DIR, 'acme'),
@@ -758,158 +749,97 @@ describe('designSketch', { timeout: 120_000 }, () => {
         sketch: { layer: 'components', name: 'button' },
       }) as Sketch;
 
-    it('refuses --by designer', async () => {
-      const { target, lines } = await opened();
-
-      vi.mocked(identicalRenders).mockResolvedValue([twinOfA]);
-
-      expect(await withdraw(target, '--by', 'designer')).toBe(1);
-      expect(lines.at(-1)).toContain('not designer');
-      expect(sketchOf(target).rejections).toBeUndefined();
-    });
-
-    it("refuses another agent's variant", async () => {
-      const { target, lines } = await opened();
-
-      vi.mocked(identicalRenders).mockResolvedValue([twinOfA]);
-
-      expect(await withdraw(target, '--by', 'gpt-5.6-sol')).toBe(1);
-      expect(lines.at(-1)).toContain('was not drawn by gpt-5.6-sol');
-      expect(sketchOf(target).rejections).toBeUndefined();
-    });
-
-    it('withdraws a variant that draws unlike every sibling, with the reason given', async () => {
-      const { target, lines } = await opened();
-
-      vi.mocked(identicalRenders).mockResolvedValue([]);
-
-      expect(await withdraw(target, '--by', 'claude-opus-5-5', '--reason', 'ersetzt durch c')).toBe(0);
-      expect(lines.at(-1)).toBe('withdrew components/button variant b (ersetzt durch c)');
-      expect(sketchOf(target).rejections?.['b']).toEqual([
-        expect.objectContaining({ status: 'withdrawn', reason: 'ersetzt durch c', withdrawnBy: 'claude-opus-5-5' }),
-      ]);
-    });
-
-    it('withdraws a variant that draws like the product only', async () => {
-      const { target } = await opened();
-
-      vi.mocked(identicalRenders).mockResolvedValue([{ ...twinOfA, sibling: null }]);
-
-      expect(await withdraw(target, '--by', 'claude-opus-5-5')).toBe(0);
-      expect(sketchOf(target).rejections?.['b']?.[0]?.reason).toBe('zurückgezogen');
-    });
-
-    it('refuses the picked variant', async () => {
-      const { target, lines } = await opened();
+    const markLegacyWithdrawal = (target: string) => {
       const file = join(target, DESIGN_DIR, 'acme/sketches/components-button/sketch.json');
       const written = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
 
       writeFileSync(
         file,
-        JSON.stringify({ ...written, status: 'ready', decision: { kind: 'pick', variant: 'b', decidedAt: 'now' } }),
+        JSON.stringify({
+          ...written,
+          rejections: {
+            b: [
+              {
+                by: 'agent',
+                decidedAt: '2026-12-06T00:00:00.000Z',
+                status: 'withdrawn',
+                withdrawnBy: 'claude-opus-5-5',
+                reason: 'zurückgezogen',
+                reasonBy: 'agent',
+              },
+            ],
+          },
+        }),
       );
+    };
 
-      expect(await withdraw(target, '--by', 'claude-opus-5-5')).toBe(1);
-      expect(lines.at(-1)).toContain('is the picked variant');
+    // Agents redraw look-alikes so the designer can compare every requested variant.
+    it('does not expose a withdraw command to the agent who drew the variant', async () => {
+      const { target, lines } = await opened();
+
+      expect(await withdraw(target, '--by', 'claude-opus-5-5')).toBe(2);
+      expect(lines).toContain('unknown sketch command "withdraw"');
+      expect(lines.join('\n')).not.toContain('sketch withdraw <layer>');
       expect(sketchOf(target).rejections).toBeUndefined();
     });
 
-    it('withdraws the variant, so ready stops refusing on it', async () => {
+    it('reserves rejection for the designer', async () => {
       const { target, lines } = await opened();
 
-      vi.mocked(identicalRenders).mockResolvedValue([twinOfA]);
-      vi.mocked(identicalRenderLines).mockImplementation(async ({ sketch }) =>
-        sketch.variants.some((variant) => !sketch.rejections?.[variant]) && !sketch.rejections ? [twinOfA.line] : [],
-      );
+      expect(
+        await run(
+          target,
+          'reject',
+          'components/button',
+          '--variant',
+          'b',
+          '--product',
+          'acme',
+          '--by',
+          'claude-opus-5-5',
+        ),
+      ).toBe(1);
+      expect(lines.at(-1)).toContain('only the designer can reject');
+      expect(sketchOf(target).rejections).toBeUndefined();
+    });
 
-      expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(1);
-      expect(lines.at(-1)).toContain('draws variants alike');
-      expect(await withdraw(target, '--by', 'claude-opus-5-5')).toBe(0);
-      expect(lines.at(-1)).toBe('withdrew components/button variant b (zurückgezogen)');
-      expect(sketchOf(target).rejections?.['b']).toEqual([
-        {
-          by: 'agent',
-          decidedAt: expect.any(String),
-          reason: 'zurückgezogen',
-          reasonBy: 'agent',
-          status: 'withdrawn',
-          withdrawnBy: 'claude-opus-5-5',
-        },
-      ]);
-      expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
-      expect(lines.some((line) => line.includes('draws variants alike'))).toBe(true);
-      expect(lines.at(-1)).not.toContain('draws variants alike');
+    it('lists an old withdrawn variant and reports when a new variant starts from it', async () => {
+      const { target, lines } = await opened();
+
+      markLegacyWithdrawal(target);
       expect(await run(target, 'list')).toBe(0);
       expect(lines.join('\n')).toContain('withdrawn b');
-    });
-
-    it('says a new variant comes from a withdrawn one', async () => {
-      const { target, lines } = await opened();
-
-      vi.mocked(identicalRenders).mockResolvedValue([twinOfA]);
-
-      expect(await withdraw(target, '--by', 'claude-opus-5-5')).toBe(0);
       expect(await write(target, 'variant', 'components/button', 'c', '--from', 'b', '--product', 'acme')).toBe(0);
       expect(lines.join('\n')).toContain('c: from withdrawn b');
-      expect(await write(target, 'variant', 'components/button', 'd', '--from', 'a', '--product', 'acme')).toBe(0);
-      expect(lines.join('\n')).not.toContain('d: from withdrawn');
     });
-  });
 
-  it('checks no withdrawn variant: it gets a NOTE line, and its render issues never fail the check', async () => {
-    const target = acme();
-    const lines = output();
+    it('reports an old withdrawn variant without checking its renders', async () => {
+      const { target, lines } = await opened();
 
-    await write(
-      target,
-      'new',
-      'components/button',
-      '--override',
-      '--variants',
-      'a,b',
-      '--note',
-      'n',
-      '--product',
-      'acme',
-    );
-    await write(target, 'hold', 'components/button', '--until', 'the round is picked', '--product', 'acme');
-    vi.mocked(identicalRenders).mockResolvedValueOnce([
-      { variant: 'b', sibling: 'a', everyState: true, line: 'components/button variant b draws like variant a' },
-    ]);
-    expect(
-      await run(
-        target,
-        'withdraw',
-        'components/button',
-        '--variant',
-        'b',
-        '--product',
-        'acme',
-        '--by',
-        'claude-opus-5-5',
-      ),
-    ).toBe(0);
-    vi.mocked(renderIssuesOf).mockImplementationOnce(async ({ jobs }) => ({
-      issues: jobs
-        .filter((job) => job.sketch?.variant === 'b')
-        .map((job) => ({
-          rule: 'CLIPPED',
-          product: job.product,
-          part: 'components/button',
-          state: 'default',
-          size: 'fitted',
-          path: 'button',
-          detail: 'clipped',
-          sketch: job.sketch,
-        })),
-      warnings: [],
-      grids: [],
-      drawn: [],
-    }));
+      await write(target, 'hold', 'components/button', '--until', 'the round is picked', '--product', 'acme');
+      markLegacyWithdrawal(target);
+      vi.mocked(renderIssuesOf).mockImplementationOnce(async ({ jobs }) => ({
+        issues: jobs
+          .filter((job) => job.sketch?.variant === 'b')
+          .map((job) => ({
+            rule: 'CLIPPED',
+            product: job.product,
+            part: 'components/button',
+            state: 'default',
+            size: 'fitted',
+            path: 'button',
+            detail: 'clipped',
+            sketch: job.sketch,
+          })),
+        warnings: [],
+        grids: [],
+        drawn: [],
+      }));
 
-    expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);
-    expect(lines.some((line) => line.includes('CLIPPED'))).toBe(false);
-    expect(lines.some((line) => line.startsWith('NOTE components/button b: withdrawn'))).toBe(true);
+      expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);
+      expect(lines.some((line) => line.includes('CLIPPED'))).toBe(false);
+      expect(lines.some((line) => line.startsWith('NOTE components/button b: withdrawn'))).toBe(true);
+    });
   });
 
   it('checks no rejected variant either: it gets the same NOTE line', async () => {
@@ -955,7 +885,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(lines).toContain('NOTE components/button b: rejected, not checked');
   });
 
-  it('refuses a reject with a --by that is neither designer nor a model id', async () => {
+  it('refuses a reject with a personal name as the author', async () => {
     const target = acme();
     const lines = output();
 
@@ -964,7 +894,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(
       await run(target, 'reject', 'components/button', '--variant', 'a', '--by', PERSON, '--product', 'acme'),
     ).toBe(1);
-    expect(lines.at(-1)).toContain('use designer or a model id');
+    expect(lines.at(-1)).toContain('only the designer can reject');
     expect(
       findSketch({
         productDir: join(target, DESIGN_DIR, 'acme'),

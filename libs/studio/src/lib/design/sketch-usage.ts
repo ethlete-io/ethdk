@@ -24,7 +24,6 @@ export const SKETCH_COMMAND_NAMES = [
   'target',
   'reject',
   'reopen',
-  'withdraw',
   'recommend',
   'sub-part',
 ] as const;
@@ -53,7 +52,7 @@ const FLAG_HELP: Record<string, string> = {
   '--title': 'the new title of the round',
   '--drops': 'the states the round drops on purpose, a comma list',
   '--asks':
-    "the states the round asks its question in, a comma list; ready refuses two variants that differ in one by under 2 % of the frame (default: the states the round's variants add, else the states they change)",
+    "the states the round asks its question in, a comma list; ready refuses two variants that differ in one by under 2 % of the frame (default: the states the round's variants add, else the states they change); redraw one variant if the check reports a look-alike",
   '--cases':
     'every case the source design (old design or brief) shows of this part, as the state names that draw it (mobile, hover, focus, long-title, new-episode); ready refuses a variant without a state per case, and no command removes one',
   '--not':
@@ -103,7 +102,8 @@ export const sketchFlagHelpOf = (usage: string) => {
   const help: Record<string, string | undefined> = {
     ...FLAG_HELP,
     '--note': NOTE_HELP[command],
-    ...(VERDICTS.has(command) ? { '--by': VERDICT_BY_HELP } : {}),
+    ...(command === 'reject' ? { '--by': 'designer only' } : {}),
+    ...(command === 'reopen' ? { '--by': VERDICT_BY_HELP } : {}),
   };
   const summary = COMMAND_HELP[command];
 
@@ -114,8 +114,6 @@ export const sketchFlagHelpOf = (usage: string) => {
     ),
   ];
 };
-
-const VERDICTS = new Set(['reject', 'reopen', 'withdraw']);
 
 export const WRITES = new Set([
   'new',
@@ -136,7 +134,8 @@ export const WRITES = new Set([
   'discard',
   'recommend',
   'sub-part',
-  ...VERDICTS,
+  'reject',
+  'reopen',
 ]);
 
 /** The value flags and switches the usage line of a sketch command names. */

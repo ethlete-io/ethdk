@@ -353,7 +353,7 @@ export const alikePairLinesOf = async (options: {
           lines.push(
             `${target}: variants ${one.name} and ${other.name} look alike in ${least.state} ` +
               `(${least.visible} px, ${(least.share * 100).toFixed(1)} % of the ${least.base === 'region' ? 'region the round changes' : 'frame'}, under ${ALIKE_SHARE * 100} %) - ` +
-              `draw the difference larger or name other --asks states`,
+              `redraw one variant so it looks distinct in this state`,
           );
       }
   }

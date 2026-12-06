@@ -528,7 +528,9 @@ describe('designSketch', { timeout: 120_000 }, () => {
       '--product',
       'acme',
     );
-    await write(target, 'reject', 'components/button', '--variant', 'a', '--product', 'acme');
+    expect(
+      await run(target, 'reject', 'components/button', '--variant', 'a', '--product', 'acme', '--by', 'designer'),
+    ).toBe(0);
     vi.mocked(renderIssuesOf).mockImplementationOnce(async ({ jobs }) => ({
       issues: jobs
         .filter((job) => job.sketch?.variant === 'a')

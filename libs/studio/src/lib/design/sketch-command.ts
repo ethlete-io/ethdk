@@ -128,7 +128,6 @@ import {
   parseTarget,
   sketchNameProblemOf,
   orphanedPickOf,
-  authorsOf,
   rejectionOf,
   staleReadyRefusalOf,
   releaseSketch,
@@ -143,7 +142,6 @@ import {
   SketchVerdictBy,
   sourceFilesIn,
   variantDirOf,
-  withdrawVariant,
   writeSketchFile,
   SKETCH_FILE,
 } from './system/sketch/sketch';
@@ -2777,9 +2775,9 @@ const judged = (kind: 'reject' | 'reopen') => (context: Context) =>
     const by: SketchVerdictBy = author === 'designer' ? 'designer' : 'agent';
 
     if (positional.length !== 1 || !variant)
-      return fail(
-        `usage: sketch ${kind} <layer>/<name> --variant <key> [--reason <text>] --by <model id | designer> [--product <name>]`,
-      );
+      return fail(`usage: ${SKETCH_USAGE.find((line) => line.startsWith(`sketch ${kind} `))}`);
+    if (kind === 'reject' && by !== 'designer')
+      return fail('only the designer can reject a variant - redraw it if it looks alike');
 
     const invalid = verdictByProblemOf(author);
 
@@ -2797,46 +2795,6 @@ const judged = (kind: 'reject' | 'reopen') => (context: Context) =>
 
     return 0;
   });
-
-const withdrawn = (context: Context) => {
-  const found = productAndSketchOf(context);
-
-  if (typeof found === 'string') return fail(found);
-
-  return withdrawnVariant(context, found);
-};
-
-const withdrawnVariant = (context: Context, { sketch }: { product: ResolvedProduct; sketch: Sketch }) => {
-  const { positional, values } = context.args;
-  const variant = values['--variant'];
-  const by = authorOf(context.args) ?? '';
-
-  if (positional.length !== 1 || !variant)
-    return fail(
-      'usage: sketch withdraw <layer>/<name> --variant <key> [--reason <text>] --by <model id> [--product <name>]',
-    );
-  if (by === 'designer')
-    return fail('sketch withdraw is for the agent that drew the variant: --by must be a model id, not designer');
-
-  const invalid = verdictByProblemOf(by);
-
-  if (invalid) return fail(invalid);
-  if (!sketch.variants.includes(variant))
-    return fail(`${sketch.target} has no variant "${variant}" - it has ${sketch.variants.join(', ')}`);
-  if (!authorsOf(sketch, variant).includes(by))
-    return fail(
-      `${sketch.target} variant ${variant} was not drawn by ${by} - only the agent that drew it withdraws it`,
-    );
-
-  const reason = values['--reason']?.trim() || 'zurückgezogen';
-  const result = withdrawVariant({ sketch, variant, by, reason });
-
-  if (typeof result === 'string') return fail(result);
-
-  console.log(`withdrew ${sketch.target} variant ${variant} (${reason})`);
-
-  return 0;
-};
 
 const recommended = (context: Context) =>
   withSketch(context, ({ sketch }) => {
@@ -2942,14 +2900,13 @@ const COMMANDS: Record<SketchCommandName, (context: Context) => number | Promise
   target: targetAdded,
   reject: judged('reject'),
   reopen: judged('reopen'),
-  withdraw: withdrawn,
   recommend: recommended,
   'sub-part': subPartsMarked,
 };
 
 /**
  * `et design sketch <command> …` opens, adds variants to, reports on, readies, checks, previews, rebases, picks, merges and
- * discards sketches, and rejects, reopens and withdraws their variants.
+ * discards sketches, and rejects and reopens their variants.
  */
 
 export const designSketch = (options: { target: string; argv: string[]; invocation: string; warm?: WarmDraw }) => {
