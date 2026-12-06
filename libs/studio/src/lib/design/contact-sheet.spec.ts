@@ -1,3 +1,4 @@
+import { chromium } from 'playwright';
 import { describe, expect, it, vi } from 'vitest';
 import {
   changedBoxesOf,
@@ -8,17 +9,18 @@ import {
   diffPixelsOf,
   pngSizeOf,
 } from './contact-sheet';
+import { decodePng, encodePng } from './system/part-compare';
 import { Browser } from './thumb';
 
 describe('contactSheetHtml', () => {
   it('lays one row of figures per row, each with its escaped label', () => {
     const html = contactSheetHtml([
       [
-        { label: 'rest', png: Buffer.from('a') },
+        { label: 'rest', png: Buffer.from('a'), ground: undefined },
         { label: '<hover>', error: 'boom & more' },
         { label: 'merged', note: 'new & empty' },
       ],
-      [{ label: 'a / rest', png: Buffer.from('b') }],
+      [{ label: 'a / rest', png: Buffer.from('b'), ground: undefined }],
     ]);
 
     expect(html.match(/class="row"/gu)).toHaveLength(2);
@@ -192,6 +194,35 @@ describe('pngSizeOf', () => {
 });
 
 describe('contactSheetOf', () => {
+  it('draws a white part on its dark ground and keeps the white fallback for the next cell', async () => {
+    const browser = await chromium.launch();
+
+    try {
+      const data = Buffer.alloc(16 * 16 * 4);
+
+      for (let y = 4; y < 12; y++) {
+        data.fill(255, (y * 16 + 4) * 4, (y * 16 + 12) * 4);
+      }
+
+      const part = encodePng({ width: 16, height: 16, data });
+      const dark = { label: 'a', png: part, ground: [24, 28, 36] as [number, number, number] };
+      const { png } = await contactSheetOf({ browser, rows: [[dark, { label: 'b', png: part, ground: undefined }]] });
+      const sheet = decodePng(png);
+      const pixelAt = (x: number, y: number) => {
+        const offset = (y * sheet.width + x) * 4;
+
+        return [...sheet.data.subarray(offset, offset + 4)];
+      };
+      const middle = sheet.height - 16 - 8;
+
+      expect(pixelAt(17, middle)).toEqual([24, 28, 36, 255]);
+      expect(pixelAt(24, middle)).toEqual([255, 255, 255, 255]);
+      expect(pixelAt(49, middle)).toEqual([255, 255, 255, 255]);
+    } finally {
+      await browser.close();
+    }
+  });
+
   it('sizes the viewport to the sheet, screenshots it in full and closes the context', async () => {
     const page = {
       setContent: vi.fn(),
@@ -202,7 +233,10 @@ describe('contactSheetOf', () => {
     const context = { newPage: vi.fn().mockResolvedValue(page), close: vi.fn() };
     const browser = { newContext: vi.fn().mockResolvedValue(context) } as unknown as Browser;
 
-    const { png, diffs } = await contactSheetOf({ browser, rows: [[{ label: 'x', png: Buffer.from('a') }]] });
+    const { png, diffs } = await contactSheetOf({
+      browser,
+      rows: [[{ label: 'x', png: Buffer.from('a'), ground: undefined }]],
+    });
 
     expect(png.toString()).toBe('png');
     expect(diffs).toEqual([]);

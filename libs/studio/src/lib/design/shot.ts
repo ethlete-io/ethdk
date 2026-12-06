@@ -2,6 +2,7 @@ import { firstValueFrom, from, fromEvent, of, take, timeout } from 'rxjs';
 import { createHash } from 'crypto';
 import { IncomingMessage, ServerResponse } from 'http';
 import { isAbsolute } from 'path';
+import { Page } from 'playwright';
 import { Plugin } from 'postcss';
 import { blankPngOf } from './blank-png';
 import { chromiumOf } from './browser';
@@ -267,6 +268,10 @@ const CLIP_OUTSIDE = 'Clipped area is either empty or outside';
 /** An opaque colour as red, green and blue from 0 to 255. */
 export type Ground = [number, number, number];
 
+export type GroundedMotionPictures = Omit<MotionPictures, 'keyframes'> & {
+  keyframes: (MotionPictures['keyframes'][number] & { ground: Ground | undefined })[];
+};
+
 const GROUND_SCRIPT = `(() => {
   const root = document.getElementById('root');
   if (!root?.parentElement) return null;
@@ -282,6 +287,12 @@ const GROUND_SCRIPT = `(() => {
   const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
   return alpha === 255 ? [red, green, blue] : null;
 })()`;
+
+const groundOf = async (page: Page) => {
+  const ground: unknown = await page.evaluate(GROUND_SCRIPT);
+
+  return Array.isArray(ground) ? (ground as Ground) : undefined;
+};
 
 const AMBIENT_SCRIPT = `(() => {
   const root = document.getElementById('root');
@@ -713,7 +724,7 @@ export const createPartShooter = (options: {
   };
   const drawStarts = new WeakMap<Picture, number>();
   const drawSteps = new WeakMap<Picture, string>();
-  const motions = new Map<string, { drawn: Drawn; pictures: Promise<MotionPictures> }>();
+  const motions = new Map<string, { drawn: Drawn; pictures: Promise<GroundedMotionPictures> }>();
   const boxes = new Map<string, Promise<ChangedBox[]>>();
   const shown = new Map<string, string>();
   let edits = 0;
@@ -889,7 +900,7 @@ export const createPartShooter = (options: {
             : "document.getElementById('root')?.innerHTML ?? null",
         );
         const ambient: unknown = await page.evaluate(AMBIENT_SCRIPT);
-        const ground: unknown = await page.evaluate(GROUND_SCRIPT);
+        const ground = await groundOf(page);
         const picture: Picture = {
           png,
           ...(note ? { note } : {}),
@@ -897,7 +908,7 @@ export const createPartShooter = (options: {
           ...(boxes ? { boxes } : {}),
           ...(typeof markup === 'string' ? { markup } : {}),
           ...(ambient && typeof ambient === 'object' ? { ambient: ambient as TextAmbient } : {}),
-          ...(Array.isArray(ground) ? { ground: ground as Ground } : {}),
+          ...(ground ? { ground } : {}),
         };
         const ms = (from: number, to: number) => Math.round(to - from);
 
@@ -1498,14 +1509,18 @@ export const createPartShooter = (options: {
                 ...(scheme ? { colorScheme: scheme } : {}),
               },
             },
-            (page) =>
-              motionPicturesOf({
+            async (page): Promise<GroundedMotionPictures> => {
+              const pictures = await motionPicturesOf({
                 page,
                 url: `${baseOf()}/frame.html?${frame.search}`,
                 clip: frame.clip && !options.flowTo,
                 viewport: !!options.flowTo,
                 at: options.at,
-              }),
+              });
+              const ground = await groundOf(page);
+
+              return { ...pictures, keyframes: pictures.keyframes.map((keyframe) => ({ ...keyframe, ground })) };
+            },
           ),
         'high',
       );

@@ -1,18 +1,20 @@
 import { ChangedBox, changedAreasOf, clusteredBoxesOf } from './changed-areas';
+import { Ground, Picture } from './shot';
 import { Browser } from './thumb';
 
 export { boundsOf, clusteredBoxesOf } from './changed-areas';
 export type { ChangedBox } from './changed-areas';
 
-/**
- * One picture on a contact sheet: its label, and the PNG with the markup it drew, the reason it could not be drawn, a
- * note, or two PNGs whose changed pixels it marks, and whether the markup behind them differs.
- */
-export type SheetCell =
-  | { label: string; png: Buffer; markup?: string }
+export type SheetPicture = { label: string } & Pick<Picture, 'png' | 'markup' | 'ground'>;
+
+export type SheetAnnotation =
   | { label: string; error: string }
   | { label: string; note: string }
   | { label: string; before: Buffer; after: Buffer; over?: string; markupDiffers?: boolean };
+
+export type SheetCell<TPicture extends SheetPicture = SheetPicture> = TPicture | SheetAnnotation;
+
+export type GroundedSheetCell = SheetCell<SheetPicture & { ground: Ground | undefined }>;
 
 const SAME_PIXELS = 'no pixel change';
 
@@ -263,11 +265,11 @@ const escapeHtml = (text: string) =>
   text.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/"/gu, '&quot;');
 
 /** The page that lays each row of cells side by side, a label above every cell, the rows stacked. */
-export const contactSheetHtml = (rows: SheetCell[][]) => {
+export const contactSheetHtml = (rows: GroundedSheetCell[][]) => {
   const dataUrlOf = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`;
-  const pictureOf = (entry: SheetCell) =>
+  const pictureOf = (entry: GroundedSheetCell) =>
     'png' in entry
-      ? `<img alt="" src="${dataUrlOf(entry.png)}">`
+      ? `<img alt="" src="${dataUrlOf(entry.png)}"${entry.ground ? ` style="background-color:rgb(${entry.ground.join(',')})"` : ''}>`
       : 'error' in entry
         ? `<pre>${escapeHtml(entry.error)}</pre>`
         : 'note' in entry
@@ -275,7 +277,7 @@ export const contactSheetHtml = (rows: SheetCell[][]) => {
           : entry.before.equals(entry.after)
             ? `<pre class="same">${entry.markupDiffers ? SAME_PIXELS_OTHER_MARKUP : SAME_PIXELS}</pre>`
             : `<canvas data-before="${dataUrlOf(entry.before)}" data-after="${dataUrlOf(entry.after)}"></canvas>`;
-  const cell = (entry: SheetCell) =>
+  const cell = (entry: GroundedSheetCell) =>
     `<figure${'before' in entry ? ` data-diff data-over="${escapeHtml(entry.over ?? '')}"${entry.markupDiffers ? ' data-markup-differs' : ''}` : ''}><figcaption>${escapeHtml(entry.label)}</figcaption>${pictureOf(entry)}</figure>`;
 
   return `<!doctype html><meta charset="utf-8"><style>
@@ -289,7 +291,7 @@ pre{margin:0;max-width:420px;padding:8px;background:#fee2e2;color:#7f1d1d;font:1
 };
 
 /** Draws the cells into one PNG in the given browser, and returns one line per diff cell with its pixel result. */
-export const contactSheetOf = async (options: { browser: Browser; rows: SheetCell[][] }) => {
+export const contactSheetOf = async (options: { browser: Browser; rows: GroundedSheetCell[][] }) => {
   const context = await options.browser.newContext({ viewport: { width: 1280, height: 1 } });
 
   try {

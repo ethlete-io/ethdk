@@ -3,7 +3,16 @@ import { writeDesignFile } from './system/design-file';
 import { mkdirSync } from 'fs';
 import { AddressInfo } from 'net';
 import { dirname, resolve } from 'path';
-import { changedCropsOf, changedSharesOf, contactSheetOf, pngSizeOf, SheetCell } from './contact-sheet';
+import {
+  changedCropsOf,
+  changedSharesOf,
+  contactSheetOf,
+  GroundedSheetCell,
+  pngSizeOf,
+  SheetAnnotation,
+  SheetCell,
+  SheetPicture,
+} from './contact-sheet';
 import { configOf, argsOf, oneProductOf } from './system/sketch/cli-args';
 import { createDesignServer } from './serve';
 import { DesignConfig } from './design-config';
@@ -52,7 +61,7 @@ export const baseRowOf = (rows: Axis[]) => {
 
 type Plan = { label: string; address: PartAddress; absent?: true };
 
-type DrawnCell = { cell: SheetCell; notice?: string };
+type DrawnCell = { cell: GroundedSheetCell; notice?: string };
 
 const viewOf = (address: PartAddress) => (address.scrollEnd ? `${address.state}-end` : address.state);
 
@@ -85,13 +94,13 @@ export const NEW_STATE_NOTE = 'New state - no merged version';
  * cell is the merged part drawn with that variant's state props, and replaces the merged cell in the comparison. A row
  * with a grid in `grids` is laid out by it, each grid row followed by its diff row.
  */
-export const withDiffRows = (options: {
+export const withDiffRows = <TPicture extends SheetPicture>(options: {
   rows: Axis[];
   plan: Plan[][];
-  sheet: SheetCell[][];
+  sheet: SheetCell<TPicture>[][];
   props?: SheetCell[][];
   grids?: (ListedGrid | undefined)[];
-}): SheetCell[][] => {
+}): SheetCell<TPicture>[][] => {
   const { rows, plan, sheet, props, grids } = options;
   const mergedIndex = baseRowOf(rows);
   const vs = ` vs ${rows[mergedIndex]?.base ? rows[mergedIndex]?.label : 'merged'}`;
@@ -107,7 +116,7 @@ export const withDiffRows = (options: {
     }),
   );
 
-  const diffOf = (rowIndex: number, index: number): SheetCell | null => {
+  const diffOf = (rowIndex: number, index: number): SheetAnnotation | null => {
     const cell = sheet[rowIndex]?.[index];
     const entry = plan[rowIndex]?.[index];
     const state = entry ? viewOf(entry.address) : '';
@@ -147,7 +156,7 @@ export const withDiffRows = (options: {
       : [row.map((_, index) => index)];
 
     return groups.flatMap((group) => {
-      const drawn = group.flatMap((index): SheetCell[] =>
+      const drawn = group.flatMap((index): SheetCell<TPicture>[] =>
         typeof index !== 'number' ? [{ label: index.empty, note: 'not drawn' }] : row[index] ? [row[index]] : [],
       );
       const diffs =
@@ -810,10 +819,10 @@ export const designShot = async (options: {
         if (absent) return { cell: { label, note: NEW_STATE_NOTE } };
 
         try {
-          const { png, markup, note } = await shooter.pictureOf({ ...address, params, fresh });
+          const { png, ground, markup, note } = await shooter.pictureOf({ ...address, params, fresh });
 
           return {
-            cell: { label, png, ...(markup === undefined ? {} : { markup }) },
+            cell: { label, png, ground, ...(markup === undefined ? {} : { markup }) },
             ...(note ? { notice: note } : {}),
           };
         } catch (error) {

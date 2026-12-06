@@ -3,13 +3,13 @@ import { writeDesignFile } from './system/design-file';
 import { mkdirSync } from 'fs';
 import { AddressInfo } from 'net';
 import { dirname, resolve } from 'path';
-import { contactSheetOf, SheetCell } from './contact-sheet';
+import { contactSheetOf, GroundedSheetCell } from './contact-sheet';
 import { flowLineAddressOf, flowLineOf } from './motion-flow';
 import { MOTION_MODES, MotionMode, MotionPictures } from './motion-shot';
 import { DesignConfig } from './design-config';
 import { workRootOf } from './work-root';
 import { createDesignServer } from './serve';
-import { createPartShooter, drawParamsOf, isSchemeFlag } from './shot';
+import { createPartShooter, drawParamsOf, GroundedMotionPictures, isSchemeFlag } from './shot';
 import { shotProductOf } from './shot-command';
 import { DesignFlow, FlowLine, flowStateKeyOf, listFlows } from './system/flows/flow';
 import { argsOf, configOf, oneProductOf } from './system/sketch/cli-args';
@@ -91,7 +91,7 @@ export const motionSummaryOf = (drawn: Partial<Record<MotionMode, MotionPictures
       : `${mode}: ${tracks.some(isOngoingSmil) ? 'sampled through' : 'ends at'} ${end} ms, ${tracks.length} track${tracks.length === 1 ? '' : 's'}, keyframes at ${keyframes.map((keyframe) => keyframe.ms).join(', ')} ms`,
   );
 
-type DrawnModes = Partial<Record<MotionMode, MotionPictures>>;
+type DrawnModes = Partial<Record<MotionMode, GroundedMotionPictures>>;
 
 type Sheet = { drawn: DrawnModes; out: string; report: unknown };
 
@@ -137,8 +137,8 @@ const writeMotionSheet = async (options: {
         return 1;
       }
 
-      const rows: SheetCell[][] = Object.entries(sheet.drawn).map(([shown, { keyframes }]) =>
-        keyframes.map(({ ms, png }) => ({ label: `${shown} ${ms} ms`, png })),
+      const rows: GroundedSheetCell[][] = Object.entries(sheet.drawn).map(([shown, { keyframes }]) =>
+        keyframes.map(({ ms, png, ground }) => ({ label: `${shown} ${ms} ms`, png, ground })),
       );
       const out = resolve(target, sheet.out);
       const json = out.replace(/(\.png)?$/u, '.json');
