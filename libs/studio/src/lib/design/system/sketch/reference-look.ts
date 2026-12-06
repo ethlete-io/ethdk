@@ -275,7 +275,9 @@ export const referenceElementLinesOf = (options: {
               `REFERENCE-DROPPED ${options.part} variant ${variant.name} keeps the reference look, but its ${state} ` +
                 `draws ${drawn.length} separate elements across its first object where ${image} shows ` +
                 `${wanted.length} (reference starts at ${startsText(wanted)} of its width, drawn at ` +
-                `${startsText(drawn)}) - draw every element the reference shows`,
+                `${startsText(drawn)}) - draw every element the reference shows, or, when the user asked to leave ` +
+                `that look, draw it as a new variant in a new round that does not keep the reference and say so ` +
+                `with \`sketch reference ${options.part} --departs "<what the user asked>"\``,
             ];
       }),
     );

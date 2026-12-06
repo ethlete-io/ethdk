@@ -195,6 +195,14 @@ describe('referenceElementLinesOf', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('REFERENCE-DROPPED components/search-capsule variant b keeps the reference look');
     expect(lines[0]).toContain('draws 2 separate elements across its first object where ' + CAPSULE + ' shows 3');
+    expect(lines[0]).toContain('reference starts at 3%, 9%, 82% of its width, drawn at 3%, 81%');
+    expect(lines[0]).toContain('sketch reference components/search-capsule --departs "<what the user asked>"');
+  });
+
+  it('asks nothing of a variant that does not keep the reference, as a round that leaves the look draws it', () => {
+    expect(linesFor('b-scrolled.png').concat(linesFor('b-desktop.png'))).not.toContainEqual(
+      expect.stringContaining('variant a '),
+    );
   });
 
   it('passes the same capsule drawn with its menu icon', () => {
