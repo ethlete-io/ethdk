@@ -43,8 +43,8 @@ describe('createWarmPages', () => {
     const warm = createWarmPages();
     const pages: unknown[] = [];
 
-    await warm.run({ drawing: 'x', browser, context: phone }, async (page) => pages.push(page));
-    await warm.run({ drawing: 'x', browser, context: phone }, async (page) => pages.push(page));
+    await warm.run({ browser, context: phone }, async (page) => pages.push(page));
+    await warm.run({ browser, context: phone }, async (page) => pages.push(page));
 
     expect(contexts).toHaveLength(1);
     expect(contexts[0]?.options).toEqual(phone);
@@ -54,27 +54,12 @@ describe('createWarmPages', () => {
     await parked(contexts[0]?.pages[0], 2);
   });
 
-  it('never lends a page that drew one drawing to another drawing', async () => {
-    const { browser, contexts } = fakeBrowser();
-    const warm = createWarmPages();
-    const pages: unknown[] = [];
-
-    await warm.run({ drawing: 'state=contrast-dark', browser, context: phone }, async (page) => pages.push(page));
-    await parked(contexts[0]?.pages[0]);
-    await warm.run({ drawing: 'state=surface-dark', browser, context: phone }, async (page) => pages.push(page));
-    await warm.run({ drawing: 'state=contrast-dark', browser, context: phone }, async (page) => pages.push(page));
-
-    expect(contexts).toHaveLength(2);
-    expect(pages[1]).not.toBe(pages[0]);
-    expect(pages[2]).toBe(pages[0]);
-  });
-
   it('leaves a page with a boot on its drawing and lends it first to the next draw with that boot', async () => {
     const { browser, contexts } = fakeBrowser();
     const warm = createWarmPages();
     const lent: [unknown, boolean][] = [];
     const draw = (boot: string) =>
-      warm.run({ drawing: 'x', browser, context: phone, boot }, async (page, booted) => void lent.push([page, booted]));
+      warm.run({ browser, context: phone, boot }, async (page, booted) => void lent.push([page, booted]));
 
     await Promise.all([draw('a'), draw('b')]);
     await vi.waitFor(() => expect(contexts.flatMap((context) => context.pages)).toHaveLength(2));
@@ -101,7 +86,7 @@ describe('createWarmPages', () => {
     let drawing = 0;
     let most = 0;
     const draw = () =>
-      warm.run({ drawing: 'x', browser, context: phone, boot: 'a' }, async (page, booted) => {
+      warm.run({ browser, context: phone, boot: 'a' }, async (page, booted) => {
         most = Math.max(most, ++drawing);
         await new Promise((done) => setTimeout(done, 5));
         lent.push([page, booted]);
@@ -126,11 +111,11 @@ describe('createWarmPages', () => {
     const warm = createWarmPages();
 
     await expect(
-      warm.run({ drawing: 'x', browser, context: phone }, async () => {
+      warm.run({ browser, context: phone }, async () => {
         throw new Error('timed out');
       }),
     ).rejects.toThrow('timed out');
-    await warm.run({ drawing: 'x', browser, context: phone }, async () => undefined);
+    await warm.run({ browser, context: phone }, async () => undefined);
 
     expect(contexts).toHaveLength(2);
     expect(contexts[0]?.close).toHaveBeenCalled();
@@ -143,7 +128,7 @@ describe('createWarmPages', () => {
 
     await expect(
       warm.run(
-        { drawing: 'x', browser, context: phone, limit: { ms: 20, what: 'the hung draw' } },
+        { browser, context: phone, limit: { ms: 20, what: 'the hung draw' } },
         () => new Promise(() => undefined),
       ),
     ).rejects.toThrow('the hung draw');
@@ -157,11 +142,8 @@ describe('createWarmPages', () => {
 
     evaluate.mockImplementationOnce(() => new Promise(() => undefined));
 
-    await warm.run({ drawing: 'x', browser, context: phone, limit: { ms: 20, what: 'shot 1' } }, async () => 1);
-    const second = warm.run(
-      { drawing: 'x', browser, context: phone, limit: { ms: 20, what: 'shot 2' } },
-      async () => 2,
-    );
+    await warm.run({ browser, context: phone, limit: { ms: 20, what: 'shot 1' } }, async () => 1);
+    const second = warm.run({ browser, context: phone, limit: { ms: 20, what: 'shot 2' } }, async () => 2);
 
     await expect(
       Promise.race([second, new Promise((resolve) => setTimeout(() => resolve('still waiting'), 1000))]),
@@ -174,13 +156,10 @@ describe('createWarmPages', () => {
     const { browser, contexts } = fakeBrowser();
     const warm = createWarmPages();
 
-    await warm.run({ drawing: 'x', browser, context: phone }, async () => undefined);
+    await warm.run({ browser, context: phone }, async () => undefined);
     await parked(contexts[0]?.pages[0]);
-    await warm.run({ drawing: 'x', browser, context: { ...phone, deviceScaleFactor: 2 } }, async () => undefined);
-    await warm.run(
-      { drawing: 'x', browser, context: { viewport: { width: 1440, height: 900 } } },
-      async () => undefined,
-    );
+    await warm.run({ browser, context: { ...phone, deviceScaleFactor: 2 } }, async () => undefined);
+    await warm.run({ browser, context: { viewport: { width: 1440, height: 900 } } }, async () => undefined);
 
     expect(contexts.map(({ options }) => options)).toEqual([
       phone,
@@ -194,15 +173,15 @@ describe('createWarmPages', () => {
     const second = fakeBrowser();
     const warm = createWarmPages({ idleLimit: 1 });
 
-    await warm.run({ drawing: 'x', browser: first.browser, context: phone }, async () => undefined);
+    await warm.run({ browser: first.browser, context: phone }, async () => undefined);
     await parked(first.contexts[0]?.pages[0]);
     await warm.run(
-      { drawing: 'x', browser: first.browser, context: { viewport: { width: 480, height: 800 } } },
+      { browser: first.browser, context: { viewport: { width: 480, height: 800 } } },
       async () => undefined,
     );
     await parked(first.contexts[1]?.pages[0]);
     await warm.run(
-      { drawing: 'x', browser: second.browser, context: { viewport: { width: 480, height: 800 } } },
+      { browser: second.browser, context: { viewport: { width: 480, height: 800 } } },
       async () => undefined,
     );
 
@@ -216,10 +195,7 @@ describe('createWarmPages', () => {
     const warm = createWarmPages();
 
     for (let run = 0; run < 20; run++) {
-      await warm.run(
-        { drawing: 'x', browser: closingOnAbort(browser, new AbortController().signal), context: phone },
-        async () => 0,
-      );
+      await warm.run({ browser: closingOnAbort(browser, new AbortController().signal), context: phone }, async () => 0);
       await parked(contexts.at(-1)?.pages[0], contexts.length === 1 ? run + 1 : 1);
     }
 
@@ -232,7 +208,7 @@ describe('createWarmPages', () => {
     const run = new AbortController();
     const started = vi.fn();
     const drawing = warm.run(
-      { drawing: 'x', browser: closingOnAbort(browser, run.signal), context: phone },
+      { browser: closingOnAbort(browser, run.signal), context: phone },
       () =>
         new Promise((_, reject) => {
           started();
@@ -246,12 +222,9 @@ describe('createWarmPages', () => {
     await expect(drawing).rejects.toThrow('page closed');
     expect(contexts[0]?.close).toHaveBeenCalled();
     await expect(
-      warm.run({ drawing: 'x', browser: closingOnAbort(browser, run.signal), context: phone }, async () => 0),
+      warm.run({ browser: closingOnAbort(browser, run.signal), context: phone }, async () => 0),
     ).rejects.toBeInstanceOf(RunAbortedError);
-    await warm.run(
-      { drawing: 'x', browser: closingOnAbort(browser, new AbortController().signal), context: phone },
-      async () => 0,
-    );
+    await warm.run({ browser: closingOnAbort(browser, new AbortController().signal), context: phone }, async () => 0);
 
     expect(contexts).toHaveLength(2);
   });

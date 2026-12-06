@@ -16,7 +16,7 @@ const IDLE_LIMIT = 16;
 const BLANK = 'about:blank';
 
 /**
- * Lends a page of its own browser context per set of context options and drawing, and keeps it open between draws, with its storage
+ * Lends a page of its own browser context per set of context options and keeps it open between draws, with its storage
  * and cookies cleared, parked on a blank page or, after a draw with a `boot`, left on that drawing. A page whose draw
  * throws is closed, never lent again. The pages close with their browser.
  */
@@ -155,21 +155,18 @@ export const createWarmPages = (options: { idleLimit?: number; parkLimitMs?: num
 
   return {
     /**
-     * Runs `draw` on an idle page of `browser` opened with the same `context` options that drew the same `drawing` (e.g.
-     * the frame URL) before, or on a new one. With `limit`,
+     * Runs `draw` on an idle page of `browser` opened with the same `context` options, or on a new one. With `limit`,
      * a draw still running after `limit.ms` rejects with a `WaitTimeoutError` and its page closes. With `boot`, an idle
      * page left on a drawing with the same `boot` goes first, and `draw` gets `booted: true` for it; draws with the same
      * `boot` and `context` run one after another, so only the first of them opens a cold page. A `closingOnAbort`
      * browser shares the idle pages of the browser it wraps, and closes the page of a draw whose run aborts.
      */
     run: <T>(
-      lent: Lent & { drawing: string; limit?: { ms: number; what: string }; boot?: string },
+      lent: Lent & { limit?: { ms: number; what: string }; boot?: string },
       draw: (page: Page, booted: boolean) => Promise<T>,
     ): Promise<T> => {
       const { browser, signal } = abortingOf(lent.browser);
-      // Chromium's font fallback is per renderer and follows what it drew: after a page drew another drawing, the same
-      // CSS can draw in another platform font, so a page only ever draws one drawing.
-      const key = JSON.stringify([lent.context, lent.drawing]);
+      const key = JSON.stringify(lent.context);
       const boot = lent.boot ?? null;
 
       if (boot === null) return drawOn({ browser, lent, key, boot, signal }, draw);
