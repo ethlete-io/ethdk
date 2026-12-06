@@ -3,6 +3,8 @@
 Tom walked and accepted all ten prototypes in `flows/` on 06.12. Open `flows/NN-*.html?step=N` in a browser; the dots
 are the steps. `NN-*.src.html` + `shell.css` + `engine.js` are the sources, `python3 flows/build.py NN-x.src.html`
 inlines them. The prototypes are the spec where this text is short: each step is a state Studio must reach.
+They specify the flow only, never the look: colours, layout, controls and wording in them are placeholders. Studio's look
+and feel is not decided yet (Tom 06.12.); build the behaviour in the current Studio UI and copy nothing visual from them.
 
 Each rule below becomes a test with a one-sentence comment. Until a rule is built, pick/approve/merge stay as they are;
 the old mechanism is removed, not patched.
