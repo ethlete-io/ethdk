@@ -99,6 +99,7 @@ import { serverIdentityOf } from './server-identity';
 import { buildStampOf, STAMP_PATH } from './stamp';
 import { designPictureCodeOf } from './code-hash';
 import { listSystem, SYSTEM_NAMES_PARAM, SYSTEM_PATH } from './system/list-system';
+import { baseClassFactsOf } from './system/rules/tailwind-classes';
 import { missingDistOf } from './system/stale-dist';
 import { ruleProblemsOf } from './system/check-system';
 import { partKeyOf, ResolvedPart, ResolvedProduct } from './system/resolve-product';
@@ -610,6 +611,7 @@ const designExplore = ({
   system,
   stylesheetImports,
   shotCacheDir,
+  classFacts,
   checkSketches,
   chromiumOf,
   beforeFrame,
@@ -620,6 +622,7 @@ const designExplore = ({
   system: SystemModules;
   stylesheetImports: StylesheetImports;
   shotCacheDir: string | null;
+  classFacts?: ReturnType<typeof baseClassFactsOf>;
   checkSketches?: CheckSketches;
   chromiumOf?: ChromiumOf;
   beforeFrame?: () => void;
@@ -702,6 +705,16 @@ const designExplore = ({
       const inventoryDraws = createDrawQueue({ target, ledger, chromiumOf });
       const sketchChecker = checkSketches ? undefined : createSketchChecker();
       const ruleChecker = checkSketches ? undefined : createSketchChecker();
+      const preparedSketchChecker =
+        sketchChecker &&
+        Object.assign(
+          async (request: Parameters<CheckSketches>[0]) => {
+            await classFacts?.get(request.product);
+
+            return sketchChecker(request);
+          },
+          { stateOf: sketchChecker.stateOf },
+        );
       let systemListedOnce = false;
       let systemAsked = 0;
       const events = createDesignEvents();
@@ -1118,14 +1131,17 @@ const designExplore = ({
               if (firstListing) console.error(`design-explore: ${line}`);
             },
             ...(ruleChecker && {
-              problemsOf: (name: string, product: ResolvedProduct) =>
-                ruleChecker.rules({ target, product: name, signal }).catch((error: unknown) => {
+              problemsOf: async (name: string, product: ResolvedProduct) => {
+                await classFacts?.get(name);
+
+                return ruleChecker.rules({ target, product: name, signal }).catch((error: unknown) => {
                   if (signal.aborted) return Promise.reject(error);
 
                   traceLine(`rules ${name} run on the main thread: ${String(error)}`);
 
                   return ruleProblemsOf(product);
-                }),
+                });
+              },
             }),
           });
 
@@ -1193,7 +1209,7 @@ const designExplore = ({
                 ...(shotStore ? { keptStates: shotStore } : {}),
                 warmRenderer: renderer.warm,
                 boxOf: shots.changedBoxesOf,
-                checkSketches: checkSketches ?? sketchChecker,
+                checkSketches: checkSketches ?? preparedSketchChecker,
                 inventoryOf: ({ product, part }) =>
                   inventoryOf({
                     product,
@@ -1380,7 +1396,9 @@ export const createDesignServer = async (options: {
     }
   }
 
-  const baseDirs = system.products().flatMap((name) => system.productOf(name)?.base?.dir ?? []);
+  const products = system.products().flatMap((name) => system.productOf(name) ?? []);
+  const classFacts = listen && !own && !checkSketches ? baseClassFactsOf(products) : undefined;
+  const baseDirs = products.flatMap((product) => product.base?.dir ?? []);
   const stylesheetImports: StylesheetImports = new Map();
   const cache = listen && !own ? null : claimViteCache(target, 'vite-check');
 
@@ -1417,6 +1435,7 @@ export const createDesignServer = async (options: {
     system,
     stylesheetImports,
     shotCacheDir: listen && !own ? resolve(workRootOf(target), SHOT_STORE_DIR) : null,
+    classFacts,
     checkSketches,
     chromiumOf,
     ...(own ? { beforeFrame: () => sourceChangedSince(loadedFilesOf(server), drawnSince) && forgetDrawn() } : {}),
