@@ -3,6 +3,7 @@ import { createServer, IncomingMessage, ServerResponse } from 'http';
 import { AddressInfo } from 'net';
 import { performance } from 'perf_hooks';
 import { interval, Subscription, tap, timer } from 'rxjs';
+import { AGENT_SESSION_ENV } from '../system/write-origin';
 
 export const RESIDENT_IDLE_MS = 30 * 60_000;
 export const RESIDENT_BEAT_MS = 10_000;
@@ -19,7 +20,8 @@ export const TOKEN_HEADER = 'x-et-design-token';
 /** The environment variables of the calling CLI a request carries into the resident process. */
 export const FORWARDED_ENV = [
   'ETHLETE_DESIGN_PHASES',
-  'CLAUDE_CODE_SESSION_ID',
+  ...AGENT_SESSION_ENV,
+  'TMUX',
   'TMUX_PANE',
   'ETHLETE_AGENT_ROLE',
 ] as const;

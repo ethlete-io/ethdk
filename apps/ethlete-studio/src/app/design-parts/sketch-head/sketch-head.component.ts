@@ -89,6 +89,8 @@ export class SketchHeadComponent {
 
   protected hasLead = computed(() => this.badge() !== null);
 
+  protected roundSession = computed(() => this.rounds().find((round) => round.value === this.round())?.session);
+
   protected selectRound(value: unknown) {
     if (typeof value === 'string' && value !== this.round()) this.roundChange.emit(value);
   }

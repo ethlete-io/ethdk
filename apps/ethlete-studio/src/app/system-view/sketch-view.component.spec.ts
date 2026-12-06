@@ -721,33 +721,52 @@ describe('SketchViewComponent', () => {
   });
 
   it('switches the round from the select, remembers it, and follows a new round', async () => {
-    const { fixture, root } = await render(ROUNDED, noComments);
+    const sketch = {
+      ...ROUNDED,
+      rounds: ROUNDED.rounds.map((round) => ({
+        ...round,
+        session: round.key === 'r1' ? 'client-session' : 'maintainer-session',
+      })),
+      variantInfo: { ...ROUNDED.variantInfo, b: { ...ROUNDED.variantInfo.b, session: 'foreign-variant-session' } },
+    };
+    const { fixture, root } = await render(sketch, noComments);
+    const session = () => root.querySelector('[data-sk-round-session]');
     const component = fixture.componentInstance as unknown as {
       rounds: () => { value: string; label: string }[];
       pickRound: (key: string) => void;
     };
 
     expect(component.rounds().map((round) => round.label)).toEqual(['Runde 1 · First', 'Runde 2 · Second']);
+    expect(session()?.textContent?.trim()).toBe('maintain');
+    expect(session()?.getAttribute('title')).toBe('maintainer-session');
+    const variantSession = root.querySelector('[data-sk-row="b"] [data-sk-variant-session]');
+
+    expect(variantSession?.textContent?.trim()).toBe('foreign-');
+    expect(variantSession?.getAttribute('title')).toBe('foreign-variant-session');
 
     component.pickRound('r1');
     await settle(fixture);
 
     expect(root.querySelector('[data-sk-row="a"]')).not.toBeNull();
     expect(root.querySelector('[data-sk-row="b"]')).toBeNull();
+    expect(session()?.textContent?.trim()).toBe('client-s');
+    expect(session()?.getAttribute('title')).toBe('client-session');
     expect(JSON.parse(localStorage.getItem('ethlete-studio.call-view') ?? '{}').sketchViews).toEqual({
       'web sketch:components/card': { rounds: { r1: true, r2: false }, roundsFor: SKETCH.createdAt },
     });
 
     fixture.componentRef.setInput('sketch', {
-      ...ROUNDED,
+      ...sketch,
       variants: ['a', 'b', 'c'],
-      rounds: [...ROUNDED.rounds, { key: 'r3', title: 'Third', note: '' }],
-      variantInfo: { ...ROUNDED.variantInfo, c: { round: 'r3' } },
+      rounds: [...sketch.rounds, { key: 'r3', title: 'Third', note: '', session: 'newest-session' }],
+      variantInfo: { ...sketch.variantInfo, c: { round: 'r3', session: 'newest-session' } },
     });
     await settle(fixture);
 
     expect(root.querySelector('[data-sk-row="c"]')).not.toBeNull();
     expect(root.querySelector('[data-sk-row="a"]')).toBeNull();
+    expect(session()?.getAttribute('title')).toBe('newest-session');
+    expect(root.querySelector('[data-sk-row="c"] [data-sk-variant-session]')).toBeNull();
   });
 
   // Decision: a live update keeps the round the user chose (B1068).

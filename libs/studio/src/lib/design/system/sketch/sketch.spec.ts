@@ -9,10 +9,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'fs';
-import { originOf } from '../write-origin';
+import { AGENT_SESSION_ENV, originOf } from '../write-origin';
 import { tmpdir } from 'os';
-import { join, resolve } from 'path';
-import { describe, expect, it } from 'vitest';
+import { dirname, join, resolve } from 'path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../../design-config';
 import { partKeyOf, resolveProduct } from '../resolve-product';
 import {
@@ -83,6 +83,31 @@ describe('parseTarget', () => {
 });
 
 describe('createSketch', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    { pane: '%42', session: 'product-agent@client' },
+    { pane: '%43', session: 'unknown' },
+    { pane: '', session: 'unknown' },
+  ])('records "$session" when the tmux pane is "$pane" and there is no agent session id', ({ pane, session }) => {
+    const target = acme();
+
+    writeFileSync(
+      join(target, 'tmux'),
+      '#!/bin/sh\n[ "$*" = "display-message -p -t %42 #{session_name}" ] || exit 1\nprintf "product-agent@client\\n"\n',
+      { mode: 0o755 },
+    );
+    vi.stubEnv('PATH', `${target}:${process.env['PATH'] ?? ''}`);
+    for (const key of AGENT_SESSION_ENV) vi.stubEnv(key, '');
+    vi.stubEnv('TMUX_PANE', pane);
+
+    open(target, 'elements/hero');
+    expect(sketchJson(target, 'elements-hero')).toMatchObject({
+      rounds: [{ key: 'r1', session }],
+      variantInfo: { a: { session }, b: { session } },
+    });
+  });
+
   it('records the command that created the sketch in sketch.json', () => {
     const target = acme();
     const argv = process.argv;
@@ -135,8 +160,8 @@ describe('createSketch', () => {
       status: 'in progress',
       createdAt: expect.any(String),
       baseline: baselineOf(resolveAcme(target)),
-      rounds: [{ key: 'r1', title: '', note: '' }],
-      variantInfo: { a: { round: 'r1' }, b: { round: 'r1' } },
+      rounds: [{ key: 'r1', title: '', note: '', session: expect.any(String) }],
+      variantInfo: { a: { round: 'r1', session: expect.any(String) }, b: { round: 'r1', session: expect.any(String) } },
     });
     expect(readFileSync(join(dir, 'b/components/card/card.ts'), 'utf8')).toContain("note: 'A card with one action.'");
     expect(existsSync(join(dir, 'a/components/card/card.css'))).toBe(true);
@@ -555,8 +580,8 @@ describe('status', () => {
     report('b', 'gpt-5.6-sol');
 
     expect(sketchJson(target, 'elements-hero')['variantInfo']).toEqual({
-      a: { authors: ['gemini-3-argon', 'claude-opus-5-5'], round: 'r1' },
-      b: { authors: ['gpt-5.6-sol'], round: 'r1' },
+      a: { authors: ['gemini-3-argon', 'claude-opus-5-5'], round: 'r1', session: expect.any(String) },
+      b: { authors: ['gpt-5.6-sol'], round: 'r1', session: expect.any(String) },
     });
     expect(report('c', 'gpt-5.6-sol')).toBe('elements/hero has no variant "c" - it has a, b');
   });
@@ -575,13 +600,30 @@ describe('status', () => {
     expect(sketch.rounds).toEqual([{ key: 'r1', title: '', note: '' }]);
     expect(sketch.variantInfo).toEqual({ a: { round: 'r1' }, b: { round: 'r1' } });
 
+    const reportFile = sketchReportPath({ checkout: target, sketch });
+
+    mkdirSync(dirname(reportFile), { recursive: true });
     writeFileSync(
-      sketchReportPath({ checkout: target, sketch }),
+      reportFile,
       JSON.stringify({ state: 'drawing', updatedAt: '2026-10-01T00:00:00.000Z', message: 'variant b, phone' }),
     );
 
     expect(authorsOf(sketch, 'a')).toEqual([]);
     expect(readSketchReport({ checkout: target, sketch })).toMatchObject({ variant: null, author: null });
+
+    writeFileSync(
+      join(dir, 'sketch.json'),
+      JSON.stringify({
+        ...sketchJson(target, 'elements-hero'),
+        rounds: [{ key: 'r1', title: 'First', note: 'An older round' }],
+        variantInfo: { a: { round: 'r1', authors: ['model-x'] } },
+      }),
+    );
+
+    const withAuthors = readSketch({ product: 'acme', dir }) as Sketch;
+
+    expect(withAuthors.rounds).toEqual([{ key: 'r1', title: 'First', note: 'An older round' }]);
+    expect(withAuthors.variantInfo).toEqual({ a: { round: 'r1', authors: ['model-x'] }, b: { round: 'r1' } });
   });
 
   it('refuses a pick or discard without an actor and writes nothing', () => {
@@ -946,11 +988,11 @@ describe('addVariant', () => {
     });
     addVariant({ sketch: find(target), variant: 'd', from: 'c' });
 
-    expect(find(target).rounds).toEqual([
+    expect(find(target).rounds).toMatchObject([
       { key: 'r1', title: '', note: 'pill and square', lost: 'pill or square; the user wants both' },
       { key: 'r2', title: 'Solid a, outline b', note: 'two buttons' },
     ]);
-    expect(find(target).variantInfo).toEqual({
+    expect(find(target).variantInfo).toMatchObject({
       a: { authors: ['gpt-5.6-sol'], round: 'r1' },
       b: { round: 'r1' },
       c: { round: 'r2' },
@@ -971,7 +1013,7 @@ describe('addVariant', () => {
       round: { title: 'U', lostNote: 'still close', asks: ['zoom-50'] },
     });
 
-    expect(find(target).rounds).toEqual([
+    expect(find(target).rounds).toMatchObject([
       { key: 'r1', title: '', note: '', lost: 'too close', asks: ['zoom-7', 'zoom-200'] },
       { key: 'r2', title: 'T', note: '', lost: 'still close' },
       { key: 'r3', title: 'U', note: '', asks: ['zoom-50'] },

@@ -183,6 +183,8 @@ const autoBranchOf = (sketch: Sketch) => {
   const [branch] = sketch.undesigned ?? [];
   const [round] = sketch.rounds;
   const built = sketch.variantInfo[BUILT_VARIANT];
+  const { session: _roundSession, ...roundFields } = round ?? {};
+  const { session: _variantSession, ...variantFields } = built ?? {};
 
   return branch &&
     sketch.undesigned?.length === 1 &&
@@ -194,10 +196,10 @@ const autoBranchOf = (sketch: Sketch) => {
     round?.key === 'r1' &&
     round.title === MISSING_ROUND &&
     round.note === missingNoteOf(branch) &&
-    Object.keys(round).length === 3 &&
+    Object.keys(roundFields).length === 3 &&
     built?.round === round.key &&
     built.note === BUILT_NOTE &&
-    Object.keys(built).length === 2 &&
+    Object.keys(variantFields).length === 2 &&
     Object.keys(sketch.variantInfo).length === 1 &&
     Object.keys(sketch).every((key) => autoSketchFields.has(key))
     ? branch

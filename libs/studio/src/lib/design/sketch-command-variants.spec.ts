@@ -997,8 +997,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
     );
     expect(await run(target, 'list', '--json')).toBe(0);
     expect(JSON.parse(lines.pop() ?? '')[0].variantInfo).toEqual({
-      a: { authors: ['claude-opus-5-5'], round: 'r1' },
-      b: { authors: ['claude-opus-5-5', 'gpt-5.6-sol'], round: 'r1' },
+      a: { authors: ['claude-opus-5-5'], round: 'r1', session: expect.any(String) },
+      b: { authors: ['claude-opus-5-5', 'gpt-5.6-sol'], round: 'r1', session: expect.any(String) },
     });
   });
 

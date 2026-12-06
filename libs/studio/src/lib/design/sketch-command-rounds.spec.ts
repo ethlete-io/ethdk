@@ -37,6 +37,7 @@ export default definePart({
 
 describe('designSketch', { timeout: 120_000 }, () => {
   afterEach(resetSketchMocks);
+  afterEach(() => vi.unstubAllEnvs());
 
   it('refuses a new round without a note, and ready until the round has one', async () => {
     const target = acme();
@@ -653,6 +654,38 @@ export default definePart({
     });
   });
 
+  it('lists the creator sessions of new rounds and variants even when they share the same model', async () => {
+    const target = acme();
+    const lines = output();
+    const command = (...args: string[]) => write(target, ...args, '--product', 'acme');
+    const part = 'components/button';
+
+    vi.stubEnv('CLAUDE_CODE_SESSION_ID', 'client-session');
+    vi.stubEnv('CODEX_THREAD_ID', 'maintainer-session');
+    expect(await command('new', part, '--override', '--variants', 'a,b', '--note', 'Pill')).toBe(0);
+
+    vi.stubEnv('CLAUDE_CODE_SESSION_ID', '');
+    expect(await command('variant', part, 'c', '--from', 'a')).toBe(0);
+    expect(await command('variant', part, 'd,e', '--from', 'c', '--round', 'Square', '--note', 'Pill lost')).toBe(0);
+
+    vi.stubEnv('CLAUDE_CODE_SESSION_ID', 'client-session');
+    expect(await command('round', part, 'r2', '--note', 'Square corners')).toBe(0);
+    expect(await run(target, 'list', '--json')).toBe(0);
+    expect(JSON.parse(lines.pop() ?? '')[0]).toMatchObject({
+      rounds: [
+        { key: 'r1', session: 'client-session', author: 'claude-opus-5-5' },
+        { key: 'r2', session: 'maintainer-session', author: 'claude-opus-5-5', note: 'Square corners' },
+      ],
+      variantInfo: {
+        a: { authors: ['claude-opus-5-5'], round: 'r1', session: 'client-session' },
+        b: { authors: ['claude-opus-5-5'], round: 'r1', session: 'client-session' },
+        c: { authors: ['claude-opus-5-5'], round: 'r1', session: 'maintainer-session' },
+        d: { authors: ['claude-opus-5-5'], round: 'r2', session: 'maintainer-session' },
+        e: { authors: ['claude-opus-5-5'], round: 'r2', session: 'maintainer-session' },
+      },
+    });
+  });
+
   it('records the author of every variant that new, variant and ready write', async () => {
     const target = acme();
     const lines = output();
@@ -703,9 +736,9 @@ export default definePart({
     expect(await run(target, 'ready', 'components/button', '--by', 'gpt-5.6-terra', '--product', 'acme')).toBe(0);
     expect(await run(target, 'list', '--json')).toBe(0);
     expect(JSON.parse(lines.pop() ?? '')[0].variantInfo).toEqual({
-      a: { authors: ['gpt-5.6-sol'], round: 'r1' },
-      b: { authors: ['gpt-5.6-sol'], round: 'r1' },
-      c: { authors: ['claude-opus-5-5'], round: 'r1' },
+      a: { authors: ['gpt-5.6-sol'], round: 'r1', session: expect.any(String) },
+      b: { authors: ['gpt-5.6-sol'], round: 'r1', session: expect.any(String) },
+      c: { authors: ['claude-opus-5-5'], round: 'r1', session: expect.any(String) },
       d: { authors: ['gpt-5.6-terra'], round: 'r1' },
     });
   });
@@ -739,7 +772,9 @@ export default definePart({
     );
 
     expect(await run(target, 'list', '--json')).toBe(0);
-    expect(JSON.parse(lines.pop() ?? '')[0].rounds).toEqual([{ key: 'r1', title: 'Pill', note: 'pill or square' }]);
+    expect(JSON.parse(lines.pop() ?? '')[0].rounds).toMatchObject([
+      { key: 'r1', title: 'Pill', note: 'pill or square' },
+    ]);
   });
 
   it('adds a variant from another, in the running round or a new one', async () => {

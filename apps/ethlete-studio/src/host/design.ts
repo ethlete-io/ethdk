@@ -486,6 +486,7 @@ export type ListedSketch = {
     string,
     {
       authors?: string[];
+      session?: string;
       round?: string;
       note?: string;
       subParts?: string[];
@@ -539,7 +540,7 @@ export const rejectionOf = (sketch: Pick<ListedSketch, 'rejections'>, variant: s
 };
 
 /** A round of a sketch: `note` says what it shows, `lost` why its variants lost once a newer round runs. */
-export type SketchRound = { key: string; title: string; note: string; lost?: string };
+export type SketchRound = { key: string; title: string; note: string; lost?: string; session?: string };
 
 /** The size of the picture of one state of a target part as the product (`variant: null`) or one variant draws it. */
 export type ShotFrame = {

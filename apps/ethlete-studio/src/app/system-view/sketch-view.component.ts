@@ -496,6 +496,7 @@ export class SketchViewComponent {
         value: round.key,
         label: SKETCHES_LABELS.round(index + 1, round.title),
         note: round.note,
+        ...(round.session ? { session: { id: round.session, short: round.session.slice(0, 8) } } : {}),
       })),
   );
 
@@ -748,9 +749,12 @@ export class SketchViewComponent {
     const partWidth = widestOf(sizes.map(([, size]) => size.width));
 
     const { drawing, untouched } = this.variantStates();
+    const roundSession = this.shownRounds().find((round) => round.open)?.session;
 
     return this.sketchRows().map((row) => {
-      const author = row.key === CURRENT ? undefined : sketch.variantInfo?.[row.key]?.authors?.[0];
+      const info = row.key === CURRENT ? undefined : sketch.variantInfo?.[row.key];
+      const author = info?.authors?.[0];
+      const session = info?.session;
       const agent = author ? senderOf('agent', author).agent : undefined;
       const sizeOf = (state: string) => measured[`${row.key} ${state}`];
       const when = sketch.report?.variant === row.key ? whenOf(sketch.report.updatedAt) : undefined;
@@ -772,6 +776,7 @@ export class SketchViewComponent {
         ...(author && agent
           ? { model: { short: modelNameOf(author), id: author, agent, ...(when ? { when } : {}) } }
           : {}),
+        ...(session && session !== roundSession ? { session: { id: session, short: session.slice(0, 8) } } : {}),
         width,
         ...(row.perLine ? { perLine: row.perLine } : {}),
         sized: known !== undefined,

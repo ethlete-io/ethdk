@@ -648,6 +648,11 @@
           ><svg [agent]="model.agent" class="size-3 flex-none" ethlete-agent-logo></svg>{{ model.short }}</span
         >
       }
+      @if (row.session; as session) {
+        <span [attr.title]="session.id" class="text-ui-sm text-et-surface-text-muted" data-sk-variant-session>{{
+          session.short
+        }}</span>
+      }
       @if (failures()[row.key]; as failure) {
         <span
           [etProvideColor]="errorTheme()"

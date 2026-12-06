@@ -8,6 +8,8 @@ import { OpenPointGroup } from '../system-page/system-page-sample';
 
 export type SketchModel = { short: string; id: string; agent: AgentLogoName; when?: string };
 
+export type SketchSession = { short: string; id: string };
+
 export type SketchShot = {
   state: string;
   changed: boolean | null;
@@ -30,6 +32,7 @@ export type SketchRow = {
   note: string;
   subParts?: SketchSubPart[];
   model?: SketchModel;
+  session?: SketchSession;
   drawing?: true;
   untouched?: true;
   width: number;
@@ -42,7 +45,7 @@ export type SketchStatus = 'drawing' | 'waiting' | 'paused' | 'not-ready' | 'fai
 
 export type SketchHold = { until: string; since: string };
 
-export type SketchRound = { value: string; label: string; note?: string };
+export type SketchRound = { value: string; label: string; note?: string; session?: SketchSession };
 
 export type SketchAgentRun = { by: SketchModel; since: string; failure?: string };
 

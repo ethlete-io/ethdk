@@ -159,13 +159,14 @@ describe('runThroughResident', () => {
         seen.push(argv);
         process.stdout.write('header OK\n');
         process.stderr.write(`PHASE x ${env.ETHLETE_DESIGN_PHASES}\n`);
+        process.stderr.write(`session ${process.env['CODEX_THREAD_ID']}\n`);
         process.stdout.write('default DIFF 21 px\n');
 
         return 3;
       },
     });
 
-    const { client, out, err } = clientOf({ env: { ETHLETE_DESIGN_PHASES: '1' } });
+    const { client, out, err } = clientOf({ env: { ETHLETE_DESIGN_PHASES: '1', CODEX_THREAD_ID: 'caller-session' } });
     const code = await runThroughResident({
       target,
       argv: ['compare', 'pages/start'],
@@ -176,7 +177,7 @@ describe('runThroughResident', () => {
     expect(code).toBe(3);
     expect(seen).toEqual([['compare', 'pages/start']]);
     expect(out.join('')).toBe('header OK\ndefault DIFF 21 px\n');
-    expect(err.join('')).toBe('PHASE x 1\n');
+    expect(err.join('')).toBe('PHASE x 1\nsession caller-session\n');
     expect(client.start).not.toHaveBeenCalled();
   });
 

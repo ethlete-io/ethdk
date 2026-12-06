@@ -1,4 +1,27 @@
+import { spawnSync } from 'node:child_process';
 import { isAbsolute, relative } from 'node:path';
+
+export const AGENT_SESSION_ENV = ['CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'ETHLETE_AGENT_SESSION_ID'] as const;
+
+/** Identifies the calling agent session, falling back to the name of its tmux session. */
+export const agentSessionOf = () => {
+  const session = AGENT_SESSION_ENV.map((key) => process.env[key]?.trim()).find(Boolean);
+
+  if (session) return session;
+
+  const pane = process.env['TMUX_PANE'];
+
+  if (pane) {
+    const tmux = spawnSync('tmux', ['display-message', '-p', '-t', pane, '#{session_name}'], {
+      encoding: 'utf8',
+      timeout: 1000,
+    });
+
+    if (tmux.status === 0 && tmux.stdout.trim()) return tmux.stdout.trim();
+  }
+
+  return 'unknown';
+};
 
 /** Who wrote a decision file entry (a ready mark or a sketch pick): the actor, the command it ran, and its process id. */
 export type WriteOrigin = { by: string; cmd: string; pid: number };

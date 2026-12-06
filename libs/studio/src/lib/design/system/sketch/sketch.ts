@@ -15,10 +15,9 @@ import { isBuiltInBase } from '../base';
 import { isLayer, Layer, LAYER_USES, mayUse } from '../layers';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { baselineOf } from './baseline';
-import { portableCmdOf } from '../write-origin';
 import { sharedBaseNowOf, sharedBaseOf } from './shared-base';
 import { baselineTreeOf, dropBaselineTree, keepBaselineTree } from './baseline-tree';
-import { hasActor, WriteOrigin } from '../write-origin';
+import { agentSessionOf, hasActor, portableCmdOf, WriteOrigin } from '../write-origin';
 import { withMadeBy } from './part-definition';
 
 export const SKETCH_STATUSES = ['in progress', 'ready'] as const;
@@ -51,6 +50,7 @@ export type SubPartDifference = { part: string; of: string; difference: string }
 
 export type SketchVariantInfo = {
   authors?: string[];
+  session?: string;
   round?: string;
   note?: string;
   subParts?: string[];
@@ -86,6 +86,8 @@ export type SketchRound = {
   key: string;
   title: string;
   note: string;
+  author?: string;
+  session?: string;
   lost?: string;
   drops?: string[];
   asks?: string[];
@@ -458,6 +460,7 @@ const isVariantInfo = (value: unknown): value is Record<string, SketchVariantInf
       typeof info === 'object' &&
       info !== null &&
       isAuthors((info as Partial<SketchVariantInfo>).authors) &&
+      ['undefined', 'string'].includes(typeof (info as Partial<SketchVariantInfo>).session) &&
       ['undefined', 'string'].includes(typeof (info as Partial<SketchVariantInfo>).round) &&
       ['undefined', 'string'].includes(typeof (info as Partial<SketchVariantInfo>).note) &&
       isAuthors((info as Partial<SketchVariantInfo>).subParts) &&
@@ -538,6 +541,8 @@ const isRounds = (value: unknown): value is SketchRound[] =>
       round.key !== '' &&
       typeof round.title === 'string' &&
       typeof round.note === 'string' &&
+      (round.author === undefined || typeof round.author === 'string') &&
+      (round.session === undefined || typeof round.session === 'string') &&
       (round.lost === undefined || typeof round.lost === 'string') &&
       (round.drops === undefined || (Array.isArray(round.drops) && round.drops.every((d) => typeof d === 'string'))) &&
       (round.asks === undefined || (Array.isArray(round.asks) && round.asks.every((a) => typeof a === 'string'))),
@@ -718,11 +723,11 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     return `${file}: targets must list unique <layer>/<name> keys, the target first`;
   if (!isStatus(parsed.status)) return `${file}: status must be one of ${SKETCH_STATUSES.join(', ')}`;
   if (parsed.variantInfo !== undefined && !isVariantInfo(parsed.variantInfo))
-    return `${file}: variantInfo must be { <variant>: { authors?: string[], round?: string, note?: string } }`;
+    return `${file}: variantInfo must be { <variant>: { authors?: string[], session?: string, round?: string, note?: string } }`;
   if (parsed.rejections !== undefined && !isRejections(parsed.rejections))
     return `${file}: rejections must be { <variant>: [{ by: designer | agent, decidedAt, reason?, reasonBy?, status?: withdrawn, withdrawnBy?, reopened?: { by, decidedAt, reason? } }] }, each but the last reopened`;
   if (parsed.rounds !== undefined && !isRounds(parsed.rounds))
-    return `${file}: rounds must be a non-empty list of { key, title, note } with unique keys`;
+    return `${file}: rounds must be a non-empty list of { key, title, note, author?: string, session?: string } with unique keys`;
   if (parsed.merge !== undefined && !SKETCH_MERGES.includes(parsed.merge))
     return `${file}: merge must be one of ${SKETCH_MERGES.join(', ')}`;
   if (parsed.hold !== undefined && !isHold(parsed.hold)) return `${file}: hold must be { until, by, heldAt }`;
@@ -1093,8 +1098,14 @@ const mergeProblemOf = (options: { product: ResolvedProduct; targets: string[]; 
   return null;
 };
 
-const variantInfoOf = (options: { round: string; author?: string; note?: string }): SketchVariantInfo => ({
+const variantInfoOf = (options: {
+  round: string;
+  session: string;
+  author?: string;
+  note?: string;
+}): SketchVariantInfo => ({
   ...(options.author ? { authors: [options.author] } : {}),
+  session: options.session,
   round: options.round,
   ...(options.note?.trim() ? { note: options.note.trim() } : {}),
 });
@@ -1227,6 +1238,7 @@ export const createSketch = (options: {
   if (like?.shared) cpSync(like.shared, resolve(dir, SHARED_FOLDER), { recursive: true });
 
   const sharedBase = like ? {} : sharedBaseOf(product, targets);
+  const session = agentSessionOf();
   const created: Sketch = {
     target: sketchIdOf(sketch),
     targets,
@@ -1236,11 +1248,17 @@ export const createSketch = (options: {
     baseline: baselineOf(product),
     ...baselineTreeFieldOf({ product, sketchDir: dir }),
     ...(Object.keys(sharedBase).length > 0 ? { sharedBase } : {}),
-    rounds: [firstRoundOf({ title: roundTitle, note: roundNote, asks: options.roundAsks })],
+    rounds: [
+      {
+        ...firstRoundOf({ title: roundTitle, note: roundNote, asks: options.roundAsks }),
+        ...(author ? { author } : {}),
+        session,
+      },
+    ],
     variantInfo: Object.fromEntries(
       variants.map((variant) => [
         variant,
-        variantInfoOf({ round: FIRST_ROUND, author, note: variantNotes?.get(variant) }),
+        variantInfoOf({ round: FIRST_ROUND, session, author, note: variantNotes?.get(variant) }),
       ]),
     ),
     product: product.name,
@@ -1909,11 +1927,18 @@ export const addVariant = (options: {
     return 'a new round needs a note on the running round: what it showed and why its variants lost';
 
   const running = runningRoundOf(sketch);
+  const session = agentSessionOf();
   const rounds = round
     ? [
         ...sketch.rounds.map((entry) => (entry === running ? { ...entry, lost: round.lostNote.trim() } : entry)),
         withStates(
-          { key: nextRoundKeyOf(sketch.rounds), title: round.title.trim(), note: round.note?.trim() ?? '' },
+          {
+            key: nextRoundKeyOf(sketch.rounds),
+            title: round.title.trim(),
+            note: round.note?.trim() ?? '',
+            ...(author ? { author } : {}),
+            session,
+          },
           { asks: round.asks },
         ),
       ]
@@ -1935,7 +1960,7 @@ export const addVariant = (options: {
     variantInfo: {
       ...sketch.variantInfo,
       [variant]: {
-        ...variantInfoOf({ round: runningRoundOf({ rounds }).key, author }),
+        ...variantInfoOf({ round: runningRoundOf({ rounds }).key, session, author }),
         ...(source?.subParts?.length ? { subParts: source.subParts } : {}),
         ...(source?.notRebuilds?.length ? { notRebuilds: source.notRebuilds } : {}),
       },
