@@ -630,7 +630,15 @@ export const rejectionOf = (sketch: Pick<SketchFile, 'rejections'>, variant: str
   const history = sketch.rejections?.[variant] ?? [];
   const last = history[history.length - 1];
 
-  return last && !last.reopened ? last : null;
+  return last && !last.reopened && last.status !== 'withdrawn' ? last : null;
+};
+
+/** Whether the variant carries an old agent withdrawal, which no longer hides it and lets `sketch variant` reuse its key. */
+export const isWithdrawnKey = (sketch: Pick<SketchFile, 'rejections'>, variant: string) => {
+  const history = sketch.rejections?.[variant] ?? [];
+  const last = history[history.length - 1];
+
+  return last !== undefined && !last.reopened && last.status === 'withdrawn';
 };
 
 /** Why a rejected variant cannot be picked or merged, or `null` when it can. */
@@ -1859,7 +1867,9 @@ export const addVariant = (options: {
     return `${sketch.target} has no variant "${from}" - it has ${sketch.variants.join(', ') || 'none'}`;
   if (!isVariantName(variant))
     return `"${variant}" is no variant name - use lower case letters, digits and dashes, and not "shared"`;
-  if (sketch.variants.includes(variant)) return `${sketch.target} already has a variant "${variant}"`;
+  if (sketch.variants.includes(variant) && !isWithdrawnKey(sketch, variant))
+    return `${sketch.target} already has a variant "${variant}"`;
+  if (variant === from) return `${sketch.target} variant "${variant}" cannot be drawn from itself`;
   if (round && round.lostNote.trim() === '')
     return 'a new round needs a note on the running round: what it showed and why its variants lost';
 
@@ -1874,13 +1884,17 @@ export const addVariant = (options: {
       ]
     : sketch.rounds;
 
+  rmSync(variantDirOf(sketch, variant), { recursive: true, force: true });
   cpSync(variantDirOf(sketch, from), variantDirOf(sketch, variant), { recursive: true, verbatimSymlinks: true });
   mkdirSync(resolve(variantDirOf(sketch, variant), ASSETS_FOLDER), { recursive: true });
 
-  const { decision: _decision, ...undecided } = sketch;
+  const { decision: _decision, rejections: oldRejections, ...undecided } = sketch;
+  const { [variant]: _withdrawn, ...keptRejections } = isWithdrawnKey(sketch, variant) ? (oldRejections ?? {}) : {};
+  const rejections = isWithdrawnKey(sketch, variant) ? keptRejections : oldRejections;
   const source = sketch.variantInfo[from];
   const added: Sketch = {
     ...undecided,
+    ...(rejections && Object.keys(rejections).length > 0 ? { rejections } : {}),
     status: 'in progress',
     rounds,
     variantInfo: {
@@ -1891,7 +1905,7 @@ export const addVariant = (options: {
         ...(source?.notRebuilds?.length ? { notRebuilds: source.notRebuilds } : {}),
       },
     },
-    variants: [...sketch.variants, variant].sort(),
+    variants: [...new Set([...sketch.variants, variant])].sort(),
   };
 
   writeSketchFile(added, { base: sketch });

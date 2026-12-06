@@ -842,17 +842,16 @@ describe('designSketch', { timeout: 120_000 }, () => {
       expect(sketchOf(target).rejections).toBeUndefined();
     });
 
-    it('lists an old withdrawn variant and reports when a new variant starts from it', async () => {
+    it('lists an old withdrawn variant as live', async () => {
       const { target, lines } = await opened();
 
       markLegacyWithdrawal(target);
       expect(await run(target, 'list')).toBe(0);
-      expect(lines.join('\n')).toContain('withdrawn b');
-      expect(await write(target, 'variant', 'components/button', 'c', '--from', 'b', '--product', 'acme')).toBe(0);
-      expect(lines.join('\n')).toContain('c: from withdrawn b');
+      expect(lines.join('\n')).not.toContain('withdrawn');
+      expect(await write(target, 'variant', 'components/button', 'b', '--from', 'a', '--product', 'acme')).toBe(0);
     });
 
-    it('reports an old withdrawn variant without checking its renders', async () => {
+    it('checks the renders of an old withdrawn variant', async () => {
       const { target, lines } = await opened();
 
       await write(target, 'hold', 'components/button', '--until', 'the round is picked', '--product', 'acme');
@@ -875,9 +874,9 @@ describe('designSketch', { timeout: 120_000 }, () => {
         drawn: [],
       }));
 
-      expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);
-      expect(lines.some((line) => line.includes('CLIPPED'))).toBe(false);
-      expect(lines.some((line) => line.startsWith('NOTE components/button b: withdrawn'))).toBe(true);
+      expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(1);
+      expect(lines.some((line) => line.includes('CLIPPED'))).toBe(true);
+      expect(lines.some((line) => line.startsWith('NOTE components/button b: withdrawn'))).toBe(false);
     });
   });
 

@@ -630,6 +630,61 @@ describe('status', () => {
   });
 });
 
+describe('an agent withdrawal from an old file', () => {
+  const withdrawnShape = (decidedAt: string) => [
+    {
+      by: 'agent',
+      decidedAt,
+      reason: 'Auf dunklem Grund kaum von a zu unterscheiden (Studio misst unter 2 % Unterschied); keine echte Wahl.',
+      reasonBy: 'agent',
+      status: 'withdrawn',
+      withdrawnBy: 'claude-opus-5-5',
+    },
+  ];
+
+  const withdrawn = () => {
+    const target = acme();
+    const sketch = open(target, 'elements/hero', ['a', 'b', 'c']);
+    const file = resolve(sketch.dir, 'sketch.json');
+    const rejections = {
+      b: withdrawnShape('2026-12-05T14:01:10.608Z'),
+      c: withdrawnShape('2026-12-05T14:01:10.843Z'),
+    };
+
+    writeFileSync(file, JSON.stringify({ ...sketchJson(target, 'elements-hero'), rejections }));
+
+    return { target, sketch: readSketch({ product: 'acme', dir: sketch.dir }) as Sketch };
+  };
+
+  it('loads without error and leaves b and c live', () => {
+    const { sketch } = withdrawn();
+
+    expect(rejectionOf(sketch, 'b')).toBeNull();
+    expect(rejectionOf(sketch, 'c')).toBeNull();
+    expect(sketch.variants).toEqual(['a', 'b', 'c']);
+  });
+
+  it('lets a pick land on a withdrawn variant', () => {
+    const { target, sketch } = withdrawn();
+    const ready = markSketchReady({ checkout: target, sketch }) as Sketch;
+
+    expect(
+      decideSketch({ sketch: ready, decision: { kind: 'pick', variant: 'b', ...originOf('spec') } }),
+    ).toMatchObject({ decision: { kind: 'pick', variant: 'b' } });
+  });
+
+  it('lets sketch variant take the key of a withdrawn variant and drops the old withdrawal', () => {
+    const { sketch } = withdrawn();
+    const added = addVariant({ sketch, variant: 'b', from: 'a' }) as Sketch;
+
+    expect(typeof added).not.toBe('string');
+    expect(added.variants).toEqual(['a', 'b', 'c']);
+    expect(added.rejections?.['b']).toBeUndefined();
+    expect(added.rejections?.['c']).toHaveLength(1);
+    expect(addVariant({ sketch: added, variant: 'b', from: 'a' })).toBe('elements/hero already has a variant "b"');
+  });
+});
+
 describe('variant verdicts', () => {
   const ready = (target: string) =>
     markSketchReady({ checkout: target, sketch: open(target, 'elements/hero') }) as Sketch;

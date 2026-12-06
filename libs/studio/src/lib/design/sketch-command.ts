@@ -130,6 +130,7 @@ import {
   parseTarget,
   sketchNameProblemOf,
   orphanedPickOf,
+  isWithdrawnKey,
   rejectionOf,
   staleReadyRefusalOf,
   releaseSketch,
@@ -544,7 +545,10 @@ const varied = (context: Context) =>
         );
 
       const variants = variant.split(',').filter((name) => name !== '');
-      const taken = variants.find((name, index) => sketch.variants.includes(name) || variants.indexOf(name) !== index);
+      const taken = variants.find(
+        (name, index) =>
+          (sketch.variants.includes(name) && !isWithdrawnKey(sketch, name)) || variants.indexOf(name) !== index,
+      );
 
       const invalid = variants.find((name) => !isVariantName(name));
 
