@@ -236,10 +236,6 @@ export const reviewRefusalsOf = (options: {
   return { refusals, alike };
 };
 
-/** The one refusal for variants that do not differ: drawn pixel for pixel alike, or only a colour or size swap apart. */
-export const variantsAlikeRefusalOf = (target: string, lines: string[]) =>
-  lines.length > 0 ? `${lines.join('\n')}\n${target} draws variants alike - fix them before ready` : null;
-
 /** Runs the reviewer once on the written shots; a failure, a timeout or an unparsable answer is a refusal. */
 export const freshReviewOf = async (options: {
   product: ResolvedProduct;

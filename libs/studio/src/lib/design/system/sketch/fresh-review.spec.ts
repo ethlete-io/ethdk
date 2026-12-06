@@ -1,12 +1,7 @@
 import { ResolvedPart, ResolvedProduct } from '../resolve-product';
 import { ReviewVerdict } from './fresh-review-record';
-import {
-  freshReviewOf,
-  parsedReviewOf,
-  ReviewerCommand,
-  reviewContextOf,
-  variantsAlikeRefusalOf,
-} from './fresh-review';
+import { freshReviewOf, parsedReviewOf, ReviewerCommand, reviewContextOf } from './fresh-review';
+import { variantsAlikeRefusalOf } from './several-variants';
 import { Sketch } from './sketch';
 
 const partOf = (key: string, origin: ResolvedPart['origin'] = 'product') => {

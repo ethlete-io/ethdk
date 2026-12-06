@@ -8,7 +8,7 @@ Agreed with doc 06.12. Each gate is its own commit with a bite spec, in this ord
 `sketch new` for a new part refuses fewer than 2 variants; `sketch ready` refuses a new-part sketch whose variants do
 not render differently. Edit sketches of merged parts keep `--variants a`.
 
-Status: open.
+Status: done. Both refusals live in system/sketch/several-variants.ts.
 
 ## G1 Parts only
 

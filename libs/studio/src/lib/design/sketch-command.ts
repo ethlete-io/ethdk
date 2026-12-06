@@ -113,7 +113,8 @@ import { conflictVariantOf, journaledRebaseOf, keptByPortedOf } from './system/s
 import { THEMING_TEXT } from './system/theming-text';
 import { createRunDraw, loadingOn, WarmDraw } from './warm-draw';
 import { sketchReviewOf, SketchReviewTools } from './sketch-review';
-import { reviewsSketch, variantsAlikeRefusalOf } from './system/sketch/fresh-review';
+import { reviewsSketch } from './system/sketch/fresh-review';
+import { newPartAlternativesProblemOf, variantsAlikeRefusalOf } from './system/sketch/several-variants';
 import {
   addVariant,
   createSketch,
@@ -127,7 +128,6 @@ import {
   forecastedSketchOf,
   heldProblemOf,
   holdSketch,
-  isNewPartSketch,
   isVariantName,
   listSketches,
   markSketchReady,
@@ -153,7 +153,6 @@ import {
   variantDirOf,
   writeSketchFile,
   SKETCH_FILE,
-  NEW_PART_VARIANTS,
 } from './system/sketch/sketch';
 import { spawnPlain } from '@ethlete/cli-core/plain-output';
 import { TypecheckResult } from './typecheck';
@@ -896,16 +895,6 @@ const reportedReopen = (sketch: Sketch, reopen: boolean) => {
   else console.log(`${sketch.target} was ready; ${reopened.changed.join(', ')} changed since - back to in progress`);
 
   return reopened.sketch;
-};
-
-const newPartAlternativesProblemOf = ({ product, sketch }: { product: ResolvedProduct; sketch: Sketch }) => {
-  if (sketch.parent !== undefined || !isNewPartSketch(product, sketch.targets)) return null;
-
-  const live = sketch.variants.filter((variant) => !rejectionOf(sketch, variant));
-
-  return live.length < 2
-    ? `${sketch.target} holds ${live.length === 1 ? `one live variant (${live[0]})` : 'no live variant'}: ${NEW_PART_VARIANTS} - add one with sketch variant`
-    : null;
 };
 
 const readied = (context: Context) => {

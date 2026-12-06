@@ -9,9 +9,9 @@ import {
   reviewContextOf,
   ReviewerCommand,
   REVIEWER_MODEL,
-  variantsAlikeRefusalOf,
   variantShotAsksOf,
 } from './system/sketch/fresh-review';
+import { variantsAlikeRefusalOf } from './system/sketch/several-variants';
 import { SketchFreshReview } from './system/sketch/fresh-review-record';
 import { claudeReviewer } from './system/sketch/reviewer-command';
 import { listSketches, Sketch, writeSketchFile } from './system/sketch/sketch';
