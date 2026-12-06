@@ -11,7 +11,6 @@ import { ownSharedFilesOf, SharedDirs } from '../imports';
 import { productStylesheetFilesOf } from '../product-stylesheets';
 import { partOfFile, ResolvedPart, ResolvedProduct } from '../resolve-product';
 import { writeCacheEntry } from '../../cache-entry';
-import { trace, traced } from '../../trace-log';
 import {
   inputsUnchanged,
   PrintedInput,
@@ -374,8 +373,7 @@ type StoredFacts = {
 };
 
 const FACTS_DIR_ENV = 'ETHLETE_DESIGN_CLASS_FACTS_DIR';
-const FACTS_LOCK_WAIT_ENV = 'ETHLETE_DESIGN_CLASS_FACTS_LOCK_WAIT_MS';
-const factsLockWaitMs = () => Number(process.env[FACTS_LOCK_WAIT_ENV]) || 30_000;
+const FACTS_LOCK_WAIT_MS = 30_000;
 const UNWRITTEN_LOCK_GRACE_MS = 5_000;
 const PARALLEL_FACTS_MIN_CANDIDATES = 64;
 
@@ -478,14 +476,14 @@ const factsLockHolderOf = (file: string): 'self' | 'other' | 'none' => {
   }
 };
 
-// A synchronous wait can block the event loop needed to finish an async fill in this process.
-const factsLockOf = (file: string, mode: 'sync' | 'async' = 'sync'): 'held' | 'wait' | 'unlocked' => {
+// A holder in this process is never waited for: a synchronous wait blocks the event loop that ends its Tailwind run.
+const factsLockOf = (file: string): 'held' | 'wait' | 'unlocked' => {
   if (tryFactsLock(file)) return 'held';
 
   const holder = factsLockHolderOf(file);
 
   if (holder === 'other') return 'wait';
-  if (holder === 'self') return mode === 'sync' ? 'unlocked' : 'wait';
+  if (holder === 'self') return 'unlocked';
   rmSync(file, { force: true });
 
   return tryFactsLock(file) ? 'held' : 'wait';
@@ -517,7 +515,7 @@ const factsSlotOf = (options: { product: StyleHolder; classes: PartClasses }) =>
  * a file this process or Tailwind read for them changes.
  */
 export const classFactsOf = (options: ClassFactsRequest) => {
-  const deadline = Date.now() + factsLockWaitMs();
+  const deadline = Date.now() + FACTS_LOCK_WAIT_MS;
 
   for (;;) {
     const request = factsRequestOf(options);
@@ -553,7 +551,7 @@ export const classFactsOf = (options: ClassFactsRequest) => {
 
 /** `classFactsOf` with the Tailwind run in a child process that does not block the event loop; records no reads. */
 const classFactsAsyncOf = async (options: ClassFactsRequest, parallel = false) => {
-  const deadline = Date.now() + factsLockWaitMs();
+  const deadline = Date.now() + FACTS_LOCK_WAIT_MS;
 
   for (;;) {
     const request = untrackedRun(() => factsRequestOf(options));
@@ -561,12 +559,10 @@ const classFactsAsyncOf = async (options: ClassFactsRequest, parallel = false) =
     if (request.missing.length === 0) return storedFactsOf(request, null);
 
     const lockFile = factsLockFileOf(request);
-    const lock = Date.now() < deadline ? factsLockOf(lockFile, 'async') : 'unlocked';
+    const lock = Date.now() < deadline ? factsLockOf(lockFile) : 'unlocked';
 
     if (lock === 'wait') {
-      do {
-        await delay(25);
-      } while (Date.now() < deadline && factsLockHolderOf(lockFile) !== 'none');
+      await delay(25);
       continue;
     }
 
@@ -717,40 +713,6 @@ export const prefetchClassFactsOf = (products: (ResolvedProduct & SharedDirs)[])
       }
     }
   });
-
-/** Fills a product's base class facts on its first `get`; concurrent callers in any process share that one Tailwind run. */
-export const baseClassFactsOf = (products: (ResolvedProduct & SharedDirs)[]) => {
-  const byName = new Map(products.map((product) => [product.name, product]));
-  const ready = new Map<string, Promise<Map<string, ClassFacts> | undefined>>();
-
-  return {
-    get: (name: string) => {
-      const product = byName.get(name);
-
-      if (!product) return undefined;
-
-      const started = ready.get(name);
-
-      if (started) return started;
-
-      const fill = traced(`base Tailwind class facts ${name}`, () =>
-        Promise.resolve().then(() => {
-          const classes = untrackedRun(() => partClassesOf(product));
-
-          return classes ? classFactsAsyncOf({ product, classes }) : undefined;
-        }),
-      ).catch((error: unknown) => {
-        trace(`could not prepare base Tailwind class facts ${name}: ${tailwindFailureOf(error)}`);
-
-        return undefined;
-      });
-
-      ready.set(name, fill);
-
-      return fill;
-    },
-  };
-};
 
 export const prefetchSketchClassFactsOf = async (products: (ResolvedProduct & SharedDirs)[]) => {
   for (const group of untrackedRun(() => classFactsGroupsOf(products))) {

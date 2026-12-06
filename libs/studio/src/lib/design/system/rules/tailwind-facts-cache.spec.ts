@@ -1,5 +1,5 @@
 import * as plainOutput from '@ethlete/cli-core/plain-output';
-import { execFileSync, spawn } from 'child_process';
+import { spawn } from 'child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
@@ -8,13 +8,7 @@ import { DESIGN_DIR, readConfig } from '../../design-config';
 import { designSketch } from '../../sketch-command';
 import { resolveProduct } from '../resolve-product';
 import { createSketch, variantDirOf } from '../sketch/sketch';
-import { classFactsOf, partClassesOf, baseClassFactsOf } from './tailwind-classes';
-
-vi.mock('child_process', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('child_process')>();
-
-  return { ...actual, execFileSync: vi.fn(actual.execFileSync) };
-});
+import { classFactsOf } from './tailwind-classes';
 
 vi.mock('../../ready-shots', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../ready-shots')>()),
@@ -221,42 +215,6 @@ describe('classFactsOf', { timeout: 120_000 }, () => {
       write(copy, 'theme.css', '@theme { --color-accent: green; }\n');
 
       expect(factsIn(copy, ['bg-brand']).get('bg-brand')?.canonical).toBe('bg-brand');
-    });
-
-    it('shares one cold base Studio fill between concurrent callers and the rule pass', async () => {
-      const dir = sharedEntryOf();
-      const target = join(__dirname, '../../../../../../..');
-      const config = readConfig(target)?.products?.['studio'];
-
-      if (!config) throw new Error('missing Studio product');
-
-      const product = resolveProduct({ target, name: 'studio', config });
-      const classes = partClassesOf(product);
-
-      if (!classes) throw new Error('missing Studio classes');
-
-      const child = vi.spyOn(plainOutput, 'spawnPlainAsync');
-
-      vi.stubEnv('ETHLETE_DESIGN_CLASS_FACTS_LOCK_WAIT_MS', '600000');
-
-      try {
-        const [first, second] = await Promise.all([
-          baseClassFactsOf([product]).get(product.name),
-          baseClassFactsOf([product]).get(product.name),
-        ]);
-
-        expect(child).toHaveBeenCalledOnce();
-        expect(second).toEqual(first);
-        expect(first?.size).toBeGreaterThan(0);
-        const syncCalls = vi.mocked(execFileSync).mock.calls.length;
-
-        expect(classFactsOf({ product, classes })).toEqual(first);
-        expect(vi.mocked(execFileSync).mock.calls).toHaveLength(syncCalls);
-      } finally {
-        child.mockRestore();
-        vi.unstubAllEnvs();
-        rmSync(dir, { recursive: true, force: true });
-      }
     });
 
     it('waits for another process that holds the Tailwind lock and reads its answer', async () => {
