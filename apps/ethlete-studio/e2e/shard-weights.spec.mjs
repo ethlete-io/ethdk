@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { caseTimesOf, ciLogs, weightsOf } from './shard-weights.mjs';
 
 const log = readFileSync(new URL('./fixtures/studio-e2e-case-times.log', import.meta.url), 'utf8');
+const standalone = readFileSync(new URL('./fixtures/studio-e2e-case-times-standalone.log', import.meta.url), 'utf8');
 
 test('a CI log yields every row of its per-case time table and nothing after it', () => {
   const rows = caseTimesOf(log);
@@ -17,7 +18,6 @@ test('a CI log yields every row of its per-case time table and nothing after it'
 });
 
 test("a standalone file's detail row does not end the table", () => {
-  const standalone = readFileSync(new URL('./fixtures/studio-e2e-case-times-standalone.log', import.meta.url), 'utf8');
   const rows = caseTimesOf(standalone);
 
   assert.equal(rows.length, 36);
@@ -54,29 +54,37 @@ test('a case missing from the logs keeps its old weight', () => {
   assert.equal(weights['Inbox :: Tab focus shows the ring'], 5.2);
 });
 
-test('the CI mode reads the log of every Studio e2e job of the last successful runs', () => {
+test('the CI mode adds a previously unweighted job from a failed run with a timing table', () => {
   const calls = [];
   const run = (args) => {
     calls.push(args.join(' '));
-    if (args[1] === 'list') return JSON.stringify([{ databaseId: 1 }, { databaseId: 2 }]);
+    if (args[1] === 'list') {
+      const completed = args[args.indexOf('--status') + 1] === 'completed';
+
+      return JSON.stringify(completed ? [{ databaseId: 1 }, { databaseId: 2 }] : [{ databaseId: 1 }]);
+    }
     if (args.includes('--json')) {
+      const id = Number(args[2]);
+
       return JSON.stringify({
         jobs: [
-          { name: 'ci / Studio e2e (1/9)', databaseId: Number(args[2]) * 10 },
-          { name: 'ci / lint', databaseId: 99 },
+          { name: 'ci / Studio e2e (1/9)', databaseId: id * 10, conclusion: id === 1 ? 'success' : 'failure' },
+          { name: 'ci / Studio e2e (2/9)', databaseId: id * 10 + 1, conclusion: 'skipped' },
+          { name: 'ci / lint', databaseId: 99, conclusion: 'success' },
         ],
       });
     }
 
-    return log;
+    return args[3] === '20' ? standalone : log;
   };
 
-  const logs = ciLogs(2, run);
+  const weights = weightsOf(ciLogs(2, run), { 'Gone :: not in the logs': 7.5 });
 
-  assert.equal(logs.length, 2);
+  assert.equal(weights['Standalone :: server-renewal.e2e.mjs'], 69.6);
+  assert.equal(weights['Inbox :: Tab focus shows the ring'], 5.2);
+  assert.equal(weights['Gone :: not in the logs'], 7.5);
   assert.deepEqual(
     calls.filter((call) => call.includes('--log')),
     ['run view --job 10 --log', 'run view --job 20 --log'],
   );
-  assert.equal(weightsOf(logs)['Inbox :: Tab focus shows the ring'], 5.2);
 });

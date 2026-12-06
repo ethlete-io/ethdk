@@ -47,6 +47,16 @@ test('a job without a weight counts as the median weight', () => {
   assert.deepEqual(shares, [['System :: a'], ['System :: new', 'System :: b', 'System :: c']]);
 });
 
+test('run order uses the median CI weight for a job without a timing', () => {
+  const queue = jobsOf('System', ['new', 'fast', 'slow', 'medium', 'quick']);
+  const weights = { 'System :: slow': 30, 'System :: medium': 18, 'System :: quick': 10, 'System :: fast': 4 };
+
+  assert.deepEqual(
+    runOrderOf(queue, keyOf, { weights }).map((job) => job.name),
+    ['slow', 'medium', 'new', 'quick', 'fast'],
+  );
+});
+
 test('the real case list splits into shards within 10 % of the mean measured time', () => {
   const runner = fileURLToPath(new URL('./canvas.e2e.mjs', import.meta.url));
   const weights = JSON.parse(readFileSync(SHARD_WEIGHTS_FILE, 'utf8'));

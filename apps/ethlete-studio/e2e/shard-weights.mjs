@@ -55,12 +55,25 @@ const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 256
 
 export const ciLogs = (runs, run = gh) => {
   const ids = JSON.parse(
-    run(['run', 'list', '--workflow', 'CI (Next)', '--status', 'success', '-L', String(runs), '--json', 'databaseId']),
+    run([
+      'run',
+      'list',
+      '--workflow',
+      'CI (Next)',
+      '--status',
+      'completed',
+      '-L',
+      String(runs),
+      '--json',
+      'databaseId',
+    ]),
   ).map((entry) => String(entry.databaseId));
 
   return ids.flatMap((id) =>
     JSON.parse(run(['run', 'view', id, '--json', 'jobs']))
-      .jobs.filter((job) => job.name.includes('Studio e2e'))
+      .jobs.filter(
+        (job) => job.name.includes('Studio e2e') && (job.conclusion === 'success' || job.conclusion === 'failure'),
+      )
       .map((job) => run(['run', 'view', '--job', String(job.databaseId), '--log'])),
   );
 };
@@ -72,7 +85,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   if (!logs.length) {
     console.error(
-      'usage: node shard-weights.mjs [--from-ci [runs=5]] | <studio e2e log>... (merges the median case times over the keys of shard-weights.json)',
+      'usage: node shard-weights.mjs [--from-ci [runs=5]] | <studio e2e log>... (adds or updates median job times in shard-weights.json)',
     );
     process.exit(2);
   }

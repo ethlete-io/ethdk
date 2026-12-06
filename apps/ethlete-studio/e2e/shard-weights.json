@@ -160,6 +160,7 @@
   "Standalone :: server-restart.e2e.mjs": 70.9,
   "Standalone :: sketch-building-note.e2e.mjs": 65.8,
   "Standalone :: sketch-inbox-edit-heads.e2e.mjs": 53.1,
+  "Standalone :: sketch-placeholder-sizes.e2e.mjs": 191,
   "Standalone :: sketch-render-error.e2e.mjs": 72.9,
   "Switch :: a tree switch to a part whose remembered view shows no frame fits instead": 3.4,
   "System :: a click on a frame selects it without a selection outline": 3.8,
