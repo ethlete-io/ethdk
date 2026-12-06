@@ -191,6 +191,10 @@ const elementOf = (element: Element | null | undefined) =>
         ].join('')
       : '';
 
+/** A scroll- or view-driven animation runs on progress, not time: setting its `currentTime` in ms throws. */
+const onProgressTimeline = (animation: Animation, document: Document) =>
+  !!animation.timeline && animation.timeline !== document.timeline;
+
 const trackOf = (animation: Animation, start: number): MotionTrack => {
   const effect = animation.effect as KeyframeEffect | null;
   const timing = effect?.getComputedTiming();
@@ -261,7 +265,7 @@ export const stepMotion = (options: {
     }
 
     for (const animation of document.getAnimations()) {
-      if (started.has(animation)) continue;
+      if (started.has(animation) || onProgressTimeline(animation, document)) continue;
 
       if (!released) animation.pause();
       started.set(animation, trackOf(animation, start));

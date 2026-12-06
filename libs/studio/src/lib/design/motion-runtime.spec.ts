@@ -221,6 +221,28 @@ describe('stepMotion', () => {
     Reflect.deleteProperty(document, 'getAnimations');
   });
 
+  it('leaves a scroll-driven animation out of its tracks and never seeks it', async () => {
+    const root = mount();
+    const scrolled = Object.assign(fakeAnimation([{ opacity: 0 }], 100), { timeline: {} });
+
+    Object.defineProperty(scrolled, 'currentTime', {
+      set: () => {
+        throw new TypeError('Invalid currentTime');
+      },
+    });
+    Object.assign(document, { getAnimations: () => [scrolled] });
+
+    const stepped = await stepMotion({
+      root,
+      markup: states['open'] ?? '',
+      motion: { from: 'closed', to: 'open', play: () => undefined },
+    });
+
+    expect(() => stepped.seek(50)).not.toThrow();
+    expect(stepped.tracks()).toEqual([]);
+    Reflect.deleteProperty(document, 'getAnimations');
+  });
+
   it('runs its ctx.at steps without pausing or posing an animation once released', async () => {
     const root = mount();
     const running: ReturnType<typeof fakeAnimation>[] = [];
