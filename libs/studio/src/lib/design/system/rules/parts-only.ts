@@ -4,15 +4,20 @@ export const PARTS_ONLY_RULE = 'PARTS-ONLY';
 /** The rule a part breaks when it draws the same painted group two or more times instead of a part. */
 export const PART_REPEAT_RULE = 'PART-REPEAT';
 
+export const BUTTON_PART = 'components/button';
+
 /**
  * The statements of the parts-only check inside the frame script of `render-check`. They use `root`, `report`,
- * `ownedOf`, `unseen`, `clippedAway`, `nameOf` and `options.part` of that script.
+ * `ownedOf`, `unseen`, `clippedAway`, `nameOf`, `pathOf` and the frame options of that script.
  *
  * A page always composes. Elements compose when they hold a `data-et-part` root of another part or the root of an SDK
  * component `ng()` rendered (an `et-` element or an `et-` attribute); components only through another part's root, so
  * one wrapping an SDK control may paint its label. A composing part may not paint text, a background, a border, an
  * image or a shadow of its own. Two or more painted sibling groups of a part's own markup with the same structure are
  * one finding. The foundations layer is exempt from both rules.
+ *
+ * The SDK import transform also gives helper buttons the button part key. The button part's control marker
+ * distinguishes its drawing from a direct helper call.
  */
 export const PARTS_ONLY_STATEMENTS = `
   {
@@ -46,14 +51,37 @@ export const PARTS_ONLY_STATEMENTS = `
     };
     const quoteOf = (text) => (text.length > 40 ? text.slice(0, 39) + '…' : text);
     const PART_NAMES = { LI: 'list-item', TR: 'table-row', ARTICLE: 'card', NAV: 'nav', HEADER: 'header', FOOTER: 'footer', ASIDE: 'aside', DIALOG: 'dialog', BUTTON: 'button', A: 'link', IMG: 'image' };
+    const UTILITY_CLASS = /[:[\\]/!]|^-?(?:[mp][xytrblse]?|space-[xy]|gap(?:-[xy])?|[wh]|size|min-[wh]|max-[wh]|inset(?:-[xy])?|top|right|bottom|left|z|order|basis|grow|shrink|col|row|items|justify|self|place|content|text|font|leading|tracking|bg|from|via|to|border|rounded|shadow|ring|outline|opacity|overflow|whitespace|cursor|transition|duration|ease|delay|translate(?:-[xy])?|scale|rotate|aspect|object|divide|line-clamp|list|fill|stroke|decoration|select|pointer-events|animate)(?:-|$)|^(?:flex|grid|block|inline|inline-block|inline-flex|inline-grid|hidden|contents|table|absolute|relative|fixed|sticky|static|truncate|grow|shrink|underline|uppercase|lowercase|capitalize|italic|sr-only|container|border|rounded|shadow|ring|outline|transition)$/;
     const partNameOf = (element) => {
-      const named = [...element.classList].find((name) => !/^et-(surface|color)--/.test(name));
+      const named = [...element.classList].find((name) => !/^et-(surface|color)--/.test(name) && !UTILITY_CLASS.test(name));
       if (named) return named.replace(/^[a-z]{2,}-(?=[a-z])/, '').replace(/__|--/g, '-');
-      return PART_NAMES[element.tagName] ?? '<name>';
+      const role = element.getAttribute('data-role') || element.getAttribute('role');
+      return PART_NAMES[element.tagName] ?? (role && /^[a-z][a-z-]*$/.test(role) ? role : '<name>');
     };
     const fixOf = (element) => 'sketch new components/' + partNameOf(element);
     const layer = options.part.split('/')[0];
     if (self && layer !== 'foundations') {
+      if (options.checkButtonComposition) {
+        const buttonPart = '${BUTTON_PART}';
+        const helperButtons = ':is(button, a)[data-et-part~="' + buttonPart + '"][data-size][data-variant][data-can-animate]:not([data-et-control="button"])';
+        const buttons = new Map();
+        const candidates = [...self.querySelectorAll(helperButtons)];
+        if (self.matches(helperButtons)) candidates.unshift(self);
+        for (const element of candidates) {
+          if (!ownedOf(element, buttonPart) || !visible(element)) continue;
+          const path = pathOf(element);
+          const group = buttons.get(path) ?? [];
+          group.push(element);
+          buttons.set(path, group);
+        }
+        for (const [first, ...others] of buttons.values()) {
+          const labels = new Set([first, ...others].map((element) =>
+            (element.getAttribute('aria-label') || element.textContent).replace(/\\s+/g, ' ').trim(),
+          ).filter(Boolean));
+          const names = [...labels].map((label) => '"' + quoteOf(label) + '"').join(', ');
+          report('${PARTS_ONLY_RULE}', first, 'SDK design helper ' + (others.length ? 'buttons' : 'button') + (names ? ' ' + names : '') + ' - compose ' + buttonPart);
+        }
+      }
       const subtree = [self, ...self.querySelectorAll('*')].filter((element) => !SKIPPED_TAGS.includes(element.tagName) && !element.parentElement?.closest('svg'));
       const own = new Set(subtree.filter(isOwn));
       const ownTextIn = (element) =>

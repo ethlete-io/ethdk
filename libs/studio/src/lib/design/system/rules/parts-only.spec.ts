@@ -1,9 +1,13 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../../design-config';
+import * as packageRoot from '../../package-root';
 import { renderIssuesOf } from '../render-check';
+import { resolveProduct } from '../resolve-product';
+import { mergePreviewOf } from '../sketch/merge-preview';
+import { readSketch } from '../sketch/sketch';
 
 const CHIP =
   'class="shop-chip" style="display: inline-block; padding: 2px 6px; background: #eee; border: 1px solid #999"';
@@ -39,6 +43,9 @@ const PARTS: Record<string, { imports?: string; body: string }> = {
   'pages/bare': {
     body: '<main style="display: flex; gap: 8px"><h1 style="margin: 0">Welcome</h1></main>',
   },
+  'pages/comments': {
+    body: '<main><div class="mx-space-2" style="border: 1px solid #999">Kommentare 1 offen</div></main>',
+  },
   'elements/fresh': {
     body: '<div style="display: flex; gap: 8px"><button et-button class="et-button">Save</button><p style="margin: 0">Draft saved</p></div>',
   },
@@ -60,6 +67,26 @@ const PARTS: Record<string, { imports?: string; body: string }> = {
   },
 };
 
+const writePart = (root: string, key: string, { imports = '', body }: (typeof PARTS)[string]) => {
+  const name = key.split('/').at(-1);
+  const dir = join(root, key);
+
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, `${name}.ts`),
+    `import { definePart, drawing, html } from '@design-system';
+${imports}
+
+export default definePart({
+  note: 'A fixture.',
+  describe: { default: 'at rest' },
+  states: { default: {} },
+  render: async () => drawing({ body: html\`${body}\`, styles: '' }),
+});
+`,
+  );
+};
+
 const checkout = () => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-parts-only-'));
   const design = join(target, DESIGN_DIR);
@@ -70,25 +97,7 @@ const checkout = () => {
     JSON.stringify({ products: { shop: { presets: { desktop: { width: 600, height: 300 } } } } }),
   );
 
-  for (const [key, { imports = '', body }] of Object.entries(PARTS)) {
-    const [layer = '', name = ''] = key.split('/');
-    const dir = join(design, 'shop', layer, name);
-
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(
-      join(dir, `${name}.ts`),
-      `import { definePart, drawing, html } from '@design-system';
-${imports}
-
-export default definePart({
-  note: 'A fixture.',
-  describe: { default: 'at rest' },
-  states: { default: {} },
-  render: async () => drawing({ body: html\`${body}\`, styles: '' }),
-});
-`,
-    );
-  }
+  for (const [key, drawing] of Object.entries(PARTS)) writePart(join(design, 'shop'), key, drawing);
 
   return target;
 };
@@ -101,6 +110,109 @@ afterEach(() => {
 });
 
 describe('parts only', () => {
+  it('only requires the button part in files owned by the sketch variant', async (context) => {
+    const target = checkout();
+    const product = join(target, DESIGN_DIR, 'shop');
+    const sketchDir = join(product, 'sketches/components-action');
+    const variantDir = join(sketchDir, 'a');
+    const attributes = 'data-size="md" data-variant="filled" data-can-animate';
+    const helperDrawing = {
+      body: `<button ${attributes} data-et-part="components/button" data-et-control="activate">Go</button>`,
+    };
+
+    writePart(product, 'components/button', {
+      body: `<button ${attributes} data-et-control="button">Composed</button>`,
+    });
+    writePart(product, 'components/legacy', helperDrawing);
+    writePart(variantDir, 'components/action', helperDrawing);
+    writePart(variantDir, 'components/composed', {
+      imports: "import button from '@system/components/button';",
+      body: '${(await button.render({})).body}',
+    });
+    writeFileSync(
+      join(sketchDir, 'sketch.json'),
+      JSON.stringify({ target: 'components/action', status: 'in progress', baseline: {} }),
+    );
+
+    const rendered = await renderIssuesOf({
+      target,
+      config: readConfig(target) ?? {},
+      jobs: [
+        {
+          product: 'shop',
+          sketch: { target: 'components/action', variant: 'a' },
+          parts: ['components/action', 'components/composed', 'components/legacy'],
+        },
+      ],
+    });
+
+    if ('unavailable' in rendered) {
+      if (process.env['CI']) throw new Error(rendered.unavailable);
+
+      return context.skip(rendered.unavailable);
+    }
+
+    expect(rendered.drawn.map(({ part }) => part)).toEqual([
+      'components/action',
+      'components/composed',
+      'components/legacy',
+    ]);
+    expect(
+      [...rendered.issues, ...rendered.warnings]
+        .filter(({ rule, detail }) => rule === 'PARTS-ONLY' && detail.includes('compose components/button'))
+        .map(({ part }) => part),
+    ).toEqual(['components/action']);
+  }, 120_000);
+
+  it('requires the Studio sketch toolbar to compose the inherited button part', async (context) => {
+    const target = resolve(__dirname, '../../../../../../..');
+    const productName = 'studio';
+    const sketchTarget = 'pages/sketches';
+    const part = 'components/sketch-head';
+    const variant = 'a';
+    const dir = join(target, DESIGN_DIR, productName, 'sketches/pages-sketches');
+
+    if (!existsSync(join(dir, 'sketch.json'))) return context.skip('The local pages-sketches sketch is absent');
+
+    const config = readConfig(target);
+    const productConfig = config?.products?.[productName];
+
+    if (!config || !productConfig) throw new Error('Missing Studio product config');
+
+    const product = resolveProduct({ target, name: productName, config: productConfig });
+    const sketch = readSketch({ product: productName, dir });
+
+    if (typeof sketch === 'string') throw new Error(sketch);
+
+    const { changed, affected } = mergePreviewOf({ product, sketch, variant });
+
+    expect(changed).toContain(part);
+
+    vi.spyOn(packageRoot, 'editorAssetRootOf').mockReturnValue(null);
+
+    const rendered = await renderIssuesOf({
+      target,
+      config,
+      jobs: [{ product: productName, sketch: { target: sketchTarget, variant }, parts: [...changed, ...affected] }],
+      before: sketch.targets.map((part) => ({ product: productName, part })),
+    });
+
+    if ('unavailable' in rendered) throw new Error(rendered.unavailable);
+
+    expect(rendered.drawn).toEqual(
+      expect.arrayContaining([expect.objectContaining({ part, state: 'worked-switches' })]),
+    );
+    const findings = rendered.issues.filter(
+      (issue) =>
+        issue.rule === 'PARTS-ONLY' && issue.part === part && issue.detail.includes('compose components/button'),
+    );
+
+    expect(findings.map(({ detail }) => detail)).toEqual(
+      expect.arrayContaining([expect.stringContaining('Schalter'), expect.stringContaining('⇅')]),
+    );
+    expect(findings.some(({ state, path }) => state === 'plain' && path.includes('button'))).toBe(true);
+  }, 120_000);
+
   it('measures composing parts and repeated groups in the render', async (context) => {
     const target = checkout();
 
@@ -151,6 +263,12 @@ describe('parts only', () => {
         'pages/bare',
         'main[data-et-part=pages/bare] > h1',
         `h1 "Welcome" paints its own text outside a sub-part, but ${page('pages/bare')} - draw it as a part: sketch new components/<name>, and embed it`,
+      ],
+      [
+        'PARTS-ONLY',
+        'pages/comments',
+        'main[data-et-part=pages/comments] > div.mx-space-2',
+        `div.mx-space-2 "Kommentare 1 offen" paints its own text, border outside a sub-part, but ${page('pages/comments')} - draw it as a part: sketch new components/<name>, and embed it`,
       ],
       [
         'PARTS-ONLY',

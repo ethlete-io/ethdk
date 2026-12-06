@@ -30,11 +30,11 @@ import { gridReportOf } from './grid-report';
 import { watchSdkErrorLines } from './sdk-errors';
 import { partKeyOf, ResolvedPart } from './resolve-product';
 import { unknownLiveStatesOf } from './live-compare';
-import { createSystemModules, productModuleIdOf, SketchVariant } from './system-modules';
+import { createSystemModules, isSketched, productModuleIdOf, SketchVariant } from './system-modules';
 import { optionValuesChecker } from './rules/option-values';
 import { SEE_THROUGH_STATEMENTS } from './see-through';
 import { BUTTON_GROUP_RULE, BUTTON_GROUP_STATEMENTS } from './button-group';
-import { PART_REPEAT_RULE, PARTS_ONLY_RULE, PARTS_ONLY_STATEMENTS } from './rules/parts-only';
+import { BUTTON_PART, PART_REPEAT_RULE, PARTS_ONLY_RULE, PARTS_ONLY_STATEMENTS } from './rules/parts-only';
 import { FONT_FACES_SCRIPT } from './font-faces';
 import { ESCAPABLE_RULES } from './skip-classes';
 import { loadScaledMs, NoVerdict, noVerdictOf } from './no-verdict';
@@ -143,6 +143,7 @@ type Frame = {
   namespaces: string[];
   scheme: ColorScheme | null;
   controlInputs: boolean;
+  checkButtonComposition?: boolean;
   embedControls: string[];
   measures: PlatformMeasure[];
   weight?: number;
@@ -293,6 +294,7 @@ const inspectFrame = (options: {
   namespaces: string[];
   part: string;
   checkControlInputs: boolean;
+  checkButtonComposition?: boolean;
   embedControls: string[];
   sdkStylesOnly?: boolean;
 }) => `((options) => {
@@ -761,10 +763,11 @@ ${REACHABLE_CONTROLS_STATEMENTS}
     }
   }
 ${SEE_THROUGH_STATEMENTS}
-  const ownedOf = (element) => {
+  const ownedOf = (element, ignoredRootPart) => {
     const slotted = (element.getAttribute('data-et-slot') ?? '').split(' ').filter(Boolean);
     for (let at = element; at && at !== root; at = at.parentElement)
       for (const key of (at.getAttribute('data-et-part') ?? '').split(' ').filter(Boolean)) {
+        if (at === element && key === ignoredRootPart) continue;
         const index = slotted.indexOf(key);
         if (index >= 0) slotted.splice(index, 1);
         else return key === options.part;
@@ -1059,6 +1062,7 @@ const inspectedOptionsOf = (frame: Frame) => ({
   namespaces: frame.namespaces,
   part: frame.address.part,
   checkControlInputs: frame.controlInputs,
+  checkButtonComposition: frame.checkButtonComposition,
   embedControls: frame.embedControls,
 });
 
@@ -1696,6 +1700,10 @@ export const renderIssuesOf = async (options: {
 
       if (!drawn) continue;
 
+      const buttonCompositionParts =
+        isSketched(drawn) && drawn.parts.some((part) => partKeyOf(part) === BUTTON_PART)
+          ? new Set(drawn.sketched)
+          : null;
       const inspected = (candidates: ResolvedPart[]) =>
         parts ? candidates.filter((part) => parts.includes(partKeyOf(part))) : candidates;
       const optionValuesOf = optionValuesChecker({ target, config, parts: inspected(drawn.parts) });
@@ -1900,6 +1908,7 @@ export const renderIssuesOf = async (options: {
                 skips,
                 namespaces,
                 controlInputs,
+                checkButtonComposition: key !== BUTTON_PART && buttonCompositionParts?.has(key),
                 embedControls,
                 scheme,
                 measures: platformMeasuresOf(definition, state),
