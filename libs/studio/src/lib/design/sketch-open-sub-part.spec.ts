@@ -39,6 +39,7 @@ const reread = (target: string, key: string): Sketch => {
   return found;
 };
 
+// Tom 06.12. (Q22): a part of another open sketch is picked before a composition may import it, so B720's clean check became the OPEN-PART refusal.
 const STILL_A_SKETCH = 'components/tab-bar is still a sketch; it is picked first';
 
 describe('a composition sketch that uses a part of another open sketch', () => {
