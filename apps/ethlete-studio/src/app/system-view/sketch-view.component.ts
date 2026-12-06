@@ -299,7 +299,7 @@ export const repicksOf = (sketch: ListedSketch): Record<string, SketchRepick> =>
       [tree]="shell().tree"
       [shell]="shell()"
       [restoredCamera]="openedCamera()"
-      [live]="activeShot() !== null"
+      [liveFrame]="activeShot()"
       (commentModeChange)="commentStore.toggle()"
       (commentStart)="startComment($event)"
       (commentCancel)="commentStore.cancel()"

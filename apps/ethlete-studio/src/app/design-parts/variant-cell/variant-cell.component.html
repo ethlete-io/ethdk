@@ -14,6 +14,14 @@
     ><span [class.hidden]="stateHidden()">{{ stateName() ?? state() }}{{ note() ? LABELS.stateSeparator : '' }}</span
     >{{ note() }}</span
   >
+  @if (live()) {
+    <span
+      [style.font-size.px]="labelFont()"
+      class="shrink-0 rounded-sm bg-(--et-tone-fill) px-[0.4em] leading-[1.35] text-(--et-tone-on-fill)"
+      data-live-badge
+      >{{ CANVAS_LABELS.live }}</span
+    >
+  }
 </span>
 <div class="relative row-start-2 flex min-w-0 flex-col self-start">
   <ng-content select="[overlay]" />

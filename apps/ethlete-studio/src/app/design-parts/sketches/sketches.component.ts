@@ -59,7 +59,6 @@ import { mountFrameZoomViewport } from '../../components/design-canvas/frame-zoo
 import { CanvasViewportComponent } from '../canvas-viewport/canvas-viewport.component';
 import { SketchHeadComponent } from '../sketch-head/sketch-head.component';
 import { SKETCHES_LABELS } from '../../i18n/sketches-labels';
-import { CANVAS_LABELS } from '../../i18n/canvas-labels';
 import { SketchConfirmComponent, SketchConfirmText } from './sketch-confirm.component';
 import { AgentLogoComponent } from '../../icons/agent-logo.component';
 import { VariantCellComponent, VariantCellMark } from '../variant-cell/variant-cell.component';
@@ -309,7 +308,7 @@ export class SketchesComponent {
   public sendPhase = input<CommentSendPhase | null>(null);
   public sendReason = input('');
   public confirm = model<SketchConfirm | null>(null);
-  public live = input(false);
+  public liveFrame = input<string | null>(null);
   public retry = output();
   public frameActivate = output<string | null>();
   public shellAction = output<ShellAction>();
@@ -351,7 +350,6 @@ export class SketchesComponent {
   private listSize = signalElementDimensions(this.list);
 
   protected readonly LABELS = SKETCHES_LABELS;
-  protected readonly CANVAS_LABELS = CANVAS_LABELS;
   protected readonly CURRENT = SKETCH_CURRENT;
   protected readonly COLUMN_GAP = COLUMN_GAP;
   protected readonly FRAME_KEY_OF = frameKeyOf;

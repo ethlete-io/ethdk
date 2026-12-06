@@ -1,5 +1,6 @@
 import { Component, computed, ElementRef, input, output, viewChild, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
+import { CANVAS_LABELS } from '../../i18n/canvas-labels';
 import { SKETCHES_LABELS } from '../../i18n/sketches-labels';
 import { moveArrowOf } from './move-arrow';
 
@@ -64,12 +65,14 @@ export class VariantCellComponent {
   public cut = input<readonly VariantCellEdge[]>([]);
   public screen = input<'whole' | 'crop' | null>(null);
   public selected = input(false);
+  public live = input(false);
   public screenToggle = output();
   public frameRef = viewChild<ElementRef<HTMLElement>>('frame');
   public labelRowRef = viewChild<ElementRef<HTMLElement>>('labelRow');
   public stateLabelRef = viewChild<ElementRef<HTMLElement>>('stateLabel');
 
   protected readonly LABELS = SKETCHES_LABELS;
+  protected readonly CANVAS_LABELS = CANVAS_LABELS;
   protected readonly CUT_EDGE = CUT_EDGE;
 
   protected dimmed = computed(() => this.same() || this.inherited());

@@ -392,13 +392,6 @@
         class="pointer-events-auto shrink-0"
       />
     </div>
-    @if (live()) {
-      <div class="pointer-events-none absolute top-space-3 right-space-3 z-3 flex text-ui-sm">
-        <span class="shrink-0 rounded-sm bg-(--et-tone-fill) px-[0.4em] text-(--et-tone-on-fill)" data-live-badge>{{
-          CANVAS_LABELS.live
-        }}</span>
-      </div>
-    }
   </div>
 </ethlete-shell-page>
 <ng-template #rowTemplate let-row let-block="block">
@@ -772,6 +765,7 @@
     [cut]="cutOf(item.state)"
     [screen]="screenOf(row, item)"
     [selected]="key === selectedFrame()"
+    [live]="key === liveFrame()"
     (screenToggle)="toggleScreen(item.state)"
   >
     <ng-container ngProjectAs="[overlay]">
