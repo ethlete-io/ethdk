@@ -6,6 +6,7 @@ import { BoxOf } from '../../variant-diff';
 import { inOrderAtOnce } from '../in-order-at-once';
 import { EDIT_NEW } from './edit-old-base';
 import { alikePairLinesOf, lookAlikeWarningsOf } from './look-alike';
+import { referenceShapeWarningsOf } from './reference-look';
 import { readPartModule } from '../list-system';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { SketchVariant } from '../system-modules';
@@ -251,6 +252,9 @@ export const sketchRendersOf = async (options: {
           boxOf,
           listWidth: options.listWidth,
         })),
+        ...(part === sketch.target
+          ? referenceShapeWarningsOf({ sketch, productDir: product.dir, part: sketch.target, variants })
+          : []),
       );
 
     const refusals = await refusalsOf({ variants, current, of, boxOf });

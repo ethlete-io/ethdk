@@ -122,6 +122,17 @@ export type SketchAutoMergeForecast = {
   at: string;
 };
 
+/**
+ * The look the product shows today that a sketch redraws: per case state, a PNG under the product's `assets/` folder;
+ * the variants that keep that look, and per round key why the round leaves it on the user's word.
+ */
+export type SketchReference = {
+  images: Record<string, string>;
+  keeps?: string[];
+  departs?: Record<string, string>;
+  by: string;
+};
+
 export type SketchFile = {
   target: string;
   /** Every part the sketch targets, `target` first; absent on a sketch with one target. */
@@ -153,6 +164,7 @@ export type SketchFile = {
   /** The cases of the source design every live variant draws a state for, as `sketch new --cases` and `sketch cases` recorded them. */
   cases?: string[];
   notCases?: SketchNotCase[];
+  reference?: SketchReference;
   /** The `STATE-UNDESIGNED` branches of the app whose built look this sketch holds; each waits for the pick while it is open (B251b). */
   undesigned?: string[];
   hold?: SketchHold;
@@ -452,6 +464,26 @@ const isVariantInfo = (value: unknown): value is Record<string, SketchVariantInf
       isNotRebuilds((info as Partial<SketchVariantInfo>).notRebuilds),
   );
 
+const isStringRecord = (value: unknown) =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.values(value).every((entry) => typeof entry === 'string');
+
+const isReference = (value: unknown): value is SketchReference => {
+  const reference = value as Partial<Record<keyof SketchReference, unknown>> | null;
+
+  return (
+    typeof reference === 'object' &&
+    reference !== null &&
+    isStringRecord(reference.images) &&
+    typeof reference.by === 'string' &&
+    (reference.keeps === undefined ||
+      (Array.isArray(reference.keeps) && reference.keeps.every((variant) => typeof variant === 'string'))) &&
+    (reference.departs === undefined || isStringRecord(reference.departs))
+  );
+};
+
 const VERDICT_BY: readonly SketchVerdictBy[] = ['designer', 'agent'];
 
 const isVerdictBy = (value: unknown): value is SketchVerdictBy => VERDICT_BY.includes(value as SketchVerdictBy);
@@ -739,6 +771,8 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
       ))
   )
     return `${file}: notCases must be a list of { value, reason, by, at }`;
+  if (parsed.reference !== undefined && !isReference(parsed.reference))
+    return `${file}: reference must be { images: { <state>: <image> }, keeps?: string[], departs?: { <round>: <why> }, by: string }`;
   if (parsed.undesigned !== undefined && !isStringList(parsed.undesigned))
     return `${file}: undesigned must be a list of app template branches`;
   if (parsed.parent !== undefined && (typeof parsed.parent !== 'string' || !parsed.parent))
@@ -863,6 +897,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.covers && sketch.covers.length > 0 ? { covers: sketch.covers } : {}),
   ...(sketch.cases && sketch.cases.length > 0 ? { cases: sketch.cases } : {}),
   ...(sketch.notCases && sketch.notCases.length > 0 ? { notCases: sketch.notCases } : {}),
+  ...(sketch.reference ? { reference: sketch.reference } : {}),
   ...(sketch.undesigned && sketch.undesigned.length > 0 ? { undesigned: sketch.undesigned } : {}),
   ...(sketch.portAfterMerge ? { portAfterMerge: sketch.portAfterMerge } : {}),
   ...(sketch.mergeHold && sketch.status === 'ready' ? { mergeHold: sketch.mergeHold } : {}),

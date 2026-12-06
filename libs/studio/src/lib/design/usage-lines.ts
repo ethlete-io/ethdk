@@ -26,6 +26,7 @@ export const COMPLETE_USAGE =
 export const SKETCH_USAGE = [
   'sketch new <layer>/<name> [<layer>/<name>…] --variants a,b --by <model id> [--like <layer>/<name>[:<variant>]] [--name <sketch name>] [--round <title>] [--note <text>] [--asks <state,state>] [--cases <state,state>] [--variant-note <variant>=<text>]… [--override | --into-base] [--ready] [--product <name>]',
   'sketch cases <layer>/<name> [<state,state>] [--not <label> --reason <text>] --by <model id> [--product <name>]',
+  'sketch reference <layer>/<name> [<state>=<image>] [--keeps <variant>] [--departs <what the user asked>] --by <model id> [--product <name>]',
   'sketch variant <layer>/<name> <variant>[,<variant>…] --from <variant> --by <model id> [--round <title> --note <why the running round lost> [--round-note <what the new round shows>] [--asks <state,state>]] [--product <name>]',
   'sketch round <layer>/<name> <round> [--title <text>] [--note <text>] [--drops <state,state>] [--asks <state,state>] --by <model id> [--product <name>]',
   'sketch covers <layer>/<name> [[<layer>/<name>:]<state>[@<x>,<y>,<w>,<h>]…] --by <model id> [--product <name>]',

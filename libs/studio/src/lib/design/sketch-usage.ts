@@ -4,6 +4,7 @@ import { SKETCH_USAGE } from './usage-lines';
 export const SKETCH_COMMAND_NAMES = [
   'new',
   'cases',
+  'reference',
   'variant',
   'round',
   'note',
@@ -57,6 +58,10 @@ const FLAG_HELP: Record<string, string> = {
     'every case the source design (old design or brief) shows of this part, as the state names that draw it (mobile, hover, focus, long-title, new-episode); ready refuses a variant without a state per case, and no command removes one',
   '--not':
     'on cases: a label of the source design the product does not show (a badge, a status word); ready stops asking a state for it, --reason says why',
+  '--keeps':
+    'on reference: the variant that keeps the reference look as it is (its picture, shape and text); ready refuses a sketch with a reference that no live variant keeps',
+  '--departs':
+    "on reference: the user's words that ask the running round to leave the reference look; that round then needs no variant that keeps it",
   '--variant':
     'the variant the command is about; on merge, the only live variant of a sketch with no pick; on recommend, the variant other sketches draw a new part of this one in; on sub-part, the variant that builds the parts',
   '--allowed-by':
@@ -118,6 +123,7 @@ export const sketchFlagHelpOf = (usage: string) => {
 export const WRITES = new Set([
   'new',
   'cases',
+  'reference',
   'target',
   'variant',
   'round',

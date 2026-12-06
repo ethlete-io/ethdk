@@ -70,6 +70,7 @@ import {
   variantInteractionFallbackLinesOf,
 } from './system/sketch/no-visible-change';
 import { unchangedClaimLinesOf } from './system/sketch/unchanged-claim';
+import { referenceLinesOf, referencePairOf, withReference } from './system/sketch/reference-look';
 import { coverPartProblemOf, editCovers } from './system/sketch/covered-diffs';
 import { unviewedShotLinesOf, VariantChange } from './system/sketch/viewed-shots';
 import { addedDemoBackdropsOf, addedMissingStatesOf, addedUndeclaredControlsOf } from './system/complete';
@@ -1898,6 +1899,10 @@ const readyRefusalOf = async (
 
   if (unrecorded !== null) return readyRefused({ product, sketch }, unrecorded);
 
+  const unkept = referenceLinesOf({ sketch, productDir: product.dir });
+
+  if (unkept.length > 0) return readyRefused({ product, sketch }, unkept.join('\n'));
+
   const removedWrap = removedAtRestLineOf(sketch);
 
   if (removedWrap !== null) return readyRefused({ product, sketch }, removedWrap);
@@ -2467,6 +2472,7 @@ const checkedShots = async (
       ...[roundNoteRefusalOf(sketch) ?? []].flat(),
       ...[removedAtRestLineOf(sketch) ?? []].flat(),
       ...[unrecordedCasesLineOf({ product, sketch }) ?? []].flat(),
+      ...referenceLinesOf({ sketch, productDir: product.dir }),
     ]);
 
     if (!typeBroken) {
@@ -2919,9 +2925,54 @@ const subPartsMarked = (context: Context) =>
     return 0;
   });
 
+const referenceRecorded = (context: Context) =>
+  withSketch(context, ({ product, sketch }) => {
+    const pair = context.args.positional[1];
+    const keeps = context.args.values['--keeps'];
+    const why = context.args.values['--departs']?.trim();
+    const image = pair === undefined ? undefined : referencePairOf({ pair, productDir: product.dir });
+
+    if (typeof image === 'string') return fail(image);
+    if (keeps !== undefined && !sketch.variants.includes(keeps))
+      return fail(`${sketch.target} has no variant "${keeps}" - it has ${sketch.variants.join(', ')}`);
+    if (why === '')
+      return fail('--departs needs <what the user asked> - the words that ask to leave the reference look');
+    if (image === undefined && keeps === undefined && why === undefined && !sketch.reference)
+      return fail(
+        `${sketch.target} records no reference look: sketch reference ${sketch.target} <state>=<image> --by <model id>`,
+      );
+
+    const round = runningRoundOf(sketch).key;
+    const reference =
+      image === undefined && keeps === undefined && why === undefined
+        ? sketch.reference
+        : withReference({
+            reference: sketch.reference,
+            change: { image, keeps, departs: why === undefined ? undefined : { round, why } },
+            by: authorOf(context.args) ?? '',
+          });
+
+    if (reference !== sketch.reference) writeSketchFile({ ...sketch, reference }, { base: sketch });
+    if (reference && Object.keys(reference.images).length === 0)
+      return fail(
+        `${sketch.target} names no reference picture yet: sketch reference ${sketch.target} <state>=<image> --by <model id>`,
+      );
+
+    console.log(
+      `${sketch.target} reference look: ${Object.entries(reference?.images ?? {})
+        .map(([state, path]) => `${state}=${path}`)
+        .join(
+          ', ',
+        )}; kept by ${reference?.keeps?.join(', ') || 'no variant'}${reference?.departs?.[round] ? `; round ${round} departs: ${reference.departs[round]}` : ''}`,
+    );
+
+    return 0;
+  });
+
 const COMMANDS: Record<SketchCommandName, (context: Context) => number | Promise<number>> = {
   new: created,
   cases: casesRecorded,
+  reference: referenceRecorded,
   variant: varied,
   round: roundEdited,
   note: noteEdited,

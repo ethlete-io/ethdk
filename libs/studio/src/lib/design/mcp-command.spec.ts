@@ -151,6 +151,9 @@ describe('et design mcp', () => {
     expect(answer.result.content[0]?.text).toMatch(
       /redesign an existing part[\s\S]*one preview of today's look from its source[\s\S]*Keep its real media[\s\S]*round's note which changes it asks for/,
     );
+    expect(answer.result.content[0]?.text).toMatch(
+      /sketch reference <layer>\/<name> <state>=<image>[\s\S]*--keeps <variant>[\s\S]*refuse a sketch whose live variants all\nleave it[\s\S]*--departs/,
+    );
   });
 
   it('refuses a call without a required input and runs nothing', async () => {
