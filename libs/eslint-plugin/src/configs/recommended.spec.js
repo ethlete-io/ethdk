@@ -950,6 +950,7 @@ const NOT_IN_RECOMMENDED = new Set([
   'no-cdk-import',
   'no-hand-mixed-state',
   'no-legacy-query-import',
+  'no-literal-template-text',
   'no-native-title',
   'no-old-theme-token',
   'no-silent-catch-error',

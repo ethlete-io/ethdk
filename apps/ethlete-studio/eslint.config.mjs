@@ -72,5 +72,10 @@ export default [
     },
   },
   ethlete.configs.recommendedTemplate,
+  {
+    files: ['src/app/**/*.html'],
+    ignores: ['**/*.spec.ts/**'],
+    rules: { 'ethlete/no-literal-template-text': 'error' },
+  },
   ethlete.configs.recommendedSpec,
 ];
