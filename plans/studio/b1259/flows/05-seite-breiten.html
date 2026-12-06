@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Flow 5 · Seite über mehrere Breiten</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: #0b0d11; color: #d8dbe2; }
+  .top { display: flex; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid #262a33; }
+  .top h1 { font-size: 15px; margin: 0; }
+  .dots { display: flex; gap: 6px; }
+  .dots span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: #1b1f27; color: #7d8392; cursor: pointer; }
+  .dots span.on { background: #4fd1c5; color: #0b0d11; }
+  .dots span.done { background: #17332f; color: #4fd1c5; }
+  .ex { display: flex; gap: 4px; margin-left: auto; font-size: 12px; color: #7d8392; align-items: center; }
+  .ex button.on { border-color: #4fd1c5; color: #4fd1c5; }
+  button { font: inherit; background: #1b1f27; color: #d8dbe2; border: 1px solid #333846; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  .phase { font-size: 11px; letter-spacing: .04em; color: #4fd1c5; margin-bottom: 2px; }
+  .say { padding: 16px 28px 0; font-size: 17px; max-width: 1100px; }
+  .say small { display: block; font-size: 13px; color: #9aa0ad; margin-top: 4px; }
+  .heute { margin: 10px 28px 0; max-width: 1100px; font-size: 12.5px; color: #e0a96d; border-left: 3px solid #e0a96d66; padding: 2px 10px; }
+  .who { font-size: 12px; padding: 1px 8px; border-radius: 10px; margin-right: 8px; vertical-align: 2px; }
+  .who.du { background: #17332f; color: #4fd1c5; }
+  .who.agent { background: #1f2a44; color: #8fb3ff; }
+  .studio { margin: 16px 28px 40px; border: 1px solid #262a33; border-radius: 10px; background: #0f1115; display: grid; grid-template-columns: 260px 1fr; min-height: 560px; overflow: hidden; }
+  .tree { border-right: 1px solid #262a33; padding: 14px 10px; font-size: 13px; }
+  .tree .g { color: #7d8392; font-size: 11px; margin: 14px 4px 4px; }
+  .tree .g:first-child { margin-top: 0; }
+  .tree .i { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+  .tree .i.sel { background: #17332f; color: #4fd1c5; }
+  .tree .s { font-size: 11px; color: #7d8392; } .tree .s.ok { color: #4fd1c5; }
+  .tree .new { animation: flash 1.6s ease-out 1; }
+  @keyframes flash { from { background: #4fd1c544; } to { background: transparent; } }
+  .pagev { padding: 16px 22px; overflow-x: auto; }
+  .pagev h2 { margin: 0; font-size: 16px; font-weight: 600; }
+  .pagev .sub { color: #7d8392; font-size: 12px; margin-bottom: 14px; }
+  .note { color: #9aa0ad; font-size: 12px; }
+  .tag { font-size: 12px; border: 1px solid #333846; border-radius: 10px; padding: 1px 8px; }
+  .p { border-color: #4fd1c5; color: #4fd1c5; font-size: 12px; padding: 2px 10px; }
+  .next { outline: 2px solid #4fd1c5; outline-offset: 3px; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { outline-color: #4fd1c533; } }
+  .agentbar { margin: 4px 22px 20px; display: flex; gap: 10px; align-items: center; color: #8fb3ff; font-size: 13px; }
+  .mx { display: grid; gap: 8px 16px; align-items: start; justify-items: start; }
+  .mx .lb { font-size: 11px; color: #7d8392; }
+  .notebox { margin-top: 16px; max-width: 620px; border: 1px solid #333846; border-radius: 8px; padding: 8px 10px; font-size: 13px; display: flex; gap: 10px; align-items: center; }
+  .notebox span { flex: 1; }
+  .review { margin-top: 18px; max-width: 820px; border: 1px solid #262a33; border-radius: 8px; padding: 10px 14px; font-size: 13px; }
+  .review .ok { color: #4fd1c5; } .review .warn { color: #e0a96d; margin-top: 8px; }
+  .review .row { display: flex; gap: 14px; align-items: flex-start; margin-top: 8px; }
+  .sw { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; } .sw .lb { width: 80px; font-size: 11px; color: #7d8392; }
+  .tg { background: #161a21; border: 1px solid #2a2f3a; color: #c9ced8; border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; }
+  .tg.on { background: #1d3b36; border-color: #3fb8a6; color: #bff3ea; }
+
+  .rgrid { display: grid; grid-template-columns: 150px 132px auto; gap: 14px 18px; align-items: start; }
+  .rgrid .lb { font-size: 11px; color: #7d8392; }
+  .rh { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .cell { position: relative; }
+  .cell.picked .fr { outline: 2px solid #4fd1c5; outline-offset: 3px; }
+  .cn { margin-top: 6px; max-width: 432px; font-size: 11.5px; color: #d8dbe2; background: #1b1f27; border: 1px solid #333846; border-radius: 6px; padding: 3px 8px; }
+  .cn::before { content: '✎ '; color: #7d8392; }
+  .cadd { margin-top: 6px; font-size: 11px; color: #555b69; }
+  .pickrow { display: flex; gap: 18px; align-items: center; margin: 14px 0 0; font-size: 12.5px; }
+
+  .fr { position: relative; background: #101216; border: 1px solid #262a33; border-radius: 6px; overflow: hidden; flex: none; }
+  .fold { position: absolute; left: -1px; right: -1px; border-top: 1px dashed #e0a96d; }
+  .fold span { position: absolute; right: 2px; top: 1px; font-size: 8.5px; color: #e0a96d; }
+  .hd { display: flex; align-items: center; gap: 6px; padding: 0 8px; border-bottom: 1px solid #1c1f26; }
+  .hd .logo { font-weight: 700; font-size: 9px; letter-spacing: .08em; color: #e7e9ee; } .hd .logo b { color: #4fd1c5; }
+  .hd .nav { display: flex; gap: 8px; font-size: 7.5px; color: #8a909c; }
+  .hd .srch { margin-left: auto; margin-right: auto; height: 14px; border-radius: 7px; border: 1px solid #2a2f3a; background: #14171d; }
+  .hd .av { width: 12px; height: 12px; border-radius: 50%; background: #2a2f3a; }
+  .tabs { position: absolute; left: 0; right: 0; display: flex; justify-content: space-around; align-items: center; background: #0d0f13; border-top: 1px solid #1c1f26; }
+  .tabs i { width: 9px; height: 9px; border-radius: 3px; background: #2a2f3a; } .tabs i.on { background: #4fd1c5; }
+  .img { position: relative; border-radius: 4px; flex: none; overflow: hidden; }
+  .img .t { position: absolute; left: 6%; bottom: 8%; font-weight: 700; color: #fff; letter-spacing: .02em; text-shadow: 0 1px 3px #000a; }
+  .pill { position: absolute; top: 4px; left: 4px; font-size: 6.5px; background: #4fd1c5; color: #0b0d11; border-radius: 6px; padding: 0 4px; font-weight: 600; }
+  .pill.below { position: static; display: inline-block; margin-top: 3px; }
+  .row { display: flex; gap: 4px; }
+  .lbl { font-size: 7.5px; color: #8a909c; margin: 8px 0 4px; }
+  .skel { background: #1a1d24; border-radius: 4px; }
+  .err { font-size: 8px; color: #e8c4c4; border: 1px solid #5a2a2a; background: #1d1214; border-radius: 4px; padding: 6px; }
+  .empty { font-size: 8px; color: #8a909c; border: 1px dashed #2a2f3a; border-radius: 4px; padding: 10px; text-align: center; }
+  .slider { display: flex; align-items: center; gap: 10px; margin: 30px 0 8px 86px; font-size: 11px; color: #7d8392; }
+  .slider .track { position: relative; width: 420px; }
+  .slider input { width: 420px; }
+  .slider .tick { position: absolute; top: -12px; font-size: 9px; color: #e0a96d; transform: translateX(-50%); white-space: nowrap; }
+  .slider .tick::after { content: ''; position: absolute; left: 50%; top: 11px; height: 6px; border-left: 1px solid #e0a96d; }
+</style>
+</head>
+<body>
+<div class="top"><h1>Flow 5 · Seite über mehrere Breiten</h1><div class="dots" id="dots"></div>
+  <div class="ex">Beispiel <button class="on">tomflix · Startseite</button></div>
+  <button id="back">← Zurück</button></div>
+<div class="say" id="say"></div>
+<div class="heute" id="heute"></div>
+<div class="studio" id="studio"></div>
+
+<script>
+const PHONE = { w: 390, h: 844 }, DESK = { w: 1440, h: 900 };
+const BREAK = 720, ONE_NEIGHBOUR = 860;
+const TITLES = [['Nordlicht', 200, 'film'], ['Die Werft', 28, 'serie'], ['Sandfarben', 38], ['Kaltfront', 220], ['Im Garten', 120], ['Fernweh', 340], ['Zugvögel', 260], ['Glut', 12], ['Stille Bucht', 180], ['Morgengrau', 240]];
+const take = (label) => `<div style="margin-top:16px"><button class="p next" data-go="1">${label}</button></div>`;
+const page = (title, sub, body) => `<div class="pagev"><h2>${title}</h2><div class="sub">${sub}</div>${body}</div>`;
+
+function img(w, h, hue, o = {}) {
+  const l = o.dark ? 14 : 38;
+  const glow = o.glow ? `box-shadow:0 0 ${w * 0.18}px ${w * 0.06}px hsl(${hue} 60% ${o.dark ? (o.fixedGlow ? 30 : 9) : 34}% / .9);` : '';
+  return `<div class="img" style="width:${w}px;height:${h}px;background:linear-gradient(160deg,hsl(${hue} 45% ${l + 12}%),hsl(${hue} 50% ${l - 10}%));${glow}${o.style || ''}">${o.title ? `<span class="t" style="font-size:${Math.max(7, w * 0.07)}px">${o.title}</span>` : ''}${o.pill && !o.pillBelow ? '<span class="pill">Staffel neu</span>' : ''}</div>`;
+}
+
+// one drawing of pages/overview; dir g/h/i (round 1), j/k/l (round 2), m (j wide + portrait on phone)
+function overview(dir, W, o = {}) {
+  const sc = W <= BREAK ? 0.32 : 0.3;
+  const pw = Math.round(W * sc);
+  const phone = W < BREAK;
+  const screenH = Math.round((phone ? PHONE.h : DESK.h) * sc);
+  const head = phone
+    ? `<div class="hd" style="height:${22}px"><span class="logo"><b>T</b>OMFLIX</span><span class="srch" style="width:${pw * 0.42}px;margin-right:0"></span></div>`
+    : `<div class="hd" style="height:${o.scrolled ? 16 : 22}px"><span class="logo"><b>T</b>OMFLIX</span>${o.scrolled ? '' : '<span class="nav"><span>Start</span><span>Sammlung</span><span>Serien</span></span>'}<span class="srch" style="width:${pw * 0.3}px"></span><span class="av"></span></div>`;
+  const [t0, t1, t2] = o.content === 'season' ? [TITLES[1], TITLES[0], TITLES[2]] : TITLES;
+  const pill = o.content === 'season';
+  const pad = 8;
+  const inner = pw - pad * 2 - 2;
+  let hero = '';
+  if (o.data === 'loading') hero = `<div class="skel" style="height:${phone ? inner * 1.3 : inner * 0.36}px"></div>`;
+  else if (o.data === 'error') hero = `<div class="err">Die neuen Titel konnten nicht geladen werden. <u>Nochmal</u></div>`;
+  else if (o.content === 'none') hero = `<div class="empty">Seit deinem letzten Besuch ist nichts dazugekommen.</div>`;
+  else if (dir === 'g') hero = img(inner + pad * 2, phone ? inner * 1.1 : inner * 0.42, t0[1], { title: t0[0], style: `margin:-${pad}px -${pad}px 0` });
+  else if (dir === 'h') {
+    const pwid = phone ? inner * 0.62 : inner * 0.16;
+    hero = `<div class="row" style="justify-content:center;align-items:center;padding:${phone ? 10 : 18}px 0;gap:${phone ? 6 : 10}px">${img(pwid * 0.6, pwid * 0.9, t1[1])}${img(pwid, pwid * 1.5, t0[1], { glow: true, title: t0[0], dark: o.dark, fixedGlow: o.fixedGlow })}${img(pwid * 0.6, pwid * 0.9, t2[1])}</div>`;
+  } else if (dir === 'i') hero = `${img(inner, phone ? inner * 0.62 : inner * 0.34, t0[1], { title: t0[0] })}<div class="row" style="margin-top:4px">${TITLES.slice(1, phone ? 5 : 9).map((t) => img((inner - (phone ? 12 : 28)) / (phone ? 4 : 8), (phone ? 18 : 14), t[1])).join('')}</div>`;
+  else if (dir === 'k') hero = `<div class="row" style="flex-wrap:wrap">${TITLES.slice(0, 4).map((t) => img((inner - 4) / 2, ((inner - 4) / 2) * 0.5, t[1], { title: t[0] })).join('')}</div>`;
+  else if (dir === 'l') hero = `${img(inner, inner * (phone ? 0.56 : 0.3), t0[1], { title: t0[0] })}${TITLES.slice(1, 4).map((t) => `<div style="display:flex;gap:6px;align-items:center;margin-top:4px">${img(28, 16, t[1])}<span style="font-size:7.5px;color:#c9ccd4">${t[0]}</span></div>`).join('')}`;
+  else if (dir === 'j' || (dir === 'm' && !phone)) {
+    const neighbours = dir === 'm' && W < ONE_NEIGHBOUR && o.fixed !== false ? 1 : 2;
+    const main = phone ? inner * 0.86 : inner * (neighbours === 1 ? 0.8 : 0.62);
+    const side = (inner - main - 8) / neighbours;
+    const h = main * 0.44;
+    const peek = (t) => img(side, h * 0.86, t[1], { style: 'opacity:.55' });
+    const cover = dir === 'm' && neighbours === 2 && W < ONE_NEIGHBOUR;
+    hero = `<div class="row" style="align-items:center;gap:4px;padding:6px 0">${neighbours === 2 ? peek(t1) : ''}${img(main, h, t0[1], { glow: true, title: t0[0], dark: o.dark, fixedGlow: o.fixedGlow, pill })}${peek(t2)}</div>${cover ? '<div style="font-size:7px;color:#e0a96d">↑ Nachbarbilder decken den Titel</div>' : ''}`;
+  } else if (dir === 'm' && phone) {
+    const pwid = inner * 0.66;
+    hero = `<div class="row" style="justify-content:center;align-items:center;padding:10px 0;gap:6px">${img(pwid * 0.28, pwid * 1.1, t1[1], { style: 'opacity:.55' })}<div>${img(pwid, pwid * 1.5, t0[1], { glow: true, title: t0[0], dark: o.dark, fixedGlow: o.fixedGlow, pill, pillBelow: o.pillBelow })}${pill && o.pillBelow ? '<span class="pill below">Staffel neu</span>' : ''}</div>${img(pwid * 0.28, pwid * 1.1, t2[1], { style: 'opacity:.55' })}</div>`;
+  }
+  const cols = phone ? 3 : 7;
+  const cw = Math.floor((inner - (cols - 1) * 4) / cols);
+  const grid = o.data || o.content === 'none' ? '' : `<div class="lbl">Neu dazugekommen</div><div class="row" style="flex-wrap:wrap">${TITLES.slice(2, 2 + cols * 2).map((t) => img(cw, cw * 1.5, t[1])).join('')}</div>`;
+  const body = `${head}<div style="padding:${pad}px">${hero}${grid}</div>`;
+  const tabsH = 22;
+  const tabs = phone ? `<div class="tabs" style="top:${screenH - tabsH}px;height:${tabsH}px"><i class="on"></i><i></i><i></i><i></i><i></i></div>` : '';
+  const fold = o.noFold ? '' : `<div class="fold" style="top:${screenH}px"><span>Bildschirmende ${phone ? PHONE.h : DESK.h}</span></div>`;
+  return `<div class="fr" style="width:${pw}px;min-height:${screenH}px">${body}${tabs}${fold}</div>`;
+}
+const pair = (dir, o = {}) => [overview(dir, PHONE.w, o), overview(dir, DESK.w, o)];
+
+function roundGrid(dirs, notes = {}, picked = {}) {
+  return `<div class="rgrid"><span></span><span class="lb">Handy · 390</span><span class="lb">Desktop · 1440</span>
+    ${dirs.map(([v, n]) => {
+      const [ph, dk] = pair(v);
+      const c = (html, key, side) => `<div class="cell ${picked[side] === v ? 'picked' : ''}">${html}${notes[key] ? `<div class="cn">${notes[key]}</div>` : '<div class="cadd">+ Notiz zu dieser Zelle</div>'}</div>`;
+      return `<div class="rh"><span class="tag">Richtung ${v}</span><span class="note">${n}</span></div>${c(ph, v + 'p', 'p')}${c(dk, v + 'd', 'd')}`;
+    }).join('')}</div>`;
+}
+
+const T = { w: 'phone', fw: 800, content: 'film', dark: 'hell', scroll: 'oben', data: 'da', fan: 'w' };
+const AX = {
+  w: ['Breite', [['phone', 'Handy 390'], ['desk', 'Desktop 1440'], ['free', 'frei']]],
+  content: ['Inhalt', [['film', 'Film neu'], ['season', 'Staffel neu'], ['none', 'nichts neu']]],
+  dark: ['Bild', [['hell', 'hell'], ['dunkel', 'dunkel']]],
+  scroll: ['Scroll', [['oben', 'oben'], ['gescrollt', 'gescrollt']]],
+  data: ['Daten', [['da', 'geladen'], ['loading', 'lädt'], ['error', 'Fehler']]],
+};
+const tg = (k, v, l, on) => `<button class="tg ${on ? 'on' : ''}" data-t="${k}" data-v="${v}">${l}</button>`;
+function switches() {
+  return Object.entries(AX).map(([k, [label, vals]]) => `<div class="sw"><span class="lb">${label}</span>${T.fan === k ? '<span class="note">alle untereinander</span>' : vals.map(([v, l]) => tg(k, v, l, T[k] === v)).join('')}<span style="flex:1"></span><button class="tg ${T.fan === k ? 'on' : ''}" data-t="fan" data-v="${k}">⇅ alle zeigen</button></div>`).join('')
+    + (T.w === 'free' && T.fan !== 'w' ? `<div class="slider"><div class="track"><span class="tick" style="left:${((BREAK - 320) / 1600) * 100}%">${BREAK} Handy → Desktop</span><span class="tick" style="left:${((ONE_NEIGHBOUR - 320) / 1600) * 100}%;top:-24px">${ONE_NEIGHBOUR} zweiter Nachbar</span><input type="range" min="320" max="1920" step="10" value="${T.fw}" id="fw"></div><span id="fwv">${T.fw} px</span></div>` : '');
+}
+function one(o) {
+  const W = o.w === 'phone' ? PHONE.w : o.w === 'desk' ? DESK.w : Number(o.fw);
+  return overview('m', W, { content: o.content, dark: o.dark === 'dunkel', fixedGlow: true, pillBelow: true, scrolled: o.scroll === 'gescrollt', data: o.data === 'da' ? '' : o.data });
+}
+function view() {
+  if (!T.fan) return one(T);
+  const vals = AX[T.fan][1].filter(([v]) => !(T.fan === 'w' && v === 'free'));
+  return `<div class="mx" style="grid-template-columns:110px auto">${vals.map(([v, l]) => `<span class="lb">${l}</span><div>${one({ ...T, [T.fan]: v })}</div>`).join('')}</div>`;
+}
+const show = (o) => `<button class="tg" data-show='${JSON.stringify(o)}'>Zeigen</button>`;
+function review() {
+  return `<div class="review"><div class="ok">✓ Prüfer hat die Seite von 320 bis 1920 px in 10-px-Schritten gerendert, jede Breite mit jedem Schalter, dazu Handy quer (844 × 390)</div>
+  <div class="warn">Aufgefallen: 3, alle behoben</div>
+  <div class="row"><span class="note" style="flex:1">720–860 px: Zwei Nachbarbilder lassen dem Titelbild zu wenig Platz, sie decken den Titel. Behoben: unter 860 px nur ein Nachbar.</span>${show({ w: 'free', fw: 800, fan: '' })}</div>
+  <div class="row"><span class="note" style="flex:1">Dunkles Bild: Das Ambilight ist kaum zu sehen. Behoben: das Leuchten hat eine Mindesthelligkeit.</span>${show({ w: 'desk', dark: 'dunkel', fan: '' })}</div>
+  <div class="row"><span class="note" style="flex:1">Handy, Staffel neu: Die Pille deckt die oberste Zeile des Plakats. Behoben: die Pille steht unter dem Plakat.</span>${show({ w: 'phone', content: 'season', fan: '' })}</div></div>`;
+}
+
+const HEUTE = {
+  base: 'Heute: tomflix setzt keine eigenen Breiten; jede Seite wird bei Handy 390 × 844 und Desktop 1440 × 900 gezeichnet (Voreinstellung der Basis). Ein Desktop-Programm wie Studio listet nur Desktop.',
+  r3: 'Heute (tomflix, Runde 3 der Startseite): „h am Handy nett, am Desktop Mist, viel zu viel Platz verloren“; Titelbild gehört ins Bild. Das Urteil fiel je Breite.',
+  r4: 'Heute (tomflix, Runde 4): „vielleicht j, aber am Handy das Hochformat-Plakat in seinem eigenen Format“. Daraus wurde m.',
+  gaps: 'Heute (tomflix, m): offen waren genau diese Lücken: Ambilight bei dunklen Bildern zu schwach, „Staffel neu“ deckt die oberste Plakatzeile, Handy-Seite länger als der Bildschirm.',
+};
+
+const S = [
+  { phase: 'ANLEGEN', who: 'du', say: 'Du legst die Startseite an und schreibst, was sie soll.', heute: HEUTE.base,
+    small: 'Eine Seite wird immer in jeder Breite des Produkts gezeichnet, nicht nur in einer.',
+    body: page('pages/overview', 'neu', `<div class="notebox"><span>„Startseite: zeigen, was neu ist, neue Filme und neue Staffeln. Die Bilder tragen, wenig Text.“</span><button class="p next" data-go="1">Anlegen</button></div>`) },
+  { phase: 'NACHSCHAUEN', who: 'agent', say: 'Der Agent schaut nach, in welchen Breiten die Seite lebt und was schon da ist.', heute: HEUTE.base,
+    small: 'Zwischen den Voreinstellungen gibt es keine eigene „Tablet“-Zeichnung: der Prüfer rendert jede Breite dazwischen.',
+    body: page('pages/overview', 'erkundet', `<div class="mx" style="grid-template-columns:150px auto">${[
+      ['Breiten', 'Handy 390 × 844 und Desktop 1440 × 900, aus der Basis'],
+      ['Dazwischen', 'keine eigene Zeichnung; der Prüfer rendert 320–1920 px'],
+      ['Teile', 'elements/app-shell (Desktop: Kopfzeile; Handy: Tabs unten), elements/title-card, SDK button und chip: alle gemergt, kein Teil-Sketch'],
+      ['Daten', '26 echte Titel aus assets (von 461), Filme und Serien'],
+    ].map(([a, b]) => `<span class="lb">${a}</span><span class="note" style="color:#d8dbe2">${b}</span>`).join('')}</div>`),
+    agent: 'Richtungen sind da' },
+  { phase: 'ERKUNDEN', who: 'du', say: 'Drei Richtungen, jede am Handy und am Desktop. Du schreibst an einzelne Zellen.', heute: HEUTE.r3,
+    small: 'Eine Notiz hängt an Richtung × Breite. Die gelbe Linie ist das Bildschirmende: am Handy ist die Seite länger und scrollt.',
+    body: page('pages/overview', 'Runde 1 · 3 Richtungen', roundGrid([['g', 'Hintergrundbild randlos'], ['h', 'Plakat mittig, Ambilight'], ['i', 'Bühne mit Leiste']], { hp: 'nett', hd: 'viel zu viel Platz verloren' })
+      + `<div class="notebox"><span>Zur Runde: „Das Titelbild gehört ins Bild.“</span><button class="p next" data-go="1">Neue Runde</button></div>`) },
+  { phase: 'ERKUNDEN', who: 'du', say: 'Runde 2. Du wählst je Breite: Desktop j, Handy h aus Runde 1, mit einer Notiz.', heute: HEUTE.r4,
+    small: 'Gewählt wird je Breite. Der Agent macht aus beiden Wahlen eine Richtung; die Seite bleibt eine Seite.',
+    body: page('pages/overview', 'Runde 2 · 3 Richtungen', `<div class="earlier note" style="margin-bottom:12px">Runde 1 eingeklappt · g, h, i</div>`
+      + roundGrid([['j', 'breite Titelbilder, Nachbarn lugen'], ['k', 'Titelbilder im Raster'], ['l', 'ein Titelbild, Liste daneben']], { jp: 'am Handy das Hochformat-Plakat in seinem eigenen Format, wie h' }, { d: 'j' })
+      + `<div class="pickrow"><span class="lb" style="color:#7d8392;font-size:11px">Wahl je Breite</span><span>Handy: <span class="tag" style="border-color:#4fd1c5;color:#4fd1c5">h aus Runde 1</span></span><span>Desktop: <span class="tag" style="border-color:#4fd1c5;color:#4fd1c5">j</span></span></div>${take('Aus beiden eine Richtung')}`) },
+  { phase: 'ERKUNDEN', who: 'du', say: 'Der Agent zeigt m: Desktop wie j, Handy mit dem Plakat aus h. Du arbeitest es so aus.', heute: HEUTE.r4,
+    small: 'Wie bei jedem Sketch: „So ausarbeiten“ oder erst noch eine Runde.',
+    body: page('pages/overview', 'Runde 3 · m', `<div class="rgrid"><span></span><span class="lb">Handy · 390</span><span class="lb">Desktop · 1440</span><div class="rh"><span class="tag">Richtung m</span><span class="note">j am Desktop, Plakat am Handy</span></div>${pair('m', { fixed: true }).join('')}</div>
+      <div style="margin-top:16px;display:flex;gap:10px"><button class="p next" data-go="1">So ausarbeiten</button><button>Erst 3 Richtungen</button></div>`) },
+  { phase: 'AUSARBEITEN', who: 'du', say: 'Der Agent hat m ausgearbeitet. Ausgefächert ist die Breite; „frei“ zieht die Seite auf jede Breite.', heute: HEUTE.gaps,
+    small: 'Auf dem Regler stehen die Stellen, an denen sich das Layout ändert. Jeder Fund des Prüfers springt mit „Zeigen“ auf Breite und Schalter.',
+    body: () => page('pages/overview', 'Richtung m · bereit', `${switches()}<div id="tw" style="margin-top:14px">${view()}</div>${review()}${take('Übernehmen')}`) },
+  { phase: 'MERGEN', who: 'du', say: 'Vor dem Klick siehst du die Seite in jeder Breite des Produkts, ganz, mit Bildschirmende.', heute: HEUTE.base,
+    small: 'Eine neue Seite, kein Teil ändert sich mit. Ein Klick.',
+    body: page('pages/overview', 'Richtung m · bereit', `<div class="rgrid" style="grid-template-columns:132px auto"><span class="lb">Handy · 390</span><span class="lb">Desktop · 1440</span>${pair('m', { pillBelow: true, fixedGlow: true }).join('')}</div>${take('Mergen')}`) },
+  { phase: 'GEMERGT', who: 'du', say: 'Gemergt. Die Startseite steht in beiden Breiten.', heute: HEUTE.base,
+    small: 'Kein offener Sketch.',
+    body: page('pages/overview', 'gemergt', `<div style="display:flex;gap:18px;align-items:flex-start">${pair('m', { pillBelow: true, fixedGlow: true }).join('')}</div>`) },
+];
+
+function tree(i) {
+  const open = i >= 1 && i <= 6;
+  const label = ['', 'erkundet', 'Runde 1', 'Runde 2', 'Runde 3', 'bereit', 'bereit'][i] || '';
+  return `<div class="tree"><div class="g">tomflix · Sketches</div>${open ? `<div class="i sel"><span>pages/overview</span><span class="s">${label}</span></div>` : '<div class="i"><span class="s">keine offenen</span></div>'}
+    <div class="g">tomflix · Teile</div>${['foundations/colors', 'elements/app-shell', 'elements/title-card', 'pages/catalog'].map((n) => `<div class="i"><span>${n}</span></div>`).join('')}
+    ${i === 7 ? '<div class="i sel new"><span>pages/overview</span><span class="s ok">neu</span></div>' : ''}</div>`;
+}
+
+let i = Math.min(S.length, Math.max(1, Number(new URLSearchParams(location.search).get('step')) || 1)) - 1;
+function render() {
+  const s = S[i];
+  history.replaceState(null, '', `?step=${i + 1}`);
+  document.getElementById('dots').innerHTML = S.map((_, j) => `<span data-step="${j}" class="${j === i ? 'on' : j < i ? 'done' : ''}">${j + 1}</span>`).join('');
+  document.getElementById('say').innerHTML = `<div class="phase">${s.phase}</div><span class="who ${s.who}">${s.who === 'du' ? 'Du' : 'Agent'}</span>${s.say}<small>${s.small}</small>`;
+  document.getElementById('heute').textContent = s.heute;
+  document.getElementById('studio').innerHTML = tree(i) + `<div>${typeof s.body === 'function' ? s.body() : s.body}${s.agent ? `<div class="agentbar"><span>Hier arbeitet der Agent.</span><button class="next" data-go="1">${s.agent} →</button></div>` : ''}</div>`;
+}
+document.body.addEventListener('input', (ev) => {
+  if (ev.target.id !== 'fw') return;
+  T.fw = Number(ev.target.value);
+  document.getElementById('fwv').textContent = `${T.fw} px`;
+  document.getElementById('tw').innerHTML = view();
+});
+document.body.addEventListener('click', (ev) => {
+  const d = ev.target.closest('[data-step]'); if (d) { i = Number(d.dataset.step); return render(); }
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.id === 'back') { i = Math.max(0, i - 1); return render(); }
+  if (b.dataset.show) { Object.assign(T, JSON.parse(b.dataset.show)); return render(); }
+  if (b.dataset.t) { const k = b.dataset.t, v = b.dataset.v; if (k === 'fan') T.fan = T.fan === v ? '' : v; else T[k] = v; return render(); }
+  if (b.dataset.go) { i = Math.min(S.length - 1, i + 1); render(); }
+});
+render();
+</script>
+</body>
+</html>

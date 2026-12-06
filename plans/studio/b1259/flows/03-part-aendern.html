@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Flow 3 · Gemergten Part ändern</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: #0b0d11; color: #d8dbe2; }
+  .top { display: flex; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid #262a33; }
+  .top h1 { font-size: 15px; margin: 0; }
+  .dots { display: flex; gap: 6px; }
+  .dots span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: #1b1f27; color: #7d8392; }
+  .dots span.on { background: #4fd1c5; color: #0b0d11; }
+  .dots span.done { background: #17332f; color: #4fd1c5; }
+  .ex { display: flex; gap: 4px; margin-left: auto; font-size: 12px; color: #7d8392; align-items: center; }
+  .ex button.on { border-color: #4fd1c5; color: #4fd1c5; }
+  button { font: inherit; background: #1b1f27; color: #d8dbe2; border: 1px solid #333846; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  .phase { font-size: 11px; letter-spacing: .04em; color: #4fd1c5; margin-bottom: 2px; }
+  .say { padding: 16px 28px 0; font-size: 17px; max-width: 1100px; }
+  .say small { display: block; font-size: 13px; color: #9aa0ad; margin-top: 4px; }
+  .heute { margin: 10px 28px 0; max-width: 1100px; font-size: 12.5px; color: #e0a96d; border-left: 3px solid #e0a96d66; padding: 2px 10px; }
+  .who { font-size: 12px; padding: 1px 8px; border-radius: 10px; margin-right: 8px; vertical-align: 2px; }
+  .who.du { background: #17332f; color: #4fd1c5; }
+  .who.agent { background: #1f2a44; color: #8fb3ff; }
+
+  .studio { margin: 16px 28px 40px; border: 1px solid #262a33; border-radius: 10px; background: #0f1115; display: grid; grid-template-columns: 290px 1fr; min-height: 560px; overflow: hidden; }
+  .tree { border-right: 1px solid #262a33; padding: 14px 10px; font-size: 13px; }
+  .tb { position: relative; display: flex; align-items: center; height: 32px; width: 720px; background: #0b0d11; border-bottom: 1px solid #262a33; font-size: 11px; color: #c9ccd4; }
+  .tb .srch { position: absolute; left: 50%; transform: translateX(-50%); width: 240px; height: 22px; border: 1px solid #262a33; border-radius: 6px; background: #14171d; display: flex; align-items: center; padding: 0 8px; color: #9aa0ad; }
+  .tb.b .srch { position: static; transform: none; margin-left: 10px; }
+  .tb .ttl { position: absolute; left: 50%; transform: translateX(-50%); color: #c9ccd4; }
+  .tb .end { margin-left: auto; display: flex; align-items: center; gap: 6px; height: 100%; padding-right: 6px; }
+  .tb .lx { width: 18px; height: 18px; border-radius: 50%; background: #232730; display: grid; place-items: center; font-size: 10px; }
+  .tb .wn { width: 46px; height: 32px; display: grid; place-items: center; font-size: 11px; }
+  .tb .mac { display: flex; gap: 6px; padding-left: 12px; width: 78px; } .tb .mac i { width: 10px; height: 10px; border-radius: 50%; background: #3a3f4b; }
+  .tb .upd { background: #4fd1c5; color: #0b0d11; border-radius: 6px; padding: 2px 8px; font-weight: 600; }
+  .tb .rst { background: #17332f; color: #4fd1c5; border-radius: 6px; padding: 2px 8px; }
+  .tbs { display: flex; flex-direction: column; gap: 10px; } .tbs .os { font-size: 11px; color: #7d8392; margin-bottom: 3px; }
+  .toast { margin: 8px 8px 0 auto; width: 280px; border: 1px solid #5a2a2a; background: #1d1214; border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #e8c4c4; }
+  .tree .g { color: #7d8392; font-size: 11px; margin: 14px 4px 4px; }
+  .tree .g:first-child { margin-top: 0; }
+  .tree .i { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+  .tree .i.sel { background: #17332f; color: #4fd1c5; }
+  .tree .s { font-size: 11px; color: #7d8392; }
+  .s.run { color: #8fb3ff; }
+  .tree .new { animation: flash 1.6s ease-out 1; }
+  @keyframes flash { from { background: #4fd1c544; } to { background: transparent; } }
+  .pagev { padding: 16px 22px; }
+  .pagev h2 { margin: 0; font-size: 16px; font-weight: 600; }
+  .pagev .sub { color: #7d8392; font-size: 12px; margin-bottom: 14px; }
+
+  .frame { display: grid; grid-template-columns: 170px auto; gap: 16px 22px; align-items: start; }
+  .fh { font-size: 11px; color: #7d8392; border-bottom: 1px solid #262a33; padding-bottom: 4px; }
+  .rh { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .tag { font-size: 12px; border: 1px solid #333846; border-radius: 10px; padding: 1px 8px; }
+  .note { color: #9aa0ad; font-size: 12px; }
+  .line { grid-column: 1 / -1; border-top: 1px solid #1d2129; margin: -6px 0; }
+  .p { border-color: #4fd1c5; color: #4fd1c5; font-size: 12px; padding: 2px 10px; }
+  .cards { display: flex; gap: 10px; align-items: flex-start; }
+  .ph { border: 1px dashed #333846; border-radius: 6px; display: grid; place-items: center; color: #555b69; font-size: 11px; }
+  .review { margin-top: 18px; max-width: 760px; border: 1px solid #262a33; border-radius: 8px; padding: 10px 14px; font-size: 13px; }
+  .review .ok { color: #4fd1c5; }
+  .review .warn { color: #e0a96d; margin-top: 8px; }
+  .review .row { display: flex; gap: 14px; align-items: flex-start; margin-top: 8px; }
+
+  .next { outline: 2px solid #4fd1c5; outline-offset: 3px; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { outline-color: #4fd1c533; } }
+  .agentbar { margin: 4px 22px 20px; display: flex; gap: 10px; align-items: center; color: #8fb3ff; font-size: 13px; }
+  .agentbar.du { color: #4fd1c5; }
+  .tree .s.ok { color: #4fd1c5; } .tree .s.wait { color: #e0a96d; }
+  .need { font-size: 11.5px; color: #9aa0ad; margin-top: 6px; } .need b { font-weight: 500; color: #d8dbe2; }
+  .mx { display: grid; gap: 10px 16px; align-items: center; justify-items: start; margin-top: 4px; }
+  .mx .lb { font-size: 11px; color: #7d8392; }
+  .sec { font-size: 11px; color: #7d8392; margin: 18px 0 6px; letter-spacing: .03em; }
+  .uses { margin-top: 14px; font-size: 12.5px; color: #9aa0ad; } .uses b { color: #d8dbe2; font-weight: 500; }
+  .notebox { margin-top: 18px; max-width: 620px; border: 1px solid #333846; border-radius: 8px; padding: 8px 10px; font-size: 13px; display: flex; gap: 10px; align-items: center; }
+  .notebox span { flex: 1; color: #d8dbe2; }
+  .earlier { font-size: 12px; color: #7d8392; border: 1px dashed #262a33; border-radius: 6px; padding: 6px 10px; margin-bottom: 14px; max-width: 760px; }
+
+  .b { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 22px; padding: 0 10px; font-size: 11.5px; border: 1px solid transparent; border-radius: 6px; white-space: nowrap; position: relative; }
+  .b.sm { height: 28px; padding: 0 12px; font-size: 12.5px; }
+  .b.pill { border-radius: 999px; } .b.sq { border-radius: 2px; }
+  .b.filled { background: #4fd1c5; color: #0b0d11; font-weight: 600; }
+  .b.tonal { background: #17332f; color: #4fd1c5; }
+  .b.ghost { background: transparent; color: #c9ccd4; }
+  .b.sq.tonal { background: transparent; border-color: #4fd1c588; }
+  .b.h.filled { background: #72e3d8; } .b.h.tonal { background: #1f4540; } .b.h.ghost { background: #1b1f27; }
+  .b.p.filled { background: #39a99f; } .b.p.tonal { background: #11251f; } .b.p.ghost { background: #14171d; }
+  .b.f { outline: 2px solid #8fb3ff; outline-offset: 2px; }
+  .b.dis { opacity: .4; }
+  .b.load .lbl { visibility: hidden; }
+  .b.load::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -6px 0 0 -6px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; }
+
+  .sf { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; background: #14171d; border: 1px solid #262a33; color: #9aa0ad; font-size: 11px; }
+  .sf .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sf .nm b { color: #d8dbe2; font-weight: 600; }
+  .sf.ctr .nm { text-align: center; } .sf.bare { background: none; border-color: transparent; }
+  .sf.h { background: #1b1f27; color: #d8dbe2; } .sf.p { background: #101318; color: #d8dbe2; } .sf.f { outline: 2px solid #8fb3ff; outline-offset: 1px; color: #d8dbe2; } .sf.dis { opacity: .4; }
+  .kbd { font-size: 10px; border: 1px solid #333846; border-radius: 4px; padding: 0 4px; color: #9aa0ad; line-height: 14px; } .kbd.faint { opacity: .5; }
+  .kbd.b2 { border-bottom-width: 2px; } .kbd.c2 { border: none; background: #232730; }
+
+  .pal { border: 1px solid #333846; border-radius: 8px; background: #14171d; font-size: 12px; overflow: hidden; }
+  .pal .in { padding: 7px 10px; border-bottom: 1px solid #262a33; color: #d8dbe2; } .pal .in.hint { color: #555b69; }
+  .pal .gh { padding: 6px 10px 2px; font-size: 10.5px; color: #7d8392; }
+  .pal .r { display: flex; gap: 8px; padding: 4px 10px; align-items: center; } .pal .r .ly { color: #7d8392; }
+  .pal .r.sel { background: #17332f; color: #4fd1c5; } .pal .r.hov { background: #1b1f27; }
+  .pal mark { background: none; color: #4fd1c5; font-weight: 600; }
+  .pal .empty { padding: 14px 10px; color: #9aa0ad; }
+  .pal .keys { border-top: 1px solid #262a33; padding: 5px 10px; display: flex; gap: 12px; color: #7d8392; font-size: 10.5px; }
+  .scrim { background: #0006; padding: 14px; border-radius: 8px; display: inline-block; }
+
+  .tt { display: inline-block; background: #e8e9ee; color: #0b0d11; font-size: 11px; padding: 3px 8px; border-radius: 5px; }
+  .tt.dk { background: #232730; color: #d8dbe2; border: 1px solid #333846; }
+  .tt.ar { position: relative; } .tt.ar::before { content: ''; position: absolute; top: -4px; right: 12px; border: 4px solid transparent; border-top: 0; border-bottom-color: #e8e9ee; }
+
+  .tb .lx.h { background: #343946; } .tb .wn.x { background: #c42b1c; color: #fff; }
+  .wcx { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px; background: #0b0d11; }
+  .wcx .k { width: 18px; height: 18px; border-radius: 50%; background: #232730; display: grid; place-items: center; font-size: 10px; color: #c9ccd4; }
+  .wcx.b .k { border-radius: 4px; } .wcx.c { gap: 0; padding: 0; } .wcx.c .k { width: 32px; height: 32px; border-radius: 0; background: transparent; }
+  .wcx .k.h { background: #343946; } .wcx .k.p { background: #15181e; } .wcx .k.f { outline: 2px solid #8fb3ff; outline-offset: 1px; }
+  .wtx { display: inline-flex; height: 32px; background: #0b0d11; } .wtx .t { width: 46px; height: 32px; display: grid; place-items: center; font-size: 11px; color: #c9ccd4; }
+  .wtx .t.h { background: #232730; } .wtx .t.p { background: #1b1f27; } .wtx .t.f { outline: 2px solid #8fb3ff; outline-offset: -2px; }
+  .wtx .t.x.h { background: #c42b1c; color: #fff; } .wtx .t.x.p { background: #a4261a; color: #fff; }
+  .hintrow { display: flex; justify-content: flex-end; padding: 6px 60px 0 0; width: 820px; }
+.cond{font-size:10px;color:#7d8392;margin:8px 0 4px}
+.sw{display:flex;gap:6px;align-items:center;margin-bottom:6px}.sw .lb{width:110px;font-size:11px;color:#7d8392}.tg{background:#161a21;border:1px solid #2a2f3a;color:#c9ced8;border-radius:6px;padding:3px 9px;font-size:11px;cursor:pointer}.tg.on{background:#1d3b36;border-color:#3fb8a6;color:#bff3ea}.tg:disabled{opacity:.35;cursor:default}
+.in-f { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px; border: 1px solid #333846; border-radius: 6px; background: #14171d; color: #d8dbe2; font-size: 12.5px; }
+.in-f .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .in-f .v.ph { color: #555b69; }
+.in-f.f { border-color: #8fb3ff; box-shadow: 0 0 0 1px #8fb3ff; } .in-f.h { border-color: #4a5060; } .in-f.dis { opacity: .4; }
+.in-f .x { width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center; color: #9aa0ad; font-size: 11px; flex: none; }
+.in-f .x.h { background: #232730; color: #d8dbe2; } .in-f .x.p { background: #1b1f27; } .in-f .x.f { outline: 2px solid #8fb3ff; outline-offset: 1px; } .in-f .x.faint { opacity: .35; }
+.in-f .lk { font-size: 11.5px; color: #4fd1c5; flex: none; }
+.vn { display: grid; grid-template-columns: auto auto; gap: 8px 28px; align-items: start; justify-content: start; }
+.vn .hd { font-size: 11px; color: #7d8392; } .vn .hd.chg { color: #e0a96d; }
+.chg-row { display: flex; gap: 6px; align-items: center; font-size: 11px; color: #e0a96d; }
+.uselist { margin-top: 10px; font-size: 12.5px; color: #9aa0ad; } .uselist div { padding: 2px 0; } .uselist b { color: #d8dbe2; font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="top"><h1>Flow 3 · Gemergten Part ändern</h1><div class="dots" id="dots"></div>
+  <div class="ex">Beispiel <button class="on">Studio · command-palette</button></div>
+  <button id="back">← Zurück</button></div>
+<div class="say" id="say"></div>
+<div class="heute" id="heute"></div>
+<div class="studio" id="studio"></div>
+
+<script>
+const btn = (kind, label, st = '') => `<span class="b ${kind} ${st}"><span class="lbl">${label}</span></span>`;
+const mx = (cols, rows) => `<div class="mx" style="grid-template-columns:130px repeat(${cols.length}, auto)"><span></span>${cols.map((c) => `<span class="lb">${c}</span>`).join('')}${rows.map(([lb, cells]) => `<span class="lb">${lb}</span>${cells.join('')}`).join('')}</div>`;
+const list = (rows) => `<div class="mx" style="grid-template-columns:150px auto">${rows.map(([lb, x]) => `<span class="lb">${lb}</span><div>${x}</div>`).join('')}</div>`;
+const origin = (rows) => `<div class="mx" style="grid-template-columns:150px 170px auto">${['Was', 'Wo', 'Warum'].map((h) => `<span class="lb">${h}</span>`).join('')}${rows.map(([t, w, y]) => `<span>${t}</span><span class="lb">${w}</span><span class="note">${y}</span>`).join('')}</div>`;
+const review = (ok, flag) => `<div class="review"><div class="ok">✓ geprüft: ${ok}</div><div class="warn">Aufgefallen: ${flag ? 1 : 0}</div>${flag ? `<div class="row">${flag}</div>` : ''}</div>`;
+const take = (label = 'Übernehmen') => `<div style="margin-top:16px"><button class="p next" data-go="1">${label}</button></div>`;
+const pick = (v) => `<button class="p ${v === 'a' ? 'next' : ''}" data-go="${v === 'a' ? 1 : ''}">Mit ${v} weiter</button>`;
+
+// SDK input: dir '' = today (no clear), a = ✕ only with a value, b = "Löschen" text, c = ✕ always, faint when empty
+function inp({ dir = '', val = 'title', st = '', x = '', w = 260, bare = false } = {}) {
+  const empty = !val;
+  const end = dir === 'a' && !empty ? `<span class="x ${x}">✕</span>`
+    : dir === 'b' && !empty ? '<span class="lk">Löschen</span>'
+    : dir === 'c' ? `<span class="x ${empty ? 'faint' : x}">✕</span>` : '';
+  return `<span class="in-f ${st}" style="width:${w}px${bare ? ';border:none;background:none;box-shadow:none;padding-left:2px' : ''}"><span class="v ${empty ? 'ph' : ''}">${empty ? 'Suchen …' : val}</span>${end}</span>`;
+}
+const LONG = 'canvas viewport with a long part name that runs to the end';
+
+// command-palette, before (hand-built input) and after (SDK input with clear)
+const ROWS = [['components', 'title-bar'], ['components', 'title-search']];
+function pal({ after = false, q = 'tit', x = '' } = {}) {
+  const row = ([l, n], cls = '') => `<div class="r ${cls}"><span class="ly">${l}/</span><span>${q ? n.replace(q, `<mark>${q}</mark>`) : n}</span></div>`;
+  const input = after
+    ? `<div style="padding:2px 8px;border-bottom:1px solid #262a33">${inp({ dir: 'a', val: q, x, w: 402, bare: true })}</div>`
+    : `<div class="in ${q ? '' : 'hint'}">${q || 'Part, Seite, Skizze oder Befehl suchen'}</div>`;
+  const listing = q ? `<div class="gh">Parts</div>${row(ROWS[0], 'sel')}${row(ROWS[1])}` : `<div class="gh">Zuletzt geöffnet</div>${row(ROWS[0])}${row(ROWS[1])}`;
+  return `<div class="scrim"><div class="pal" style="width:420px">${input}${listing}<div class="keys"><span>↑↓ wählen</span><span>↵ öffnen</span><span>Esc schließen</span></div></div></div>`;
+}
+
+// tree: S = studio palette state, I = sdk input state ('' none, else label key)
+const LABEL = { M: null, C: ['ausarbeiten oder erkunden?', ''], R: ['● erkundet', 'run'], P: ['Richtungen bereit', ''], A: ['● arbeitet aus', 'run'], B: ['bereit', ''], W: ['wartet auf input', 'wait'] };
+function tree(st, sel, fresh = []) {
+  const openRow = (k, name) => { const [s, c] = LABEL[st[k]]; return `<div class="i ${k === sel ? 'sel' : ''}"><span>${name} · Änderung</span><span class="s ${c}">${s}</span></div>`; };
+  const studioOpen = st.pal && st.pal !== 'M' ? openRow('pal', 'components/command-palette') : '<div class="i"><span class="s">keine offenen</span></div>';
+  const sdkOpen = st.inp && st.inp !== 'M' ? `<div class="g">SDK · Sketches</div>${openRow('inp', 'components/input')}` : '';
+  const merged = (k, name) => `<div class="i ${fresh.includes(k) ? 'new' : ''} ${k === sel && (!st[k] || st[k] === 'M') ? 'sel' : ''}"><span>${name}</span>${st[k] === 'M' ? '<span class="s ok">geändert</span>' : ''}</div>`;
+  const studioParts = ['components/title-bar', 'components/title-search'].map((n) => `<div class="i"><span>${n}</span></div>`).join('') + merged('pal', 'components/command-palette');
+  const sdkParts = ['components/button', 'components/dialog', 'components/kbd'].map((n) => `<div class="i"><span>${n}</span></div>`).join('') + merged('inp', 'components/input');
+  return `<div class="tree"><div class="g">Studio · Sketches</div>${studioOpen}${sdkOpen}<div class="g">Studio · Teile</div>${studioParts}<div class="g">SDK · geerbt</div>${sdkParts}</div>`;
+}
+const page = (title, sub, body) => `<div class="pagev"><h2>components/${title}</h2><div class="sub">${sub}</div>${body}</div>`;
+const NOTE = '„Wenn ich etwas getippt habe, will ich es mit einem Klick löschen, nicht nur mit Esc oder Backspace.“';
+
+// input worked view: one render + switches, one axis fanned out
+const T = { clear: true, val: 'kurz', st: '', fan: 'st' };
+const VAL = [['leer', ''], ['kurz', 'title'], ['lang', LONG]];
+const ST = [['', 'Ruhe'], ['h', 'Hover Feld'], ['f', 'Fokus'], ['xh', 'Hover ✕'], ['xf', 'Fokus ✕'], ['dis', 'gesperrt']];
+const tg = (key, val, label, on) => `<button class="tg ${on ? 'on' : ''}" data-t="${key}" data-v="${val}">${label}</button>`;
+function switches() {
+  const fan = (k) => `<button class="tg ${T.fan === k ? 'on' : ''}" data-t="fan" data-v="${k}">⇅ alle zeigen</button>`;
+  const row = (k, label, inner) => `<div class="sw"><span class="lb">${label}</span>${T.fan === k ? '<span class="note">alle untereinander</span>' : inner}<span style="flex:1"></span>${fan(k)}</div>`;
+  return row('clear', 'Bedingung', `${tg('clear', true, 'löschbar', T.clear)}${tg('clear', false, 'aus (Grundfall)', !T.clear)}`)
+    + row('val', 'Wert', VAL.map(([l]) => tg('val', l, l, T.val === l)).join(''))
+    + row('st', 'Zustand', ST.map(([v, l]) => tg('st', v, l, T.st === v)).join(''));
+}
+function one(o) {
+  const val = VAL.find(([l]) => l === o.val)[1];
+  const st = o.st.startsWith('x') ? '' : o.st;
+  const x = o.st.startsWith('x') ? o.st.slice(1) : '';
+  return inp({ dir: o.clear ? 'a' : '', val, st, x });
+}
+function inputView() {
+  if (!T.fan) return one(T);
+  const vals = T.fan === 'clear' ? [['löschbar', { clear: true }], ['aus (Grundfall)', { clear: false }]]
+    : T.fan === 'val' ? VAL.map(([l]) => [l, { val: l }]) : ST.map(([v, l]) => [l, { st: v }]);
+  return list(vals.map(([l, o]) => [l, one({ ...T, ...o })]));
+}
+const show = (o) => `<button class="tg" data-show='${JSON.stringify(o)}'>Zeigen</button>`;
+function review4() {
+  return `<div class="review"><div class="ok">✓ Prüfer hat alle 36 Fälle gerendert (Bedingung × Wert × Zustand), gezeichnet wird nur, was du einstellst</div>
+  <div class="ok">✓ Grundfall unverändert: jeder Part, der input nutzt, sieht vorher und nachher gleich aus</div>
+  <div class="warn">Aufgefallen: 1</div>
+  <div class="row"><span class="note" style="flex:1">löschbar · lang · Fokus: Der Text läuft bis unter das ✕. Behoben: der Wert endet jetzt vor dem Knopf.</span>${show({ clear: true, val: 'lang', st: 'f', fan: '' })}</div></div>`;
+}
+
+const HEUTE = {
+  pal: 'Heute: command-palette baut sein Eingabefeld von Hand (ein rohes <input> in command-palette.ts), nicht aus SDK input.',
+  inp: 'Heute: SDK input hat keinen Löschen-Knopf und blendet das ✕ des Browsers bewusst aus (input.ts, Fall „search-type field“).',
+  chg: 'Heute: Eine Änderung an einem gemergten Part ist ein neuer Sketch auf demselben Part; command-palette hat 16 Commits.',
+};
+
+const S = [
+  { phase: 'GEMERGT', who: 'du', say: 'Du öffnest das gemergte Suchfenster und schreibst, was dir fehlt.',
+    small: 'Eine Notiz auf einem gemergten Part öffnet einen Änderungs-Sketch. Der gemergte Part bleibt, bis die Änderung gemergt ist.', heute: HEUTE.chg,
+    st: {}, sel: 'pal',
+    body: page('command-palette', 'gemergt', `${list([['zuletzt geöffnet', pal({ q: '' })], ['Eingabe', pal()]])}<div class="notebox"><span>${NOTE}</span><button class="p next" data-go="1">Ändern</button></div>`) },
+  { phase: 'NACHSCHAUEN', who: 'agent', say: 'Der Agent schaut zuerst im SDK nach, was die Änderung berührt.',
+    small: 'Was dem SDK-Part fehlt, wird eine Änderung am SDK-Part, nie eine Kopie in Studio. Die Studio-Änderung wartet, bis die SDK-Änderung gemergt ist.', heute: HEUTE.inp,
+    st: { pal: 'W', inp: 'C' }, sel: 'pal',
+    body: page('command-palette', 'Änderung · wartet auf input', `${origin([
+      ['Eingabefeld', 'SDK input', 'gibt es; command-palette nutzt es künftig statt des eigenen Felds'],
+      ['Löschen-Knopf', 'fehlt in SDK input', 'neu als Bedingung von input, Änderungs-Sketch im SDK'],
+      ['✕-Symbol', 'Studio icons', 'gibt es'],
+      ['Suchfenster', 'command-palette', 'baut nur ein, sonst keine Änderung'],
+    ])}<div class="uses">Zuerst kommt <b>components/input · Änderung</b> (SDK), dann diese Änderung.</div>`),
+    agent: 'Zum SDK-Sketch' },
+  { phase: 'SDK-ÄNDERUNG', who: 'du', say: 'Die SDK-Änderung beginnt mit dem input von heute plus Knopf, im Look deiner Notiz.',
+    small: 'Wie bei jedem Sub-Sketch: „So ausarbeiten“ oder „Erst 3 Richtungen“. Der Knopf ist für jedes Produkt neu, darum willst du hier Richtungen sehen.', heute: HEUTE.inp,
+    st: { pal: 'W', inp: 'C' }, sel: 'inp',
+    body: page('input', 'Änderung · Sub-Sketch von command-palette', `<div class="vn"><span class="hd">vorher</span><span class="hd chg">Vorschlag</span>${inp({ val: 'title' })}${inp({ dir: 'a', val: 'title' })}</div><div class="notebox"><span>Passt so, oder willst du erst andere Richtungen sehen?</span><span style="display:flex;gap:8px"><button class="p">So ausarbeiten</button><button class="p next" data-go="1">Erst 3 Richtungen</button></span></div>`) },
+  { phase: 'SDK-ÄNDERUNG', who: 'du', say: 'Drei Richtungen für den Knopf, jede leer und mit Wert. Du nimmst a.',
+    small: 'Jede Richtung zeigt nur das, was sich ändert, neben dem input von heute.', heute: HEUTE.inp,
+    st: { pal: 'W', inp: 'P' }, sel: 'inp',
+    body: page('input', 'Änderung · Runde 1 · 3 Richtungen', `<div class="frame">${[['a', '✕ nur mit Wert'], ['b', 'Wort „Löschen“ mit Wert'], ['c', '✕ immer da, leise ohne Wert']].map(([v, n], j) => `${j ? '<div class="line"></div>' : ''}<div class="rh"><span class="tag">Richtung ${v}</span><span class="note">${n}</span>${pick(v)}</div><div style="display:flex;gap:12px">${inp({ dir: v, val: '' })}${inp({ dir: v, val: 'title' })}</div>`).join('')}</div>`) },
+  { phase: 'SDK-ÄNDERUNG', who: 'du', say: 'Der Agent hat a ausgearbeitet. Du siehst input einmal und schaltest Bedingung, Wert und Zustand selbst um.',
+    small: '„löschbar“ ist eine Bedingung von input und im Grundfall aus. Darum sieht kein Part, der input schon nutzt, anders aus; der Prüfer belegt das. Soll jeder den Knopf bekommen, wäre das eine eigene Änderung am Grundfall.', heute: HEUTE.inp,
+    st: { pal: 'W', inp: 'B' }, sel: 'inp',
+    body: page('input', 'Änderung · Richtung a · bereit', `${switches()}<div id="tw" style="margin-top:14px">${inputView()}</div>${review4()}${take()}`) },
+  { phase: 'MERGEN', who: 'du', say: 'Ein Klick merged die SDK-Änderung. Jetzt ist die Studio-Änderung dran.',
+    small: 'Die Änderung geht mit dem nächsten SDK-Release an jedes Produkt; keines sieht anders aus, bis es „löschbar“ einschaltet.', heute: HEUTE.inp,
+    st: { pal: 'C', inp: 'M' }, sel: 'inp', fresh: ['inp'],
+    body: page('input', 'gemergt · neu: Bedingung „löschbar“', list([['Grundfall', inp({ val: 'title' })], ['löschbar', inp({ dir: 'a', val: 'title' })]])),
+    agent: 'Zur Studio-Änderung', du: true },
+  { phase: 'STUDIO-ÄNDERUNG', who: 'du', say: 'Die Änderung am Suchfenster: vorher und nachher nebeneinander. Du lässt sie direkt ausarbeiten.',
+    small: 'Der Look steht schon (gemergtes Suchfenster, gemergter input). „Erst 3 Richtungen“ ginge auch hier.', heute: HEUTE.pal,
+    st: { pal: 'C', inp: 'M' }, sel: 'pal',
+    body: page('command-palette', 'Änderung', `<div class="vn"><span class="hd">vorher</span><span class="hd chg">nachher</span>${pal()}${pal({ after: true })}</div><div class="notebox"><span>Passt so, oder willst du erst andere Richtungen sehen?</span><span style="display:flex;gap:8px"><button class="p next" data-go="1">So ausarbeiten</button><button class="p">Erst 3 Richtungen</button></span></div>`) },
+  { phase: 'STUDIO-ÄNDERUNG', who: 'du', say: 'Bereit: nur die Fälle, die sich ändern, stehen vorher/nachher; der Rest ist als gleich bestätigt.',
+    small: 'Der Prüfer rendert jeden Fall des Suchfensters vorher und nachher und dazu jeden Part, der es öffnet (title-search).', heute: HEUTE.pal,
+    st: { pal: 'B', inp: 'M' }, sel: 'pal',
+    body: page('command-palette', 'Änderung · bereit', `<div class="sec" style="margin-top:0">Geändert: 3 Fälle</div><div class="mx" style="grid-template-columns:110px auto auto;gap:14px 18px;align-items:start"><span></span><span class="lb">vorher</span><span class="lb" style="color:#e0a96d">nachher</span>
+      ${[['Eingabe', '', true], ['Hover ✕', 'h', false], ['Fokus ✕ (Tab)', 'f', false]].map(([l, x, had]) => `<span class="lb">${l}</span>${had ? pal() : '<span class="note">neu, gab es nicht</span>'}${pal({ after: true, x })}`).join('')}</div>
+      <div class="uselist"><div><b>Gleich:</b> zuletzt geöffnet, nichts geöffnet, kein Treffer, Pfeiltasten, Hover einer Zeile, schmal</div><div><b>Nutzer gleich:</b> title-search</div></div>
+      ${review('✕ löscht und lässt den Fokus im Feld, Esc schließt weiter', '')}${take()}`) },
+  { phase: 'MERGEN', who: 'du', say: 'Ein Klick merged die Änderung. Kein offener Sketch mehr.',
+    small: 'Zwei Merges, zwei Klicks, von unten nach oben: erst SDK input, dann das Suchfenster. Der Baum markiert beide als geändert.', heute: HEUTE.chg,
+    st: { pal: 'M', inp: 'M' }, sel: 'pal', fresh: ['pal'],
+    body: page('command-palette', 'gemergt', list([['zuletzt geöffnet', pal({ after: true, q: '' })], ['Eingabe', pal({ after: true })]])) },
+];
+
+let i = Math.min(S.length, Math.max(1, Number(new URLSearchParams(location.search).get('step')) || 1)) - 1;
+function render() {
+  const s = S[i];
+  history.replaceState(null, '', `?step=${i + 1}`);
+  document.getElementById('dots').innerHTML = S.map((_, j) => `<span data-step="${j}" style="cursor:pointer" class="${j === i ? 'on' : j < i ? 'done' : ''}">${j + 1}</span>`).join('');
+  document.getElementById('say').innerHTML = `<div class="phase">${s.phase}</div><span class="who ${s.who}">${s.who === 'du' ? 'Du' : 'Agent'}</span>${s.say}<small>${s.small}</small>`;
+  document.getElementById('heute').textContent = s.heute;
+  document.getElementById('studio').innerHTML = tree(s.st, s.sel, s.fresh || []) + `<div>${s.body}${s.agent ? `<div class="agentbar ${s.du ? 'du' : ''}">${s.du ? '' : 'Hier arbeitet der Agent. '}<button class="next" data-go="1">${s.agent} →</button></div>` : ''}</div>`;
+}
+const rerender = () => { const tw = document.getElementById('tw'); if (!tw) return; render(); };
+document.body.addEventListener('click', (ev) => {
+  const d = ev.target.closest('[data-step]'); if (d) { i = Number(d.dataset.step); return render(); }
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.id === 'back') { i = Math.max(0, i - 1); return render(); }
+  if (b.dataset.show) { Object.assign(T, JSON.parse(b.dataset.show)); return rerender(); }
+  if (b.dataset.t) {
+    const k = b.dataset.t, v = b.dataset.v;
+    if (k === 'fan') T.fan = T.fan === v ? '' : v;
+    else T[k] = k === 'clear' ? v === 'true' : v;
+    return rerender();
+  }
+  if (b.dataset.go) { i = Math.min(S.length - 1, i + 1); render(); }
+});
+render();
+</script>
+</body>
+</html>

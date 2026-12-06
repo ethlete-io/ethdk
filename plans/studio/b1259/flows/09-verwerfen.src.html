@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Flow 9 · Keine Richtung passt</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+  .bar { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #101418; border: 1px solid #22303a; border-radius: 10px; width: 640px; font-size: 12.5px; color: #cfe3e6; }
+  .bar .chip3 { border: 1px solid #2c3d44; border-radius: 14px; padding: 3px 10px; color: #9fb9bd; }
+  .bar .az { font-weight: 700; letter-spacing: .04em; color: #9fb9bd; }
+  .bar .sp { flex: 1; }
+  .cap { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px; min-width: 220px; color: #9fb9bd; }
+  .lu { width: 12px; height: 12px; border: 2px solid currentColor; border-radius: 50%; position: relative; flex: none; }
+  .lu::after { content: ''; position: absolute; width: 2px; height: 6px; background: currentColor; right: -4px; bottom: -5px; transform: rotate(-45deg); }
+  .cap.a { background: #2ad1c2; color: #04211e; box-shadow: 0 0 24px #2ad1c288; font-weight: 600; }
+  .cap.b { background: linear-gradient(90deg, #2ad1c2, #4f8cff); color: #fff; font-size: 14px; height: 40px; border-radius: 20px; min-width: 280px; }
+  .cap.c { border: 2px solid #2ad1c2; color: #e6fffb; background: #0d2a2a; }
+  .cap.d { border: 1px solid #2c3d44; }
+  .cap.e { background: #18222a; }
+  .cap.f { border-radius: 0; border-bottom: 1px solid #2c3d44; padding: 0 2px; }
+  .ib { width: 32px; height: 32px; border-radius: 8px; display: inline-grid; place-items: center; color: #9fb9bd; }
+  .ib:hover { background: #18222a; }
+  .rgrid { display: grid; grid-template-columns: 170px auto; gap: 12px 16px; align-items: center; }
+  .rnote { margin-top: 14px; max-width: 660px; border: 1px solid #333846; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+  .rnote .k { font-size: 11px; color: #7d8392; display: block; margin-bottom: 2px; }
+  .dlg2 { max-width: 560px; border: 1px solid #333846; border-radius: 10px; padding: 14px 16px; background: #151820; margin-top: 6px; }
+  .dlg2 h3 { margin: 0 0 8px; font-size: 14px; color: #fff; }
+  .dlg2 textarea { width: 100%; min-height: 54px; background: #0f1115; color: #d8dbe2; border: 1px solid #333846; border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; }
+  .dlg2 ul { margin: 10px 0 0; padding-left: 18px; color: #9aa0ad; font-size: 12.5px; }
+  .dlg2 .ac { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .danger { border-color: #e5534b; color: #f0b3ae; }
+  .pnote { margin-top: 12px; max-width: 660px; border-left: 3px solid #7d8392; padding: 4px 10px; font-size: 12.5px; color: #c9ced8; background: #151820; }
+  .pnote b { color: #fff; font-weight: 600; }
+  .prop { margin-top: 14px; max-width: 660px; border: 1px solid #1f2a44; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .prop .who2 { color: #8fb3ff; font-size: 11px; display: block; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="top"><h1>Flow 9 · Keine Richtung passt</h1><div class="dots" id="dots"></div>
+  <div class="ex">Beispiel <button class="on">tomflix · Suchkapsel</button></div>
+  <button id="back">← Zurück</button></div>
+<div class="say" id="say"></div>
+<div class="heute" id="heute"></div>
+<div class="studio" id="studio"></div>
+<script src="engine.js"></script>
+<script>
+const LU = '<span class="lu"></span>';
+const bar = (search) => `<div class="bar">${search}<span class="az">A–Z</span><span class="chip3">Filter</span><span class="chip3">Filme</span><span class="chip3">Serien</span><span class="sp"></span><span style="color:#7d8392">461 Titel</span></div>`;
+const cap = (d) => `<span class="cap ${d}">${LU}<span>Titel suchen</span></span>`;
+const lupe = '<span class="ib" title="Suchen">' + LU.replace('lu"', 'lu" style="width:13px;height:13px"') + '</span>';
+const round = (dirs, notes = {}) => `<div class="rgrid">${dirs.map(([d, n]) => `<div class="rh"><span class="tag">Richtung ${d}</span><span class="note">${n}</span></div><div>${bar(cap(d))}${notes[d] ? `<div class="cn">${notes[d]}</div>` : '<div class="cadd">+ Notiz zu dieser Richtung</div>'}</div>`).join('')}</div>`;
+
+const HEUTE = {
+  sub: 'Heute: Ein Sub-Sketch lässt sich nur übernehmen. Wer keine Richtung will, lässt ihn offen liegen; der Eltern-Sketch wartet dann für immer auf ihn.',
+  gone: 'Heute: Verwerfen gibt es nur für ganze Sketches. Der Grund geht verloren; der nächste Agent schlägt dieselbe Kapsel wieder vor.',
+};
+
+const S = [
+  { phase: 'RUNDE 1', who: 'du', say: 'Die Katalogleiste wartet auf ihren Sub-Sketch Suchkapsel. Drei Richtungen, alle in der echten Leiste. Deine Notiz: „alle zu laut“.', heute: HEUTE.sub,
+    small: 'Die Suchkapsel ist ein Blatt der Katalogleiste (Flow 2: Blätter zuerst). Die Notiz an der Runde führt zu einer neuen Runde.',
+    body: page('components/search-capsule', 'Sub-Sketch von elements/catalog-bar · Runde 1', round([['a', 'Türkis gefüllt, leuchtet'], ['b', 'Verlauf, größer'], ['c', 'dicker Türkis-Rand']])
+      + `<div class="rnote"><span class="k">Notiz zur Runde</span>„alle zu laut“</div><div style="margin-top:14px;display:flex;gap:10px"><button>a ausarbeiten</button><button class="p next" data-go="1">Neue Runde</button><button>Verwerfen</button></div>`) },
+  { phase: 'RUNDE 2', who: 'du', say: 'Runde 2 ist leiser. Beim Anschauen merkst du: Du willst gar keine Kapsel.', heute: HEUTE.sub,
+    small: 'Keine Richtung passt, und auch eine dritte Runde hilft nicht. Dafür gibt es „Verwerfen“.',
+    body: page('components/search-capsule', 'Sub-Sketch von elements/catalog-bar · Runde 2', round([['d', 'feiner Rand'], ['e', 'graue Fläche'], ['f', 'nur Unterstrich']], { e: 'leiser, aber immer noch ein Feld, das Platz frisst' })
+      + `<div class="rnote"><span class="k">Notiz zur Runde</span>„ich will gar keine Kapsel“</div><div style="margin-top:14px;display:flex;gap:10px"><button>Neue Runde</button><button class="p next danger" data-go="1">Verwerfen</button></div>`) },
+  { phase: 'VERWERFEN', who: 'du', say: 'Verwerfen fragt nach dem Grund. Deine Notiz steht schon drin.', heute: HEUTE.gone,
+    small: 'Der Grund ist Pflicht: Er ist das, was vom Sketch bleibt.',
+    body: page('components/search-capsule', 'Sub-Sketch · Runde 2', `<div class="dlg2"><h3>Suchkapsel verwerfen?</h3><textarea>ich will gar keine Kapsel</textarea>
+      <ul><li>Der Sub-Sketch und seine 2 Runden werden gelöscht, nichts wird gemergt.</li><li>Der Grund steht danach als Notiz an elements/catalog-bar.</li><li>Die Katalogleiste wartet nicht mehr auf die Suchkapsel.</li></ul>
+      <div class="ac"><button>Abbrechen</button><button class="p next danger" data-go="1">Verwerfen</button></div></div>`) },
+  { phase: 'NÄCHSTER SCHRITT', who: 'agent', say: 'Die Katalogleiste zeigt den Grund und ist ohne Kapsel gezeichnet. Der Agent schlägt vor, wie es weitergeht.', heute: HEUTE.gone,
+    small: 'Der Grund gilt für jeden späteren Agenten: eine Kapsel schlägt keiner mehr vor.',
+    status: 'Katalogleiste ohne Suchkapsel neu gezeichnet', pct: 100, agent: 'Vorschlag ist da',
+    body: page('elements/catalog-bar', 'Sketch · Richtung a gewählt', `${bar('')}<div class="pnote"><b>Suchkapsel verworfen</b> · „ich will gar keine Kapsel“</div>`) },
+  { phase: 'VORSCHLAG', who: 'du', say: 'Suchen muss tomflix trotzdem können. Der Agent schlägt eine Lupe vor; sie ist ein SDK-Button, kein neuer Teil.', heute: HEUTE.gone,
+    small: 'Der Agent schaut im SDK nach (Flow 2): Ein Icon-Button deckt die Lupe ab. Kein neuer Sub-Sketch.',
+    body: page('elements/catalog-bar', 'Sketch · Richtung a gewählt', `<div class="rgrid"><span class="lb" style="font-size:11px;color:#7d8392">ohne Suche</span>${bar('')}<span class="lb" style="font-size:11px;color:#7d8392">Lupe</span>${bar(lupe)}</div>
+      <div class="prop"><span class="who2">Agent</span>„Titel suchen“ steht in der Beschreibung von tomflix. Vorschlag: eine Lupe links in der Leiste (SDK icon-button, transparent). Ein Klick öffnet die Suchseite; die kommt später als eigene Seite.</div>
+      <div class="pnote"><b>Suchkapsel verworfen</b> · „ich will gar keine Kapsel“</div>
+      <div style="margin-top:14px;display:flex;gap:10px"><button class="p next" data-go="1">Mit Lupe weiter</button><button>Ohne Suche weiter</button></div>`) },
+  { phase: 'WEITER', who: 'du', say: 'Die Katalogleiste arbeitet mit Lupe weiter. Im Baum ist die Suchkapsel weg.', heute: HEUTE.gone,
+    small: 'Nichts gemergt, nichts offen. Die Notiz bleibt am Sketch, bis er gemergt ist, und danach in seiner Beschreibung.',
+    body: page('elements/catalog-bar', 'Sketch · wird ausgearbeitet', `${bar(lupe)}<div class="pnote"><b>Suchkapsel verworfen</b> · „ich will gar keine Kapsel“ · stattdessen Lupe (SDK button)</div>`) },
+];
+
+function tree(i) {
+  const capOpen = i <= 2;
+  return `<div class="tree"><div class="g">tomflix · Sketches</div>
+    <div class="i ${i >= 3 ? 'sel' : ''}"><span>elements/catalog-bar</span><span class="s">${capOpen ? 'wartet auf Suchkapsel' : i >= 5 ? 'wird ausgearbeitet' : 'Grund · Vorschlag'}</span></div>
+    ${capOpen ? `<div class="i ${i <= 2 ? 'sel' : ''}" style="padding-left:22px"><span>search-capsule</span><span class="s">Runde ${i === 0 ? 1 : 2}</span></div>` : ''}
+    <div class="i"><span>foundations/colors</span><span class="s">Sketch</span></div>
+    <div class="i"><span>pages/overview</span><span class="s">bereit</span></div>
+    <div class="g">tomflix · Teile</div><div class="i"><span class="s">noch keine gemergt</span></div>
+    <div class="g">SDK · Teile</div><div class="i"><span>components/icon-button</span>${i >= 4 ? '<span class="s">genutzt: Lupe</span>' : ''}</div></div>`;
+}
+boot();
+</script>
+</body>
+</html>

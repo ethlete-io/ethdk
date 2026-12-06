@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Flow 1 · Neuer Part: erkunden, ausarbeiten, mergen</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: #0b0d11; color: #d8dbe2; }
+  .top { display: flex; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid #262a33; }
+  .top h1 { font-size: 15px; margin: 0; }
+  .dots { display: flex; gap: 6px; }
+  .dots span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: #1b1f27; color: #7d8392; }
+  .dots span.on { background: #4fd1c5; color: #0b0d11; }
+  .dots span.done { background: #17332f; color: #4fd1c5; }
+  .ex { display: flex; gap: 4px; margin-left: auto; font-size: 12px; color: #7d8392; align-items: center; }
+  .ex button.on { border-color: #4fd1c5; color: #4fd1c5; }
+  button { font: inherit; background: #1b1f27; color: #d8dbe2; border: 1px solid #333846; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  .phase { font-size: 11px; letter-spacing: .04em; color: #4fd1c5; margin-bottom: 2px; }
+  .say { padding: 16px 28px 0; font-size: 17px; max-width: 1100px; }
+  .say small { display: block; font-size: 13px; color: #9aa0ad; margin-top: 4px; }
+  .heute { margin: 10px 28px 0; max-width: 1100px; font-size: 12.5px; color: #e0a96d; border-left: 3px solid #e0a96d66; padding: 2px 10px; }
+  .who { font-size: 12px; padding: 1px 8px; border-radius: 10px; margin-right: 8px; vertical-align: 2px; }
+  .who.du { background: #17332f; color: #4fd1c5; }
+  .who.agent { background: #1f2a44; color: #8fb3ff; }
+
+  .studio { margin: 16px 28px 40px; border: 1px solid #262a33; border-radius: 10px; background: #0f1115; display: grid; grid-template-columns: 240px 1fr; min-height: 500px; overflow: hidden; }
+  .tree { border-right: 1px solid #262a33; padding: 14px 10px; font-size: 13px; }
+  .tb { position: relative; display: flex; align-items: center; height: 32px; width: 720px; background: #0b0d11; border-bottom: 1px solid #262a33; font-size: 11px; color: #c9ccd4; }
+  .tb .srch { position: absolute; left: 50%; transform: translateX(-50%); width: 240px; height: 22px; border: 1px solid #262a33; border-radius: 6px; background: #14171d; display: flex; align-items: center; padding: 0 8px; color: #9aa0ad; }
+  .tb.b .srch { position: static; transform: none; margin-left: 10px; }
+  .tb .ttl { position: absolute; left: 50%; transform: translateX(-50%); color: #c9ccd4; }
+  .tb .end { margin-left: auto; display: flex; align-items: center; gap: 6px; height: 100%; padding-right: 6px; }
+  .tb .lx { width: 18px; height: 18px; border-radius: 50%; background: #232730; display: grid; place-items: center; font-size: 10px; }
+  .tb .wn { width: 46px; height: 32px; display: grid; place-items: center; font-size: 11px; }
+  .tb .mac { display: flex; gap: 6px; padding-left: 12px; width: 78px; } .tb .mac i { width: 10px; height: 10px; border-radius: 50%; background: #3a3f4b; }
+  .tb .upd { background: #4fd1c5; color: #0b0d11; border-radius: 6px; padding: 2px 8px; font-weight: 600; }
+  .tb .rst { background: #17332f; color: #4fd1c5; border-radius: 6px; padding: 2px 8px; }
+  .tbs { display: flex; flex-direction: column; gap: 10px; } .tbs .os { font-size: 11px; color: #7d8392; margin-bottom: 3px; }
+  .toast { margin: 8px 8px 0 auto; width: 280px; border: 1px solid #5a2a2a; background: #1d1214; border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #e8c4c4; }
+  .tree .g { color: #7d8392; font-size: 11px; margin: 14px 4px 4px; }
+  .tree .g:first-child { margin-top: 0; }
+  .tree .i { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+  .tree .i.sel { background: #17332f; color: #4fd1c5; }
+  .tree .s { font-size: 11px; color: #7d8392; }
+  .s.run { color: #8fb3ff; }
+  .tree .new { animation: flash 1.6s ease-out 1; }
+  @keyframes flash { from { background: #4fd1c544; } to { background: transparent; } }
+  .pagev { padding: 16px 22px; }
+  .pagev h2 { margin: 0; font-size: 16px; font-weight: 600; }
+  .pagev .sub { color: #7d8392; font-size: 12px; margin-bottom: 14px; }
+
+  .frame { display: grid; grid-template-columns: 170px auto; gap: 16px 22px; align-items: start; }
+  .fh { font-size: 11px; color: #7d8392; border-bottom: 1px solid #262a33; padding-bottom: 4px; }
+  .rh { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .tag { font-size: 12px; border: 1px solid #333846; border-radius: 10px; padding: 1px 8px; }
+  .note { color: #9aa0ad; font-size: 12px; }
+  .line { grid-column: 1 / -1; border-top: 1px solid #1d2129; margin: -6px 0; }
+  .p { border-color: #4fd1c5; color: #4fd1c5; font-size: 12px; padding: 2px 10px; }
+  .cards { display: flex; gap: 10px; align-items: flex-start; }
+  .ph { border: 1px dashed #333846; border-radius: 6px; display: grid; place-items: center; color: #555b69; font-size: 11px; }
+  .review { margin-top: 18px; max-width: 760px; border: 1px solid #262a33; border-radius: 8px; padding: 10px 14px; font-size: 13px; }
+  .review .ok { color: #4fd1c5; }
+  .review .warn { color: #e0a96d; margin-top: 8px; }
+  .review .row { display: flex; gap: 14px; align-items: flex-start; margin-top: 8px; }
+
+  /* tomflix poster card */
+  .pc { display: block; color: #e8e9ee; }
+  .pc .art { position: relative; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: #1b1f27; }
+  .pc .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pc .fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; font-weight: 600; color: #9aa0ad; }
+  .pc .badge { position: absolute; top: 5px; right: 5px; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: #0b0d11cc; }
+  .pc .badge.neu { background: #4fd1c5; color: #0b0d11; }
+  .pc .cap { margin-top: 5px; }
+  .pc .t { font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc .sl { font-size: 10px; color: #9aa0ad; }
+  .pc.b .badge { right: auto; left: 5px; }
+  .pc.b .cap { position: absolute; inset: auto 0 0 0; margin: 0; padding: 26px 6px 6px; background: linear-gradient(transparent, #000d); }
+  .pc.c .badge { top: 0; right: 0; border-radius: 0 0 0 6px; }
+  .pc.c .art { border-radius: 6px 6px 0 0; }
+  .pc.c .cap { margin: 0; padding: 4px 6px 6px; background: #161a21; border-top: 2px solid #4fd1c5; border-radius: 0 0 6px 6px; }
+
+  /* studio agent chat, docked next to a sketch page */
+  .host { display: grid; grid-template-columns: 300px 300px; border: 1px solid #262a33; border-radius: 8px; overflow: hidden; height: 330px; }
+  .chat { border-left: 1px solid #262a33; background: #0f1115; display: flex; flex-direction: column; font-size: 12px; }
+  .chat .hd { padding: 8px 10px; border-bottom: 1px solid #262a33; display: flex; justify-content: space-between; color: #9aa0ad; }
+  .chat .msgs { flex: 1; padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .chat .field { border-top: 1px solid #262a33; padding: 8px; display: flex; gap: 6px; } .chat .field span { flex: 1; border: 1px solid #333846; border-radius: 6px; padding: 3px 8px; color: #555b69; } .chat .field b { font-weight: 400; border: 1px solid #333846; border-radius: 6px; padding: 3px 8px; }
+  .chat.a .u { align-self: flex-end; background: #1f2530; border-radius: 10px 10px 2px 10px; padding: 6px 9px; max-width: 80%; }
+  .chat.a .c { align-self: flex-start; display: flex; gap: 6px; max-width: 88%; } .chat.a .c i { width: 16px; height: 16px; border-radius: 50%; background: #d97757; flex: none; margin-top: 2px; }
+  .chat.b .m { display: grid; grid-template-columns: 16px 1fr; gap: 2px 7px; } .chat.b .m i { width: 16px; height: 16px; border-radius: 50%; background: #3a4150; } .chat.b .m i.cl { background: #d97757; } .chat.b .m em { font-style: normal; color: #7d8392; font-size: 11px; } .chat.b .m div { grid-column: 2; }
+  .chat .open { margin-top: 4px; border: 1px solid #333846; border-radius: 6px; padding: 2px 8px; display: inline-block; }
+
+  .next { outline: 2px solid #4fd1c5; outline-offset: 3px; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { outline-color: #4fd1c533; } }
+  .agentbar { margin: 4px 22px 20px; display: flex; gap: 10px; align-items: center; color: #8fb3ff; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="top"><h1>Flow 1 · Neuer Part</h1><div class="dots" id="dots"></div>
+  <div class="ex">Beispiel <button data-ex="poster">tomflix · poster-card</button><button data-ex="chat">Studio · agent-chat</button><button data-ex="title">Studio · title-bar</button></div>
+  <button id="back">← Zurück</button></div>
+<div class="say" id="say"></div>
+<div class="heute" id="heute"></div>
+<div class="studio" id="studio"></div>
+
+<script>
+const T = {
+  ocean: { t: "Ocean's Eleven", img: 'ocean-s-eleven-2001', sl: '2001', v: '4K · 1080p', badge: '4K' },
+  dune: { t: 'Dune: Part Two', img: 'dune-part-two-2024', sl: '2024', v: '4K · HDR · 3D', badge: 'Neu' },
+  arcane: { t: 'Arcane', img: 'arcane-2021', sl: '2 Staffeln', v: '4K', badge: '4K' },
+  ballerina: { t: 'Ballerina - From the World of John Wick', img: 'ballerina-from-the-world-of-john-wick-2025', sl: '2025', v: '4K', badge: 'Neu' },
+  vortex: { t: 'Vortex', img: null, sl: '2021', v: '1080p', badge: null },
+};
+const ROW = ['ocean', 'dune', 'arcane', 'ballerina', 'vortex'];
+function card(v, key, w, rough) {
+  const x = T[key];
+  const art = x.img ? `<img src="img/${x.img}.webp" alt="">` : `<div class="fallback" style="font-size:12px">${x.t}</div>`;
+  const badge = !rough && x.badge ? `<span class="badge ${x.badge === 'Neu' ? 'neu' : ''}">${x.badge}</span>` : '';
+  const cap = `<div class="cap"><div class="t">${x.t}</div><div class="sl">${x.sl}</div>${v === 'c' && !rough ? `<div class="sl">${x.v}</div>` : ''}</div>`;
+  return v === 'b'
+    ? `<div class="pc b" style="width:${w}px"><div class="art">${art}${badge}${cap}</div></div>`
+    : `<div class="pc ${v}" style="width:${w}px"><div class="art">${art}${badge}</div>${cap}</div>`;
+}
+const catalogRow = (v, rough) => `<div><div class="cards">${ROW.map((k) => card(v, k, 120, rough)).join('')}</div></div>`;
+
+function chat(v, state) {
+  const msg = (who, text, extra = '') => v === 'a'
+    ? (who === 'du' ? `<div class="u">${text}</div>` : `<div class="c"><i></i><div>${text}${extra}</div></div>`)
+    : `<div class="m"><i class="${who === 'du' ? '' : 'cl'}"></i><span>${who === 'du' ? 'Tom' : 'Claude'} <em>21:40</em></span><div>${text}${extra}</div></div>`;
+  let body = msg('du', 'Mach den Primär-Button etwas ruhiger.') + msg('claude', 'Zwei Varianten: a nimmt die Füllung zurück, b nur den Rand.', '<br><span class="open">Variante a öffnen</span>');
+  if (state === 'answering') body += msg('du', 'b, aber mit mehr Abstand.') + `<div style="color:#7d8392">Claude antwortet …</div>`;
+  if (state === 'error') body += msg('du', 'b, aber mit mehr Abstand.') + `<div style="color:#e0a96d">Nachricht nicht gesendet: Claude ist nicht erreichbar. <span class="open">Erneut senden</span></div>`;
+  return `<div class="host" style="grid-template-columns:300px;width:302px;flex:none"><div class="chat ${v}"><div class="hd"><span>Claude · Skizze components/button</span><span>✕</span></div><div class="msgs">${body}</div><div class="field"><span>Nachricht …</span><b>${state === 'answering' ? 'Stoppen' : 'Senden'}</b></div></div></div>`;
+}
+
+function titlebar(v, { os = 'linux', update = false, notice = false, w = 720 } = {}) {
+  const search = v === 'c' ? '<span class="ttl">studio · Title bar</span>' : `<span class="srch" style="width:${w < 700 ? 150 : 240}px;${w < 700 ? 'left:36%' : ''}">studio / Title bar</span>`;
+  const ctl = os === 'windows' ? '<span class="wn">–</span><span class="wn">□</span><span class="wn">✕</span>'
+    : os === 'macos' ? '' : '<span class="lx">–</span><span class="lx">□</span><span class="lx">✕</span>';
+  const lead = os === 'macos' ? '<span class="mac"><i></i><i></i><i></i></span>' : '';
+  const extra = (notice ? '<span class="rst">↕ Neu starten</span>' : '') + (update ? '<span class="upd">Update</span>' : '');
+  return `<div class="tb ${v}" style="width:${w}px">${lead}${search}<span class="end" ${os === 'windows' ? 'style="padding-right:0"' : ''}>${extra}${ctl}</span></div>`;
+}
+const titleOs = (v) => `<div class="tbs">${[['Linux', 'linux'], ['Windows', 'windows'], ['macOS', 'macos']].map(([n, os]) => `<div><div class="os">${n}</div>${titlebar(v, { os, update: os === 'linux' })}</div>`).join('')}</div>`;
+
+const EX = {
+  poster: {
+    part: 'components/poster-card', product: 'tomflix', base: ['components/badge', 'components/grid', 'components/picture'],
+    sub: ['components/poster-art', 'components/poster-caption'],
+    place: 'mit echten Plakaten und Titeln',
+    variants: ['a', 'b', 'c'],
+    note: { a: 'Beschriftung unter dem Plakat', b: 'Beschriftung auf dem Plakat', c: 'Beschriftung in eigener Leiste' },
+    explore: (v) => catalogRow(v, true),
+    worked: (v) => catalogRow(v, false),
+    checked: '5 Titel des Katalogs, alle Badges, Handy- und Desktop-Breite, ohne Plakat',
+    flag: { text: 'Vortex hat kein Plakat: der Titel steht als Ersatz im Plakatfeld und noch einmal darunter.', show: () => card('a', 'vortex', 96, false) },
+    heute: {
+      explore: 'Heute: Runde 1 hatte schon 9 Fälle × 2 Breiten je Variante (54 Kacheln), mit allen Badge-Arten. Die Notiz sagte „Round 1 draws rest only“.',
+      pick: 'Heute: „Übernehmen“ hat poster-card gemergt und zwei leere Sketches poster-art und poster-caption angelegt.',
+      merged: 'Heute: Der Katalog blieb an den offenen Unter-Sketches hängen (TS2307, dann OPEN-PART).',
+    },
+  },
+  title: {
+    part: 'components/title-bar', product: 'Studio', base: ['components/title-search', 'components/button', 'components/tooltip', 'components/error-toast'],
+    sub: [],
+    place: 'mit Studios echtem Suchfeld und den Fensterknöpfen von Linux',
+    variants: ['a', 'b', 'c'],
+    note: { a: 'Suchfeld in der Mitte', b: 'Suchfeld links', c: 'nur der Name des Parts, kein Suchfeld' },
+    explore: (v) => titlebar(v),
+    worked: (v) => titleOs(v),
+    checked: 'Linux mit drei Knopf-Anordnungen, Windows, macOS, Update, Neu starten, Neustart fehlgeschlagen, Hover, Druck und Fokus der Fensterknöpfe',
+    flag: { text: 'Neustart fehlgeschlagen: die Meldung steht rechts unter der Leiste. Du hast sie bisher nur hier gesehen.', show: () => `<div style="width:500px;flex:none">${titlebar('a', { update: true, notice: true, w: 500 })}<div class="toast"><b>Neustart fehlgeschlagen</b><br>Der Design-Server antwortet nicht. Das Log steht im Studio-Menü.</div></div>` },
+    heute: {
+      explore: 'Heute: Der erste Sketch hatte die Varianten a bis f; f wurde am 03.11. gemergt.',
+      pick: 'Heute: Nach dem Merge folgten 9 Edit-Sketches (z. B. pixel-trigger, arrow-padding, arrow-centre; notice-layer gemergt und zurückgenommen).',
+      merged: 'Heute: 38 Commits am Part; er zeichnet 29 Zustände.',
+    },
+  },
+  chat: {
+    part: 'components/agent-chat', product: 'Studio', base: ['components/button', 'components/textarea', 'components/loader'],
+    sub: [],
+    place: 'mitten in einem echten Gespräch',
+    variants: ['a', 'b'],
+    note: { a: 'Sprechblasen, du rechts, Claude links', b: 'Protokollzeilen wie der Kommentar-Thread' },
+    explore: (v) => chat(v, 'talk'),
+    worked: (v) => chat(v, 'talk'),
+    checked: 'Gespräch, leer, lange Nachricht, Claude antwortet, Fehler',
+    flag: { text: 'Fehler: Der Text „Nachricht nicht gesendet“ steht dort, wo sonst die nächste Antwort steht. Du hast ihn bisher nur hier gesehen.', show: () => chat('a', 'error') },
+    heute: {
+      explore: 'Heute: Runde 1 hatte schon 5 Zustände je Variante (Gespräch, leer, lang, antwortet, Fehler), bevor eine Richtung feststand.',
+      pick: 'Heute: Der Sketch steht „ready“ und ist nicht gemergt.',
+      merged: 'Heute: noch nicht erreicht.',
+    },
+  },
+};
+
+let ex = 'poster', i = 0;
+const tree = (e, sketch, extra = []) => `<div class="tree">
+  <div class="g">${e.product} · Sketches</div>${sketch ? `<div class="i sel"><span>${e.part}</span><span class="s ${sketch.c || ''}">${sketch.s}</span></div>` : '<div class="i"><span class="s">keine offenen</span></div>'}
+  <div class="g">${e.product} · Teile</div>${[...e.base.map((n) => ({ n })), ...extra].map((p) => `<div class="i ${p.isNew ? 'new' : ''} ${p.sel ? 'sel' : ''}"><span>${p.n}</span></div>`).join('')}</div>`;
+function frame(e, rows, head) {
+  let h = `<div class="frame">${head ? `<div></div><div class="fh">${head}</div>` : ""}`;
+  rows.forEach((r, j) => {
+    if (j) h += '<div class="line"></div>';
+    h += `<div class="rh"><span class="tag">Richtung ${r.v}</span><span class="note">${e.note[r.v]}</span>${r.btn || ''}</div><div>${r.body}</div>`;
+  });
+  return h + '</div>';
+}
+const page = (e, sub, body) => `<div class="pagev"><h2>${e.part}</h2><div class="sub">${sub}</div>${body}</div>`;
+
+function steps(e) {
+  return [
+    {
+      phase: 'ERKUNDEN', who: 'agent', say: `Der Agent legt ${e.part} an und zeichnet ${e.variants.length} klar verschiedene Richtungen, jede ${e.place}.`,
+      small: 'Grob, aber im echten Look des Produkts: echte Daten, nur der Ruhezustand. Keine Zustände, keine Randfälle, keine zweite Breite.',
+      heute: e.heute.explore,
+      tree: tree(e, { s: '● erkundet', c: 'run' }),
+      body: page(e, 'erkunden · wird gezeichnet', frame(e, e.variants.map((v, j) => ({ v, body: j ? '<div class="ph" style="width:420px;height:200px">wird gezeichnet</div>' : e.explore(v) })), '')),
+      agent: 'Agent ist fertig',
+    },
+    {
+      phase: 'ERKUNDEN', who: 'du', say: 'Du wählst eine Richtung. Dabei wird nichts gemergt.',
+      small: 'Jede Richtung ist eine Zeile: nur der Part, mit echten Daten. Du nimmst a.',
+      heute: e.heute.explore,
+      tree: tree(e, { s: 'Richtungen bereit' }),
+      body: page(e, `erkunden · ${e.variants.length} Richtungen`, frame(e, e.variants.map((v) => ({ v, body: e.explore(v), btn: `<button class="p ${v === 'a' ? 'next' : ''}" data-go="${v === 'a' ? 1 : ''}">Mit ${v} weiter</button>` })), '')),
+    },
+    {
+      phase: 'AUSARBEITEN', who: 'agent', say: 'Der Agent arbeitet nur a aus.',
+      small: `Er zeichnet die Zustände, die Breiten, die das Produkt hat, und die Randfälle aus den echten Daten. Ein frischer Prüfer schaut alles an: ${e.checked}.`,
+      heute: e.heute.explore,
+      tree: tree(e, { s: '● arbeitet a aus', c: 'run' }),
+      body: page(e, 'ausarbeiten · Richtung a', `${e.worked('a')}<div class="review"><span style="color:#8fb3ff">● Prüfer läuft</span></div>`),
+      agent: 'Agent ist fertig',
+    },
+    {
+      phase: 'AUSARBEITEN', who: 'du', say: 'a ist fertig. Du siehst es so, wie es im Produkt steht, und nur das, was dem Prüfer auffiel.',
+      small: 'Alles andere ist geprüft und bleibt zu, bis du es aufklappst.',
+      heute: e.heute.pick,
+      tree: tree(e, { s: 'bereit' }),
+      body: page(e, 'ausarbeiten · Richtung a · bereit', `${e.worked('a')}<div class="review"><div class="ok">✓ geprüft: ${e.checked}</div><div class="warn">Aufgefallen: 1</div><div class="row">${e.flag.show()}<div>${e.flag.text}</div></div></div><div style="margin-top:16px"><button class="p next" data-go="1">Übernehmen</button></div>`),
+    },
+    {
+      phase: 'MERGEN', who: 'du', say: `Ein Klick hat gemergt. ${e.part} ist ein Teil${e.sub.length ? ', zusammen mit seinen Unterteilen' : ''}.`,
+      small: e.sub.length ? `${e.sub.join(' und ')} sind in a entstanden und gehen mit. Kein offener Sketch bleibt zurück.` : 'Kein offener Sketch bleibt zurück.',
+      heute: e.heute.merged,
+      tree: tree(e, null, [...e.sub.map((n) => ({ n, isNew: true })), { n: e.part, isNew: true, sel: true }]),
+      body: page(e, 'gemergt', e.worked('a')),
+    },
+  ];
+}
+
+function render() {
+  const e = EX[ex], S = steps(e), s = S[i];
+  document.querySelectorAll('[data-ex]').forEach((b) => b.classList.toggle('on', b.dataset.ex === ex));
+  document.getElementById('dots').innerHTML = S.map((_, j) => `<span class="${j === i ? 'on' : j < i ? 'done' : ''}">${j + 1}</span>`).join('');
+  document.getElementById('say').innerHTML = `<div class="phase">${s.phase}</div><span class="who ${s.who}">${s.who === 'du' ? 'Du' : 'Agent'}</span>${s.say}<small>${s.small}</small>`;
+  document.getElementById('heute').textContent = s.heute;
+  document.getElementById('studio').innerHTML = s.tree + `<div>${s.body}${s.agent ? `<div class="agentbar">Hier arbeitet der Agent. <button class="next" data-go="1">${s.agent} →</button></div>` : ''}</div>`;
+}
+document.body.addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.ex) { ex = b.dataset.ex; return render(); }
+  if (b.id === 'back') { i = Math.max(0, i - 1); return render(); }
+  if (b.dataset.go) { i = Math.min(4, i + 1); render(); }
+});
+render();
+</script>
+</body>
+</html>
