@@ -298,7 +298,7 @@ The rewrite is only equivalent when the input declares a `booleanAttribute` tran
 
 A form that declares native submission is left alone (`action`, `ngNoForm`, `method="dialog"`) - the platform handles those. A `[type]` _binding_ is also left alone, since a template rule cannot resolve what it evaluates to.
 
-`no-literal-template-text` is off in `recommendedTemplate`; turn it on per project once its texts live in label constants or translations. It reports a text node, the static words of an interpolation (`{{ count() }} items`) and a literal `aria-label`, `aria-description`, `placeholder`, `alt` or `title`; text without a letter (`·`, `×`, `12`) passes. `allow` lists exact texts that may stay (a brand name), `ignoreElements` the elements whose content is skipped (default `code`, `pre`, `kbd`, `samp`, `script`, `style`).
+`no-literal-template-text` is off in `recommendedTemplate`; turn it on per project once its texts live in label constants or translations. It reports a text node, the static words of an interpolation (<code v-pre>{{ count() }} items</code>) and a literal `aria-label`, `aria-description`, `placeholder`, `alt` or `title`; text without a letter (`·`, `×`, `12`) passes. `allow` lists exact texts that may stay (a brand name), `ignoreElements` the elements whose content is skipped (default `code`, `pre`, `kbd`, `samp`, `script`, `style`).
 
 ```html
 <!-- ❌ fixed text -->
