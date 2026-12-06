@@ -236,9 +236,40 @@ const reloadSamplesOf = async (page) => {
 
   return page.evaluate(() => {
     window.__reloadSamples.stop = true;
+    const requests = performance
+      .getEntriesByType('resource')
+      .filter(({ name }) => /__design\/|frame\.html/.test(name))
+      .map(({ name, startTime, responseEnd }) => {
+        const url = new URL(name);
 
-    return window.__reloadSamples;
+        return {
+          path: url.pathname.endsWith('frame.html') ? 'frame.html' : url.pathname,
+          start: Math.round(startTime),
+          end: Math.round(responseEnd),
+        };
+      });
+
+    return { ...window.__reloadSamples, requests };
   });
+};
+
+const requestLineOf = (requests) => {
+  const byPath = new Map();
+
+  for (const { path, start, end } of requests) {
+    const seen = byPath.get(path) ?? { count: 0, first: start, lastEnd: end, max: 0 };
+
+    byPath.set(path, {
+      count: seen.count + 1,
+      first: Math.min(seen.first, start),
+      lastEnd: Math.max(seen.lastEnd, end),
+      max: Math.max(seen.max, end - start),
+    });
+  }
+
+  return [...byPath]
+    .map(([path, { count, first, lastEnd, max }]) => `${path} ${count}x @${first}-${lastEnd} max ${max} ms`)
+    .join(', ');
 };
 
 /** The first sample of each frame whose box differs from the box it first showed with, by more than the tolerance. */
@@ -338,7 +369,7 @@ const CASES = [
       await installReloadSampler(page);
       await page.evaluate((flag) => localStorage.setItem(flag, 'on'), RELOAD_SAMPLER);
       await page.reload();
-      const { screens, frames } = await reloadSamplesOf(page);
+      const { screens, frames, requests } = await reloadSamplesOf(page);
       const count = Math.max(0, ...frames.map((sample) => sample.frames.length));
       const named = screens.map(({ at, screen }) => ({
         at,
@@ -351,8 +382,10 @@ const CASES = [
 
       if (shots) await page.screenshot({ path: join(shots, 'placeholder-sizes-hero-reload.png') });
 
+      const ok = count > 0 && order === 'splash > frames' && moved.length === 0;
+
       return {
-        ok: count > 0 && order === 'splash > frames' && moved.length === 0,
+        ok,
         detail: `${count} frames; screens ${named.map(({ at, screen }) => `${screen} @${at}`).join(' > ')}${
           extra.length > 0 ? `; ${extra.length} extra screens` : ''
         }; ${
@@ -362,7 +395,7 @@ const CASES = [
                 .slice(0, 6)
                 .map(({ from, to }) => `${from.key} ${boxLineOf(from)} then ${boxLineOf(to)}`)
                 .join(', ')}`
-        }`,
+        }${ok ? '' : `; page requests ${requestLineOf(requests)}`}`,
       };
     },
   },
