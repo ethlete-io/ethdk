@@ -60,6 +60,11 @@ const STUDIO_SPLASH_DEF = /* @__PURE__ */ defineRootProvider(() => {
     shown: up.asReadonly(),
     /** Fades the cover out once; later calls do nothing. */
     release,
+    /** Removes the cover at once, without the fade: for a view that is shot as soon as it renders. */
+    drop: () => {
+      up.set(false);
+      splash?.remove();
+    },
     /** Restarts the 15 s wait after which the cover lifts with the view still unsettled. */
     progress: () => progress$.next(),
   };

@@ -105,6 +105,18 @@ describe('DesignHarnessComponent', () => {
     ]);
   });
 
+  it('drops the Studio splash so no shot of the part shows the cover', async () => {
+    const splash = document.createElement('div');
+
+    splash.id = 'studio-splash';
+    document.body.append(splash);
+
+    const props = encodeURIComponent(JSON.stringify({ label: 'Tag' }));
+    await render(`?part=components%2Fchip&state=a&props=${props}`);
+
+    expect(document.getElementById('studio-splash')).toBeNull();
+  });
+
   it('mounts the part component inside the host element with the props as inputs', async () => {
     const props = encodeURIComponent(JSON.stringify({ label: 'Tag', removable: true }));
     const element = await render(`?part=components%2Fchip&state=removable&props=${props}`);

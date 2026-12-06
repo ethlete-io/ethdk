@@ -27,6 +27,7 @@ import { injectOverlayManager, OVERLAY_REF, OverlayRef } from '@ethlete/componen
 import { injectRenderer } from '@ethlete/core';
 import { catchError, from, map, Observable, of, tap } from 'rxjs';
 import { WINDOW_CHROME, WindowChrome } from '../../host/window';
+import { injectStudioSplash } from '../splash';
 import { DESIGN_HARNESS_PARTS } from './design-harness-parts';
 import {
   DESIGN_HARNESS_DIALOGS,
@@ -125,6 +126,8 @@ export class DesignHarnessComponent {
       : 'flow-root w-fit';
 
   constructor() {
+    injectStudioSplash().drop();
+
     effect(() => {
       const outlet = this.outlet();
       const state = this.state();
