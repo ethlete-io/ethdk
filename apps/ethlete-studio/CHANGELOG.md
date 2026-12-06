@@ -1,5 +1,16 @@
 # ethlete-studio
 
+## 0.2.0-next.57
+
+### Patch Changes
+
+- Add a comment on a whole sketch variant from its head; the inbox marks a sketch comment without a point as on the whole variant.
+- A whole-variant sketch comment goes stale only with its variant; an older sketch comment without a point shows on its state at 0,0.
+- Lint Studio templates for fixed visible text.
+- The sketches view shows the Live badge in the head of the live frame instead of the canvas corner.
+- Record and display the creator session for each sketch round and variant.
+- A part with motions shows its keyframe strip and timeline again in the System part view, and the timeline drives the live frame.
+
 ## 0.2.0-next.56
 
 ### Patch Changes
