@@ -1,5 +1,20 @@
 # @ethlete/studio
 
+## 0.1.0-next.18
+
+### Patch Changes
+
+- Add a comment on a whole sketch variant from its head; the inbox marks a sketch comment without a point as on the whole variant.
+- Studio displays sketch targets while their visual comparisons run and updates the comparison marks when results arrive.
+- `sketch ready` refuses a round that drops an interaction a variant draws, and hover, focus or active states an edit of a merged part writes outside a grid row beside rest.
+- `sketch ready` refuses hover, focus or active states drawn outside a grid row beside rest, and the guide asks picture cards for clearly visible interactions.
+- `et design product new --ground <#hex>` starts the colors foundation on that page background instead of pure black or white.
+- A failing file-change handler in a design server is logged instead of ending the server.
+- The design server's product lock names its holder by pid and thread, and a lock left by a terminated slow-run worker
+  thread no longer blocks the server.
+- A whole-variant sketch comment goes stale only with its variant; an older sketch comment without a point shows on its state at 0,0.
+- Record and display the creator session for each sketch round and variant.
+
 ## 0.1.0-next.17
 
 ### Patch Changes
