@@ -79,6 +79,7 @@ import { statesNotInComponentOf } from './rules/state-in-component';
 import { partRewritesOf } from './rules/part-rewrite';
 import { hardCodedColoursOf } from './rules/hard-coded-colour';
 import { accentPrimariesOf } from './rules/accent-primary';
+import { buttonLooksOnWrappersOf } from './rules/button-look-on-wrapper';
 import { compositionWithInteractionsOf } from './rules/composition';
 import { unknownInteractionsOf } from './rules/interactions';
 import { inlineUiInPageProblemsOf, inlineUiInPageWarningsOf } from './rules/inline-ui-in-page';
@@ -177,6 +178,7 @@ const RULES = [
   gluedInterpolationsOf,
   sdkAttributeValuesOf,
   sdkPrivateVarsOf,
+  buttonLooksOnWrappersOf,
   missingStateSentencesOf,
   stateGroupProblemsOf,
   sampleTextsOf,

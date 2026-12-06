@@ -68,6 +68,7 @@ import {
   changedStateCountLinesOf,
   noChangedStateLinesOf,
 } from './system/sketch/no-visible-change';
+import { unchangedClaimLinesOf } from './system/sketch/unchanged-claim';
 import { coverPartProblemOf, editCovers } from './system/sketch/covered-diffs';
 import { unviewedShotLinesOf, VariantChange } from './system/sketch/viewed-shots';
 import { addedDemoBackdropsOf, addedMissingStatesOf, addedUndeclaredControlsOf } from './system/complete';
@@ -1270,6 +1271,14 @@ const checkedAndReady = async (
       `${unchangedVariants.join('\n')}\n${sketch.target} draws a variant with no changed state - draw it before ready`,
     );
 
+  const claims = Array.isArray(changes) ? unchangedClaimLinesOf({ sketch: checked, changes }) : [];
+
+  if (claims.length > 0)
+    return readyRefused(
+      { product, sketch },
+      `${claims.join('\n')}\n${sketch.target} draws a variant that says it is unchanged but is not - fix it before ready`,
+    );
+
   const unviewed = Array.isArray(changes)
     ? unviewedShotLinesOf({
         target: context.target,
@@ -2197,11 +2206,14 @@ const noChangedStateLines = async (options: {
 
   changedStateCountLinesOf({ sketch: shots.sketch, changes }).forEach((line) => console.log(line));
 
-  return noChangedStateLinesOf({
-    sketch: shots.sketch,
-    changes,
-    noVisibleChange: args.flags.has('--no-visible-change'),
-  });
+  return [
+    ...noChangedStateLinesOf({
+      sketch: shots.sketch,
+      changes,
+      noVisibleChange: args.flags.has('--no-visible-change'),
+    }),
+    ...unchangedClaimLinesOf({ sketch: shots.sketch, changes }),
+  ];
 };
 
 const TYPECHECKS_AT_ONCE = 4;
