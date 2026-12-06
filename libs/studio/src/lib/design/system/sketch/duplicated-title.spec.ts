@@ -72,4 +72,14 @@ describe('duplicatedTitleWarningsOf', () => {
     expect(warnings[0]).toContain('logo');
     expect(warnings[0]).toContain('drop the separate title');
   });
+
+  it('keeps the existing picture in the today preview', async () => {
+    // A title fix in the source preview must preserve the picture the user is comparing.
+    const { product, sketch } = titleCardSketch();
+
+    const warnings = await duplicatedTitleWarningsOf({ product, sketch, load, pictureOf });
+
+    expect(warnings[0]).toContain('keep the existing picture in a "today" preview and drop the separate title');
+    expect(warnings[0]).toContain('only swap it if the round asks for a different picture');
+  });
 });

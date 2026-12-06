@@ -116,6 +116,43 @@ describe('et design mcp', () => {
     expect(await call({ topic: 'nope' })).toMatchObject({ result: { isError: true } });
   });
 
+  it('puts a reused control’s look on the control itself', async () => {
+    // SDK button properties registered with inherits: false cannot pick up values from a host wrapper.
+    const answer = await call({
+      target: '/w',
+      run: vi.fn(),
+      name: 'design_guide',
+      args: { topic: 'order-and-design-system' },
+    });
+
+    expect(answer.result.content[0]?.text).toMatch(
+      /control's own part or a dedicated component[\s\S]*Set radius, padding and height on the control itself[\s\S]*inherits: false/,
+    );
+  });
+
+  it('requires a same-scale source comparison before ready', async () => {
+    // Studio can fit narrow previews at a larger scale and hide a size mismatch.
+    const answer = await call({ target: '/w', run: vi.fn(), name: 'design_guide', args: { topic: 'shots' } });
+
+    expect(answer.result.content[0]?.text).toMatch(
+      /Before `sketch ready`[\s\S]*state or variant described as "unchanged" or "today"[\s\S]*existing render or template[\s\S]*same scale/,
+    );
+  });
+
+  it('requires a source preview and a round note for redesigns', async () => {
+    // A round can change the treatment without changing the source media used to judge it.
+    const answer = await call({
+      target: '/w',
+      run: vi.fn(),
+      name: 'design_guide',
+      args: { topic: 'products-and-sketches' },
+    });
+
+    expect(answer.result.content[0]?.text).toMatch(
+      /redesign an existing part[\s\S]*one preview of today's look from its source[\s\S]*Keep its real media[\s\S]*round's note which changes it asks for/,
+    );
+  });
+
   it('refuses a call without a required input and runs nothing', async () => {
     const run = vi.fn<ToolRunner>();
     const answer = await call({ target: '/w', run, name: 'sketch_ready', args: { part: 'components/button' } });

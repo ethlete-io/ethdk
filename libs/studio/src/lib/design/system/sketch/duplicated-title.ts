@@ -93,8 +93,9 @@ export const duplicatedTitleWarningsOf = async (options: {
       if (doubled.length > 0)
         warnings.push(
           `${sketch.target} ${variant}: ${target} ${statesText(doubled)} draws a title of its own next to an image ` +
-            `marked ${CARRIES_TITLE} - drop the separate title and let the picture carry it, or swap the picture ` +
-            `for one without the title (and drop the marker) under the title you draw`,
+            `marked ${CARRIES_TITLE} - keep the existing picture in a "today" preview and drop the separate title. ` +
+            `In other previews you can use a picture without the title and drop the marker. ` +
+            `For a redesign, only swap it if the round asks for a different picture.`,
         );
     }
 
