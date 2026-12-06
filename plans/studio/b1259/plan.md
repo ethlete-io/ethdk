@@ -66,3 +66,6 @@ reason each, listed to Tom via doc. Nothing deleted before his ok.
 - Q20 (41287d11e7): with single-word ids registered (PART, BASE, SKETCH, NOTE), the check summary prints
   count lines like "PART 0" next to the "PART <product> ..." lines. The summary must not print ambiguous
   count lines for single-word ids. Doc 06.12.: not urgent.
+- Badge merge (77ed4bf643): a merge that drops states leaves their hashes in implemented.json (16 for
+  approved/awaiting-approval/awaiting-sub-parts on components/sketch-status-badge). The merge must drop the
+  implemented hashes of states it removes. Doc 06.12.: finding, not blocking.
