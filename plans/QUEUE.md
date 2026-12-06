@@ -12,12 +12,6 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)). Der Builder 
 Geparkt: B1236 e2e „hero phone frames stand under their column heads from a cold load“ flakt (06.12.): Suspect: transposed() set by a late list-width measure under load, not reproduced; condition-wait candidate b1236-logs/new.mjs; wakes at the next red with that case.
 Geparkt: B1178 Timetrack-Kleinkram vom 03.12. (03.12.): (1)/(2)/(3)/(5) gebaut (siehe git log); offen (4) Stand-in-Zeile „tracks/20261203_stage-rendering“ bekommt ein neues FIFAGG-Ticket, wacht auf, wenn sein Key da ist.
 
-Geparkt: B1157 iOS-Zurück-Wisch schließt nur das Match-Overlay / B1137 Kein Aufblitzen der alten Seite nach iOS-Zurück-Wisch (03.12., Platz für B1187/B1188): Sim-Nachweis da (siehe Commits); released (core next.87, cdk next.69, components next.120), in fifagg `next` seit 04.12.; wartet auf Toms Gerätetest auf dem iPhone.
-
-Geparkt: B1101 Zurück-Button im Scrollbereich bei Bruch-DPR auf fifa.gg (03.12., Platz für B1186): released in components next.110 / core next.83; wacht auf mit Toms fifagg-Release `next` → `master`, dann prüft fifagg prod mit `snf2.mjs`.
-
-Geparkt: B1142 Scrollbereiche bleiben sichtbar beim Schließen eines Overlays (iOS Safari), B1138 Autoplay-Ring hält bei Hover an, B1139 Akkordeon-Scroll weicht dem Nutzer-Scroll, B1140 Overlay aus einem PIP-Fenster verdeckt keine PIP-Fenster (03.12., Platz für B1183-B1185): gebaut, released (components next.115/116, cdk next.65), seit 02.12. auf fifagg-Staging (fifagg a0bfc094ef); wacht auf, wenn Tom auf Staging prüft.
-
 Geparkt: B676 Frame-Präsentation je Schicht (Spec-Blatt, Zoom-Sprung, Layout): Studio-Teil des Komponenten-Blatts reverted, Patch `.claude/handoffs/b676-sheet/studio-part.patch` plus `untracked/`; wartet auf Tom (Entscheidung Zoom 25.11.: Beschriftungen skalieren mit).
 
 Geparkt: B768 Kalte Sketch-Ansicht, slow-run-Worker-Speicher: Warmer Reload nicht nachgestellt; offen kalter Start (Mac 12,9-24,6 s) und Worker-Wachstum 861 → 1205 MB; wartet auf Mac-Lauf nach B894.
