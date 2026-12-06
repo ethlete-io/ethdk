@@ -76,7 +76,9 @@ const listingsSettled = async (page) => {
 const coldListings = async (page, slowFrame) => {
   if (slowFrame)
     await page.route(
-      (url) => url.pathname.endsWith('/frame.html') && slowFrame(url.searchParams.get('state') ?? ''),
+      (url) =>
+        url.pathname.endsWith('/frame.html') &&
+        slowFrame(url.searchParams.get('state') ?? '', url.searchParams.get('variant') ?? ''),
       (route) => setTimeout(() => route.continue().catch(() => undefined), SLOW_FRAME_MS),
     );
   await page.route(
@@ -124,6 +126,21 @@ const openSketch = async (page, studioUrl, target) => {
   );
   await page.goto(studioUrl);
   await page.waitForSelector('ethlete-variant-cell[data-sk-state] [data-sk-frame]', { timeout: CELLS_TIMEOUT_MS });
+};
+
+const SPLASH_TIMEOUT_MS = 20000;
+
+const splashUpOf = (page) =>
+  page.evaluate(() => {
+    const splash = document.getElementById('studio-splash');
+
+    return !!splash && Number(getComputedStyle(splash).opacity) > 0.01;
+  });
+
+const splashLifted = async (page) => {
+  const deadline = Date.now() + SPLASH_TIMEOUT_MS;
+
+  while (Date.now() < deadline && (await splashUpOf(page))) await page.waitForTimeout(100);
 };
 
 const layoutOf = (page) =>
@@ -255,6 +272,54 @@ const panThrough = async (page) => {
   for (let step = 0; step < 30; step++) await page.mouse.wheel(0, -300);
 };
 
+const titleCardCase = ({ name, slowFrame }) => ({
+  name,
+  target: 'components/title-card',
+  viewport: { width: 1344, height: 1120 },
+  slowFrame,
+  run: async (page) => {
+    await listingsSettled(page);
+    await page.waitForTimeout(LOAD_SETTLE_MS);
+    const coveredAtSettle = await splashUpOf(page);
+    await splashLifted(page);
+    const load = await layoutOf(page);
+
+    if (shots) await page.screenshot({ path: join(shots, 'placeholder-sizes-card-load.png') });
+
+    await page.waitForTimeout(PICTURE_DELAY_MS);
+    await panThrough(page);
+    await page.waitForTimeout(FINAL_SETTLE_MS);
+    const final = await layoutOf(page);
+    const settled = new Map(final.frames.map((frame) => [frame.key, frame]));
+    const differs = (shown, real) =>
+      Math.abs(shown / load.zoom - real / final.zoom) > (real / final.zoom) * SIZE_TOLERANCE;
+    const changed = load.frames.filter((frame) => {
+      const real = settled.get(frame.key);
+
+      return (
+        real &&
+        !UNESTIMATED_STATES.has(frame.key.split(' ')[1]) &&
+        (differs(frame.width, real.width) || differs(frame.height, real.height))
+      );
+    });
+    const compared = load.frames.filter(
+      (frame) => settled.has(frame.key) && !UNESTIMATED_STATES.has(frame.key.split(' ')[1]),
+    ).length;
+    const size = (frame, zoom) => `${Math.round(frame.width / zoom)}x${Math.round(frame.height / zoom)}`;
+
+    return {
+      ok: compared > 0 && changed.length === 0,
+      detail: `splash ${coveredAtSettle ? 'still up' : 'gone'} ${LOAD_SETTLE_MS} ms after the listings; zoom ${load.zoom} then ${final.zoom}; ${
+        changed.length === 0
+          ? `${compared} frames keep their load size`
+          : changed
+              .map((frame) => `${frame.key} ${size(frame, load.zoom)} then ${size(settled.get(frame.key), final.zoom)}`)
+              .join(', ')
+      }`,
+    };
+  },
+});
+
 const CASES = [
   {
     name: 'hero reload shows the splash, then every frame at its final box',
@@ -316,52 +381,11 @@ const CASES = [
       };
     },
   },
-  {
-    name: 'title card frames load at the size they settle on',
-    target: 'components/title-card',
-    viewport: { width: 1344, height: 1120 },
-    run: async (page) => {
-      await listingsSettled(page);
-      await page.waitForTimeout(LOAD_SETTLE_MS);
-      const load = await layoutOf(page);
-
-      if (shots) await page.screenshot({ path: join(shots, 'placeholder-sizes-card-load.png') });
-
-      await page.waitForTimeout(PICTURE_DELAY_MS);
-      await panThrough(page);
-      await page.waitForTimeout(FINAL_SETTLE_MS);
-      const final = await layoutOf(page);
-      const settled = new Map(final.frames.map((frame) => [frame.key, frame]));
-      const differs = (shown, real) =>
-        Math.abs(shown / load.zoom - real / final.zoom) > (real / final.zoom) * SIZE_TOLERANCE;
-      const changed = load.frames.filter((frame) => {
-        const real = settled.get(frame.key);
-
-        return (
-          real &&
-          !UNESTIMATED_STATES.has(frame.key.split(' ')[1]) &&
-          (differs(frame.width, real.width) || differs(frame.height, real.height))
-        );
-      });
-      const compared = load.frames.filter(
-        (frame) => settled.has(frame.key) && !UNESTIMATED_STATES.has(frame.key.split(' ')[1]),
-      ).length;
-      const size = (frame, zoom) => `${Math.round(frame.width / zoom)}x${Math.round(frame.height / zoom)}`;
-
-      return {
-        ok: compared > 0 && changed.length === 0,
-        detail: `zoom ${load.zoom} then ${final.zoom}; ${
-          changed.length === 0
-            ? `${compared} frames keep their load size`
-            : changed
-                .map(
-                  (frame) => `${frame.key} ${size(frame, load.zoom)} then ${size(settled.get(frame.key), final.zoom)}`,
-                )
-                .join(', ')
-        }`,
-      };
-    },
-  },
+  titleCardCase({ name: 'title card frames load at the size they settle on' }),
+  titleCardCase({
+    name: 'title card frames load at the size they settle on when one variant draws late',
+    slowFrame: (state, variant) => variant === 'c',
+  }),
 ];
 
 const picked = only ? CASES.filter(({ name }) => name.includes(only)) : CASES;
