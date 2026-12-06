@@ -11,6 +11,7 @@ You are the doc session. The rules are in `docs/process.md`; read it first. This
 
 1. `ListAgents`, then tell the builder (same repo, interactive) that you are the doc session.
 2. Read `plans/QUEUE.md`; drop a row a commit already finished. Tell the human in 2-4 German lines what is open.
+3. `node tools/scripts/check-queue-removals.mjs --audit <date of the last audit>`: a row that left the queue without its ID in the commit message goes back or is named.
 
 ## Talk
 
