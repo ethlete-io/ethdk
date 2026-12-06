@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -101,7 +110,9 @@ test('rr_checkout holds the whole history of a merge, also over an earlier shall
 
 test('rr_checkout repacks piled-up fetch packs and writes a commit-graph', () => {
   const { source, work, merge, checkoutWith } = mergeOverRelease();
-  const commits = gitSpawn(['-C', source, 'rev-list', '--reverse', merge], { encoding: 'utf8' }).stdout.trim().split('\n');
+  const commits = gitSpawn(['-C', source, 'rev-list', '--reverse', merge], { encoding: 'utf8' })
+    .stdout.trim()
+    .split('\n');
   for (const sha of commits) gitSpawn(['-C', work, '-c', 'fetch.unpackLimit=1', 'fetch', '--quiet', source, sha]);
   for (let index = 0; index < 6; index += 1) {
     put(source, `extra/${index}.md`, `${index}\n`);
