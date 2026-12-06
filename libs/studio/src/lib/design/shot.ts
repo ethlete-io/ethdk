@@ -1342,6 +1342,7 @@ export const createPartShooter = (options: {
           width: drawnWidth,
           sketch: sketchVariant,
           interaction: params.get('interaction'),
+          bare: params.has('bare'),
           params,
           want,
           onSource,

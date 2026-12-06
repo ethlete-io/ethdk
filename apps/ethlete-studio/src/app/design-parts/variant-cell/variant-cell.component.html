@@ -24,7 +24,6 @@
     [attr.data-sk-frame]="frameKey()"
     [attr.data-selected]="selected() ? '' : null"
     [attr.data-sk-cropped]="crop() ? '' : null"
-    [class]="FRAME_RING"
     [class.opacity-50]="dimmed()"
     class="group/sk-frame relative overflow-clip @container-size [overflow-clip-margin:8px]"
   >
@@ -34,7 +33,7 @@
       [style.height.px]="shownHeight()"
       [style.transform]="'scale(' + scale() + ')'"
       [class.overflow-hidden]="!!crop()"
-      class="pointer-events-none origin-top-left [--sk-stroke-scale:initial] [--sk-stroke:initial]"
+      class="pointer-events-none origin-top-left [--sk-stroke:initial]"
       data-sk-fit-inner
     >
       <div

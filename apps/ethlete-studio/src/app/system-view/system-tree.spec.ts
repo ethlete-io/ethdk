@@ -1766,6 +1766,25 @@ describe('sketchRowsOf', () => {
     ]);
   });
 
+  // Tom's B1213 decision: the sketch frame edge is the design edge.
+  it('fits a sketch frame and its picture to the design without the frame padding (B1213)', () => {
+    const card = part({ name: 'title-card', states: ['series-season'] });
+    const rows = sketchRowsOf({
+      port: 4400,
+      product: product([card]),
+      part: card,
+      sketch: sketch(),
+      variants: ['a'],
+      epoch: 1,
+      revision: 1,
+    });
+
+    for (const shot of rows.flatMap((row) => row.shots)) {
+      expect(new URL(shot.src).searchParams.has('bare')).toBe(true);
+      expect(new URL(shot.picture).searchParams.has('bare')).toBe(true);
+    }
+  });
+
   it('renews the Aktuell row only with its own revision, so a variant edit keeps its frames and pictures', () => {
     const button = part({ name: 'button' });
     const rows = sketchRowsOf({

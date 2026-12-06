@@ -1464,7 +1464,7 @@ export const seeFrame = (options: {
   ${
     options.undeclaredOnly
       ? `return {
-    controls: [], surfaces: [], found: ${discoverControls(true)}(root), items: [], overrides: [], backdrop: null,
+    controls: [], surfaces: [], found: ${discoverControls(true)}(root), items: [], overrides: [], backdrop: ${findDemoBackdrop(options.part)}(root),
   };`
       : `
   const partRoot = [root, ...root.querySelectorAll('[data-et-part]')].find((element) => (element.getAttribute('data-et-part') ?? '').split(' ').includes(${JSON.stringify(options.part)}));
@@ -1611,6 +1611,7 @@ const seeFrames = async (options: {
           controls: [],
           surfaces: [],
           found: found.found,
+          backdrop: found.backdrop,
         };
 
         return;
@@ -2080,11 +2081,14 @@ export const partsCompletenessOf = async (options: {
 
       const { definition, states, seen, refused, changes, owner, hash } = sight;
       if (options.undeclaredOnly)
-        return discoveryGapsOf({
-          part: key,
-          declared: declaredControlsOf(definition?.controls) ?? {},
-          frames: seen,
-        }).filter(isUndeclaredControlGap);
+        return [
+          ...discoveryGapsOf({
+            part: key,
+            declared: declaredControlsOf(definition?.controls) ?? {},
+            frames: seen,
+          }).filter(isUndeclaredControlGap),
+          ...(resolved.layer === 'pages' ? [] : demoBackdropGapsOf({ part: key, frames: seen })),
+        ];
 
       if (options.missingStatesOnly) {
         const excepted = withExceptions({
@@ -2225,7 +2229,11 @@ export const addedUndeclaredControlsOf = async (options: {
 
   const failed = new Map<string, CompletenessGap[]>();
 
-  for (const [part, gaps] of drawn.gaps) if (Array.isArray(gaps) && gaps.length > 0) failed.set(part, gaps);
+  for (const [part, gaps] of drawn.gaps) {
+    const undeclared = Array.isArray(gaps) ? gaps.filter(isUndeclaredControlGap) : [];
+
+    if (undeclared.length > 0) failed.set(part, undeclared);
+  }
 
   const merged = [...failed.keys()].filter((part) => product.parts.some((candidate) => partKeyOf(candidate) === part));
   const before =
@@ -2243,6 +2251,52 @@ export const addedUndeclaredControlsOf = async (options: {
       .filter((gap) => !details.has(gap.detail))
       .map((gap) => `${completenessGapLineOf(gap)} (variant ${sketch.variant})`);
   });
+
+  return { lines };
+};
+
+/**
+ * The `DEMO-BACKDROP` gaps a sketch variant adds to `parts`: a part root that paints the surface it sits on, which
+ * the merged part does not. Answers the gap lines, or why it could not draw.
+ */
+export const addedDemoBackdropsOf = async (options: {
+  target: string;
+  config: DesignConfig;
+  product: ResolvedProduct;
+  sketch: SketchVariant;
+  parts: string[];
+  warm?: WarmDraw;
+}): Promise<{ lines: string[] } | { unavailable: string }> => {
+  const { target, config, product, sketch, parts, warm } = options;
+  const backdropsOf = (gaps: CompletenessGap[] | string | undefined) =>
+    Array.isArray(gaps) ? gaps.filter((gap) => gap.code === 'DEMO-BACKDROP') : [];
+  const drawn = await partsCompletenessOf({
+    target,
+    config,
+    product,
+    parts,
+    sketch,
+    warm,
+    cached: true,
+    undeclaredOnly: true,
+  });
+
+  if ('unavailable' in drawn) return drawn;
+
+  const painted = parts.filter((part) => backdropsOf(drawn.gaps.get(part)).length > 0);
+  const merged = painted.filter((part) => product.parts.some((candidate) => partKeyOf(candidate) === part));
+  const before =
+    merged.length > 0
+      ? await partsCompletenessOf({ target, config, product, parts: merged, warm, cached: true, undeclaredOnly: true })
+      : null;
+
+  if (before && 'unavailable' in before) return before;
+
+  const lines = painted
+    .filter((part) => backdropsOf(before?.gaps.get(part)).length === 0)
+    .flatMap((part) =>
+      backdropsOf(drawn.gaps.get(part)).map((gap) => `${completenessGapLineOf(gap)} (variant ${sketch.variant})`),
+    );
 
   return { lines };
 };

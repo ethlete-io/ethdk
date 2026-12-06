@@ -1,6 +1,5 @@
 import { dirname } from 'path';
 import { pngSizeOf } from '../../contact-sheet';
-import { FRAME_FIT_PADDING } from '../../frame-fit-padding';
 import { PictureOf } from '../../merge-compare';
 import { NotKeptError } from '../../shot';
 import { readPictures, StateSizes } from '../accepted-pictures';
@@ -79,9 +78,7 @@ export const shotFramesOf = async ({
   const recordedOf = (shot: Omit<ShotFrame, 'frame'>) => {
     const size = isProductFit(shot) ? recorded[shot.state] : undefined;
 
-    return size
-      ? [{ ...shot, frame: { width: size.width + 2 * FRAME_FIT_PADDING, height: size.height + 2 * FRAME_FIT_PADDING } }]
-      : [];
+    return size ? [{ ...shot, frame: { width: size.width, height: size.height } }] : [];
   };
   const pictureOfShot = (shot: Omit<ShotFrame, 'frame'>, { scheme, kept }: { scheme: string; kept?: 'size' }) =>
     pictureOf({
@@ -92,6 +89,7 @@ export const shotFramesOf = async ({
       width: shot.width,
       sketch: shot.variant === null ? null : { target: sketch.target, variant: shot.variant },
       interaction: null,
+      ...(shot.preset === null && shot.width === null ? { bare: true } : {}),
       params: new URLSearchParams({ scheme }),
       ...(kept ? { kept } : {}),
     });

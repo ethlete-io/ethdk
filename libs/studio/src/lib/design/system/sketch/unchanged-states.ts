@@ -109,6 +109,7 @@ const drawsTheSame = async (options: {
           part: key,
           state,
           ...frame,
+          ...(frame.preset === null && frame.width === null ? { bare: true } : {}),
           sketch: drawn,
           params: new URLSearchParams(),
         });
@@ -164,6 +165,7 @@ const keyOf = (options: {
       pictured,
       compareFrames,
       states,
+      'bare',
       ...(rests ? ['rests'] : []),
     ]),
   );

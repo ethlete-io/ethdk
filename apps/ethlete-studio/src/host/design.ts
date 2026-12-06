@@ -327,6 +327,8 @@ export type PartAddress = {
   fill?: string;
   /** Draws the part at the size of its content instead of the size of the frame. */
   fit?: boolean;
+  /** Fits the part to its content without the frame padding, in the frame and in its shot. */
+  bare?: boolean;
   /** With `variant`, draws the part as that variant of the sketch of `sketch` (a `<layer>/<name>`) has it. */
   sketch?: string;
   variant?: string;
@@ -349,6 +351,7 @@ export const partFrameUrl = (address: PartAddress) =>
   `http://localhost:${address.port}/frame.html?${partQuery(address)}${themeQuery(address)}` +
   (address.fill ? '' : '&fill=') +
   (address.fit ? '&fit' : '') +
+  (address.fit && address.bare ? '&bare' : '') +
   (address.epoch ? `&epoch=${address.epoch}` : '') +
   (address.revision ? `&revision=${address.revision}` : '');
 
@@ -361,6 +364,7 @@ export const partShotUrl = (address: PartAddress & { preset?: string; width?: nu
   `http://localhost:${address.port}/__design/shot?${partQuery(address)}` +
   (address.preset ? `&preset=${encodeURIComponent(address.preset)}` : '') +
   (address.width ? `&width=${address.width}` : '') +
+  (address.bare && !address.preset && !address.width ? '&bare' : '') +
   themeQuery(address) +
   (address.epoch ? `&epoch=${address.epoch}` : '') +
   (address.revision ? `&revision=${address.revision}` : '') +

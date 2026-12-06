@@ -18,11 +18,6 @@ const CUT_EDGE: Record<VariantCellEdge, string> = {
   left: 'inset-y-0 left-0 w-0 border-l-2',
 };
 
-// An outset ring is clipped by the frame in WebKit (no overflow-clip-margin), and a border or shadow under 1 px is
-// snapped (to 1 px, or to 0 in WebKit) before the zoom preview scales it, so the ring is a 1 px border scaled down.
-const FRAME_RING =
-  'after:pointer-events-none after:absolute after:top-0 after:left-0 after:size-[calc(100%/var(--sk-stroke-scale,1))] after:origin-top-left after:scale-(--sk-stroke-scale,1) after:border after:border-et-surface-border';
-
 // Chromium and WebKit rasterize a scaled-down iframe's 16 px dot-grid gradient tile as a solid grey fill once
 // the tile drops below one CSS pixel, so a cell this small shows its picture instead of the live frame.
 const THUMBNAIL_SCALE = 1 / 16;
@@ -75,7 +70,6 @@ export class VariantCellComponent {
   public stateLabelRef = viewChild<ElementRef<HTMLElement>>('stateLabel');
 
   protected readonly LABELS = SKETCHES_LABELS;
-  protected readonly FRAME_RING = FRAME_RING;
   protected readonly CUT_EDGE = CUT_EDGE;
 
   protected dimmed = computed(() => this.same() || this.inherited());

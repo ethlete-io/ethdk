@@ -70,7 +70,7 @@ import {
 } from './system/sketch/no-visible-change';
 import { coverPartProblemOf, editCovers } from './system/sketch/covered-diffs';
 import { unviewedShotLinesOf, VariantChange } from './system/sketch/viewed-shots';
-import { addedMissingStatesOf, addedUndeclaredControlsOf } from './system/complete';
+import { addedDemoBackdropsOf, addedMissingStatesOf, addedUndeclaredControlsOf } from './system/complete';
 import { discardSketch } from './system/sketch/discard-sketch';
 import { mergeSketch } from './system/sketch/merge';
 import { embedderCheckAroundMerge } from './system/sketch/merge-embedders';
@@ -1100,6 +1100,7 @@ const startedChecksOf = (
     weak: started(timedPhase('weak-states', () => weakStateWarnings(shots))),
     undeclared: started(timedPhase('undeclared', () => undeclaredLinesOf(shots))),
     missing: started(timedPhase('missing-states', () => missingStateLinesOf(shots))),
+    backdrops: started(timedPhase('demo-backdrop', () => demoBackdropLinesOf(shots))),
     regions: started(
       targetsInProduct({ product, sketch })
         ? timedPhase('region-check', () =>
@@ -1133,6 +1134,7 @@ type ReadyChecks = {
   weak: Promise<string[]>;
   undeclared: Promise<string[] | string>;
   missing: Promise<string[] | string>;
+  backdrops: Promise<string[] | string>;
   regions: Promise<RegionCheck | null>;
   changes: Promise<VariantChange[] | string | null>;
 };
@@ -1244,6 +1246,11 @@ const checkedAndReady = async (
       { product, sketch },
       `${missing.join('\n')}\n${sketch.target} drops a control state a completeness rule requires - draw it before ready`,
     );
+
+  const backdrops = await checks.backdrops;
+
+  if (typeof backdrops === 'string') return readyRefused({ product, sketch }, backdrops);
+  if (backdrops.length > 0) return readyRefused({ product, sketch }, `${backdrops.join('\n')}\n${DEMO_BACKDROP_LINE}`);
 
   const changes = await checks.changes;
   const forecast = autoMergeForecastOf(changes);
@@ -1708,7 +1715,7 @@ type VariantGapsOptions = {
 };
 
 type GapSource = {
-  addedOf: typeof addedUndeclaredControlsOf;
+  addedOf: typeof addedUndeclaredControlsOf | typeof addedDemoBackdropsOf;
   partsOf?: (variant: string, changed: string[]) => Promise<string[]>;
 };
 
@@ -1752,6 +1759,9 @@ export const undeclaredLinesOf = (options: VariantGapsOptions) =>
 
 const missingStateLinesOf = (options: VariantGapsOptions) =>
   addedGapLinesOf(options, { addedOf: addedMissingStatesOf });
+
+export const demoBackdropLinesOf = (options: VariantGapsOptions) =>
+  addedGapLinesOf(options, { addedOf: addedDemoBackdropsOf });
 
 const baseCommitOf = (options: { context: Context; product: ResolvedProduct; sketch: Sketch }) => {
   const { context, product, sketch } = options;
@@ -2218,6 +2228,9 @@ const checked = async (context: Context) => {
   }
 };
 
+const DEMO_BACKDROP_LINE =
+  'the sketch frame edge is the design edge: draw the part itself, with no stage or backdrop wrapper around it';
+
 const CHECK_FAILED_LINE =
   'sketch check failed: fix each problem above in the variant files (a TYPE-ERROR or a missing export is yours to fix too), then draw every variant of the sketch - a variant left as the stub `sketch new` wrote is not done and sketch ready refuses it. Report a tool fault only when a refusal is not caused by your files.';
 
@@ -2439,6 +2452,11 @@ const checkedShots = async (
       refuse(cases.refusals);
       cases.orders.forEach((order) => console.log(order));
       refuse(await timedPhase('same-states', () => sameStateLines({ target, config, product, sketch, warm: shots })));
+      const backdrops = await timedPhase('demo-backdrop', () =>
+        demoBackdropLinesOf({ target, config, product, sketch, warm: shots }),
+      );
+
+      refuse(typeof backdrops === 'string' ? [backdrops] : backdrops);
       refuse(await timedPhase('state-inner', () => stateInnerLines({ target, config, product, sketch, warm: shots })));
       refuse(
         await timedPhase('interaction-round', () =>

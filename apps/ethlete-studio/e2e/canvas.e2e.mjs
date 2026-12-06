@@ -5521,6 +5521,11 @@ const CASES = [
         const open = [];
 
         for (const frame of frames) {
+          if (!frame.ring) {
+            if (frame.cover !== 'frame') open.push(`#${frame.index}@${frame.bottom.toFixed(2)} on top ${frame.cover}`);
+            continue;
+          }
+
           const clip = {
             x: Math.round(frame.left + (frame.right - frame.left) * 0.2),
             y: Math.floor(frame.bottom) - 2,

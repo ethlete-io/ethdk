@@ -42,14 +42,15 @@ const sketch = { target: ZOOM_CHIP, layer: 'components' } as Sketch;
 const keptReset: PictureOf = async ({ state, sketch: variant }) => {
   if (state !== 'reset' || variant !== null) throw new Error('not kept');
 
-  return { png: blankPngOf(202, 62) } as SourcedPicture;
+  return { png: blankPngOf(170, 30) } as SourcedPicture;
 };
 
 const framesOf = (product: ReturnType<ReturnType<typeof checkout>['productOf']>) =>
   shotFramesOf({ product, sketch, part: ZOOM_CHIP, drawn: [{ variant: null, states: STATES }], pictureOf: keptReset });
 
 describe('shotFramesOf', () => {
-  it('sizes every fitted shot of the product the zoom-chip listing has no kept picture of from its pictures.json record', async () => {
+  // Tom's B1213 decision: the sketch frame edge is the design edge.
+  it('sizes every fitted shot of the product the zoom-chip listing has no kept picture of from its pictures.json record, without the frame padding', async () => {
     const { chip, productOf } = checkout();
     const product = productOf();
 
@@ -70,10 +71,10 @@ describe('shotFramesOf', () => {
     });
 
     expect(Object.fromEntries((await framesOf(productOf())).map(({ state, frame }) => [state, frame]))).toEqual({
-      reset: { width: 202, height: 62 },
-      'reset-hover': { width: 202, height: 62 },
-      'reset-active': { width: 202, height: 62 },
-      'reset-focus-visible': { width: 230, height: 117 },
+      reset: { width: 170, height: 30 },
+      'reset-hover': { width: 170, height: 30 },
+      'reset-active': { width: 170, height: 30 },
+      'reset-focus-visible': { width: 198, height: 85 },
     });
   });
 
@@ -154,10 +155,10 @@ describe('shotFramesOf', () => {
     const product = resolveProduct({ target, name: 'app-a', config: { schemes: ['dark'] } });
     const card = { target: 'components/title-card', layer: 'components' } as Sketch;
     const asked: string[] = [];
-    const pictureOf: PictureOf = async ({ kept, params }) => {
+    const pictureOf: PictureOf = async ({ kept, params, bare }) => {
       const scheme = params.get('scheme');
 
-      asked.push(`${scheme} ${kept}`);
+      asked.push(`${scheme} ${kept}${bare ? ' bare' : ''}`);
 
       return { png: scheme === 'light' ? blankPngOf(1032, 765) : blankPngOf(226, 335) } as SourcedPicture;
     };
@@ -171,14 +172,14 @@ describe('shotFramesOf', () => {
     });
 
     expect(frames.map(({ frame }) => frame)).toEqual([{ width: 226, height: 335 }]);
-    expect(asked).toEqual(['dark size']);
+    expect(asked).toEqual(['dark size bare']);
   });
 
   it('names each zoom-chip shot it leaves out with the draw it waited for, and each shot it lists', async () => {
     const { productOf } = checkout();
     const leftOut: LeftOutShot[] = [];
     const pictureOf: PictureOf = async ({ state, sketch: variant }) => {
-      if (state === 'reset' && variant === null) return { png: blankPngOf(202, 62) } as SourcedPicture;
+      if (state === 'reset' && variant === null) return { png: blankPngOf(170, 30) } as SourcedPicture;
       if (state === 'reset-hover') throw new NotKeptError('held', 12600);
 
       throw new NotKeptError('not kept');

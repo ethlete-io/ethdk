@@ -11,6 +11,7 @@ import {
   variantsThatDoNotLoad,
 } from './ready-shots';
 import { designSketch } from './sketch-command';
+import { addedDemoBackdropsOf } from './system/complete';
 import { renderIssuesOf } from './system/render-check';
 import { WarmDraw } from './warm-draw';
 
@@ -38,6 +39,11 @@ vi.mock('./ready-shots', () => {
     variantDeclaredActions: async () => undefined,
   };
 });
+
+vi.mock('./system/complete', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./system/complete')>()),
+  addedDemoBackdropsOf: vi.fn(async () => ({ lines: [] as string[] })),
+}));
 
 vi.mock('./system/sketch/viewed-shots', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./system/sketch/viewed-shots')>()),
@@ -106,6 +112,7 @@ const shotWarms = () => [
   ...vi.mocked(identicalRenderLines).mock.calls.map(([options]) => options.warm),
   ...vi.mocked(restLikeStateWarnings).mock.calls.map(([options]) => options.warm),
   ...vi.mocked(variantChangesShown).mock.calls.map(([options]) => options.warm),
+  ...vi.mocked(addedDemoBackdropsOf).mock.calls.map(([options]) => options.warm),
 ];
 
 describe('sketch check', { timeout: 120_000 }, () => {
@@ -119,13 +126,14 @@ describe('sketch check', { timeout: 120_000 }, () => {
     vi.mocked(identicalRenderLines).mockClear();
     vi.mocked(restLikeStateWarnings).mockClear();
     vi.mocked(variantChangesShown).mockClear();
+    vi.mocked(addedDemoBackdropsOf).mockClear();
     vi.mocked(renderIssuesOf).mockClear();
 
     await designSketch({ target, argv: ['check', ID, '--product', 'acme'], invocation: 'et design', warm });
 
     const warms = shotWarms();
 
-    expect(warms).toHaveLength(4);
+    expect(warms).toHaveLength(5);
     expect(new Set(warms).size).toBe(1);
     expect(warms[0]).toMatchObject({ server: warm.server, queue: warm.queue, perRun: true });
     expect(vi.mocked(renderIssuesOf).mock.calls[0]?.[0].warm).toBe(warm);
@@ -138,12 +146,13 @@ describe('sketch check', { timeout: 120_000 }, () => {
     vi.mocked(identicalRenderLines).mockClear();
     vi.mocked(restLikeStateWarnings).mockClear();
     vi.mocked(variantChangesShown).mockClear();
+    vi.mocked(addedDemoBackdropsOf).mockClear();
 
     await designSketch({ target, argv: ['check', ID, '--product', 'acme'], invocation: 'et design' });
 
     const warms = shotWarms();
 
-    expect(warms).toHaveLength(4);
+    expect(warms).toHaveLength(5);
     expect(new Set(warms).size).toBe(1);
     expect(warms[0]?.perRun).toBe(true);
   });

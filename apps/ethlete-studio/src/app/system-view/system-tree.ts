@@ -1534,8 +1534,8 @@ export const sketchRowsOf = ({
               ? { sameAsRest: true }
               : {}),
             ...(restOf.length > 0 ? { restOf } : {}),
-            src: partFrameUrl({ ...address, ...(size === null ? { fit: true } : {}) }),
-            picture: partShotUrl({ ...address, preset: sized.preset, width: sized.width }),
+            src: partFrameUrl({ ...address, ...(size === null ? { fit: true } : {}), bare: true }),
+            picture: partShotUrl({ ...address, preset: sized.preset, width: sized.width, bare: true }),
             place: { state, ...(size === null ? {} : { size }) },
             ...(sized.width !== undefined && sized.width !== cell.width ? { width: sized.width } : {}),
             ...(sketch.layer === 'pages' && sized.height !== undefined ? { height: sized.height } : {}),

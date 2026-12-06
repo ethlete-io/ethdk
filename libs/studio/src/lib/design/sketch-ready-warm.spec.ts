@@ -52,6 +52,7 @@ vi.mock('./system/sketch/region-check', async (importOriginal) => ({
 vi.mock('./system/complete', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./system/complete')>()),
   addedUndeclaredControlsOf: vi.fn(async () => ({ lines: [] })),
+  addedDemoBackdropsOf: vi.fn(async () => ({ lines: [] })),
 }));
 
 vi.mock('./system/sketch/viewed-shots', async (importOriginal) => ({

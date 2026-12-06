@@ -51,6 +51,8 @@ export type PictureOf = (options: {
   sketch: SketchVariant | null;
   interaction: string | null;
   params: URLSearchParams;
+  /** Fits a state drawn without preset and width to its content without the frame padding. */
+  bare?: boolean;
   boxes?: boolean;
   fresh?: boolean;
   priority?: DrawPriority;

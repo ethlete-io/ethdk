@@ -41,6 +41,16 @@ describe('VariantCellComponent', () => {
     expect(cell.querySelector('[data-sk-cut]')).toBeNull();
   });
 
+  // Tom's B1213 decision: the sketch frame edge is the design edge.
+  it('draws no ring around the frame, so its box is the box of the scaled design (B1213)', async () => {
+    const cell = await setup({ state: 'series-season', width: 170, height: 300, scale: 0.5 });
+    const frame = cell.querySelector<HTMLElement>('[data-sk-frame]');
+
+    expect(frame?.style.width).toBe('85px');
+    expect(frame?.style.height).toBe('150px');
+    expect([...(frame?.classList ?? [])].filter((name) => name.startsWith('after:'))).toEqual([]);
+  });
+
   it('shows the state name and sizes the frame by the scale', async () => {
     const cell = await setup({ state: 'hover-focus-visible', width: 300, height: 90, scale: 0.4 });
     const frame = cell.querySelector<HTMLElement>('[data-sk-frame]');

@@ -7,6 +7,7 @@ import { checkSystem } from './check-system';
 import {
   completenessGapLineOf,
   completenessGapsOf,
+  addedDemoBackdropsOf,
   addedUndeclaredControlsOf,
   bespokeReasonHintsOf,
   completenessOf,
@@ -1458,6 +1459,53 @@ export default definePart({
         parts: ['components/undeclared'],
       }),
     ).toEqual({ lines: [] });
+  }, 120_000);
+
+  it('names a demo backdrop a sketch variant wraps around its part, and not the bare drawing', async (context) => {
+    const { target, config, product } = checkout();
+
+    createSketch({ product, sketch: { layer: 'components', name: 'flat' }, variants: ['a', 'b'] });
+
+    const source = readFileSync(join(product.dir, 'components', 'flat', 'flat.ts'), 'utf8');
+    const drawnAs = (variant: string, drawing: string) =>
+      writeFileSync(
+        createSystemModules({ target, config }).partOf({
+          product: 'app-a',
+          part: 'components/flat',
+          sketch: { target: 'components/flat', variant },
+        })?.file ?? '',
+        drawing,
+      );
+
+    drawnAs(
+      'a',
+      source
+        .replace(
+          "drawing({ body: BODIES[state] ?? ''",
+          `drawing({ body: '<div class="aa-stage" style="padding:16px;background-color:var(--et-surface-background)">' + (BODIES[state] ?? '') + '</div>'`,
+        )
+        .replace('+ css })', "+ css + ':root { --et-surface-background: rgb(20 30 40); }' })"),
+    );
+    drawnAs('b', source);
+
+    const added = (variant: string) =>
+      addedDemoBackdropsOf({
+        target,
+        config,
+        product,
+        sketch: { target: 'components/flat', variant },
+        parts: ['components/flat'],
+      });
+    const wrapped = await added('a');
+
+    if ('unavailable' in wrapped) return context.skip(wrapped.unavailable);
+
+    expect(wrapped.lines).toEqual([
+      expect.stringMatching(
+        /^DEMO-BACKDROP components\/flat - rest, hovered, open: the part root div\.aa-stage paints .* \(variant a\)$/,
+      ),
+    ]);
+    expect(await added('b')).toEqual({ lines: [] });
   }, 120_000);
 
   it('checks the open sketch variant of a part with --variant, as unmerged but not unreviewed', async (context) => {
