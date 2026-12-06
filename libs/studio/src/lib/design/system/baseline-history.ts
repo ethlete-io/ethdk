@@ -1,6 +1,48 @@
 import { catFilesOf, git as gitText } from '../git-reader';
+import { AsyncLocalStorage } from 'async_hooks';
 import { existsSync, readFileSync } from 'fs';
 import { basename, dirname } from 'path';
+
+type BaselineHistory = { head: string; texts: string[] };
+
+const histories = new AsyncLocalStorage<Map<string, BaselineHistory>>();
+
+export const withBaselineHistory = <T>(run: () => T): T => histories.run(new Map(), run);
+
+const committedTextsOf = (file: string): string[] | null => {
+  const cwd = dirname(file);
+  const path = `./${basename(file)}`;
+  const git = (args: string[]) => gitText(args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+  const history = histories.getStore();
+  let head: string | undefined;
+  let versions: string[];
+
+  try {
+    head = history && git(['rev-parse', '--verify', 'HEAD']).trim();
+    const cached = history?.get(file);
+
+    if (cached && cached.head === head) return cached.texts;
+
+    versions = git(['log', '--format=%H', ...(head ? [head] : []), '--', path])
+      .split('\n')
+      .filter(Boolean);
+  } catch {
+    return null;
+  }
+
+  try {
+    const texts = catFilesOf(
+      versions.map((sha) => `${sha}:${path}`),
+      { cwd },
+    ).map((blob) => blob?.toString('utf8') ?? '');
+
+    if (head) history?.set(file, { head, texts });
+
+    return texts;
+  } catch {
+    return versions.map(() => '');
+  }
+};
 
 /** The entries of a baseline file's text, each as its name and the identity a committed version must hold. */
 export type BaselineIdentitiesOf = (text: string) => [name: string, identity: string][];
@@ -20,30 +62,11 @@ export const addedBaselineNamesOf = (options: {
 
   if (!existsSync(file)) return [];
 
-  const git = (args: string[]) => gitText(args, { cwd: dirname(file), stdio: ['ignore', 'pipe', 'pipe'] });
-  const path = `./${basename(file)}`;
-  let versions: string[];
+  const texts = committedTextsOf(file);
 
-  try {
-    versions = git(['log', '--format=%H', '--', path]).split('\n').filter(Boolean);
-  } catch {
-    return [];
-  }
+  if (texts === null) return [];
 
-  let blobs: (Buffer | null)[];
-
-  try {
-    blobs = catFilesOf(
-      versions.map((sha) => `${sha}:${path}`),
-      { cwd: dirname(file) },
-    );
-  } catch {
-    blobs = [];
-  }
-
-  const committed = versions.map(
-    (_, index) => new Set(identitiesOf(blobs[index]?.toString('utf8') ?? '').map(([, identity]) => identity)),
-  );
+  const committed = texts.map((text) => new Set(identitiesOf(text).map(([, identity]) => identity)));
 
   return identitiesOf(readFileSync(file, 'utf8'))
     .filter(([, identity]) =>

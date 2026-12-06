@@ -3,9 +3,16 @@ import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { DESIGN_DIR } from '../design-config';
+import { withBaselineHistory } from './baseline-history';
 import { Problem } from './problem';
 import { resolveProduct } from './resolve-product';
-import { RULE_BASELINE_FILE, renderProblemOf, ruleBaselineOf, withBaselineShrink } from './rule-baseline';
+import {
+  addedRuleBaselineEntriesOf,
+  RULE_BASELINE_FILE,
+  renderProblemOf,
+  ruleBaselineOf,
+  withBaselineShrink,
+} from './rule-baseline';
 import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 
 const checkout = () => {
@@ -181,5 +188,26 @@ describe('rule baseline', () => {
     expect(found.problems.map((problem) => problem.message)).toEqual([
       'components/chip: size was added to the rule baseline - it may only shrink',
     ]);
+  });
+
+  it('sees working baseline edits and new commits within a cached check', () => {
+    const { product, commit, writeBaseline } = checkout();
+    const existing = { 'CONTROL-STATE': { 'components/rail: section': entry } };
+    writeBaseline(existing);
+    commit();
+
+    withBaselineHistory(() => {
+      expect(addedRuleBaselineEntriesOf(product())).toEqual([]);
+      writeBaseline({ 'CONTROL-STATE': { ...existing['CONTROL-STATE'], 'components/chip: remove': entry } });
+      expect(addedRuleBaselineEntriesOf(product())).toEqual(['CONTROL-STATE components/chip: remove']);
+
+      writeBaseline({ ...existing, 'DROPPED-PROP': { 'components/chip: size': entry } });
+      commit();
+      writeBaseline({
+        ...existing,
+        'DROPPED-PROP': { 'components/chip: size': entry, 'components/chip: color': entry },
+      });
+      expect(addedRuleBaselineEntriesOf(product())).toEqual(['DROPPED-PROP components/chip: color']);
+    });
   });
 });

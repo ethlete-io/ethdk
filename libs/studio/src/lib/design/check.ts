@@ -16,6 +16,7 @@ import {
   lintGateLinesOf,
 } from './design-lint';
 import { checkRules, checkSystemRendered } from './system/check-system';
+import { withBaselineHistory } from './system/baseline-history';
 import { derivedLinksOf, writeDerivedLinks } from './system/derived-links';
 import { pagePropTakerOf } from './system/dropped-props';
 import { liveUncoveredOf, uncoveredFindingLineOf } from './system/live-uncovered';
@@ -464,16 +465,18 @@ const lintedCalls = (target: string) => {
 const renderedAndLinted = (options: Parameters<typeof checkSystemRendered>[0]) => {
   const ahead = new Map<string | undefined, Map<string, LintAhead>>();
 
-  return checkSystemRendered({
-    ...options,
-    afterEdits: options.parts ? undefined : (part) => ahead.set(part, lintAheadOf({ ...options, part })),
-    afterPart: async (part, code) => {
-      const lint = await lintedProducts({ ...options, part, ahead: ahead.get(part) });
-      const calls = part ? 0 : lintedCalls(options.target);
+  return withBaselineHistory(() =>
+    checkSystemRendered({
+      ...options,
+      afterEdits: options.parts ? undefined : (part) => ahead.set(part, lintAheadOf({ ...options, part })),
+      afterPart: async (part, code) => {
+        const lint = await lintedProducts({ ...options, part, ahead: ahead.get(part) });
+        const calls = part ? 0 : lintedCalls(options.target);
 
-      return code === 0 ? lint || calls : code;
-    },
-  });
+        return code === 0 ? lint || calls : code;
+      },
+    }),
+  );
 };
 
 const checkSinceBase = async (options: {
