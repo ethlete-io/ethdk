@@ -8,7 +8,12 @@ shots, frames, and the tree. The judge writes `findings.md` and `shots.json` int
 yarn client-run                                  # builds a scratch SDK (~5 min), runs, judges, removes the scratch
 yarn client-run --sdk <built sdk copy>           # reuses a scratch copy with dist/libs/{cli,agent-rules}
 yarn client-run --judge <run dir> [--sdk <dir>]  # judges an earlier run again, with that copy's cli
+yarn client-run --from-run <run dir> --order <file> --sdk-commit <sha>
 ```
+
+`--from-run` copies an earlier run's `tomflix` and `tomflix-home` into a new run dir, installs the SDK (built from
+`--sdk-commit`, default HEAD, or taken from `--sdk`), and lets a fresh agent work through `--order` instead of
+`order.md`. It does not judge; it registers the copy in Studio like a full run.
 
 `expect.json` names what the order asks for; the judge reports a missing sketch or a wrong variant count. Its
 `traps` list, per part, the traps 46 B shows; the order does not name them, and the judge reports each trap no

@@ -27,8 +27,9 @@ Status: open.
 ## G2 Fresh reviewer at ready
 
 `sketch ready` starts the reviewer itself as a separate process (`claude -p`, opus, fixed prompt), so it never drew
-the sketch. Input: shots only (variant shots, no source, no sketch text files), the task brief, shots of the product's
-merged parts and pages as context. Output per visible element: element, job, product part it follows; plus what
+the sketch. Input: shots only (variant shots, no source, no sketch text files), the task brief, and as context shots of the
+product's merged parts and pages, else of its open sketches and foundations; with none, the brief alone, never a
+block for missing screens. Output per visible element: element, job, product part it follows; plus what
 differs between the variants. Ready blocks when an element has no job, names a part the product lacks, the reviewer
 says it does not fit next to the existing screens, or the variants differ only trivially (colour or size swap).
 sketch.json stores the drawer's model id and the reviewer verdict side by side; Studio shows the verdict.
@@ -38,5 +39,14 @@ Status: open.
 
 ## Proof
 
-A fresh agent draws timeline (timeline-brief.md, brief 1 only) and chat (chat-brief.md), word for word, same model
-id. Reported as "ready for Tom: open <sketch> in Studio"; Tom judges the fit himself.
+Tom 06.12.: the proof runs in tomflix (client test); the Studio baselines are history only. Nothing in G0-G2 may assume
+Studio's own parts or screens: a fresh product with few screens must work.
+
+A fresh agent draws timeline and chat (tomflix-briefs.md), word for word, same model id, in a copy of the last client
+run. Baseline with the CLI built before G0; proof with G0-G2. Reported as "ready for Tom: open <sketch> in Studio";
+Tom judges the fit himself.
+
+## Rule audit
+
+All 113 rules classified (helps any product / Studio-only or single case / redundant once G0-G2 exist), one-line
+reason each, listed to Tom via doc. Nothing deleted before his ok.

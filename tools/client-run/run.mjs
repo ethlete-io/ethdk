@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { referenceAccentOf, referenceDarkGroundOf } from './accent.mjs';
 import { cliFreshnessOf, cliVersionIn, newestPublishedCli } from './cli-fresh.mjs';
@@ -17,11 +17,15 @@ import {
   RUN_RECORD,
 } from './due.mjs';
 import { writeImageSet } from './image-set.mjs';
+import { exportCommit } from '../scripts/commit-export.mjs';
+import { commitCopy } from '../scripts/scratch-checkout.mjs';
 import { SDK_LIBS } from './sdk-skew.mjs';
 import { registerInStudio, registrationOutcomeOf } from './studio-register.mjs';
 
 const USAGE = `usage: yarn client-run [--source <tomflix>] [--reference <old design>] [--out <dir>] [--sdk <built sdk copy>] [--titles <n>] [--model <m>]
        yarn client-run --judge <run dir> [--sdk <built sdk copy>]     judge an earlier run again, with that sdk's cli
+       yarn client-run --from-run <run dir> --order <file> [--sdk <dir> | --sdk-commit <sha>] [--model <m>]
+                                                         a fresh agent works on a copy of that run with another order
        yarn client-run --if-due [--max-age-days <n>] [...]            run only when the tool changed since the last run or it is old`;
 
 const here = import.meta.dirname;
@@ -39,6 +43,9 @@ const { values } = parseArgs({
     titles: { type: 'string', default: '12' },
     model: { type: 'string' },
     judge: { type: 'string' },
+    'from-run': { type: 'string' },
+    order: { type: 'string' },
+    'sdk-commit': { type: 'string' },
     'if-due': { type: 'boolean' },
     'max-age-days': { type: 'string', default: String(DEFAULT_MAX_AGE_DAYS) },
     help: { type: 'boolean', short: 'h' },
@@ -63,8 +70,16 @@ const stampOf = (date) => {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}-${two(date.getHours())}${two(date.getMinutes())}`;
 };
 
-const buildSdk = (dir) => {
-  run('node', [join(repo, 'tools/scripts/scratch-checkout.mjs'), dir]);
+const buildSdk = (dir, commit) => {
+  if (commit) {
+    const exported = exportCommit(repo, commit, 'client-run-sdk');
+    if (exported.error) {
+      console.error(`client-run: ${exported.error}`);
+      process.exit(1);
+    }
+    cpSync(exported.dir, dir, { recursive: true, verbatimSymlinks: true });
+    commitCopy(dir);
+  } else run('node', [join(repo, 'tools/scripts/scratch-checkout.mjs'), dir]);
   run('npx', ['nx', 'run-many', '-t', 'build', '-p', ...SDK_LIBS, '--outputStyle=static'], {
     cwd: dir,
     env: { ...process.env, NX_NO_CLOUD: 'true', NX_DAEMON: 'false' },
@@ -73,8 +88,8 @@ const buildSdk = (dir) => {
   return dir;
 };
 
-const runAgent = ({ runDir, target, model, env }) => {
-  const order = readFileSync(join(here, 'order.md'), 'utf8');
+const runAgent = ({ runDir, target, model, env, orderFile = join(here, 'order.md') }) => {
+  const order = readFileSync(orderFile, 'utf8');
   const claude = [
     'claude',
     '-p',
@@ -111,6 +126,46 @@ if (values.judge) {
   process.exit(0);
 }
 
+const headOf = (dir) => {
+  const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' });
+  return result.status === 0 ? result.stdout.trim() : null;
+};
+
+if (values['from-run']) {
+  const from = resolve(values['from-run']);
+  const orderFile = values.order && resolve(values.order);
+  if (!orderFile || !existsSync(orderFile) || !existsSync(join(from, 'tomflix'))) {
+    console.error('client-run: --from-run needs an earlier run dir with tomflix/ and --order <existing file>');
+    process.exit(1);
+  }
+  const runDir = join(resolve(values.out), stampOf(new Date()));
+  const target = join(runDir, 'tomflix');
+  if (existsSync(runDir)) {
+    console.error(`client-run: ${runDir} exists`);
+    process.exit(1);
+  }
+  mkdirSync(runDir, { recursive: true });
+  const sdkCommit = values.sdk ? null : (values['sdk-commit'] ?? headOf(repo));
+  writeFileSync(
+    join(runDir, RUN_RECORD),
+    `${JSON.stringify({ sdkCommit, fromRun: from, order: orderFile, startedAt: new Date().toISOString() }, null, 2)}\n`,
+  );
+  const sdk = values.sdk
+    ? resolve(values.sdk)
+    : buildSdk(join(homedir(), '.cache/ethlete-scratch', `client-run-sdk-${basename(runDir)}`), values['sdk-commit']);
+  const designEnv = designEnvOf(designToolOf(sdk));
+  run('cp', ['-a', '--reflink=auto', join(from, 'tomflix'), target]);
+  run('cp', ['-a', '--reflink=auto', join(from, 'tomflix-home'), `${target}-home`]);
+  run('bash', [join(cleanSlate, 'install-sdk.sh'), sdk, target]);
+  cpSync(orderFile, join(runDir, 'order.md'));
+  const status = runAgent({ runDir, target, model: values.model, env: designEnv, orderFile });
+  console.log(`client-run: agent exited ${status}`);
+  const registration = registrationOutcomeOf(registerInStudio({ target, env: designEnv }));
+  console.log(registration.line);
+  if (!values.sdk) run('node', [join(repo, 'tools/scripts/scratch-checkout.mjs'), '--remove', sdk]);
+  process.exit(status === 0 ? registration.exitCode : 1);
+}
+
 if (values['if-due']) {
   const last = lastRunOf(resolve(values.out));
   const clientCommits =
@@ -129,11 +184,6 @@ if (values['if-due']) {
   }
   console.log(`client-run: due - ${reason}`);
 }
-
-const headOf = (dir) => {
-  const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' });
-  return result.status === 0 ? result.stdout.trim() : null;
-};
 
 const cliSource = values.sdk
   ? {
