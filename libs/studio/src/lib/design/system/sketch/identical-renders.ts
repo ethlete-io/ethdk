@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { PictureOf } from '../../merge-compare';
 import { DRAWS_AT_ONCE } from '../../thumb';
+import { onGroundOf } from '../part-compare';
 import { BoxOf } from '../../variant-diff';
 import { inOrderAtOnce } from '../in-order-at-once';
 import { EDIT_NEW } from './edit-old-base';
@@ -59,7 +60,12 @@ const drawingOf = async (options: {
 
         frames.forEach((frame, index) => hash.update(JSON.stringify(frame)).update(pictures[index]?.png ?? ''));
 
-        return [state, { hash: hash.digest('hex'), shot: pictures[0]?.png ?? Buffer.alloc(0) }];
+        const first = pictures[0];
+
+        return [
+          state,
+          { hash: hash.digest('hex'), shot: first ? onGroundOf(first.png, first.ground) : Buffer.alloc(0) },
+        ];
       } catch {
         return state;
       }

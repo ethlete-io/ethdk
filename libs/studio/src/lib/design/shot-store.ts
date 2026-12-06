@@ -19,7 +19,7 @@ import { setTimeout as delay } from 'timers/promises';
 import { writeCacheEntry } from './cache-entry';
 import { pngSizeOf } from './contact-sheet';
 import { isRunning } from './is-running';
-import { PartAddress, PartMark, Picture, TextAmbient } from './shot';
+import { Ground, PartAddress, PartMark, Picture, TextAmbient } from './shot';
 import { CompareBoxes } from './system/compare-boxes';
 
 /** The part of a shot address that decides which files a shot draws from. */
@@ -58,7 +58,14 @@ type DrawLock = { pid: number; at: number; token: string };
 
 type Head = { key: string; code?: string; scope: string; inputs: [string, string | null][] };
 
-type Body = { marks: PartMark[]; boxes?: CompareBoxes; markup?: string; ambient?: TextAmbient; kept?: unknown };
+type Body = {
+  marks: PartMark[];
+  boxes?: CompareBoxes;
+  markup?: string;
+  ambient?: TextAmbient;
+  ground?: Ground;
+  kept?: unknown;
+};
 
 type Entry = Head & Body & { png: Buffer };
 
@@ -157,6 +164,9 @@ const lazyPictureOf = (size: SizedPicture['size'], load: () => Entry | null): Si
     },
     get ambient() {
       return entry().ambient;
+    },
+    get ground() {
+      return entry().ground;
     },
   };
 };
@@ -486,6 +496,7 @@ export const createShotStore = (options: {
     ...(entry.boxes ? { boxes: entry.boxes } : {}),
     ...(typeof entry.markup === 'string' ? { markup: entry.markup } : {}),
     ...(entry.ambient ? { ambient: entry.ambient } : {}),
+    ...(entry.ground ? { ground: entry.ground } : {}),
   });
 
   const readOf = (key: string, address: StoredAddress) => {
@@ -621,6 +632,7 @@ export const createShotStore = (options: {
           ...(picture.boxes === undefined ? {} : { boxes: picture.boxes }),
           ...(picture.markup === undefined ? {} : { markup: picture.markup }),
           ...(picture.ambient === undefined ? {} : { ambient: picture.ambient }),
+          ...(picture.ground === undefined ? {} : { ground: picture.ground }),
         },
       }),
     readKept: (key, address) => readOf(key, address)?.kept ?? null,

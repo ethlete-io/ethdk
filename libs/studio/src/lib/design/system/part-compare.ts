@@ -533,6 +533,34 @@ export const encodePng = (pixels: Pixels) => {
   ]);
 };
 
+const WHITE: readonly [number, number, number] = [255, 255, 255];
+
+/** `png` drawn opaque on `ground` (white without one), as Studio shows a transparent picture on its frame; `png` itself when it does not decode. */
+export const onGroundOf = (png: Buffer, ground: readonly [number, number, number] = WHITE) => {
+  let pixels: Pixels;
+
+  try {
+    pixels = decodePng(png);
+  } catch {
+    return png;
+  }
+
+  const data = Buffer.from(pixels.data);
+
+  for (let at = 0; at < data.length; at += 4) {
+    const alpha = (data[at + 3] as number) / 255;
+
+    for (let channel = 0; channel < 3; channel++)
+      data[at + channel] = Math.round(
+        (data[at + channel] as number) * alpha + (ground[channel] as number) * (1 - alpha),
+      );
+
+    data[at + 3] = 255;
+  }
+
+  return encodePng({ ...pixels, data });
+};
+
 /** How the app's picture of a state matches the design's within the anti-alias tolerance: `ok`, a size mismatch, or a count of differing pixels, with a diff picture unless `ok`. */
 export type PixelCompare =
   | { kind: 'ok' }

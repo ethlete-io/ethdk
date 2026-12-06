@@ -6,6 +6,7 @@ import { PictureOf } from '../../merge-compare';
 import { BoxOf } from '../../variant-diff';
 import { readConfig } from '../../design-config';
 import { DRAWS_AT_ONCE } from '../../thumb';
+import { decodePng, encodePng, onGroundOf } from '../part-compare';
 import { resolveProduct } from '../resolve-product';
 import { editHoldsOf } from './edit-sketch';
 import { identicalRenderLinesOf, identicalRendersOf, sketchRendersOf } from './identical-renders';
@@ -310,5 +311,41 @@ describe('identicalRenderLinesOf', () => {
     const renders = await identicalRendersOf({ product, sketch, load: withWinter, pictureOf: failingWinter, boxOf });
 
     expect(editHoldsOf(sketch, renders)).toBe(false);
+  });
+});
+
+describe('sketchRendersOf on the product surface', () => {
+  const WHITE = [255, 255, 255, 255];
+  const CLEAR = [0, 0, 0, 0];
+  const pngOf = (pixel: (x: number, y: number) => number[]) =>
+    encodePng({
+      width: 4,
+      height: 4,
+      data: Buffer.from(Array.from({ length: 16 }, (_, at) => pixel(at % 4, Math.floor(at / 4))).flat()),
+    });
+  const corner = (x: number, y: number) => (x === 0 || x === 3) && (y === 0 || y === 3);
+  const shots: Record<string, Buffer> = {
+    now: pngOf(() => [128, 128, 128, 255]),
+    a: pngOf((x, y) => (corner(x, y) ? CLEAR : WHITE)),
+    b: pngOf(() => WHITE),
+  };
+  const onWhiteBoxOf: BoxOf = async (before, after) => {
+    const [one, other] = [before, after].map((png) => decodePng(onGroundOf(png)).data);
+
+    return one?.equals(other ?? Buffer.alloc(0)) ? [] : [{ x: 0, y: 0, width: 4, height: 4 }];
+  };
+
+  it('tells a light pill from a light rectangle on a dark product surface, as the tomflix hero button', async () => {
+    const { product, sketch } = acme(['a', 'b']);
+    const pictureOf: PictureOf = async ({ sketch: drawn }) => ({
+      png: shots[drawn?.variant ?? 'now'] as Buffer,
+      marks: [],
+      ground: [0, 0, 0],
+    });
+
+    const renders = await sketchRendersOf({ product, sketch, load, pictureOf, boxOf: onWhiteBoxOf });
+
+    expect(renders.identical).toEqual([]);
+    expect(renders.alike).toEqual([]);
   });
 });

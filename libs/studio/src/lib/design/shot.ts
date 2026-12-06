@@ -258,9 +258,30 @@ export type Picture = {
   note?: string;
   /** The part root and each drawn overlay pane in a fitted, uncropped picture. */
   boxes?: CompareBoxes;
+  /** The opaque product surface (`--et-surface-background`) the frame root sits on, as RGB; absent when it is not opaque. */
+  ground?: Ground;
 };
 
 const CLIP_OUTSIDE = 'Clipped area is either empty or outside';
+
+/** An opaque colour as red, green and blue from 0 to 255. */
+export type Ground = [number, number, number];
+
+const GROUND_SCRIPT = `(() => {
+  const root = document.getElementById('root');
+  if (!root?.parentElement) return null;
+  const probe = document.createElement('div');
+  probe.style.backgroundColor = 'var(--et-surface-background)';
+  root.parentElement.appendChild(probe);
+  const fill = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  const context = document.createElement('canvas').getContext('2d');
+  if (!context) return null;
+  context.fillStyle = fill;
+  context.fillRect(0, 0, 1, 1);
+  const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+  return alpha === 255 ? [red, green, blue] : null;
+})()`;
 
 const AMBIENT_SCRIPT = `(() => {
   const root = document.getElementById('root');
@@ -868,6 +889,7 @@ export const createPartShooter = (options: {
             : "document.getElementById('root')?.innerHTML ?? null",
         );
         const ambient: unknown = await page.evaluate(AMBIENT_SCRIPT);
+        const ground: unknown = await page.evaluate(GROUND_SCRIPT);
         const picture: Picture = {
           png,
           ...(note ? { note } : {}),
@@ -875,6 +897,7 @@ export const createPartShooter = (options: {
           ...(boxes ? { boxes } : {}),
           ...(typeof markup === 'string' ? { markup } : {}),
           ...(ambient && typeof ambient === 'object' ? { ambient: ambient as TextAmbient } : {}),
+          ...(Array.isArray(ground) ? { ground: ground as Ground } : {}),
         };
         const ms = (from: number, to: number) => Math.round(to - from);
 
