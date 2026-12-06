@@ -730,27 +730,17 @@ describe('SketchViewComponent', () => {
       variantInfo: { ...ROUNDED.variantInfo, b: { ...ROUNDED.variantInfo.b, session: 'foreign-variant-session' } },
     };
     const { fixture, root } = await render(sketch, noComments);
-    const session = () => root.querySelector('[data-sk-round-session]');
     const component = fixture.componentInstance as unknown as {
       rounds: () => { value: string; label: string }[];
       pickRound: (key: string) => void;
     };
 
     expect(component.rounds().map((round) => round.label)).toEqual(['Runde 1 · First', 'Runde 2 · Second']);
-    expect(session()?.textContent?.trim()).toBe('maintain');
-    expect(session()?.getAttribute('title')).toBe('maintainer-session');
-    const variantSession = root.querySelector('[data-sk-row="b"] [data-sk-variant-session]');
-
-    expect(variantSession?.textContent?.trim()).toBe('foreign-');
-    expect(variantSession?.getAttribute('title')).toBe('foreign-variant-session');
-
     component.pickRound('r1');
     await settle(fixture);
 
     expect(root.querySelector('[data-sk-row="a"]')).not.toBeNull();
     expect(root.querySelector('[data-sk-row="b"]')).toBeNull();
-    expect(session()?.textContent?.trim()).toBe('client-s');
-    expect(session()?.getAttribute('title')).toBe('client-session');
     expect(JSON.parse(localStorage.getItem('ethlete-studio.call-view') ?? '{}').sketchViews).toEqual({
       'web sketch:components/card': { rounds: { r1: true, r2: false }, roundsFor: SKETCH.createdAt },
     });
@@ -765,8 +755,28 @@ describe('SketchViewComponent', () => {
 
     expect(root.querySelector('[data-sk-row="c"]')).not.toBeNull();
     expect(root.querySelector('[data-sk-row="a"]')).toBeNull();
-    expect(session()?.getAttribute('title')).toBe('newest-session');
-    expect(root.querySelector('[data-sk-row="c"] [data-sk-variant-session]')).toBeNull();
+  });
+
+  // Tom's decision (06.12., Q25): the sketch UI shows no session id; sketch.json keeps it for agents.
+  it('renders no session id of a round or a variant', async () => {
+    const sketch = {
+      ...ROUNDED,
+      rounds: ROUNDED.rounds.map((round) => ({ ...round, session: `${round.key}-session-1269e087` })),
+      variantInfo: {
+        ...ROUNDED.variantInfo,
+        b: { ...ROUNDED.variantInfo.b, session: 'foreign-variant-session' },
+      },
+    };
+    const { fixture, root } = await render(sketch, noComments);
+    const rounds = (fixture.componentInstance as unknown as { rounds: () => object[] }).rounds();
+    const shown = root.textContent ?? '';
+    const titles = [...root.querySelectorAll('[title]')].map((element) => element.getAttribute('title'));
+
+    for (const id of ['r1-session', 'r2-session', '1269e087', 'foreign-', 'unknown']) {
+      expect(shown).not.toContain(id);
+      expect(titles.join(' ')).not.toContain(id);
+    }
+    expect(JSON.stringify(rounds)).not.toContain('session');
   });
 
   // Decision: a live update keeps the round the user chose (B1068).

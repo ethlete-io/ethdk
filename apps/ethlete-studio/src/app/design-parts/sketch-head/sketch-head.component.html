@@ -62,22 +62,12 @@
             @for (option of rounds(); track option.value) {
               <et-menu-radio-item [value]="option.value" closeOnActivate>
                 {{ option.label }}
-                @if (option.session; as session) {
-                  <span [attr.title]="session.id" class="text-ui-sm text-et-surface-text-muted">{{
-                    session.short
-                  }}</span>
-                }
               </et-menu-radio-item>
             }
           </et-menu-radio-group>
         </et-menu>
       </ng-template>
     </div>
-  }
-  @if (roundSession(); as session) {
-    <span [attr.title]="session.id" class="text-ui-sm text-et-surface-text-muted" data-sk-round-session>{{
-      session.short
-    }}</span>
   }
   @if (commentable()) {
     <button
