@@ -44,6 +44,7 @@ import { createWarmPages } from './warm-pages';
 import { createShotBoard, shotKeyOf, shotViewMiddleware } from './shot-board';
 import { ShotStore, StoredAddress } from './shot-store';
 import { recordCache } from './timings';
+import { compareTraceName, trace, traced, tracedCompareStep, withCompareTrace } from './trace-log';
 
 export const SHOT_PATH = '/__design/shot';
 
@@ -725,6 +726,7 @@ export const createPartShooter = (options: {
   };
   const drawStarts = new WeakMap<Picture, number>();
   const drawSteps = new WeakMap<Picture, string>();
+  let compareShotId = 0;
   const motions = new Map<string, { drawn: Drawn; pictures: Promise<GroundedMotionPictures> }>();
   const boxes = new Map<string, Promise<ChangedBox[]>>();
   const shown = new Map<string, string>();
@@ -1001,8 +1003,10 @@ export const createPartShooter = (options: {
     const key = pictureKeyOf(options.key, options.params);
     const entry = cache.get(key);
     const kept = !options.fresh || entry?.drawing?.startedAt === null ? entry : undefined;
+    const traceName = compareTraceName();
 
     if (kept?.drawing && options.fresh) {
+      if (traceName) trace(`${traceName} joins a pending local fresh draw`);
       options.onSource?.('drawn');
       joinKept(kept, options.want);
 
@@ -1010,6 +1014,7 @@ export const createPartShooter = (options: {
     }
 
     if (kept) {
+      if (traceName) trace(`${traceName} uses a local shot promise`);
       recordCache(true);
       options.onSource?.('memory');
 
@@ -1023,6 +1028,7 @@ export const createPartShooter = (options: {
     recordCache(!!stored);
 
     if (stored) {
+      if (traceName) trace(`${traceName} hits disk`);
       options.onSource?.('disk');
 
       const shot = Promise.resolve(stored);
@@ -1072,7 +1078,10 @@ export const createPartShooter = (options: {
 
           return gone
             ? Promise.reject(gone)
-            : draw(browser, { frame, pageIndex }).then((picture) => {
+            : (traceName
+                ? traced(`${traceName} Chromium draw`, () => draw(browser, { frame, pageIndex }))
+                : draw(browser, { frame, pageIndex })
+              ).then((picture) => {
                 drawStarts.set(picture, startedAt);
 
                 return picture;
@@ -1090,7 +1099,11 @@ export const createPartShooter = (options: {
     let waited = false;
     const waits = !!shared && !!address && held === null;
     const shot = waits
-      ? shared.waitFor(key, { address, ms: loadScaledMs(DRAW_LIMIT_MS) }).then((answer) => {
+      ? tracedCompareStep('shot-store lock wait', () =>
+          shared.waitFor(key, { address, ms: loadScaledMs(DRAW_LIMIT_MS) }),
+        ).then((answer) => {
+          if (traceName)
+            trace(`${traceName} shot-store lock result ${'picture' in answer ? 'shared picture' : answer.why}`);
           if ('picture' in answer) {
             waited = true;
             ledger?.waited();
@@ -1449,7 +1462,14 @@ export const createPartShooter = (options: {
         }),
       };
 
-      return partShotOf({ ...options, want, onSource: (from) => (source = from) }).then((picture) => ({
+      const request = () => partShotOf({ ...options, want, onSource: (from) => (source = from) });
+      const compare = compareTraceName();
+      const name = compare
+        ? `${compare} shot ${++compareShotId} ${options.sketch?.variant ?? 'current'} ${options.state}`
+        : undefined;
+      const picture = name ? withCompareTrace(name, () => traced(name, request)) : request();
+
+      return picture.then((picture) => ({
         ...picture,
         source,
         drawnAt: drawStarts.get(picture) ?? null,

@@ -4,13 +4,18 @@ import { resolve } from 'path';
 import { pathToFileURL } from 'url';
 import { Worker } from 'worker_threads';
 import { packageFileOf } from '../../package-root';
+import { compareTraceName, trace } from '../../trace-log';
 import { PixelPair } from './change-box';
 
-export type PixelPairJob = { id: number; a: ArrayBuffer; b: ArrayBuffer };
+export type PixelPairJob = { id: number; a: ArrayBuffer; b: ArrayBuffer; tracing?: { name: string; posted: number } };
 
 export type PixelPairAnswer = { id: number; pair?: PixelPair; error?: string };
 
-type Pending = { resolve: (pair: PixelPair) => void; reject: (error: Error) => void };
+type Pending = {
+  resolve: (pair: PixelPair) => void;
+  reject: (error: Error) => void;
+  tracing?: PixelPairJob['tracing'];
+};
 
 type Slot = { worker: Worker; pending: Map<number, Pending> };
 
@@ -44,6 +49,10 @@ const startSlot = () => {
   slot.worker.on('message', ({ id, pair, error }: PixelPairAnswer) => {
     const pending = slot.pending.get(id);
 
+    if (pending?.tracing) {
+      const { name, posted } = pending.tracing;
+      trace(`${name} pixel pair ${id} answered after ${Math.round(performance.now() - posted)} ms`);
+    }
     slot.pending.delete(id);
     if (slot.pending.size === 0) slot.worker.unref();
     if (pair) pending?.resolve(pair);
@@ -78,8 +87,13 @@ export const comparePixelPair = (a: Buffer, b: Buffer): Promise<PixelPair> =>
         const slot = idlestSlot();
         const id = nextId++;
         const job: PixelPairJob = { id, a: ownCopyOf(a), b: ownCopyOf(b) };
+        const name = compareTraceName();
 
-        slot.pending.set(id, { resolve: settle, reject });
+        if (name) {
+          job.tracing = { name, posted: performance.now() };
+          trace(`${name} pixel pair ${id} posted to t${slot.worker.threadId} behind ${slot.pending.size} pending`);
+        }
+        slot.pending.set(id, { resolve: settle, reject, ...(job.tracing ? { tracing: job.tracing } : {}) });
         slot.worker.ref();
         slot.worker.postMessage(job, [job.a, job.b]);
       });

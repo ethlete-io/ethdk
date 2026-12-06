@@ -13,6 +13,7 @@ import { withinLimit } from './wait';
 import { loadScaledMs } from './system/no-verdict';
 import { pendingRequestsLineOf, trackPendingRequests } from './pending-requests';
 import { reportEmbedStall } from './embed-stall';
+import { compareTraceName, trace } from './trace-log';
 
 export const DRAW_TIMEOUT_MS = 15000;
 
@@ -278,6 +279,7 @@ type WaitingDraw = {
   drop: () => void;
   asked: number;
   turn: string | null;
+  traceName: string | undefined;
 };
 
 // Partial raster redraws only the invalidated part of a tile, so the anti-aliased edge of a rounded clip over an
@@ -422,6 +424,10 @@ export const createDrawQueue = (options: {
       if (!entry) return;
 
       const start = { lane, waitedMs: performance.now() - entry.asked, busyLanes: [...drawingLanes] };
+      if (entry.traceName)
+        trace(
+          `${entry.traceName} draw queue wait ${Math.round(start.waitedMs)} ms, lane ${lane}, busy lanes ${start.busyLanes.join(',') || 'none'}, turn ${entry.turn ?? 'none'}`,
+        );
 
       const stop = lane >= IDLE_LANE ? new AbortController() : null;
 
@@ -497,6 +503,7 @@ export const createDrawQueue = (options: {
         drop: () => undefined,
         asked,
         turn,
+        traceName: compareTraceName(),
       };
       const drawn = new Promise<T>((resolve, reject) => {
         let started = false;

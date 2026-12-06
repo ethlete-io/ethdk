@@ -97,7 +97,7 @@ import {
   unchangedForFoldOf,
 } from './system/sketch/unchanged-states';
 import { LeftOutShot, leftOutLineOf, LISTING_LOG_ENV, shotFramesOf } from './system/sketch/shot-frames';
-import { trace, traced, tracing } from './trace-log';
+import { trace, traced, tracedCompareStep, tracing, withCompareTrace } from './trace-log';
 import { SketchVariant } from './system/system-modules';
 
 export const SKETCHES_PATH = '/__design/sketches';
@@ -301,13 +301,20 @@ const inheritedOf = ({ base, drawn }: { base: string[]; drawn: string[] }) => {
 
 /** Maps `items` side by side, each started once the server could answer other requests, and stops once `signal` aborts. */
 const inTurns = async <TItem, TResult>(
-  { items, signal }: { items: readonly TItem[]; signal?: AbortSignal | undefined },
+  {
+    items,
+    signal,
+    traceTurn,
+  }: { items: readonly TItem[]; signal?: AbortSignal | undefined; traceTurn?: (item: TItem, waitedMs: number) => void },
   run: (item: TItem) => Promise<TResult>,
 ) => {
   const started: Promise<TResult>[] = [];
 
   for (const item of items) {
+    const asked = traceTurn ? performance.now() : 0;
+
     await setImmediate();
+    traceTurn?.(item, Math.round(performance.now() - asked));
     signal?.throwIfAborted();
 
     const result = run(item).then((value) => {
@@ -369,10 +376,12 @@ const comparedOf = async (options: {
 }): Promise<Awaited<ReturnType<typeof keptOf>>> => {
   if (options.problem) return { unchanged: [] };
 
-  const unchanged = await unchangedForFoldOf({ ...options, store: options.keptStates });
-  const kept = await keptComparisonOf({ ...options, pictured: !!options.pictureOf });
-  const sameAsRest = await sameAsRestOf(options);
-  const sameAsRestAtSizes = await sameAsRestAtSizesOf(options);
+  const unchanged = await tracedCompareStep('unchanged', () =>
+    unchangedForFoldOf({ ...options, store: options.keptStates }),
+  );
+  const kept = await tracedCompareStep('kept', () => keptComparisonOf({ ...options, pictured: !!options.pictureOf }));
+  const sameAsRest = await tracedCompareStep('rest', () => sameAsRestOf(options));
+  const sameAsRestAtSizes = await tracedCompareStep('rest at sizes', () => sameAsRestAtSizesOf(options));
 
   return {
     unchanged,
@@ -408,12 +417,16 @@ const partTargetsOf = async ({
   listingName: string;
 }) => {
   const traceTargets = tracing();
+  const targetName = `${listingName}: targets ${sketch.target} ${part}`;
   const traceTarget = <T>(step: string, run: () => Promise<T>) =>
-    traceTargets ? traced(`${listingName}: targets ${sketch.target} ${part} ${step}`, run) : run();
+    traceTargets ? traced(`${targetName} ${step}`, run) : run();
   const load: VariantPartLoader | undefined =
     loadPart &&
     (traceTargets
-      ? (options) => traceTarget(`module ${options.sketch?.variant ?? 'current'}`, () => loadPart(options))
+      ? (options) =>
+          traceTarget(`module ${options.sketch?.variant ?? 'current'}`, () =>
+            tracedCompareStep(`load module ${options.sketch?.variant ?? 'current'}`, () => loadPart(options)),
+          )
       : loadPart);
   const currentPart = product.parts.find((entry) => partKeyOf(entry) === part);
   const currentFile = currentPart?.file;
@@ -426,46 +439,58 @@ const partTargetsOf = async ({
         })
       : null;
 
-  const targets = await inTurns({ items: sketch.variants, signal }, async (variant) => {
-    const file = overlaySketch({ product, sketch, variant }).parts.find((entry) => partKeyOf(entry) === part)?.file;
+  const traceTurn =
+    traceTargets && compare
+      ? (variant: string, waitedMs: number) =>
+          trace(`${targetName} compare ${variant} pre-start event-loop wait ${waitedMs} ms`)
+      : undefined;
+  const targets = await inTurns(
+    { items: sketch.variants, signal, ...(traceTurn ? { traceTurn } : {}) },
+    async (variant) => {
+      const file = overlaySketch({ product, sketch, variant }).parts.find((entry) => partKeyOf(entry) === part)?.file;
 
-    if (!file || !load)
+      if (!file || !load)
+        return {
+          part,
+          variant,
+          states: [],
+          interactions: [],
+          ...(file ? {} : { error: `variant ${variant} has no part ${part}` }),
+        };
+
+      const reading = traceTurn ? performance.now() : 0;
+      const { states, interactions, problem, note, ...details } = await readPartModule({
+        part: { file },
+        product: product.name,
+        load: () => load({ file, product: product.name, sketch: { target: sketch.target, variant } }),
+        errorLocationOf,
+      });
+
+      const name = `${targetName} compare ${variant}`;
+      const compareVariant = () => comparedOf({ product, sketch, variant, load, pictureOf, keptStates, part, problem });
+
+      if (traceTurn) trace(`${name} pre-start module read ${Math.round(performance.now() - reading)} ms`);
+
       return {
         part,
         variant,
-        states: [],
-        interactions: [],
-        ...(file ? {} : { error: `variant ${variant} has no part ${part}` }),
+        states,
+        ...('widths' in details ? { widths: details.widths } : {}),
+        interactions,
+        ...(compare
+          ? await (traceTurn ? withCompareTrace(name, () => traced({ name }, compareVariant)) : compareVariant())
+          : {}),
+        ...(problem || !current || current.problem
+          ? {}
+          : { changes: variantChangesOf({ current, drawn: { states, note } }) }),
+        ...(problem || currentPart?.origin !== 'base' || !current || current.problem
+          ? {}
+          : inheritedOf({ base: current.states, drawn: states })),
+        ...(problem ? { error: problem } : {}),
+        ...('problemLocation' in details && details.problemLocation ? { errorLocation: details.problemLocation } : {}),
       };
-
-    const { states, interactions, problem, note, ...details } = await readPartModule({
-      part: { file },
-      product: product.name,
-      load: () => load({ file, product: product.name, sketch: { target: sketch.target, variant } }),
-      errorLocationOf,
-    });
-
-    return {
-      part,
-      variant,
-      states,
-      ...('widths' in details ? { widths: details.widths } : {}),
-      interactions,
-      ...(compare
-        ? await traceTarget(`compare ${variant}`, () =>
-            comparedOf({ product, sketch, variant, load, pictureOf, keptStates, part, problem }),
-          )
-        : {}),
-      ...(problem || !current || current.problem
-        ? {}
-        : { changes: variantChangesOf({ current, drawn: { states, note } }) }),
-      ...(problem || currentPart?.origin !== 'base' || !current || current.problem
-        ? {}
-        : inheritedOf({ base: current.states, drawn: states })),
-      ...(problem ? { error: problem } : {}),
-      ...('problemLocation' in details && details.problemLocation ? { errorLocation: details.problemLocation } : {}),
-    };
-  });
+    },
+  );
   const drawn = [
     ...(current && !current.problem ? [{ ...current, variant: null }] : []),
     ...targets.filter((entry) => !('error' in entry)),

@@ -21,6 +21,7 @@ import { pngSizeOf } from './contact-sheet';
 import { isRunning } from './is-running';
 import { Ground, PartAddress, PartMark, Picture, TextAmbient } from './shot';
 import { CompareBoxes } from './system/compare-boxes';
+import { compareTraceName, trace } from './trace-log';
 
 /** The part of a shot address that decides which files a shot draws from. */
 export type StoredAddress = Pick<PartAddress, 'product' | 'part' | 'sketch' | 'props'>;
@@ -525,6 +526,8 @@ export const createShotStore = (options: {
   const waitFor = async (key: string, { address, ms }: { address: StoredAddress; ms: number }): Promise<SharedDraw> => {
     const path = lockOf(key);
     const started = Date.now();
+    const traceName = compareTraceName();
+    let tracedOwner: number | undefined;
 
     for (;;) {
       const picture = read(key, address);
@@ -533,6 +536,10 @@ export const createShotStore = (options: {
 
       const lock = lockAt(path);
       const waitedMs = Date.now() - started;
+      if (traceName && typeof lock === 'object' && lock.pid !== tracedOwner) {
+        tracedOwner = lock.pid;
+        trace(`${traceName} shot-store lock owner pid ${lock.pid}, waiter pid ${process.pid}`);
+      }
       const ownerGone = typeof lock === 'object' && !isRunning(lock.pid);
       const tooOld =
         typeof lock === 'object'

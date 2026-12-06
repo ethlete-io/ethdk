@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'async_hooks';
 import { appendFileSync, mkdirSync } from 'fs';
 import { dirname } from 'path';
 import { monitorEventLoopDelay, performance } from 'perf_hooks';
@@ -33,25 +34,43 @@ export const trace = (line: string) => {
   }
 };
 
-/** Runs `run` and traces how long its promise took to settle, as `<name> <ms> ms` or `<name> failed after <ms> ms`. */
-export const traced = <T>(name: string, run: () => Promise<T>): Promise<T> => {
+/** Traces settlement wall time, with total thread CPU over the interval when passed a span object. */
+export const traced = <T>(span: string | { name: string }, run: () => Promise<T>): Promise<T> => {
+  const name = typeof span === 'string' ? span : span.name;
   const start = performance.now();
-  const msSince = () => Math.round(performance.now() - start);
+  const cpuStart = typeof span === 'string' ? null : cpuMs();
+  const elapsed = () => {
+    const wall = Math.round(performance.now() - start);
+
+    return cpuStart === null ? `${wall} ms` : `wall ${wall} ms, thread cpu ${Math.round(cpuMs() - cpuStart)} ms`;
+  };
 
   trace(`${name} start`);
 
   return run().then(
     (value) => {
-      trace(`${name} ${msSince()} ms`);
+      trace(`${name} ${elapsed()}`);
 
       return value;
     },
     (error: unknown) => {
-      trace(`${name} failed after ${msSince()} ms: ${error instanceof Error ? error.message : String(error)}`);
+      trace(`${name} failed after ${elapsed()}: ${error instanceof Error ? error.message : String(error)}`);
 
       throw error;
     },
   );
+};
+
+const compareTrace = new AsyncLocalStorage<string>();
+
+export const compareTraceName = () => compareTrace.getStore();
+
+export const withCompareTrace = <T>(name: string, run: () => T) => compareTrace.run(name, run);
+
+export const tracedCompareStep = <T>(step: string, run: () => Promise<T>): Promise<T> => {
+  const name = compareTraceName();
+
+  return name ? traced(`${name} ${step}`, run) : run();
 };
 
 const cpuMs = () => {
