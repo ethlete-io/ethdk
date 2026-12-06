@@ -1,5 +1,13 @@
 import { shownSketchRowsOf } from '@ethlete/studio/sketch-frames';
-import { ListedCall, ListedPart, ListedProduct, ListedSketch, ListedSketches, SHOT_SESSION } from '../../host/design';
+import {
+  ListedCall,
+  ListedPart,
+  ListedProduct,
+  ListedSketch,
+  ListedSketches,
+  rejectionOf,
+  SHOT_SESSION,
+} from '../../host/design';
 import listing from './__fixtures__/studio-listing.json';
 import studioPartUsers from './__fixtures__/studio-part-users.json';
 import { CanvasFrame, placeableFramesOf } from '../components/design-canvas/canvas-frame';
@@ -28,7 +36,6 @@ import {
   variantNoteOf,
   variantStatesOf,
 } from './system-tree';
-import { SYSTEM_TREE_LABELS } from '../i18n/system-labels';
 import { FrameRevisions, NO_FRAME_REVISIONS, frameRevisionsWith, revisionOf } from '../studio-view/frame-revisions';
 
 const SESSION = `&session=${SHOT_SESSION}`;
@@ -1629,55 +1636,26 @@ describe('picking a variant', () => {
     expect(canPick(sketch({ status: 'ready', problems }), 'b')).toBe(false);
   });
 
-  it('labels a variant its agent withdrew as withdrawn by the agent, and a designer rejection as rejected', () => {
+  it('shows a legacy withdrawn variant like any live variant, with no rejected mark', () => {
     const decidedAt = '2026-10-30T11:00:00.000Z';
     const button = part();
+    const withdrawn = { by: 'agent' as const, decidedAt, status: 'withdrawn' as const, withdrawnBy: 'model-x' };
     const judged = sketch({
-      variants: ['a', 'b'],
-      rejections: {
-        a: [{ by: 'designer', decidedAt, reason: 'zu laut' }],
-        b: [{ by: 'agent', decidedAt, reason: 'identisch mit a', status: 'withdrawn', withdrawnBy: 'model-x' }],
-      },
+      status: 'ready',
+      variants: ['a', 'b', 'c'],
+      rejections: { a: [{ by: 'designer', decidedAt, reason: 'zu laut' }], b: [withdrawn] },
     });
     const columns = sketchMatrixOf({ port: 4400, product: product([button]), part: button, sketch: judged }).columns;
     const columnOf = (key: string) => columns.find((column) => column.key === key);
 
+    expect(columns.map((column) => column.key)).toEqual(expect.arrayContaining(['a', 'b', 'c']));
     expect(columnOf('a')?.label).toContain('abgelehnt');
     expect(columnOf('a')?.note).toContain('Abgelehnt: zu laut');
-    expect(columnOf('b')?.label).toContain(SYSTEM_TREE_LABELS.withdrawn);
     expect(columnOf('b')?.label).not.toContain('abgelehnt');
-    expect(columnOf('b')?.note).toContain(`${SYSTEM_TREE_LABELS.withdrawnWith('identisch mit a')} (von model-x)`);
-    // B695: a withdrawn variant reads withdrawn, without naming the agent, in its tag and its tooltip.
-    expect(SYSTEM_TREE_LABELS.withdrawn).toBe(SYSTEM_TREE_LABELS.withdrawnLabel);
-    expect(SYSTEM_TREE_LABELS.withdrawnWith('x')).toBe(`${SYSTEM_TREE_LABELS.withdrawnLabel}: x`);
-    expect(SYSTEM_TREE_LABELS.withdrawnLabel).not.toMatch(/agent/i);
-  });
-
-  it('leaves out a variant its agent withdrew when asked to, and shows it again once reopened', () => {
-    const decidedAt = '2026-10-30T11:00:00.000Z';
-    const button = part();
-    const withdrawn = { by: 'agent' as const, decidedAt, status: 'withdrawn' as const, withdrawnBy: 'model-x' };
-    const keysOf = (judged: ReturnType<typeof sketch>, hideWithdrawn: boolean) =>
-      sketchMatrixOf({
-        port: 4400,
-        product: product([button]),
-        part: button,
-        sketch: judged,
-        hideWithdrawn,
-      }).columns.map((column) => column.key);
-    const judged = sketch({
-      variants: ['a', 'b', 'c'],
-      rejections: { a: [{ by: 'designer', decidedAt }], b: [withdrawn] },
-    });
-    const reopened = sketch({
-      variants: ['a', 'b'],
-      rejections: { b: [{ ...withdrawn, reopened: { by: 'designer', decidedAt } }] },
-    });
-
-    expect(keysOf(judged, true)).not.toContain('b');
-    expect(keysOf(judged, true)).toEqual(expect.arrayContaining(['a', 'c']));
-    expect(keysOf(judged, false)).toContain('b');
-    expect(keysOf(reopened, true)).toContain('b');
+    expect(columnOf('b')?.label).not.toContain('Zurückgezogen');
+    expect(columnOf('b')?.note ?? '').not.toContain('Zurückgezogen');
+    expect(rejectionOf(judged, 'b')).toBeNull();
+    expect(canPick({ ...judged, problems: [] }, 'b')).toBe(true);
   });
 
   it('takes a rejected variant out of the pick until it is reopened', () => {

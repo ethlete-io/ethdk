@@ -94,7 +94,7 @@ describe('DESIGN_HARNESS_SAMPLES', () => {
     expect(props['part']).toBe('pages/plants');
     expect(props['screen']).toBeUndefined();
     expect(props['wholeScreens']).toEqual([]);
-    expect(groups.map((group) => group.states.length)).toEqual([10, 1]);
+    expect(groups.map((group) => group.states.length)).toEqual([8, 1]);
     expect(groups[0]?.crop).toEqual({ x: 818, y: 347, width: 622, height: 93 });
   });
 

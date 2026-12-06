@@ -48,7 +48,6 @@ const TEXT_SELECTORS = [
   '[data-sk-head-name]',
   '[data-sk-head-tag]',
   '[data-sk-note]',
-  '[data-sk-withdrawn]',
 ];
 
 const checkout = mkdtempSync(join(tmpdir(), 'studio-sketch-zoom-settle-e2e-'));

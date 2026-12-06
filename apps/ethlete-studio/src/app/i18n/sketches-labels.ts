@@ -47,7 +47,6 @@ export const SKETCHES_LABELS = {
   merge: 'Übernehmen',
   approve: 'Freigeben',
   variant: (label: string) => `Variante ${label}`,
-  withdrawnToggle: (count: number) => `Zurückgezogene (${count})`,
   fitHint: 'Doppelklick zum Einpassen',
   current: 'Aktuell',
   unchanged: 'unverändert',

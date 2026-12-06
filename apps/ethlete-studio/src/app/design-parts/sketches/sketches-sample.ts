@@ -35,11 +35,8 @@ export type SketchRow = {
   width: number;
   sized?: boolean;
   perLine?: number;
-  withdrawn?: string;
   shots: SketchShot[];
 };
-
-export type SketchWithdrawn = 'hidden' | 'shown';
 
 export type SketchStatus = 'drawing' | 'waiting' | 'paused' | 'not-ready' | 'failed';
 
@@ -170,11 +167,6 @@ const CHIP_STATES = [
 const CHIP_HEIGHT = SAMPLE_STEPPER_HEIGHT;
 
 const chipShotsOf = (changed: string[]) => shotsOf(changed, { height: () => CHIP_HEIGHT, states: CHIP_STATES });
-
-export const SKETCH_WITHDRAWN = {
-  key: 'b',
-  reason: 'Halbfett macht die Anzahl breiter, der Stepper springt bei zweistelligen Mengen um 4 px',
-};
 
 export const SKETCH_NARROW_SAMPLE = {
   part: 'components/quantity-stepper',
@@ -370,8 +362,6 @@ const SCREEN_CHANGES: { states: string[]; change: SketchChange }[] = [
       'narrow-far-out',
       'unchanged-open',
       'all-unchanged',
-      'withdrawn-hidden',
-      'withdrawn-shown',
       'agent-failed',
       'question-only',
     ],

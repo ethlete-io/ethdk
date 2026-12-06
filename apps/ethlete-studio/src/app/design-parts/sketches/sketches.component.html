@@ -365,7 +365,6 @@
         [(reasonOpen)]="reasonOpen"
         [(roundsOpen)]="roundsOpen"
         [(commentMode)]="commentMode"
-        [(withdrawn)]="withdrawn"
         [status]="headStatus()"
         [subSketch]="subSketch()"
         [approved]="approved() !== null"
@@ -379,7 +378,6 @@
         [listError]="!!listError()"
         [rounds]="rounds()"
         [round]="round()"
-        [withdrawnCount]="withdrawnCount()"
         (roundChange)="roundChange.emit($event)"
         (retry)="retry.emit()"
         (discard)="askDiscard()"
@@ -432,7 +430,6 @@
       <ng-container *ngTemplateOutlet="headTemplate; context: { $implicit: row }" />
     </div>
     <div
-      [class.opacity-60]="IS_WITHDRAWN(row)"
       [class.grid]="!!grid()"
       [style.grid-row]="grid() ? '2 / -1' : null"
       [class.grid-rows-subgrid]="!!grid()"
@@ -711,14 +708,7 @@
       </div>
     }
     @if (row.key !== CURRENT) {
-      @if (IS_WITHDRAWN(row)) {
-        <span
-          [style.font-size.px]="noteSize()"
-          class="cap-trim leading-[1.35] text-et-surface-text-muted italic wrap-anywhere"
-          data-sk-withdrawn
-          >{{ withdrawnMarkOf(row.withdrawn) }}</span
-        >
-      } @else if (drawn && !failures()[row.key]) {
+      @if (drawn && !failures()[row.key]) {
         <span class="flex items-center gap-space-1 text-ui-sm text-et-surface-text-muted"
           ><span class="size-1.5 animate-pulse rounded-full bg-(--et-tone-fill)"></span>{{ LABELS.drawingMark }}</span
         >
@@ -729,7 +719,7 @@
       }
     }
   </div>
-  @if (!IS_WITHDRAWN(row) && comments() === null && !blankDrawing()) {
+  @if (comments() === null && !blankDrawing()) {
     @if (pinOf(row.key); as pin) {
       <span [class.hidden]="headHidden()" class="absolute top-space-1 right-space-1 z-1 flex">
         <ethlete-comment-pin

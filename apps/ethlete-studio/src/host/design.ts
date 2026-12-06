@@ -452,7 +452,7 @@ export type SketchRejection = {
   reason?: string;
   reasonBy?: SketchVerdictBy;
   reopened?: { by: SketchVerdictBy; decidedAt: string; reason?: string };
-  /** `withdrawn`: the agent that drew the variant took it out, `withdrawnBy` is its model id. */
+  /** `withdrawn`: an old agent withdrawal, read from old files and shown as a live variant. */
   status?: 'withdrawn';
   withdrawnBy?: string;
 };
@@ -535,7 +535,7 @@ export const sketchPartOf = (sketch: Pick<ListedSketch, 'target' | 'targetParts'
 export const rejectionOf = (sketch: Pick<ListedSketch, 'rejections'>, variant: string): SketchRejection | null => {
   const last = sketch.rejections?.[variant]?.at(-1);
 
-  return last && !last.reopened ? last : null;
+  return last && !last.reopened && last.status !== 'withdrawn' ? last : null;
 };
 
 /** A round of a sketch: `note` says what it shows, `lost` why its variants lost once a newer round runs. */

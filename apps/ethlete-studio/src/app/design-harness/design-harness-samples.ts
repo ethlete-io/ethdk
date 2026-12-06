@@ -46,7 +46,6 @@ import {
   SKETCH_ROWS,
   SKETCH_SCREEN_SAMPLE,
   SKETCH_WIDE_STATE,
-  SKETCH_WITHDRAWN,
   sketchMultiSampleOf,
   SketchRow,
 } from '../design-parts/sketches/sketches-sample';
@@ -408,7 +407,6 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
     known,
     added,
     wideState,
-    withdrawn,
     points,
     pointsOpen,
     screen,
@@ -441,16 +439,13 @@ export const DESIGN_HARNESS_SAMPLES: Record<string, (props: Props) => Props> = {
       same: same as string[] | undefined,
       comparing: comparing === true,
       known: known as string[] | undefined,
-    }).map((row) =>
-      withdrawn && row.key === SKETCH_WITHDRAWN.key ? { ...row, withdrawn: SKETCH_WITHDRAWN.reason } : row,
-    );
+    });
     const shown = blank === true ? rows.map((row) => ({ ...row, shots: [] })) : rows;
 
     return {
       ...props,
       ...sample,
       rows: shown,
-      ...(withdrawn ? { withdrawn } : {}),
       ...(points ? { openPoints: SKETCH_POINTS_SAMPLE, pointsClosed: pointsOpen !== true } : {}),
       ...(multi === 'three' || multi === 'many' ? sketchMultiSampleOf(multi) : {}),
       ...(run ? { agent: run } : {}),

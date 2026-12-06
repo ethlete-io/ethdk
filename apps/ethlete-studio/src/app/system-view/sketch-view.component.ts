@@ -44,7 +44,6 @@ import {
   SketchAddress,
   discardSketch$,
   approveSketch$,
-  rejectionOf,
   saveListWidth,
   sketchPartOf,
 } from '../../host/design';
@@ -62,7 +61,6 @@ import {
   SketchRepick,
   SketchRow,
   SketchStatus,
-  SketchWithdrawn,
 } from '../design-parts/sketches/sketches-sample';
 import { SKETCHES_LABELS } from '../i18n/sketches-labels';
 import { SketchViewPick, rememberSketchView, rememberedView } from '../studio-view/remembered';
@@ -263,7 +261,6 @@ export const repicksOf = (sketch: ListedSketch): Record<string, SketchRepick> =>
   template: `
     <ethlete-sketches
       [(sameOpen)]="sameOpen"
-      [(withdrawn)]="withdrawn"
       [(wholeScreens)]="wholeScreens"
       [(draftText)]="commentStore.draftText"
       [(confirm)]="confirm"
@@ -719,8 +716,6 @@ export class SketchViewComponent {
 
   protected sameOpen = signal(false);
 
-  protected withdrawn = signal<SketchWithdrawn>('hidden');
-
   protected wholeScreens = signal<readonly string[]>([]);
 
   private clock = toSignal(interval(CLOCK_MS).pipe(map(() => Date.now())), { initialValue: Date.now() });
@@ -766,7 +761,6 @@ export class SketchViewComponent {
           : declaredRowWidthOf({ row, width: row.width, sizes: measured });
       const width = known ?? FALLBACK_SIZE.width;
 
-      const rejection = row.key === CURRENT ? null : rejectionOf(sketch, row.key);
       const subParts = row.key === CURRENT ? [] : variantSubPartsOf(sketch, row.key);
 
       return {
@@ -775,7 +769,6 @@ export class SketchViewComponent {
         ...(subParts.length > 0 ? { subParts } : {}),
         ...(drawing.has(row.key) ? { drawing: true as const } : {}),
         ...(untouched.has(row.key) ? { untouched: true as const } : {}),
-        ...(rejection?.status === 'withdrawn' ? { withdrawn: rejection.reason ?? '' } : {}),
         ...(author && agent
           ? { model: { short: modelNameOf(author), id: author, agent, ...(when ? { when } : {}) } }
           : {}),

@@ -822,8 +822,6 @@ export type SketchFramesSource = Omit<FramesSource, 'part'> & {
   openRounds?: Record<string, boolean>;
   /** Whether the user opened (`true`) or folded (`false`) a state no shown variant changes, by state. */
   openStates?: Record<string, boolean>;
-  /** Leaves out the variants their agent withdrew. */
-  hideWithdrawn?: boolean;
   /** The time in ms the agent's report is judged against; without it, a report never expires. */
   now?: number;
 };
@@ -883,19 +881,16 @@ export type ShownRound = SketchRound & { variants: string[]; open: boolean };
  */
 export const sketchRoundsOf = (
   sketch: ListedSketch,
-  { openRounds = {}, hideWithdrawn = false }: { openRounds?: Record<string, boolean>; hideWithdrawn?: boolean } = {},
+  { openRounds = {} }: { openRounds?: Record<string, boolean> } = {},
 ): ShownRound[] => {
   const rounds: SketchRound[] = sketch.rounds?.length ? sketch.rounds : [{ key: 'r1', title: '', note: '' }];
   const fallback = rounds[0]?.key;
   const newest = rounds[rounds.length - 1]?.key ?? '';
   const chosen = newest in openRounds ? openRounds : {};
-  const hidden = new Set(hideWithdrawn ? withdrawnVariantsOf(sketch) : []);
 
   return rounds.map((round) => ({
     ...round,
-    variants: sketch.variants.filter(
-      (variant) => !hidden.has(variant) && (sketch.variantInfo?.[variant]?.round ?? fallback) === round.key,
-    ),
+    variants: sketch.variants.filter((variant) => (sketch.variantInfo?.[variant]?.round ?? fallback) === round.key),
     open: chosen[round.key] ?? round.key === newest,
   }));
 };
@@ -913,10 +908,6 @@ export const sketchScopedTo = (sketch: ListedSketch, part: string | null): Liste
 /** The head of a sketch with several parts: the title of its shown round, `null` for the target as head. */
 export const sketchHeadTitleOf = (sketch: Pick<ListedSketch, 'targetParts' | 'rounds'>, round: string) =>
   multiPartTargetsOf(sketch).length > 0 ? sketch.rounds?.find((entry) => entry.key === round)?.title || null : null;
-
-/** The variants whose agent withdrew them and nobody reopened. */
-export const withdrawnVariantsOf = (sketch: Pick<ListedSketch, 'variants' | 'rejections'>) =>
-  sketch.variants.filter((variant) => rejectionOf(sketch, variant)?.status === 'withdrawn');
 
 /** The canvas column or column group key of a round. */
 export const roundColumnKeyOf = (round: string) => `round ${round}`;
@@ -1034,7 +1025,6 @@ export const sketchMatrixOf = ({
   interaction: pickedInteraction = null,
   openRounds = {},
   openStates = {},
-  hideWithdrawn = false,
   now,
   epoch,
   revision,
@@ -1044,7 +1034,7 @@ export const sketchMatrixOf = ({
   const sizes = sketchSizesOf({ product, sketch, part });
   const size = picked !== null && sizes.includes(picked) ? picked : (sizes[0] ?? null);
   const cell = cellSizeOf(product, size);
-  const rounds = sketchRoundsOf(sketch, { openRounds, hideWithdrawn });
+  const rounds = sketchRoundsOf(sketch, { openRounds });
   const shown = new Set(rounds.flatMap((round) => (round.open ? round.variants : [])));
   const interactions = sketchInteractionsOf({
     sketch: { ...sketch, targets: sketch.targets?.filter((target) => shown.has(target.variant)) },
@@ -1366,19 +1356,12 @@ export const canPick = (sketch: ListedSketch, variant: string) =>
 
 /**
  * The tag, "Rejected: <reason>" or "Rejected", and who rejected the variant and who wrote the reason; a variant its
- * agent withdrew reads "withdrawn by the agent" instead. `null` while it is live.
+ * `null` while it is live.
  */
 const rejectedLabelOf = (sketch: Pick<ListedSketch, 'rejections'>, variant: string) => {
   const rejection = rejectionOf(sketch, variant);
 
   if (!rejection) return null;
-
-  if (rejection.status === 'withdrawn')
-    return {
-      tag: SYSTEM_TREE_LABELS.withdrawn,
-      text: rejection.reason ? SYSTEM_TREE_LABELS.withdrawnWith(rejection.reason) : SYSTEM_TREE_LABELS.withdrawnLabel,
-      by: SYSTEM_TREE_LABELS.rejectedBy(rejection.withdrawnBy ?? rejection.by, ''),
-    };
 
   const reasonBy =
     rejection.reason && rejection.reasonBy && rejection.reasonBy !== rejection.by
@@ -1478,7 +1461,7 @@ export const sketchRowsOf = ({
   variantRevisions = {},
   surface,
   color,
-}: Omit<SketchFramesSource, 'size' | 'interaction' | 'openRounds' | 'openStates' | 'hideWithdrawn' | 'now'> & {
+}: Omit<SketchFramesSource, 'size' | 'interaction' | 'openRounds' | 'openStates' | 'now'> & {
   variants: string[];
   currentRevision?: number;
   variantRevisions?: Record<string, number>;

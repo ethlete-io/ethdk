@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideColorThemesWithTailwind4 } from '@ethlete/core';
 import { THEMES } from '../../../themes';
 import { SKETCHES_LABELS } from '../../i18n/sketches-labels';
-import { SketchStatus, SketchWithdrawn } from '../sketches/sketches-sample';
+import { SketchStatus } from '../sketches/sketches-sample';
 import { SketchHeadComponent } from './sketch-head.component';
 import { toolbarSystemViolationsOf } from './toolbar-system';
 
@@ -12,7 +12,6 @@ const HOLD = { until: 'B1', since: 'seit 1 Min' };
 @Component({
   imports: [SketchHeadComponent],
   template: `<ethlete-sketch-head
-    [(withdrawn)]="withdrawn"
     [(commentMode)]="commentMode"
     [commentable]="commentable"
     [hold]="hold"
@@ -24,7 +23,6 @@ const HOLD = { until: 'B1', since: 'seit 1 Min' };
     [subSketchesOpen]="subSketchesOpen()"
     [discardable]="discardable()"
     [listError]="listError()"
-    [withdrawnCount]="withdrawnCount()"
     [rounds]="rounds()"
     (discard)="discards = discards + 1"
     (retry)="retries = retries + 1"
@@ -42,10 +40,8 @@ class HostComponent {
   subSketchesOpen = signal(false);
   discardable = signal(true);
   listError = signal(true);
-  withdrawn = signal<SketchWithdrawn>('hidden');
   commentMode = signal(false);
   commentable = true;
-  withdrawnCount = signal(3);
   picked: string[] = [];
   rounds = signal([
     { value: 'r1', label: 'Runde 1' },
@@ -125,29 +121,16 @@ describe('SketchHeadComponent', () => {
     };
     const seen: string[] = [];
 
-    for (const [status, withdrawnCount] of [
-      ['waiting', 3],
-      ['waiting', 0],
-      ['drawing', 0],
-      [null, 0],
-    ] as const) {
+    for (const status of ['waiting', 'drawing', null] as const) {
       host.status.set(status);
-      host.withdrawnCount.set(withdrawnCount);
       await fixture.whenStable();
-      seen.push(`${status} ${withdrawnCount}: ${padding()}`);
+      seen.push(`${status}: ${padding()}`);
     }
 
-    host.status.set(null);
-    host.withdrawnCount.set(3);
-    await fixture.whenStable();
-    seen.push(`switch first: ${padding()}`);
-
     expect(seen).toEqual([
-      'waiting 3: ps-space-1 pe-space-1',
-      'waiting 0: ps-space-1 pe-space-1',
-      'drawing 0: ps-space-1 pe-space-1',
-      'null 0: ps-space-1 pe-space-1',
-      'switch first: ps-space-3 pe-space-1',
+      'waiting: ps-space-1 pe-space-1',
+      'drawing: ps-space-1 pe-space-1',
+      'null: ps-space-1 pe-space-1',
     ]);
   });
 
@@ -238,17 +221,22 @@ describe('SketchHeadComponent', () => {
     expect(root.querySelector('[data-sk-round]')).toBeNull();
   });
 
-  it('emits discard and retry, and toggles the withdrawn rows', async () => {
+  it('draws no switch for withdrawn variants', async () => {
+    const { root } = await setup();
+
+    expect(root.querySelector('[data-sk-withdrawn-toggle]')).toBeNull();
+    expect(root.querySelector('et-switch')).toBeNull();
+  });
+
+  it('emits discard and retry', async () => {
     const { fixture, root, host } = await setup();
 
     root.querySelector<HTMLElement>('[data-sk-discard] button')?.click();
     root.querySelector<HTMLElement>('[data-sk-retry]')?.click();
-    root.querySelector<HTMLElement>('[data-sk-withdrawn-toggle] et-switch')?.click();
     await fixture.whenStable();
 
     expect(host.discards).toBe(1);
     expect(host.retries).toBe(1);
-    expect(host.withdrawn()).toBe('shown');
     expect(toolbarSystemViolationsOf(root)).toEqual([]);
   });
 
@@ -277,7 +265,6 @@ describe('SketchHeadComponent', () => {
     const { fixture, root, host } = await setup();
 
     host.status.set(null);
-    host.withdrawnCount.set(0);
     fixture.componentRef.changeDetectorRef.detectChanges();
     await fixture.whenStable();
 

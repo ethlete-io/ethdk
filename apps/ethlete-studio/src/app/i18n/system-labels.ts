@@ -91,7 +91,6 @@ export const SYSTEM_TREE_LABELS = {
   pages: 'Pages',
   sketches: 'Sketches',
   rejected: 'abgelehnt',
-  withdrawn: 'Zurückgezogen',
   drawing: 'wird gezeichnet …',
   variantBy: (variant: string, authors: string) => `${variant} von ${authors}`,
   newInSketch: (state: string | undefined, has: string[]) =>
@@ -105,7 +104,5 @@ export const SYSTEM_TREE_LABELS = {
   reasonBy: (by: string) => `, Grund von ${by}`,
   rejectedWith: (reason: string) => `Abgelehnt: ${reason}`,
   rejectedLabel: 'Abgelehnt',
-  withdrawnWith: (reason: string) => `Zurückgezogen: ${reason}`,
-  withdrawnLabel: 'Zurückgezogen',
   rejectedBy: (by: string, reasonBy: string) => `von ${by}${reasonBy}`,
 } as const;

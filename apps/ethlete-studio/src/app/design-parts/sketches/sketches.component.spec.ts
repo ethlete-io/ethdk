@@ -6,7 +6,7 @@ import { provideColorThemesWithTailwind4 } from '@ethlete/core';
 import { THEMES } from '../../../themes';
 import { SKETCHES_LABELS } from '../../i18n/sketches-labels';
 import { COMMENT_LIST_LABELS } from '../../i18n/comments-labels';
-import { SYSTEM_LABELS, SYSTEM_TREE_LABELS } from '../../i18n/system-labels';
+import { SYSTEM_LABELS } from '../../i18n/system-labels';
 import { CHANGE_MARK_GAP, SketchesComponent, foldedStatesOf } from './sketches.component';
 import { matrixBlocksOf } from './matrix-blocks';
 import { cropOf } from './sketch-crops';
@@ -564,69 +564,6 @@ describe('SketchesComponent', () => {
     // B695: the model id and time are agent metadata, so the model name has no tooltip.
     expect(model?.hasAttribute('aria-describedby')).toBe(false);
     expect('modelTitle' in SKETCHES_LABELS).toBe(false);
-  });
-
-  it('hides withdrawn variants behind Zurückgezogene (n) and marks them in place of Übernehmen when shown', async () => {
-    const withdrawn: SketchRow[] = [
-      ...ROWS,
-      { ...ROWS[1]!, key: 'y', withdrawn: 'Zu breit für die Leiste' },
-      { ...ROWS[1]!, key: 'z', withdrawn: '' },
-    ];
-    // jsdom ignores rules inside `@layer`, so et-choice-field reads `display: inline` and the SDK logs an error.
-    const layerShim = Object.assign(document.createElement('style'), { textContent: 'et-choice-field{display:flex}' });
-
-    document.head.append(layerShim);
-    onTestFinished(() => layerShim.remove());
-
-    const fixture = await render({ rows: withdrawn });
-    const root = fixture.nativeElement as HTMLElement;
-    const shownKeys = () => [...root.querySelectorAll('[data-sk-row]')].map((row) => row.getAttribute('data-sk-row'));
-    const changes: string[] = [];
-
-    fixture.componentInstance.withdrawn.subscribe((value) => changes.push(value));
-
-    expect(shownKeys()).toEqual(['current', 'x']);
-    expect(textOf(root.querySelector('[data-sk-withdrawn-toggle]'))).toBe('Zurückgezogene (2)');
-
-    root.querySelector<HTMLElement>('[data-sk-withdrawn-toggle] et-switch')?.click();
-    await fixture.whenStable();
-
-    expect(changes).toEqual(['shown']);
-    expect(shownKeys()).toEqual(['current', 'x', 'y', 'z']);
-    expect(textOf(root.querySelector('[data-sk-row="y"] [data-sk-withdrawn]'))).toBe(
-      SYSTEM_TREE_LABELS.withdrawnWith('Zu breit für die Leiste'),
-    );
-    expect(textOf(root.querySelector('[data-sk-row="z"] [data-sk-withdrawn]'))).toBe(SYSTEM_TREE_LABELS.withdrawnLabel);
-    expect(root.querySelector('[data-sk-row="y"] [data-sk-merge]')).toBeNull();
-    expect(root.querySelector('[data-sk-row="x"] [data-sk-merge]')).not.toBeNull();
-    expect(root.querySelector('[data-sk-row="x"] [data-sk-withdrawn]')).toBeNull();
-  });
-
-  it('keeps a state a hidden withdrawn variant changes unfolded', async () => {
-    const withdrawn: SketchRow = {
-      ...ROWS[1]!,
-      key: 'w',
-      withdrawn: '',
-      shots: [
-        { state: 'rest', changed: true, height: 100 },
-        { state: 'open', changed: false, height: 200 },
-      ],
-    };
-    const layerShim = Object.assign(document.createElement('style'), { textContent: 'et-choice-field{display:flex}' });
-
-    document.head.append(layerShim);
-    onTestFinished(() => layerShim.remove());
-
-    const root: HTMLElement = (await render({ camera: '100', rows: [...ROWS, withdrawn] })).nativeElement;
-
-    expect(root.querySelector('[data-sk-row="w"]')).toBeNull();
-    expect(root.querySelectorAll('[data-sk-row="x"] [data-sk-state]')).toHaveLength(2);
-  });
-
-  it('shows no Zurückgezogene toggle while no variant is withdrawn', async () => {
-    const root = (await render({})).nativeElement as HTMLElement;
-
-    expect(root.querySelector('[data-sk-withdrawn-toggle]')).toBeNull();
   });
 
   // Picking a variant opens a confirm dialog and merges only on confirm.

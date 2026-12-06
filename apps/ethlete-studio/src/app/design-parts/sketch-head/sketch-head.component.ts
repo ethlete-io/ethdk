@@ -15,7 +15,7 @@ import { SKETCHES_LABELS } from '../../i18n/sketches-labels';
 import { SYSTEM_LABELS } from '../../i18n/system-labels';
 import { SketchStatusBadgeComponent } from '../sketch-status-badge/sketch-status-badge.component';
 import { SketchBadgeStatus } from '../../icons/sketch-status-icons';
-import { SketchHold, SketchRound, SketchStatus, SketchWithdrawn } from '../sketches/sketches-sample';
+import { SketchHold, SketchRound, SketchStatus } from '../sketches/sketches-sample';
 
 @Component({
   selector: 'ethlete-sketch-head',
@@ -49,11 +49,9 @@ export class SketchHeadComponent {
   public listError = input(false);
   public rounds = input<SketchRound[]>([]);
   public round = input('');
-  public withdrawnCount = input(0);
   public reasonOpen = model(false);
   public roundsOpen = model(false);
   public commentMode = model(false);
-  public withdrawn = model<SketchWithdrawn>('hidden');
   public roundChange = output<string>();
   public retry = output();
   public discard = output();
@@ -89,8 +87,7 @@ export class SketchHeadComponent {
     return hold ? `${SKETCHES_LABELS.holdUntil(hold.until)} · ${hold.since}` : null;
   });
 
-  protected hasLead = computed(() => this.badge() !== null || this.withdrawnCount() > 0);
-  protected switchLeads = computed(() => this.badge() === null && this.withdrawnCount() > 0);
+  protected hasLead = computed(() => this.badge() !== null);
 
   protected selectRound(value: unknown) {
     if (typeof value === 'string' && value !== this.round()) this.roundChange.emit(value);

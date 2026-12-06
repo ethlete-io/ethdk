@@ -10,10 +10,8 @@
 <div
   #toolbar
   [attr.aria-label]="LABELS.toolbar"
-  [class.ps-space-3]="switchLeads()"
-  [class.ps-space-1]="!switchLeads()"
   [attr.aria-busy]="busy() || null"
-  class="flex max-w-full items-center gap-space-2 rounded-control-md border border-(--et-overlay-surface-border-color,var(--et-surface-border)) bg-et-surface-background py-space-1 pe-space-1 font-ui shadow-(--et-anchored-panel-shadow,0_10px_24px_color-mix(in_srgb,var(--et-shadow-color,rgb(0_0_0))_16%,transparent))"
+  class="flex max-w-full items-center gap-space-2 rounded-control-md border border-(--et-overlay-surface-border-color,var(--et-surface-border)) bg-et-surface-background py-space-1 ps-space-1 pe-space-1 font-ui shadow-(--et-anchored-panel-shadow,0_10px_24px_color-mix(in_srgb,var(--et-shadow-color,rgb(0_0_0))_16%,transparent))"
   role="toolbar"
   data-sk-toolbar
 >
@@ -25,12 +23,6 @@
       [attr.data-sk-auto-merge]="badge === 'autoMerge' || null"
       [attr.data-sk-render-error]="badge === 'failed' || null"
     />
-  }
-  @if (withdrawnCount() > 0) {
-    <et-choice-field size="sm" color="brand" data-sk-withdrawn-toggle>
-      <et-switch [checked]="withdrawn() === 'shown'" (checkedChange)="withdrawn.set($event ? 'shown' : 'hidden')" />
-      <et-label>{{ LABELS.withdrawnToggle(withdrawnCount()) }}</et-label>
-    </et-choice-field>
   }
   @if (hasLead()) {
     <span class="mx-space-1 h-5 w-px flex-none bg-et-surface-border" aria-hidden="true" data-sk-divider></span>

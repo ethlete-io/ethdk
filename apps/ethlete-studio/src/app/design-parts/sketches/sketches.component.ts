@@ -60,7 +60,6 @@ import { CanvasViewportComponent } from '../canvas-viewport/canvas-viewport.comp
 import { SketchHeadComponent } from '../sketch-head/sketch-head.component';
 import { SKETCHES_LABELS } from '../../i18n/sketches-labels';
 import { CANVAS_LABELS } from '../../i18n/canvas-labels';
-import { SYSTEM_TREE_LABELS } from '../../i18n/system-labels';
 import { SketchConfirmComponent, SketchConfirmText } from './sketch-confirm.component';
 import { AgentLogoComponent } from '../../icons/agent-logo.component';
 import { VariantCellComponent, VariantCellMark } from '../variant-cell/variant-cell.component';
@@ -105,7 +104,6 @@ import {
   SketchMergePort,
   SketchPin,
   SketchRow,
-  SketchWithdrawn,
   SketchShot,
   SketchStatus,
 } from './sketches-sample';
@@ -227,8 +225,6 @@ const countNewFaces = (
     ? { loads: loads + 1, seen: new Set([...seen, ...(faces ?? [])]) }
     : { loads, seen };
 
-const isWithdrawn = (row: SketchRow) => row.withdrawn !== undefined;
-
 const dropsBaseState = (key: string, listed: readonly SketchRow[]) => {
   const own = new Set(listed.find((row) => row.key === key)?.shots.map((shot) => shot.state));
 
@@ -297,7 +293,6 @@ export class SketchesComponent {
   public round = input(SKETCH_ROUNDS[0]?.value ?? '');
   public pins = input<SketchPin[]>(SKETCH_PINS);
   public sameOpen = model(false);
-  public withdrawn = model<SketchWithdrawn>('hidden');
   public wholeScreens = model<readonly string[]>([]);
 
   public loadingShots = input<ReadonlySet<string>>(new Set());
@@ -357,7 +352,6 @@ export class SketchesComponent {
 
   protected readonly LABELS = SKETCHES_LABELS;
   protected readonly CANVAS_LABELS = CANVAS_LABELS;
-  protected readonly IS_WITHDRAWN = isWithdrawn;
   protected readonly CURRENT = SKETCH_CURRENT;
   protected readonly COLUMN_GAP = COLUMN_GAP;
   protected readonly FRAME_KEY_OF = frameKeyOf;
@@ -400,7 +394,6 @@ export class SketchesComponent {
 
   private gesture$ = new Subject<void>();
   protected commentTargeting = computed(() => this.commentMode() && this.comments() !== null);
-  protected withdrawnCount = computed(() => this.rows().filter(isWithdrawn).length);
   protected failureLocationParts = computed(() =>
     Object.fromEntries(
       Object.entries(this.failures()).map(([key, { location }]) => [key, location?.split(/(?<=\/)/u)]),
@@ -421,18 +414,13 @@ export class SketchesComponent {
       const sharesAState = (row: SketchRow) =>
         variantStates.size === 0 || row.shots.some((shot) => variantStates.has(shot.state));
       const rows = this.rows().filter(
-        (row) =>
-          !((this.fresh() || edit || !sharesAState(row)) && row.key === SKETCH_CURRENT) &&
-          (this.withdrawn() === 'shown' || !isWithdrawn(row)),
+        (row) => !((this.fresh() || edit || !sharesAState(row)) && row.key === SKETCH_CURRENT),
       );
 
       return edit ? rows.map((row) => ({ ...row, label: EDIT_ROW_LABELS[row.key] ?? row.label })) : rows;
     },
     { equal },
   );
-  private hiddenWithdrawnRows = computed(() => (this.withdrawn() === 'shown' ? [] : this.rows().filter(isWithdrawn)), {
-    equal,
-  });
   private pendingStates = computed(
     () =>
       new Set(
@@ -1099,10 +1087,6 @@ export class SketchesComponent {
     return [...moves.map(({ from, to }) => ({ ...markOf(to), from: markOf(from) })), ...areas.map(markOf)];
   }
 
-  protected withdrawnMarkOf(reason: string) {
-    return reason ? SYSTEM_TREE_LABELS.withdrawnWith(reason) : SYSTEM_TREE_LABELS.withdrawnLabel;
-  }
-
   protected missingLabelOf(row: SketchRow) {
     if (this.failures()[row.key] !== undefined) return null;
 
@@ -1278,7 +1262,7 @@ export class SketchesComponent {
   }
 
   private shownRowsOf() {
-    return shownSketchRowsOf({ listed: this.listedRows(), hidden: this.hiddenWithdrawnRows() });
+    return shownSketchRowsOf({ listed: this.listedRows() });
   }
 
   private confirmTargetOf(kind: SketchConfirm) {
