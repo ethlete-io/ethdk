@@ -22,6 +22,7 @@ const interactive = (interactions: string[]) => ({
   controls: { play: { kind: 'button', input: ['pointer', 'keyboard'] } },
   states: Object.fromEntries(['logo', ...interactions.map((each) => `logo-${each}`)].map((state) => [state, {}])),
   grid: {
+    columns: ['rest', ...interactions],
     rows: { logo: { rest: 'logo', ...Object.fromEntries(interactions.map((each) => [each, `logo-${each}`])) } },
   },
 });
@@ -69,6 +70,38 @@ describe('interactionRoundLinesOf', () => {
     const dropped = { ...picked, rounds: picked.rounds.map((round) => ({ ...round, drops: ['disabled'] })) };
 
     expect(await interactionRoundLinesOf({ product, sketch: dropped, load })).toEqual([]);
+  });
+
+  it('refuses the hand-written hover and active of the tomflix title card d in run 2026-12-05-1454', async () => {
+    const product = productOf();
+    const picked = addVariant({
+      sketch: titleCard(product),
+      variant: 'd',
+      from: 'a',
+      round: { title: 'Plakat bleibt', lostNote: 'a is the base' },
+    }) as Sketch;
+    const handWritten = {
+      controls: { card: { kind: 'button', input: ['pointer', 'keyboard'] } },
+      states: { film: {}, '4k': {}, hover: { interaction: 'hover' }, 'focus-visible': {}, active: {} },
+    };
+    const dropped = {
+      ...picked,
+      rounds: picked.rounds.map((round) => ({ ...round, drops: ['hover', 'focus-visible', 'active', 'disabled'] })),
+    };
+
+    expect(await interactionRoundLinesOf({ product, sketch: dropped, load: loading({ d: handWritten }) })).toEqual([
+      'INTERACTION-ROUND components/title-card d components/title-card: hover, focus-visible, active stand beside ' +
+        'no rest state in a grid row, so `sketch ready` cannot compare them with rest - build them with ' +
+        'interactionRows(rows, { interactions, force }) from `@design-system` and spread its states and grid into ' +
+        'definePart',
+    ]);
+    expect(
+      await interactionRoundLinesOf({
+        product,
+        sketch: dropped,
+        load: loading({ d: interactive(['hover', 'active', 'focus-visible']) }),
+      }),
+    ).toEqual([]);
   });
 
   it('asks for no interaction round for a part with only embedded controls', async () => {

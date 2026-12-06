@@ -3,11 +3,27 @@ import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { hasOwnedControls } from '../rules/state-inner';
 import { overlaySketch } from './overlay';
 import { rejectionOf, runningRoundOf, Sketch } from './sketch';
-import { SketchPartLoader } from './unchanged-states';
+import { restStatesOf, SketchPartLoader } from './unchanged-states';
 
 export const INTERACTION_ROUND_RULE = 'INTERACTION-ROUND';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+const PAIRED_INTERACTIONS = INTERACTIONS.filter((interaction) => interaction !== 'disabled');
+
+/** The hover, focus-visible and active states of `definition` that no grid row sets beside a rest state. */
+const unpairedInteractionStatesOf = (definition: unknown): string[] => {
+  if (!isRecord(definition) || !isRecord(definition['states'])) return [];
+
+  const states = Object.keys(definition['states']);
+  const paired = restStatesOf(definition['grid'], new Set(states));
+
+  return states.filter(
+    (state) =>
+      !paired.has(state) &&
+      PAIRED_INTERACTIONS.some((interaction) => state === interaction || state.endsWith(`-${interaction}`)),
+  );
+};
 
 export const drawnInteractionsOf = (definition: unknown): string[] => {
   if (!isRecord(definition)) return [];
@@ -70,10 +86,21 @@ export const interactionRoundLinesOf = async (options: {
         (interaction) => !drawn.includes(interaction) && !(round.drops ?? []).includes(interaction),
       );
 
-      if (first ? drawn.length === 0 : missing.length === 0) continue;
+      const unpaired = first ? [] : unpairedInteractionStatesOf(loaded?.default);
+
+      if ((first ? drawn.length === 0 : missing.length === 0) && unpaired.length === 0) continue;
 
       const prefix = `${INTERACTION_ROUND_RULE} ${sketch.target} ${variant} ${target}:`;
       const own = await hasOwnedControls({ own: target, definition: loaded?.default });
+
+      if (own && unpaired.length > 0)
+        lines.push(
+          `${prefix} ${unpaired.join(', ')} stand beside no rest state in a grid row, so \`sketch ready\` cannot ` +
+            `compare them with rest - build them with interactionRows(rows, { interactions, force }) from ` +
+            `\`@design-system\` and spread its states and grid into definePart`,
+        );
+
+      if (first ? drawn.length === 0 : missing.length === 0) continue;
 
       if (first)
         lines.push(

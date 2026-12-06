@@ -156,6 +156,19 @@ describe('et design mcp', () => {
     );
   });
 
+  it('asks for interactions a picture cannot hide', async () => {
+    const answer = await call({
+      target: '/w',
+      run: vi.fn(),
+      name: 'design_guide',
+      args: { topic: 'order-and-design-system' },
+    });
+
+    expect(answer.result.content[0]?.text).toMatch(
+      /no grid row\nsets beside its rest state[\s\S]*mostly a picture[\s\S]*filter on the picture alone[\s\S]*the picture hides it[\s\S]*product's decisions/,
+    );
+  });
+
   it('refuses a call without a required input and runs nothing', async () => {
     const run = vi.fn<ToolRunner>();
     const answer = await call({ target: '/w', run, name: 'sketch_ready', args: { part: 'components/button' } });
