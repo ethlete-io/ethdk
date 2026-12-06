@@ -489,6 +489,15 @@ projected slot are not the page's. The hits of both that predate them are listed
 merged before the page that embeds it. Neither `SAMPLE-TEXT` nor `ORPHAN-PART` judges a library product, one that another product
 extends as its `base`. `et design check --rules` prints the warnings of the static rules too.
 
+Two render rules keep a design made of parts. `PARTS-ONLY` fails a composing part that still paints text, a
+background, a border, an image or a shadow of its own outside its sub-parts: a composing part only lays parts out. A
+page always composes. An element composes when its render holds another part (a `data-et-part` mark) or an SDK
+component `ng()` rendered; a component only when it holds another part, so a component wrapping an SDK control may
+paint its own label and hint. `PART-REPEAT` fails two or more sibling groups of a part's own markup that paint and share
+one structure, such as rows or cards. The foundations layer is exempt from both. Each finding names the element, its
+text and the `sketch new components/<name>` that draws it as a part. On a merged part they print as warnings; in an
+open sketch's variants `sketch check` fails on them and `sketch ready` refuses.
+
 `SKIP-UNUSED` names a `data-et-skip` (or a `checks: { skip }` entry of the part) that suppresses no problem in any rendered
 state of its part: delete it, a skip lives only while it hides something.
 

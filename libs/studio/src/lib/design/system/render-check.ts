@@ -35,6 +35,7 @@ import { createSystemModules, productModuleIdOf, SketchVariant } from './system-
 import { optionValuesChecker } from './rules/option-values';
 import { SEE_THROUGH_STATEMENTS } from './see-through';
 import { BUTTON_GROUP_RULE, BUTTON_GROUP_STATEMENTS } from './button-group';
+import { PART_REPEAT_RULE, PARTS_ONLY_RULE, PARTS_ONLY_STATEMENTS } from './rules/parts-only';
 import { FONT_FACES_SCRIPT } from './font-faces';
 import { ESCAPABLE_RULES } from './skip-classes';
 import { loadScaledMs, NoVerdict, noVerdictOf } from './no-verdict';
@@ -863,6 +864,7 @@ ${SEE_THROUGH_STATEMENTS}
       report('CONTROL-PART-INPUT', element, named + ' is a control without data-et-control, so no control check sees it - mark it with control(markup, name) from @ethlete/components/design/control and declare the name in controls');
     }
 ${BUTTON_GROUP_STATEMENTS}
+${PARTS_ONLY_STATEMENTS}
 ${ARROW_ANCHOR_STATEMENTS}
 ${CONTROL_HEIGHT_STATEMENTS}
   return withSkipMarks();
@@ -1993,7 +1995,8 @@ export const renderIssuesOf = async (options: {
       ),
       ...unused,
     ]);
-    const isInput = isControlInput;
+    const isWarnedWhenMerged = (issue: RenderIssue) =>
+      isControlInput(issue) || issue.rule === PARTS_ONLY_RULE || issue.rule === PART_REPEAT_RULE;
     const sketched = inspected.filter((issue) => issue.sketch && !WARNING_RULES.has(issue.rule));
     const keyOf = (issue: RenderIssue) => JSON.stringify([issue.product, issue.part]);
     const compared = [...new Set([...sketched.map(keyOf), ...asked])];
@@ -2020,7 +2023,7 @@ export const renderIssuesOf = async (options: {
       existing.has(sameIssueOf(issue, null)) ||
       (framedOf(issue, issue.sketch) !== framedOf(issue, null) &&
         existing.has(sameIssueOf(issue, framedOf(issue, issue.sketch))));
-    const mergedInputs = inspected.filter((issue) => isInput(issue) && !issue.sketch);
+    const mergedWarnings = inspected.filter((issue) => isWarnedWhenMerged(issue) && !issue.sketch);
     const undrawnBase = [
       ...new Set(inProduct.filter((issue) => issue.rule === RENDER_TIMEOUT).map((issue) => issue.part)),
     ];
@@ -2031,7 +2034,7 @@ export const renderIssuesOf = async (options: {
           !issue.sketch &&
           !WARNING_RULES.has(issue.rule) &&
           !SKETCH_ONLY_RENDER_RULES.has(issue.rule) &&
-          !isInput(issue),
+          !isWarnedWhenMerged(issue),
       ),
       ...sketched.filter((issue) => !isOld(issue)),
     );
@@ -2044,7 +2047,7 @@ export const renderIssuesOf = async (options: {
           !SKIP_MARKS.has(issue.rule) &&
           issue.rule !== RENDER_TIMEOUT &&
           !WARNING_RULES.has(issue.rule) &&
-          !isInput(issue),
+          !isWarnedWhenMerged(issue),
       ),
     );
     const stateKeyOf = ({ product, part, state, size }: Pick<RenderIssue, 'product' | 'part' | 'state' | 'size'>) =>
@@ -2070,8 +2073,10 @@ export const renderIssuesOf = async (options: {
       issues,
       warnings: [
         ...gridWarnings,
-        ...mergedInputs.filter(
-          (issue, index) => mergedInputs.findIndex((other) => elementOf(other) === elementOf(issue)) === index,
+        ...mergedWarnings.filter(
+          (issue, index) =>
+            mergedWarnings.findIndex((other) => other.rule === issue.rule && elementOf(other) === elementOf(issue)) ===
+            index,
         ),
         ...firstOfEach(inspected.filter((issue) => WARNING_RULES.has(issue.rule))),
       ],

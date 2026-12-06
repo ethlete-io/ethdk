@@ -90,10 +90,22 @@ export const withoutBrowserLines = (lines: string[]) =>
 
 export const noBrowser = async () => null;
 
-export const renderWarningsOf = (lines: string[]) =>
+export const renderWarningsOf = (lines: string[], options: { heroBackground: boolean }) =>
   lines.some((line) => /^RENDER CHECK (SKIPPED|FAILED)/.test(line))
     ? []
-    : [expect.stringMatching(/^WARNING CONTROL-PART-INPUT acme components\/button /)];
+    : [
+        expect.stringMatching(/^WARNING CONTROL-PART-INPUT acme components\/button /),
+        ...(options.heroBackground
+          ? [
+              expect.stringMatching(
+                /^WARNING PARTS-ONLY acme elements\/hero .*: section\[data-et-part=elements\/hero\] - .* paints its own background /,
+              ),
+            ]
+          : []),
+        expect.stringMatching(
+          /^WARNING PARTS-ONLY acme elements\/hero .* > h1 - h1 "The First Film" paints its own text /,
+        ),
+      ];
 
 export const check = (target: string, products: string[]) =>
   checkSystem({ target, config: readConfig(target) ?? {}, products });

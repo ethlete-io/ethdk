@@ -71,7 +71,7 @@ describe('checkDesign', () => {
     writeFileSync(join(target, DESIGN_DIR, 'acme/elements/hero/hero.css'), '.acme-hero { padding: 0; }');
 
     expect(await checkDesign({ target, argv: ['--product', 'acme'], invocation: 'et design' })).toBe(1);
-    expect(warnings).toEqual([...renderWarningsOf(lines)]);
+    expect(warnings).toEqual([...renderWarningsOf(lines, { heroBackground: false })]);
     expect(lines).toContainEqual(expect.stringMatching(/^DIRECT-EDIT-PENDING .*elements\/hero/));
   }, 60_000);
 
@@ -192,7 +192,7 @@ describe('checkDesign', () => {
       expect.stringMatching(
         /^WARNING UNUSED-EXPORT .*hero\/shared\/data\.ts: rows is exported, but nothing imports it/,
       ),
-      ...renderWarningsOf(lines),
+      ...renderWarningsOf(lines, { heroBackground: true }),
     ]);
     expect(lines).toContain('ok');
   });

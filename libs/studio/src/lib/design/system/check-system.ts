@@ -1165,7 +1165,7 @@ const renderSystem = async (
   found.failed.forEach(({ product, part, rule }) => tallyOf(options.tally, { product, part })?.problems.push(rule));
 
   rendered.warnings
-    .filter((issue) => !isInBase(issue))
+    .filter((issue) => !isInBase(issue) && !options.embedder)
     .forEach((issue) => {
       console.warn(`WARNING ${renderIssueLineOf(issue)}`);
       const counted = tallyOf(options.tally, { product: issue.product, part: countedPartOf(issue) });

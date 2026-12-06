@@ -1280,4 +1280,45 @@ export default definePart({
 
     expect(await write(target, 'ready', 'elements/hero', '--no-visible-change', '--product', 'acme')).toBe(0);
   }, 120_000);
+
+  it('refuses ready while a composing part paints its own markup outside a sub-part', async (context) => {
+    const target = acme();
+    const lines = output();
+    const hero = (inner: string) =>
+      writeFileSync(
+        join(target, DESIGN_DIR, 'acme/sketches/elements-hero/a/elements/hero/hero.ts'),
+        `import { definePart, drawing, html } from '@design-system';
+
+export default definePart({
+  note: 'A hero.',
+  describe: { default: 'at rest' },
+  states: { default: {} },
+  render: () => drawing({ body: html\`<section style="display: flex; gap: 8px"><span data-et-part="components/badge">New</span>${inner}</section>\`, styles: '' }),
+});
+`,
+      );
+
+    await write(target, 'new', 'elements/hero', '--variants', 'a', '--round', 'R', '--note', 'n', '--product', 'acme');
+    rmSync(join(target, DESIGN_DIR, 'acme/sketches/elements-hero/a/elements/hero/hero.css'));
+    hero('<h2 style="margin: 0">Spring sale</h2>');
+    vi.mocked(renderIssuesOf).mockImplementationOnce(await actualRender());
+
+    const refused = await write(target, 'ready', 'elements/hero', '--product', 'acme');
+
+    if (lines.some((line) => line.startsWith('RENDER CHECK SKIPPED'))) return context.skip('no browser');
+
+    expect(refused).toBe(1);
+    expect(lines.join('\n')).toContain(
+      'PARTS-ONLY acme elements/hero default at fitted: section[data-et-part=elements/hero] > h2 - h2 "Spring sale" paints its own text outside a sub-part, but elements/hero composes parts and may only lay them out - draw it as a part: sketch new components/<name>, and embed it',
+    );
+    expect(lines).toContain('elements/hero has problems - fix them before ready');
+
+    hero('<span data-et-part="components/title">Spring sale</span>');
+    vi.mocked(renderIssuesOf).mockImplementationOnce(await actualRender());
+    vi.mocked(variantChangesShown).mockImplementationOnce(async ({ sketch }) =>
+      sketch.variants.map((variant) => ({ variant, changed: 0, change: null })),
+    );
+
+    expect(await write(target, 'ready', 'elements/hero', '--no-visible-change', '--product', 'acme')).toBe(0);
+  }, 120_000);
 });

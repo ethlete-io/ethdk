@@ -35,13 +35,14 @@ describe('checkDesign', () => {
     writeFileSync(join(target, DESIGN_DIR, 'acme/elements/hero/hero.css'), '.acme-hero { border-color: #fff; }');
 
     expect(await checkDesign({ target, argv: ['--product', 'acme'], invocation: 'et design' })).toBe(1);
-    const buttonWarnings = renderWarningsOf(lines).length > 0 ? '1 warning, ' : '';
+    const drawn = renderWarningsOf(lines, { heroBackground: false }).length > 0;
+    const buttonWarnings = drawn ? '1 warning, ' : '';
 
     expect(lines.filter((line) => /^PARTS? /u.test(line))).toEqual([
       expect.stringMatching(/^PART acme foundations\/palette: actions not checked: no-harness:/u),
       expect.stringContaining(`PART acme components/button: ${buttonWarnings}1 open point, actions not checked: `),
       expect.stringContaining(
-        'PART acme elements/hero: 1 problem (HARD-CODED-COLOUR), 1 open point, actions not checked: ',
+        `PART acme elements/hero: 1 problem (HARD-CODED-COLOUR), ${drawn ? '1 warning, ' : ''}1 open point, actions not checked: `,
       ),
       expect.stringMatching(/^PART acme pages\/home: actions not checked: no-harness:/u),
       'PART acme components/card: 1 open point',
@@ -79,7 +80,7 @@ describe('checkDesign', () => {
       'OPEN POINTS acme: 1 in 1 part',
       '  elements/hero: no controls declared',
       expect.stringMatching(
-        /^PART acme elements\/hero: 1 problem \(HARD-CODED-COLOUR\), 1 open point, actions not checked: /u,
+        /^PART acme elements\/hero: 1 problem \(HARD-CODED-COLOUR\), (1 warning, )?1 open point, actions not checked: /u,
       ),
     ]);
     const noRecord = lines.find((line) => line.startsWith('NO RECORD acme elements/hero: '));
