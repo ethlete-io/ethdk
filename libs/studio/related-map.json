@@ -15,7 +15,7 @@
   ],
   "src/lib/design/frame-bootstrap.spec.ts": ["libs/studio/design/web/frame.ts"],
   "src/lib/design/frame-surfaces.spec.ts": ["libs/core/design/theme-css.ts"],
-  "src/lib/design/new-call.spec.ts": ["libs/studio/design/define-call.ts"],
+  "src/lib/design/system-use.spec.ts": ["libs/studio/design/define-call.ts"],
   "src/lib/design/system/check-rules.spec.ts": [
     "libs/studio/src/lib/design/system/rules/*.ts",
     "libs/studio/src/lib/design/system/render-check.ts",

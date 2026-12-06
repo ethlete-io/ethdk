@@ -50,7 +50,6 @@ const TIMED_COMMANDS = new Set([
   'inbox',
   'legacy',
   'motion',
-  'new',
   'part',
   'product',
   'ready',
@@ -214,12 +213,6 @@ const dispatchDesign = async (options: { root: string; argv: string[]; invocatio
     const { target, rest } = splitCheckout(argv.slice(1), root);
 
     return (await import('./system/system-command.js')).designSystem({ target, argv: rest, invocation });
-  }
-
-  if (argv[0] === 'new') {
-    const { target, rest } = splitCheckout(argv.slice(1), root);
-
-    return (await import('./new-call.js')).newCall({ target, argv: rest, invocation });
   }
 
   if (argv[0] === 'product') {

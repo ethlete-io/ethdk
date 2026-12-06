@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { dirname, isAbsolute, relative, resolve } from 'path';
-import { CALL_STAGES } from './new-call';
 import { callsRootOf, DESIGN_DIR } from './design-config';
+
+/** The values of `CallStage` in `design/define-call.ts`; a spec keeps the two lists equal. */
+export const CALL_STAGES = ['themes', 'ci', 'wireframe', 'component', 'element', 'page', 'prototype', 'sketch'];
 
 const STAGES_ON_THE_SYSTEM = new Set(['element', 'page', 'prototype']);
 

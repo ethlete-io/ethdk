@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
-import { inventoryWarningOf, stageProblemOf, systemWarningOf } from './system-use';
+import { CALL_STAGES, inventoryWarningOf, stageProblemOf, systemWarningOf } from './system-use';
 
 const checkout = (variant: string) => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-system-'));
@@ -76,5 +76,15 @@ describe('stageProblemOf', () => {
 
   it('refuses a stage the call API does not know', () => {
     expect(stageProblemOf({ slug: 'app/pages/00-home', stage: 'draft', legacy: false })).toContain('BAD STAGE');
+  });
+});
+
+describe('CALL_STAGES', () => {
+  it('lists the stages of the call API', () => {
+    const declared = /export type CallStage = ([^;]+);/.exec(
+      readFileSync(join(__dirname, '../../../design/define-call.ts'), 'utf8'),
+    )?.[1];
+
+    expect(declared?.split('|').map((stage) => stage.trim().replace(/'/g, ''))).toEqual(CALL_STAGES);
   });
 });

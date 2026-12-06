@@ -28,7 +28,7 @@ describe('designCommand', () => {
     error.mockRestore();
   });
 
-  it.each(['go', 'accept'])('reads the removed et design %s as an unknown command', async (command) => {
+  it.each(['go', 'accept', 'new'])('reads the removed et design %s as an unknown command', async (command) => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
