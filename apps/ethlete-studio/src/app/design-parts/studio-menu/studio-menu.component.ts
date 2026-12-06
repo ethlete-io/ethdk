@@ -18,11 +18,12 @@ import { BUTTON_IMPORTS, MENU_IMPORTS } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { BUSY_CYCLE_BUILD_S, BUSY_EXIT_S, studioBusyMark } from '@studio-design/foundations/logo/busy';
-import { studioSnowBusyMark, studioSnowTracksOf } from '@studio-design/foundations/logo/snow';
+import { studioSnowTracksOf } from '@studio-design/foundations/logo/snow';
 import { fromEvent, merge, Subscription, take, tap, switchMap, timer } from 'rxjs';
 import { STUDIO_MENU_LABELS, DESIGN_SERVER_LABELS } from '../../i18n/shell-labels';
 import { injectAgentMcpDialog } from '../../agent-mcp/agent-mcp-dialog';
 import { projectEntriesOf } from './project-entries';
+import { busyBodyEnterOf, busyBodyExitOf, studioSnowBusyBody } from './studio-menu-busy-mark';
 import { injectStudioMenuDialogs } from './studio-menu-dialogs';
 
 export type DesignServerAction = 'start' | 'restart' | 'rebuild' | 'stop';
@@ -37,11 +38,6 @@ const SERVER_ROWS: Record<DesignServerStatus, ServerRow[]> = {
   'cli-outdated': ['rebuild', 'reload', 'stop'],
   stopped: ['start'],
 };
-
-const animationsIn = (element: Element): SVGAnimationElement[] =>
-  [...element.children].flatMap((child) =>
-    child.localName === 'animate' ? [child as SVGAnimationElement] : animationsIn(child),
-  );
 
 @Component({
   selector: 'ethlete-studio-menu',
@@ -76,11 +72,13 @@ export class StudioMenuComponent {
   public openProject = output();
   public openHelp = output();
   private busyMarkElement = viewChild<ElementRef<HTMLElement>>('busyMark');
+  private winterBusyMarkElement = viewChild<ElementRef<SVGGElement>>('winterBusyMark');
   private trigger = viewChild.required('trigger', { read: ElementRef<HTMLButtonElement> });
   private exitSubscription: Subscription | null = null;
   protected animating = signal(false);
-  protected busyMarkHtml = computed(() =>
-    this.sanitizer.bypassSecurityTrustHtml(this.winter() ? studioSnowBusyMark(40) : studioBusyMark(40)),
+  protected busyMarkHtml = computed(() => this.sanitizer.bypassSecurityTrustHtml(studioBusyMark(40)));
+  protected winterBusyMarkHtml = computed(() =>
+    this.sanitizer.bypassSecurityTrustHtml(studioSnowBusyBody(this.renderer)),
   );
   protected readonly SNOW = studioSnowTracksOf(0.3);
 
@@ -116,6 +114,13 @@ export class StudioMenuComponent {
     });
 
     afterRenderEffect({
+      write: () => {
+        const mark = this.winterBusyMarkElement()?.nativeElement;
+        if (mark) busyBodyEnterOf(mark)?.beginElement?.();
+      },
+    });
+
+    afterRenderEffect({
       read: () => {
         if (this.busy()) this.startBusy();
         else if (this.animating()) this.endBusy();
@@ -143,10 +148,8 @@ export class StudioMenuComponent {
   private endBusy() {
     if (this.exitSubscription) return;
 
-    const mark = this.busyMarkElement()?.nativeElement;
-    const animations = mark ? animationsIn(mark) : [];
-    const loop = animations.find((animation) => animation.getAttribute('repeatCount') === 'indefinite');
-    const exit = animations.find((animation) => animation.id.endsWith('exit'));
+    const mark = this.winterBusyMarkElement()?.nativeElement ?? this.busyMarkElement()?.nativeElement;
+    const { loop, exit } = mark ? busyBodyExitOf(mark) : {};
 
     if (!loop || !exit || typeof exit.beginElement !== 'function') {
       this.animating.set(false);

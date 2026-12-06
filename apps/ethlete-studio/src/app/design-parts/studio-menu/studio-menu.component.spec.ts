@@ -432,11 +432,6 @@ describe('StudioMenuComponent', () => {
     );
     expect(flakes?.querySelectorAll('circle.motion-safe\\:hidden')).toHaveLength(5);
     expect(flakes?.querySelector('animate')?.getAttribute('dur')).toBe('2.6s');
-
-    fixture.componentRef.setInput('busy', true);
-    await fixture.whenStable();
-
-    expect(trigger?.querySelector('[data-studio-snow-cap], [data-studio-snow-flakes]')).toBeNull();
   });
 
   describe('leaving busy', () => {
@@ -456,7 +451,9 @@ describe('StudioMenuComponent', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
       const { fixture } = await openMenu({ project: 'a', projects: ['a'], busy: true });
       const trigger = (fixture.nativeElement as HTMLElement).querySelector('[etMenu] button');
-      const loop = trigger?.querySelector('[data-studio-busy-morph] animate[repeatCount="indefinite"]');
+      const loop = trigger?.querySelector(
+        '[data-studio-busy-morph] animate[attributeName="d"][repeatCount="indefinite"]',
+      );
 
       fixture.componentRef.setInput('busy', false);
       await fixture.whenStable();
@@ -474,21 +471,71 @@ describe('StudioMenuComponent', () => {
       expect(trigger?.querySelectorAll('svg path')).toHaveLength(1);
     });
 
-    it('waits for the cover flakes to land in winter before the idle mark returns', async () => {
+    it('keeps the same five ambient flake nodes from idle through busy and back', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
-      const { fixture } = await openMenu({ project: 'a', projects: ['a'], busy: true, winter: true });
-      const trigger = (fixture.nativeElement as HTMLElement).querySelector('[etMenu] button');
-      const loop = trigger?.querySelector('[data-studio-busy-morph] animate[repeatCount="indefinite"]');
+      const { fixture } = await openMenu({ project: 'a', projects: ['a'], winter: true });
+      const trigger = (fixture.nativeElement as HTMLElement).querySelector('[etMenu] button')!;
+      const ambientFlakes = () => [
+        ...trigger.querySelectorAll('[data-studio-snow-flakes] circle.motion-reduce\\:hidden'),
+      ];
+      const svg = trigger.querySelector('svg');
+      const flakes = ambientFlakes();
+
+      expect(flakes).toHaveLength(5);
+
+      fixture.componentRef.setInput('busy', true);
+      await fixture.whenStable();
+
+      const busyFlakes = ambientFlakes();
+      expect(busyFlakes).toHaveLength(5);
+      busyFlakes.forEach((flake, index) => expect(flake).toBe(flakes[index]));
+      expect(trigger.querySelectorAll('svg')).toHaveLength(1);
+      expect(trigger.querySelector('svg')).toBe(svg);
+
+      const enter = trigger.querySelector('[data-studio-busy-morph] animate[id$="enter"]');
+      expect(enter?.getAttribute('begin')).toBe('indefinite');
+      expect(beginElement.mock.contexts).toEqual([enter]);
 
       fixture.componentRef.setInput('busy', false);
       await fixture.whenStable();
-      loop?.dispatchEvent(new Event('beginEvent'));
-      vi.advanceTimersByTime(1500);
+      trigger
+        .querySelector('[data-studio-busy-morph] animate[attributeName="d"][repeatCount="indefinite"]')
+        ?.dispatchEvent(new Event('repeatEvent'));
+      vi.advanceTimersByTime(4100);
       await fixture.whenStable();
 
-      expect(trigger?.querySelector('[data-studio-busy-morph]')).not.toBeNull();
+      expect(trigger.querySelector('[data-studio-busy-morph]')).toBeNull();
+      const idleFlakes = ambientFlakes();
+      expect(idleFlakes).toHaveLength(5);
+      idleFlakes.forEach((flake, index) => expect(flake).toBe(flakes[index]));
+      expect(trigger.querySelector('svg')).toBe(svg);
+    });
 
-      vi.advanceTimersByTime(3000);
+    it('starts the winter exit on the body loop and keeps the morph through the cap rebuild', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+      const { fixture } = await openMenu({ project: 'a', projects: ['a'], busy: true, winter: true });
+      const trigger = (fixture.nativeElement as HTMLElement).querySelector('[etMenu] button');
+      const morph = trigger?.querySelector('[data-studio-busy-morph]');
+      const loop = morph?.querySelector('animate[attributeName="d"][repeatCount="indefinite"]');
+      const flakeLoop = trigger?.querySelector('circle > animate[attributeName="cy"][repeatCount="indefinite"]');
+      expect(flakeLoop).toBeTruthy();
+      beginElement.mockClear();
+
+      fixture.componentRef.setInput('busy', false);
+      await fixture.whenStable();
+
+      flakeLoop?.dispatchEvent(new Event('repeatEvent'));
+      expect(beginElement).not.toHaveBeenCalled();
+      loop?.dispatchEvent(new Event('beginEvent'));
+      expect(beginElement).toHaveBeenCalledTimes(1);
+      expect(beginElement.mock.contexts).toEqual([morph?.querySelector('animate[id$="exit"]')]);
+
+      vi.advanceTimersByTime(4099);
+      await fixture.whenStable();
+
+      expect(trigger?.querySelector('[data-studio-busy-morph]')).toBe(morph);
+
+      vi.advanceTimersByTime(1);
       await fixture.whenStable();
 
       expect(trigger?.querySelector('[data-studio-busy-morph]')).toBeNull();
@@ -498,7 +545,9 @@ describe('StudioMenuComponent', () => {
     it('keeps the busy mark when busy returns before the exit starts', async () => {
       const { fixture } = await openMenu({ project: 'a', projects: ['a'], busy: true });
       const trigger = (fixture.nativeElement as HTMLElement).querySelector('[etMenu] button');
-      const loop = trigger?.querySelector('[data-studio-busy-morph] animate[repeatCount="indefinite"]');
+      const loop = trigger?.querySelector(
+        '[data-studio-busy-morph] animate[attributeName="d"][repeatCount="indefinite"]',
+      );
 
       fixture.componentRef.setInput('busy', false);
       await fixture.whenStable();
