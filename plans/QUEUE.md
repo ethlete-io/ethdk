@@ -66,3 +66,5 @@ Geparkt: B1131 Discord-Call endet, wenn Tom ihn verlässt (02.12. für B1161): C
 Geparkt: B1202 Mac auf 22 % CPU gedrosselt (05.12., aus B1177): 25-74 s je `system --json`, Basisläufe streuen; Suspect Thermik oder Energiesparmodus. Wacht auf, wenn der Mac wieder als Messmaschine gebraucht wird.
 Geparkt: B1195 Kommentar-Pin im breiten Sketch (05.12.): grün in 6 Läufen seit 8783940f7f (zuletzt 47536644753), lokal grün; Cause unbekannt, der Fall druckt jetzt die Frame-Oberkante. Wacht beim nächsten Rot auf Shard 10/15 auf.
 Geparkt: B702 Typo-Durchgang Studio (24.11., beim Umbau verloren, 06.12. zurück): noch nichts gebaut; wartet auf einen freien Slot.
+
+Geparkt: B1241b Produkt-Lock eines beendeten Workers (06.12., aab379ddde): Spec rot/grün, im laufenden Server nicht beobachtet, also nicht verifiziert (Commit trotzdem `fix`); ein von einem Worker gestarteter Worker bleibt unverfolgt. Wacht auf, wenn ein Server wieder einen Lock verweigert (die Meldung nennt jetzt pid und threadId).
