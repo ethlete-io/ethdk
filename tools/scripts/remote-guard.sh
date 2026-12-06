@@ -18,7 +18,17 @@ rr_checkout() {
   local shallow=()
   [ ! -f "$1/.git/shallow" ] || shallow=(--unshallow)
   git -C "$1" fetch --quiet --force "${shallow[@]}" "$2" "$3" || return 1
-  git -C "$1" checkout --quiet --force --detach FETCH_HEAD
+  git -C "$1" checkout --quiet --force --detach FETCH_HEAD || return 1
+  rr_tidy "$1"
+}
+
+# Usage: rr_tidy <work> repacks once fetched packs pile up and writes a commit-graph with changed-path filters;
+# without both, a path-limited `git log` slows with every fetch.
+rr_tidy() {
+  local packs
+  packs=$( (find "$1/.git/objects/pack" -name '*.pack' 2>/dev/null || true) | wc -l)
+  if [ "$packs" -gt 8 ]; then git -C "$1" repack -adq || return 1; fi
+  git -C "$1" rev-parse HEAD | git -C "$1" commit-graph write --stdin-commits --changed-paths --split --no-progress || return 1
 }
 
 # Usage: rr_fetch <dir> <tar> <path>... packs the paths that exist under <dir>; missing ones are reported, not fatal.
