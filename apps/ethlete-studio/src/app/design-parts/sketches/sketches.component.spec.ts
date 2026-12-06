@@ -109,10 +109,11 @@ describe('SketchesComponent', () => {
     ).toHaveLength(0);
   });
 
+  // Tom 06.12. (B1259 Q23): each variant is one row, so the same case sits in the same column for every variant.
   it.each([
-    ['three changed variants', ['a', 'b', 'c'], true],
-    ['a single changed variant', ['a'], false],
-  ] as const)('lays %s side by side only when there is more than one', async (_, keys, side) => {
+    ['three changed variants', ['a', 'b', 'c']],
+    ['a single changed variant', ['a']],
+  ] as const)('lays %s as one row each, never side by side', async (_, keys) => {
     const changed = keys.map((key) => ({ ...ROWS[1]!, key, width: 100 }));
     const root: HTMLElement = (await render({ rows: changed, camera: '100' })).nativeElement;
     const list = root.querySelector('[data-sk-changed]');
@@ -120,8 +121,8 @@ describe('SketchesComponent', () => {
     expect(
       [...root.querySelectorAll('[data-sk-changed] > [data-sk-row]')].map((row) => row.getAttribute('data-sk-row')),
     ).toEqual(keys);
-    expect(list?.hasAttribute('data-sk-side-by-side')).toBe(side);
-    expect(list?.classList.contains('flex-col')).toBe(!side);
+    expect(list?.hasAttribute('data-sk-side-by-side')).toBe(false);
+    expect(list?.classList.contains('flex-col')).toBe(true);
   });
 
   describe('lays out a live update like a fresh load (foundations/logo@busy-morph, B1068)', () => {
@@ -160,7 +161,42 @@ describe('SketchesComponent', () => {
     });
   });
 
-  it('gives a side-by-side variant without a shown state the width of a cell (tomflix shell-app run 0236, B676)', async () => {
+  it('aligns the sized cases of every variant row: a use strip, then the rest in one row (tomflix poster-card)', async () => {
+    const films = ['film-4k', 'film-3d', 'film-new', 'film-dune', 'series', 'long-title'];
+    const rowOf = (key: string): SketchRow => ({
+      key,
+      note: '',
+      width: 112,
+      perLine: 2,
+      shots: films.flatMap((film) =>
+        [112, 176].map((size) => ({ state: `${film} · ${size}`, changed: true, height: 180 + key.length })),
+      ),
+    });
+    const root: HTMLElement = (
+      await render({
+        part: 'components/poster-card',
+        rows: ['a', 'bb', 'ccc'].map(rowOf),
+        useStrip: true,
+        camera: '100',
+      })
+    ).nativeElement;
+    const statesOf = (key: string) =>
+      [...root.querySelectorAll(`[data-sk-stage-row="${key}"] [data-sk-state]`)].map((cell) =>
+        cell.getAttribute('data-sk-state'),
+      );
+    const restOf = (key: string) =>
+      root.querySelector<HTMLElement>(`[data-sk-stage-row="${key}"] [data-sk-state="series · 112"]`)?.style.gridColumn;
+
+    for (const key of ['a', 'bb', 'ccc']) {
+      expect(statesOf(key)).toEqual(films.map((film) => `${film} · 112`));
+      expect(restOf(key)).toBe('1');
+      expect(root.querySelector<HTMLElement>(`[data-sk-stage-row="${key}"]`)?.style.gridTemplateColumns).toContain(
+        'repeat(4,',
+      );
+    }
+  });
+
+  it('gives a variant row without a shown state the width of a cell (tomflix shell-app run 0236, B676)', async () => {
     const drawn = (key: string): SketchRow => ({
       key,
       note: '',
@@ -174,12 +210,11 @@ describe('SketchesComponent', () => {
     ).nativeElement;
     const stage = root.querySelector<HTMLElement>('[data-sk-row="a"] [data-sk-stage-row="a"]');
 
-    expect(root.querySelector('[data-sk-changed]')?.hasAttribute('data-sk-side-by-side')).toBe(true);
     expect(stage?.style.gridTemplateColumns).toBe('repeat(1, minmax(75px, max-content))');
     expect(stage?.querySelector('[data-sk-missing][data-sk-state="default"]')).not.toBeNull();
   });
 
-  describe('a side-by-side variant whose module failed to load (tomflix shell-app, B676)', () => {
+  describe('a variant row whose module failed to load (tomflix shell-app, B676)', () => {
     const error =
       "Cannot find module '@system/foundations/logo' imported from '/home/tom/dev/scratch-b750/tomflix/.ethlete/design/tomflix/sketches/elements-shell-app/shared/shell-kit.ts'";
     const drawn = (key: string): SketchRow => ({
@@ -209,21 +244,16 @@ describe('SketchesComponent', () => {
       expect(missing?.textContent).not.toContain(LABELS.removedIn(LABELS.variant('a')));
     });
 
-    it('keeps its cells on the line of the other columns: the error clamps and the heads share one grid row', async () => {
+    it('keeps its cells in the columns of the other rows and clamps the error', async () => {
       const root = await renderFailed();
-      const list = root.querySelector<HTMLElement>('[data-sk-changed]');
       const failed = root.querySelector<HTMLElement>('[data-sk-row="a"] [data-sk-row-failed]');
+      const columnsOf = (key: string) =>
+        root.querySelector<HTMLElement>(`[data-sk-stage-row="${key}"]`)?.style.gridTemplateColumns;
 
       expect(failed?.querySelector('[data-sk-error-message]')?.classList.contains('line-clamp-3')).toBe(true);
       expect(failed?.title).toBe(LABELS.rowFailed(error));
-      expect(list?.classList.contains('grid')).toBe(true);
-      expect(list?.classList.contains('grid-rows-[auto_auto]')).toBe(true);
-      for (const key of ['a', 'b', 'c']) {
-        const section = root.querySelector(`[data-sk-changed] > [data-sk-row="${key}"]`);
-
-        expect(section?.classList.contains('grid-rows-subgrid')).toBe(true);
-        expect(section?.classList.contains('row-span-2')).toBe(true);
-      }
+      expect(columnsOf('a')).toBe(columnsOf('b'));
+      expect(columnsOf('a')).toBe(columnsOf('c'));
     });
   });
 
@@ -1294,8 +1324,8 @@ describe('SketchesComponent', () => {
     const missingOf = (key: string) =>
       root.querySelector(`[data-sk-row="${key}"] [data-sk-missing][data-sk-state="busy"]`);
 
-    expect(textOf(missingOf('current'))).toBe(`busy ${LABELS.newInSketch}`);
-    expect(textOf(missingOf('x'))).toBe(`busy ${LABELS.removedIn('Variante x')}`);
+    expect(textOf(missingOf('current'))).toBe(LABELS.newInSketch);
+    expect(textOf(missingOf('x'))).toBe(LABELS.removedIn('Variante x'));
     expect(missingOf('y')).toBeNull();
     expect(root.querySelector('[data-sk-row="y"] [data-sk-frame="y busy"]')).not.toBeNull();
   });
@@ -1317,7 +1347,7 @@ describe('SketchesComponent', () => {
     expect(root.querySelector('[data-sk-same]')).toBeNull();
     expect(textOf(root.querySelector('[data-sk-row="a"] [data-sk-note]'))).toBe(rows[1]!.note);
     expect(textOf(root.querySelector('[data-sk-row="a"] [data-sk-missing][data-sk-state="pinned"]'))).toBe(
-      `pinned ${LABELS.removedIn('Variante a')}`,
+      LABELS.removedIn('Variante a'),
     );
   });
 
@@ -2238,7 +2268,8 @@ describe('SketchesComponent', () => {
       ]);
     });
 
-    it('names the cells of a narrow named sketch without the part prefix (B1055)', async () => {
+    // Tom 06.12. (B1259 Q23, D3): a case label is nothing a viewer sees, so no cell names its state.
+    it('names no cell by its state in a narrow named sketch', async () => {
       const rows = cropRows.map((row) => ({
         ...row,
         width: 300,
@@ -2249,8 +2280,7 @@ describe('SketchesComponent', () => {
       const names = [...root.querySelectorAll('[data-sk-label-text] > span:not(.hidden)')].map((name) => textOf(name));
 
       expect(root.querySelector('[data-sk-matrix]')).toBeNull();
-      expect(names).toContain('hover');
-      expect(names.join(' ')).not.toContain('studio-menu.');
+      expect(names).toEqual(names.map(() => ''));
     });
 
     // The compare view shows only what differs, so only a changed cell offers the whole screen.

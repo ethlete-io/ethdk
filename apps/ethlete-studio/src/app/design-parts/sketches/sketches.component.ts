@@ -83,6 +83,7 @@ import {
   matrixWidthFit,
   variantsLeaveMatrixOf,
 } from './matrix-blocks';
+import { caseRowsOf } from './case-rows';
 import { gridColumnWidthOf, gridScaleOf, interactionGridOf, variantsStackedOf } from './interaction-grid';
 import { coversEverything, cropGroupsOf, cutEdgesOf } from './sketch-crops';
 import {
@@ -269,6 +270,7 @@ export class SketchesComponent {
   public restoredCamera = input<Camera | null>(null);
   public selected = input<string | undefined>(undefined);
   public part = input('components/title-bar');
+  public useStrip = input(false);
   public rows = input<SketchRow[]>(SKETCH_ROWS);
   public fresh = input(false);
   public empty = input(false, { transform: booleanAttribute });
@@ -461,10 +463,18 @@ export class SketchesComponent {
   protected grid = computed(() =>
     this.shownRows().some((row) => row.perLine) ? null : interactionGridOf(gridStatesOf(this.shownRows())),
   );
+  protected caseRows = computed(() =>
+    this.useStrip() && this.shownRows().some((row) => row.perLine) ? caseRowsOf(this.stageStates()) : null,
+  );
+  protected shownStates = computed(() => this.caseRows()?.states ?? this.stageStates());
   public columns = computed(() => {
     const grid = this.grid();
 
     if (grid) return grid.interactions.length;
+
+    const cases = this.caseRows();
+
+    if (cases) return cases.columns;
 
     const rows = this.shownRows();
     const widest = Math.max(1, ...rows.map((row) => row.width));
@@ -679,7 +689,12 @@ export class SketchesComponent {
     () => this.stackedFit() && !this.transposed() && this.listMeasured() && this.changedRows().length > 1,
   );
   protected sideBySide = computed(
-    () => !this.transposed() && this.listMeasured() && this.changedRows().length > 1 && !this.stackedFit(),
+    () =>
+      this.grid() !== null &&
+      !this.transposed() &&
+      this.listMeasured() &&
+      this.changedRows().length > 1 &&
+      !this.stackedFit(),
   );
   protected sameKeys = computed(
     () =>
@@ -1497,24 +1512,17 @@ export class SketchesComponent {
     const gaps = sections.length * (columns - 1) * this.columnGap();
     const room = list.clientWidth - (span - stageWidths) - gaps;
 
-    if (this.grid()) {
-      const lead = first.parentElement
-        ? first.getBoundingClientRect().left - first.parentElement.getBoundingClientRect().left
-        : 0;
+    const lead = first.parentElement
+      ? first.getBoundingClientRect().left - first.parentElement.getBoundingClientRect().left
+      : 0;
+    const widths = this.changedRows().map((row) => gridColumnWidthOf(row));
+    const scale = gridScaleOf({
+      room: room - lead - FIT_PADDING,
+      columns: widths,
+      heads: this.headWidthsOf(shown[0], columns),
+    });
 
-      const widths = this.changedRows().map((row) => gridColumnWidthOf(row));
-      const scale = gridScaleOf({
-        room: room - lead - FIT_PADDING,
-        columns: widths,
-        heads: this.headWidthsOf(shown[0], columns),
-      });
-
-      return Math.max(scale, MATRIX_MIN_COLUMN / Math.max(1, ...widths));
-    }
-
-    const frames = this.changedRows().reduce((sum, row) => sum + row.width * columns, 0);
-
-    return room / frames;
+    return Math.max(scale, MATRIX_MIN_COLUMN / Math.max(1, ...widths));
   }
 
   private headWidthsOf(stage: HTMLElement | undefined, columns: number) {

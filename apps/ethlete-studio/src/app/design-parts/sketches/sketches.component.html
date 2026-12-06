@@ -396,7 +396,6 @@
   </div>
 </ethlete-shell-page>
 <ng-template #rowTemplate let-row let-block="block">
-  @let aligned = sideBySide() && !grid() && block !== undefined;
   <section
     #section
     [attr.data-sk-row]="row.key"
@@ -410,8 +409,7 @@
     [class.row-span-full]="!!grid() && stackedGridRowOf(block) === null"
     [style.grid-row]="stackedGridRowOf(block)"
     [style.grid-column]="stackedGridRowOf(block) === null ? null : 2"
-    [class.grid-rows-subgrid]="!!grid() || aligned"
-    [class.row-span-2]="aligned"
+    [class.grid-rows-subgrid]="!!grid()"
     class="grid grid-cols-[minmax(0,1fr)] rounded-control-md p-space-3 data-selected:shadow-[0_0_0_2px_var(--et-tone-fill)]"
   >
     <div
@@ -440,7 +438,8 @@
       }
       @if (
         row.shots.length > 0 ||
-        ((row.key === CURRENT || isEdit() || dropping().has(row.key) || sideBySide()) && stageStates().length > 0)
+        ((row.key === CURRENT || isEdit() || dropping().has(row.key) || changedRows().length > 1) &&
+          stageStates().length > 0)
       ) {
         <div
           #stage
@@ -498,29 +497,19 @@
               }
             }
           } @else {
-            @for (state of stageStates(); track part() + ' ' + state) {
+            @for (state of shownStates(); track part() + ' ' + state) {
+              @let column = state === caseRows()?.restStart ? 1 : null;
               @if (shotOf(row, state); as item) {
-                <ng-container
-                  *ngTemplateOutlet="cellTemplate; context: { $implicit: row, item, column: null, line: null }"
-                />
+                <ng-container *ngTemplateOutlet="cellTemplate; context: { $implicit: row, item, column, line: null }" />
               } @else {
                 <div
                   [attr.data-sk-state]="state"
                   [attr.data-sk-variant]="row.key"
+                  [style.grid-column]="column"
                   [style.row-gap]="chromeSpace()(1)"
                   class="row-span-2 grid min-w-0 grid-rows-subgrid gap-y-space-1"
                   data-sk-missing
                 >
-                  <span
-                    [class.hidden]="labelSize() === null"
-                    class="row-start-1 flex w-0 min-w-full items-center"
-                    data-sk-label
-                    ><span
-                      [style.font-size.px]="labelFont()"
-                      class="min-w-0 cap-trim font-code leading-[1.35] text-et-surface-text-muted wrap-anywhere"
-                      >{{ stateNameOf(state) }}</span
-                    ></span
-                  >
                   @if (failures()[row.key] === undefined) {
                     <div
                       [style.width.px]="row.width * scale()"
@@ -721,21 +710,6 @@
     >
       {{ row.note }}
     </p>
-    @if (row.subParts; as subParts) {
-      <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted" data-sk-sub-parts>
-        <span class="font-ui-medium">{{ LABELS.subParts }}</span>
-        <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
-          @for (subPart of subParts; track subPart.key) {
-            <li class="wrap-anywhere" data-sk-sub-part>
-              <span class="font-code text-et-surface-text">{{ subPart.key }}</span>
-              @if (subPart.notRebuild; as stated) {
-                <span> · {{ LABELS.notRebuild(stated.of, stated.difference) }}</span>
-              }
-            </li>
-          }
-        </ul>
-      </div>
-    }
     @if (row.key !== CURRENT) {
       @if (drawn && !failures()[row.key]) {
         <span class="flex items-center gap-space-1 text-ui-sm text-et-surface-text-muted"
@@ -771,7 +745,6 @@
   @let cellScale = lineScaleOf(item.state);
   <ethlete-variant-cell
     [state]="item.state"
-    [stateName]="stateNameOf(item.state)"
     [variant]="row.key"
     [changed]="item.changed ?? 'pending'"
     [column]="column"
@@ -783,7 +756,6 @@
     [previewScale]="previewScale()"
     [labelHidden]="labelSize() === null"
     [style.row-gap]="chromeSpace()(1)"
-    [stateHidden]="transposed() || !!grid()"
     [same]="isSame(row, item.changed)"
     [inherited]="!!item.inherited"
     [loading]="loadingShots().has(key)"
@@ -798,6 +770,7 @@
     [selected]="key === selectedFrame()"
     [live]="key === liveFrame()"
     (screenToggle)="toggleScreen(item.state)"
+    stateHidden
   >
     <ng-container ngProjectAs="[overlay]">
       @if (commentTargeting() && row.key !== CURRENT) {

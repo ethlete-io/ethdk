@@ -67,8 +67,6 @@ export const SKETCHES_LABELS = {
   commentSketch: 'Sketch kommentieren',
   untouchedPart: (part: string) => `${part}: noch keine Variante gezeichnet`,
   drawingPart: (part: string) => `zeichnet ${part}`,
-  subParts: 'Unterteile',
-  notRebuild: (of: string, difference: string) => `nicht ${of}: ${difference}`,
   drawingVariant: 'zeichnet diese Variante',
   drawingHint: 'Der Rahmen füllt sich, sobald die erste Ansicht steht.',
   mergePort: (merged: readonly string[]) => `Agent portiert nach Merge von ${merged.join(', ')}`,

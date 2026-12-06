@@ -1,4 +1,13 @@
-import { Component, computed, ElementRef, input, output, viewChild, ViewEncapsulation } from '@angular/core';
+import {
+  booleanAttribute,
+  Component,
+  computed,
+  ElementRef,
+  input,
+  output,
+  viewChild,
+  ViewEncapsulation,
+} from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { CANVAS_LABELS } from '../../i18n/canvas-labels';
 import { SKETCHES_LABELS } from '../../i18n/sketches-labels';
@@ -52,7 +61,7 @@ export class VariantCellComponent {
   public labelFont = input(13);
   public previewScale = input(1);
   public labelHidden = input(false);
-  public stateHidden = input(false);
+  public stateHidden = input(false, { transform: booleanAttribute });
   public same = input(false);
   public inherited = input(false);
   public loading = input(false);

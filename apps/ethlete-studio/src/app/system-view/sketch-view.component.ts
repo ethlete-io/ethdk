@@ -89,7 +89,6 @@ import {
   sketchRowsOf,
   sketchUsingPagesOf,
   variantNoteOf,
-  variantSubPartsOf,
 } from './system-tree';
 import { declaredRowWidthOf, estimatedSizesOf, rowWidthOf, shotSizesOf } from './shot-frames';
 import { partOpenPoints$ } from '../../host/design-open-points';
@@ -265,6 +264,7 @@ export const repicksOf = (sketch: ListedSketch): Record<string, SketchRepick> =>
       [(draftText)]="commentStore.draftText"
       [(confirm)]="confirm"
       [part]="sketch().target"
+      [useStrip]="sketch().layer !== 'pages'"
       [rows]="rows()"
       [fresh]="!part()"
       [autoMerge]="sketch().autoMergeForecast?.merges === true"
@@ -773,12 +773,9 @@ export class SketchViewComponent {
           : declaredRowWidthOf({ row, width: row.width, sizes: measured });
       const width = known ?? FALLBACK_SIZE.width;
 
-      const subParts = row.key === CURRENT ? [] : variantSubPartsOf(sketch, row.key);
-
       return {
         key: row.key,
         note: row.key === CURRENT ? '' : variantNoteOf(sketch, row.key),
-        ...(subParts.length > 0 ? { subParts } : {}),
         ...(drawing.has(row.key) ? { drawing: true as const } : {}),
         ...(untouched.has(row.key) ? { untouched: true as const } : {}),
         ...(author && agent

@@ -203,7 +203,7 @@ describe('SketchViewComponent', () => {
     expect(root.querySelectorAll('img[data-shot-picture]').length).toBe(15);
   });
 
-  it('sizes a picture-only cell from its picture ratio at its own width, not the narrowest width', async () => {
+  it('sizes a picture-only cell from its picture ratio at the first width, the one the use strip shows', async () => {
     vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(168);
     vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(287);
 
@@ -220,7 +220,6 @@ describe('SketchViewComponent', () => {
       (row) => row.shots,
     );
 
-    expect(shots.filter((shot) => shot.width === 168).map((shot) => shot.height)).toEqual([287, 287, 287]);
     expect(shots.filter((shot) => shot.width === undefined).map((shot) => shot.height)).toEqual([191, 191, 191]);
   });
 
@@ -1074,50 +1073,25 @@ describe('SketchViewComponent', () => {
     expect(toolbar).not.toContain('baut Runde 3');
   });
 
-  // B726: the human sees at each variant which new parts it marks as sub-parts, by layer and name, with any stated difference.
-  it("shows a variant's marked sub-parts at its header", async () => {
+  // Tom 06.12. (B1259 Q23): sub-part code paths are nothing a viewer sees, so the variant head lists none.
+  it("lists no marked sub-part or stated difference at a variant's head", async () => {
     const { root } = await render(
       {
         ...SKETCH,
         variantInfo: {
           b: {
             subParts: ['components/hero-poster', 'components/hero-slider'],
-            notRebuilds: [
-              { part: 'components/hero-slider', of: 'sdk:slider', difference: 'poster carousel, no value input' },
-            ],
+            notRebuilds: [{ part: 'components/hero', of: 'sdk:badge', difference: 'rating pill, no icon' }],
           },
         },
       },
       noComments,
     );
-    const linesOf = (variant: string) =>
-      [...root.querySelectorAll(`[data-sk-row="${variant}"] [data-sk-sub-part]`)].map((line) =>
-        line.textContent?.replace(/\s+/gu, ' ').trim(),
-      );
+    const head = root.querySelector('[data-sk-row="b"] [data-sk-head-row]')?.textContent ?? '';
 
-    expect(linesOf('b')).toEqual([
-      'components/hero-poster',
-      'components/hero-slider · nicht sdk:slider: poster carousel, no value input',
-    ]);
-    expect(linesOf('a')).toEqual([]);
-  });
-
-  // B726: a difference stated on a target, with no sub-part mark, still shows at the variant header.
-  it("shows a target's stated difference at the variant header", async () => {
-    const { root } = await render(
-      {
-        ...SKETCH,
-        variantInfo: {
-          b: { notRebuilds: [{ part: 'components/hero', of: 'sdk:badge', difference: 'rating pill, no icon' }] },
-        },
-      },
-      noComments,
-    );
-    const lines = [...root.querySelectorAll('[data-sk-row="b"] [data-sk-sub-part]')].map((line) =>
-      line.textContent?.replace(/\s+/gu, ' ').trim(),
-    );
-
-    expect(lines).toEqual(['components/hero · nicht sdk:badge: rating pill, no icon']);
+    expect(head).not.toContain('components/hero');
+    expect(head).not.toContain('Unterteile');
+    expect(head).not.toContain('rating pill');
   });
 
   // B695: the agent's report text is not something the human acts on, so no drawing row repeats it.
