@@ -56,7 +56,6 @@ const isAlive = (pid: number) => {
 };
 
 const isStale = (lockFile: string, pid: number | null) => {
-  if (pid === process.pid) return true;
   if (pid !== null) return !isAlive(pid);
 
   try {
