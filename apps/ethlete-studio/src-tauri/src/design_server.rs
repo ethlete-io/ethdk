@@ -1471,9 +1471,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("libs/studio/src")).expect("a directory");
         std::fs::create_dir_all(root.join("libs/cli-core/src")).expect("a directory");
-        std::fs::write(root.join("libs/studio/src/a.ts"), "export const a = 1;").expect("a file");
+        std::fs::write(root.join("libs/studio/src").join("a.ts"), "export const a = 1;").expect("a file");
         std::fs::write(root.join("libs/studio/package.json"), r#"{"version":"1.0.0"}"#).expect("a file");
-        std::fs::write(root.join("libs/cli-core/src/c.ts"), "export const c = 1;").expect("a file");
+        std::fs::write(root.join("libs/cli-core/src").join("c.ts"), "export const c = 1;").expect("a file");
         git_in(&root, &["init", "-q"]);
         git_in(&root, &["add", "."]);
         git_in(&root, &["commit", "-q", "-m", "init"]);
@@ -1502,7 +1502,7 @@ mod tests {
 
         std::fs::write(design.join("src/a.ts"), "export const a = 2;").expect("a file");
         std::fs::write(design.join("src/new.ts"), "export {};").expect("a file");
-        std::fs::write(root.join("libs/cli-core/src/c.ts"), "export const c = 2;").expect("a file");
+        std::fs::write(root.join("libs/cli-core/src").join("c.ts"), "export const c = 2;").expect("a file");
         assert!(!cli_build_is_stale(&design, &info));
 
         git_in(&root, &["add", "."]);
