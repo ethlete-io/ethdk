@@ -26,6 +26,7 @@ const PICTURE_DELAY_MS = 12000;
 const CELLS_TIMEOUT_MS = 120000;
 const LOAD_SETTLE_MS = 2500;
 const SLOW_FRAME_MS = 5000;
+const LATE_VARIANT_MS = 20000;
 const FINAL_SETTLE_MS = 3000;
 const POSITION_TOLERANCE_PX = 2;
 const SIZE_TOLERANCE = 0.04;
@@ -73,7 +74,7 @@ const listingsSettled = async (page) => {
     await page.waitForTimeout(250);
 };
 
-const coldListings = async (page, slowFrame) => {
+const coldListings = async (page, { slowFrame, lateVariant }) => {
   if (slowFrame)
     await page.route(
       (url) =>
@@ -85,6 +86,11 @@ const coldListings = async (page, slowFrame) => {
     (url) => url.pathname.includes('__design/shot'),
     (route) => setTimeout(() => route.continue().catch(() => undefined), PICTURE_DELAY_MS),
   );
+  if (lateVariant)
+    await page.route(
+      (url) => /\/frame\.html$|__design\/shot/.test(url.pathname) && url.searchParams.get('variant') === lateVariant,
+      (route) => setTimeout(() => route.continue().catch(() => undefined), LATE_VARIANT_MS),
+    );
   await page.route(
     (url) => /__design\/(sketches|system)/.test(url.pathname),
     async (route) => {
@@ -272,11 +278,12 @@ const panThrough = async (page) => {
   for (let step = 0; step < 30; step++) await page.mouse.wheel(0, -300);
 };
 
-const titleCardCase = ({ name, slowFrame }) => ({
+const titleCardCase = ({ name, slowFrame, lateVariant }) => ({
   name,
   target: 'components/title-card',
   viewport: { width: 1344, height: 1120 },
   slowFrame,
+  lateVariant,
   run: async (page) => {
     await listingsSettled(page);
     await page.waitForTimeout(LOAD_SETTLE_MS);
@@ -386,6 +393,10 @@ const CASES = [
     name: 'title card frames load at the size they settle on when one variant draws late',
     slowFrame: (state, variant) => variant === 'c',
   }),
+  titleCardCase({
+    name: 'title card frames load at the size they settle on when one variant draws and shoots past the splash cap',
+    lateVariant: 'a',
+  }),
 ];
 
 const picked = only ? CASES.filter(({ name }) => name.includes(only)) : CASES;
@@ -444,7 +455,7 @@ const results = await withStudio(
     for (const entry of picked) {
       try {
         await page.setViewportSize(entry.viewport);
-        if (!entry.warm) await coldListings(page, entry.slowFrame);
+        if (!entry.warm) await coldListings(page, entry);
         await openSketch(page, studioUrl, entry.target);
         const outcome = await entry.run(page);
 

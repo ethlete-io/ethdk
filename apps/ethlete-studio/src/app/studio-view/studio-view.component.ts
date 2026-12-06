@@ -366,6 +366,10 @@ export class StudioViewComponent {
       if (this.serverDown() || this.serverStarting() || this.systemView()?.settled()) this.splash.release();
     });
 
+    effect(() => {
+      if (this.splash.shown() && (this.systemView()?.sizedFrames() ?? 0) > 0) this.splash.progress();
+    });
+
     injectUpdateCheck();
 
     toObservable(this.listeningPort)

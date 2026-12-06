@@ -1367,6 +1367,8 @@ export class SystemViewComponent {
     return !this.awaitingPicked();
   });
 
+  public sizedFrames = computed(() => (this.sketchShown() ? (this.sketchView()?.sizedFrames() ?? 0) : 0));
+
   protected flowsPage = computed(() => {
     const port = this.port();
     const product = this.product();

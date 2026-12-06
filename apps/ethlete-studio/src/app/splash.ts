@@ -1,8 +1,21 @@
 import { DOCUMENT, inject, signal } from '@angular/core';
 import { defineRootProvider, injectRenderer, toInjectFn } from '@ethlete/core';
-import { animationFrameScheduler, fromEvent, last, merge, observeOn, of, switchMap, take, tap, timer } from 'rxjs';
+import {
+  Subject,
+  animationFrameScheduler,
+  fromEvent,
+  last,
+  merge,
+  observeOn,
+  of,
+  startWith,
+  switchMap,
+  take,
+  tap,
+  timer,
+} from 'rxjs';
 
-const SPLASH_MAX_MS = 15_000;
+const SPLASH_STALL_MS = 15_000;
 
 const SPLASH_FADE_MS = 500;
 
@@ -12,6 +25,7 @@ const STUDIO_SPLASH_DEF = /* @__PURE__ */ defineRootProvider(() => {
   // eslint-disable-next-line ethlete/no-dom-query -- the splash lives in index.html, outside every component, so it covers the first paint
   const splash = document.getElementById('studio-splash');
   const up = signal(!!splash);
+  const progress$ = new Subject<void>();
 
   const release = () => {
     if (!up()) return;
@@ -32,15 +46,22 @@ const STUDIO_SPLASH_DEF = /* @__PURE__ */ defineRootProvider(() => {
       .subscribe();
   };
 
-  timer(SPLASH_MAX_MS)
-    .pipe(tap(() => release()))
+  progress$
+    .pipe(
+      startWith(undefined),
+      switchMap(() => timer(SPLASH_STALL_MS)),
+      take(1),
+      tap(() => release()),
+    )
     .subscribe();
 
   return {
-    /** True until the first view stands in its final layout, or the cap ran out. */
+    /** True until the first view stands in its final layout, or it made no progress for 15 s. */
     shown: up.asReadonly(),
     /** Fades the cover out once; later calls do nothing. */
     release,
+    /** Restarts the 15 s wait after which the cover lifts with the view still unsettled. */
+    progress: () => progress$.next(),
   };
 });
 
