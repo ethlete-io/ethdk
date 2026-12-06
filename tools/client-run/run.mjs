@@ -4,7 +4,7 @@ import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, write
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { referenceAccentOf } from './accent.mjs';
+import { referenceAccentOf, referenceDarkGroundOf } from './accent.mjs';
 import { cliFreshnessOf, cliVersionIn, newestPublishedCli } from './cli-fresh.mjs';
 import { designEnvOf, designToolOf } from './design-tool.mjs';
 import {
@@ -186,6 +186,7 @@ run(
     'node_modules/@ethlete/cli/src/index.js',
     ...['design', 'product', 'new', 'tomflix', '--base', '@ethlete/components', '--from-project', 'tomflix'],
     ...['--colors', 'dark', '--accent', referenceAccentOf(resolve(values.reference))],
+    ...['--ground', referenceDarkGroundOf(resolve(values.reference))],
     ...['--source', '~/alter-katalog'],
   ],
   { cwd: target, env: designEnv },

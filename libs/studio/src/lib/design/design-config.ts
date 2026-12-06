@@ -67,7 +67,7 @@ export type DesignHarness = {
 export type DesignNoteLanguage = 'de' | 'en';
 
 /** The `product new` options a start part was written from. */
-export type DesignSeed = { colors: DesignColorScheme | 'both'; accent?: string };
+export type DesignSeed = { colors: DesignColorScheme | 'both'; accent?: string; ground?: string };
 
 export type DesignProduct = DesignProject & {
   /** The language sketch round and variant notes are written in; `sketch check` warns on a note in another one. */

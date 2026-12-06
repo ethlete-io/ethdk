@@ -19,3 +19,17 @@
 --color-et-surface-bg: rgb(var(--et-surface-background));
 --color-et-surface: rgb(var(--et-surface-color));
 --color-et-surface-muted: rgb(var(--et-surface-color-muted));
+.et-surface--default-dark, .et-surface--dark {
+  --et-surface-background: 11 15 22;
+  --et-surface-color: 230 237 243;
+  --et-surface-color-muted: 146 159 173;
+  --et-surface-color-subtle: 100 113 128;
+  --et-surface-border: 38 49 63;
+  --et-surface-type: dark;
+  --et-surface-elevation: 0;
+  --et-surface-interaction: 146 159 173;
+  --et-surface-interaction-hover: 200 210 220;
+  --et-surface-interaction-focus: 200 210 220;
+  --et-surface-interaction-active: 230 237 243;
+  --et-surface-interaction-disabled: 70 82 96;
+}

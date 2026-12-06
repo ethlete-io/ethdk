@@ -6,7 +6,13 @@ import { jsonLayoutOf } from './json-layout';
 import { configPathOf, DesignConfig, DesignProduct, readConfig } from './design-config';
 import { isBuiltInBase } from './system/base';
 import { argsOf } from './system/sketch/cli-args';
-import { COLOR_SCHEMES, ColorScheme, colorsSkeletonOf, isHexColor } from './system/sketch/colors-skeleton';
+import {
+  COLOR_SCHEMES,
+  ColorScheme,
+  colorsSkeletonOf,
+  groundSurfaceOf,
+  isHexColor,
+} from './system/sketch/colors-skeleton';
 import { LAYERS } from './system/layers';
 import { productDirOf } from './system/product';
 import { pruneDeletedAppFiles } from './system/prune-deleted-app-files';
@@ -20,8 +26,8 @@ const FROM_PROJECT_KEYS = ['styles', 'head', 'providers', 'themes'] as const;
 const COLORS_PART = 'foundations/colors';
 
 /**
- * Writes a product's `config.json` entry and its empty layer folders, plus a colors foundation when `colors` or
- * `accent` is given; answers with why it refused, or null.
+ * Writes a product's `config.json` entry and its empty layer folders, plus a colors foundation when `colors`, `accent`
+ * or `ground` is given; answers with why it refused, or null.
  */
 export const createProduct = (options: {
   target: string;
@@ -30,15 +36,20 @@ export const createProduct = (options: {
   fromProject?: string | null;
   colors?: string | null;
   accent?: string | null;
+  ground?: string | null;
   source?: string | null;
 }): string | null => {
-  const { target, name, base, fromProject, colors, accent, source } = options;
+  const { target, name, base, fromProject, colors, accent, ground, source } = options;
 
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return `BAD NAME "${name}" - use lowercase letters, digits and dashes.`;
   if (colors && !COLOR_SCHEMES.includes(colors as ColorScheme)) {
     return `BAD COLORS "${colors}" - use ${COLOR_SCHEMES.join(', ')}.`;
   }
   if (accent && !isHexColor(accent)) return `BAD ACCENT "${accent}" - use a hex colour like #e50914.`;
+  if (ground && !isHexColor(ground)) return `BAD GROUND "${ground}" - use a hex colour like #0b0f16.`;
+  if (ground && colors && colors !== 'both' && groundSurfaceOf(ground) !== colors) {
+    return `BAD GROUND "${ground}" - it is a ${groundSurfaceOf(ground)} ground, and --colors ${colors} draws no ${groundSurfaceOf(ground)} surface.`;
+  }
 
   const config: DesignConfig = readConfig(target) ?? {};
   const dir = productDirOf({ target, product: name });
@@ -70,8 +81,8 @@ export const createProduct = (options: {
 
   const scheme = (colors as ColorScheme | null | undefined) ?? 'both';
 
-  if (colors || accent) {
-    entry.seeded = { [COLORS_PART]: { colors: scheme, ...(accent ? { accent } : {}) } };
+  if (colors || accent || ground) {
+    entry.seeded = { [COLORS_PART]: { colors: scheme, ...(accent ? { accent } : {}), ...(ground ? { ground } : {}) } };
   }
 
   const configPath = configPathOf(target);
@@ -83,8 +94,8 @@ export const createProduct = (options: {
 
   if (!base) writeDesignFile(`${dir}/fixtures.ts`, '');
 
-  if (colors || accent) {
-    const skeleton = colorsSkeletonOf({ scheme, accent });
+  if (colors || accent || ground) {
+    const skeleton = colorsSkeletonOf({ scheme, accent, ground });
 
     mkdirSync(`${dir}/${COLORS_PART}`, { recursive: true });
 
@@ -143,22 +154,25 @@ export const setProductSource = (options: { target: string; name: string; source
   setProductKey({ target: options.target, name: options.name, key: 'source', value: options.source });
 
 /**
- * `et design product new <name> [--base <path|@ethlete/components>] [--from-project <name>] [--colors light|dark|both] [--accent <#hex>] [--source <path>]` writes the
- * product's `config.json` entry and its empty layer folders. `--colors` and `--accent` start its colors foundation
- * with those surfaces and that primary colour, and the accent is recorded as the product's binding primary; `--colors` defaults to both.
+ * `et design product new <name> [--base <path|@ethlete/components>] [--from-project <name>] [--colors light|dark|both] [--accent <#hex>] [--ground <#hex>] [--source <path>]` writes the
+ * product's `config.json` entry and its empty layer folders. `--colors`, `--accent` and `--ground` start its colors foundation
+ * with those surfaces, that primary colour and that page background, and the accent is recorded as the product's binding primary; `--colors` defaults to both.
  * `et design product set <name> --base <path|@ethlete/components|none>` changes the base of an existing product, `--accent <#hex|none>` its accent,
  * `--source <path|none>` the source design its sketches must record the cases of.
  */
 export const designProduct = (options: { target: string; argv: string[]; invocation: string }) => {
   const { target, argv, invocation } = options;
   const usage = [
-    `USAGE ${invocation} product new <name> [--base <path|@ethlete/components>] [--from-project <name>] [--colors light|dark|both] [--accent <#hex>] [--source <path>]`,
+    `USAGE ${invocation} product new <name> [--base <path|@ethlete/components>] [--from-project <name>] [--colors light|dark|both] [--accent <#hex>] [--ground <#hex>] [--source <path>]`,
     `      ${invocation} product set <name> --base <path|@ethlete/components|none>`,
     `      ${invocation} product set <name> --accent <#hex|none>`,
     `      ${invocation} product set <name> --source <path|none>`,
     `      ${invocation} product prune <name>`,
   ].join('\n');
-  const args = argsOf(argv, { values: ['--base', '--from-project', '--colors', '--accent', '--source'], switches: [] });
+  const args = argsOf(argv, {
+    values: ['--base', '--from-project', '--colors', '--accent', '--ground', '--source'],
+    switches: [],
+  });
 
   if (typeof args === 'string') {
     console.error(`${args}\n${usage}`);
@@ -231,9 +245,10 @@ export const designProduct = (options: { target: string; argv: string[]; invocat
 
   const colors = args.values['--colors'] ?? 'both';
   const accent = args.values['--accent'] ?? null;
+  const ground = args.values['--ground'] ?? null;
   const source = args.values['--source'] ?? null;
 
-  const refused = createProduct({ target, name, base, fromProject, colors, accent, source });
+  const refused = createProduct({ target, name, base, fromProject, colors, accent, ground, source });
 
   if (refused) {
     console.error(refused);
@@ -263,7 +278,7 @@ const jsonBodyOf = async (request: IncomingMessage): Promise<Record<string, unkn
 };
 
 /**
- * POST `/__design/product` with `{ name, base?, colors?, accent? }` creates a product as `et design product new` does, `colors` defaulting to both. `base` names
+ * POST `/__design/product` with `{ name, base?, colors?, accent?, ground? }` creates a product as `et design product new` does, `colors` defaulting to both. `base` names
  * another product of the checkout, or `@ethlete/components`. Answers 201 with `{ name }`, or 400/409 with `{ error }`.
  */
 export const newProductAnswer = async (options: { target: string; request: IncomingMessage }) => {
@@ -297,6 +312,7 @@ export const newProductAnswer = async (options: { target: string; request: Incom
     base: base ? (builtIn ? base : relative(target, productDirOf({ target, product: base }))) : null,
     colors: stringOf('colors') ?? 'both',
     accent: stringOf('accent'),
+    ground: stringOf('ground'),
   });
 
   if (refused) return { status: refused.startsWith('PRODUCT EXISTS') ? 409 : 400, body: { error: refused } };

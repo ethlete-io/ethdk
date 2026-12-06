@@ -18,6 +18,8 @@ const LIGHT: Surface = { name: 'light', background: WHITE, text: BLACK };
 
 const DARK: Surface = { name: 'dark', background: BLACK, text: WHITE };
 
+type Surfaces = { light: Surface; dark: Surface };
+
 /** The surfaces a colors foundation starts with: light, dark, or both with dark following the system setting. */
 export type ColorScheme = 'light' | 'dark' | 'both';
 
@@ -137,7 +139,7 @@ const surfaceLinesOf = (surface: Surface, accent: Rgb) => [
   `color-scheme: ${surface.name};`,
 ];
 
-const semanticCssOf = (scheme: ColorScheme) =>
+const semanticCssOf = (scheme: ColorScheme, { light: LIGHT, dark: DARK }: Surfaces) =>
   SEMANTIC_THEMES.flatMap(({ type, base }) => {
     const theme = `.et-color--${type}`;
     const own = (surface: Surface) => `.et-surface--${surface.name} ${theme},\n  .et-surface--${surface.name}${theme}`;
@@ -162,7 +164,9 @@ const semanticCssOf = (scheme: ColorScheme) =>
     ];
   });
 
-const surfacesCssOf = (scheme: ColorScheme, accent: Rgb) => {
+type SurfacesCss = { scheme: ColorScheme; accent: Rgb; surfaces: Surfaces };
+
+const surfacesCssOf = ({ scheme, accent, surfaces: { light: LIGHT, dark: DARK } }: SurfacesCss) => {
   if (scheme === 'light') return block(':root,\n  .et-surface--light', surfaceLinesOf(LIGHT, accent));
   if (scheme === 'dark') return block(':root,\n  .et-surface--dark', surfaceLinesOf(DARK, accent));
 
@@ -177,18 +181,18 @@ const surfacesCssOf = (scheme: ColorScheme, accent: Rgb) => {
   ];
 };
 
-const colorsCssOf = (scheme: ColorScheme, accent: Rgb) =>
+const colorsCssOf = ({ scheme, accent, surfaces }: SurfacesCss) =>
   [
     '@layer base {',
-    ...surfacesCssOf(scheme, accent),
+    ...surfacesCssOf({ scheme, accent, surfaces }),
     '',
     ...block(
       ':root',
-      accentStatesOf(accent, scheme === 'dark' ? DARK.background : LIGHT.background).map(
+      accentStatesOf(accent, (scheme === 'dark' ? surfaces.dark : surfaces.light).background).map(
         ([token, value]) => `--et-tone-${token}: ${value};`,
       ),
     ),
-    ...semanticCssOf(scheme),
+    ...semanticCssOf(scheme, surfaces),
     '',
     ...block(":root,\n  :where([class*='et-color--'])", TONE_ALIASES),
     '}',
@@ -478,12 +482,36 @@ ${describeOf(surfaces)}
 `;
 };
 
-/** The colors foundation skeleton with the chosen surfaces, and each surface and accent state derived from the accent when one is given. */
-export const colorsSkeletonOf = (options: { scheme: ColorScheme; accent?: string | null }): FoundationSkeleton => {
+/** The surface a `#hex` ground colour replaces the background of: dark when white text reads on it. */
+export const groundSurfaceOf = (ground: string): 'light' | 'dark' =>
+  onColourOf(rgbOf(ground) as Rgb) === WHITE ? 'dark' : 'light';
+
+const groundedSurfacesOf = (ground: string | null | undefined): Surfaces => {
+  const surfaces = { light: LIGHT, dark: DARK };
+
+  if (!ground) return surfaces;
+
+  const surface = groundSurfaceOf(ground);
+
+  return { ...surfaces, [surface]: { ...surfaces[surface], background: rgbOf(ground) as Rgb } };
+};
+
+/**
+ * The colors foundation skeleton with the chosen surfaces, and each surface and accent state derived from the accent when one is given.
+ * A `ground` replaces the background of the surface `groundSurfaceOf` names, and every surface step mixes from it.
+ */
+export const colorsSkeletonOf = (options: {
+  scheme: ColorScheme;
+  accent?: string | null;
+  ground?: string | null;
+}): FoundationSkeleton => {
   const accent = options.accent ? (rgbOf(options.accent) as Rgb) : PLACEHOLDER;
 
   return {
-    files: { 'colors.ts': colorsTsOf(options.scheme), 'colors.css': colorsCssOf(options.scheme, accent) },
+    files: {
+      'colors.ts': colorsTsOf(options.scheme),
+      'colors.css': colorsCssOf({ scheme: options.scheme, accent, surfaces: groundedSurfacesOf(options.ground) }),
+    },
     assets: {},
   };
 };

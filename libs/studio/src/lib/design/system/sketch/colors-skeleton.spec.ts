@@ -31,6 +31,17 @@ describe('colors skeleton interaction states', () => {
   });
 });
 
+describe('colors skeleton ground', () => {
+  it('mixes every dark surface step from the ground', () => {
+    const css =
+      colorsSkeletonOf({ scheme: 'both', accent: TOMFLIX_ACCENT, ground: '#0b0f16' }).files['colors.css'] ?? '';
+
+    expect(css).toContain('.et-surface--dark {\n    --et-surface-background: rgb(11 15 22);');
+    expect(css).toContain('.et-surface--light {\n    --et-surface-background: rgb(255 255 255);');
+    expect(css).toContain('--et-surface-next-background: rgb(26 29 36);');
+  });
+});
+
 const channelsOf = (css: string, selector: string, name: string) => {
   const body = new RegExp(`\\n  ${selector.replace('.', '\\.')} \\{([^}]*)\\}`, 'u').exec(css)?.[1] ?? '';
   const match = new RegExp(`${name}: rgb\\((\\d+ \\d+ \\d+)\\);`, 'u').exec(body);

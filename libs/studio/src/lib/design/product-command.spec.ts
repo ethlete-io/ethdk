@@ -215,6 +215,32 @@ describe('designProduct', () => {
     expect(checkSystem({ target, config: readConfig(target) ?? {}, products: ['tomflix'] })).toBe(0);
   }, 60_000);
 
+  it('starts the tomflix foundation of client run 2026-12-05-1454 on the reference ink black, not #000', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const target = make();
+
+    expect(run(target, 'new', 'tomflix', '--colors', 'dark', '--accent', '#2dd4cc', '--ground', '#0b0f16')).toBe(0);
+
+    const css = readFileSync(join(target, DESIGN_DIR, 'tomflix', 'foundations', 'colors', 'colors.css'), 'utf8');
+
+    expect(css).toContain(':root,\n  .et-surface--dark {\n    --et-surface-background: rgb(11 15 22);');
+    expect(css).not.toContain('rgb(0 0 0);\n    --et-surface-text');
+    expect(readConfig(target)?.products?.['tomflix']?.seeded?.['foundations/colors']).toEqual({
+      colors: 'dark',
+      accent: '#2dd4cc',
+      ground: '#0b0f16',
+    });
+    expect(checkSystem({ target, config: readConfig(target) ?? {}, products: ['tomflix'] })).toBe(0);
+  }, 60_000);
+
+  it('refuses a light ground on a dark-only product', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const target = make();
+
+    expect(run(target, 'new', 'tomflix', '--colors', 'dark', '--ground', '#f3f6f8')).toBe(1);
+    expect(existsSync(configPathOf(target))).toBe(false);
+  });
+
   it('starts the tomflix foundation of client run 1751 with an error and a warning theme, and passes the check', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const target = make();
@@ -328,7 +354,7 @@ describe('designProduct', () => {
 
     expect(run(target, 'new', 'shop', '--bogus')).toBe(2);
     expect(error.mock.calls.flat().join('')).toContain(
-      'unknown flag --bogus (flags: --base, --from-project, --colors, --accent, --source)',
+      'unknown flag --bogus (flags: --base, --from-project, --colors, --accent, --ground, --source)',
     );
     expect(existsSync(join(target, DESIGN_DIR, 'shop'))).toBe(false);
   });
