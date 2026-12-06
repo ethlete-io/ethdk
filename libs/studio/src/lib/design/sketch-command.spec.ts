@@ -897,7 +897,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
 
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(1);
     expect(lines.at(-1)).toBe(
-      `${rounded}\ncomponents/button draws the wrong states for its round of a new part - fix them before ready`,
+      `${rounded}\ncomponents/button draws the wrong states for its round - fix them before ready`,
     );
 
     vi.mocked(interactionRoundLines).mockResolvedValueOnce([rounded]);

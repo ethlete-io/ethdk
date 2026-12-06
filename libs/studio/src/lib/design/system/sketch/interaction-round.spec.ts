@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync } from 'fs';
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
@@ -8,10 +8,18 @@ import { interactionRoundLinesOf } from './interaction-round';
 import { addVariant, createSketch, Sketch, SketchTarget } from './sketch';
 import { SketchPartLoader } from './unchanged-states';
 
-const productOf = () => {
+const productOf = (options: { mergedTitleCard?: boolean } = {}) => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-interaction-round-'));
 
   cpSync(join(__dirname, '..', '__fixtures__'), target, { recursive: true });
+
+  if (options.mergedTitleCard) {
+    const dir = join(target, '.ethlete', 'design', 'acme', 'components', 'title-card');
+
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'title-card.ts'), 'export default {};\n');
+    writeFileSync(join(dir, 'title-card.css'), '');
+  }
 
   return resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
 };
@@ -25,6 +33,11 @@ const interactive = (interactions: string[]) => ({
     columns: ['rest', ...interactions],
     rows: { logo: { rest: 'logo', ...Object.fromEntries(interactions.map((each) => [each, `logo-${each}`])) } },
   },
+});
+
+const handWrittenTitleCard = (hover: Record<string, unknown> = { interaction: 'hover' }) => ({
+  controls: { card: { kind: 'button', input: ['pointer', 'keyboard'] } },
+  states: { film: {}, '4k': {}, hover, 'focus-visible': {}, active: {} },
 });
 
 const loading =
@@ -86,7 +99,7 @@ describe('interactionRoundLinesOf', () => {
     };
     const dropped = {
       ...picked,
-      rounds: picked.rounds.map((round) => ({ ...round, drops: ['hover', 'focus-visible', 'active', 'disabled'] })),
+      rounds: picked.rounds.map((round) => ({ ...round, drops: ['disabled'] })),
     };
 
     expect(await interactionRoundLinesOf({ product, sketch: dropped, load: loading({ d: handWritten }) })).toEqual([
@@ -100,6 +113,84 @@ describe('interactionRoundLinesOf', () => {
         product,
         sketch: dropped,
         load: loading({ d: interactive(['hover', 'active', 'focus-visible']) }),
+      }),
+    ).toEqual([]);
+  });
+
+  it('refuses the drop of an interaction the tomflix title card d draws in run 2026-12-05-1454', async () => {
+    const product = productOf();
+    const picked = addVariant({
+      sketch: titleCard(product),
+      variant: 'd',
+      from: 'a',
+      round: { title: 'Plakat bleibt', lostNote: 'a is the base' },
+    }) as Sketch;
+    const dropped = {
+      ...picked,
+      rounds: picked.rounds.map((round) => ({ ...round, drops: ['hover', 'focus-visible', 'active', 'disabled'] })),
+    };
+    const dropLine =
+      'INTERACTION-ROUND components/title-card d components/title-card: round r2 drops hover, focus-visible, ' +
+      'active, but this variant draws them - a drop is for an interaction the part cannot have: remove the drop ' +
+      'with `sketch round components/title-card r2 --drops disabled`, or remove the hover, focus-visible, active ' +
+      'states';
+
+    expect(
+      await interactionRoundLinesOf({ product, sketch: dropped, load: loading({ d: handWrittenTitleCard() }) }),
+    ).toEqual([
+      dropLine,
+      'INTERACTION-ROUND components/title-card d components/title-card: hover, focus-visible, active stand beside ' +
+        'no rest state in a grid row, so `sketch ready` cannot compare them with rest - build them with ' +
+        'interactionRows(rows, { interactions, force }) from `@design-system` and spread its states and grid into ' +
+        'definePart',
+    ]);
+    expect(
+      await interactionRoundLinesOf({
+        product,
+        sketch: dropped,
+        load: loading({ d: interactive(['hover', 'active', 'focus-visible']) }),
+      }),
+    ).toEqual([dropLine]);
+  });
+
+  it('refuses hand-written interaction states an edit of the merged title card writes beside no rest', async () => {
+    const product = productOf({ mergedTitleCard: true });
+    const edit = createSketch({
+      product,
+      sketch: { layer: 'components', name: 'title-card' },
+      variants: ['a'],
+    }) as Sketch;
+    const merged = { controls: handWrittenTitleCard().controls, states: { film: {}, '4k': {} } };
+
+    expect(
+      await interactionRoundLinesOf({
+        product,
+        sketch: edit,
+        load: loading({ '': merged, a: handWrittenTitleCard() }),
+      }),
+    ).toEqual([
+      'INTERACTION-ROUND components/title-card a components/title-card: the edit writes hover, focus-visible, ' +
+        'active beside no rest state in a grid row, so `sketch ready` cannot compare them with rest - build them ' +
+        'with interactionRows(rows, { interactions, force }) from `@design-system` and spread its states and grid ' +
+        'into definePart',
+    ]);
+    expect(
+      await interactionRoundLinesOf({
+        product,
+        sketch: edit,
+        load: loading({ '': handWrittenTitleCard(), a: handWrittenTitleCard({ filter: 'brightness(1.3)' }) }),
+      }),
+    ).toEqual([
+      'INTERACTION-ROUND components/title-card a components/title-card: the edit writes hover beside no rest ' +
+        'state in a grid row, so `sketch ready` cannot compare them with rest - build them with ' +
+        'interactionRows(rows, { interactions, force }) from `@design-system` and spread its states and grid into ' +
+        'definePart',
+    ]);
+    expect(
+      await interactionRoundLinesOf({
+        product,
+        sketch: edit,
+        load: loading({ '': handWrittenTitleCard(), a: handWrittenTitleCard() }),
       }),
     ).toEqual([]);
   });

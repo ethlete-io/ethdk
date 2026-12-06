@@ -1188,7 +1188,7 @@ const checkedAndReady = async (
       [
         ...rounded,
         ...(await checks.uncovered).orders,
-        `${sketch.target} draws the wrong states for its round of a new part - fix them before ready`,
+        `${sketch.target} draws the wrong states for its round - fix them before ready`,
       ].join('\n'),
     );
 

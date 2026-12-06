@@ -51,18 +51,35 @@ export const freshTargetsOf = (options: { product: ResolvedProduct; sketch: Pick
   return options.sketch.targets.filter((target) => !known.has(target));
 };
 
+const UNPAIRED_FIX =
+  'build them with interactionRows(rows, { interactions, force }) from `@design-system` and spread its states and ' +
+  'grid into definePart';
+
+const loadedDefinitionOf = async (load: SketchPartLoader, options: Parameters<SketchPartLoader>[0]): Promise<unknown> =>
+  ((await load(options).catch(() => null)) as { default?: unknown } | null)?.default;
+
+/** The unpaired interaction states of an edit that the merged part does not already draw the same way. */
+const editedUnpairedStatesOf = (definition: unknown, merged: unknown): string[] => {
+  const before = isRecord(merged) && isRecord(merged['states']) ? merged['states'] : {};
+  const after = isRecord(definition) && isRecord(definition['states']) ? definition['states'] : {};
+  const unpairedBefore = new Set(unpairedInteractionStatesOf(merged));
+
+  return unpairedInteractionStatesOf(definition).filter(
+    (state) => !unpairedBefore.has(state) || JSON.stringify(before[state]) !== JSON.stringify(after[state]),
+  );
+};
+
 export const interactionRoundLinesOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   load: SketchPartLoader;
 }): Promise<string[]> => {
   const { product, sketch, load } = options;
-  const fresh = freshTargetsOf({ product, sketch });
+  const fresh = new Set(freshTargetsOf({ product, sketch }));
   const round = runningRoundOf(sketch);
+  const drops = round.drops ?? [];
   const first = sketch.rounds.length === 1;
   const lines: string[] = [];
-
-  if (fresh.length === 0) return lines;
 
   const live = sketch.variants.filter(
     (variant) => !rejectionOf(sketch, variant) && sketch.variantInfo[variant]?.round === round.key,
@@ -71,33 +88,60 @@ export const interactionRoundLinesOf = async (options: {
   for (const variant of live) {
     const parts = overlaySketch({ product, sketch, variant }).parts;
 
-    for (const target of fresh) {
+    for (const target of sketch.targets) {
       const part = parts.find((entry) => partKeyOf(entry) === target);
 
       if (!part) continue;
 
-      const loaded = (await load({
+      const definition = await loadedDefinitionOf(load, {
         file: part.file,
         product: product.name,
         sketch: { target: sketch.target, variant },
-      }).catch(() => null)) as { default?: unknown } | null;
-      const drawn = drawnInteractionsOf(loaded?.default);
-      const missing = INTERACTIONS.filter(
-        (interaction) => !drawn.includes(interaction) && !(round.drops ?? []).includes(interaction),
-      );
+      });
+      const prefix = `${INTERACTION_ROUND_RULE} ${sketch.target} ${variant} ${target}:`;
 
-      const unpaired = first ? [] : unpairedInteractionStatesOf(loaded?.default);
+      if (!fresh.has(target)) {
+        const merged = product.parts.find((entry) => partKeyOf(entry) === target);
+        const edited = editedUnpairedStatesOf(
+          definition,
+          merged ? await loadedDefinitionOf(load, { file: merged.file, product: product.name, sketch: null }) : null,
+        );
+
+        if (edited.length > 0 && (await hasOwnedControls({ own: target, definition })))
+          lines.push(
+            `${prefix} the edit writes ${edited.join(', ')} beside no rest state in a grid row, so \`sketch ready\` ` +
+              `cannot compare them with rest - ${UNPAIRED_FIX}`,
+          );
+
+        continue;
+      }
+
+      const drawn = drawnInteractionsOf(definition);
+      const missing = INTERACTIONS.filter(
+        (interaction) => !drawn.includes(interaction) && !drops.includes(interaction),
+      );
+      const droppedButDrawn = first ? [] : drawn.filter((interaction) => drops.includes(interaction));
+      const unpaired = first ? [] : unpairedInteractionStatesOf(definition);
+
+      if (droppedButDrawn.length > 0) {
+        const kept = drops.filter((interaction) => !droppedButDrawn.includes(interaction));
+
+        lines.push(
+          `${prefix} round ${round.key} drops ${droppedButDrawn.join(', ')}, but this variant draws ` +
+            `${droppedButDrawn.length === 1 ? 'it' : 'them'} - a drop is for an interaction the part cannot have: ` +
+            `remove the drop with \`sketch round ${sketch.target} ${round.key} --drops ` +
+            `${kept.length > 0 ? kept.join(',') : "''"}\`, or remove the ${droppedButDrawn.join(', ')} states`,
+        );
+      }
 
       if ((first ? drawn.length === 0 : missing.length === 0) && unpaired.length === 0) continue;
 
-      const prefix = `${INTERACTION_ROUND_RULE} ${sketch.target} ${variant} ${target}:`;
-      const own = await hasOwnedControls({ own: target, definition: loaded?.default });
+      const own = await hasOwnedControls({ own: target, definition });
 
       if (own && unpaired.length > 0)
         lines.push(
           `${prefix} ${unpaired.join(', ')} stand beside no rest state in a grid row, so \`sketch ready\` cannot ` +
-            `compare them with rest - build them with interactionRows(rows, { interactions, force }) from ` +
-            `\`@design-system\` and spread its states and grid into definePart`,
+            `compare them with rest - ${UNPAIRED_FIX}`,
         );
 
       if (first ? drawn.length === 0 : missing.length === 0) continue;
