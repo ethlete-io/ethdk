@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
+import { productCacheDirOf } from './product';
 import { withProductLock, writeDecisionFile } from './product-lock';
 
 const LOCK_MODULE = resolve(__dirname, 'product-lock.ts');
@@ -148,10 +149,10 @@ describe('withProductLock and writeDecisionFile', () => {
     const lock = join(dir, '..', '..', 'cache', 'p', 'decisions.lock');
 
     mkdirSync(join(lock, '..'), { recursive: true });
-    writeFileSync(lock, `${process.pid}\n`);
+    writeFileSync(lock, `${process.ppid}\n`);
 
-    expect(() => withProductLock({ dir, waitMs: 100 }, () => 'ran')).toThrow(`locked by pid ${process.pid}`);
-    expect(readFileSync(lock, 'utf8')).toBe(`${process.pid}\n`);
+    expect(() => withProductLock({ dir, waitMs: 100 }, () => 'ran')).toThrow(`locked by pid ${process.ppid}`);
+    expect(readFileSync(lock, 'utf8')).toBe(`${process.ppid}\n`);
   });
 
   it('lets a child the holder waits on in a sync spawn run under its lock', () => {
@@ -184,5 +185,18 @@ withProductLock({ dir, waitMs: 200 }, () => writeDecisionFile(dir + '/ready.json
     );
 
     expect(readFileSync(join(dir, 'ready.json'), 'utf8')).toBe('{}\n');
+  });
+});
+
+describe('a lock file that names this process', () => {
+  it('is taken over: no lock of this process is held when acquire runs', () => {
+    const dir = productDirOf();
+    const lock = join(productCacheDirOf(dir), 'decisions.lock');
+
+    mkdirSync(join(lock, '..'), { recursive: true });
+    writeFileSync(lock, `${process.pid}\n`);
+
+    expect(() => withProductLock({ dir, waitMs: 100 }, () => undefined)).not.toThrow();
+    expect(existsSync(lock)).toBe(false);
   });
 });

@@ -1256,9 +1256,22 @@ const designExplore = ({
       });
       vite.watcher.add([designRoot, ...baseDirs, ...packageDirs()]);
       skipCoveredAdds(vite.watcher, [designRoot, ...baseDirs]);
-      vite.watcher.on('add', (file: string) => (isPackageFile(file) ? packageChanged(file) : refresh(file)));
-      vite.watcher.on('unlink', refresh);
-      vite.watcher.on('change', change);
+      const keepRunning =
+        <TArgs extends unknown[]>(handle: (...args: TArgs) => unknown) =>
+        (...args: TArgs) => {
+          try {
+            handle(...args);
+          } catch (error) {
+            console.error(`design server: a file change could not be handled: ${(error as Error).message}`);
+          }
+        };
+
+      vite.watcher.on(
+        'add',
+        keepRunning((file: string) => (isPackageFile(file) ? packageChanged(file) : refresh(file))),
+      );
+      vite.watcher.on('unlink', keepRunning(refresh));
+      vite.watcher.on('change', keepRunning(change));
     },
     closeBundle: () => renderer.close(),
   };
