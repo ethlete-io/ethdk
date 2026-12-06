@@ -1,0 +1,98 @@
+{
+  "target": "pages/catalog",
+  "status": "in progress",
+  "createdAt": "2026-12-06T17:41:59.492Z",
+  "createdBy": {
+    "cmd": "design sketch new pages/catalog --variants a,b,c --round Wo Suche, Filter und A–Z wohnen --note Katalog durchsuchen ohne Hero: Kopf, Suche, Filter, A–Z und Raster. Runde 1 vergleicht im Ruhezustand, wo Filter und A–Z sitzen: alles in der Suchkapsel wie im alten Katalog, eine feste Filterspalte mit Buchstabenleiste rechts, oder Art und Genre als Leiste mit nach Buchstaben gruppiertem Raster. --by claude-opus-5-5 --product tomflix",
+    "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b"
+  },
+  "baseline": {
+    "foundations/colors": "21b302486d59f36e",
+    "foundations/elevation": "6af976995853a78e",
+    "foundations/icons": "72375c6dbcbf7f74",
+    "components/accent-on-light": "782a9ba67154e1d1",
+    "components/accordion": "86d21ed81549091a",
+    "components/action-sheet": "40ce5570faa3c1fd",
+    "components/anchored-dialog": "59aae5e8fb68b5ec",
+    "components/avatar": "b76f8b4082501ca7",
+    "components/badge": "a930c662be28c23c",
+    "components/banner": "9a9ea9d7d09dd15a",
+    "components/bracket": "493a09cc23820f72",
+    "components/breadcrumb": "e78ed042c705224c",
+    "components/button": "aa36f47d92891728",
+    "components/calendar": "00b8f8af2be4ef4a",
+    "components/card": "83cd0787de640709",
+    "components/carousel": "04e2823c9156c31d",
+    "components/chart": "7c8f222243e833e8",
+    "components/checkbox": "4a6cba11eb8b7334",
+    "components/chip": "dbdca6aaf5454bd3",
+    "components/copy-button": "19702cc5b7f16e4d",
+    "components/description-list": "7739387f87d74077",
+    "components/dialog": "3bc3e3ffcbb5a8c2",
+    "components/divider": "07bbb99d58e652ba",
+    "components/empty-state": "f9bef40ee55b212a",
+    "components/floating-action": "b0155b573126c865",
+    "components/form-field": "6d827bf2d951a53d",
+    "components/grid": "3985b0544fe40bc2",
+    "components/input": "de739e5dec41a757",
+    "components/kbd": "3b49251a319cee63",
+    "components/loader": "405672f927dd645d",
+    "components/masonry": "00c8b58913579fb4",
+    "components/match": "0b4fac7925b28633",
+    "components/menu": "1649e3b767807a39",
+    "components/notification": "d06333b296c7dcc6",
+    "components/otp-input": "c6a8e90bd94aede0",
+    "components/pagination": "ebff1a918ef02571",
+    "components/picture": "61b21fcec330944a",
+    "components/progress-steps": "880b82b4ade82b67",
+    "components/query-error": "50cf76f7c68d87b5",
+    "components/radio-group": "c6a8f12d923427c8",
+    "components/scheduler": "51e5ff77868179e6",
+    "components/scrollable": "f324969dd821071d",
+    "components/scrollbar": "8d47a83581db5854",
+    "components/select": "2c1a65dd660cb3f6",
+    "components/select-panel": "2d6669ef26a3e822",
+    "components/skeleton": "4a9b8f56a4d2f51f",
+    "components/slider": "dead62008c1fd01d",
+    "components/standings": "c1c824802ee9fc58",
+    "components/stat-tile": "6669fe3e05b674b6",
+    "components/stream": "2880babbcd85c922",
+    "components/switch": "46ce9acae6546eb6",
+    "components/table": "09d0f3cf25e7a7e7",
+    "components/tabs": "8d76126d12ac46de",
+    "components/textarea": "c2fde5d09d2f49d8",
+    "components/timeline": "254df2f6d83f2468",
+    "components/toolbar": "77067553762e0796",
+    "components/tooltip": "e3bb771154f0b489",
+    "components/tree": "3f3a8dfbbfc962ac",
+    "fixtures.ts": "909089fbef7b8f34"
+  },
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Wo Suche, Filter und A–Z wohnen",
+      "note": "Katalog durchsuchen ohne Hero: Kopf, Suche, Filter, A–Z und Raster. Runde 1 vergleicht im Ruhezustand, wo Filter und A–Z sitzen: alles in der Suchkapsel wie im alten Katalog, eine feste Filterspalte mit Buchstabenleiste rechts, oder Art und Genre als Leiste mit nach Buchstaben gruppiertem Raster.",
+      "author": "claude-opus-5-5",
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b"
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "authors": ["claude-opus-5-5"],
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b",
+      "round": "r1",
+      "subParts": ["components/alphabet-panel", "components/catalog-filter", "components/catalog-search"]
+    },
+    "b": {
+      "authors": ["claude-opus-5-5"],
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b",
+      "round": "r1"
+    },
+    "c": {
+      "authors": ["claude-opus-5-5"],
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b",
+      "round": "r1"
+    }
+  },
+  "cases": ["grid", "search", "no-results", "az-open", "filter-open", "filtered", "desktop", "phone"]
+}

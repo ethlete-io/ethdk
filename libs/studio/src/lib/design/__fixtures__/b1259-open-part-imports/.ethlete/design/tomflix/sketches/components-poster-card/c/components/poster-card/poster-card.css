@@ -1,0 +1,12 @@
+.tf-poster-card {
+  .tf-poster-card-tab .et-badge {
+    --et-badge-min-block-size: 22px;
+    --et-badge-padding-inline: 8px;
+    border-radius: 0 0 4px 4px;
+  }
+
+  [data-poster-badge='format'] {
+    background: var(--et-surface-background);
+    color: var(--et-surface-text);
+  }
+}

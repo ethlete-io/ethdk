@@ -1,0 +1,7 @@
+.tf-poster-caption {
+  color: var(--et-surface-text);
+
+  .tf-poster-caption-subline {
+    color: var(--et-surface-text-muted);
+  }
+}

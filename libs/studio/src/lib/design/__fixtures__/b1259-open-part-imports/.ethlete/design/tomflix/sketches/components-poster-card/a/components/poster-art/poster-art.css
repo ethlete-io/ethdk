@@ -1,0 +1,9 @@
+.tf-poster-art {
+  background: var(--et-surface-next-background);
+
+  .tf-poster-art-fallback {
+    border: 1px solid var(--et-surface-border);
+    border-radius: inherit;
+    color: var(--et-surface-text-muted);
+  }
+}

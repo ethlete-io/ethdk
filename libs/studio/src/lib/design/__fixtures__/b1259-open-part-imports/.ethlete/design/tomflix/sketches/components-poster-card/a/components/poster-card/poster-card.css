@@ -1,0 +1,6 @@
+.tf-poster-card {
+  [data-poster-badge='format'] {
+    background: color-mix(in srgb, var(--et-surface-background) 80%, transparent);
+    color: var(--et-surface-text);
+  }
+}

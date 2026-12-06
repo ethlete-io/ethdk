@@ -28,6 +28,8 @@ import { clearReadyRefusal, recordReadyRefusal } from './system/sketch/ready-ref
 import { RegionCheck, sketchRegionCheckOf } from './system/sketch/region-check';
 import { NOTE_LANGUAGE_NAMES, noteLanguageOf, noteLanguageWarningsOf } from './system/sketch/note-language';
 import {
+  OPEN_PART_RULE,
+  openPartImportsOf,
   openSketchProblemsOf,
   startVariantTypechecks,
   statesDroppingPartsOf,
@@ -923,6 +925,16 @@ const readied = (context: Context) => {
   const alternatives = newPartAlternativesProblemOf(current);
 
   if (alternatives !== null) return readyRefused(current, alternatives);
+
+  const openParts = [
+    ...new Set(
+      reopened.variants
+        .filter((variant) => !rejectionOf(reopened, variant))
+        .flatMap((variant) => openPartImportsOf({ ...current, variant }).map((problem) => problem.message)),
+    ),
+  ];
+
+  if (openParts.length > 0) return readyRefused(current, openParts.join('\n'));
 
   const dropping = statesDroppingPartsOf(current.product, [reopened]);
 
@@ -2319,7 +2331,9 @@ const checkedVariants = async (
     (sketch): sketch is Sketch => typeof sketch !== 'string' && (asked === undefined || sketch.target === asked),
   );
   const variants = sketches.flatMap((sketch) => sketch.variants.map((variant) => ({ sketch, variant })));
-  const entries = args.flags.has('--fix') ? [] : variants.filter((entry) => !isSkipped(entry));
+  const entries = args.flags.has('--fix')
+    ? []
+    : variants.filter((entry) => !isSkipped(entry) && openPartImportsOf({ product, ...entry }).length === 0);
   const typechecks = startVariantTypechecks({
     entries,
     limit: TYPECHECKS_AT_ONCE,
@@ -2404,12 +2418,14 @@ const checkedVariants = async (
   const formatByDir = await formatting;
 
   for (const { sketch, variant, problems, before } of chosen) {
-    const typed = await timedPhase(
-      `tsc ${variant}`,
-      () =>
-        typechecks.get(variantKeyOf(sketch.target, variant)) ??
-        typecheckVariantAsync({ target, product, sketch, variant }),
-    );
+    const typed: TypecheckResult = problems.some((problem) => problem.rule === OPEN_PART_RULE)
+      ? { kind: 'ok' }
+      : await timedPhase(
+          `tsc ${variant}`,
+          () =>
+            typechecks.get(variantKeyOf(sketch.target, variant)) ??
+            typecheckVariantAsync({ target, product, sketch, variant }),
+        );
 
     noteProblemsBefore({ target, sketch, variant, before });
 

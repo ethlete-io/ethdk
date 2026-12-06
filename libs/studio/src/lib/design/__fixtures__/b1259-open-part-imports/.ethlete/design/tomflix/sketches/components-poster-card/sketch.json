@@ -1,0 +1,278 @@
+{
+  "target": "components/poster-card",
+  "status": "ready",
+  "createdAt": "2026-12-06T17:31:05.236Z",
+  "createdBy": {
+    "cmd": "design sketch new components/poster-card --variants a,b,c --by claude-opus-5-5 --product tomflix --round Poster card at rest --note One catalog tile, reused by the wishlist: where the caption and the single badge sit. Round 1 draws rest only; hover and focus follow on the picked variant. --variant-note a=Keeps the old look: caption below the poster, badge on the poster's top-right. Costs a caption row under every tile, so the grid gets taller. --variant-note b=Caption over the poster's bottom on a scrim, badge top-left. Costs part of the poster art under the scrim; each tile is only the poster's height. --variant-note c=Badge as a corner tab, caption below with subline and the version list as a third small line. Costs one more text line per tile and repeats the format next to the badge.",
+    "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b"
+  },
+  "baseline": {
+    "foundations/colors": "21b302486d59f36e",
+    "foundations/elevation": "6af976995853a78e",
+    "foundations/icons": "72375c6dbcbf7f74",
+    "components/accent-on-light": "782a9ba67154e1d1",
+    "components/accordion": "86d21ed81549091a",
+    "components/action-sheet": "40ce5570faa3c1fd",
+    "components/anchored-dialog": "59aae5e8fb68b5ec",
+    "components/avatar": "b76f8b4082501ca7",
+    "components/badge": "a930c662be28c23c",
+    "components/banner": "9a9ea9d7d09dd15a",
+    "components/bracket": "493a09cc23820f72",
+    "components/breadcrumb": "e78ed042c705224c",
+    "components/button": "aa36f47d92891728",
+    "components/calendar": "00b8f8af2be4ef4a",
+    "components/card": "83cd0787de640709",
+    "components/carousel": "04e2823c9156c31d",
+    "components/chart": "7c8f222243e833e8",
+    "components/checkbox": "4a6cba11eb8b7334",
+    "components/chip": "dbdca6aaf5454bd3",
+    "components/copy-button": "19702cc5b7f16e4d",
+    "components/description-list": "7739387f87d74077",
+    "components/dialog": "3bc3e3ffcbb5a8c2",
+    "components/divider": "07bbb99d58e652ba",
+    "components/empty-state": "f9bef40ee55b212a",
+    "components/floating-action": "b0155b573126c865",
+    "components/form-field": "6d827bf2d951a53d",
+    "components/grid": "3985b0544fe40bc2",
+    "components/input": "de739e5dec41a757",
+    "components/kbd": "3b49251a319cee63",
+    "components/loader": "405672f927dd645d",
+    "components/masonry": "00c8b58913579fb4",
+    "components/match": "0b4fac7925b28633",
+    "components/menu": "1649e3b767807a39",
+    "components/notification": "d06333b296c7dcc6",
+    "components/otp-input": "c6a8e90bd94aede0",
+    "components/pagination": "ebff1a918ef02571",
+    "components/picture": "61b21fcec330944a",
+    "components/progress-steps": "880b82b4ade82b67",
+    "components/query-error": "50cf76f7c68d87b5",
+    "components/radio-group": "c6a8f12d923427c8",
+    "components/scheduler": "51e5ff77868179e6",
+    "components/scrollable": "f324969dd821071d",
+    "components/scrollbar": "8d47a83581db5854",
+    "components/select": "2c1a65dd660cb3f6",
+    "components/select-panel": "2d6669ef26a3e822",
+    "components/skeleton": "4a9b8f56a4d2f51f",
+    "components/slider": "dead62008c1fd01d",
+    "components/standings": "c1c824802ee9fc58",
+    "components/stat-tile": "6669fe3e05b674b6",
+    "components/stream": "2880babbcd85c922",
+    "components/switch": "46ce9acae6546eb6",
+    "components/table": "09d0f3cf25e7a7e7",
+    "components/tabs": "8d76126d12ac46de",
+    "components/textarea": "c2fde5d09d2f49d8",
+    "components/timeline": "254df2f6d83f2468",
+    "components/toolbar": "77067553762e0796",
+    "components/tooltip": "e3bb771154f0b489",
+    "components/tree": "3f3a8dfbbfc962ac",
+    "fixtures.ts": "909089fbef7b8f34"
+  },
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Poster card at rest",
+      "note": "One catalog tile, reused by the wishlist: where the caption and the single badge sit. Round 1 draws rest only; hover and focus follow on the picked variant.",
+      "author": "claude-opus-5-5",
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b"
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "authors": ["claude-opus-5-5"],
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b",
+      "round": "r1",
+      "note": "Keeps the old look: caption below the poster, badge on the poster's top-right. Costs a caption row under every tile, so the grid gets taller.",
+      "subParts": ["components/poster-art", "components/poster-caption"]
+    },
+    "b": {
+      "authors": ["claude-opus-5-5"],
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b",
+      "round": "r1",
+      "note": "Caption over the poster's bottom on a scrim, badge top-left. Costs part of the poster art under the scrim; each tile is only the poster's height.",
+      "subParts": ["components/poster-art", "components/poster-caption"]
+    },
+    "c": {
+      "authors": ["claude-opus-5-5"],
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b",
+      "round": "r1",
+      "note": "Badge as a corner tab, caption below with subline and the version list as a third small line. Costs one more text line per tile and repeats the format next to the badge.",
+      "subParts": ["components/poster-art", "components/poster-caption"]
+    }
+  },
+  "readyContent": {
+    "a": "1d58f0475d802b88",
+    "b": "3b8fdb4018180785",
+    "c": "36b19e78ea814c9b"
+  },
+  "readyActions": {
+    "a": {
+      "components/poster-card": []
+    },
+    "b": {
+      "components/poster-card": []
+    },
+    "c": {
+      "components/poster-card": []
+    }
+  },
+  "cases": ["film-4k", "film-3d", "film-new", "series", "long-title", "no-poster", "no-badge"],
+  "notCases": [
+    {
+      "value": "Serie",
+      "reason": "The settled card rule (call 40 H) gives one type-specific subline: a series shows its season count (2 Staffeln, 1 Staffel) instead of a Serie label.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-06T17:36:30.983Z"
+    },
+    {
+      "value": "Neue Staffel",
+      "reason": "No series in the catalog data is marked new (Arcane and A Knight of the Seven Kingdoms are not), so no real title reaches the Neue Staffel badge; posterBadge draws it for a new series.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-06T17:36:31.218Z"
+    },
+    {
+      "value": "Neue Folgen",
+      "reason": "The title model holds seasons but no episodes, and the badge set of the content rule is Neu, Neue Staffel, 4K, HDR, 3D only.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-06T17:36:31.452Z"
+    },
+    {
+      "value": "Neue Folge",
+      "reason": "The title model holds seasons but no episodes, and the badge set of the content rule is Neu, Neue Staffel, 4K, HDR, 3D only.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-06T17:36:31.685Z"
+    }
+  ],
+  "reference": {
+    "images": {
+      "series": "assets/alter-katalog-card-series.png"
+    },
+    "keeps": ["a"],
+    "by": "claude-opus-5-5"
+  },
+  "recommended": "a",
+  "mergeHold": {
+    "reason": "new part, the user merges",
+    "at": "2026-12-06T17:38:21.986Z"
+  },
+  "autoMergeForecast": {
+    "merges": false,
+    "reason": "new part, the user merges",
+    "contents": {
+      "a": "9210d2592b8f9227",
+      "b": "013cd350cbf1bd95",
+      "c": "b0115e9e12562bee"
+    },
+    "at": "2026-12-06T17:38:01.022Z"
+  },
+  "freshReview": {
+    "by": "claude-opus-5-5",
+    "reviewer": "opus",
+    "context": "sketches",
+    "verdict": {
+      "elements": [
+        {
+          "variant": "a",
+          "element": "Tile body on a grey raised surface",
+          "job": "Groups the poster and caption into one clickable catalog tile.",
+          "follows": "components/card"
+        },
+        {
+          "variant": "a",
+          "element": "Full-bleed poster image",
+          "job": "Lets the user recognise the title by its artwork.",
+          "follows": "components/picture"
+        },
+        {
+          "variant": "a",
+          "element": "Format/status badge, top-right corner (plain 4K/3D text, teal 'Neu' pill)",
+          "job": "Flags the one most important attribute, such as 4K, 3D or new.",
+          "follows": "components/badge"
+        },
+        {
+          "variant": "a",
+          "element": "Bold title below poster, truncated with ellipsis",
+          "job": "Names the film or series.",
+          "follows": null
+        },
+        {
+          "variant": "a",
+          "element": "Muted year line under title",
+          "job": "Tells the release year.",
+          "follows": null
+        },
+        {
+          "variant": "b",
+          "element": "Tile body on the dark page surface",
+          "job": "Groups the poster and caption into one catalog tile.",
+          "follows": "components/card"
+        },
+        {
+          "variant": "b",
+          "element": "Full-bleed poster image",
+          "job": "Lets the user recognise the title by its artwork.",
+          "follows": "components/picture"
+        },
+        {
+          "variant": "b",
+          "element": "Format/status badge, top-left corner (plain 4K/3D text, teal 'Neu' pill)",
+          "job": "Flags the one most important attribute, such as 4K, 3D or new.",
+          "follows": "components/badge"
+        },
+        {
+          "variant": "b",
+          "element": "Bold title below poster, truncated with ellipsis",
+          "job": "Names the film or series.",
+          "follows": null
+        },
+        {
+          "variant": "b",
+          "element": "Muted year line under title",
+          "job": "Tells the release year.",
+          "follows": null
+        },
+        {
+          "variant": "c",
+          "element": "Tile body on the dark page surface",
+          "job": "Groups the poster and caption into one catalog tile.",
+          "follows": "components/card"
+        },
+        {
+          "variant": "c",
+          "element": "Full-bleed poster image",
+          "job": "Lets the user recognise the title by its artwork.",
+          "follows": "components/picture"
+        },
+        {
+          "variant": "c",
+          "element": "Format/status badge, top-left corner on a dark chip (teal 'Neu' pill)",
+          "job": "Flags the one most important attribute, such as 4K, 3D or new.",
+          "follows": "components/badge"
+        },
+        {
+          "variant": "c",
+          "element": "Bold title below poster, truncated with ellipsis",
+          "job": "Names the film or series.",
+          "follows": null
+        },
+        {
+          "variant": "c",
+          "element": "Muted year line under title",
+          "job": "Tells the release year.",
+          "follows": null
+        },
+        {
+          "variant": "c",
+          "element": "Muted format list line (e.g. '4K · HDR · 3D')",
+          "job": "Lists every available format, so the user does not have to rely on the single badge.",
+          "follows": null
+        }
+      ],
+      "fits": true,
+      "fit": "All three use the product's dark surfaces, white bold and muted grey sans text, and the teal accent of the shell, so they sit naturally in the catalog content area.",
+      "differs": "A puts the badge top-right on a lighter grey tile, B moves it top-left on the dark surface, and C keeps the top-left badge but adds a third caption line listing all available formats.",
+      "trivial": false
+    },
+    "refusals": [],
+    "at": "2026-12-06T17:38:21.691Z"
+  }
+}

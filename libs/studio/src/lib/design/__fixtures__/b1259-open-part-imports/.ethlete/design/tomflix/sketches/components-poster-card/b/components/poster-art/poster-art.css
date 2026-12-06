@@ -1,0 +1,7 @@
+.tf-poster-art {
+  background: var(--et-surface-next-background);
+
+  .tf-poster-art-fallback {
+    color: var(--et-surface-text-subtle);
+  }
+}

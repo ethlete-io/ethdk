@@ -1,0 +1,84 @@
+@layer base {
+  :root,
+  .et-surface--dark {
+    --et-surface-background: rgb(11 15 22);
+    --et-surface-text: rgb(255 255 255);
+    --et-surface-text-muted: rgb(182 183 185);
+    --et-surface-text-subtle: rgb(148 149 152);
+    --et-surface-border: rgb(60 63 69);
+    --et-surface-next-background: rgb(26 29 36);
+    --et-surface-tint: rgb(162 164 166);
+    --et-surface-control-text: rgb(162 164 166);
+    --et-surface-control-text-hover: rgb(221 221 222);
+    --et-surface-control-text-focus: rgb(221 221 222);
+    --et-surface-control-text-active: rgb(255 255 255);
+    --et-surface-control-text-disabled: rgb(77 80 85);
+    --et-surface-type: dark;
+    --et-surface-elevation: 0;
+    --et-shadow-color: rgb(0 0 0);
+    --et-tone-text-rest: rgb(45 212 204);
+    --et-tone-text-hover: rgb(98 223 217);
+    --et-tone-text-focus: rgb(98 223 217);
+    --et-tone-text-active: rgb(140 231 227);
+    --et-tone-text-disabled: rgb(28 114 113);
+    color-scheme: dark;
+  }
+
+  :root {
+    --et-tone-fill-rest: rgb(45 212 204);
+    --et-tone-fill-hover: rgb(108 225 219);
+    --et-tone-fill-focus: rgb(108 225 219);
+    --et-tone-fill-active: rgb(35 165 159);
+    --et-tone-fill-disabled: rgb(26 104 104);
+    --et-tone-on-fill-rest: rgb(0 0 0);
+    --et-tone-on-fill-hover: rgb(0 0 0);
+    --et-tone-on-fill-focus: rgb(0 0 0);
+    --et-tone-on-fill-active: rgb(0 0 0);
+    --et-tone-on-fill-disabled: rgb(13 52 52);
+  }
+
+  .et-color--error {
+    --et-color-theme-type: error;
+    --et-tone-fill-rest: rgb(220 38 38);
+    --et-tone-fill-hover: rgb(187 32 32);
+    --et-tone-fill-focus: rgb(187 32 32);
+    --et-tone-fill-active: rgb(154 27 27);
+    --et-tone-fill-disabled: rgb(105 25 29);
+    --et-tone-on-fill-rest: rgb(255 255 255);
+    --et-tone-on-fill-hover: rgb(255 255 255);
+    --et-tone-on-fill-focus: rgb(255 255 255);
+    --et-tone-on-fill-active: rgb(255 255 255);
+    --et-tone-on-fill-disabled: rgb(180 140 142);
+    --et-tone-text-rest: rgb(225 71 71);
+    --et-tone-text-hover: rgb(233 117 117);
+    --et-tone-text-focus: rgb(233 117 117);
+    --et-tone-text-active: rgb(239 154 154);
+    --et-tone-text-disabled: rgb(118 43 47);
+  }
+
+  .et-color--warning {
+    --et-color-theme-type: warning;
+    --et-tone-fill-rest: rgb(217 119 6);
+    --et-tone-fill-hover: rgb(228 160 81);
+    --et-tone-fill-focus: rgb(228 160 81);
+    --et-tone-fill-active: rgb(173 101 18);
+    --et-tone-fill-disabled: rgb(104 62 15);
+    --et-tone-on-fill-rest: rgb(0 0 0);
+    --et-tone-on-fill-hover: rgb(0 0 0);
+    --et-tone-on-fill-focus: rgb(0 0 0);
+    --et-tone-on-fill-active: rgb(0 0 0);
+    --et-tone-on-fill-disabled: rgb(52 31 8);
+    --et-tone-text-rest: rgb(217 119 6);
+    --et-tone-text-hover: rgb(227 153 68);
+    --et-tone-text-focus: rgb(227 153 68);
+    --et-tone-text-active: rgb(234 180 118);
+    --et-tone-text-disabled: rgb(114 67 14);
+  }
+
+  :root,
+  :where([class*='et-color--']) {
+    --et-tone-fill: var(--et-tone-fill-rest);
+    --et-tone-on-fill: var(--et-tone-on-fill-rest);
+    --et-tone-text: var(--et-tone-text-rest, var(--et-tone-fill-rest));
+  }
+}

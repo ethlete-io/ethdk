@@ -1,0 +1,13 @@
+.tf-poster-caption {
+  border-top: 2px solid var(--et-tone-fill);
+  background: var(--et-surface-next-background);
+  color: var(--et-surface-text);
+
+  .tf-poster-caption-subline {
+    color: var(--et-surface-text-muted);
+  }
+
+  .tf-poster-caption-versions {
+    color: var(--et-surface-text-subtle);
+  }
+}

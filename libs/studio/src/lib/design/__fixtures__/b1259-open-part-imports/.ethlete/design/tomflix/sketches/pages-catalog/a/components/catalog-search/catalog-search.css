@@ -1,0 +1,8 @@
+.catalog-search {
+  et-form-field {
+    --et-form-field-control-border-width: 0;
+    --et-form-field-control-padding-inline: 8px;
+    --et-form-field-control-focus-ring-width: 0;
+    --et-form-field-control-font-size: 15px;
+  }
+}

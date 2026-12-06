@@ -166,16 +166,73 @@ const differingSubPartsOf = (sketch: Sketch): Map<string, Problem[]> => {
   return problems;
 };
 
+export const OPEN_PART_RULE = 'OPEN-PART';
+
+const partsOfOtherOpenSketchesOf = (product: ResolvedProduct, sketch: Sketch) =>
+  new Set(
+    listSketches({ productDir: product.dir, product: product.name }).flatMap((other) =>
+      typeof other === 'string' || other.dir === sketch.dir || other.decision?.kind === 'discard'
+        ? []
+        : [
+            ...other.targets,
+            ...other.variants
+              .filter((variant) => !rejectionOf(other, variant))
+              .flatMap((variant) => partFilesOf(variantDirOf(other, variant)).parts.map(partKeyOf)),
+          ],
+    ),
+  );
+
+/**
+ * One problem per part the variant imports that the product does not hold and the variant does not draw, but another
+ * open sketch does: such a part cannot be checked before the user picks it.
+ */
+export const openPartImportsOf = (options: {
+  product: ResolvedProduct;
+  sketch: Sketch;
+  variant: string;
+}): Problem[] => {
+  const { product, sketch, variant } = options;
+  const own = partFilesOf(variantDirOf(sketch, variant)).parts;
+  const known = new Set([...product.parts, ...own].map(partKeyOf));
+  const imports = [
+    ...own.flatMap((file) =>
+      partDependenciesOf({ ...file, origin: 'product', source: readFileSync(file.file, 'utf8'), cssSource: null }).map(
+        (dependency) => ({ key: partKeyOf(dependency), file: file.file }),
+      ),
+    ),
+    ...sharedPartKeysOf(sketch, variant).map((key) => ({ key, file: sketch.dir })),
+  ].filter(({ key }) => !known.has(key));
+
+  if (imports.length === 0) return [];
+
+  const open = partsOfOtherOpenSketchesOf(product, sketch);
+  const first = new Map<string, string>();
+
+  for (const { key, file } of imports) if (open.has(key) && !first.has(key)) first.set(key, file);
+
+  return [...first].map(([key, file]) => ({
+    rule: OPEN_PART_RULE,
+    file,
+    part: key,
+    message: `${key} is still a sketch; it is picked first`,
+  }));
+};
+
 const unlentPartsOf = ({
   sketch,
   variant,
   overlaid,
+  refused,
 }: {
   sketch: Sketch;
   variant: string;
   overlaid: SketchedProduct;
+  refused: Problem[];
 }): Problem[] => {
-  const has = new Set(overlaid.parts.filter((part) => part.origin !== 'base').map(partKeyOf));
+  const has = new Set([
+    ...overlaid.parts.filter((part) => part.origin !== 'base').map(partKeyOf),
+    ...refused.flatMap((problem) => problem.part ?? []),
+  ]);
   const held = overlaid.parts.filter((part) => overlaid.sketched.includes(partKeyOf(part)));
   const missing = new Set(
     [...held.flatMap((part) => partDependenciesOf(part)).map(partKeyOf), ...sharedPartKeysOf(sketch, variant)].filter(
@@ -230,6 +287,7 @@ export const variantProblemsOf = (options: {
 
   return options.sketch.variants.map((variant) => {
     const overlaid = overlaySketch({ ...options, variant });
+    const refused = openPartImportsOf({ product, sketch, variant });
     const lentDirs = overlaid.parts
       .filter((part) => overlaid.borrowed.some((entry) => entry.part === partKeyOf(part)))
       .map((part) => dirname(part.file));
@@ -260,8 +318,9 @@ export const variantProblemsOf = (options: {
       carriedWasThere.has(problem) ||
       isEditOldBaseFile(problem.file) ||
       had.has(keyOf(relative(variantDir, problem.file).startsWith('..') ? options.product.dir : variantDir, problem));
+    const refusedImports = new Set(refused.map((problem) => `@system/${problem.part} resolves to no part`));
     const found = [...laidOver, ...carried.map(({ problem }) => problem), ...subParts.inline].filter(
-      (problem) => !isLent(problem),
+      (problem) => !isLent(problem) && !(problem.rule === 'IMPORT' && refusedImports.has(problem.message)),
     );
     const target = overlaid.parts.find((part) => partKeyOf(part) === partKeyOf(options.sketch));
     const metadataProblem: Problem[] =
@@ -282,7 +341,8 @@ export const variantProblemsOf = (options: {
         ...found.filter((problem) => !wasThere(problem)),
         ...metadataProblem,
         ...(differing.get(variant) ?? []),
-        ...unlentPartsOf({ sketch: options.sketch, variant, overlaid }),
+        ...refused,
+        ...unlentPartsOf({ sketch: options.sketch, variant, overlaid, refused }),
         ...subParts.problems,
         ...(isEditSketch(options.sketch) && variant === EDIT_OLD
           ? []

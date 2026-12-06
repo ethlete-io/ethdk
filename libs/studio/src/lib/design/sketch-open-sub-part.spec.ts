@@ -39,8 +39,10 @@ const reread = (target: string, key: string): Sketch => {
   return found;
 };
 
+const STILL_A_SKETCH = 'components/tab-bar is still a sketch; it is picked first';
+
 describe('a composition sketch that uses a part of another open sketch', () => {
-  // The tomflix shell draws the new tab bar of the open components/tab-bar sketch in the variant its agent recommends, with no import problem.
+  // The tomflix shell draws the new tab bar of the open components/tab-bar sketch in the variant its agent recommends; check refuses the import until the user picks it.
   it('draws the new part from the variant the open sketch recommends', () => {
     const { target, product, shell, tabBar } = tomflixShellAndTabBar({ recommend: 'b' });
     const system = createSystemModules({ target, config: { products: { tomflix: CONFIG } } });
@@ -61,10 +63,10 @@ describe('a composition sketch that uses a part of another open sketch', () => {
       variantProblemsOf({ product: product(), sketch: shell }).flatMap(({ problems }) =>
         problems.map((p) => p.message),
       ),
-    ).toEqual([]);
+    ).toEqual(shell.variants.map(() => STILL_A_SKETCH));
   });
 
-  // The lent tab bar draws a tab icon that is new in a third open sketch: the shell draws both, with no import problem.
+  // The lent tab bar draws a tab icon that is new in a third open sketch: the shell draws both; check refuses only its own import.
   it('draws a part the lent part imports from the open sketch that holds it', () => {
     const { target, product, shell, tabBar } = tomflixShellAndTabBar({ recommend: 'a' });
     const tabIcon = opened(product(), 'components/tab-icon');
@@ -98,7 +100,7 @@ describe('a composition sketch that uses a part of another open sketch', () => {
       variantProblemsOf({ product: product(), sketch: reread(target, shell.target) }).flatMap(({ problems }) =>
         problems.map((problem) => problem.message),
       ),
-    ).toEqual([]);
+    ).toEqual(shell.variants.map(() => STILL_A_SKETCH));
     expect(
       typecheckVariant({ target, product: product(), sketch: reread(target, shell.target), variant: 'a' }),
     ).toEqual({
@@ -106,16 +108,14 @@ describe('a composition sketch that uses a part of another open sketch', () => {
     });
   }, 120_000);
 
-  // Until the agent of the tab bar sketch recommends a variant, the shell check names the command that does it.
-  it('names sketch recommend while the open sketch recommends no variant', () => {
+  // A new part of another open sketch is refused whether or not that sketch recommends a variant.
+  it('refuses the import while the open sketch recommends no variant', () => {
     const { product, shell } = tomflixShellAndTabBar({});
     const messages = variantProblemsOf({ product: product(), sketch: shell }).flatMap(({ problems }) =>
       problems.map((problem) => problem.message),
     );
 
-    expect(messages).toContain(
-      'components/tab-bar is drawn in the open sketch on components/tab-bar, which recommends no variant - run design sketch recommend components/tab-bar --variant <key> --by <model id>',
-    );
+    expect(messages).toEqual(shell.variants.map(() => STILL_A_SKETCH));
   });
 
   // A picked shell variant that still draws the tab bar from its open sketch cannot merge before the tab bar does.

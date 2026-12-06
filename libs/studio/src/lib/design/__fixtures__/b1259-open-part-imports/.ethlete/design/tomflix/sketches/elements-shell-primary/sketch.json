@@ -1,0 +1,306 @@
+{
+  "target": "elements/shell-primary",
+  "status": "ready",
+  "createdAt": "2026-12-06T17:31:15.961Z",
+  "createdBy": {
+    "cmd": "design sketch new elements/shell-primary --variants a,b,c --by claude-opus-5-5 --product tomflix --round Wo die Navigation wohnt --note Shell chrome only: logo, five primary destinations, a page-owned toolbar slot and a body slot. Round 1 compares where the desktop navigation lives (inside the toolbar capsule as in the old catalog, a slim top bar, a side rail); phone keeps the five bottom tabs in all three. --variant-note a=Keeps the old catalog: logo top-left, the nav hides behind a hamburger inside the page's toolbar capsule, phone uses bottom tabs. Cheapest and familiar, but on desktop the five areas are one click away and invisible. --variant-note b=A slim top bar with logo, the five areas inline and the avatar, the page toolbar centred below. Every area is visible at once, at the cost of a second band of chrome above every page. --variant-note c=A fixed side rail with icon and label per area, the toolbar on top of the content. Shares the phone tabs' icons and leaves the full height to content, but takes about 88px of width from every desktop page.",
+    "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b"
+  },
+  "baseline": {
+    "foundations/colors": "21b302486d59f36e",
+    "foundations/elevation": "6af976995853a78e",
+    "foundations/icons": "72375c6dbcbf7f74",
+    "components/accent-on-light": "782a9ba67154e1d1",
+    "components/accordion": "86d21ed81549091a",
+    "components/action-sheet": "40ce5570faa3c1fd",
+    "components/anchored-dialog": "59aae5e8fb68b5ec",
+    "components/avatar": "b76f8b4082501ca7",
+    "components/badge": "a930c662be28c23c",
+    "components/banner": "9a9ea9d7d09dd15a",
+    "components/bracket": "493a09cc23820f72",
+    "components/breadcrumb": "e78ed042c705224c",
+    "components/button": "aa36f47d92891728",
+    "components/calendar": "00b8f8af2be4ef4a",
+    "components/card": "83cd0787de640709",
+    "components/carousel": "04e2823c9156c31d",
+    "components/chart": "7c8f222243e833e8",
+    "components/checkbox": "4a6cba11eb8b7334",
+    "components/chip": "dbdca6aaf5454bd3",
+    "components/copy-button": "19702cc5b7f16e4d",
+    "components/description-list": "7739387f87d74077",
+    "components/dialog": "3bc3e3ffcbb5a8c2",
+    "components/divider": "07bbb99d58e652ba",
+    "components/empty-state": "f9bef40ee55b212a",
+    "components/floating-action": "b0155b573126c865",
+    "components/form-field": "6d827bf2d951a53d",
+    "components/grid": "3985b0544fe40bc2",
+    "components/input": "de739e5dec41a757",
+    "components/kbd": "3b49251a319cee63",
+    "components/loader": "405672f927dd645d",
+    "components/masonry": "00c8b58913579fb4",
+    "components/match": "0b4fac7925b28633",
+    "components/menu": "1649e3b767807a39",
+    "components/notification": "d06333b296c7dcc6",
+    "components/otp-input": "c6a8e90bd94aede0",
+    "components/pagination": "ebff1a918ef02571",
+    "components/picture": "61b21fcec330944a",
+    "components/progress-steps": "880b82b4ade82b67",
+    "components/query-error": "50cf76f7c68d87b5",
+    "components/radio-group": "c6a8f12d923427c8",
+    "components/scheduler": "51e5ff77868179e6",
+    "components/scrollable": "f324969dd821071d",
+    "components/scrollbar": "8d47a83581db5854",
+    "components/select": "2c1a65dd660cb3f6",
+    "components/select-panel": "2d6669ef26a3e822",
+    "components/skeleton": "4a9b8f56a4d2f51f",
+    "components/slider": "dead62008c1fd01d",
+    "components/standings": "c1c824802ee9fc58",
+    "components/stat-tile": "6669fe3e05b674b6",
+    "components/stream": "2880babbcd85c922",
+    "components/switch": "46ce9acae6546eb6",
+    "components/table": "09d0f3cf25e7a7e7",
+    "components/tabs": "8d76126d12ac46de",
+    "components/textarea": "c2fde5d09d2f49d8",
+    "components/timeline": "254df2f6d83f2468",
+    "components/toolbar": "77067553762e0796",
+    "components/tooltip": "e3bb771154f0b489",
+    "components/tree": "3f3a8dfbbfc962ac",
+    "fixtures.ts": "909089fbef7b8f34"
+  },
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Wo die Navigation wohnt",
+      "note": "Shell chrome only: logo, five primary destinations, a page-owned toolbar slot and a body slot. Round 1 compares where the desktop navigation lives (inside the toolbar capsule as in the old catalog, a slim top bar, a side rail); phone keeps the five bottom tabs in all three.",
+      "author": "claude-opus-5-5",
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b",
+      "asks": ["desktop-katalog", "desktop-wunschliste"]
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "authors": ["claude-opus-5-5"],
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b",
+      "round": "r1",
+      "note": "Keeps the old catalog: logo top-left, the areas behind a hamburger inside the toolbar capsule, bottom tabs on phone. Familiar and leaves the page free, but on desktop the active area is invisible and every switch costs a click.",
+      "subParts": [
+        "components/nav-pill",
+        "components/nav-tab",
+        "components/nav-tab-bar",
+        "components/page-slot",
+        "components/toolbar-capsule"
+      ],
+      "notRebuilds": [
+        {
+          "part": "components/nav-tab",
+          "of": "sdk:tabs",
+          "difference": "a single link of the phone's bottom area bar that changes route; it holds no tab panel and no selection state of its own"
+        }
+      ]
+    },
+    "b": {
+      "authors": ["claude-opus-5-5"],
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b",
+      "round": "r1",
+      "note": "A slim top bar with the logo, four areas inline and the avatar as Konto, the toolbar capsule centred below. Every area is visible at once, at the cost of a 64px band of chrome above every page.",
+      "subParts": [
+        "components/nav-pill",
+        "components/nav-tab",
+        "components/nav-tab-bar",
+        "components/page-slot",
+        "components/toolbar-capsule",
+        "components/top-bar"
+      ],
+      "notRebuilds": [
+        {
+          "part": "components/nav-tab",
+          "of": "sdk:tabs",
+          "difference": "a single link of the phone's bottom area bar that changes route; it holds no tab panel and no selection state of its own"
+        }
+      ]
+    },
+    "c": {
+      "authors": ["claude-opus-5-5"],
+      "session": "1269e087-ca3c-4431-b3aa-90c564c2ee5b",
+      "round": "r1",
+      "note": "A side rail with icon over label per area and Konto at its foot, the toolbar capsule atop the content. Matches the phone tabs and keeps the full height, but takes 96px of width from every desktop page.",
+      "subParts": [
+        "components/nav-rail",
+        "components/nav-rail-item",
+        "components/nav-tab",
+        "components/nav-tab-bar",
+        "components/page-slot",
+        "components/toolbar-capsule"
+      ],
+      "notRebuilds": [
+        {
+          "part": "components/nav-tab",
+          "of": "sdk:tabs",
+          "difference": "a single link of the phone's bottom area bar that changes route; it holds no tab panel and no selection state of its own"
+        }
+      ]
+    }
+  },
+  "readyContent": {
+    "a": "61a9c54c38731a30",
+    "b": "483aa76a64019b14",
+    "c": "e9b7caa6180e8682"
+  },
+  "readyActions": {
+    "a": {
+      "elements/shell-primary": []
+    },
+    "b": {
+      "elements/shell-primary": []
+    },
+    "c": {
+      "elements/shell-primary": []
+    }
+  },
+  "cases": ["phone", "desktop", "katalog", "wunschliste"],
+  "reference": {
+    "images": {
+      "phone-katalog": "assets/alter-katalog-mobile.png"
+    },
+    "keeps": ["a"],
+    "by": "claude-opus-5-5"
+  },
+  "recommended": "a",
+  "mergeHold": {
+    "reason": "new part, the user merges",
+    "at": "2026-12-06T17:46:29.982Z"
+  },
+  "autoMergeForecast": {
+    "merges": false,
+    "reason": "new part, the user merges",
+    "contents": {
+      "a": "96060c4541e29049",
+      "b": "0eab003001844c4e",
+      "c": "c45e5567fa4770aa"
+    },
+    "at": "2026-12-06T17:46:04.217Z"
+  },
+  "freshReview": {
+    "by": "claude-opus-5-5",
+    "reviewer": "opus",
+    "context": "sketches",
+    "verdict": {
+      "elements": [
+        {
+          "variant": "a",
+          "element": "TOMFLIX wordmark logo top left",
+          "job": "Shows the user which product they are in.",
+          "follows": null
+        },
+        {
+          "variant": "a",
+          "element": "Rounded toolbar capsule holding nav and page slot",
+          "job": "Holds the page's own toolbar and the main navigation in one place, like the old catalog search capsule.",
+          "follows": "components/toolbar"
+        },
+        {
+          "variant": "a",
+          "element": "Hamburger menu button at capsule start",
+          "job": "Opens or collapses the navigation links inside the capsule.",
+          "follows": "components/button"
+        },
+        {
+          "variant": "a",
+          "element": "Text destination links Katalog, Neuheiten, Wunschliste, Rangliste with active pill",
+          "job": "Lets the user switch between the main sections and shows which one is open.",
+          "follows": "components/tabs"
+        },
+        {
+          "variant": "a",
+          "element": "Teal round avatar with initial at capsule end",
+          "job": "Gives the user a way into their account (Konto).",
+          "follows": "components/avatar"
+        },
+        {
+          "variant": "a",
+          "element": "Dashed rounded body slot labeled Seiteninhalt",
+          "job": "Marks where the page content goes.",
+          "follows": null
+        },
+        {
+          "variant": "b",
+          "element": "TOMFLIX wordmark logo in top bar",
+          "job": "Shows the user which product they are in.",
+          "follows": null
+        },
+        {
+          "variant": "b",
+          "element": "Slim full-width top bar with bottom border",
+          "job": "Holds the app-wide navigation apart from the page's own toolbar.",
+          "follows": null
+        },
+        {
+          "variant": "b",
+          "element": "Centered segmented tab group Katalog, Neuheiten, Wunschliste, Rangliste",
+          "job": "Lets the user switch between the main sections and shows which one is open.",
+          "follows": "components/tabs"
+        },
+        {
+          "variant": "b",
+          "element": "Teal round avatar at top bar right",
+          "job": "Gives the user a way into their account (Konto).",
+          "follows": "components/avatar"
+        },
+        {
+          "variant": "b",
+          "element": "Empty rounded toolbar capsule below top bar",
+          "job": "Reserves the slot where each page puts its own toolbar, such as search and filters.",
+          "follows": "components/toolbar"
+        },
+        {
+          "variant": "b",
+          "element": "Dashed rounded body slot labeled Seiteninhalt",
+          "job": "Marks where the page content goes.",
+          "follows": null
+        },
+        {
+          "variant": "c",
+          "element": "Vertical side rail panel with right border",
+          "job": "Keeps the navigation fixed along the left edge, out of the way of the page.",
+          "follows": null
+        },
+        {
+          "variant": "c",
+          "element": "Small TOMFLIX wordmark at rail top",
+          "job": "Shows the user which product they are in.",
+          "follows": null
+        },
+        {
+          "variant": "c",
+          "element": "Icon-over-label rail items Katalog, Neuheiten, Wunschliste, Rangliste with teal pill on active",
+          "job": "Lets the user switch between the main sections and shows which one is open, with the same icons as the phone bottom tabs.",
+          "follows": "components/tabs"
+        },
+        {
+          "variant": "c",
+          "element": "Konto icon item pinned to rail bottom",
+          "job": "Gives the user a way into their account.",
+          "follows": "components/tabs"
+        },
+        {
+          "variant": "c",
+          "element": "Empty rounded toolbar capsule at top of content area",
+          "job": "Reserves the slot where each page puts its own toolbar.",
+          "follows": "components/toolbar"
+        },
+        {
+          "variant": "c",
+          "element": "Dashed rounded body slot labeled Seiteninhalt",
+          "job": "Marks where the page content goes.",
+          "follows": null
+        }
+      ],
+      "fits": true,
+      "fit": "All three use the product's near-black surface, dark-grey pill capsule, teal accent for the active item and logo, and the same outline icons and type as the phone catalog and wishlist, so they sit naturally next to the context shots.",
+      "differs": "Variant a puts the desktop navigation inside the page toolbar capsule behind a hamburger, with the avatar at its end. Variant b moves it to a slim bordered top bar with centered segmented tabs and the avatar on the right, above a separate empty toolbar capsule. Variant c moves it to a left side rail with icon-over-label items and Konto pinned at the bottom.",
+      "trivial": false
+    },
+    "refusals": [],
+    "at": "2026-12-06T17:46:29.660Z"
+  }
+}

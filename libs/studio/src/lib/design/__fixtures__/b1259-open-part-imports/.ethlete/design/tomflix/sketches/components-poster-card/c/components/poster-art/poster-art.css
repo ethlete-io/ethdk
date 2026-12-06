@@ -1,0 +1,8 @@
+.tf-poster-art {
+  background: var(--et-surface-next-background);
+  color: var(--et-surface-text);
+
+  .tf-poster-art-rule {
+    background: var(--et-tone-fill);
+  }
+}

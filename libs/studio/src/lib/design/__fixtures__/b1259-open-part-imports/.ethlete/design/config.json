@@ -1,0 +1,24 @@
+{
+  "port": 4413,
+  "projects": {
+    "tomflix": {
+      "styles": [".ethlete/design/styles.css"]
+    }
+  },
+  "products": {
+    "tomflix": {
+      "styles": [".ethlete/design/styles.css"],
+      "base": "@ethlete/components",
+      "schemes": ["dark"],
+      "accent": "#2dd4cc",
+      "source": "~/alter-katalog",
+      "seeded": {
+        "foundations/colors": {
+          "colors": "dark",
+          "accent": "#2dd4cc",
+          "ground": "#0b0f16"
+        }
+      }
+    }
+  }
+}
