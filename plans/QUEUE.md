@@ -58,7 +58,6 @@ Geparkt: B1073 Schnellste Design-Schleife ist im Sketch (01.12. für B1022): Run
 Geparkt: B1097 Kommentar-Marke öffnet per Klick (01.12.): r1/r2 nicht nachgestellt; e2e auf zoom-chip öffnet Marken mit und ohne Agenten-Antwort (aria-pressed, Thread-Panel nicht im Shot). Toms Sketch logo@snow-busy ist nach Merge 7b8fd7c36b weg, Thread addc erledigt. e2e-Entwurf uncommittet, Bericht `.claude/handoffs/agent-results/b1097-r2-result.md`. Wacht auf, wenn Tom es wieder sieht (Sketch und Kommentar-ID nennen).
 
 Geparkt: B1147 render-early-base auf rack (aus B1000, 02.12.): Shard 2 zweimal rot, „page-100 did not draw its content within 15000 ms“ (thumb.ts:97); in CI nicht gesehen (46933827602, 46938591520 grün). Wacht beim nächsten Rot auf.
-Geparkt: B1160 overlay-drag-to-dismiss.spec.ts wackelt (02.12., aus B1157): auf HEAD 3 von 6 Läufen rot, zeitabhängig; Cause unbekannt; wacht beim nächsten CI-Rot auf.
 Geparkt: B1107 Windows- und macOS-Bundle von ethlete-studio ohne Rerun (03.12.): Hash-Fehler beim nsis-Download und vier macOS-arm64-Abbrüche (Runner nicht erhalten); Entwürfe heilen beim nächsten Push (next.47 veröffentlicht). Wacht auf, wenn ein Abbruch wiederkommt; dann NSIS mit Retries vorladen oder macOS-Runner-Fallback (app-releases-Skill zuerst).
 Geparkt: B1149 `sketch ready` kalt in 10 s (03.12.): kalt 14-17 s, gebunden an Renderer-CPU beim Zeichnen; s9/s12/s13/s14 ohne Gewinn (b1149-s1x.md); nächster Hebel braucht Umbau von inspect (Lanes vor allen Part-Modulen starten) oder weniger Zustände je Check.
 

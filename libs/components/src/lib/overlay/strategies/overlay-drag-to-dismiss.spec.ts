@@ -376,6 +376,10 @@ describe('overlay drag to dismiss', () => {
   });
 
   describe('in a right sheet over a tab group', () => {
+    beforeEach(() => {
+      Object.defineProperty(pane, 'offsetWidth', { configurable: true, value: 400 });
+    });
+
     const scrollMetrics = (element: HTMLElement, metrics: Record<string, number>) => {
       for (const [property, value] of Object.entries(metrics)) {
         Object.defineProperty(element, property, { configurable: true, writable: true, value });
