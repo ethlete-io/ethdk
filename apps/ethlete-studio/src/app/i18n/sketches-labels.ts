@@ -104,6 +104,8 @@ export const SKETCHES_LABELS = {
     inProgress: { label: 'In Arbeit', detail: 'Die Skizze ist offen, aber gerade zeichnet niemand daran.' },
   },
   holdUntil: (until: string) => `Wartet auf ${until}`,
+  reviewPassed: 'Frische Prüfung bestanden',
+  reviewRefused: (refusal: string) => `Frische Prüfung abgelehnt: ${refusal}`,
   rowFailed: (reason: string) => `Render fehlgeschlagen: ${reason}`,
   since: (minutes: number) => `seit ${spanOf(minutes)}`,
   agentRun: {

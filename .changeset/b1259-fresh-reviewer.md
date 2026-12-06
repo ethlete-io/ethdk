@@ -1,5 +1,7 @@
 ---
 '@ethlete/studio': minor
+'ethlete-studio': minor
 ---
 
-`sketch.json` records a fresh review: the drawer's model id and the verdict of a reviewer that saw only shots.
+`sketch ready` hands a new-part or feature sketch to a fresh `claude -p` reviewer that sees only shots, refuses on its
+verdict, and records it with the drawer's model id in `sketch.json`; Studio shows the verdict in the status badge.

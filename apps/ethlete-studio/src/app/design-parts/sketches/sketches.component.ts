@@ -284,6 +284,7 @@ export class SketchesComponent {
   public errored = input<readonly string[]>([]);
   public drawn = input<string | null>(SKETCH_DRAWN);
   public hold = input<SketchHold>(SKETCH_HOLD);
+  public review = input<string | null>(null);
   public reason = input(false);
   public failures = input<Readonly<Record<string, SketchRenderFailure>>>({});
   public agent = input<SketchAgentRun | null>(null);

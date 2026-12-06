@@ -4267,6 +4267,65 @@ const CASES = [
     },
   },
   {
+    name: 'the sketch bar status toggletip shows the fresh review verdict (B1259)',
+    pages: ['Sketches'],
+    labels: ['Large'],
+    run: async (page) => {
+      const sketchJson = join(checkout, '.ethlete/design/studio/sketches/elements-shell-main/sketch.json');
+      const original = readFileSync(sketchJson, 'utf8');
+      const refusal = 'elements/shell-main variant a: dot has no job';
+      const tip = page.locator('[data-sk-status-tip]');
+
+      await page.locator(MERGE_OPEN).first().waitFor({ timeout: FULL_COMPARE_MS });
+      writeFileSync(
+        sketchJson,
+        JSON.stringify({
+          ...JSON.parse(original),
+          status: 'in progress',
+          freshReview: {
+            by: 'e2e-drawer',
+            reviewer: 'opus',
+            context: 'parts',
+            verdict: null,
+            refusals: [refusal],
+            at: '2026-01-01T00:00:00.000Z',
+          },
+        }),
+      );
+      try {
+        const status = page.locator('ethlete-sketch-view [data-sk-toolbar] [data-sk-status-button]').first();
+        const shown = await page
+          .waitForFunction(
+            () =>
+              document
+                .querySelector('ethlete-sketch-view [data-sk-toolbar] [data-sk-status]')
+                ?.getAttribute('data-sk-status') !== 'waiting',
+            null,
+            { timeout: WAIT_MS },
+          )
+          .then(
+            () => true,
+            () => false,
+          );
+
+        await status.click();
+        await tip.waitFor({ timeout: WAIT_MS });
+
+        const text = ((await tip.textContent()) ?? '').replace(/\s+/gu, ' ').trim();
+
+        await page.screenshot({ path: join(root, '.claude/handoffs/agent-results/b1259-g2-review-note.png') });
+
+        return {
+          ok: shown && text.includes(`Frische Prüfung abgelehnt: ${refusal}`),
+          detail: `bar status left waiting ${shown}, toggletip "${text}"`,
+        };
+      } finally {
+        await page.keyboard.press('Escape');
+        writeFileSync(sketchJson, original);
+      }
+    },
+  },
+  {
     name: 'Übernehmen shows its busy state until the merge answers (B728)',
     pages: ['Sketches'],
     labels: ['Large'],

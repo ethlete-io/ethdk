@@ -798,6 +798,20 @@ rendering for one candidate in that variant's files and only common code in `sha
 for pixel like another live variant, or like the current part when the sketch has more than one live variant. A
 variant that matches another in some states only is fine.
 
+As its last check, `sketch ready` hands a new-part or feature sketch (not the direct edit of a merged part) to a fresh
+reviewer: a separate `claude -p --model opus` process with only the Read tool, run in a temp folder that holds only
+PNG shots. It sees the first states of each live variant at the default frame, the sketch's round title, note and
+cases, the list of the product's parts, and as context shots the product's own merged pages, elements and components;
+without any, its other open sketches and its own foundations; without those, the brief alone (a fresh product is never
+refused for missing screens). It never sees the source or the sketch's text files. It answers, per visible element,
+the element, its job and the product part it follows, whether the sketch fits next to the existing screens, and what
+differs between the variants. Ready refuses (`<target> fails its fresh review - fix it before ready`) when an element
+has no job, follows a part the product lacks, or does not fit; and when the variants differ only trivially (a colour or
+size swap) with the same `<target> draws variants alike` refusal as pixel-alike variants. A reviewer that does not
+start, fails, times out (10 min) or answers outside its schema refuses with `<target> was not reviewed: <reason>`.
+Each review is stored in the sketch's `sketch.json` as `freshReview` (`by`: the drawer's `--by`, `reviewer`, `context`,
+`verdict`, `refusals`, `at`), and Studio shows the verdict in the toolbar status badge's toggletip.
+
 `sketch ready` also refuses (`NO-CHANGED-STATE`) a live variant that draws no state differing from the current part, by
 the same diff as `SHOT-NOT-VIEWED` below; `sketch check` warns of it, and the Studio listing shows it as a problem of the
 variant. `sketch check` prints that count per live variant as `CHANGED STATES variant <key> of <part>: <n>`

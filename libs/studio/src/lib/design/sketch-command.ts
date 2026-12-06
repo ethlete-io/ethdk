@@ -110,6 +110,8 @@ import { rebaseAfterCommit, SketchRebases } from './system/sketch/after-merge';
 import { conflictVariantOf, journaledRebaseOf, keptByPortedOf } from './system/sketch/rebase-port';
 import { THEMING_TEXT } from './system/theming-text';
 import { createRunDraw, loadingOn, WarmDraw } from './warm-draw';
+import { sketchReviewOf, SketchReviewTools } from './sketch-review';
+import { reviewsSketch, variantsAlikeRefusalOf } from './system/sketch/fresh-review';
 import {
   addVariant,
   createSketch,
@@ -185,6 +187,7 @@ type Context = {
   invocation?: string;
   noSketchHint?: string;
   warm?: WarmDraw;
+  review?: SketchReviewTools;
 };
 
 const staleBasesOf = (context: Context, options: { product: ResolvedProduct; targets: Set<string> }) =>
@@ -1242,11 +1245,9 @@ const checkedAndReady = async (
       `${alike.join('\n')}\n${sketch.target} draws states alike - fix them before ready`,
     );
 
-  if (identical.length > 0)
-    return readyRefused(
-      { product, sketch },
-      `${identical.join('\n')}\n${sketch.target} draws variants alike - fix them before ready`,
-    );
+  const identicalRefusal = variantsAlikeRefusalOf(sketch.target, identical);
+
+  if (identicalRefusal) return readyRefused({ product, sketch }, identicalRefusal);
 
   (await checks.weak).forEach((warning) => console.warn(warning));
 
@@ -1332,6 +1333,22 @@ const checkedAndReady = async (
     );
 
   if (!existsSync(resolve(sketch.dir, SKETCH_FILE))) return goneFail(sketch);
+
+  const reviewRefusal = reviewsSketch(sketch)
+    ? await timedPhase('review', () =>
+        sketchReviewOf({
+          target: context.target,
+          config: context.config,
+          product,
+          sketch,
+          by: authorOf(context.args),
+          warm: context.warm,
+          ...context.review,
+        }),
+      )
+    : null;
+
+  if (reviewRefusal) return readyRefused({ product, sketch }, reviewRefusal);
 
   const readyActions = await timedPhase('actions', () =>
     variantDeclaredActions({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
@@ -3018,8 +3035,14 @@ const COMMANDS: Record<SketchCommandName, (context: Context) => number | Promise
  * discards sketches, and rejects and reopens their variants.
  */
 
-export const designSketch = (options: { target: string; argv: string[]; invocation: string; warm?: WarmDraw }) => {
-  const { target, argv, invocation, warm } = options;
+export const designSketch = (options: {
+  target: string;
+  argv: string[];
+  invocation: string;
+  warm?: WarmDraw;
+  review?: SketchReviewTools;
+}) => {
+  const { target, argv, invocation, warm, review } = options;
   const [command = '', ...rest] = argv;
   const run = (COMMANDS as Partial<Record<string, (context: Context) => number | Promise<number>>>)[command];
   const usageError = sketchUsageErrorOf(argv, invocation);
@@ -3046,5 +3069,5 @@ export const designSketch = (options: { target: string; argv: string[]; invocati
     });
   }
 
-  return run({ target, config, args, invocation, warm });
+  return run({ target, config, args, invocation, warm, review });
 };

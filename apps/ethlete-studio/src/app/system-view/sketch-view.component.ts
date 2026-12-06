@@ -276,6 +276,7 @@ export const repicksOf = (sketch: ListedSketch): Record<string, SketchRepick> =>
       [status]="sketchStatus()"
       [failures]="renderFailures()"
       [hold]="held()"
+      [review]="freshReview()"
       [agent]="agentRun()"
       [port]="mergePort()"
       [drawn]="drawnVariant()"
@@ -703,6 +704,16 @@ export class SketchViewComponent {
       .map((variant) => variantInfo?.[variant]?.authors?.[0])
       .filter(Boolean)
       .at(-1);
+  });
+
+  protected freshReview = computed(() => {
+    const review = this.sketch().freshReview;
+
+    if (!review) return null;
+
+    const [refusal] = review.refusals;
+
+    return refusal === undefined ? SKETCHES_LABELS.reviewPassed : SKETCHES_LABELS.reviewRefused(refusal);
   });
 
   protected held = computed<SketchHold>(() => {

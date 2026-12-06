@@ -15,6 +15,7 @@ const HOLD = { until: 'B1', since: 'seit 1 Min' };
     [(commentMode)]="commentMode"
     [commentable]="commentable"
     [hold]="hold"
+    [review]="review()"
     [reasonOpen]="reasonOpen()"
     [status]="status()"
     [autoMerge]="autoMerge()"
@@ -32,6 +33,7 @@ const HOLD = { until: 'B1', since: 'seit 1 Min' };
 })
 class HostComponent {
   hold = HOLD;
+  review = signal<string | null>(null);
   reasonOpen = signal(false);
   status = signal<SketchStatus | null>('waiting');
   autoMerge = signal(false);
@@ -205,6 +207,29 @@ describe('SketchHeadComponent', () => {
     expect(text).toContain('Wartet auf B1');
     expect(text).toContain('seit 1 Min');
     expect(root.querySelector('svg[ethlete-agent-logo]')).toBeNull();
+
+    host.reasonOpen.set(false);
+    await fixture.whenStable();
+  });
+
+  it('shows the fresh review verdict in the status badge when the sketch is not paused', async () => {
+    const { fixture, host } = await setup();
+
+    host.review.set(SKETCHES_LABELS.reviewRefused('components/tag variant b: dot has no job'));
+    host.status.set('not-ready');
+    host.reasonOpen.set(true);
+    await fixture.whenStable();
+
+    expect(document.body.textContent).toContain('Frische Prüfung abgelehnt: components/tag variant b: dot has no job');
+
+    host.reasonOpen.set(false);
+    host.status.set('paused');
+    await fixture.whenStable();
+    host.reasonOpen.set(true);
+    await fixture.whenStable();
+
+    expect(document.body.textContent).toContain('Wartet auf B1');
+    expect(document.body.textContent).not.toContain('Frische Prüfung');
 
     host.reasonOpen.set(false);
     await fixture.whenStable();

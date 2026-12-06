@@ -38,6 +38,7 @@ export class SketchHeadComponent {
   protected errorTheme = injectSemanticColorTheme('error');
   public status = input<SketchStatus | null>('waiting');
   public hold = input<SketchHold | null>(null);
+  public review = input<string | null>(null);
   public autoMerge = input(false);
   public subSketch = input(false);
   public approved = input(false);

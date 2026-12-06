@@ -23,3 +23,14 @@ vi.mock('./src/lib/design/package-root', async (importOriginal) => {
 
   return { ...original, packageFileOf };
 });
+
+// No spec may start the `claude -p` reviewer or shoot for it; a spec that injects its own command runs the real gate.
+vi.mock('./src/lib/design/sketch-review', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./src/lib/design/sketch-review')>();
+
+  return {
+    ...original,
+    sketchReviewOf: (options: Parameters<typeof original.sketchReviewOf>[0]) =>
+      options.command ? original.sketchReviewOf(options) : Promise.resolve(null),
+  };
+});

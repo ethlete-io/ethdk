@@ -19,7 +19,7 @@
     <ethlete-sketch-status-badge
       [open]="reasonOpen()"
       [status]="badge"
-      [note]="badge === 'paused' ? holdNote() : null"
+      [note]="badge === 'paused' ? holdNote() : review()"
       [attr.data-sk-auto-merge]="badge === 'autoMerge' || null"
       [attr.data-sk-render-error]="badge === 'failed' || null"
     />

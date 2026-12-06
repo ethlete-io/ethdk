@@ -482,6 +482,8 @@ export type ListedSketch = {
   shotFrames?: ShotFrame[];
   /** What the agent draws right now, `null` when it reports nothing. */
   report?: SketchReport | null;
+  /** The fresh reviewer's verdict at `sketch ready`: who drew it, which model judged it, and why ready refused (empty: passed). Missing before the first review. */
+  freshReview?: { by: string | null; reviewer: string; refusals: string[]; at: string };
   /** Per variant of a sketch in progress: when its files last changed, and whether they are still a copy the agent has not drawn in. Missing from an `@ethlete/cli` older than it. */
   activity?: Record<string, { changedAt: string | null; untouched: boolean }>;
   /** The model ids that reported on each variant, in the order of their first report, and the round of each variant. Missing in old data. */
