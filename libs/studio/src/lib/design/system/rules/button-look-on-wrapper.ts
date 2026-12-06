@@ -12,6 +12,9 @@ const NOT_INHERITED =
   /^--et-button-(border-radius|padding|line-height|border-width|gap|font-weight|cursor|disabled-opacity|variant-(hover|focus|active)-opacity-delta)$/u;
 
 const BUTTON_NAME = /^(et-[\w-]*button|et[A-Z]\w*Button)$/u;
+const BUTTON_ATTRIBUTE = /(?:^|[\s[(])(et-[\w-]*button|et\w*Button)(?=[\s=\])]|$)/u;
+const OPENING_TAG = /<([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/gu;
+const ARBITRARY_PROPERTY = /^(.*?)\[(--et-button-[\w-]+):/u;
 
 const resolvedSelectorsOf = (rule: postcss.Rule): string[] => {
   let parent = rule.parent;
@@ -53,56 +56,103 @@ const subjectIsButton = (selector: string) => {
   return button;
 };
 
+const markupPropsOf = (candidates: string[]) =>
+  candidates.flatMap((candidate) => {
+    const match = ARBITRARY_PROPERTY.exec(candidate);
+
+    if (!match || !NOT_INHERITED.test(match[2] as string) || /button/u.test(match[1] as string)) return [];
+
+    return [match[2] as string];
+  });
+
+const markupProblemsOf = (part: ResolvedProduct['parts'][number]): Problem[] => {
+  if (!part.source.includes('[--et-button-')) return [];
+
+  return [...part.source.matchAll(OPENING_TAG)].flatMap((tag) => {
+    const [whole, name, attributes] = tag as unknown as [string, string, string];
+
+    if (BUTTON_NAME.test(name) || BUTTON_ATTRIBUTE.test(attributes)) return [];
+
+    const quoted = [...attributes.matchAll(/"([^"]*)"|'([^']*)'/gu)].map(
+      ([, double, single]) => double ?? single ?? '',
+    );
+    const props = [...new Set(markupPropsOf(quoted.flatMap((text) => text.split(/[\s'"]+/u))))];
+
+    if (props.length === 0) return [];
+
+    const line = part.source.slice(0, tag.index).split('\n').length;
+
+    return [
+      {
+        rule: BUTTON_LOOK_ON_WRAPPER_RULE,
+        file: part.file,
+        at: whole.slice(0, 120),
+        message:
+          `<${name}> (line ${line}) sets ${props.join(', ')} through a class on an element that is not an SDK button - ` +
+          `these button properties do not inherit (inherits: false), so a button inside keeps its own radius, padding ` +
+          `and height. Change the button look in a sketch of components/button, or draw a dedicated component for ` +
+          `this button, and drop the classes from ${partKeyOf(part)}`,
+      },
+    ];
+  });
+};
+
+const cssProblemsOf = (part: ResolvedProduct['parts'][number]): Problem[] => {
+  if (!part.css || !part.cssSource || !part.cssSource.includes('--et-button-')) return [];
+
+  const problems: Problem[] = [];
+  const walk = (root: postcss.Root) =>
+    root.walkRules((rule) => {
+      const props = rule.nodes.flatMap((node) =>
+        node.type === 'decl' && NOT_INHERITED.test(node.prop) ? [node.prop] : [],
+      );
+
+      if (props.length === 0) return;
+
+      if (resolvedSelectorsOf(rule).every(subjectIsButton)) return;
+
+      const line = rule.source?.start?.line ?? 0;
+
+      problems.push({
+        rule: BUTTON_LOOK_ON_WRAPPER_RULE,
+        file: part.css as string,
+        at: `${rule.selector} { ${props.join(', ')} }`,
+        message:
+          `${rule.selector} (line ${line}) sets ${props.join(', ')} on an element that is not an SDK button - these ` +
+          `button properties do not inherit (inherits: false), so a button inside keeps its own radius, padding and ` +
+          `height. Change the button look in a sketch of components/button, or draw a dedicated component for this ` +
+          `button, and drop the values from ${partKeyOf(part)}`,
+      });
+    });
+
+  try {
+    walk(postcss.parse(part.cssSource));
+  } catch (error) {
+    return [
+      {
+        rule: BUTTON_LOOK_ON_WRAPPER_RULE,
+        file: part.css,
+        at: part.css,
+        message: `the stylesheet does not parse, so its button properties went unchecked: ${error instanceof Error ? error.message : String(error)}`,
+      },
+    ];
+  }
+
+  return problems;
+};
+
 /**
  * Each rule of a part's own stylesheet that sets an SDK button property registered with `inherits: false` on an element
  * that is not the button: the value stops at that element, so the button inside keeps its own radius, padding and
- * height. The `sdk` product mirrors the SDK and is exempt, and a part a product takes from its base is checked in the
- * base's own run.
+ * height. The same holds for an arbitrary-property class (`[--et-button-padding:0]`) in the part's markup. The `sdk`
+ * product mirrors the SDK and is exempt, and a part a product takes from its base is checked in the base's own run.
  */
 export const buttonLooksOnWrappersOf = (product: ResolvedProduct): Problem[] => {
   if (product.name === SDK_PRODUCT) return [];
 
   return product.parts.flatMap((part) => {
-    if (part.origin === 'base' || !part.css || !part.cssSource || !part.cssSource.includes('--et-button-')) return [];
+    if (part.origin === 'base') return [];
 
-    const problems: Problem[] = [];
-    const walk = (root: postcss.Root) =>
-      root.walkRules((rule) => {
-        const props = rule.nodes.flatMap((node) =>
-          node.type === 'decl' && NOT_INHERITED.test(node.prop) ? [node.prop] : [],
-        );
-
-        if (props.length === 0) return;
-
-        if (resolvedSelectorsOf(rule).every(subjectIsButton)) return;
-
-        const line = rule.source?.start?.line ?? 0;
-
-        problems.push({
-          rule: BUTTON_LOOK_ON_WRAPPER_RULE,
-          file: part.css as string,
-          at: `${rule.selector} { ${props.join(', ')} }`,
-          message:
-            `${rule.selector} (line ${line}) sets ${props.join(', ')} on an element that is not an SDK button - these ` +
-            `button properties do not inherit (inherits: false), so a button inside keeps its own radius, padding and ` +
-            `height. Change the button look in a sketch of components/button, or draw a dedicated component for this ` +
-            `button, and drop the values from ${partKeyOf(part)}`,
-        });
-      });
-
-    try {
-      walk(postcss.parse(part.cssSource));
-    } catch (error) {
-      return [
-        {
-          rule: BUTTON_LOOK_ON_WRAPPER_RULE,
-          file: part.css,
-          at: part.css,
-          message: `the stylesheet does not parse, so its button properties went unchecked: ${error instanceof Error ? error.message : String(error)}`,
-        },
-      ];
-    }
-
-    return problems;
+    return [...cssProblemsOf(part), ...markupProblemsOf(part)];
   });
 };

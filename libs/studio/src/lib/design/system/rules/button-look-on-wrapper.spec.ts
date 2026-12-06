@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ResolvedProduct } from '../resolve-product';
 import { buttonLooksOnWrappersOf } from './button-look-on-wrapper';
 
-const productOf = (css: string, name = 'tomflix', origin = 'product'): ResolvedProduct =>
+const productOf = (css: string, name = 'tomflix', origin = 'product', source = ''): ResolvedProduct =>
   ({
     name,
     configFile: '/nowhere/.ethlete/design/config.json',
@@ -13,7 +13,7 @@ const productOf = (css: string, name = 'tomflix', origin = 'product'): ResolvedP
         file: 'search-capsule.ts',
         css: 'search-capsule.css',
         cssSource: css,
-        source: '',
+        source,
         origin,
       },
     ],
@@ -63,5 +63,27 @@ describe('buttonLooksOnWrappersOf', () => {
     ).toEqual([]);
     expect(buttonLooksOnWrappersOf(productOf(capsule, 'sdk'))).toEqual([]);
     expect(buttonLooksOnWrappersOf(productOf(capsule, 'tomflix', 'base'))).toEqual([]);
+  });
+
+  it('fails an arbitrary-property class in the markup on an element that is not the button', () => {
+    const source = `template: \`
+      <div class="flex [--et-button-border-radius:999px] md:[--et-button-padding:1.2rem]">
+        <button et-button>Filter</button>
+      </div>\``;
+    const problems = buttonLooksOnWrappersOf(productOf('', 'tomflix', 'product', source));
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]?.file).toBe('search-capsule.ts');
+    expect(problems[0]?.message).toContain('<div> (line 2) sets --et-button-border-radius, --et-button-padding');
+    expect(problems[0]?.message).toContain('a sketch of components/button');
+  });
+
+  it('passes arbitrary-property classes on the button itself or aimed at it, and inherited ones', () => {
+    const source = `template: \`
+      <button et-button class="[--et-button-border-radius:999px]">a</button>
+      <a etButton class="[--et-button-padding:0]">b</a>
+      <div class="[&_.et-button]:[--et-button-padding:0] [--et-button-font-size:1rem]"></div>\``;
+
+    expect(buttonLooksOnWrappersOf(productOf('', 'tomflix', 'product', source))).toEqual([]);
   });
 });
