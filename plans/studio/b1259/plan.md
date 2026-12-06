@@ -63,3 +63,6 @@ reason each, listed to Tom via doc. Nothing deleted before his ok.
   (here B1251's `import type` at render-check.ts:16, auto-fixed and left uncommitted with B1251).
   After the commit, the shared index still holds the old HEAD for the committed paths and shows a
   staged reversion until `git reset -q -- <paths>`; git-safety or a helper should do that step.
+- Q20 (41287d11e7): with single-word ids registered (PART, BASE, SKETCH, NOTE), the check summary prints
+  count lines like "PART 0" next to the "PART <product> ..." lines. The summary must not print ambiguous
+  count lines for single-word ids. Doc 06.12.: not urgent.
