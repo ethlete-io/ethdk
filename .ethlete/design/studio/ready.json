@@ -302,8 +302,23 @@
     "at": "2026-11-29T06:37:13.638Z"
   },
   "components/sketch-status-badge": {
-    "actions": [],
-    "at": "2026-11-24T15:52:07.003Z"
+    "actions": [
+      "auto-merge",
+      "auto-merge-open",
+      "drawing",
+      "drawing-open",
+      "failed",
+      "failed-open",
+      "in-progress",
+      "in-progress-open",
+      "merging",
+      "merging-open",
+      "paused",
+      "paused-open",
+      "waiting",
+      "waiting-open"
+    ],
+    "at": "2026-12-06T22:04:10.378Z"
   },
   "components/title-bar": {
     "actions": [
