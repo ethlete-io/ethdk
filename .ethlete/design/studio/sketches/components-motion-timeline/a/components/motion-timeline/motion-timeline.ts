@@ -124,7 +124,7 @@ const timeline = (motion: Motion, { at, driven, playing }: Timeline) => {
     ${
       driven
         ? ''
-        : html`<span class="st-mt-picture self-start rounded-control-sm border border-et-surface-border"
+        : html`<span class="self-start rounded-control-sm border border-et-surface-border"
             >${keyframePicture(motion, keyframe, 'a-picture')}</span
           >`
     }
@@ -140,10 +140,7 @@ const timeline = (motion: Motion, { at, driven, playing }: Timeline) => {
 };
 
 const strip = ({ rows, selected, timeline: open }: Props) =>
-  html`<section
-    class="flex flex-col gap-space-3 border-t border-et-surface-border bg-et-surface-background p-space-3"
-    data-motions
-  >
+  html`<section class="flex flex-col gap-space-3 border-t border-et-surface-border p-space-3" data-motions>
     ${header()} ${MOTIONS.map((motion, index) => row(motion, index, rows[index] ?? 'keyframes', selected)).join('')}
     ${open && MOTIONS[0] ? timeline(MOTIONS[0], open) : ''}
   </section>`;

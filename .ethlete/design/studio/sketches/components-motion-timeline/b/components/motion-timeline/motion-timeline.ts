@@ -119,7 +119,7 @@ const panel = (motion: Motion, { at, driven, playing }: Timeline) =>
       .map(
         (track) =>
           html`<span class="flex min-w-0 flex-col ps-space-2 text-(length:--text-sm)">
-              <span class="truncate font-code text-et-surface-text">${track.element}</span>
+              <span class="font-code break-all text-et-surface-text">${track.element}</span>
               <span class="truncate text-et-surface-text-muted"
                 >${track.label}, <span class="font-code">${track.duration}</span>, ${track.easing}</span
               >
@@ -138,10 +138,7 @@ const panel = (motion: Motion, { at, driven, playing }: Timeline) =>
   </div>`;
 
 const strip = ({ rows, selected, timeline }: Props) =>
-  html`<section
-    class="flex flex-col gap-space-3 border-t border-et-surface-border bg-et-surface-background p-space-3"
-    data-motions
-  >
+  html`<section class="flex flex-col gap-space-3 border-t border-et-surface-border p-space-3" data-motions>
     ${header()}
     <div class="grid grid-cols-[22rem_minmax(0,1fr)] items-start gap-x-space-3 gap-y-space-2">
       ${ruler()}

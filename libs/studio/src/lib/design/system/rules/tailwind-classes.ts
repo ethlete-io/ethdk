@@ -230,6 +230,71 @@ const isAtRestAsk = (node: ts.Node) => {
   );
 };
 
+const CLASS_KEYS = new Set(['class', 'className']);
+
+const localFunctionOf = (file: ts.SourceFile, name: string) => {
+  const typescript = loadTypeScript();
+  let found: ts.SignatureDeclaration | null = null;
+  const visit = (node: ts.Node) => {
+    if (found) return;
+    if (typescript.isFunctionDeclaration(node) && node.name?.text === name) found = node;
+    else if (
+      typescript.isVariableDeclaration(node) &&
+      typescript.isIdentifier(node.name) &&
+      node.name.text === name &&
+      node.initializer &&
+      (typescript.isArrowFunction(node.initializer) || typescript.isFunctionExpression(node.initializer))
+    )
+      found = node.initializer;
+    else typescript.forEachChild(node, visit);
+  };
+
+  visit(file);
+
+  return found as ts.SignatureDeclaration | null;
+};
+
+const fillsOnlyDataFields = (fn: ts.SignatureDeclaration, name: string) => {
+  const typescript = loadTypeScript();
+  const uses: ts.Identifier[] = [];
+  const visit = (node: ts.Node) => {
+    if (typescript.isIdentifier(node) && node.text === name && !typescript.isParameter(node.parent)) uses.push(node);
+    typescript.forEachChild(node, visit);
+  };
+
+  if ('body' in fn && fn.body) visit(fn.body as ts.Node);
+
+  return uses.every((use) => {
+    const owner = use.parent;
+    const key =
+      typescript.isPropertyAssignment(owner) && owner.initializer === use
+        ? owner.name
+        : typescript.isShorthandPropertyAssignment(owner)
+          ? owner.name
+          : null;
+
+    return key !== null && typescript.isIdentifier(key) && !CLASS_KEYS.has(key.text);
+  });
+};
+
+const isDataArgument = (node: ts.Node) => {
+  const typescript = loadTypeScript();
+  const call = node.parent;
+
+  if (!call || !typescript.isCallExpression(call) || !typescript.isIdentifier(call.expression)) return false;
+
+  const index = call.arguments.indexOf(node as ts.Expression);
+  const fn = index < 0 ? null : localFunctionOf(node.getSourceFile(), call.expression.text);
+  const parameter = fn?.parameters[index];
+
+  return (
+    !!fn &&
+    parameter !== undefined &&
+    typescript.isIdentifier(parameter.name) &&
+    fillsOnlyDataFields(fn, parameter.name.text)
+  );
+};
+
 const classTextsOf = (node: ts.Node, renderers: Set<string>): string[] => {
   const literal = literalOf(node);
 
@@ -238,7 +303,8 @@ const classTextsOf = (node: ts.Node, renderers: Set<string>): string[] => {
     isCompared(literal.expression) ||
     isDataStateName(literal.expression) ||
     isGroupStateName(literal.expression) ||
-    isAtRestAsk(literal.expression)
+    isAtRestAsk(literal.expression) ||
+    isDataArgument(literal.expression)
   )
     return [];
   if (!literal.text.includes('<') && isRendererOption(literal.expression, renderers)) return [];

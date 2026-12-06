@@ -1,6 +1,6 @@
 {
   "target": "components/motion-timeline",
-  "status": "in progress",
+  "status": "ready",
   "createdAt": "2026-12-06T14:51:39.124Z",
   "createdBy": {
     "cmd": "design sketch new components/motion-timeline --variants a,b --round Streifen und Zeitleiste: gestapelte Zeilen oder eine gemeinsame Zeitachse --note Der Keyframe-Streifen einer Bewegung und ihre Zeitleiste unter der Part-Leinwand der System-Seite, im Studio-Look. --asks rows,selected,timeline-mid --by claude-opus-5-5 --product studio",
@@ -124,5 +124,30 @@
       "authors": ["claude-opus-5-5"],
       "round": "r1"
     }
+  },
+  "readyContent": {
+    "a": "d147466231fc9e75",
+    "b": "5ec34e350b227b43"
+  },
+  "readyActions": {
+    "a": {
+      "components/motion-timeline": []
+    },
+    "b": {
+      "components/motion-timeline": []
+    }
+  },
+  "mergeHold": {
+    "reason": "new part, the user merges",
+    "at": "2026-12-06T15:01:23.639Z"
+  },
+  "autoMergeForecast": {
+    "merges": false,
+    "reason": "new part, the user merges",
+    "contents": {
+      "a": "d147466231fc9e75",
+      "b": "5ec34e350b227b43"
+    },
+    "at": "2026-12-06T15:01:23.405Z"
   }
 }

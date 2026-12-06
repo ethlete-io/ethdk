@@ -136,6 +136,32 @@ describe('undefinedClassesOf', { timeout: 120_000 }, () => {
     expect(messagesOf(target)).toEqual([]);
   });
 
+  it('reads an argument as no class when the local function only puts it in a data field', () => {
+    const target = acme();
+
+    write(
+      target,
+      'acme/pages/home/shared/tracks.ts',
+      `const track = (properties: string) => ({ label: properties, end: 150 });\nexport const tracks = [track('border-color'), track('opacity')];\n`,
+    );
+    write(target, 'acme/pages/home/home.ts', part('<div class="flex"></div>'));
+
+    expect(messagesOf(target)).toEqual([]);
+  });
+
+  it('still reads an argument as a class when the local function puts it in markup', () => {
+    const target = acme();
+
+    write(
+      target,
+      'acme/pages/home/shared/tracks.ts',
+      `const box = (tone: string) => ({ label: 'box', body: \`<div class="\${tone}"></div>\` });\nexport const boxes = [box('bg-surface-sunken')];\n`,
+    );
+    write(target, 'acme/pages/home/home.ts', part('<div class="flex"></div>'));
+
+    expect(messagesOf(target)).toEqual([`tracks.ts: ${report('bg-surface-sunken')}`]);
+  });
+
   it('reads the asks of an atRest wrap as no classes', () => {
     const target = acme();
 
