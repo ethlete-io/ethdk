@@ -94,6 +94,15 @@ describe('referenceLinesOf', () => {
     );
   });
 
+  it('refuses a running round whose only keeping variant sits in a lost round', () => {
+    const sketch = {
+      ...sketchOf({ reference: referenceOf({ keeps: 'b' }), variants: ['b', 'c'], rounds: ['r2', 'r3'] }),
+      variantInfo: { b: { round: 'r2' }, c: { round: 'r3' } },
+    } as Sketch;
+
+    expect(referenceLinesOf({ sketch, productDir })[0]).toContain('REFERENCE-UNKEPT');
+  });
+
   it('lets the running round leave the look only when it says why', () => {
     const departs = referenceOf({ departs: { round: 'r2', why: 'Tom: zeig mir Querformat' } });
 

@@ -62,8 +62,8 @@ const imagesText = (reference: SketchReference) =>
     .join(', ');
 
 /**
- * The `REFERENCE-*` refusals of a sketch that records a reference look: no live variant keeps it while the running
- * round does not say why it departs, a keeping variant without a state of a referenced case, or a reference picture
+ * The `REFERENCE-*` refusals of a sketch that records a reference look: no live variant of the running round keeps it
+ * while that round does not say why it departs, a keeping variant without a state of a referenced case, or a reference picture
  * the product lacks.
  */
 export const referenceLinesOf = (options: { sketch: Sketch; productDir: string }): string[] => {
@@ -76,14 +76,15 @@ export const referenceLinesOf = (options: { sketch: Sketch; productDir: string }
     .filter((image) => !existsSync(resolve(productDir, image)))
     .map((image) => `REFERENCE-MISSING ${sketch.target}: the reference picture ${image} is not in the product`);
   const round = runningRoundOf(sketch).key;
+  const running = openRoundSketchOf(sketch).variants;
   const keeping = (reference.keeps ?? []).filter(
-    (variant) => sketch.variants.includes(variant) && !rejectionOf(sketch, variant),
+    (variant) => running.includes(variant) && !rejectionOf(sketch, variant),
   );
   const unkept =
     keeping.length > 0 || reference.departs?.[round]
       ? []
       : [
-          `REFERENCE-UNKEPT ${sketch.target} has the reference look ${imagesText(reference)}, but no live variant ` +
+          `REFERENCE-UNKEPT ${sketch.target} has the reference look ${imagesText(reference)}, but no live variant of the running round ` +
             `keeps it - draw one variant with that look as it is (its picture, shape and text) and mark it with ` +
             `\`sketch reference ${sketch.target} --keeps <variant>\`, or, when the user asked to leave that look, ` +
             `say so with \`sketch reference ${sketch.target} --departs "<what the user asked>"\``,
