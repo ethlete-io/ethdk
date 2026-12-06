@@ -20,7 +20,6 @@ import { ACTION_LOST_RULE } from './build-ready-contract';
 import { stateInnerProblemsOf } from './rules/state-inner';
 import { refreshHarnessMap } from './harness-map';
 import { runningCliBuildLine, runningCliStaleWarning } from '../stale-cli-dist';
-import { capabilityPlaceOf } from './rules/capability-place';
 import { productLogoOf } from './rules/product-logo';
 import { bespokeControlProblemsOf } from './bespoke-controls';
 import { contrastPairProblemsOf } from './contrast-pairs';
@@ -61,9 +60,6 @@ import { prefetchPartClassFactsOf } from './rules/tailwind-classes';
 import { embeddedPartsOf } from './embedded-actions';
 import { statesHoldingPartOf } from './embedder-states';
 import { componentCopiesOf } from './rules/component-copy';
-import { deniedClassesOf } from './rules/denied-class';
-import { nativeTitlesOf } from './rules/native-title';
-import { commandTextOf } from './rules/command-text';
 import {
   BASELINED_RENDER_RULES,
   BusyState,
@@ -84,8 +80,6 @@ import { compositionWithInteractionsOf } from './rules/composition';
 import { unknownInteractionsOf } from './rules/interactions';
 import { inlineUiInPageProblemsOf, inlineUiInPageWarningsOf } from './rules/inline-ui-in-page';
 import { inlineSvgsOf } from './rules/inline-svg';
-import { ownCanvasesOf } from './rules/own-canvas';
-import { ownPartsInFramesOf } from './rules/own-part-in-frame';
 import { directEditPendingOf } from './rules/direct-edit-pending';
 import { topLevelAwaitsOf } from './rules/top-level-await';
 import { badSkipsOf } from './rules/skips';
@@ -103,7 +97,6 @@ import { staleReplacesOf } from './rules/stale-replace';
 import { CHECK_RULES } from './check-rules';
 import { unusedSharedExportsOf } from './rules/unused-shared-export';
 import { utilityCssOf } from './rules/utility-css';
-import { orphanEndpointProblemsOf, orphanEndpointWarningsOf } from './rules/orphan-endpoint';
 import { sampleDefaultProblemsOf, sampleDefaultWarningsOf } from './rules/sample-default';
 import { pendingStateWarningsOf } from './rules/pending-state';
 import { orphanPartsOf } from './rules/orphan-part';
@@ -115,7 +108,6 @@ import { designCoverageOf } from './rules/design-coverage';
 import { badViewportsOf } from './rules/viewports';
 import { badWidthsOf } from './rules/widths';
 import { listPartsWithoutDataStatesOf } from './rules/data-states';
-import { logoPartsWithoutSectionsOf } from './rules/logo-sections';
 import { placeholderStatesOf } from './rules/placeholder-state';
 import { stillMotionStatesOf } from './rules/still-motion';
 import { startVariantTypechecks, typecheckVariant, typecheckVariantAsync, variantKeyOf } from './sketch/check-sketches';
@@ -150,7 +142,6 @@ const RULES = [
   badWidthsOf,
   badViewportsOf,
   listPartsWithoutDataStatesOf,
-  logoPartsWithoutSectionsOf,
   placeholderStatesOf,
   stillMotionStatesOf,
   badLinksOf,
@@ -159,8 +150,6 @@ const RULES = [
   partRewritesOf,
   unknownInteractionsOf,
   compositionWithInteractionsOf,
-  ownCanvasesOf,
-  ownPartsInFramesOf,
   inlineUiInPageProblemsOf,
   flowProblemsOf,
   badSvgAssetsOf,
@@ -169,12 +158,8 @@ const RULES = [
   directEditPendingOf,
   canonicalClassesOf,
   undefinedClassesOf,
-  deniedClassesOf,
   accentPrimariesOf,
-  nativeTitlesOf,
-  commandTextOf,
   utilityCssOf,
-  orphanEndpointProblemsOf,
   sampleDefaultProblemsOf,
   gluedInterpolationsOf,
   sdkAttributeValuesOf,
@@ -198,7 +183,6 @@ export const warningProblemsOf = (product: ResolvedProduct): Problem[] => [
   ...unusedSharedExportsOf(product),
   ...staleReplacesOf(product),
   ...tokenSelectorsOf(product),
-  ...orphanEndpointWarningsOf(product),
   ...sampleDefaultWarningsOf(product),
   ...inlineUiInPageWarningsOf(product),
   ...pendingStateWarningsOf(product),
@@ -1211,13 +1195,12 @@ const checkProductTail = async (
   const { tally, name, entry } = options;
   const resolved = resolveProduct({ target: options.target, name, config: entry });
   const memo: PartActionsMemo = new Map();
-  const capabilities = await capabilityPlaceOf({ ...options, product: resolved, memo });
 
   const isWanted = (problem: { file: string }) => !options.part || partOfFile(resolved, problem.file) === options.part;
 
   const coverage = await designCoverageOf({ ...options, product: resolved });
 
-  [...capabilities.warnings, ...coverage].filter(isWanted).forEach((warning) => {
+  coverage.filter(isWanted).forEach((warning) => {
     console.warn(`WARNING ${lineOf(options.target, warning)}`);
     const counted = tallyOf(tally, {
       product: name,
@@ -1262,7 +1245,6 @@ const checkProductTail = async (
 
   const problems = [
     ...withoutWaitingUndesigned(resolved, drawn.problems),
-    ...capabilities.errors,
     ...productLogoOf({
       target: options.target,
       config: { products: { [name]: entry } },

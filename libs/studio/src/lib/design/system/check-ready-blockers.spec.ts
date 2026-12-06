@@ -211,9 +211,13 @@ describe('design check shows what design ready refuses', () => {
     const target = acme();
     const config = readConfig(target) ?? {};
     const product = resolveProduct({ target, name: 'acme', config: config.products?.['acme'] ?? {} });
-    const canvas = { ...clipped, rule: 'CANVAS-UNDER-PANEL', detail: 'clips the pan viewport' };
+    const inset = {
+      ...clipped,
+      rule: 'END-INSET',
+      detail: 'scrolled to its end, the last content sits 4px above the bottom edge',
+    };
 
-    vi.mocked(renderIssuesOf).mockResolvedValue({ issues: [canvas], warnings: [] } as never);
+    vi.mocked(renderIssuesOf).mockResolvedValue({ issues: [inset], warnings: [] } as never);
     vi.mocked(partsCompletenessOf).mockResolvedValue({ gaps: new Map(), exceptions: [], hints: new Map() });
 
     const lines: string[] = [];
@@ -224,13 +228,13 @@ describe('design check shows what design ready refuses', () => {
     vi.spyOn(console, 'warn').mockImplementation(push);
 
     expect(await checkSystemRendered({ target, config, products: ['acme'], part: 'elements/hero' })).toBe(1);
-    expect(lines.some((line) => line.startsWith('CANVAS-UNDER-PANEL acme elements/hero'))).toBe(true);
+    expect(lines.some((line) => line.startsWith('END-INSET acme elements/hero'))).toBe(true);
     const inputs = await readyInputsOf({ target, config, product, part: 'elements/hero' });
 
     if (isNoVerdict(inputs)) throw new Error(inputs.noVerdict);
 
     expect(inputs.problemsOf('elements/hero')).toContainEqual({
-      rule: 'CANVAS-UNDER-PANEL',
+      rule: 'END-INSET',
       file: '',
       message: 'found by design check',
     });

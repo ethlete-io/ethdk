@@ -6,7 +6,7 @@ import { DESIGN_DIR, readConfig } from '../../design-config';
 import { designLint } from '../../lint-command';
 import { ruleProblemsOf } from '../check-system';
 import { resolveProduct } from '../resolve-product';
-import { LOGO_SECTIONS } from '../rules/logo-sections';
+import { LOGO_SECTIONS } from './logo-skeleton';
 import { stateNamesOf } from './part-definition';
 import { foundationSkeletonOf } from './foundation-skeletons';
 import { createSketch, Sketch } from './sketch';

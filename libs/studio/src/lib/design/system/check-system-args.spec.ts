@@ -38,7 +38,7 @@ describe('checkDesign', () => {
     const drawn = renderWarningsOf(lines, { heroBackground: false }).length > 0;
     const buttonWarnings = drawn ? '1 warning, ' : '';
 
-    expect(lines.filter((line) => /^PARTS? /u.test(line))).toEqual([
+    expect(lines.filter((line) => /^PARTS? (?!\d+$)/u.test(line))).toEqual([
       expect.stringMatching(/^PART acme foundations\/palette: actions not checked: no-harness:/u),
       expect.stringContaining(`PART acme components/button: ${buttonWarnings}1 open point, actions not checked: `),
       expect.stringContaining(
@@ -60,9 +60,9 @@ describe('checkDesign', () => {
     expect(await checkDesign({ target, argv: ['--product', 'acme'], invocation: 'et design' })).toBe(1);
     expect(lines).toContain('HARD-CODED-COLOUR 1');
     expect(lines).toContain('CONTROL-STATE 0');
-    expect(lines).toContain('CONTROL-HEIGHT 0');
+    expect(lines).toContain('END-INSET 0');
     expect(lines.at(-1)).toBe('check complete: 4 parts, 1 finding');
-    expect(lines.indexOf('CONTROL-HEIGHT 0')).toBeGreaterThan(lines.findIndex((line) => line.startsWith('PARTS ')));
+    expect(lines.indexOf('END-INSET 0')).toBeGreaterThan(lines.findIndex((line) => line.startsWith('PARTS ')));
   });
 
   it('keeps only the findings of one part with --part', async () => {
@@ -75,7 +75,7 @@ describe('checkDesign', () => {
     expect(
       await checkDesign({ target, argv: ['--product', 'acme', '--part', 'elements/hero'], invocation: 'et design' }),
     ).toBe(1);
-    expect(lines.filter((line) => /^(HARD-CODED-COLOUR \.|PARTS? |OPEN POINTS| {2})/.test(line))).toEqual([
+    expect(lines.filter((line) => /^(HARD-CODED-COLOUR \.|PARTS? (?!\d+$)|OPEN POINTS| {2})/.test(line))).toEqual([
       expect.stringMatching(/^HARD-CODED-COLOUR .*hero\.css: #fff/),
       'OPEN POINTS acme: 1 in 1 part',
       '  elements/hero: no controls declared',
@@ -121,7 +121,9 @@ describe('checkDesign', () => {
     const lines = output();
 
     expect(await checkDesign({ target: acme(), argv: ['--part', 'pages/home'], invocation: 'et design' })).toBe(1);
-    expect(lines.filter((line) => /^PARTS? /u.test(line))).toEqual([expect.stringMatching(/^PART acme pages\/home: /)]);
+    expect(lines.filter((line) => /^PARTS? (?!\d+$)/u.test(line))).toEqual([
+      expect.stringMatching(/^PART acme pages\/home: /),
+    ]);
     expect(lines).toContainEqual(expect.stringMatching(/^NO RECORD acme pages\/home: .*no-harness/));
     expect(lines).not.toContain('ok');
     expect(await checkDesign({ target: acme(), argv: ['--part', 'pages/gone'], invocation: 'et design' })).toBe(1);

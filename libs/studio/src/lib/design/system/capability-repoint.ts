@@ -1,9 +1,12 @@
-import { readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { jsonLayoutOf } from '../json-layout';
-import { CAPABILITIES_FILE, CapabilityPlace, readCapabilities } from './rules/capability-place';
 
 export const REPOINT_FLAG = '--repoint';
+
+const CAPABILITIES_FILE = 'capabilities.json';
+
+type CapabilityPlace = { part: string; action: string };
 
 type Placed = { id: string; place: CapabilityPlace };
 
@@ -21,12 +24,30 @@ const isPlaced = (entry: unknown): entry is Placed => {
   );
 };
 
+const readCapabilities = (dir: string): unknown[] | string | null => {
+  const file = join(dir, CAPABILITIES_FILE);
+
+  if (!existsSync(file)) return null;
+
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      Array.isArray((parsed as Record<string, unknown>)['capabilities'])
+      ? ((parsed as Record<string, unknown>)['capabilities'] as unknown[])
+      : `${CAPABILITIES_FILE} needs a "capabilities" list`;
+  } catch (error) {
+    return `${CAPABILITIES_FILE} is no JSON: ${error instanceof Error ? error.message : String(error)}`;
+  }
+};
+
 /** The capabilities of a product whose place is `part`, or why `capabilities.json` cannot be read. */
 export const capabilitiesPlacedOn = (options: { productDir: string; part: string }): Placed[] | string => {
   const capabilities = readCapabilities(options.productDir);
 
   if (capabilities === null) return [];
-  if (!Array.isArray(capabilities)) return capabilities.message;
+  if (!Array.isArray(capabilities)) return capabilities;
 
   return capabilities.filter(isPlaced).filter((entry) => entry.place.part === options.part);
 };

@@ -5,7 +5,6 @@ const EXEMPT_LAYERS = {
   'HARD-CODED-MOTION': ['foundations'],
   'INLINE-SVG': ['foundations'],
   'UTILITY-CSS': ['foundations'],
-  'DENIED-CLASS': ['foundations'],
 } as const satisfies Record<string, readonly Layer[]>;
 
 export type ExemptibleRule = keyof typeof EXEMPT_LAYERS;

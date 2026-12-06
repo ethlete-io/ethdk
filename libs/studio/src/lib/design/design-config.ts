@@ -93,21 +93,7 @@ export type DesignProduct = DesignProject & {
   /** Files, relative to the product folder, that a generator owns; a part hash skips them. */
   generatedFiles?: string[];
   harness?: DesignHarness;
-  /** Classes and `var()` references the product's parts must not use, each with the fix `et design check` prints. */
-  deniedClasses?: DesignDeniedClass[];
-  /** `'deny'` makes `et design check` fail on a native `title` attribute in the design markup; off when left out. */
-  nativeTitle?: 'deny';
-  /** `'deny'` makes `et design check` fail on command text in a drawing or an app template; off when left out. */
-  commandText?: 'deny';
-  /** The product's one canvas: a part that draws `zoom` must reach `part` too, or `et design check` fails with `OWN-CANVAS`. */
-  canvas?: DesignCanvas;
 };
-
-/** The canvas part (`<layer>/<name>`) every pannable canvas is drawn with, and the zoom control that marks one. */
-export type DesignCanvas = { part: string; zoom: string };
-
-/** A regular expression a class or a `var(--name)` reference is tested against, and the fix for a match. */
-export type DesignDeniedClass = { pattern: string; fix: string };
 
 /**
  * Stylesheets a command generates from one part's stylesheet. A frame of a sketch variant that changes `part`

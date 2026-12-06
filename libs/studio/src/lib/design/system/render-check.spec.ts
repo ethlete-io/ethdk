@@ -291,65 +291,6 @@ describe('renderIssuesOf', () => {
     expect(rendered.issues.find((issue) => issue.rule === 'CLIPPED')?.detail).toContain('content 117x19 in 20x16');
   }, 120_000);
 
-  it('flags a control whose rendered height is not its --control-* token, at full size and in a thumbnail', async (context) => {
-    const css = `:root { --control-sm: 24px; --line: 16px; }
-@layer components {
-  .btn { display: inline-flex; align-items: center; box-sizing: border-box; border: 1px solid rgb(0, 0, 0); font: 12px/16px ${FIXTURE_FONT}; padding: var(--btn-padding); --btn-padding: 4px 8px;
-    &:where([data-size='xs']) { --btn-padding: 2px 8px; }
-  }
-}
-.btn {
-  &:where([data-size='xs']) { line-height: var(--line); --btn-padding: calc((var(--control-sm) - var(--line)) / 2 - 1px) 8px; }
-}
-.kbd-key { display: inline-flex; box-sizing: border-box; height: 17.25px; border: 1px solid rgb(0, 0, 0); font-size: 11px; }
-.flush { padding: 0; }
-.square { height: 40px; }`;
-    const button = (inner: string, extra = '') => `<button class="btn" data-size="xs"${extra}>Search${inner}</button>`;
-    const kbd = '<span class="et-kbd"><span class="kbd-key">K</span></span>';
-    const target = checkout({
-      'components/xs-kbd': { body: `<div style="padding: 8px">${button(kbd)}</div>`, css },
-      'components/xs-kbd-thumb': {
-        body: `<div style="padding: 8px; transform: scale(0.2); transform-origin: 0 0">${button(kbd)}</div>`,
-        css,
-      },
-      'components/xs-plain': { body: `<div style="padding: 8px">${button('')}</div>`, css },
-      'components/md-kbd': {
-        body: `<div style="padding: 8px"><button class="btn" data-size="md">Search${kbd}</button></div>`,
-        css,
-      },
-      'components/xs-kbd-skipped': {
-        body: `<div style="padding: 8px">${button(kbd, ' data-et-skip="CONTROL-HEIGHT"')}</div>`,
-        css,
-      },
-      'components/xs-kbd-flush': {
-        body: `<div style="padding: 8px"><button class="btn flush" data-size="xs">Search${kbd}</button></div>`,
-        css,
-      },
-      'components/xs-square': {
-        body: `<div style="padding: 8px"><button class="btn square" data-size="xs">Search</button></div>`,
-        css,
-      },
-    });
-    const config = readConfig(target) ?? {};
-
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-
-    const rendered = await renderIssuesOf({ target, config, jobs: [{ product: 'shop', sketch: null, parts: null }] });
-
-    if ('unavailable' in rendered) return skipWithoutBrowser(context, rendered.unavailable);
-
-    expect(
-      rendered.issues
-        .filter((issue) => issue.rule === 'CONTROL-HEIGHT')
-        .map((issue) => [issue.part, issue.detail.split(';')[0]])
-        .sort(),
-    ).toEqual([
-      ['components/xs-kbd', 'renders 25.25px high, its token --control-sm is 24px'],
-      ['components/xs-kbd-thumb', 'renders 25.25px high, its token --control-sm is 24px'],
-    ]);
-  }, 120_000);
-
   it('does not flag a visually hidden span inside a button as clipped', async (context) => {
     const hidden = (style: string) =>
       `<div style="padding: 8px"><button style="font: 12px/16px ${FIXTURE_FONT}; padding: 4px 8px">Search<span style="position: absolute; white-space: nowrap; ${style}">Control K</span></button></div>`;
@@ -752,73 +693,6 @@ export default definePart({
     ]);
     expect(rendered.issues.find((issue) => issue.part === 'components/cut')?.detail).toBe(
       'content 300x22 in 100x22; on purpose: data-et-skip="CLIPPED" on the element, or definePart({ checks: { skip: [\'CLIPPED\'] } })',
-    );
-  }, 120_000);
-
-  it('flags a pan viewport clipped right of a floating panel, also under a CLIPPED skip', async (context) => {
-    const page = (clip: string, world = 'transform: translate(-40px, 0px)') =>
-      `<div style="position: relative; width: 400px; height: 200px"><aside style="position: absolute; top: 8px; bottom: 8px; left: 8px; width: 140px">Panel</aside><div ${clip}><div style="width: 480px; ${world}">World</div></div></div>`;
-    const target = checkout({
-      'components/beside-panel': { body: page('style="position: absolute; inset: 0 0 0 168px; overflow: clip"') },
-      'components/beside-panel-skipped': {
-        body: page('data-et-skip="CLIPPED" style="position: absolute; inset: 0 0 0 168px; overflow: clip"'),
-      },
-      'components/under-panel': {
-        body: page('style="position: absolute; inset: 0; padding-left: 168px; overflow: clip"'),
-      },
-      'components/under-panel-wrapped': {
-        body: page(
-          'style="position: absolute; inset: 0; padding-left: 168px; overflow: clip"><div style="cursor: grab; height: 100%"',
-        ).replace('World</div></div>', 'World</div></div></div>'),
-      },
-      'components/beside-panel-still': {
-        body: page('style="position: absolute; inset: 0 0 0 168px; overflow: clip"', ''),
-      },
-      'components/beside-panel-nudged': {
-        body: page('style="position: absolute; inset: 0 0 0 168px; overflow: clip"', 'translate: 0.25px -0.15px'),
-      },
-      'components/beside-overlay': {
-        body: page('style="position: absolute; inset: 0 0 0 168px; overflow: clip"').replace(
-          'left: 8px; width: 140px',
-          'left: 8px; right: 8px',
-        ),
-      },
-      'components/inside-draggable': {
-        body: `<div style="cursor: grab">${page('style="position: absolute; inset: 0 0 0 168px; overflow: clip"', '')}</div>`,
-      },
-      'components/nudged-icon-beside-panel': {
-        body: page('style="position: absolute; inset: 0 0 0 168px; overflow: clip"', '').replace(
-          'World</div>',
-          'World<button style="width: 200px; height: 24px"><span style="display: block; translate: 0 2px"></span><span style="display: inline-block; width: 14px; height: 14px; translate: 0 2px"></span>Search</button></div>',
-        ),
-      },
-      'components/thumbnail-beside-panel': {
-        body: page('style="position: absolute; top: 8px; left: 168px; width: 120px; height: 184px; overflow: clip"'),
-      },
-    });
-    const config = readConfig(target) ?? {};
-
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-
-    const rendered = await renderIssuesOf({ target, config, jobs: [{ product: 'shop', sketch: null, parts: null }] });
-
-    if ('unavailable' in rendered) return skipWithoutBrowser(context, rendered.unavailable);
-
-    expect(
-      rendered.issues
-        .filter(
-          (issue) =>
-            issue.rule === 'CANVAS-UNDER-PANEL' ||
-            (issue.rule === 'CLIPPED' && issue.part === 'components/under-panel-wrapped'),
-        )
-        .map((issue) => `${issue.part}: ${issue.path} - ${issue.detail}`)
-        .sort(),
-    ).toEqual(
-      ['components/beside-panel-skipped', 'components/beside-panel'].map(
-        (part) =>
-          `${part}: div[data-et-part=${part}] > div - clips the pan viewport div[data-et-part=${part}] > div from x=184, right of the floating panel div[data-et-part=${part}] > aside at x=24, so the canvas stops at the panel instead of running under it - clip at the edge of the panel's container and pad the content by the panel width`,
-      ),
     );
   }, 120_000);
 

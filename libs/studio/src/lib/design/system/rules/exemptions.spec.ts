@@ -23,7 +23,6 @@ const OFFENDING: Record<ExemptibleRule, string> = {
   'HARD-CODED-MOTION': part('<div></div>', '.a { transition: opacity 200ms ease; }'),
   'INLINE-SVG': part('<svg viewBox="0 0 1 1"></svg>'),
   'UTILITY-CSS': part('<div style="display: flex"></div>', 'display: flex'),
-  'DENIED-CLASS': part('<div style="background: var(--accent)"></div>'),
 };
 
 const acme = () => {
@@ -43,7 +42,6 @@ const acme = () => {
         acme: {
           ...config.products?.['acme'],
           styles: [`${DESIGN_DIR}/acme/styles.css`],
-          deniedClasses: [{ pattern: '^var\\(--accent', fix: 'use --et-tone-*' }],
         },
       },
     }),

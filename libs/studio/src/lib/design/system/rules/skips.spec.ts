@@ -29,7 +29,7 @@ const problemsOf = (markup: string, { product = 'acme', part = 'elements/hero' }
 
 describe('badSkipsOf', () => {
   it('passes a skip that names a known reason class, several of them too', () => {
-    expect(problemsOf('<div data-et-skip="CLIPPED"></div><p data-et-skip="WRAP CONTROL-HEIGHT"></p>')).toEqual([]);
+    expect(problemsOf('<div data-et-skip="CLIPPED"></div><p data-et-skip="WRAP TRUNCATED"></p>')).toEqual([]);
   });
 
   it.each([

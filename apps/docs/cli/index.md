@@ -333,35 +333,11 @@ class it adds.
 folder, has no space between it and a `${...}` interpolation, as in `shadow-lg${props.class}`. Tailwind's scanner reads
 both as one candidate and emits no CSS for the class. A class built by interpolation (`et-icon--${name}`, `md:${name}`) passes.
 
-`et design check` fails with `DENIED-CLASS` when a part outside `foundations/`, a TS file below its
-folder, or a `shared/` file it imports uses a class or a `var(--name)` reference that a pattern in the
-product's `deniedClasses` matches. Each entry holds a regular expression and the fix the line prints:
-`"deniedClasses": [{ "pattern": "^bg-surface-raised$", "fix": "use bg-et-surface-background in a data-et-surface scope" }]`.
-The rule tests a class without its variants, its `!` and its opacity, so `hover:bg-surface-raised/50`
-counts as `bg-surface-raised`. It fails with `DENIED-STYLESHEET` when the product's own stylesheets,
-outside `foundations/`, define what would expose a denied name: a custom property, a `--color-*` theme
-value, an `@utility` or a class rule. A sketch fails only on a denied class it adds. `sketch ready` and `sketch merge` refuse on all three rules.
-
-A product that sets `"nativeTitle": "deny"` in its config also fails `et design check` with `NATIVE-TITLE` on a native `title`
-attribute on an HTML element in the markup strings of its design files, with the line; elements with a dash in
-their name are components and pass. Off when the flag is left out.
-
-A product that names its one canvas, `"canvas": { "part": "components/canvas-viewport", "zoom": "components/zoom-chip" }`,
-fails `et design check` with `OWN-CANVAS` on a part that draws the `zoom` part but reaches the canvas `part` neither
-itself nor through a part it imports: it pans a canvas box of its own. Off when the key is left out.
-The same key turns on `OWN-PART-IN-FRAME`: a part that reaches the canvas part fails on reading the `states` of
-another of the product's own parts, since those states would become frame content. The frames of a design tool's
-own sketch view show an invented sample product instead.
-
-A product that sets `"commandText": "deny"` fails `et design check` with `COMMAND-TEXT` on command text (`npx`, `nx`,
-`yarn`, a `--flag`, a `NAME=value`) in the visible text of its drawings or of its harness app templates. Off when
-the flag is left out.
-
 `et design check` fails with `UTILITY-CSS` when the CSS of a part outside `foundations/` holds a
 declaration that a Tailwind utility of the product draws: a layout keyword such as `display: flex`, or
 the value of a token that a `@theme` block registers. Put the utility in the markup. A rule whose
 selectors all end on an SDK `.et-*` element passes. A file of a `shared/` folder is checked when such a part imports it.
-A product whose stylesheets import no `tailwindcss` is not checked. `sketch check` and `sketch ready` run both rules
+A product whose stylesheets import no `tailwindcss` is not checked. `sketch check` and `sketch ready` run the rule
 on each variant, the sketch's `shared/` folder included.
 
 A part names the code that builds it in `implements`: a component or element names the path of its
@@ -392,10 +368,6 @@ records nothing. An open point that the check names, such as a ready sketch that
 defaults to sample data, an `…_SAMPLE` or `…_ROWS` identifier. Known hits sit on lists in
 `libs/studio/src/lib/design/system/rules/*-known.ts` and print as `(known)` warnings; a listed input that is fixed again fails
 until it comes off the list.
-
-`et design check` fails with `ORPHAN-ENDPOINT` when the design server answers an endpoint that no app code calls. An
-endpoint built from a bare segment, `productUrl(address, 'comment')`, counts as called only when an app file calls the
-host function that builds it; an import alone does not count.
 
 `et design check` warns with `PENDING-STATE-MISSING` on an `emit:` action of a part whose app handler reaches a host
 invoke or HTTP call while the part draws no pending state (no `pending`, `busy`, `loading` or `spinner` in its sources).
@@ -468,16 +440,6 @@ finding in a part the product takes from its base, before or in the render, does
 counts them, for example `94 findings in base product sdk (UTILITY-CSS 94) - they do not block this product; run et design check --product sdk for the base's own`. A part the product
 overrides is checked as its own, and a render finding inside a base component that one of the product's own parts
 draws counts on that part.
-
-`CONTROL-HEIGHT` fails a control sized by a `--control-*` token whose rendered height differs from that token by more
-than 0.5 px, for example `CONTROL-HEIGHT studio components/title-search default at desktop: button.et-button - renders
-25.25px high, its token --control-sm is 24px`. A control counts as sized when a rule that matches it sets `height` or
-`block-size` to the token, or sets a custom property from the token that the control's own height or padding reads
-(`--et-button-padding: calc((var(--control-sm) - …) / 2)`); a control whose padding another rule overrides (`p-0`), or
-that sets a fixed `height` of its own, is not judged. The height is read from the computed style, so a scaled
-thumbnail measures the same as the full size. A compare of design and app never sees this: both share the CSS, so
-both are off by the same amount. Its hits on merged parts that predate it are listed in the
-product's `rule-baseline.json`, and `data-et-skip="CONTROL-HEIGHT"` marks one on purpose.
 
 Three rules keep a product from growing loose parts and made-up content. `SAMPLE-TEXT` fails text in a part's states
 that does not come from the product's sample data (`fixtures.ts`), in merged parts and in the variants of an open
@@ -569,26 +531,11 @@ for empty. `listing-pending`, `load-failed` and `no-results` cover all three.
 
 A product can list what its users can do in `.ethlete/design/<product>/capabilities.json`: a `capabilities` array of
 `{ "id", "label", "place" }`, where `place` is `{ "part", "action" }`, the part and the `data-et-action` key that draw
-the capability. `et design check` fails `CAPABILITY-PLACE` for a place whose part does not declare that action, and for
-an entry without a place. An entry without a place that names its backlog item in `missing` (`"missing": "B157"`) is a
-warning instead, so the list of known gaps can only shrink: a new entry needs a place or a backlog item, and an entry
-that has a place again must drop `missing`.
+the capability.
 
 A product that declares `logo` in `.ethlete/design/config.json` must point at a file the Studio rail can draw: an existing
 svg or png under `.ethlete/design/*/assets/`, `libs/*/assets/`, or a png under `apps/*/src-tauri/icons/`. `et design check`
 fails `PRODUCT-LOGO` otherwise; a product without `logo` shows initials.
-
-A part declares in `coverage` what its design must draw to cover the real inputs, and `et design check` warns on each
-gap:
-
-- `branches`: per layout branch, the widest and tallest `real` input from the product's listing and the sample size
-  each state draws in that branch. `COVERAGE-RANGE` when no sample is as wide or as tall as the real input.
-- `zoom`: the zoom extremes of the view and, per status (drawing, paused, failed), the state that draws it at each
-  extreme. `COVERAGE-ZOOM` for each status and extreme without a state.
-- `async`: per mark the view reads asynchronously, the state that draws it while unknown, or `null`.
-  `COVERAGE-ASYNC` for `null`.
-- `chrome`: the labels of the live chrome around a part that draws the tool itself. `SAMPLE-CHROME` when a text inside
-  a `data-et-sample` region repeats one.
 
 A state that marks the same `data-et-status` twice inside one `data-et-view` region (or twice in a state without such
 regions) is a `STATUS-TWICE` warning, in every part.

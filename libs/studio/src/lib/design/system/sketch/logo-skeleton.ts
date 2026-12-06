@@ -1,5 +1,6 @@
-import { LOGO_SECTIONS } from '../rules/logo-sections';
 import { FoundationSkeleton } from './foundation-skeletons';
+
+export const LOGO_SECTIONS = ['anatomy', 'clear-space', 'minimum-size', 'colour-variants', 'misuse', 'motion'];
 
 const LOGO_ASSET = 'logo.svg';
 

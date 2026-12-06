@@ -83,7 +83,6 @@ describe('rule skips', () => {
     expect(errors).toEqual([]);
     expect(logs).toEqual(
       expect.arrayContaining([
-        'skipped NATIVE-TITLE for app-a: config.json does not set nativeTitle: "deny"',
         'skipped CANONICAL-CLASS for app-a: the product and its base list no styles in config.json',
       ]),
     );
