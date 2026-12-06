@@ -26,6 +26,7 @@ const USAGE = `usage: yarn client-run [--source <tomflix>] [--reference <old des
        yarn client-run --judge <run dir> [--sdk <built sdk copy>]     judge an earlier run again, with that sdk's cli
        yarn client-run --from-run <run dir> --order <file> [--sdk <dir> | --sdk-commit <sha>] [--model <m>]
                                                          a fresh agent works on a copy of that run with another order
+       yarn client-run --order <file> [--sdk-commit <sha>] [...]   a fresh run with another order (no judge)
        yarn client-run --if-due [--max-age-days <n>] [...]            run only when the tool changed since the last run or it is old`;
 
 const here = import.meta.dirname;
@@ -201,6 +202,11 @@ if (!freshness.ok) {
   process.exit(1);
 }
 
+const freshOrder = values.order && resolve(values.order);
+if (freshOrder && !existsSync(freshOrder)) {
+  console.error(`client-run: --order ${freshOrder} does not exist`);
+  process.exit(1);
+}
 const stamp = stampOf(new Date());
 const runDir = join(resolve(values.out), stamp);
 const target = join(runDir, 'tomflix');
@@ -212,12 +218,20 @@ expireRuns(resolve(values.out)).forEach((path) => console.error(`client-run: rem
 mkdirSync(runDir, { recursive: true });
 writeFileSync(
   join(runDir, RUN_RECORD),
-  `${JSON.stringify({ sdkCommit: values.sdk ? null : headOf(repo), startedAt: new Date().toISOString() }, null, 2)}\n`,
+  `${JSON.stringify(
+    {
+      sdkCommit: values.sdk ? null : (values['sdk-commit'] ?? headOf(repo)),
+      ...(freshOrder ? { order: freshOrder } : {}),
+      startedAt: new Date().toISOString(),
+    },
+    null,
+    2,
+  )}\n`,
 );
 
 const sdk = values.sdk
   ? resolve(values.sdk)
-  : buildSdk(join(homedir(), '.cache/ethlete-scratch', `client-run-sdk-${stamp}`));
+  : buildSdk(join(homedir(), '.cache/ethlete-scratch', `client-run-sdk-${stamp}`), values['sdk-commit']);
 const designEnv = designEnvOf(designToolOf(sdk));
 run('bash', [
   join(cleanSlate, 'make-copy.sh'),
@@ -266,10 +280,18 @@ const entries = writeImageSet({
 cpSync(resolve(values.reference), join(`${target}-home`, 'alter-katalog'), { recursive: true });
 console.log(`client-run: image set of ${entries.length} titles, ${entries.filter((e) => !e.logo).length} without logo`);
 
-const status = runAgent({ runDir, target, model: values.model, env: designEnv });
+if (freshOrder) cpSync(freshOrder, join(runDir, 'order.md'));
+const status = runAgent({
+  runDir,
+  target,
+  model: values.model,
+  env: designEnv,
+  ...(freshOrder ? { orderFile: freshOrder } : {}),
+});
 console.log(`client-run: agent exited ${status}`);
-await judge({ runDir, target, env: designEnv });
+if (!freshOrder) await judge({ runDir, target, env: designEnv });
 const registration = registrationOutcomeOf(registerInStudio({ target, env: designEnv }));
 console.log(registration.line);
-if (!values.sdk) run('node', [join(repo, 'tools/scripts/scratch-checkout.mjs'), '--remove', sdk]);
+if (values['sdk-commit'] && !values.sdk) rmSync(sdk, { recursive: true, force: true });
+else if (!values.sdk) run('node', [join(repo, 'tools/scripts/scratch-checkout.mjs'), '--remove', sdk]);
 process.exitCode = registration.exitCode;
