@@ -17,7 +17,7 @@ claude_real=$(readlink -f "${CLAUDE_BIN:-$real_home/.local/bin/claude}")
 home=$(dirname "$target")/$(basename "$target")-home
 config=$home/.claude
 mkdir -p "$config" "$home/.cache/node" "$home/.proxy"
-allow=${SANDBOX_ALLOW_HOSTS:-api.anthropic.com,statsig.anthropic.com,registry.npmjs.org,registry.yarnpkg.com,repo.yarnpkg.com}
+allow=${SANDBOX_ALLOW_HOSTS:-api.anthropic.com,statsig.anthropic.com,platform.claude.com,registry.npmjs.org,registry.yarnpkg.com,repo.yarnpkg.com}
 here=$(dirname "$(readlink -f "$0")")
 cp "$here/proxy-forward.mjs" "$home/.proxy/forward.mjs"
 proxy_port=3128
@@ -76,7 +76,7 @@ args+=(
   --setenv HOME "$home" --setenv CLAUDE_CONFIG_DIR "$config" --setenv COREPACK_HOME "$home/.cache/node/corepack"
   --setenv PATH "$node_root/bin:/opt/bin:/usr/bin" --setenv SHELL /usr/bin/bash --setenv TERM "${TERM:-xterm-256color}" --setenv LANG "${LANG:-C.UTF-8}"
   --setenv HTTPS_PROXY "$proxy_url" --setenv HTTP_PROXY "$proxy_url" --setenv https_proxy "$proxy_url" --setenv http_proxy "$proxy_url"
-  --setenv NO_PROXY localhost,127.0.0.1 --setenv no_proxy localhost,127.0.0.1 --setenv NODE_USE_ENV_PROXY 1 --setenv YARN_HTTP_PROXY "$proxy_url" --setenv YARN_HTTPS_PROXY "$proxy_url"
+  --setenv NO_PROXY localhost,127.0.0.1,::1,[::1] --setenv no_proxy localhost,127.0.0.1,::1,[::1] --setenv NODE_USE_ENV_PROXY 1 --setenv YARN_HTTP_PROXY "$proxy_url" --setenv YARN_HTTPS_PROXY "$proxy_url"
   --setenv CLEAN_SLATE_SANDBOX 1 --setenv SANDBOX_SESSION "$session" --setenv NX_NO_CLOUD true --setenv NX_DAEMON false --setenv COREPACK_ENABLE_DOWNLOAD_PROMPT 0
 )
 [ -z "$design_tool" ] || args+=(--setenv ETHLETE_STUDIO_DESIGN "$design_tool")
