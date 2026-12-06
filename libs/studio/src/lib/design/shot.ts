@@ -36,6 +36,7 @@ import {
   ThumbMissingError,
 } from './thumb';
 import { MotionMode, MotionPictures, motionPicturesOf } from './motion-shot';
+import { fullPageShot } from './full-page-shot';
 import { settleFrames } from './settle-frames';
 import { loadScaledMs } from './system/no-verdict';
 import { freezeAnimationsScriptOf, frozenAnimationsOf } from './system/frozen-animations';
@@ -862,29 +863,27 @@ export const createPartShooter = (options: {
         if (frame.checker) await page.evaluate(checkerScriptOf({ x: clip?.x ?? 0, y: clip?.y ?? 0 }));
 
         let note: string | undefined;
-        const png = await (clip ? page.screenshot({ ...shotOptions, clip }) : page.screenshot(shotOptions)).catch(
-          (error: unknown) => {
-            const message = error instanceof Error ? error.message : String(error);
+        const png = await fullPageShot(page, clip ? { ...shotOptions, clip } : shotOptions).catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
 
-            if (error instanceof Error && error.name === 'TimeoutError')
-              throw new ShotTimeoutError(
-                `design-explore: the screenshot timed out after ${DRAW_TIMEOUT_MS} ms: ${message}`,
-              );
+          if (error instanceof Error && error.name === 'TimeoutError')
+            throw new ShotTimeoutError(
+              `design-explore: the screenshot timed out after ${DRAW_TIMEOUT_MS} ms: ${message}`,
+            );
 
-            if (frame.crop && message.includes(CLIP_OUTSIDE)) {
-              const { x, y, width, height } = frame.crop;
-              const content = rootBox
-                ? ` (content box 0,0,${Math.round(rootBox.width)},${Math.round(rootBox.height)})`
-                : '';
+          if (frame.crop && message.includes(CLIP_OUTSIDE)) {
+            const { x, y, width, height } = frame.crop;
+            const content = rootBox
+              ? ` (content box 0,0,${Math.round(rootBox.width)},${Math.round(rootBox.height)})`
+              : '';
 
-              note = `crop box ${x},${y},${width},${height} is outside the content${content}; the picture is empty`;
+            note = `crop box ${x},${y},${width},${height} is outside the content${content}; the picture is empty`;
 
-              return blankPngOf(width * frame.scale, height * frame.scale);
-            }
+            return blankPngOf(width * frame.scale, height * frame.scale);
+          }
 
-            throw new ShotUnprocessableError(`design-explore: the screenshot failed: ${message}`);
-          },
-        );
+          throw new ShotUnprocessableError(`design-explore: the screenshot failed: ${message}`);
+        });
 
         const failure: unknown = await page.evaluate("document.documentElement.getAttribute('data-et-error')");
 

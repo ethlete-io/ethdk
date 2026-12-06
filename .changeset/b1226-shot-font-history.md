@@ -2,4 +2,4 @@
 '@ethlete/studio': patch
 ---
 
-A shot draws each state on a page that drew nothing else, so a state no longer draws its text in another fallback font after another state.
+A full-page shot of a drawing no longer changes the font that `monospace` text draws in for the states drawn after it on the same page.

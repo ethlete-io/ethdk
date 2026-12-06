@@ -1,5 +1,6 @@
 import { MOTION_MODE_NAMES } from './usage-lines';
 import { Browser, DRAW_TIMEOUT_MS, openFrame, ShotUnprocessableError } from './thumb';
+import { fullPageShot } from './full-page-shot';
 import { settleFrames } from './settle-frames';
 import { installSmilMotion } from './motion-smil';
 
@@ -102,8 +103,10 @@ export const motionPicturesOf = async (options: {
     await page.evaluate(`window.etMotion.seek(${ms})`);
 
     const png = await (region
-      ? page.screenshot({ type: 'png', fullPage: true, clip: region, timeout: DRAW_TIMEOUT_MS })
-      : page.screenshot({ type: 'png', fullPage, timeout: DRAW_TIMEOUT_MS }));
+      ? fullPageShot(page, { type: 'png', fullPage: true, clip: region, timeout: DRAW_TIMEOUT_MS })
+      : fullPage
+        ? fullPageShot(page, { type: 'png', fullPage: true, timeout: DRAW_TIMEOUT_MS })
+        : page.screenshot({ type: 'png', timeout: DRAW_TIMEOUT_MS }));
 
     keyframes.push({ ms, png });
   }
