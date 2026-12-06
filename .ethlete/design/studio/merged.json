@@ -78,10 +78,11 @@
     "at": "2026-11-29T13:47:03.129Z"
   },
   "components/sketch-head": {
-    "hash": "cc359ec82a834d84",
+    "hash": "5d6e7068d34b35e1",
     "variant": "a",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-11-30T14:10:34.290Z"
+    "decidedBy": "plan: plans/QUEUE.md B1219",
+    "at": "2026-12-06T02:56:13.038Z",
+    "note": "merged without a pick: allowed by plans/QUEUE.md B1219 - merged: Agents no longer withdraw variants (Tom 06.12.): the Zurückgezogene switch leaves the sketch head"
   },
   "components/sketch-status-badge": {
     "hash": "e5bfbf3588e10bc2",
@@ -206,10 +207,11 @@
     "note": "merged without a pick: allowed by docs/process.md:49"
   },
   "pages/sketches": {
-    "hash": "6048a3bef53e18a1",
+    "hash": "a6defaa52cb019fc",
     "variant": "a",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-12-02T14:44:54.087Z"
+    "decidedBy": "plan: plans/QUEUE.md B1219",
+    "at": "2026-12-06T02:56:13.038Z",
+    "note": "merged without a pick: allowed by plans/QUEUE.md B1219 - merged: Agents no longer withdraw variants (Tom 06.12.): the Zurückgezogene switch leaves the sketch head"
   },
   "pages/start": {
     "hash": "9ac236d365f1f040",

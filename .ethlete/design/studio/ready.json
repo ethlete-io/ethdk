@@ -297,6 +297,10 @@
     "actions": ["emit:close"],
     "at": "2026-11-29T01:56:39.813Z"
   },
+  "components/sketch-head": {
+    "actions": ["emit:commentModeChange", "emit:discard", "emit:retry", "emit:roundChange", "emit:roundsOpenChange"],
+    "at": "2026-11-29T06:37:13.638Z"
+  },
   "components/sketch-status-badge": {
     "actions": [],
     "at": "2026-11-24T15:52:07.003Z"
@@ -830,10 +834,12 @@
   },
   "pages/sketches": {
     "actions": [
-      "comment-mode",
       "emit:activate",
       "emit:close",
       "emit:collapse",
+      "emit:commentModeChange",
+      "emit:commentStart",
+      "emit:confirmChange",
       "emit:discard",
       "emit:expandedChange",
       "emit:fit",
@@ -848,8 +854,8 @@
       "emit:sameToggle",
       "emit:screenToggle",
       "emit:sectionChange",
+      "emit:send",
       "emit:sideWidthChange",
-      "emit:withdrawnToggle",
       "emit:zoomIn",
       "emit:zoomOut",
       "emit:zoomReset",
@@ -859,7 +865,7 @@
       "sketch-only-points-open",
       "system-picker"
     ],
-    "at": "2026-11-29T17:29:23.086Z"
+    "at": "2026-12-03T18:22:40.023Z"
   },
   "pages/start": {
     "actions": ["emit:copyPrompt", "emit:openRepo", "emit:otherRepo", "emit:projectChange"],

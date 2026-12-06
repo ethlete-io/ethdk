@@ -51,7 +51,6 @@ import {
   wrapStage,
 } from './shared/sketch-rows';
 import { SKETCH_POINTS, openLabel } from './shared/open-points';
-import { type Withdrawn, isWithdrawn, visibleRows, withdrawnCount, withdrawnMark } from './shared/withdrawn';
 import { type MultiTargets, targetsOf } from './shared/multi-part';
 import { type Camera } from 'ethlete-studio/canvas';
 import {
@@ -90,7 +89,6 @@ type Props = {
   error?: string;
   same?: RowKey[];
   sameOpen?: boolean;
-  withdrawn?: Withdrawn;
   agent?: AgentRun;
   blank?: boolean;
   port?: 'one' | 'two';
@@ -117,7 +115,6 @@ type View = {
   added?: Added;
   wideState?: boolean;
   error?: string;
-  withdrawn?: Withdrawn;
   take: string;
   takeLocked: string;
   points: string;
@@ -423,7 +420,6 @@ const headOf = (row: Row, view: View) => {
   const renderFailure = view.failures[row.key];
   const mark =
     (renderFailure ? rowFailedMark(renderFailure) : '') + (view.comparing && row.key !== 'current' ? failed : '');
-  if (isWithdrawn(row, view.withdrawn)) return rowHead(row, withdrawnMark, mark);
   return rowHead(row, action, mark) + (drawn || view.comments ? '' : pinFor(row));
 };
 
@@ -454,9 +450,7 @@ const gridRow = (part: SketchPart, row: Row, view: View) => {
       ${tagNoteOf(row)}
       <div class="in-data-sk-head-hidden:hidden" data-sk-head-full>${headOf(row, view)}</div>
     </div>
-    <div class="relative min-w-0 ${isWithdrawn(row, view.withdrawn) ? 'opacity-60' : ''}">
-      ${stageOf(part, row, view)}${view.comments?.[row.key] ?? ''}
-    </div>
+    <div class="relative min-w-0">${stageOf(part, row, view)}${view.comments?.[row.key] ?? ''}</div>
   </section>`;
 };
 
@@ -695,7 +689,7 @@ const variantComments = async (row: string, phase: CommentPhase | undefined) => 
 
 export default definePart<Props>({
   note: 'A <part>@edit sketch (a direct edit without an ADR) has the rows old and new and no Verwerfen button: the server refuses a discard (EDIT-DISCARD-REFUSED), it shows both rows named, Änderung behalten (new) and Zuletzt gemergter Stand (old), each with its own Übernehmen, never folded as unverändert. Eine Zeile je Variante, ganz oben Aktuell, bei einem neuen Teil ohne Aktuell und mit dem Badge neu. Links steht der Kopf: Variante, kurzer Modellname (Tooltip mit voller Kennung und Zeit), die Notiz und Übernehmen, das einen Bestätigungsdialog öffnet, erst Bestätigen übernimmt die Variante; Übernehmen steht nur da, wenn der Sketch auf die Wahl wartet. Das Badge oben folgt dem echten Zustand: zeichnet, solange eine Variante gezeichnet wird, Wartet auf deine Wahl, wenn alle stehen (die Wahl übernimmt die Variante sofort, einen Zustand Variante gewählt gibt es nicht); was noch fehlt, steht als erster offener Punkt, sonst Pausiert. Solange sketch ready nicht bestanden hat, steht Noch nicht bereit mit der ersten Zeile seiner letzten Ablehnung und danach der letzten Änderung daneben, ohne aufgezeichnete Ablehnung der Hinweis, sketch ready auszuführen; Übernehmen fehlt dann. Zeichnet eine Variante nicht, während der Sketch wartet oder noch nicht bereit ist, steht Render fehlgeschlagen in der Fehlerfarbe mit dem ersten Fehler daneben (Variante · Zustand: Fehler, weitere als (+N)), wie die Zeile von Noch nicht bereit; solange eine Variante einen Render-Fehler hat, fehlt Übernehmen in jeder Zeile. Setzt eine Variante ein neues data-et-skip, steht im Kopf dieser Variante je Marker eine Zeile mit Warnsymbol über Übernehmen: Neuer Skip <Klassen> in <Teil> - stellt eine Prüfung stumm; wer wählt, sieht so jede stumm geschaltete Prüfung. Die offenen Punkte des Sketches stehen im Kopf der Variante, deren Übernehmen zuletzt lief, als Chip neben Übernehmen, der die Liste Offene Punkte öffnet, auch für einen Teil, der noch keine gemergte Ansicht hat. Die Notiz wächst mit dem Zoom (15 px bei 100 %, nie unter 12 px bis Einpassen); weiter herausgezoomt skaliert der Kopf mit der Fläche, unter 9 px ist sein Text ausgeblendet. Rechts stehen die Zustände in einem Raster, jeder mit Namen (13 px mal Zoom, nie unter 12 px bis Einpassen, danach skaliert er mit der Fläche, unter 9 px ausgeblendet). Die Beispielzeilen tragen eigene Namen (Stand, Entwurf 1, Entwurf 2), damit sie sich von den echten Spalten ums Bild unterscheiden. Ein Teil breiter als ein Viertel der Ansicht zeigt eine Matrix: eine Spalte je Variante, Aktuell zuerst, die Zustände als Zeilen, der Zustandsname einmal je Zeile links; beim Verschieben bleibt diese Spalte am linken Rand stehen. Einpassen nimmt Aktuell und die erste Variante, in der Matrix deren zwei Spalten; weitere erreicht man durch Verschieben. Solange der Vergleich läuft, sind alle Rahmen neutral und der Kopf zeigt vergleicht …; bis ein Zustand als geändert bekannt ist, fehlt Übernehmen; Zustände, deren Vergleich noch aussteht, liegen schon eingeklappt hinter einer Zeile vergleicht N Zustände …, sichtbar sind nur die bisher als geändert bekannten Zustände, neue hängen sich hinten an. Die Antwort ändert nur den Text dieser Zeile zu N unveränderte Zustände eingeklappt, das Raster springt nicht. Die eingeklappte Zeile ist so breit wie das Raster darüber und zoomt mit ihm wie die Frames, ihr Text wächst und schrumpft wie die Notiz. Danach sind unveränderte Zustände gedimmt und der erste geänderte markiert. Fügt eine Variante einen Zustand hinzu, den Aktuell nicht hat, zeigt Aktuell dort einen gestrichelten Rahmen neu in der Skizze, eine Variante ohne ihn fehlt in dieser Variante. Eine Zelle ist so breit wie der gemessene Zustand (etwa die Zoom-Pille mit offenem Tooltip) und schneidet nie ab. Beim Verschieben bleibt der Kopf jeder Zeile (Variante, Modell, Notiz, Übernehmen) wie die Zustandsspalte der Matrix am linken Rand stehen, deckend, ebenso der Text der eingeklappten Zeile. Varianten, die in jedem Zustand gleich Aktuell sind, liegen zusammen in einem zugeklappten Bereich unter den geänderten (in der Matrix eine schmale Spalte rechts), aufgeklappt wie vorher. Schlägt das Auflisten der Sketches fehl, steht im Kopf vor Verwerfen der Button Erneut laden, und jede Zeile, die noch vergleicht, zeigt statt vergleicht … in der Fehlerfarbe Vergleich fehlgeschlagen: <Grund des Servers>; die eingeklappte Zeile liest dann Vergleich von N Zuständen fehlgeschlagen. Schlägt Übernehmen oder eine andere Sketch-Aktion fehl, steht der Grund des Servers in schlichten Worten in der Fehlerfarbe im Kopf dieser Variante unter Übernehmen; der Seitenkopf bleibt ohne Fehler. The compare view shows only what differs: the state column holds only the state name, with no note about states that look the same and no text about where a change sits; a cropped cell switches to the whole screen with a faded icon button inside its frame (elements/variant-cell).',
-  madeBy: ['claude-opus-5-5', 'gpt-6', 'claude-sonnet-5-5', 'design check'],
+  madeBy: ['claude-opus-5-5', 'gpt-6', 'claude-sonnet-5-5', 'design check', 'gpt-6.2-sol'],
   implements: { route: '/', component: 'apps/ethlete-studio/src/app/design-parts/sketches/sketches.component.ts' },
   data: 'list',
   dataStates: { loading: 'comparing', error: 'list-error', empty: 'no-sketches' },
@@ -739,8 +733,6 @@ export default definePart<Props>({
     'all-unchanged': { camera: 'fit', part: 'narrow', same: ['a', 'b'] },
     'unchanged-matrix': { camera: { zoom: 0.25, x: -4000, y: 0 }, same: ['b', 'c'] },
     'unchanged-matrix-open': { camera: { zoom: 0.2, x: -4000, y: 0 }, same: ['b', 'c'], sameOpen: true },
-    'withdrawn-hidden': { camera: 'fit', part: 'narrow', withdrawn: 'hidden' },
-    'withdrawn-shown': { camera: 'fit', part: 'narrow', withdrawn: 'shown' },
     'port-round': { camera: 'fit', part: 'narrow', port: 'two' },
     'agent-failed': { camera: 'fit', part: 'narrow', agent: 'failed', errored: ['b'], failures: FAILED_REASONS },
     'sketch-only-points': { camera: 'fit', part: 'narrow', fresh: true, selected: 'b', points: true },
@@ -818,9 +810,6 @@ export default definePart<Props>({
       'Every variant equal to Aktuell; check that both sit in the folded area and only Aktuell stays open.',
     'unchanged-matrix': 'A matrix with variants b and c unchanged; check the narrow folded column at the right.',
     'unchanged-matrix-open': 'The folded matrix column opened; check that b and c show as full columns again.',
-    'withdrawn-hidden': 'A variant the agent withdrew, hidden; check the switch to show it and that its row is gone.',
-    'withdrawn-shown':
-      'The withdrawn variant shown; check its faded row and Vom Agent zurückgezogen with the reason in its head.',
     'port-round':
       'A port run after a merge; check the note above the rows names every merged part, and that the toolbar shows only the zeichnet badge.',
     'agent-failed':
@@ -894,8 +883,6 @@ export default definePart<Props>({
         'all-unchanged',
         'unchanged-matrix',
         'unchanged-matrix-open',
-        'withdrawn-hidden',
-        'withdrawn-shown',
       ],
     },
     {
@@ -925,7 +912,6 @@ export default definePart<Props>({
     error,
     same: sameKeys = [],
     sameOpen = false,
-    withdrawn,
     agent,
     blank = false,
     port,
@@ -972,13 +958,11 @@ export default definePart<Props>({
     const hidden = comparing ? pending : unchangedStates(full);
     const part = hidden.length > 0 ? { ...full, states: full.states.filter((state) => !hidden.includes(state)) } : full;
     const side = await treeOf(screen ? SCREEN_KEY : part.key, multi, status);
-    const all = rowsOf(part, fresh);
-    const rows = visibleRows(all, withdrawn);
-    const picked = all.find((row) => row.key === selected);
+    const rows = rowsOf(part, fresh);
+    const picked = rows.find((row) => row.key === selected);
     const dialog = confirm
       ? await confirmDialog(confirm, full.key, picked?.label ?? `Variante ${selected ?? ''}`)
       : undefined;
-    const hiddenCount = withdrawnCount(all, withdrawn);
     const same = comparing ? [] : rows.filter(isSame);
     const shown = rows.filter((row) => !same.includes(row));
     const pointsButton = points ? await pointsChip(pointsOpen) : undefined;
@@ -1001,7 +985,6 @@ export default definePart<Props>({
       added: added ? ADDED : undefined,
       wideState,
       error,
-      withdrawn,
       take: takeAction(take.body),
       takeLocked: html`<span class="flex">${takeLocked.body}</span>`,
       confirm: confirm === 'merge' ? dialog?.body : undefined,
@@ -1026,7 +1009,6 @@ export default definePart<Props>({
       retry: !!listError,
       comment: comments ? { on: comments !== 'listed' } : undefined,
       discardDialog: confirm === 'discard' ? dialog?.body : undefined,
-      withdrawn: hiddenCount > 0 ? { count: hiddenCount, shown: withdrawn === 'shown' } : undefined,
       class: 'absolute bottom-space-3 left-1/2 z-3 max-w-[calc(100%-40rem)] -translate-x-1/2',
     });
     const shownRoundNote = port ? SKETCHES_LABELS.mergePort(PORT_MERGED[port]) : '';

@@ -3,7 +3,6 @@ import { definePart, drawing, html, withAction } from '@design-system';
 import { iconButton, iconButtonStyles } from '@ethlete/components/design/button';
 import menu from '@system/components/menu';
 import { icon } from '@system/foundations/icons';
-import switchPart from '@system/components/switch';
 import { type SketchBadgeStatus, sketchStatusBadge } from '@system/components/sketch-status-badge';
 import { HOLD } from './sketch-status';
 
@@ -29,7 +28,6 @@ export type SketchHead = {
   retry?: boolean;
   comment?: { on: boolean; action?: string };
   discardDialog?: string;
-  withdrawn?: { count: number; shown: boolean };
   class?: string;
 };
 
@@ -97,7 +95,6 @@ export const sketchHead = async ({
   retry = false,
   comment,
   discardDialog = '',
-  withdrawn,
   class: hostClass = '',
 }: SketchHead) => {
   const state = await statusMarkup(autoMerge && ['drawing', 'waiting'].includes(status) ? 'autoMerge' : status, hold);
@@ -126,13 +123,6 @@ export const sketchHead = async ({
     color: 'surface',
   });
   const picker = rounds.length > 1 ? await roundMenu(rounds, roundsOpen) : { body: '', styles: '' };
-  const toggle = withdrawn
-    ? ((await switchPart.render({
-        label: `Zurückgezogene (${withdrawn.count})`,
-        size: 'sm',
-        checked: withdrawn.shown,
-      })) as { body: string; styles: string })
-    : undefined;
   const body = html`<div class="flex flex-col items-center gap-space-2 ${hostClass}" data-et-surface-auto>
     ${
       error
@@ -153,7 +143,6 @@ export const sketchHead = async ({
       data-sk-toolbar
     >
       ${state.body}
-      ${toggle ? withAction(control(toggle.body, 'withdrawn'), { action: 'emit:withdrawnToggle', on: '.et-switch' }) : ''}
       <span class="mx-space-1 h-5 w-px flex-none bg-et-surface-border" aria-hidden="true"></span>
       ${picker.body}
       ${discardable && comment ? withAction(control(commentToggle, 'comment'), comment.action ?? 'emit:commentModeChange') : ''}
@@ -169,7 +158,7 @@ export const sketchHead = async ({
   </div>`;
   return {
     body,
-    styles: state.styles + iconButtonStyles + picker.styles + (toggle?.styles ?? ''),
+    styles: state.styles + iconButtonStyles + picker.styles,
   };
 };
 
@@ -183,17 +172,16 @@ const MERGE_ERROR = 'components/zoom-chip hat sich seit dem Sketch geändert. La
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/sketch-head/sketch-head.component.ts',
-  note: 'The floating toolbar at the bottom of the Sketches canvas: one status (dot and word) and the withdrawn switch, then the round menu, Kommentar and Verwerfen as icon buttons. Model, failure and round text live on the rows, never here.',
-  madeBy: ['claude-opus-5-5'],
+  note: 'The floating toolbar at the bottom of the Sketches canvas shows the status, round menu, Kommentar and Verwerfen.',
+  madeBy: ['claude-opus-5-5', 'gpt-6.2-sol'],
   widths: [1200],
   states: {
-    plain: { withdrawn: { count: 2, shown: false } },
+    plain: {},
     agent: { round: SECOND_ROUND, status: 'drawing' },
     edit: { discardable: false, autoMerge: true, round: BUILD_READY_LABELS.groups['direct-edit'] },
     error: { error: MERGE_ERROR },
     'comments-retry': { commentable: true, listError: true },
     paused: { status: 'paused', hold: HOLD },
-    open: { status: 'inProgress' },
     rounds: {
       round: ROUND,
       rounds: [ROUND, SECOND_ROUND].map((label) => ({ value: label, label })),
@@ -202,14 +190,13 @@ export default definePart({
   },
   groups: [
     { label: 'Runde', states: ['plain', 'edit', 'rounds'] },
-    { label: 'Status', states: ['paused', 'open'] },
+    { label: 'Status', states: ['paused'] },
     { label: 'Agent', states: ['agent'] },
     { label: 'Aktionen', states: ['comments-retry'] },
     { label: 'Fehler', states: ['error'] },
   ],
   describe: {
-    plain:
-      'A round; check one floating toolbar with no title: the status, the withdrawn switch, then the Verwerfen icon button; with one round there is no history button.',
+    plain: 'One round with the status and the Verwerfen icon button in the floating toolbar.',
     rounds: 'Two rounds, the menu open; check the et-menu above the history button with the shown round checked.',
     agent:
       'An agent drawing the round; check the zeichnet badge as the only text, with no model, time or round line beside it.',
@@ -218,7 +205,6 @@ export default definePart({
     'comments-retry':
       'A commentable sketch whose listing failed; check the Kommentar icon, then Erneut laden, then the Verwerfen icon.',
     paused: 'A paused sketch; check the Pausiert badge, which opens the hold reason on click.',
-    open: 'An open sketch that no agent draws; check the muted In Arbeit badge, calmer than the pulsing zeichnet pen.',
   },
   instant: 'Der Status-Badge wechselt sofort; nur Zeichnen pulsiert per Deckkraft.',
   controls: {
@@ -227,7 +213,6 @@ export default definePart({
     retry: { kind: 'button', part: 'components/button' },
     discard: { kind: 'button', part: 'components/button' },
     round: { kind: 'button', part: 'components/button' },
-    withdrawn: { kind: 'button', part: 'components/switch' },
   },
   render: async ({ round = ROUND, commentable = false, listError = false, ...head }: Props) => {
     const { body, styles } = await sketchHead({

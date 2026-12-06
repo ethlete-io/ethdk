@@ -29,8 +29,6 @@ export const GROUPS: ChangeGroup[] = [
       'narrow-far-out',
       'unchanged-open',
       'all-unchanged',
-      'withdrawn-hidden',
-      'withdrawn-shown',
       'agent-failed',
       'question-only',
     ],
