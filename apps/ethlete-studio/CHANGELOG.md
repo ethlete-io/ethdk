@@ -1,5 +1,24 @@
 # ethlete-studio
 
+## 0.2.0-next.56
+
+### Patch Changes
+
+- Narrow sketch frames, such as phone states next to desktop states, stand under their column heads at load; only a line under half the column width moves closer to its neighbours.
+- Sketch frames that are still loading show at the size they settle on, not at the size of the largest frame.
+- Live frames in Studio are transparent like their pictures: they no longer paint the product surface, and a dark
+  product no longer shows Chromium's opaque color-scheme backdrop. A preview opened outside Studio keeps the surface.
+- Show a sketch frame as the design only, without a grey ring or padding around it, and refuse a part root that paints its own surface as `DEMO-BACKDROP` in `sketch check` and `sketch ready`.
+- Keep visible space above frame captions on the System canvas at every zoom level.
+- Build the Studio design runtime from the committed sources and judge its staleness against them, so uncommitted edits no longer show a false outdated badge.
+- Studio shows every requested variant of a sketch: the "Zurückgezogene (n)" switch is gone and an old agent withdrawal no longer hides a variant.
+- The sketch placeholder e2e checks a frame's load size when the splash lifts, and covers a variant whose frames draw late.
+- The design harness drops the Studio splash at once, so design checks no longer shoot the cover in place of the part.
+- The Studio splash stays up while the sketch's frames keep getting their sizes, and lifts early only after 15 s without progress, so no frame changes its size after the splash.
+- A part canvas reopened beside the Inbox shows the same spot as before, so a comment pin stays under the click.
+- Opening or reloading Studio shows one splash until the sketch stands in its final layout, without an interim "design server not running" page.
+- Keep the Studio winter logo’s snowflakes falling smoothly when busy work starts and ends.
+
 ## 0.2.0-next.55
 
 ### Patch Changes
