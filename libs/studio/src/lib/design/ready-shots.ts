@@ -113,11 +113,11 @@ export const sampleMarkDriftLines = async (options: SketchShots): Promise<string
 };
 
 /** Renders each target of each live variant on a render server; see `stateInnerLinesOf`. */
-export const stateInnerLines = async (options: SketchShots): Promise<string[]> => {
+export const stateInnerLines = async (
+  options: SketchShots & Pick<Parameters<typeof stateInnerLinesOf>[0], 'onBefore'>,
+): Promise<string[]> => {
   try {
-    return await loadingOn(options, (server) =>
-      stateInnerLinesOf({ product: options.product, sketch: options.sketch, load: loaderOf(server) }),
-    );
+    return await loadingOn(options, (server) => stateInnerLinesOf({ ...options, load: loaderOf(server) }));
   } catch (error) {
     return [couldNotRender(options.sketch, error)];
   }

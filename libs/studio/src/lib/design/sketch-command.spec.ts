@@ -802,6 +802,44 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(lines.at(-1)).toBe('check ok - ready will refuse 1 (see above)');
   });
 
+  it('prints an inherited inner-only state as a note at check and ready', async () => {
+    const target = acme();
+    const lines = output();
+    const file = '.ethlete/design/acme/sketches/components-button/a/components/button/button.ts';
+    const message = 'state "hover" differs from "default" only inside components/icon';
+    const note = `NOTE components/button a: STATE-INNER ${file}: ${message} (there before)`;
+    const inherited: typeof stateInnerLines = async ({ onBefore }) => {
+      onBefore?.({ variant: 'a', before: [{ rule: 'STATE-INNER', file: join(target, file), message }] });
+
+      return [];
+    };
+
+    vi.spyOn(console, 'warn').mockImplementation((line: unknown) => void lines.push(String(line)));
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--variants',
+      'a',
+      '--note',
+      'n',
+      '--product',
+      'acme',
+    );
+
+    vi.mocked(stateInnerLines).mockImplementationOnce(inherited);
+    expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
+    expect(lines).toContain(note);
+    expect(lines).toContain('components/button is ready');
+
+    lines.length = 0;
+    vi.mocked(stateInnerLines).mockImplementationOnce(inherited);
+    expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);
+    expect(lines).toContain(note);
+    expect(lines.at(-1)).toBe('ok');
+  });
+
   it('refuses ready while a content row repeats the interactions of the base row, and check warns of it', async () => {
     const target = acme();
     const lines = output();

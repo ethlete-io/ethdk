@@ -1083,7 +1083,7 @@ const startedChecksOf = (
   const shots = { target: context.target, config: context.config, product, sketch: checked, warm: context.warm };
   return {
     drifts: started(timedPhase('mark-drift', () => sampleMarkDriftLines(shots))),
-    inner: started(timedPhase('state-inner', () => stateInnerLines(shots))),
+    inner: started(timedPhase('state-inner', () => stateInnerRefusalsOf(shots))),
     rounded: started(timedPhase('interaction-round', () => interactionRoundLines(shots))),
     repeated: started(timedPhase('interaction-repeat', () => interactionRepeatLines(shots))),
     identical: started(
@@ -1646,6 +1646,12 @@ const noteProblemsBefore = ({
       `NOTE ${sketch.target} ${variant}: ${problem.rule} ${relative(target, problem.file)}: ${problem.message} (there before)`,
     ),
   );
+
+const stateInnerRefusalsOf = (options: Parameters<typeof stateInnerLines>[0]) =>
+  stateInnerLines({
+    ...options,
+    onBefore: (entry) => noteProblemsBefore({ target: options.target, sketch: options.sketch, ...entry }),
+  });
 
 const variantGateProblemsOf = (options: {
   target: string;
@@ -2484,7 +2490,9 @@ const checkedShots = async (
       );
 
       refuse(typeof backdrops === 'string' ? [backdrops] : backdrops);
-      refuse(await timedPhase('state-inner', () => stateInnerLines({ target, config, product, sketch, warm: shots })));
+      refuse(
+        await timedPhase('state-inner', () => stateInnerRefusalsOf({ target, config, product, sketch, warm: shots })),
+      );
       refuse(
         await timedPhase('interaction-round', () =>
           interactionRoundLines({ target, config, product, sketch, warm: shots }),

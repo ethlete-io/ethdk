@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readConfig } from '../../design-config';
 import { resolveProduct } from '../resolve-product';
 import { createSketch, Sketch } from './sketch';
@@ -25,28 +25,54 @@ const shellSketch = () => {
   return { product, sketch };
 };
 
-const load: SketchPartLoader = async () => ({
+const shellModule = (withSearchHover: boolean, switchAtRest = false) => ({
   default: {
-    states: { startseite: {}, 'search-hover': { hover: 'search' }, 'nav-hover': { hover: 'nav' } },
+    states: {
+      startseite: switchAtRest ? { withdrawn: true } : {},
+      ...(withSearchHover ? { 'search-hover': { hover: 'search' } } : {}),
+      'nav-hover': { hover: 'nav' },
+    },
     controls: {
       'shell-top-nav': { kind: 'row', input: ['pointer', 'keyboard'] },
       'shell-search': { kind: 'button', part: 'components/button' },
     },
-    render: ({ hover }: { hover?: string }) => ({
-      body: drawn(hover === 'search' ? 'search-hover' : hover === 'nav' ? 'nav-hover' : 'startseite'),
+    render: ({ hover, withdrawn }: { hover?: string; withdrawn?: boolean }) => ({
+      body:
+        drawn(hover === 'search' ? 'search-hover' : hover === 'nav' ? 'nav-hover' : 'startseite') +
+        (withdrawn ? '<button data-et-part="components/switch">Withdrawn</button>' : ''),
       styles: '',
     }),
   },
 });
 
-describe('stateInnerLinesOf', () => {
-  it('refuses the App Shell hover of its search button for each live variant, with the fix', async () => {
-    const { product, sketch } = shellSketch();
+const searchHover =
+  'state "search-hover" differs from "startseite" only inside components/button: add the state in ' +
+  'components/button and drop it from elements/shell, which draws components/button in its default';
 
-    expect(await stateInnerLinesOf({ product, sketch, load })).toEqual([
-      'STATE-INNER elements/shell a elements/shell: state "search-hover" differs from "startseite" only inside ' +
-        'components/button: add the state in components/button and drop it from elements/shell, which draws ' +
-        'components/button in its default',
+describe('stateInnerLinesOf', () => {
+  it('notes an inner-only state inherited from the merged target', async () => {
+    const { product, sketch } = shellSketch();
+    const load: SketchPartLoader = async () => shellModule(true);
+    const onBefore = vi.fn();
+
+    expect(await stateInnerLinesOf({ product, sketch, load, onBefore })).toEqual([]);
+    expect(onBefore).toHaveBeenCalledWith({
+      variant: 'a',
+      before: [expect.objectContaining({ rule: 'STATE-INNER', part: 'elements/shell', message: searchHover })],
+    });
+  });
+
+  it.each([
+    ['newly added', shellModule(false)],
+    ['newly made inner-only by removing a control from the rest state', shellModule(true, true)],
+  ])('refuses a search button hover state that is %s', async (_title, merged) => {
+    const { product, sketch } = shellSketch();
+    const load: SketchPartLoader = async ({ sketch: variant }) => (variant ? shellModule(true) : merged);
+    const onBefore = vi.fn();
+
+    expect(await stateInnerLinesOf({ product, sketch, load, onBefore })).toEqual([
+      `STATE-INNER elements/shell a elements/shell: ${searchHover}`,
     ]);
+    expect(onBefore).not.toHaveBeenCalled();
   });
 });
