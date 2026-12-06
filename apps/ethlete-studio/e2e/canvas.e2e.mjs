@@ -7297,10 +7297,35 @@ const serverProbe = async (designPort) => {
   return `a /__design/queue probe ${answer} after ${Math.round(performance.now() - startedAt)} ms`;
 };
 
+const SHOWN_TRACE_LINES = 60;
+
+const serverTraceSince = (since) => {
+  const file = process.env['DE_TRACE_LOG'];
+  const entries = (file && existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [])
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line)];
+      } catch {
+        return [];
+      }
+    })
+    .filter((entry) => entry.at >= since);
+
+  if (!entries.length) return 'the design server traced nothing since the listing started';
+
+  return [
+    `design server trace since the listing started (${file}, last ${Math.min(entries.length, SHOWN_TRACE_LINES)} of ${entries.length} lines, a phase or job with a start and no end is still pending):`,
+    ...entries
+      .slice(-SHOWN_TRACE_LINES)
+      .map(({ at, thread, line }) => `  +${at - since} ms t${thread} ${line}`.slice(0, 260)),
+  ].join('\n');
+};
+
 const assertSketchFixtures = async (page, designPort, assertStates) => {
   const url = `http://[::1]:${designPort}/__design/sketches?product=studio`;
   const limit = zoomFixture ? ZOOM_LISTING_MS : COLD_START_MS;
   const startedAt = performance.now();
+  const startedWall = Date.now();
   const listing = await page.request
     .get(url, { timeout: limit })
     .then((response) => response.json())
@@ -7309,7 +7334,7 @@ const assertSketchFixtures = async (page, designPort, assertStates) => {
       const probe = await serverProbe(designPort);
 
       throw new Error(
-        `sketch fixture check could not list the sketches: GET ${url} failed after ${waited} (limit ${limit} ms); ${probe}: ${String(error).split('\n')[0]}`,
+        `sketch fixture check could not list the sketches: GET ${url} failed after ${waited} (limit ${limit} ms); ${probe}: ${String(error).split('\n')[0]}\n${serverTraceSince(startedWall)}`,
       );
     });
 
@@ -7659,6 +7684,10 @@ const drawsSince = (now, before) => ({
 });
 
 const work = async () => {
+  process.env['DE_TRACE_LOG'] ??= join(
+    resolve(root, process.env['STUDIO_E2E_LOG_DIR'] ?? 'tmp/studio-e2e-logs'),
+    `design-trace-${process.pid}.jsonl`,
+  );
   const steps = [];
   let stepAt = performance.now();
   const step = (name) => {
