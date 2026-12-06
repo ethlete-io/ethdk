@@ -4014,7 +4014,7 @@ const CASES = [
 
       const rowOf = (text) => rows.filter({ hasText: new RegExp(`^\\s*${text}\\s*$`, 'u') }).first();
 
-      const before = await loaded(() => true);
+      const before = await loaded(() => true, FULL_COMPARE_MS);
 
       if (!before) return { ok: false, detail: `${EDITED_PART} shows no loaded picture` };
 
