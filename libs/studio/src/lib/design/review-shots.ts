@@ -25,14 +25,24 @@ type ShotOptions = {
 const fileNameOf = (index: number, name: string) =>
   `${String(index + 1).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/giu, '-').toLowerCase()}.png`;
 
-const statesOf = (ask: ReviewShotAsk, drawn: string[]) => {
-  const asked = ask.sketch ? (runningRoundOf(ask.sketch.of).asks ?? []).filter((state) => drawn.includes(state)) : [];
+const MOST_NAMED_STATES = 8;
 
-  return [...new Set([...asked, ...drawn])].slice(0, ask.states);
+const reviewStatesOf = ({ ask, drawn, merged }: { ask: ReviewShotAsk; drawn: string[]; merged: string[] | null }) => {
+  const named = ask.sketch
+    ? [
+        ...(runningRoundOf(ask.sketch.of).asks ?? []),
+        ...(ask.sketch.of.cases ?? []),
+        ...(merged ? drawn.filter((state) => !merged.includes(state)) : []),
+      ].filter((state) => drawn.includes(state))
+    : [];
+  const first = [...new Set(named)].slice(0, MOST_NAMED_STATES);
+
+  return [...new Set([...first, ...drawn])].slice(0, Math.max(ask.states, first.length));
 };
 
 /**
- * Shoots each asked part at its default frame into `dir`, the first states of each, the states its round asks first.
+ * Shoots each asked part at its default frame into `dir`: for a variant, its round's asked states, the sketch's cases and
+ * the states it adds to the merged part first, then the rest up to the ask's count.
  * A variant shot that fails refuses the review with its reason; a context shot that fails is left out.
  */
 export const reviewShotsOf = (options: ShotOptions): Promise<ReviewShot[] | string> =>
@@ -66,7 +76,20 @@ export const reviewShotsOf = (options: ShotOptions): Promise<ReviewShot[] | stri
           part.layer === 'pages' ? Object.keys(options.product.presets) : null,
         );
 
-        for (const state of statesOf(ask, read.states)) {
+        const merged = ask.sketch ? options.product.parts.find((entry) => partKeyOf(entry) === ask.part) : null;
+        const mergedRead = merged
+          ? await readPartModule({
+              part: { file: merged.file },
+              product: options.product.name,
+              load: () =>
+                drawing.server.ssrLoadModule(
+                  productModuleIdOf({ file: merged.file, product: options.product.name, sketch: null }),
+                ),
+            })
+          : null;
+        const mergedStates = mergedRead && !mergedRead.problem ? mergedRead.states : null;
+
+        for (const state of reviewStatesOf({ ask, drawn: read.states, merged: mergedStates })) {
           const picture = await shooter.pictureOf({
             product: options.product.name,
             part: ask.part,
