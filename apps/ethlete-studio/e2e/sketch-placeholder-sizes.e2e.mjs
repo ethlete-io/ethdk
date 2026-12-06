@@ -13,6 +13,7 @@ const valueOf = (flag, fallback) => (args.includes(flag) ? args[args.indexOf(fla
 const built = args.includes('--built') ? resolve(valueOf('--built')) : undefined;
 const shots = valueOf('--shots', undefined);
 const only = valueOf('--case', undefined);
+const given = args.includes('--checkout') ? resolve(valueOf('--checkout')) : undefined;
 
 process.env['DE_PORT'] ??= '4487';
 
@@ -30,16 +31,26 @@ const POSITION_TOLERANCE_PX = 2;
 const SIZE_TOLERANCE = 0.04;
 const UNESTIMATED_STATES = new Set(['phone', 'no-poster-phone', 'no-logo-phone']);
 
-const checkout = tempCheckout(root, 'studio-sketch-placeholder-sizes-e2e-');
-const design = join(checkout, '.ethlete/design');
-cpSync(join(import.meta.dirname, 'fixtures/tomflix'), join(design, PRODUCT), { recursive: true });
-const config = JSON.parse(readFileSync(join(design, 'config.json'), 'utf8'));
-config.products[PRODUCT] = {
-  styles: [`.ethlete/design/${PRODUCT}/styles.css`],
-  base: '.ethlete/design/sdk',
-  schemes: ['dark'],
+const RELOAD_SETTLE_MS = 6000;
+const RELOAD_TIMEOUT_MS = 60000;
+const RECT_TOLERANCE_PX = 1;
+
+const fixtureCheckout = () => {
+  const checkout = tempCheckout(root, 'studio-sketch-placeholder-sizes-e2e-');
+  const design = join(checkout, '.ethlete/design');
+  cpSync(join(import.meta.dirname, 'fixtures/tomflix'), join(design, PRODUCT), { recursive: true });
+  const config = JSON.parse(readFileSync(join(design, 'config.json'), 'utf8'));
+  config.products[PRODUCT] = {
+    styles: [`.ethlete/design/${PRODUCT}/styles.css`],
+    base: '.ethlete/design/sdk',
+    schemes: ['dark'],
+  };
+  writeFileSync(join(design, 'config.json'), JSON.stringify(config, null, 2));
+
+  return checkout;
 };
-writeFileSync(join(design, 'config.json'), JSON.stringify(config, null, 2));
+
+const checkout = given ?? fixtureCheckout();
 
 const withoutShotFrames = (value) => {
   if (Array.isArray(value)) return value.map(withoutShotFrames);
@@ -137,6 +148,100 @@ const layoutOf = (page) =>
     };
   });
 
+const RELOAD_SAMPLER = 'ethlete-studio.e2e-reload-sampler';
+
+const installReloadSampler = (page) =>
+  page.addInitScript((flag) => {
+    if (window !== window.top || localStorage.getItem(flag) !== 'on') return;
+
+    localStorage.removeItem(flag);
+    const seen = (element) =>
+      element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      element.getBoundingClientRect().width > 0;
+    const shown = (selector) => [...document.querySelectorAll(selector)].some(seen);
+    const splashUp = () => {
+      const splash = document.getElementById('studio-splash');
+
+      return !!splash && seen(splash) && Number(getComputedStyle(splash).opacity) > 0.99;
+    };
+    const framesOf = () =>
+      [...document.querySelectorAll('ethlete-variant-cell[data-sk-state]')].flatMap((cell) => {
+        const frame = cell.querySelector('[data-sk-frame]');
+
+        if (!frame || !seen(frame)) return [];
+
+        const { left, top, width, height } = frame.getBoundingClientRect();
+
+        return [{ key: `${cell.dataset.skVariant} ${cell.dataset.skState}`, x: left, y: top, width, height }];
+      });
+    const screenOf = (frames) => {
+      if (splashUp()) return 'splash';
+      if (frames.length > 0) return `frames ${frames.length}`;
+      if (shown('ethlete-studio-view > ethlete-shell-page')) return 'server page';
+      if (shown('ethlete-start')) return 'start page';
+      if (shown('[data-canvas-note]')) return 'canvas note';
+      if (shown('ethlete-system-view *')) return 'shell';
+
+      return 'blank';
+    };
+    const samples = { screens: [], frames: [], stop: false };
+
+    window.__reloadSamples = samples;
+    const tick = () => {
+      const at = Math.round(performance.now());
+      const frames = splashUp() ? [] : framesOf();
+      const screen = screenOf(frames);
+
+      if (samples.screens.at(-1)?.screen !== screen) samples.screens.push({ at, screen });
+      if (frames.length > 0) samples.frames.push({ at, frames });
+      if (!samples.stop) requestAnimationFrame(tick);
+    };
+
+    requestAnimationFrame(tick);
+  }, RELOAD_SAMPLER);
+
+const reloadSamplesOf = async (page) => {
+  const deadline = Date.now() + RELOAD_TIMEOUT_MS;
+  let framesSince = null;
+
+  while (Date.now() < deadline && (framesSince === null || Date.now() - framesSince < RELOAD_SETTLE_MS)) {
+    await page.waitForTimeout(250);
+    const any = await page.evaluate(() => (window.__reloadSamples?.frames.length ?? 0) > 0).catch(() => false);
+
+    if (any && framesSince === null) framesSince = Date.now();
+  }
+
+  return page.evaluate(() => {
+    window.__reloadSamples.stop = true;
+
+    return window.__reloadSamples;
+  });
+};
+
+/** The first sample of each frame whose box differs from the box it first showed with, by more than the tolerance. */
+const movedFramesOf = (samples) => {
+  const first = new Map();
+  const moved = new Map();
+
+  for (const { at, frames } of samples) {
+    for (const frame of frames) {
+      const shown = first.get(frame.key);
+
+      if (!shown) first.set(frame.key, { at, ...frame });
+      else if (
+        !moved.has(frame.key) &&
+        ['x', 'y', 'width', 'height'].some((side) => Math.abs(frame[side] - shown[side]) > RECT_TOLERANCE_PX)
+      )
+        moved.set(frame.key, { from: shown, to: { at, ...frame } });
+    }
+  }
+
+  return [...moved.values()];
+};
+
+const boxLineOf = ({ at, x, y, width, height }) =>
+  `${Math.round(x)},${Math.round(y)} ${Math.round(width)}x${Math.round(height)} at ${at} ms`;
+
 const panThrough = async (page) => {
   const area = await page.locator('[data-sk-rows]').boundingBox();
 
@@ -151,6 +256,44 @@ const panThrough = async (page) => {
 };
 
 const CASES = [
+  {
+    name: 'hero reload shows the splash, then every frame at its final box',
+    target: 'elements/hero',
+    viewport: { width: 1920, height: 1200 },
+    warm: true,
+    run: async (page) => {
+      await page.waitForTimeout(PICTURE_DELAY_MS);
+      await installReloadSampler(page);
+      await page.evaluate((flag) => localStorage.setItem(flag, 'on'), RELOAD_SAMPLER);
+      await page.reload();
+      const { screens, frames } = await reloadSamplesOf(page);
+      const count = Math.max(0, ...frames.map((sample) => sample.frames.length));
+      const named = screens.map(({ at, screen }) => ({
+        at,
+        screen: screen === `frames ${count}` ? 'frames' : screen,
+      }));
+      const sequence = named.filter(({ screen }, index) => !(index === 0 && screen === 'blank'));
+      const extra = sequence.filter(({ screen }) => screen !== 'splash' && screen !== 'frames');
+      const order = sequence.map(({ screen }) => screen).join(' > ');
+      const moved = movedFramesOf(frames);
+
+      if (shots) await page.screenshot({ path: join(shots, 'placeholder-sizes-hero-reload.png') });
+
+      return {
+        ok: count > 0 && order === 'splash > frames' && moved.length === 0,
+        detail: `${count} frames; screens ${named.map(({ at, screen }) => `${screen} @${at}`).join(' > ')}${
+          extra.length > 0 ? `; ${extra.length} extra screens` : ''
+        }; ${
+          moved.length === 0
+            ? 'no frame changed its box'
+            : `${moved.length} frames changed their box: ${moved
+                .slice(0, 6)
+                .map(({ from, to }) => `${from.key} ${boxLineOf(from)} then ${boxLineOf(to)}`)
+                .join(', ')}`
+        }`,
+      };
+    },
+  },
   {
     name: 'hero phone frames stand under their column heads from a cold load',
     target: 'elements/hero',
@@ -277,7 +420,7 @@ const results = await withStudio(
     for (const entry of picked) {
       try {
         await page.setViewportSize(entry.viewport);
-        await coldListings(page, entry.slowFrame);
+        if (!entry.warm) await coldListings(page, entry.slowFrame);
         await openSketch(page, studioUrl, entry.target);
         const outcome = await entry.run(page);
 

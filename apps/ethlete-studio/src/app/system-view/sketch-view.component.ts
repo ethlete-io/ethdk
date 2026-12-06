@@ -729,16 +729,20 @@ export class SketchViewComponent {
 
   protected drawnVariant = computed(() => [...this.variantStates().drawing][0] ?? null);
 
+  private reportedSizes = computed(() =>
+    shotSizesOf({
+      rows: this.sketchRows(),
+      part: sketchPartOf(this.sketch()),
+      frames: this.sketch().shotFrames,
+      pictures: this.pictureSizes(),
+      live: this.measured(),
+    }),
+  );
+
   protected rows = computed<SketchRow[]>(() => {
     const sketch = this.sketch();
     const pictures = this.pictureSizes();
-    const reported = shotSizesOf({
-      rows: this.sketchRows(),
-      part: sketchPartOf(sketch),
-      frames: sketch.shotFrames,
-      pictures,
-      live: this.measured(),
-    });
+    const reported = this.reportedSizes();
     const measured = { ...estimatedSizesOf({ rows: this.sketchRows(), sizes: reported }), ...reported };
     const sizes = Object.entries(measured);
     const tallestOf = (state?: string) =>
@@ -1024,6 +1028,49 @@ export class SketchViewComponent {
     source: () => ({ now: this.currentLiveShots(), moving: this.moving() }),
     computation: ({ now, moving }, previous) => (moving && previous ? previous.value : now),
   });
+
+  private framesSized = computed(() => {
+    const cells = this.shotCellRefs().map(({ nativeElement }) => nativeElement.dataset['shot'] ?? '');
+
+    if (cells.length === 0)
+      return this.sketch().targets !== undefined && this.sketchRows().every((row) => row.shots.length === 0);
+
+    const reported = this.reportedSizes();
+    const pictures = this.pictureSizes();
+    const failures = this.renderFailures();
+    const live = this.liveShots();
+    const kept = this.shotPictures();
+    const failedPictures = this.failedPictures();
+    const errored = new Set(this.erroredVariants());
+    const shots = new Map(
+      this.sketchRows().flatMap((row) =>
+        row.shots.map((shot) => [[row.key, shot.state].join(' '), { row, shot }] as const),
+      ),
+    );
+    const loads = (key: string) => {
+      const picture = kept.get(key);
+
+      return live.has(key) || picture === undefined || !failedPictures.has(picture);
+    };
+
+    return cells.every((key) => {
+      const entry = shots.get(key);
+      const size = reported[key];
+
+      return (
+        !entry ||
+        !loads(key) ||
+        errored.has(entry.row.key) ||
+        (entry.shot.width !== undefined && entry.shot.height !== undefined) ||
+        size?.height !== undefined ||
+        key in pictures ||
+        key in failures
+      );
+    });
+  });
+
+  /** True once every frame has its final size and the canvas laid them out; the splash covers Studio until then. */
+  public layoutReady = computed(() => this.framesSized() && !!this.sketches()?.laidOut());
 
   protected loadingShots = computed(() => {
     const live = this.liveShots();

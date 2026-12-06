@@ -35,6 +35,7 @@ export const createCheckouts = ({ remembered, pick, openRequests$ = designOpenRe
   const held = signal<DesignRoots>(NONE);
   const current = signal('');
   const adding = signal(false);
+  const restored = signal(false);
 
   const choose = (checkout: string) => {
     if (!checkout || checkout === current()) return;
@@ -45,6 +46,7 @@ export const createCheckouts = ({ remembered, pick, openRequests$ = designOpenRe
 
   const settle = (roots: DesignRoots) => {
     held.set(roots);
+    restored.set(true);
 
     if (roots.roots.includes(current())) return;
 
@@ -101,6 +103,8 @@ export const createCheckouts = ({ remembered, pick, openRequests$ = designOpenRe
   return {
     current: current.asReadonly(),
     adding: adding.asReadonly(),
+    /** False until the kept checkouts are read and the remembered one is picked. */
+    restored: restored.asReadonly(),
     names: computed(() => held().roots.map(folderNameOf)),
     roots: computed(() => held().roots),
     chooseByName: (nameOrPath: string) => {

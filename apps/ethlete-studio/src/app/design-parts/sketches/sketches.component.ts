@@ -524,6 +524,8 @@ export class SketchesComponent {
     source: this.partSizedSource,
     computation: ({ part, sized }, previous) => sized || (previous?.source.part === part && previous.value),
   });
+  /** True once the first rows are sized and, at Fit, fitted to the viewport. */
+  public laidOut = computed(() => this.partSized() && (!this.atFit() || this.fitAt() !== null));
   private fitScale = computed(() => this.fitAt()?.scale ?? 1);
   protected scale = computed(() => {
     const zoom = this.canvas.zoom();

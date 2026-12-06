@@ -1,4 +1,14 @@
-import { Component, DOCUMENT, DestroyRef, ViewEncapsulation, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  DestroyRef,
+  ViewEncapsulation,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   EMPTY,
@@ -49,6 +59,7 @@ import { ShellAction, ShellPageComponent } from '../design-parts/shell-main/shel
 import { DesignServerAction } from '../design-parts/studio-menu/studio-menu.component';
 import { injectUpdateCheck } from '../update-check';
 import { injectCodeWatch } from '../code-watch';
+import { injectStudioSplash } from '../splash';
 import { createCheckouts, folderNameOf } from './checkouts';
 import { NO_FRAME_REVISIONS, frameReports$, frameRevisionsWith, frameRevisionsWithReport } from './frame-revisions';
 import { NO_LIST_REVISIONS, listRevisionsWith } from './list-revisions';
@@ -96,7 +107,8 @@ const NO_PRODUCTS: ShownProducts = { checkout: null, product: '', products: [], 
 @Component({
   selector: 'ethlete-studio-view',
   template: `
-    @if (serverDown() || serverStarting()) {
+    @if (booting()) {
+    } @else if (serverDown() || serverStarting()) {
       <ethlete-shell-page
         [shell]="{
           product: shownProducts().product || projectName(),
@@ -155,6 +167,7 @@ const NO_PRODUCTS: ShownProducts = { checkout: null, product: '', products: [], 
 })
 export class StudioViewComponent {
   private destroyRef = inject(DestroyRef);
+  private splash = injectStudioSplash();
 
   private codeWatch = injectCodeWatch();
   private systemView = viewChild<SystemViewComponent>('systemView');
@@ -203,6 +216,10 @@ export class StudioViewComponent {
     remembered: rememberedView().checkout ?? '',
     pick: (checkout) => this.setCheckout(checkout),
   });
+
+  private serverUnread = signal(false);
+  private serverReadFor = signal('');
+  private serverKnown = computed(() => this.serverReadFor() === this.checkout());
 
   private serverStopping = signal(false);
   private projectReads = signal(0);
@@ -264,11 +281,20 @@ export class StudioViewComponent {
 
     const otherProject = this.servedOtherRoot() !== null && !this.handOver() && !this.serverStopping();
 
-    return !state.listening || otherProject ? state : null;
+    return (!state.listening && this.serverKnown()) || otherProject ? state : null;
   });
 
   protected serverStarting = computed(
     () => !!this.server() && (this.server()?.listening ? !this.serverReady() : this.serverBusy()),
+  );
+
+  /** True while the splash covers a start whose checkout or server state is not known yet. */
+  protected booting = computed(
+    () =>
+      this.splash.shown() &&
+      (!this.checkouts.restored() ||
+        (!!this.checkout() && !this.serverKnown() && !this.serverUnread()) ||
+        (this.listeningPort() !== null && this.serverAnswer() === 'waiting')),
   );
 
   private startReading = toSignal(
@@ -335,6 +361,11 @@ export class StudioViewComponent {
   });
 
   constructor() {
+    effect(() => {
+      if (!this.splash.shown() || this.booting()) return;
+      if (this.serverDown() || this.serverStarting() || this.systemView()?.settled()) this.splash.release();
+    });
+
     injectUpdateCheck();
 
     toObservable(this.listeningPort)
@@ -442,7 +473,7 @@ export class StudioViewComponent {
 
     designServerStart$(checkout)
       .pipe(
-        tap((state) => this.showServer(state)),
+        tap((state) => this.showServer(state, checkout)),
         catchError((error) => {
           this.startError.set(messageLinesOf(error));
 
@@ -464,7 +495,7 @@ export class StudioViewComponent {
 
     restart$(checkout)
       .pipe(
-        tap((state) => this.showServer(state)),
+        tap((state) => this.showServer(state, checkout)),
         // eslint-disable-next-line ethlete/no-silent-catch-error -- failRestart shows the restart toast
         catchError(() => {
           this.codeWatch.failRestart();
@@ -495,7 +526,7 @@ export class StudioViewComponent {
 
     designServerStop$(checkout)
       .pipe(
-        tap((state) => this.showServer(state)),
+        tap((state) => this.showServer(state, checkout)),
         // eslint-disable-next-line ethlete/no-silent-catch-error -- not surfaced yet, finding 145
         catchError(() => of(null)),
         finalize(() => this.serverStopping.set(false)),
@@ -518,7 +549,7 @@ export class StudioViewComponent {
 
     designServerState$(checkout, this.server())
       .pipe(
-        tap((state) => this.showServer(state)),
+        tap((state) => this.showServer(state, checkout)),
         // eslint-disable-next-line ethlete/no-silent-catch-error -- the server state is re-read on the next menu open; the foreign watch polls
         catchError(() => of(null)),
         takeUntilDestroyed(this.destroyRef),
@@ -559,7 +590,7 @@ export class StudioViewComponent {
         tap((state) => {
           if (checkout !== this.checkout()) return;
 
-          this.showServer(state);
+          this.showServer(state, checkout);
 
           if (!state.listening) this.startServer();
         }),
@@ -617,21 +648,26 @@ export class StudioViewComponent {
     designServerState$(checkout)
       .pipe(
         tap((state) => {
-          this.showServer(state);
+          this.showServer(state, checkout);
 
           if (!state.listening) this.startServer();
         }),
         // eslint-disable-next-line ethlete/no-silent-catch-error -- the server state is re-read on the next trigger; the foreign watch polls
-        catchError(() => of(null)),
+        catchError(() => {
+          this.serverUnread.set(true);
+
+          return of(null);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
   }
 
-  private showServer(state: ServerState) {
+  private showServer(state: ServerState, checkout: string) {
     const answered = this.server()?.listening ?? false;
 
     this.server.set(state);
+    this.serverReadFor.set(checkout);
 
     if (state.listening && !answered) this.epoch.update((value) => value + 1);
     if (state.listening && state.foreign) this.watchForeignServer();
@@ -650,7 +686,7 @@ export class StudioViewComponent {
         tap((state) => {
           if (this.serverBusy()) return;
 
-          this.showServer(state);
+          this.showServer(state, checkout);
 
           if (!state.listening) this.startServer();
         }),

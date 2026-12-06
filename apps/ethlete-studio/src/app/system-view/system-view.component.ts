@@ -939,7 +939,7 @@ export class SystemViewComponent {
 
   /** The line the canvas shows instead of a part: `''` keeps it blank, `null` shows the part or the empty card. */
   protected canvasNote = computed(() => {
-    if (!this.port()) return this.LABELS.startServer;
+    if (!this.port()) return '';
 
     const call = this.call();
 
@@ -954,7 +954,6 @@ export class SystemViewComponent {
   });
 
   protected noteTitle = computed(() => {
-    if (!this.port()) return this.EMPTY_LABELS.serverDown;
     const call = this.call();
 
     if (call) return call.slug;
@@ -1353,6 +1352,19 @@ export class SystemViewComponent {
     if (!this.port() || !read || read.error || read.products.length > 0) return null;
 
     return { repo: this.project() };
+  });
+
+  /** True once the shown page stands in its final layout; the splash covers Studio until then. */
+  public settled = computed(() => {
+    if (!this.port() || this.startPage()) return true;
+
+    const read = this.reading();
+
+    if (!read || !this.productsRead()) return false;
+    if (read.error || this.call()) return true;
+    if (this.sketchShown()) return this.sketchView()?.layoutReady() ?? false;
+
+    return !this.awaitingPicked();
   });
 
   protected flowsPage = computed(() => {
