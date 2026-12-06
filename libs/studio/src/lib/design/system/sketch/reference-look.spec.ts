@@ -205,6 +205,27 @@ describe('referenceElementLinesOf', () => {
     );
   });
 
+  it('asks nothing of a keeping variant of a lost round once the running round redraws it, as tomflix c did', () => {
+    copyFileSync(fixture('reference.png'), join(productDir, CAPSULE));
+
+    const lines = referenceElementLinesOf({
+      sketch: {
+        ...sketchOf({ variants: ['b', 'c'], rounds: ['r2', 'r3'] }),
+        variantInfo: { b: { round: 'r2' }, c: { round: 'r3' } },
+        target: 'components/search-capsule',
+        reference: { images: { desktop: CAPSULE }, keeps: ['b', 'c'], by: 'm' },
+      } as Sketch,
+      productDir,
+      part: 'components/search-capsule',
+      variants: [
+        { name: 'b', states: new Map([['desktop', { shot: readFileSync(fixture('b-desktop.png')) }]]) },
+        { name: 'c', states: new Map([['desktop', { shot: readFileSync(fixture('b-scrolled.png')) }]]) },
+      ],
+    });
+
+    expect(lines).toEqual([]);
+  });
+
   it('passes the same capsule drawn with its menu icon', () => {
     expect(linesFor('b-scrolled.png')).toEqual([]);
   });

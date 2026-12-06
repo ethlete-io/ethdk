@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'fs';
 import { isAbsolute, relative, resolve } from 'path';
 import { ASSETS_FOLDER } from '../assets';
 import { decodePng, Pixels } from '../part-compare';
-import { rejectionOf, runningRoundOf, Sketch, SketchReference } from './sketch';
+import { openRoundSketchOf, rejectionOf, runningRoundOf, Sketch, SketchReference } from './sketch';
 
 const REFERENCE_PAIR = /^([a-z0-9][a-z0-9-]*)=(.+)$/u;
 
@@ -244,8 +244,9 @@ export const elementSpansOf = (pixels: Pixels): { from: number; to: number }[] =
 const startsText = (spans: { from: number }[]) => spans.map((span) => `${Math.round(span.from * 100)}%`).join(', ');
 
 /**
- * One `REFERENCE-DROPPED` refusal per state of a keeping variant whose first object draws fewer elements than the
- * first object of its reference picture, see `elementSpansOf`: a capsule without the menu icon the reference shows.
+ * One `REFERENCE-DROPPED` refusal per state of a keeping variant of the running round whose first object draws fewer
+ * elements than the first object of its reference picture, see `elementSpansOf`: a capsule without the menu icon the
+ * reference shows.
  */
 export const referenceElementLinesOf = (options: {
   sketch: Sketch;
@@ -257,8 +258,10 @@ export const referenceElementLinesOf = (options: {
 
   if (!reference) return [];
 
+  const running = openRoundSketchOf(options.sketch).variants;
+
   return options.variants
-    .filter((variant) => reference.keeps?.includes(variant.name))
+    .filter((variant) => reference.keeps?.includes(variant.name) && running.includes(variant.name))
     .flatMap((variant) =>
       Object.entries(reference.images).flatMap(([state, image]) => {
         const shot = variant.states.get(state)?.shot;
