@@ -1,5 +1,43 @@
 # @ethlete/studio
 
+## 0.1.0-next.17
+
+### Patch Changes
+
+- `et design shot` reads and writes the same disk store of part pictures as the design server, so a shot of an unchanged part is no longer drawn again in each new process.
+- The design tool keeps its compile cache in a directory of the current user, so a temp folder another user created no longer switches the cache off.
+- With `DE_TRACE_LOG`, a design server traces each sketch listing (start, when its targets and rule check settle, when it answers, and requests that join it) and numbers each traced request with its query.
+- A cold sketch listing in Studio answers faster on a slow machine.
+- The system listing's rule checks run in their own worker again, so sketch checks no longer wait behind them.
+- The resident design process keeps 8 warm pages again; 16 pages no longer made shots faster once shots switch states in place again.
+- Studio design servers share the first Tailwind class-facts fill of a product across listing checkers.
+- The resident design process keeps 16 warm pages instead of 8, so shooting every state of a part with many states reuses its pages again.
+- The design server starts its warm-ups once every product was listed, not after the first listing, so a cold Studio load lists faster on few CPUs.
+- With `DE_TRACE_LOG`, the sketch check worker traces its thread CPU time at load and per job, and the wall and CPU time of each phase of an open-sketch listing (rules, each sketch's variants).
+- Live frames in Studio are transparent like their pictures: they no longer paint the product surface, and a dark
+  product no longer shows Chromium's opaque color-scheme backdrop. A preview opened outside Studio keeps the surface.
+- The sketch listing sizes each frame from a picture in one of the product's schemes, so a dark-only product no longer lists the size of an old light picture and its sketch pictures load at their frame size.
+- `sketch check` and `sketch ready` compare variants on the product surface, as Studio shows them, so a light button on a dark product no longer counts as alike.
+- Show a sketch frame as the design only, without a grey ring or padding around it, and refuse a part root that paints its own surface as `DEMO-BACKDROP` in `sketch check` and `sketch ready`.
+- Sketch checks report inline rebuilds inherited from the merged target as notes.
+- Sketch check and ready report inner-only state findings inherited from the merged target as notes.
+- Keep every requested sketch variant available for review by requiring agents to redraw look-alikes and reserving rejection for the designer.
+- An agent's old withdrawal in a sketch.json no longer hides a variant, and `sketch variant` can reuse the key of a withdrawn variant.
+- Harness shots of a part taller than the viewport wait until the page has seen the resize before they count settled frames, so an overlay that re-places after the resize is drawn where it rests.
+- Studio sketch guidance keeps control styling with its component and anchors redesign previews in the existing look and media.
+- `sketch check` refuses a button look set on a wrapper of an SDK button, and a variant called unchanged that differs from the merged part.
+- The wrapper button-look check also catches arbitrary-property classes such as `[--et-button-padding:0]` in part markup.
+- New `sketch reference` command: a sketch records the look it redraws, and `ready` refuses it when no variant keeps that look unless the round says why.
+- Show each design shot on its product surface so light parts remain visible on dark products.
+- Sketch check and ready flag interaction states that fall back to the SDK after a variant changes their rest look.
+- A full-page shot of a drawing no longer changes the font that `monospace` text draws in for the states drawn after it on the same page.
+- The button-look check now treats a product class that a part puts on an SDK button, a native `<button>` or a `role="button"` element as the button, so a product's own button class is no longer refused.
+- REFERENCE-DROPPED names the way out: a new variant in a new round that does not keep the reference, recorded with `sketch reference --departs`.
+- `sketch check` and `ready` refuse a variant that keeps a reference look but drops an element the reference picture shows, such as a menu icon.
+- `REFERENCE-DROPPED` checks only the keeping variants of the running round, so a redraw in a new round is no longer refused for a variant of a lost round.
+- `REFERENCE-UNKEPT` counts only keeping variants of the running round, so a new round without a keeper is refused even when a lost round kept the look.
+- Shots switch states in place on a warm page again; the per-state page from the font-history fix is reverted because it made the cold sketches list twice as slow.
+
 ## 0.1.0-next.16
 
 ### Patch Changes
