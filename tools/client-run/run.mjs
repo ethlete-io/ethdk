@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -162,7 +162,8 @@ if (values['from-run']) {
   console.log(`client-run: agent exited ${status}`);
   const registration = registrationOutcomeOf(registerInStudio({ target, env: designEnv }));
   console.log(registration.line);
-  if (!values.sdk) run('node', [join(repo, 'tools/scripts/scratch-checkout.mjs'), '--remove', sdk]);
+  if (values['sdk-commit'] && !values.sdk) rmSync(sdk, { recursive: true, force: true });
+  else if (!values.sdk) run('node', [join(repo, 'tools/scripts/scratch-checkout.mjs'), '--remove', sdk]);
   process.exit(status === 0 ? registration.exitCode : 1);
 }
 
