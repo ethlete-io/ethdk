@@ -118,6 +118,15 @@ describe('buttonLooksOnWrappersOf', () => {
     expect(buttonLooksOnWrappersOf(productOf('.tfx-button { --et-button-padding: 0 }'))).toHaveLength(1);
   });
 
+  it('still fails the capsule wrapper when its markup passes another class to the SDK button', () => {
+    const source = `<div class="tfx-search-capsule flex rounded-full">
+  \${button({ label: 'Filter', class: 'tfx-capsule-button' })}
+  <button class="tfx-capsule-icon">A-Z</button>
+</div>`;
+
+    expect(buttonLooksOnWrappersOf(productOf(capsule, 'tomflix', 'product', source))).toHaveLength(1);
+  });
+
   it('passes a class on a native button or role=button element', () => {
     const css = '.tfx-pill { --et-button-padding: 0 }';
 
