@@ -613,33 +613,43 @@ test.describe('table / pointer', () => {
       await expect.poll(() => stickyClasses(root)).toContain('name:et-table-sticky-start');
       await cell(root, 1, 'email').hover();
 
-      const paint = await table.evaluate((host, value) => {
-        const style = getComputedStyle(host);
-        const source = value === 'initial' ? style.getPropertyValue('--et-surface-text').trim() : value;
-        const surface = style.getPropertyValue('--et-surface-background').trim();
-        const resolve = (background: string) => {
-          const probe = document.createElement('div');
-          probe.style.background = background;
-          host.appendChild(probe);
-          const color = getComputedStyle(probe).backgroundColor;
-          probe.remove();
+      const paintOf = () =>
+        table.evaluate((host, value) => {
+          const style = getComputedStyle(host);
+          const source = value === 'initial' ? style.getPropertyValue('--et-surface-text').trim() : value;
+          const surface = style.getPropertyValue('--et-surface-background').trim();
+          const resolve = (background: string) => {
+            const probe = document.createElement('div');
+            probe.style.background = background;
+            host.appendChild(probe);
+            const color = getComputedStyle(probe).backgroundColor;
+            probe.remove();
 
-          return color;
-        };
-        const cellPaint = (key: string) => {
-          const element = host.querySelectorAll('.et-table-row')[1]?.querySelector(`[data-col-key="${key}"]`);
+            return color;
+          };
+          const cellPaint = (key: string) => {
+            const element = host.querySelectorAll('.et-table-row')[1]?.querySelector(`[data-col-key="${key}"]`);
 
-          return element ? getComputedStyle(element).backgroundColor : '';
-        };
+            return element ? getComputedStyle(element).backgroundColor : '';
+          };
 
-        return {
-          scrolling: cellPaint('email'),
-          pinned: cellPaint('name'),
-          expectedScrolling: resolve(`color-mix(in srgb, ${source} 8%, transparent)`),
-          expectedPinned: resolve(`color-mix(in srgb, ${source} 8%, ${surface})`),
-        };
-      }, tint);
+          return {
+            scrolling: cellPaint('email'),
+            pinned: cellPaint('name'),
+            expectedScrolling: resolve(`color-mix(in srgb, ${source} 8%, transparent)`),
+            expectedPinned: resolve(`color-mix(in srgb, ${source} 8%, ${surface})`),
+          };
+        }, tint);
 
+      await expect
+        .poll(async () => {
+          const paint = await paintOf();
+
+          return [paint.scrolling === paint.expectedScrolling, paint.pinned === paint.expectedPinned];
+        })
+        .toEqual([true, true]);
+
+      const paint = await paintOf();
       expect(paint.scrolling).toBe(paint.expectedScrolling);
       expect(paint.pinned).toBe(paint.expectedPinned);
     });
