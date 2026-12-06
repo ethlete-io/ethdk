@@ -1,3 +1,4 @@
+import { INTERACTIONS } from '../../force-interactions';
 import { compareMerge, PictureOf } from '../../merge-compare';
 import { readPartModule } from '../list-system';
 import { partFilesOf } from '../product';
@@ -8,13 +9,40 @@ import { isEditSketch } from './merged-parts';
 import { overlaySketch } from './overlay';
 import { rejectionOf, Sketch, variantDirOf } from './sketch';
 import { SketchPartLoader, unchangedStatesOf } from './unchanged-states';
-import { VariantChange } from './viewed-shots';
+import { VariantChange, VariantInteractionFallback } from './viewed-shots';
 
 type Counted = Omit<VariantChange, 'variant'>;
 
 const SAME: Counted = { changed: 0, change: null };
 
 const uncounted = (change: string): Counted => ({ changed: null, change });
+
+type PartStates = Extract<Awaited<ReturnType<typeof readPartModule>>, { problem: null }>;
+
+const interactionFallbacksOf = ({ base, drawn }: { base: PartStates; drawn: string[] }) => {
+  const cells = base.grid?.cells ?? [];
+  const restByRow = new Map(cells.filter(({ column }) => column === 'rest').map(({ row, state }) => [row, state]));
+  const cellsByState = new Map(cells.map((cell) => [cell.state, cell]));
+
+  return base.states.flatMap((state) => {
+    if (drawn.includes(state)) return [];
+
+    const cell = cellsByState.get(state);
+    const interaction = INTERACTIONS.find((name) =>
+      cell ? cell.column === name : state === name || state.endsWith(`-${name}`),
+    );
+
+    if (!interaction) return [];
+
+    const rest = cell
+      ? restByRow.get(cell.row)
+      : state === interaction
+        ? base.states.find((name) => name === 'rest' || name === 'default')
+        : state.slice(0, -interaction.length - 1);
+
+    return rest && base.states.includes(rest) && drawn.includes(rest) ? [{ state, rest }] : [];
+  });
+};
 
 const affectedChangeOf = async (options: {
   product: ResolvedProduct;
@@ -64,27 +92,62 @@ const partChangeOf = async (options: {
   });
   const of = named ? ` ${part}` : '';
 
-  if (read.problem) return uncounted(`variant ${variant}${of} does not load: ${read.problem}`);
+  if (read.problem !== null) return uncounted(`variant ${variant}${of} does not load: ${read.problem}`);
   if (read.states.length === 0) return uncounted(`variant ${variant}${of} has no states`);
 
   const failures = new Set<string>();
+  const failedStates = new Set<string>();
   const recording: PictureOf = async (picture) => {
     try {
       return await pictureOf(picture);
     } catch (error) {
       failures.add(error instanceof Error ? error.message : String(error));
+      failedStates.add(picture.state);
       throw error;
     }
   };
-  const compared = isEditSketch(sketch) && variant === EDIT_NEW ? EDIT_OLD : variant;
-  const unchanged = await unchangedStatesOf({ product, sketch, variant: compared, load, pictureOf: recording, part });
+  const editing = isEditSketch(sketch);
+  const compared = editing && variant === EDIT_NEW ? EDIT_OLD : variant;
+  const comparison = { product, sketch, variant: compared, load, pictureOf: recording, part };
+  const unchanged = await unchangedStatesOf(comparison);
   const changed = read.states.filter((state) => !unchanged.includes(state));
 
   if (changed.length === 0) return SAME;
 
+  const current = product.parts.find((entry) => partKeyOf(entry) === part);
+  let interactionFallbacks: VariantInteractionFallback[] = [];
+
+  if (!editing && current?.origin === 'base') {
+    const base = await readPartModule({
+      part: current,
+      product: product.name,
+      load: () => load({ file: current.file, product: product.name, sketch: null }),
+    });
+    if (base.problem === null) {
+      const fallbacks = interactionFallbacksOf({ base, drawn: read.states }).filter(({ rest }) =>
+        changed.includes(rest),
+      );
+      const rests = [...new Set(fallbacks.map(({ rest }) => rest))];
+      const framesDiffer =
+        JSON.stringify([base.widths, base.interactions]) !== JSON.stringify([read.widths, read.interactions]);
+      const same =
+        framesDiffer && rests.length > 0
+          ? await unchangedStatesOf({ ...comparison, compareFrames: false, states: rests })
+          : [];
+
+      interactionFallbacks = fallbacks.flatMap(({ state, rest }) =>
+        same.includes(rest) || failedStates.has(rest) ? [] : [{ part, state, rest }],
+      );
+    }
+  }
+
   const failed = failures.size > 0 ? ` - a shot failed: ${[...failures].join('; ')}` : '';
 
-  return { changed: changed.length, change: `variant ${variant} changes${of} ${changed.join(', ')}${failed}` };
+  return {
+    changed: changed.length,
+    change: `variant ${variant} changes${of} ${changed.join(', ')}${failed}`,
+    ...(interactionFallbacks.length > 0 ? { interactionFallbacks } : {}),
+  };
 };
 
 const variantChangeOf = async (options: {
@@ -99,23 +162,32 @@ const variantChangeOf = async (options: {
     .parts.map(partKeyOf)
     .filter((key) => !sketch.targets.includes(key));
 
-  if (others.length > 0) return uncounted(`variant ${variant} also holds ${others.join(', ')}`);
-
-  const parts = [...sketch.targets, ...mergePreviewOf({ product, sketch, variant }).shared];
+  const parts =
+    others.length > 0
+      ? sketch.targets.filter((key) => product.parts.some((part) => part.origin === 'base' && partKeyOf(part) === key))
+      : [...sketch.targets, ...mergePreviewOf({ product, sketch, variant }).shared];
   const found: Counted[] = [];
 
   for (const part of parts) {
     const counted = await partChangeOf({ ...options, part, named: parts.length > 1 });
 
-    if (counted.changed === null) return counted;
-    if (counted.changed > 0) found.push(counted);
+    if (counted.changed !== 0) found.push(counted);
   }
 
+  const interactionFallbacks = found.flatMap((part) => part.interactionFallbacks ?? []);
+  const details = interactionFallbacks.length > 0 ? { interactionFallbacks } : {};
+  const uncountedChange =
+    others.length > 0
+      ? uncounted(`variant ${variant} also holds ${others.join(', ')}`)
+      : found.find(({ changed }) => changed === null);
+
+  if (uncountedChange) return { ...uncountedChange, ...details };
   if (found.length === 0) return affectedChangeOf(options);
 
   return {
     changed: found.reduce((sum, { changed }) => sum + (changed ?? 0), 0),
     change: found.map(({ change }) => change).join('; '),
+    ...details,
   };
 };
 
@@ -221,6 +293,15 @@ export const noChangedStateLinesOf = (options: {
       `draw the state the sketch is about (for a marker sketch: draw the missing state)${escape}`,
   );
 };
+
+export const variantInteractionFallbackLinesOf = (changes: VariantChange[]): string[] =>
+  changes.flatMap(({ variant, interactionFallbacks = [] }) =>
+    interactionFallbacks.map(
+      ({ part, state, rest }) =>
+        `VARIANT-INTERACTION-FALLBACK variant ${variant} of ${part}: ${state} falls back to the SDK after changing ${rest} - ` +
+        `draw ${state} with the variant’s rest look`,
+    ),
+  );
 
 /** One `CHANGED STATES` line per live variant: how many states it draws differently from the design. */
 export const changedStateCountLinesOf = (options: { sketch: Sketch; changes: VariantChange[] }): string[] =>

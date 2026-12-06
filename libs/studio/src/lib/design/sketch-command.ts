@@ -67,6 +67,7 @@ import {
   autoMergeForecastOf,
   changedStateCountLinesOf,
   noChangedStateLinesOf,
+  variantInteractionFallbackLinesOf,
 } from './system/sketch/no-visible-change';
 import { unchangedClaimLinesOf } from './system/sketch/unchanged-claim';
 import { coverPartProblemOf, editCovers } from './system/sketch/covered-diffs';
@@ -1115,7 +1116,7 @@ const startedChecksOf = (
         : Promise.resolve(null),
     ),
     changes: started(
-      targetsInProduct({ product, sketch })
+      comparesVariantChanges({ product, sketch })
         ? timedPhase('changes-shot', () => variantChangesShown(shots))
         : Promise.resolve(null),
     ),
@@ -1251,7 +1252,12 @@ const checkedAndReady = async (
   if (typeof backdrops === 'string') return readyRefused({ product, sketch }, backdrops);
   if (backdrops.length > 0) return readyRefused({ product, sketch }, `${backdrops.join('\n')}\n${DEMO_BACKDROP_LINE}`);
 
-  const changes = await checks.changes;
+  const compared = await checks.changes;
+  const fallbacks = Array.isArray(compared) ? variantInteractionFallbackLinesOf(compared) : [];
+
+  if (fallbacks.length > 0) return readyRefused({ product, sketch }, fallbacks.join('\n'));
+
+  const changes = targetsInProduct({ product, sketch }) ? compared : null;
   const forecast = autoMergeForecastOf(changes);
 
   console.log(autoMergeForecastLineOf(forecast));
@@ -1327,6 +1333,10 @@ const heldEdit = (context: Context, { product, sketch }: { product: ResolvedProd
 
 const targetsInProduct = ({ product, sketch }: { product: ResolvedProduct; sketch: Sketch }) =>
   sketch.targets.every((key) => product.parts.some((part) => partKeyOf(part) === key));
+
+const comparesVariantChanges = ({ product, sketch }: { product: ResolvedProduct; sketch: Sketch }) =>
+  targetsInProduct({ product, sketch }) ||
+  product.parts.some((part) => part.origin === 'base' && sketch.targets.includes(partKeyOf(part)));
 
 /**
  * Marks `sketch` ready (a ready one stays as it is) and, with `hold`, records why it waits for the user's merge, as one
@@ -2188,7 +2198,7 @@ const renderedVariantsOf = async ({
   return rendered;
 };
 
-const noChangedStateLines = async (options: {
+const variantChangeProblems = async (options: {
   target: string;
   config: DesignConfig;
   product: ResolvedProduct;
@@ -2198,22 +2208,29 @@ const noChangedStateLines = async (options: {
 }) => {
   const { args, ...shots } = options;
 
-  if (!targetsInProduct(shots)) return [];
+  if (!comparesVariantChanges(shots)) return { refusals: [], errors: [] };
 
   const changes = await variantChangesShown(shots);
 
-  if (!Array.isArray(changes)) return [];
+  if (!Array.isArray(changes)) return { refusals: [], errors: [] };
+
+  const errors = variantInteractionFallbackLinesOf(changes);
+
+  if (!targetsInProduct(shots)) return { refusals: [], errors };
 
   changedStateCountLinesOf({ sketch: shots.sketch, changes }).forEach((line) => console.log(line));
 
-  return [
-    ...noChangedStateLinesOf({
-      sketch: shots.sketch,
-      changes,
-      noVisibleChange: args.flags.has('--no-visible-change'),
-    }),
-    ...unchangedClaimLinesOf({ sketch: shots.sketch, changes }),
-  ];
+  return {
+    refusals: [
+      ...noChangedStateLinesOf({
+        sketch: shots.sketch,
+        changes,
+        noVisibleChange: args.flags.has('--no-visible-change'),
+      }),
+      ...unchangedClaimLinesOf({ sketch: shots.sketch, changes }),
+    ],
+    errors,
+  };
 };
 
 const TYPECHECKS_AT_ONCE = 4;
@@ -2481,11 +2498,12 @@ const checkedShots = async (
       (
         await timedPhase('rest-like', () => restLikeStateWarnings({ target, config, product, sketch, warm: shots }))
       ).forEach((warning) => console.warn(warning));
-      refuse(
-        await timedPhase('changes-shot', () =>
-          noChangedStateLines({ product, sketch, target, config, warm: shots, args: context.args }),
-        ),
+      const { refusals, errors } = await timedPhase('changes-shot', () =>
+        variantChangeProblems({ product, sketch, target, config, warm: shots, args: context.args }),
       );
+      refuse(refusals);
+      errors.forEach((line) => console.error(line));
+      notReady ||= errors.length > 0;
     }
 
     if (!failed && refused === before) {

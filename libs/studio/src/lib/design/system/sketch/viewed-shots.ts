@@ -5,11 +5,18 @@ import { dirname, resolve } from 'path';
 import { workRootOf } from '../../work-root';
 import { Sketch, variantContentHashOf } from './sketch';
 
+export type VariantInteractionFallback = { part: string; state: string; rest: string };
+
 /**
  * What a live variant of a sketch draws differently from the product: `changed` counts its states that differ (`null`
  * when it cannot be counted, which counts as a change), `change` names them and is `null` exactly when `changed` is 0.
  */
-export type VariantChange = { variant: string; changed: number | null; change: string | null };
+export type VariantChange = {
+  variant: string;
+  changed: number | null;
+  change: string | null;
+  interactionFallbacks?: VariantInteractionFallback[];
+};
 
 type ViewedShot = { content: string; shot: string; shotHash: string };
 

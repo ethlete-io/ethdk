@@ -16,6 +16,7 @@ import {
 } from './no-visible-change';
 import { createSketch, Sketch, variantDirOf } from './sketch';
 import { SketchPartLoader } from './unchanged-states';
+import { VariantChange } from './viewed-shots';
 
 const acme = () => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-no-change-'));
@@ -246,6 +247,54 @@ describe('variantChangesOf', () => {
       },
     ]);
   });
+
+  it.each([
+    { restChanged: true, drawsHover: false, fallback: true },
+    { restChanged: true, drawsHover: true, fallback: false },
+    { restChanged: false, drawsHover: false, fallback: false },
+  ])(
+    'finds SDK fallbacks only for a changed rest with missing interactions ($restChanged, $drawsHover)',
+    async ({ restChanged, drawsHover, fallback }) => {
+      const { product } = acme();
+      const sketch = createSketch({
+        merge: 'override',
+        product,
+        sketch: { layer: 'components', name: 'card' },
+        variants: ['a'],
+      }) as Sketch;
+      const grid = {
+        columns: ['rest', 'hover', 'active', 'focus-visible'],
+        rows: { preview: { rest: 'neutral', hover: 'pointed', active: 'pressed', 'focus-visible': 'focused' } },
+      };
+      const load: SketchPartLoader = async ({ sketch: drawn }) => ({
+        default: {
+          states: drawn
+            ? { neutral: {}, ...(drawsHover ? { pointed: {}, pressed: {}, focused: {} } : {}) }
+            : {
+                neutral: {},
+                pointed: {},
+                pressed: {},
+                focused: {},
+              },
+          grid,
+          render: () => ({ body: '<div></div>', styles: drawn ? 'div { border-radius: 12px }' : '' }),
+        },
+      });
+
+      const [change] = (await variantChangesOf({
+        product,
+        sketch,
+        load,
+        pictureOf: pictureWith((sketched) => +(sketched && restChanged)),
+      })) as VariantChange[];
+
+      expect(change?.interactionFallbacks).toEqual(
+        fallback
+          ? ['pointed', 'pressed', 'focused'].map((state) => ({ part: 'components/card', state, rest: 'neutral' }))
+          : undefined,
+      );
+    },
+  );
 });
 
 describe('variantChangesOf of an edit sketch', () => {

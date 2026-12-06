@@ -291,6 +291,45 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(lines.pop()).toBe('auto-merge skipped: variant a changes default');
   });
 
+  it.each(['check', 'ready'])(
+    'refuses %s when a changed rest state falls back to the SDK on hover',
+    async (command) => {
+      const target = acme();
+      const lines = output();
+      await write(
+        target,
+        'new',
+        'components/button',
+        '--override',
+        '--variants',
+        'a',
+        '--note',
+        'new shape',
+        '--product',
+        'acme',
+      );
+      if (command === 'check') {
+        expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
+      }
+
+      const changes = {
+        variant: 'a',
+        changed: 1,
+        change: 'variant a changes default',
+        interactionFallbacks: [{ part: 'components/button', state: 'default-hover', rest: 'default' }],
+      };
+
+      vi.mocked(variantChangesShown).mockResolvedValueOnce([changes]);
+
+      expect(await (command === 'check' ? run : write)(target, command, 'components/button', '--product', 'acme')).toBe(
+        1,
+      );
+      expect(lines.join('\n')).toContain(
+        'VARIANT-INTERACTION-FALLBACK variant a of components/button: default-hover falls back to the SDK after changing default - draw default-hover with the variant’s rest look',
+      );
+    },
+  );
+
   it('refuses ready while a variant with a pixel diff has no shot viewed since its last edit', async () => {
     const target = acme();
     const lines = output();
