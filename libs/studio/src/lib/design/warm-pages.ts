@@ -11,7 +11,7 @@ type Warm = { key: string; context: Context; page: Page; booted: string | null; 
 type Idle = { warm: Warm; parked: Promise<boolean> };
 type Lent = { browser: Browser; context: ContextOptions };
 
-const IDLE_LIMIT = 8;
+const IDLE_LIMIT = 16;
 
 const BLANK = 'about:blank';
 
