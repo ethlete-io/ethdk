@@ -775,6 +775,7 @@ export const createPartShooter = (options: {
       {
         browser,
         context: contextOf(frame),
+        drawing: frame.search,
         limit: { ms: loadScaledMs(DRAW_LIMIT_MS), what: `the draw of frame.html?${frame.search}` },
         ...(boot === null ? {} : { boot }),
       },
@@ -1508,6 +1509,7 @@ export const createPartShooter = (options: {
                 ...(scale > 1 ? { deviceScaleFactor: scale } : {}),
                 ...(scheme ? { colorScheme: scheme } : {}),
               },
+              drawing: frame.search.toString(),
             },
             async (page): Promise<GroundedMotionPictures> => {
               const pictures = await motionPicturesOf({

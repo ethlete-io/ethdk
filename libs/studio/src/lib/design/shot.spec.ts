@@ -617,7 +617,7 @@ describe('createPartShooter', () => {
     expect(fresh[0]?.drawnAt).toBeGreaterThanOrEqual(askedAt);
   });
 
-  it('opens the frame once for states of one part asked at once and switches the others in place', async () => {
+  it('opens each state of one part asked at once on a page of its own instead of switching a page in place', async () => {
     const { shots } = acme();
     const address = (state: string) => ({
       product: 'acme',
@@ -632,8 +632,8 @@ describe('createPartShooter', () => {
 
     await Promise.all(['long', 'short', 'empty'].map((state) => shots.pictureOf(address(state))));
 
-    expect(drawnUrls()).toHaveLength(1);
-    expect(switchedStates()).toHaveLength(2);
+    expect(drawnUrls()).toHaveLength(3);
+    expect(switchedStates()).toHaveLength(0);
   });
 
   it('loads the frame again instead of switching in place after a change to the drawn part', async () => {
@@ -797,7 +797,7 @@ describe('createPartShooter', () => {
     await Promise.all(asked);
   });
 
-  it('reuses two pages for a batch of frames with the same boot', async () => {
+  it('never switches a page of a batch with the same boot to another state', async () => {
     const { target, system } = acme();
     const shots = createPartShooter({
       target,
@@ -807,29 +807,13 @@ describe('createPartShooter', () => {
       pagesPerBoot: 2,
     });
     const part = 'product=acme&part=components/card';
-    const sameBoot = () => drawnUrls().filter((url) => !url.includes('interaction='));
-    let release = () => undefined as void;
-    const held = new Promise<void>((done) => (release = done));
-    const opening = goto.getMockImplementation();
 
     closing.push(() => shots.close());
-    onTestFinished(() => void goto.mockImplementation(opening as never));
-    goto.mockImplementation((url) =>
-      url.includes('interaction=') || url === 'about:blank' ? Promise.resolve() : held,
-    );
 
-    const batch = Array.from({ length: 6 }, (_, index) => ask(shots, `${part}&state=s${index}`));
+    await Promise.all(Array.from({ length: 6 }, (_, index) => ask(shots, `${part}&state=s${index}`)));
 
-    try {
-      await ask(shots, `${part}&state=long&interaction=hover`);
-      expect(sameBoot()).toHaveLength(2);
-    } finally {
-      release();
-      await Promise.all(batch);
-    }
-
-    expect(sameBoot()).toHaveLength(2);
-    expect(switchedStates()).toHaveLength(4);
+    expect(drawnUrls()).toHaveLength(6);
+    expect(switchedStates()).toHaveLength(0);
   });
 
   it('draws the active frame of a newly shown view next, then its visible cells, before the backlog of the old view', async () => {
