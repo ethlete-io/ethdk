@@ -78,11 +78,46 @@ describe('git-safety', () => {
     'git commit -m "x" -- apps/a.ts',
     'git status',
     'git diff --stat',
-    'git commit-tree abc -p HEAD -m "merge"',
     'GIT_INDEX_FILE=/tmp/idx git update-index --add a.ts && GIT_INDEX_FILE=/tmp/idx git write-tree',
     'git stash list'.replace('stash list', 'log --oneline'),
   ])('allows %s', (command) => {
     expect(runHook(command)).toBeNull();
+  });
+
+  it.each([
+    'GIT_INDEX_FILE=/tmp/idx git commit -m "x"',
+    'GIT_INDEX_FILE=/tmp/idx git commit --no-edit',
+    'export GIT_INDEX_FILE=/tmp/idx && git commit -m "x"',
+  ])('allows the pathless commit under a private index: %s', (command) => {
+    expect(runHook(command)).toBeNull();
+  });
+
+  it('denies a pathless commit when GIT_INDEX_FILE is empty or only mentioned', () => {
+    expect(reasonOf('GIT_INDEX_FILE= git commit -m "x"')).toContain('-- <paths>');
+    expect(reasonOf('echo GIT_INDEX_FILE=/tmp/idx && git commit -m "x"')).toContain('-- <paths>');
+  });
+
+  it('denies --amend under a private index', () => {
+    expect(reasonOf('GIT_INDEX_FILE=/tmp/idx git commit --amend --no-edit')).toContain('--amend');
+  });
+
+  it.each(['git commit-tree abc -p HEAD -m "merge"', 'GIT_INDEX_FILE=/tmp/idx git commit-tree abc'])(
+    'denies %s',
+    (command) => {
+      expect(reasonOf(command)).toContain('commit-tree');
+    },
+  );
+
+  it.each([
+    'git update-ref refs/heads/next abc',
+    'git update-ref -d refs/heads/next',
+    'git update-ref -m x refs/heads/a b',
+  ])('denies %s', (command) => {
+    expect(reasonOf(command)).toContain('update-ref');
+  });
+
+  it('allows update-ref outside refs/heads', () => {
+    expect(runHook('git update-ref refs/tmp/probe abc')).toBeNull();
   });
 
   it('ignores quoted text such as a commit message', () => {
