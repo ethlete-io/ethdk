@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { copyPart } from './copy-part.mjs';
 import { tempCheckout } from './temp-checkout.mjs';
@@ -23,7 +23,7 @@ const liftShared = (partDir, sketchFolder) => {
     if (rewritten !== source) writeFileSync(file, rewritten);
   }
 
-  cpSync(shared, join(sketchFolder, 'shared'), { recursive: true });
+  copyPart(shared, join(sketchFolder, 'shared'));
   rmSync(shared, { recursive: true });
 };
 
