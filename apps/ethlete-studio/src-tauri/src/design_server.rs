@@ -532,7 +532,173 @@ fn cli_build_is_stale(design_root: &Path, build_info: &Path) -> bool {
         return false;
     };
 
-    info.get("sourceHash").and_then(Value::as_str) != Some(design_source_hash(design_root).as_str())
+    info.get("sourceHash").and_then(Value::as_str) != Some(design_source_hash_at_head(design_root).as_str())
+}
+
+fn git_output(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .ok()?;
+
+    output.status.success().then_some(output.stdout)
+}
+
+fn blobs_at_head(dir: &Path, listed: &[(String, String)]) -> Option<Vec<Vec<u8>>> {
+    use std::io::{BufRead, Read, Write};
+
+    let mut child = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["cat-file", "--batch"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+
+    let mut stdin = child.stdin.take()?;
+    let requests: String = listed.iter().map(|(sha, _)| format!("{sha}\n")).collect();
+    let writer = std::thread::spawn(move || stdin.write_all(requests.as_bytes()));
+
+    let mut out = std::io::BufReader::new(child.stdout.take()?);
+    let mut blobs = Vec::with_capacity(listed.len());
+
+    for _ in listed {
+        let mut header = String::new();
+
+        out.read_line(&mut header).ok()?;
+
+        let size: usize = header.split_whitespace().nth(2)?.parse().ok()?;
+        let mut content = vec![0; size];
+
+        out.read_exact(&mut content).ok()?;
+        out.read_line(&mut String::new()).ok()?;
+        blobs.push(content);
+    }
+
+    writer.join().ok()?.ok()?;
+    child.wait().ok()?;
+
+    Some(blobs)
+}
+
+/// The sources `design_source_hash` reads, as HEAD commits them, in the order it feeds them. None outside a git checkout or when HEAD holds none of them.
+fn design_sources_at_head(design_root: &Path) -> Option<Vec<(String, Vec<u8>)>> {
+    let top = PathBuf::from(
+        String::from_utf8(git_output(design_root, &["rev-parse", "--show-toplevel"])?)
+            .ok()?
+            .trim(),
+    );
+    let relative = design_root
+        .canonicalize()
+        .ok()?
+        .strip_prefix(top.canonicalize().ok()?)
+        .ok()?
+        .to_path_buf();
+    let core_relative = relative.parent()?.join("cli-core");
+    let slash = |path: &Path| posix_path(&path.to_string_lossy(), std::path::MAIN_SEPARATOR);
+
+    let mut groups: Vec<(PathBuf, PathBuf, String)> = DESIGN_SOURCE_DIRS
+        .iter()
+        .map(|dir| (relative.join(dir), relative.clone(), String::new()))
+        .collect();
+
+    groups.extend(CLI_CORE_SOURCE_DIRS.iter().map(|dir| {
+        (
+            core_relative.join(dir),
+            core_relative.clone(),
+            "../cli-core/".to_string(),
+        )
+    }));
+
+    let manifests: Vec<PathBuf> = DESIGN_SOURCE_FILES.iter().map(|name| relative.join(name)).collect();
+
+    let mut args = vec![
+        "ls-tree".to_string(),
+        "-r".to_string(),
+        "-z".to_string(),
+        "--full-tree".to_string(),
+        "HEAD".to_string(),
+        "--".to_string(),
+    ];
+
+    args.extend(groups.iter().map(|(dir, _, _)| slash(dir)));
+    args.extend(manifests.iter().map(|file| slash(file)));
+
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let listing = String::from_utf8(git_output(design_root, &arg_refs)?).ok()?;
+
+    let tree: Vec<(String, String, String)> = listing
+        .split('\0')
+        .filter_map(|entry| {
+            let (meta, path) = entry.split_once('\t')?;
+            let mut fields = meta.split(' ');
+            let mode = fields.next()?;
+            let sha = fields.nth(1)?;
+
+            (mode != "120000").then(|| (path.to_string(), sha.to_string(), mode.to_string()))
+        })
+        .collect();
+
+    let mut entries: Vec<(String, String)> = Vec::new();
+
+    for (dir, root, prefix) in &groups {
+        let dir = slash(dir);
+        let root = slash(root);
+
+        let mut files: Vec<(String, String)> = tree
+            .iter()
+            .filter(|(path, _, _)| path.starts_with(&format!("{dir}/")))
+            .filter(|(path, _, _)| !path.split('/').any(|part| part == "node_modules"))
+            .filter(|(path, _, _)| !path.ends_with(".spec.ts") && !path.ends_with(".md"))
+            .map(|(path, sha, _)| {
+                let key = format!("{prefix}{}", path.strip_prefix(&format!("{root}/")).unwrap_or(path));
+
+                (key, sha.clone())
+            })
+            .collect();
+
+        files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+        entries.extend(files);
+    }
+
+    for (name, file) in DESIGN_SOURCE_FILES.iter().zip(&manifests) {
+        let file = slash(file);
+
+        if let Some((_, sha, _)) = tree.iter().find(|(path, _, _)| *path == file) {
+            entries.push((name.to_string(), sha.clone()));
+        }
+    }
+
+    if entries.is_empty() {
+        return None;
+    }
+
+    let shas: Vec<(String, String)> = entries.iter().map(|(key, sha)| (sha.clone(), key.clone())).collect();
+    let blobs = blobs_at_head(design_root, &shas)?;
+
+    Some(entries.into_iter().map(|(key, _)| key).zip(blobs).collect())
+}
+
+/// The hash the runtime records: of the sources as HEAD commits them, so an uncommitted edit is not a stale build. Outside a git checkout it hashes the files on disk.
+fn design_source_hash_at_head(design_root: &Path) -> String {
+    let Some(entries) = design_sources_at_head(design_root) else {
+        return design_source_hash(design_root);
+    };
+
+    let mut hash = Sha256::new();
+
+    for (key, content) in entries {
+        hash.update(key.as_bytes());
+        hash.update([0]);
+        hash.update(content);
+        hash.update([0]);
+    }
+
+    hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn source_files(dir: &Path) -> Vec<PathBuf> {
@@ -1276,6 +1442,72 @@ mod tests {
 
         std::fs::write(&info, "{}").expect("a file");
         assert!(cli_build_is_stale(&cli, &info));
+
+        std::fs::remove_dir_all(&root).expect("cleaned up");
+    }
+
+    fn git_in(root: &Path, args: &[&str]) {
+        let status = std::process::Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .status()
+            .expect("git runs");
+
+        assert!(status.success(), "git {args:?}");
+    }
+
+    fn git_checkout_fixture(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("ethlete-studio-{}-{name}", std::process::id()));
+
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("libs/studio/src")).expect("a directory");
+        std::fs::create_dir_all(root.join("libs/cli-core/src")).expect("a directory");
+        std::fs::write(root.join("libs/studio/src/a.ts"), "export const a = 1;").expect("a file");
+        std::fs::write(root.join("libs/studio/package.json"), r#"{"version":"1.0.0"}"#).expect("a file");
+        std::fs::write(root.join("libs/cli-core/src/c.ts"), "export const c = 1;").expect("a file");
+        git_in(&root, &["init", "-q"]);
+        git_in(&root, &["add", "."]);
+        git_in(&root, &["commit", "-q", "-m", "init"]);
+
+        root
+    }
+
+    #[test]
+    fn the_head_hash_of_a_clean_checkout_is_the_hash_of_its_files() {
+        let root = git_checkout_fixture("head-parity");
+        let design = root.join("libs/studio");
+
+        assert_eq!(design_source_hash_at_head(&design), design_source_hash(&design));
+
+        std::fs::remove_dir_all(&root).expect("cleaned up");
+    }
+
+    #[test]
+    fn a_cli_build_is_not_stale_for_an_uncommitted_edit_but_is_for_a_new_commit() {
+        let root = git_checkout_fixture("head-stale");
+        let design = root.join("libs/studio");
+        let info = root.join("build-info.json");
+
+        std::fs::write(&info, format!(r#"{{"sourceHash":"{}"}}"#, design_source_hash(&design))).expect("a file");
+        assert!(!cli_build_is_stale(&design, &info));
+
+        std::fs::write(design.join("src/a.ts"), "export const a = 2;").expect("a file");
+        std::fs::write(design.join("src/new.ts"), "export {};").expect("a file");
+        std::fs::write(root.join("libs/cli-core/src/c.ts"), "export const c = 2;").expect("a file");
+        assert!(!cli_build_is_stale(&design, &info));
+
+        git_in(&root, &["add", "."]);
+        git_in(&root, &["commit", "-q", "-m", "change"]);
+        assert!(cli_build_is_stale(&design, &info));
 
         std::fs::remove_dir_all(&root).expect("cleaned up");
     }
