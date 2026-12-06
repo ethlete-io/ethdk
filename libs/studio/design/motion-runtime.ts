@@ -331,7 +331,13 @@ export const stepMotion = (options: {
           released = true;
         },
         tracks: () => [...started.values()],
-        end: () => Math.max(lastTask, ...[...started.values()].map((track) => track.end ?? 0)),
+        end: () =>
+          Math.max(
+            lastTask,
+            ...[...started.values()].map(
+              (track) => track.end ?? track.start + Math.max(track.delay, 0) + track.duration,
+            ),
+          ),
         bounds: () => {
           const view = document.defaultView;
           const boxes = [

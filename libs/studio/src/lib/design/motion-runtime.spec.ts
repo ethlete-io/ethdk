@@ -201,6 +201,26 @@ describe('stepMotion', () => {
     Reflect.deleteProperty(document, 'getAnimations');
   });
 
+  it('ends a loop-only motion after one cycle of its loop', async () => {
+    const root = mount();
+    const loop = fakeAnimation([{ opacity: 0.4 }], 1200);
+
+    Object.assign(loop.effect.getComputedTiming(), { delay: 100, iterations: Infinity, endTime: Infinity });
+    Object.assign(document, { getAnimations: () => [loop] });
+
+    const stepped = await stepMotion({
+      root,
+      markup: states['open'] ?? '',
+      motion: { from: 'open', to: 'open', play: () => undefined },
+    });
+
+    expect(stepped.tracks().map(({ iterations, end }) => ({ iterations, end }))).toEqual([
+      { iterations: null, end: null },
+    ]);
+    expect(stepped.end()).toBe(1300);
+    Reflect.deleteProperty(document, 'getAnimations');
+  });
+
   it('runs its ctx.at steps without pausing or posing an animation once released', async () => {
     const root = mount();
     const running: ReturnType<typeof fakeAnimation>[] = [];
