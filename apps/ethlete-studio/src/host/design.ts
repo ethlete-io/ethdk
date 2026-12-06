@@ -4,6 +4,7 @@ import { fromFetch } from 'rxjs/fetch';
 import { designEvents$, designStreamIsOpen } from './design-events';
 import { preferredScheme } from './color-scheme';
 import { HostShellMissingError, hasHostShell, invokeHost$ } from './invoke';
+import { ListedMotion } from './design-motion';
 
 /** A checkout's design project: the port its design server draws at and the themes it names. */
 export type Project = {
@@ -197,6 +198,8 @@ export type ListedPart = {
   widths?: number[];
   /** The interactions each state is also drawn in besides rest. Missing from an `@ethlete/cli` older than interactions. */
   interactions?: string[];
+  /** The motions the part declares between its states. Missing without any or from an `@ethlete/cli` older than motions. */
+  motions?: Record<string, ListedMotion>;
   /** The states drawn as one table in rest, a row and a column label for each. Missing without a `grid` or from an `@ethlete/cli` older than grids. */
   grid?: { columns: string[]; rows: string[]; cells: { row: string; column: string; state: string }[] };
   /** The groups of the part's states in flow order, each a row under its label. Missing without `groups` or from an `@ethlete/cli` older than state groups. */

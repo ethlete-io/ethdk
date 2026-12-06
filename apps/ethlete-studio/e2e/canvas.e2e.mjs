@@ -66,7 +66,7 @@ const zoomFixture = args.includes('--zoom-fixture') || args.includes('--prepare-
 const engine = args.includes('--engine') ? args[args.indexOf('--engine') + 1] : 'chromium';
 const pageGroups = args.includes('--page') ? args[args.indexOf('--page') + 1].split('|') : undefined;
 const VIEWS = {
-  system: ['System', 'Edited', 'Inbox', 'Flows part'],
+  system: ['System', 'Edited', 'Inbox', 'Flows part', 'Motion'],
   sketches: ['Sketches', 'Wide', 'Zoom', 'Merge', 'Discard'],
   flow: ['Flow'],
 };
@@ -249,6 +249,12 @@ const PAGES = [
       movedCameras: { 'sdk components/notification': { x: -20000, y: -20000, zoom: 1 } },
     },
     shows: 'ethlete-system-view ethlete-open-points-chip',
+    hides: 'ethlete-sketch-view',
+  },
+  {
+    name: 'Motion',
+    view: { systemProduct: 'sdk', systemEntry: 'components/textarea' },
+    shows: 'ethlete-system-view ethlete-motion-strip [data-motion="hover-in"]',
     hides: 'ethlete-sketch-view',
   },
   {
@@ -1802,6 +1808,83 @@ const withEditSketch = async (page, designPort, run, edited = { part: EDIT_PART,
 };
 
 const CASES = [
+  {
+    name: 'a motion shows its keyframe strip, and its timeline drives the live frame',
+    pages: ['Motion'],
+    run: async (page) => {
+      const strip = 'ethlete-system-view ethlete-motion-strip';
+      const keyframe = page.locator(`${strip} [data-motion="hover-in"] [data-motion-keyframe]`).first();
+
+      try {
+        await keyframe.waitFor({ timeout: 90_000 });
+      } catch {
+        const error = await page
+          .locator(`${strip} [data-motion-error]`)
+          .textContent()
+          .catch(() => null);
+
+        return { ok: false, detail: `no keyframe in the strip${error ? `: ${error}` : ''}` };
+      }
+
+      const hit = await keyframe.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+
+        return {
+          rect: [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(','),
+          covered: top && !element.contains(top) ? `${top.tagName.toLowerCase()}.${top.className}`.slice(0, 120) : null,
+        };
+      });
+
+      if (hit.covered) return { ok: false, detail: `the keyframe at ${hit.rect} lies under ${hit.covered}` };
+
+      await keyframe.click();
+      try {
+        await page.locator(`${strip} [data-motion-driven]`).waitFor({ timeout: 60_000 });
+      } catch {
+        return { ok: false, detail: 'the timeline opened, but the live frame never answered ready' };
+      }
+
+      const slider = page.locator(`${strip} [data-motion-timeline] [role="slider"]`);
+      const listening = await Promise.all(
+        page.frames().map((frame) =>
+          frame
+            .evaluate(() => {
+              window.__motionSeeks = [];
+              window.addEventListener('message', ({ data }) => {
+                if (data?.type === 'design-explore:motion-seek') window.__motionSeeks.push(data.ms);
+              });
+
+              return true;
+            })
+            .catch(() => false),
+        ),
+      );
+      const seeks = async () =>
+        (
+          await Promise.all(
+            page.frames().map((frame) => frame.evaluate(() => window.__motionSeeks ?? []).catch(() => [])),
+          )
+        ).flat();
+      const timeText = () => page.locator(`${strip} [data-motion-time]`).textContent();
+
+      await slider.focus();
+      await page.keyboard.press('End');
+      await page.waitForTimeout(SETTLE_MS);
+      const endText = await timeText();
+      await page.keyboard.press('Home');
+      await page.waitForTimeout(SETTLE_MS);
+      const startText = await timeText();
+      const end = Number(endText?.match(/\/\s*(\d+)/)?.[1]);
+      const heard = await seeks();
+      const ok = end > 0 && heard.includes(end) && heard.at(-1) === 0;
+
+      return {
+        ok,
+        detail: `${listening.filter(Boolean).length} frame(s) listened; slider ${endText?.trim()} → ${startText?.trim()}, live frame heard seeks ${heard.join(',') || 'none'}`,
+      };
+    },
+  },
   {
     name: 'zoomed in, a state group heading sits close under the row above and the zoom keeps its frame',
     pages: ['Groups'],

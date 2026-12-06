@@ -1,0 +1,16 @@
+export const MOTION_LABELS = {
+  title: 'Bewegungen',
+  reducedTitle: 'Die Bewegungen mit reduzierter Bewegung zeichnen',
+  reduced: 'Reduziert',
+  keyframeAlt: (name: string, ms: number) => `${name} bei ${ms} ms`,
+  ms: (ms: number) => `${ms} ms`,
+  timeOf: (ms: number, end: number) => `${ms} / ${end} ms`,
+  drawing: 'Wird gezeichnet …',
+  driven: 'im Live-Frame',
+  close: 'Schließen',
+  pause: 'Pause',
+  play: 'Abspielen',
+  time: 'Zeit',
+  noAnimation: 'Keine Animation gelaufen.',
+  modes: { full: 'voll', reduced: 'reduziert' },
+} as const;

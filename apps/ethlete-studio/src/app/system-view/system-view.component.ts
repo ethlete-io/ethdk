@@ -108,6 +108,7 @@ import { RememberedTreeScrollDirective } from './remembered-tree-scroll.directiv
 import { injectAgentMcpDialog } from '../agent-mcp/agent-mcp-dialog';
 import { COMMAND_PALETTE_LABELS, SHELL_LABELS, DESIGN_SERVER_LABELS } from '../i18n/shell-labels';
 import { SYSTEM_LABELS, TREE_ROW_LABELS } from '../i18n/system-labels';
+import { MotionStripComponent } from './motion-strip.component';
 import { START_LABELS, StartBase, StartColors } from '../i18n/start-labels';
 import { PageShell, PageShellAction } from './page-shell';
 import { createExceptionStore } from './exception-store';
@@ -170,7 +171,7 @@ const failsToLoad = (problems: { rule: string }[]) => problems.some((problem) =>
   selector: 'ethlete-system-view',
   template: `
     <ng-template #shellCanvas let-threadCard>
-      <main class="relative grid size-full min-h-0 min-w-0">
+      <main class="relative grid size-full min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto]">
         @if (part()) {
           <ethlete-design-canvas
             #partCanvas
@@ -198,6 +199,22 @@ const failsToLoad = (problems: { rule: string }[]) => problems.some((problem) =>
               />
             }
           </ethlete-design-canvas>
+          @if (partMotions(); as motions) {
+            @if (port(); as port) {
+              <ethlete-motion-strip
+                [port]="port"
+                [product]="product()?.name ?? ''"
+                [part]="part()?.key ?? ''"
+                [motions]="motions"
+                [presets]="presetNames()"
+                [surface]="surface()"
+                [color]="color()"
+                [revision]="productsRevision()"
+                [canvas]="partCanvas"
+                class="ms-(--st-shell-inset-left) max-h-[45vh] overflow-y-auto"
+              />
+            }
+          }
         }
       </main>
     </ng-template>
@@ -418,6 +435,7 @@ const failsToLoad = (problems: { rule: string }[]) => problems.some((problem) =>
     SystemPageComponent,
     SketchesComponent,
     CommentDraftComponent,
+    MotionStripComponent,
   ],
   providers: [provideCommentStore(), provideCommandPaletteStore()],
   // On body, not document: a hover tooltip's Escape dismissal prevents the event on <html>, before document.
@@ -472,7 +490,7 @@ export class SystemViewComponent {
 
   private flowView = viewChild<FlowViewComponent>('flowView');
 
-  private productsRevision = computed(() => this.lists().products);
+  protected productsRevision = computed(() => this.lists().products);
 
   private callsRevision = computed(() => this.lists().calls);
   private sketchesRevision = computed(() => this.lists().sketches);
@@ -972,6 +990,12 @@ export class SystemViewComponent {
 
     return listed ? { key: partKeyOf(listed), listed } : null;
   });
+  protected partMotions = computed(() => {
+    const motions = this.part()?.listed.motions;
+
+    return motions && Object.keys(motions).length > 0 ? motions : null;
+  });
+  protected presetNames = computed(() => Object.keys(this.product()?.presets ?? {}));
 
   private openPointReads = toSignal(
     toObservable(
