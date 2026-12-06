@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
+import { threadId, Worker } from 'worker_threads';
 import { withProductLock, writeDecisionFile } from './product-lock';
 
 const LOCK_MODULE = resolve(__dirname, 'product-lock.ts');
@@ -52,6 +53,24 @@ const runChild = (args: string[]) =>
     const child = spawn(process.execPath, ['-e', childScript, ...args], { stdio: 'inherit' });
 
     child.on('exit', (code) => done(code));
+  });
+
+const workerScript = `
+const { createJiti } = require(${JSON.stringify(JITI)});
+const { workerData, parentPort } = require('worker_threads');
+const { withProductLock } = createJiti(${JSON.stringify(LOCK_MODULE)})(${JSON.stringify(LOCK_MODULE)});
+withProductLock(workerData.dir, () => {
+  parentPort.postMessage('locked');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+});
+`;
+
+const workerHoldingLockOf = (dir: string) =>
+  new Promise<Worker>((done, fail) => {
+    const worker = new Worker(workerScript, { eval: true, workerData: { dir } });
+
+    worker.once('message', () => done(worker));
+    worker.once('error', fail);
   });
 
 const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid ?? 0;
@@ -139,7 +158,9 @@ describe('withProductLock and writeDecisionFile', () => {
     mkdirSync(join(lock, '..'), { recursive: true });
     writeFileSync(lock, `${deadPid()}\n`);
 
-    expect(withProductLock({ dir, waitMs: 200 }, () => readFileSync(lock, 'utf8'))).toBe(`${process.pid}\n`);
+    expect(withProductLock({ dir, waitMs: 200 }, () => readFileSync(lock, 'utf8'))).toBe(
+      `${process.pid} ${threadId}\n`,
+    );
     expect(existsSync(lock)).toBe(false);
   });
 
@@ -152,6 +173,31 @@ describe('withProductLock and writeDecisionFile', () => {
 
     expect(() => withProductLock({ dir, waitMs: 100 }, () => 'ran')).toThrow(`locked by pid ${process.pid}`);
     expect(readFileSync(lock, 'utf8')).toBe(`${process.pid}\n`);
+  });
+
+  it('respects the lock of a live worker thread and names it', async () => {
+    const dir = productDirOf();
+    const worker = await workerHoldingLockOf(dir);
+
+    try {
+      expect(() => withProductLock({ dir, waitMs: 100 }, () => 'ran')).toThrow(
+        `locked by pid ${process.pid} thread ${worker.threadId}`,
+      );
+    } finally {
+      await worker.terminate();
+    }
+  });
+
+  it('takes over the lock a worker thread left when it was terminated while holding it', async () => {
+    const dir = productDirOf();
+    const lock = join(dir, '..', '..', 'cache', 'p', 'decisions.lock');
+    const worker = await workerHoldingLockOf(dir);
+
+    await worker.terminate();
+
+    expect(existsSync(lock)).toBe(true);
+    expect(withProductLock({ dir, waitMs: 200 }, () => 'ran')).toBe('ran');
+    expect(existsSync(lock)).toBe(false);
   });
 
   it('lets a child the holder waits on in a sync spawn run under its lock', () => {

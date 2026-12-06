@@ -11,6 +11,7 @@ import {
   writeSync,
 } from 'fs';
 import { basename, dirname, resolve } from 'path';
+import { threadId } from 'worker_threads';
 import { writeChangedDesignFile } from './design-file';
 import { productCacheDirOf } from './product';
 import { hasJournal, recoverJournal } from './write-journal';
@@ -21,6 +22,14 @@ const WAIT_MS = 10_000;
 const UNWRITTEN_GRACE_MS = 5_000;
 
 const heldLocks = new Map<string, number>();
+const exitedThreads = new Set<number>();
+
+process.on('worker', (worker) => {
+  const workerThreadId = worker.threadId;
+
+  worker.once('exit', () => exitedThreads.add(workerThreadId));
+});
+
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
 
 const sleepSync = (ms: number) => Atomics.wait(sleeper, 0, 0, ms);
@@ -35,14 +44,28 @@ const canonicalDirOf = (dir: string) => {
 
 const lockFileOf = (productDir: string) => resolve(productCacheDirOf(resolve(productDir)), LOCK_FILE);
 
-const holderPidOf = (lockFile: string): number | null | 'gone' => {
-  try {
-    const pid = Number.parseInt(readFileSync(lockFile, 'utf8'), 10);
+type Holder = { pid: number; threadId: number | null };
 
-    return Number.isInteger(pid) && pid > 0 ? pid : null;
+const contentOf = (lockFile: string) => {
+  try {
+    return readFileSync(lockFile, 'utf8');
   } catch {
-    return 'gone';
+    return null;
   }
+};
+
+const holderIn = (content: string): Holder | null => {
+  const [pid = Number.NaN, thread = Number.NaN] = content.trim().split(/\s+/).map(Number);
+
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+
+  return { pid, threadId: Number.isInteger(thread) && thread >= 0 ? thread : null };
+};
+
+const holderPidOf = (lockFile: string) => {
+  const content = contentOf(lockFile);
+
+  return content === null ? null : (holderIn(content)?.pid ?? null);
 };
 
 const isAlive = (pid: number) => {
@@ -55,8 +78,13 @@ const isAlive = (pid: number) => {
   }
 };
 
-const isStale = (lockFile: string, pid: number | null) => {
-  if (pid !== null) return !isAlive(pid);
+// A worker this thread started is known dead once it exits; a holder thread this thread did not start counts as alive.
+const isStale = (lockFile: string, holder: Holder | null) => {
+  if (holder !== null)
+    return (
+      !isAlive(holder.pid) ||
+      (holder.pid === process.pid && holder.threadId !== null && exitedThreads.has(holder.threadId))
+    );
 
   try {
     return Date.now() - statSync(lockFile).mtimeMs > UNWRITTEN_GRACE_MS;
@@ -65,12 +93,18 @@ const isStale = (lockFile: string, pid: number | null) => {
   }
 };
 
+const holderNameOf = (holder: Holder | null) => {
+  if (holder === null) return 'a process that has not written its pid';
+
+  return holder.threadId === null ? `pid ${holder.pid}` : `pid ${holder.pid} thread ${holder.threadId}`;
+};
+
 const tryCreate = (lockFile: string) => {
   try {
     const fd = openSync(lockFile, 'wx');
 
     try {
-      writeSync(fd, `${process.pid}\n`);
+      writeSync(fd, `${process.pid} ${threadId}\n`);
     } finally {
       closeSync(fd);
     }
@@ -83,7 +117,7 @@ const tryCreate = (lockFile: string) => {
   }
 };
 
-const takeOver = (lockFile: string, stalePid: number | null) => {
+const takeOver = (lockFile: string, stale: string) => {
   const moved = `${lockFile}.${process.pid}.stale`;
 
   try {
@@ -93,7 +127,7 @@ const takeOver = (lockFile: string, stalePid: number | null) => {
   }
 
   // The rename can catch a fresh lock that another process created after this one read the stale pid: put it back.
-  if (holderPidOf(moved) !== stalePid) {
+  if (contentOf(moved) !== stale) {
     try {
       linkSync(moved, lockFile);
     } catch (error) {
@@ -128,17 +162,20 @@ const acquire = (productDir: string, waitMs: number) => {
   for (;;) {
     if (tryCreate(lockFile)) return lockFile;
 
-    const pid = holderPidOf(lockFile);
+    const content = contentOf(lockFile);
 
-    if (pid === 'gone') continue;
-    if (isStale(lockFile, pid)) {
-      takeOver(lockFile, pid);
+    if (content === null) continue;
+
+    const holder = holderIn(content);
+
+    if (isStale(lockFile, holder)) {
+      takeOver(lockFile, content);
       continue;
     }
 
     if (Date.now() >= deadline)
       throw new Error(
-        `the design files of ${productDir} are locked by ${pid === null ? 'a process that has not written its pid' : `pid ${pid}`} (${lockFile}) - wait for it to finish, or stop it`,
+        `the design files of ${productDir} are locked by ${holderNameOf(holder)} (${lockFile}) - wait for it to finish, or stop it`,
       );
 
     sleepSync(10 + Math.floor(Math.random() * 15));
@@ -149,7 +186,7 @@ const acquire = (productDir: string, waitMs: number) => {
  * Runs `run` while this process holds the write lock of a product's `ready.json`, `merged.json` and `sketch.json`
  * files, so a read-modify-write of them cannot interleave with another process. Re-entrant within one process and in
  * the child processes it spawns while holding the lock; waits up to `waitMs` (10 s) for another holder, takes over the
- * lock of a dead pid, and throws naming the holder otherwise. A child runs under the lock only while the holder waits
+ * lock of a dead pid or of a worker thread this thread started that has exited, and throws naming the holder otherwise. A child runs under the lock only while the holder waits
  * on it synchronously: a child that outlives the holder's `run` writes beside it.
  */
 export const withProductLock = <T>(product: string | { dir: string; waitMs?: number }, run: () => T): T => {
