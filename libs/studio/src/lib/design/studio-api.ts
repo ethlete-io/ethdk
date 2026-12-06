@@ -97,7 +97,7 @@ import {
   unchangedForFoldOf,
 } from './system/sketch/unchanged-states';
 import { LeftOutShot, leftOutLineOf, LISTING_LOG_ENV, shotFramesOf } from './system/sketch/shot-frames';
-import { trace } from './trace-log';
+import { trace, traced, tracing } from './trace-log';
 import { SketchVariant } from './system/system-modules';
 
 export const SKETCHES_PATH = '/__design/sketches';
@@ -386,13 +386,14 @@ const partTargetsOf = async ({
   product,
   sketch,
   part,
-  load,
+  load: loadPart,
   errorLocationOf,
   pictureOf,
   keptStates,
   signal,
   compare,
   drawUnsized,
+  listingName,
 }: {
   product: ResolvedProduct;
   sketch: Sketch;
@@ -404,7 +405,16 @@ const partTargetsOf = async ({
   signal?: AbortSignal;
   compare: boolean;
   drawUnsized: boolean;
+  listingName: string;
 }) => {
+  const traceTargets = tracing();
+  const traceTarget = <T>(step: string, run: () => Promise<T>) =>
+    traceTargets ? traced(`${listingName}: targets ${sketch.target} ${part} ${step}`, run) : run();
+  const load: VariantPartLoader | undefined =
+    loadPart &&
+    (traceTargets
+      ? (options) => traceTarget(`module ${options.sketch?.variant ?? 'current'}`, () => loadPart(options))
+      : loadPart);
   const currentPart = product.parts.find((entry) => partKeyOf(entry) === part);
   const currentFile = currentPart?.file;
   const current =
@@ -441,7 +451,11 @@ const partTargetsOf = async ({
       states,
       ...('widths' in details ? { widths: details.widths } : {}),
       interactions,
-      ...(compare ? await comparedOf({ product, sketch, variant, load, pictureOf, keptStates, part, problem }) : {}),
+      ...(compare
+        ? await traceTarget(`compare ${variant}`, () =>
+            comparedOf({ product, sketch, variant, load, pictureOf, keptStates, part, problem }),
+          )
+        : {}),
       ...(problem || !current || current.problem
         ? {}
         : { changes: variantChangesOf({ current, drawn: { states, note } }) }),
@@ -459,15 +473,17 @@ const partTargetsOf = async ({
 
   const leftOut: LeftOutShot[] = [];
   const frames = pictureOf
-    ? await shotFramesOf({
-        product,
-        sketch,
-        part,
-        drawn,
-        pictureOf,
-        drawUnsized,
-        onLeftOut: (shot) => leftOut.push(shot),
-      })
+    ? await traceTarget('shot frames', () =>
+        shotFramesOf({
+          product,
+          sketch,
+          part,
+          drawn,
+          pictureOf,
+          drawUnsized,
+          onLeftOut: (shot) => leftOut.push(shot),
+        }),
+      )
     : [];
 
   if (leftOut.length > 0 && process.env[LISTING_LOG_ENV] === '1')
@@ -489,6 +505,7 @@ const targetsOf = async (options: {
   signal?: AbortSignal;
   compare: boolean;
   drawUnsized: boolean;
+  listingName: string;
 }) => {
   const comparedContent = options.drawUnsized ? sketchContentOf(options.sketch) : null;
   const parts = await inTurns({ items: options.sketch.targets, signal: options.signal }, (part) =>
@@ -640,6 +657,7 @@ const listingOf = async ({
           signal,
           compare,
           drawUnsized: compare && only !== null,
+          listingName: progress.name,
         }),
   );
   trackListingBranch(targetsListed, { progress, branch: 'targets' });

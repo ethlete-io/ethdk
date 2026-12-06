@@ -1,6 +1,6 @@
 import { TypecheckResult } from '../../typecheck';
 import { isEditOldBaseFile } from './edit-old-base-folder';
-import { ruleProblemsOf } from '../check-system';
+import { ruleProblemsOf, tracedRuleProblemsOf } from '../check-system';
 import { Problem } from '../problem';
 import { dirname, relative } from 'path';
 import { partDependenciesOf } from '../imports';
@@ -329,7 +329,9 @@ export const openSketchProblemsOf = (
   const sketches = tracedSync(`open sketches ${product.name} listSketches`, () =>
     listSketches({ productDir: product.dir, product: product.name }),
   );
-  const productProblems = tracedSync(`open sketches ${product.name} ruleProblemsOf`, () => ruleProblemsOf(product));
+  const productProblems = tracedSync(`open sketches ${product.name} ruleProblemsOf`, () =>
+    tracedRuleProblemsOf(product),
+  );
 
   return {
     unreadable: sketches.flatMap((sketch): Problem[] =>

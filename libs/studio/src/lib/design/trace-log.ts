@@ -64,14 +64,17 @@ const cpuMs = () => {
 export const threadCpuSinceStart = () => `cpu ${Math.round(cpuMs())} ms`;
 
 /** Runs `run` and traces its wall time and this thread's CPU time, as `<name> wall <ms> ms, cpu <ms> ms`. */
-export const tracedSync = <T>(name: string, run: () => T): T => {
+export const tracedSync = <T>(span: string | { name: string; minWallMs: number }, run: () => T): T => {
   if (!tracing()) return run();
 
+  const { name, minWallMs } = typeof span === 'string' ? { name: span, minWallMs: 0 } : span;
   const wallStart = performance.now();
   const cpuStart = cpuMs();
   const value = run();
 
-  trace(`${name} wall ${Math.round(performance.now() - wallStart)} ms, cpu ${Math.round(cpuMs() - cpuStart)} ms`);
+  const wallMs = performance.now() - wallStart;
+
+  if (wallMs >= minWallMs) trace(`${name} wall ${Math.round(wallMs)} ms, cpu ${Math.round(cpuMs() - cpuStart)} ms`);
 
   return value;
 };

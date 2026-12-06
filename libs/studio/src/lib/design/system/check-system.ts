@@ -130,6 +130,7 @@ import { TypecheckResult } from '../typecheck';
 import { leftoverGateFilesWarningOf } from './leftover-gate-files';
 import { uncommittedDecisionsWarningOf } from './uncommitted-decisions';
 import { timedPhase } from '../phase-timing';
+import { tracedSync } from '../trace-log';
 import { developerPartLinesOf } from './part-builder';
 import { createRunDraw, WarmDraw } from '../warm-draw';
 
@@ -288,15 +289,32 @@ const uncomparedOf = (options: {
     (problem) => !isInBasePart(options.product, problem.file),
   );
 
-/** The resolution problems, then those of every static rule; with `only`, the class rules skip files outside those parts. */
-export const ruleProblemsOf = (product: ResolvedProduct, only?: readonly string[]): Problem[] => [
+const staticProblemsOf = ({
+  product,
+  only,
+  traceSlowRules,
+}: {
+  product: ResolvedProduct;
+  only?: readonly string[];
+  traceSlowRules?: boolean;
+}): Problem[] => [
   ...product.problems,
   ...RULES.flatMap((rule) => {
     const scoped = PART_SCOPED_RULES.find((candidate) => candidate === rule);
+    const run = () => (scoped ? scoped(product, only) : rule(product));
 
-    return scoped ? scoped(product, only) : rule(product);
+    return traceSlowRules
+      ? tracedSync({ name: `ruleProblemsOf ${product.name} ${rule.name}`, minWallMs: 50 }, run)
+      : run();
   }),
 ];
+
+/** The resolution problems, then those of every static rule; with `only`, the class rules skip files outside those parts. */
+export const ruleProblemsOf = (product: ResolvedProduct, only?: readonly string[]): Problem[] =>
+  staticProblemsOf({ product, only });
+
+export const tracedRuleProblemsOf = (product: ResolvedProduct): Problem[] =>
+  staticProblemsOf({ product, traceSlowRules: true });
 
 /**
  * Build-ready inputs from the open points of `points`, read without a draw by default, and the static rule `problems`
