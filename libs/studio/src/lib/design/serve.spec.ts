@@ -1173,7 +1173,7 @@ describe('the design server for sketches and comments', () => {
     ]);
   });
 
-  it('answers the quick sketch list with the targets but without problems or pictures, and the full one with both', async () => {
+  it('lists sketch targets quickly and serves problems and comparisons as they become available', async () => {
     const target = acme();
 
     readySketch(target);
@@ -1182,7 +1182,7 @@ describe('the design server for sketches and comments', () => {
     const { ask } = await serveAcme(target, (id) => {
       loaded.push(id);
 
-      return { default: { states: { one: {} } } };
+      return { default: { states: { one: {} }, render: () => ({ body: 'x' }) } };
     });
     type Listed = {
       sketches: {
@@ -1208,11 +1208,14 @@ describe('the design server for sketches and comments', () => {
 
     const full = (await ask('/__design/sketches', '?product=acme')).body as Listed;
 
-    expect(full.sketches[0]?.targets?.map(({ unchanged }) => unchanged)).toEqual([
-      expect.any(Array),
-      expect.any(Array),
-    ]);
+    expect(full.sketches[0]?.targets?.map(({ unchanged }) => unchanged)).toEqual([undefined, undefined]);
     expect(full.sketches[0]?.problems).toEqual(expect.any(Array));
+
+    await vi.waitFor(async () => {
+      const compared = (await ask('/__design/sketches', '?product=acme&comparisons=kept')).body as Listed;
+
+      expect(compared.sketches[0]?.targets?.map(({ unchanged }) => unchanged)).toEqual([['one'], ['one']]);
+    });
   });
 
   const gatedSketchModules = () => {

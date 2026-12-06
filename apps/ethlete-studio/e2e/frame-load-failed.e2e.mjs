@@ -537,7 +537,9 @@ const failedSketchModule = async (context) => {
 
 const everyPageFrameDraws = async (context) => {
   const { page, designPort } = context;
-  const listed = await (await fetch(`http://[::1]:${designPort}/__design/sketches?product=studio`)).json();
+  const listed = await (
+    await fetch(`http://[::1]:${designPort}/__design/sketches?product=studio&comparisons=wait`)
+  ).json();
   const sketch = listed.sketches.find((candidate) => candidate.target === PAGE_TARGET);
   const unloaded = sketch.targets
     .filter((target) => target.error)
@@ -666,9 +668,9 @@ const abandonedListingLeavesQueue = async (context) => {
   await page.waitForTimeout(CHANGE_SETTLE_MS);
 
   const asker = new AbortController();
-  const listing = fetch(`http://[::1]:${designPort}/__design/sketches?product=studio`, { signal: asker.signal }).catch(
-    () => undefined,
-  );
+  const listing = fetch(`http://[::1]:${designPort}/__design/sketches?product=studio&comparisons=wait`, {
+    signal: asker.signal,
+  }).catch(() => undefined);
   const deadline = Date.now() + QUEUED_TIMEOUT_MS;
   let queued = (await queueOfChild(designPort)).queued;
 

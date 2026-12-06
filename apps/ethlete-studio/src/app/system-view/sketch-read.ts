@@ -158,12 +158,14 @@ export const sketchRead$ = ({
     const names = started(listedOnly$({ port, product }));
     const quick = started(listedSketches$({ port, product, quick: true }));
     const openedCompare = opened ? started(openedListed$({ port, product, opened })) : null;
-    const full$ = listedSketches$({ port, product }).pipe(share());
+    const full$ = listedSketches$({ port, product, kept: opened !== null }).pipe(share());
     const productListings$ = full$.pipe(
       expand(({ comparisons, comparing }) =>
         comparisons === 'kept' && (comparing?.length ?? 0) > 0
           ? timer(KEPT_LIST_REFRESH_MS).pipe(
-              switchMap(() => listedSketches$({ port, product }).pipe(retry({ delay: KEPT_LIST_REFRESH_MS }))),
+              switchMap(() =>
+                listedSketches$({ port, product, kept: true }).pipe(retry({ delay: KEPT_LIST_REFRESH_MS })),
+              ),
             )
           : EMPTY,
       ),

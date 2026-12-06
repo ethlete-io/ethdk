@@ -286,6 +286,8 @@ const commentOf = ({
 };
 
 type PartFacts = { states: string[]; note: string | null };
+type ListingCompare = 'background' | 'kept' | 'wait';
+type DeferredCompare = () => Promise<unknown>;
 
 const variantChangesOf = ({ current, drawn }: { current: PartFacts; drawn: PartFacts }) => ({
   added: drawn.states.filter((state) => !current.states.includes(state)),
@@ -352,9 +354,14 @@ const keptOf = async (options: {
   variant: string;
   part: string;
   pictured: boolean;
+  completeOnly?: boolean;
 }) => {
   const kept = await keptComparisonOf(options);
+  if (options.completeOnly && !kept) return {};
+
   const rests = await keptSameAsRestOf(options);
+  if (options.completeOnly && !rests) return {};
+
   const restSizes = await keptSameAsRestAtSizesOf(options);
 
   return {
@@ -401,6 +408,7 @@ const partTargetsOf = async ({
   keptStates,
   signal,
   compare,
+  deferred,
   drawUnsized,
   listingName,
 }: {
@@ -412,7 +420,8 @@ const partTargetsOf = async ({
   pictureOf?: PictureOf;
   keptStates?: KeptStates;
   signal?: AbortSignal;
-  compare: boolean;
+  compare: ListingCompare;
+  deferred?: DeferredCompare[];
   drawUnsized: boolean;
   listingName: string;
 }) => {
@@ -440,7 +449,7 @@ const partTargetsOf = async ({
       : null;
 
   const traceTurn =
-    traceTargets && compare
+    traceTargets && compare !== 'kept'
       ? (variant: string, waitedMs: number) =>
           trace(`${targetName} compare ${variant} pre-start event-loop wait ${waitedMs} ms`)
       : undefined;
@@ -467,9 +476,14 @@ const partTargetsOf = async ({
       });
 
       const name = `${targetName} compare ${variant}`;
-      const compareVariant = () => comparedOf({ product, sketch, variant, load, pictureOf, keptStates, part, problem });
+      const compareVariant = () => {
+        const run = () => comparedOf({ product, sketch, variant, load, pictureOf, keptStates, part, problem });
+
+        return traceTurn ? withCompareTrace(name, () => traced({ name }, run)) : run();
+      };
 
       if (traceTurn) trace(`${name} pre-start module read ${Math.round(performance.now() - reading)} ms`);
+      if (!problem) deferred?.push(compareVariant);
 
       return {
         part,
@@ -477,9 +491,7 @@ const partTargetsOf = async ({
         states,
         ...('widths' in details ? { widths: details.widths } : {}),
         interactions,
-        ...(compare
-          ? await (traceTurn ? withCompareTrace(name, () => traced({ name }, compareVariant)) : compareVariant())
-          : {}),
+        ...(compare === 'wait' ? await compareVariant() : {}),
         ...(problem || !current || current.problem
           ? {}
           : { changes: variantChangesOf({ current, drawn: { states, note } }) }),
@@ -528,7 +540,8 @@ const targetsOf = async (options: {
   pictureOf?: PictureOf;
   keptStates?: KeptStates;
   signal?: AbortSignal;
-  compare: boolean;
+  compare: ListingCompare;
+  deferred?: DeferredCompare[];
   drawUnsized: boolean;
   listingName: string;
 }) => {
@@ -553,17 +566,20 @@ const currentTargetsOf = async ({
   listed,
   compare,
   content,
+  comparing,
 }: {
   asked: Asked;
   product: ResolvedProduct;
   sketch: Sketch;
   listed: Awaited<ReturnType<typeof targetsOf>>;
-  compare: boolean;
+  compare: ListingCompare;
   content: string | null;
+  comparing: boolean;
 }) => {
   const { targets, comparedContent } = listed;
 
-  if (compare && (comparedContent === null || comparedContent === content)) return withEditUnchanged(sketch, targets);
+  if (compare === 'wait' && (comparedContent === null || comparedContent === content))
+    return withEditUnchanged(sketch, targets);
 
   const current = await Promise.all(
     targets.map(async (entry) => {
@@ -571,10 +587,17 @@ const currentTargetsOf = async ({
 
       return {
         ...entry,
-        ...(compare
+        ...(compare === 'wait'
           ? { unchanged: undefined, crops: undefined, sameAsRest: undefined, sameAsRestAtSizes: undefined }
           : {}),
-        ...(await keptOf({ product, sketch, variant: entry.variant, part: entry.part, pictured: !!asked.pictureOf })),
+        ...(await keptOf({
+          product,
+          sketch,
+          variant: entry.variant,
+          part: entry.part,
+          pictured: !!asked.pictureOf,
+          completeOnly: comparing,
+        })),
       };
     }),
   );
@@ -637,13 +660,15 @@ const listingOf = async ({
   product,
   light,
   compare,
+  deferred,
   signal,
   progress,
 }: {
   asked: Asked;
   product: ResolvedProduct;
   light: boolean;
-  compare: boolean;
+  compare: ListingCompare;
+  deferred?: DeferredCompare[];
   signal: AbortSignal;
   progress: ListingProgress;
 }) => {
@@ -661,8 +686,8 @@ const listingOf = async ({
         ),
     { since },
   );
-  const comparing = compare ? [] : comparingOf({ checkout: target, product: product.name, sketches });
-  if (compare && asked.pictureOf) asked.warmRenderer?.();
+  const comparing = compare === 'wait' ? [] : comparingOf({ checkout: target, product: product.name, sketches });
+  if (compare !== 'kept' && asked.pictureOf) asked.warmRenderer?.();
 
   const { pictureOf } = asked;
   const listingPictureOf: PictureOf | undefined =
@@ -681,7 +706,8 @@ const listingOf = async ({
           keptStates: asked.keptStates,
           signal,
           compare,
-          drawUnsized: compare && only !== null,
+          ...(deferred ? { deferred } : {}),
+          drawUnsized: compare === 'wait' && only !== null,
           listingName: progress.name,
         }),
   );
@@ -709,9 +735,17 @@ const listingOf = async ({
 
   const listedSketches = await oneTurnEach({ items: sketches, signal }, async (sketch, index) => {
     const listedTargets = sketchTargets[index] ?? null;
-    const content = !compare || only !== null ? sketchContentOf(sketch) : null;
+    const content = compare !== 'wait' || only !== null ? sketchContentOf(sketch) : null;
     const targets = listedTargets
-      ? await currentTargetsOf({ asked, product, sketch, listed: listedTargets, compare, content })
+      ? await currentTargetsOf({
+          asked,
+          product,
+          sketch,
+          listed: listedTargets,
+          compare,
+          content,
+          comparing: comparing.includes(sketch.target),
+        })
       : null;
     const unchanged = checked && targets ? noChangedStateProblemsOf({ sketch, targets }) : [];
     const variants = checked?.variants.filter((entry) => entry.target === sketch.target) ?? [];
@@ -756,12 +790,13 @@ const listingOf = async ({
     body: {
       sketches: listedSketches,
       unreadable: unreadable.map((problem) => problemOf({ target, problem })),
-      ...(!light && !compare ? { comparisons: 'kept', comparing } : {}),
+      ...(!light && compare !== 'wait' ? { comparisons: 'kept', comparing } : {}),
     },
   };
 };
 
 const runningListings = new Map<string, ReturnType<typeof startedListing>>();
+const stopBackgroundCompares = new Map<string, () => void>();
 let listingsStarted = 0;
 
 type RunningCompare = { checkout: string; product: string; sketch: string | null };
@@ -780,7 +815,11 @@ const comparingOf = ({ checkout, product, sketches }: { checkout: string; produc
  * Lets the next sketch listing start anew instead of joining one that started before a file changed. A running listing
  * still answers the requests that already joined it.
  */
-export const detachRunningListings = () => runningListings.clear();
+export const detachRunningListings = () => {
+  for (const stop of stopBackgroundCompares.values()) stop();
+  stopBackgroundCompares.clear();
+  runningListings.clear();
+};
 
 const startedListing = ({
   key,
@@ -793,7 +832,7 @@ const startedListing = ({
   asked: Asked;
   product: ResolvedProduct;
   light: boolean;
-  compare: boolean;
+  compare: ListingCompare;
 }) => {
   const stop = new AbortController();
   const startedAt = Date.now();
@@ -819,32 +858,71 @@ const startedListing = ({
     );
   };
   const pendingLog = timer(50_000).subscribe(logPending);
-  const running: RunningCompare | null = compare
-    ? { checkout: asked.target, product: product.name, sketch: asked.url.searchParams.get('sketch') }
-    : null;
+  const deferred: DeferredCompare[] | undefined =
+    compare === 'background' && !stopBackgroundCompares.has(key) ? [] : undefined;
+  const running: RunningCompare | null =
+    compare === 'wait' || deferred
+      ? { checkout: asked.target, product: product.name, sketch: asked.url.searchParams.get('sketch') }
+      : null;
+  let detached = false;
+
   if (running) runningCompares.add(running);
+
+  const detach = () => {
+    detached = true;
+    if (!pending) stop.abort();
+    finish();
+  };
+  const finish = () => {
+    if (running) runningCompares.delete(running);
+    if (stopBackgroundCompares.get(key) === detach) stopBackgroundCompares.delete(key);
+  };
   const listing = {
     name: progress.name,
     askers: 0,
-    stop,
+    stop: () => {
+      stop.abort();
+      finish();
+    },
     logPending,
+    pending: () => pending,
     answer: listingOf({
       asked: stoppingOn(asked, stop.signal),
       product,
       light,
       compare,
+      ...(deferred ? { deferred } : {}),
       signal: stop.signal,
       progress,
     }).finally(() => {
       trace(`${progress.name}: settled after ${Date.now() - startedAt} ms`);
       pending = false;
       pendingLog.unsubscribe();
-      if (running) runningCompares.delete(running);
       if (runningListings.get(key) === listing) runningListings.delete(key);
+      if (!deferred) finish();
     }),
   };
 
   runningListings.set(key, listing);
+  if (deferred) {
+    stopBackgroundCompares.set(key, detach);
+    void listing.answer
+      .then(
+        async () => {
+          if (!deferred.length || detached || stop.signal.aborted) return;
+
+          await inTurns({ items: deferred, signal: stop.signal }, async (run) => {
+            try {
+              await run();
+            } catch (error) {
+              if (!stop.signal.aborted) console.warn(`${progress.name}: sketch compare failed`, error);
+            }
+          });
+        },
+        () => undefined,
+      )
+      .then(finish, finish);
+  }
 
   return listing;
 };
@@ -853,7 +931,7 @@ const startedListing = ({
  * The open sketches of `?product=`, each with its target parts (`targetParts`, the first one first), variants, status,
  * decision, the rule problems of every variant, the states, widths and interactions of each target part as each variant
  * draws it (`targets`, one entry per part and variant, tagged with `part`, the first part's entries first), with the states it
- * draws the same as the product now (`unchanged`), where each state it draws differently differs from the product's
+ * has compared as the same as the product now (`unchanged`), where each state it draws differently differs from the product's
  * picture (`crops`, by state: picture size, box, pixel count and regions), the states it adds and drops and its part note when that differs
  * from the product's (`changes`), for a part inherited from the base the base states it does not draw (`inherited`), and the live report
  * of the agent (`report`, `null` when none runs), and with `targets` the size of each shot's picture drawn before (`shotFrames`, by part,
@@ -861,9 +939,11 @@ const startedListing = ({
  * `problems`: no rule check, so it answers before a full listing; it also draws a fitted shot of the product's part with
  * no picture and no recorded size, which the full listing leaves out. `?unchanged=no` answers without `problems`, and with the `unchanged` of a target only
  * while a full listing's comparison of the same sources is kept: no rule check, no pictures. `&targets=no` also leaves out `targets`: no part module loads.
- * `&comparisons=kept` lists rule problems and uses only kept comparisons for the product listing, marked by `comparisons: 'kept'`,
- * with `comparing`: the sketches a compare of this server was running for when the listing started.
- * A listing asked while the same one runs gets that one's answer, unless `detachRunningListings` ran since it started; it stops when every client that asked for it has closed its request.
+ * The product listing starts any outstanding compares after its answer. Poll with `&comparisons=kept` to read results
+ * without starting compares. Both return `comparisons: 'kept'` and `comparing`, the sketches with a compare in progress.
+ * Use `&comparisons=wait` to get the product listing after all compares have finished.
+ * Requests for the same pending listing share an answer until `detachRunningListings` runs. If every
+ * client closes before the answer, the listing stops.
  * Each listing first runs the held automatic merges whose uncommitted files are gone.
  */
 export const sketchesAnswer = withProduct('GET', ({ asked, config, product }) => {
@@ -872,19 +952,27 @@ export const sketchesAnswer = withProduct('GET', ({ asked, config, product }) =>
   const { searchParams } = asked.url;
   const only = searchParams.get('sketch');
   const light = searchParams.get('unchanged') === 'no';
-  const compare = !light && (only !== null || searchParams.get('comparisons') !== 'kept');
+  const requested = searchParams.get('comparisons');
+  const compare: ListingCompare =
+    light || (only === null && requested === 'kept')
+      ? 'kept'
+      : only !== null || requested === 'wait'
+        ? 'wait'
+        : 'background';
   const key = JSON.stringify([asked.target, product.name, light, compare, searchParams.get('targets') === 'no', only]);
   const running = runningListings.get(key);
   const listing = running ?? startedListing({ key, asked, product, light, compare });
 
   if (running) trace(`sketches request joined ${running.name}`);
   const leave = () => {
+    if (!listing.pending()) return;
+
     listing.logPending();
     listing.askers -= 1;
 
     if (listing.askers > 0) return;
 
-    listing.stop.abort();
+    listing.stop();
     if (runningListings.get(key) === listing) runningListings.delete(key);
   };
 

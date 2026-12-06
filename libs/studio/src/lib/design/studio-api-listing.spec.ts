@@ -18,15 +18,30 @@ type Listed = {
   sketches: {
     target: string;
     dir: string;
+    status: string;
     comparisonContent?: string;
     changedSinceReady: string[];
     staleBase: string[] | null;
     addedSkips: { variant: string; part: string; classes: string }[];
     readyRefusal: { lines: string[] } | null;
     problems?: { variant: string; problems: { rule: string; message: string }[] }[];
-    targets?: { variant: string; unchanged?: string[]; crops?: Record<string, { box: unknown }> }[];
+    targets?: {
+      variant: string;
+      states: string[];
+      changes?: { added: string[] };
+      unchanged?: string[];
+      sameAsRest?: Record<string, string>;
+      crops?: Record<string, { box: unknown }>;
+    }[];
     shotFrames?: { variant: string | null; state: string; frame: { width: number; height: number } }[];
   }[];
+};
+
+const held = () => {
+  let resolve = () => undefined as void;
+  const promise = new Promise<void>((done) => (resolve = done));
+
+  return { promise, resolve };
 };
 
 const acmeWithoutSketches = () => {
@@ -352,7 +367,7 @@ describe('the sketch listing tiers', () => {
     const unchangedOf = (listed: Listed) => listed.sketches[0]?.targets?.map(({ unchanged }) => unchanged);
 
     expect(unchangedOf(await listing(target, '&unchanged=no', load))).toEqual([undefined, undefined]);
-    expect(unchangedOf(await listing(target, '', load))).toEqual([['one'], ['one']]);
+    expect(unchangedOf(await listing(target, '&comparisons=wait', load))).toEqual([['one'], ['one']]);
     expect(unchangedOf(await listing(target, '&unchanged=no', load))).toEqual([['one'], ['one']]);
   });
 
@@ -373,7 +388,7 @@ describe('the sketch listing tiers', () => {
     const boxesOf = (listed: Listed) => listed.sketches[0]?.targets?.map(({ crops }) => crops?.['one']?.box);
     const box = { x: 3, y: 2, width: 1, height: 1 };
 
-    expect(boxesOf(await listing(target, '', load, { pictureOf }))).toEqual([box, box]);
+    expect(boxesOf(await listing(target, '&comparisons=wait', load, { pictureOf }))).toEqual([box, box]);
     expect(boxesOf(await listing(target, '&unchanged=no', load, { pictureOf }))).toEqual([box, box]);
   });
 
@@ -437,7 +452,7 @@ describe('the sketch listing tiers', () => {
     const load = async (file: string) => ({
       default: { note: 'n', states: { one: {} }, render: () => ({ body: file.includes('/b/') ? 'y' : 'x' }) },
     });
-    const listed = (await listing(target, '', load)) as unknown as {
+    const listed = (await listing(target, '&comparisons=wait', load)) as unknown as {
       sketches: { problems?: { variant: string; problems: { rule: string; message: string }[] }[] }[];
     };
 
@@ -493,6 +508,83 @@ describe('the sketch listing tiers', () => {
 
 describe('the first full sketch listing', () => {
   const drawn = { default: { note: 'n', states: { one: {} }, render: () => ({ body: 'x' }) } };
+
+  it('answers the cold Studio tree-row listing while its compare picture is held', async () => {
+    const target = mkdtempSync(join(tmpdir(), 'cli-studio-listing-'));
+    const part = 'components/tree-row';
+    const studio = '.ethlete/design/studio';
+    const source = join(__dirname, '../../../../../', studio, part);
+    const sketchDir = join(target, studio, 'sketches/components-tree-row');
+    const client = new AbortController();
+    const { promise: drawing, resolve: drawingStarted } = held();
+    const { promise: picture, resolve: releasePicture } = held();
+
+    cpSync(source, join(target, studio, part), { recursive: true });
+    cpSync(source, join(sketchDir, 'a', part), { recursive: true });
+    mkdirSync(join(target, 'apps/ethlete-studio/src'), { recursive: true });
+    writeFileSync(join(target, '.ethlete/design/config.json'), JSON.stringify({ products: { studio: {} } }));
+    writeFileSync(join(sketchDir, 'sketch.json'), JSON.stringify({ target: part, status: 'in progress' }));
+
+    const load = async (file: string) => ({
+      default: {
+        note: 'Tree row',
+        states: { leaf: {}, hover: {}, ...(file.includes('/sketches/') ? { inert: {} } : {}) },
+        grid: { columns: ['rest', 'hover'], rows: { leaf: { rest: 'leaf', hover: 'hover' } } },
+        render: () => ({ body: file.includes('/sketches/') ? 'variant' : 'current' }),
+      },
+    });
+    const pictureOf: PictureOf = async ({ kept }) => {
+      if (kept) throw new Error('not kept');
+
+      drawingStarted();
+      await picture;
+
+      return { png: encodePng({ width: 1, height: 1, data: Buffer.alloc(4, 255) }), marks: [] };
+    };
+    const ask = (query = '', signal?: AbortSignal) =>
+      listing(target, '', load, {
+        url: new URL(`http://localhost/__design/sketches?product=studio${query}`),
+        pictureOf,
+        ...(signal ? { signal } : {}),
+      });
+    let response: Listed | undefined;
+    const initial = ask('', client.signal).then((answer) => (response = answer));
+
+    try {
+      await drawing;
+      await vi.waitFor(() => expect(response, 'the listing still awaits the held picture').toBeDefined(), {
+        timeout: 500,
+      });
+      expect(response?.sketches[0]?.targets?.[0]).toMatchObject({
+        variant: 'a',
+        states: ['leaf', 'hover', 'inert'],
+        changes: { added: ['inert'] },
+      });
+      expect(response?.sketches[0]?.targets?.[0]?.unchanged).toBeUndefined();
+      expect(response?.sketches[0]?.targets?.[0]?.sameAsRest).toBeUndefined();
+      expect(response?.comparing).toEqual([part]);
+      client.abort();
+
+      writeFileSync(join(sketchDir, 'sketch.json'), JSON.stringify({ target: part, status: 'ready' }));
+
+      const refreshed = await ask();
+
+      expect(refreshed.sketches[0]?.status).toBe('ready');
+      expect(refreshed.comparing).toEqual([part]);
+      expect(refreshed.sketches[0]?.targets?.[0]?.unchanged).toBeUndefined();
+    } finally {
+      releasePicture();
+      await initial;
+    }
+
+    await vi.waitFor(async () => {
+      const compared = await ask('&comparisons=kept');
+
+      expect(compared.comparing).toEqual([]);
+      expect(compared.sketches[0]?.targets?.[0]?.unchanged).toEqual(['leaf', 'hover']);
+      expect(compared.sketches[0]?.targets?.[0]?.sameAsRest).toEqual({ hover: 'leaf' });
+    });
+  });
 
   it('loads the targets while the sketch check still runs', async () => {
     const target = acme();
@@ -554,7 +646,7 @@ describe('the first full sketch listing', () => {
       default: { note: 'n', states: { one: {} }, render: () => ({ body: file.includes('sketch') ? 'y' : 'x' }) },
     });
 
-    await listing(target, '', load, { pictureOf });
+    await listing(target, '&comparisons=wait', load, { pictureOf });
 
     expect(pictureOf).toHaveBeenCalled();
     expect(new Set(pictureOf.mock.calls.map(([options]) => options.priority))).toEqual(new Set(['idle']));

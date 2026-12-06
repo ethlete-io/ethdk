@@ -726,13 +726,15 @@ export const listedSketches$ = ({
   port,
   product,
   quick = false,
+  kept = false,
 }: {
   port: number;
   product: string;
   quick?: boolean;
+  kept?: boolean;
 }): Observable<ListedSketches> =>
   designAnswer$<ListedSketches>(
-    `http://localhost:${port}/__design/sketches?product=${encodeURIComponent(product)}${quick ? '&unchanged=no' : '&comparisons=kept'}`,
+    `http://localhost:${port}/__design/sketches?product=${encodeURIComponent(product)}${quick ? '&unchanged=no' : kept ? '&comparisons=kept' : ''}`,
   ).pipe(
     map((listed) => {
       if (Array.isArray(listed?.sketches)) return listed;

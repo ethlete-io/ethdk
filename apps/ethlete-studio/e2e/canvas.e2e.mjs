@@ -196,6 +196,7 @@ const PAGE_SWITCH_SETTLE_MS = 1500;
 const PAGES = [
   ...Object.entries(GONE_TARGETS).map(([name, target]) => ({
     name,
+    ...(target === 'components/tree-row' ? { label: 'Tree row' } : {}),
     view: { systemProduct: 'studio', systemEntry: `sketch:${target}` },
     shows: 'ethlete-sketch-view ethlete-sketches',
     hides: 'ethlete-system-view [data-sketch-missing]',
@@ -2699,8 +2700,8 @@ const CASES = [
   },
   {
     name: 'no state is marked before the compare answers',
-    pages: ['Sketches'],
-    labels: ['Chip'],
+    pages: ['Sketches', 'Discard'],
+    labels: ['Chip', 'Tree row'],
     run: async (page, _state, target) => {
       const sketch = target.view.systemEntry.slice('sketch:'.length);
       const listing = `http://localhost:${process.env['DE_PORT']}/__design/sketches?product=${target.view.systemProduct}`;
@@ -2721,13 +2722,14 @@ const CASES = [
         );
 
       const primed = entryOf(
-        await (await page.request.get(listing, { timeout: FULL_COMPARE_MS, headers: OWN_CONNECTION })).json(),
+        await (
+          await page.request.get(`${listing}&comparisons=wait`, { timeout: FULL_COMPARE_MS, headers: OWN_CONNECTION })
+        ).json(),
       );
       let release;
       const held = new Promise((resolve) => (release = resolve));
       let answered;
       const fullAnswered = new Promise((resolve) => (answered = resolve));
-      let listed;
       let passThrough = false;
       const inFlight = new Set();
 
@@ -2739,8 +2741,7 @@ const CASES = [
           await held;
           const response = await route.fetch();
 
-          listed = await response.json();
-          await route.fulfill({ response, json: listed });
+          await route.fulfill({ response });
           answered();
         })();
 
@@ -2772,8 +2773,13 @@ const CASES = [
       await Promise.all(inFlight);
       await page.unroute('**/__design/sketches?*');
 
-      const entry = entryOf(listed);
+      const entry = entryOf(
+        await (
+          await page.request.get(`${listing}&comparisons=kept`, { timeout: FULL_COMPARE_MS, headers: OWN_CONNECTION })
+        ).json(),
+      );
       const marks = await cells();
+      const folded = target.label === 'Tree row' && (await page.locator('[data-sk-same] button').count()) > 0;
       const wrong = marks.filter(({ variant, state, changed }) => {
         const listedTarget = listedTargetOf(entry, variant);
 
@@ -2790,12 +2796,20 @@ const CASES = [
           .map(({ variant, state, changed }) => `${variant}/${state} marked ${changed} before the compare`),
         ...(first && !kept.some(({ changed }) => changed === 'true') ? ['"erste Änderung" before any kept mark'] : []),
         ...(entry ? [] : [`no listed sketch ${sketch}`]),
+        ...(marks.length || folded ? [] : ['no settled compare marks or unchanged variant']),
         ...wrong.slice(0, 3).map(({ variant, state, changed }) => `${variant}/${state} shows ${changed}`),
       ];
 
+      const proofDir = process.env['STUDIO_E2E_COMPARE_SHOTS'];
+
+      if (proofDir && target.label === 'Tree row')
+        await page.screenshot({ path: join(proofDir, 'tree-row-compared.png') });
+
       return {
         ok: faults.length === 0,
-        detail: faults.join('; ') || `${kept.length} kept marks before the compare, ${marks.length} marks match it`,
+        detail:
+          faults.join('; ') ||
+          `${kept.length} kept marks before the compare, ${folded ? 'the unchanged variant folded' : `${marks.length} marks match it`}`,
       };
     },
   },
@@ -5406,18 +5420,24 @@ const CASES = [
     },
   },
   {
-    name: 'a live sketch frame shows the Live badge and Esc ends it, also from inside the frame',
+    name: 'a live sketch frame shows the Live badge in its own head and Esc ends it, also from inside the frame',
     pages: ['Sketches'],
     run: async (page, state) => {
       if (!state.frame) return { ok: false, detail: 'no frame point' };
       const liveOf = () =>
         page.evaluate(() => {
-          const badge = document.querySelector('[data-sketches-page] [data-live-badge]');
+          const badges = document.querySelectorAll('[data-sketches-page] [data-live-badge]');
+          const badge = badges[0];
           const frame = document.querySelector('[data-shot][data-active] iframe:not(.opacity-0)');
+          const cell = badge?.closest('ethlete-variant-cell');
 
           return {
             badge:
-              !!badge && badge.getBoundingClientRect().width > 0 && getComputedStyle(badge).visibility !== 'hidden',
+              badges.length === 1 &&
+              !!badge.closest('[data-sk-label]') &&
+              !!cell?.querySelector('[data-shot][data-active]') &&
+              badge.getBoundingClientRect().width > 0 &&
+              getComputedStyle(badge).visibility !== 'hidden',
             text: badge?.textContent?.trim() ?? '',
             interactive: !!frame && getComputedStyle(frame).pointerEvents !== 'none',
           };
@@ -7328,7 +7348,7 @@ const assertSketchFixtures = async (page, designPort, assertStates) => {
   const limit = zoomFixture ? ZOOM_LISTING_MS : COLD_START_MS;
   const startedAt = performance.now();
   const startedWall = Date.now();
-  const listing = await page.request
+  let listing = await page.request
     .get(url, { timeout: limit })
     .then((response) => response.json())
     .catch(async (error) => {
@@ -7350,6 +7370,16 @@ const assertSketchFixtures = async (page, designPort, assertStates) => {
     );
 
   if (!assertStates) return;
+
+  const wanted = new Set(FIXTURE_CHANGES.map(({ target }) => target));
+  const deadline = Date.now() + FULL_COMPARE_MS;
+
+  while (listing.comparing?.some((target) => wanted.has(target)) && Date.now() < deadline) {
+    await page.waitForTimeout(1000);
+    listing = await page.request
+      .get(`${url}&comparisons=kept`, { timeout: Math.max(1, deadline - Date.now()) })
+      .then((response) => response.json());
+  }
 
   const faults = FIXTURE_CHANGES.flatMap(({ target, part, variants, changed }) => {
     const sketch = listing?.sketches?.find((candidate) => candidate.target === target);
