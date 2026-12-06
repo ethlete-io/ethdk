@@ -58,3 +58,8 @@ reason each, listed to Tom via doc. Nothing deleted before his ok.
   of that width does not show. Doc 06.12.: later, not now.
 - Q23: `variantSubPartsOf` in system-tree.ts is unused since 6ac346b38e; left while the held D1 hunk sits
   in that file.
+- Tool gap (Q18/Q20, 41287d11e7): pre-commit lints the working-tree file, not the private index
+  (GIT_INDEX_FILE), so a private-index commit fails on another agent's uncommitted lint error
+  (here B1251's `import type` at render-check.ts:16, auto-fixed and left uncommitted with B1251).
+  After the commit, the shared index still holds the old HEAD for the committed paths and shows a
+  staged reversion until `git reset -q -- <paths>`; git-safety or a helper should do that step.
