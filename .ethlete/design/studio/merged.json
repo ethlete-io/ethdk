@@ -142,10 +142,10 @@
     "note": "merged without a pick: allowed by plans/QUEUE.md B1030"
   },
   "elements/studio-menu": {
-    "hash": "73c8b11009b5ec7f",
+    "hash": "61065445882f105e",
     "variant": "a",
-    "decidedBy": "claude-sonnet-5-5",
-    "at": "2026-12-01T13:08:25.241Z"
+    "decidedBy": "auto: no visible change",
+    "at": "2026-12-06T15:10:55.542Z"
   },
   "elements/variant-cell": {
     "hash": "33e5157747e7ccb0",

@@ -22,6 +22,19 @@
   .st-studio-menu {
     --et-menu-max-height: 80vh;
     transform: translate3d(0, 0, 0);
+    transition:
+      opacity var(--duration-appear) var(--ease-standard),
+      display var(--duration-appear) allow-discrete;
+  }
+
+  .st-studio-menu[hidden] {
+    opacity: 0;
+  }
+
+  @starting-style {
+    .st-studio-menu:not([hidden]) {
+      opacity: 0;
+    }
   }
 
   .st-studio-menu .et-menu-radio-item:active:not([aria-disabled='true']) {
