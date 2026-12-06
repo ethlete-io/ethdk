@@ -23,7 +23,7 @@ How the doc session and the builder work. A process change edits this page.
 
 - A fix counts only with a test that fails without it on the reported real case, and a shot of that case. Without both, the report says "not verified" and the commit is not a `fix`.
 - A finding says "Suspect:" until a bite or a measurement proves the cause, then "Cause:".
-- Design work happens in its sketch from the first stroke, never in a scratch folder. Shots are proof for the doc session only: the human looks in Studio, so the doc session names the part, state or sketch to open. What Studio cannot show is a Studio defect and gets a row.
+- Design work happens in its sketch from the first stroke, never in a scratch folder. Shots are proof for the doc session only: the human looks in Studio. The doc session names a part, state or sketch to the human only after it has judged a shot of it for slop itself; a "ready for the human" report without a shot is not passed on. What Studio cannot show is a Studio defect and gets a row.
 - No smoke run, e2e or Studio check in pre-commit or pre-push. A slice that changes a Studio view runs that view's e2e cases (`--case`, about 5 min, in the background) and `yarn studio:classes:check`; the full suite stays in CI.
 
 ## Fixes
@@ -46,9 +46,9 @@ How the doc session and the builder work. A process change edits this page.
 ## Decisions
 
 - A decision of the human becomes a test with a one-sentence comment, or a tool (a live check, or a generator for the base of a sketch). No ADRs.
-- Before a question, search the tests and this page; a repeated question is a defect. Every question has a recommendation.
+- Before a goal, a question or a brief, search the commits (`git log --grep`), the tests and this page, and name the earlier decisions on the topic in it; a repeated question or a goal against a past decision is a defect. Every question has a recommendation.
 - An SDK request from a consumer needs a case the human confirmed (screen and reason). An agent fix in a consumer is no reason for SDK API. An SDK API stays only if a plain CSS rule in the consumer cannot do the same.
-- A new part, or an edit that adds a feature (a new region, control or view) to a part, is never merged by an agent: the builder readies its variants, the doc session refuses slop on a shot, then names the sketch for the human, who picks in Studio. A small edit of an existing part (spacing, colour, a fix) the builder merges after the doc session's ok on a shot of the merged state.
+- A new part, or an edit that adds a feature (a new region, control or view) to a part, is never merged by an agent: the builder readies its variants and the human picks in Studio. A small edit of an existing part (spacing, colour, a fix) the builder merges after the doc session's ok on a shot of the merged state.
 
 ## Rules about rules
 
