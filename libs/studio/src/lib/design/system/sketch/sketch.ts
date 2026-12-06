@@ -19,6 +19,7 @@ import { sharedBaseNowOf, sharedBaseOf } from './shared-base';
 import { baselineTreeOf, dropBaselineTree, keepBaselineTree } from './baseline-tree';
 import { agentSessionOf, hasActor, portableCmdOf, WriteOrigin } from '../write-origin';
 import { withMadeBy } from './part-definition';
+import { isFreshReview, SketchFreshReview } from './fresh-review-record';
 
 export const SKETCH_STATUSES = ['in progress', 'ready'] as const;
 
@@ -177,6 +178,8 @@ export type SketchFile = {
   portAfterMerge?: SketchPortMark;
   mergeHold?: SketchMergeHold;
   autoMergeForecast?: SketchAutoMergeForecast;
+  /** The model id that drew the sketch and the verdict of the fresh reviewer `sketch ready` ran on it. */
+  freshReview?: SketchFreshReview;
   /** The variant the agent recommends; a sketch of another part that imports a new target of this one draws it from this variant until the user picks. */
   recommended?: string;
   /** The sketch whose pick opened this one for a sub-part the picked variant marked, `<layer>/<name>[@<sketch>]`. */
@@ -747,6 +750,8 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     return `${file}: mergeHold must be { reason, at }`;
   if (parsed.autoMergeForecast !== undefined && !isAutoMergeForecast(parsed.autoMergeForecast))
     return `${file}: autoMergeForecast must be { merges, reason?, contents, at }`;
+  if (parsed.freshReview !== undefined && !isFreshReview(parsed.freshReview))
+    return `${file}: freshReview must be { by, reviewer, context, verdict, refusals, at }`;
   if (parsed.recommended !== undefined && (typeof parsed.recommended !== 'string' || !parsed.recommended))
     return `${file}: recommended must be a variant key`;
   if (parsed.createdBy !== undefined && !isCreatedBy(parsed.createdBy))
@@ -907,6 +912,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.portAfterMerge ? { portAfterMerge: sketch.portAfterMerge } : {}),
   ...(sketch.mergeHold && sketch.status === 'ready' ? { mergeHold: sketch.mergeHold } : {}),
   ...(sketch.autoMergeForecast ? { autoMergeForecast: sketch.autoMergeForecast } : {}),
+  ...(sketch.freshReview ? { freshReview: sketch.freshReview } : {}),
   ...(sketch.recommended ? { recommended: sketch.recommended } : {}),
   ...(sketch.parent ? { parent: sketch.parent } : {}),
   ...(sketch.subSketches && sketch.subSketches.length > 0 ? { subSketches: sketch.subSketches } : {}),
