@@ -253,7 +253,7 @@ describe('createSystemModules', () => {
 
     if (!product || typeof logo === 'string' || typeof shell === 'string') throw new Error('no acme');
 
-    const lender = createSketch({ product, sketch: logo, variants: ['a'] }) as Sketch;
+    const lender = createSketch({ product, sketch: logo, variants: ['a', 'b'] }) as Sketch;
 
     writeSketchFile({ ...lender, recommended: 'a' }, { base: lender });
     mkdirSync(join(lender.dir, 'a/foundations/logo'), { recursive: true });
@@ -364,7 +364,7 @@ describe('createSystemModules', () => {
 
     if (!product || typeof parsed === 'string') throw new Error('no acme');
 
-    createSketch({ product, sketch: parsed, variants: ['a'] });
+    createSketch({ product, sketch: parsed, variants: ['a', 'b'] });
 
     const palette = join(design, 'acme/foundations/palette/palette.css');
     const tokens = join(design, 'acme-base/foundations/tokens/tokens.css');

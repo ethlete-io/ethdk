@@ -426,7 +426,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/new-part',
       '--variants',
-      'a',
+      'a,b',
       '--round',
       'New',
       '--note',
@@ -438,7 +438,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
 
     expect(await write(target, 'ready', 'components/new-part', '--product', 'acme')).toBe(1);
     expect(lines.at(-1)).toMatch(
-      /^components\/new-part a: components\/new-part: no controls declared[^\n]*\ncomponents\/new-part adds open points - close them before ready$/,
+      /^components\/new-part a: components\/new-part: no controls declared[^\n]*\ncomponents\/new-part b: components\/new-part: no controls declared[^\n]*\ncomponents\/new-part adds open points - close them before ready$/,
     );
 
     vi.mocked(sketchOpenPointsOf).mockImplementation(() => ({ added: [], inherited: [] }));

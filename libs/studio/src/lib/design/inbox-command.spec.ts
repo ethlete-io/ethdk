@@ -225,7 +225,7 @@ describe('designComment and designInbox', () => {
 
     if (!product || typeof parsed === 'string') throw new Error('no acme');
 
-    expect(typeof createSketch({ product, sketch: parsed, variants: ['a'] })).toBe('object');
+    expect(typeof createSketch({ product, sketch: parsed, variants: ['a', 'b'] })).toBe('object');
 
     const variantFile = join(target, DESIGN_DIR, 'acme/sketches/components-fresh/a/components/fresh/fresh.ts');
 

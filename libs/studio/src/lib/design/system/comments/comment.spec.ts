@@ -73,13 +73,17 @@ describe('createComment', () => {
   it('resolves the part in a sketch variant', () => {
     const target = acme();
     const product = resolveAcme(target);
-    const sketch = createSketch({ product, sketch: { layer: 'elements', name: 'banner' }, variants: ['a'] }) as Sketch;
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'elements', name: 'banner' },
+      variants: ['a', 'b'],
+    }) as Sketch;
     const comment = { part: 'elements/banner', state: 'default', size: 'desktop', text: 'Taller.' };
 
     expect(createComment({ product, comment })).toBe('part elements/banner no longer exists');
     expect(
-      createComment({ product, comment: { ...comment, sketch: { target: 'elements/banner', variant: 'b' } } }),
-    ).toBe('the sketch on elements/banner has no variant "b"');
+      createComment({ product, comment: { ...comment, sketch: { target: 'elements/banner', variant: 'c' } } }),
+    ).toBe('the sketch on elements/banner has no variant "c"');
 
     const made = createComment({ product, comment: { ...comment, sketch: { target: sketch.target, variant: 'a' } } });
 
@@ -88,7 +92,11 @@ describe('createComment', () => {
 
   it('keeps the comments of an earlier sketch on the same target out of a new sketch', () => {
     const product = resolveAcme(acme());
-    const sketch = createSketch({ product, sketch: { layer: 'elements', name: 'banner' }, variants: ['a'] }) as Sketch;
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'elements', name: 'banner' },
+      variants: ['a', 'b'],
+    }) as Sketch;
     const comment = { part: 'elements/banner', state: 'default', size: 'desktop', text: 'Taller.' };
     const writeOld = (id: string, createdAt?: string) =>
       writeFileSync(
@@ -117,7 +125,11 @@ describe('a comment on the whole sketch variant', () => {
   const comment = { part: 'elements/banner', state: 'default', size: 'desktop', text: 'Calmer.' };
   const drawn = () => {
     const product = resolveAcme(acme());
-    const sketch = createSketch({ product, sketch: { layer: 'elements', name: 'banner' }, variants: ['a'] }) as Sketch;
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'elements', name: 'banner' },
+      variants: ['a', 'b'],
+    }) as Sketch;
 
     return { product, sketch };
   };
@@ -139,10 +151,10 @@ describe('a comment on the whole sketch variant', () => {
     expect(whole.sketch).toEqual({ target: sketch.target, variant: 'a', createdAt: sketch.createdAt, whole: true });
     expect(staleReasonOf({ product, comment: whole })).toBeNull();
     expect(staleReasonOf({ product, comment: framed })).toBe('elements/banner has no state "default"');
-    const other = { target: sketch.target, variant: 'b', createdAt: sketch.createdAt, whole: true as const };
+    const other = { target: sketch.target, variant: 'c', createdAt: sketch.createdAt, whole: true as const };
 
     expect(staleReasonOf({ product, comment: { ...whole, sketch: other } })).toBe(
-      'the sketch on elements/banner has no variant "b"',
+      'the sketch on elements/banner has no variant "c"',
     );
   });
 

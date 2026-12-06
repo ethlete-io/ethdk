@@ -112,12 +112,12 @@ describe('createSketch', () => {
     const target = acme();
     const argv = process.argv;
 
-    process.argv = ['node', 'et', 'design', 'sketch', 'open', 'pages/start', '--variants', 'a'];
+    process.argv = ['node', 'et', 'design', 'sketch', 'open', 'pages/start', '--variants', 'a,b'];
 
     const created = createSketch({
       product: resolveAcme(target),
       sketch: { layer: 'pages', name: 'start' },
-      variants: ['a'],
+      variants: ['a', 'b'],
     });
 
     process.argv = argv;
@@ -125,7 +125,7 @@ describe('createSketch', () => {
 
     const file = JSON.parse(readFileSync(join(created.dir, 'sketch.json'), 'utf8'));
 
-    expect(file.createdBy.cmd).toBe('design sketch open pages/start --variants a');
+    expect(file.createdBy.cmd).toBe('design sketch open pages/start --variants a,b');
     expect(created.createdBy?.cmd).toBe(file.createdBy.cmd);
   });
 
@@ -135,7 +135,12 @@ describe('createSketch', () => {
 
     if (typeof parsed === 'string') throw new Error(parsed);
 
-    const created = createSketch({ product: resolveAcme(target), sketch: parsed, variants: ['a'], author: 'model-x' });
+    const created = createSketch({
+      product: resolveAcme(target),
+      sketch: parsed,
+      variants: ['a', 'b'],
+      author: 'model-x',
+    });
 
     if (typeof created === 'string') throw new Error(created);
 
@@ -171,7 +176,7 @@ describe('createSketch', () => {
   it('starts a new part from a stub', () => {
     const target = acme();
 
-    open(target, 'elements/header', ['a']);
+    open(target, 'elements/header', ['a', 'b']);
 
     const stub = readFileSync(
       join(target, DESIGN_DIR, 'acme/sketches/elements-header/a/elements/header/header.ts'),
@@ -1173,7 +1178,12 @@ describe('sketch new --like', () => {
 
     if (typeof like === 'string') throw new Error(like);
 
-    const created = createSketch({ product, sketch: { layer: 'elements', name: 'banner' }, variants: ['a'], like });
+    const created = createSketch({
+      product,
+      sketch: { layer: 'elements', name: 'banner' },
+      variants: ['a', 'b'],
+      like,
+    });
 
     if (typeof created === 'string') throw new Error(created);
 
@@ -1200,13 +1210,18 @@ describe('sketch new --like', () => {
 
     if (typeof like === 'string') throw new Error(like);
 
-    const created = createSketch({ product, sketch: { layer: 'elements', name: 'banner' }, variants: ['a'], like });
+    const created = createSketch({
+      product,
+      sketch: { layer: 'elements', name: 'banner' },
+      variants: ['a', 'b'],
+      like,
+    });
 
     if (typeof created === 'string') throw new Error(created);
 
     expect(readFileSync(join(created.dir, 'a/elements/banner/banner.css'), 'utf8')).toBe('.b {}\n');
     expect(readFileSync(join(created.dir, 'shared/data.ts'), 'utf8')).toContain('data = 1');
-    expect(created.variants).toEqual(['a']);
+    expect(created.variants).toEqual(['a', 'b']);
   });
 
   it('answers why a source is unknown', () => {

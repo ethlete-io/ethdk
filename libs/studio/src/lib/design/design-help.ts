@@ -113,6 +113,8 @@ export const helpOf = (invocation: string) =>
     `${invocation} sketch new <layer>/<name> [<layer>/<name>…] --variants a,b --by <model id> [--like <layer>/<name>[:<variant>]] [--round <title>] [--note <text>] [--product <name>]`,
     '  Open a sketch on a part, new or existing, in progress. Each variant starts as a copy of the part, or of the part',
     "  --like names (a variant of its open sketch after the colon, with that sketch's shared/ folder).",
+    '  A new part offers 2-4 variants, each with its cost: sketch new and sketch ready refuse one. One variant is',
+    '  only for a change to a merged part.',
     '  Name several parts for one change across them: each variant holds every target, and ready, merge and the',
     '  commit take them together. Any other command finds the sketch by any of its targets.',
     "  Variants import code from the sketch's shared/ folder as @shared/<path>; a merge moves it into the target.",

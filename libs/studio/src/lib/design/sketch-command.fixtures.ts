@@ -144,12 +144,18 @@ export const output = () => {
 export const run = (target: string, ...argv: string[]) => designSketch({ target, argv, invocation: 'et design' });
 
 export const sentenceNewPart = (target: string) => {
-  const file = join(target, DESIGN_DIR, 'acme/sketches/components-new-part/a/components/new-part/new-part.ts');
+  for (const variant of ['a', 'b']) {
+    const file = join(
+      target,
+      DESIGN_DIR,
+      `acme/sketches/components-new-part/${variant}/components/new-part/new-part.ts`,
+    );
 
-  writeFileSync(
-    file,
-    readFileSync(file, 'utf8').replace("describe: { default: '' }", "describe: { default: 'at rest' }"),
-  );
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace("describe: { default: '' }", "describe: { default: 'at rest' }"),
+    );
+  }
 };
 
 export const write = (target: string, ...argv: string[]) => run(target, ...argv, '--by', 'claude-opus-5-5');

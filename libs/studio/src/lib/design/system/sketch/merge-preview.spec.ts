@@ -39,7 +39,11 @@ describe('mergePreviewOf', () => {
   it('lists nobody for a new part', () => {
     const target = acme();
     const product = resolveAcme(target);
-    const sketch = createSketch({ product, sketch: { layer: 'elements', name: 'banner' }, variants: ['a'] }) as Sketch;
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'elements', name: 'banner' },
+      variants: ['a', 'b'],
+    }) as Sketch;
 
     expect(mergePreviewOf({ product, sketch, variant: 'a' })).toEqual({
       changed: ['elements/banner'],

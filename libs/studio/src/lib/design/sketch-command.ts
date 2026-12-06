@@ -123,6 +123,7 @@ import {
   forecastedSketchOf,
   heldProblemOf,
   holdSketch,
+  isNewPartSketch,
   isVariantName,
   listSketches,
   markSketchReady,
@@ -148,6 +149,7 @@ import {
   variantDirOf,
   writeSketchFile,
   SKETCH_FILE,
+  NEW_PART_VARIANTS,
 } from './system/sketch/sketch';
 import { spawnPlain } from '@ethlete/cli-core/plain-output';
 import { TypecheckResult } from './typecheck';
@@ -891,6 +893,16 @@ const reportedReopen = (sketch: Sketch, reopen: boolean) => {
   return reopened.sketch;
 };
 
+const newPartAlternativesProblemOf = ({ product, sketch }: { product: ResolvedProduct; sketch: Sketch }) => {
+  if (sketch.parent !== undefined || !isNewPartSketch(product, sketch.targets)) return null;
+
+  const live = sketch.variants.filter((variant) => !rejectionOf(sketch, variant));
+
+  return live.length < 2
+    ? `${sketch.target} holds ${live.length === 1 ? `one live variant (${live[0]})` : 'no live variant'}: ${NEW_PART_VARIANTS} - add one with sketch variant`
+    : null;
+};
+
 const readied = (context: Context) => {
   const found = productAndSketchOf(context);
 
@@ -905,6 +917,10 @@ const readied = (context: Context) => {
   if (typeof reopened === 'string') return readyRefused(found, reopened);
 
   const current = { product: found.product, sketch: reopened };
+  const alternatives = newPartAlternativesProblemOf(current);
+
+  if (alternatives !== null) return readyRefused(current, alternatives);
+
   const dropping = statesDroppingPartsOf(current.product, [reopened]);
 
   return dropping.length === 0

@@ -54,7 +54,11 @@ describe('overlaySketch', () => {
   it('adds a new part and takes the fixtures of the variant', () => {
     const target = acme();
     const product = resolveAcme(target);
-    const sketch = createSketch({ product, sketch: { layer: 'elements', name: 'header' }, variants: ['a'] }) as Sketch;
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'elements', name: 'header' },
+      variants: ['a', 'b'],
+    }) as Sketch;
 
     write(sketch, 'a/fixtures.ts', 'export const films = [];');
 

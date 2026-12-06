@@ -315,7 +315,7 @@ describe('the shots a design server keeps on disk', () => {
 
     if (!product || typeof parsed === 'string') throw new Error('no acme');
 
-    createSketch({ product, sketch: parsed, variants: ['a'] });
+    createSketch({ product, sketch: parsed, variants: ['a', 'b'] });
 
     const sketch = { target: 'components/title-card', variant: 'a' };
     const file = system.partOf({ product: 'acme', part: 'components/title-card', sketch })?.file;

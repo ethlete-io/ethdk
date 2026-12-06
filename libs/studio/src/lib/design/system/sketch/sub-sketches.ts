@@ -123,6 +123,7 @@ export const openSubSketches = (options: {
       sketch: target,
       variants: [SUB_SKETCH_VARIANT],
       like: { folder, name: target.name, shared },
+      fromPick: true,
       ...(author ? { author } : {}),
     });
 

@@ -100,7 +100,7 @@ describe('a merge and the other open sketches', { timeout: 120_000 }, () => {
     const tabBar = createSketch({
       product: resolveAcme(target),
       sketch: { layer: 'components', name: 'tab-bar' },
-      variants: ['a'],
+      variants: ['a', 'b'],
     }) as Sketch;
 
     mkdirSync(join(tabBar.dir, 'a', 'components/tab-bar'), { recursive: true });

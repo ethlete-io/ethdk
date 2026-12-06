@@ -1160,6 +1160,13 @@ const seedTarget = (options: {
   }
 };
 
+export const NEW_PART_VARIANTS =
+  'a new part offers alternatives: name 2-4 variants, each with its cost - one variant is only for a change to a merged part';
+
+/** Whether a sketch opens a part the product does not hold yet, so it has to offer alternatives. */
+export const isNewPartSketch = (product: ResolvedProduct, targets: readonly string[]) =>
+  !targets.some((key) => product.parts.some((part) => partKeyOf(part) === key));
+
 const holderNameOf = (holder: unknown) =>
   typeof holder === 'object' && holder !== null && 'target' in holder && typeof holder.target === 'string'
     ? holder.target
@@ -1174,7 +1181,8 @@ const alreadySketched = (target: string, holder?: string) =>
  * sketch's `shared/` folder - else from the part the product resolves for the target, or from a foundation skeleton or an empty part when the
  * target is new. A part's own `shared/` folder becomes the sketch's, imported as `@shared/`. A target holds one open
  * sketch at a time, or one per sketch name when `sketch.sketch` names it. Each of `others` joins every variant the same way, as a further target; `like` takes one target only.
- * A target the product overrides in its base needs `merge`: `override` or `into-base`.
+ * A target the product overrides in its base needs `merge`: `override` or `into-base`. A sketch whose targets are all
+ * new needs two variants or more, unless `fromPick` opens it from a picked variant.
  */
 export const createSketch = (options: {
   product: ResolvedProduct;
@@ -1188,6 +1196,7 @@ export const createSketch = (options: {
   like?: SketchSource;
   variantNotes?: Map<string, string>;
   merge?: SketchMerge;
+  fromPick?: boolean;
 }): Sketch | string => {
   const { product, sketch, variants, roundTitle, roundNote, author, like, variantNotes, merge } = options;
   const dir = sketchDirOf({ productDir: product.dir, sketch });
@@ -1220,6 +1229,8 @@ export const createSketch = (options: {
   if (invalid !== undefined)
     return `"${invalid}" is no variant name - use lower case letters, digits and dashes, and not "shared"`;
   if (new Set(variants).size !== variants.length) return 'each variant name must be unique';
+  if (variants.length === 1 && !options.fromPick && isNewPartSketch(product, targets))
+    return `${sketchIdOf(sketch)}: ${NEW_PART_VARIANTS}`;
 
   const clash = like
     ? undefined

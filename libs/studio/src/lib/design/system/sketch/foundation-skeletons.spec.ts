@@ -173,7 +173,7 @@ describe('foundation skeletons', () => {
     const sketch = createSketch({
       product: productOf(target),
       sketch: { layer: 'foundations', name: 'motion' },
-      variants: ['a'],
+      variants: ['a', 'b'],
     }) as Sketch;
 
     expect(foundationSkeletonOf('foundations/motion')).toBeNull();

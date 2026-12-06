@@ -490,7 +490,7 @@ describe('the sketch listing tiers', () => {
 
     if (typeof parsed === 'string') throw new Error(parsed);
 
-    const created = createSketch({ product, sketch: parsed, variants: ['a'] });
+    const created = createSketch({ product, sketch: parsed, variants: ['a', 'b'] });
 
     if (typeof created === 'string') throw new Error(created);
 

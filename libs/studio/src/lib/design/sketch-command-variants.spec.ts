@@ -560,7 +560,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/new-part',
       '--variants',
-      'a',
+      'a,b',
       '--round',
       'New',
       '--note',
