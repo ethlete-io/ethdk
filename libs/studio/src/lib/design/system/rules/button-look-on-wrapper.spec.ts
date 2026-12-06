@@ -86,4 +86,49 @@ describe('buttonLooksOnWrappersOf', () => {
 
     expect(buttonLooksOnWrappersOf(productOf('', 'tomflix', 'product', source))).toEqual([]);
   });
+
+  it('passes a product class that the part passes to the SDK button, the tomflix components/button case', () => {
+    const product = {
+      name: 'tomflix',
+      configFile: '/nowhere/.ethlete/design/config.json',
+      parts: [
+        {
+          layer: 'components',
+          name: 'button',
+          file: 'button.ts',
+          css: 'tomflix-button.css',
+          cssSource: `@layer components {
+  .tfx-button {
+    --et-button-border-radius: 0.8rem;
+    --et-button-font-weight: 500;
+  }
+
+  .tfx-button[data-size='md'] {
+    --et-button-padding: 1.1rem 1.6rem;
+    --et-button-gap: 0.8rem;
+  }
+}`,
+          source: "button({ ...options, class: classes('tfx-button', options.color) });",
+          origin: 'product',
+        },
+      ],
+    } as ResolvedProduct;
+
+    expect(buttonLooksOnWrappersOf(product)).toEqual([]);
+    expect(buttonLooksOnWrappersOf(productOf('.tfx-button { --et-button-padding: 0 }'))).toHaveLength(1);
+  });
+
+  it('passes a class on a native button or role=button element', () => {
+    const css = '.tfx-pill { --et-button-padding: 0 }';
+
+    expect(
+      buttonLooksOnWrappersOf(productOf(css, 'tomflix', 'product', '<button class="tfx-pill">x</button>')),
+    ).toEqual([]);
+    expect(
+      buttonLooksOnWrappersOf(productOf(css, 'tomflix', 'product', '<a role="button" class="tfx-pill">x</a>')),
+    ).toEqual([]);
+    expect(buttonLooksOnWrappersOf(productOf(css, 'tomflix', 'product', '<div class="tfx-pill">x</div>'))).toHaveLength(
+      1,
+    );
+  });
 });

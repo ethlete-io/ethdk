@@ -40,7 +40,38 @@ const namesIn = (node: selectorParser.Node): string[] => {
   return [];
 };
 
-const subjectIsButton = (selector: string) => {
+const BUTTON_CALL_CLASS = /\bbutton\(\{[^}]*?\bclass:\s*(?:\w+\(\s*)?['"]([\w-]+)['"]/gu;
+const CLASS_ATTRIBUTE = /\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')/u;
+const NATIVE_BUTTON = /^button$/iu;
+const BUTTON_ROLE = /\brole\s*=\s*["']button["']/u;
+
+const buttonClassesOf = (parts: ResolvedProduct['parts']): Set<string> => {
+  const classes = new Set<string>();
+
+  for (const part of parts) {
+    for (const call of part.source.matchAll(BUTTON_CALL_CLASS)) classes.add(call[1] as string);
+
+    for (const tag of part.source.matchAll(OPENING_TAG)) {
+      const [, name, attributes] = tag as unknown as [string, string, string];
+
+      if (
+        !NATIVE_BUTTON.test(name) &&
+        !BUTTON_NAME.test(name) &&
+        !BUTTON_ATTRIBUTE.test(attributes) &&
+        !BUTTON_ROLE.test(attributes)
+      )
+        continue;
+
+      const value = CLASS_ATTRIBUTE.exec(attributes);
+
+      for (const token of (value?.[1] ?? value?.[2] ?? '').split(/\s+/u)) if (token) classes.add(token);
+    }
+  }
+
+  return classes;
+};
+
+const subjectIsButton = (selector: string, buttonClasses: Set<string>) => {
   let button = true;
 
   selectorParser((root) => {
@@ -49,7 +80,7 @@ const subjectIsButton = (selector: string) => {
       const lastCombinator = nodes.map((node) => node.type).lastIndexOf('combinator');
       const subject = nodes.slice(lastCombinator + 1);
 
-      if (!subject.flatMap(namesIn).some((name) => BUTTON_NAME.test(name))) button = false;
+      if (!subject.flatMap(namesIn).some((name) => BUTTON_NAME.test(name) || buttonClasses.has(name))) button = false;
     });
   }).processSync(selector);
 
@@ -97,7 +128,7 @@ const markupProblemsOf = (part: ResolvedProduct['parts'][number]): Problem[] => 
   });
 };
 
-const cssProblemsOf = (part: ResolvedProduct['parts'][number]): Problem[] => {
+const cssProblemsOf = (part: ResolvedProduct['parts'][number], buttonClasses: Set<string>): Problem[] => {
   if (!part.css || !part.cssSource || !part.cssSource.includes('--et-button-')) return [];
 
   const problems: Problem[] = [];
@@ -109,7 +140,7 @@ const cssProblemsOf = (part: ResolvedProduct['parts'][number]): Problem[] => {
 
       if (props.length === 0) return;
 
-      if (resolvedSelectorsOf(rule).every(subjectIsButton)) return;
+      if (resolvedSelectorsOf(rule).every((selector) => subjectIsButton(selector, buttonClasses))) return;
 
       const line = rule.source?.start?.line ?? 0;
 
@@ -144,15 +175,17 @@ const cssProblemsOf = (part: ResolvedProduct['parts'][number]): Problem[] => {
 /**
  * Each rule of a part's own stylesheet that sets an SDK button property registered with `inherits: false` on an element
  * that is not the button: the value stops at that element, so the button inside keeps its own radius, padding and
- * height. The same holds for an arbitrary-property class (`[--et-button-padding:0]`) in the part's markup. The `sdk`
+ * height. A class the part's markup puts on an SDK button, `<button>` or `role="button"` counts as the button. The same holds for an arbitrary-property class (`[--et-button-padding:0]`) in the part's markup. The `sdk`
  * product mirrors the SDK and is exempt, and a part a product takes from its base is checked in the base's own run.
  */
 export const buttonLooksOnWrappersOf = (product: ResolvedProduct): Problem[] => {
   if (product.name === SDK_PRODUCT) return [];
 
+  const buttonClasses = buttonClassesOf(product.parts);
+
   return product.parts.flatMap((part) => {
     if (part.origin === 'base') return [];
 
-    return [...cssProblemsOf(part), ...markupProblemsOf(part)];
+    return [...cssProblemsOf(part, buttonClasses), ...markupProblemsOf(part)];
   });
 };
