@@ -68,6 +68,7 @@ const noEnum = require('./rules/no-enum');
 const consistentTypeDefinitions = require('./rules/consistent-type-definitions');
 const noOldThemeToken = require('./rules/no-old-theme-token');
 const noHandMixedState = require('./rules/no-hand-mixed-state');
+const noHandBuiltControl = require('./rules/no-hand-built-control');
 const { cssTextLanguage } = require('./languages/css-text');
 const takeUntilDestroyedLast = require('./rules/take-until-destroyed-last');
 const { recommendedTs, recommendedAngularTs, recommendedTemplate, recommendedSpec } = require('./configs/recommended');
@@ -148,6 +149,7 @@ const plugin = {
     'consistent-type-definitions': consistentTypeDefinitions,
     'no-old-theme-token': noOldThemeToken,
     'no-hand-mixed-state': noHandMixedState,
+    'no-hand-built-control': noHandBuiltControl,
   },
   languages: {
     css: cssTextLanguage,

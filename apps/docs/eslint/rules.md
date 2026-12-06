@@ -398,6 +398,25 @@ It reports three hand-mixed shapes. A `var(--et-surface-tint)` read without the 
 },
 ```
 
+### `no-hand-built-control`
+
+An opt-in rule for app templates and CSS that keeps focus rings and buttons on the SDK. It reports a hand-built focus ring: a Tailwind `ring-*`, `outline-*` or `shadow-*` utility behind a `focus`, `focus-visible` or `focus-within` variant (`outline-none` passes), or an `outline*` or `box-shadow` declaration under a `:focus*` selector in CSS. Use `etFocusRing` and tune it with `--et-focus-ring-offset`, `--et-focus-ring-width` or `--et-focus-ring-color`. It also reports a rebuilt `et-button`: the classes `et-button`, `et-button-contents`, `et-button-icon` or `et-button-loader*` set by hand, or a selector that reaches into them (`[&>.et-button-contents]:gap-1`, `.card .et-button-icon`). It checks static `class`, `[class]`, `[ngClass]` and `[class.*]` in templates and reads CSS through the `ethlete/css` language. The button's and the focus ring's own stylesheets in `@ethlete/components` are exempt. It has no fixer:
+
+```html
+<!-- ❌ hand-built -->
+<a class="outline-none focus-visible:ring-2"></a>
+<button class="et-button"><span class="et-button-contents">Save</span></button>
+
+<!-- ✅ SDK -->
+<a etFocusRing></a>
+<button et-button>Save</button>
+```
+
+```js
+// eslint.config.mjs
+{ files: ['src/**/*.html'], rules: { 'ethlete/no-hand-built-control': 'error' } },
+```
+
 ## DOM, platform & `@ethlete/core`
 
 These rules steer code away from raw browser and Angular platform APIs toward the reactive utilities in `@ethlete/core`.

@@ -1,4 +1,4 @@
-# Style Guide v0.32.0
+# Style Guide v0.33.0
 
 This document outlines the coding style guide for Angular applications at Braune Digital.
 
@@ -81,6 +81,7 @@ Run `npx nx lint <project> --fix` - the rules below are enforced (and mostly aut
 | No imports from maintenance-mode CDK or legacy query APIs when migration enforcement is enabled                                                                                                                         | `ethlete/no-cdk-import`, `ethlete/no-legacy-query-import`                                                                                                                                                           |
 | No retired theme tokens (`-rgb` / `-solid` surface triplets, `--et-theme-color-*`, `--et-color-primary*`, old Tailwind theme and surface utilities, read from `themeFiles`) when theme migration enforcement is enabled | `ethlete/no-old-theme-token`                                                                                                                                                                                        |
 | Interaction states mix `var(--et-surface-tint, var(--et-surface-text, <fallback>))`, never the control text, a static colour or a tint without the surface text fallback (component CSS)                                | `ethlete/no-hand-mixed-state`                                                                                                                                                                                       |
+| No hand-built focus ring (`focus-visible:ring-*`, `:focus-visible { outline }`) and no rebuilt `et-button` internals - use `etFocusRing` and `et-button`                                                                | `ethlete/no-hand-built-control`                                                                                                                                                                                     |
 
 ## Accessibility & visibility
 

@@ -75,7 +75,16 @@ export default [
   {
     files: ['src/app/**/*.html'],
     ignores: ['**/*.spec.ts/**'],
-    rules: { 'ethlete/no-literal-template-text': 'error' },
+    rules: { 'ethlete/no-literal-template-text': 'error', 'ethlete/no-hand-built-control': 'error' },
+  },
+  {
+    files: [
+      'src/app/design-parts/comment-flow/comment-row.component.html',
+      'src/app/design-parts/disclosure/disclosure.component.html',
+      'src/app/design-parts/shell-main/shell-main.component.html',
+      'src/app/design-parts/system-page/open-points-popover.component.ts/**',
+    ],
+    rules: { 'ethlete/no-hand-built-control': 'off' },
   },
   ethlete.configs.recommendedSpec,
 ];
