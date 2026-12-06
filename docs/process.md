@@ -48,7 +48,7 @@ How the doc session and the builder work. A process change edits this page.
 - A decision of the human becomes a test with a one-sentence comment, or a tool (a live check, or a generator for the base of a sketch). No ADRs.
 - Before a question, search the tests and this page; a repeated question is a defect. Every question has a recommendation.
 - An SDK request from a consumer needs a case the human confirmed (screen and reason). An agent fix in a consumer is no reason for SDK API. An SDK API stays only if a plain CSS rule in the consumer cannot do the same.
-- How a thing looks is never a question: the builder builds its pick and checks its shot; the doc session reviews a live shot of the ready variant for agent slop before the builder merges it, and refuses a merge that adds it. The human reviews the merged state.
+- A new part, or an edit that adds a feature (a new region, control or view) to a part, is never merged by an agent: the builder readies its variants, the doc session refuses slop on a shot, then names the sketch for the human, who picks in Studio. A small edit of an existing part (spacing, colour, a fix) the builder merges after the doc session's ok on a shot of the merged state.
 
 ## Rules about rules
 
