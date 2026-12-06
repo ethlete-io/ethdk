@@ -7298,8 +7298,10 @@ const serverProbe = async (designPort) => {
 };
 
 const SHOWN_TRACE_LINES = 60;
+const SLOW_LISTING_MS = 30_000;
+const LISTING_TRACE_PREFIX = '[listing-trace]';
 
-const serverTraceSince = (since) => {
+const serverTraceSince = (since, keep = () => true) => {
   const file = process.env['DE_TRACE_LOG'];
   const entries = (file && existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [])
     .flatMap((line) => {
@@ -7309,7 +7311,7 @@ const serverTraceSince = (since) => {
         return [];
       }
     })
-    .filter((entry) => entry.at >= since);
+    .filter((entry) => entry.at >= since && keep(entry.line));
 
   if (!entries.length) return 'the design server traced nothing since the listing started';
 
@@ -7337,6 +7339,15 @@ const assertSketchFixtures = async (page, designPort, assertStates) => {
         `sketch fixture check could not list the sketches: GET ${url} failed after ${waited} (limit ${limit} ms); ${probe}: ${String(error).split('\n')[0]}\n${serverTraceSince(startedWall)}`,
       );
     });
+  const took = performance.now() - startedAt;
+
+  if (took > SLOW_LISTING_MS)
+    console.log(
+      `slow fixture listing ${seconds(took).trim()}, timed steps only\n${serverTraceSince(startedWall, (line) => /\d ms\b/.test(line) && !line.startsWith('loop lag'))}`
+        .split('\n')
+        .map((line) => `${LISTING_TRACE_PREFIX} ${line}`)
+        .join('\n'),
+    );
 
   if (!assertStates) return;
 
@@ -8083,6 +8094,7 @@ const lead = async () => {
         for (const line of String(chunk).split('\n'))
           if (line.startsWith('[ci-timing]'))
             console.log(process.env['GITHUB_ACTIONS'] ? `::notice title=ci-timing::${line}` : line);
+          else if (line.startsWith(LISTING_TRACE_PREFIX)) console.log(line);
       });
       child.stderr.on('data', (chunk) => (output += chunk));
       child.on('message', (message) => {
