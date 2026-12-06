@@ -544,7 +544,7 @@ export class SketchesComponent {
   // Keep matrix text at its settled paint scale. Chromium magnifies the glyph snapping when it scales up preview text.
   protected previewScale = computed(() => this.canvas.preview()?.scale ?? 1);
   protected chromeZoom = computed(() => (this.canvas.preview() ? 1 / this.previewScale() : null));
-  protected strokeScale = computed(() =>
+  private strokeScale = computed(() =>
     Math.exp(-Math.round(Math.log(this.previewScale()) / STROKE_STEP) * STROKE_STEP),
   );
   protected strokeWidth = computed(() => `${this.strokeScale()}px`);
