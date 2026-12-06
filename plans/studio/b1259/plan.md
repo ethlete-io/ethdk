@@ -50,3 +50,11 @@ Tom judges the fit himself.
 
 All 113 rules classified (helps any product / Studio-only or single case / redundant once G0-G2 exist), one-line
 reason each, listed to Tom via doc. Nothing deleted before his ok.
+
+## Findings
+
+- Q23 (6ac346b38e): the aligned case rows show each case once, at its smallest width, so a part's
+  second width (poster-card 176) is no longer drawn in the sketch view, and a comment placed on a shot
+  of that width does not show. Doc 06.12.: later, not now.
+- Q23: `variantSubPartsOf` in system-tree.ts is unused since 6ac346b38e; left while the held D1 hunk sits
+  in that file.
