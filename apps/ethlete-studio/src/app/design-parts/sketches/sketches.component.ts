@@ -1153,19 +1153,39 @@ export class SketchesComponent {
   }
 
   protected commentsOn(row: SketchRow, state: string) {
-    return (this.comments() ?? []).filter((comment) => comment.variant === row.key && comment.shot === state);
+    return (this.comments() ?? []).filter(
+      (comment) => comment.variant === row.key && comment.shot === state && !!comment.point,
+    );
+  }
+
+  protected wholeCommentsOf(row: SketchRow) {
+    return (this.comments() ?? []).filter((comment) => comment.variant === row.key && !comment.point);
+  }
+
+  protected wholeDraftOf(row: SketchRow) {
+    const draft = this.commentDraft();
+
+    return draft && draft.variant === row.key && !draft.point ? draft : null;
+  }
+
+  protected startWholeComment(row: SketchRow) {
+    const shot = row.shots[0]?.state;
+
+    if (shot !== undefined) this.commentStart.emit({ variant: row.key, shot, point: null });
   }
 
   protected unplacedCommentsOf(row: SketchRow) {
     const shown = new Set(row.shots.map((shot) => shot.state));
 
-    return (this.comments() ?? []).filter((comment) => comment.variant === row.key && !shown.has(comment.shot));
+    return (this.comments() ?? []).filter(
+      (comment) => comment.variant === row.key && !shown.has(comment.shot) && !!comment.point,
+    );
   }
 
   protected draftOn(row: SketchRow, state: string) {
     const draft = this.commentDraft();
 
-    return draft && draft.variant === row.key && draft.shot === state ? draft : null;
+    return draft && draft.variant === row.key && draft.shot === state && draft.point ? draft : null;
   }
 
   protected startComment(trigger: Event, { row, shot }: { row: SketchRow; shot: string }) {
@@ -1179,7 +1199,9 @@ export class SketchesComponent {
     const natural = hit.firstElementChild instanceof HTMLElement ? hit.firstElementChild.offsetWidth : box.width;
     const factor = natural > 0 ? box.width / natural : 1;
     const point =
-      event && factor > 0 ? { x: (event.clientX - box.left) / factor, y: (event.clientY - box.top) / factor } : null;
+      event && factor > 0
+        ? { x: (event.clientX - box.left) / factor, y: (event.clientY - box.top) / factor }
+        : { x: 0, y: 0 };
 
     this.commentStart.emit({ variant: row.key, shot, point });
   }

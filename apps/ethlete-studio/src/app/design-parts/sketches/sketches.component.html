@@ -636,6 +636,41 @@
           row.label ?? (row.key === CURRENT ? LABELS.current : LABELS.variant(row.key))
         }}</span></span
       >
+      @if (commentTargeting() && row.key !== CURRENT && row.shots.length > 0) {
+        <button
+          (click)="startWholeComment(row)"
+          class="cursor-pointer rounded-full border-0 bg-transparent px-space-2 py-0.5 text-ui-xs text-et-surface-text-muted shadow-[0_0_0_1px_var(--et-surface-border)] hover:text-et-surface-text"
+          type="button"
+          data-sk-comment-sketch
+        >
+          {{ LABELS.commentSketch }}
+        </button>
+      }
+      @for (comment of wholeCommentsOf(row); track comment.id) {
+        <span class="flex" data-sk-whole-comment>
+          <ng-container *ngTemplateOutlet="commentPinTemplate; context: { $implicit: comment }" />
+        </span>
+      }
+      @if (wholeDraftOf(row); as draft) {
+        <span class="relative flex" data-sk-whole-draft>
+          <ethlete-comment-pin
+            [style.zoom]="chromeZoom()"
+            [author]="draft.author"
+            [initials]="draft.initials"
+            [selected]="true"
+          />
+          <span class="absolute top-full left-0 z-20 flex pt-space-1">
+            <ethlete-comment-draft
+              [(text)]="draftText"
+              [style.zoom]="chromeZoom()"
+              [phase]="sendPhase()"
+              [reason]="sendReason()"
+              (send)="sendComment.emit($event)"
+              (discard)="commentCancel.emit()"
+            />
+          </span>
+        </span>
+      }
       @if (row.model; as model) {
         <span class="flex items-center gap-space-1 text-ui-sm text-et-surface-text-muted" data-sk-model
           ><svg [agent]="model.agent" class="size-3 flex-none" ethlete-agent-logo></svg>{{ model.short }}</span

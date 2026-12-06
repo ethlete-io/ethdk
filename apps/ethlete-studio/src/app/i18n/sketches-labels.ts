@@ -64,6 +64,7 @@ export const SKETCHES_LABELS = {
   cropScreen: 'Nur die Änderung zeigen',
   drawingMark: 'zeichnet',
   untouchedMark: 'noch leer',
+  commentSketch: 'Sketch kommentieren',
   untouchedPart: (part: string) => `${part}: noch keine Variante gezeichnet`,
   drawingPart: (part: string) => `zeichnet ${part}`,
   subParts: 'Unterteile',

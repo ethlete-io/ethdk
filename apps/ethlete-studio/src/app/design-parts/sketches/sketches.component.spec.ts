@@ -717,6 +717,39 @@ describe('SketchesComponent', () => {
 
     const shown = root.querySelector('[data-sk-row="x"] [data-sk-frame]')?.getAttribute('data-sk-frame');
 
+    expect(started).toEqual([{ variant: 'x', shot: shown?.replace('x ', ''), point: { x: 0, y: 0 } }]);
+  });
+
+  it('comments on a whole sketch from the head: a button starts a draft without a point and the comment pins in the head', async () => {
+    const whole: SketchComment = {
+      id: 'w0',
+      variant: 'x',
+      shot: ROWS[1]?.shots[0]?.state ?? '',
+      point: null,
+      author: 'Mira Langname-Beispiel',
+      initials: 'ML',
+      when: 'jetzt',
+      part: 'Variante x',
+      state: 'rest',
+      text: 'whole',
+      replies: 0,
+    };
+    const fixture = await render({ comments: [whole] });
+    const root: HTMLElement = fixture.nativeElement;
+    const started: unknown[] = [];
+
+    fixture.componentInstance.commentStart.subscribe((place) => started.push(place));
+    root.querySelector<HTMLElement>(`[data-sk-toolbar] button[aria-label="${SYSTEM_LABELS.comment}"]`)?.click();
+    await fixture.whenStable();
+
+    expect(root.querySelectorAll('[data-sk-row="x"] [data-sk-whole-comment] ethlete-comment-pin')).toHaveLength(1);
+    expect(root.querySelectorAll('[data-sk-row="x"] [data-sk-frame] ethlete-comment-pin')).toHaveLength(0);
+    expect(root.querySelector('[data-sk-row="current"] [data-sk-comment-sketch]')).toBeNull();
+
+    root.querySelector<HTMLElement>('[data-sk-row="x"] [data-sk-comment-sketch]')?.click();
+
+    const shown = root.querySelector('[data-sk-row="x"] [data-sk-frame]')?.getAttribute('data-sk-frame');
+
     expect(started).toEqual([{ variant: 'x', shot: shown?.replace('x ', ''), point: null }]);
   });
 

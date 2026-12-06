@@ -103,6 +103,21 @@ describe('inboxOf', () => {
     expect(inboxOf({ target, config: readConfig(target) ?? {}, products: ['acme-base'] }).waiting).toHaveLength(1);
   });
 
+  it('marks a sketch comment without a point as on the whole variant', () => {
+    const { target } = setup();
+    const base = inboxOf({ target, config: readConfig(target) ?? {} }).items[0];
+
+    if (base?.kind !== 'comment') throw new Error('no comment item');
+
+    const sketch = { target: 'elements/hero', variant: 'b' };
+    const lines = (point: { x: number; y: number } | undefined) =>
+      inboxText({ items: [{ ...base, sketch, point }], waiting: [] }, 'et design').split('\n')[0];
+
+    expect(lines(undefined)).toContain('sketch elements/hero variant b (whole variant)');
+    expect(lines({ x: 1, y: 2 })).toContain('at 1,2 · sketch elements/hero variant b');
+    expect(lines({ x: 1, y: 2 })).not.toContain('whole variant');
+  });
+
   it('prints each item with the command that settles it', () => {
     const { target, comment } = setup();
     const text = inboxText(inboxOf({ target, config: readConfig(target) ?? {} }), 'et design');

@@ -100,7 +100,9 @@ const lineOf = (item: InboxItem, invocation: string) => {
       typeof item.size === 'number' ? `${item.size} px` : item.size,
       ...(item.interaction === REST ? [] : [item.interaction]),
       ...(item.point ? [`at ${item.point.x},${item.point.y}`] : []),
-      ...(item.sketch ? [`sketch ${item.sketch.target} variant ${item.sketch.variant}`] : []),
+      ...(item.sketch
+        ? [`sketch ${item.sketch.target} variant ${item.sketch.variant}${item.point ? '' : ' (whole variant)'}`]
+        : []),
     ].join(' · ');
 
     return [
