@@ -92,6 +92,9 @@ const buildSdk = (dir, commit) => {
 const runAgent = ({ runDir, target, model, env, orderFile = join(here, 'order.md') }) => {
   const order = readFileSync(orderFile, 'utf8');
   const claude = [
+    'env',
+    // Workaround: `claude -p` stops background subagents 10 min after the agent's last turn, ending a run mid-draw.
+    'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0',
     'claude',
     '-p',
     order,
