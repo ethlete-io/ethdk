@@ -305,6 +305,8 @@ export const windowFrameOf = (options: { viewports: unknown; state: string; png:
 
 const FORCED_POLL_MS = 50;
 
+const RESIZE_SEEN_SCRIPT = `window.__etResized = false; addEventListener('resize', () => { window.__etResized = true; }, { once: true })`;
+
 type HostBox = { x: number; y: number; width: number; height: number };
 
 /**
@@ -618,8 +620,12 @@ export const boxedHarnessShotOf = (options: HarnessDrive): Promise<{ png: Buffer
 
     if (covering) {
       await step('cover', async () => {
+        await page.evaluate(RESIZE_SEEN_SCRIPT);
         await page.setViewportSize(covering);
-        await page.evaluate('scrollTo(0, 0); window.__etSettledFrames = 0');
+        await page.evaluate('scrollTo(0, 0)');
+        // The page gets the resize only at its next frame: frames counted before that pass before any pane re-places.
+        await page.waitForFunction('window.__etResized', undefined, { timeout, polling: 'raf' }).catch(() => undefined);
+        await page.evaluate('window.__etSettledFrames = 0');
 
         // The resize and scroll move the page under a resting pointer, so a hover or press forced before it lands
         // elsewhere and a pane it opened closes; the panes are counted only after the pointer is back.

@@ -23,7 +23,7 @@ const PAGE = `<!doctype html>
 
     document.querySelector('.et-overlay-runtime-pane').style.top = top + 'px';
   };
-  const later = () => setTimeout(place, 20);
+  const later = () => setTimeout(place, 40);
 
   place();
   addEventListener('resize', later);
