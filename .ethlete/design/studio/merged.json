@@ -59,12 +59,6 @@
     "decidedBy": "builder: claude-opus-5-5",
     "at": "2026-11-29T05:01:14.996Z"
   },
-  "components/motion-timeline": {
-    "hash": "cdad6689fae34a79",
-    "variant": "b",
-    "decidedBy": "claude-opus-5-5",
-    "at": "2026-12-06T15:03:01.237Z"
-  },
   "components/remove-project-dialog": {
     "hash": "2d30304051ec6a9d",
     "variant": "a",
