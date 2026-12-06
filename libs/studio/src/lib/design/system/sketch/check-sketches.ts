@@ -220,9 +220,10 @@ export const variantProblemsOf = (options: {
   productProblems?: Problem[];
   unowned?: ReadonlyMap<string, readonly string[]>;
 }): VariantProblems[] => {
+  const { product, sketch } = options;
   const keyOf = (dir: string, problem: Problem) => `${problem.rule} ${relative(dir, problem.file)}: ${problem.message}`;
-  const had = new Set(
-    (options.productProblems ?? ruleProblemsOf(options.product)).map((problem) => keyOf(options.product.dir, problem)),
+  const productProblemKeys = (options.productProblems ?? ruleProblemsOf(product)).map((problem) =>
+    keyOf(product.dir, problem),
   );
 
   const differing = differingSubPartsOf(options.sketch);
@@ -236,6 +237,16 @@ export const variantProblemsOf = (options: {
     const round = options.sketch.rounds.find((entry) => entry.key === options.sketch.variantInfo[variant]?.round);
     const variantDir = variantDirOf(options.sketch, variant);
     const laidOver = ruleProblemsOf(overlaid);
+    const subParts = subPartProblemsOf({ product, sketch, variant, overlaid });
+    const had = new Set([
+      ...productProblemKeys,
+      ...subParts.mergedInline.map((problem) =>
+        keyOf(
+          relative(product.dir, problem.file).startsWith('..') ? (product.base?.dir ?? product.dir) : product.dir,
+          problem,
+        ),
+      ),
+    ]);
     const seen = new Set(laidOver.map((problem) => keyOf(options.product.dir, problem)));
     const carried = mergedLayoutProblemsOf({ ...options, variant, overlaid }).filter(
       ({ problem }) => !seen.has(keyOf(options.product.dir, problem)),
@@ -249,7 +260,9 @@ export const variantProblemsOf = (options: {
       carriedWasThere.has(problem) ||
       isEditOldBaseFile(problem.file) ||
       had.has(keyOf(relative(variantDir, problem.file).startsWith('..') ? options.product.dir : variantDir, problem));
-    const found = [...laidOver, ...carried.map(({ problem }) => problem)].filter((problem) => !isLent(problem));
+    const found = [...laidOver, ...carried.map(({ problem }) => problem), ...subParts.inline].filter(
+      (problem) => !isLent(problem),
+    );
     const target = overlaid.parts.find((part) => partKeyOf(part) === partKeyOf(options.sketch));
     const metadataProblem: Problem[] =
       target && (withNote(target.source, '') === null || withMadeBy(target.source, ['author']) === null)
@@ -270,7 +283,7 @@ export const variantProblemsOf = (options: {
         ...metadataProblem,
         ...(differing.get(variant) ?? []),
         ...unlentPartsOf({ sketch: options.sketch, variant, overlaid }),
-        ...subPartProblemsOf({ ...options, variant, overlaid }),
+        ...subParts.problems,
         ...(isEditSketch(options.sketch) && variant === EDIT_OLD
           ? []
           : [

@@ -160,6 +160,37 @@ export const inlineRebuildsOf = (options: { product: ResolvedProduct; targets: s
     });
 };
 
+const inlineProblemsOf = (options: {
+  product: ResolvedProduct;
+  sketch: Sketch;
+  variant: string;
+  parts: ResolvedPart[];
+}): Problem[] => {
+  const { product, sketch, variant, parts } = options;
+  const marks = subPartsOf(sketch, variant);
+  const differences = notRebuildsOf(sketch, variant);
+
+  return parts.flatMap((part) =>
+    inlineRebuildsOf({ product, targets: sketch.targets, part }).flatMap(({ existing: twin, value }): Problem[] => {
+      const key = partKeyOf(part);
+      const holder = twin.origin === 'base' ? (product.base?.name ?? 'the base') : product.name;
+      const of = `${holder}:${twin.name}`;
+      const stated = differences.some((entry) => entry.part === key && entry.of === of);
+
+      if (stated && (sketch.targets.includes(key) || marks.includes(key))) return [];
+
+      return [
+        {
+          rule: 'SKETCH',
+          file: part.file,
+          part: key,
+          message: `variant ${variant} draws ${value} inline in ${key}, whose name matches ${partKeyOf(twin)} of ${holder} - embed @system/${partKeyOf(twin)}, or state the difference: design sketch sub-part ${sketch.target} ${key} --variant ${variant} --not-rebuild-of ${of} "<what it is that ${twin.name} is not>" --by <model id>`,
+        },
+      ];
+    }),
+  );
+};
+
 /**
  * The problems of the sub-parts of `variant`: a marked key that is no new part the variant builds; every new part whose
  * name matches an existing part of the product or its base, unless it embeds that part or is marked with a stated
@@ -170,7 +201,7 @@ export const subPartProblemsOf = (options: {
   sketch: Sketch;
   variant: string;
   overlaid: SketchedProduct;
-}): Problem[] => {
+}) => {
   const { product, sketch, variant, overlaid } = options;
   const dir = variantDirOf(sketch, variant);
   const existing = new Set(product.parts.map(partKeyOf));
@@ -223,28 +254,6 @@ export const subPartProblemsOf = (options: {
     ];
   });
 
-  const inline = held
-    .filter((part) => sketch.targets.includes(partKeyOf(part)) || builtKeys.has(partKeyOf(part)))
-    .flatMap((part) =>
-      inlineRebuildsOf({ product, targets: sketch.targets, part }).flatMap(({ existing: twin, value }): Problem[] => {
-        const key = partKeyOf(part);
-        const holder = twin.origin === 'base' ? (product.base?.name ?? 'the base') : product.name;
-        const of = `${holder}:${twin.name}`;
-        const stated = notRebuildsOf(sketch, variant).some((entry) => entry.part === key && entry.of === of);
-
-        if (stated && (sketch.targets.includes(key) || marks.includes(key))) return [];
-
-        return [
-          {
-            rule: 'SKETCH',
-            file: part.file,
-            part: key,
-            message: `variant ${variant} draws ${value} inline in ${key}, whose name matches ${partKeyOf(twin)} of ${holder} - embed @system/${partKeyOf(twin)}, or state the difference: design sketch sub-part ${sketch.target} ${key} --variant ${variant} --not-rebuild-of ${of} "<what it is that ${twin.name} is not>" --by <model id>`,
-          },
-        ];
-      }),
-    );
-
   const rebuiltKeys = new Set(rebuilt.flatMap((problem) => problem.part ?? []));
   const unmarked =
     isEditSketch(sketch) || !sketch.targets.every((key) => COMPOSITION_LAYERS.has(key.split('/')[0] ?? ''))
@@ -263,5 +272,19 @@ export const subPartProblemsOf = (options: {
             message: `variant ${variant} builds ${partKeyOf(part)}, a new part it does not mark - mark it with design sketch sub-part ${sketch.target} ${partKeyOf(part)} --variant ${variant} --by <model id>`,
           }));
 
-  return [...marked, ...rebuilt, ...inline, ...unmarked];
+  const targets = new Set(sketch.targets.filter((key) => overlaid.sketched.includes(key)));
+  const inline = inlineProblemsOf({
+    product,
+    sketch,
+    variant,
+    parts: held.filter((part) => targets.has(partKeyOf(part)) || builtKeys.has(partKeyOf(part))),
+  });
+  const mergedInline = inlineProblemsOf({
+    product,
+    sketch,
+    variant,
+    parts: product.parts.filter((part) => targets.has(partKeyOf(part))),
+  });
+
+  return { problems: [...marked, ...rebuilt, ...unmarked], inline, mergedInline };
 };

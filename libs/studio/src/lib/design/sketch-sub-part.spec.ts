@@ -105,17 +105,15 @@ const tomflixHero = () => {
     writeSketchFile({ ...sketch, variantInfo: { ...sketch.variantInfo, [variant]: info } }, { base: sketch });
   };
   const markInC = (subParts: string[], notRebuilds?: SubPartDifference[]) => markIn('c', subParts, notRebuilds);
-  const linesOf = (variant: string) =>
-    variantProblemsOf({ product: product(), sketch: reread(), productProblems: [] })
-      .filter((entry) => entry.variant === variant)
-      .flatMap(({ problems }) => problems.map((problem) => problem.message));
+  const problemsOf = (variant: string) =>
+    variantProblemsOf({ product: product(), sketch: reread(), productProblems: [] }).find(
+      (entry) => entry.variant === variant,
+    )!;
+  const linesOf = (variant: string) => problemsOf(variant).problems.map((problem) => problem.message);
   const subPartLinesOfC = () =>
-    variantProblemsOf({ product: product(), sketch: reread(), productProblems: [] })
-      .filter(({ variant }) => variant === 'c')
-      .flatMap(({ problems }) => problems.map((problem) => problem.message))
-      .filter((message) => message.includes('sub-part') || message.includes('rebuild'));
+    linesOf('c').filter((message) => message.includes('sub-part') || message.includes('rebuild'));
 
-  return { target, reread, buildIn, buildInC, markIn, markInC, linesOf, subPartLinesOfC };
+  return { target, reread, buildIn, buildInC, markIn, markInC, problemsOf, linesOf, subPartLinesOfC };
 };
 
 describe('a sub-part an exploration variant builds', () => {
@@ -296,6 +294,35 @@ describe('a sub-part an exploration variant builds', () => {
     expect(hero.subPartLinesOfC()).toEqual([
       'variant c draws ${FIXTURE.badge} inline in elements/hero, whose name matches components/badge of sdk - embed @system/components/badge, or state the difference: design sketch sub-part elements/hero elements/hero --variant c --not-rebuild-of sdk:badge "<what it is that badge is not>" --by <model id>',
     ]);
+  });
+
+  it('notes an inline rebuild inherited from the merged target', () => {
+    const hero = tomflixHero();
+    const merged = `<h2>Vorher</h2>${TOMFLIX_INLINE_BADGES}`;
+
+    write(join(hero.target, DESIGN_DIR, 'tomflix/elements/hero/hero.ts'), partSource(merged));
+    hero.buildInC('elements/hero', partSource(merged.replace('Vorher', 'Nachher')));
+
+    expect(hero.subPartLinesOfC()).toEqual([]);
+    expect(hero.problemsOf('c').before).toContainEqual(
+      expect.objectContaining({
+        rule: 'SKETCH',
+        part: 'elements/hero',
+        message: expect.stringContaining('draws ${FIXTURE.badge} inline in elements/hero, whose name matches'),
+      }),
+    );
+  });
+
+  it('rejects an inline rebuild added to a merged target', () => {
+    const hero = tomflixHero();
+
+    write(join(hero.target, DESIGN_DIR, 'tomflix/elements/hero/hero.ts'), partSource(TOMFLIX_CAPTION_TAGS));
+    hero.buildInC('elements/hero', partSource(`${TOMFLIX_CAPTION_TAGS}${TOMFLIX_INLINE_BADGES}`));
+
+    expect(hero.subPartLinesOfC()).toEqual([
+      expect.stringContaining('draws ${FIXTURE.badge} inline in elements/hero, whose name matches'),
+    ]);
+    expect(hero.problemsOf('c').before).toEqual([]);
   });
 
   it('rejects a literal badge the hero draws in the root shape of the SDK badge and names it', () => {
