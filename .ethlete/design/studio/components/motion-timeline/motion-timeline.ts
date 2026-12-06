@@ -12,8 +12,8 @@ import {
   SPEEDS,
   keyframePicture,
   share,
-} from '@shared/motion-data';
-import { MOTION_LABELS } from '../../../../../../../../apps/ethlete-studio/src/app/i18n/motion-labels';
+} from './shared/motion-data';
+import { MOTION_LABELS } from '../../../../../apps/ethlete-studio/src/app/i18n/motion-labels';
 import styles from './motion-timeline.css?inline';
 
 type Timeline = { at: number; driven: boolean; playing?: boolean };
@@ -156,6 +156,7 @@ const ALL: RowShape[] = ['keyframes', 'keyframes', 'keyframes'];
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/system-view/motion-timeline.component.ts',
   note: 'Eine Zeitachse: alle Keyframes stehen auf einer gemeinsamen ms-Skala, die Zeitleiste öffnet direkt unter ihrer Bewegung, Regler und Spuren auf derselben Achse. Kein großes Bild, der gewählte Keyframe ist das Bild. Kosten: mittel, motion-strip und motion-timeline werden ein Raster mit gemeinsamer Achse; Bewegungen mit verschiedener Länge brauchen eine Achse je Zeile.',
+  madeBy: ['claude-opus-5-5'],
   widths: [960],
   controls: { play: BUTTON, close: BUTTON },
   motions: {
