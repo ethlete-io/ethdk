@@ -249,7 +249,11 @@ export const identicalRenderLines = async (options: SketchShots): Promise<string
       });
     });
 
-    return [...refusingRendersOf(options.sketch, renders.identical).map((render) => render.line), ...renders.alike];
+    return [
+      ...refusingRendersOf(options.sketch, renders.identical).map((render) => render.line),
+      ...renders.alike,
+      ...renders.dropped,
+    ];
   } catch (error) {
     return [couldNotRender(options.sketch, error)];
   }
@@ -295,6 +299,7 @@ export const sketchRenderLines = async (options: SketchShots): Promise<{ refusal
       refusals: [
         ...refusingRendersOf(options.sketch, renders.identical).map((render) => render.line),
         ...renders.alike,
+        ...renders.dropped,
       ],
       warnings: renders.lookAlike,
     };

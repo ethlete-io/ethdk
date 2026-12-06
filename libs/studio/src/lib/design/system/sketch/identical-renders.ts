@@ -6,7 +6,7 @@ import { BoxOf } from '../../variant-diff';
 import { inOrderAtOnce } from '../in-order-at-once';
 import { EDIT_NEW } from './edit-old-base';
 import { alikePairLinesOf, lookAlikeWarningsOf } from './look-alike';
-import { referenceShapeWarningsOf } from './reference-look';
+import { referenceElementLinesOf, referenceShapeWarningsOf } from './reference-look';
 import { readPartModule } from '../list-system';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { SketchVariant } from '../system-modules';
@@ -187,8 +187,8 @@ export const identicalRendersOf = async (options: Omit<Parameters<typeof sketchR
   (await sketchRendersOf(options)).identical;
 
 /**
- * The variants `identicalRendersOf` names, the refusals of `alikePairLinesOf` for the pairs not named there and, with
- * `lookAlike`, the warnings of `lookAlikeWarningsOf` for each target, from one shot of each state.
+ * The variants `identicalRendersOf` names, the refusals of `alikePairLinesOf` for the pairs not named there and of
+ * `referenceElementLinesOf` for the variants that keep a reference look and, with `lookAlike`, the warnings of `lookAlikeWarningsOf` for each target, from one shot of each state.
  */
 export const sketchRendersOf = async (options: {
   product: ResolvedProduct;
@@ -198,12 +198,13 @@ export const sketchRendersOf = async (options: {
   boxOf: BoxOf;
   lookAlike?: boolean;
   listWidth?: number;
-}): Promise<{ identical: IdenticalRender[]; lookAlike: string[]; alike: string[] }> => {
+}): Promise<{ identical: IdenticalRender[]; lookAlike: string[]; alike: string[]; dropped: string[] }> => {
   const { product, sketch, load, pictureOf, boxOf } = options;
   const lookAlike: string[] = [];
   const alike: string[] = [];
+  const dropped: string[] = [];
   const live = sketch.variants.filter((variant) => !rejectionOf(sketch, variant));
-  const loadOnly = live.length < 2 && !options.lookAlike;
+  const loadOnly = live.length < 2 && !options.lookAlike && !sketch.reference?.keeps?.length;
   const found: IdenticalRender[] = [];
   const notCompared: IdenticalRender[] = [];
 
@@ -235,6 +236,9 @@ export const sketchRendersOf = async (options: {
     }
 
     if (loadOnly) continue;
+
+    if (part === sketch.target)
+      dropped.push(...referenceElementLinesOf({ sketch, productDir: product.dir, part: sketch.target, variants }));
 
     const file = product.parts.find((entry) => partKeyOf(entry) === part)?.file;
     const drawnNow = file ? await drawingOf({ product, part, file, sketch: null, load, pictureOf }) : null;
@@ -280,5 +284,5 @@ export const sketchRendersOf = async (options: {
     );
   }
 
-  return { identical: [...found, ...notCompared], lookAlike, alike };
+  return { identical: [...found, ...notCompared], lookAlike, alike, dropped };
 };

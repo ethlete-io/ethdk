@@ -59,7 +59,7 @@ const FLAG_HELP: Record<string, string> = {
   '--not':
     'on cases: a label of the source design the product does not show (a badge, a status word); ready stops asking a state for it, --reason says why',
   '--keeps':
-    'on reference: the variant that keeps the reference look as it is (its picture, shape and text); ready refuses a sketch with a reference that no live variant keeps',
+    'on reference: the variant that keeps the reference look as it is (its picture, shape and text); ready refuses a sketch with a reference that no live variant keeps, or whose keeping variant drops an element the reference shows',
   '--departs':
     "on reference: the user's words that ask the running round to leave the reference look; that round then needs no variant that keeps it",
   '--variant':

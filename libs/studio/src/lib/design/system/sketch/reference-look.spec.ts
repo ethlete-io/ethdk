@@ -1,10 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { decodePng, encodePng } from '../part-compare';
 import {
+  elementSpansOf,
   firstObjectShapeOf,
+  referenceElementLinesOf,
   referenceLinesOf,
   referencePairOf,
   referenceShapeWarningsOf,
@@ -163,5 +165,50 @@ describe('referenceShapeWarningsOf', () => {
 
   it('warns when the keeping variant draws no state of the referenced case', () => {
     expect(warningsFor(null)[0]).toContain('draws no state film');
+  });
+});
+
+describe('referenceElementLinesOf', () => {
+  const fixture = (name: string) => join(__dirname, '__fixtures__', 'reference-elements', name);
+  const CAPSULE = 'assets/reference/search-capsule.png';
+  const linesFor = (shot: string) => {
+    copyFileSync(fixture('reference.png'), join(productDir, CAPSULE));
+
+    return referenceElementLinesOf({
+      sketch: {
+        ...sketchOf({ variants: ['a', 'b'] }),
+        target: 'components/search-capsule',
+        reference: { images: { desktop: CAPSULE }, keeps: ['b'], by: 'm' },
+      } as Sketch,
+      productDir,
+      part: 'components/search-capsule',
+      variants: [
+        { name: 'a', states: new Map([['desktop', { shot: readFileSync(fixture('b-desktop.png')) }]]) },
+        { name: 'b', states: new Map([['desktop', { shot: readFileSync(fixture(shot)) }]]) },
+      ],
+    });
+  };
+
+  it('refuses the kept capsule that drops the menu icon of the reference, as tomflix search-capsule b did', () => {
+    const lines = linesFor('b-desktop.png');
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('REFERENCE-DROPPED components/search-capsule variant b keeps the reference look');
+    expect(lines[0]).toContain('draws 2 separate elements across its first object where ' + CAPSULE + ' shows 3');
+  });
+
+  it('passes the same capsule drawn with its menu icon', () => {
+    expect(linesFor('b-scrolled.png')).toEqual([]);
+  });
+
+  it('reads the menu icon, the search field and the A-Z with filter as the elements of the reference', () => {
+    const spans = elementSpansOf(decodePng(readFileSync(fixture('reference.png'))));
+
+    expect(spans.map((span) => Math.round(span.from * 100))).toEqual([3, 9, 82]);
+  });
+
+  it('reads no element in a plain card or an empty picture', () => {
+    expect(elementSpansOf(decodePng(picture(200, 200, [{ x: 20, y: 20, w: 40, h: 40 }])))).toEqual([]);
+    expect(elementSpansOf(decodePng(picture(50, 50, [])))).toEqual([]);
   });
 });
