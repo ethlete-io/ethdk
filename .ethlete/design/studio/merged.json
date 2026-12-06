@@ -85,10 +85,10 @@
     "note": "merged without a pick: allowed by plans/QUEUE.md B1219 - merged: Agents no longer withdraw variants (Tom 06.12.): the Zurückgezogene switch leaves the sketch head"
   },
   "components/sketch-status-badge": {
-    "hash": "e5bfbf3588e10bc2",
+    "hash": "8b5b3a8c4d91190a",
     "variant": "a",
-    "decidedBy": "builder: claude-opus-5-5",
-    "at": "2026-11-30T12:59:28.955Z"
+    "decidedBy": "auto: no visible change",
+    "at": "2026-12-06T22:55:12.913Z"
   },
   "components/title-bar": {
     "hash": "31814e2a92c9e422",

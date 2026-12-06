@@ -40,15 +40,11 @@ type Props = { status: SketchBadgeStatus; open?: boolean; note?: string; interac
 const SCOPE: Partial<Record<SketchBadgeStatus, string>> = {
   failed: ' data-et-semantic-color="error"',
   autoMerge: ' data-et-semantic-color="success"',
-  approved: ' data-et-semantic-color="success"',
 };
 
 const ROW: Record<SketchBadgeStatus, StatusRow> = {
   waiting: 'waiting',
   drawing: 'drawing',
-  awaitingApproval: 'awaiting-approval',
-  awaitingSubParts: 'awaiting-sub-parts',
-  approved: 'approved',
   paused: 'paused',
   failed: 'failed',
   merging: 'merging',
@@ -56,17 +52,7 @@ const ROW: Record<SketchBadgeStatus, StatusRow> = {
   inProgress: 'in-progress',
 };
 
-type StatusRow =
-  | 'waiting'
-  | 'drawing'
-  | 'awaiting-approval'
-  | 'awaiting-sub-parts'
-  | 'approved'
-  | 'paused'
-  | 'failed'
-  | 'merging'
-  | 'auto-merge'
-  | 'in-progress';
+type StatusRow = 'waiting' | 'drawing' | 'paused' | 'failed' | 'merging' | 'auto-merge' | 'in-progress';
 
 type OpenRow = `${StatusRow}-open` | 'paused-open-note';
 
@@ -132,7 +118,7 @@ const rows = interactionRows<Props, StatusRow | OpenRow, StatusInteraction, Open
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/sketch-status-badge/sketch-status-badge.component.ts',
-  note: 'Der Status einer Skizze als et-icon-button sm fester Breite statt Punkt mit Wort. Zeichnen und Übernahme pulsieren sanft per Deckkraft, Fehler und Automatik tragen ihr Farbthema, Pausiert und Unterteile sind gedämpft. Ein Klick öffnet einen Toggletip mit Wort, Details und, falls vorhanden, der Notiz zum Halte-Grund; die Breite des Badges ändert sich nie.',
+  note: 'Der Status einer Skizze als et-icon-button sm fester Breite statt Punkt mit Wort. Zeichnen und Übernahme pulsieren sanft per Deckkraft, Fehler und Automatik tragen ihr Farbthema, Pausiert ist gedämpft. Ein Klick öffnet einen Toggletip mit Wort, Details und, falls vorhanden, der Notiz zum Halte-Grund; die Breite des Badges ändert sich nie.',
   madeBy: ['claude-sonnet-5-5', 'claude-opus-5-5', 'design check'],
   frame: (body) => `<div class="p-space-2">${body}</div>`,
   states: rows.states,
@@ -152,26 +138,6 @@ export default definePart({
     'drawing-focus-visible': 'Agent zeichnet per Tastatur fokussiert; prüfe den SDK-Fokusring, nicht abgeschnitten.',
     'drawing-open':
       'Der Toggletip „Agent zeichnet“ nach einem Klick, mittig über dem Knopf mit Pfeil; prüfe Wort und Details und dass das Badge gleich breit bleibt.',
-    'awaiting-approval': 'Das Auge für die Freigabe; prüfe die gleiche Breite.',
-    'awaiting-approval-hover': 'Skizze freigeben gehovert; prüfe die SDK-Hover-Fläche hinter dem Symbol.',
-    'awaiting-approval-active': 'Skizze freigeben gedrückt; prüfe die SDK-Press-Fläche, kräftiger als beim Hover.',
-    'awaiting-approval-focus-visible':
-      'Skizze freigeben per Tastatur fokussiert; prüfe den SDK-Fokusring, nicht abgeschnitten.',
-    'awaiting-approval-open':
-      'Der Toggletip „Skizze freigeben“ nach einem Klick, mittig über dem Knopf mit Pfeil; prüfe Wort und Details und dass das Badge gleich breit bleibt.',
-    'awaiting-sub-parts': 'Die Ebenen für Unterteile, gedämpft; prüfe die gleiche Breite.',
-    'awaiting-sub-parts-hover': 'Unterteile freigeben gehovert; prüfe die SDK-Hover-Fläche hinter dem Symbol.',
-    'awaiting-sub-parts-active': 'Unterteile freigeben gedrückt; prüfe die SDK-Press-Fläche, kräftiger als beim Hover.',
-    'awaiting-sub-parts-focus-visible':
-      'Unterteile freigeben per Tastatur fokussiert; prüfe den SDK-Fokusring, nicht abgeschnitten.',
-    'awaiting-sub-parts-open':
-      'Der Toggletip „Unterteile freigeben“ nach einem Klick, mittig über dem Knopf mit Pfeil; prüfe Wort und Details und dass das Badge gleich breit bleibt.',
-    approved: 'Der Haken im Erfolgsthema; prüfe die gleiche Breite.',
-    'approved-hover': 'Freigegeben gehovert; prüfe die SDK-Hover-Fläche hinter dem Symbol.',
-    'approved-active': 'Freigegeben gedrückt; prüfe die SDK-Press-Fläche, kräftiger als beim Hover.',
-    'approved-focus-visible': 'Freigegeben per Tastatur fokussiert; prüfe den SDK-Fokusring, nicht abgeschnitten.',
-    'approved-open':
-      'Der Toggletip „Freigegeben“ nach einem Klick, mittig über dem Knopf mit Pfeil; prüfe Wort und Details und dass das Badge gleich breit bleibt.',
     paused: 'Die Pause gedämpft; prüfe, dass sie nicht wie deaktiviert wirkt, aber ruhiger als die anderen.',
     'paused-hover': 'Pausiert gehovert; prüfe die SDK-Hover-Fläche hinter dem Symbol.',
     'paused-active': 'Pausiert gedrückt; prüfe die SDK-Press-Fläche, kräftiger als beim Hover.',
