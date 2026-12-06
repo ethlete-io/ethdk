@@ -3,6 +3,7 @@ import {
   Camera,
   clampZoom,
   fitRect,
+  FitRectOptions,
   panCamera,
   Point,
   Rect,
@@ -25,6 +26,7 @@ export type CameraScene = {
   frames: Rect[];
   focused: Rect | null;
   bounds?: Rect | null;
+  boundsAtZoom?: (zoom: number) => Rect;
   padding: number;
   inset?: { left: number; top: number };
   covered?: number;
@@ -40,7 +42,7 @@ const insetOf = ({ inset, covered = 0 }: CameraScene) => ({
   top: inset?.top ?? 0,
 });
 
-const fitInto = (scene: CameraScene, fit: { rect: Rect; maxZoom?: number }): Camera => {
+const fitInto = (scene: CameraScene, fit: Pick<FitRectOptions, 'rect' | 'maxZoom'>): Camera => {
   const { left, top } = insetOf(scene);
   const camera = fitRect({
     rect: fit.rect,
@@ -71,7 +73,7 @@ export const visibleFrame = ({ camera, viewport, frames, focused, covered }: Cam
 /** The camera that shows `target`, or `null` when there is nothing to show. */
 export const cameraFor = (target: CameraTarget, scene: CameraScene): Camera | null => {
   if (target.kind === 'all') {
-    const bounds = scene.bounds === undefined ? boundingRect(scene.frames) : scene.bounds;
+    const bounds = scene.boundsAtZoom ?? (scene.bounds === undefined ? boundingRect(scene.frames) : scene.bounds);
 
     return bounds ? fitInto(scene, { rect: bounds, maxZoom: 1 }) : null;
   }
@@ -136,27 +138,23 @@ export const shortcutTarget = (
   return null;
 };
 
-/**
- * The camera that keeps the canvas point under `point` on its row when the room above each headed row changes from
- * `from` to `to` world px; `rowTops` are the world tops of the headed rows' frames laid out with `from`.
- */
-export const cameraForHeadRoom = ({
+export const cameraForRowShift = ({
   camera,
-  point,
-  rowTops,
-  from,
-  to,
+  anchorY,
+  rows,
+  nextRows,
 }: {
   camera: Camera;
-  point: Point;
-  rowTops: readonly number[];
-  from: number;
-  to: number;
+  anchorY: number;
+  rows: readonly { y: number; top: number }[];
+  nextRows: readonly { y: number }[];
 }): Camera => {
-  if (from === to) return camera;
+  const after = rows.findIndex((row) => row.top > anchorY);
+  const index = (after === -1 ? rows.length : after) - 1;
+  const row = rows[index];
+  const nextRow = nextRows[index];
 
-  const y = (point.y - camera.y) / camera.zoom;
-  const rowsAbove = rowTops.filter((top) => top - from <= y).length;
-
-  return { ...camera, y: camera.y - rowsAbove * (to - from) * camera.zoom };
+  return row && nextRow && row.y !== nextRow.y
+    ? { ...camera, y: camera.y - (nextRow.y - row.y) * camera.zoom }
+    : camera;
 };

@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideColorThemesWithTailwind4 } from '@ethlete/core';
 import { vi } from 'vitest';
 import { THEMES } from '../../../../themes';
+import { FRAME_CAPTION } from '../canvas-math';
 import { CanvasFrameComponent } from './canvas-frame.component';
 
 describe('CanvasFrameComponent swap between shot and page', () => {
@@ -340,8 +341,8 @@ describe('CanvasFrameComponent caption', () => {
     expect(label?.classList).toContain('min-w-0');
     expect(others.length).toBeGreaterThan(0);
     expect(others.every((child) => child.classList.contains('shrink-0'))).toBe(true);
-    expect(label?.parentElement?.parentElement?.classList).toContain(
-      'leading-[calc(1.6rem*var(--et-design-canvas-label-scale))]',
+    expect(label?.parentElement?.parentElement?.style.lineHeight).toBe(
+      `calc(${FRAME_CAPTION.lineHeight}px * var(--et-design-canvas-label-scale))`,
     );
   });
 

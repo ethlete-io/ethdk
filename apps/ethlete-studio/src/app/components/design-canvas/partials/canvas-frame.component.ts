@@ -53,7 +53,7 @@ import {
   schemeCopiesOf,
   withScheme,
 } from '../canvas-frame';
-import { Rect, Size } from '../canvas-math';
+import { FRAME_CAPTION, Rect, Size } from '../canvas-math';
 import { FRAME_UNREPORTED_PAINT_MS, FrameLoad, designServerBack$, failedLoadReason$, frameLoad$ } from '../frame-paint';
 import { CANVAS_LABELS } from '../../../i18n/canvas-labels';
 import { RenderSlotState, injectFrameRenderQueue } from '../frame-render-queue';
@@ -85,7 +85,7 @@ type Wanted = { kind: 'page' | 'shot'; src: string };
           [attr.data-reload]="reload()"
           class="flex shrink-0 items-center gap-space-1 text-et-surface-text-muted"
           data-loading-badge
-          ><et-spinner [diameter]="14" [strokeWidth]="1.75" />{{ LABELS.loading }}</span
+          ><et-spinner [diameter]="CAPTION.spinnerDiameter" [strokeWidth]="1.75" />{{ LABELS.loading }}</span
         >
       }
       @if (frame().width !== undefined) {
@@ -114,7 +114,10 @@ type Wanted = { kind: 'page' | 'shot'; src: string };
     <span
       [class]="labelPlacement()"
       [style.max-width.px]="captionMaxWidth()"
-      class="absolute left-0 flex flex-col overflow-x-clip whitespace-nowrap text-et-surface-text text-[calc(1.2rem*var(--et-design-canvas-label-scale))] leading-[calc(1.6rem*var(--et-design-canvas-label-scale))]"
+      [style.line-height]="CAPTION_LINE_HEIGHT"
+      [style.padding-top.px]="captionBelow() ? CAPTION.padding : null"
+      [style.padding-bottom.px]="captionBelow() ? null : CAPTION.padding"
+      class="absolute left-0 flex flex-col overflow-x-clip whitespace-nowrap text-et-surface-text text-[calc(1.2rem*var(--et-design-canvas-label-scale))]"
       ><span class="flex gap-[0.6em]"><ng-container [ngTemplateOutlet]="caption" /></span>
       @if (frame().description; as description) {
         <span
@@ -381,6 +384,8 @@ export class CanvasFrameComponent {
   private gridView = viewChild(CanvasFrameGridComponent);
 
   protected readonly LABELS = CANVAS_LABELS;
+  protected readonly CAPTION = FRAME_CAPTION;
+  protected readonly CAPTION_LINE_HEIGHT = `calc(${FRAME_CAPTION.lineHeight}px * var(--et-design-canvas-label-scale))`;
 
   protected readonly FOLLOWED_VIEWPORT_HEIGHT = FOLLOWED_VIEWPORT_HEIGHT;
   public bordered = computed(() => this.selected() || this.frame().empty === undefined);
@@ -436,7 +441,7 @@ export class CanvasFrameComponent {
   /** The address of the iframe on show. A new address mounts a second iframe that replaces it once it painted. */
   protected shown = signal<string | null>(null);
 
-  protected labelPlacement = computed(() => (this.captionBelow() ? 'top-full pt-space-2' : 'bottom-full pb-space-2'));
+  protected labelPlacement = computed(() => (this.captionBelow() ? 'top-full' : 'bottom-full'));
 
   protected painted = computed(() => this.shown() !== null);
 

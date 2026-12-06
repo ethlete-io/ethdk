@@ -1,7 +1,7 @@
 import {
   CameraScene,
   cameraAfterWheel,
-  cameraForHeadRoom,
+  cameraForRowShift,
   cameraFor,
   inUncoveredView,
   shortcutTarget,
@@ -22,6 +22,14 @@ const scene = (overrides: Partial<CameraScene> = {}): CameraScene => ({
 });
 
 describe('cameraFor', () => {
+  it('fits and positions the bounds measured at the returned zoom', () => {
+    const boundsAtZoom = (zoom: number) => ({ x: 0, y: -20 / zoom, width: 100, height: 1000 + 40 / zoom });
+    const camera = cameraFor({ kind: 'all' }, scene({ boundsAtZoom }));
+
+    expect(camera?.zoom).toBeCloseTo(0.24);
+    expect(camera?.y).toBeCloseTo(30);
+  });
+
   it('fits every frame at most at 100%, inside the inset', () => {
     const camera = cameraFor({ kind: 'all' }, scene({ inset: { left: 20, top: 30 } }));
 
@@ -127,22 +135,26 @@ describe('shortcutTarget', () => {
   });
 });
 
-describe('cameraForHeadRoom', () => {
-  const rowTops = [600, 2100, 3600];
+describe('cameraForRowShift', () => {
+  const rows = [
+    { top: 0, y: 600 },
+    { top: 1500, y: 2100 },
+    { top: 3000, y: 3600 },
+  ];
 
-  it('keeps the point under the pointer on its row when every row above it loses head room', () => {
+  it('keeps the point under the pointer on its row when the gaps change', () => {
     const camera = { x: 0, y: -1100, zoom: 1.5 };
-    const point = { x: 100, y: 400 };
-    const world = (point.y - camera.y) / camera.zoom;
-    const moved = cameraForHeadRoom({ camera, point, rowTops, from: 600, to: 100 });
+    const screenY = 1300;
+    const anchorY = (screenY - camera.y) / camera.zoom;
+    const moved = cameraForRowShift({ camera, anchorY, rows, nextRows: [{ y: 100 }, { y: 850 }, { y: 1800 }] });
 
-    expect(world).toBe(1000);
-    expect((point.y - moved.y) / moved.zoom).toBe(world - 500);
+    expect(anchorY).toBe(1600);
+    expect((screenY - moved.y) / moved.zoom).toBe(anchorY - 1250);
   });
 
   it('leaves the camera alone when the head room does not change', () => {
     const camera = { x: 0, y: -2000, zoom: 0.2 };
 
-    expect(cameraForHeadRoom({ camera, point: { x: 0, y: 0 }, rowTops, from: 600, to: 600 })).toBe(camera);
+    expect(cameraForRowShift({ camera, anchorY: 2100, rows, nextRows: rows })).toBe(camera);
   });
 });

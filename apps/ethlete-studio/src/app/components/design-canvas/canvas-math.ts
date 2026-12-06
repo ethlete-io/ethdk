@@ -9,6 +9,17 @@ export type Camera = { x: number; y: number; zoom: number };
 
 export const MIN_ZOOM = 0.02;
 export const MAX_ZOOM = 8;
+const LABEL_MIN_ZOOM = 0.25;
+
+export const FRAME_CAPTION = { lineHeight: 16, padding: 8, spinnerDiameter: 14, screenGap: 12 };
+
+export const canvasLabelScale = (zoom: number) => 1 / Math.max(zoom, LABEL_MIN_ZOOM);
+
+export const frameCaptionHeight = (lines: number, zoom: number) => {
+  const lineHeight = FRAME_CAPTION.lineHeight * canvasLabelScale(zoom);
+
+  return FRAME_CAPTION.padding + Math.max(lineHeight, FRAME_CAPTION.spinnerDiameter) + (lines - 1) * lineHeight;
+};
 
 export const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
@@ -59,7 +70,7 @@ export const zoomAtPoint = ({ camera, point, zoom }: ZoomAtPointOptions): Camera
 export const wheelZoomFactor = (deltaY: number) => Math.exp(-Math.max(-25, Math.min(25, deltaY)) * 0.01);
 
 export type FitRectOptions = {
-  rect: Rect;
+  rect: Rect | ((zoom: number) => Rect);
   viewport: Size;
   padding: number;
   maxZoom?: number;
@@ -72,13 +83,32 @@ export const fitRect = ({ rect, viewport, padding, maxZoom = Infinity, align = '
     width: Math.max(1, viewport.width - padding * 2),
     height: Math.max(1, viewport.height - padding * 2),
   };
-  const zoom = clampZoom(
-    Math.min(room.width / Math.max(1, rect.width), room.height / Math.max(1, rect.height), maxZoom),
-  );
+  const zoomFor = (bounds: Rect) =>
+    Math.min(room.width / Math.max(1, bounds.width), room.height / Math.max(1, bounds.height));
+  const limit = clampZoom(maxZoom);
+  let zoom = limit;
+
+  if (typeof rect !== 'function') {
+    zoom = clampZoom(Math.min(zoomFor(rect), maxZoom));
+  } else if (zoomFor(rect(limit)) < limit) {
+    let low = MIN_ZOOM;
+    let high = limit;
+
+    while (high - low > 0.000001) {
+      const candidate = (low + high) / 2;
+
+      if (zoomFor(rect(candidate)) >= candidate) low = candidate;
+      else high = candidate;
+    }
+
+    zoom = low;
+  }
+
+  const bounds = typeof rect === 'function' ? rect(zoom) : rect;
 
   return {
-    x: align === 'start' ? padding - rect.x * zoom : viewport.width / 2 - (rect.x + rect.width / 2) * zoom,
-    y: Math.min(viewport.height / 2 - (rect.y + rect.height / 2) * zoom, padding - rect.y * zoom),
+    x: align === 'start' ? padding - bounds.x * zoom : viewport.width / 2 - (bounds.x + bounds.width / 2) * zoom,
+    y: Math.min(viewport.height / 2 - (bounds.y + bounds.height / 2) * zoom, padding - bounds.y * zoom),
     zoom,
   };
 };
@@ -152,7 +182,7 @@ export const boundingRect = (rects: Rect[]): Rect | null => {
   return { x: left, y: top, width: right - left, height: bottom - top };
 };
 
-export type SheetFrame = { id: string; width: number; height: number; row: string };
+export type SheetFrame = { id: string; width: number; height: number; row: string; captionLines?: number };
 
 export type SheetRow = { name: string; y: number };
 
@@ -169,9 +199,10 @@ export const layoutSheet = (
     below = {},
     headed = new Set(),
     headRoom = 0,
+    zoom = 1,
     ...spacing
-  }: SheetSpacing & { below?: HangingBelow; headed?: ReadonlySet<string>; headRoom?: number },
-): SheetLayout => {
+  }: SheetSpacing & { below?: HangingBelow; headed?: ReadonlySet<string>; headRoom?: number; zoom?: number },
+): SheetLayout & { rows: (SheetRow & { top: number })[] } => {
   const order: string[] = [];
   const byRow = new Map<string, SheetFrame[]>();
 
@@ -187,23 +218,31 @@ export const layoutSheet = (
   }
 
   const placed: SheetLayout['frames'] = [];
-  const rows: SheetRow[] = [];
+  const rows: (SheetRow & { top: number })[] = [];
   let y = 0;
 
   for (const name of order) {
     const members = byRow.get(name) ?? [];
+    const captionLines = Math.max(...members.map((frame) => frame.captionLines ?? 0));
+    const captionHeight = captionLines > 0 ? frameCaptionHeight(captionLines, zoom) : 0;
+    const headingHeight = headed.has(name) ? headRoom : 0;
     let x = 0;
 
-    if (headed.has(name)) y += headRoom;
+    if (rows.length > 0) {
+      const captionGap = captionHeight > 0 ? captionHeight + FRAME_CAPTION.screenGap / zoom + 1 : 0;
 
-    rows.push({ name, y });
+      y += Math.max(spacing.rowGap, captionGap);
+    }
+
+    y += headingHeight;
+    rows.push({ name, y, top: y - Math.max(captionHeight, headingHeight) });
 
     for (const frame of members) {
       placed.push({ ...frame, x, y });
       x += frame.width + spacing.columnGap;
     }
 
-    y += Math.max(...members.map((m) => m.height + (below[m.id] ?? 0))) + spacing.rowGap;
+    y += Math.max(...members.map((m) => m.height + (below[m.id] ?? 0)));
   }
 
   return { frames: placed, rows };

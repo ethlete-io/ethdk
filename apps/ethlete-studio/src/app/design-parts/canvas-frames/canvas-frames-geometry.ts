@@ -1,10 +1,8 @@
 import { offsetWithin } from '../../components/design-canvas/canvas-math';
 
-const LABEL_MIN_ZOOM = 0.25;
-const FIT_PADDING = 64;
+export { canvasLabelScale } from '../../components/design-canvas/canvas-math';
 
-/** The factor that keeps frame heads and edges at screen size on a canvas drawn at `zoom`; it stops growing below 25 %. */
-export const canvasLabelScale = (zoom: number) => 1 / Math.max(zoom, LABEL_MIN_ZOOM);
+const FIT_PADDING = 64;
 
 /** The strip transform that fits `frame` into the part of `canvas` right of its left padding, centred, at most 64 px from the top. */
 export const fitTransform = ({

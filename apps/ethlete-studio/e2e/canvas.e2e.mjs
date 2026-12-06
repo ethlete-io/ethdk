@@ -66,7 +66,7 @@ const zoomFixture = args.includes('--zoom-fixture') || args.includes('--prepare-
 const engine = args.includes('--engine') ? args[args.indexOf('--engine') + 1] : 'chromium';
 const pageGroups = args.includes('--page') ? args[args.indexOf('--page') + 1].split('|') : undefined;
 const VIEWS = {
-  system: ['System', 'Edited', 'Inbox'],
+  system: ['System', 'Edited', 'Inbox', 'Flows part'],
   sketches: ['Sketches', 'Wide', 'Zoom', 'Merge', 'Discard'],
   flow: ['Flow'],
 };
@@ -248,6 +248,12 @@ const PAGES = [
       movedCameras: { 'sdk components/notification': { x: -20000, y: -20000, zoom: 1 } },
     },
     shows: 'ethlete-system-view ethlete-open-points-chip',
+    hides: 'ethlete-sketch-view',
+  },
+  {
+    name: 'Flows part',
+    view: { systemProduct: 'studio', systemEntry: 'pages/flows' },
+    shows: 'ethlete-system-view ethlete-design-canvas [data-frame-id]',
     hides: 'ethlete-sketch-view',
   },
   {
@@ -1853,6 +1859,100 @@ const CASES = [
         detail: faults.length
           ? faults.join('; ')
           : `${zoomed.zoom} %, empty above headings ${gaps.join('/')} px, pointer kept ${under}`,
+      };
+    },
+  },
+  {
+    name: 'zoomed out to 25 % and 10 %, each frame caption sits below the frame above it (B1214)',
+    pages: ['Flows part'],
+    run: async (page) => {
+      const canvas = 'ethlete-system-view ethlete-design-canvas';
+      const scene = () =>
+        page.evaluate((canvas) => {
+          const host = document.querySelector(canvas).getBoundingClientRect();
+          const inView = (rect) =>
+            rect.right > host.left && rect.left < host.right && rect.bottom > host.top && rect.top < host.bottom;
+          const frames = [...document.querySelectorAll(`${canvas} [data-frame-id]`)].flatMap((el) => {
+            const rect = el.getBoundingClientRect();
+            const parts = [...el.querySelectorAll('[data-frame-label], [data-frame-description]')]
+              .filter((part) => part.closest('[data-frame-id]') === el)
+              .map((part) => part.getBoundingClientRect());
+
+            return inView(rect) && parts.length
+              ? [
+                  {
+                    id: el.dataset.frameId,
+                    left: rect.left,
+                    right: rect.right,
+                    top: rect.top,
+                    bottom: rect.bottom,
+                    captionTop: Math.min(...parts.map((part) => part.top)),
+                  },
+                ]
+              : [];
+          });
+          const zoom = Number(
+            document.querySelector(`${canvas} ethlete-zoom-chip`)?.textContent?.match(/(\d+)\s*%/)?.[1],
+          );
+
+          return { frames, zoom, centre: { x: (host.left + host.right) / 2, y: (host.top + host.bottom) / 2 } };
+        }, canvas);
+      const overlapsOf = ({ frames }) =>
+        frames.flatMap((frame) => {
+          const above = frames.filter(
+            (other) =>
+              other !== frame && other.bottom <= frame.top && other.left < frame.right && other.right > frame.left,
+          );
+
+          if (above.length === 0) return [];
+          const bottom = Math.max(...above.map((other) => other.bottom));
+
+          return [{ id: frame.id, gap: Math.round((frame.captionTop - bottom) * 10) / 10 }];
+        });
+
+      await page.locator(`${canvas} [data-frame-id]`).first().waitFor();
+      await settle(page);
+      const { centre } = await scene();
+
+      await page.mouse.move(centre.x, centre.y);
+      const results = [];
+
+      for (const target of [25, 10]) {
+        await page.keyboard.down('Control');
+        for (let step = 0, zoom = (await scene()).zoom; step < 200 && (zoom > target || zoom < target * 0.8); step++) {
+          await page.mouse.wheel(0, zoom > target ? 10 : -10);
+          zoom = (await scene()).zoom;
+        }
+        await page.keyboard.up('Control');
+        await page.waitForTimeout(1000);
+
+        const shown = await scene();
+        const gaps = overlapsOf(shown);
+
+        if (process.env['STUDIO_E2E_CAPTION_SHOT'])
+          await page.screenshot({ path: process.env['STUDIO_E2E_CAPTION_SHOT'].replace(/\.png$/, `-${target}.png`) });
+        const covered = gaps.filter((entry) => entry.gap <= 0);
+
+        results.push({
+          target,
+          zoom: shown.zoom,
+          pairs: gaps.length,
+          smallest: gaps.length ? Math.min(...gaps.map((entry) => entry.gap)) : null,
+          covered,
+        });
+      }
+
+      const faults = results.flatMap(({ target, zoom, pairs, covered }) => [
+        ...(zoom <= target && zoom >= target * 0.8 ? [] : [`zoom stopped at ${zoom} % (wanted ${target} %)`]),
+        ...(pairs > 0 ? [] : [`no stacked frames in view at ${zoom} %`]),
+        ...covered.map((entry) => `${entry.id} caption ${-entry.gap} px over the frame above at ${zoom} %`),
+      ]);
+
+      return {
+        ok: faults.length === 0,
+        detail: faults.length
+          ? faults.join('; ')
+          : results.map((r) => `${r.zoom} %: ${r.pairs} stacked, smallest gap ${r.smallest} px`).join(', '),
       };
     },
   },

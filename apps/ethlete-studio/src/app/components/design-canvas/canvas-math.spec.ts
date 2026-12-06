@@ -2,10 +2,12 @@ import {
   panInsideRoom,
   MAX_ZOOM,
   MIN_ZOOM,
+  FRAME_CAPTION,
   areasInView,
   boundingRect,
   clampZoom,
   fitRect,
+  frameCaptionHeight,
   focusRect,
   layoutGrid,
   layoutMatrix,
@@ -183,14 +185,30 @@ describe('canvas math', () => {
     );
 
     expect(layout.rows).toEqual([
-      { name: 'default', y: 0 },
-      { name: 'hover', y: 380 },
+      { name: 'default', y: 0, top: 0 },
+      { name: 'hover', y: 380, top: 380 },
     ]);
     expect(layout.frames.map(({ id, x, y }) => ({ id, x, y }))).toEqual([
       { id: 'a-375', x: 0, y: 0 },
       { id: 'a-1280', x: 415, y: 0 },
       { id: 'b-375', x: 0, y: 380 },
     ]);
+  });
+
+  it.each([0.25, 0.1])('leaves a screen gap above a two-line caption at %s zoom', (zoom) => {
+    const layout = layoutSheet(
+      [
+        { id: 'a', row: 'default', width: 300, height: 300, captionLines: 1 },
+        { id: 'b', row: 'hover', width: 300, height: 200, captionLines: 1 },
+        { id: 'c', row: 'hover', width: 300, height: 200, captionLines: 2 },
+      ],
+      { columnGap: 40, rowGap: 120, zoom },
+    );
+    const [above, , next] = layout.frames;
+    const previousRowBottom = above!.y + above!.height;
+    const captionTop = next!.y - frameCaptionHeight(2, zoom);
+
+    expect(captionTop).toBeGreaterThan(previousRowBottom + FRAME_CAPTION.screenGap / zoom);
   });
 
   it('starts a headed row its head room lower, and leaves the other rows as they are', () => {
@@ -203,9 +221,9 @@ describe('canvas math', () => {
     });
 
     expect(layout.rows).toEqual([
-      { name: 'a', y: 30 },
-      { name: 'b', y: 100 },
-      { name: 'c', y: 200 },
+      { name: 'a', y: 30, top: 0 },
+      { name: 'b', y: 100, top: 100 },
+      { name: 'c', y: 200, top: 170 },
     ]);
     expect(layout.frames.map(({ id, x, y }) => ({ id, x, y }))).toEqual([
       { id: 'a1', x: 0, y: 30 },
@@ -252,8 +270,8 @@ describe('canvas math', () => {
     );
 
     expect(sheet.rows).toEqual([
-      { name: 'default', y: 0 },
-      { name: 'hover', y: 580 },
+      { name: 'default', y: 0, top: 0 },
+      { name: 'hover', y: 580, top: 580 },
     ]);
     expect(grid.frames.map(({ id, y }) => [id, y])).toEqual([
       ['a', 0],

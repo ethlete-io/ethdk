@@ -43,12 +43,13 @@ import {
   CameraScene,
   CameraTarget,
   cameraAfterWheel,
-  cameraForHeadRoom,
+  cameraForRowShift,
   cameraFor,
   inUncoveredView,
   shortcutTarget,
   uncoveredCentre,
   UncoveredView,
+  visibleFrame,
 } from './canvas-camera';
 import { CanvasPin, FramePoint } from './canvas-pin';
 import {
@@ -58,6 +59,7 @@ import {
   Size,
   areasInView,
   boundingRect,
+  canvasLabelScale,
   fitRect,
   focusRect,
   sameRect,
@@ -67,6 +69,7 @@ import {
   offsetWithin,
   panCamera,
   rectsIntersect,
+  screenToWorld,
   visibleWorldRect,
   zoomAtPoint,
 } from './canvas-math';
@@ -74,7 +77,6 @@ import { keptLiveIds, liveIdsOf, sameIds } from './live-frames';
 import { leavesWindow } from './pointer-focus';
 import { CanvasFrameComponent } from './partials/canvas-frame.component';
 import { SHOT_FETCH_PRIORITY } from './partials/shot-rank';
-import { canvasLabelScale } from '../../design-parts/canvas-frames/canvas-frames-geometry';
 import { CommentPinComponent } from '../../design-parts/comment-pin/comment-pin.component';
 import { CommentTargetComponent } from '../../design-parts/comment-target/comment-target.component';
 import { ZoomChipComponent } from '../../design-parts/zoom-chip/zoom-chip.component';
@@ -414,9 +416,9 @@ export class DesignCanvasComponent {
 
   protected labelScale = computed(() => canvasLabelScale(this.camera().zoom));
 
-  private rowHeadRoom = computed(() => rowHeadRoomOf(this.camera().zoom));
+  private layoutZoom = computed(() => (this.arrangement() === 'sheet' ? this.camera().zoom : 1));
 
-  private layout = computed(() => {
+  private layoutAtZoom = computed(() => {
     const measured = this.measured();
     const frames = this.frames();
     const byId = new Map(frames.map((frame) => [frame.id, frame]));
@@ -449,6 +451,7 @@ export class DesignCanvasComponent {
         ...(frame.rowGroup === undefined ? {} : { rowGroup: frame.rowGroup }),
         column: frame.column ?? '',
         fitted: frame.width === undefined,
+        captionLines: frame.description ? 2 : 1,
         ...box,
         unsized: width === undefined || height === undefined,
       };
@@ -480,19 +483,8 @@ export class DesignCanvasComponent {
     const rowHeadOf = new Map(
       frames.flatMap((frame) => (frame.rowHead === undefined ? [] : [[frame.row ?? '', frame.rowHead] as const])),
     );
-    const sheet =
-      matrix ??
-      (arrangement === 'grid'
-        ? layoutGrid(sized, { ...GRID_SPACING, rowGap })
-        : layoutSheet(sized, { ...SPACING, headed: new Set(rowHeadOf.keys()), headRoom: this.rowHeadRoom() }));
-    const rowHeads =
-      arrangement === 'sheet'
-        ? sheet.rows.flatMap((row) => {
-            const label = rowHeadOf.get(row.name);
-
-            return label === undefined ? [] : [{ key: row.name, label, y: row.y }];
-          })
-        : [];
+    const headed = new Set(rowHeadOf.keys());
+    const grid = arrangement === 'grid' ? layoutGrid(sized, { ...GRID_SPACING, rowGap }) : null;
     const heads = (matrix?.columns ?? []).flatMap((placed) => {
       const column = columns.find((candidate) => candidate.key === placed.name);
 
@@ -509,17 +501,36 @@ export class DesignCanvasComponent {
       return [...placed, { ...head.group, x: head.x, y: head.y, width: head.width }];
     }, []);
 
-    return {
-      heads,
-      groups,
-      rowHeads,
-      frames: sheet.frames.flatMap((placed) => {
-        const frame = byId.get(placed.id);
+    return (zoom: number) => {
+      const sheet =
+        arrangement === 'sheet'
+          ? layoutSheet(sized, { ...SPACING, headed, headRoom: rowHeadRoomOf(zoom), zoom })
+          : null;
+      const rows = sheet?.rows ?? [];
+      const rowHeads = rows.flatMap((row) => {
+        const label = rowHeadOf.get(row.name);
 
-        return frame ? [{ ...placed, frame, page: pages.get(frame.id) ?? placed, unsized: unsized.has(frame.id) }] : [];
-      }),
+        return label === undefined ? [] : [{ key: row.name, label, y: row.y }];
+      });
+
+      return {
+        heads,
+        groups,
+        rows,
+        rowHeads,
+        frames:
+          (sheet ?? matrix ?? grid)?.frames.flatMap((placed) => {
+            const frame = byId.get(placed.id);
+
+            return frame
+              ? [{ ...placed, frame, page: pages.get(frame.id) ?? placed, unsized: unsized.has(frame.id) }]
+              : [];
+          }) ?? [],
+      };
     };
   });
+
+  private layout = computed(() => this.layoutAtZoom()(this.layoutZoom()));
 
   protected columnHeads = computed(() => this.layout().heads);
 
@@ -913,7 +924,7 @@ export class DesignCanvasComponent {
 
     const camera = this.inView(this.viewport(), (view) => focusRect({ rect: placed, ...view, padding: FIT_PADDING }));
 
-    if (camera) this.moveCamera(camera, { smooth: true });
+    if (camera) this.moveCamera(this.keepRow(camera, placed.y), { smooth: true });
     this.following = { frame: id };
     this.followsResize = true;
   }
@@ -926,10 +937,11 @@ export class DesignCanvasComponent {
 
     this.selectedId.set(placed.owner);
     this.selectedCellId.set(placed.owner === id ? null : id);
-    this.moveCamera(
-      this.inView(this.viewport(), ({ viewport }) => fitRect({ rect: placed, viewport, padding: FIT_PADDING })),
-      { smooth: true },
+    const camera = this.inView(this.viewport(), ({ viewport }) =>
+      fitRect({ rect: placed, viewport, padding: FIT_PADDING }),
     );
+
+    this.moveCamera(this.keepRow(camera, placed.y), { smooth: true });
   }
 
   /** Makes the frame `id` live and active, as a double click on it does; a grid cell's `id` makes its grid frame live. */
@@ -1074,9 +1086,11 @@ export class DesignCanvasComponent {
       return;
     }
 
-    const camera = cameraFor(target, this.scene(this.bounds(), this.viewport()));
+    const scene = this.scene(this.bounds(), this.viewport());
+    const anchor = target.kind === 'focused' ? scene.focused : visibleFrame(scene);
+    const camera = cameraFor(target, scene);
 
-    if (camera) this.moveCamera(camera, { smooth: true });
+    if (camera) this.moveCamera(anchor ? this.keepRow(camera, anchor.y) : camera, { smooth: true });
   }
 
   /** Moves the camera there at once, as a user move does. */
@@ -1149,13 +1163,30 @@ export class DesignCanvasComponent {
 
     const placed = this.framesById().get(following.frame);
 
-    return placed ? this.inView(viewport, (view) => focusRect({ rect: placed, ...view, padding: FIT_PADDING })) : null;
+    if (!placed) return null;
+
+    const camera = this.inView(viewport, (view) => focusRect({ rect: placed, ...view, padding: FIT_PADDING }));
+
+    return camera ? this.keepRow(camera, placed.y) : null;
   }
 
   private fitted({ bounds, viewport, fit }: { bounds: Rect; viewport: Size; fit: CanvasOpening }): Camera {
     if (fit === 'start') return this.openingCamera(bounds);
 
     const scene = this.scene(bounds, viewport);
+
+    if (this.projected().length === 0 && this.arrangement() === 'sheet') {
+      const layoutAtZoom = this.layoutAtZoom();
+
+      scene.boundsAtZoom = (zoom) => {
+        const { frames, rows } = layoutAtZoom(zoom);
+        const frameBounds = boundingRect(frames) ?? bounds;
+        const top = rows[0]?.top ?? frameBounds.y;
+
+        return { ...frameBounds, y: top, height: frameBounds.y + frameBounds.height - top };
+      };
+    }
+
     const all = cameraFor({ kind: 'all' }, scene) ?? this.camera();
 
     if (fit === 'all') return all;
@@ -1165,15 +1196,19 @@ export class DesignCanvasComponent {
 
   private openingCamera(bounds: Rect): Camera {
     const origin = this.origin();
+    const top =
+      this.projected().length === 0 && this.arrangement() === 'sheet'
+        ? (this.layoutAtZoom()(1).rows[0]?.y ?? bounds.y)
+        : bounds.y;
 
-    if (origin) return { zoom: 1, x: origin.x - bounds.x, y: origin.y - bounds.y };
+    if (origin) return { zoom: 1, x: origin.x - bounds.x, y: origin.y - top };
 
     const { inset } = this.scene(bounds, this.viewport());
 
     return {
       zoom: 1,
       x: this.covered() + (inset?.left ?? 0) + START_PADDING.x - bounds.x,
-      y: (inset?.top ?? 0) + START_PADDING.y - bounds.y,
+      y: (inset?.top ?? 0) + START_PADDING.y - top,
     };
   }
 
@@ -1201,22 +1236,22 @@ export class DesignCanvasComponent {
     return inUncoveredView({ camera: this.camera(), viewport, covered: this.covered() }, command);
   }
 
-  private moveCamera(
-    camera: Camera,
-    {
-      smooth = false,
-      point = uncoveredCentre({ viewport: this.viewport(), covered: this.covered() }),
-    }: { smooth?: boolean; point?: Point } = {},
-  ) {
+  private keepRow(camera: Camera, anchorY: number): Camera {
+    if (camera.zoom === this.camera().zoom || this.arrangement() !== 'sheet' || this.projected().length > 0)
+      return camera;
+
+    return cameraForRowShift({
+      camera,
+      anchorY,
+      rows: this.layout().rows,
+      nextRows: this.layoutAtZoom()(camera.zoom).rows,
+    });
+  }
+
+  private moveCamera(camera: Camera, { smooth = false, point }: { smooth?: boolean; point?: Point } = {}) {
     this.following = null;
     this.smooth.set(smooth);
-    const kept = cameraForHeadRoom({
-      camera,
-      point,
-      rowTops: this.layout().rowHeads.map((head) => head.y),
-      from: this.rowHeadRoom(),
-      to: rowHeadRoomOf(camera.zoom),
-    });
+    const kept = point ? this.keepRow(camera, screenToWorld(camera, point).y) : camera;
 
     this.camera.set(kept);
     this.userCamera$.next(kept);
