@@ -1,16 +1,6 @@
 import { IconDefinition } from '@ethlete/components';
 
-export type SketchBadgeStatus =
-  | 'drawing'
-  | 'waiting'
-  | 'paused'
-  | 'failed'
-  | 'merging'
-  | 'autoMerge'
-  | 'awaitingApproval'
-  | 'awaitingSubParts'
-  | 'approved'
-  | 'inProgress';
+export type SketchBadgeStatus = 'drawing' | 'waiting' | 'paused' | 'failed' | 'merging' | 'autoMerge' | 'inProgress';
 
 const stroked = (name: string, paths: string): IconDefinition => ({
   name,
@@ -23,15 +13,6 @@ export const SKETCH_STATUS_ICONS: Record<SketchBadgeStatus, IconDefinition> = {
     'sk-status-waiting',
     '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
   ),
-  awaitingApproval: stroked(
-    'sk-status-awaiting-approval',
-    '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
-  ),
-  awaitingSubParts: stroked(
-    'sk-status-awaiting-sub-parts',
-    '<path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
-  ),
-  approved: stroked('sk-status-approved', '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
   paused: stroked(
     'sk-status-paused',
     '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
@@ -54,9 +35,6 @@ export const SKETCH_STATUS_ICONS: Record<SketchBadgeStatus, IconDefinition> = {
 export const SKETCH_STATUS_TONE: Record<SketchBadgeStatus, string> = {
   drawing: 'text-(--et-tone-fill) animate-pulse',
   waiting: 'text-(--et-tone-fill)',
-  awaitingApproval: 'text-(--et-tone-fill)',
-  awaitingSubParts: 'text-et-surface-text-muted',
-  approved: 'text-et-surface-text',
   paused: 'text-et-surface-text-muted',
   failed: 'text-(--et-tone-fill)',
   merging: 'text-(--et-tone-fill) animate-pulse',

@@ -40,9 +40,6 @@ export class SketchHeadComponent {
   public hold = input<SketchHold | null>(null);
   public review = input<string | null>(null);
   public autoMerge = input(false);
-  public subSketch = input(false);
-  public approved = input(false);
-  public subSketchesOpen = input(false);
   public error = input<string | null>(null);
   public commentable = input(false, { transform: booleanAttribute });
   public discardable = input(true, { transform: booleanAttribute });
@@ -64,11 +61,8 @@ export class SketchHeadComponent {
 
   private waitingBadge = computed<SketchBadgeStatus>(() => {
     if (this.busy()) return 'merging';
-    if (this.subSketchesOpen()) return 'awaitingSubParts';
-    if (this.autoMerge()) return 'autoMerge';
-    if (!this.subSketch()) return 'waiting';
 
-    return this.approved() ? 'approved' : 'awaitingApproval';
+    return this.autoMerge() ? 'autoMerge' : 'waiting';
   });
 
   protected badge = computed<SketchBadgeStatus | null>(() => {

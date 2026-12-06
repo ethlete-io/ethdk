@@ -81,20 +81,20 @@ describe('SketchStatusBadgeComponent', () => {
     await fixture.whenStable();
   });
 
-  it('puts only the failed badge in the error colour theme and approved in success', async () => {
+  it('puts only the failed badge in the error colour theme and autoMerge in success', async () => {
     const failed = (await render('failed')).host.querySelector('[data-sk-status]')?.className;
 
     TestBed.resetTestingModule();
 
-    const approved = (await render('approved')).host.querySelector('[data-sk-status]')?.className;
+    const autoMerge = (await render('autoMerge')).host.querySelector('[data-sk-status]')?.className;
 
     TestBed.resetTestingModule();
 
     const waiting = (await render('waiting')).host.querySelector('[data-sk-status]')?.className;
 
     expect(failed).toContain('et-color--');
-    expect(approved).toContain('et-color--success');
-    expect(failed).not.toBe(approved);
+    expect(autoMerge).toContain('et-color--success');
+    expect(failed).not.toBe(autoMerge);
     expect(waiting).toContain('et-color--inherited');
   });
 });

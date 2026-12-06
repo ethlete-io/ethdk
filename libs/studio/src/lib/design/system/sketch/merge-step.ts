@@ -14,7 +14,6 @@ import { appGatedMergeOf } from './merge-app-gate';
 import { regenerateStudioThemesOf } from './merge-studio-themes';
 import { recordMergeReason } from './merged-parts';
 import { originOf } from '../write-origin';
-import { subSketchesOf } from './sub-sketches';
 import { EDIT_NEW, EDIT_OLD } from './edit-old-base';
 import { isEditSketch } from './merged-parts';
 import {
@@ -108,7 +107,6 @@ export const mergeAndRecord = (options: {
   if (typeof decided === 'string') return decided;
 
   const variant = decided.decision?.kind === 'pick' ? decided.decision.variant : '';
-  const subSketchDirs = subSketchesOf({ product, sketch }).approved.map(({ sketch: sub }) => sub.dir);
   const reason = note?.trim() || undefined;
   const result = timedPhase('merge-files', () =>
     journaledMergeOf({
@@ -155,7 +153,7 @@ export const mergeAndRecord = (options: {
           sketch,
           variant,
           before,
-          sketchDirs: [...sketchDirs, ...subSketchDirs],
+          sketchDirs,
           extraFiles,
           pickedFiles,
         });

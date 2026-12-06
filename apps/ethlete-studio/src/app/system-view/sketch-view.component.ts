@@ -43,7 +43,6 @@ import {
   ListedSketch,
   SketchAddress,
   discardSketch$,
-  approveSketch$,
   saveListWidth,
   sketchPartOf,
 } from '../../host/design';
@@ -58,7 +57,6 @@ import {
   SketchCommentPlace,
   SketchConfirm,
   SketchPin,
-  SketchRepick,
   SketchRow,
   SketchStatus,
 } from '../design-parts/sketches/sketches-sample';
@@ -238,23 +236,6 @@ const scrollOf = (data: unknown) =>
     ? { scrollY: data.y, ...('x' in data && typeof data.x === 'number' ? { scrollX: data.x } : {}) }
     : null;
 
-/** Per variant other than the picked one: the sub-sketches its pick would discard and keep, when it discards any. */
-export const repicksOf = (sketch: ListedSketch): Record<string, SketchRepick> => {
-  const open = sketch.subSketches ?? [];
-  const picked = sketch.decision?.kind === 'pick' ? sketch.decision.variant : null;
-
-  return Object.fromEntries(
-    sketch.variants.flatMap((variant) => {
-      const marks = sketch.variantInfo?.[variant]?.subParts ?? [];
-      const discards = open.filter((key) => !marks.includes(key));
-
-      return variant === picked || discards.length === 0
-        ? []
-        : [[variant, { discards, keeps: open.filter((key) => marks.includes(key)) }]];
-    }),
-  );
-};
-
 @Component({
   selector: 'ethlete-sketch-view',
   template: `
@@ -269,10 +250,6 @@ export const repicksOf = (sketch: ListedSketch): Record<string, SketchRepick> =>
       [fresh]="!part()"
       [autoMerge]="sketch().autoMergeForecast?.merges === true"
       [merging]="busy() === 'merge' || picking()"
-      [subSketch]="!!sketch().parent"
-      [approved]="sketch().approved?.variant ?? null"
-      [subSketchesOpen]="(sketch().openSubSketches?.length ?? 0) > 0"
-      [repicks]="repicks()"
       [status]="sketchStatus()"
       [failures]="renderFailures()"
       [hold]="held()"
@@ -860,8 +837,6 @@ export class SketchViewComponent {
     );
   });
 
-  protected repicks = computed(() => repicksOf(this.sketch()));
-
   protected sketchStatus = computed<SketchStatus>(() => {
     if (this.variantStates().drawing.size > 0) return 'drawing';
     if (this.sketch().hold) return 'paused';
@@ -1184,14 +1159,8 @@ export class SketchViewComponent {
 
     this.taken.set(variant);
 
-    if (this.sketch().parent) {
-      this.run('merge', approveSketch$(address, variant));
-
-      return;
-    }
-
     this.mergeError.set(null);
-    this.pick.emit({ address, variant, discardSubSketches: variant in this.repicks() });
+    this.pick.emit({ address, variant });
   }
 
   protected saveListWidth(width: number) {

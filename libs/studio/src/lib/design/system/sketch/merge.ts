@@ -46,7 +46,6 @@ import { dropAtRest } from './override-round-one';
 import { madeByOf, noteOf, withMadeBy, withNote } from './part-definition';
 import { staleEmbeddedOf } from './stale-base';
 import { CleanCopy, cleanCopyOf, contentsBelow } from './clean-copy';
-import { subSketchFilesOf, subSketchMergeRefusalOf, unapprovedSubSketchesRefusalOf } from './sub-sketches';
 import {
   authorsOf,
   clearSketchReport,
@@ -56,7 +55,6 @@ import {
   Sketch,
   sketchesDirOf,
   variantDirOf,
-  variantSharedDirOf,
 } from './sketch';
 
 const replace = (entries: { from: string | null; to: string }[]) => {
@@ -228,7 +226,6 @@ type MergeOptions = {
   author?: string;
   decidedBy?: string;
   deferRebase?: boolean;
-  subTargets?: string[];
 };
 
 type CheckedMerge = {
@@ -248,7 +245,7 @@ const checkedMergeOf = (options: MergeOptions & { variant: string }): string | M
 
   if (problems.length > 0) return problems.map((problem) => `${problem.file}: ${problem.message}`).join('\n');
 
-  const shared = sharedPlanOf({ sketch, variant, parts, product, subTargets: options.subTargets });
+  const shared = sharedPlanOf({ sketch, variant, parts, product });
 
   if (typeof shared === 'string') return shared;
 
@@ -496,26 +493,16 @@ const commitOrderRefusalOf = (options: {
   };
 };
 
-/** Why `sketch` cannot be merged as it stands - not ready, an unapproved sub-sketch, no valid pick, or a rejected pick - or `null` when it can. */
+/** Why `sketch` cannot be merged as it stands - not ready, no valid pick, or a rejected pick - or `null` when it can. */
 export const mergeRefusalOf = (options: { product: ResolvedProduct; sketch: Sketch }) => {
   const { product, sketch } = options;
-  const sub = subSketchMergeRefusalOf(sketch);
 
-  if (sub) return sub;
   if (sketch.status !== 'ready')
     return `${sketch.target} is ${sketch.status} - mark it ready before a merge: design sketch ready ${sketch.target} --by <model id> --product ${product.name}`;
-
-  const waiting = unapprovedSubSketchesRefusalOf({ product, sketch });
-
-  if (waiting) return waiting;
 
   const pick = pickOf(sketch);
 
   if (typeof pick === 'string') return pick;
-
-  const clash = subSketchFilesOf({ product, sketch, variant: pick.variant });
-
-  if (typeof clash === 'string') return clash;
 
   const lent = overlaySketch({ product, sketch, variant: pick.variant }).borrowed;
 
@@ -533,32 +520,6 @@ export const rebaseOthersAfterMerge = (options: { target: string; product: Resol
     merged: options.sketch.targets,
     before: options.sketch.baseline ?? {},
   });
-
-const overlayApprovedSubSketches = (options: {
-  into: { sketch: Sketch; variant: string };
-  subSketches: Exclude<ReturnType<typeof subSketchFilesOf>, string>;
-}) => {
-  const { sketch, variant } = options.into;
-  const variantDir = variantDirOf(sketch, variant);
-  const copyTo = (dir: string, files: { path: string; file: string }[]) => {
-    for (const { path, file } of files) {
-      mkdirSync(dirname(resolve(dir, path)), { recursive: true });
-      cpSync(file, resolve(dir, path));
-    }
-  };
-
-  for (const { sub, shared, assets } of options.subSketches) {
-    for (const part of partFilesOf(variantDirOf(sub.sketch, sub.approval.variant)).parts) {
-      const into = resolve(variantDir, part.layer, part.name);
-
-      rmSync(into, { recursive: true, force: true });
-      cpSync(dirname(part.file), into, { recursive: true });
-    }
-
-    copyTo(variantSharedDirOf(sketch, variant), shared);
-    copyTo(resolve(variantDir, ASSETS_FOLDER), assets);
-  }
-};
 
 const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal => {
   const { target, product, sketch, note, author } = options;
@@ -599,14 +560,6 @@ const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal 
     rmSync(sketchesDirOf(copied.dir), { recursive: true, force: true });
     cpSync(sketch.dir, copiedSketch.dir, { recursive: true });
 
-    const subSketchFiles = subSketchFilesOf({ product, sketch, variant });
-
-    if (typeof subSketchFiles === 'string') return subSketchFiles;
-
-    const subSketches = subSketchFiles.map(({ sub }) => sub);
-
-    overlayApprovedSubSketches({ into: { sketch: copiedSketch, variant }, subSketches: subSketchFiles });
-
     const edited = editedPartDirOf({ product, sketch });
 
     if (edited) {
@@ -622,7 +575,6 @@ const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal 
         product: copied,
         sketch: copiedSketch,
         variant,
-        subTargets: subSketches.flatMap(({ sketch: sub }) => sub.targets),
       }),
     );
 
@@ -648,26 +600,9 @@ const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal 
     withProductLock(product.dir, () => {
       applyMerge({ copy, checked });
 
-      const subTargets = subSketches.flatMap(({ sketch: sub }) => sub.targets);
       const productKeys = mergedKeys.filter((key) => !baseKeys.includes(key));
 
-      recordMergedSplit({
-        product,
-        parts: productKeys.filter((key) => !subTargets.includes(key)),
-        targets: sketch.targets,
-        decision,
-      });
-
-      for (const { sketch: sub, approval } of subSketches)
-        recordMerged({
-          product,
-          parts: sub.targets.filter((key) => productKeys.includes(key)),
-          decision: {
-            variant: approval.variant,
-            decidedBy: approval.agentPick && approval.by ? approval.by : 'user',
-            at: approval.decidedAt,
-          },
-        });
+      recordMergedSplit({ product, parts: productKeys, targets: sketch.targets, decision });
 
       if (product.base && baseKeys.length > 0) {
         recordMergedSplit({
@@ -693,17 +628,6 @@ const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal 
       addressSketchComments({ sketch, reason: 'merge', author, note });
       removeSketchDir(sketch.dir);
       clearSketchReport({ checkout: target, sketch });
-
-      for (const { sketch: sub, approval } of subSketches) {
-        resolveSketchEndComments({
-          sketch: sub,
-          parts: sub.targets,
-          note: `resolved by the merge of ${sketch.target} with ${sub.target} variant ${approval.variant}`,
-        });
-        addressSketchComments({ sketch: sub, reason: 'merge', author, note });
-        removeSketchDir(sub.dir);
-        clearSketchReport({ checkout: target, sketch: sub });
-      }
     });
 
     if (!options.deferRebase)
@@ -725,9 +649,7 @@ const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal 
  * a file with uncommitted edits refuses with that file in `dirty`. When the check fails, the checkout and the sketch stay as they were. Each file in the variant's `assets/` goes into the product's `assets/`. A file of the sketch's `shared/` folder whose path the product's `shared/` holds
  * replaces it there; the rest goes into the target's folder when the target imports it, with its `@shared/` imports made relative; any other part that imports it stops the merge. Otherwise the addressed comments on its variants, and those on the merged parts that have no sketch, are resolved, and the open ones on its variants are addressed, by `author` or the user. Refuses without a
  * pick, and when a part the variant replaces changed in the product since the sketch's baseline. Answers with the merged part keys, or with why nothing was merged - and, when a rebase
- * would let it, the parts that changed (`[]` without a baseline). A parent merges only once each of its sub-sketches is approved,
- * and then writes each approved variant's parts, `shared/` and asset changes too, records them with their approval and deletes the
- * sub-sketches; two of the sketches changing one `shared/` or asset file differently refuse the merge.
+ * would let it, the parts that changed (`[]` without a baseline).
  */
 export const mergeSketch = (options: {
   target: string;

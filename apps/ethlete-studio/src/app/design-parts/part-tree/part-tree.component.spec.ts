@@ -103,7 +103,7 @@ describe('PartTreeComponent', () => {
     expect(tagged?.textContent).not.toContain('Components');
   });
 
-  it('draws a status mark on a nested sub-sketch row: a check once ready, a plain mark in progress', async () => {
+  it('draws a status mark on a nested row: a check once ready, a plain mark in progress', async () => {
     const element = (
       await render([], {
         sketches: {
@@ -127,45 +127,6 @@ describe('PartTreeComponent', () => {
     expect(ready?.querySelector('.text-et-tone-fill path[d="m3.5 8.5 3 3 6-7"]')).not.toBeNull();
     expect(progress?.querySelector('svg path[d^="M10.5"]')).not.toBeNull();
     expect(plain?.querySelector('svg')).toBeNull();
-  });
-
-  it('marks an approved sub-sketch row with a check titled Freigegeben, not Entwurf fertig', async () => {
-    const element = (
-      await render([], {
-        sketches: {
-          open: true,
-          items: [
-            { part: 'studio-menu', status: 'in-progress', nested: [{ name: 'about-dialog', status: 'approved' }] },
-          ],
-        },
-      })
-    ).nativeElement as HTMLElement;
-    const [, , approved] = rowsOf(element);
-
-    expect(approved?.querySelector('.text-et-tone-fill path[d="m3.5 8.5 3 3 6-7"]')).not.toBeNull();
-    expect(withTooltip(approved, TREE_ROW_LABELS.sketchApproved)).not.toBeNull();
-    expect(withTooltip(approved, TREE_ROW_LABELS.sketchReady)).toBeNull();
-  });
-
-  it('titles a sub-sketch row that waits on its approval Wartet auf Freigabe, not Entwurf fertig', async () => {
-    const element = (
-      await render([], {
-        sketches: {
-          open: true,
-          items: [
-            {
-              part: 'studio-menu',
-              status: 'in-progress',
-              nested: [{ name: 'about-dialog', status: 'awaiting-approval' }],
-            },
-          ],
-        },
-      })
-    ).nativeElement as HTMLElement;
-    const [, , waiting] = rowsOf(element);
-
-    expect(withTooltip(waiting, TREE_ROW_LABELS.sketchAwaitingApproval)).not.toBeNull();
-    expect(withTooltip(waiting, TREE_ROW_LABELS.sketchReady)).toBeNull();
   });
 
   it('shows a part hint as the tooltip of the full name and draws no tag', async () => {

@@ -88,7 +88,6 @@ import {
   printPortItems,
 } from './system/sketch/merge-step';
 import { journaled, openJournalOf } from './system/write-journal';
-import { approveSubSketch, openSubSketches, pickOpensSubSketches } from './system/sketch/sub-sketches';
 import { staleBaseOf, staleSketchBasesOf } from './system/sketch/stale-base';
 import { notRebuildsOf, subPartKeyProblemOf, subPartsOf } from './system/sketch/sub-parts';
 import { repoInvocation } from '@ethlete/cli-core/invocation';
@@ -2619,7 +2618,7 @@ const previewed = (context: Context) =>
   });
 
 const picked = (context: Context) =>
-  withSketch(context, ({ product, sketch }) => {
+  withSketch(context, async ({ product, sketch }) => {
     const { '--variant': variant, '--mandate': mandate } = context.args.values;
     const author = authorOf(context.args);
     const words = mandate?.trim() ?? '';
@@ -2639,87 +2638,32 @@ const picked = (context: Context) =>
       ...originOf(author),
     };
 
-    const pickNow = async (picking: Sketch) => {
-      const afterMerge = await embedderCheckAroundMerge({
+    const afterMerge = await embedderCheckAroundMerge({
+      target: context.target,
+      config: context.config,
+      product,
+      sketch,
+      variant,
+    });
+    const result = timedPhase('merge', () =>
+      mergeAndRecord({
         target: context.target,
         config: context.config,
         product,
-        sketch: picking,
-        variant,
-      });
-      const result = timedPhase('merge', () =>
-        mergeAndRecord({
-          target: context.target,
-          config: context.config,
-          product,
-          sketch: picking,
-          by: author,
-          decidedBy: author,
-          pick,
-        }),
-      );
-
-      if (typeof result === 'string') return fail(result);
-
-      await afterMerge();
-      console.log(
-        `picked and merged ${picking.target} variant ${result.variant} into ${product.name}: ${result.parts.join(', ')}`,
-      );
-      await printPortItems({ target: context.target, config: context.config, product, parts: result.parts });
-
-      return 0;
-    };
-
-    if (!pickOpensSubSketches(sketch, variant)) return pickNow(sketch);
-
-    const opened = journaled(
-      { productDir: product.dir, root: context.target, label: `pick of ${sketch.target}`, waitMs: MERGE_WAIT_MS },
-      () =>
-        openSubSketches({
-          checkout: context.target,
-          product,
-          sketch,
-          pick,
-          discardSubSketches: context.args.flags.has('--discard-sub-sketches'),
-        }),
+        sketch,
+        by: author,
+        decidedBy: author,
+        pick,
+      }),
     );
 
-    if (typeof opened === 'string') return fail(opened);
-    if (opened.discarded.length > 0) console.log(`discarded the sub-sketches ${opened.discarded.join(', ')}`);
-    if (opened.discarded.length > 0 && opened.kept.length > 0)
-      console.log(`kept the sub-sketches ${opened.kept.join(', ')}`);
-    if (opened.subSketches.length === 0) return pickNow(opened.sketch);
+    if (typeof result === 'string') return fail(result);
 
+    await afterMerge();
     console.log(
-      `picked ${sketch.target} variant ${opened.variant}; its sub-parts are open as sketches: ${opened.subSketches.join(', ')}`,
+      `picked and merged ${sketch.target} variant ${result.variant} into ${product.name}: ${result.parts.join(', ')}`,
     );
-
-    return 0;
-  });
-
-const approvedSub = (context: Context) =>
-  withSketch(context, ({ product, sketch }) => {
-    const { '--variant': variant, '--mandate': mandate } = context.args.values;
-    const author = authorOf(context.args);
-    const words = mandate?.trim() ?? '';
-
-    if (context.args.positional.length !== 1 || !variant || !author)
-      return fail(`usage: ${SKETCH_USAGE.find((line) => line.startsWith('sketch approve '))}`);
-    if (!isModelId(author)) return fail(`--by "${author}" is not a model id: an approve here is the agent's own`);
-    if (hasPersonName(words)) return fail(`--mandate ${PERSON_NAME_REFUSAL}`);
-
-    const approved = journaled(
-      { productDir: product.dir, root: context.target, label: `approve of ${sketch.target}`, waitMs: MERGE_WAIT_MS },
-      () =>
-        approveSubSketch({
-          sketch,
-          approval: { variant, agentPick: true, ...(words ? { comment: words } : {}), ...originOf(author) },
-        }),
-    );
-
-    if (typeof approved === 'string') return fail(approved);
-
-    console.log(`approved ${sketch.target} variant ${variant}; it merges together with ${sketch.parent}`);
+    await printPortItems({ target: context.target, config: context.config, product, parts: result.parts });
 
     return 0;
   });
@@ -3025,7 +2969,6 @@ const COMMANDS: Record<SketchCommandName, (context: Context) => number | Promise
   rebase: rebased,
   'rebase-open': rebasedAfterCommit,
   pick: picked,
-  approve: approvedSub,
   merge: merged,
   discard: discarded,
   target: targetAdded,

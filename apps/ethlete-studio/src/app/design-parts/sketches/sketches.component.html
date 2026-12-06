@@ -366,9 +366,6 @@
         [(roundsOpen)]="roundsOpen"
         [(commentMode)]="commentMode"
         [status]="headStatus()"
-        [subSketch]="subSketch()"
-        [approved]="approved() !== null"
-        [subSketchesOpen]="subSketchesOpen()"
         [hold]="hold()"
         [review]="review()"
         [autoMerge]="autoMerge()"
@@ -544,7 +541,7 @@
   @let take =
     (mergeOpen || status() === 'drawing') && errored().length === 0 && !sameKeys().has(row.key) && !row.untouched;
   @let points = openPoints().length > 0 && row.key === selected();
-  @let offer = take && !(subSketch() && row.key === approved());
+  @let offer = take;
   @if (offer || points) {
     <span #pointsHead class="relative flex flex-wrap items-center gap-space-2">
       @if (offer && mergeOpen) {
@@ -559,13 +556,13 @@
             size="sm"
             data-sk-merge
           >
-            {{ subSketch() ? LABELS.approve : LABELS.merge }}
+            {{ LABELS.merge }}
           </button>
         </span>
       } @else if (offer) {
         <span class="relative flex">
           <button et-button type="button" variant="outline" size="sm" disabled data-sk-merge>
-            {{ subSketch() ? LABELS.approve : LABELS.merge }}
+            {{ LABELS.merge }}
           </button>
         </span>
       }

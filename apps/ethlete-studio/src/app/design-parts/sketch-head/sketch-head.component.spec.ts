@@ -19,9 +19,6 @@ const HOLD = { until: 'B1', since: 'seit 1 Min' };
     [reasonOpen]="reasonOpen()"
     [status]="status()"
     [autoMerge]="autoMerge()"
-    [subSketch]="subSketch()"
-    [approved]="approved()"
-    [subSketchesOpen]="subSketchesOpen()"
     [discardable]="discardable()"
     [listError]="listError()"
     [rounds]="rounds()"
@@ -37,9 +34,6 @@ class HostComponent {
   reasonOpen = signal(false);
   status = signal<SketchStatus | null>('waiting');
   autoMerge = signal(false);
-  subSketch = signal(false);
-  approved = signal(false);
-  subSketchesOpen = signal(false);
   discardable = signal(true);
   listError = signal(true);
   commentMode = signal(false);
@@ -78,23 +72,13 @@ describe('SketchHeadComponent', () => {
 
     for (const status of ['waiting', 'drawing', 'failed', 'paused', 'not-ready'] as const) {
       for (const autoMerge of [false, true]) {
-        for (const [subSketch, approved, subSketchesOpen] of [
-          [false, false, false],
-          [true, false, false],
-          [true, true, false],
-          [false, false, true],
-        ] as const) {
-          host.status.set(status);
-          host.autoMerge.set(autoMerge);
-          host.subSketch.set(subSketch);
-          host.approved.set(approved);
-          host.subSketchesOpen.set(subSketchesOpen);
-          await fixture.whenStable();
+        host.status.set(status);
+        host.autoMerge.set(autoMerge);
+        await fixture.whenStable();
 
-          const badges = [...root.querySelectorAll('[data-sk-toolbar] [data-sk-status]')];
+        const badges = [...root.querySelectorAll('[data-sk-toolbar] [data-sk-status]')];
 
-          if (badges.length > 1 || badges.some((badge) => badge.textContent?.trim())) shown.push(`${status}`);
-        }
+        if (badges.length > 1 || badges.some((badge) => badge.textContent?.trim())) shown.push(`${status}`);
       }
     }
 
@@ -153,29 +137,12 @@ describe('SketchHeadComponent', () => {
     );
   });
 
-  it.each([
-    [false, false, 'waiting'],
-    [true, false, 'awaitingApproval'],
-    [true, true, 'approved'],
-  ] as const)('marks a waiting sketch (sub-sketch %s, approved %s) %s', async (subSketch, approved, badge) => {
-    const { fixture, root, host } = await setup();
+  it('marks a waiting sketch waiting', async () => {
+    const { fixture, root } = await setup();
 
-    host.subSketch.set(subSketch);
-    host.approved.set(approved);
     await fixture.whenStable();
 
-    expect(root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status')).toBe(badge);
-  });
-
-  it('marks a parent whose sub-sketches are open awaitingSubParts', async () => {
-    const { fixture, root, host } = await setup();
-
-    host.subSketchesOpen.set(true);
-    await fixture.whenStable();
-
-    expect(root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status')).toBe(
-      'awaitingSubParts',
-    );
+    expect(root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status')).toBe('waiting');
   });
 
   // The human decided 30.11. that a not-ready sketch shows the In Arbeit badge, so the reader sees an agent works on it.

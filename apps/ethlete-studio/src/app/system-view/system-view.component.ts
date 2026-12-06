@@ -159,12 +159,6 @@ const PALETTE_AGENT_MCP_KEY = 'agent-mcp';
 
 const PALETTE_SERVER_ACTIONS: readonly DesignServerAction[] = ['restart', 'stop'];
 
-const subSketchStatusOf = (badges: readonly string[]) => {
-  if (badges.includes('approved')) return 'approved' as const;
-
-  return badges.includes('ready') ? ('awaiting-approval' as const) : ('in-progress' as const);
-};
-
 const failsToLoad = (problems: { rule: string }[]) => problems.some((problem) => problem.rule === 'LOAD');
 
 @Component({
@@ -1245,7 +1239,6 @@ export class SystemViewComponent {
       ...marksOf(entry),
       ...(entry.hint ? { hint: entry.hint } : {}),
       ...(entry.layer ? { layer: entry.layer, layerKey: entry.layerKey } : {}),
-      ...(entry.subSketch ? { status: subSketchStatusOf(entry.badges) } : {}),
       ...(entry.nested ? { open: open.has(entry.key), nested: entry.nested.map(partOf) } : {}),
     });
     const sectionOf = (section: TreeSection): PartTreePart => ({

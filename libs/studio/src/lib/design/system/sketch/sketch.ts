@@ -33,14 +33,6 @@ export type SketchDecision =
   | ({ kind: 'pick'; variant: string; comment?: string; agentPick?: true; decidedAt: string } & Partial<WriteOrigin>)
   | ({ kind: 'discard'; comment?: string; decidedAt: string } & Partial<WriteOrigin>);
 
-/** The designer's approval of a sub-sketch's variant; the parent merges that variant together with its own pick. */
-export type SketchApproval = {
-  variant: string;
-  comment?: string;
-  agentPick?: true;
-  decidedAt: string;
-} & Partial<WriteOrigin>;
-
 /**
  * What `sketch.json` knows about one variant: the model ids that reported on it, in the order of their first report,
  * the key of its round, its note - what it is and what it costs - kept apart from the part's merged note, and the
@@ -182,12 +174,6 @@ export type SketchFile = {
   freshReview?: SketchFreshReview;
   /** The variant the agent recommends; a sketch of another part that imports a new target of this one draws it from this variant until the user picks. */
   recommended?: string;
-  /** The sketch whose pick opened this one for a sub-part the picked variant marked, `<layer>/<name>[@<sketch>]`. */
-  parent?: string;
-  /** The sketches the pick opened, one per marked sub-part of the picked variant; the sketch does not merge while it has them. */
-  subSketches?: string[];
-  /** On a sub-sketch: the variant the designer approved for the merge of its parent. */
-  approved?: SketchApproval;
 };
 
 export type SketchCreatedBy = { cmd: string; session?: string };
@@ -785,15 +771,6 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     return `${file}: reference must be { images: { <state>: <image> }, keeps?: string[], departs?: { <round>: <why> }, by: string }`;
   if (parsed.undesigned !== undefined && !isStringList(parsed.undesigned))
     return `${file}: undesigned must be a list of app template branches`;
-  if (parsed.parent !== undefined && (typeof parsed.parent !== 'string' || !parsed.parent))
-    return `${file}: parent must be the <layer>/<name> of a sketch`;
-  if (parsed.subSketches !== undefined && !isStringList(parsed.subSketches))
-    return `${file}: subSketches must be a list of <layer>/<name> sketch keys`;
-  if (
-    parsed.approved !== undefined &&
-    (typeof parsed.approved !== 'object' || parsed.approved === null || typeof parsed.approved.variant !== 'string')
-  )
-    return `${file}: approved must name the approved variant`;
 
   const rounds = parsed.rounds ?? [firstRoundOf({})];
   const running = runningRoundOf({ rounds }).key;
@@ -914,9 +891,6 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.autoMergeForecast ? { autoMergeForecast: sketch.autoMergeForecast } : {}),
   ...(sketch.freshReview ? { freshReview: sketch.freshReview } : {}),
   ...(sketch.recommended ? { recommended: sketch.recommended } : {}),
-  ...(sketch.parent ? { parent: sketch.parent } : {}),
-  ...(sketch.subSketches && sketch.subSketches.length > 0 ? { subSketches: sketch.subSketches } : {}),
-  ...(sketch.approved ? { approved: sketch.approved } : {}),
 });
 
 type Fields = Record<string, unknown>;

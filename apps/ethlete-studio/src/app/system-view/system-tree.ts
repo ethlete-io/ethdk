@@ -49,7 +49,6 @@ export type PartBadge =
   | 'answered'
   | 'in progress'
   | 'ready'
-  | 'approved'
   | 'needs rebase'
   | 'changed since ready'
   | 'hold target ended'
@@ -83,7 +82,6 @@ export type TreeEntry = {
   comments?: number;
   frames?: TreeFrame[];
   nested?: TreeEntry[];
-  subSketch?: boolean;
   /** The label of the part's own layer, on a part nested under a host of another layer. */
   layer?: string;
   layerKey?: string;
@@ -195,8 +193,7 @@ export const sketchLabelOf = (key: string): { part: string; name?: string } => {
 
 const sketchEntryOf = (sketch: ListedSketch, marks: CommentMarks): TreeEntry => ({
   key: sketchKeyOf(sketch.target),
-  name: sketch.parent ? sketchLabelOf(sketch.target).part : sketch.name,
-  ...(sketch.parent ? { subSketch: true } : {}),
+  name: sketch.name,
   title: orFallback(
     [
       ...(sketch.targets ?? []).flatMap(({ variant, error }) => (error ? [`${variant}: ${error}`] : [])),
@@ -211,7 +208,6 @@ const sketchEntryOf = (sketch: ListedSketch, marks: CommentMarks): TreeEntry => 
   ),
   ...commentsOf(sketch.target, marks),
   badges: [
-    ...(sketch.approved ? (['approved'] as const) : []),
     ...(sketch.status === 'ready' && !sketch.staleBase && !sketch.changedSinceReady?.length
       ? (['ready'] as const)
       : (['in progress'] as const)),
@@ -225,27 +221,6 @@ const sketchEntryOf = (sketch: ListedSketch, marks: CommentMarks): TreeEntry => 
       : []),
   ],
 });
-
-const sketchLayerOf = (sketch: ListedSketch) => sketchPartOf(sketch).split('/')[0] ?? '';
-
-/** The entries of the sketches no listed sketch is the parent of, each with the entries of its sub-sketches as `nested`. */
-const sketchEntriesOf = (sketches: ListedSketch[], marks: CommentMarks) => {
-  const listed = new Set(sketches.map((sketch) => sketch.target));
-  const entryWith = (sketch: ListedSketch, host?: ListedSketch): TreeEntry => {
-    const own = sketchEntryOf(sketch, marks);
-    const entry =
-      host && sketchLayerOf(host) !== sketchLayerOf(sketch)
-        ? { ...own, layer: layerLabelOf(sketchLayerOf(sketch)), layerKey: sketchLayerOf(sketch) }
-        : own;
-    const nested = sketches
-      .filter((candidate) => candidate.parent === sketch.target && candidate !== sketch)
-      .map((candidate) => entryWith(candidate, sketch));
-
-    return nested.length > 0 ? { ...entry, nested } : entry;
-  };
-
-  return sketches.filter((sketch) => !sketch.parent || !listed.has(sketch.parent)).map((sketch) => entryWith(sketch));
-};
 
 export const callKeyOf = (slug: string) => `legacy:${slug}`;
 
@@ -481,7 +456,7 @@ export const treeOf = (
         {
           key,
           label,
-          entries: sketchEntriesOf(sketches, sketchMarks),
+          entries: sketches.map((sketch) => sketchEntryOf(sketch, sketchMarks)),
         },
       ];
 
@@ -1432,23 +1407,6 @@ export type SketchRowOf = { key: string; width: number | null; perLine?: number;
  * answered yet; the current row changes nothing. A base state the variant of an inherited part does not draw shows
  * the part now, marked `inherited`.
  */
-/** The sub-parts `variant` marks, then the targets it states a difference for, each with the existing part it is not. */
-export const variantSubPartsOf = (sketch: Pick<ListedSketch, 'variantInfo'>, variant: string) => {
-  const { subParts = [], notRebuilds = [] } = sketch.variantInfo?.[variant] ?? {};
-  const statement = ({ of, difference }: { of: string; difference: string }) => ({ notRebuild: { of, difference } });
-
-  return [
-    ...subParts.map((key) => {
-      const stated = notRebuilds.find((entry) => entry.part === key);
-
-      return stated ? { key, ...statement(stated) } : { key };
-    }),
-    ...notRebuilds
-      .filter((entry) => !subParts.includes(entry.part))
-      .map((entry) => ({ key: entry.part, ...statement(entry) })),
-  ];
-};
-
 export const sketchRowsOf = ({
   port,
   product,

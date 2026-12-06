@@ -3,7 +3,7 @@ import { isNewPartSketch, NEW_PART_VARIANTS, rejectionOf, Sketch } from './sketc
 
 /** Why `sketch ready` refuses a new-part sketch with fewer than two live variants, or `null`. */
 export const newPartAlternativesProblemOf = ({ product, sketch }: { product: ResolvedProduct; sketch: Sketch }) => {
-  if (sketch.parent !== undefined || !isNewPartSketch(product, sketch.targets)) return null;
+  if (!isNewPartSketch(product, sketch.targets)) return null;
 
   const live = sketch.variants.filter((variant) => !rejectionOf(sketch, variant));
 

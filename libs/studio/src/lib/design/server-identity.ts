@@ -4,7 +4,7 @@ import { startedByStudio } from './started-by-studio';
 import { BuildStamp, buildInfoOf } from './stamp';
 
 /** Bumped whenever the contract between Studio and the design server changes. */
-export const STUDIO_API_LEVEL = 17;
+export const STUDIO_API_LEVEL = 18;
 
 /** What a design server reports about itself and its project. */
 export type ServerIdentity = {

@@ -3,7 +3,7 @@ import { Component, computed, input, output, ViewEncapsulation } from '@angular/
 import { injectSemanticColorTheme, ProvideColorDirective } from '@ethlete/core';
 import { TREE_ROW_LABELS } from '../../i18n/system-labels';
 
-export type TreeRowStatus = 'in-progress' | 'ready' | 'awaiting-approval' | 'approved';
+export type TreeRowStatus = 'in-progress' | 'ready';
 
 export type TreeRow = {
   label: string;
@@ -24,8 +24,6 @@ export type TreeRow = {
 const STATUS_TITLE: Partial<Record<TreeRowStatus, string>> = {
   'in-progress': TREE_ROW_LABELS.sketchInProgress,
   ready: TREE_ROW_LABELS.sketchReady,
-  'awaiting-approval': TREE_ROW_LABELS.sketchAwaitingApproval,
-  approved: TREE_ROW_LABELS.sketchApproved,
 };
 
 const LAYER_ICON: Record<string, string> = {
@@ -38,8 +36,6 @@ const LAYER_ICON: Record<string, string> = {
 const STATUS_CLASS: Record<TreeRowStatus, string> = {
   'in-progress': 'text-et-surface-text-muted',
   ready: 'text-et-tone-fill',
-  'awaiting-approval': 'text-et-tone-fill',
-  approved: 'text-et-tone-fill',
 };
 
 const ROW_CLASS =

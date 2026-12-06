@@ -55,6 +55,6 @@ export class SketchStatusBadgeComponent {
 
     if (status === 'failed') return this.errorTheme();
 
-    return status === 'approved' || status === 'autoMerge' ? this.successTheme() : null;
+    return status === 'autoMerge' ? this.successTheme() : null;
   });
 }

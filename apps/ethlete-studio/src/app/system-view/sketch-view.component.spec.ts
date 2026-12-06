@@ -7,7 +7,7 @@ import { SKETCHES_LABELS, MERGE_LABELS } from '../i18n/sketches-labels';
 import { SYSTEM_LABELS } from '../i18n/system-labels';
 import { THEMES } from '../../themes';
 import { injectCommentStore, provideCommentStore } from './comment-store';
-import { repicksOf, SketchViewComponent, frameFitsCell, liveShotsOf, nearShotsOf } from './sketch-view.component';
+import { SketchViewComponent, frameFitsCell, liveShotsOf, nearShotsOf } from './sketch-view.component';
 import { undecidedShotsOf } from './undecided-shots';
 import { SketchPickRequest } from './sketch-pick';
 import { SketchesComponent } from '../design-parts/sketches/sketches.component';
@@ -834,83 +834,7 @@ describe('SketchViewComponent', () => {
     await confirmed(mergeButtons(root)[0], fixture);
     await settle(fixture);
 
-    expect(picks).toEqual([
-      { address: { port: 4402, product: 'web', sketch: 'components/card' }, variant: 'a', discardSubSketches: false },
-    ]);
-  });
-
-  // Decision B726: a sub-sketch is approved, never merged, so it offers Freigeben in place of Übernehmen.
-  it('approves a variant of a sub-sketch with Freigeben', async () => {
-    const bodies: Record<string, unknown> = {};
-    const { fixture, root } = await render({ ...SKETCH, parent: 'elements/hero' }, (url, init) => {
-      const path = ['sketch-decision', 'sketch-merge', 'sketch-approve'].find((entry) =>
-        url.includes(`/__design/${entry}`),
-      );
-
-      if (!path) return noComments(url);
-
-      bodies[path] = JSON.parse(String(init?.body ?? '{}'));
-
-      return json({});
-    });
-    const picks: SketchPickRequest[] = [];
-    let decided = 0;
-
-    fixture.componentInstance.pick.subscribe((request) => picks.push(request));
-    fixture.componentInstance.decide.subscribe(() => decided++);
-
-    expect(mergeButtons(root)).toHaveLength(0);
-    expect(buttonsLabelled(root, SKETCHES_LABELS.approve)).toHaveLength(2);
-
-    buttonsLabelled(root, SKETCHES_LABELS.approve)[0]?.click();
-    await settle(fixture);
-
-    const dialog = [...document.querySelectorAll('[role="alertdialog"]')].at(-1);
-
-    expect(dialog?.textContent).toContain(SKETCHES_LABELS.approveConfirm.question('Variante a', 'components/card'));
-
-    [...document.querySelectorAll<HTMLElement>('[data-sk-confirm]')].at(-1)?.click();
-    await settle(fixture);
-
-    expect(bodies).toEqual({ 'sketch-approve': { variant: 'a' } });
-    expect(picks).toEqual([]);
-    expect(decided).toBe(1);
-  });
-
-  // Decision B726: the tree and the bar show an approval, so the approved variant's header offers no button.
-  it('offers no button on the approved variant of a sub-sketch', async () => {
-    const { root } = await render(
-      { ...SKETCH, parent: 'elements/hero', approved: { variant: 'a', decidedAt: '2026-11-25T08:00:00.000Z' } },
-      noComments,
-    );
-
-    expect(buttonsLabelled(root, SKETCHES_LABELS.status.approved)).toHaveLength(0);
-    expect(root.querySelectorAll('[data-sk-merge]')).toHaveLength(1);
-    expect(buttonsLabelled(root, SKETCHES_LABELS.approve)).toHaveLength(1);
-  });
-
-  it('sends the discard confirmation on a pick of another variant and lists what it discards and keeps', async () => {
-    const parent: ListedSketch = {
-      ...SKETCH,
-      decision: { kind: 'pick', variant: 'a', decidedAt: '2026-11-25T10:00:00Z' },
-      subSketches: ['components/card-badge', 'components/card-dots'],
-      variantInfo: { b: { subParts: ['components/card-dots'] } },
-    };
-
-    expect(repicksOf(parent)).toEqual({
-      b: { discards: ['components/card-badge'], keeps: ['components/card-dots'] },
-    });
-
-    const { fixture } = await render(parent, noComments);
-    const picks: SketchPickRequest[] = [];
-
-    fixture.componentInstance.pick.subscribe((request) => picks.push(request));
-    fixture.componentInstance['merge']('b');
-    await settle(fixture);
-
-    expect(picks.map(({ variant, discardSubSketches }) => ({ variant, discardSubSketches }))).toEqual([
-      { variant: 'b', discardSubSketches: true },
-    ]);
+    expect(picks).toEqual([{ address: { port: 4402, product: 'web', sketch: 'components/card' }, variant: 'a' }]);
   });
 
   it('asks for no pick or discard while the host runs a pick, and shows it as merging', async () => {

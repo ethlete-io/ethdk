@@ -59,7 +59,6 @@ import {
   SKETCH_CROP_PATH,
   STATE_DIFF_PATH,
   SKETCH_DIFF_PATH,
-  SKETCH_APPROVE_PATH,
   SKETCHES_PATH,
   sketchDecisionAnswer,
   sketchDiscardAnswer,
@@ -68,7 +67,6 @@ import {
   sketchDiffAnswer,
   detachRunningListings,
   sketchesAnswer,
-  sketchApproveAnswer,
 } from './studio-api';
 import { forceInteractionsPlugin } from './force-interactions';
 import { newProductAnswer, PRODUCT_BASE_PATH, PRODUCT_PATH, productBaseAnswer } from './product-command';
@@ -1229,7 +1227,6 @@ const designExplore = ({
       studio(SKETCH_CROP_PATH, sketchCropAnswer);
       studio(STATE_DIFF_PATH, stateDiffAnswer);
       studio(SKETCH_DECISION_PATH, sketchDecisionAnswer);
-      studio(SKETCH_APPROVE_PATH, sketchApproveAnswer);
       studio(SKETCH_DISCARD_PATH, sketchDiscardAnswer);
       studio(COMMENTS_PATH, commentsAnswer);
       studio(COMMENT_PATH, commentAnswer);

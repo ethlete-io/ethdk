@@ -19,7 +19,6 @@ export const SKETCH_COMMAND_NAMES = [
   'rebase',
   'rebase-open',
   'pick',
-  'approve',
   'merge',
   'discard',
   'target',
@@ -67,7 +66,7 @@ const FLAG_HELP: Record<string, string> = {
   '--allowed-by':
     'the plan entry that lets the merge go without a pick in Studio; noted in merged.json, needs --variant',
   '--mandate':
-    "on pick and approve: the quoted chat text that tells the agent to pick or approve; recorded as the agent's own (--by), never as a person's",
+    "on pick: the quoted chat text that tells the agent to pick; recorded as the agent's own (--by), never as a person's",
   '--replace-note': "on merge: also write --note over each target part's note",
   '--reason':
     'why; on reject of a variant that is rejected already it sets the reason of that rejection; stored with who wrote it',
@@ -77,8 +76,6 @@ const FLAG_HELP: Record<string, string> = {
   '--product': 'the product; needed only when config.json declares more than one and no other product has the sketch',
   '--json': 'print JSON',
   '--remove': 'on sub-part: drop the mark of each named part',
-  '--discard-sub-sketches':
-    'on pick of another variant than the picked one: confirm that the sub-sketches the new variant does not mark are discarded',
   '--not-rebuild-of':
     'on sub-part: the existing part (<holder>:<name>, e.g. sdk:slider) the one named sub-part, or the target for markup it draws inline, is not a rebuild of; <difference> states what it is that the existing part is not',
   '--fix': "write the variants in the checkout's Prettier format first",
@@ -135,7 +132,6 @@ export const WRITES = new Set([
   'release',
   'rebase',
   'pick',
-  'approve',
   'merge',
   'discard',
   'recommend',

@@ -523,14 +523,6 @@ export type ListedSketch = {
   autoMergeForecast?: { merges: boolean; reason?: string; at: string } | null;
   /** Why the last `sketch ready` of the running round refused the sketch, `null` without one or once ready. Missing from an `@ethlete/cli` older than it. */
   readyRefusal?: { lines: string[]; round: string; at: string } | null;
-  /** The sketch whose pick opened this one for a marked sub-part. Missing from an `@ethlete/cli` older than it. */
-  parent?: string;
-  /** The sketches its pick opened, one per marked sub-part; it does not merge while it has them. Missing from an `@ethlete/cli` older than it. */
-  subSketches?: string[];
-  /** The sub-sketches in `subSketches` not approved yet. Missing from an `@ethlete/cli` older than it. */
-  openSubSketches?: string[];
-  /** On a sub-sketch: the variant the designer approved for the merge of its parent. Missing from an `@ethlete/cli` older than it. */
-  approved?: { variant: string; decidedAt: string };
 };
 
 /** The key of the sketch's first target part; `target` names the sketch, as `pages/flows@edit` does for a direct edit. */
@@ -753,24 +745,13 @@ export const listedSketches$ = ({
 
 /**
  * Picks `variant` and merges it into the product in one step, and answers the merged parts. A refused merge leaves no
- * pick behind; a stale baseline fails with {@link MergeNeedsRebaseError}. A variant with marked sub-parts merges nothing
- * and answers the sub-sketches the pick opened. A pick of another variant than the picked one that discards sub-sketches
- * needs `discardSubSketches`.
+ * pick behind; a stale baseline fails with {@link MergeNeedsRebaseError}.
  */
-export const pickSketch$ = (
-  address: SketchAddress,
-  pick: { variant: string; discardSubSketches?: boolean },
-): Observable<{ merged: string[]; subSketches: string[] }> =>
-  designAnswer$<{ merged: string[]; subSketches?: string[] }>(
+export const pickSketch$ = (address: SketchAddress, variant: string): Observable<string[]> =>
+  designAnswer$<{ merged: string[] }>(
     sketchUrl({ ...address, path: 'sketch-decision' }),
-    postJson({ kind: 'pick', variant: pick.variant, ...(pick.discardSubSketches ? { discardSubSketches: true } : {}) }),
-  ).pipe(map(({ merged, subSketches = [] }) => ({ merged, subSketches })));
-
-/** Approves `variant` of a sub-sketch; it merges later together with its parent. */
-export const approveSketch$ = (address: SketchAddress, variant: string): Observable<void> =>
-  designAnswer$<unknown>(sketchUrl({ ...address, path: 'sketch-approve' }), postJson({ variant })).pipe(
-    map(() => undefined),
-  );
+    postJson({ kind: 'pick', variant }),
+  ).pipe(map(({ merged }) => merged));
 
 /** Deletes the sketch with all its variants. */
 export const discardSketch$ = (address: SketchAddress): Observable<void> =>

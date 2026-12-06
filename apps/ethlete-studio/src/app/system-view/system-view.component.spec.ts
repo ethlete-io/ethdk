@@ -1300,89 +1300,6 @@ describe('SystemViewComponent on a merge', () => {
     expect(element.querySelector('ethlete-sketch-view')).toBeNull();
   });
 
-  it('gives a sub-sketch row the sub-part name and a check once approved', async () => {
-    const base: Pick<ListedSketch, 'status' | 'createdAt' | 'product' | 'variants' | 'problems'> = {
-      status: 'ready',
-      createdAt: '2026-11-25T10:00:00Z',
-      product: 'web',
-      variants: ['a'],
-      problems: [],
-    };
-    const parent: ListedSketch = {
-      ...base,
-      target: 'elements/menu',
-      layer: 'elements',
-      name: 'menu',
-      dir: 'menu',
-      subSketches: ['components/shortcuts-dialog'],
-    };
-    const sub: ListedSketch = {
-      ...base,
-      target: 'components/shortcuts-dialog',
-      layer: 'components',
-      name: 'menu-shortcuts-dialog',
-      dir: 'components-shortcuts-dialog',
-      parent: 'elements/menu',
-      approved: { variant: 'a', decidedAt: '2026-11-25T11:00:00Z' },
-    };
-
-    vi.stubGlobal('fetch', (url: string) => {
-      if (url.includes('/__design/sketches')) return json({ sketches: [parent, sub], unreadable: [] });
-      if (url.includes('/__design/flows')) return json({ flows: [], unreadable: [] });
-      if (url.includes('/__design/system')) return json([PRODUCT]);
-      if (url.includes('/__design/calls')) return json([]);
-      if (url.includes('/__design/comments')) return json({ comments: [], unreadable: [] });
-
-      return new Promise(() => undefined);
-    });
-
-    const fixture = await mount({ systemProduct: 'web' });
-    const [item] = fixture.componentInstance['partTree']().sketches?.items ?? [];
-
-    expect(item?.nested?.map(({ name, status }) => ({ name, status }))).toEqual([
-      { name: 'shortcuts-dialog', status: 'approved' },
-    ]);
-  });
-
-  it('marks a ready sub-sketch that is not approved as waiting on the approval', async () => {
-    const parent: ListedSketch = {
-      status: 'ready',
-      createdAt: '2026-11-25T10:00:00Z',
-      product: 'web',
-      variants: ['a'],
-      problems: [],
-      target: 'elements/menu',
-      layer: 'elements',
-      name: 'menu',
-      dir: 'menu',
-      subSketches: ['components/shortcuts-dialog'],
-    };
-    const sub: ListedSketch = {
-      ...parent,
-      subSketches: undefined,
-      target: 'components/shortcuts-dialog',
-      layer: 'components',
-      name: 'shortcuts-dialog',
-      dir: 'components-shortcuts-dialog',
-      parent: 'elements/menu',
-    };
-
-    vi.stubGlobal('fetch', (url: string) => {
-      if (url.includes('/__design/sketches')) return json({ sketches: [parent, sub], unreadable: [] });
-      if (url.includes('/__design/flows')) return json({ flows: [], unreadable: [] });
-      if (url.includes('/__design/system')) return json([PRODUCT]);
-      if (url.includes('/__design/calls')) return json([]);
-      if (url.includes('/__design/comments')) return json({ comments: [], unreadable: [] });
-
-      return new Promise(() => undefined);
-    });
-
-    const fixture = await mount({ systemProduct: 'web' });
-    const [item] = fixture.componentInstance['partTree']().sketches?.items ?? [];
-
-    expect(item?.nested?.map(({ status }) => status)).toEqual(['awaiting-approval']);
-  });
-
   it('lists the targets of the open sketch with several parts under it in the tree', async () => {
     const sketch: ListedSketch = {
       target: 'elements/rating@stars',
@@ -2020,7 +1937,6 @@ describe('SystemViewComponent on a merge', () => {
     fixture.debugElement.query(By.directive(SketchViewComponent)).componentInstance.pick.emit({
       address: { port: 4402, product: 'web', sketch: 'elements/rating' },
       variant: 'a',
-      discardSubSketches: false,
     });
     await vi.advanceTimersByTimeAsync(0);
     fixture.componentRef.setInput('lists', { ...NO_LIST_REVISIONS, sketches: 1 });
@@ -2221,51 +2137,6 @@ describe('SystemViewComponent on a merge', () => {
     expect(sketchView()).toBeNull();
     expect(fixture.componentInstance['selectedKey']()).toBe('elements/rating');
     expect(rememberedView().systemEntry).toBe('elements/rating');
-  });
-
-  // Decision B726: a pick that opens sub-sketches merges nothing, so the view stays on the parent and reloads the sketches.
-  it('stays on the sketch and lists the sketches again when the pick opens sub-sketches', async () => {
-    const sketch: ListedSketch = {
-      target: 'elements/rating',
-      status: 'ready',
-      createdAt: '2026-10-27T10:00:00Z',
-      product: 'web',
-      layer: 'elements',
-      name: 'rating',
-      dir: 'rating',
-      problems: [],
-      variants: ['a', 'b'],
-    };
-    let listings = 0;
-
-    vi.stubGlobal('fetch', (url: string) => {
-      if (url.includes('/__design/sketches')) {
-        listings++;
-
-        return json({ sketches: [sketch], unreadable: [] });
-      }
-      if (url.includes('/__design/system')) return json([PRODUCT]);
-      if (url.includes('/__design/calls')) return json([]);
-      if (url.includes('/__design/comments')) return json({ comments: [], unreadable: [] });
-      if (url.includes('/__design/sketch-decision'))
-        return json({ merged: [], subSketches: ['elements/rating-badge'] });
-
-      return new Promise(() => undefined);
-    });
-
-    const fixture = await mount({ systemEntry: 'sketch:elements/rating' });
-    const before = listings;
-
-    fixture.debugElement.query(By.directive(SketchViewComponent)).componentInstance.pick.emit({
-      address: { port: 4402, product: 'web', sketch: 'elements/rating' },
-      variant: 'a',
-      discardSubSketches: false,
-    });
-    await settle(fixture);
-
-    expect(fixture.componentInstance['selectedKey']()).toBe('sketch:elements/rating');
-    expect(fixture.debugElement.query(By.directive(SketchViewComponent))).not.toBeNull();
-    expect(listings).toBeGreaterThan(before);
   });
 });
 

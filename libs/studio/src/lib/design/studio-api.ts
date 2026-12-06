@@ -4,15 +4,6 @@ import { IncomingMessage } from 'http';
 import { relative } from 'path';
 import { journaledAsync } from './system/write-journal';
 import { MERGE_WAIT_MS } from './system/sketch/merge-step';
-import {
-  approveSubSketch,
-  openSubSketches,
-  pickOpensSubSketches,
-  subSketchChangeOf,
-  subSketchDiscardRefusalOf,
-  subSketchesOf,
-  unapprovedSubSketchesRefusalOf,
-} from './system/sketch/sub-sketches';
 import { fromEvent, take, timer } from 'rxjs';
 import { setImmediate } from 'timers/promises';
 import { repoInvocation } from '@ethlete/cli-core/invocation';
@@ -105,7 +96,6 @@ export const SKETCH_DIFF_PATH = '/__design/sketch-diff';
 export const SKETCH_CROP_PATH = '/__design/sketch-crop';
 export const STATE_DIFF_PATH = '/__design/state-diff';
 export const SKETCH_DECISION_PATH = '/__design/sketch-decision';
-export const SKETCH_APPROVE_PATH = '/__design/sketch-approve';
 
 const SKETCH_DECISION_KINDS: readonly SketchDecisionInput['kind'][] = ['pick', 'discard', 'reject', 'reason', 'reopen'];
 export const SKETCH_DISCARD_PATH = '/__design/sketch-discard';
@@ -753,7 +743,6 @@ const listingOf = async ({
     return {
       ...sketchOf({ sketch, target }),
       ...(content === null ? {} : { comparisonContent: content }),
-      ...(sketch.subSketches?.length ? { openSubSketches: subSketchesOf({ product, sketch }).open } : {}),
       ...(isEditSketch(sketch) ? { variantInfo: editVariantInfoOf({ product, sketch, targets }) } : {}),
       staleBase: sketch.decision?.kind === 'discard' ? null : staleBaseOf({ product, sketch }),
       rebaseUncommitted: rebaseUncommitted.get(sketch.dir) ?? null,
@@ -1082,16 +1071,6 @@ const mergeAnswerOf = async (options: {
   pick?: Extract<SketchDecisionInput, { kind: 'pick' }>;
 }) => {
   const { asked, product, sketch, note, pick } = options;
-  const waiting = unapprovedSubSketchesRefusalOf({ product, sketch });
-
-  if (waiting !== null)
-    return refusal({
-      status: 422,
-      reason: 'sub-sketches-open',
-      message: waiting,
-      extra: { findings: subSketchesOf({ product, sketch }).open },
-    });
-
   const refused = mergeRefusalOf({
     product,
     sketch: pick ? { ...sketch, decision: { ...pick, decidedAt: new Date().toISOString() } } : sketch,
@@ -1144,11 +1123,7 @@ const userNameOf = (dir: string) => {
 /**
  * POST `?product=&sketch=`, body `{ kind: 'pick', variant, comment? }`, `{ kind: 'discard', comment? }`, or a verdict
  * by the designer on one variant: `{ kind: 'reject' | 'reopen', variant, reason? }` or `{ kind: 'reason', variant, reason }`.
- * A pick merges the variant at once and answers with the merge; a refused merge leaves no pick. A pick of a variant
- * that marks sub-parts opens one sketch per sub-part instead and answers `{ merged: [], subSketches, discarded }`; the same
- * pick again merges the parent with its sub-sketches once each is approved, or answers 422 with reason `sub-sketches-open`
- * and the open ones as `findings`. A pick of another variant that would discard sub-sketches answers 409 with reason
- * `discards-sub-sketches` unless the body has `discardSubSketches: true`. The others are
+ * A pick merges the variant at once and answers with the merge; a refused merge leaves no pick. The others are
  * written into sketch.json.
  */
 export const sketchDecisionAnswer = withSketch('POST', async ({ asked, product, sketch }) => {
@@ -1171,29 +1146,6 @@ export const sketchDecisionAnswer = withSketch('POST', async ({ asked, product, 
         ? { kind, variant, ...(comment ? { comment } : {}), ...studioOrigin }
         : { kind, variant, reason: reason ?? '', by: 'designer' };
 
-  if (decision.kind === 'pick' && pickOpensSubSketches(sketch, variant)) {
-    const unconfirmed = body?.['discardSubSketches'] === true ? null : subSketchDiscardRefusalOf(sketch, variant);
-
-    if (unconfirmed)
-      return refusal({
-        status: 409,
-        reason: 'discards-sub-sketches',
-        message: unconfirmed,
-        extra: { findings: subSketchChangeOf(sketch, variant).discards },
-      });
-
-    const opened = await journaledAsync(
-      { productDir: product.dir, root: asked.target, label: `pick of ${sketch.target}`, waitMs: MERGE_WAIT_MS },
-      () => openSubSketches({ checkout: asked.target, product, sketch, pick: decision, discardSubSketches: true }),
-    );
-
-    if (typeof opened === 'string') return failure(422, opened);
-    if (opened.subSketches.length === 0)
-      return mergeAnswerOf({ asked, product, sketch: opened.sketch, pick: decision });
-
-    return { status: 200, body: { merged: [], subSketches: opened.subSketches, discarded: opened.discarded } };
-  }
-
   if (decision.kind === 'pick') return mergeAnswerOf({ asked, product, sketch, pick: decision });
 
   const decided = await journaledAsync(
@@ -1204,31 +1156,6 @@ export const sketchDecisionAnswer = withSketch('POST', async ({ asked, product, 
   return typeof decided === 'string'
     ? failure(422, decided)
     : { status: 200, body: sketchOf({ sketch: decided, target: asked.target }) };
-});
-
-/**
- * POST `?product=&sketch=`, body `{ variant, comment? }`: approves the variant of a sub-sketch, as `et design sketch approve`
- * does, and answers the sketch as listed. A sketch without a parent answers 422.
- */
-export const sketchApproveAnswer = withSketch('POST', async ({ asked, product, sketch }) => {
-  const body = await bodyOf(asked.request);
-  const variant = textOf(body?.['variant']);
-  const comment = textOf(body?.['comment']);
-
-  if (!variant) return failure(400, 'an approve needs a variant');
-
-  const approved = await journaledAsync(
-    { productDir: product.dir, root: asked.target, label: `approve of ${sketch.target}`, waitMs: MERGE_WAIT_MS },
-    () =>
-      approveSubSketch({
-        sketch,
-        approval: { variant, ...(comment ? { comment } : {}), ...originOf('designer', `POST ${SKETCH_APPROVE_PATH}`) },
-      }),
-  );
-
-  return typeof approved === 'string'
-    ? failure(422, approved)
-    : { status: 200, body: sketchOf({ sketch: approved, target: asked.target }) };
 });
 
 /**
