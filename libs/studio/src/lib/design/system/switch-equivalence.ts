@@ -1,4 +1,4 @@
-import { DesignConfig } from '../design-config';
+import { DesignConfig, DesignThemes } from '../design-config';
 import { couldNotRenderText } from '../failure-line';
 import { shooterOf } from '../ready-shots';
 import { PartAddress } from '../shot';
@@ -66,7 +66,10 @@ const differingPixelsOf = (old: Buffer, drawn: Buffer) => {
  * Proves a part's switch conversion: every state of the old drawing (`old`) against a switch case of the converted
  * drawing (`converted`) that has the state's inputs. A switch the state leaves out starts at the value that draws like
  * the part without it on the first state that leaves it out, then moves to the value that draws this state closest to
- * the old one; a colour switch never moves, as the checker draws its values as registered themes. The case is drawn
+ * the old one. A colour switch never moves: a state without a colour is drawn with no colour input at all (the unset
+ * colour is a state of its own), and a state whose colour is no declared value takes the value named by the theme
+ * type of that colour in `themes.colorTypes` (danger is `error`); a colour that is no registered theme draws no tint,
+ * so it is drawn as the unset colour and the pixel compare decides. The case is drawn
  * over the state's own props, so its content (label, icon) and any forced interaction carry over; only the switch
  * inputs are written out. A state whose input is no declared switch value, whose case is impossible or whose left-out
  * switch has no default value is `unmatched`; a state no case draws the same is `different` with the pixels of its
@@ -79,8 +82,9 @@ export const switchEquivalenceOf = async (options: {
   converted: unknown;
   convertedOn: SketchVariant;
   pictureOf: Shot;
+  themes?: DesignThemes | null;
 }): Promise<SwitchEquivalence[]> => {
-  const { product, part, old, converted, convertedOn, pictureOf } = options;
+  const { product, part, old, converted, convertedOn, pictureOf, themes } = options;
   const switches = switchesOf(converted);
   const impossible = impossibleOf(converted);
   const states = Object.entries(statesOf(old));
@@ -132,8 +136,16 @@ export const switchEquivalenceOf = async (options: {
       const left: string[] = [];
 
       for (const [name, values] of Object.entries(switches)) {
+        const isColor = COLOR_SWITCHES.includes(name);
+
+        if (isColor && !(name in props)) continue;
+
         if (name in props) {
-          const value = props[name] as SwitchValue;
+          const given = props[name] as SwitchValue;
+          const typed = isColor && !values.includes(given) ? themes?.colorTypes?.[String(given)] : undefined;
+          const value = typed !== undefined && values.includes(typed) ? typed : given;
+
+          if (isColor && !values.includes(value) && !(themes?.color ?? []).includes(String(given))) continue;
 
           if (!values.includes(value))
             return {
@@ -259,6 +271,7 @@ export const switchEquivalenceRun = async (options: {
             converted,
             convertedOn: on,
             pictureOf: shooterOf(options, drawing).pictureOf,
+            themes: product.config.themes,
           }),
         });
       }

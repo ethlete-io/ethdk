@@ -37,7 +37,6 @@ const DEFAULTS: Record<string, unknown> = {
   pressed: false,
   disabled: false,
   loading: false,
-  color: 'default',
 };
 
 const hashOf = (text: string) => [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 16_777_216, 7);
@@ -54,13 +53,15 @@ const shooter =
     compose?: Record<string, Record<string, unknown>> | null;
   }) => {
     const own = (old.states as unknown as Record<string, Record<string, unknown>>)[state];
-    const props = {
+    const props: Record<string, unknown> = {
       ...DEFAULTS,
       ...(!sketch && own?.['variant'] === 'outline' && !('size' in own) ? { size: 'lg' } : {}),
       ...(!sketch && own?.['variant'] === 'tonal' && !('color' in own) ? { color: 'surface' } : {}),
       ...own,
       ...Object.values(compose ?? {})[0],
     };
+
+    if (!sketch && props['color'] === 'danger') props['color'] = 'error';
 
     if (sketch && options.ignore) delete props[options.ignore as keyof typeof props];
 
@@ -70,7 +71,15 @@ const shooter =
     return { png: encodePng({ width: 1, height: 1, data }) };
   };
 
-const run = (overrides: { ignore?: string; converted?: unknown } = {}) =>
+const themes = { color: ['danger'], colorTypes: { danger: 'error' } };
+
+const run = (
+  overrides: {
+    ignore?: string;
+    converted?: unknown;
+    themes?: { color: string[]; colorTypes: Record<string, string> };
+  } = {},
+) =>
   switchEquivalenceOf({
     product: 'acme',
     part: 'components/button',
@@ -78,6 +87,7 @@ const run = (overrides: { ignore?: string; converted?: unknown } = {}) =>
     converted: overrides.converted ?? converted,
     convertedOn: { target: 'components/button@switches', variant: 'a' },
     pictureOf: shooter({ ignore: overrides.ignore }) as never,
+    themes: overrides.themes,
   });
 
 describe('switchEquivalenceOf', () => {
@@ -87,8 +97,9 @@ describe('switchEquivalenceOf', () => {
 
     expect(verdict('rest')).toMatchObject({
       verdict: 'equal',
-      inputs: { variant: 'filled', size: 'md', pressed: false, disabled: false, loading: false, color: 'default' },
+      inputs: { variant: 'filled', size: 'md', pressed: false, disabled: false, loading: false },
     });
+    expect(verdict('rest')).not.toMatchObject({ inputs: { color: expect.anything() } });
     expect(verdict('big')).toMatchObject({ verdict: 'equal', inputs: { size: 'lg' } });
     expect(verdict('toggled')).toMatchObject({ verdict: 'equal', inputs: { variant: 'outline', pressed: true } });
     expect(verdict('hover')).toMatchObject({ verdict: 'equal' });
@@ -104,8 +115,8 @@ describe('switchEquivalenceOf', () => {
     });
   });
 
-  it('reports an input outside the declared values, an impossible case and a non-props state as unmatched', async () => {
-    const results = await run();
+  it('reports a registered colour of no declared type, an impossible case and a non-props state as unmatched', async () => {
+    const results = await run({ themes: { color: ['danger'], colorTypes: {} } });
 
     expect(results.find((entry) => entry.state === 'odd')).toMatchObject({
       verdict: 'unmatched',
@@ -118,13 +129,26 @@ describe('switchEquivalenceOf', () => {
     expect(results.find((entry) => entry.state === 'plain')).toMatchObject({ verdict: 'unmatched' });
   });
 
-  it('leaves a colour switch at its first default and reports the pixels', async () => {
+  it('compares a colour that is no registered theme and no declared value as the unset colour', async () => {
+    const results = await run({ themes: { color: ['other'], colorTypes: {} } });
+
+    expect(results.find((entry) => entry.state === 'odd')).toMatchObject({ verdict: 'different' });
+    expect(results.find((entry) => entry.state === 'odd')).not.toMatchObject({ inputs: { color: expect.anything() } });
+  });
+
+  it('draws a state without a colour with no colour input and reports the pixels of a state with one', async () => {
     const results = await run();
 
-    expect(results.find((entry) => entry.state === 'tint')).toMatchObject({
-      verdict: 'different',
-      inputs: { color: 'default' },
-      pixels: 1,
+    expect(results.find((entry) => entry.state === 'tint')).toMatchObject({ verdict: 'different', pixels: 1 });
+    expect(results.find((entry) => entry.state === 'tint')).not.toMatchObject({ inputs: { color: expect.anything() } });
+  });
+
+  it('maps a colour that is no declared value to the value of its theme type', async () => {
+    const results = await run({ themes });
+
+    expect(results.find((entry) => entry.state === 'odd')).toMatchObject({
+      verdict: 'equal',
+      inputs: { color: 'error' },
     });
   });
 
@@ -148,6 +172,6 @@ describe('switchEquivalenceOf', () => {
     const lines = switchEquivalenceLinesOf(await run());
 
     expect(lines).toHaveLength(Object.keys(old.states).length + 1);
-    expect(lines.at(-1)).toBe('10 states: 6 equal, 1 different, 3 unmatched');
+    expect(lines.at(-1)).toBe('10 states: 6 equal, 2 different, 2 unmatched');
   });
 });
