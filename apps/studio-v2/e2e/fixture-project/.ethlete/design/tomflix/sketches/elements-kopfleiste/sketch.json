@@ -1,0 +1,24 @@
+{
+  "target": "elements/header",
+  "status": "in progress",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Runde 1"
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "round": "r1",
+      "note": "Wortmarke, Navigation und Suche bleiben in einer Zeile direkt erreichbar. Bei wenig Platz wird das Suchfeld schnell schmal."
+    },
+    "b": {
+      "round": "r1",
+      "note": "Die mittige Wortmarke und die eigene Navigationszeile geben den Rubriken gleich viel Raum. Die Suche oben rechts wirkt vom Inhaltswechsel getrennt."
+    },
+    "c": {
+      "round": "r1",
+      "note": "Die Suche über die gesamte Breite bietet Platz für lange Filmtitel. Die zweite Zeile rückt den Inhalt weiter nach unten."
+    }
+  }
+}
