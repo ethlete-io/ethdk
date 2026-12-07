@@ -75,7 +75,12 @@ a new part whose parts are all missing. Steps as a state Studio must reach:
 5. Sub-sketches merge leaves-first, one click each. Only then does the agent work out the parent.
 6. Tom sees the worked parent once and flips switches himself; one click merges it. No open sketch remains.
 
-OPEN (to Tom): test cases, the SDK gap path, the worked view without a checker, the order against the Arztpraxis case.
+Decided (Tom 07.12. evening, Q6-Q9):
+
+- Cases: tomflix "Filmdetail-Kopf" (play button, watchlist button, cast list all missing) and Farn "Produktkachel" (quantity picker, care icons).
+- Every missing part becomes a sub-sketch in the product. Moving a part into the SDK is a later, separate flow.
+- Switches live in the cell; Tom flips them himself. "Bereit" compiles every switch combination once. No background checker.
+- Order: first the Arztpraxis case (line above) on flow 01, then flow 02.
 
 ## Look pass (after flow 01, not built now)
 
