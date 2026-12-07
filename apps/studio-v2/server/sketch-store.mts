@@ -19,6 +19,7 @@ import {
   writeNote,
   type ActionResult,
 } from './sketch-actions.mts';
+import { writeAgentLine } from './agent-line.mts';
 import { sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
@@ -195,6 +196,7 @@ export const sketchStore = (projectRoot: string): Plugin => ({
     return type === 'delete' && file.startsWith(designRootOf(projectRoot)) ? [] : undefined;
   },
   configureServer(server) {
+    writeAgentLine(projectRoot);
     const designRoot = designRootOf(projectRoot);
     const progress = sketchProgress({ designRoot, compiles: compilesWith(server) });
     const listeners = new Set<ServerResponse>();

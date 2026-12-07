@@ -26,7 +26,8 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 /** @typedef {{ designRoot: string; product: string; sketch: string }} ReadyOptions */
 
 const help = `Usage: node sketch-agent.mjs <command> [--project <dir>]
-The project defaults to the current directory.
+The project defaults to the current directory. A product is a folder under
+<project>/.ethlete/design; a wrong --product lists the existing ones.
 
   create --product <p> --layer <layer> --name <name> [--directions a,b,c]
   open [--product <p>]
@@ -327,6 +328,12 @@ async function main(argv) {
 
   if (command === 'create' || command === 'addressed' || command === 'ready' || flags.product !== undefined) {
     requireName('product', flags.product);
+  }
+  if (flags.product && !existsSync(join(options.designRoot, flags.product))) {
+    const products = subdirectories(options.designRoot);
+    throw new Error(
+      `No product ${flags.product} in ${options.designRoot}. Products: ${products.join(', ') || 'none'}. Pass one with --product.`,
+    );
   }
   if (command === 'addressed' || command === 'ready') requireName('sketch', flags.sketch);
 

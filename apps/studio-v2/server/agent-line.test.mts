@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import { agentLineOf, writeAgentLine } from './agent-line.mts';
+
+const projectOf = (context: TestContext) => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-v2-agent-line-'));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+
+  return { root, file: join(root, 'AGENTS.md') };
+};
+
+const script = '/checkout/apps/studio-v2/agent/sketch-agent.mjs';
+
+test('creates AGENTS.md with the line', (context) => {
+  const { root, file } = projectOf(context);
+
+  assert.equal(writeAgentLine(root, script), true);
+  assert.equal(readFileSync(file, 'utf8'), `${agentLineOf(script)}\n`);
+  assert.match(agentLineOf(script), new RegExp(`${script} --help`, 'u'));
+});
+
+test('keeps existing content and adds the line once', (context) => {
+  const { root, file } = projectOf(context);
+  writeFileSync(file, '# Project\nRules here');
+
+  writeAgentLine(root, script);
+  assert.equal(writeAgentLine(root, script), false);
+
+  assert.equal(readFileSync(file, 'utf8'), `# Project\nRules here\n${agentLineOf(script)}\n`);
+});
