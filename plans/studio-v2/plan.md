@@ -3,6 +3,17 @@
 Tom stopped B1259 and the old Studio on 07.12. (full stop). This plan replaces it. Decisions below are Tom's (07.12.);
 an open point is marked OPEN.
 
+## Scope gate (read at every session start, also on resume)
+
+- Build only what a flow in this plan names. A finding from an agent run that no flow needs goes to "## After the flows" below, not to the queue.
+- No new check, refusal or gate until every flow runs on tomflix. The only checks are the two in "bereit": lint and the switch combinations.
+- A step counts as done only with a shot from Tom's live Studio v2 on tomflix-clean (or a copy he can open). An e2e fixture shot is not enough.
+
+## After the flows
+
+- Already built beyond the plan, kept until Tom decides (Q1, 07.12.): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
+- F15 long merged names are cut in the tree.
+
 ## Decided
 
 - New app in the repo. The old Studio app and `libs/studio` are frozen: no fixes, no features, kept only to look things up.

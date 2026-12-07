@@ -11,7 +11,8 @@ You are the doc session. The rules are in `docs/process.md`; read it first. This
 
 1. `ListAgents`, then tell the builder (same repo, interactive) that you are the doc session.
 2. Read `plans/QUEUE.md`; drop a row a commit already finished. Tell the human in 2-4 German lines what is open.
-3. `node tools/scripts/check-queue-removals.mjs --audit <date of the last audit>`: a row that left the queue without its ID in the commit message goes back or is named.
+3. For each plan a queue row names, read its "Scope gate" section, also on a resume. Judge every builder report against it: a change that no flow names is refused, and the finding goes to the plan's "After the flows" list.
+4. `node tools/scripts/check-queue-removals.mjs --audit <date of the last audit>`: a row that left the queue without its ID in the commit message goes back or is named.
 
 ## Talk
 
@@ -29,7 +30,7 @@ You are the doc session. The rules are in `docs/process.md`; read it first. This
 - After the human confirms, a product decision becomes a test with a one-sentence comment, or a tool; no ADRs.
 - Process decisions change `docs/process.md`; a new rule there deletes an old one.
 - Commit only plan and docs files with `git commit -- <paths>`.
-- Check each builder report against the proof rule; without bite and shot it is "not verified".
+- Check each builder report against the proof rule; without bite and shot it is "not verified". A Studio step needs a shot from the human's live app on real product data, not only an e2e fixture shot.
 - Before a sketch merge, judge a shot of the merged state for agent slop: decoration without a job (gradient, glow, extra shadow or border), invented badges, icons or emoji, filler or labels that repeat what stands next to them, hand-drawn controls instead of the product's real button or toggle part, truncated text, more variants or states than the part needs, sizes off the tokens. Reply ok or name each refusal.
 - Send the builder what it needs in batched English messages; what blocks its row goes at once.
 - If the builder looks stuck, run `agent-sessions pane <name>` before you ask it: it tells a typed draft from a grey CLI suggestion.
