@@ -33,16 +33,16 @@ const agentSessionsOfRepo = () => {
     .filter((session) => session.endsWith(suffix) && !session.startsWith('mailbox-dispatch@'));
 };
 
-const findBuilder = (caller) => {
-  const sessions = agentSessionsOfRepo();
-  const marked = sessions.filter(
+const findBuilder = () => {
+  const builders = agentSessionsOfRepo().filter(
     (session) => tmux('show-options', '-v', '-t', `=${session}:`, '@ethlete_role').stdout.trim() === 'builder',
   );
-  const candidates = marked.length ? marked : sessions.filter((session) => session !== caller);
-  if (candidates.length !== 1) {
-    throw new Error(`cannot tell the builder session; candidates: ${candidates.join(', ') || 'none'}`);
+  if (builders.length !== 1) {
+    throw new Error(
+      `need exactly one session with tmux option @ethlete_role builder; found: ${builders.join(', ') || 'none'}`,
+    );
   }
-  return candidates[0];
+  return builders[0];
 };
 
 const senderName = (session) => session.replace(/@[^@]*$/, '');
@@ -84,7 +84,8 @@ const main = () => {
 
   const caller = ownSession();
   if (!caller) throw new Error('run start-step inside the tmux session of the doc agent');
-  const builder = findBuilder(caller);
+  const builder = findBuilder();
+  if (builder === caller) throw new Error('run start-step from the doc session, not from the builder');
   const result = spawnSync(
     process.execPath,
     [sessionsScript, 'send', senderName(caller), '--to', senderName(builder), prompt],
