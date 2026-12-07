@@ -4479,6 +4479,7 @@ __metadata:
     "@nx/vitest": "npm:24.0.2"
     "@nx/web": "npm:24.0.2"
     "@nx/workspace": "npm:24.0.2"
+    "@oxc-angular/vite": "npm:0.0.46"
     "@oxc-project/runtime": "npm:0.156.0"
     "@playwright/test": "npm:1.64.1"
     "@schematics/angular": "npm:22.2.5"
@@ -6328,6 +6329,102 @@ __metadata:
   dependencies:
     "@octokit/openapi-types": "npm:^29.0.1"
   checksum: 10c0/d7336d2a4176684820388a6c6cf5bc8249672fad1f81f641c6ac30d2da123c0475fb752d3b16edf7cd3715e8fb01d3765c0e2f7ed724a6fbf7f84a1becd04bb5
+  languageName: node
+  linkType: hard
+
+"@oxc-angular/binding-darwin-arm64@npm:0.0.46":
+  version: 0.0.46
+  resolution: "@oxc-angular/binding-darwin-arm64@npm:0.0.46"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@oxc-angular/binding-darwin-x64@npm:0.0.46":
+  version: 0.0.46
+  resolution: "@oxc-angular/binding-darwin-x64@npm:0.0.46"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@oxc-angular/binding-linux-arm64-gnu@npm:0.0.46":
+  version: 0.0.46
+  resolution: "@oxc-angular/binding-linux-arm64-gnu@npm:0.0.46"
+  conditions: os=linux & cpu=arm64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@oxc-angular/binding-linux-arm64-musl@npm:0.0.46":
+  version: 0.0.46
+  resolution: "@oxc-angular/binding-linux-arm64-musl@npm:0.0.46"
+  conditions: os=linux & cpu=arm64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@oxc-angular/binding-linux-x64-gnu@npm:0.0.46":
+  version: 0.0.46
+  resolution: "@oxc-angular/binding-linux-x64-gnu@npm:0.0.46"
+  conditions: os=linux & cpu=x64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@oxc-angular/binding-linux-x64-musl@npm:0.0.46":
+  version: 0.0.46
+  resolution: "@oxc-angular/binding-linux-x64-musl@npm:0.0.46"
+  conditions: os=linux & cpu=x64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@oxc-angular/binding-win32-arm64-msvc@npm:0.0.46":
+  version: 0.0.46
+  resolution: "@oxc-angular/binding-win32-arm64-msvc@npm:0.0.46"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@oxc-angular/binding-win32-x64-msvc@npm:0.0.46":
+  version: 0.0.46
+  resolution: "@oxc-angular/binding-win32-x64-msvc@npm:0.0.46"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@oxc-angular/vite@npm:0.0.46":
+  version: 0.0.46
+  resolution: "@oxc-angular/vite@npm:0.0.46"
+  dependencies:
+    "@oxc-angular/binding-darwin-arm64": "npm:0.0.46"
+    "@oxc-angular/binding-darwin-x64": "npm:0.0.46"
+    "@oxc-angular/binding-linux-arm64-gnu": "npm:0.0.46"
+    "@oxc-angular/binding-linux-arm64-musl": "npm:0.0.46"
+    "@oxc-angular/binding-linux-x64-gnu": "npm:0.0.46"
+    "@oxc-angular/binding-linux-x64-musl": "npm:0.0.46"
+    "@oxc-angular/binding-win32-arm64-msvc": "npm:0.0.46"
+    "@oxc-angular/binding-win32-x64-msvc": "npm:0.0.46"
+    obug: "npm:^3.0.0"
+  peerDependencies:
+    typescript: ">=5.0.0"
+    vite: ">=8.0.0"
+  dependenciesMeta:
+    "@oxc-angular/binding-darwin-arm64":
+      optional: true
+    "@oxc-angular/binding-darwin-x64":
+      optional: true
+    "@oxc-angular/binding-linux-arm64-gnu":
+      optional: true
+    "@oxc-angular/binding-linux-arm64-musl":
+      optional: true
+    "@oxc-angular/binding-linux-x64-gnu":
+      optional: true
+    "@oxc-angular/binding-linux-x64-musl":
+      optional: true
+    "@oxc-angular/binding-win32-arm64-msvc":
+      optional: true
+    "@oxc-angular/binding-win32-x64-msvc":
+      optional: true
+  peerDependenciesMeta:
+    typescript:
+      optional: true
+  checksum: 10c0/c59649fa55625edb1a1363fe2c2e7c31b68067e6f1d20268b62faa64e8ae62a242f650b318aa3bb028a2f6f8a1deb7f24f9bdda763f4690db5e0c5d4df8b9408
   languageName: node
   linkType: hard
 

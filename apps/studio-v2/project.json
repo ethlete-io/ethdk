@@ -1,0 +1,29 @@
+{
+  "name": "studio-v2",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/studio-v2/src",
+  "tags": ["type:app", "scope:studio-v2"],
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "vite --config apps/studio-v2/vite.config.mts"
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/apps/studio-v2"],
+      "options": {
+        "command": "vite build --config apps/studio-v2/vite.config.mts"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "ngc -p apps/studio-v2/tsconfig.app.json --noEmit"
+      }
+    }
+  }
+}
