@@ -2287,7 +2287,7 @@ const unbaselinedIssuesOf = (options: {
   return issues.filter((issue) => kept.has(issue) || found.isInBase(issue));
 };
 
-const renderedVariantsOf = async ({
+export const renderedVariantsOf = async ({
   target,
   config,
   product,

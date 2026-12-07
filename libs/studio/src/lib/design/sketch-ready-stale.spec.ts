@@ -1,10 +1,14 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DESIGN_DIR } from './design-config';
+import { DESIGN_DIR, readConfig } from './design-config';
 import { designSketch } from './sketch-command';
+import { designStatus } from './status';
 import { renderIssuesOf } from './system/render-check';
+import { resolveProduct } from './system/resolve-product';
+import { createSketch, markSketchReady, readSketch, Sketch } from './system/sketch/sketch';
+import { staleBaseOf } from './system/sketch/stale-base';
 import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 
 vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
@@ -76,6 +80,31 @@ const write = (target: string, ...argv: string[]) =>
 
 describe('sketch ready on a stale base', { timeout: 120_000 }, () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('returns to ready on a clean re-render without another call', async () => {
+    const target = acme();
+    const lines = output();
+    const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+
+    try {
+      const sketch = createSketch({ product, sketch: { layer: 'pages', name: 'home' }, variants: ['a'] }) as Sketch;
+      const ready = markSketchReady({ checkout: target, sketch }) as Sketch;
+
+      writeFileSync(join(target, DESIGN_DIR, 'acme/elements/hero/hero.css'), '.acme-hero { padding: 0; }');
+      expect(staleBaseOf({ product, sketch: ready })).toEqual(['elements/hero']);
+
+      expect(await designStatus({ target, argv: ['--recheck'], invocation: 'et design' })).toBe(0);
+
+      const checked = readSketch({ product: product.name, dir: ready.dir }) as Sketch;
+
+      expect(lines).toEqual(['prüft acme pages/home', 'bereit acme pages/home']);
+      expect(checked.status).toBe('ready');
+      expect(checked.readyContent).toEqual(ready.readyContent);
+      expect(staleBaseOf({ product, sketch: checked })).toBeNull();
+    } finally {
+      rmSync(target, { recursive: true, force: true });
+    }
+  });
 
   it('refuses with the SKETCH-BASE-STALE line the check prints', async () => {
     const target = acme();

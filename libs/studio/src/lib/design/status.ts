@@ -98,10 +98,17 @@ const isState = (value: string | undefined): value is CallState => CALL_STATES.i
 /**
  * `et design status` shows the unpushed commits, the CI state, each sketch whose base is stale, and each uncommitted
  * ready mark and untracked or leftover sketch folder (`uncommittedLinesOf`); `--stale` shows only
- * the stale sketches, without git or `gh`. With a slug and a state it records a call's state by hand.
+ * the stale sketches, without git or `gh`. `--recheck` renders ready sketches with changed embedded parts. With a slug
+ * and a state it records a call's state by hand.
  */
 export const designStatus = (options: { target: string; argv: string[]; invocation: string }) => {
   const { target, argv, invocation } = options;
+
+  if (argv[0] === '--recheck' && (argv.length === 1 || (argv.length === 3 && argv[1] === '--product')))
+    return import('./system/sketch/recheck-ready-base.js').then(({ recheckReadyBases }) =>
+      recheckReadyBases({ target, invocation, name: argv[2] }),
+    );
+
   const json = argv.includes('--json');
   const staleOnly = argv.includes('--stale');
   const [slug, state] = argv.filter((arg) => arg !== '--json' && arg !== '--stale');
@@ -138,7 +145,9 @@ export const designStatus = (options: { target: string; argv: string[]; invocati
   }
 
   if (!slug || !isState(state)) {
-    console.error(`usage: ${invocation} status <slug> <${CALL_STATES.join('|')}>`);
+    console.error(
+      `usage: ${invocation} status [--stale | --recheck [--product <name>]] | <slug> <${CALL_STATES.join('|')}>`,
+    );
 
     return 2;
   }

@@ -7,6 +7,7 @@ import { designStatus } from './status';
 import { inboxOf } from './system/comments/inbox';
 import { openPointsText } from './system/open-points';
 import { readOpenPoints } from './system/read-open-points';
+import { renderIssuesOf } from './system/render-check';
 import { resolveProduct } from './system/resolve-product';
 import { createSketch, decideSketch, markSketchReady, Sketch } from './system/sketch/sketch';
 import { originOf } from './system/write-origin';
@@ -14,6 +15,11 @@ import { originOf } from './system/write-origin';
 vi.mock('./push-status', () => ({
   pushStatusOf: () => ({ base: 'origin/next', unpushed: 0 }),
   pushStatusLines: () => ['nothing unpushed (origin/next)'],
+}));
+
+vi.mock('./system/render-check', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./system/render-check')>()),
+  renderIssuesOf: vi.fn<typeof renderIssuesOf>(),
 }));
 
 const targets: string[] = [];
@@ -57,6 +63,32 @@ afterEach(() => {
 });
 
 describe('a sketch whose base part changed after it was drawn', () => {
+  it('prints prüft before starting the render of the stale ready sketch', async () => {
+    const target = acme();
+    const lines = output();
+    let finishRender: () => void = () => undefined;
+    const promise = new Promise<Awaited<ReturnType<typeof renderIssuesOf>>>((resolve) => {
+      finishRender = () => resolve({ issues: [], warnings: [], grids: [], drawn: [] });
+    });
+    const checked = vi.mocked(renderIssuesOf).mockReturnValueOnce(promise);
+
+    staleSketches(target);
+
+    const status = designStatus({ target, argv: ['--recheck'], invocation: 'et design' });
+
+    try {
+      await vi.waitFor(() => expect(checked).toHaveBeenCalledOnce());
+      expect(lines).toContain('prüft acme pages/home');
+      expect(lines).not.toContain('bereit acme pages/home');
+      expect(checked.mock.calls[0]?.[0].jobs).toEqual([
+        expect.objectContaining({ sketch: { target: 'pages/home', variant: 'a' }, parts: ['pages/home'] }),
+      ]);
+    } finally {
+      finishRender();
+      await status;
+    }
+  });
+
   it('is named by design status, one line per open or ready sketch with the rebase command', () => {
     const target = acme();
     const lines = output();
