@@ -556,6 +556,9 @@ describe('mergeSketch', { timeout: 60_000 }, () => {
     const refused = mergeResult(target, found);
 
     expect(Array.isArray(refused) ? refused : refused.reason).toContain('the check failed');
+    expect(Array.isArray(refused) ? refused : refused.reason).toContain(
+      'variant "b" of elements/hero brings these findings into the product - fix them in the sketch (sketch check elements/hero)',
+    );
     expect(Array.isArray(refused) ? [] : refused.findings).toContain(
       'HARD-CODED-COLOUR .ethlete/design/acme/elements/hero/hero.css: #fff outside foundations - use a foundations token',
     );

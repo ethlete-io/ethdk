@@ -382,7 +382,7 @@ const checkedMergeOf = (
       };
 
     return {
-      reason: `the check failed after the merge of ${sketch.target} variant "${variant}" - the product's old files are back, the sketch stays`,
+      reason: `the check failed after the merge of ${sketch.target} variant "${variant}": variant "${variant}" of ${sketch.target} brings these findings into the product - fix them in the sketch (sketch check ${sketch.target}). The product's old files are back, the sketch stays`,
       findings: failures,
     };
   }
