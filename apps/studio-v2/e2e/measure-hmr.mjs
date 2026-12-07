@@ -3,11 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 const base = process.argv[2] ?? 'http://localhost:4510';
 const rounds = Number(process.argv[3] ?? 5);
-const variants = fileURLToPath(new URL('../src/app/variants/', import.meta.url));
+const variants = fileURLToPath(
+  new URL('./fixture-project/.ethlete/design/app-a/sketches/components-card/', import.meta.url),
+);
 const edits = [
-  { file: 'farben.variant.ts', from: '{{ swatch.name }}', to: '{{ swatch.name }} t$n', expect: ' t$n' },
-  { file: 'filmkarte.variant.ts', from: 'Der lange Abend', to: 'Der lange Abend $n', expect: 'Der lange Abend $n' },
-  { file: 'kopfleiste.variant.ts', from: '>Serien<', to: '>Serien $n<', expect: 'Serien $n' },
+  { file: 'a/direction.component.ts', from: '{{ swatch.name }}', to: '{{ swatch.name }} t$n', expect: ' t$n' },
+  { file: 'b/direction.component.ts', from: 'Der lange Abend', to: 'Der lange Abend $n', expect: 'Der lange Abend $n' },
+  { file: 'c/direction.component.ts', from: '>Serien<', to: '>Serien $n<', expect: 'Serien $n' },
 ];
 
 const seen = new Set();
@@ -15,13 +17,16 @@ const crawl = async (url) => {
   if (seen.has(url)) return;
   seen.add(url);
   const code = await (await fetch(base + url)).text();
-  const imports = [...code.matchAll(/(?:import|export)[^'"]*?from\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g)]
+  const imports = [
+    ...code.matchAll(/(?:import|export)[^'"]*?from\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g),
+  ]
     .map((m) => m[1] ?? m[2])
     .filter((spec) => spec.startsWith('/') && !spec.includes('/node_modules/.vite/deps/'));
   await Promise.all(imports.map((spec) => crawl(spec.split('?')[0])));
 };
 const coldStart = performance.now();
 await crawl('/src/main.ts');
+for (const edit of edits) await crawl(`/@fs${variants}${edit.file}`);
 console.log(`cold load of the app graph: ${seen.size} modules in ${Math.round(performance.now() - coldStart)} ms`);
 const client = await (await fetch(`${base}/@vite/client`)).text();
 const token = /const wsToken = "([^"]+)"/.exec(client)?.[1];

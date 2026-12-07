@@ -1,14 +1,29 @@
 import { angular } from '@oxc-angular/vite';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { sketchStore } from './server/sketch-store.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
+const basePaths = (
+  JSON.parse(readFileSync(`${workspaceRoot}tsconfig.base.json`, 'utf8')) as {
+    compilerOptions: { paths: Record<string, string[]> };
+  }
+).compilerOptions.paths;
+const sdkAliases = Object.entries(basePaths)
+  .filter(([name]) => name.startsWith('@ethlete/'))
+  .map(([name, [target]]) => ({
+    find: new RegExp(`^${name}$`, 'u'),
+    replacement: resolve(workspaceRoot, target ?? ''),
+  }));
+const projectRoot = resolve(process.env['STUDIO_V2_PROJECT'] ?? workspaceRoot);
 
 export default defineConfig({
   root,
-  plugins: [angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot })],
-  resolve: { tsconfigPaths: true },
+  plugins: [angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), sketchStore(projectRoot)],
+  resolve: { tsconfigPaths: true, alias: sdkAliases },
   server: { port: 4510, strictPort: true },
   build: { outDir: `${workspaceRoot}dist/apps/studio-v2`, emptyOutDir: true },
 });

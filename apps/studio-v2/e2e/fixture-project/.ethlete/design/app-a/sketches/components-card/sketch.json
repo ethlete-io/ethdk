@@ -1,0 +1,10 @@
+{
+  "target": "components/card",
+  "status": "in progress",
+  "rounds": [{ "key": "r1", "title": "Runde 1" }],
+  "variantInfo": {
+    "a": { "round": "r1", "note": "Palette" },
+    "b": { "round": "r1", "note": "Karte" },
+    "c": { "round": "r1", "note": "Kopfleiste" }
+  }
+}

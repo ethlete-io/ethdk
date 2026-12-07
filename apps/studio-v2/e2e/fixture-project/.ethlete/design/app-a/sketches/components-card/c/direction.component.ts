@@ -23,4 +23,4 @@ import { ButtonComponent } from '@ethlete/components';
     }
   `,
 })
-export class KopfleisteVariantComponent {}
+export default class KopfleisteVariantComponent {}

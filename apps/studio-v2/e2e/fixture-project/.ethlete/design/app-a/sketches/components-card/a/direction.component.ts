@@ -22,7 +22,7 @@ import { Component, ViewEncapsulation } from '@angular/core';
     }
   `,
 })
-export class FarbenVariantComponent {
+export default class FarbenVariantComponent {
   protected readonly SWATCHES = [
     { name: 'night', value: '#0b0d12' },
     { name: 'screen', value: '#1b1f2a' },

@@ -24,4 +24,4 @@ import { BadgeComponent, CardComponent } from '@ethlete/components';
     }
   `,
 })
-export class FilmkarteVariantComponent {}
+export default class FilmkarteVariantComponent {}
