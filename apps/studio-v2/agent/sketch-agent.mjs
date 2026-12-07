@@ -51,6 +51,11 @@ The project defaults to the current directory. A product is a folder under
   ready --product <p> --sketch <id>
   edit --product <p> --part <layer>/<name>
 
+Your only design input is the user's request and the merged parts this tool prints.
+Never open other design material: no *-exploration.md, no other file or sketch folder
+under .ethlete/design (older Studio data), no folder outside the project. Do not
+list or search .ethlete/design yourself: create, edit, open and wait print what you need.
+
 1. Run create, then fill only template and styles in each direction.component.ts.
    The shells have et-button and et-input available. Each direction has its own
    style scope: style the host with :host and use any class name.
@@ -185,19 +190,11 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
   }
 
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
-  const ready = subdirectories(join(designRoot, product, 'sketches')).filter(
-    (id) =>
-      id !== sketch &&
-      existsSync(join(sketchDirOf(designRoot, product, id), 'sketch.json')) &&
-      isLayoutV2Sketch(sketchDirOf(designRoot, product, id)) &&
-      isReady(designRoot, product, id),
-  );
-  console.log(
-    `Design data to use: ${ready.length > 0 ? ready.map((id) => `${product}/${id}`).join(', ') : 'none yet (draw from the request alone)'}. ` +
-      'Do not read any other file under .ethlete/design: it is older Studio data and not the design.',
-  );
   printNamedPieceRule(layer);
-  printMergedParts(designRoot, product, target);
+  if (!printMergedParts(designRoot, product, target)) console.log('No merged parts yet: draw from the request alone.');
+  console.log(
+    'Do not open any other file under .ethlete/design or outside the project: it is older Studio data, not the design.',
+  );
   console.log(`Next: fill ${keys.join('/')} template and styles in ${sketchDir}, then run wait in the background.`);
 }
 
@@ -251,7 +248,7 @@ function printMergedParts(designRoot, product, ownPart) {
       .map((part) => ({ product: name, part })),
   );
 
-  if (!parts.length) return;
+  if (!parts.length) return false;
   console.log(
     'Merged parts to reuse: import each one where it appears, never copy its markup. A named piece is the reusable ' +
       'part itself; the board presents the whole part.',
@@ -267,15 +264,8 @@ function printMergedParts(designRoot, product, ownPart) {
       `  ${name}/${part.part} has no named piece: to reuse a piece of its board, run edit --product ${name} ` +
         `--part ${part.part} and export the piece there; the user merges the edit.`,
     );
+  return true;
 }
-
-/**
- * @param {string} designRoot
- * @param {string} product
- * @param {string} id
- */
-const isReady = (designRoot, product, id) =>
-  /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, id), 'sketch.json'))).status === 'ready';
 
 /** @param {WorkOptions} options */
 function openWork({ designRoot, product }) {

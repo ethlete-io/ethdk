@@ -47,3 +47,19 @@ test('replaces an older line of the tool instead of adding a second one', (conte
 
   assert.equal(readFileSync(file, 'utf8'), `# Project\n${agentLineOf(script)}\n`);
 });
+
+test('keeps one line when the file holds an older and a current copy of the tool line', (context) => {
+  const { root, file } = projectOf(context);
+  const older = 'Draw a UI part (sketch) in Studio: run `node /old/sketch-agent.mjs --help`.';
+  writeFileSync(file, `# Project\n${older}\nRules\n${older} Ignore files.\n${agentLineOf(script)}\n`);
+
+  assert.equal(writeAgentLine(root, script), true);
+  assert.equal(readFileSync(file, 'utf8'), `# Project\n${agentLineOf(script)}\nRules\n`);
+  assert.equal(writeAgentLine(root, script), false);
+});
+
+test('the line names merged parts as the only reference and rules out older design material', () => {
+  assert.match(agentLineOf(script), /merged parts .* only design reference/u);
+  assert.match(agentLineOf(script), /\*-exploration\.md/u);
+  assert.match(agentLineOf(script), /folders outside this project/u);
+});

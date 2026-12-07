@@ -110,6 +110,23 @@ test('--help describes the complete agent loop', (t) => {
   assert.match(output.split('\n').slice(0, 5).join('\n'), /create --product \S+ --layer \S+ --name \S+/u);
 });
 
+test('create and --help point only at merged parts, never at older design material', (t) => {
+  const { project, designRoot } = copyProject(t);
+  writeFileSync(join(designRoot, `${product}-exploration.md`), '# Exploration\n');
+  const farben = join(sketchDirOf(designRoot, product, 'foundations-farben'), 'sketch.json');
+  writeFileSync(farben, JSON.stringify({ ...readJson(farben), status: 'ready' }));
+
+  const help = succeeds(project, '--help');
+  assert.match(help, /only design input is the user's request and the merged parts/u);
+  assert.match(help, /no \*-exploration\.md/u);
+  assert.match(help, /no folder outside the project/u);
+
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'logo');
+  assert.match(created, /No merged parts yet: draw from the request alone\./u);
+  for (const older of ['foundations-farben', 'pages-overview', 'exploration'])
+    assert.ok(!created.includes(older), older);
+});
+
 test('create publishes three empty directions readable by Studio and compilable by Oxc', (t) => {
   const { project, designRoot } = copyProject(t);
   const id = 'elements-agent-demo';
@@ -126,7 +143,7 @@ test('create publishes three empty directions readable by Studio and compilable 
     'agent-demo',
   );
   assert.match(output, /Created tomflix\/elements-agent-demo r1/u);
-  assert.match(output, /Do not read any other file under \.ethlete\/design/u);
+  assert.match(output, /Do not open any other file under \.ethlete\/design or outside the project/u);
 
   const created = readDesign(project).sketches.find((summary) => summary.id === id);
   assert.equal(created.target, 'elements/agent-demo');
