@@ -32,6 +32,8 @@ an open point is marked OPEN.
 - Compiler: the Oxc Angular Compiler (`@oxc-angular/vite`, Rust, templates included, HMR). The builder proves it in
   the 1 h slice with the 3 tomflix cases; fallback Angular JIT in the webview. Typecheck with `tsgo`, only on "bereit".
   ngp only once it is stable.
+- Shell (Tom 07.12.): Studio v2 is a Tauri app, not a browser tab. The Tauri window starts the app's Vite server and
+  shows it; the compiler stays the same. Built after the agent path and before Tom's manual test of flow 01.
 - Progress: the app derives the steps from what happens in the sketch folder (file written in a = "zeichnet a", a red =
   "fixt Fehler in a", note read = "baut Feedback ein", new round folder = "startet Runde 2"). An agent status line is
   only an extra.
@@ -60,3 +62,11 @@ an open point is marked OPEN.
    `@oxc-angular/vite`; an edit of the variant file shows in the cell without reload. Report: time per recompile, peak
    memory, what failed. Fallback JIT only if oxc fails.
 2. Parallel (Codex): the old Studio e2e shards leave CI; CI (Next) green; push.
+
+## Manual test flow 01
+
+1. Open the Studio v2 Tauri app with the `tomflix-clean` project.
+2. In a Claude session in `tomflix-clean`, ask Claude to read `node /home/tom/dev/ethlete-sdk/apps/studio-v2/agent/sketch-agent.mjs --help` and create a part.
+3. Watch the three direction cells draw.
+4. Write a note on one direction and press “Neue Runde”.
+5. Watch Claude pick up both through `wait), edit the direction, and see the progress line move.
