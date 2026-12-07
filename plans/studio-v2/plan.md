@@ -74,8 +74,11 @@ an open point is marked OPEN.
 
 ## Manual test flow 01
 
-1. Open the Studio v2 Electron app with the `tomflix-clean` project on port 4510.
+1. Stop the browser server on :4510, then run
+   `STUDIO_V2_PROJECT=/home/tom/dev/tomflix-clean npx nx run studio-v2:app` from the SDK checkout.
 2. In a Claude session in `tomflix-clean`, ask Claude to read `node /home/tom/dev/ethlete-sdk/apps/studio-v2/agent/sketch-agent.mjs --help` and create a part.
 3. Watch the three direction cells draw.
 4. Write a note on one direction and press “Neue Runde”.
 5. Watch Claude pick up both through `wait` and edit the direction as the progress line moves.
+6. Watch Claude run `ready`; the sketch gets the ready check in the tree.
+7. Press “Auswählen” on one direction, then “Mergen”; the part shows in the tree as merged.
