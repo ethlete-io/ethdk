@@ -28,6 +28,7 @@ import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { productThemeEntriesOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
 import { mergedPartFileOf } from './merged-parts.mts';
+import { reportLateWrites } from './late-writes.mts';
 import { recordClipped } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
@@ -320,6 +321,7 @@ export const sketchStore = (projectRoot: string): Plugin => ({
         progress.know(product, id, join(sketchDirOf(designRoot, product, id), 'sketch.json'));
 
     server.watcher.add(designRoot);
+    reportLateWrites(server.watcher, (file) => file.startsWith(`${designRoot}${sep}`));
 
     let queue = Promise.resolve();
 

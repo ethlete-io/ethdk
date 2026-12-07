@@ -337,7 +337,6 @@ const playCase = async (page, testCase, index) => {
     );
 
     const clippedNotice = (cell) => cell.locator('[data-direction-clipped]');
-    await page.waitForTimeout(1500);
     writeFileSync(
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
