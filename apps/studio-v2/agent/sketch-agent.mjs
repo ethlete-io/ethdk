@@ -25,7 +25,7 @@ import {
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
-import { lookupLinesOf, lookupPart } from './part-lookup.mjs';
+import { hasSdkComponents, lookupLinesOf, lookupPart } from './part-lookup.mjs';
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { markReady } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
@@ -674,6 +674,7 @@ async function main(argv) {
       break;
     case 'lookup': {
       if (!positionals.length) throw new Error('lookup needs at least one part name.');
+      if (!hasSdkComponents(options.designRoot)) console.log('The project has no @ethlete/components installed.');
       for (const name of positionals)
         for (const line of lookupLinesOf(lookupPart(options.designRoot, flags.product ?? '', name), name))
           console.log(line);

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -234,7 +234,10 @@ const playCase = async (page, { product, parent, children }, index) => {
   expect(
     looked.status === 0 &&
       /^button: sdk, in @ethlete\/components/mu.test(looked.stdout) &&
-      children.every((child) => looked.stdout.includes(`${child}: missing`)),
+      children.every((child) => looked.stdout.includes(`${child}: missing`)) &&
+      agent('lookup', '--product', product, 'fixture-chip').stdout.startsWith(
+        'fixture-chip: sdk, in @ethlete/components',
+      ),
     `${product}: lookup reports button as an SDK component and every sub-sketch name as missing ${looked.stdout}`,
   );
   const sdkRefused = createChild('button');
@@ -394,6 +397,29 @@ const errors = [];
 try {
   mkdirSync(scratch, { recursive: true });
   cpSync(fixture, scratch, { recursive: true });
+  writeFileSync(join(scratch, 'package.json'), JSON.stringify({ name: 'flow-02-project', private: true }));
+  const sdkDir = join(scratch, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'fesm2022'), { recursive: true });
+  writeFileSync(
+    join(sdkDir, 'package.json'),
+    JSON.stringify({
+      name: '@ethlete/components',
+      version: '0.0.0',
+      exports: {
+        './package.json': './package.json',
+        '.': './src/index.ts',
+        './bracket': './bracket/index.ts',
+        './testing': './testing/index.ts',
+      },
+    }),
+  );
+  for (const entry of ['src', 'bracket', 'testing'])
+    symlinkSync(join(workspace, 'libs/components', entry), join(sdkDir, entry));
+  writeFileSync(
+    join(sdkDir, 'fesm2022', 'ethlete-components.mjs'),
+    'i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", selector: "et-button, button[et-button]" });\n' +
+      'i0.ɵɵngDeclareDirective({ minVersion: "14.0.0", selector: "et-fixture-chip" });\n',
+  );
   server = await startServer();
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });

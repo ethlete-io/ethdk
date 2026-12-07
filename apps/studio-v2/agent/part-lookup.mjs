@@ -1,37 +1,48 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { mergedPartsOf } from '../server/merged-parts.mts';
 
-const componentsRoot = fileURLToPath(new URL('../../../libs/components/src/lib/', import.meta.url));
 const SELECTOR = /\bselector\s*:\s*(['"`])([^'"`]+)\1/gu;
 const SDK_TAG = /\bet-[a-z0-9]+(?:-[a-z0-9]+)*/gu;
-const NOT_SOURCE = /\.(spec|stories|design|test)\.ts$|\.d\.ts$/u;
 
-/** @param {string} dir @returns {string[]} */
-const sourceFilesOf = (dir) =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'stories' ? [] : sourceFilesOf(path);
-    return entry.name.endsWith('.ts') && !NOT_SOURCE.test(entry.name) ? [path] : [];
-  });
+/** @param {string} designRoot */
+const projectRootOf = (designRoot) => join(designRoot, '..', '..');
 
-/** @type {Map<string, string> | undefined} */
-let sdkSelectors;
+/** @param {string} designRoot @returns {string | null} */
+const sdkFesmDirOf = (designRoot) => {
+  try {
+    const manifest = createRequire(join(projectRootOf(designRoot), 'package.json')).resolve(
+      '@ethlete/components/package.json',
+    );
+    const dir = join(dirname(manifest), 'fesm2022');
+    return existsSync(dir) ? dir : null;
+  } catch {
+    return null;
+  }
+};
 
-/** The `et-` selectors of @ethlete/components, read from its sources: name without the prefix to selector. */
-const sdkSelectorsOf = () => {
-  if (sdkSelectors) return sdkSelectors;
-  sdkSelectors = new Map();
-  if (!existsSync(componentsRoot)) return sdkSelectors;
-  for (const file of sourceFilesOf(componentsRoot))
-    for (const [, , selector = ''] of readFileSync(file, 'utf8').matchAll(SELECTOR))
+/** @type {Map<string, Map<string, string>>} */
+const sdkSelectorsByProject = new Map();
+
+/** The `et-` selectors of the project's installed @ethlete/components: name without the prefix to selector. */
+const sdkSelectorsOf = (/** @type {string} */ designRoot) => {
+  const cached = sdkSelectorsByProject.get(designRoot);
+  if (cached) return cached;
+  const selectors = new Map();
+  const dir = sdkFesmDirOf(designRoot);
+  for (const file of dir ? readdirSync(dir).filter((entry) => entry.endsWith('.mjs')) : [])
+    for (const [, , selector = ''] of readFileSync(join(dir ?? '', file), 'utf8').matchAll(SELECTOR))
       for (const [tag] of selector.matchAll(SDK_TAG)) {
         const name = tag.slice('et-'.length);
-        if (!sdkSelectors.has(name)) sdkSelectors.set(name, selector);
+        if (!selectors.has(name)) selectors.set(name, selector);
       }
-  return sdkSelectors;
+  sdkSelectorsByProject.set(designRoot, selectors);
+  return selectors;
 };
+
+/** @param {string} designRoot */
+export const hasSdkComponents = (designRoot) => sdkFesmDirOf(designRoot) !== null;
 
 /** @param {string} name */
 export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '').replace(/_/gu, '-');
@@ -46,7 +57,7 @@ export const lookupPart = (designRoot, product, name) => {
   const wanted = partNameOf(name);
   const merged = mergedPartsOf(designRoot, product).find(({ part }) => part.split('/')[1] === wanted);
   if (merged) return { kind: 'merged', part: merged.part };
-  const selector = sdkSelectorsOf().get(wanted);
+  const selector = sdkSelectorsOf(designRoot).get(wanted);
   return selector ? { kind: 'sdk', selector } : { kind: 'missing' };
 };
 
