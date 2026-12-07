@@ -1,5 +1,94 @@
 # @ethlete/studio
 
+## 0.1.0-next.18
+
+### Minor Changes
+
+- Remove `et design new`: new design work starts as a sketch in a product (`et design sketch new`).
+- The sketch view folds states with the same change into one openable cell, and `sketch ready` refuses a round note addressed to agents.
+- `sketch ready` hands a new-part or feature sketch to a fresh `claude -p` reviewer that sees only shots, refuses on its
+  verdict, and records it with the drawer's model id in `sketch.json`; Studio shows the verdict in the status badge.
+- `sketch new` refuses a new part with one variant, and `sketch ready` refuses a new-part sketch with fewer than two live variants: a new part offers 2-4 alternatives. A sketch of a merged part keeps one variant.
+- `sketch check` and `sketch ready` refuse a variant whose composing part paints its own markup (`PARTS-ONLY`) or repeats a painted group instead of a part (`PART-REPEAT`); `design check` warns on merged parts.
+- A note can target a whole sketch round, and "Neue Runde" asks the agent for one new round that answers every open note; `et design inbox` lists the request.
+- `design status --recheck` re-renders ready sketches when an embedded base part changes and keeps them ready after a clean check.
+- A ready sketch that a merge rebased, or that was judged under other check rules, is re-checked with `sketch check` by itself (after a merge and when `design serve` starts): it shows `prüft` until the check passes.
+
+### Patch Changes
+
+- Add a comment on a whole sketch variant from its head; the inbox marks a sketch comment without a point as on the whole variant.
+- Studio displays sketch targets while their visual comparisons run and updates the comparison marks when results arrive.
+- `sketch ready` refuses a round that drops an interaction a variant draws, and hover, focus or active states an edit of a merged part writes outside a grid row beside rest.
+- `sketch ready` refuses hover, focus or active states drawn outside a grid row beside rest, and the guide asks picture cards for clearly visible interactions.
+- `et design product new --ground <#hex>` starts the colors foundation on that page background instead of pure black or white.
+- A failing file-change handler in a design server is logged instead of ending the server.
+- The design server's product lock names its holder by pid and thread, and a lock left by a terminated slow-run worker
+  thread no longer blocks the server.
+- The class checks read a string passed to a local function that only puts it in a data field as data, not as a class.
+- A whole-variant sketch comment goes stale only with its variant; an older sketch comment without a point shows on its state at 0,0.
+- Studio keeps sketch frames at their settled size when a live preview replaces a picture before its images finish loading.
+- A motion that only loops ends after one cycle of its loop, so its keyframes and timeline cover that cycle instead of 0 ms.
+- A motion leaves scroll- and view-driven animations out of its tracks, so drawing it no longer throws on them.
+- `sketch ready --no-visible-change` leaves the sketch ready for review and an explicit merge in Studio.
+- The design check draws a colour switch value under the registered colour theme of that type, so no UNKNOWN-THEME is reported. Past 512 cases it draws a pairwise set and names the dropped count.
+- The design check renders every possible switch case of a part under every registered theme, skips impossible cases, and warns with `SWITCH-CASES-CAPPED` past 512 cases. Studio still draws the states only.
+- A merge of a part clears the earlier discard reasons of that part.
+- The fresh review of a change sketch refuses ready only for findings in what the sketch changes; findings the merged part already has are notes.
+- The `sketch ready` checks that a new part offers two live variants and that variants do not draw alike live in one module.
+- Fresh design review flags look-alike parts, UI language mismatches, inconsistent visuals for the same role, and frames with excessive empty space.
+- Warn in sketch ready and check when a deterministic finding concerns only states the sketch leaves unchanged in a merged part.
+- The fresh review no longer refuses an element as an imitation of a part when the variant draws it with that part's own design helper.
+- The fresh review's language check no longer counts a part's input names and values (`pressed`, `disabled`, `default`) as another language, and the refusal summary names how many reasons it follows.
+- A ready sketch is re-checked only after an edit of a rule module (check rules, rules, render check, G2 reviewer prompt, sketch checks), not after every cli edit.
+- The sketch check refuses a part whose first state switches on a conditional prop that another state leaves out.
+- `sketch check` and `sketch ready` refuse a variant that imports a part another open sketch still draws, with one line per part, instead of type errors from the other sketch's files.
+- The page switch routing no longer imports the frame runtime, so the build emits no CommonJS copy next to it.
+- PARTS-ONLY and PART-REPEAT no longer propose a part name from the element's tag or class; the hint asks for a name after the part's job.
+- An open change sketch of a merged part no longer fails the design check on PARTS-ONLY findings for hand-built content the merged part already has and the sketch leaves unchanged; content the sketch adds still fails.
+- PARTS-ONLY refuses SDK design helper buttons in sketched parts when the product has a button part, and no longer names a suggested part after a utility class.
+- A failed pick now names the picked variant as the source of the check findings and points to `sketch check`.
+- A pick of a variant with marked sub-parts now merges directly: Studio opens no sub-sketches on a pick any more, and the sketch approve route and the `discardSubSketches` pick option are gone.
+- The fresh reviewer at `sketch ready` gets shots of the states a variant draws (its round's asked states, the sketch's cases and the states it adds to the merged part) instead of the part's first states.
+- `et design check` drops 17 Studio-only rules, with their config keys (`deniedClasses`, `nativeTitle`, `commandText`, `canvas`) and the `definePart` field `coverage`.
+- A sketch runs Erkunden (3 directions), Ausarbeiten (a chosen direction merges nothing) and Mergen (one Übernehmen click merges one sketch and leaves parts with their own open sketch alone).
+- A part can list `impossible` combinations of its switch values, each with a reason; Studio leaves them out of the cases it renders.
+- `et design check` checks a part's `switches` and `impossible` entries and refuses a theme name in a colour switch: colour comes from the theme types.
+- Check sketch sample text from shared modules and image sources, warn instead of block for merged parts, and show only the sketch's own comments.
+- Record sketch notes per direction and product width and show them in Studio’s sketch listing and CLI JSON.
+- Record a sketch pick per product width with `sketch pick --preset` and the Studio `width-pick` decision. The merge waits until every width has a pick, merges one variant picked at all widths, and refuses picks that differ per width.
+- Include switch inputs and the colour theme type in render findings so Studio can reproduce the affected case.
+- `sketch new` sends a gap in a base part, or a new component or element, to a sketch on the base unless `--product-only` or `--override` is given.
+- `--override` and `--product-only` need a `--reason`, and `sketch target add` and `sketch sub-part` route base gaps like `sketch new`.
+- Studio refuses new page drawings and directs new cases to a page switch value or the affected sub-part.
+- Studio refuses new page switch values that only change an imported sub-part and names the part that should own the case.
+- `sketch ready` refuses a page with several old drawings until `sketch migrate` sorts each one into a sub-part, a page switch value or the checker.
+- Show the migration counts of a migrated page in `sketch preview` and the Studio sketch data: the drawings of today, the new switches, sub-parts and checker entries, and where each drawing went.
+- The fresh review no longer reports a role as drawn in different ways when its elements share one structure and only some carry optional content such as a secondary line, a badge or a count.
+- Require a reason to discard a sketch: `sketch discard --reason <why>` and Studio's Verwerfen refuse a blank one.
+- Keep the reason of a discarded sub-sketch as a comment on its parent, let the parent go on without it, and show the reason in `status` and the sketch usage.
+- The note a discarded sub-sketch leaves on its parent ends in a next step for the agent: the SDK part to embed instead, or "Ohne <part> weiter".
+- The discard proposal after a sub-sketch discard lists the base and SDK parts, so the agent picks one by role.
+- A discarded sketch keeps its reason for the next agent on that part, and the note on the parent is German and holds only the reason.
+- Print the discard reason and next step of a discarded sub-sketch in `sketch report` and `sketch new` of its parent.
+- Sub-sketches open leaves-first with `sketch new --for <parent>`; the parent is not ready and does not merge until each merged.
+- A parent sketch shows what it waits on, keeps Übernehmen disabled, and offers "Ohne <teil> weiter" for a discarded sub-sketch.
+- A sub-sketch opens as a seed with the parent direction's look; the user picks "So ausarbeiten" or "Erst 3 Richtungen".
+- `design status` shows the discard line of a discarded sub-sketch also in a checkout without a git range.
+- `sketch ready` and `sketch check` only warn on an `INTERACTION-REPEAT` a change sketch leaves unchanged on the merged part; a repeat on a changed or new state still refuses.
+- The commit of `sketch merge` no longer adds the files of a rebased draft sketch that was untracked before the merge; the draft keeps its new files on disk and the merge output names it.
+- A sketch typecheck now waits for the typecheck of its base before it settles, so no `tsc` keeps writing into the checkout after `sketch ready` or `sketch check` returns.
+- `design serve` starts the re-check of ready sketches only when one needs it, and runs it at low priority. A sketch readied before check rules were recorded takes the current rules without a re-check.
+- A sketch.json that lists its sub-sketches as bare `<layer>/<name>` targets loads again: each entry counts as a sub-sketch without a merged hash, so `sketch pick` works on it.
+- Stamp the origin on sketches the design check opens for an undrawn app branch.
+- Count only the variants `sketch ready` judged as changed since ready, so a worked direction no longer flags its rejected variants.
+- A merge names a left-out untracked draft by the product's own path, not its resolved symlink path.
+- The sample-data check accepts a product image whose assets folder lies behind a symlink.
+- Run the re-check of ready sketches in a memory scope of its own, so its Chromium no longer drives the design server into an OOM kill.
+- Record and display the creator session for each sketch round and variant.
+- The CLI compiles to ES2022, so functions it sends into a page run there without a missing `__awaiter` helper.
+- Draw a state without a colour in the switch equivalence check with no colour input, and map a colour that is no declared switch value to the value of its theme type.
+- Add a check that draws every old state of a part against the switch case of its converted sketch and lists each as equal, different with the pixel count, or unmatched.
+
 ## 0.1.0-next.17
 
 ### Patch Changes

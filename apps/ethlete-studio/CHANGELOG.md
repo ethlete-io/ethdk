@@ -1,5 +1,43 @@
 # ethlete-studio
 
+## 0.2.0-next.57
+
+### Minor Changes
+
+- The sketch view folds states with the same change into one openable cell, and `sketch ready` refuses a round note addressed to agents.
+- `sketch ready` hands a new-part or feature sketch to a fresh `claude -p` reviewer that sees only shots, refuses on its
+  verdict, and records it with the drawer's model id in `sketch.json`; Studio shows the verdict in the status badge.
+- A note can target a whole sketch round, and "Neue Runde" asks the agent for one new round that answers every open note; `et design inbox` lists the request.
+- Show above the canvas of a sketch that migrates a page how many drawings the page has today, what the migration adds, and where each drawing went.
+
+### Patch Changes
+
+- Add a comment on a whole sketch variant from its head; the inbox marks a sketch comment without a point as on the whole variant.
+- A whole-variant sketch comment goes stale only with its variant; an older sketch comment without a point shows on its state at 0,0.
+- Studio keeps sketch frames at their settled size when a live preview replaces a picture before its images finish loading.
+- The Studio splash now stays up while a slow design server is still answering, so a reload no longer shows an empty shell and then re-fits every frame.
+- The sketch view's migration list hides a drawing's name below its row when the destination words already name it.
+- Cap the height of a migrated page's drawing list in the sketch view, so the variant frames below it keep their room.
+- A pick of a variant with marked sub-parts now merges directly: Studio opens no sub-sketches on a pick any more, and the sketch approve route and the `discardSubSketches` pick option are gone.
+- The sketch view model keeps the work state and the agent's latest report line while work runs and clears both when it ends.
+- A sketch runs Erkunden (3 directions), Ausarbeiten (a chosen direction merges nothing) and Mergen (one Übernehmen click merges one sketch and leaves parts with their own open sketch alone).
+- Fold the rejected directions of a sketch to one line once a direction is chosen.
+- Check sketch sample text from shared modules and image sources, warn instead of block for merged parts, and show only the sketch's own comments.
+- `--override` and `--product-only` need a `--reason`, and `sketch target add` and `sketch sub-part` route base gaps like `sketch new`.
+- The migration counts above a sketch name where each drawing went in words, show the drawing name only as a small second line, and no longer repeat the listed rows in the counts line.
+- Require a reason to discard a sketch: `sketch discard --reason <why>` and Studio's Verwerfen refuse a blank one.
+- A parent sketch shows what it waits on, keeps Übernehmen disabled, and offers "Ohne <teil> weiter" for a discarded sub-sketch.
+- A sub-sketch opens as a seed with the parent direction's look; the user picks "So ausarbeiten" or "Erst 3 Richtungen".
+- Show no session id in the sketch view: not in the round toolbar, the round picker or a variant's head.
+- Show each sketch variant as one aligned row of cases, without sub-part lists or case labels.
+- Draw each state of a variant in the open Unverändert fold in its own place, instead of stacking all states in one spot.
+- Offer Übernehmen on a ready sketch whose variants all draw like Aktuell, instead of folding them away as unchanged.
+- Keep a sketch's status when scrolling mounts frames that have not drawn yet, instead of switching it to zeichnet.
+- Lint Studio templates for fixed visible text.
+- The sketches view shows the Live badge in the head of the live frame instead of the canvas corner.
+- Record and display the creator session for each sketch round and variant.
+- A part with motions shows its keyframe strip and timeline again in the System part view, and the timeline drives the live frame.
+
 ## 0.2.0-next.56
 
 ### Patch Changes
