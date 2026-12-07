@@ -22,6 +22,8 @@ export type DesignProject = {
 export type DesignThemes = {
   surface?: string[];
   color?: string[];
+  /** The theme type (`error`, `success`, `warning`) of each colour theme name, so a colour switch value of that type draws under it. */
+  colorTypes?: Record<string, string>;
 };
 
 /**

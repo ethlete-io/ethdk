@@ -14,7 +14,7 @@ import { VISUALLY_HIDDEN_STATEMENTS } from './visually-hidden';
 import { classesOf, cssBlocksOf } from './css-source';
 import { createDesignServer } from '../serve';
 import { emptySlotsScriptOf, PartAddress, partFrameOf, viewportOf } from '../shot';
-import { CaseTheme, SWITCH_CASES_CAPPED, switchCaseRendersOf } from './switch-case-frames';
+import { CaseTheme, SWITCH_CASES_CAPPED, SWITCH_COLOR_UNCHECKED, switchCaseRendersOf } from './switch-case-frames';
 import {
   awaitSwitchedEmbeds,
   bootKeyOf,
@@ -1939,7 +1939,7 @@ export const renderIssuesOf = async (options: {
         const [caseSize] = sizes;
 
         if (caseState !== undefined && caseSize && !only?.[key] && !unchanged?.[key]?.includes(caseState)) {
-          const { renders, total } = switchCaseRendersOf({
+          const { renders, total, uncheckedTypes } = switchCaseRendersOf({
             state: caseState,
             definition: definition ?? {},
             themes: system.productOf(product)?.config.themes,
@@ -1953,7 +1953,19 @@ export const renderIssuesOf = async (options: {
               state: '-',
               size: '-',
               path: '-',
-              detail: `the checker draws ${renders.length} of its ${total} switch cases and themes, the other ${total - renders.length} are not checked: mark unreachable combinations impossible or declare fewer values`,
+              detail: `the checker draws a pairwise set of ${renders.length} of its ${total} switch cases and themes, the other ${total - renders.length} are not checked: mark unreachable combinations impossible or declare fewer values`,
+              sketch,
+            });
+
+          if (uncheckedTypes.length > 0)
+            gridWarnings.push({
+              rule: SWITCH_COLOR_UNCHECKED,
+              product,
+              part: key,
+              state: '-',
+              size: '-',
+              path: '-',
+              detail: `no colour theme of type ${uncheckedTypes.join(', ')} is registered in the product's themes.colorTypes, so the colour axis is unchecked for ${uncheckedTypes.length > 1 ? 'those types' : 'that type'}`,
               sketch,
             });
 

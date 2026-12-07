@@ -1,0 +1,58 @@
+@layer base {
+  .et-color--test-error {
+    --et-color-theme-type: error;
+    --et-tone-fill-rest: rgb(200 40 40);
+    --et-tone-fill-hover: rgb(200 40 40);
+    --et-tone-fill-focus: rgb(200 40 40);
+    --et-tone-fill-active: rgb(200 40 40);
+    --et-tone-fill-disabled: rgb(120 120 120);
+    --et-tone-on-fill-rest: rgb(255 255 255);
+    --et-tone-on-fill-hover: rgb(255 255 255);
+    --et-tone-on-fill-focus: rgb(255 255 255);
+    --et-tone-on-fill-active: rgb(255 255 255);
+    --et-tone-on-fill-disabled: rgb(230 230 230);
+    --et-tone-text-rest: rgb(240 120 120);
+    --et-tone-text-hover: rgb(240 120 120);
+    --et-tone-text-focus: rgb(240 120 120);
+    --et-tone-text-active: rgb(240 120 120);
+    --et-tone-text-disabled: rgb(150 150 150);
+  }
+
+  .et-color--test-success {
+    --et-color-theme-type: success;
+    --et-tone-fill-rest: rgb(30 140 70);
+    --et-tone-fill-hover: rgb(30 140 70);
+    --et-tone-fill-focus: rgb(30 140 70);
+    --et-tone-fill-active: rgb(30 140 70);
+    --et-tone-fill-disabled: rgb(120 120 120);
+    --et-tone-on-fill-rest: rgb(255 255 255);
+    --et-tone-on-fill-hover: rgb(255 255 255);
+    --et-tone-on-fill-focus: rgb(255 255 255);
+    --et-tone-on-fill-active: rgb(255 255 255);
+    --et-tone-on-fill-disabled: rgb(230 230 230);
+    --et-tone-text-rest: rgb(110 210 140);
+    --et-tone-text-hover: rgb(110 210 140);
+    --et-tone-text-focus: rgb(110 210 140);
+    --et-tone-text-active: rgb(110 210 140);
+    --et-tone-text-disabled: rgb(150 150 150);
+  }
+
+  .et-color--test-warning {
+    --et-color-theme-type: warning;
+    --et-tone-fill-rest: rgb(190 120 10);
+    --et-tone-fill-hover: rgb(190 120 10);
+    --et-tone-fill-focus: rgb(190 120 10);
+    --et-tone-fill-active: rgb(190 120 10);
+    --et-tone-fill-disabled: rgb(120 120 120);
+    --et-tone-on-fill-rest: rgb(255 255 255);
+    --et-tone-on-fill-hover: rgb(255 255 255);
+    --et-tone-on-fill-focus: rgb(255 255 255);
+    --et-tone-on-fill-active: rgb(255 255 255);
+    --et-tone-on-fill-disabled: rgb(230 230 230);
+    --et-tone-text-rest: rgb(240 190 90);
+    --et-tone-text-hover: rgb(240 190 90);
+    --et-tone-text-focus: rgb(240 190 90);
+    --et-tone-text-active: rgb(240 190 90);
+    --et-tone-text-disabled: rgb(150 150 150);
+  }
+}

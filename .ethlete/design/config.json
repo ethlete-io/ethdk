@@ -46,6 +46,15 @@
     },
     "sdk": {
       "tokens": ["foundations/colors"],
+      "styles": [".ethlete/design/sdk/test-themes.css"],
+      "themes": {
+        "color": ["test-error", "test-success", "test-warning"],
+        "colorTypes": {
+          "test-error": "error",
+          "test-success": "success",
+          "test-warning": "warning"
+        }
+      },
       "presets": {
         "phone": {
           "width": 390,
