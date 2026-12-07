@@ -53,6 +53,9 @@ an open point is marked OPEN.
   reads each builder commit's file list against this plan and opens a diff only for a suspicious path. A violation is
   reverted; a check is added only if it fits one of the three places.
 
+- Agent entry (Tom 07.12.): Studio writes one line into the opened project's `AGENTS.md` that names a short command
+  (`<cmd> --help`); the agent finds the tool from there. No skill, no other text. Tom then only asks for a part.
+
 ## Look pass (after flow 01, not built now)
 
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
