@@ -25,4 +25,34 @@ describe('StreamPlayerErrorComponent', () => {
     expect(heading.textContent).toContain('Playback failed');
     expect(host.querySelector('h1, h2, h3, h4, h5, h6')).toBeNull();
   });
+
+  describe('retry button size', () => {
+    const renderWithCardHeight = (height: number) => {
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height);
+
+      TestBed.configureTestingModule({
+        imports: [StreamPlayerErrorComponent],
+        providers: [
+          { provide: STREAM_PLAYER_ERROR_CONTEXT_TOKEN, useValue: { error: signal(null), retry: () => undefined } },
+        ],
+      });
+
+      const fixture = TestBed.createComponent(StreamPlayerErrorComponent);
+      fixture.detectChanges();
+      TestBed.tick();
+      fixture.detectChanges();
+
+      return fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('uses the small button in a player of about 200px height', () => {
+      expect(renderWithCardHeight(200).getAttribute('data-size')).toBe('sm');
+    });
+
+    it('keeps the default button in a tall player', () => {
+      expect(renderWithCardHeight(400).getAttribute('data-size')).toBe('md');
+    });
+  });
 });

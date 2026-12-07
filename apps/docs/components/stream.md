@@ -283,7 +283,7 @@ All stream chrome resolves its colors from the [surface/color theme systems](/co
   The level never reaches the browser top layer: a `<dialog>` opened with `showModal()` or a CDK overlay in popover mode always paints above the PiP window. Dragging takes over once it has opened. The body-level container that holds players between slots ships its own off-screen rule.
 
 - PiP grid: the featured-cell ring uses the color theme's primary; override via `--et-stream-pip-chrome-featured-ring-color`.
-- Consent gate and error overlay: `--et-stream-consent-*` and `--et-stream-player-error-*` families covering padding, gap, icon size, border radius and heading/description typography. Both fill the player area with their content centred on it (under 200px of player height the icon hides and padding and gap halve). The tokens inherit, so a value set on the gate, the error overlay or any ancestor reaches the content that reads it.
+- Consent gate and error overlay: `--et-stream-consent-*` and `--et-stream-player-error-*` families covering padding, gap, icon size, border radius and heading/description typography. Both fill the player area with their content centred on it (under 200px of player height the icon hides, padding and gap halve and the retry button switches to the `sm` size). The tokens inherit, so a value set on the gate, the error overlay or any ancestor reaches the content that reads it.
 
 ## Content Security Policy
 
