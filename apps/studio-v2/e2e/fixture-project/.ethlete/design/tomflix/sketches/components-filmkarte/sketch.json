@@ -1,0 +1,24 @@
+{
+  "target": "components/film-card",
+  "status": "in progress",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Runde 1"
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "round": "r1",
+      "note": "Das große Plakat zieht den Blick auf sich, und darunter bleiben Titel, Jahr und Wertung gut lesbar. In einem dichten Raster beansprucht die Karte viel Höhe."
+    },
+    "b": {
+      "round": "r1",
+      "note": "Das Plakat links und die Angaben rechts ergeben eine kompakte Karte für Listen. Bei langen Titeln kann der schmale Textbereich mehrere Zeilen brauchen."
+    },
+    "c": {
+      "round": "r1",
+      "note": "Der Titel im Plakat verbindet Bild und Angaben zu einer geschlossenen Karte. Bei hellen Motiven muss der Verlauf den Text ausreichend absetzen."
+    }
+  }
+}
