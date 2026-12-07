@@ -123,5 +123,11 @@
       "round": "r1"
     }
   },
-  "cases": ["agent", "agent-progress", "agent-progress-long"]
+  "cases": ["agent", "agent-progress", "agent-progress-long"],
+  "portAfterMerge": {
+    "merged": ["components/disclosure"],
+    "parts": ["fixtures.ts"],
+    "reasons": ["a: fixtures.ts changed in the product, port it by hand"],
+    "at": "2026-12-07T04:12:19.592Z"
+  }
 }

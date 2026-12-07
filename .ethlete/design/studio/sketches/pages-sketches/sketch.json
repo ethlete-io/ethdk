@@ -1,10 +1,11 @@
 {
-  "target": "components/disclosure",
-  "status": "ready",
-  "createdAt": "2026-12-07T04:07:37.731Z",
+  "target": "pages/sketches",
+  "targets": ["pages/sketches", "components/sketch-head"],
+  "status": "in progress",
+  "createdAt": "2026-12-06T23:10:14.012Z",
   "createdBy": {
-    "cmd": "design sketch new components/disclosure --product studio --variants a --by claude-opus-5-5 --round Deutscher Beispieltext --note Beispieltext auf Deutsch: Gründe und Unverändert, wie Studio die Disclosure nutzt",
-    "session": "e3c2172f-8bc9-48c0-9b35-ea9cd4984df2"
+    "cmd": "design sketch new pages/sketches components/sketch-head --variants a --product studio --by claude-opus-5-5 --round Layout-Call 3 · Ablauf auf der heutigen Ansicht --note B1259 Call 3: Die heutige Sketch-Ansicht bleibt. Notizen sind Kommentar-Pins, Befunde mit Zeigen stehen in der ⚠-Liste der unteren Leiste, dort auch Neue Runde und die Schalter der Ausarbeitung. Call 1 und 2 wurden abgelehnt (Zoom weg, Leiste verschoben; Seitenleiste mit Beispielprojekt). --variant-note a=Heutige Ansicht mit Studios eigenem Teil components/tree-row in Ausarbeitung. Die untere Leiste bekommt ⚠ (Liste mit Zeigen je Befund), Neue Runde und Schalter; Schalter steht nur, solange ein Teil ausgearbeitet wird. Kostet drei Knöpfe in der Leiste, sonst nichts.",
+    "session": "bd07d3f3-71df-4c6b-9931-14dcbdfaa427"
   },
   "baseline": {
     "foundations/agent-logos": "bc651c568c63f7f1",
@@ -107,79 +108,35 @@
     "fixtures.ts": "3577047c4437f3a2"
   },
   "baselineTree": "47dc0a999daffa58fdbcff18ea6e370c232bd5b0",
+  "sharedBase": {
+    "pages/sketches/shared/change-crop.ts": "790aa0f94784d5ef",
+    "pages/sketches/shared/multi-part.ts": "03d5de67a5159fb3",
+    "pages/sketches/shared/open-points.ts": "8032ea3aa0074441",
+    "pages/sketches/shared/sketch-rows.ts": "f4ff176b0c1fcc9f",
+    "pages/sketches/shared/sketch-status.ts": "a570e2526a940079"
+  },
   "rounds": [
     {
       "key": "r1",
-      "title": "Deutscher Beispieltext",
-      "note": "Beispieltext auf Deutsch: Gründe und Unverändert, wie Studio die Disclosure nutzt",
+      "title": "Layout-Call 3 · Ablauf auf der heutigen Ansicht",
+      "note": "B1259 Call 3: Die heutige Sketch-Ansicht bleibt. Notizen sind Kommentar-Pins, Befunde mit Zeigen stehen in der ⚠-Liste der unteren Leiste, dort auch Neue Runde und die Schalter der Ausarbeitung. Call 1 und 2 wurden abgelehnt (Zoom weg, Leiste verschoben; Seitenleiste mit Beispielprojekt).",
       "author": "claude-opus-5-5",
-      "session": "e3c2172f-8bc9-48c0-9b35-ea9cd4984df2"
+      "session": "bd07d3f3-71df-4c6b-9931-14dcbdfaa427"
     }
   ],
   "variantInfo": {
     "a": {
       "authors": ["claude-opus-5-5"],
-      "session": "e3c2172f-8bc9-48c0-9b35-ea9cd4984df2",
-      "round": "r1"
+      "session": "bd07d3f3-71df-4c6b-9931-14dcbdfaa427",
+      "round": "r1",
+      "note": "Heutige Ansicht mit Studios eigenem Teil components/tree-row in Ausarbeitung. Die untere Leiste bekommt ⚠ (Liste mit Zeigen je Befund), Neue Runde und Schalter; Schalter steht nur, solange ein Teil ausgearbeitet wird. Kostet drei Knöpfe in der Leiste, sonst nichts."
     }
   },
-  "readyContent": {
-    "a": "fc1ac4c338c9d641"
-  },
-  "readyActions": {
-    "a": {
-      "components/disclosure": ["emit:openChange", "open", "rest"]
-    }
-  },
-  "mergeHold": {
-    "reason": "variant a changes rest, rest-hover, rest-active, rest-focus-visible, open, open-hover, open-active, open-focus-visible, xs, xs-hover, xs-active, xs-focus-visible",
-    "at": "2026-12-07T04:10:23.165Z"
-  },
-  "autoMergeForecast": {
-    "merges": false,
-    "reason": "variant a changes rest, rest-hover, rest-active, rest-focus-visible, open, open-hover, open-active, open-focus-visible, xs, xs-hover, xs-active, xs-focus-visible",
-    "contents": {
-      "a": "fc1ac4c338c9d641"
-    },
-    "at": "2026-12-07T04:10:04.119Z"
-  },
-  "freshReview": {
-    "by": "claude-opus-5-5",
-    "reviewer": "opus",
-    "context": "parts",
-    "verdict": {
-      "elements": [
-        {
-          "variant": "a",
-          "element": "Right-pointing chevron icon",
-          "job": "Shows that the row folds and is currently closed.",
-          "follows": "components/disclosure",
-          "imitates": null
-        },
-        {
-          "variant": "a",
-          "element": "Label \"Gründe\"",
-          "job": "Names the hidden content the row opens, the reasons.",
-          "follows": "components/disclosure",
-          "imitates": null
-        },
-        {
-          "variant": "a",
-          "element": "Full-width row surface with hover and active fill",
-          "job": "Gives a large click target and shows hover and press feedback on the toggle.",
-          "follows": "components/disclosure",
-          "imitates": null
-        }
-      ],
-      "fits": true,
-      "fit": "The small grey chevron, the muted sans-serif label and the subtle dark hover and active fills match the \"› Gründe\" disclosure in the footer of the system page's Offene Punkte panel.",
-      "differs": "There is only one variant, shown in its rest, hover and active states, so nothing differs between variants.",
-      "trivial": false,
-      "otherLanguage": [],
-      "mixed": [],
-      "empty": false
-    },
-    "refusals": [],
-    "at": "2026-12-07T04:10:22.972Z"
+  "cases": ["worked", "worked-findings", "worked-switches", "worked-pin"],
+  "portAfterMerge": {
+    "merged": ["components/disclosure"],
+    "parts": ["fixtures.ts", "components/disclosure"],
+    "reasons": ["a: fixtures.ts changed in the product, port it by hand"],
+    "at": "2026-12-07T04:12:19.750Z"
   }
 }

@@ -1,0 +1,336 @@
+{
+  "target": "pages/sketches@call4",
+  "targets": ["pages/sketches", "components/sketch-head"],
+  "status": "in progress",
+  "createdAt": "2026-12-06T23:29:48.784Z",
+  "createdBy": {
+    "cmd": "design sketch new pages/sketches --product studio --name call4 --like pages/sketches:a --variants a --round Sketch-Ansicht mit echten Buttons --note Call 3 abgelehnt: handgezeichnete Schalter, Fülltext im Spaltenkopf, gemischte Werkzeugleiste, kleiner Block; Call 4 baut alles aus dem Button-Part und füllt die Ansicht. --by claude-opus-5-5",
+    "session": "bd07d3f3-71df-4c6b-9931-14dcbdfaa427"
+  },
+  "baseline": {
+    "foundations/agent-logos": "bc651c568c63f7f1",
+    "foundations/colors": "66a03c57866babd4",
+    "foundations/elevation": "6af976995853a78e",
+    "foundations/icons": "c75e6ec1d9f0cb30",
+    "foundations/logo": "578c38aea52b1fab",
+    "foundations/motion": "eb901f46d52b7f06",
+    "foundations/spacing": "54a4700bba85215c",
+    "foundations/type": "96b1748d07645f90",
+    "components/about-dialog": "729609889814ef1e",
+    "components/accent-on-light": "782a9ba67154e1d1",
+    "components/accordion": "86d21ed81549091a",
+    "components/action-sheet": "40ce5570faa3c1fd",
+    "components/agent-connect-dialog": "28374bf7c62d1563",
+    "components/anchored-dialog": "59aae5e8fb68b5ec",
+    "components/avatar": "b76f8b4082501ca7",
+    "components/badge": "a930c662be28c23c",
+    "components/banner": "9a9ea9d7d09dd15a",
+    "components/bracket": "493a09cc23820f72",
+    "components/breadcrumb": "e78ed042c705224c",
+    "components/button": "aa36f47d92891728",
+    "components/calendar": "00b8f8af2be4ef4a",
+    "components/canvas-viewport": "c63dec3ea0aa312e",
+    "components/card": "83cd0787de640709",
+    "components/carousel": "04e2823c9156c31d",
+    "components/chart": "7c8f222243e833e8",
+    "components/checkbox": "4a6cba11eb8b7334",
+    "components/chip": "dbdca6aaf5454bd3",
+    "components/command-palette": "a5b6d49258c0bd92",
+    "components/comment-draft": "1ad57391739eb1f3",
+    "components/comment-flow": "a247037db9996042",
+    "components/comment-pin": "a09fc5ce6a597803",
+    "components/comment-row": "61cce62650f9ac6d",
+    "components/comment-target": "5fa40c2f51691d5b",
+    "components/copy-button": "19702cc5b7f16e4d",
+    "components/description-list": "7739387f87d74077",
+    "components/dialog": "3bc3e3ffcbb5a8c2",
+    "components/disclosure": "190c6651823739ee",
+    "components/divider": "07bbb99d58e652ba",
+    "components/empty-state": "f9bef40ee55b212a",
+    "components/error-toast": "623c3dfbf4bb6b0a",
+    "components/floating-action": "b0155b573126c865",
+    "components/form-field": "6d827bf2d951a53d",
+    "components/grid": "3985b0544fe40bc2",
+    "components/input": "de739e5dec41a757",
+    "components/kbd": "3b49251a319cee63",
+    "components/loader": "405672f927dd645d",
+    "components/masonry": "00c8b58913579fb4",
+    "components/match": "0b4fac7925b28633",
+    "components/menu": "1649e3b767807a39",
+    "components/notification": "d06333b296c7dcc6",
+    "components/otp-input": "c6a8e90bd94aede0",
+    "components/pagination": "ebff1a918ef02571",
+    "components/picture": "61b21fcec330944a",
+    "components/progress-steps": "880b82b4ade82b67",
+    "components/query-error": "50cf76f7c68d87b5",
+    "components/radio-group": "c6a8f12d923427c8",
+    "components/remove-project-dialog": "2d30304051ec6a9d",
+    "components/scheduler": "51e5ff77868179e6",
+    "components/scrollable": "f324969dd821071d",
+    "components/scrollbar": "8d47a83581db5854",
+    "components/select": "2c1a65dd660cb3f6",
+    "components/select-panel": "2d6669ef26a3e822",
+    "components/shell-collapse": "160ca29c79cb9bb1",
+    "components/shell-resize-handle": "e145b4db337032a2",
+    "components/shell-system-picker": "2b01ab7429b66c53",
+    "components/shortcuts-dialog": "646a46d7c8ef74b6",
+    "components/skeleton": "4a9b8f56a4d2f51f",
+    "components/sketch-head": "5d6e7068d34b35e1",
+    "components/sketch-status-badge": "8b5b3a8c4d91190a",
+    "components/slider": "dead62008c1fd01d",
+    "components/standings": "c1c824802ee9fc58",
+    "components/stat-tile": "6669fe3e05b674b6",
+    "components/stream": "2880babbcd85c922",
+    "components/switch": "46ce9acae6546eb6",
+    "components/table": "09d0f3cf25e7a7e7",
+    "components/tabs": "8d76126d12ac46de",
+    "components/textarea": "c2fde5d09d2f49d8",
+    "components/timeline": "254df2f6d83f2468",
+    "components/title-bar": "31814e2a92c9e422",
+    "components/title-search": "6e55bd8bc136d053",
+    "components/toolbar": "77067553762e0796",
+    "components/tooltip": "e3bb771154f0b489",
+    "components/tree": "3f3a8dfbbfc962ac",
+    "components/tree-row": "3061f5d73ac4794a",
+    "components/update-dialog": "643af83b561de5f1",
+    "components/zoom-chip": "c2203ed1933eabff",
+    "elements/canvas-frames": "6317941818c9bfd4",
+    "elements/part-tree": "9b57c22f1a5a2a2e",
+    "elements/shell-main": "49658158fe58c90a",
+    "elements/studio-menu": "61065445882f105e",
+    "elements/variant-cell": "33e5157747e7ccb0",
+    "pages/flows": "31f12897f49b48d1",
+    "pages/inbox": "613e2fcd898f95f7",
+    "pages/inventory": "2b5d1be0c74cba02",
+    "pages/sketches": "a6defaa52cb019fc",
+    "pages/start": "9ac236d365f1f040",
+    "pages/system": "feb6e89eb10487f6",
+    "fixtures.ts": "40fffa49a203429b"
+  },
+  "baselineTree": "b3311effbd881008b07cc222d28cc060fc289553",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Sketch-Ansicht mit echten Buttons",
+      "note": "Werkzeugleiste mit Icons, Zustände wählen, Ausarbeiten",
+      "author": "claude-opus-5-5",
+      "session": "bd07d3f3-71df-4c6b-9931-14dcbdfaa427"
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "authors": ["claude-opus-5-5"],
+      "session": "bd07d3f3-71df-4c6b-9931-14dcbdfaa427",
+      "round": "r1"
+    }
+  },
+  "autoMergeForecast": {
+    "merges": false,
+    "reason": "variant a changes pages/sketches page-sketch, page-100, zoomed-page, drawing, drawing-empty, paused, failed, new-part, narrow-part, sticky-names, comparing, comparing-narrow, list-error, compare-pending, compare-answered, neighbourhood, added-state, narrow-wide-state, panned-zoomed, merge-error, below-fit, far-out, narrow-below-fit, narrow-far-out, unchanged, unchanged-open, all-unchanged, unchanged-matrix, unchanged-matrix-open, port-round, agent-failed, sketch-only-points, sketch-only-points-open, edit-sketch, change-crop, change-crop-whole, many-states-wrap, farn-page, farn-page-narrow, multi-part, multi-part-many, comments, comments-mode, comments-draft, merge-confirm, discard-confirm, live, worked, worked-findings, worked-switches; variant a changes components/sketch-head plain, agent, edit, error, comments-retry, paused, rounds, worked, worked-findings, worked-switches",
+    "contents": {
+      "a": "44ff6a53313e4447"
+    },
+    "at": "2026-12-07T00:07:33.184Z"
+  },
+  "freshReview": {
+    "by": "claude-opus-5-5",
+    "reviewer": "opus",
+    "context": "parts",
+    "verdict": {
+      "elements": [
+        {
+          "variant": "a",
+          "element": "Floating toolbar bar at bottom of canvas",
+          "job": "Holds the sketch actions in one place above the canvas.",
+          "follows": "components/toolbar",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Branch icon button (grey)",
+          "job": "Opens the variant/branch actions of the sketch.",
+          "follows": "components/toolbar",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Vertical divider after branch icon",
+          "job": "Separates the branch action from the sketch tools.",
+          "follows": "components/divider",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Comment icon button (teal)",
+          "job": "Opens comments for the sketch.",
+          "follows": "components/toolbar",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Warning icon button for findings, teal round active state",
+          "job": "Opens the list of findings for the sketch.",
+          "follows": "components/toolbar",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Pencil icon button (teal)",
+          "job": "Starts working out (Ausarbeiten) the sketch.",
+          "follows": "components/toolbar",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Grid icon button for state switches, teal round active state",
+          "job": "Opens the panel for choosing which states are shown.",
+          "follows": "components/toolbar",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Red trash icon button",
+          "job": "Deletes the sketch.",
+          "follows": "components/toolbar",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Findings popover anchored above toolbar",
+          "job": "Shows the findings list next to the button that opened it.",
+          "follows": "components/anchored-dialog",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Popover heading 'Befunde'",
+          "job": "Names the list as findings.",
+          "follows": "foundations/type",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Mono path 'components/tree-row' in popover header",
+          "job": "",
+          "follows": "foundations/type",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Amber warning icons on finding rows",
+          "job": "Marks each finding as a warning.",
+          "follows": "foundations/icons",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Finding title text",
+          "job": "Says what is wrong in plain German.",
+          "follows": "foundations/type",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Mono meta line with code, kind and state",
+          "job": "Tells which check and which cell the finding belongs to.",
+          "follows": "foundations/type",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "'Zeigen' outline buttons",
+          "job": "Jumps to the cell the finding is about.",
+          "follows": "components/button",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Switches popover anchored above toolbar",
+          "job": "Holds the state choices for the canvas.",
+          "follows": "components/anchored-dialog",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Row labels Art, Zustand, Ausgewählt, Marke, Farbe, Anordnen",
+          "job": "Name each group of choices.",
+          "follows": "foundations/type",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Pill toggles for Art, Zustand, Ausgewählt, Marke and Farbe values (teal outline when on, grey fill when off)",
+          "job": "Pick which values of each axis are shown on the canvas.",
+          "follows": "components/chip",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Divider in switches popover",
+          "job": "Separates the state filters from the layout choice.",
+          "follows": "components/divider",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Radio choice Untereinander / Nebeneinander with arrow icons",
+          "job": "Chooses whether the cells are laid out in rows or columns.",
+          "follows": "components/radio-group",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Column headings 'Stand' and 'Entwurf 1' with model tag 'Opus 5.5'",
+          "job": "Name the current state and the draft column and which agent drew it.",
+          "follows": "foundations/type",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "'Übernehmen' outline button",
+          "job": "Adopts the draft as the new state.",
+          "follows": "components/button",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Mono row labels like 'Gruppe · ruhend'",
+          "job": "Name the kind and state shown in each row.",
+          "follows": "foundations/type",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Tree-row cells in the comparison grid",
+          "job": "Show the part in each state for current and draft.",
+          "follows": "components/tree-row",
+          "imitates": null
+        },
+        {
+          "variant": "a",
+          "element": "Zoom chip bottom right",
+          "job": "Changes and fits the canvas zoom.",
+          "follows": "components/zoom-chip",
+          "imitates": null
+        }
+      ],
+      "fits": true,
+      "fit": "The floating toolbar, anchored popovers, outline buttons, dark surfaces and teal accents match the flows and system pages, though here the toolbar icons are teal/red instead of the white icons the product's toolbars use.",
+      "differs": "There is only one variant (a). Its three states show the plain toolbar, the toolbar with the findings popover open, and the toolbar with the switches popover open.",
+      "trivial": false,
+      "otherLanguage": ["Hover"],
+      "mixed": [
+        "In the switches popover, the five filter axes are drawn as pill toggles while the Anordnen choice right below them is drawn as a radio group, so two kinds of control sit side by side for choices of the same sort.",
+        "In the toolbar, the branch icon is grey, the delete icon is red and the other icons are teal, so actions of the same weight are painted three different ways."
+      ],
+      "empty": false
+    },
+    "refusals": [
+      "pages/sketches@call4 variant a: Mono path 'components/tree-row' in popover header has no job - drop it or give it one",
+      "pages/sketches@call4 mixes languages: \"Hover\" - write every text in the product's language",
+      "pages/sketches@call4 draws one role in different ways: In the switches popover, the five filter axes are drawn as pill toggles while the Anordnen choice right below them is drawn as a radio group, so two kinds of control sit side by side for choices of the same sort.",
+      "pages/sketches@call4 draws one role in different ways: In the toolbar, the branch icon is grey, the delete icon is red and the other icons are teal, so actions of the same weight are painted three different ways."
+    ],
+    "at": "2026-12-07T00:08:14.143Z"
+  }
+}

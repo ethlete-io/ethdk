@@ -23,3 +23,13 @@ export const FARN_TREE = {
     { title: 'Pages', open: false, parts: [] },
   ],
 };
+
+export const BUILD_READY_REASONS = {
+  label: 'Gründe',
+  items: [
+    { group: 'Offene Punkte', text: '2 offene Kommentare' },
+    { group: 'Regeln', text: 'Fokusring fehlt im Zustand xs' },
+  ],
+};
+
+export const UNCHANGED_VARIANTS = 'Unverändert: Variante b, Variante c';
