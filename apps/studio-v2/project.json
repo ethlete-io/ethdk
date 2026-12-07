@@ -5,6 +5,12 @@
   "sourceRoot": "apps/studio-v2/src",
   "tags": ["type:app", "scope:studio-v2"],
   "targets": {
+    "app": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "electron apps/studio-v2/electron/main.mjs"
+      }
+    },
     "serve": {
       "executor": "nx:run-commands",
       "continuous": true,
@@ -22,7 +28,7 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "ngc -p apps/studio-v2/tsconfig.app.json --noEmit"
+        "commands": ["ngc -p apps/studio-v2/tsconfig.app.json --noEmit", "tsc -p apps/studio-v2/tsconfig.node.json"]
       }
     }
   }
