@@ -15,6 +15,11 @@ import {
 } from '../server/sketch-actions.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
+/** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
+/** @typedef {{ designRoot: string; product?: string }} WorkOptions */
+/** @typedef {{ designRoot: string; product: string; sketch: string; target?: string; directions?: string }} CreateOptions */
+/** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
+
 const help = `Usage: node sketch-agent.mjs <command> [--project <dir>]
 The project defaults to the current directory.
 
@@ -36,6 +41,7 @@ The project defaults to the current directory.
 
 Next: run create for the part the user requested.`;
 
+/** @type {Record<string, string[]>} */
 const commandOptions = {
   create: ['product', 'sketch', 'target', 'directions'],
   open: ['product'],
@@ -43,12 +49,21 @@ const commandOptions = {
   addressed: ['product', 'sketch', 'note', 'round'],
 };
 
+/** @param {string} value */
 const isFolderName = (value) => /^[\w.-]+$/u.test(value) && value !== '.' && value !== '..';
 
+/**
+ * @param {string} option
+ * @param {string | undefined} value
+ */
 function requireName(option, value) {
   if (!value || !isFolderName(value)) throw new Error(`--${option} needs a folder name or ID.`);
 }
 
+/**
+ * @param {string} file
+ * @param {unknown} value
+ */
 function writeJson(file, value) {
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
@@ -59,6 +74,7 @@ function writeJson(file, value) {
   }
 }
 
+/** @param {{ product: string; sketch: string; key: string }} options */
 function directionSource({ product, sketch, key }) {
   const selector = `et-variant-${product}-${sketch}-${key}`.replace(/[^a-z0-9-]/giu, '-').toLowerCase();
 
@@ -76,6 +92,7 @@ export default class DirectionComponent {}
 `;
 }
 
+/** @param {CreateOptions} options */
 function createSketch({ designRoot, product, sketch, target, directions = 'a,b,c' }) {
   if (
     !target ||
@@ -94,7 +111,8 @@ function createSketch({ designRoot, product, sketch, target, directions = 'a,b,c
   try {
     mkdirSync(sketchDir);
   } catch (error) {
-    if (error.code === 'EEXIST') throw new Error(`Sketch ${product}/${sketch} already exists.`, { cause: error });
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'EEXIST')
+      throw new Error(`Sketch ${product}/${sketch} already exists.`, { cause: error });
     throw error;
   }
 
@@ -121,6 +139,7 @@ function createSketch({ designRoot, product, sketch, target, directions = 'a,b,c
   console.log(`Next: fill ${keys.join('/')} template and styles in ${sketchDir}, then run wait in the background.`);
 }
 
+/** @param {WorkOptions} options */
 function openWork({ designRoot, product }) {
   const work = new Map();
 
@@ -130,7 +149,7 @@ function openWork({ designRoot, product }) {
       const file = join(dir, 'sketch.json');
       if (!existsSync(file)) continue;
 
-      const json = readJson(file);
+      const json = /** @type {SketchJson} */ (readJson(file));
       const label = `${name}/${sketch}`;
       const request = json.roundRequest;
       if (request) {
@@ -156,6 +175,10 @@ function openWork({ designRoot, product }) {
   return work;
 }
 
+/**
+ * @param {WorkOptions & { timeout?: string }} options
+ * @returns {Promise<string[]>}
+ */
 function waitForWork(options) {
   const timeout = options.timeout === undefined ? undefined : Number(options.timeout) * 1000;
   if (timeout !== undefined && !(timeout >= 1 && timeout <= 2_147_483_647)) {
@@ -170,6 +193,10 @@ function waitForWork(options) {
     console.log('Waiting for new round requests or notes.');
     check();
 
+    /**
+     * @param {string[]} lines
+     * @param {unknown} [error]
+     */
     function finish(lines, error) {
       clearTimeout(timer);
       watcher.close();
@@ -183,12 +210,14 @@ function waitForWork(options) {
         if (lines.length) finish(lines);
       } catch (error) {
         // The server writes JSON in place. The next filesystem event can see the completed write.
-        if (!(error instanceof SyntaxError) && error.code !== 'ENOENT') finish([], error);
+        if (!(error instanceof SyntaxError) && /** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT')
+          finish([], error);
       }
     }
   });
 }
 
+/** @param {AddressedOptions} options */
 function markAddressed({ designRoot, product, sketch, note, round }) {
   if ((note === undefined) === (round === undefined)) throw new Error('Provide exactly one of --note or --round.');
 
@@ -196,13 +225,13 @@ function markAddressed({ designRoot, product, sketch, note, round }) {
   const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
   if (!existsSync(file)) throw new Error(`Sketch ${label} does not exist.`);
 
-  const json = readJson(file);
+  const json = /** @type {SketchJson} */ (readJson(file));
   const { roundRequest } = json;
   if (round !== undefined && (!roundRequest || lastRoundOf(json) !== round)) {
     throw new Error(`No open round request for ${label} ${round}.`);
   }
 
-  const ids = round === undefined ? [note] : roundRequest.comments;
+  const ids = round === undefined ? [note] : (roundRequest?.comments ?? []);
   const notes = openNotesOf(designRoot, product, json).filter(({ id }) => ids.includes(id));
   if (note !== undefined && !notes.length) throw new Error(`No open note ${note} for ${label}.`);
 
@@ -216,8 +245,8 @@ function markAddressed({ designRoot, product, sketch, note, round }) {
   }
 
   if (round !== undefined) {
-    const current = readJson(file);
-    if (current.roundRequest?.requestedAt === roundRequest.requestedAt && lastRoundOf(current) === round) {
+    const current = /** @type {SketchJson} */ (readJson(file));
+    if (current.roundRequest?.requestedAt === roundRequest?.requestedAt && lastRoundOf(current) === round) {
       delete current.roundRequest;
       writeJson(file, current);
     }
@@ -227,7 +256,9 @@ function markAddressed({ designRoot, product, sketch, note, round }) {
   console.log('Next: keep wait running in the background, then use open to check for pending work.');
 }
 
-async function main([command, ...args]) {
+/** @param {string[]} argv */
+async function main(argv) {
+  const [command, ...args] = argv;
   if (!command || command === '--help' || args.includes('--help')) {
     console.log(help);
     return;
@@ -236,18 +267,21 @@ async function main([command, ...args]) {
 
   const { values } = parseArgs({
     args,
-    options: Object.fromEntries(['project', ...commandOptions[command]].map((name) => [name, { type: 'string' }])),
+    options: Object.fromEntries(
+      ['project', ...(commandOptions[command] ?? [])].map((name) => [name, { type: 'string' }]),
+    ),
   });
-  const options = { ...values, designRoot: designRootOf(resolve(values.project ?? process.cwd())) };
+  const flags = /** @type {{ project?: string; product?: string; sketch?: string }} */ (values);
+  const options = { ...flags, designRoot: designRootOf(resolve(flags.project ?? process.cwd())) };
 
-  if (command === 'create' || command === 'addressed' || values.product !== undefined) {
-    requireName('product', values.product);
+  if (command === 'create' || command === 'addressed' || flags.product !== undefined) {
+    requireName('product', flags.product);
   }
-  if (command === 'create' || command === 'addressed') requireName('sketch', values.sketch);
+  if (command === 'create' || command === 'addressed') requireName('sketch', flags.sketch);
 
   switch (command) {
     case 'create':
-      createSketch(options);
+      createSketch(/** @type {CreateOptions} */ (options));
       break;
     case 'open': {
       const lines = [...openWork(options).values()];
@@ -267,7 +301,7 @@ async function main([command, ...args]) {
       break;
     }
     case 'addressed':
-      markAddressed(options);
+      markAddressed(/** @type {AddressedOptions} */ (options));
       break;
   }
 }
@@ -275,7 +309,7 @@ async function main([command, ...args]) {
 try {
   await main(process.argv.slice(2));
 } catch (error) {
-  console.error(error.message);
+  console.error(error instanceof Error ? error.message : error);
   console.error('Next: run with --help to check the command.');
   process.exitCode = 1;
 }

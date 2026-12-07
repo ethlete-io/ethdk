@@ -7,7 +7,9 @@
     "lib": ["es2022"],
     "types": ["node"],
     "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": true,
     "noEmit": true
   },
-  "include": ["server/**/*.mts"]
+  "include": ["server/**/*.mts", "agent/sketch-agent.mjs"]
 }
