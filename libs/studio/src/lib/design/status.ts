@@ -71,7 +71,7 @@ export const discardLinesOf = (target: string) =>
     listComments({ productDir: productDirOf({ target, product }), product }).comments.flatMap((comment) =>
       comment.discarded && comment.sketch
         ? [
-            `DISCARDED ${product} ${comment.sketch.target}: sub-sketch ${comment.discarded} - ${comment.text.replace(/\n/gu, ' ')}`,
+            `DISCARDED ${product} ${comment.sketch.target}: sub-sketch ${comment.discarded} - ${comment.text.replace(/\n(?!- )/gu, ' ')}`,
           ]
         : [],
     ),

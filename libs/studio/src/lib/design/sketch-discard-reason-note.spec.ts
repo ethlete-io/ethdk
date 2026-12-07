@@ -32,12 +32,22 @@ const withSubSketch = async (sub = 'elements/hero') => {
 
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const iconButton = join(target, DESIGN_DIR, 'acme-base', 'components', 'icon-button');
+
+  cpSync(join(target, DESIGN_DIR, 'acme-base', 'components', 'button'), iconButton, { recursive: true });
+  renameSync(join(iconButton, 'button.ts'), join(iconButton, 'icon-button.ts'));
+  renameSync(join(iconButton, 'button.css'), join(iconButton, 'icon-button.css'));
+  writeFileSync(
+    join(iconButton, 'icon-button.ts'),
+    readFileSync(join(iconButton, 'icon-button.ts'), 'utf8').replace('button.css', 'icon-button.css'),
+  );
   await cli('new', 'pages/home', '--variants', 'a,b');
   markSketchReady({ checkout: target, sketch: open('pages/home') });
   chooseDirection({ sketch: open('pages/home'), variant: 'a', origin: originOf('designer') });
   if (sub !== 'elements/hero') {
     const name = sub.split('/')[1] ?? '';
-    const drawn = join(open('pages/home').dir, 'a', 'elements', name);
+    const layer = sub.split('/')[0] ?? '';
+    const drawn = join(open('pages/home').dir, 'a', layer, name);
 
     cpSync(join(productDir, 'elements', 'hero'), drawn, { recursive: true });
     renameSync(join(drawn, 'hero.ts'), join(drawn, `${name}.ts`));
@@ -97,13 +107,17 @@ describe('the reason of a discarded sub-sketch', () => {
     );
   });
 
-  // flow-spec Discard, bullet 3: the agent proposes the SDK part or "Ohne ... weiter" as the next step.
-  it('the discard output carries the SDK proposal', async () => {
-    const matched = await withSubSketch('elements/hero-button');
+  // flow-spec Discard, bullet 3: the discard proposal lists the SDK parts so the agent can pick by role.
+  it('the discard proposal lists the SDK parts so the agent can pick by role', async () => {
+    const capsule = await withSubSketch('components/capsule');
 
-    discardSketch({ target: matched.target, sketch: matched.open('elements/hero-button'), reason: 'use the SDK one' });
+    discardSketch({ target: capsule.target, sketch: capsule.open('components/capsule'), reason: 'use the SDK one' });
 
-    expect(discardLinesOf(matched.target).join('\n')).toContain('embed components/button instead');
+    const lines = discardLinesOf(capsule.target).join('\n');
+
+    expect(lines).toContain('Ohne components/capsule weiter');
+    expect(lines).toContain('- components/icon-button');
+    expect(lines).toContain('- components/button');
 
     const bare = await withSubSketch();
 

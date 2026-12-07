@@ -4,7 +4,7 @@ import { readConfig } from '../../design-config';
 import { withLegacyProducts } from '../../legacy';
 import { writeDiscardNote } from '../comments/comment';
 import { productDirOf } from '../product';
-import { resolveProduct, ResolvedProduct } from '../resolve-product';
+import { partKeyOf, resolveProduct, ResolvedProduct } from '../resolve-product';
 import { WriteOrigin } from '../write-origin';
 import { endsInPartName, REUSABLE_LAYERS } from './sub-parts';
 import { sketchEndOf, untilSketchOf } from './merged-parts';
@@ -249,16 +249,16 @@ export const seedStateOf = (sketch: Pick<Sketch, 'seed'>) =>
 const nextStepOf = (options: { target: string; product: string; sketch: Sketch }) => {
   const { target, product, sketch } = options;
   const entry = withLegacyProducts(target, readConfig(target) ?? {}).products?.[product];
-  const base = entry ? resolveProduct({ target, name: product, config: entry }).parts : [];
+  const base = (entry ? resolveProduct({ target, name: product, config: entry }).parts : []).filter(
+    (part) => part.origin !== 'product' && REUSABLE_LAYERS.has(part.layer),
+  );
   const names = sketch.targets ?? [sketch.target];
-  const matches = base
-    .filter((part) => part.origin !== 'product' && REUSABLE_LAYERS.has(part.layer))
-    .filter((part) => names.some((key) => endsInPartName(key.split('/')[1] ?? '', part.name)))
-    .map((part) => `${part.layer}/${part.name}`);
+  const matched = (part: (typeof base)[number]) =>
+    names.some((key) => endsInPartName(key.split('/')[1] ?? '', part.name));
+  const keys = [...base.filter(matched), ...base.filter((part) => !matched(part))].map(partKeyOf);
+  const proposal = `Propose to the user: a base or SDK part from the list below that does the job of ${sketch.target}, or else "Ohne ${sketch.target} weiter" - draw nothing before the answer.`;
 
-  return matches.length > 0
-    ? `Propose to the user: embed ${matches.join(' or ')} instead - draw nothing before the answer.`
-    : `Propose to the user: continue without ${sketch.target} ("Ohne ${sketch.target} weiter") - draw nothing before the answer.`;
+  return keys.length > 0 ? [proposal, ...keys.map((key) => `- ${key}`)].join('\n') : proposal;
 };
 
 /**
