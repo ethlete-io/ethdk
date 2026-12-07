@@ -18,6 +18,7 @@ import { Problem } from './system/problem';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { formatProblemsByVariant, formatProblemsOf, formatSketch } from './system/sketch/check-format';
 import { frameBudgetWarningsOf } from './system/sketch/frame-budget';
+import { pageDrawingProblemsOf } from './system/sketch/page-drawings';
 import {
   dropAtRest,
   overrideBudgetProblemOf,
@@ -1093,7 +1094,7 @@ const gatedAndReady = async (
   let unlock: (() => void) | null = null;
 
   try {
-    const refused = await gateRefusalOf(context, { ...gated, typechecks, files, linting });
+    const refused = await gateRefusalOf({ ...context, warm: run.warm }, { ...gated, typechecks, files, linting });
 
     if (refused !== null) return refused;
 
@@ -1826,15 +1827,18 @@ const stateInnerRefusalsOf = (options: Parameters<typeof stateInnerLines>[0]) =>
     onBefore: (entry) => noteProblemsBefore({ target: options.target, sketch: options.sketch, ...entry }),
   });
 
-const variantGateProblemsOf = (options: {
+const variantGateProblemsOf = async (options: {
   target: string;
+  config: DesignConfig;
+  warm?: WarmDraw;
   product: ResolvedProduct;
   sketch: Sketch;
   variant: string;
   problems: Problem[];
   formatProblems?: Problem[];
-}): Problem[] => [
+}): Promise<Problem[]> => [
   ...options.problems,
+  ...(await pageDrawingProblemsOf(options)),
   ...(options.formatProblems ?? formatProblemsOf(options)),
   ...unusedInVariantOf(options),
 ];
@@ -2008,14 +2012,18 @@ const readyRefusalOf = async (
   found.forEach((entry) => noteProblemsBefore({ target: context.target, ...entry }));
 
   const live = found.filter(({ variant }) => !rejectionOf(sketch, variant));
-  const staticProblems = live.flatMap(({ variant, problems }) =>
-    variantGateProblemsOf({ target: context.target, product, sketch, variant, problems }).map((problem) =>
-      lineOf(variant, problem),
-    ),
-  );
+  const gateProblems = (
+    await Promise.all(
+      live.map(async ({ variant, problems }) =>
+        (await variantGateProblemsOf({ ...context, product, sketch, variant, problems })).map((problem) =>
+          lineOf(variant, problem),
+        ),
+      ),
+    )
+  ).flat();
   const problems =
-    staticProblems.length > 0
-      ? staticProblems
+    gateProblems.length > 0
+      ? gateProblems
       : (
           await Promise.all(
             live.map(async ({ variant }) => {
@@ -2562,14 +2570,16 @@ const checkedVariants = async (
     );
 
     const all = [
-      ...variantGateProblemsOf({
+      ...(await variantGateProblemsOf({
         target,
+        config: context.config,
+        warm: context.shots,
         product,
         sketch,
         variant,
         problems,
         formatProblems: formatByDir?.get(variantDirOf(sketch, variant)),
-      }),
+      })),
       ...(typed.kind === 'failed' ? [{ rule: 'TYPE-ERROR', file: sketch.dir, message: `\n${typed.output}` }] : []),
       ...(typed.kind === 'unavailable' ? [{ rule: 'NO-TYPE-CHECKER', file: sketch.dir, message: typed.message }] : []),
     ];

@@ -1,6 +1,7 @@
 import { Part } from './define-part';
 
 const keptBy = <T>(items: readonly T[] | undefined, keep: (item: T) => boolean) => items?.filter(keep);
+const ALL_STATES = Symbol.for('ethlete.studio.atRest.states');
 
 /**
  * `part` drawn only in its first state and the states `asks` names, as round 1 of an override sketch draws each
@@ -23,8 +24,9 @@ export const atRest = <TProps, TState extends string>(
       })
     : [];
 
-  return {
+  const atRestPart = {
     ...part,
+    [ALL_STATES]: names,
     states: pick(part.states) as Record<TState, TProps>,
     describe: pick(part.describe) as Record<TState, string>,
     grid: part.grid && rows.length > 0 ? { ...part.grid, rows: Object.fromEntries(rows) } : undefined,
@@ -40,4 +42,6 @@ export const atRest = <TProps, TState extends string>(
     unreachable: keptBy(part.unreachable, ({ from, to }) => has(from) && has(to)),
     rules: keptBy(part.rules, ({ to }) => has(to)),
   };
+
+  return atRestPart;
 };

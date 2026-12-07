@@ -28,6 +28,7 @@ import {
 import { designCommitHunks } from './commit-hunks';
 import { sketchOpenPointsOf } from './system/read-open-points';
 import { renderIssuesOf } from './system/render-check';
+import { withAtRest } from './system/sketch/override-round-one';
 import { findSketch } from './system/sketch/sketch';
 import { gitSpawn } from '@ethlete/cli-core/git-test-env.fixtures';
 
@@ -699,6 +700,54 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(lines).toContain(
       'components/button before: OVERFLOW acme components/button default at phone: #root > button - sticks out',
     );
+  });
+
+  // A new drawing on a page that has one is refused.
+  it.each([1, 2])('refuses a new page drawing when the page already has %i', async (drawings) => {
+    const target = acme();
+    const lines = output();
+    const product = join(target, DESIGN_DIR, 'acme');
+    const page = join(product, 'pages/home/home.ts');
+
+    try {
+      if (drawings === 1) {
+        const source = readFileSync(page, 'utf8')
+          .replace(', empty: { films: [] }', '')
+          .replace("    empty: 'The home page without films; check the hero text.',\n", '');
+        writeFileSync(page, source);
+      }
+
+      expect(await write(target, 'new', 'pages/home', '--variants', 'a', '--note', 'Home', '--product', 'acme')).toBe(
+        0,
+      );
+
+      const variant = join(product, 'sketches/pages-home/a/pages/home/home.ts');
+      const source = readFileSync(variant, 'utf8');
+      const message = 'add a page switch value or add the case to the sub-part it changes';
+
+      expect(await write(target, 'ready', 'pages/home', '--product', 'acme')).toBe(0);
+
+      const withDrawing = source
+        .replace('default: { films }', 'default: { films }, ...{ loading: { films: [] } }')
+        .replace('describe: {', "describe: { loading: 'The home page while films load.',");
+      const round = drawings === 1 ? withDrawing : withAtRest(withDrawing, []);
+
+      if (round === null) throw new Error('expected a page definition');
+
+      writeFileSync(variant, round);
+      lines.length = 0;
+
+      const checked = await run(target, 'check', 'pages/home', '--product', 'acme');
+
+      expect(lines.join('\n')).toContain(message);
+      expect(checked).toBe(1);
+      lines.length = 0;
+
+      expect(await write(target, 'ready', 'pages/home', '--product', 'acme')).toBe(1);
+      expect(lines.join('\n')).toContain(message);
+    } finally {
+      rmSync(target, { recursive: true, force: true });
+    }
   });
 
   it('report --done refuses a drawn round that is neither ready nor on hold', async () => {

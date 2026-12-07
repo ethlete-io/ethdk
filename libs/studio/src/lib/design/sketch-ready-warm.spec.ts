@@ -96,7 +96,11 @@ describe('sketch ready in the resident', { timeout: 120_000 }, () => {
     const target = acme();
     const harness: StartHarnessServer = vi.fn();
     const warm: WarmDraw = {
-      server: async () => ({ httpServer: { address: () => ({ port: 1 }) } }) as unknown as DesignServer,
+      server: async () =>
+        ({
+          httpServer: { address: () => ({ port: 1 }) },
+          ssrLoadModule: async () => ({ default: { states: { default: {}, empty: {} } } }),
+        }) as unknown as DesignServer,
       queue: () => ({}) as DrawQueue,
       harness,
     };
