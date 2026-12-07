@@ -1,5 +1,5 @@
 import { TOOLTIP_IMPORTS } from '@ethlete/components';
-import { Component, computed, input, output, ViewEncapsulation } from '@angular/core';
+import { Component, computed, ElementRef, inject, input, output, ViewEncapsulation } from '@angular/core';
 import { injectSemanticColorTheme, ProvideColorDirective } from '@ethlete/core';
 
 export type TreeRowStatus = 'in-progress' | 'ready';
@@ -73,8 +73,10 @@ const SELECTED_CLASS =
     </span>
     <span
       [etTooltip]="row.hint ?? row.label"
+      [anchor]="host.nativeElement"
       class="min-w-0 flex-1 overflow-hidden text-ellipsis"
       data-et-skip="TRUNCATED"
+      placement="right"
       >{{ row.label }}</span
     >
     @if (row.layer) {
@@ -184,6 +186,7 @@ const SELECTED_CLASS =
   },
 })
 export class TreeRowItemComponent {
+  protected host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected warningTheme = injectSemanticColorTheme('warning');
 
   public item = input.required<TreeRow>();

@@ -48,13 +48,19 @@ const cells = page.locator('et-direction-cell');
 const currentRow = page.locator('[aria-current="true"]');
 for (const button of await page.locator('nav li button').all()) {
   const sketch = (await button.textContent())?.trim();
+  const previousUrl = page.url();
+  const wasCurrent = (await button.getAttribute('aria-current')) === 'true';
   await button.click();
   await button.and(currentRow).waitFor({ timeout: 20000 });
-  await cells.first().waitFor({ timeout: 20000 });
+  await page.waitForURL((url) => url.hash && (wasCurrent || url.href !== previousUrl), { timeout: 20000 });
+  const sketchKey = await page.evaluate(() => CSS.escape(decodeURIComponent(location.hash.slice(1))));
+  const frameSelector = `:scope > [data-sk-frame][data-sk-sketch=${sketchKey}]`;
+  await cells.first().locator(frameSelector).waitFor({ state: 'attached', timeout: 20000 });
   const lines = [];
   for (const cell of await cells.all()) {
+    const frame = cell.locator(frameSelector);
+    await frame.waitFor({ state: 'attached', timeout: 20000 });
     const key = (await cell.locator('[data-sk-head-name]').textContent())?.trim();
-    const frame = cell.locator(':scope > [data-sk-frame]');
     let result = null;
     for (const started = Date.now(); Date.now() - started < 20000; await page.waitForTimeout(100)) {
       result = await frame.evaluate(cellContent);

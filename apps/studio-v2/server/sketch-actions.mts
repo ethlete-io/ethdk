@@ -260,11 +260,18 @@ export const mergeSketch = (options: {
   const { json } = found;
   const picked = json.direction?.variant;
 
-  if (!picked) return refuse('Erst eine Richtung wählen.');
+  const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
+
+  if (
+    !picked ||
+    !directionKeysOf(sketchDir, json).includes(picked) ||
+    roundOf(json, picked) !== lastRoundOf(json) ||
+    !existsSync(join(sketchDir, picked))
+  )
+    return refuse('Erst eine Richtung wählen.');
   if (options.isRed(picked)) return refuse(`Richtung ${picked} lässt sich nicht übersetzen.`);
 
   const part = target.split('@')[0] ?? target;
-  const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
   const partDir = join(options.designRoot, options.product, part);
   const productDir = join(options.designRoot, options.product);
   const mergedFile = join(productDir, 'merged.json');

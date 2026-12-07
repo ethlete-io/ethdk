@@ -1,0 +1,28 @@
+{
+  "target": "pages/overview",
+  "status": "ready",
+  "createdAt": "2026-11-23T09:46:24.571Z",
+  "baseline": {
+    "components/button": "e9f75fdd9acf4649"
+  },
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Zwei Stimmungen",
+      "note": "Die Übersicht in zwei Stimmungen."
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "authors": ["claude-opus-5-5"],
+      "round": "r1",
+      "note": "Dunkles Raster, die Plakate tragen die Farbe."
+    },
+    "b": {
+      "authors": ["claude-opus-5-5"],
+      "round": "r1",
+      "note": "Heller Katalog mit ruhiger Fläche."
+    }
+  },
+  "rejections": {}
+}

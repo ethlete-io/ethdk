@@ -36,18 +36,18 @@ export type DirectionNote = { text: string; point: NotePoint | null };
       </h3>
       @if (picked()) {
         <span class="text-ui-xs text-et-surface-text-muted" data-picked>gewählt</span>
-      } @else if (pickable()) {
+      } @else if (pickable() && direction().entry) {
         <button (click)="choose.emit()" et-button type="button" size="sm" variant="outline" color="surface">
           Auswählen
         </button>
       }
-      @if (notable() && !noteOpen()) {
+      @if (notable() && direction().entry && !noteOpen()) {
         <button (click)="startNote()" et-button type="button" size="sm" variant="outline" color="surface">
           Notiz zur Richtung
         </button>
       }
     </div>
-    <div class="relative w-fit self-start bg-et-surface-background" data-sk-frame>
+    <div [attr.data-sk-sketch]="sketchKey()" class="relative w-fit self-start bg-et-surface-background" data-sk-frame>
       @if (!direction().entry) {
         <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
       } @else if (component.error()) {
@@ -82,7 +82,7 @@ export type DirectionNote = { text: string; point: NotePoint | null };
         ></button>
       }
     </div>
-    @if (notable()) {
+    @if (notable() && direction().entry) {
       <et-note-box
         [(open)]="noteOpen"
         [notes]="notes()"
@@ -111,6 +111,7 @@ export class DirectionCellComponent {
   private nonce = inject(CSP_NONCE, { optional: true });
 
   public direction = input.required<DirectionSummary>();
+  public sketchKey = input.required<string>();
   public label = input<string | null>(null);
   public pickable = input(false);
   public picked = input(false);

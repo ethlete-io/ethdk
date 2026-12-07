@@ -125,7 +125,7 @@ const playCase = async (page, testCase, index) => {
   const target = readJson(join(dir, 'sketch.json')).target;
 
   await page
-    .locator(`nav button[aria-label="${target}"], nav button[aria-label="${target} · ${testCase.sketch}"]`)
+    .locator(`nav button[aria-label="${target}"], nav button[aria-label="${testCase.sketch} · ${target}"]`)
     .click();
   await page.locator('h2', { hasText: target }).waitFor();
 
@@ -262,9 +262,96 @@ const playCase = async (page, testCase, index) => {
   if (shots) await page.screenshot({ path: `${shots}-merged-${product}.png` });
 };
 
+const checkTree = async (page) => {
+  const labels = await page
+    .locator('nav li button')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')));
+  expect(
+    !labels.some((label) => label?.startsWith('pages/overview')),
+    `the old-format sketch pages/overview has no tree row: ${labels.join(' | ')}`,
+  );
+
+  const visible = await page.locator('nav li button').evaluateAll((rows) =>
+    rows.map((row) => {
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      let text = '';
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        let clipRight = Infinity;
+        for (let box = node.parentElement; box && box !== row.parentElement; box = box.parentElement)
+          if (getComputedStyle(box).overflowX !== 'visible')
+            clipRight = Math.min(clipRight, box.getBoundingClientRect().right);
+        for (let index = 0; index < node.length; index++) {
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          const box = range.getBoundingClientRect();
+          if (box.width > 0 && box.right <= clipRight - 10) text += node.textContent[index];
+        }
+      }
+      return text.trim();
+    }),
+  );
+  expect(new Set(visible).size === visible.length, `tree rows read distinct on screen: ${visible.join(' | ')}`);
+
+  const rows = page.locator('nav li button');
+  const covered = [];
+  for (const [index, row] of (await rows.all()).entries()) {
+    const label = await row.getAttribute('aria-label');
+    await page.mouse.move(900, 850);
+    await row.hover({ position: { x: 40, y: 10 } });
+    const tooltip = page.locator('[role="tooltip"]', { hasText: label });
+    await tooltip.waitFor({ timeout: 5000 });
+    const tip = await tooltip.boundingBox();
+    for (const [otherIndex, other] of (await rows.all()).entries()) {
+      if (otherIndex === index) continue;
+      const box = await other.boundingBox();
+      if (
+        tip.x < box.x + box.width &&
+        box.x < tip.x + tip.width &&
+        tip.y < box.y + box.height &&
+        box.y < tip.y + tip.height
+      )
+        covered.push(`${label} over ${await other.getAttribute('aria-label')}`);
+    }
+  }
+  await page.mouse.move(900, 850);
+  expect(covered.length === 0, `a row tooltip covers no other row: ${covered.join(' | ') || 'none'}`);
+};
+
+const checkMergeGuard = async (page, { sketch, why }) => {
+  const dir = join(design, 'tomflix', 'sketches', sketch);
+  const target = readJson(join(dir, 'sketch.json')).target;
+
+  await page.locator(`nav button[aria-label="${target}"]`).click();
+  await page.locator('h2', { hasText: target }).waitFor();
+  await page.locator('et-direction-cell').first().waitFor();
+  expect(await page.getByRole('button', { name: 'Mergen' }).isDisabled(), `${target} (${why}): Mergen is disabled`);
+
+  const reply = await page.request.post(`${base}/api/merge`, { data: { product: 'tomflix', sketch } });
+  expect(
+    reply.status() === 409 && existsSync(dir) && !existsSync(join(design, 'tomflix', target)),
+    `${target} (${why}): the server refuses the merge (${reply.status()}) and writes no part`,
+  );
+};
+
+const checkUnrenderableCell = async (page) => {
+  const cell = page.locator('et-direction-cell[data-direction="d"]');
+
+  await page.locator('nav button[aria-label="components/film-card"]').click();
+  await cell.getByText('old format, not renderable').waitFor();
+  expect((await cell.getByRole('button').count()) === 0, 'an unrenderable cell offers no actions');
+};
+
 mkdirSync(join(workspace, 'tmp'), { recursive: true });
 cpSync(fixture, scratch, { recursive: true });
 cpSync(sketchDir(CASES[0]), `${sketchDir(CASES[0])}-zweit`, { recursive: true });
+mkdirSync(join(design, 'tomflix', 'sketches', 'components-filmkarte', 'd'));
+const filmCard = join(design, 'tomflix', 'sketches', 'components-filmkarte', 'sketch.json');
+writeFileSync(
+  filmCard,
+  JSON.stringify({ ...readJson(filmCard), direction: { variant: 'z', decidedAt: new Date().toISOString() } }, null, 2),
+);
 
 let server = null;
 let browser = null;
@@ -288,6 +375,12 @@ try {
     .locator('nav li button')
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')));
   expect(new Set(labels).size === labels.length, `tree rows are distinct: ${labels.join(' | ')}`);
+  await checkTree(page);
+  if (shots) await page.locator('nav').screenshot({ path: `${shots}-tree.png` });
+  await checkUnrenderableCell(page);
+  await checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' });
+  if (shots) await page.screenshot({ path: `${shots}-merge.png` });
+  await checkMergeGuard(page, { sketch: 'components-filmkarte', why: 'a pick of no direction' });
 
   for (const [index, testCase] of CASES.entries()) await playCase(page, testCase, index);
 

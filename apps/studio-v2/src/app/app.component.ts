@@ -16,6 +16,17 @@ const TREE_STATUS: Partial<Record<string, TreeRowStatus>> = { 'in progress': 'in
 
 const keyOf = (sketch: SketchSummary) => sketch.product + '/' + sketch.id;
 
+const isOldFormat = (sketch: SketchSummary) =>
+  sketch.directions.length > 0 && sketch.directions.every((direction) => !direction.entry);
+
+const treeLabelOf = (sketch: SketchSummary, sketches: SketchSummary[]) => {
+  if (!sketch.target) return sketch.id;
+
+  const shared = sketches.filter((other) => other.product === sketch.product && other.target === sketch.target);
+
+  return shared.length > 1 ? sketch.id + ' · ' + sketch.target : sketch.target;
+};
+
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
 
 const partDirectionOf = (part: PartSummary): DirectionSummary => ({
@@ -54,7 +65,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
               >
                 Neue Runde
               </button>
-              <button [disabled]="!sketch.picked" (click)="merge(sketch)" et-button type="button" size="sm">
+              <button [disabled]="!mergeable(sketch)" (click)="merge(sketch)" et-button type="button" size="sm">
                 Mergen
               </button>
             </div>
@@ -77,6 +88,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                   @if (direction.round === round.key) {
                     <et-direction-cell
                       [direction]="direction"
+                      [sketchKey]="sketch.product + '/' + sketch.id"
                       [pickable]="last"
                       [picked]="sketch.picked === direction.key"
                       [notes]="directionNotes(sketch, direction.key)"
@@ -94,7 +106,11 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
           <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" data-merged>
             Gemergt aus Richtung {{ part.variant }}
           </p>
-          <et-direction-cell [direction]="partDirection()!" [label]="part.part" />
+          <et-direction-cell
+            [direction]="partDirection()!"
+            [sketchKey]="part.product + ':' + part.part"
+            [label]="part.part"
+          />
         }
       </div>
     </et-shell-main>
@@ -119,7 +135,7 @@ export class AppComponent {
   private selectedKey = signal<string | null>(decodeURIComponent(this.location.hash.slice(1)) || null);
   protected refusal = signal<string | null>(null);
 
-  private sketches = computed(() => this.design.value()?.sketches ?? []);
+  private sketches = computed(() => (this.design.value()?.sketches ?? []).filter((sketch) => !isOldFormat(sketch)));
   private parts = computed(() => this.design.value()?.parts ?? []);
 
   protected products = computed(() => [
@@ -153,11 +169,7 @@ export class AppComponent {
           .filter((sketch) => sketch.product === product)
           .map((sketch) => ({
             key: keyOf(sketch),
-            label:
-              this.sketches().filter((other) => other.product === product && other.target === sketch.target).length >
-                1 || !sketch.target
-                ? `${sketch.target ?? sketch.id} · ${sketch.id}`
-                : sketch.target,
+            label: treeLabelOf(sketch, this.sketches()),
             status: TREE_STATUS[sketch.status ?? ''],
             selected: sketch === this.selectedSketch(),
           })),
@@ -197,6 +209,14 @@ export class AppComponent {
 
     if (!first) return;
     this.select('id' in first ? keyOf(first) : partKeyOf(first));
+  }
+
+  protected mergeable(sketch: SketchSummary) {
+    const lastRound = sketch.rounds.at(-1)?.key;
+
+    return sketch.directions.some(
+      (direction) => direction.key === sketch.picked && direction.round === lastRound && direction.entry,
+    );
   }
 
   protected roundNotes(sketch: SketchSummary, round: string) {
