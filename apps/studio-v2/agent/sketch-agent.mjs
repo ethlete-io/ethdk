@@ -33,7 +33,11 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
 const scriptPath = fileURLToPath(import.meta.url);
 
+const layers = ['foundations', 'components', 'elements', 'pages'];
+
 const help = `Usage: node sketch-agent.mjs <command> [--project <dir>]
+Example: node sketch-agent.mjs create --product <p> --layer ${layers[0]} --name logo
+Layers: ${layers.join(', ')}.
 The project defaults to the current directory. A product is a folder under
 <project>/.ethlete/design; a wrong --product lists the existing ones.
 
@@ -76,8 +80,6 @@ const commandOptions = {
   addressed: ['product', 'sketch', 'note', 'round'],
   ready: ['product', 'sketch'],
 };
-
-const layers = ['foundations', 'components', 'elements', 'pages'];
 
 /** @param {string} value */
 const isFolderName = (value) => /^[\w.-]+$/u.test(value) && value !== '.' && value !== '..';

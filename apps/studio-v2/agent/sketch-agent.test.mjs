@@ -102,6 +102,10 @@ test('--help describes the complete agent loop', (t) => {
   for (const phrase of ['create', 'template and styles', 'wait in the background', 'run open', 'addressed --round']) {
     assert.ok(output.includes(phrase), phrase);
   }
+  for (const layer of ['foundations', 'components', 'elements', 'pages']) {
+    assert.ok(output.includes(layer), layer);
+  }
+  assert.match(output.split('\n').slice(0, 5).join('\n'), /create --product \S+ --layer \S+ --name \S+/u);
 });
 
 test('create publishes three empty directions readable by Studio and compilable by Oxc', (t) => {
