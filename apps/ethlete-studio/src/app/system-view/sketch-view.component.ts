@@ -251,6 +251,7 @@ const scrollOf = (data: unknown) =>
       [merging]="busy() === 'merge' || picking()"
       [subSketches]="sketch().waitsOnSubSketches ? (sketch().subSketchStates ?? []) : []"
       [seed]="sketch().seedState ?? null"
+      [migration]="sketch().migrationCounts ?? []"
       [status]="sketchStatus()"
       [failures]="renderFailures()"
       [hold]="held()"

@@ -1,0 +1,358 @@
+{
+  "target": "components/migration-counts",
+  "targets": ["components/migration-counts", "components/migration-counts-line", "components/migration-counts-page"],
+  "status": "ready",
+  "createdAt": "2026-12-07T08:27:22.952Z",
+  "createdBy": {
+    "cmd": "design sketch new components/migration-counts --variants a,b --by claude-opus-5-5 --product studio --product-only --reason Zeigt den Umzug einer Studio-Seite in Studios Sketch-Ansicht; nur Studio kennt Seiten-Umzüge. --round Umzug einer Seite: Zählzeile --note B1259 S5e: Ein Seiten-Sketch, der eine Seite mit vielen Zeichnungen umzieht, zeigt über der Leinwand, wie viele Zeichnungen die Seite heute hat, was neu entsteht und wohin jede Zeichnung ging. --variant-note a=Zählzeile und Liste immer offen über der Leinwand. Kostet eine Zeile je Zeichnung an Höhe. --variant-note b=Zählzeile als Aufklapper (components/disclosure); die Liste, wohin jede Zeichnung ging, klappt darunter auf. Kostet einen Klick, hält die Leinwand frei.",
+    "session": "b28f926f-6717-4a75-bed2-5d50a96245f3"
+  },
+  "baseline": {
+    "foundations/agent-logos": "bc651c568c63f7f1",
+    "foundations/colors": "66a03c57866babd4",
+    "foundations/elevation": "6af976995853a78e",
+    "foundations/icons": "c75e6ec1d9f0cb30",
+    "foundations/logo": "578c38aea52b1fab",
+    "foundations/motion": "eb901f46d52b7f06",
+    "foundations/spacing": "54a4700bba85215c",
+    "foundations/type": "96b1748d07645f90",
+    "components/about-dialog": "729609889814ef1e",
+    "components/accent-on-light": "782a9ba67154e1d1",
+    "components/accordion": "86d21ed81549091a",
+    "components/action-sheet": "40ce5570faa3c1fd",
+    "components/agent-connect-dialog": "28374bf7c62d1563",
+    "components/anchored-dialog": "59aae5e8fb68b5ec",
+    "components/avatar": "b76f8b4082501ca7",
+    "components/badge": "a930c662be28c23c",
+    "components/banner": "9a9ea9d7d09dd15a",
+    "components/bracket": "493a09cc23820f72",
+    "components/breadcrumb": "e78ed042c705224c",
+    "components/button": "aa36f47d92891728",
+    "components/calendar": "00b8f8af2be4ef4a",
+    "components/canvas-viewport": "c63dec3ea0aa312e",
+    "components/card": "83cd0787de640709",
+    "components/carousel": "04e2823c9156c31d",
+    "components/chart": "7c8f222243e833e8",
+    "components/checkbox": "4a6cba11eb8b7334",
+    "components/chip": "dbdca6aaf5454bd3",
+    "components/command-palette": "a5b6d49258c0bd92",
+    "components/comment-draft": "1ad57391739eb1f3",
+    "components/comment-flow": "a247037db9996042",
+    "components/comment-pin": "a09fc5ce6a597803",
+    "components/comment-row": "61cce62650f9ac6d",
+    "components/comment-target": "5fa40c2f51691d5b",
+    "components/copy-button": "19702cc5b7f16e4d",
+    "components/description-list": "7739387f87d74077",
+    "components/dialog": "3bc3e3ffcbb5a8c2",
+    "components/disclosure": "190c6651823739ee",
+    "components/divider": "07bbb99d58e652ba",
+    "components/empty-state": "f9bef40ee55b212a",
+    "components/error-toast": "623c3dfbf4bb6b0a",
+    "components/floating-action": "b0155b573126c865",
+    "components/form-field": "6d827bf2d951a53d",
+    "components/grid": "3985b0544fe40bc2",
+    "components/input": "de739e5dec41a757",
+    "components/kbd": "3b49251a319cee63",
+    "components/loader": "405672f927dd645d",
+    "components/masonry": "00c8b58913579fb4",
+    "components/match": "0b4fac7925b28633",
+    "components/menu": "1649e3b767807a39",
+    "components/notification": "d06333b296c7dcc6",
+    "components/otp-input": "c6a8e90bd94aede0",
+    "components/pagination": "ebff1a918ef02571",
+    "components/picture": "61b21fcec330944a",
+    "components/progress-steps": "880b82b4ade82b67",
+    "components/query-error": "50cf76f7c68d87b5",
+    "components/radio-group": "c6a8f12d923427c8",
+    "components/remove-project-dialog": "2d30304051ec6a9d",
+    "components/scheduler": "51e5ff77868179e6",
+    "components/scrollable": "f324969dd821071d",
+    "components/scrollbar": "8d47a83581db5854",
+    "components/select": "2c1a65dd660cb3f6",
+    "components/select-panel": "2d6669ef26a3e822",
+    "components/shell-collapse": "160ca29c79cb9bb1",
+    "components/shell-resize-handle": "e145b4db337032a2",
+    "components/shell-system-picker": "2b01ab7429b66c53",
+    "components/shortcuts-dialog": "646a46d7c8ef74b6",
+    "components/skeleton": "4a9b8f56a4d2f51f",
+    "components/sketch-head": "5d6e7068d34b35e1",
+    "components/sketch-status-badge": "8b5b3a8c4d91190a",
+    "components/slider": "dead62008c1fd01d",
+    "components/standings": "c1c824802ee9fc58",
+    "components/stat-tile": "6669fe3e05b674b6",
+    "components/stream": "2880babbcd85c922",
+    "components/switch": "46ce9acae6546eb6",
+    "components/table": "09d0f3cf25e7a7e7",
+    "components/tabs": "8d76126d12ac46de",
+    "components/textarea": "c2fde5d09d2f49d8",
+    "components/timeline": "254df2f6d83f2468",
+    "components/title-bar": "31814e2a92c9e422",
+    "components/title-search": "6e55bd8bc136d053",
+    "components/toolbar": "77067553762e0796",
+    "components/tooltip": "e3bb771154f0b489",
+    "components/tree": "3f3a8dfbbfc962ac",
+    "components/tree-row": "3061f5d73ac4794a",
+    "components/update-dialog": "643af83b561de5f1",
+    "components/zoom-chip": "c2203ed1933eabff",
+    "elements/canvas-frames": "6317941818c9bfd4",
+    "elements/part-tree": "9b57c22f1a5a2a2e",
+    "elements/shell-main": "49658158fe58c90a",
+    "elements/studio-menu": "61065445882f105e",
+    "elements/variant-cell": "33e5157747e7ccb0",
+    "pages/flows": "31f12897f49b48d1",
+    "pages/inbox": "613e2fcd898f95f7",
+    "pages/inventory": "2b5d1be0c74cba02",
+    "pages/sketches": "a6defaa52cb019fc",
+    "pages/start": "9ac236d365f1f040",
+    "pages/system": "feb6e89eb10487f6",
+    "fixtures.ts": "40fffa49a203429b"
+  },
+  "baselineTree": "b3311effbd881008b07cc222d28cc060fc289553",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Umzug einer Seite: Zählzeile",
+      "note": "B1259 S5e: Ein Seiten-Sketch, der eine Seite mit vielen Zeichnungen umzieht, zeigt über der Leinwand, wie viele Zeichnungen die Seite heute hat, was neu entsteht und wohin jede Zeichnung ging.",
+      "author": "claude-opus-5-5",
+      "session": "b28f926f-6717-4a75-bed2-5d50a96245f3"
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "authors": ["claude-opus-5-5"],
+      "session": "b28f926f-6717-4a75-bed2-5d50a96245f3",
+      "round": "r1",
+      "note": "Zählzeile, darunter die SDK-Beschreibungsliste (inline): Zeichnung links, Ziel rechts, nicht sortiert in Warnfarbe. Kostet eine Zeile je Zeichnung."
+    },
+    "b": {
+      "authors": ["claude-opus-5-5"],
+      "session": "b28f926f-6717-4a75-bed2-5d50a96245f3",
+      "round": "r1",
+      "note": "Zählzeile, darunter die SDK-Beschreibungsliste gestapelt: Ziel unter jeder Zeichnung. Kostet die doppelte Höhe, liest lange Namen am besten."
+    },
+    "c": {
+      "authors": ["claude-opus-5-5"],
+      "session": "b28f926f-6717-4a75-bed2-5d50a96245f3",
+      "round": "r1",
+      "note": "Zählzeile, darunter nur die noch nicht sortierten Zeichnungen in der SDK-Beschreibungsliste; sortierte nennt nur die Zählzeile. Kürzester Block, zeigt aber nicht, wohin sortierte Zeichnungen gingen."
+    }
+  },
+  "ownership": [
+    {
+      "kind": "product-only",
+      "reason": "Zeigt den Umzug einer Studio-Seite in Studios Sketch-Ansicht; nur Studio kennt Seiten-Umzüge.",
+      "parts": ["components/migration-counts"]
+    },
+    {
+      "kind": "product-only",
+      "reason": "Die Zählzeile einer umgezogenen Studio-Seite; nur Studio kennt Seiten-Umzüge.",
+      "parts": ["components/migration-counts-line"]
+    },
+    {
+      "kind": "product-only",
+      "reason": "Eine umgezogene Studio-Seite: Zählzeile und wohin jede Zeichnung ging; nur Studio kennt Seiten-Umzüge.",
+      "parts": ["components/migration-counts-page"]
+    }
+  ],
+  "readyContent": {
+    "a": "b2359f99819bda28",
+    "b": "f0ec5f97ba332127",
+    "c": "84982d6ada2bc4ea"
+  },
+  "readyActions": {
+    "a": {
+      "components/migration-counts": [],
+      "components/migration-counts-line": [],
+      "components/migration-counts-page": []
+    },
+    "b": {
+      "components/migration-counts": [],
+      "components/migration-counts-line": [],
+      "components/migration-counts-page": []
+    },
+    "c": {
+      "components/migration-counts": [],
+      "components/migration-counts-line": [],
+      "components/migration-counts-page": []
+    }
+  },
+  "cases": ["catalog", "sorted", "two-pages", "long-name"],
+  "notCases": [
+    {
+      "value": "two-pages",
+      "reason": "Der Teil zeigt eine umgezogene Seite; mehrere Seiten stapelt die Sketch-Ansicht, ein Teil je Seite.",
+      "by": "claude-opus-5-5",
+      "at": "2026-12-07T08:30:39.197Z"
+    }
+  ],
+  "mergeHold": {
+    "reason": "new part, the user merges",
+    "at": "2026-12-07T08:48:48.384Z"
+  },
+  "readyRules": "44cdde0a6f35b975",
+  "autoMergeForecast": {
+    "merges": false,
+    "reason": "new part, the user merges",
+    "contents": {
+      "a": "b2359f99819bda28",
+      "b": "f0ec5f97ba332127",
+      "c": "84982d6ada2bc4ea"
+    },
+    "at": "2026-12-07T08:48:07.234Z"
+  },
+  "freshReview": {
+    "by": "claude-opus-5-5",
+    "reviewer": "opus",
+    "context": "parts",
+    "verdict": {
+      "elements": [
+        {
+          "variant": "a",
+          "element": "Page path heading (pages/catalog)",
+          "job": "Names the page being moved, so the user knows which page the counts belong to.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "a",
+          "element": "Today's count 'Heute 6 Zeichnungen' next to the heading",
+          "job": "Tells how many drawings the page has today.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "a",
+          "element": "Grey summary line 'Neu 1, 2 Schalter, 2 Unterteile, 1 an den Checker, 1 nicht sortiert'",
+          "job": "Sums up what the move creates and where the drawings go, per kind of target.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "a",
+          "element": "Grey drawing-name column (grid, search, empty…)",
+          "job": "Names each drawing of the page so its destination can be read beside it.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "a",
+          "element": "White destination column (Schalter state=search, Unterteil components/…, Checker)",
+          "job": "Shows where each drawing goes in the move.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "a",
+          "element": "Amber 'noch nicht sortiert' status in the destination column",
+          "job": "Flags a drawing that has no destination yet.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "b",
+          "element": "Page path heading (pages/catalog) leading a dot-separated line",
+          "job": "Names the page being moved.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "b",
+          "element": "Inline count 'Heute 6 Zeichnungen' after a middle dot",
+          "job": "Tells how many drawings the page has today.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "b",
+          "element": "Inline summary 'Neu 1, 2 Schalter, …' wrapping onto a second line",
+          "job": "Sums up what the move creates and where the drawings go.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "b",
+          "element": "Grey drawing name stacked above its destination",
+          "job": "Names each drawing of the page.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "b",
+          "element": "White destination line below each drawing name",
+          "job": "Shows where each drawing goes in the move.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "b",
+          "element": "Amber 'noch nicht sortiert' destination",
+          "job": "Flags a drawing that has no destination yet.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "c",
+          "element": "Page path heading on its own line",
+          "job": "Names the page being moved.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "c",
+          "element": "Bold lead 'Heute 6 Zeichnungen:' before the summary",
+          "job": "Tells how many drawings the page has today.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "c",
+          "element": "Grey summary 'Neu 1, 2 Schalter, …' after the colon",
+          "job": "Sums up what the move creates and where the drawings go.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "c",
+          "element": "Row for unsorted drawings only (grid / settings-open-with-a-long-drawing-name)",
+          "job": "Names only the drawings still without a destination, so the user sees what is left to sort.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "c",
+          "element": "Amber 'noch nicht sortiert' status beside the unsorted drawing",
+          "job": "Flags that the drawing has no destination yet.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        }
+      ],
+      "fits": true,
+      "fit": "It uses the product's dark canvas, the same sans type, the white-plus-grey text hierarchy and the amber 'open' status text the inventory panel uses for 'nicht eingeordnet'.",
+      "differs": "A sets the per-drawing destinations in a two-column table under a heading and summary line, B packs heading, count and summary into one dot-separated line and stacks each destination under its drawing name, and C shows only the counts and lists only the drawings that are still unsorted.",
+      "trivial": false,
+      "otherLanguage": [],
+      "mixed": [],
+      "empty": false
+    },
+    "refusals": [],
+    "at": "2026-12-07T08:48:48.169Z"
+  },
+  "recommended": "a"
+}

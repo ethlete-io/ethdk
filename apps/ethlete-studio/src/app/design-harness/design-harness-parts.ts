@@ -24,6 +24,16 @@ export const DESIGN_HARNESS_PARTS: Record<string, () => Promise<Type<unknown>>> 
     import('../design-parts/disclosure/disclosure.component').then((m) => m.DisclosureComponent),
   'components/error-toast': () =>
     import('../design-parts/error-toast/error-toast.component').then((m) => m.ErrorToastComponent),
+  'components/migration-counts': () =>
+    import('../design-parts/migration-counts/migration-counts.component').then((m) => m.MigrationCountsComponent),
+  'components/migration-counts-line': () =>
+    import('../design-parts/migration-counts/migration-counts-line.component').then(
+      (m) => m.MigrationCountsLineComponent,
+    ),
+  'components/migration-counts-page': () =>
+    import('../design-parts/migration-counts/migration-counts-page.component').then(
+      (m) => m.MigrationCountsPageComponent,
+    ),
   'components/remove-project-dialog': () =>
     import('../design-parts/remove-project-dialog/remove-project-dialog.component').then(
       (m) => m.RemoveProjectDialogComponent,

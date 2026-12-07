@@ -9,6 +9,13 @@ const spanOf = (minutes: number) => {
 
 const AUTO_MERGE = 'Automatisch';
 
+const countOf = (count: number, [one, many]: readonly [string, string]) => `${count} ${count === 1 ? one : many}`;
+
+type MigrationCountsLabel = { today: number; switches: number; subParts: number; checker: number; unsorted: number };
+
+type MigrationTarget =
+  { kind: 'sub-part'; part: string } | { kind: 'switch'; name: string; value: string } | { kind: 'checker' };
+
 export const SKETCHES_LABELS = {
   none: 'Noch keine Skizzen.',
   emptyTitle: 'Keine offenen Skizzen',
@@ -72,6 +79,25 @@ export const SKETCHES_LABELS = {
   drawingVariant: 'zeichnet diese Variante',
   drawingHint: 'Der Rahmen füllt sich, sobald die erste Ansicht steht.',
   mergePort: (merged: readonly string[]) => `Agent portiert nach Merge von ${merged.join(', ')}`,
+  migration: {
+    today: ({ today }: MigrationCountsLabel) => `Heute ${countOf(today, ['Zeichnung', 'Zeichnungen'])}`,
+    fresh: ({ switches, subParts, checker, unsorted }: MigrationCountsLabel) =>
+      [
+        `Neu 1, ${switches} Schalter`,
+        subParts > 0 ? countOf(subParts, ['Unterteil', 'Unterteile']) : '',
+        checker > 0 ? `${checker} an den Checker` : '',
+        unsorted > 0 ? `${unsorted} nicht sortiert` : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    went: (to: MigrationTarget | null) => {
+      if (to === null) return 'noch nicht sortiert';
+      if (to.kind === 'sub-part') return `Unterteil ${to.part}`;
+      if (to.kind === 'switch') return `Schalter ${to.name}=${to.value}`;
+
+      return 'Checker';
+    },
+  },
   autoMerge: AUTO_MERGE,
   status: {
     drawing: 'zeichnet',

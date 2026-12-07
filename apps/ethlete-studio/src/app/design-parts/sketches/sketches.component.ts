@@ -68,7 +68,8 @@ import { CommentListComponent } from '../comment-flow/comment-list.component';
 import { CommentDraftComponent, CommentSendPhase } from '../system-page/comment-draft.component';
 import { DisclosureComponent } from '../disclosure/disclosure.component';
 import { PartTreeComponent } from '../part-tree/part-tree.component';
-import { SeedChoice, SeedState, SketchChange } from '../../../host/design';
+import { MigrationCounts, SeedChoice, SeedState, SketchChange } from '../../../host/design';
+import { MigrationCountsComponent } from '../migration-counts/migration-counts.component';
 import { SHELL_SAMPLE, ShellAction, ShellPageComponent, ShellState } from '../shell-main/shell-page.component';
 import { ZoomChipComponent } from '../zoom-chip/zoom-chip.component';
 import { OpenPointsChipComponent } from '../system-page/open-points-chip.component';
@@ -240,6 +241,7 @@ const isPending = (row: SketchRow) => row.shots.some((shot) => shot.changed === 
   imports: [
     BUTTON_IMPORTS,
     ProvideColorDirective,
+    MigrationCountsComponent,
     TOOLTIP_IMPORTS,
     NgTemplateOutlet,
     AgentLogoComponent,
@@ -284,6 +286,7 @@ export class SketchesComponent {
   public subSketches = input<readonly { name: string; state: 'open' | 'discarded' }[]>([]);
   /** A sub-sketch seed: while its choice is pending, the row offers "So ausarbeiten" and "Erst 3 Richtungen" instead of Übernehmen. */
   public seed = input<SeedState | null>(null);
+  public migration = input<MigrationCounts[]>([]);
   public status = input<SketchStatus>('waiting');
   public openPoints = input<OpenPointGroup[]>([]);
   public pointsClosed = model(true);

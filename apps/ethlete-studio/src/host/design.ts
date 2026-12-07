@@ -465,6 +465,20 @@ export type SeedChoice = 'work' | 'explore';
 
 export type SeedState = { parent: string; variant: string; choice: SeedChoice | 'pending' };
 
+export type MigrationTarget =
+  { kind: 'sub-part'; part: string } | { kind: 'switch'; name: string; value: string } | { kind: 'checker' };
+
+/** Per migrated page: how many drawings it has today, and where each went (`to: null` while it is unsorted). */
+export type MigrationCounts = {
+  page: string;
+  today: number;
+  switches: number;
+  subParts: number;
+  checker: number;
+  unsorted: number;
+  went: { drawing: string; to: MigrationTarget | null }[];
+};
+
 export type ListedSketch = {
   target: string;
   status: 'in progress' | 'ready';
@@ -523,6 +537,8 @@ export type ListedSketch = {
   subSketchStates?: { name: string; state: 'open' | 'discarded' }[];
   /** A sub-sketch seed: the parent and direction its look comes from, and the user's choice. Missing from an `@ethlete/cli` older than it. */
   seedState?: SeedState | null;
+  /** Per page the sketch migrates, its drawing counts and where each drawing went. Missing from an `@ethlete/cli` older than it. */
+  migrationCounts?: MigrationCounts[];
   /** The variants of a ready sketch whose files changed since `sketch ready` judged them. Missing from an `@ethlete/cli` older than it. */
   changedSinceReady?: string[];
   /** The parts that changed since the sketch was drawn or rebased, `[]` without a baseline, `null` while current. Missing from an `@ethlete/cli` older than it. */

@@ -1154,6 +1154,49 @@ describe('SketchViewComponent', () => {
     pending.fixture.destroy();
   });
 
+  it('shows the counts line and where each drawing went for a migrated page', async () => {
+    const migrationCounts = [
+      {
+        page: 'pages/catalog',
+        today: 4,
+        switches: 1,
+        subParts: 1,
+        checker: 1,
+        unsorted: 1,
+        went: [
+          { drawing: 'grid', to: null },
+          { drawing: 'search', to: { kind: 'switch' as const, name: 'state', value: 'search' } },
+          { drawing: 'az-open', to: { kind: 'sub-part' as const, part: 'components/alphabet-panel' } },
+          { drawing: 'filtered', to: { kind: 'checker' as const } },
+        ],
+      },
+    ];
+    const { root, fixture } = await render({ ...SKETCH, migrationCounts }, noComments);
+    const block = root.querySelector('[data-sk-migration] [data-mc-page]');
+    const lines = [...(block?.querySelectorAll('p, dt, dd') ?? [])].map((line) =>
+      line.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+
+    expect(lines).toEqual([
+      'pages/catalogHeute 4 Zeichnungen',
+      'Neu 1, 1 Schalter, 1 Unterteil, 1 an den Checker, 1 nicht sortiert',
+      'grid',
+      'noch nicht sortiert',
+      'search',
+      'Schalter state=search',
+      'az-open',
+      'Unterteil components/alphabet-panel',
+      'filtered',
+      'Checker',
+    ]);
+    fixture.destroy();
+
+    const plain = await render(SKETCH, noComments);
+
+    expect(plain.root.querySelector('[data-sk-migration]')).toBeNull();
+    plain.fixture.destroy();
+  });
+
   it('keeps Übernehmen disabled and names the open sub-sketch while the parent waits on it', async () => {
     const direction = { variant: 'b', decidedAt: '2026-10-27T10:00:00Z' };
     const base = { ...SKETCH, decision: undefined, direction };
