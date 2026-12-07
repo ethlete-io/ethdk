@@ -196,6 +196,14 @@ describe('reviewPromptOf', () => {
     expect(prompt).toContain('Describe that job even if the fallback repeats a label already visible nearby.');
   });
 
+  it('does not count optional content on elements of one role as drawing the role in different ways', () => {
+    const prompt = reviewPromptOf({ product: productOf([]), sketch: SKETCH, context: 'brief', shots: [] });
+
+    expect(prompt).toMatch(
+      /some carry optional content the others lack \(a secondary line, a badge, a\s+count\), are not drawn in different ways/u,
+    );
+  });
+
   it('gives the reviewer the configured UI language, product parts and general criteria', () => {
     const product = productOf(['components/badge', 'pages/home'], { noteLanguage: 'de' });
     const prompt = reviewPromptOf({ product, sketch: SKETCH, context: 'parts', shots: [] });

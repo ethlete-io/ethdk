@@ -26,7 +26,9 @@ Answer with one JSON object, nothing else:
   are in no language.
 - \`mixed\`: one \`{ text, inMerged }\` entry per group of elements with the same role that are drawn in different
   ways side by side; \`text\` is one sentence on the group. Such as controls in one row where some show only an
-  icon and some only a word, or options of one choice drawn as different kinds of control. Empty when there is none.
+  icon and some only a word, or options of one choice drawn as different kinds of control. Elements of one role
+  whose structure is the same, where some carry optional content the others lack (a secondary line, a badge, a
+  count), are not drawn in different ways. Empty when there is none.
 - In \`otherLanguage\` and \`mixed\`, \`inMerged\` is true when the same finding already shows in the "before this
   sketch" shots, false when the sketch adds it or changes it.
 - \`empty\`: true when the content covers a small part of a frame and the empty area left over is larger than the
