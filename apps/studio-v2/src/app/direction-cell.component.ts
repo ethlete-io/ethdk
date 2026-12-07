@@ -1,11 +1,13 @@
-import { NgComponentOutlet } from '@angular/common';
 import {
+  ApplicationRef,
   booleanAttribute,
   Component,
   computed,
+  createComponent,
   CSP_NONCE,
   effect,
   ElementRef,
+  EnvironmentInjector,
   inject,
   Injector,
   input,
@@ -13,11 +15,13 @@ import {
   resource,
   signal,
   Type,
+  untracked,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
+import { onDirectionChange } from './direction-changes';
 import { directionThemeInjector, DirectionThemes, directionThemeStyles } from './direction-themes';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
@@ -52,10 +56,11 @@ export type DirectionNote = { text: string; point: NotePoint | null };
         <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
       } @else if (component.error()) {
         <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ component.error() }}</p>
-      } @else if (component.value(); as loaded) {
-        <div #themeScope>
-          <ng-container *ngComponentOutlet="loaded.type; injector: loaded.injector" />
-        </div>
+      } @else if (component.hasValue()) {
+        @if (renderError(); as error) {
+          <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
+        }
+        <div #themeScope data-direction-root></div>
       }
       @for (point of points(); track $index) {
         <span
@@ -97,7 +102,7 @@ export type DirectionNote = { text: string; point: NotePoint | null };
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgComponentOutlet, BUTTON_IMPORTS, NoteBoxComponent],
+  imports: [BUTTON_IMPORTS, NoteBoxComponent],
   host: {
     class:
       'flex min-w-0 flex-col gap-space-5 rounded-control-md p-space-3 data-selected:shadow-[0_0_0_2px_var(--et-tone-fill)]',
@@ -107,6 +112,8 @@ export type DirectionNote = { text: string; point: NotePoint | null };
 })
 export class DirectionCellComponent {
   private parentInjector = inject(Injector);
+  private environmentInjector = inject(EnvironmentInjector);
+  private appRef = inject(ApplicationRef);
   private renderer = injectRenderer();
   private nonce = inject(CSP_NONCE, { optional: true });
 
@@ -126,6 +133,9 @@ export class DirectionCellComponent {
   protected placing = signal(false);
   protected noteOpen = signal(false);
   protected point = signal<NotePoint | null>(null);
+  protected renderError = signal<string | null>(null);
+  private changedAt = signal(0);
+  private entry = computed(() => this.direction().entry);
 
   protected points = computed(() => {
     const placed = this.point();
@@ -136,21 +146,37 @@ export class DirectionCellComponent {
 
   protected component = resource({
     params: () => {
-      const { entry, revision } = this.direction();
+      const entry = this.entry();
+      const changedAt = this.changedAt();
 
-      return entry ? { entry, revision } : undefined;
+      return entry ? { entry, changedAt } : undefined;
     },
     loader: ({ params }) =>
-      import(
-        /* @vite-ignore */ `/@fs${params.revision ? params.entry.replace(/\.ts$/u, `.rev-${params.revision}.ts`) : params.entry}`
-      ).then((module: { default: Type<unknown>; themes?: DirectionThemes }) => ({
-        type: module.default,
-        themes: module.themes ?? null,
-        injector: module.themes ? directionThemeInjector(module.themes, this.parentInjector) : this.parentInjector,
-      })),
+      import(/* @vite-ignore */ `/@fs${params.entry}${params.changedAt ? `?t=${params.changedAt}` : ''}`).then(
+        (module: { default: Type<unknown>; themes?: DirectionThemes }) => ({
+          type: module.default,
+          themes: module.themes ?? null,
+          injector: module.themes ? directionThemeInjector(module.themes, this.parentInjector) : this.parentInjector,
+        }),
+      ),
   });
 
   constructor() {
+    onDirectionChange((folder) => {
+      if (this.entry()?.startsWith(`${folder}/`)) this.changedAt.set(Date.now());
+    });
+
+    effect((onCleanup) => {
+      const scope = this.themeScope()?.nativeElement;
+      const loaded = this.component.hasValue() ? this.component.value() : null;
+
+      if (!scope || !loaded) return;
+
+      const created = untracked(() => this.create(scope, loaded));
+
+      onCleanup(() => created?.destroy());
+    });
+
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
       const themes = this.component.hasValue() ? this.component.value().themes : null;
@@ -191,5 +217,33 @@ export class DirectionCellComponent {
   protected stopPlacing() {
     this.placing.set(false);
     this.point.set(null);
+  }
+
+  private create(scope: HTMLElement, loaded: { type: Type<unknown>; injector: Injector }) {
+    this.renderError.set(null);
+
+    try {
+      const ref = createComponent(loaded.type, {
+        environmentInjector: this.environmentInjector,
+        elementInjector: loaded.injector,
+      });
+
+      this.renderer.appendChild(scope, ref.location.nativeElement);
+
+      try {
+        ref.changeDetectorRef.detectChanges();
+      } catch (error) {
+        ref.destroy();
+        throw error;
+      }
+
+      this.appRef.attachView(ref.hostView);
+
+      return ref;
+    } catch (error) {
+      this.renderError.set(String(error));
+
+      return null;
+    }
   }
 }

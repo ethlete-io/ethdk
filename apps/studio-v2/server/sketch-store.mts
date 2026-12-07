@@ -1,7 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { join } from 'node:path';
-import type { Plugin, ViteDevServer } from 'vite';
+import { join, relative, sep } from 'node:path';
+import { searchForWorkspaceRoot, type Plugin, type ViteDevServer } from 'vite';
 import {
   designRootOf,
   directionKeysOf,
@@ -164,36 +164,68 @@ const compilesWith = (server: ViteDevServer) => async (file: string) => {
   }
 };
 
-const REVISION_PATH = /^(?:\/@fs)?(\/.+)\.rev-\d+(\.ts)$/u;
+export const DIRECTION_CHANGED_EVENT = 'studio:direction-changed';
 
-const revisedFileOf = (id: string) => {
-  const match = REVISION_PATH.exec(id);
-  const file = match ? `${match[1]}${match[2]}` : null;
+const directionFolderOf = (designRoot: string, file: string) => {
+  const [product, area, id, direction, ...rest] = relative(designRoot, file).split(sep);
 
-  return file && existsSync(file) ? file : null;
+  return area === 'sketches' && product && id && direction && rest.length > 0
+    ? join(designRoot, product, area, id, direction)
+    : null;
 };
 
 /**
- * A direction that failed to compile is imported again under `<name>.rev-<n>.ts`: a query would skip the Angular
- * compiler, whose transform filter only takes ids ending in `.ts`.
+ * Keeps @oxc-angular/vite from reloading the page for a design file: it sends `full-reload` for every class-body
+ * edit of a component. The sketch store re-creates the one cell instead.
  */
+export const withoutDesignReloads = (plugins: Plugin[], projectRoot: string) => {
+  const designRoot = `${designRootOf(projectRoot)}${sep}`;
+
+  for (const plugin of plugins) {
+    const hook = plugin.handleHotUpdate;
+
+    if (typeof hook !== 'function') continue;
+
+    plugin.handleHotUpdate = function (ctx) {
+      if (!ctx.file.startsWith(designRoot)) return hook.call(this, ctx);
+
+      const ws = new Proxy(ctx.server.ws, {
+        get: (target, key) => (key === 'send' ? () => undefined : Reflect.get(target, key)),
+      });
+      const server = new Proxy(ctx.server, { get: (target, key) => (key === 'ws' ? ws : Reflect.get(target, key)) });
+
+      return Promise.resolve(hook.call(this, { ...ctx, server })).then(() => []);
+    };
+  }
+
+  return plugins;
+};
+
 export const sketchStore = (projectRoot: string): Plugin => ({
   name: 'studio-v2-sketch-store',
-  resolveId(id) {
-    return revisedFileOf(id) ? id.replace(/^\/@fs/u, '') : null;
-  },
-  load(id) {
-    const file = revisedFileOf(id);
+  config: (config) => ({
+    server: { fs: { allow: [searchForWorkspaceRoot(config.root ?? process.cwd()), projectRoot] } },
+  }),
+  /**
+   * No design file takes Vite's HMR path: a direction module has no importer, so Vite would reload the page for it.
+   * The cell of a changed direction re-imports it on the event instead.
+   */
+  hotUpdate: {
+    order: 'post',
+    handler({ type, file, modules, timestamp }) {
+      const designRoot = designRootOf(projectRoot);
 
-    if (!file) return null;
-    this.addWatchFile(file);
+      if (!file.startsWith(`${designRoot}${sep}`)) return undefined;
 
-    return readFileSync(file, 'utf8');
-  },
-  config: () => ({ server: { fs: { allow: [projectRoot] } } }),
-  /** The design reload drops a deleted direction from the view; an HMR update would refetch it and get a 404. */
-  hotUpdate({ type, file }) {
-    return type === 'delete' && file.startsWith(designRootOf(projectRoot)) ? [] : undefined;
+      const folder = type === 'delete' ? null : directionFolderOf(designRoot, file);
+
+      if (folder && this.environment.name === 'client') {
+        for (const module of modules) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
+        this.environment.hot.send({ type: 'custom', event: DIRECTION_CHANGED_EVENT, data: { folder } });
+      }
+
+      return [];
+    },
   },
   configureServer(server) {
     writeAgentLine(projectRoot);

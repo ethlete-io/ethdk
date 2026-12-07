@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -10,7 +11,7 @@ const config = resolve(workspace, process.env['STUDIO_V2_CONFIG'] ?? 'apps/studi
 const port = Number(process.env['STUDIO_V2_E2E_PORT'] ?? 4531);
 const shots = process.env['STUDIO_V2_E2E_SHOTS'] ?? null;
 const base = `http://127.0.0.1:${port}`;
-const scratch = join(workspace, 'tmp', `studio-v2-flow01-${process.pid}`);
+const scratch = join(tmpdir(), `studio-v2-flow01-${process.pid}`);
 const design = join(scratch, '.ethlete', 'design');
 const agentScript = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url));
 
@@ -71,6 +72,28 @@ const notesOf = (product) => {
     ? readdirSync(dir).map((name) => ({ file: join(dir, name), note: readJson(join(dir, name)) }))
     : [];
 };
+
+const appKept = async (page, what) => {
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__studioMarker === 1), `the app does not reload on ${what}`);
+};
+
+const drawingsOf = (page) => page.locator('et-direction-cell [data-direction-root] > :not(style)');
+
+const markDrawings = (page) =>
+  drawingsOf(page).evaluateAll((drawings) => {
+    for (const drawing of drawings) drawing.__drawingMarker = 1;
+  });
+
+const keptDrawings = (page) =>
+  drawingsOf(page).evaluateAll((drawings) =>
+    Object.fromEntries(
+      drawings.map((drawing) => [
+        drawing.closest('et-direction-cell').getAttribute('data-direction'),
+        drawing.__drawingMarker === 1,
+      ]),
+    ),
+  );
 
 const waitFor = async (check, what, timeout = 20000) => {
   for (const started = Date.now(); Date.now() - started < timeout; await new Promise((r) => setTimeout(r, 100))) {
@@ -204,7 +227,7 @@ const playCase = async (page, testCase, index) => {
     cells.filter(
       (cell) =>
         !cell.querySelector('[data-sk-frame] [role="alert"]') &&
-        cell.querySelector('[data-sk-frame] > div')?.firstElementChild,
+        cell.querySelector('[data-direction-root] > :not(style)'),
     ),
   );
   expect(
@@ -218,6 +241,25 @@ const playCase = async (page, testCase, index) => {
   writeFileSync(entry, drawnDirection(product));
   const cellD = page.locator('et-direction-cell[data-direction="d"]');
   await cellD.getByText(`Runde 2 ${product} d`).waitFor();
+  await appKept(page, `${product}: the round edit of d`);
+
+  await markDrawings(page);
+  writeFileSync(
+    entry,
+    drawnDirection(product)
+      .replace(`${product} d</p>`, `${product} d {{ drawn }}</p>`)
+      .replace('{}', "{\n  protected drawn = 'neu gezeichnet';\n}"),
+  );
+  await cellD.getByText(`Runde 2 ${product} d neu gezeichnet`).waitFor();
+  await appKept(page, `${product}: a class-body edit of d`);
+  const kept = await keptDrawings(page);
+  const untouched = Object.entries(kept).filter(([key]) => key !== 'd');
+  expect(
+    kept['d'] === false && untouched.length > 0 && untouched.every(([, drawingKept]) => drawingKept),
+    `${product}: a class-body edit re-creates only the drawing of d ${JSON.stringify(kept)}`,
+  );
+  writeFileSync(entry, drawnDirection(product));
+  await cellD.getByText(`Runde 2 ${product} d`, { exact: true }).waitFor();
   await waitFor(
     async () =>
       (await page.locator('[data-progress] li:not([aria-hidden])').allInnerTexts()).join(' | ') ===
@@ -364,6 +406,34 @@ const checkAgentCreate = async (page) => {
     (await page.locator('[data-round="r1"] et-direction-cell').count()) === 3,
     'the created sketch shows three directions in round 1',
   );
+  await appKept(page, 'the agent create');
+};
+
+const checkThemeColour = async (page) => {
+  const entry = join(design, 'tomflix', 'sketches', 'foundations-farben-zweit', 'a', 'direction.component.ts');
+
+  await page.locator('nav button[aria-label="foundations-farben-zweit · foundations/colors"]').click();
+  await page.locator('h2', { hasText: 'foundations/colors' }).waitFor();
+  await waitFor(async () => (await drawingsOf(page).count()) === 3, 'the three colour directions render');
+  await markDrawings(page);
+  writeFileSync(
+    entry,
+    readFileSync(entry, 'utf8').replace(
+      '<h4>Blaue Nacht</h4>',
+      '<h4>Blaue Nacht</h4><p class="tone-probe" style="color: var(--et-tone-fill)">Primär</p>',
+    ),
+  );
+  const probe = page.locator('et-direction-cell[data-direction="a"] .tone-probe');
+  await probe.waitFor();
+  const colour = await probe.evaluate((p) => getComputedStyle(p).color);
+  expect(colour === 'rgb(255, 101, 121)', `--et-tone-fill resolves to the product accent: ${colour}`);
+  await appKept(page, 'a template edit of foundations/colors a');
+  const kept = await keptDrawings(page);
+  expect(
+    kept['a'] === false && kept['b'] === true && kept['c'] === true,
+    `a template edit re-creates only the drawing of a ${JSON.stringify(kept)}`,
+  );
+  if (shots) await page.locator('[data-round="r1"]').screenshot({ path: `${shots}-cells.png` });
 };
 
 const checkUnrenderableCell = async (page) => {
@@ -374,7 +444,6 @@ const checkUnrenderableCell = async (page) => {
   expect((await cell.getByRole('button').count()) === 0, 'an unrenderable cell offers no actions');
 };
 
-mkdirSync(join(workspace, 'tmp'), { recursive: true });
 cpSync(fixture, scratch, { recursive: true });
 cpSync(join(workspace, 'node_modules', '@angular', 'core'), join(scratch, 'node_modules', '@angular', 'core'), {
   recursive: true,
@@ -407,6 +476,7 @@ try {
   );
   await page.goto(`${base}/`);
   await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  await page.evaluate(() => (window.__studioMarker = 1));
 
   const labels = await page
     .locator('nav li button')
@@ -415,6 +485,7 @@ try {
   await checkTree(page);
   if (shots) await page.locator('nav').screenshot({ path: `${shots}-tree.png` });
   await checkAgentCreate(page);
+  await checkThemeColour(page);
   await checkUnrenderableCell(page);
   await checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' });
   if (shots) await page.screenshot({ path: `${shots}-merge.png` });

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import { sketchStore } from './server/sketch-store.mts';
+import { sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -24,7 +24,10 @@ const port = Number(process.env['STUDIO_V2_PORT'] ?? 4510);
 export default defineConfig({
   root,
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v2-${port}`,
-  plugins: [angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), sketchStore(projectRoot)],
+  plugins: [
+    withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot),
+    sketchStore(projectRoot),
+  ],
   resolve: {
     tsconfigPaths: true,
     alias: sdkAliases,
