@@ -9,7 +9,7 @@ export const SWITCH_CASE_CAP = 512;
 
 export const SWITCH_COLOR_UNCHECKED = 'SWITCH-COLOR-UNCHECKED';
 
-const COLOR_SWITCHES = ['color', 'colour', 'theme'];
+export const COLOR_SWITCHES = ['color', 'colour', 'theme'];
 
 const SELF_DEFINED_TYPES = ['default', 'surface'];
 
