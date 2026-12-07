@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,8 @@ const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const tsgo = join(workspaceRoot, 'node_modules', '.bin', 'tsgo');
 const CONFIG_ERROR = /^error TS\d+:|tsconfig\.json\(\d+,\d+\): error/mu;
 const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/u;
+
+const realPathOf = (path: string) => (existsSync(path) ? realpathSync(path) : path);
 
 const sdkPaths = () => {
   const base = JSON.parse(readFileSync(join(workspaceRoot, 'tsconfig.base.json'), 'utf8')) as {
@@ -29,6 +31,7 @@ export const typeErrorsOf = (files: string[]): Map<string, string> => {
   if (!files.length) return errors;
 
   const dir = mkdtempSync(join(tmpdir(), 'studio-v2-typecheck-'));
+  const fileByRealPath = new Map(files.map((file) => [realPathOf(file), file]));
 
   try {
     const config = join(dir, 'tsconfig.json');
@@ -56,9 +59,9 @@ export const typeErrorsOf = (files: string[]): Map<string, string> => {
 
     for (const line of result.stdout.split('\n')) {
       const match = DIAGNOSTIC.exec(line.trim());
-      const file = match?.[1] && resolve(dir, match[1]);
+      const file = match?.[1] && fileByRealPath.get(realPathOf(resolve(dir, match[1])));
 
-      if (match && file && files.includes(file) && !errors.has(file)) {
+      if (match && file && !errors.has(file)) {
         errors.set(file, `in Zeile ${match[2]}: ${match[5]}`);
       }
     }
