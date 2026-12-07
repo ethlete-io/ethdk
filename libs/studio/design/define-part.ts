@@ -46,6 +46,8 @@ export type Interaction = 'hover' | 'focus-visible' | 'active' | 'disabled';
  * complete` requires the states and surfaces its `kind` and `input` need, see `Control`.
  * `motions` names each motion between two of its states, see `Motion`; a rule in `rules` can name one.
  * `unreachable` lists the state pairs no user can move between, each with its `reason`; they need no motion.
+ * `impossible` lists the combinations of `switches` values no user can reach, each with its `reason`: a case that
+ * matches every value of a `when` is not rendered.
  * `instant` is the reason every switch between two states happens at once; no pair then needs a motion.
  * `consumerAction` is the reason the part is a control whose action its consumer declares; `design complete` then
  * asks no `data-et-action` of its elements.
@@ -72,6 +74,7 @@ export type Part<TProps, TState extends string = string> = {
   states: Record<TState, TProps>;
   /** Lists render prop values that can vary independently of the named drawings. */
   switches?: { [TKey in keyof TProps]?: readonly Extract<TProps[TKey], string | number | boolean>[] };
+  impossible?: { when: { [TKey in keyof TProps]?: TProps[TKey] }; reason: string }[];
   describe: Record<TState, string>;
   styles?: string;
   frame?: (body: string, props: TProps) => string;
