@@ -24,23 +24,24 @@ const CATALOG: MigrationCountsLine = {
 };
 
 export const migrationCountsLine = (counts: MigrationCountsLine) =>
-  html`<div class="flex w-130 max-w-full min-w-0 flex-col gap-space-1" data-mc-line>
-    <p class="m-0 flex min-w-0 items-baseline gap-x-space-2 text-ui-md text-et-surface-text">
-      <span class="truncate font-ui-medium">${counts.page}</span>
-      <span class="flex-none">${labels.today(counts)}</span>
-    </p>
-    <p class="m-0 text-ui-sm text-et-surface-text-muted">${labels.fresh(counts)}</p>
-  </div>`;
+  html`<p
+    class="m-0 flex w-130 max-w-full min-w-0 items-baseline gap-x-space-2 text-ui-md text-et-surface-text"
+    data-mc-line
+  >
+    <span class="truncate font-ui-medium">${counts.page}</span>
+    <span class="flex-none text-et-surface-text-muted">${labels.today(counts)}, ${labels.after}</span>
+  </p>`;
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/migration-counts/migration-counts-line.component.ts',
   controls: {},
-  note: 'Die Zählzeile einer umgezogenen Seite: Seitenpfad, heute N Zeichnungen, darunter neu 1 und K Schalter, Unterteile, Checker, nicht sortiert.',
+  note: 'Die Zählzeile einer umgezogenen Seite: Seitenpfad, heute N Zeichnungen, danach 1 Zeichnung. Wohin die Zeichnungen gehen, zeigt nur die Liste darunter.',
   states: {
     catalog: { counts: CATALOG },
   },
   describe: {
-    catalog: 'pages/catalog mit sechs Zeichnungen; prüfe Seitenpfad, „Heute 6 Zeichnungen“ und die Zeile darunter.',
+    catalog:
+      'pages/catalog mit sechs Zeichnungen; prüfe Seitenpfad und „Heute 6 Zeichnungen, danach 1 Zeichnung“ in einer Zeile.',
   },
   render: ({ counts }: Props) => drawing({ body: migrationCountsLine(counts) }),
 });

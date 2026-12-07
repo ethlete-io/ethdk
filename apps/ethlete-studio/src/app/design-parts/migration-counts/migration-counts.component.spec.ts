@@ -31,42 +31,31 @@ const render = async (counts: MigrationCounts[]) => {
 const textOf = (element: Element) => element.textContent?.replace(/\s+/g, ' ').trim();
 
 describe('MigrationCountsComponent', () => {
-  it('draws one block per page and leaves the unsorted parts out of a sorted counts line', async () => {
+  it('draws one block per page with where each drawing went as words and the drawing name below', async () => {
     const root = await render([
       PAGE('pages/home', [{ drawing: 'hero', to: { kind: 'switch', name: 'mode', value: 'hero' } }]),
       PAGE('pages/a-very-long-page-name-for-the-settings-of-the-player', [
-        { drawing: 'open', to: null },
+        { drawing: 'open', to: { kind: 'sub-part', part: 'components/player-panel' } },
         { drawing: 'closed', to: null },
+        { drawing: 'muted', to: { kind: 'checker' } },
       ]),
     ]);
     const pages = [...root.querySelectorAll('[data-mc-page]')];
 
-    expect(pages.map((page) => textOf(page.querySelectorAll('p')[1] as Element))).toEqual([
-      'Neu 1, 1 Schalter',
-      'Neu 1, 0 Schalter, 2 nicht sortiert',
+    expect(pages.map((page) => textOf(page.querySelector('[data-mc-line]') as Element))).toEqual([
+      'pages/homeHeute 1 Zeichnung, danach 1 Zeichnung',
+      'pages/a-very-long-page-name-for-the-settings-of-the-playerHeute 3 Zeichnungen, danach 1 Zeichnung',
     ]);
-    expect([...(pages[0]?.querySelectorAll('p:first-child span') ?? [])].map(textOf)).toEqual([
-      'pages/home',
-      'Heute 1 Zeichnung',
-    ]);
+    expect([...(pages[0]?.querySelectorAll('dt, dd') ?? [])].map(textOf)).toEqual(['Schalter mode auf hero', 'hero']);
     expect([...(pages[1]?.querySelectorAll('dt, dd') ?? [])].map(textOf)).toEqual([
+      'Unterteil components/player-panel',
       'open',
       'noch nicht sortiert',
       'closed',
-      'noch nicht sortiert',
+      'an den Checker',
+      'muted',
     ]);
-  });
-
-  it('gives every page the term column of the longest drawing name', async () => {
-    const root = await render([
-      PAGE('pages/home', [{ drawing: 'hero', to: null }]),
-      PAGE('pages/player', [{ drawing: 'settings-open', to: null }]),
-    ]);
-    const widths = [...root.querySelectorAll<HTMLElement>('[data-mc-went]')].map((list) =>
-      list.style.getPropertyValue('--et-description-list-term-min-width'),
-    );
-
-    expect(widths).toEqual(['13ch', '13ch']);
+    expect(root.textContent).not.toContain('=');
   });
 
   it('draws nothing without a migrated page', async () => {

@@ -81,21 +81,38 @@ export const SKETCHES_LABELS = {
   mergePort: (merged: readonly string[]) => `Agent portiert nach Merge von ${merged.join(', ')}`,
   migration: {
     today: ({ today }: MigrationCountsLabel) => `Heute ${countOf(today, ['Zeichnung', 'Zeichnungen'])}`,
-    fresh: ({ switches, subParts, checker, unsorted }: MigrationCountsLabel) =>
-      [
-        `Neu 1, ${switches} Schalter`,
-        subParts > 0 ? countOf(subParts, ['Unterteil', 'Unterteile']) : '',
-        checker > 0 ? `${checker} an den Checker` : '',
-        unsorted > 0 ? `${unsorted} nicht sortiert` : '',
-      ]
-        .filter(Boolean)
-        .join(', '),
+    after: 'danach 1 Zeichnung',
+    sorted: ({ switches, subParts, checker }: MigrationCountsLabel) =>
+      switches + subParts + checker > 0
+        ? `${switches + subParts + checker} sortiert: ` +
+          [
+            switches > 0 ? `${switches} Schalter` : '',
+            subParts > 0 ? countOf(subParts, ['Unterteil', 'Unterteile']) : '',
+            checker > 0 ? `${checker} an den Checker` : '',
+          ]
+            .filter(Boolean)
+            .join(', ')
+        : '',
     went: (to: MigrationTarget | null) => {
       if (to === null) return 'noch nicht sortiert';
       if (to.kind === 'sub-part') return `Unterteil ${to.part}`;
-      if (to.kind === 'switch') return `Schalter ${to.name}=${to.value}`;
+      if (to.kind === 'switch') return `Schalter ${to.name} auf ${to.value}`;
+
+      return 'an den Checker';
+    },
+    kind: (to: MigrationTarget | null) => {
+      if (to === null) return 'Offen';
+      if (to.kind === 'sub-part') return 'Unterteil';
+      if (to.kind === 'switch') return 'Schalter';
 
       return 'Checker';
+    },
+    wentShort: (to: MigrationTarget | null) => {
+      if (to === null) return 'noch nicht sortiert';
+      if (to.kind === 'sub-part') return to.part;
+      if (to.kind === 'switch') return `${to.name} auf ${to.value}`;
+
+      return 'prüft der Checker';
     },
   },
   autoMerge: AUTO_MERGE,

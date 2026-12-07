@@ -51,35 +51,37 @@ export const PLAYER: MigrationCounts = {
   ],
 };
 
-const detailOf = (to: Target | null) =>
-  to === null
-    ? html`<span class="text-et-tone-text" data-et-semantic-color="warning">${labels.went(to)}</span>`
-    : labels.went(to);
+const toneOf = (to: Target | null) =>
+  to === null ? 'class="text-et-tone-text" data-et-semantic-color="warning"' : 'class="text-et-surface-text"';
 
-export const termWidthOf = (pages: MigrationCounts[]) =>
-  Math.max(0, ...pages.flatMap(({ went }) => went.map(({ drawing: name }) => name.length)));
+const detailOf = ({ drawing: name, to }: MigrationCounts['went'][number]) =>
+  html`<span class="flex min-w-0 flex-col">
+    <span ${toneOf(to)}>${labels.wentShort(to)}</span>
+    <span class="truncate text-ui-sm text-et-surface-text-muted">${name}</span>
+  </span>`;
 
-export const migrationCountsPage = (counts: MigrationCounts, termWidth = termWidthOf([counts])) => {
-  const rows = counts.went;
-  return html`<section class="flex w-130 max-w-full min-w-0 flex-col gap-space-1" data-mc-page>
+export const migrationCountsPage = (counts: MigrationCounts) =>
+  html`<section class="flex w-130 max-w-full min-w-0 flex-col gap-space-2" data-mc-page>
     ${migrationCountsLine(counts)}${
-      rows.length
+      counts.went.length
         ? descriptionList({
-            variant: 'stacked',
-            attributes: `data-mc-went style="font-size: var(--et-description-list-term-font-size); --et-description-list-term-min-width: ${termWidth}ch"`,
-            items: rows.map(({ drawing: name, to }) => ({ term: name, detail: detailOf(to) })),
+            variant: 'inline',
+            attributes: 'data-mc-went style="--et-description-list-term-min-width: 9ch"',
+            items: counts.went.map((entry) => ({
+              term: html`<span class="text-ui-sm text-et-surface-text-muted">${labels.kind(entry.to)}</span>`,
+              detail: detailOf(entry),
+            })),
           })
         : ''
     }
   </section>`;
-};
 
 export const migrationCountsPageStyles = descriptionListStyles;
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/migration-counts/migration-counts-page.component.ts',
   controls: {},
-  note: 'Eine umgezogene Seite: die Zählzeile und darunter die SDK-Beschreibungsliste gestapelt, das Ziel unter jeder Zeichnung, wohin jede Zeichnung ging; nicht sortiert in Warnfarbe.',
+  note: 'Eine umgezogene Seite: die Zählzeile und darunter die SDK-Beschreibungsliste mit der Art des Ziels links (Schalter, Unterteil, Checker, Offen) und rechts dem Ziel, der Zeichnungsname klein darunter; nicht sortiert in Warnfarbe.',
   states: {
     catalog: { counts: CATALOG },
     sorted: { counts: SORTED },
@@ -87,7 +89,7 @@ export default definePart({
   },
   describe: {
     catalog:
-      'pages/catalog mit sechs Zeichnungen, eine noch nicht sortiert; prüfe, dass grid in Warnfarbe noch nicht sortiert zeigt.',
+      'pages/catalog mit sechs Zeichnungen, eine noch nicht sortiert; prüfe die Art links, das Ziel rechts und dass grid nur klein unter „noch nicht sortiert“ steht.',
     sorted: 'Alle sechs Zeichnungen sortiert; prüfe, dass keine Zeile warnt.',
     'long-name': 'Lange Seiten- und Zeichnungsnamen; prüfe, dass sie die Breite nicht sprengen.',
   },

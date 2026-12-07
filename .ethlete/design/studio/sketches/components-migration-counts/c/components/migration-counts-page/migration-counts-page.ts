@@ -51,25 +51,21 @@ export const PLAYER: MigrationCounts = {
   ],
 };
 
-const detailOf = (to: Target | null) =>
-  to === null
-    ? html`<span class="text-et-tone-text" data-et-semantic-color="warning">${labels.went(to)}</span>`
-    : labels.went(to);
+const toneOf = (to: Target | null) =>
+  to === null ? 'class="text-et-tone-text" data-et-semantic-color="warning"' : 'class="text-et-surface-text"';
 
-const shown = (went: MigrationCounts['went']) => went.filter(({ to }) => to === null);
-
-export const termWidthOf = (pages: MigrationCounts[]) =>
-  Math.max(0, ...pages.flatMap(({ went }) => went.map(({ drawing: name }) => name.length)));
-
-export const migrationCountsPage = (counts: MigrationCounts, termWidth = termWidthOf([counts])) => {
-  const rows = shown(counts.went);
-  return html`<section class="flex w-130 max-w-full min-w-0 flex-col gap-space-1" data-mc-page>
+export const migrationCountsPage = (counts: MigrationCounts) => {
+  const rows = counts.went.filter(({ to }) => to === null);
+  return html`<section class="flex w-130 max-w-full min-w-0 flex-col gap-space-2" data-mc-page>
     ${migrationCountsLine(counts)}${
       rows.length
         ? descriptionList({
-            variant: 'inline',
-            attributes: `data-mc-went style="font-size: var(--et-description-list-term-font-size); --et-description-list-term-min-width: ${termWidth}ch"`,
-            items: rows.map(({ drawing: name, to }) => ({ term: name, detail: detailOf(to) })),
+            variant: 'stacked',
+            attributes: 'data-mc-went',
+            items: rows.map(({ drawing: name, to }) => ({
+              term: html`<span ${toneOf(to)}>${labels.went(to)}</span>`,
+              detail: html`<span class="text-ui-sm break-all text-et-surface-text-muted">${name}</span>`,
+            })),
           })
         : ''
     }
@@ -81,7 +77,7 @@ export const migrationCountsPageStyles = descriptionListStyles;
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/migration-counts/migration-counts-page.component.ts',
   controls: {},
-  note: 'Eine umgezogene Seite: die Zählzeile und darunter nur die noch nicht sortierten Zeichnungen in der SDK-Beschreibungsliste; sortierte nennt nur die Zählzeile.',
+  note: 'Eine umgezogene Seite: die Zählzeile zählt die sortierten Zeichnungen, darunter stehen nur die noch nicht sortierten, je Zeile in Warnfarbe mit dem Zeichnungsnamen klein darunter.',
   states: {
     catalog: { counts: CATALOG },
     sorted: { counts: SORTED },
@@ -89,7 +85,7 @@ export default definePart({
   },
   describe: {
     catalog:
-      'pages/catalog mit sechs Zeichnungen, eine noch nicht sortiert; prüfe, dass nur grid in Warnfarbe unter der Zählzeile steht.',
+      'pages/catalog mit sechs Zeichnungen, eine noch nicht sortiert; prüfe, dass nur „noch nicht sortiert“ mit grid klein darunter unter der Zählzeile steht.',
     sorted: 'Alle sechs Zeichnungen sortiert; prüfe, dass nur die Zählzeile bleibt.',
     'long-name': 'Lange Seiten- und Zeichnungsnamen; prüfe, dass sie die Breite nicht sprengen.',
   },

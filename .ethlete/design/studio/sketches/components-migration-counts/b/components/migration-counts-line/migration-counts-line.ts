@@ -26,18 +26,19 @@ const CATALOG: MigrationCountsLine = {
 export const migrationCountsLine = (counts: MigrationCountsLine) =>
   html`<p class="m-0 w-130 max-w-full min-w-0 text-ui-md text-et-surface-text-muted" data-mc-line>
     <span class="font-ui-medium break-all text-et-surface-text">${counts.page}</span> · ${labels.today(counts)} ·
-    ${labels.fresh(counts)}
+    ${labels.after}
   </p>`;
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/migration-counts/migration-counts-line.component.ts',
   controls: {},
-  note: 'Die Zählzeile einer umgezogenen Seite als ein Fließtext: Seitenpfad, heute N Zeichnungen, neu 1 und K Schalter, Unterteile, Checker, nicht sortiert.',
+  note: 'Die Zählzeile einer umgezogenen Seite als ein Fließtext: Seitenpfad, heute N Zeichnungen, danach 1 Zeichnung. Wohin die Zeichnungen gehen, zeigt nur die Liste darunter.',
   states: {
     catalog: { counts: CATALOG },
   },
   describe: {
-    catalog: 'pages/catalog mit sechs Zeichnungen; prüfe Seitenpfad, „Heute 6 Zeichnungen“ und die Zeile darunter.',
+    catalog:
+      'pages/catalog mit sechs Zeichnungen; prüfe den Fließtext aus Seitenpfad, „Heute 6 Zeichnungen“ und „danach 1 Zeichnung“.',
   },
   render: ({ counts }: Props) => drawing({ body: migrationCountsLine(counts) }),
 });

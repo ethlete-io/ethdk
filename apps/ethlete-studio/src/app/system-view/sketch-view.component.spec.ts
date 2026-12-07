@@ -1178,16 +1178,15 @@ describe('SketchViewComponent', () => {
     );
 
     expect(lines).toEqual([
-      'pages/catalogHeute 4 Zeichnungen',
-      'Neu 1, 1 Schalter, 1 Unterteil, 1 an den Checker, 1 nicht sortiert',
-      'grid',
+      'pages/catalogHeute 4 Zeichnungen, danach 1 Zeichnung',
       'noch nicht sortiert',
+      'grid',
+      'Schalter state auf search',
       'search',
-      'Schalter state=search',
-      'az-open',
       'Unterteil components/alphabet-panel',
+      'az-open',
+      'an den Checker',
       'filtered',
-      'Checker',
     ]);
     fixture.destroy();
 

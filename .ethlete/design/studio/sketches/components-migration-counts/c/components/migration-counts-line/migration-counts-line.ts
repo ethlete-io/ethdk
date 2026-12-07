@@ -27,19 +27,21 @@ export const migrationCountsLine = (counts: MigrationCountsLine) =>
   html`<div class="flex w-130 max-w-full min-w-0 flex-col gap-space-1" data-mc-line>
     <p class="m-0 truncate text-ui-md font-ui-medium text-et-surface-text">${counts.page}</p>
     <p class="m-0 text-ui-sm text-et-surface-text-muted">
-      <span class="text-et-surface-text">${labels.today(counts)}:</span> ${labels.fresh(counts)}
+      <span class="text-et-surface-text">${labels.today(counts)}</span
+      >${labels.sorted(counts) ? `, ${labels.sorted(counts)}` : ''}
     </p>
   </div>`;
 
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/migration-counts/migration-counts-line.component.ts',
   controls: {},
-  note: 'Die Zählzeile einer umgezogenen Seite: der Seitenpfad als Überschrift, darunter heute N Zeichnungen und neu 1 und K Schalter, Unterteile, Checker, nicht sortiert.',
+  note: 'Die Zählzeile einer umgezogenen Seite: der Seitenpfad als Überschrift, darunter heute N Zeichnungen und die Zahl der sortierten, die die Liste nicht zeigt: K Schalter, Unterteile, Checker.',
   states: {
     catalog: { counts: CATALOG },
   },
   describe: {
-    catalog: 'pages/catalog mit sechs Zeichnungen; prüfe Seitenpfad, „Heute 6 Zeichnungen“ und die Zeile darunter.',
+    catalog:
+      'pages/catalog mit sechs Zeichnungen; prüfe, dass die Zeile nur die fünf sortierten zählt und die nicht sortierte nicht nennt.',
   },
   render: ({ counts }: Props) => drawing({ body: migrationCountsLine(counts) }),
 });
