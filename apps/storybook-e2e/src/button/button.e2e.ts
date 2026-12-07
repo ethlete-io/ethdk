@@ -230,6 +230,18 @@ test.describe('button / interaction colours', () => {
   });
 });
 
+test.describe('button / disabled look', () => {
+  for (const variant of ['filled', 'outline', 'tonal', 'transparent']) {
+    test(`a disabled ${variant} button is dimmed`, async ({ page }) => {
+      const root = await openStory(page, STORY_ID, { args: { disabled: true } });
+      const button = root.locator(`button[et-button][data-variant="${variant}"]`).first();
+
+      await expect(button).toBeDisabled();
+      expect(await button.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(1);
+    });
+  }
+});
+
 test.describe('button / focus ring press state', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard activation');
 
