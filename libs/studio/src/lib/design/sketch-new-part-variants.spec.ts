@@ -85,7 +85,7 @@ const open = (target: string, part: string, variants: string, ...extra: string[]
     'R',
     '--note',
     'n',
-    ...(extra.includes('--override') ? [] : ['--product-only']),
+    ...(extra.includes('--override') ? [] : ['--product-only', '--reason', 'own look']),
     ...extra,
   );
 
@@ -127,7 +127,7 @@ describe('a new part sketch offers alternatives', { timeout: 120_000 }, () => {
 
     output();
 
-    expect(await open(target, 'components/button', 'a', '--override', '--ready')).toBe(0);
+    expect(await open(target, 'components/button', 'a', '--override', '--reason', 'own look', '--ready')).toBe(0);
     expect(found(target, 'button')?.status).toBe('ready');
   });
 

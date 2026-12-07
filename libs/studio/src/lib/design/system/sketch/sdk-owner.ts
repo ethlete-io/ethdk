@@ -1,12 +1,37 @@
 import { dirname } from 'path';
 import { isBuiltInBase } from '../base';
 import { baseProductOf, partKeyOf, ResolvedPart, ResolvedProduct } from '../resolve-product';
+import { Args } from './cli-args';
+import { SketchOwnership } from './sketch';
 import { endsInPartName, REUSABLE_LAYERS } from './sub-parts';
 
 /** What the agent says a sketch on a base-backed product is for: a product copy, a fold-back into the base, or a part for the product alone. */
 export type SketchIntent = 'override' | 'into-base' | 'product-only';
 
 type Owner = { part: ResolvedPart; exact: boolean };
+
+/**
+ * The intent and reason that `--override`, `--into-base` or `--product-only` with `--reason` state on `sketch new`,
+ * `sketch target add` and `sketch sub-part`, or why the flags do not go together.
+ */
+export const sketchIntentOf = (
+  args: Pick<Args, 'flags' | 'values'>,
+): { intent?: SketchIntent; reason?: string } | string => {
+  const asked = (['override', 'into-base', 'product-only'] as const).filter((intent) => args.flags.has(`--${intent}`));
+  const reason = args.values['--reason']?.trim() || undefined;
+
+  if (asked.length > 1) return 'pass one of --override, --into-base and --product-only';
+  if (args.values['--reason'] !== undefined && asked[0] !== 'override' && asked[0] !== 'product-only')
+    return '--reason goes with --override or --product-only: it says why the part stays in the product';
+
+  return { intent: asked[0], reason };
+};
+
+/** The ownership record a sketch keeps for an `--override` or `--product-only` on `parts`, or `undefined` for none. */
+export const ownershipOf = (options: { intent?: SketchIntent; reason?: string; parts: string[] }) =>
+  (options.intent === 'override' || options.intent === 'product-only') && options.reason
+    ? ({ kind: options.intent, reason: options.reason, parts: options.parts } satisfies SketchOwnership)
+    : undefined;
 
 const ownerIn = (base: ResolvedProduct, key: string): Owner | null => {
   const exact = base.parts.find((part) => partKeyOf(part) === key);
@@ -27,16 +52,25 @@ const ownerIn = (base: ResolvedProduct, key: string): Owner | null => {
 /**
  * Looks each target up in the product's base before a sketch opens on it, reading the base itself so a product override
  * never hides the base part. Returns the refusal that routes a base gap or a new reusable part to a sketch on the base,
- * or the lines that name an explicit `--override` or `--product-only`.
+ * or the lines that name an explicit `--override` or `--product-only`; either flag needs a `reason`.
  */
 export const sdkRouteOf = (options: {
   product: ResolvedProduct;
   keys: string[];
   intent?: SketchIntent;
+  reason?: string;
   invocation: string;
   variants: string;
 }): { refusal: string } | { notes: string[] } => {
-  const { product, keys, intent, invocation, variants } = options;
+  const { product, keys, intent, reason, invocation, variants } = options;
+
+  if ((intent === 'override' || intent === 'product-only') && !reason) {
+    const needs = `--${intent} needs --reason "<why it stays in ${product.name}>"`;
+    const without = sdkRouteOf({ ...options, intent: undefined });
+
+    return { refusal: 'refusal' in without ? `${needs} - without it: ${without.refusal}` : needs };
+  }
+
   const baseProduct = baseProductOf(product);
   const base = product.base;
 
@@ -60,13 +94,16 @@ export const sdkRouteOf = (options: {
 
     if (owner?.exact) {
       if (intent === 'override')
-        notes.push(`${key} stays a copy in ${product.name} (--override): the change does not reach ${base.name}`);
+        notes.push(
+          `${key} stays a copy in ${product.name} (--override: ${reason}): the change does not reach ${base.name}`,
+        );
       if (intent === 'override' || intent === 'into-base') continue;
 
+      const override = `--override --reason "<why ${product.name} keeps its own copy>"`;
       const alone =
         local?.origin === 'overridden'
-          ? `pass --override to sketch its copy, or --into-base to fold the copy back into ${base.name}`
-          : 'pass --override';
+          ? `pass ${override} to sketch its copy, or --into-base to fold the copy back into ${base.name}`
+          : `pass ${override}`;
 
       return {
         refusal: `${key} is the ${base.name} part ${key}: a gap in it is a change sketch on that part, never a copy in ${product.name} - ${routeOf(key)}; ${waitOf(key)}; only a look for ${product.name} alone: ${alone}`,
@@ -79,12 +116,12 @@ export const sdkRouteOf = (options: {
 
     if (intent === 'product-only') {
       notes.push(
-        `${key} is for ${product.name} only (--product-only): it does not go into ${base.name}${ownerKey ? `, whose ${ownerKey} it ends in` : ''}`,
+        `${key} is for ${product.name} only (--product-only: ${reason}): it does not go into ${base.name}${ownerKey ? `, whose ${ownerKey} it ends in` : ''}`,
       );
       continue;
     }
 
-    const general = `general: ${routeOf(key)}; only for ${product.name}: add --product-only`;
+    const general = `general: ${routeOf(key)}; only for ${product.name}: add --product-only --reason "<why it is for ${product.name} alone>"`;
 
     return {
       refusal:

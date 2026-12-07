@@ -39,11 +39,11 @@ const FLAG_HELP: Record<string, string> = {
     'a second sketch on a part that has one: it lives in its own folder and is addressed as <layer>/<name>@<sketch name>',
   '--like': 'start each variant from another part, or from a variant of the open sketch on it',
   '--override':
-    'on a base part: merge into a product copy that overrides the base, not into the base; on a product override: sketch that copy',
+    'on a base part: merge into a product copy that overrides the base, not into the base; on a product override: sketch that copy; needs --reason',
   '--into-base':
     'on a part the product overrides: start from the product copy, merge into the base and remove the copy',
   '--product-only':
-    'on a new component or element of a product with a base: the part is for this product alone; without it sketch new refuses and names the base part to change or the command that opens the new part in the base',
+    'on a new component or element of a product with a base: the part is for this product alone; without it sketch new refuses and names the base part to change or the command that opens the new part in the base; needs --reason',
   '--until-sketch':
     'on hold: the open sketch the change waits on; <base>:<layer>/<name> names a sketch on the base, so a product change waits for the base change it needs',
   '--ready':
@@ -73,7 +73,7 @@ const FLAG_HELP: Record<string, string> = {
     "on pick: the quoted chat text that tells the agent to pick; recorded as the agent's own (--by), never as a person's",
   '--replace-note': "on merge: also write --note over each target part's note",
   '--reason':
-    'why; on reject of a variant that is rejected already it sets the reason of that rejection; stored with who wrote it',
+    'why; on reject of a variant that is rejected already it sets the reason of that rejection; stored with who wrote it; with --override or --product-only: why the part stays in the product, kept in sketch.json ownership',
   '--until': 'what the pending change waits on: an open decision, a helper still to land',
   '--done': 'end the live report of the variant',
   '--reopen': 'on report or ready: move a ready sketch back to in progress; a picked one keeps its pick',

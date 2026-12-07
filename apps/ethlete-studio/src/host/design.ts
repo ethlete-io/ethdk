@@ -525,6 +525,8 @@ export type ListedSketch = {
   readyRefusal?: { lines: string[]; round: string; at: string } | null;
   /** Set from the user's "Neue Runde" until the agent starts the new round. Missing from an `@ethlete/cli` older than it. */
   roundRequest?: { requestedAt: string; comments?: string[] };
+  /** Why parts of the sketch stay in the product instead of its base: each `--override` or `--product-only` with its reason. Missing from an `@ethlete/cli` older than it. */
+  ownership?: { kind: 'override' | 'product-only'; reason: string; parts: string[] }[];
 };
 
 /** The key of the sketch's first target part; `target` names the sketch, as `pages/flows@edit` does for a direct edit. */

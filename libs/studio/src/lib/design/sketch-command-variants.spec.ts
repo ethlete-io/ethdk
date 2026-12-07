@@ -20,6 +20,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--note',
@@ -63,6 +65,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--note',
@@ -102,6 +106,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a',
       '--note',
@@ -145,6 +151,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--note',
@@ -178,6 +186,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         'elements/hero',
         '--variants',
         'a',
@@ -245,6 +255,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a',
       '--round',
@@ -276,6 +288,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a',
       '--round',
@@ -301,6 +315,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         'a',
         '--note',
@@ -341,6 +357,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--round',
@@ -408,6 +426,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a',
       '--round',
@@ -490,6 +510,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--round',
@@ -539,6 +561,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--round',
@@ -560,6 +584,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/new-part',
       '--product-only',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--round',
@@ -602,6 +628,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--round',
@@ -638,7 +666,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
     const lines = output();
 
     for (const argv of [
-      ['new', 'components/button', '--override', '--variants', 'a,b'],
+      ['new', 'components/button', '--override', '--reason', 'own look', '--variants', 'a,b'],
       ['variant', 'components/button', 'c', '--from', 'a'],
       ['report', 'components/button', '--variant', 'a', 'phone'],
       ['ready', 'components/button'],
@@ -698,7 +726,18 @@ describe('designSketch', { timeout: 120_000 }, () => {
         sketch: { layer: 'components', name: 'button' },
       }) as Sketch;
 
-    await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme');
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--reason',
+      'own look',
+      '--variants',
+      'a,b',
+      '--product',
+      'acme',
+    );
 
     expect(await write(target, 'reject', 'components/button', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toContain('usage: sketch reject <layer>/<name> --variant <key>');
@@ -770,6 +809,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         'a,b',
         '--note',
@@ -890,6 +931,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--note',
@@ -928,7 +971,18 @@ describe('designSketch', { timeout: 120_000 }, () => {
     const target = acme();
     const lines = output();
 
-    await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme');
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--reason',
+      'own look',
+      '--variants',
+      'a,b',
+      '--product',
+      'acme',
+    );
 
     expect(
       await run(target, 'reject', 'components/button', '--variant', 'a', '--by', PERSON, '--product', 'acme'),
@@ -948,7 +1002,18 @@ describe('designSketch', { timeout: 120_000 }, () => {
     const lines = output();
     const dir = join(target, DESIGN_DIR, 'acme/sketches/components-button');
 
-    await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme');
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--reason',
+      'own look',
+      '--variants',
+      'a,b',
+      '--product',
+      'acme',
+    );
 
     const file = JSON.parse(readFileSync(join(dir, 'sketch.json'), 'utf8')) as Record<string, unknown>;
 
@@ -971,7 +1036,18 @@ describe('designSketch', { timeout: 120_000 }, () => {
     const target = acme();
     const lines = output();
 
-    await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme');
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--reason',
+      'own look',
+      '--variants',
+      'a,b',
+      '--product',
+      'acme',
+    );
 
     expect(await write(target, 'report', 'components/button', 'variant', 'b', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toContain(
@@ -1007,7 +1083,18 @@ describe('designSketch', { timeout: 120_000 }, () => {
     const target = acme();
     const lines = output();
 
-    await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme');
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--reason',
+      'own look',
+      '--variants',
+      'a,b',
+      '--product',
+      'acme',
+    );
     await write(target, 'report', 'components/button', '--variant', 'b', 'phone', '--product', 'acme');
 
     const sketch = findSketch({

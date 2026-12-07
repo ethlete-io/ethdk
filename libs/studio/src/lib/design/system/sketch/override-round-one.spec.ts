@@ -81,7 +81,18 @@ describe('round 1 of an override sketch', () => {
     const target = tomflixOnTheSdk();
 
     expect(
-      await run(target, 'new', 'components/button', '--override', '--variants', 'a,b,c', '--by', 'claude-opus-5-5'),
+      await run(
+        target,
+        'new',
+        'components/button',
+        '--override',
+        '--reason',
+        'own look',
+        '--variants',
+        'a,b,c',
+        '--by',
+        'claude-opus-5-5',
+      ),
     ).toBe(0);
     expect(await drawnStatesOf(target, ['a', 'b', 'c'])).toEqual(['a filled', 'b filled', 'c filled']);
   }, 60_000);
@@ -91,7 +102,19 @@ describe('round 1 of an override sketch', () => {
     const by = ['--by', 'claude-opus-5-5'];
 
     expect(
-      await run(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--asks', 'filled-hover', ...by),
+      await run(
+        target,
+        'new',
+        'components/button',
+        '--override',
+        '--reason',
+        'own look',
+        '--variants',
+        'a,b',
+        '--asks',
+        'filled-hover',
+        ...by,
+      ),
     ).toBe(0);
     expect(await drawnStatesOf(target, ['a', 'b'])).toEqual([
       'a filled',
@@ -109,7 +132,9 @@ describe('round 1 of an override sketch', () => {
     const target = tomflixOnTheSdk();
     const by = ['--by', 'claude-opus-5-5'];
 
-    expect(await run(target, 'new', 'components/button', '--override', '--variants', 'a,b', ...by)).toBe(0);
+    expect(
+      await run(target, 'new', 'components/button', '--override', '--reason', 'own look', '--variants', 'a,b', ...by),
+    ).toBe(0);
     expect(await run(target, 'round', 'components/button', 'r1', '--asks', 'filled-hover,outline', ...by)).toBe(0);
     expect(await drawnStatesOf(target, ['a', 'b'])).toEqual([
       'a filled',
@@ -127,7 +152,20 @@ describe('round 1 of an override sketch', () => {
       'filled-hover,filled-active,filled-focus-visible,outline,outline-hover,outline-active,outline-focus-visible,tonal';
 
     expect(
-      await run(target, 'new', 'components/button', '--override', '--variants', 'a,b,c', '--asks', asks, '--by', 'x'),
+      await run(
+        target,
+        'new',
+        'components/button',
+        '--override',
+        '--reason',
+        'own look',
+        '--variants',
+        'a,b,c',
+        '--asks',
+        asks,
+        '--by',
+        'x',
+      ),
     ).toBe(1);
     expect(existsSync(join(target, DESIGN_DIR, 'tomflix/sketches/components-button'))).toBe(false);
   });

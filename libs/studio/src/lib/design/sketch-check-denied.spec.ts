@@ -42,6 +42,8 @@ const sketchLoadingOutsideFile = async () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a',
       '--name',

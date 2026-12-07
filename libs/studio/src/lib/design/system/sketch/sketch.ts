@@ -157,6 +157,8 @@ export type SketchFile = {
    * `into-base`, into the base, removing the product copy the sketch started from.
    */
   merge?: SketchMerge;
+  /** Why a target or sub-part stays in the product instead of the base: each `--override` or `--product-only` with its `--reason`. */
+  ownership?: SketchOwnership[];
   /** The compare DIFFs this sketch covers while it is open: `<state>`, or `<state>@<x>,<y>,<w>,<h>` for one region of its picture. */
   covers?: string[];
   /** The cases of the source design every live variant draws a state for, as `sketch new --cases` and `sketch cases` recorded them. */
@@ -189,6 +191,36 @@ export type SketchRoundRequest = { requestedAt: string; comments: string[] };
 export const SKETCH_MERGES = ['override', 'into-base'] as const;
 
 export type SketchMerge = (typeof SKETCH_MERGES)[number];
+
+export const SKETCH_OWNERSHIP_KINDS = ['override', 'product-only'] as const;
+
+/** A part a sketch keeps in the product although its base has or would take it, and the reason the agent gave. */
+export type SketchOwnership = { kind: (typeof SKETCH_OWNERSHIP_KINDS)[number]; reason: string; parts: string[] };
+
+/** `list` with `entry` added; an entry of the same kind and reason takes the new parts. */
+export const withOwnership = (list: SketchOwnership[] | undefined, entry: SketchOwnership): SketchOwnership[] => {
+  const same = (list ?? []).find((known) => known.kind === entry.kind && known.reason === entry.reason);
+
+  if (!same) return [...(list ?? []), entry];
+
+  return (list ?? []).map((known) =>
+    known === same ? { ...known, parts: [...new Set([...known.parts, ...entry.parts])] } : known,
+  );
+};
+
+const isOwnership = (value: unknown) =>
+  Array.isArray(value) &&
+  value.every((entry: Partial<Record<keyof SketchOwnership, unknown>> | null) => {
+    return (
+      typeof entry === 'object' &&
+      entry !== null &&
+      SKETCH_OWNERSHIP_KINDS.includes(entry.kind as SketchOwnership['kind']) &&
+      typeof entry.reason === 'string' &&
+      entry.reason.trim() !== '' &&
+      Array.isArray(entry.parts) &&
+      entry.parts.every((part) => typeof part === 'string')
+    );
+  });
 
 /** A sketch as read: `rounds` holds at least one round, and `variantInfo` names the round of every variant. */
 export type Sketch = SketchFile & {
@@ -730,6 +762,8 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     return `${file}: rounds must be a non-empty list of { key, title, note, author?: string, session?: string } with unique keys`;
   if (parsed.merge !== undefined && !SKETCH_MERGES.includes(parsed.merge))
     return `${file}: merge must be one of ${SKETCH_MERGES.join(', ')}`;
+  if (parsed.ownership !== undefined && !isOwnership(parsed.ownership))
+    return `${file}: ownership must be a list of { kind: ${SKETCH_OWNERSHIP_KINDS.join(' | ')}, reason, parts: string[] }`;
   if (parsed.hold !== undefined && !isHold(parsed.hold)) return `${file}: hold must be { until, by, heldAt }`;
   if (parsed.hold !== undefined && parsed.status !== 'in progress') return `${file}: a held sketch must be in progress`;
   if (
@@ -894,6 +928,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(Object.keys(sketch.variantInfo).length > 0 ? { variantInfo: sketch.variantInfo } : {}),
   ...(sketch.rejections && Object.keys(sketch.rejections).length > 0 ? { rejections: sketch.rejections } : {}),
   ...(sketch.merge ? { merge: sketch.merge } : {}),
+  ...(sketch.ownership && sketch.ownership.length > 0 ? { ownership: sketch.ownership } : {}),
   ...(sketch.hold ? { hold: sketch.hold } : {}),
   ...(sketch.readyContent && sketch.status === 'ready' ? { readyContent: sketch.readyContent } : {}),
   ...(sketch.readyActions && sketch.status === 'ready' ? { readyActions: sketch.readyActions } : {}),
@@ -1088,9 +1123,9 @@ const mergeProblemOf = (options: { product: ResolvedProduct; targets: string[]; 
   if (merge === 'into-base' && overridden.length === 0)
     return `--into-base: ${product.name} has no override of ${targets.join(', ')}`;
   if (merge === undefined && overridden.length > 0)
-    return `${product.name} overrides the ${baseName} base part ${overridden.join(', ')} - pass --override to sketch the product copy, or --into-base to start from it and merge into the base, which removes the copy`;
+    return `${product.name} overrides the ${baseName} base part ${overridden.join(', ')} - pass --override --reason <why> to sketch the product copy, or --into-base to start from it and merge into the base, which removes the copy`;
   if (merge !== 'override' && fromBase.length > 0 && product.base && isBuiltInBase(product.config.base ?? ''))
-    return `${fromBase.join(', ')} comes from the built-in base ${product.config.base}, which a sketch cannot merge into - pass --override`;
+    return `${fromBase.join(', ')} comes from the built-in base ${product.config.base}, which a sketch cannot merge into - pass --override --reason <why>`;
 
   return null;
 };
@@ -1193,6 +1228,7 @@ export const createSketch = (options: {
   like?: SketchSource;
   variantNotes?: Map<string, string>;
   merge?: SketchMerge;
+  ownership?: SketchOwnership;
   fromPick?: boolean;
 }): Sketch | string => {
   const { product, sketch, variants, roundTitle, roundNote, author, like, variantNotes, merge } = options;
@@ -1275,6 +1311,7 @@ export const createSketch = (options: {
     dir,
     variants: [...variants].sort(),
     ...(merge ? { merge } : {}),
+    ...(options.ownership ? { ownership: [options.ownership] } : {}),
   };
 
   writeSketchFile(created, { replace: true });
@@ -1291,8 +1328,11 @@ export const addTarget = (options: {
   sketch: Sketch;
   part: SketchTarget;
   author?: string;
+  ownership?: SketchOwnership;
+  /** Why the part cannot join after the sketch's own checks passed, or `null`; runs before anything is written. */
+  admits?: () => string | null;
 }): Sketch | string => {
-  const { product, sketch, part, author } = options;
+  const { product, sketch, part, author, ownership } = options;
   const key = partKeyOf(part);
 
   if (sketch.targets.includes(key)) return `${sketch.target} targets ${key} already`;
@@ -1321,9 +1361,17 @@ export const addTarget = (options: {
 
   if (clash) return clash;
 
+  const refused = options.admits?.() ?? null;
+
+  if (refused) return refused;
+
   for (const variant of sketch.variants) seedTarget({ product, dir: sketch.dir, variant, target: part, author });
 
-  const added: Sketch = { ...sketch, targets: [...sketch.targets, key] };
+  const added: Sketch = {
+    ...sketch,
+    targets: [...sketch.targets, key],
+    ...(ownership ? { ownership: withOwnership(sketch.ownership, ownership) } : {}),
+  };
 
   writeSketchFile(added, { base: sketch });
 
@@ -1383,7 +1431,15 @@ export const removeTarget = (options: { sketch: Sketch; part: SketchTarget }): S
   for (const variant of sketch.variants)
     rmSync(resolve(sketch.dir, variant, part.layer, part.name), { recursive: true, force: true });
 
-  const removed: Sketch = { ...sketch, targets: sketch.targets.filter((target) => target !== key) };
+  const { ownership: _ownership, ...rest } = sketch;
+  const ownership = (sketch.ownership ?? [])
+    .map((entry) => ({ ...entry, parts: entry.parts.filter((part) => part !== key) }))
+    .filter((entry) => entry.parts.length > 0);
+  const removed: Sketch = {
+    ...rest,
+    targets: sketch.targets.filter((target) => target !== key),
+    ...(ownership.length > 0 ? { ownership } : {}),
+  };
 
   writeSketchFile(removed, { base: sketch });
 

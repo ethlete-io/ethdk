@@ -88,7 +88,7 @@ const open = (target: string, part: string, variants: string, ...extra: string[]
     'R',
     '--note',
     'n',
-    ...(extra.includes('--override') ? [] : ['--product-only']),
+    ...(extra.includes('--override') ? [] : ['--product-only', '--reason', 'own look']),
     ...extra,
   );
 const found = (target: string) => {

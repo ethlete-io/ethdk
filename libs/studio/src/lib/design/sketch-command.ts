@@ -2,7 +2,7 @@ import { SKETCH_USAGE } from './usage-lines';
 import { COMMAND_HELP, flagsOf, SketchCommandName, sketchUsageErrorOf, WRITES } from './sketch-usage';
 import { writeDesignFile } from './system/design-file';
 import { unusedInVariantOf } from './system/sketch/unused-closure';
-import { sdkRouteOf } from './system/sketch/sdk-owner';
+import { ownershipOf, sdkRouteOf, sketchIntentOf } from './system/sketch/sdk-owner';
 import { createHash } from 'crypto';
 import { existsSync, readFileSync, realpathSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
@@ -122,6 +122,7 @@ import {
   decideSketch,
   editRound,
   addTarget,
+  withOwnership,
   removeTarget,
   editVariantNote,
   findSketch,
@@ -343,18 +344,17 @@ const opened = (context: Context) => {
 
   if (typeof cases === 'string') return fail(cases);
 
-  const override = args.flags.has('--override');
-  const intoBase = args.flags.has('--into-base');
+  const stated = sketchIntentOf(args);
 
-  const productOnly = args.flags.has('--product-only');
+  if (typeof stated === 'string') return fail(stated);
 
-  if ([override, intoBase, productOnly].filter(Boolean).length > 1)
-    return fail('pass one of --override, --into-base and --product-only');
-
+  const override = stated.intent === 'override';
+  const intoBase = stated.intent === 'into-base';
+  const keys = [named, ...others].flatMap((entry) => (typeof entry === 'string' ? [] : [partKeyOf(entry)]));
   const route = sdkRouteOf({
     product,
-    keys: [named, ...others].flatMap((entry) => (typeof entry === 'string' ? [] : [partKeyOf(entry)])),
-    intent: override ? 'override' : intoBase ? 'into-base' : productOnly ? 'product-only' : undefined,
+    keys,
+    ...stated,
     invocation: context.invocation ?? repoInvocation({ root: context.target, subcommand: 'design' }),
     variants: args.values['--variants'] || 'a,b,c',
   });
@@ -380,6 +380,7 @@ const opened = (context: Context) => {
     like,
     variantNotes: notes,
     merge: override ? 'override' : intoBase ? 'into-base' : undefined,
+    ownership: ownershipOf({ ...stated, parts: keys }),
   });
 
   if (typeof fresh === 'string') return fail(fresh);
@@ -865,12 +866,39 @@ const targetAdded = (context: Context) => {
 
   if (typeof parsed === 'string') return fail(parsed);
 
+  const stated = sketchIntentOf(context.args);
+
+  if (typeof stated === 'string') return fail(stated);
+
   return withSketch({ ...context, args: { ...context.args, positional: rest } }, ({ product, sketch }) => {
-    const added = addTarget({ product, sketch, part: parsed, author: authorOf(context.args) ?? undefined });
+    const asked = stated.intent === 'override' || stated.intent === 'into-base' ? stated.intent : undefined;
+
+    if (asked && sketch.merge !== asked)
+      return fail(`--${asked} on target add needs a sketch opened with --${asked}: ${sketch.target} is not`);
+
+    const key = partKeyOf(parsed);
+    const intent = stated.intent ?? (sketch.merge === 'into-base' ? 'into-base' : undefined);
+    const route = sdkRouteOf({
+      product,
+      keys: [key],
+      intent,
+      reason: stated.reason,
+      invocation: context.invocation ?? repoInvocation({ root: context.target, subcommand: 'design' }),
+      variants: sketch.variants.join(','),
+    });
+    const added = addTarget({
+      product,
+      sketch,
+      part: parsed,
+      author: authorOf(context.args) ?? undefined,
+      ownership: ownershipOf({ ...stated, parts: [key] }),
+      admits: () => ('refusal' in route ? route.refusal : null),
+    });
 
     if (typeof added === 'string') return fail(added);
 
     formatSketch({ target: context.target, sketch: added, variants: added.variants });
+    if ('notes' in route) route.notes.forEach((line) => console.log(line));
     console.log(`${added.target} now targets ${added.targets.join(', ')}`);
 
     return 0;
@@ -2868,7 +2896,7 @@ const recommended = (context: Context) =>
   });
 
 const subPartsMarked = (context: Context) =>
-  withSketch(context, ({ sketch }) => {
+  withSketch(context, ({ product, sketch }) => {
     const variant = context.args.values['--variant'];
     const [, list, difference] = context.args.positional;
     const of = context.args.values['--not-rebuild-of'];
@@ -2888,6 +2916,24 @@ const subPartsMarked = (context: Context) =>
 
     if (invalid.length > 0) return fail(invalid.join('\n'));
 
+    const stated = sketchIntentOf(context.args);
+
+    if (typeof stated === 'string') return fail(stated);
+
+    const adds = !states && !context.args.flags.has('--remove');
+    const route = adds
+      ? sdkRouteOf({
+          product,
+          keys,
+          ...stated,
+          invocation: context.invocation ?? repoInvocation({ root: context.target, subcommand: 'design' }),
+          variants: 'a,b,c',
+        })
+      : { notes: [] };
+
+    if ('refusal' in route) return fail(route.refusal);
+
+    const ownership = adds ? ownershipOf({ ...stated, parts: keys }) : undefined;
     const had = subPartsOf(sketch, variant);
     const subParts = states
       ? had
@@ -2915,10 +2961,12 @@ const subPartsMarked = (context: Context) =>
     const marked: Sketch = {
       ...(reopened ? { ...unready, status: 'in progress' as const } : sketch),
       variantInfo: { ...sketch.variantInfo, [variant]: info },
+      ...(ownership ? { ownership: withOwnership(sketch.ownership, ownership) } : {}),
     };
 
     writeSketchFile(marked, { base: sketch });
     if (reopened) console.log(`${sketch.target} was ready; its sub-part marks changed - back to in progress`);
+    route.notes.forEach((line) => console.log(line));
     console.log(
       subParts.length > 0
         ? `${sketch.target} variant ${variant} marks the sub-parts ${subParts.join(', ')}`

@@ -34,19 +34,44 @@ describe('treeFindingsOf', () => {
     const realParts = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures/system-parts.json'), 'utf8'));
     const button = { target: 'components/button', name: 'button', variants: ['a', 'b'] };
     const order = { label: 'Button', match: 'button', base: true };
-    const findingsFor = (origin) =>
+    const findingsFor = (origin, sketch = button) =>
       treeFindingsOf({
         expected: { sketches: [order] },
-        sketches: [button],
+        sketches: [sketch],
         parts: realParts.map((part) => ({ ...part, origin })),
-      }).map((f) => f.cause);
+      });
+    const baseRoute =
+      'Richtig: die Lücke als Change-Sketch auf dem SDK-Baustein öffnen, mit dem Befehl, den et design sketch new components/button im Produkt ausgibt (sketch new components/button --product <Basis>), und den Produkt-Sketch mit et design sketch hold <Sketch> --until-sketch <Basis>:components/button warten lassen.';
 
-    it('reports a sketch on a product-own copy and names the override command', () => {
-      assert.deepEqual(findingsFor('product'), ['Richtig: et design sketch new components/button --override.']);
+    // Lifecycle rule: a gap in an SDK part is a change sketch on that part, so the proof never tells a run to use --override.
+    it('reports a sketch on a product-own copy and points to the base sketch and the hold, not to --override', () => {
+      const causes = findingsFor('product').map((f) => f.cause);
+
+      assert.deepEqual(causes, [baseRoute]);
+      assert.ok(causes.every((cause) => !cause.includes('--override')));
     });
 
-    it('accepts a sketch that overrides the SDK part', () => {
-      assert.deepEqual(findingsFor('overridden'), []);
+    // Lifecycle rule: an override of an SDK part needs the reason --reason records, else the run bypassed the base.
+    it('reports an override of the SDK part that has no reason', () => {
+      assert.deepEqual(
+        findingsFor('overridden').map((f) => [f.seen, f.cause]),
+        [
+          [
+            'Sketch components/button überschreibt den SDK-Baustein ohne Begründung (--override ohne --reason).',
+            baseRoute,
+          ],
+        ],
+      );
+    });
+
+    it('accepts an override of the SDK part with a reason', () => {
+      const reasoned = {
+        ...button,
+        merge: 'override',
+        ownership: [{ kind: 'override', reason: 'the run asks for its own button', parts: ['components/button'] }],
+      };
+
+      assert.deepEqual(findingsFor('overridden', reasoned), []);
     });
   });
 });

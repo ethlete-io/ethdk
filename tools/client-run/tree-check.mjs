@@ -1,10 +1,14 @@
 /**
  * Compares what Studio's tree lists for a run with what the order asked for: each ordered sketch must show up as
  * a sketch row with the ordered number of variants.
- * An entry with `base: true` must override the SDK part: a matched sketch whose target part is a product-own copy
- * is a finding. `parts` is the `/__design/system` part list.
+ * An entry with `base: true` names an SDK part: a matched sketch whose target part is a product-own copy is a finding
+ * that points to the change sketch on the base, and so is an override of it without the reason `--reason` records in
+ * `ownership`. `parts` is the `/__design/system` part list.
  * `expected` comes from `expect.json` next to the order.
  */
+const baseRouteOf = (target) =>
+  `Richtig: die Lücke als Change-Sketch auf dem SDK-Baustein öffnen, mit dem Befehl, den et design sketch new ${target} im Produkt ausgibt (sketch new ${target} --product <Basis>), und den Produkt-Sketch mit et design sketch hold <Sketch> --until-sketch <Basis>:${target} warten lassen.`;
+
 export const treeFindingsOf = ({ expected, sketches, parts = [] }) => {
   const findings = [];
   const add = (seen, cause) => findings.push({ seen, cause });
@@ -26,12 +30,19 @@ export const treeFindingsOf = ({ expected, sketches, parts = [] }) => {
     }
     const [min, max] = order.variants ?? [1, Infinity];
     for (const sketch of found) {
-      const own =
-        order.base && parts.find((part) => `${part.layer}/${part.name}` === sketch.target)?.origin === 'product';
-      if (own)
+      const origin = order.base && parts.find((part) => `${part.layer}/${part.name}` === sketch.target)?.origin;
+      const reasoned = (sketch.ownership ?? []).some(
+        (entry) => entry.kind === 'override' && entry.reason?.trim() && entry.parts?.includes(sketch.target),
+      );
+      if (origin === 'product')
         add(
-          `Sketch ${sketch.target} ist eine eigene Kopie des Produkts, kein Override des SDK-Bausteins.`,
-          `Richtig: et design sketch new ${sketch.target} --override.`,
+          `Sketch ${sketch.target} ist eine eigene Kopie des Produkts statt eines Change-Sketches auf dem SDK-Baustein.`,
+          baseRouteOf(sketch.target),
+        );
+      if ((origin === 'overridden' || (order.base && sketch.merge === 'override')) && !reasoned)
+        add(
+          `Sketch ${sketch.target} überschreibt den SDK-Baustein ohne Begründung (--override ohne --reason).`,
+          baseRouteOf(sketch.target),
         );
       if (sketch.variants.length < min || sketch.variants.length > max)
         add(

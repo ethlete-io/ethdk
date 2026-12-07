@@ -90,6 +90,8 @@ describe('a named sketch', { timeout: 120_000 }, () => {
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         'a',
         '--name',

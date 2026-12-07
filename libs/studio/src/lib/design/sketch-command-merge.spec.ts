@@ -21,6 +21,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         variants,
         '--round',
@@ -337,7 +339,18 @@ describe('designSketch', { timeout: 120_000 }, () => {
     const target = acme();
     const lines = output();
 
-    await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme');
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--reason',
+      'own look',
+      '--variants',
+      'a,b',
+      '--product',
+      'acme',
+    );
 
     expect(
       await write(
@@ -372,7 +385,7 @@ describe('sketch covers', () => {
     const lines = output();
 
     expect(
-      await acmeWrite(target, 'new', 'components/button', '--variants', 'a,b', '--override'),
+      await acmeWrite(target, 'new', 'components/button', '--variants', 'a,b', '--override', '--reason', 'own look'),
       lines.join('\n'),
     ).toBe(0);
     expect(await acmeWrite(target, 'covers', 'components/button', 'default', 'hover@0,0,20,10')).toBe(0);
@@ -388,9 +401,10 @@ describe('sketch covers', () => {
     const target = acme();
     const lines = output();
 
-    expect(await acmeWrite(target, 'new', 'components/button', '--variants', 'a', '--override'), lines.join('\n')).toBe(
-      0,
-    );
+    expect(
+      await acmeWrite(target, 'new', 'components/button', '--variants', 'a', '--override', '--reason', 'own look'),
+      lines.join('\n'),
+    ).toBe(0);
     expect(await acmeWrite(target, 'covers', 'components/button', 'hover@0,0,20')).toBe(1);
     expect(lines.pop()).toContain('has no region');
     expect(await run(target, 'covers', 'components/button', 'default', '--product', 'acme')).toBe(2);
@@ -413,12 +427,24 @@ describe('sketch covers with several targets', () => {
     const target = acme();
     const lines = output();
 
-    expect(await acmeWrite(target, 'new', 'components/button', '--variants', 'a', '--override'), lines.join('\n')).toBe(
-      0,
-    );
+    expect(
+      await acmeWrite(target, 'new', 'components/button', '--variants', 'a', '--override', '--reason', 'own look'),
+      lines.join('\n'),
+    ).toBe(0);
     expect(await acmeWrite(target, 'covers', 'components/button', 'default', 'components/button:hover')).toBe(0);
     expect(coversOf(target)).toEqual(['default', 'components/button:hover']);
-    expect(await acmeWrite(target, 'target', 'add', 'components/button', 'components/card')).toBe(0);
+    expect(
+      await acmeWrite(
+        target,
+        'target',
+        'add',
+        'components/button',
+        'components/card',
+        '--override',
+        '--reason',
+        'own look',
+      ),
+    ).toBe(0);
     expect(await acmeWrite(target, 'covers', 'components/button', 'default')).toBe(2);
     expect(lines.pop()).toContain('names no part');
     expect(await acmeWrite(target, 'covers', 'components/button', 'components/other:default')).toBe(2);
@@ -436,7 +462,7 @@ describe('sketch target add', () => {
     const lines = output();
 
     expect(
-      await acmeWrite(target, 'new', 'components/button', '--variants', 'a,b', '--override'),
+      await acmeWrite(target, 'new', 'components/button', '--variants', 'a,b', '--override', '--reason', 'own look'),
       lines.join('\n'),
     ).toBe(0);
     lines.length = 0;
@@ -447,7 +473,18 @@ describe('sketch target add', () => {
   it('adds a part to targets, seeds it into each variant, and list shows it', async () => {
     const { target, lines } = await start();
 
-    expect(await acmeWrite(target, 'target', 'add', 'components/button', 'components/card')).toBe(0);
+    expect(
+      await acmeWrite(
+        target,
+        'target',
+        'add',
+        'components/button',
+        'components/card',
+        '--override',
+        '--reason',
+        'own look',
+      ),
+    ).toBe(0);
     expect(
       findSketch({
         productDir: join(target, DESIGN_DIR, 'acme'),
@@ -470,7 +507,9 @@ describe('sketch target add', () => {
 
     expect(await acmeWrite(target, 'target', 'add', 'components/button', 'components/button')).toBe(1);
     expect(lines.pop()).toContain('targets components/button already');
-    expect(await acmeWrite(target, 'new', 'components/card', '--override', '--variants', 'a')).toBe(0);
+    expect(
+      await acmeWrite(target, 'new', 'components/card', '--override', '--reason', 'own look', '--variants', 'a'),
+    ).toBe(0);
     expect(await acmeWrite(target, 'target', 'add', 'components/button', 'components/card')).toBe(1);
     expect(lines.pop()).toContain('components/card already has an open sketch');
     expect(await acmeWrite(target, 'target', 'add', 'components/button', 'nonsense')).toBe(1);
@@ -488,13 +527,24 @@ describe('sketch target remove', () => {
     const lines = output();
 
     expect(
-      await acmeWrite(target, 'new', 'components/button', '--variants', 'a,b', '--override'),
+      await acmeWrite(target, 'new', 'components/button', '--variants', 'a,b', '--override', '--reason', 'own look'),
       lines.join('\n'),
     ).toBe(0);
 
     const before = jsonOf(target, 'components-button');
 
-    expect(await acmeWrite(target, 'target', 'add', 'components/button', 'components/card')).toBe(0);
+    expect(
+      await acmeWrite(
+        target,
+        'target',
+        'add',
+        'components/button',
+        'components/card',
+        '--override',
+        '--reason',
+        'own look',
+      ),
+    ).toBe(0);
     expect(jsonOf(target, 'components-button')).not.toBe(before);
     expect(await acmeWrite(target, 'target', 'remove', 'components/button', 'components/card')).toBe(0);
     expect(jsonOf(target, 'components-button')).toBe(before);
@@ -505,9 +555,10 @@ describe('sketch target remove', () => {
     const target = acme();
     const lines = output();
 
-    expect(await acmeWrite(target, 'new', 'components/button', '--variants', 'a', '--override'), lines.join('\n')).toBe(
-      0,
-    );
+    expect(
+      await acmeWrite(target, 'new', 'components/button', '--variants', 'a', '--override', '--reason', 'own look'),
+      lines.join('\n'),
+    ).toBe(0);
     expect(await acmeWrite(target, 'target', 'remove', 'components/button', 'components/button')).toBe(1);
     expect(await acmeWrite(target, 'target', 'remove', 'components/button', 'components/card')).toBe(1);
     expect(lines.pop()).toContain('does not target components/card');
@@ -517,7 +568,10 @@ describe('sketch target remove', () => {
     const target = acme();
     const lines = output();
 
-    expect(await acmeWrite(target, 'new', 'elements/hero', '--variants', 'a', '--override'), lines.join('\n')).toBe(0);
+    expect(
+      await acmeWrite(target, 'new', 'elements/hero', '--variants', 'a', '--override', '--reason', 'own look'),
+      lines.join('\n'),
+    ).toBe(0);
 
     const before = jsonOf(target, 'elements-hero');
 
@@ -531,9 +585,10 @@ describe('sketch target remove', () => {
     const target = acme();
     const lines = output();
 
-    expect(await acmeWrite(target, 'new', 'components/button', '--variants', 'a', '--override'), lines.join('\n')).toBe(
-      0,
-    );
+    expect(
+      await acmeWrite(target, 'new', 'components/button', '--variants', 'a', '--override', '--reason', 'own look'),
+      lines.join('\n'),
+    ).toBe(0);
 
     const before = jsonOf(target, 'components-button');
 
@@ -551,7 +606,7 @@ describe('sketch new --name', () => {
     const lines = output();
     const sketches = join(target, DESIGN_DIR, 'acme/sketches');
     const open = (...argv: string[]) =>
-      write(target, 'new', 'components/card', '--override', ...argv, '--product', 'acme');
+      write(target, 'new', 'components/card', '--override', '--reason', 'own look', ...argv, '--product', 'acme');
 
     expect(await open('--variants', 'a')).toBe(0);
     expect(await open('--variants', 'x', '--name', 'alt')).toBe(0);
@@ -578,7 +633,20 @@ describe('a sketches folder that holds only generated tsconfigs', { timeout: 120
     const leftover = join(target, DESIGN_DIR, 'acme/sketches/pages-sketches.change-crop');
     const real = join(target, DESIGN_DIR, 'acme/sketches/components-card');
 
-    expect(await write(target, 'new', 'components/card', '--override', '--variants', 'a', '--product', 'acme')).toBe(0);
+    expect(
+      await write(
+        target,
+        'new',
+        'components/card',
+        '--override',
+        '--reason',
+        'own look',
+        '--variants',
+        'a',
+        '--product',
+        'acme',
+      ),
+    ).toBe(0);
 
     mkdirSync(join(leftover, 'a'), { recursive: true });
     writeFileSync(join(leftover, 'tsconfig.json'), '{}');
@@ -618,6 +686,8 @@ describe('designSketch new under noteLanguage', { timeout: 120_000 }, () => {
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a',
       '--round',

@@ -718,13 +718,20 @@ override never hides the base part. A gap in a base part is a change sketch on t
 `et design sketch new components/input --product studio` refuses, names the base part and prints the command that opens
 the sketch on the base (`et design sketch new components/input --product sdk --variants a,b --by <model id>`). A new
 component or element whose name ends in a base part's name (`components/search-input`) is refused the same way. A new
-component or element needs its intent: a part every product may use opens on the base, and `--product-only` opens one
-for this product alone; the output names the flag. A base installed from a package (`@ethlete/components`) is changed in
-the checkout that ships it.
+component or element needs its intent: a part every product may use opens on the base, and
+`--product-only --reason "<why>"` opens one for this product alone; the output names the flag. A base installed from a
+package (`@ethlete/components`) is changed in the checkout that ships it. `sketch target add` and `sketch sub-part` look
+their new parts up the same way and take the same flags.
 
-`sketch new … --override` opens a base part as a product override instead, and the merge writes a product copy. When the
-product overrides the part already, `--override` sketches the product copy, and `--into-base` starts from the copy, merges
-into the base and removes the copy with its `merged.json` entry. A part of a built-in base takes `--override` only.
+`sketch new … --override --reason "<why>"` opens a base part as a product override instead, and the merge writes a
+product copy. When the product overrides the part already, `--override` sketches the product copy, and `--into-base`
+starts from the copy, merges into the base and removes the copy with its `merged.json` entry. A part of a built-in base
+takes `--override` only.
+
+`--override` and `--product-only` need `--reason`: without it the command refuses and names the base part and the
+command that opens the sketch on the base. `sketch.json` keeps each reason under `ownership`
+(`[{ kind: "override" | "product-only", reason, parts }]`), and `sketch list --json` and Studio's sketch listing carry
+it. On `sketch target add`, `--override` and `--into-base` need a sketch opened with the same flag.
 
 A part holds one open sketch, or one per name: `sketch new components/card --name alt --variants x` opens a second one
 next to the first, in its own folder (`sketches/components-card.alt`), with its own `sketch.json` and the id

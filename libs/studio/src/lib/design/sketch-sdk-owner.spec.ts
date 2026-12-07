@@ -18,20 +18,31 @@ describe('the SDK owner of a part sketch new opens', () => {
 
     expect(await write(target, 'new', 'components/icon-button', '--variants', 'a,b', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toBe(
-      'components/icon-button ends in the acme-base part components/button: a gap in it is a change sketch on that part, never a copy in acme - et design sketch new components/button --product acme-base --variants a,b --by <model id>; a new part that is no button: say where it goes - general: et design sketch new components/icon-button --product acme-base --variants a,b --by <model id>; only for acme: add --product-only',
+      'components/icon-button ends in the acme-base part components/button: a gap in it is a change sketch on that part, never a copy in acme - et design sketch new components/button --product acme-base --variants a,b --by <model id>; a new part that is no button: say where it goes - general: et design sketch new components/icon-button --product acme-base --variants a,b --by <model id>; only for acme: add --product-only --reason "<why it is for acme alone>"',
     );
 
     expect(await write(target, 'new', 'components/button', '--variants', 'a,b', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toBe(
-      'components/button is the acme-base part components/button: a gap in it is a change sketch on that part, never a copy in acme - et design sketch new components/button --product acme-base --variants a,b --by <model id>; a sketch in acme that needs the change waits for it: et design sketch hold <that sketch> --until-sketch acme-base:components/button --by <model id>; only a look for acme alone: pass --override to sketch its copy, or --into-base to fold the copy back into acme-base',
+      'components/button is the acme-base part components/button: a gap in it is a change sketch on that part, never a copy in acme - et design sketch new components/button --product acme-base --variants a,b --by <model id>; a sketch in acme that needs the change waits for it: et design sketch hold <that sketch> --until-sketch acme-base:components/button --by <model id>; only a look for acme alone: pass --override --reason "<why acme keeps its own copy>" to sketch its copy, or --into-base to fold the copy back into acme-base',
     );
     expect(existsSync(sketchesOf(target, 'acme'))).toBe(false);
 
     expect(
-      await write(target, 'new', 'components/icon-button', '--variants', 'a,b', '--product-only', '--product', 'acme'),
+      await write(
+        target,
+        'new',
+        'components/icon-button',
+        '--variants',
+        'a,b',
+        '--product-only',
+        '--reason',
+        'only acme has icon buttons',
+        '--product',
+        'acme',
+      ),
     ).toBe(0);
     expect(lines[0]).toBe(
-      'components/icon-button is for acme only (--product-only): it does not go into acme-base, whose components/button it ends in',
+      'components/icon-button is for acme only (--product-only: only acme has icon buttons): it does not go into acme-base, whose components/button it ends in',
     );
   });
 
@@ -42,7 +53,7 @@ describe('the SDK owner of a part sketch new opens', () => {
 
     expect(await write(target, 'new', 'components/window-control', '--variants', 'a,b', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toBe(
-      'components/window-control is no part of acme-base: say where the new part goes - general: et design sketch new components/window-control --product acme-base --variants a,b --by <model id>; only for acme: add --product-only',
+      'components/window-control is no part of acme-base: say where the new part goes - general: et design sketch new components/window-control --product acme-base --variants a,b --by <model id>; only for acme: add --product-only --reason "<why it is for acme alone>"',
     );
     expect(await write(target, 'new', 'components/card', '--variants', 'a', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toContain(
@@ -92,5 +103,112 @@ describe('the SDK owner of a part sketch new opens', () => {
 
     expect(await write(target, 'discard', 'components/card', '--product', 'acme-base')).toBe(0);
     expect(holdTargetEndOf(hero())).toBe('discarded');
+  });
+});
+
+describe('the SDK base lookup of sketch sub-part and sketch target add, and the reason of an escape', () => {
+  afterEach(resetSketchMocks);
+
+  const sketchOf = (target: string, layer: 'components' | 'elements', name: string) =>
+    findSketch({ productDir: join(target, DESIGN_DIR, 'acme'), product: 'acme', sketch: { layer, name } }) as Sketch;
+
+  // Lifecycle rule: every part is looked up in the SDK base first, also a sub-part a sketch marks.
+  it('refuses a sub-part that ends in a base part, names the base command, and keeps a product-only reason', async () => {
+    const target = acme();
+    const lines = output();
+
+    expect(await write(target, 'new', 'elements/hero', '--variants', 'a', '--note', 'n', '--product', 'acme')).toBe(0);
+    expect(
+      await write(target, 'sub-part', 'elements/hero', 'components/hero-card', '--variant', 'a', '--product', 'acme'),
+    ).toBe(1);
+    expect(lines.pop()).toContain(
+      'components/hero-card ends in the acme-base part components/card: a gap in it is a change sketch on that part, never a copy in acme - et design sketch new components/card --product acme-base --variants a,b,c --by <model id>',
+    );
+    expect(sketchOf(target, 'elements', 'hero').variantInfo['a']?.subParts).toBeUndefined();
+
+    expect(
+      await write(
+        target,
+        'sub-part',
+        'elements/hero',
+        'components/hero-card',
+        '--variant',
+        'a',
+        '--product-only',
+        '--reason',
+        'only the hero shows it',
+        '--product',
+        'acme',
+      ),
+    ).toBe(0);
+    expect(sketchOf(target, 'elements', 'hero').ownership).toEqual([
+      { kind: 'product-only', reason: 'only the hero shows it', parts: ['components/hero-card'] },
+    ]);
+  });
+
+  // Lifecycle rule: a gap in an SDK part is a change sketch on that part, also when target add brings it in.
+  it('refuses a target add of a base part without --override and keeps each override reason', async () => {
+    const target = acme();
+    const lines = output();
+    const reason = 'acme keeps its own button';
+
+    expect(
+      await write(
+        target,
+        'new',
+        'components/button',
+        '--override',
+        '--reason',
+        reason,
+        '--variants',
+        'a',
+        '--product',
+        'acme',
+      ),
+    ).toBe(0);
+    expect(await write(target, 'target', 'add', 'components/button', 'components/card', '--product', 'acme')).toBe(1);
+    expect(lines.pop()).toContain(
+      'components/card is the acme-base part components/card: a gap in it is a change sketch on that part, never a copy in acme - et design sketch new components/card --product acme-base --variants a --by <model id>',
+    );
+    expect(sketchOf(target, 'components', 'button').targets).toEqual(['components/button']);
+
+    expect(
+      await write(
+        target,
+        'target',
+        'add',
+        'components/button',
+        'components/card',
+        '--override',
+        '--reason',
+        'acme cards stay square',
+        '--product',
+        'acme',
+      ),
+    ).toBe(0);
+    expect(sketchOf(target, 'components', 'button').ownership).toEqual([
+      { kind: 'override', reason, parts: ['components/button'] },
+      { kind: 'override', reason: 'acme cards stay square', parts: ['components/card'] },
+    ]);
+  });
+
+  // Lifecycle rule: an escape from the SDK base needs a reason, and its refusal names the base part and the base command.
+  it('refuses --override and --product-only without a reason and names the base part and the base command', async () => {
+    const target = acme();
+    const lines = output();
+
+    expect(await write(target, 'new', 'components/button', '--override', '--variants', 'a', '--product', 'acme')).toBe(
+      1,
+    );
+    expect(lines.pop()).toMatch(
+      /^--override needs --reason "<why it stays in acme>" - without it: components\/button is the acme-base part components\/button: .* et design sketch new components\/button --product acme-base --variants a --by <model id>;/u,
+    );
+    expect(
+      await write(target, 'new', 'components/icon-button', '--product-only', '--variants', 'a,b', '--product', 'acme'),
+    ).toBe(1);
+    expect(lines.pop()).toMatch(
+      /^--product-only needs --reason "<why it stays in acme>" - without it: components\/icon-button ends in the acme-base part components\/button: .* et design sketch new components\/button --product acme-base --variants a,b --by <model id>;/u,
+    );
+    expect(existsSync(sketchesOf(target, 'acme'))).toBe(false);
   });
 });

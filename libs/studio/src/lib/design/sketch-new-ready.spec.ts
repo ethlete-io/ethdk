@@ -79,6 +79,8 @@ const open = (target: string, ...extra: string[]) =>
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a',
       '--name',

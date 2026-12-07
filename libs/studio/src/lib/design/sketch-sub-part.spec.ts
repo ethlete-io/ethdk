@@ -176,7 +176,18 @@ describe('a sub-part an exploration variant builds', () => {
       designSketch({ target: hero.target, argv: [...argv, '--by', 'claude-opus-5-5'], invocation: 'et design' });
 
     expect(await sketch('sub-part', 'elements/hero', 'pages/hero-page', '--variant', 'c')).toBe(1);
-    expect(await sketch('sub-part', 'elements/hero', 'components/hero-slider', '--variant', 'c')).toBe(0);
+    expect(
+      await sketch(
+        'sub-part',
+        'elements/hero',
+        'components/hero-slider',
+        '--variant',
+        'c',
+        '--product-only',
+        '--reason',
+        'own look',
+      ),
+    ).toBe(0);
     expect(hero.reread().variantInfo['c']?.subParts).toEqual(['components/hero-slider']);
     expect(await sketch('sub-part', 'elements/hero', 'components/hero-slider', '--variant', 'c', '--remove')).toBe(0);
     expect(hero.reread().variantInfo['c']?.subParts).toBeUndefined();
@@ -256,7 +267,18 @@ describe('a sub-part an exploration variant builds', () => {
     expect(
       await designSketch({
         target: hero.target,
-        argv: ['sub-part', 'elements/hero', 'components/hero-poster', '--variant', 'c', '--by', 'claude-opus-5-5'],
+        argv: [
+          'sub-part',
+          'elements/hero',
+          'components/hero-poster',
+          '--variant',
+          'c',
+          '--product-only',
+          '--reason',
+          'own look',
+          '--by',
+          'claude-opus-5-5',
+        ],
         invocation: 'et design',
       }),
     ).toBe(0);
@@ -276,7 +298,17 @@ describe('a sub-part an exploration variant builds', () => {
 
     expect(await sketch(...slider, '--variant', 'c', '--not-rebuild-of', 'sdk:slider')).toBe(1);
     expect(
-      await sketch(...slider, 'poster carousel, no value input', '--variant', 'c', '--not-rebuild-of', 'sdk:slider'),
+      await sketch(
+        ...slider,
+        'poster carousel, no value input',
+        '--variant',
+        'c',
+        '--not-rebuild-of',
+        'sdk:slider',
+        '--product-only',
+        '--reason',
+        'own look',
+      ),
     ).toBe(0);
     expect(hero.reread().variantInfo['c']?.notRebuilds).toEqual([
       { part: 'components/hero-slider', of: 'sdk:slider', difference: 'poster carousel, no value input' },

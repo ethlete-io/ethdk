@@ -46,6 +46,8 @@ describe('sketch check on a variant left as the stub sketch new wrote', () => {
         'new',
         'components/stubbed',
         '--product-only',
+        '--reason',
+        'own look',
         '--variants',
         'a,b',
         '--round',

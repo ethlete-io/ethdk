@@ -50,6 +50,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         'a,b',
         '--round',
@@ -62,7 +64,18 @@ describe('designSketch', { timeout: 120_000 }, () => {
       '--round needs --note "<what the round shows>" - sketch ready refuses a round without a note',
     );
     expect(
-      await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme'),
+      await write(
+        target,
+        'new',
+        'components/button',
+        '--override',
+        '--reason',
+        'own look',
+        '--variants',
+        'a,b',
+        '--product',
+        'acme',
+      ),
     ).toBe(0);
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toContain('round r1 has no note - set it with: sketch round components/button r1 --note');
@@ -86,6 +99,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         'a,b',
         '--round',
@@ -119,6 +134,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         'a,b',
         '--round',
@@ -234,6 +251,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--round',
@@ -266,7 +285,18 @@ export default definePart({
     const lines = output();
 
     expect(
-      await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme'),
+      await write(
+        target,
+        'new',
+        'components/button',
+        '--override',
+        '--reason',
+        'own look',
+        '--variants',
+        'a,b',
+        '--product',
+        'acme',
+      ),
     ).toBe(0);
 
     const next = lines.slice(lines.indexOf('Next:'));
@@ -299,6 +329,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--note',
@@ -335,6 +367,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a',
       '--note',
@@ -380,6 +414,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a',
       '--note',
@@ -413,6 +449,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--note',
@@ -438,6 +476,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--note',
@@ -469,6 +509,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--note',
@@ -504,6 +546,8 @@ export default definePart({
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         'a,b',
         '--note',
@@ -539,6 +583,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--note',
@@ -568,6 +614,8 @@ export default definePart({
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         'a,b',
         '--variant-note',
@@ -583,6 +631,8 @@ export default definePart({
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         'a,b',
         '--variant-note',
@@ -613,7 +663,18 @@ export default definePart({
     const part = join(target, DESIGN_DIR, 'acme/components/button/shared');
     mkdirSync(part, { recursive: true });
     writeFileSync(join(part, 'data.ts'), 'export const rows = [];\n');
-    await write(target, 'new', 'components/button', '--override', '--variants', 'a', '--product', 'acme');
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--reason',
+      'own look',
+      '--variants',
+      'a',
+      '--product',
+      'acme',
+    );
 
     expect(lines.slice(lines.indexOf('Next:') - 2, lines.indexOf('Next:'))).toEqual([
       '  shared by every variant, imported as @shared/<path>; edit it here, not in a copy:',
@@ -630,6 +691,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a',
       '--note',
@@ -657,6 +720,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--round',
@@ -691,7 +756,9 @@ export default definePart({
 
     vi.stubEnv('CLAUDE_CODE_SESSION_ID', 'client-session');
     vi.stubEnv('CODEX_THREAD_ID', 'maintainer-session');
-    expect(await command('new', part, '--override', '--variants', 'a,b', '--note', 'Pill')).toBe(0);
+    expect(
+      await command('new', part, '--override', '--reason', 'own look', '--variants', 'a,b', '--note', 'Pill'),
+    ).toBe(0);
 
     vi.stubEnv('CLAUDE_CODE_SESSION_ID', '');
     expect(await command('variant', part, 'c', '--from', 'a')).toBe(0);
@@ -724,6 +791,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--note',
@@ -790,6 +859,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--round',
@@ -816,6 +887,8 @@ export default definePart({
       'new',
       'components/button',
       '--override',
+      '--reason',
+      'own look',
       '--variants',
       'a,b',
       '--round',
@@ -888,7 +961,18 @@ export default definePart({
       return file;
     };
 
-    await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme');
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--reason',
+      'own look',
+      '--variants',
+      'a,b',
+      '--product',
+      'acme',
+    );
     mkdirSync(comments, { recursive: true });
 
     const { createdAt } = findSketch({
@@ -943,7 +1027,18 @@ export default definePart({
     const productDir = join(target, DESIGN_DIR, 'acme');
     const comments = join(productDir, 'comments');
 
-    await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme');
+    await write(
+      target,
+      'new',
+      'components/button',
+      '--override',
+      '--reason',
+      'own look',
+      '--variants',
+      'a,b',
+      '--product',
+      'acme',
+    );
     mkdirSync(comments, { recursive: true });
 
     const sketch = findSketch({
@@ -1025,7 +1120,9 @@ export default definePart({
     const target = acme();
     const lines = output();
 
-    expect(await write(target, 'new', 'components/button', '--override', '--variants', 'a,b')).toBe(1);
+    expect(
+      await write(target, 'new', 'components/button', '--override', '--reason', 'own look', '--variants', 'a,b'),
+    ).toBe(1);
     expect(lines.pop()).toBe('more than one product - pass --product <name>; config.json declares acme-base, acme.');
     expect(
       await write(
@@ -1033,6 +1130,8 @@ export default definePart({
         'new',
         'components/button',
         '--override',
+        '--reason',
+        'own look',
         '--variants',
         'a,b',
         '--note',
@@ -1096,7 +1195,18 @@ export default definePart({
       );
 
     expect(
-      await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme'),
+      await write(
+        target,
+        'new',
+        'components/button',
+        '--override',
+        '--reason',
+        'own look',
+        '--variants',
+        'a,b',
+        '--product',
+        'acme',
+      ),
     ).toBe(0);
     withPick();
     expect(await write(target, 'merge', 'components/button', '--product', 'acme')).toBe(1);
