@@ -1,27 +1,51 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const planPath = join(repoRoot, 'plans/studio-v2/plan.md');
 const sessionsScript = join(repoRoot, '.agents/skills/ethlete-agent-sessions/agent-sessions.mjs');
 
-const usage = 'usage: node tools/scripts/start-step.mjs <step id> (--session <builder session> | --dry-run)';
+const usage = 'usage: node tools/scripts/start-step.mjs <step id> [--dry-run]';
 
 const parseArgs = (argv) => {
-  const options = { id: undefined, session: undefined, dryRun: false };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
+  const options = { id: undefined, dryRun: false };
+  for (const arg of argv) {
     if (arg === '--dry-run') options.dryRun = true;
-    else if (arg === '--session') options.session = argv[++i];
-    else if (!options.id) options.id = arg;
+    else if (!options.id && !arg.startsWith('-')) options.id = arg;
     else throw new Error(`unknown argument: ${arg}\n${usage}`);
   }
-  if (!options.id || (!options.session && !options.dryRun)) throw new Error(usage);
+  if (!options.id) throw new Error(usage);
   return options;
 };
+
+const tmux = (...args) => spawnSync('tmux', args, { encoding: 'utf8' });
+
+const ownSession = () =>
+  process.env.TMUX_PANE ? tmux('display-message', '-p', '-t', process.env.TMUX_PANE, '#S').stdout.trim() : '';
+
+const agentSessionsOfRepo = () => {
+  const suffix = `@${basename(repoRoot)}`;
+  return tmux('list-sessions', '-F', '#S')
+    .stdout.split('\n')
+    .filter((session) => session.endsWith(suffix) && !session.startsWith('mailbox-dispatch@'));
+};
+
+const findBuilder = (caller) => {
+  const sessions = agentSessionsOfRepo();
+  const marked = sessions.filter(
+    (session) => tmux('show-options', '-v', '-t', `=${session}:`, '@ethlete_role').stdout.trim() === 'builder',
+  );
+  const candidates = marked.length ? marked : sessions.filter((session) => session !== caller);
+  if (candidates.length !== 1) {
+    throw new Error(`cannot tell the builder session; candidates: ${candidates.join(', ') || 'none'}`);
+  }
+  return candidates[0];
+};
+
+const senderName = (session) => session.replace(/@[^@]*$/, '');
 
 const sectionLines = (lines, start) => {
   const level = lines[start].match(/^#+/)[0].length;
@@ -58,9 +82,12 @@ const main = () => {
     return;
   }
 
+  const caller = ownSession();
+  if (!caller) throw new Error('run start-step inside the tmux session of the doc agent');
+  const builder = findBuilder(caller);
   const result = spawnSync(
     process.execPath,
-    [sessionsScript, 'restart', options.session, '--role', 'builder', prompt],
+    [sessionsScript, 'send', senderName(caller), '--to', senderName(builder), prompt],
     { cwd: repoRoot, stdio: 'inherit' },
   );
   process.exitCode = result.status ?? 1;
