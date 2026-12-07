@@ -1,5 +1,16 @@
 # @ethlete/core
 
+## 5.0.0-next.90
+
+### Minor Changes
+
+- Stream consent gates can show a localized Cookie settings button that opens the configured consent manager.
+
+### Patch Changes
+
+- `signalElementScrollState` avoids measuring scroll overflow during Angular rendering.
+- `signalElementScrollState` measures scroll overflow synchronously again, as before the change to read it when the `ResizeObserver` reports.
+
 ## 5.0.0-next.89
 
 ### Patch Changes

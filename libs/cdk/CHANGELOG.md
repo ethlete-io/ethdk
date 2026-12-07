@@ -1,5 +1,11 @@
 # @ethlete/cdk
 
+## 5.0.0-next.72
+
+### Patch Changes
+
+- `migrate-from-cdk` knows the new `et-stream-consent-actions` class of `@ethlete/components`.
+
 ## 5.0.0-next.71
 
 ### Patch Changes
