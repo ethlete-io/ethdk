@@ -14,7 +14,7 @@ an open point is marked OPEN.
   component; the agent fills template and styles. A variant imports only `@ethlete/components`, the product's merged
   parts and its sample data; anything else is a compile error shown in the cell. "Bereit" is a tool action that refuses
   on a compile or lint error (for example a hardcoded colour). Lint runs only on "bereit", never in the background.
-  The compiler path must be fast; use Rust (Tauri side).
+  The compiler path must be fast; use Rust (napi-rs modules in Node).
 - Tom sees the agent's progress as plain steps ("zeichnet a", "fixt Fehler in a", "baut Feedback ein", "startet Runde
   2"), never compiler errors.
 - MVP = flow 01 only (`plans/studio/b1259/flows/01-neuer-part.html`): create, 3 directions, note, new round, pick, merge.
@@ -30,13 +30,13 @@ an open point is marked OPEN.
   agent when Codex is idle).
 
 - Compiler: the Oxc Angular Compiler (`@oxc-angular/vite`, Rust, templates included, HMR). The builder proves it in
-  the 1 h slice with the 3 tomflix cases; fallback Angular JIT in the webview. Typecheck with `tsgo`, only on "bereit".
+  the 1 h slice with the 3 tomflix cases; fallback Angular JIT in the window. Typecheck with `tsgo`, only on "bereit".
   ngp only once it is stable.
-- Shell (Tom 07.12.): Studio v2 is a Tauri app, not a browser tab. The Tauri window starts the app's Vite server and
-  shows it; the compiler stays the same. Built after the agent path and before Tom's manual test of flow 01.
-  Runtime is CEF, a must (no WebKitGTK/wry); copy the CEF setup of `apps/ethlete-studio/src-tauri`. Tauri stays for
-  now because Rust matters to Tom. Electron (more stable than Tauri's WIP `feat/cef` branch) is a later look, after
-  flow 01.
+- Shell (Tom 07.12.): Studio v2 is an Electron app, not a browser tab and not Tauri. Bundled Chromium is a must (no
+  system webview); with Tauri that meant the WIP `feat/cef` branch, so Tauri's main benefit was gone. The Electron
+  main process starts the app's Vite server and shows it; the compiler stays the same. Rust stays possible as napi-rs
+  modules, as Oxc already runs. Built after the agent path and before Tom's manual test of flow 01. No release,
+  signing or updater in the MVP; nothing copied from `apps/ethlete-studio/src-tauri`.
 - Progress: the app derives the steps from what happens in the sketch folder (file written in a = "zeichnet a", a red =
   "fixt Fehler in a", note read = "baut Feedback ein", new round folder = "startet Runde 2"). An agent status line is
   only an extra.
@@ -68,7 +68,7 @@ an open point is marked OPEN.
 
 ## Manual test flow 01
 
-1. Open the Studio v2 Tauri app with the `tomflix-clean` project on port 4510.
+1. Open the Studio v2 Electron app with the `tomflix-clean` project on port 4510.
 2. In a Claude session in `tomflix-clean`, ask Claude to read `node /home/tom/dev/ethlete-sdk/apps/studio-v2/agent/sketch-agent.mjs --help` and create a part.
 3. Watch the three direction cells draw.
 4. Write a note on one direction and press “Neue Runde”.
