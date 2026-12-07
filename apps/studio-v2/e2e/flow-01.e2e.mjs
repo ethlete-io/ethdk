@@ -256,6 +256,8 @@ const playCase = async (page, testCase, index) => {
   expect(readJson(join(dir, 'sketch.json')).direction?.variant === 'd', `${product}: sketch.json records direction d`);
   expect(!existsSync(join(design, product, target, 'direction.component.ts')), `${product}: the pick merges nothing`);
 
+  const consoleBefore = consoleLines.length;
+  const missingBefore = missingFiles.length;
   await page.getByRole('button', { name: 'Mergen' }).click();
   await page.locator('[data-merged]').waitFor();
   await page.getByText(`Runde 2 ${product} d`).waitFor();
@@ -271,6 +273,12 @@ const playCase = async (page, testCase, index) => {
     `${product}: merged.json records ${target}`,
   );
   expect(!existsSync(dir), `${product}: sketch folder deleted`);
+  await page.waitForTimeout(1500);
+  const reloadErrors = [
+    ...missingFiles.slice(missingBefore),
+    ...consoleLines.slice(consoleBefore).filter((line) => /404|Failed to reload/iu.test(line)),
+  ];
+  expect(!reloadErrors.length, `${product}: no 404 or failed reload after merge ${reloadErrors.join(' | ')}`);
   if (shots) await page.screenshot({ path: `${shots}-merged-${product}.png` });
 };
 
@@ -384,6 +392,7 @@ let server = null;
 let browser = null;
 let page = null;
 const consoleLines = [];
+const missingFiles = [];
 const errors = [];
 
 try {
@@ -391,6 +400,7 @@ try {
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   page.on('pageerror', (error) => errors.push(String(error)));
+  page.on('response', (response) => response.status() === 404 && missingFiles.push(`404 ${response.url()}`));
   page.on(
     'console',
     (message) => message.type() !== 'debug' && consoleLines.push(`${message.type()}: ${message.text()}`),

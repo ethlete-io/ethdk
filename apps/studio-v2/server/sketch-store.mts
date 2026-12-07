@@ -190,6 +190,10 @@ export const sketchStore = (projectRoot: string): Plugin => ({
     return readFileSync(file, 'utf8');
   },
   config: () => ({ server: { fs: { allow: [projectRoot] } } }),
+  /** The design reload drops a deleted direction from the view; an HMR update would refetch it and get a 404. */
+  hotUpdate({ type, file }) {
+    return type === 'delete' && file.startsWith(designRootOf(projectRoot)) ? [] : undefined;
+  },
   configureServer(server) {
     const designRoot = designRootOf(projectRoot);
     const progress = sketchProgress({ designRoot, compiles: compilesWith(server) });
