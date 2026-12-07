@@ -40,6 +40,18 @@ the old mechanism is removed, not patched.
 - Converting old drawings into switches is proven pixel-equal for every old drawing. A component the SDK ships
   separately (e.g. `et-icon-button`) becomes its own part.
 
+Logic slices (track 1). Done = bite on a real part, commit named here.
+
+- S1 a part declares its real inputs as switches and its impossible cases. S2 impossible combinations listed
+  (1794796500). S3 the check refuses a theme name as colour (a12c2e7a00). S4 the check renders every switch case and
+  theme (229efc9bf1). S6 button@switches sketch with colour cases by theme type, pairwise past 512 (b90be5fbfb,
+  684899fe73). S7 every old drawing pixel-equal to its switch case, button 65/65 (7e7a7d8990). All done.
+- S5 each check finding of a switch part carries its case as data (input -> value, theme type), so "Zeigen" (V3) can
+  set the switches. Done: a finding on button@switches holds the assignment, and setting it reproduces the finding.
+- S8 a component the SDK ships separately becomes its own part: `et-icon-button` -> components/icon-button, its cases
+  leave button@switches. Done: both parts check clean and S7 stays pixel-equal for every moved drawing.
+- S4c the data for widths: picks and notes per product width, stored per direction x width. Its UI is V5.
+
 ## Shared parts (flows 03, 04, 10)
 
 - The part view shows real usages first.
