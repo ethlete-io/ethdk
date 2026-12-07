@@ -28,3 +28,13 @@ export const AGENT_REPORT = 'Variante b: Zustände für leere Liste und langen N
 
 export const AGENT_REPORT_LONG =
   'Variante c: Kopfzeile mit Suchfeld, Filter-Chips und Sortierung; prüfe den Umbruch bei 320 px und den Fokusring im Suchfeld';
+
+export const BUILD_READY_REASONS = {
+  label: 'Gründe',
+  items: [
+    { group: 'Offene Punkte', text: '2 offene Kommentare' },
+    { group: 'Regeln', text: 'Fokusring fehlt im Zustand xs' },
+  ],
+};
+
+export const UNCHANGED_VARIANTS = 'Unverändert: Variante b, Variante c';

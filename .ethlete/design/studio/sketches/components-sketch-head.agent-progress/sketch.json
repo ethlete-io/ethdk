@@ -43,7 +43,7 @@
     "components/copy-button": "19702cc5b7f16e4d",
     "components/description-list": "7739387f87d74077",
     "components/dialog": "3bc3e3ffcbb5a8c2",
-    "components/disclosure": "b8b689c807091b34",
+    "components/disclosure": "190c6651823739ee",
     "components/divider": "07bbb99d58e652ba",
     "components/empty-state": "f9bef40ee55b212a",
     "components/error-toast": "623c3dfbf4bb6b0a",
@@ -104,9 +104,9 @@
     "pages/sketches": "a6defaa52cb019fc",
     "pages/start": "9ac236d365f1f040",
     "pages/system": "feb6e89eb10487f6",
-    "fixtures.ts": "3577047c4437f3a2"
+    "fixtures.ts": "40fffa49a203429b"
   },
-  "baselineTree": "47dc0a999daffa58fdbcff18ea6e370c232bd5b0",
+  "baselineTree": "b3311effbd881008b07cc222d28cc060fc289553",
   "rounds": [
     {
       "key": "r1",
@@ -123,11 +123,5 @@
       "round": "r1"
     }
   },
-  "cases": ["agent", "agent-progress", "agent-progress-long"],
-  "portAfterMerge": {
-    "merged": ["components/disclosure"],
-    "parts": ["fixtures.ts"],
-    "reasons": ["a: fixtures.ts changed in the product, port it by hand"],
-    "at": "2026-12-07T04:12:19.592Z"
-  }
+  "cases": ["agent", "agent-progress", "agent-progress-long"]
 }
