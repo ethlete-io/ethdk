@@ -46,6 +46,11 @@ const jsonText = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 export const subdirectories = (path: string) =>
   existsSync(path) ? readdirSync(path).filter((name) => statSync(join(path, name)).isDirectory()) : [];
 
+export const isLayoutV2Sketch = (sketchDir: string) =>
+  !existsSync(join(sketchDir, 'shared')) &&
+  !('baseline' in readJson<Record<string, unknown>>(join(sketchDir, 'sketch.json'))) &&
+  subdirectories(sketchDir).some((key) => existsSync(join(sketchDir, key, 'direction.component.ts')));
+
 export const directionKeysOf = (sketchDir: string, json: SketchJson) =>
   [
     ...new Set([

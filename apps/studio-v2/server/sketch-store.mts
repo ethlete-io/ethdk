@@ -6,6 +6,7 @@ import { searchForWorkspaceRoot, type Plugin, type ViteDevServer } from 'vite';
 import {
   designRootOf,
   directionKeysOf,
+  isLayoutV2Sketch,
   mergeSketch,
   type NoteOn,
   openNotesOf,
@@ -67,7 +68,9 @@ export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };
 const sketchIdsOf = (designRoot: string, product: string) => {
   const sketchesRoot = join(designRoot, product, 'sketches');
 
-  return subdirectories(sketchesRoot).filter((id) => existsSync(join(sketchesRoot, id, 'sketch.json')));
+  return subdirectories(sketchesRoot).filter(
+    (id) => existsSync(join(sketchesRoot, id, 'sketch.json')) && isLayoutV2Sketch(join(sketchesRoot, id)),
+  );
 };
 
 const partsOf = (designRoot: string, product: string): PartSummary[] => {

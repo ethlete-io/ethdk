@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import {
   designRootOf,
   directionKeysOf,
+  isLayoutV2Sketch,
   lastRoundOf,
   notesDirOf,
   notesOf,
@@ -163,6 +164,7 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
     (id) =>
       id !== sketch &&
       existsSync(join(sketchDirOf(designRoot, product, id), 'sketch.json')) &&
+      isLayoutV2Sketch(sketchDirOf(designRoot, product, id)) &&
       isReady(designRoot, product, id),
   );
   console.log(
@@ -188,7 +190,7 @@ function openWork({ designRoot, product }) {
     for (const sketch of subdirectories(join(designRoot, name, 'sketches'))) {
       const dir = sketchDirOf(designRoot, name, sketch);
       const file = join(dir, 'sketch.json');
-      if (!existsSync(file)) continue;
+      if (!existsSync(file) || !isLayoutV2Sketch(dir)) continue;
 
       const json = /** @type {SketchJson} */ (readJson(file));
       const label = `${name}/${sketch}`;

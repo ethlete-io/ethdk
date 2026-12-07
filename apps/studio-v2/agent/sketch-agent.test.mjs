@@ -85,6 +85,17 @@ function backgroundWait(t, project) {
   return { watching, closed };
 }
 
+test('Studio lists only sketches in the v2 layout', (t) => {
+  const { project } = copyProject(t);
+
+  const ids = readDesign(project)
+    .sketches.filter((summary) => summary.product === product)
+    .map(({ id }) => id);
+
+  assert.ok(ids.includes('foundations-farben'));
+  assert.ok(!ids.includes('pages-overview'));
+});
+
 test('--help describes the complete agent loop', (t) => {
   const { project } = copyProject(t);
   const output = succeeds(project, '--help');
