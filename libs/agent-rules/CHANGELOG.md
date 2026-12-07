@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.63
+
+### Patch Changes
+
+- The git-safety hook allows a pathless `git commit` under a private `GIT_INDEX_FILE` and blocks `git commit-tree` and `git update-ref` on `refs/heads/...`.
+
 ## 0.1.0-next.62
 
 ### Patch Changes

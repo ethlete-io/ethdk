@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-next.125
+
+### Patch Changes
+
+- The retry button of `et-stream-player-error` uses the `sm` size in a player of 200px height or less.
+
 ## 1.0.0-next.124
 
 ### Patch Changes

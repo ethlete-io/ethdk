@@ -1,5 +1,11 @@
 # @ethlete/core
 
+## 5.0.0-next.89
+
+### Patch Changes
+
+- `signalElementIntersection` preserves the full intersection ratio so thresholds below 0.005 report crossings accurately.
+
 ## 5.0.0-next.88
 
 ### Minor Changes
