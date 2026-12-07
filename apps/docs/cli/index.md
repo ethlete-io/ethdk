@@ -169,7 +169,10 @@ A part whose states all switch without motion declares `instant: 'reason'` inste
 fails with `SWITCH-LITERAL` when either is not written as literals, with `SWITCH-IMPOSSIBLE` for an entry that names an
 unknown switch or value or gives no reason, and with `SWITCH-COLOR-NAME` when a `color`, `colour` or `theme` switch lists
 a theme name: colour comes from the theme, so such a switch lists only the theme types `default`, `error`, `success`,
-`warning` and `surface`.
+`warning` and `surface`. Studio draws the states only; the render check of `et design check` also draws every possible
+switch case under every theme the product registers in `themes`, merged over the `default` state (or the first), and names
+a finding there as `default[size=sm,loading=true,color=brand]`. It skips the impossible cases and draws at most 512 cases
+per part: past that it warns with `SWITCH-CASES-CAPPED`.
 
 A part that can hold a scroll container draws both cases on purpose: a state where the content fits and a state where it
 scrolls. `scrolls: ['open-scrolls']` names the states that draw a box with more content than it shows. `et design check`

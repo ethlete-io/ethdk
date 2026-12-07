@@ -121,6 +121,58 @@ describe('checkDesign', () => {
     ]);
   }, 120_000);
 
+  it('the checker renders every input combination, Studio renders one', async (context) => {
+    const target = acme();
+    const lines = output();
+    const hero = join(target, DESIGN_DIR, 'acme/elements/hero/hero.ts');
+    const config = join(target, DESIGN_DIR, 'config.json');
+    const parsed = JSON.parse(readFileSync(config, 'utf8'));
+
+    parsed.products.acme.themes = { color: ['brand', 'calm'] };
+    writeFileSync(config, JSON.stringify(parsed));
+    writeFileSync(
+      hero,
+      readFileSync(hero, 'utf8')
+        .replace(
+          'export type HeroProps = { film: Film };',
+          "export type HeroProps = { film: Film; tone?: 'quiet' | 'loud' | 'broken'; size?: 's' | 'm' };",
+        )
+        .replace(
+          "states: { default: { film: films[0] ?? { title: '' } } },",
+          `states: { default: { film: films[0] ?? { title: '' } } },
+  switches: { tone: ['quiet', 'loud', 'broken'], size: ['s', 'm'] },
+  impossible: [{ when: { tone: 'broken' }, reason: 'no user sets it' }],`,
+        )
+        .replace(
+          'render: async ({ film }) => {',
+          "render: async ({ film, tone }) => {\n    if (tone === 'broken') throw new Error('impossible case drawn');",
+        )
+        .replace(
+          '<h1>${film.title}</h1>',
+          "<h1>${film.title}</h1>${tone === 'loud' ? '<div style=\"width: 100px; overflow: hidden\"><p style=\"margin: 0; width: 300px\">Wide</p></div>' : ''}",
+        ),
+    );
+
+    const code = await checkDesign({
+      target,
+      argv: ['--product', 'acme', '--part', 'elements/hero'],
+      invocation: 'et design',
+    });
+
+    if (lines.some((line) => /^RENDER CHECK (SKIPPED|FAILED)/.test(line))) return context.skip('no browser');
+
+    expect(code).toBe(1);
+    expect(
+      lines.filter((line) => line.startsWith('CLIPPED acme elements/hero ')).map((line) => line.split(' at ')[0]),
+    ).toEqual([
+      'CLIPPED acme elements/hero default[tone=loud,size=s,color=brand]',
+      'CLIPPED acme elements/hero default[tone=loud,size=s,color=calm]',
+      'CLIPPED acme elements/hero default[tone=loud,size=m,color=brand]',
+      'CLIPPED acme elements/hero default[tone=loud,size=m,color=calm]',
+    ]);
+    expect(lines.filter((line) => line.includes('impossible case drawn'))).toEqual([]);
+  }, 120_000);
+
   it('leaves the problems of a base part to the base, and checks a part the product overrides as its own', async () => {
     const target = acme();
     const lines = output();

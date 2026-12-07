@@ -211,7 +211,7 @@ const composed = async (name: string) => {
 
   await Promise.all(
     Object.entries(overrides).map(async ([used, props]) => {
-      const load = parts[name]?.[used];
+      const load = used === partKey ? partLoadOf(name) : parts[name]?.[used];
 
       if (!load) throw new Error(`design-explore: product "${name}" has no part "${used}" to compose`);
 

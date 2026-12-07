@@ -14,6 +14,7 @@ import { VISUALLY_HIDDEN_STATEMENTS } from './visually-hidden';
 import { classesOf, cssBlocksOf } from './css-source';
 import { createDesignServer } from '../serve';
 import { emptySlotsScriptOf, PartAddress, partFrameOf, viewportOf } from '../shot';
+import { CaseTheme, SWITCH_CASES_CAPPED, switchCaseRendersOf } from './switch-case-frames';
 import {
   awaitSwitchedEmbeds,
   bootKeyOf,
@@ -131,6 +132,7 @@ export type RenderJob = {
 type Found = { rule: string; path: string; detail: string; undrawn?: true };
 
 type Frame = {
+  label?: string;
   address: PartAddress;
   size: string;
   search: string;
@@ -159,6 +161,8 @@ type PartModule = {
     checks?: { skip?: unknown };
     scrolls?: unknown;
     frame?: unknown;
+    switches?: unknown;
+    impossible?: unknown;
   };
 };
 
@@ -1208,7 +1212,7 @@ export const inspectedLoadOf = async (options: {
       ...(undrawn ? { undrawn: state === '-' ? ('part' as const) : ('state' as const) } : {}),
       product,
       part,
-      state,
+      state: frame.label ?? state,
       sketch,
       size: frame.size,
     }));
@@ -1887,37 +1891,87 @@ export const renderIssuesOf = async (options: {
           );
         }
 
+        const pushFrame = (
+          address: PartAddress,
+          extra: { scheme: ColorScheme | null; theme?: CaseTheme; label?: string },
+        ) => {
+          const { scheme } = extra;
+          const { preset, width, state } = address;
+          const frame = partFrameOf({ system, ...address });
+
+          if (frame instanceof Error) return;
+
+          if (extra.theme?.surface) frame.search.set('surface', extra.theme.surface);
+          if (extra.theme?.color) frame.search.set('color', extra.theme.color);
+
+          frames.push({
+            ...(extra.label ? { label: extra.label } : {}),
+            address,
+            size: preset ?? (width ? `${width}px` : 'fitted'),
+            search: frame.search.toString(),
+            viewport: viewportOf(frame.size),
+            fixed: frame.size?.height !== undefined,
+            fit: frame.size === null,
+            scrolls: scrollsOf(definition, state),
+            partScrolls: declaresScrollsOf(definition),
+            minWindowHeight,
+            skips,
+            namespaces,
+            controlInputs,
+            checkButtonComposition: key !== BUTTON_PART && buttonCompositionParts?.has(key),
+            embedControls,
+            scheme,
+            measures: platformMeasuresOf(definition, state),
+            weight: stateWeightOf({ product, part: key, state }),
+          });
+        };
+
         for (const state of states.filter(
           (name) => !unchanged?.[key]?.includes(name) && (only?.[key]?.includes(name) ?? true),
         )) {
           for (const { preset, width } of sizes) {
-            for (const scheme of schemes) {
-              const address = { product, part: key, state, preset, width, sketch, interaction: null };
-              const frame = partFrameOf({ system, ...address });
-
-              if (frame instanceof Error) continue;
-
-              frames.push({
-                address,
-                size: preset ?? (width ? `${width}px` : 'fitted'),
-                search: frame.search.toString(),
-                viewport: viewportOf(frame.size),
-                fixed: frame.size?.height !== undefined,
-                fit: frame.size === null,
-                scrolls: scrollsOf(definition, state),
-                partScrolls: declaresScrollsOf(definition),
-                minWindowHeight,
-                skips,
-                namespaces,
-                controlInputs,
-                checkButtonComposition: key !== BUTTON_PART && buttonCompositionParts?.has(key),
-                embedControls,
-                scheme,
-                measures: platformMeasuresOf(definition, state),
-                weight: stateWeightOf({ product, part: key, state }),
-              });
-            }
+            for (const scheme of schemes)
+              pushFrame({ product, part: key, state, preset, width, sketch, interaction: null }, { scheme });
           }
+        }
+
+        const caseState = states.includes('default') ? 'default' : states[0];
+        const [caseSize] = sizes;
+
+        if (caseState !== undefined && caseSize && !only?.[key] && !unchanged?.[key]?.includes(caseState)) {
+          const { renders, total } = switchCaseRendersOf({
+            state: caseState,
+            definition: definition ?? {},
+            themes: system.productOf(product)?.config.themes,
+          });
+
+          if (total > renders.length)
+            gridWarnings.push({
+              rule: SWITCH_CASES_CAPPED,
+              product,
+              part: key,
+              state: '-',
+              size: '-',
+              path: '-',
+              detail: `the checker draws ${renders.length} of its ${total} switch cases and themes, the other ${total - renders.length} are not checked: mark unreachable combinations impossible or declare fewer values`,
+              sketch,
+            });
+
+          for (const render of renders)
+            for (const scheme of schemes)
+              pushFrame(
+                {
+                  product,
+                  part: key,
+                  state: caseState,
+                  preset: caseSize.preset,
+                  width: caseSize.width,
+                  sketch,
+                  interaction: null,
+                  compose: Object.keys(render.case).length > 0 ? { [key]: render.case } : null,
+                },
+                { scheme, theme: render.theme, label: render.label },
+              );
         }
       }
     }
@@ -2035,7 +2089,7 @@ export const renderIssuesOf = async (options: {
       JSON.stringify([stateKeyOf(issue), sameIssueOf({ ...issue, detail: '' }, framedNow)]);
     const sketchDrew = new Set(
       frames
-        .filter(({ address }) => address.sketch)
+        .filter(({ address, label }) => address.sketch && !label)
         .map(({ address }) =>
           stateKeyOf({
             ...address,
@@ -2077,7 +2131,7 @@ export const renderIssuesOf = async (options: {
           !stillThere.has(placeKeyOf(issue, framedOf(issue, null))),
       ),
       drawn: frames
-        .filter(({ scheme }) => scheme !== 'dark')
+        .filter(({ scheme, label }) => scheme !== 'dark' && !label)
         .map(({ address }) => ({
           product: address.product,
           part: address.part,
