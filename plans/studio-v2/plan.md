@@ -31,6 +31,10 @@ Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). These gaps stay, each in a
   (F17) the product's SDK styles in a cell never dedupe against the shell's: today the cell drops tomflix's
   `et-button-properties-styles` sheet, so an outline `et-button` renders filled with invisible text (outline.md, 07.12.).
   (F18) the F2 transform also applies when the copy's `node_modules` are symlinks (realpath, not `startsWith`).
+  (F19) the F2 scope holds after a second Vite dependency bundling pass: in the s2c run (07.12.) it lost `@scope` until a
+  restart with `--force`; suspect: the second pass skips the `studio-v2-product-sdk-scope` plugin.
+  (F20) a pressed switch value uses the accent, not grey on grey: grey reads as disabled (s2c-02).
+  F17 also covers `size` and `variant` (every size 28px, tonal filled with invisible text in s2c-03).
 - Files: `apps/studio-v2/vite.config.mts`, `apps/studio-v2/src/app/direction-cell.component.ts`,
   `apps/studio-v2/src/app/direction-switches.ts`, `apps/studio-v2/src/app/app.component.ts`,
   `apps/studio-v2/agent/sketch-agent.mjs`,
@@ -47,6 +51,7 @@ Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). These gaps stay, each in a
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente"; suspect: the inner elements of `et-button` count as clipped.
 - `wait` lists the merged parts twice for a worked parent (c65e532416).
 - F5: after a merge, a sub-part moves to the top level of the tree, not under its parent.
+- D4: a new sub-sketch says "zeichnet a" while a is the parent's copy and the agent waits for Tom.
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
 
 ## Decided
