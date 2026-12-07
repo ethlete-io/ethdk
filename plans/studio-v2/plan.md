@@ -34,6 +34,9 @@ an open point is marked OPEN.
   ngp only once it is stable.
 - Shell (Tom 07.12.): Studio v2 is a Tauri app, not a browser tab. The Tauri window starts the app's Vite server and
   shows it; the compiler stays the same. Built after the agent path and before Tom's manual test of flow 01.
+  Runtime is CEF, a must (no WebKitGTK/wry); copy the CEF setup of `apps/ethlete-studio/src-tauri`. Tauri stays for
+  now because Rust matters to Tom. Electron (more stable than Tauri's WIP `feat/cef` branch) is a later look, after
+  flow 01.
 - Progress: the app derives the steps from what happens in the sketch folder (file written in a = "zeichnet a", a red =
   "fixt Fehler in a", note read = "baut Feedback ein", new round folder = "startet Runde 2"). An agent status line is
   only an extra.
