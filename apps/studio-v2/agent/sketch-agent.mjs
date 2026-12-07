@@ -388,7 +388,25 @@ function openWork({ designRoot, product }) {
         );
       }
 
-      if (json.mode && json.status !== 'ready') {
+      if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
+        const picked = json.direction?.variant ?? 'a';
+        const ownPart = json.target?.split('@')[0];
+        const imports = mergedPartsOf(designRoot, name)
+          .filter(({ part }) => part !== ownPart)
+          .flatMap((part) =>
+            part.exports.map(
+              (partExport) =>
+                `${part.part} ${partExport.isDefault ? 'board' : partExport.name}: ${importLineOf(part, partExport)}`,
+            ),
+          );
+        work.set(
+          `mode ${label} parent work-out`,
+          `Parent ${label} mode work-out: every sub-sketch is merged. Work out the picked direction ${picked} ` +
+            `in ${join(dir, picked)}: replace each inline drawing of a merged part by an import of it, ` +
+            `declare \`export const switches\` over the part's real inputs (same as a worked sub-sketch; colour ` +
+            `is never a switch), then run ready. Merged parts:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`,
+        );
+      } else if (json.mode && json.status !== 'ready') {
         const keys = directionKeysOf(dir, json);
         work.set(
           `mode ${label} ${json.mode}`,

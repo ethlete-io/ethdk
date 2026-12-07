@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -204,6 +204,97 @@ const workOutSwitches = async (page, { product, child }, index) => {
   expect(passed.status === 0, `${product} ${sketch}: ready passes after the fix ${passed.stderr.trim()}`);
 };
 
+const workedParentDirection = (product, importLine) => {
+  const [, name, path] = /^import (\w+) from '([^']+)'/u.exec(importLine) ?? [];
+  const selector = /<([\w-]+) \/>/u.exec(importLine)?.[1];
+
+  return `import { Component, input } from '@angular/core';
+import ${name} from '${path}';
+
+export const switches = { variant: ['filled', 'tonal'] } as const;
+
+@Component({
+  selector: 'et-variant-${product}-parent-a',
+  imports: [${name}],
+  template: '<p class="${LOOK}">Eltern ${product}</p><${selector} [variant]="variant()" />',
+  styles: \`.${LOOK} { padding: 12px; } et-variant-${product}-parent-a { display: block; }\`,
+})
+export default class DirectionComponent {
+  readonly variant = input<'filled' | 'tonal'>('filled');
+}
+`;
+};
+
+const workOutParent = async (page, { product, parent, children }, index) => {
+  const parentSketch = `components-${parent}`;
+  const parentTarget = `components/${parent}`;
+  const dir = sketchDir({ product, sketch: parentSketch });
+  const mergeButton = () => page.getByRole('button', { name: 'Mergen' });
+
+  await openSketch(page, parentTarget);
+  await waitFor(
+    async () => (await page.locator('[data-working-out]').count()) === 1,
+    `${product}: after the last leaf merges, the parent waits for the agent`,
+  );
+  const json = readJson(join(dir, 'sketch.json'));
+  expect(
+    json.mode === 'work-out' && json.status === 'in progress' && (await mergeButton().isDisabled()),
+    `${product}: the parent is in work-out and its Mergen is closed (mode ${json.mode}, status ${json.status})`,
+  );
+  if (shots && index === 0) await page.screenshot({ path: `${shots}-parent-work-out.png` });
+
+  const work = agent('wait', '--once', '--product', product);
+  const leaf = `  elements/${children[0]} board: `;
+  const importLine = work.stdout
+    .split('\n')
+    .find((line) => line.startsWith(leaf))
+    ?.slice(leaf.length);
+  expect(
+    work.status === 0 && work.stdout.includes(`Parent ${product}/${parentSketch} mode work-out`) && !!importLine,
+    `${product}: wait hands out the parent with the import lines of the merged leaves ${work.stdout.trim()}`,
+  );
+
+  writeFileSync(join(dir, 'a', 'direction.component.ts'), workedParentDirection(product, importLine ?? ''));
+  const cell = page.locator('et-direction-cell[data-direction="a"]');
+  const look = cell.locator('[data-direction-root] .switch-look');
+  await waitFor(
+    async () => (await cell.locator('[data-switch="variant"] button').count()) === 2,
+    `${product}: the worked parent shows its switch`,
+  );
+  await waitFor(async () => (await look.innerText()) === 'filled an', `${product}: the parent renders the leaf`);
+  await cell.locator('[data-switch="variant"]').getByRole('button', { name: 'tonal' }).click();
+  await waitFor(async () => (await look.innerText()) === 'tonal an', `${product}: flipping the parent's switch`);
+  expect(true, `${product}: flipping the worked parent's switch changes the imported leaf`);
+
+  for (const direction of ['a', 'b', 'c'])
+    agent(
+      'describe',
+      '--product',
+      product,
+      '--sketch',
+      parentSketch,
+      '--direction',
+      direction,
+      '--description',
+      'Kopf',
+      '--cost',
+      'gering',
+    );
+  const ready = agent('ready', '--product', product, '--sketch', parentSketch);
+  expect(ready.status === 0, `${product}: ready passes on the worked parent ${ready.stderr.trim()}`);
+  await waitFor(async () => !(await mergeButton().isDisabled()), `${product}: the worked parent's Mergen opens`);
+  if (shots && index === 0) await page.screenshot({ path: `${shots}-worked-parent.png` });
+  await mergeButton().click();
+  const sketchesDir = join(design, product, 'sketches');
+  await waitFor(
+    () => !existsSync(dir) && parentTarget in readJson(join(design, product, 'merged.json')),
+    `${product}: one click merges the worked parent`,
+  );
+  const flowSketches = [parentSketch, ...children.map((child) => `elements-${child}`)];
+  const left = readdirSync(sketchesDir).filter((sketch) => flowSketches.includes(sketch));
+  expect(left.length === 0, `${product}: no open sketch of the flow remains after the parent merges ${left}`);
+};
+
 const playCase = async (page, { product, parent, children }, index) => {
   const parentSketch = `components-${parent}`;
   const parentTarget = `components/${parent}`;
@@ -378,13 +469,7 @@ const playCase = async (page, { product, parent, children }, index) => {
     `${product}: create --parent refuses a merged part ${mergedRefused.stderr}`,
   );
 
-  await openSketch(page, parentTarget);
-  await waitFor(async () => !(await mergeButton().isDisabled()), `${product}: the parent's Mergen opens`);
-  expect(
-    (await page.locator('[data-open-children]').count()) === 0,
-    `${product}: after the leaves merge, the parent's Mergen is open and names no open part`,
-  );
-  if (shots && index === 0) await page.screenshot({ path: `${shots}-leaves-merged.png` });
+  await workOutParent(page, { product, parent, children }, index);
   await appKept(page, `${product} sub-sketches`);
 };
 

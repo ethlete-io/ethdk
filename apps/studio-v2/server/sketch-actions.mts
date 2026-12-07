@@ -393,6 +393,12 @@ export const mergeSketch = (options: {
 
   rmSync(sketchDir, { recursive: true, force: true });
 
+  const parentSketch = json.parent?.sketch;
+  const parent = parentSketch ? sketchJsonOf(options.designRoot, options.product, parentSketch) : null;
+
+  if (parentSketch && parent && !openChildrenOf(options.designRoot, options.product, parentSketch).length)
+    options.write(parent.file, jsonText({ ...parent.json, mode: 'work-out', status: 'in progress' }));
+
   return { ok: true };
 };
 

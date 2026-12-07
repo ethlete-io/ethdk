@@ -86,6 +86,10 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                 <p class="m-0 text-ui-sm text-et-surface-text-muted" data-open-children>
                   Erst die Teile mergen: {{ children.join(', ') }}
                 </p>
+              } @else if (workingOut(sketch)) {
+                <p class="m-0 text-ui-sm text-et-surface-text-muted" data-working-out>
+                  Der Agent arbeitet den Sketch aus
+                </p>
               }
             </div>
             @if (sketch.parent; as parent) {
@@ -260,11 +264,16 @@ export class AppComponent {
     const lastRound = sketch.rounds.at(-1)?.key;
 
     return (
+      !this.workingOut(sketch) &&
       !this.openChildren(sketch).length &&
       sketch.directions.some(
         (direction) => direction.key === sketch.picked && direction.round === lastRound && direction.entry,
       )
     );
+  }
+
+  protected workingOut(sketch: SketchSummary) {
+    return sketch.mode === 'work-out' && sketch.status !== 'ready';
   }
 
   protected openChildren(sketch: SketchSummary) {
