@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
@@ -24,8 +24,25 @@ const sdkPaths = () => {
   );
 };
 
+const DESIGN_DIR = `${sep}.ethlete${sep}design${sep}`;
+
+const productDirOf = (file: string) => {
+  const at = file.lastIndexOf(DESIGN_DIR);
+  const product = at === -1 ? undefined : file.slice(at + DESIGN_DIR.length).split(sep)[0];
+
+  return product ? file.slice(0, at + DESIGN_DIR.length) + product : null;
+};
+
 /** Type-checks direction files with tsgo and returns the first type error of each file that has one. */
 export const typeErrorsOf = (files: string[]): Map<string, string> => {
+  const byProduct = new Map<string | null, string[]>();
+
+  for (const file of files) byProduct.set(productDirOf(file), [...(byProduct.get(productDirOf(file)) ?? []), file]);
+
+  return new Map([...byProduct].flatMap(([productDir, group]) => [...productTypeErrorsOf(group, productDir)]));
+};
+
+const productTypeErrorsOf = (files: string[], productDir: string | null): Map<string, string> => {
   const errors = new Map<string, string>();
 
   if (!files.length) return errors;
@@ -45,7 +62,11 @@ export const typeErrorsOf = (files: string[]): Map<string, string> => {
           baseUrl: null,
           types: [],
           typeRoots: [join(workspaceRoot, 'node_modules', '@types')],
-          paths: { ...sdkPaths(), '*': [join(workspaceRoot, 'node_modules', '*')] },
+          paths: {
+            ...sdkPaths(),
+            ...(productDir ? { '@design/*': [join(productDir, '*', 'direction.component.ts')] } : {}),
+            '*': [join(workspaceRoot, 'node_modules', '*')],
+          },
         },
         files,
         include: [],

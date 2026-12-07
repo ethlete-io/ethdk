@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { searchForWorkspaceRoot, type Plugin, type ViteDevServer } from 'vite';
+import { searchForWorkspaceRoot, type EnvironmentModuleNode, type Plugin, type ViteDevServer } from 'vite';
 import {
   designRootOf,
   directionKeysOf,
@@ -25,6 +25,7 @@ import { writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { productThemeEntriesOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
+import { mergedPartFileOf } from './merged-parts.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 
@@ -189,9 +190,22 @@ export const DIRECTION_CHANGED_EVENT = 'studio:direction-changed';
 const directionFolderOf = (designRoot: string, file: string) => {
   const [product, area, id, direction, ...rest] = relative(designRoot, file).split(sep);
 
-  return area === 'sketches' && product && id && direction && rest.length > 0
-    ? join(designRoot, product, area, id, direction)
-    : null;
+  if (area !== 'sketches') return product && area && id && direction ? join(designRoot, product, area, id) : null;
+
+  return product && id && direction && rest.length > 0 ? join(designRoot, product, area, id, direction) : null;
+};
+
+const withDesignImporters = (designRoot: string, modules: EnvironmentModuleNode[]) => {
+  const found = new Set<EnvironmentModuleNode>();
+  const visit = (module: EnvironmentModuleNode) => {
+    if (found.has(module) || !module.file?.startsWith(designRoot)) return;
+    found.add(module);
+    for (const importer of module.importers) visit(importer);
+  };
+
+  for (const module of modules) visit(module);
+
+  return [...found];
 };
 
 /**
@@ -230,6 +244,9 @@ export const sketchStore = (projectRoot: string): Plugin => ({
    * No design file takes Vite's HMR path: a direction module has no importer, so Vite would reload the page for it.
    * The cell of a changed direction re-imports it on the event instead.
    */
+  resolveId(id, importer) {
+    return mergedPartFileOf(designRootOf(projectRoot), id, importer);
+  },
   hotUpdate: {
     order: 'post',
     handler({ type, file, modules, timestamp }) {
@@ -237,12 +254,23 @@ export const sketchStore = (projectRoot: string): Plugin => ({
 
       if (!file.startsWith(`${designRoot}${sep}`)) return undefined;
 
-      const folder = type === 'delete' ? null : directionFolderOf(designRoot, file);
+      if (type === 'delete' || this.environment.name !== 'client') return [];
 
-      if (folder && this.environment.name === 'client') {
-        for (const module of modules) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
+      const changed = withDesignImporters(designRoot, [
+        ...modules,
+        ...(this.environment.moduleGraph.getModulesByFile(file) ?? []),
+      ]);
+      const folders = new Set(
+        [file, ...changed.map((module) => module.file ?? '')].flatMap(
+          (path) => directionFolderOf(designRoot, path) ?? [],
+        ),
+      );
+
+      if (!folders.size) return [];
+
+      for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
+      for (const folder of folders)
         this.environment.hot.send({ type: 'custom', event: DIRECTION_CHANGED_EVENT, data: { folder } });
-      }
 
       return [];
     },

@@ -221,3 +221,36 @@ test('refuses a theme channel var read outside rgb()', (context) => {
       'Farbkanäle - nur in rgb(var(...)).',
   });
 });
+
+test('refuses a direction that copies a merged part instead of importing it', (context) => {
+  const { options, file, writeDirection, writeSketch } = sketchFixture(context);
+  const mark = 'M0 0h46l18 18v6H44v76H20V24H0z';
+  const logo = join(options.designRoot, options.product, 'foundations', 'logo');
+  mkdirSync(logo, { recursive: true });
+  writeFileSync(
+    join(logo, 'direction.component.ts'),
+    `@Component({ selector: 'et-logo-d', template: \`<svg aria-label="Tomflix"><path d="${mark}" /></svg>\` })`,
+  );
+  writeFileSync(join(options.designRoot, options.product, 'merged.json'), JSON.stringify({ 'foundations/logo': {} }));
+  writeSketch({ status: 'in progress', target: 'elements/header' });
+  writeDirection(
+    'a',
+    `@Component({ template: \`<header><svg aria-hidden="true"><path d="${mark}" /></svg></header>\` })`,
+  );
+  writeDirection(
+    'b',
+    `import FoundationsLogoPart from '@design/foundations/logo';\n@Component({ template: \`<et-logo-d /><path d="${mark}" />\` })`,
+  );
+
+  assert.deepEqual(markReady(options), {
+    ok: false,
+    reason:
+      'Richtung a: kopiert das Markup des gemergten Teils foundations/logo - importiere ihn statt der Kopie: ' +
+      "import FoundationsLogoPart from '@design/foundations/logo'; imports: [FoundationsLogoPart]; <et-logo-d />",
+  });
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+
+  writeSketch({ status: 'in progress', target: 'foundations/logo' });
+
+  assert.deepEqual(markReady(options), { ok: true });
+});

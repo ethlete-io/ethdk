@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { coloursIn, withoutVarFallbacks } from './colour.mts';
 import { cssBlocksOf, declarationValueOf } from './css-source.mts';
+import { copiedPartsOf, importLineOf, mergedPartsOf } from './merged-parts.mts';
 import { declaredVarsOf, exportsThemes, productThemeEntriesOf, type ThemeVars } from './product-theme.mts';
 import {
   type ActionResult,
@@ -145,6 +146,8 @@ export const markReady = (options: {
 
   const typeErrors = options.typeErrorsOf([...entries.values()]);
   const productHasTheme = productThemeEntriesOf(options.designRoot, options.product).length > 0;
+  const ownPart = json.target?.split('@')[0];
+  const parts = mergedPartsOf(options.designRoot, options.product).filter(({ part }) => part !== ownPart);
 
   for (const [key, sourceFile] of entries) {
     const typeError = typeErrors.get(sourceFile);
@@ -156,6 +159,11 @@ export const markReady = (options: {
     if (shared.length)
       reasons.push(`Richtung ${key}: ${shared.join(', ')} teilt Stile mit den anderen Richtungen - lass es weg.`);
     if (colours.length) reasons.push(`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`);
+    for (const part of copiedPartsOf(source, parts))
+      reasons.push(
+        `Richtung ${key}: kopiert das Markup des gemergten Teils ${part.part} - importiere ihn statt der Kopie: ` +
+          importLineOf(part),
+      );
 
     const tokens = tokenProblemsOf(source, productHasTheme || exportsThemes(source) ? options.themeVars : null);
     const where = relative(options.designRoot, sourceFile);

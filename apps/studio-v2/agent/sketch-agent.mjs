@@ -20,6 +20,7 @@ import {
   writeFileMaking,
 } from '../server/sketch-actions.mts';
 import { themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
+import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { markReady } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
@@ -46,6 +47,9 @@ The project defaults to the current directory. A product is a folder under
 1. Run create, then fill only template and styles in each direction.component.ts.
    The shells have et-button and et-input available. Each direction has its own
    style scope: style the host with :host and use any class name.
+   A merged part is reused by import, never by copying its markup: create and wait
+   print each merged part with its line, e.g. import FoundationsLogoPart from
+   '@design/foundations/logo'; imports: [FoundationsLogoPart]; <its selector />.
 2. Run wait in the background with completion notifications. It exits 0 for new work,
    or 2 on timeout. With no timeout, it waits until new work arrives.
    wait --once checks once without blocking (0 with open work, 2 without) for headless runs.
@@ -58,8 +62,8 @@ The project defaults to the current directory. A product is a folder under
    addressed --round <r> to acknowledge the request and its notes. For feedback
    handled without a new round, edit the direction and use addressed --note <id>.
 5. When every direction of the last round is done, run ready. It refuses a direction
-   that does not compile, has a type error, hardcoded colours or an --et-* var the product's
-   theme does not define: fix it and run ready again.
+   that does not compile, has a type error, hardcoded colours, an --et-* var the product's
+   theme does not define or a copy of a merged part's markup: fix it and run ready again.
 
 Next: run create with --layer and --name for the part the user requested.`;
 
@@ -180,7 +184,25 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
     `Design data to use: ${ready.length > 0 ? ready.map((id) => `${product}/${id}`).join(', ') : 'none yet (draw from the request alone)'}. ` +
       'Do not read any other file under .ethlete/design: it is older Studio data and not the design.',
   );
+  printMergedParts(designRoot, product, target);
   console.log(`Next: fill ${keys.join('/')} template and styles in ${sketchDir}, then run wait in the background.`);
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string | undefined} product
+ * @param {string} [ownPart]
+ */
+function printMergedParts(designRoot, product, ownPart) {
+  const lines = (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
+    mergedPartsOf(designRoot, name)
+      .filter(({ part }) => part !== ownPart)
+      .map((part) => `  ${name}/${part.part}: ${importLineOf(part)}`),
+  );
+
+  if (!lines.length) return;
+  console.log('Merged parts to reuse: import each one where it appears, never copy its markup.');
+  for (const line of lines) console.log(line);
 }
 
 /**
@@ -413,6 +435,7 @@ async function main(argv) {
     case 'open': {
       const lines = [...openWork(options).values()];
       for (const line of lines) console.log(line);
+      if (lines.length) printMergedParts(options.designRoot, options.product);
       if (!lines.length) console.log('No open round requests or notes.');
       console.log('Next: use the open work above and keep wait running in the background.');
       break;
@@ -421,6 +444,7 @@ async function main(argv) {
       if (flags.once) {
         const lines = [...openWork(options).values()];
         for (const line of lines) console.log(line);
+        if (lines.length) printMergedParts(options.designRoot, options.product);
         if (!lines.length) {
           console.log('No open round requests or notes.');
           process.exitCode = 2;
@@ -430,6 +454,7 @@ async function main(argv) {
       }
       const lines = await waitForWork(options);
       for (const line of lines) console.log(line);
+      if (lines.length) printMergedParts(options.designRoot, options.product);
       if (!lines.length) {
         console.log('Timed out waiting for new work.');
         process.exitCode = 2;
