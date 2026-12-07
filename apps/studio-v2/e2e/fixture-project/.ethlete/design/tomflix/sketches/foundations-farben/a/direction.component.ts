@@ -1,4 +1,5 @@
 import { Component, ViewEncapsulation } from '@angular/core';
+import { ButtonComponent } from '@ethlete/components';
 
 const SWATCHES = [
   { token: '--tf-surface-1', role: 'Surface 1', hex: '#0B1020' },
@@ -12,6 +13,42 @@ const SWATCHES = [
   { token: '--tf-warning', role: 'Warning', hex: '#FFD078' },
   { token: '--tf-error', role: 'Error', hex: '#FF9AA1' },
 ] as const;
+
+const HEX = Object.fromEntries(SWATCHES.map(({ role, hex }) => [role, hex]));
+
+const rgb = (role: (typeof SWATCHES)[number]['role']) =>
+  [1, 3, 5].map((start) => parseInt(HEX[role].slice(start, start + 2), 16)).join(' ');
+
+const tone = (fill: string, hover: string) => ({
+  color: { default: fill, hover, active: hover, disabled: rgb('Surface 3') },
+  onColor: { default: rgb('Surface 1') },
+});
+
+const surface = (name: string, elevation: number, background: string) => ({
+  name,
+  type: 'dark',
+  elevation,
+  isDefault: elevation === 0,
+  background,
+  color: rgb('Text Primary'),
+  colorMuted: rgb('Text Muted'),
+  colorSubtle: rgb('Text Muted'),
+  border: rgb('Surface 3'),
+});
+
+export const themes = {
+  colorThemes: [
+    { name: 'accent', isDefault: true, primary: tone(rgb('Accent'), rgb('Accent Hover')) },
+    { name: 'success', type: 'success', primary: tone(rgb('Success'), rgb('Success')) },
+    { name: 'warning', type: 'warning', primary: tone(rgb('Warning'), rgb('Warning')) },
+    { name: 'error', type: 'error', primary: tone(rgb('Error'), rgb('Error')) },
+  ],
+  surfaceThemes: [
+    surface('surface-1', 0, rgb('Surface 1')),
+    surface('surface-2', 1, rgb('Surface 2')),
+    surface('surface-3', 2, rgb('Surface 3')),
+  ],
+};
 
 @Component({
   selector: 'et-variant-farben-a',
@@ -32,11 +69,12 @@ const SWATCHES = [
       <div class="movie-details">
         <h5>Jenseits der Nacht</h5>
         <p>2024 · <span aria-label="Bewertung 8,2 von 10">★ 8,2</span></p>
-        <button type="button">Film ansehen</button>
+        <button et-button type="button">Film ansehen</button>
       </div>
     </article>
   `,
   encapsulation: ViewEncapsulation.None,
+  imports: [ButtonComponent],
   host: { '[style]': 'paletteStyles' },
   styles: `
     et-variant-farben-a {
@@ -108,26 +146,6 @@ const SWATCHES = [
 
     et-variant-farben-a .movie p {
       margin: 4px 0 12px;
-    }
-
-    et-variant-farben-a .movie button {
-      padding: 7px 12px;
-      border: 0;
-      border-radius: 5px;
-      background: var(--tf-accent);
-      color: var(--tf-surface-1);
-      font: inherit;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    et-variant-farben-a .movie button:hover {
-      background: var(--tf-accent-hover);
-    }
-
-    et-variant-farben-a .movie button:focus-visible {
-      outline: 2px solid var(--tf-text);
-      outline-offset: 2px;
     }
   `,
 })
