@@ -239,60 +239,64 @@ describe('parts only', () => {
     const page = (part: string) => `${part} is a page and may only lay out parts`;
 
     expect(partsOnly(rendered.issues)).toEqual([]);
+    for (const [, , , detail] of partsOnly(rendered.warnings))
+      expect(detail, 'a hint names the part after its job, never after its tag').not.toMatch(
+        /sketch new components\/(?!<job>)/u,
+      );
     expect(partsOnly(rendered.warnings)).toEqual([
       [
         'PART-REPEAT',
         'components/tracks',
         'ul[data-et-part=components/tracks] > li.shop-track',
-        '2 × li.shop-track drawn with the same structure ("1 Intro", "2 Outro") - draw it as its own part first: sketch new components/track, then embed it once per item',
+        '2 × li.shop-track drawn with the same structure ("1 Intro", "2 Outro") - draw it as its own part first, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, then embed it once per item',
       ],
       [
         'PARTS-ONLY',
         'components/tagged',
         'div[data-et-part=components/tagged] > p',
-        'p "Tags" paints its own text outside a sub-part, but components/tagged composes parts and may only lay them out - draw it as a part: sketch new components/<name>, and embed it',
+        'p "Tags" paints its own text outside a sub-part, but components/tagged composes parts and may only lay them out - draw it as its own part, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, and embed it',
       ],
       [
         'PARTS-ONLY',
         'elements/fresh',
         'div[data-et-part=elements/fresh] > p',
-        'p "Draft saved" paints its own text outside a sub-part, but elements/fresh composes parts and may only lay them out - draw it as a part: sketch new components/<name>, and embed it',
+        'p "Draft saved" paints its own text outside a sub-part, but elements/fresh composes parts and may only lay them out - draw it as its own part, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, and embed it',
       ],
       [
         'PARTS-ONLY',
         'pages/bare',
         'main[data-et-part=pages/bare] > h1',
-        `h1 "Welcome" paints its own text outside a sub-part, but ${page('pages/bare')} - draw it as a part: sketch new components/<name>, and embed it`,
+        `h1 "Welcome" paints its own text outside a sub-part, but ${page('pages/bare')} - draw it as its own part, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, and embed it`,
       ],
       [
         'PARTS-ONLY',
         'pages/comments',
         'main[data-et-part=pages/comments] > div.mx-space-2',
-        `div.mx-space-2 "Kommentare 1 offen" paints its own text, border outside a sub-part, but ${page('pages/comments')} - draw it as a part: sketch new components/<name>, and embed it`,
+        `div.mx-space-2 "Kommentare 1 offen" paints its own text, border outside a sub-part, but ${page('pages/comments')} - draw it as its own part, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, and embed it`,
       ],
       [
         'PARTS-ONLY',
         'pages/copied',
         'main[data-et-part=pages/copied] > span.shop-chip',
-        `span.shop-chip "Copy" paints its own text, background, border outside a sub-part, but ${page('pages/copied')} - draw it as a part: sketch new components/chip, and embed it`,
+        `span.shop-chip "Copy" paints its own text, background, border outside a sub-part, but ${page('pages/copied')} - draw it as its own part, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, and embed it`,
       ],
       [
         'PARTS-ONLY',
         'pages/painted',
         'main[data-et-part=pages/painted] > h1',
-        `h1 "Library" paints its own text outside a sub-part, but ${page('pages/painted')} - draw it as a part: sketch new components/<name>, and embed it`,
+        `h1 "Library" paints its own text outside a sub-part, but ${page('pages/painted')} - draw it as its own part, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, and embed it`,
       ],
       [
         'PARTS-ONLY',
         'pages/raw-buttons',
         'main[data-et-part=pages/raw-buttons] > div > button:nth-of-type(1)',
-        `button:nth-of-type(1) "Run" paints its own text, background, border outside a sub-part, but ${page('pages/raw-buttons')} - draw it as a part: sketch new components/button, and embed it`,
+        `button:nth-of-type(1) "Run" paints its own text, background, border outside a sub-part, but ${page('pages/raw-buttons')} - draw it as its own part, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, and embed it`,
       ],
       [
         'PARTS-ONLY',
         'pages/raw-buttons',
         'main[data-et-part=pages/raw-buttons] > div > button:nth-of-type(2)',
-        `button:nth-of-type(2) "Stop" paints its own text, background, border outside a sub-part, but ${page('pages/raw-buttons')} - draw it as a part: sketch new components/button, and embed it`,
+        `button:nth-of-type(2) "Stop" paints its own text, background, border outside a sub-part, but ${page('pages/raw-buttons')} - draw it as its own part, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, and embed it`,
       ],
     ]);
   }, 120_000);

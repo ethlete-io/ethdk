@@ -6,6 +6,9 @@ export const PART_REPEAT_RULE = 'PART-REPEAT';
 
 export const BUTTON_PART = 'components/button';
 
+const PART_NAME_HINT =
+  'named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>';
+
 /**
  * The statements of the parts-only check inside the frame script of `render-check`. They use `root`, `report`,
  * `ownedOf`, `unseen`, `clippedAway`, `nameOf`, `pathOf` and the frame options of that script.
@@ -50,15 +53,6 @@ export const PARTS_ONLY_STATEMENTS = `
       return paints;
     };
     const quoteOf = (text) => (text.length > 40 ? text.slice(0, 39) + '…' : text);
-    const PART_NAMES = { LI: 'list-item', TR: 'table-row', ARTICLE: 'card', NAV: 'nav', HEADER: 'header', FOOTER: 'footer', ASIDE: 'aside', DIALOG: 'dialog', BUTTON: 'button', A: 'link', IMG: 'image' };
-    const UTILITY_CLASS = /[:[\\]/!]|^-?(?:[mp][xytrblse]?|space-[xy]|gap(?:-[xy])?|[wh]|size|min-[wh]|max-[wh]|inset(?:-[xy])?|top|right|bottom|left|z|order|basis|grow|shrink|col|row|items|justify|self|place|content|text|font|leading|tracking|bg|from|via|to|border|rounded|shadow|ring|outline|opacity|overflow|whitespace|cursor|transition|duration|ease|delay|translate(?:-[xy])?|scale|rotate|aspect|object|divide|line-clamp|list|fill|stroke|decoration|select|pointer-events|animate)(?:-|$)|^(?:flex|grid|block|inline|inline-block|inline-flex|inline-grid|hidden|contents|table|absolute|relative|fixed|sticky|static|truncate|grow|shrink|underline|uppercase|lowercase|capitalize|italic|sr-only|container|border|rounded|shadow|ring|outline|transition)$/;
-    const partNameOf = (element) => {
-      const named = [...element.classList].find((name) => !/^et-(surface|color)--/.test(name) && !UTILITY_CLASS.test(name));
-      if (named) return named.replace(/^[a-z]{2,}-(?=[a-z])/, '').replace(/__|--/g, '-');
-      const role = element.getAttribute('data-role') || element.getAttribute('role');
-      return PART_NAMES[element.tagName] ?? (role && /^[a-z][a-z-]*$/.test(role) ? role : '<name>');
-    };
-    const fixOf = (element) => 'sketch new components/' + partNameOf(element);
     const layer = options.part.split('/')[0];
     if (self && layer !== 'foundations') {
       if (options.checkButtonComposition) {
@@ -108,7 +102,7 @@ export const PARTS_ONLY_STATEMENTS = `
           repeated.push(...items);
           const [first] = items;
           const texts = items.map(ownTextIn).filter(Boolean).slice(0, 3).map((text) => '"' + quoteOf(text) + '"');
-          report('${PART_REPEAT_RULE}', first, items.length + ' × ' + nameOf(first) + ' drawn with the same structure' + (texts.length ? ' (' + texts.join(', ') + ')' : '') + ' - draw it as its own part first: ' + fixOf(first) + ', then embed it once per item');
+          report('${PART_REPEAT_RULE}', first, items.length + ' × ' + nameOf(first) + ' drawn with the same structure' + (texts.length ? ' (' + texts.join(', ') + ')' : '') + ' - draw it as its own part first, ${PART_NAME_HINT}, then embed it once per item');
         }
       }
       const embedsPart = (element) => element !== self && keysOf(element, 'data-et-part').some((key) => key !== options.part);
@@ -121,7 +115,7 @@ export const PARTS_ONLY_STATEMENTS = `
           if (paints.length === 0) continue;
           reported.push(element);
           const text = element === self ? ownTextOf(element) : ownTextIn(element);
-          report('${PARTS_ONLY_RULE}', element, nameOf(element) + (text ? ' "' + quoteOf(text) + '"' : '') + ' paints its own ' + paints.join(', ') + ' outside a sub-part, but ' + options.part + (layer === 'pages' ? ' is a page and may only lay out parts' : ' composes parts and may only lay them out') + ' - draw it as a part: ' + fixOf(element) + ', and embed it');
+          report('${PARTS_ONLY_RULE}', element, nameOf(element) + (text ? ' "' + quoteOf(text) + '"' : '') + ' paints its own ' + paints.join(', ') + ' outside a sub-part, but ' + options.part + (layer === 'pages' ? ' is a page and may only lay out parts' : ' composes parts and may only lay them out') + ' - draw it as its own part, ${PART_NAME_HINT}, and embed it');
         }
     }
   }

@@ -1547,7 +1547,7 @@ export default definePart({
 
     expect(refused).toBe(1);
     expect(lines.join('\n')).toContain(
-      'PARTS-ONLY acme elements/hero default at fitted: section[data-et-part=elements/hero] > h2 - h2 "Spring sale" paints its own text outside a sub-part, but elements/hero composes parts and may only lay them out - draw it as a part: sketch new components/<name>, and embed it',
+      'PARTS-ONLY acme elements/hero default at fitted: section[data-et-part=elements/hero] > h2 - h2 "Spring sale" paints its own text outside a sub-part, but elements/hero composes parts and may only lay them out - draw it as its own part, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, and embed it',
     );
     expect(lines).toContain('elements/hero has problems - fix them before ready');
 

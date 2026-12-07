@@ -661,7 +661,7 @@ export default definePart({
       'ZERO-SIZE components/empty fitted',
     ]);
     expect(rendered.warnings.filter((issue) => issue.rule !== 'CONTROL-PART-INPUT').map(renderIssueLineOf)).toEqual([
-      'PARTS-ONLY shop pages/tall default at desktop: div[data-et-part=pages/tall] - div[data-et-part=pages/tall] "Tall" paints its own text, border outside a sub-part, but pages/tall is a page and may only lay out parts - draw it as a part: sketch new components/<name>, and embed it',
+      'PARTS-ONLY shop pages/tall default at desktop: div[data-et-part=pages/tall] - div[data-et-part=pages/tall] "Tall" paints its own text, border outside a sub-part, but pages/tall is a page and may only lay out parts - draw it as its own part, named after its job (what it shows or does), e.g. components/message-row, never after its tag: sketch new components/<job>, and embed it',
       'EMBED-SCALE shop components/embed-twice default at fitted: div[data-et-part=components/embed-twice] - scales an embedPage of scale 0.2 with transform matrix(0.5, 0, 0, 0.5, 0, 0), so the page shrinks twice: set the scale in one place',
       'UNDEFINED-CLASS shop components/styled default at fitted: p[data-et-part=components/styled] - class "shop-gone" is defined by no stylesheet of the frame',
       'UNDEFINED-CLASS shop components/styled default at fitted: p[data-et-part=components/styled] > span.shop-ghost - class "shop-ghost" is defined by no stylesheet of the frame',
