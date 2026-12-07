@@ -49,6 +49,8 @@ Tom judges the fit himself.
 ## Visible design (V)
 
 Track 2, one designer, against flow-spec.md. Each V is a Studio sketch Tom judges.
+Tom 07.12.: no controls in the void. Every V from now on is drawn in place, as a change sketch on the real Studio page
+that shows a worked part, with the merged shell, toolbar and canvas around it; the variants differ in where it sits.
 
 - V1 case-switches: one render with the part's real inputs as switches (done to r2 d).
 - V2 case-fan: fan one axis as rows, a second as columns (r1 drawn).
