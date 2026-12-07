@@ -63,6 +63,20 @@ an open point is marked OPEN.
   cell re-imports and re-creates). An agent write reloads only that cell, never the app. Per-cell error handling
   shows a broken direction in its cell. No Shadow DOM, no frames, no sizes or shots for cells.
 
+## Flow 02 (next, prepared 07.12.)
+
+Tom confirmed flow 01 on tomflix (07.12. evening, Q3). Flow 02 = `plans/studio/b1259/flows/02-teile-fehlen.html`:
+a new part whose parts are all missing. Steps as a state Studio must reach:
+
+1. The agent creates the parent and draws 3 clearly different directions. Tom picks one; nothing merges.
+2. The agent looks up each part in the merged parts and `@ethlete/components` first; only a missing part gets a sub-sketch.
+3. Each sub-sketch starts with the look of the parent's picked direction. Tom chooses per sub-sketch "So ausarbeiten" or "Erst 3 Richtungen" (then flow 01 rounds inside it).
+4. "Ausarbeiten" = every state the part can have, as switches over its real inputs (worked view, flow-spec "Worked view").
+5. Sub-sketches merge leaves-first, one click each. Only then does the agent work out the parent.
+6. Tom sees the worked parent once and flips switches himself; one click merges it. No open sketch remains.
+
+OPEN (to Tom): test cases, the SDK gap path, the worked view without a checker, the order against the Arztpraxis case.
+
 ## Look pass (after flow 01, not built now)
 
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
