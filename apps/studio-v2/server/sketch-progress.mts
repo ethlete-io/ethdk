@@ -89,10 +89,16 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       if (area === 'comments' && id.endsWith('.json') && !inner) {
         const note = readJson<NoteFile>(file);
 
+        const key = sketchOfTarget(product, note.sketch?.target);
+
+        if (note.resolved && key) {
+          progressOf(key).settled = true;
+
+          return;
+        }
+
         if (note.addressed?.by !== 'agent' || addressed.has(file)) return;
         addressed.add(file);
-
-        const key = sketchOfTarget(product, note.sketch?.target);
 
         if (key) {
           const progress = progressOf(key);

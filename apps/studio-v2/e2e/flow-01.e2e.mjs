@@ -245,6 +245,23 @@ const playCase = async (page, testCase, index) => {
   if (shots && index === 0)
     await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-progress.png` });
 
+  const handNote = 'Von Hand geschlossen.';
+  const round2 = page.locator('[data-round="r2"]');
+  await round2.getByRole('button', { name: 'Notiz zur Runde' }).click();
+  await round2.locator('[data-note-field]').first().fill(handNote);
+  await round2.getByRole('button', { name: 'Notiz speichern' }).first().click();
+  await page.locator('[data-note]', { hasText: handNote }).waitFor();
+  for (const { file, note } of notesOf(product).filter(({ note }) => !note.addressed && !note.resolved)) {
+    writeFileSync(
+      file,
+      `${JSON.stringify({ ...note, resolved: { by: 'user', resolvedAt: new Date().toISOString() } })}\n`,
+    );
+  }
+  await currentStep(page).filter({ hasText: DONE }).waitFor({ timeout: 5000 });
+  expect(true, `${product}: after the last note is closed by hand the line ends on the done state`);
+  if (shots && index === 0)
+    await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-progress-hand.png` });
+
   writeFileSync(entry, drawnDirection(product));
   const cellD = page.locator('et-direction-cell[data-direction="d"]');
   await cellD.getByText(`Runde 2 ${product} d`).waitFor();
