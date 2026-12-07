@@ -8,16 +8,16 @@ an open point is marked OPEN.
 - Build only what a flow in this plan names. A finding from an agent run that no flow needs goes to "## After the flows" below, not to the queue.
 - No new check, refusal or gate until every flow runs on tomflix. The only checks are the two in "bereit": lint and the switch combinations.
 - A step counts as done only with a shot from Tom's live Studio v2 on tomflix-clean (or a copy he can open). An e2e fixture shot is not enough.
-- One plan step = one fresh session whose first message is the step text plus this gate; no handoffs inside a step (Tom 07.12.).
+- One plan step = one message to the running builder: the step text plus this gate. The builder keeps its session; no restart per step (Tom 07.12.: a restart per task is waste).
 - The doc session checks each step in a real Studio v2 on a tomflix-clean copy and then starts the next step itself. Tom does not approve single steps; he reviews a finished flow (Tom 07.12.).
 
 ## Steps
 
-Each step below is the whole first message of one fresh session, together with the Scope gate above. A step names
+Each step below, together with the Scope gate above, is the whole message that starts the step in the running builder. A step names
 its goal, the files it may touch, what Tom sees in Studio v2, and when it is done. Done always means: the flow-01 and
 flow-02 e2e are green, `nx lint studio-v2` is green, and the doc session has a shot from Studio v2 on a tomflix-clean
 copy. The doc session deletes a step here when it is done and starts the next one with
-`node tools/scripts/start-step.mjs <id> --session <builder tmux session>`.
+`node tools/scripts/start-step.mjs <id>`, which sends it to the builder without a restart.
 
 ### S1 The shell keeps the SDK of this repo (F16b)
 
@@ -50,7 +50,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 
 ## After the flows
 
-- Already built beyond the plan, kept until Tom decides (Q1, 07.12.): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
+- Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - F15 long merged names are cut in the tree.
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
 
