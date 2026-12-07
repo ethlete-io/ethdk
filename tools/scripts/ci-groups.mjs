@@ -3,30 +3,27 @@ import { appendFileSync, globSync, mkdtempSync, readdirSync, readFileSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planStudioE2e, readStudioChanges } from '../../apps/ethlete-studio/e2e/affected.mjs';
 
-export const GROUPS = ['sdk', 'studio', 'timetrack'];
+export const GROUPS = ['sdk', 'timetrack'];
 
 const APP_GROUP_PROJECTS = {
-  studio: ['ethlete-studio'],
   timetrack: ['timetrack-app', 'timetrack', 'timetrack-e2e', 'timetrack-vscode'],
 };
 
-const DESIGN_TOOL_PROJECTS = ['studio', 'cli'];
+const UNCHECKED_PROJECTS = ['ethlete-studio'];
 
 const FORCE = true;
 
 const ROOT_SCRIPT_GROUPS = [
-  { prefix: 'studio:', group: 'studio', projects: ['ethlete-studio'] },
-  { prefix: 'timetrack:', group: 'timetrack', projects: ['timetrack-app'] },
+  { prefix: 'studio:', groups: [], projects: [] },
+  { prefix: 'timetrack:', groups: ['timetrack'], projects: ['timetrack-app'] },
 ];
 
-const appsJobGroups = (job) => (job.startsWith('timetrack') ? ['timetrack'] : ['studio']);
 const WORKFLOW_GROUPS = {
   'ci.yml': () => ['sdk'],
   'publish.yml': () => ['sdk'],
-  'ci-apps.yml': appsJobGroups,
-  'release-apps.yml': () => ['studio', 'timetrack'],
+  'ci-apps.yml': () => ['timetrack'],
+  'release-apps.yml': () => ['timetrack'],
   'ci-groups.yml': () => GROUPS,
   'ci-repo.yml': () => GROUPS,
   'ci-pr.yml': () => GROUPS,
@@ -42,15 +39,18 @@ const UNOWNED_RULES = [
   { pattern: /^(plans|\.changeset|\.claude\/handoffs)\//, groups: [] },
   { pattern: /^tools\/scripts\/ci-groups(\.spec)?\.mjs$/, groups: GROUPS, force: FORCE },
   { pattern: /^\.github\/workflows\/ci-(groups|repo|next|main|pr)\.yml$/, groups: GROUPS, force: FORCE },
-  { pattern: /^\.github\/workflows\/(ci-apps|release-apps)\.yml$/, groups: ['studio', 'timetrack'], force: FORCE },
+  { pattern: /^\.github\/workflows\/(ci-apps|release-apps)\.yml$/, groups: ['timetrack'], force: FORCE },
   { pattern: /^\.github\/workflows\/(ci|publish)\.yml$/, groups: ['sdk'], force: FORCE },
-  { pattern: /^\.github\/actions\/cef\//, groups: ['studio', 'timetrack'], force: FORCE },
+  { pattern: /^\.github\/actions\/cef\//, groups: ['timetrack'], force: FORCE },
   { pattern: /^\.github\/actions\//, groups: GROUPS, force: FORCE },
-  { pattern: /^(\.ethlete|tools\/studio-release-smoke)\//, groups: ['studio'], projects: ['ethlete-studio'] },
+  { pattern: /^(\.ethlete|tools\/studio-release-smoke)\//, groups: [] },
 ];
 
+/** The CI group that checks `project`, or `undefined` for a project CI does not check. */
 export const groupOf = (project) =>
-  Object.entries(APP_GROUP_PROJECTS).find(([, projects]) => projects.includes(project))?.[0] ?? 'sdk';
+  UNCHECKED_PROJECTS.includes(project)
+    ? undefined
+    : (Object.entries(APP_GROUP_PROJECTS).find(([, projects]) => projects.includes(project))?.[0] ?? 'sdk');
 
 const ownerOf = (file, roots) => {
   let owner;
@@ -58,20 +58,6 @@ const ownerOf = (file, roots) => {
     if (file.startsWith(`${root}/`) && (!owner || root.length > roots[owner].length)) owner = project;
   }
   return owner;
-};
-
-const dependencyClosure = (project, dependencies) => {
-  const seen = new Set();
-  const visit = (name) => {
-    for (const dep of dependencies[name] ?? []) {
-      if (!seen.has(dep)) {
-        seen.add(dep);
-        visit(dep);
-      }
-    }
-  };
-  visit(project);
-  return seen;
 };
 
 /** Maps local actions and scripts to the CI groups that use them directly or transitively. */
@@ -122,30 +108,24 @@ const changedKeys = (before = {}, after = {}) =>
 export const rootManifestRule = (base, head) => {
   const otherFields = changedKeys({ ...base, scripts: null }, { ...head, scripts: null });
   if (!base || !head || otherFields.length) return { groups: ['sdk'] };
+  const changedScripts = changedKeys(base.scripts, head.scripts);
+  if (!changedScripts.length) return { groups: ['sdk'] };
   const groups = new Set();
   const projects = new Set();
-  for (const script of changedKeys(base.scripts, head.scripts)) {
-    const match = ROOT_SCRIPT_GROUPS.find(({ prefix }) => script.startsWith(prefix));
-    if (!match) groups.add('sdk');
-    else {
-      groups.add(match.group);
-      for (const project of match.projects) projects.add(project);
-    }
+  for (const script of changedScripts) {
+    const match = ROOT_SCRIPT_GROUPS.find(({ prefix }) => script.startsWith(prefix)) ?? {
+      groups: ['sdk'],
+      projects: [],
+    };
+    for (const group of match.groups) groups.add(group);
+    for (const project of match.projects) projects.add(project);
   }
-  return { groups: groups.size ? [...groups] : ['sdk'], projects: [...projects] };
+  return { groups: [...groups], projects: [...projects] };
 };
 
 export const forcedGroups = ({ noBase, force }) => (noBase ? GROUPS : force);
 
-export const selectGroups = ({
-  changedFiles,
-  affected,
-  roots,
-  dependencies,
-  force = [],
-  helperGroups = {},
-  rootManifests,
-}) => {
+export const selectGroups = ({ changedFiles, affected, roots, force = [], helperGroups = {}, rootManifests }) => {
   const projects = Object.fromEntries(GROUPS.map((group) => [group, new Set()]));
   const run = Object.fromEntries(GROUPS.map((group) => [group, false]));
   const forced = new Set(force);
@@ -166,20 +146,7 @@ export const selectGroups = ({
     for (const project of rule?.projects ?? []) projects[groupOf(project)].add(project);
   }
 
-  const [designTool, designToolHost] = DESIGN_TOOL_PROJECTS;
-  const owners = changedFiles.map((file) => ownerOf(file, roots));
-  const designToolOnly =
-    affectedSet.has(designTool) &&
-    owners.includes(designTool) &&
-    !owners.includes(designToolHost) &&
-    !DESIGN_TOOL_PROJECTS.flatMap((project) => [...dependencyClosure(project, dependencies)]).some(
-      (dep) => !DESIGN_TOOL_PROJECTS.includes(dep) && affectedSet.has(dep),
-    );
-
-  for (const project of affectedSet) {
-    const group = designToolOnly && DESIGN_TOOL_PROJECTS.includes(project) ? 'studio' : groupOf(project);
-    projects[group].add(project);
-  }
+  for (const project of affectedSet) projects[groupOf(project)]?.add(project);
 
   for (const group of forced) {
     run[group] = true;
@@ -196,14 +163,11 @@ export const selectGroups = ({
   );
 };
 
-export const githubOutput = (selection, base = '') =>
-  [
-    ...GROUPS.flatMap((group) => [
-      `${group}=${selection[group].run}`,
-      `${group}_projects=${selection[group].projects.join(',')}`,
-    ]),
-    `base=${base}`,
-  ].join('\n') + '\n';
+export const githubOutput = (selection) =>
+  GROUPS.flatMap((group) => [
+    `${group}=${selection[group].run}`,
+    `${group}_projects=${selection[group].projects.join(',')}`,
+  ]).join('\n') + '\n';
 
 const NO_BASE = /^0*$/;
 
@@ -225,7 +189,6 @@ export const usableBase = (base, head, cwd = process.cwd()) =>
 
 const GREEN_JOBS = {
   sdk: ['ci / Verified'],
-  studio: ['ci-apps / Studio checks', 'ci-apps / Studio verified'],
   timetrack: ['ci-apps / Timetrack checks', 'ci-apps / Timetrack verified'],
 };
 
@@ -257,18 +220,7 @@ export const planGroups = ({ workspace, changesFor, bases, fallback, force }) =>
     }
     return selections.get(base);
   };
-  const plan = Object.fromEntries(GROUPS.map((group) => [group, selectionFor(group)[group]]));
-
-  // A design tool project moves between the sdk and studio groups with the diff, so each group's base can place it in the other one.
-  const planned = new Set(GROUPS.flatMap((group) => plan[group].projects));
-  const dropped = ['sdk', 'studio']
-    .flatMap((group) => Object.values(selectionFor(group)).flatMap(({ projects }) => projects))
-    .filter((project) => DESIGN_TOOL_PROJECTS.includes(project) && !planned.has(project));
-  if (!dropped.length) return plan;
-  return {
-    ...plan,
-    studio: { run: true, projects: [...new Set([...plan.studio.projects, ...dropped])].sort() },
-  };
+  return Object.fromEntries(GROUPS.map((group) => [group, selectionFor(group)[group]]));
 };
 
 export const retryingTransient = async (request, { delays = [2_000, 5_000], wait = setTimeout } = {}) => {
@@ -372,13 +324,7 @@ const readWorkspace = () => {
     execFileSync('yarn', ['nx', 'graph', `--file=${graphFile}`], { stdio: ['ignore', 'ignore', 'inherit'] });
     const { graph } = JSON.parse(readFileSync(graphFile, 'utf8'));
     const roots = Object.fromEntries(Object.entries(graph.nodes).map(([name, node]) => [name, node.data.root]));
-    const dependencies = Object.fromEntries(
-      Object.entries(graph.dependencies).map(([name, deps]) => [
-        name,
-        deps.map((dep) => dep.target).filter((target) => target in roots),
-      ]),
-    );
-    return { roots, dependencies, helperGroups: workflowHelperGroups(readWorkflows(), readWorkflowDependencies()) };
+    return { roots, helperGroups: workflowHelperGroups(readWorkflows(), readWorkflowDependencies()) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -440,16 +386,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       `${group} (base ${bases[group] || fallback || 'unavailable'}): ${run ? `runs (${projects.join(', ') || 'repo checks only'})` : 'skipped'}`,
     );
   }
-  if (args.githubOutput) {
-    const studioBase = bases.studio || floor;
-    let studioChanges;
-    if (!selection.studio.projects.length) studioChanges = [];
-    else if (process.env.GITHUB_EVENT_NAME === 'push') studioChanges = readStudioChanges(studioBase, args.head);
-    const studioE2e = planStudioE2e(studioChanges);
-    console.log(`Studio e2e (green base ${studioBase || 'unavailable'}): ${JSON.stringify(studioE2e)}`);
-    appendFileSync(
-      args.githubOutput,
-      `${githubOutput(selection, bases.studio || fallback)}studio_e2e=${JSON.stringify(studioE2e)}\n`,
-    );
-  }
+  if (args.githubOutput) appendFileSync(args.githubOutput, githubOutput(selection));
 }

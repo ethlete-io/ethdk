@@ -31,7 +31,7 @@ const INITIALIZE = {
 
 export const appProjectsFrom = (nodes) =>
   Object.entries(nodes)
-    .filter(([name]) => ['studio', 'timetrack'].includes(groupOf(name)))
+    .filter(([name]) => groupOf(name) !== 'sdk')
     .map(([name, { data }]) => ({ name, root: data.root }))
     .sort((a, b) => a.name.localeCompare(b.name, 'en'));
 

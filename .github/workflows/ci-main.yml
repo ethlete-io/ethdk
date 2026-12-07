@@ -40,14 +40,12 @@ jobs:
 
   ci-apps:
     needs: groups
-    if: ${{ !cancelled() && (needs.groups.outputs.studio == 'true' || needs.groups.outputs.timetrack == 'true') }}
+    if: ${{ !cancelled() && needs.groups.outputs.timetrack == 'true' }}
     uses: ./.github/workflows/ci-apps.yml
     permissions:
       contents: read
     with:
-      studio_projects: ${{ needs.groups.outputs.studio_projects }}
       timetrack_projects: ${{ needs.groups.outputs.timetrack_projects }}
-      base: ${{ needs.groups.outputs.base }}
     secrets: inherit
 
   publish:
@@ -77,7 +75,7 @@ jobs:
       apps: >-
         ${{ format('{0},{1}',
         (needs.groups.outputs.timetrack == 'true' && needs.ci-apps.outputs.timetrack_ok == 'true') && 'timetrack-app' || '',
-        (needs.groups.outputs.studio == 'true' && needs.ci-apps.outputs.studio_ok == 'true') && 'ethlete-studio' || '') }}
+        'ethlete-studio') }}
     secrets: inherit
 
   verified:

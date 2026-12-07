@@ -28,15 +28,8 @@ const roots = {
   'timetrack-app': 'apps/timetrack',
   timetrack: 'libs/timetrack',
 };
-const dependencies = {
-  components: ['core'],
-  cli: ['eslint-plugin', 'studio'],
-  studio: ['cli', 'components', 'eslint-plugin'],
-  'ethlete-studio': ['cli', 'components', 'core'],
-  'timetrack-app': ['timetrack', 'core', 'components'],
-};
 
-const select = (changedFiles, affected, force) => selectGroups({ changedFiles, affected, roots, dependencies, force });
+const select = (changedFiles, affected, force) => selectGroups({ changedFiles, affected, roots, force });
 const summary = (selection) =>
   Object.fromEntries(Object.entries(selection).map(([group, { run, projects }]) => [group, run ? projects : null]));
 const workflowHelperGroups = (workflows) =>
@@ -45,13 +38,13 @@ const workflowHelperGroups = (workflows) =>
 test('a Timetrack-only change runs only the Timetrack group', () => {
   const selection = select(['apps/timetrack/src/main.ts', '.changeset/tt.md'], ['timetrack-app']);
 
-  assert.deepEqual(summary(selection), { sdk: null, studio: null, timetrack: ['timetrack-app'] });
+  assert.deepEqual(summary(selection), { sdk: null, timetrack: ['timetrack-app'] });
 });
 
-test('a Studio-only change runs only the Studio group', () => {
-  const selection = select(['apps/ethlete-studio/src/app.ts'], ['ethlete-studio']);
+test('a change to the frozen old Studio app runs no group', () => {
+  const selection = select(['apps/ethlete-studio/src/app.ts', '.ethlete/design/state.json'], ['ethlete-studio']);
 
-  assert.deepEqual(summary(selection), { sdk: null, studio: ['ethlete-studio'], timetrack: null });
+  assert.deepEqual(summary(selection), { sdk: null, timetrack: null });
 });
 
 test('a lib both apps import runs every group through the affected graph', () => {
@@ -62,64 +55,32 @@ test('a lib both apps import runs every group through the affected graph', () =>
 
   assert.deepEqual(summary(selection), {
     sdk: ['cli', 'components', 'core'],
-    studio: ['ethlete-studio'],
     timetrack: ['timetrack-app'],
   });
 });
 
-test('a design tool change runs the design and cli checks in the Studio group, not the SDK group', () => {
+test('a design tool change runs the design and cli checks in the SDK group', () => {
   const selection = select(['libs/studio/src/lib/design/server.ts'], ['cli', 'ethlete-studio', 'studio']);
 
-  assert.deepEqual(summary(selection), { sdk: null, studio: ['cli', 'ethlete-studio', 'studio'], timetrack: null });
-});
-
-test('a cli change next to a design tool change keeps cli and design in the SDK group', () => {
-  const selection = select(
-    ['libs/studio/src/lib/design/server.ts', 'libs/cli/src/lib/update/plan.ts'],
-    ['cli', 'ethlete-studio', 'studio'],
-  );
-
-  assert.deepEqual(summary(selection), { sdk: ['cli', 'studio'], studio: ['ethlete-studio'], timetrack: null });
-});
-
-test('a design tool change next to a change in a design dependency keeps cli and design in the SDK group', () => {
-  const selection = select(
-    ['libs/studio/src/lib/design/server.ts', 'libs/eslint-plugin/src/index.ts'],
-    ['cli', 'eslint-plugin', 'ethlete-studio', 'studio'],
-  );
-
-  assert.deepEqual(summary(selection).sdk, ['cli', 'eslint-plugin', 'studio']);
+  assert.deepEqual(summary(selection), { sdk: ['cli', 'studio'], timetrack: null });
 });
 
 test('plans and changesets alone run nothing', () => {
-  assert.deepEqual(summary(select(['plans/QUEUE.md', '.changeset/a.md'], [])), {
-    sdk: null,
-    studio: null,
-    timetrack: null,
-  });
+  assert.deepEqual(summary(select(['plans/QUEUE.md', '.changeset/a.md'], [])), { sdk: null, timetrack: null });
 });
 
 test('a file no project owns runs the SDK repo checks without projects', () => {
-  assert.deepEqual(summary(select(['tools/scripts/heavy.mjs'], [])), { sdk: [], studio: null, timetrack: null });
+  assert.deepEqual(summary(select(['tools/scripts/heavy.mjs'], [])), { sdk: [], timetrack: null });
 });
 
-test('Studio design data runs the Studio group', () => {
-  assert.deepEqual(summary(select(['.ethlete/design/config.json'], [])), {
-    sdk: null,
-    studio: ['ethlete-studio'],
-    timetrack: null,
-  });
-});
-
-test('a change to the app workflows runs both app groups in full', () => {
+test('a change to the app workflows runs the Timetrack group in full', () => {
   assert.deepEqual(summary(select(['.github/workflows/ci-apps.yml'], [])), {
     sdk: null,
-    studio: ['ethlete-studio'],
     timetrack: ['timetrack', 'timetrack-app'],
   });
 });
 
-test('a change to the CEF action runs only the app groups, other actions run everything', () => {
+test('a change to the CEF action runs only the app group, other actions run everything', () => {
   assert.equal(select(['.github/actions/cef/action.yml'], []).sdk.run, false);
   assert.deepEqual(summary(select(['.github/actions/setup/action.yml'], [])).sdk, [
     'cli',
@@ -131,33 +92,21 @@ test('a change to the CEF action runs only the app groups, other actions run eve
 });
 
 test('a forced group runs all its projects, for an app with a pending release', () => {
-  assert.deepEqual(summary(select([], [], ['timetrack'])), {
-    sdk: null,
-    studio: null,
-    timetrack: ['timetrack', 'timetrack-app'],
-  });
+  assert.deepEqual(summary(select([], [], ['timetrack'])), { sdk: null, timetrack: ['timetrack', 'timetrack-app'] });
 });
 
 test('writes one run flag and one project list per group', () => {
   assert.equal(
     githubOutput(select(['apps/timetrack/src/main.ts'], ['timetrack-app'])),
-    'sdk=false\nsdk_projects=\nstudio=false\nstudio_projects=\ntimetrack=true\ntimetrack_projects=timetrack-app\nbase=\n',
+    'sdk=false\nsdk_projects=\ntimetrack=true\ntimetrack_projects=timetrack-app\n',
   );
 });
 
-test('writes the verified base for the jobs that diff from it', () => {
-  assert.match(githubOutput(select([], []), 'abc123'), /\nbase=abc123\n$/);
-});
-
-test('a Studio-only push still skips SDK when there is a usable base but no green workflow', () => {
+test('an old Studio push skips SDK when there is a usable base but no green workflow', () => {
   const force = forcedGroups({ noBase: false, noPreviousBuild: true, force: [] });
-  const selection = select(
-    ['apps/ethlete-studio/src/app.ts', 'libs/studio/src/design.ts', '.ethlete/design/state.json'],
-    ['ethlete-studio', 'studio', 'cli'],
-    force,
-  );
+  const selection = select(['apps/ethlete-studio/src/app.ts', '.ethlete/design/state.json'], ['ethlete-studio'], force);
 
-  assert.deepEqual(summary(selection), { sdk: null, studio: ['cli', 'ethlete-studio', 'studio'], timetrack: null });
+  assert.deepEqual(summary(selection), { sdk: null, timetrack: null });
 });
 
 test('a missing base forces every group', () => {
@@ -200,45 +149,23 @@ test('each group uses its own green run, even when other groups failed in that r
     ],
   };
   const bases = await lastGreenBases({ runs, jobsFor: ({ id }) => jobs[id], canDiff: () => true });
-  assert.deepEqual(bases, { sdk: runs[1].head_sha, studio: runs[3].head_sha, timetrack: runs[0].head_sha });
+  assert.deepEqual(bases, { sdk: runs[1].head_sha, timetrack: runs[0].head_sha });
 
   const changes = {
     [bases.sdk]: { changedFiles: ['apps/ethlete-studio/src/app.ts'], affected: ['ethlete-studio'] },
-    [bases.studio]: {
-      changedFiles: ['libs/core/src/core.ts', 'apps/timetrack/src/main.ts', 'apps/ethlete-studio/src/app.ts'],
-      affected: ['core', 'ethlete-studio', 'timetrack-app'],
+    [bases.timetrack]: {
+      changedFiles: ['libs/core/src/core.ts', 'apps/timetrack/src/main.ts'],
+      affected: ['core', 'timetrack-app'],
     },
-    [bases.timetrack]: { changedFiles: ['apps/ethlete-studio/src/app.ts'], affected: ['ethlete-studio'] },
   };
   const selection = planGroups({
-    workspace: { roots, dependencies },
+    workspace: { roots },
     changesFor: (base) => changes[base],
     bases,
     fallback: '',
     force: [],
   });
-  assert.deepEqual(summary(selection), { sdk: null, studio: ['ethlete-studio'], timetrack: null });
-});
-
-test('a design tool change is tested when the sdk and studio bases place it in each other group', () => {
-  const sdkBase = 'e853ba1b39139686daa0087eddf9bae1cb396533';
-  const studioBase = 'd75ac79f293d0d487c3e49228d50862edd555d2f';
-  const studioChange = ['libs/studio/design/web/frame.ts', 'libs/studio/src/lib/design/frame-fill.spec.ts'];
-  const changes = {
-    [sdkBase]: { changedFiles: studioChange, affected: ['ethlete-studio', 'studio'] },
-    [studioBase]: {
-      changedFiles: ['libs/components/src/lib/stream/stream-player-slot.ts', ...studioChange],
-      affected: ['components', 'ethlete-studio', 'studio', 'timetrack-app'],
-    },
-  };
-  const selection = planGroups({
-    workspace: { roots, dependencies },
-    changesFor: (base) => changes[base],
-    bases: { sdk: sdkBase, studio: studioBase, timetrack: sdkBase },
-    fallback: '',
-    force: [],
-  });
-  assert.deepEqual(summary(selection), { sdk: null, studio: ['ethlete-studio', 'studio'], timetrack: null });
+  assert.deepEqual(summary(selection), { sdk: null, timetrack: ['timetrack-app'] });
 });
 
 test('a base outside the history of HEAD is not usable', () => {
@@ -261,13 +188,13 @@ test('a base outside the history of HEAD is not usable', () => {
 
 const manifest = (scripts, extra = {}) => ({ name: 'source', scripts, ...extra });
 
-test('a root studio: script change runs the Studio group with its app', () => {
+test('a root studio: script change runs no group', () => {
   const rootManifests = { base: manifest({ 'studio:e2e': 'a' }), head: manifest({ 'studio:e2e': 'b' }) };
 
-  assert.deepEqual(
-    summary(selectGroups({ changedFiles: ['package.json'], affected: [], roots, dependencies, rootManifests })),
-    { sdk: null, studio: ['ethlete-studio'], timetrack: null },
-  );
+  assert.deepEqual(summary(selectGroups({ changedFiles: ['package.json'], affected: [], roots, rootManifests })), {
+    sdk: null,
+    timetrack: null,
+  });
 });
 
 test('root script changes map by prefix, other manifest changes keep the SDK group', () => {
@@ -288,21 +215,11 @@ test('a shared CI helper runs every group whose workflows call it, in full', () 
   );
   const helperGroups = workflowHelperGroups(workflows);
 
-  assert.deepEqual(helperGroups['tools/scripts/ci-apt-retry.sh'].sort(), ['sdk', 'studio', 'timetrack']);
-  assert.deepEqual(helperGroups['tools/scripts/verify-webkit-design-events.mjs'], ['studio']);
+  assert.deepEqual(helperGroups['tools/scripts/ci-apt-retry.sh'].sort(), ['sdk', 'timetrack']);
   assert.deepEqual(
-    summary(
-      selectGroups({
-        changedFiles: ['tools/scripts/ci-apt-retry.sh'],
-        affected: [],
-        roots,
-        dependencies,
-        helperGroups,
-      }),
-    ),
+    summary(selectGroups({ changedFiles: ['tools/scripts/ci-apt-retry.sh'], affected: [], roots, helperGroups })),
     {
       sdk: ['cli', 'components', 'core', 'eslint-plugin', 'studio'],
-      studio: ['ethlete-studio'],
       timetrack: ['timetrack', 'timetrack-app'],
     },
   );
@@ -313,10 +230,12 @@ test('a composite action and its helpers run the group of the job that uses it',
   const helperGroups = mapWorkflowHelperGroups(
     {
       'ci-apps.yml': `jobs:
-  studio-checks:
+  timetrack-checks:
     steps:
       - uses: './.github/actions/example' # local composite
-  timetrack-checks:
+`,
+      'ci.yml': `jobs:
+  checks:
     steps:
       - uses: actions/checkout@v4
 `,
@@ -324,11 +243,10 @@ test('a composite action and its helpers run the group of the job that uses it',
     { actions: { [action]: 'runs:\n  using: composite\n  steps:\n    - run: bash tools/scripts/example.sh' } },
   );
 
-  assert.deepEqual(helperGroups, { [action]: ['studio'], 'tools/scripts/example.sh': ['studio'] });
-  assert.deepEqual(summary(selectGroups({ changedFiles: [action], affected: [], roots, dependencies, helperGroups })), {
+  assert.deepEqual(helperGroups, { [action]: ['timetrack'], 'tools/scripts/example.sh': ['timetrack'] });
+  assert.deepEqual(summary(selectGroups({ changedFiles: [action], affected: [], roots, helperGroups })), {
     sdk: null,
-    studio: ['ethlete-studio'],
-    timetrack: null,
+    timetrack: ['timetrack', 'timetrack-app'],
   });
 });
 

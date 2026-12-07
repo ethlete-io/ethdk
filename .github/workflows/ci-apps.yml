@@ -1,27 +1,15 @@
 name: CI (Apps)
 
-# The checks of the private apps (Studio, Timetrack), called next to ci.yml by ci-pr, ci-next and
-# ci-main for the app groups ci-groups.yml selects. A red Studio job holds back only the Studio release,
-# a red Timetrack job only the Timetrack release, and neither the SDK publish.
+# The checks of the Timetrack app, called next to ci.yml by ci-pr, ci-next and ci-main when ci-groups.yml
+# selects the Timetrack group. A red job holds back only the Timetrack release, not the SDK publish.
 on:
   workflow_call:
     inputs:
-      studio_projects:
-        description: Comma list of the Studio group projects to check (ci-groups.yml). Empty skips Studio.
-        type: string
-        default: ''
       timetrack_projects:
         description: Comma list of the Timetrack group projects to check (ci-groups.yml). Empty skips Timetrack.
         type: string
         default: ''
-      base:
-        description: The verified base ci-groups.yml diffed from. Empty runs every change-gated job.
-        type: string
-        default: ''
     outputs:
-      studio_ok:
-        description: '`true` when every Studio check passed or Studio was not checked.'
-        value: ${{ jobs.studio-verified.outputs.ok }}
       timetrack_ok:
         description: '`true` when every Timetrack check passed or Timetrack was not checked.'
         value: ${{ jobs.timetrack-verified.outputs.ok }}
@@ -32,39 +20,6 @@ env:
   NX_NO_CLOUD: 'true'
 
 jobs:
-  studio-checks:
-    name: Studio checks
-    if: inputs.studio_projects != ''
-    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
-    # playwright:v1.64.1-noble
-    container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'mcr.microsoft.com/playwright@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f' || '' }}
-    permissions:
-      contents: read
-    env:
-      PROJECTS: ${{ inputs.studio_projects }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
-
-      - uses: ./.github/actions/setup
-        with:
-          nx-cache-key: studio-checks
-
-      # Tailwind classes in apps/ethlete-studio/src must be written in their canonical form.
-      - run: yarn studio:classes:check
-      - run: node --test apps/ethlete-studio/eslint-rules/*.spec.mjs
-      - run: node --test apps/ethlete-studio/e2e/affected.spec.mjs
-
-      - uses: ./.github/actions/playwright
-      - run: yarn nx run-many -t typecheck -p "$PROJECTS"
-      - run: yarn nx run-many -t lint -p "$PROJECTS"
-      # real-open-points and capability-place need the real components base and build; they fail in CI instead of skipping.
-      - run: node tools/scripts/stage-design-base.mjs sdk libs/components/.design-base
-      - run: yarn nx build components
-      - run: yarn nx run-many -t test -p "$PROJECTS" --output-style=static --parallel 1
-      - run: yarn nx run-many -t build -p "$PROJECTS"
-
   timetrack-checks:
     name: Timetrack checks
     if: inputs.timetrack_projects != ''
@@ -153,133 +108,6 @@ jobs:
 
       - run: yarn nx run timetrack-app:test-rust
 
-  studio-rust:
-    name: Studio Rust host
-    if: contains(format(',{0},', inputs.studio_projects), ',ethlete-studio,')
-    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
-    permissions:
-      contents: read
-    env:
-      # Full debug info makes the cached dependencies several GB, and the restore then costs more
-      # than the build it saves.
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
-
-      - uses: ./.github/actions/setup
-        with:
-          nx-cache-key: studio-rust
-
-      - run: yarn nx run ethlete-studio:format-rust
-
-      - name: Install the Tauri Linux build dependencies
-        run: |
-          bash tools/scripts/ci-apt-retry.sh sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-4-dev ninja-build libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          workspaces: apps/ethlete-studio/src-tauri -> target
-
-      - uses: ./.github/actions/cef
-
-      - run: yarn nx run ethlete-studio:lint-rust
-
-      - run: yarn nx run ethlete-studio:test-rust
-
-      - run: cargo build
-        working-directory: apps/ethlete-studio/src-tauri
-        timeout-minutes: 20
-
-      # cef-dll-sys copies the CEF runtime next to the binary only when its build script runs, and a
-      # restored rust-cache keeps that build fresh without the copied files, so the host exits 127.
-      - name: Place the CEF runtime next to the host
-        working-directory: apps/ethlete-studio/src-tauri
-        timeout-minutes: 2
-        run: |
-          version=$(awk '$0 == "name = \"cef\"" { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
-          cef_dir="$CEF_PATH/${version#*+}/cef_linux_x86_64"
-          mkdir -p target/debug/locales
-          find "$cef_dir" -maxdepth 1 -type f -exec cp -t target/debug {} +
-          find "$cef_dir/locales" -maxdepth 1 -type f -exec cp -t target/debug/locales {} +
-          # Ubuntu's AppArmor blocks the user namespace sandbox, so Chromium falls back to the SUID
-          # helper and aborts unless it is root-owned with mode 4755.
-          sudo chown root:root target/debug/chrome-sandbox
-          sudo chmod 4755 target/debug/chrome-sandbox
-
-      - run: bash tools/scripts/ci-apt-retry.sh sudo apt-get install -y --no-install-recommends xvfb xauth
-        timeout-minutes: 5
-
-      - run: xvfb-run -a yarn studio:e2e:host-signal
-        timeout-minutes: 5
-
-  # ci.yml runs studio:test-dist when cli is an SDK project; a design-only change moves cli here.
-  design-changes:
-    name: Design server changes
-    if: inputs.studio_projects != ''
-    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
-    # node:24.22.1-bookworm
-    container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}
-    permissions:
-      contents: read
-    outputs:
-      changed: ${{ steps.diff.outputs.changed }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
-
-      - id: diff
-        env:
-          BASE: ${{ inputs.base }}
-        run: |
-          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}"; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE" HEAD -- apps/ethlete-studio libs/studio; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  webkit-design-events:
-    name: WebKit design event stream
-    needs: design-changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/next' && needs.design-changes.outputs.changed == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
-
-      - uses: ./.github/actions/setup
-        with:
-          nx-cache-key: webkit-design-events
-
-      - run: yarn nx build studio
-
-      # WKWebView drops an SSE response that sends no bytes for 60 s; Chromium does not.
-      - run: node tools/scripts/verify-webkit-design-events.mjs
-
-  studio-verified:
-    name: Studio verified
-    # The check the Studio release waits for. Skipped jobs pass.
-    if: always()
-    needs: [studio-checks, studio-rust, design-changes, webkit-design-events]
-    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
-    # node:24.22.1-bookworm
-    container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}
-    outputs:
-      ok: ${{ steps.ok.outputs.ok }}
-    steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
-      - id: ok
-        run: echo "ok=true" >> "$GITHUB_OUTPUT"
-
   timetrack-verified:
     name: Timetrack verified
     # The check the Timetrack release waits for. Skipped jobs pass.
@@ -300,7 +128,7 @@ jobs:
     name: Apps verified
     # Kept for a branch rule or a Mergify condition that names it.
     if: always()
-    needs: [studio-verified, timetrack-verified]
+    needs: [timetrack-verified]
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     # node:24.22.1-bookworm
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}

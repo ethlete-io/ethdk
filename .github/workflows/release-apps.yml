@@ -1,8 +1,8 @@
 name: Release apps
 
 # Releases each private app (Studio, Timetrack) whose version has no GitHub release yet. Called by
-# ci-next and ci-main with the apps whose own ci-apps.yml checks passed; the SDK publish in
-# publish.yml does not wait for it.
+# ci-next and ci-main with Timetrack when its ci-apps.yml checks passed, and Studio always: the frozen
+# old Studio has no CI checks. The SDK publish in publish.yml does not wait for it.
 on:
   workflow_call:
     inputs:

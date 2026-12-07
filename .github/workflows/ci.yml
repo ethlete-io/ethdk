@@ -78,8 +78,7 @@ jobs:
         run: node tools/scripts/sdk-decouple-probe.mjs
 
       - run: node tools/scripts/check-migration-entries.mjs
-      # yarn test:tools without the Studio ESLint rule specs: ci-apps.yml runs those, so a red Studio rule
-      # never holds back the SDK publish.
+      # yarn test:tools without the ESLint rule specs of the frozen old Studio, which CI does not check.
       - run: node --import ./tools/scripts/spec-tmp-hook.mjs --test tools/scripts/*.spec.mjs
 
       # Every error code defined in components, core and contentful needs a row on its docs page.

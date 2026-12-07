@@ -1,6 +1,6 @@
 name: CI groups
 
-# Picks which check groups (SDK libs, Studio, Timetrack) a run needs, from the Nx affected graph
+# Picks which check groups (SDK libs, Timetrack) a run needs, from the Nx affected graph
 # between each group's base and HEAD (tools/scripts/ci-groups.mjs).
 on:
   workflow_call:
@@ -9,17 +9,10 @@ on:
         value: ${{ jobs.select.outputs.sdk }}
       sdk_projects:
         value: ${{ jobs.select.outputs.sdk_projects }}
-      studio:
-        value: ${{ jobs.select.outputs.studio }}
-      studio_projects:
-        value: ${{ jobs.select.outputs.studio_projects }}
       timetrack:
         value: ${{ jobs.select.outputs.timetrack }}
       timetrack_projects:
         value: ${{ jobs.select.outputs.timetrack_projects }}
-      base:
-        description: The Studio diff base, or empty when Studio has no usable base.
-        value: ${{ jobs.select.outputs.base }}
 
 # Nx Cloud is temporarily bypassed while the self-hosted instance is unstable. Remote caching
 # is off; everything else about the run is unchanged. Delete this to re-enable.
@@ -36,11 +29,8 @@ jobs:
     outputs:
       sdk: ${{ steps.groups.outputs.sdk }}
       sdk_projects: ${{ steps.groups.outputs.sdk_projects }}
-      studio: ${{ steps.groups.outputs.studio }}
-      studio_projects: ${{ steps.groups.outputs.studio_projects }}
       timetrack: ${{ steps.groups.outputs.timetrack }}
       timetrack_projects: ${{ steps.groups.outputs.timetrack_projects }}
-      base: ${{ steps.groups.outputs.base }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -59,7 +49,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           force=''
-          for app in timetrack:apps/timetrack studio:apps/ethlete-studio; do
+          for app in timetrack:apps/timetrack; do
             dir=${app#*:}
             tag="$(node -p "require('./$dir/package.json').name")@$(node -p "require('./$dir/package.json').version")"
             draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || echo missing)
