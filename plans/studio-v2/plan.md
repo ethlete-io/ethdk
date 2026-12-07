@@ -16,7 +16,52 @@ an open point is marked OPEN.
 Each step below is the whole first message of one fresh session, together with the Scope gate above. A step names
 its goal, the files it may touch, what Tom sees in Studio v2, and when it is done. Done always means: the flow-01 and
 flow-02 e2e are green, `nx lint studio-v2` is green, and the doc session has a shot from Studio v2 on a tomflix-clean
-copy. The doc session deletes a step here when it is done and starts the next one.
+copy. The doc session deletes a step here when it is done and starts the next one with
+`node tools/scripts/start-step.mjs <id> --session <builder tmux session>`.
+
+### S1 The shell keeps the SDK of this repo (F16b)
+
+- Goal: only importers inside the product's design folder resolve the product's own SDK; the Studio v2 shell always
+  uses this repo's SDK. Remove the `sdk-tokens` layer and the theme initializer of ad1dcea54c.
+- Files: `apps/studio-v2/vite.config.mts`, `apps/studio-v2/src/main.ts`, `apps/studio-v2/src/styles.css`.
+- Tom sees: on a tomflix-clean copy (tomflix owns an older SDK) every shell button has its border, and a disabled
+  "Mergen" looks dimmed.
+- Done: a shot of the sketch view on the copy with a disabled "Mergen".
+
+### S2 Flow 02 steps 1-5 on a tomflix-clean copy
+
+- Goal: the part lookup and sub-sketches work on a real product that owns its own `node_modules`, not only in the
+  e2e fixture. Case: tomflix "Filmdetail-Kopf" (play button, watchlist button, cast list missing).
+- Files: `apps/studio-v2/agent/part-lookup.mjs`, `apps/studio-v2/agent/sketch-agent.mjs`,
+  `apps/studio-v2/e2e/flow-02.e2e.mjs`.
+- Tom sees: the parent with 3 directions and one picked; one sub-sketch per missing part, each with the parent's look;
+  one sub-sketch worked out with switches; the sub-sketches merged leaves-first, one click each.
+- Done: the copy stays on disk for Tom. Its path and the names of the real parts on it go into the report.
+
+### S3 Flow 02 step 6: the worked parent
+
+- Goal: after the last sub-sketch merges, the agent works out the parent with switches over its real inputs. Tom
+  flips the switches and merges it with one click. No open sketch remains (e2e assertion).
+- Files: `apps/studio-v2/agent/sketch-agent.mjs`, `apps/studio-v2/src/app/sketch/`,
+  `apps/studio-v2/e2e/flow-02.e2e.mjs`.
+- Tom sees: on the S2 copy, the worked "Filmdetail-Kopf" with its switches; after "Mergen", the tree shows it merged
+  and no sketch open.
+- Done: a shot of the worked parent and one of the tree after the merge.
+
+## After the flows" below, not to the queue.
+
+- No new check, refusal or gate until every flow runs on tomflix. The only checks are the two in "bereit": lint and the switch combinations.
+- A step counts as done only with a shot from Tom's live Studio v2 on tomflix-clean (or a copy he can open). An e2e fixture shot is not enough.
+- One plan step = one fresh session whose first message is the step text plus this gate; no handoffs inside a step (Tom 07.12.).
+- The doc session checks each step in a real Studio v2 on a tomflix-clean copy and then starts the next step itself. Tom does not approve single steps; he reviews a finished flow (Tom 07.12.).
+
+## Steps
+
+Each step below is the whole first message of one fresh session, together with the Scope gate above. A step names
+its goal, the files it may touch, what Tom sees in Studio v2, and when it is done. Done always means: the flow-01 and
+flow-02 e2e are green, `nx lint studio-v2` is green, and the doc session has a shot from Studio v2 on a tomflix-clean
+copy. The doc session deletes a step here when it is done and starts the next one with
+`node tools/scripts/start-step.mjs <id> --session <builder tmux session>`.
 
 ### S1 The shell keeps the SDK of this repo (F16b)
 
