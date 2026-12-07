@@ -27,28 +27,21 @@ Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). Three gaps stay, each in a
   outside `@layer components.sdk`, and every Studio button loses its border, so Tom cannot see the switch value he
   set. (F1) a new sub-sketch shows the parent's picked direction at once, template and styles, not an empty cell.
   (F4) each switch starts at the input's default value, not at the first value.
+  (F9) a wide cell never scrolls the page sideways: the header with "Mergen" stays in view (s3-02, 07.12.).
 - Files: `apps/studio-v2/vite.config.mts`, `apps/studio-v2/src/app/direction-cell.component.ts`,
-  `apps/studio-v2/src/app/direction-switches.ts`, `apps/studio-v2/agent/sketch-agent.mjs`,
+  `apps/studio-v2/src/app/direction-switches.ts`, `apps/studio-v2/src/app/app.component.ts`,
+  `apps/studio-v2/agent/sketch-agent.mjs`,
   `apps/studio-v2/e2e/flow-02.e2e.mjs`.
 - Tom sees: on a fresh tomflix-clean copy, a play-button sub-sketch whose first look is the parent's button; its
   switches start at the defaults, and the set value is visible while the cell shows tomflix's `et-button`.
 - Done: shots of the first look and of the switches after a flip, on the copy.
-
-### S3 Flow 02 step 6: the worked parent
-
-- Goal: after the last sub-sketch merges, the agent works out the parent with switches over its real inputs. Tom
-  flips the switches and merges it with one click. No open sketch remains (e2e assertion).
-- Files: `apps/studio-v2/agent/sketch-agent.mjs`, `apps/studio-v2/server/sketch-actions.mts`,
-  `apps/studio-v2/src/app/app.component.ts`, `apps/studio-v2/e2e/flow-02.e2e.mjs`.
-- Tom sees: on the S2 copy, the worked "Filmdetail-Kopf" with its switches; after "Mergen", the tree shows it merged
-  and no sketch open.
-- Done: a shot of the worked parent and one of the tree after the merge.
 
 ## After the flows
 
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - F15 long merged names are cut in the tree.
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente"; suspect: the inner elements of `et-button` count as clipped.
+- `wait` lists the merged parts twice for a worked parent (c65e532416).
 - F5: after a merge, a sub-part moves to the top level of the tree, not under its parent.
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
 
