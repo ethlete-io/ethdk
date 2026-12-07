@@ -174,7 +174,7 @@ function* commitFlow(options: {
       return false;
     });
 
-  options.leftOut?.push(...untrackedDrafts);
+  options.leftOut?.push(...[...untrackedDrafts].map((dir) => resolve(product.dir, relative(productDir, dir))));
 
   if (files.length === 0) return null;
 
