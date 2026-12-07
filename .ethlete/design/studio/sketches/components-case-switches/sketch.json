@@ -113,7 +113,15 @@
       "title": "Schalter der Ausarbeitung",
       "note": "Ein Part in der Ausarbeitung ist ein Render mit Schaltern: Grundform, Bei jeder Variante, Farbe kommt vom Theme. Unmögliche Fälle zeigen „kommt nicht vor“.",
       "author": "claude-opus-5-5",
-      "session": "e0b382bd-e5f3-4e62-9fef-a4b677e94178"
+      "session": "e0b382bd-e5f3-4e62-9fef-a4b677e94178",
+      "lost": "Tom hat a gewählt; Theme-Option surface, Überschrift Zustand, deutsche Gruppenlabels"
+    },
+    {
+      "key": "r2",
+      "title": "Runde 2: a nachgeschärft",
+      "note": "a mit echter surface-Option, Zustand und deutschen Labels",
+      "author": "claude-opus-5-5",
+      "session": "71d0412b-dd5a-42c5-a242-9a8363b55f45"
     }
   ],
   "variantInfo": {
@@ -131,6 +139,11 @@
       "authors": ["claude-opus-5-5"],
       "session": "e0b382bd-e5f3-4e62-9fef-a4b677e94178",
       "round": "r1"
+    },
+    "d": {
+      "authors": ["claude-opus-5-5"],
+      "session": "71d0412b-dd5a-42c5-a242-9a8363b55f45",
+      "round": "r2"
     }
   },
   "ownership": [
