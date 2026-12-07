@@ -367,7 +367,11 @@ export class StudioViewComponent {
     });
 
     effect(() => {
-      if (this.splash.shown() && (this.systemView()?.sizedFrames() ?? 0) > 0) this.splash.progress();
+      if (this.splash.shown() && (this.systemView()?.loadSteps() ?? 0) > 0) this.splash.progress();
+    });
+
+    effect(() => {
+      if (this.splash.shown()) this.splash.wait(this.systemView()?.readPending() ?? false);
     });
 
     injectUpdateCheck();

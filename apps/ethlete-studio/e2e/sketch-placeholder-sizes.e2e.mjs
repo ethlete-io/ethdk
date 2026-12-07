@@ -364,6 +364,15 @@ const CASES = [
       await page.route('**/a-knight-of-the-seven-kingdoms-2026-logo.png', (route) =>
         setTimeout(() => route.continue().catch(() => undefined), HERO_LOGO_DELAY_MS),
       );
+      let slowSystem = Number(process.env['B1248_SYSTEM_DELAY_MS'] ?? 0);
+      await page.route(
+        (url) => url.pathname.includes('__design/system'),
+        (route) => {
+          const delay = slowSystem;
+          slowSystem = 0;
+          setTimeout(() => route.fallback().catch(() => undefined), delay);
+        },
+      );
       await installReloadSampler(page);
       await page.evaluate((flag) => localStorage.setItem(flag, 'on'), RELOAD_SAMPLER);
       await page.reload();

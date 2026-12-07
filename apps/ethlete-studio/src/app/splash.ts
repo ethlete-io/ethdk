@@ -1,8 +1,11 @@
 import { DOCUMENT, inject, signal } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { defineRootProvider, injectRenderer, toInjectFn } from '@ethlete/core';
 import {
+  NEVER,
   Subject,
   animationFrameScheduler,
+  combineLatest,
   fromEvent,
   last,
   merge,
@@ -26,6 +29,7 @@ const STUDIO_SPLASH_DEF = /* @__PURE__ */ defineRootProvider(() => {
   const splash = document.getElementById('studio-splash');
   const up = signal(!!splash);
   const progress$ = new Subject<void>();
+  const waiting = signal(false);
 
   const release = () => {
     if (!up()) return;
@@ -46,10 +50,9 @@ const STUDIO_SPLASH_DEF = /* @__PURE__ */ defineRootProvider(() => {
       .subscribe();
   };
 
-  progress$
+  combineLatest([progress$.pipe(startWith(undefined)), toObservable(waiting)])
     .pipe(
-      startWith(undefined),
-      switchMap(() => timer(SPLASH_STALL_MS)),
+      switchMap(([, wait]) => (wait ? NEVER : timer(SPLASH_STALL_MS))),
       take(1),
       tap(() => release()),
     )
@@ -67,6 +70,8 @@ const STUDIO_SPLASH_DEF = /* @__PURE__ */ defineRootProvider(() => {
     },
     /** Restarts the 15 s wait after which the cover lifts with the view still unsettled. */
     progress: () => progress$.next(),
+    /** Pauses the 15 s wait while on, e.g. while the server is still answering the first read; off restarts it. */
+    wait: (on: boolean) => waiting.set(on),
   };
 });
 
