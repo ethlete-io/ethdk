@@ -229,7 +229,8 @@ test('refuses a direction that copies a merged part instead of importing it', (c
   mkdirSync(logo, { recursive: true });
   writeFileSync(
     join(logo, 'direction.component.ts'),
-    `@Component({ selector: 'et-logo-d', template: \`<svg aria-label="Tomflix"><path d="${mark}" /></svg>\` })`,
+    `@Component({ selector: 'et-logo-d', template: \`<svg aria-label="Tomflix"><path d="${mark}" /></svg>\` })\n` +
+      'export default class DirectionComponent {}',
   );
   writeFileSync(join(options.designRoot, options.product, 'merged.json'), JSON.stringify({ 'foundations/logo': {} }));
   writeSketch({ status: 'in progress', target: 'elements/header' });
@@ -251,6 +252,53 @@ test('refuses a direction that copies a merged part instead of importing it', (c
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 
   writeSketch({ status: 'in progress', target: 'foundations/logo' });
+
+  assert.deepEqual(markReady(options), { ok: true });
+});
+
+test('refuses a direction that copies a named piece of a merged part until it imports that piece', (context) => {
+  const { options, writeDirection, writeSketch } = sketchFixture(context);
+  const mark = 'M0 0h46l18 18v6H44v76H20V24H0z';
+  const board = 'M0 0h334v100H0zM10 10h20v20H10z';
+  const logo = join(options.designRoot, options.product, 'foundations', 'logo');
+  mkdirSync(logo, { recursive: true });
+  writeFileSync(
+    join(logo, 'direction.component.ts'),
+    `@Component({ selector: 'et-logo-mark', template: \`<svg><path d="${mark}" /></svg>\` })\n` +
+      'export class LogoMark {}\n' +
+      `@Component({ selector: 'et-logo-d', imports: [LogoMark], template: \`<et-logo-mark /><path d="${board}" />\` })\n` +
+      'export default class DirectionComponent {}',
+  );
+  writeFileSync(join(options.designRoot, options.product, 'merged.json'), JSON.stringify({ 'foundations/logo': {} }));
+  writeSketch({ status: 'in progress', target: 'elements/header' });
+  writeDirection('a', `@Component({ template: \`<header><svg><path d="${mark}" /></svg></header>\` })`);
+  writeDirection(
+    'b',
+    `import FoundationsLogoPart from '@design/foundations/logo';\n@Component({ template: \`<path d="${mark}" />\` })`,
+  );
+
+  const markLine = "import { LogoMark } from '@design/foundations/logo'; imports: [LogoMark]; <et-logo-mark />";
+
+  assert.deepEqual(markReady(options), {
+    ok: false,
+    reason: ['a', 'b']
+      .map(
+        (key) =>
+          `Richtung ${key}: kopiert das Markup von LogoMark aus dem gemergten Teil foundations/logo - ` +
+          `importiere es statt der Kopie: ${markLine}`,
+      )
+      .join('\n'),
+  });
+
+  writeDirection(
+    'a',
+    `import { LogoMark } from '@design/foundations/logo';\n@Component({ template: \`<et-logo-mark />\` })`,
+  );
+  writeDirection(
+    'b',
+    `import FoundationsLogoPart, { LogoMark as Mark } from '@design/foundations/logo';\n` +
+      `@Component({ template: \`<path d="${mark}" /><path d="${board}" />\` })`,
+  );
 
   assert.deepEqual(markReady(options), { ok: true });
 });

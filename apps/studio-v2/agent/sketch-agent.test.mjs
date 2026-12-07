@@ -1,16 +1,18 @@
 import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   designRootOf,
+  mergeSketch,
   notesDirOf,
   notesOf,
   readJson,
+  pickDirection,
   sketchDirOf,
   startRound,
   writeFileMaking,
@@ -432,4 +434,57 @@ test('a round note names no direction: --from picks the source, and a direction 
       .map((info) => info.from),
     ['b', 'b', 'b'],
   );
+});
+
+test('edit opens a one-direction edit sketch of a merged part; its merge lists the named piece', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const partDir = join(designRoot, product, 'foundations', 'logo');
+  const mark = '<svg><path d="M0 0h46l18 18v6H44v76H20V24H0z" /></svg>';
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(
+    join(partDir, DIRECTION_ENTRY),
+    `@Component({ selector: 'et-logo-d', template: \`<h2>Logo</h2>${mark}\` })\nexport default class DirectionComponent {}\n`,
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'foundations/logo': { variant: 'd' } }));
+
+  const boardOnly = succeeds(project, 'create', '--product', product, '--layer', 'components', '--name', 'card');
+  assert.doesNotMatch(boardOnly, /named component class/u);
+  assert.match(
+    boardOnly,
+    /foundations\/logo has no named piece: to reuse a piece of its board, run edit --product tomflix --part foundations\/logo/u,
+  );
+  assert.equal(run(project, 'edit', '--product', product, '--part', 'foundations/colors').status, 1);
+
+  const edited = succeeds(project, 'edit', '--product', product, '--part', 'foundations/logo');
+  assert.match(edited, /export its reusable piece as a named component class beside the board/u);
+  assert.equal(run(project, 'edit', '--product', product, '--part', 'foundations/logo').status, 1);
+
+  const editSketch = 'foundations-logo';
+  const editDir = sketchDirOf(designRoot, product, editSketch);
+  const studio = readDesign(project).sketches.find((summary) => summary.id === editSketch);
+  assert.equal(studio.target, 'foundations/logo');
+  assert.deepEqual(readJson(join(editDir, 'sketch.json')).variantInfo, { a: { round: 'r1', note: '' } });
+  assert.equal(
+    readFileSync(join(editDir, 'a', DIRECTION_ENTRY), 'utf8'),
+    readFileSync(join(partDir, DIRECTION_ENTRY), 'utf8'),
+  );
+
+  writeFileSync(
+    join(editDir, 'a', DIRECTION_ENTRY),
+    `@Component({ selector: 'et-logo-mark', template: \`${mark}\` })\nexport class LogoMark {}\n` +
+      "@Component({ selector: 'et-logo-d', imports: [LogoMark], template: `<h2>Logo</h2><et-logo-mark />` })\n" +
+      'export default class DirectionComponent {}\n',
+  );
+  const identity = { designRoot, product, sketch: editSketch, write: writeFileMaking };
+  assert.deepEqual(pickDirection({ ...identity, direction: 'a' }), { ok: true });
+  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
+
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'header');
+  assert.match(
+    created,
+    /tomflix\/foundations\/logo LogoMark: import \{ LogoMark \} from '@design\/foundations\/logo'; imports: \[LogoMark\]; <et-logo-mark \/>/u,
+  );
+  assert.match(created, /tomflix\/foundations\/logo board: import FoundationsLogoPart from/u);
+  assert.doesNotMatch(created, /has no named piece/u);
+  assert.match(succeeds(project, '--help'), /edit --product <p> --part <layer>\/<name>/u);
 });

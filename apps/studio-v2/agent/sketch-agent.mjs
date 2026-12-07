@@ -1,6 +1,6 @@
 import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -29,11 +29,13 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 /** @typedef {{ designRoot: string; product?: string }} WorkOptions */
 /** @typedef {{ designRoot: string; product: string; layer?: string; name?: string; directions?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
+/** @typedef {{ designRoot: string; product: string; part?: string }} EditOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; sketch: string }} ReadyOptions */
 
 const scriptPath = fileURLToPath(import.meta.url);
 
 const layers = ['foundations', 'components', 'elements', 'pages'];
+const piecedLayers = ['foundations', 'elements'];
 
 const help = `Usage: node sketch-agent.mjs <command> [--project <dir>]
 Example: node sketch-agent.mjs create --product <p> --layer ${layers[0]} --name logo
@@ -47,6 +49,7 @@ The project defaults to the current directory. A product is a folder under
   round --product <p> --sketch <id> [--from a,b]
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
   ready --product <p> --sketch <id>
+  edit --product <p> --part <layer>/<name>
 
 1. Run create, then fill only template and styles in each direction.component.ts.
    The shells have et-button and et-input available. Each direction has its own
@@ -54,6 +57,12 @@ The project defaults to the current directory. A product is a folder under
    A merged part is reused by import, never by copying its markup: create and wait
    print each merged part with its line, e.g. import FoundationsLogoPart from
    '@design/foundations/logo'; imports: [FoundationsLogoPart]; <its selector />.
+   The default export is the part's board; a named export is its reusable piece,
+   e.g. import { LogoMark } from '@design/foundations/logo'. A foundations or
+   elements part exports that piece as a named component class beside the board.
+   To change a merged part (e.g. to export a piece of its board), run edit: it opens
+   an edit sketch with one direction a copied from the part. Edit a, run ready, and
+   the user merges it in Studio. Never edit a merged part's folder directly.
 2. Run wait in the background with completion notifications. It exits 0 for new work,
    or 2 on timeout. With no timeout, it waits until new work arrives.
    wait --once checks once without blocking (0 with open work, 2 without) for headless runs.
@@ -79,6 +88,7 @@ const commandOptions = {
   round: ['product', 'sketch', 'from'],
   addressed: ['product', 'sketch', 'note', 'round'],
   ready: ['product', 'sketch'],
+  edit: ['product', 'part'],
 };
 
 /** @param {string} value */
@@ -186,8 +196,47 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
     `Design data to use: ${ready.length > 0 ? ready.map((id) => `${product}/${id}`).join(', ') : 'none yet (draw from the request alone)'}. ` +
       'Do not read any other file under .ethlete/design: it is older Studio data and not the design.',
   );
+  printNamedPieceRule(layer);
   printMergedParts(designRoot, product, target);
   console.log(`Next: fill ${keys.join('/')} template and styles in ${sketchDir}, then run wait in the background.`);
+}
+
+/** @param {string} layer */
+function printNamedPieceRule(layer) {
+  if (!piecedLayers.includes(layer)) return;
+  console.log(
+    `Other parts reuse this ${layer} part: export its reusable piece as a named component class beside the board, ` +
+      "e.g. for a logo the mark alone: @Component({ selector: 'et-logo-mark', ... }) export class LogoMark {}. " +
+      'The default export stays the board and shows the piece through its tag; other parts import the piece by name.',
+  );
+}
+
+/** @param {EditOptions} options */
+function editPart({ designRoot, product, part }) {
+  const merged = mergedPartsOf(designRoot, product).map((entry) => entry.part);
+  if (!part || !merged.includes(part))
+    throw new Error(`--part needs a merged part of ${product}: ${merged.join(', ') || 'none merged yet'}.`);
+
+  const [layer = '', name = ''] = part.split('/');
+  const sketch = `${layer}-${name}`;
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
+  if (existsSync(sketchDir)) throw new Error(`Sketch ${product}/${sketch} already exists: finish it first.`);
+
+  cpSync(join(designRoot, product, part), join(sketchDir, 'a'), { recursive: true });
+  writeJson(join(sketchDir, 'sketch.json'), {
+    target: part,
+    status: 'in progress',
+    createdAt: new Date().toISOString(),
+    rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
+    variantInfo: { a: { round: 'r1', note: '' } },
+  });
+
+  console.log(`Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is a copy of it.`);
+  printNamedPieceRule(layer);
+  printMergedParts(designRoot, product, part);
+  console.log(
+    `Next: edit a in ${sketchDir}, then run ready --product ${product} --sketch ${sketch}; the user merges it in Studio.`,
+  );
 }
 
 /**
@@ -196,15 +245,28 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
  * @param {string} [ownPart]
  */
 function printMergedParts(designRoot, product, ownPart) {
-  const lines = (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
+  const parts = (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
     mergedPartsOf(designRoot, name)
       .filter(({ part }) => part !== ownPart)
-      .map((part) => `  ${name}/${part.part}: ${importLineOf(part)}`),
+      .map((part) => ({ product: name, part })),
   );
 
-  if (!lines.length) return;
-  console.log('Merged parts to reuse: import each one where it appears, never copy its markup.');
-  for (const line of lines) console.log(line);
+  if (!parts.length) return;
+  console.log(
+    'Merged parts to reuse: import each one where it appears, never copy its markup. A named piece is the reusable ' +
+      'part itself; the board presents the whole part.',
+  );
+  for (const { product: name, part } of parts)
+    for (const partExport of part.exports)
+      console.log(
+        `  ${name}/${part.part} ${partExport.isDefault ? 'board' : partExport.name}: ${importLineOf(part, partExport)}`,
+      );
+  const boardsOnly = parts.filter(({ part }) => part.exports.every(({ isDefault }) => isDefault));
+  for (const { product: name, part } of boardsOnly)
+    console.log(
+      `  ${name}/${part.part} has no named piece: to reuse a piece of its board, run edit --product ${name} ` +
+        `--part ${part.part} and export the piece there; the user merges the edit.`,
+    );
 }
 
 /**
@@ -415,6 +477,7 @@ async function main(argv) {
 
   if (
     command === 'create' ||
+    command === 'edit' ||
     command === 'round' ||
     command === 'addressed' ||
     command === 'ready' ||
@@ -469,6 +532,9 @@ async function main(argv) {
       break;
     case 'addressed':
       markAddressed(/** @type {AddressedOptions} */ (options));
+      break;
+    case 'edit':
+      editPart(/** @type {EditOptions} */ (options));
       break;
     case 'ready':
       await markSketchReady(/** @type {ReadyOptions} */ (options));

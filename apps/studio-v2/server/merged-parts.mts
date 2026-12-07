@@ -6,13 +6,22 @@ const PART_ENTRY = 'direction.component.ts';
 const PART_IMPORT = /^@design\/([\w.-]+)\/([\w.-]+)$/u;
 const SHAPE_DATA = /\s(?:d|points)\s*=\s*"([^"]{24,})"/gu;
 
+export type PartExport = {
+  name: string;
+  isDefault: boolean;
+  selector: string | null;
+  shapes: string[];
+};
+
 export type MergedPart = {
   part: string;
   file: string;
   importPath: string;
-  name: string;
-  selector: string | null;
+  exports: PartExport[];
 };
+
+const EXPORTED_CLASS = /\bexport\s+(default\s+)?class\s+(\w+)/gu;
+const SELECTOR = /\bselector\s*:\s*['"`]([^'"`]+)['"`]/u;
 
 const pascalCaseOf = (part: string) =>
   part
@@ -23,6 +32,29 @@ const pascalCaseOf = (part: string) =>
 
 /** The import path a direction uses for the merged part `<layer>/<part>` of its own product. */
 export const partImportPathOf = (part: string) => `@design/${part}`;
+
+const exportsOf = (source: string, defaultName: string): PartExport[] => {
+  let start = 0;
+
+  return [...source.matchAll(EXPORTED_CLASS)].flatMap((match) => {
+    const segment = source.slice(start, match.index);
+    const isDefault = Boolean(match[1]);
+    const selector = SELECTOR.exec(segment)?.[1] ?? null;
+
+    start = match.index + match[0].length;
+
+    if (!isDefault && !selector) return [];
+
+    return [
+      {
+        name: isDefault ? defaultName : (match[2] ?? ''),
+        isDefault,
+        selector,
+        shapes: [...segment.matchAll(SHAPE_DATA)].map((shape) => shape[1] ?? ''),
+      },
+    ];
+  });
+};
 
 /** Lists the merged parts of a product, except its theme, with the import a direction uses for each. */
 export const mergedPartsOf = (designRoot: string, product: string): MergedPart[] => {
@@ -37,15 +69,16 @@ export const mergedPartsOf = (designRoot: string, product: string): MergedPart[]
 
     if (source === null || exportsThemes(source)) return [];
 
-    const selector = /\bselector\s*:\s*['"`]([^'"`]+)['"`]/u.exec(source)?.[1] ?? null;
-
-    return [{ part, file, importPath: partImportPathOf(part), name: `${pascalCaseOf(part)}Part`, selector }];
+    return [
+      { part, file, importPath: partImportPathOf(part), exports: exportsOf(source, `${pascalCaseOf(part)}Part`) },
+    ];
   });
 };
 
-/** The lines that tell an agent how to use a merged part: the import, the `imports` entry and the tag. */
-export const importLineOf = ({ name, importPath, selector }: MergedPart) =>
-  `import ${name} from '${importPath}'; imports: [${name}]` + (selector ? `; <${selector} />` : '');
+/** The lines that tell an agent how to use a part export: the import, the `imports` entry and the tag. */
+export const importLineOf = (part: MergedPart, { name, isDefault, selector }: PartExport) =>
+  `import ${isDefault ? name : `{ ${name} }`} from '${part.importPath}'; imports: [${name}]` +
+  (selector ? `; <${selector} />` : '');
 
 /**
  * Resolves `@design/<layer>/<part>` imported from a file under `<designRoot>/<product>/` to that product's merged part.
@@ -59,15 +92,26 @@ export const mergedPartFileOf = (designRoot: string, id: string, importer: strin
   return match && product ? join(designRoot, product, match[1] ?? '', match[2] ?? '', PART_ENTRY) : null;
 };
 
-const importsPart = (source: string, importPath: string) =>
-  new RegExp(`\\bfrom\\s*['"]${importPath.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}['"]`, 'u').test(source);
+const importsOf = (source: string, importPath: string) => {
+  const path = importPath.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const clauses = [...source.matchAll(new RegExp(`\\bimport\\s+([^;]*?)\\s+from\\s*['"]${path}['"]`, 'gu'))];
 
-/** Names the merged parts whose shape data a direction source contains without importing the part. */
-export const copiedPartsOf = (source: string, parts: MergedPart[]): MergedPart[] =>
-  parts.filter((part) => {
-    if (importsPart(source, part.importPath)) return false;
+  return clauses.map((clause) => clause[1] ?? '');
+};
 
-    const shapes = [...readFileSync(part.file, 'utf8').matchAll(SHAPE_DATA)].map((match) => match[1] ?? '');
+const importsNamed = (clauses: string[], name: string) =>
+  clauses.some((clause) => new RegExp(`[{,]\\s*${name}\\b(?:\\s+as\\s+\\w+)?\\s*[,}]`, 'u').test(clause));
 
-    return shapes.some((shape) => source.includes(shape));
+/**
+ * Names the part exports whose shape data a direction holds without importing them. A copied named piece is named
+ * instead of the board; the board counts as imported once anything of its part is.
+ */
+export const copiedExportsOf = (source: string, parts: MergedPart[]) =>
+  parts.flatMap((part) => {
+    const clauses = importsOf(source, part.importPath);
+    const copied = part.exports.filter(({ shapes }) => shapes.some((shape) => source.includes(shape)));
+    const named = copied.filter((partExport) => !partExport.isDefault && !importsNamed(clauses, partExport.name));
+    const board = clauses.length ? [] : copied.filter(({ isDefault }) => isDefault);
+
+    return (named.length ? named : board).map((partExport) => ({ part, partExport }));
   });
