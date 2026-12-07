@@ -1182,7 +1182,7 @@ describe('SketchViewComponent', () => {
       'noch nicht sortiert',
       'grid',
       'Schalter state auf search',
-      'search',
+      '',
       'Unterteil components/alphabet-panel',
       'az-open',
       'an den Checker',

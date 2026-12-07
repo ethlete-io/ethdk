@@ -31,7 +31,7 @@ const render = async (counts: MigrationCounts[]) => {
 const textOf = (element: Element) => element.textContent?.replace(/\s+/g, ' ').trim();
 
 describe('MigrationCountsComponent', () => {
-  it('draws one block per page with where each drawing went as words and the drawing name below', async () => {
+  it('draws one block per page with where each drawing went as words and the drawing name below unless the words name it', async () => {
     const root = await render([
       PAGE('pages/home', [{ drawing: 'hero', to: { kind: 'switch', name: 'mode', value: 'hero' } }]),
       PAGE('pages/a-very-long-page-name-for-the-settings-of-the-player', [
@@ -46,7 +46,7 @@ describe('MigrationCountsComponent', () => {
       'pages/homeHeute 1 Zeichnung, danach 1 Zeichnung',
       'pages/a-very-long-page-name-for-the-settings-of-the-playerHeute 3 Zeichnungen, danach 1 Zeichnung',
     ]);
-    expect([...(pages[0]?.querySelectorAll('dt, dd') ?? [])].map(textOf)).toEqual(['Schalter mode auf hero', 'hero']);
+    expect([...(pages[0]?.querySelectorAll('dt, dd') ?? [])].map(textOf)).toEqual(['Schalter mode auf hero', '']);
     expect([...(pages[1]?.querySelectorAll('dt, dd') ?? [])].map(textOf)).toEqual([
       'Unterteil components/player-panel',
       'open',

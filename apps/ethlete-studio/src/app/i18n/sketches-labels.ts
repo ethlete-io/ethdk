@@ -100,8 +100,9 @@ export const SKETCHES_LABELS = {
 
       return 'an den Checker';
     },
+    repeatsDrawing: (label: string, drawing: string) => label.split(/[\s/]+/).includes(drawing),
     kind: (to: MigrationTarget | null) => {
-      if (to === null) return 'Offen';
+      if (to === null) return '';
       if (to.kind === 'sub-part') return 'Unterteil';
       if (to.kind === 'switch') return 'Schalter';
 

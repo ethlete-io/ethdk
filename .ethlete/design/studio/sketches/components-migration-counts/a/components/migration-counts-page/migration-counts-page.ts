@@ -64,7 +64,9 @@ export const migrationCountsPage = (counts: MigrationCounts) => {
             attributes: 'data-mc-went',
             items: rows.map(({ drawing: name, to }) => ({
               term: html`<span ${toneOf(to)}>${labels.went(to)}</span>`,
-              detail: html`<span class="text-ui-sm break-all text-et-surface-text-muted">${name}</span>`,
+              detail: labels.repeatsDrawing(labels.went(to), name)
+                ? ''
+                : html`<span class="text-ui-sm break-all text-et-surface-text-muted">${name}</span>`,
             })),
           })
         : ''
@@ -77,7 +79,7 @@ export const migrationCountsPageStyles = descriptionListStyles;
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/migration-counts/migration-counts-page.component.ts',
   controls: {},
-  note: 'Eine umgezogene Seite: die Zählzeile und darunter je Zeichnung eine Zeile, wohin sie ging, als Satz; der Zeichnungsname klein darunter; nicht sortiert in Warnfarbe.',
+  note: 'Eine umgezogene Seite: die Zählzeile und darunter je Zeichnung eine Zeile, wohin sie ging, als Satz; der Zeichnungsname klein darunter, wenn das Ziel ihn nicht schon nennt; nicht sortiert in Warnfarbe.',
   states: {
     catalog: { counts: CATALOG },
     sorted: { counts: SORTED },

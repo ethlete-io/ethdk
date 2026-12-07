@@ -1,7 +1,7 @@
 {
   "target": "components/migration-counts",
   "targets": ["components/migration-counts", "components/migration-counts-line", "components/migration-counts-page"],
-  "status": "ready",
+  "status": "in progress",
   "createdAt": "2026-12-07T08:27:22.952Z",
   "createdBy": {
     "cmd": "design sketch new components/migration-counts --variants a,b --by claude-opus-5-5 --product studio --product-only --reason Zeigt den Umzug einer Studio-Seite in Studios Sketch-Ansicht; nur Studio kennt Seiten-Umzüge. --round Umzug einer Seite: Zählzeile --note B1259 S5e: Ein Seiten-Sketch, der eine Seite mit vielen Zeichnungen umzieht, zeigt über der Leinwand, wie viele Zeichnungen die Seite heute hat, was neu entsteht und wohin jede Zeichnung ging. --variant-note a=Zählzeile und Liste immer offen über der Leinwand. Kostet eine Zeile je Zeichnung an Höhe. --variant-note b=Zählzeile als Aufklapper (components/disclosure); die Liste, wohin jede Zeichnung ging, klappt darunter auf. Kostet einen Klick, hält die Leinwand frei.",
@@ -154,28 +154,6 @@
       "parts": ["components/migration-counts-page"]
     }
   ],
-  "readyContent": {
-    "a": "f2ecab0c449307f3",
-    "b": "99589241ac94af2d",
-    "c": "6002374e4931787c"
-  },
-  "readyActions": {
-    "a": {
-      "components/migration-counts": [],
-      "components/migration-counts-line": [],
-      "components/migration-counts-page": []
-    },
-    "b": {
-      "components/migration-counts": [],
-      "components/migration-counts-line": [],
-      "components/migration-counts-page": []
-    },
-    "c": {
-      "components/migration-counts": [],
-      "components/migration-counts-line": [],
-      "components/migration-counts-page": []
-    }
-  },
   "cases": ["catalog", "sorted", "two-pages", "long-name"],
   "notCases": [
     {
@@ -185,20 +163,15 @@
       "at": "2026-12-07T08:30:39.197Z"
     }
   ],
-  "mergeHold": {
-    "reason": "new part, the user merges",
-    "at": "2026-12-07T09:04:25.316Z"
-  },
-  "readyRules": "b3958f262ac74fd6",
   "autoMergeForecast": {
     "merges": false,
     "reason": "new part, the user merges",
     "contents": {
-      "a": "f2ecab0c449307f3",
-      "b": "99589241ac94af2d",
+      "a": "dedbc9c70288e96e",
+      "b": "2b3a44da2896006a",
       "c": "6002374e4931787c"
     },
-    "at": "2026-12-07T09:03:37.283Z"
+    "at": "2026-12-07T09:11:21.930Z"
   },
   "freshReview": {
     "by": "claude-opus-5-5",
@@ -209,7 +182,7 @@
         {
           "variant": "a",
           "element": "Page name in bold (pages/catalog)",
-          "job": "Names the page being migrated, so the user knows which page the counts and rows belong to.",
+          "job": "Names the page being moved so the user knows which page the counts belong to.",
           "follows": null,
           "imitates": null,
           "inMerged": false
@@ -217,150 +190,154 @@
         {
           "variant": "a",
           "element": "Grey count text 'Heute 6 Zeichnungen, danach 1 Zeichnung'",
-          "job": "Tells how many drawings the page has today and how many it keeps after the move.",
+          "job": "Shows how many drawings the page has now and how many it will have after the move.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "a",
-          "element": "White destination line per drawing (e.g. 'Schalter state auf search', 'Unterteil components/alphabet-panel', 'an den Checker')",
-          "job": "Says where each drawing goes: to a control value, to a sub-part, or to the checker.",
+          "element": "Amber 'noch nicht sortiert' row with the drawing name below",
+          "job": "Flags a drawing that has no destination yet and names it.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "a",
-          "element": "Amber 'noch nicht sortiert' line in place of a destination",
-          "job": "Flags a drawing that has no destination yet and still needs sorting.",
+          "element": "One-line destination rows such as 'Schalter state auf search'",
+          "job": "Says that this drawing becomes a state value of a control on the page.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "a",
-          "element": "Small grey drawing name under each destination (grid, search, az-open …)",
-          "job": "Names the drawing the destination line is about.",
+          "element": "Two-line destination rows such as 'Unterteil components/alphabet-panel' with the drawing name below",
+          "job": "Says which new part the drawing moves to and names the drawing.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "a",
-          "element": "Second page block stacked below (pages/player-settings-and-subtitles with its own count and rows)",
-          "job": "Shows the counts and destinations for a second migrated page in the same list.",
+          "element": "'an den Checker' row with the drawing name below",
+          "job": "Says that this drawing is handed to the checker instead of staying a drawing.",
+          "follows": null,
+          "imitates": null,
+          "inMerged": false
+        },
+        {
+          "variant": "a",
+          "element": "Second page block (pages/player-settings-and-subtitles) with its own heading, count and rows",
+          "job": "Shows the counts and destinations for a second page that moves at the same time.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "b",
-          "element": "Page name in bold (pages/catalog)",
-          "job": "Names the page being migrated.",
+          "element": "Page name in bold with counts after middle dots ('· Heute 6 Zeichnungen · danach 1 Zeichnung')",
+          "job": "Names the page and shows how many drawings it has now and after the move.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "b",
-          "element": "Grey count text with middots 'Heute 6 Zeichnungen · danach 1 Zeichnung'",
-          "job": "Tells how many drawings the page has today and how many it keeps after the move.",
+          "element": "Small grey kind column on the left (Schalter / Unterteil / Checker)",
+          "job": "Groups each drawing by the kind of destination so the list can be scanned by type.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "b",
-          "element": "Left grey kind column (Offen, Schalter, Unterteil, Checker)",
-          "job": "Shows what kind of destination each drawing goes to, so the user can scan rows by kind.",
+          "element": "Destination text in the right column (e.g. 'state auf search', 'components/title-detail', 'prüft der Checker')",
+          "job": "Names exactly where each drawing goes.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "b",
-          "element": "White destination text in the right column (state auf search, components/title-detail, prüft der Checker)",
-          "job": "Gives the exact target of each drawing within its kind.",
+          "element": "Grey drawing name below a destination",
+          "job": "Names the drawing that moves to that destination.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "b",
-          "element": "Amber 'noch nicht sortiert' destination for open drawings",
-          "job": "Flags a drawing that has no destination yet.",
+          "element": "Amber 'noch nicht sortiert' row with an empty kind column and the drawing name below",
+          "job": "Flags a drawing that has no destination yet and names it.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "b",
-          "element": "Small grey drawing name under each destination",
-          "job": "Names the drawing the row is about.",
-          "follows": null,
-          "imitates": null,
-          "inMerged": false
-        },
-        {
-          "variant": "b",
-          "element": "Second page block stacked below with its own count and rows",
-          "job": "Shows the counts and destinations for a second migrated page.",
+          "element": "Second page block (pages/player-settings-and-subtitles) in the same two-column layout",
+          "job": "Shows the counts and destinations for a second page that moves at the same time.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "c",
-          "element": "Page name as a bold heading on its own line",
-          "job": "Names the page being migrated.",
+          "element": "Page name in bold on its own line",
+          "job": "Names the page being moved.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "c",
-          "element": "Count line with bold 'Heute 6 Zeichnungen' and grey breakdown '5 sortiert: 2 Schalter, 2 Unterteile, 1 an den Checker'",
-          "job": "Tells how many drawings the page has and sums up how many went to each kind of destination.",
+          "element": "Summary line: bold 'Heute 6 Zeichnungen' followed by grey '5 sortiert: 2 Schalter, 2 Unterteile, 1 an den Checker'",
+          "job": "Gives today's count and a breakdown of how many drawings go to each kind of destination.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "c",
-          "element": "Amber 'noch nicht sortiert' label for each unsorted drawing",
-          "job": "Flags each drawing that still has no destination.",
+          "element": "Amber 'noch nicht sortiert' row with the drawing name below",
+          "job": "Lists only the drawings that still need a destination, by name.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         },
         {
           "variant": "c",
-          "element": "Small grey drawing name under the amber label",
-          "job": "Names the unsorted drawing.",
-          "follows": null,
-          "imitates": null,
-          "inMerged": false
-        },
-        {
-          "variant": "c",
-          "element": "Second page block stacked below with its own heading, count and unsorted list",
-          "job": "Shows the counts and open drawings for a second migrated page.",
+          "element": "Second page block (pages/player-settings-and-subtitles) with heading, summary and unsorted row",
+          "job": "Shows the summary and the unsorted drawings for a second page that moves at the same time.",
           "follows": null,
           "imitates": null,
           "inMerged": false
         }
       ],
       "fits": true,
-      "fit": "The dark ground, small sans type in white and grey, and the amber warning text match the studio's dense text panels, such as the inventory side panel with its coloured status lines.",
-      "differs": "Variant a lists every drawing with its destination as one sentence. Variant b splits each row into a kind column and a target column. Variant c folds the sorted drawings into a per-kind summary in the count line and lists only the unsorted ones.",
+      "fit": "It uses the product's dark background, the same sans type in white and grey, and an amber status colour like the inventory's 'nicht eingeordnet', all with the product's compact density.",
+      "differs": "A lists every drawing in a single column with its destination written out in prose; B splits each row into a kind column and a destination column; C collapses the sorted drawings into a one-line count breakdown and lists only the drawings that are still unsorted.",
       "trivial": false,
       "otherLanguage": [],
-      "mixed": [],
+      "mixed": [
+        {
+          "text": "In variant a, the destination rows in one list are drawn two ways: the Schalter rows take one line with no drawing name, while the Unterteil and Checker rows add a grey drawing name on a second line.",
+          "inMerged": false
+        },
+        {
+          "text": "In variant b, the destination rows in one list are drawn two ways: the Schalter rows take one line with no grey drawing name, while the Unterteil and Checker rows show the drawing name on a second line.",
+          "inMerged": false
+        }
+      ],
       "empty": false
     },
-    "refusals": [],
-    "at": "2026-12-07T09:04:24.998Z"
+    "refusals": [
+      "components/migration-counts draws one role in different ways: In variant a, the destination rows in one list are drawn two ways: the Schalter rows take one line with no drawing name, while the Unterteil and Checker rows add a grey drawing name on a second line.",
+      "components/migration-counts draws one role in different ways: In variant b, the destination rows in one list are drawn two ways: the Schalter rows take one line with no grey drawing name, while the Unterteil and Checker rows show the drawing name on a second line."
+    ],
+    "at": "2026-12-07T09:12:12.350Z"
   },
   "recommended": "a"
 }

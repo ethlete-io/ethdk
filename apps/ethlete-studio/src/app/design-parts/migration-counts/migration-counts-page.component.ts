@@ -21,7 +21,9 @@ import { MigrationCountsLineComponent } from './migration-counts-line.component'
               }
             </dt>
             <dd>
-              <span class="text-ui-sm break-all text-et-surface-text-muted">{{ went.drawing }}</span>
+              @if (!LABELS.repeatsDrawing(LABELS.went(went.to), went.drawing)) {
+                <span class="text-ui-sm break-all text-et-surface-text-muted">{{ went.drawing }}</span>
+              }
             </dd>
           }
         </dl>

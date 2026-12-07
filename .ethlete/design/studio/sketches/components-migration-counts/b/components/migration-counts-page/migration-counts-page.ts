@@ -57,7 +57,7 @@ const toneOf = (to: Target | null) =>
 const detailOf = ({ drawing: name, to }: MigrationCounts['went'][number]) =>
   html`<span class="flex min-w-0 flex-col">
     <span ${toneOf(to)}>${labels.wentShort(to)}</span>
-    <span class="truncate text-ui-sm text-et-surface-text-muted">${name}</span>
+    ${labels.repeatsDrawing(labels.wentShort(to), name) ? '' : html`<span class="truncate text-ui-sm text-et-surface-text-muted">${name}</span>`}
   </span>`;
 
 export const migrationCountsPage = (counts: MigrationCounts) =>
@@ -81,7 +81,7 @@ export const migrationCountsPageStyles = descriptionListStyles;
 export default definePart({
   implements: 'apps/ethlete-studio/src/app/design-parts/migration-counts/migration-counts-page.component.ts',
   controls: {},
-  note: 'Eine umgezogene Seite: die Zählzeile und darunter die SDK-Beschreibungsliste mit der Art des Ziels links (Schalter, Unterteil, Checker, Offen) und rechts dem Ziel, der Zeichnungsname klein darunter; nicht sortiert in Warnfarbe.',
+  note: 'Eine umgezogene Seite: die Zählzeile und darunter die SDK-Beschreibungsliste mit der Art des Ziels links (Schalter, Unterteil, Checker; bei nicht sortierten leer) und rechts dem Ziel, der Zeichnungsname klein darunter, wenn das Ziel ihn nicht schon nennt; nicht sortiert in Warnfarbe.',
   states: {
     catalog: { counts: CATALOG },
     sorted: { counts: SORTED },
