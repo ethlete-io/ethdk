@@ -1,30 +1,44 @@
 import { angular } from '@oxc-angular/vite';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { type Plugin, defineConfig } from 'vite';
 import { sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
+const projectRoot = resolve(process.env['STUDIO_V2_PROJECT'] ?? workspaceRoot);
+const packageOf = (id: string) => id.split('/').slice(0, 2).join('/');
+const projectOwnsSdk = (name: string) => existsSync(resolve(projectRoot, 'node_modules', name, 'package.json'));
+const projectSdk = (): Plugin => ({
+  name: 'studio-v2-project-sdk',
+  enforce: 'pre',
+  async resolveId(id, _importer, options) {
+    const name = /^(@ethlete\/[^/]+)(?:\/.*)?$/u.exec(id)?.[1];
+
+    if (!name || !projectOwnsSdk(packageOf(name))) return null;
+
+    return this.resolve(id, resolve(projectRoot, 'package.json'), { ...options, skipSelf: true });
+  },
+});
 const basePaths = (
   JSON.parse(readFileSync(`${workspaceRoot}tsconfig.base.json`, 'utf8')) as {
     compilerOptions: { paths: Record<string, string[]> };
   }
 ).compilerOptions.paths;
 const sdkAliases = Object.entries(basePaths)
-  .filter(([name]) => name.startsWith('@ethlete/'))
+  .filter(([name]) => name.startsWith('@ethlete/') && !projectOwnsSdk(packageOf(name)))
   .map(([name, [target]]) => ({
     find: new RegExp(`^${name}$`, 'u'),
     replacement: resolve(workspaceRoot, target ?? ''),
   }));
-const projectRoot = resolve(process.env['STUDIO_V2_PROJECT'] ?? workspaceRoot);
 const port = Number(process.env['STUDIO_V2_PORT'] ?? 4510);
 
 export default defineConfig({
   root,
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v2-${port}`,
   plugins: [
+    projectSdk(),
     withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot),
     sketchStore(projectRoot),
   ],

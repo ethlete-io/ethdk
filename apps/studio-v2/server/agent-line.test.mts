@@ -31,3 +31,10 @@ test('keeps existing content and adds the line once', (context) => {
 
   assert.equal(readFileSync(file, 'utf8'), `# Project\nRules here\n${agentLineOf(script)}\n`);
 });
+
+test('never writes into the checkout that holds the tool', (context) => {
+  const { root, file } = projectOf(context);
+
+  assert.equal(writeAgentLine(root, join(root, 'apps', 'studio-v2', 'agent', 'sketch-agent.mjs')), false);
+  assert.throws(() => readFileSync(file, 'utf8'), { code: 'ENOENT' });
+});
