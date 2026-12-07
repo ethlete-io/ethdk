@@ -42,6 +42,7 @@ import {
   sketchSourceOf,
 } from './sketch';
 import { baselineOf } from './baseline';
+import { subSketchProblemOf } from './sub-sketches';
 import { git, initGitRepo } from '../git-repo.fixtures';
 
 const acme = () => {
@@ -729,6 +730,31 @@ describe('an agent withdrawal from an old file', () => {
     expect(added.rejections?.['b']).toBeUndefined();
     expect(added.rejections?.['c']).toHaveLength(1);
     expect(addVariant({ sketch: added, variant: 'b', from: 'a' })).toBe('elements/hero already has a variant "b"');
+  });
+});
+
+describe('a sub-sketch list from an old file', () => {
+  const oldParent = () => {
+    const target = acme();
+    const home = open(target, 'pages/home', ['a']);
+
+    open(target, 'elements/hero', ['a']);
+    writeFileSync(
+      resolve(home.dir, 'sketch.json'),
+      JSON.stringify({ ...sketchJson(target, 'pages-home'), subSketches: ['elements/hero'] }),
+    );
+
+    return readSketch({ product: 'acme', dir: home.dir });
+  };
+
+  it('reads each bare target as a sub-sketch without a merged hash', () => {
+    expect(oldParent()).toMatchObject({ subSketches: [{ target: 'elements/hero', mergedHash: null }] });
+  });
+
+  it('lets the parent wait on the open sub-sketch', () => {
+    expect(subSketchProblemOf(oldParent() as Sketch)).toContain(
+      'pages/home waits on its open sub-sketch elements/hero',
+    );
   });
 });
 

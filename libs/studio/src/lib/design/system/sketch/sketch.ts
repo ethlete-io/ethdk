@@ -643,6 +643,20 @@ const isRounds = (value: unknown): value is SketchRound[] =>
   ) &&
   new Set(value.map((round: SketchRound) => round.key)).size === value.length;
 
+/** Reads a sub-sketch saved as a bare `<layer>/<name>` (before sub-sketches recorded the merged hash) as one with none. */
+const withSubSketchObjects = (parsed: Partial<SketchFile>): Partial<SketchFile> => {
+  const subs: unknown = parsed.subSketches;
+
+  return Array.isArray(subs)
+    ? {
+        ...parsed,
+        subSketches: subs.map((sub: unknown) =>
+          typeof sub === 'string' ? { target: sub, mergedHash: null } : sub,
+        ) as SketchSubSketch[],
+      }
+    : parsed;
+};
+
 const isUntilSketch = (value: unknown) => {
   const until = value as { target?: unknown; mergedHash?: unknown; product?: unknown; productDir?: unknown } | null;
 
@@ -800,7 +814,7 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
   let parsed: Partial<SketchFile>;
 
   try {
-    parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<SketchFile>;
+    parsed = withSubSketchObjects(JSON.parse(readFileSync(file, 'utf8')) as Partial<SketchFile>);
   } catch (error) {
     return `${file} is no JSON: ${error instanceof Error ? error.message : String(error)}`;
   }
