@@ -20,7 +20,7 @@ export type FramePlace = {
   size: string | number;
   /** The interaction forced on the frame; `rest` when missing. */
   interaction?: string;
-  sketch?: { target: string; variant: string; whole?: true };
+  sketch?: { target: string; variant: string; whole?: true; round?: string };
 };
 
 export type CanvasFrame = {

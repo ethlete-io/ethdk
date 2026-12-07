@@ -68,9 +68,10 @@ export type CommentFile = {
   point?: CommentPoint;
   /**
    * `createdAt` is the sketch's own, so a later sketch on the same target shows none of its comments. `whole` marks a
-   * comment on the whole variant: it has no point and goes stale only with its variant, not with its `state`.
+   * comment on the whole variant: it has no point and goes stale only with its variant, not with its `state`. `round`,
+   * only with `whole`, moves it onto the whole round with that key; `variant` is then a variant of that round.
    */
-  sketch?: { target: string; variant: string; createdAt?: string; whole?: true };
+  sketch?: { target: string; variant: string; createdAt?: string; whole?: true; round?: string };
   text: string;
   createdAt: string;
   replies?: CommentReply[];
@@ -160,10 +161,12 @@ const shapeProblemOf = (value: Partial<CommentFile>) => {
     (typeof value.sketch?.target !== 'string' ||
       typeof value.sketch.variant !== 'string' ||
       (value.sketch.createdAt !== undefined && typeof value.sketch.createdAt !== 'string') ||
-      (value.sketch.whole !== undefined && value.sketch.whole !== true))
+      (value.sketch.whole !== undefined && value.sketch.whole !== true) ||
+      (value.sketch.round !== undefined && (typeof value.sketch.round !== 'string' || value.sketch.round === '')))
   )
-    return 'sketch must be { target, variant, createdAt?, whole?: true }';
+    return 'sketch must be { target, variant, createdAt?, whole?: true, round? }';
   if (value.sketch?.whole && value.point !== undefined) return 'a comment on the whole variant has no point';
+  if (value.sketch?.round !== undefined && !value.sketch.whole) return 'a comment on a round is on the whole round';
   if (value.replies !== undefined && !(Array.isArray(value.replies) && value.replies.every(isReply)))
     return 'replies must be [{ by: "user" | "agent", author?, text, createdAt, question?: true }], question only on an agent reply';
   if (value.addressed !== undefined && !isAddressed(value.addressed))
@@ -368,6 +371,7 @@ export const createComment = (options: {
         variant: sketch.variant,
         ...(createdAt && { createdAt }),
         ...(sketch.whole && { whole: true as const }),
+        ...(sketch.round && { round: sketch.round }),
       },
     }),
     ...(interaction === undefined || interaction === REST ? {} : { interaction }),
@@ -615,13 +619,14 @@ export const commentsOnSketch = (options: {
   );
 
 /**
- * Marks the open comments on the variants of a sketch, or only those on `variant`, as addressed for `reason`; a merge
- * skips a thread that still awaits an answer. `round`
+ * Marks the open comments on the variants of a sketch, or only those on `variant` and those `ids` names, as addressed
+ * for `reason`; a merge skips a thread that still awaits an answer. `round`
  * is the key of the round a `round` answer started; without `author` the user addressed them. Answers with the addressed comments.
  */
 export const addressSketchComments = (options: {
   sketch: Sketch;
   variant?: string;
+  ids?: readonly string[];
   reason: Exclude<CommentAddressReason, 'done'>;
   author?: string;
   note?: string;
@@ -635,7 +640,10 @@ export const addressSketchComments = (options: {
     product: sketch.product,
     sketch,
   })
-    .filter((comment) => variant === undefined || comment.sketch?.variant === variant)
+    .filter(
+      (comment) =>
+        variant === undefined || comment.sketch?.variant === variant || (options.ids?.includes(comment.id) ?? false),
+    )
     .filter((comment) => options.reason !== 'merge' || !awaitsAnswer(comment))
     .map((comment) => withAddressed(comment, addressed));
 };

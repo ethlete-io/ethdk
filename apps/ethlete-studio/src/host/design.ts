@@ -523,6 +523,8 @@ export type ListedSketch = {
   autoMergeForecast?: { merges: boolean; reason?: string; at: string } | null;
   /** Why the last `sketch ready` of the running round refused the sketch, `null` without one or once ready. Missing from an `@ethlete/cli` older than it. */
   readyRefusal?: { lines: string[]; round: string; at: string } | null;
+  /** Set from the user's "Neue Runde" until the agent starts the new round. Missing from an `@ethlete/cli` older than it. */
+  roundRequest?: { requestedAt: string; comments?: string[] };
 };
 
 /** The key of the sketch's first target part; `target` names the sketch, as `pages/flows@edit` does for a direct edit. */
@@ -753,6 +755,12 @@ export const pickSketch$ = (address: SketchAddress, variant: string): Observable
     postJson({ kind: 'pick', variant }),
   ).pipe(map(({ merged }) => merged));
 
+/** Asks the agent for one new round that answers every open comment on the sketch. */
+export const requestRound$ = (address: SketchAddress): Observable<void> =>
+  designAnswer$<unknown>(sketchUrl({ ...address, path: 'sketch-round-request' }), { method: 'POST' }).pipe(
+    map(() => undefined),
+  );
+
 /** Deletes the sketch with all its variants. */
 export const discardSketch$ = (address: SketchAddress): Observable<void> =>
   designAnswer$<unknown>(sketchUrl({ ...address, path: 'sketch-discard' }), { method: 'POST' }).pipe(
@@ -785,9 +793,10 @@ export type CommentPlace = {
   point?: { x: number; y: number };
   /**
    * `createdAt` is the sketch's own; a comment shows only in the sketch it was made in. `whole` marks a comment on the
-   * whole variant, without a point; a sketch comment without `whole` or a point sits at 0,0 of its state.
+   * whole variant, without a point; a sketch comment without `whole` or a point sits at 0,0 of its state. `round` moves a
+   * `whole` comment onto the whole round with that key; `variant` is then a variant of that round.
    */
-  sketch?: { target: string; variant: string; createdAt?: string; whole?: true };
+  sketch?: { target: string; variant: string; createdAt?: string; whole?: true; round?: string };
 };
 
 /** One answer in a comment thread, by the user in Studio or by the agent through the CLI. */

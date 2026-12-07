@@ -756,6 +756,83 @@ describe('SketchViewComponent', () => {
     expect(root.querySelector('[data-sk-row="a"]')).toBeNull();
   });
 
+  // Flow spec lifecycle rule 3: a note on a round, a direction or a cell plus "Neue Runde" asks the agent for one new round.
+  it('requests a new round with the note from a round, direction or cell and keeps the previous round selectable', async () => {
+    const open = { ...ROUNDED, status: 'in progress' as const, decision: undefined };
+    const note = (place: { round?: string; whole?: true; point?: { x: number; y: number } }): ListedComment => ({
+      id: 'note',
+      part: 'components/card',
+      state: 'default',
+      size: 'fit',
+      text: 'Calmer, please.',
+      createdAt: '2026-10-27T11:00:00Z',
+      replies: [],
+      threadState: 'agent',
+      stale: null,
+      ...(place.point ? { point: place.point } : {}),
+      sketch: {
+        target: 'components/card',
+        variant: 'b',
+        createdAt: SKETCH.createdAt,
+        ...(place.whole ? { whole: true as const } : {}),
+        ...(place.round ? { round: place.round } : {}),
+      },
+    });
+    const notes = [note({ round: 'r2', whole: true }), note({ whole: true }), note({ point: { x: 4, y: 4 } })];
+
+    for (const [index, comment] of notes.entries()) {
+      const posted: string[] = [];
+      const { fixture, root } = await render(open, (url, init) => {
+        if (init?.method === 'POST' && url.includes('/__design/sketch-')) posted.push(url);
+
+        return url.includes('/__design/comments') ? json({ comments: [comment], unreadable: [] }) : noComments(url);
+      });
+
+      expect(root.querySelectorAll('[data-sk-round-comment] ethlete-comment-pin').length).toBe(index === 0 ? 1 : 0);
+      buttonNamed(root, SKETCHES_LABELS.newRound)?.click();
+      await settle(fixture);
+
+      expect(posted).toEqual([
+        'http://localhost:4402/__design/sketch-round-request?product=web&sketch=components%2Fcard',
+      ]);
+
+      fixture.componentRef.setInput('sketch', { ...open, roundRequest: { requestedAt: '2026-10-27T12:00:00Z' } });
+      await settle(fixture);
+
+      expect(buttonNamed(root, SKETCHES_LABELS.newRound)).toBeUndefined();
+      expect(buttonNamed(root, SKETCHES_LABELS.roundRequested)?.disabled).toBe(true);
+      fixture.destroy();
+    }
+
+    const { fixture, root } = await render(open, noComments);
+
+    fixture.componentInstance.commentStore.toggle();
+    await settle(fixture);
+    buttonNamed(root, SKETCHES_LABELS.commentRound)?.click();
+
+    expect(fixture.componentInstance.commentStore.draft()?.place.sketch).toEqual({
+      target: 'components/card',
+      variant: 'b',
+      whole: true,
+      round: 'r2',
+    });
+
+    fixture.componentRef.setInput('sketch', {
+      ...open,
+      variants: ['a', 'b', 'c'],
+      rounds: [...open.rounds, { key: 'r3', title: 'Third', note: '' }],
+      variantInfo: { ...open.variantInfo, c: { round: 'r3' } },
+    });
+    await settle(fixture);
+
+    const component = fixture.componentInstance as unknown as { pickRound: (key: string) => void };
+
+    expect(root.querySelector('[data-sk-row="c"]')).not.toBeNull();
+    component.pickRound('r2');
+    await settle(fixture);
+    expect(root.querySelector('[data-sk-row="b"]')).not.toBeNull();
+  });
+
   // Tom's decision (06.12., Q25): the sketch UI shows no session id; sketch.json keeps it for agents.
   it('renders no session id of a round or a variant', async () => {
     const sketch = {

@@ -12,12 +12,13 @@ import {
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DESIGN_DIR } from './design-config';
 import { aktuellPlaceholderWarnings, variantChangesShown } from './ready-shots';
 import { holdTargetEndOf } from './system/sketch/merged-parts';
 import { THEMING_TEXT } from './system/theming-text';
 import { renderIssuesOf } from './system/render-check';
-import { findSketch, Sketch } from './system/sketch/sketch';
+import { findSketch, requestRound, Sketch } from './system/sketch/sketch';
+import { inboxOf, inboxText } from './system/comments/inbox';
+import { DESIGN_DIR, readConfig } from './design-config';
 import { gitSpawn } from '@ethlete/cli-core/git-test-env.fixtures';
 
 const wideHero = (target: string, attributes: string) => {
@@ -933,6 +934,91 @@ export default definePart({
     });
     expect(JSON.parse(readFileSync(onB, 'utf8'))).not.toHaveProperty('addressed');
     expect(JSON.parse(readFileSync(onPart, 'utf8'))).not.toHaveProperty('addressed');
+  });
+
+  // Flow spec lifecycle rule 3: "Neue Runde" turns the notes on a round, a variant and a cell into one request in the inbox.
+  it('lists a requested new round in the inbox and answers all its notes with one round', async () => {
+    const target = acme();
+    const lines = output();
+    const productDir = join(target, DESIGN_DIR, 'acme');
+    const comments = join(productDir, 'comments');
+
+    await write(target, 'new', 'components/button', '--override', '--variants', 'a,b', '--product', 'acme');
+    mkdirSync(comments, { recursive: true });
+
+    const sketch = findSketch({
+      productDir,
+      product: 'acme',
+      sketch: { layer: 'components', name: 'button' },
+    }) as Sketch;
+    const note = (id: string, place: object) => {
+      const file = join(comments, `${id}.json`);
+
+      writeFileSync(
+        file,
+        JSON.stringify({
+          part: 'components/button',
+          state: 'default',
+          size: 'phone',
+          text: 'Calmer.',
+          createdAt: '2026-10-27T10:00:00Z',
+          sketch: { target: 'components/button', createdAt: sketch.createdAt, ...place },
+        }),
+      );
+
+      return file;
+    };
+    const files = [
+      note('on-round', { variant: 'a', whole: true, round: 'r1' }),
+      note('on-direction', { variant: 'b', whole: true }),
+      join(comments, 'on-cell.json'),
+    ];
+
+    writeFileSync(
+      files[2] as string,
+      JSON.stringify({
+        part: 'components/button',
+        state: 'default',
+        size: 'phone',
+        point: { x: 4, y: 4 },
+        text: 'Calmer.',
+        createdAt: '2026-10-27T10:00:00Z',
+        sketch: { target: 'components/button', variant: 'b', createdAt: sketch.createdAt },
+      }),
+    );
+
+    const requested = requestRound({ sketch, comments: ['on-cell', 'on-direction', 'on-round'] });
+
+    expect(typeof requested).not.toBe('string');
+    expect(inboxText(inboxOf({ target, config: readConfig(target) ?? {}, products: ['acme'] }), 'et design')).toContain(
+      'acme  new round on components/button: answer comments on-cell, on-direction, on-round in one new round',
+    );
+    expect(
+      await write(
+        target,
+        'variant',
+        'components/button',
+        'c',
+        '--from',
+        'a',
+        '--round',
+        'Calmer',
+        '--note',
+        'too loud',
+        '--product',
+        'acme',
+      ),
+    ).toBe(0);
+    expect(lines.pop()).toBe(
+      'addressed 3 comment(s) of the requested new round in round r2: on-cell, on-direction, on-round',
+    );
+    for (const file of files)
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ addressed: { reason: 'round', round: 'r2' } });
+
+    const answered = findSketch({ productDir, product: 'acme', sketch: { layer: 'components', name: 'button' } });
+
+    expect(answered).not.toHaveProperty('roundRequest');
+    expect((answered as Sketch).rounds.map(({ key }) => key)).toEqual(['r1', 'r2']);
   });
 
   it('opens, lists, previews, readies and discards a sketch', async () => {

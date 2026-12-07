@@ -607,6 +607,7 @@ const varied = (context: Context) =>
       const addressed = addressSketchComments({
         sketch,
         variant: from,
+        ...(sketch.roundRequest ? { ids: sketch.roundRequest.comments } : {}),
         reason: 'round',
         author: authorOf(context.args) ?? undefined,
         note: lostNote,
@@ -615,7 +616,7 @@ const varied = (context: Context) =>
 
       if (addressed.length > 0)
         console.log(
-          `addressed ${addressed.length} comment(s) on variant ${from} in round ${round?.key ?? ''}: ${addressed.map(({ id }) => id).join(', ')}`,
+          `addressed ${addressed.length} comment(s) ${sketch.roundRequest ? 'of the requested new round' : `on variant ${from}`} in round ${round?.key ?? ''}: ${addressed.map(({ id }) => id).join(', ')}`,
         );
 
       return 0;

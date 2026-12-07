@@ -308,6 +308,9 @@ export class SketchesComponent {
   public sendReason = input('');
   public confirm = model<SketchConfirm | null>(null);
   public liveFrame = input<string | null>(null);
+  public roundRequestable = input(false);
+  public roundRequested = input(false);
+  public newRound = output();
   public retry = output();
   public frameActivate = output<string | null>();
   public shellAction = output<ShellAction>();
@@ -762,6 +765,16 @@ export class SketchesComponent {
   protected stageColumnGap = computed(() => this.columnGap() / this.previewScale());
   protected matrixColumnGap = computed(() => COLUMN_GAP / this.previewScale());
 
+  protected roundComments = computed(() =>
+    (this.comments() ?? []).filter((comment) => comment.round !== undefined && comment.round === this.round()),
+  );
+
+  protected roundDraft = computed(() => {
+    const draft = this.commentDraft();
+
+    return draft?.round !== undefined && draft.round === this.round() ? draft : null;
+  });
+
   constructor() {
     afterRenderEffect(() => {
       const kind = this.confirm();
@@ -1183,13 +1196,22 @@ export class SketchesComponent {
   }
 
   protected wholeCommentsOf(row: SketchRow) {
-    return (this.comments() ?? []).filter((comment) => comment.variant === row.key && !comment.point);
+    return (this.comments() ?? []).filter(
+      (comment) => comment.variant === row.key && !comment.point && comment.round === undefined,
+    );
+  }
+
+  protected startRoundComment() {
+    const row = this.rows().find((candidate) => candidate.key !== SKETCH_CURRENT && candidate.shots.length > 0);
+    const shot = row?.shots[0]?.state;
+
+    if (row && shot !== undefined) this.commentStart.emit({ variant: row.key, shot, point: null, round: this.round() });
   }
 
   protected wholeDraftOf(row: SketchRow) {
     const draft = this.commentDraft();
 
-    return draft && draft.variant === row.key && !draft.point ? draft : null;
+    return draft && draft.variant === row.key && !draft.point && draft.round === undefined ? draft : null;
   }
 
   protected startWholeComment(row: SketchRow) {

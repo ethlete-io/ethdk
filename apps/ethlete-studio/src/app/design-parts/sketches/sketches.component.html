@@ -380,7 +380,120 @@
         (retry)="retry.emit()"
         (discard)="askDiscard()"
         class="pointer-events-auto mx-auto min-w-0"
-      />
+      >
+        @if (commentTargeting() && rows().length > 0) {
+          <button
+            [attr.aria-label]="LABELS.commentRound"
+            [etTooltip]="LABELS.commentRound"
+            (click)="startRoundComment()"
+            et-icon-button
+            type="button"
+            variant="transparent"
+            color="surface"
+            size="sm"
+            sketchHeadExtra
+            data-sk-comment-round
+          >
+            <svg
+              class="et-icon"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 6h8v6.5H3z" />
+              <path d="M5.5 3.5H13V10" />
+            </svg>
+          </button>
+        }
+        @if (roundComments().length > 0 || roundDraft()) {
+          <span class="relative flex items-center gap-space-1" sketchHeadExtra data-sk-round-comment>
+            @for (comment of roundComments(); track comment.id) {
+              <ng-container *ngTemplateOutlet="commentPinTemplate; context: { $implicit: comment }" />
+            }
+            @if (roundDraft(); as draft) {
+              <ethlete-comment-pin [author]="draft.author" [initials]="draft.initials" [selected]="true" />
+              <span class="absolute bottom-full left-0 z-20 flex pb-space-2" data-sk-round-draft>
+                <ethlete-comment-draft
+                  [(text)]="draftText"
+                  [phase]="sendPhase()"
+                  [reason]="sendReason()"
+                  (send)="sendComment.emit($event)"
+                  (discard)="commentCancel.emit()"
+                />
+              </span>
+            }
+          </span>
+        }
+        @if (roundRequested()) {
+          <button
+            [attr.aria-label]="LABELS.roundRequested"
+            [etTooltip]="LABELS.roundRequested"
+            et-icon-button
+            type="button"
+            variant="transparent"
+            color="surface"
+            size="sm"
+            disabled
+            sketchHeadExtra
+            data-sk-round-requested
+          >
+            <svg
+              class="et-icon"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M13 8a5 5 0 1 1-1.5-3.6" />
+              <path d="M13 2.5v2.8h-2.8" />
+              <path d="M8 6v4" />
+              <path d="M6 8h4" />
+            </svg>
+          </button>
+        } @else if (roundRequestable()) {
+          <button
+            [disabled]="merging()"
+            [attr.aria-label]="LABELS.newRound"
+            [etTooltip]="LABELS.newRound"
+            (click)="newRound.emit()"
+            et-icon-button
+            type="button"
+            variant="outline"
+            size="sm"
+            sketchHeadExtra
+            data-sk-new-round
+          >
+            <svg
+              class="et-icon"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M13 8a5 5 0 1 1-1.5-3.6" />
+              <path d="M13 2.5v2.8h-2.8" />
+              <path d="M8 6v4" />
+              <path d="M6 8h4" />
+            </svg>
+          </button>
+        }
+      </ethlete-sketch-head>
       <ethlete-zoom-chip
         [percent]="percent()"
         (zoomOut)="zoomOut()"

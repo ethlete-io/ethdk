@@ -56,12 +56,14 @@ import {
   commentsAnswer,
   SKETCH_DECISION_PATH,
   SKETCH_DISCARD_PATH,
+  SKETCH_ROUND_REQUEST_PATH,
   SKETCH_CROP_PATH,
   STATE_DIFF_PATH,
   SKETCH_DIFF_PATH,
   SKETCHES_PATH,
   sketchDecisionAnswer,
   sketchDiscardAnswer,
+  sketchRoundRequestAnswer,
   sketchCropAnswer,
   stateDiffAnswer,
   sketchDiffAnswer,
@@ -1228,6 +1230,7 @@ const designExplore = ({
       studio(STATE_DIFF_PATH, stateDiffAnswer);
       studio(SKETCH_DECISION_PATH, sketchDecisionAnswer);
       studio(SKETCH_DISCARD_PATH, sketchDiscardAnswer);
+      studio(SKETCH_ROUND_REQUEST_PATH, sketchRoundRequestAnswer);
       studio(COMMENTS_PATH, commentsAnswer);
       studio(COMMENT_PATH, commentAnswer);
       studio(COMMENT_DONE_PATH, commentDoneAnswer);

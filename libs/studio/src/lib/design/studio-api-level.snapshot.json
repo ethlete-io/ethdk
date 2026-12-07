@@ -1,5 +1,5 @@
 {
-  "apiLevel": 18,
+  "apiLevel": 19,
   "routes": [
     "/__design/calls",
     "/__design/comment",
@@ -34,6 +34,7 @@
     "/__design/sketch-decision",
     "/__design/sketch-diff",
     "/__design/sketch-discard",
+    "/__design/sketch-round-request",
     "/__design/sketches",
     "/__design/stamp",
     "/__design/state-diff",

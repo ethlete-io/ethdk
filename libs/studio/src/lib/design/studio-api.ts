@@ -9,6 +9,7 @@ import { setImmediate } from 'timers/promises';
 import { repoInvocation } from '@ethlete/cli-core/invocation';
 import { DesignConfig, readConfig } from './design-config';
 import {
+  commentsOnSketch,
   CommentSize,
   createComment,
   deleteComment,
@@ -72,6 +73,7 @@ import {
   parseTarget,
   readSketchReport,
   rejectionOf,
+  requestRound,
   Sketch,
   variantContentHashOf,
   variantDirOf,
@@ -99,6 +101,7 @@ export const SKETCH_DECISION_PATH = '/__design/sketch-decision';
 
 const SKETCH_DECISION_KINDS: readonly SketchDecisionInput['kind'][] = ['pick', 'discard', 'reject', 'reason', 'reopen'];
 export const SKETCH_DISCARD_PATH = '/__design/sketch-discard';
+export const SKETCH_ROUND_REQUEST_PATH = '/__design/sketch-round-request';
 export const COMMENTS_PATH = '/__design/comments';
 export const COMMENT_PATH = '/__design/comment';
 export const COMMENT_DONE_PATH = '/__design/comment-done';
@@ -1158,6 +1161,16 @@ export const sketchDecisionAnswer = withSketch('POST', async ({ asked, product, 
     : { status: 200, body: sketchOf({ sketch: decided, target: asked.target }) };
 });
 
+/** POST `?product=&sketch=`: the user's "Neue Runde", one new round that answers every open comment on the sketch. */
+export const sketchRoundRequestAnswer = withSketch('POST', ({ asked, product, sketch }) => {
+  const comments = commentsOnSketch({ productDir: product.dir, product: product.name, sketch }).map(({ id }) => id);
+  const requested = requestRound({ sketch, comments });
+
+  return typeof requested === 'string'
+    ? failure(422, requested)
+    : { status: 200, body: sketchOf({ sketch: requested, target: asked.target }) };
+});
+
 /**
  * `?product=[&part=<layer>/<name>]`: every comment with its `replies`, oldest first, each with the reason it
  * is stale or `null`, its `threadState` (`agent`, `question` or `answered`) and, once closed, its `resolved`; `userName` is
@@ -1179,7 +1192,7 @@ export const commentsAnswer = withProduct('GET', ({ asked, product }) => {
   };
 });
 
-/** POST `?product=`, body `{ part, state, size, text, interaction?, point?: { x, y }, sketch?: { target, variant, whole?: true } }`: writes a canvas comment. */
+/** POST `?product=`, body `{ part, state, size, text, interaction?, point?: { x, y }, sketch?: { target, variant, whole?: true, round? } }`: writes a canvas comment. */
 export const commentAnswer = withProduct('POST', async ({ asked, product }) => {
   const body = await bodyOf(asked.request);
 
@@ -1195,7 +1208,9 @@ export const commentAnswer = withProduct('POST', async ({ asked, product }) => {
       text: text as string,
       ...(interaction === undefined ? {} : { interaction: interaction as string }),
       ...(point === undefined ? {} : { point: point as { x: number; y: number } }),
-      ...(sketch === undefined ? {} : { sketch: sketch as { target: string; variant: string; whole?: true } }),
+      ...(sketch === undefined
+        ? {}
+        : { sketch: sketch as { target: string; variant: string; whole?: true; round?: string } }),
     },
   });
 

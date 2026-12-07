@@ -47,7 +47,12 @@ export type SketchAgentRun = { by: SketchModel; since: string; failure?: string 
 export type SketchMergePort = { merged: string[]; since: string };
 
 /** Where on a variant a comment sits: the state's shot, and the point on it in CSS pixels, if any. */
-export type SketchCommentPlace = { variant: string; shot: string; point: { x: number; y: number } | null };
+export type SketchCommentPlace = {
+  variant: string;
+  shot: string;
+  point: { x: number; y: number } | null;
+  round?: string;
+};
 
 export type SketchComment = InboxComment & SketchCommentPlace;
 

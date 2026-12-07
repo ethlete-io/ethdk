@@ -20,11 +20,14 @@ export type InboxDecision = (DecisionOn & { kind: 'pick'; variant: string }) | (
 /** A sketch whose baseline is stale: `changed` names the parts that changed in the product, `[]` when it records no baseline. */
 export type InboxRebase = { kind: 'rebase'; product: string; target: string; changed: string[]; at: string };
 
-export type InboxItem = InboxComment | InboxDecision | InboxRebase;
+/** The user's "Neue Runde" on a sketch: one new round answers every comment `comments` names. */
+export type InboxRoundRequest = { kind: 'round'; product: string; target: string; comments: string[]; at: string };
+
+export type InboxItem = InboxComment | InboxDecision | InboxRebase | InboxRoundRequest;
 
 /**
  * Everything that waits for the agent, across the named products, oldest first: each open comment thread whose
- * last word is the user's and each sketch that needs a rebase. `waiting` holds the open threads whose last word is
+ * last word is the user's, each sketch that needs a rebase and each new round the user asked for. `waiting` holds the open threads whose last word is
  * the agent's and the pick or discard decisions, which the user carries out in Studio. `unreadable` names the files that could not be read.
  */
 export const inboxOf = (options: { target: string; config: DesignConfig; products?: string[] }) => {
@@ -65,6 +68,11 @@ export const inboxOf = (options: { target: string; config: DesignConfig; product
       const changed = resolved && typeof resolved !== 'string' ? staleBaseOf({ product: resolved, sketch }) : null;
 
       if (changed) items.push({ kind: 'rebase', product, target: sketch.target, changed, at: sketch.createdAt });
+      if (sketch.roundRequest) {
+        const { comments: ids, requestedAt } = sketch.roundRequest;
+
+        items.push({ kind: 'round', product, target: sketch.target, comments: ids, at: requestedAt });
+      }
       if (!sketch.decision) continue;
 
       const { decision } = sketch;
@@ -101,7 +109,11 @@ const lineOf = (item: InboxItem, invocation: string) => {
       ...(item.interaction === REST ? [] : [item.interaction]),
       ...(item.point ? [`at ${item.point.x},${item.point.y}`] : []),
       ...(item.sketch
-        ? [`sketch ${item.sketch.target} variant ${item.sketch.variant}${item.sketch.whole ? ' (whole variant)' : ''}`]
+        ? [
+            item.sketch.round
+              ? `sketch ${item.sketch.target} round ${item.sketch.round} (whole round)`
+              : `sketch ${item.sketch.target} variant ${item.sketch.variant}${item.sketch.whole ? ' (whole variant)' : ''}`,
+          ]
         : []),
     ].join(' · ');
 
@@ -121,6 +133,12 @@ const lineOf = (item: InboxItem, invocation: string) => {
     return [
       `${when}  ${item.product}  needs rebase ${item.target}: ${item.changed.length > 0 ? `${item.changed.join(', ')} changed in the product` : 'it records no baseline'}`,
       `    bring each variant up to date, then run: ${invocation} sketch rebase ${item.target} --product ${item.product} --by <model id>`,
+    ];
+
+  if (item.kind === 'round')
+    return [
+      `${when}  ${item.product}  new round on ${item.target}: answer comments ${item.comments.join(', ')} in one new round`,
+      `    run: ${invocation} sketch variant ${item.target} <variant> --from <variant> --round "<title>" --note "<why the running round lost>" --round-note "<what the new round shows>" --product ${item.product} --by <model id>`,
     ];
 
   const said = item.comment ? [`    ${item.comment}`] : [];

@@ -43,6 +43,7 @@ import {
   ListedSketch,
   SketchAddress,
   discardSketch$,
+  requestRound$,
   saveListWidth,
   sketchPartOf,
 } from '../../host/design';
@@ -96,7 +97,7 @@ import { undecidedShotsOf } from './undecided-shots';
 import { SketchPickRequest } from './sketch-pick';
 import { OpenPointGroup, OpenPointTarget } from '../design-parts/system-page/system-page-sample';
 
-type Busy = 'merge' | 'discard';
+type Busy = 'merge' | 'discard' | 'round';
 
 type HeightMessage = Extract<FrameMessage, { type: 'height' }>;
 
@@ -278,6 +279,9 @@ const scrollOf = (data: unknown) =>
       [shell]="shell()"
       [restoredCamera]="openedCamera()"
       [liveFrame]="activeShot()"
+      [roundRequestable]="roundRequestable()"
+      [roundRequested]="!!sketch().roundRequest"
+      (newRound)="requestRound()"
       (commentModeChange)="commentStore.toggle()"
       (commentStart)="startComment($event)"
       (commentCancel)="commentStore.cancel()"
@@ -910,6 +914,7 @@ export class SketchViewComponent {
               variant,
               shot: this.shotOfPlace(variant, comment),
               point: comment.sketch?.whole ? null : (comment.point ?? { x: 0, y: 0 }),
+              ...(comment.sketch?.round ? { round: comment.sketch.round } : {}),
             },
           ]
         : [];
@@ -926,13 +931,16 @@ export class SketchViewComponent {
       variant,
       shot: this.shotOfPlace(variant, draft.place),
       point: draft.point,
+      ...(draft.place.sketch?.round ? { round: draft.place.sketch.round } : {}),
       ...senderOf('user', undefined),
     };
   });
 
   protected variantPins = computed<SketchPin[]>(() =>
     this.rows().flatMap(({ key }) => {
-      const comments = this.sketchComments().filter((comment) => comment.sketch?.variant === key);
+      const comments = this.sketchComments().filter(
+        (comment) => comment.sketch?.variant === key && !comment.sketch.round,
+      );
       const first = comments[0];
 
       if (!first) return [];
@@ -1082,6 +1090,14 @@ export class SketchViewComponent {
     computation: () => null,
   });
 
+  protected roundRequestable = computed(
+    () =>
+      this.sketch().decision?.kind !== 'discard' &&
+      this.sketchComments().some(
+        (comment) => comment.sketch?.createdAt === this.sketch().createdAt && !comment.addressed && !comment.resolved,
+      ),
+  );
+
   constructor() {
     effect(() => {
       const part = this.pendingPart();
@@ -1100,7 +1116,11 @@ export class SketchViewComponent {
       .subscribe();
   }
 
-  protected startComment({ variant, shot, point }: SketchCommentPlace) {
+  protected requestRound() {
+    this.run('round', requestRound$(this.address()));
+  }
+
+  protected startComment({ variant, shot, point, round }: SketchCommentPlace) {
     const target = this.sketch().target;
     const preset = this.sketchRows()
       .find((candidate) => candidate.key === variant)
@@ -1114,7 +1134,7 @@ export class SketchViewComponent {
         part: partKeyOf(this.sketch()),
         state: preset?.state ?? shot,
         size,
-        sketch: { target, variant, ...(point ? {} : { whole: true as const }) },
+        sketch: { target, variant, ...(point ? {} : { whole: true as const }), ...(round ? { round } : {}) },
       },
       point,
     });

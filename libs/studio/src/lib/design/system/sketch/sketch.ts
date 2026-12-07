@@ -174,9 +174,14 @@ export type SketchFile = {
   freshReview?: SketchFreshReview;
   /** The variant the agent recommends; a sketch of another part that imports a new target of this one draws it from this variant until the user picks. */
   recommended?: string;
+  /** Set from the user's "Neue Runde" until the agent starts a round with `sketch variant --round`. */
+  roundRequest?: SketchRoundRequest;
 };
 
 export type SketchCreatedBy = { cmd: string; session?: string };
+
+/** The user's "Neue Runde" in Studio: one new round that answers the open comments `comments` names. */
+export type SketchRoundRequest = { requestedAt: string; comments: string[] };
 
 export const SKETCH_MERGES = ['override', 'into-base'] as const;
 
@@ -740,6 +745,11 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     return `${file}: freshReview must be { by, reviewer, context, verdict, refusals, at }`;
   if (parsed.recommended !== undefined && (typeof parsed.recommended !== 'string' || !parsed.recommended))
     return `${file}: recommended must be a variant key`;
+  if (
+    parsed.roundRequest !== undefined &&
+    (typeof parsed.roundRequest?.requestedAt !== 'string' || !isStringList(parsed.roundRequest.comments))
+  )
+    return `${file}: roundRequest must be { requestedAt, comments: string[] }`;
   if (parsed.createdBy !== undefined && !isCreatedBy(parsed.createdBy))
     return `${file}: createdBy must be { cmd: string, session?: string }`;
   if (parsed.baselineTree !== undefined && (typeof parsed.baselineTree !== 'string' || !parsed.baselineTree))
@@ -891,6 +901,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.autoMergeForecast ? { autoMergeForecast: sketch.autoMergeForecast } : {}),
   ...(sketch.freshReview ? { freshReview: sketch.freshReview } : {}),
   ...(sketch.recommended ? { recommended: sketch.recommended } : {}),
+  ...(sketch.roundRequest ? { roundRequest: sketch.roundRequest } : {}),
 });
 
 type Fields = Record<string, unknown>;
@@ -1939,12 +1950,13 @@ export const addVariant = (options: {
   cpSync(variantDirOf(sketch, from), variantDirOf(sketch, variant), { recursive: true, verbatimSymlinks: true });
   mkdirSync(resolve(variantDirOf(sketch, variant), ASSETS_FOLDER), { recursive: true });
 
-  const { decision: _decision, rejections: oldRejections, ...undecided } = sketch;
+  const { decision: _decision, rejections: oldRejections, roundRequest, ...undecided } = sketch;
   const { [variant]: _withdrawn, ...keptRejections } = isWithdrawnKey(sketch, variant) ? (oldRejections ?? {}) : {};
   const rejections = isWithdrawnKey(sketch, variant) ? keptRejections : oldRejections;
   const source = sketch.variantInfo[from];
   const added: Sketch = {
     ...undecided,
+    ...(roundRequest && !round ? { roundRequest } : {}),
     ...(rejections && Object.keys(rejections).length > 0 ? { rejections } : {}),
     status: 'in progress',
     rounds,
@@ -1962,6 +1974,21 @@ export const addVariant = (options: {
   writeSketchFile(added, { base: sketch });
 
   return added;
+};
+
+/** Records the user's request for one new round that answers the open comments `comments` names. */
+export const requestRound = (options: { sketch: Sketch; comments: string[] }): Sketch | string => {
+  const { sketch, comments } = options;
+
+  if (sketch.decision?.kind === 'discard') return `The user decided to discard ${sketch.target}.`;
+  if (comments.length === 0)
+    return `${sketch.target} has no open comment - a new round needs a note on a round, a variant or a cell`;
+
+  const requested: Sketch = { ...sketch, roundRequest: { requestedAt: new Date().toISOString(), comments } };
+
+  writeSketchFile(requested, { base: sketch, sets: ['roundRequest'] });
+
+  return requested;
 };
 
 export const editVariantNote = (options: { sketch: Sketch; variant: string; note: string }): Sketch | string => {
