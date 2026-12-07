@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../design-config';
-import { checkSystemRendered, summaryText } from './check-system';
+import { checkSystemRendered, ruleProblemsOf, summaryText } from './check-system';
+import { resolveProduct } from './resolve-product';
 import { acme, output, noBrowser, check } from './check-system.fixtures';
 import * as appSpecs from './rules/app-spec';
 import * as tailwindClasses from './rules/tailwind-classes';
@@ -17,6 +18,28 @@ describe('checkSystem', () => {
 
     expect(check(acme(), ['acme'])).toBe(0);
     expect(lines).toEqual(['ok']);
+  });
+
+  it('warns of sample text a merged part holds outside the sample data, while the rule still reports it for sketches', () => {
+    const target = acme();
+    const lines = output();
+    const warnings: string[] = [];
+    const hero = join(target, DESIGN_DIR, 'acme/elements/hero/hero.ts');
+
+    vi.spyOn(console, 'warn').mockImplementation((line: unknown) => void warnings.push(String(line)));
+    writeFileSync(
+      hero,
+      readFileSync(hero, 'utf8').replace("films[0] ?? { title: '' }", "{ title: 'Invented heading' }"),
+    );
+
+    const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+
+    expect(ruleProblemsOf(product).map(({ rule }) => rule)).toContain('SAMPLE-TEXT');
+    expect(check(target, ['acme'])).toBe(0);
+    expect(warnings.filter((line) => line.startsWith('WARNING SAMPLE-TEXT'))).toEqual([
+      expect.stringContaining('"Invented heading"'),
+    ]);
+    expect(lines.filter((line) => line.startsWith('SAMPLE-TEXT'))).toEqual([]);
   });
 
   it('prints each problem as rule, file and message', () => {

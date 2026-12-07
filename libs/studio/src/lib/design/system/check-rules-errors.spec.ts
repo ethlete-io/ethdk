@@ -57,14 +57,15 @@ afterEach(() => {
 });
 
 describe('checkRules', () => {
-  it('fails sample text outside the sample data', () => {
-    const { status, errors } = run({
+  it('warns of sample text outside the sample data without failing', () => {
+    const { status, errors, warnings } = run({
       'components/chip/chip.ts': CHIP,
       'pages/home/home.ts': USER,
     });
 
-    expect(status).toBe(1);
-    expect(errors.map(ruleOf)).toEqual(['SAMPLE-TEXT']);
+    expect(status).toBe(0);
+    expect(errors).toEqual([]);
+    expect(warnings).toContainEqual(expect.stringMatching(/^WARNING SAMPLE-TEXT /u));
   });
 
   it('fails a merged part that no page, no part and no implements link uses', () => {

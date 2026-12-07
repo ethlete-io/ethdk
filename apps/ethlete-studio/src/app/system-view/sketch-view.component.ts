@@ -68,7 +68,6 @@ import {
 } from '../design-parts/sketches/sketches-sample';
 import { SKETCHES_LABELS } from '../i18n/sketches-labels';
 import { SketchViewPick, rememberSketchView, rememberedView } from '../studio-view/remembered';
-import { isInSketch } from './comment-pins';
 import { injectCommentStore } from './comment-store';
 import { inboxCommentOf, modelNameOf, senderOf } from './inbox-comments';
 import { refusalMessageOf } from './inventory';
@@ -85,15 +84,7 @@ import {
   retriedSrcOf,
   sketchFrameRetriesWith,
 } from './sketch-frame-retries';
-import {
-  CURRENT,
-  partKeyOf,
-  sketchRoundsOf,
-  variantStatesOf,
-  sketchRowsOf,
-  sketchUsingPagesOf,
-  variantNoteOf,
-} from './system-tree';
+import { CURRENT, partKeyOf, sketchRoundsOf, variantStatesOf, sketchRowsOf, variantNoteOf } from './system-tree';
 import { declaredRowWidthOf, estimatedSizesOf, rowWidthOf, shotSizesOf } from './shot-frames';
 import { partOpenPoints$ } from '../../host/design-open-points';
 import { keptRead$ } from './kept-read';
@@ -897,11 +888,6 @@ export class SketchViewComponent {
 
   protected openPointGroups = computed(() => this.openPointReads()?.items ?? []);
 
-  private contextPages = computed(
-    () =>
-      new Set(sketchUsingPagesOf({ product: this.product(), sketch: this.sketch(), part: this.part() }).map(partKeyOf)),
-  );
-
   protected jumpedCommentId = signal<string | null>(null);
 
   private sketchComments = computed(() =>
@@ -912,7 +898,7 @@ export class SketchViewComponent {
         .filter(
           (comment) => comment.id === this.jumpedCommentId() || comment.sketch?.createdAt === this.sketch().createdAt,
         ),
-    ].filter((comment) => isInSketch(comment, { sketch: this.sketch(), contextPages: this.contextPages() })),
+    ].filter((comment) => comment.sketch?.createdAt === this.sketch().createdAt),
   );
 
   protected confirm = linkedSignal<SketchConfirm | null>(() => {

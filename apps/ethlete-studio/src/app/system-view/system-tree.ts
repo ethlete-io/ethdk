@@ -17,7 +17,6 @@ import {
   rejectionOf,
   sketchPartOf,
 } from '../../host/design';
-import { keptStatesOf } from '@ethlete/studio/sketch-frames';
 import { CanvasFrame, ColorScheme, FramePlace, REST } from '../components/design-canvas/canvas-frame';
 import { isAnswered, isQuestion } from './comment-pins';
 import { SYSTEM_TREE_LABELS, TREE_ROW_LABELS } from '../i18n/system-labels';
@@ -497,79 +496,6 @@ export const interactionsOf = (part: ListedPart): string[] => [
   ...(part.composition ? [] : (part.interactions ?? [])),
 ];
 
-/** The pages of its own product that use a part, in the order the server lists them. */
-const usingPagesOf = (product: ListedProduct, part: ListedPart | null): ListedPart[] =>
-  (part?.usedIn ?? []).flatMap((use) =>
-    use.product === product.name ? product.parts.filter((page) => partKeyOf(page) === use.part) : [],
-  );
-
-/**
- * The pages of its own product that use any target part of a sketch, each once and none that is a target itself;
- * `part` is the first target as the product has it now.
- */
-export const sketchUsingPagesOf = ({
-  product,
-  sketch,
-  part,
-}: {
-  product: ListedProduct;
-  sketch: Pick<ListedSketch, 'target' | 'targetParts'>;
-  part: ListedPart | null;
-}): ListedPart[] => {
-  const targets = sketch.targetParts ?? [sketch.target];
-  const pages = targets.flatMap((key) =>
-    usingPagesOf(
-      product,
-      key === sketchPartOf(sketch) ? part : (product.parts.find((candidate) => partKeyOf(candidate) === key) ?? null),
-    ),
-  );
-
-  return [...new Set(pages)].filter((page) => !targets.includes(partKeyOf(page)));
-};
-
-/** The first state of a page at the product's first preset, or fitted when the product has none, to show a part inside it. */
-const pageFrameOf = (options: {
-  port: number;
-  product: ListedProduct;
-  page: ListedPart;
-  sketch?: { target: string; variant: string };
-  epoch?: number;
-  revision?: number;
-  surface?: string;
-  color?: string;
-}) => {
-  const { port, product, page, sketch, epoch, revision, surface, color } = options;
-  const state = page.states[0];
-
-  if (state === undefined) return null;
-
-  const [preset] = Object.keys(product.presets);
-  const size = preset === undefined ? undefined : product.presets[preset];
-  const key = partKeyOf(page);
-  const address: PartAddress = {
-    port,
-    product: product.name,
-    part: key,
-    state,
-    epoch,
-    revision,
-    surface,
-    color,
-    ...(sketch ? { sketch: sketch.target, variant: sketch.variant } : {}),
-    ...(preset === undefined ? { fit: true } : {}),
-  };
-
-  return {
-    src: partFrameUrl(address),
-    ...(size ? { width: size.width, ...(size.height === undefined ? {} : { height: size.height }) } : {}),
-    label: [key, state, preset].filter(Boolean).join(' · '),
-    screenshot: partShotUrl({ ...address, preset, revision }),
-    schemes: schemesOf(product),
-    error: loadErrorOf(page.problems),
-    place: { part: key, state, size: preset ?? FITTED, ...(sketch ? { sketch } : {}) },
-  };
-};
-
 const sizeLabelOf = (size: string, interaction: string) => (interaction === REST ? size : `${size} · ${interaction}`);
 
 const stateSizeLabelOf = ({ state, interaction }: Cell, size: string) =>
@@ -785,20 +711,10 @@ const treeFramesOf = (product: ListedProduct, part: ListedPart): TreeFrame[] =>
     frame: frame.id,
   }));
 
-export type SketchFramesSource = Omit<FramesSource, 'part'> & {
+type SketchFramesSource = Omit<FramesSource, 'part'> & {
   sketch: ListedSketch;
   /** The target as the product has it now; `null` for a sketch of a new part. */
   part: ListedPart | null;
-  /** The preset name or the width the user picked for every cell; the first one when it is not offered. */
-  size?: string | null;
-  /** The interaction the user picked for every cell, or `ALL`; `ALL` when it is not offered. */
-  interaction?: string | null;
-  /** Whether the user opened (`true`) or folded (`false`) a round, by round key. */
-  openRounds?: Record<string, boolean>;
-  /** Whether the user opened (`true`) or folded (`false`) a state no shown variant changes, by state. */
-  openStates?: Record<string, boolean>;
-  /** The time in ms the agent's report is judged against; without it, a report never expires. */
-  now?: number;
 };
 
 /** How long a file change or a report of its agent keeps a variant drawing, in ms. */
@@ -832,18 +748,6 @@ export const variantStatesOf = (
     ),
     untouched: new Set(variants.filter((variant) => sketch.activity?.[variant]?.untouched)),
   };
-};
-
-/** The interaction switch value that shows every interaction in its own row. */
-export const ALL = 'all';
-
-export type MatrixColumn = {
-  key: string;
-  label: string;
-  drawing: boolean;
-  title?: string;
-  note?: string;
-  group?: { key: string; label: string; note?: string; title?: string };
 };
 
 export type ShownRound = SketchRound & { variants: string[]; open: boolean };
@@ -884,43 +788,7 @@ export const sketchScopedTo = (sketch: ListedSketch, part: string | null): Liste
 export const sketchHeadTitleOf = (sketch: Pick<ListedSketch, 'targetParts' | 'rounds'>, round: string) =>
   multiPartTargetsOf(sketch).length > 0 ? sketch.rounds?.find((entry) => entry.key === round)?.title || null : null;
 
-/** The canvas column or column group key of a round. */
-export const roundColumnKeyOf = (round: string) => `round ${round}`;
-
-/** The key a state of one target part of a sketch is opened and folded by: the bare state for the first target. */
-export const sketchStateKeyOf = ({
-  sketch,
-  part,
-  state,
-}: {
-  sketch: Pick<ListedSketch, 'target' | 'targetParts'>;
-  part: string;
-  state: string;
-}) => (part === sketchPartOf(sketch) ? state : `${part} ${state}`);
-
-const roundNameOf = ({ key, title }: SketchRound) => [key, title].filter(Boolean).join(' · ');
-
-/** The first author and "+N" for the rest, or `null` without authors. */
-export const authorsLabelOf = (authors: string[]) =>
-  authors.length === 0 ? null : authors.length === 1 ? authors[0] : `${authors[0]} +${authors.length - 1}`;
-
-export type SketchMatrix = {
-  columns: MatrixColumn[];
-  frames: CanvasFrame[];
-  /** The preset names of a page or the container widths of a part, for the switch; empty when every cell fits its content. */
-  sizes: string[];
-  size: string | null;
-  /** Rest, then every interaction the part or a variant declares in Studio order, for the switch. */
-  interactions: string[];
-  /** A single interaction, or `ALL`. */
-  interaction: string;
-};
-
 export const CURRENT = 'current';
-const IN_CONTEXT = 'in context';
-type RoundColumn = MatrixColumn & { section?: string };
-const contextColumnKeyOf = (column: string) => `${IN_CONTEXT} ${column}`;
-
 type CellSize = { preset?: string; width?: number; height?: number; label: string };
 
 const cellSizeOf = (product: ListedProduct, size: string | null): CellSize => {
@@ -952,403 +820,12 @@ const sketchSizesOf = ({
   return [...widths].sort((a, b) => a - b).map(String);
 };
 
-/** The order Studio shows interactions in; one it does not know goes last. */
-const STUDIO_INTERACTIONS = [REST, 'hover', 'focus-visible', 'active', 'disabled'];
-
-const studioRankOf = (interaction: string) => {
-  const rank = STUDIO_INTERACTIONS.indexOf(interaction);
-
-  return rank === -1 ? STUDIO_INTERACTIONS.length : rank;
-};
-
-const sketchInteractionsOf = ({ sketch, part }: { sketch: ListedSketch; part: ListedPart | null }) =>
-  [
-    ...new Set([
-      REST,
-      ...(part?.composition ? [] : (part?.interactions ?? [])),
-      ...(sketch.targets ?? []).flatMap((target) => target.interactions ?? []),
-    ]),
-  ].sort((a, b) => studioRankOf(a) - studioRankOf(b));
-
-type MatrixRow = {
-  state: string | undefined;
-  stateKey?: string;
-  interaction: string;
-  key: string | undefined;
-  group?: string;
-};
-
-const rowKeyIn = (section: string | undefined, key: string) => (section === undefined ? key : `${section} ${key}`);
-
-/**
- * The sketch as a matrix: one column for the part as it is now (when it exists) and one per variant. With
- * several rounds or a titled one, each round is its own band, newest on top: an open round has its variant
- * columns under a round group, with the current column in the topmost open band, and a folded round is one
- * row head without frames. When no visible row has a frame of the current part, the first unchanged row is open by default. With
- * `ALL` interactions, one row per state and interaction - state by state, each in Studio order - else one
- * row per state in the picked interaction; the current states come first, then any state only a variant
- * has. Every cell has the one picked size. A column that lacks a row's state or interaction gets an empty
- * cell there. A variant of the open round that is still an untouched copy gets a column without frames. Below
- * it all, an `in context` band has a row per page that uses the target: that page with each column swapped in.
- */
-export const sketchMatrixOf = ({
-  port,
-  product,
-  part,
-  sketch,
-  size: picked = null,
-  interaction: pickedInteraction = null,
-  openRounds = {},
-  openStates = {},
-  now,
-  epoch,
-  revision,
-  surface,
-  color,
-}: SketchFramesSource): SketchMatrix => {
-  const sizes = sketchSizesOf({ product, sketch, part });
-  const size = picked !== null && sizes.includes(picked) ? picked : (sizes[0] ?? null);
-  const cell = cellSizeOf(product, size);
-  const rounds = sketchRoundsOf(sketch, { openRounds });
-  const shown = new Set(rounds.flatMap((round) => (round.open ? round.variants : [])));
-  const interactions = sketchInteractionsOf({
-    sketch: { ...sketch, targets: sketch.targets?.filter((target) => shown.has(target.variant)) },
-    part,
-  });
-  const interaction = pickedInteraction !== null && interactions.includes(pickedInteraction) ? pickedInteraction : ALL;
-  const shownInteractions = interaction === ALL ? interactions : [interaction];
-  const grouped = shownInteractions.length > 1;
-  const { drawing, untouched } = variantStatesOf(sketch, now);
-  const idOf = (column: string, { stateKey, state, interaction: shown }: MatrixRow) =>
-    [column, stateKey ?? state ?? '', ...(shown === REST ? [] : [shown])].join(' ');
-  const targetOf = (variant: string, key = sketchPartOf(sketch)) =>
-    sketch.targets?.find((target) => target.variant === variant && (target.part ?? sketchPartOf(sketch)) === key);
-  const several = (sketch.targetParts?.length ?? 1) > 1;
-  const roundsGrouped = rounds.length > 1 || rounds.some((round) => round.title !== '');
-  const newestFirst = [...rounds].reverse().filter((round) => round.variants.length > 0);
-  const firstOpen = newestFirst.find((round) => round.open);
-  const currentSection = !roundsGrouped ? undefined : firstOpen ? roundColumnKeyOf(firstOpen.key) : CURRENT;
-  const variantColumnOf = (variant: string) => {
-    const target = targetOf(variant);
-    const problems = sketch.problems?.find((entry) => entry.variant === variant)?.problems ?? [];
-
-    const authors = sketch.variantInfo?.[variant]?.authors ?? [];
-    const rejected = rejectedLabelOf(sketch, variant);
-    const named = [variant, authorsLabelOf(authors), rejected?.tag].filter(Boolean).join(' · ');
-    const note = [rejected && `${rejected.text} (${rejected.by})`, sketch.variantInfo?.[variant]?.note]
-      .filter(Boolean)
-      .join('\n\n');
-
-    return {
-      key: variant,
-      label: drawing.has(variant) ? `${named} · ${SYSTEM_TREE_LABELS.drawing}` : named,
-      ...(note === '' ? {} : { note }),
-      ...(authors.length > 0 ? { title: SYSTEM_TREE_LABELS.variantBy(variant, authors.join(', ')) } : {}),
-      drawing: untouched.has(variant),
-      states: target?.states ?? part?.states ?? [],
-      interactions: [REST, ...(target?.interactions ?? (part?.composition ? [] : (part?.interactions ?? [])))],
-      error: [target?.error, loadErrorOf(problems)].filter(Boolean).join('\n') || undefined,
-    };
-  };
-  const roundColumns = (roundsGrouped ? newestFirst : rounds).flatMap((round): RoundColumn[] => {
-    const name = roundNameOf(round);
-    const shownNote = [round.note, round.lost && `Lost: ${round.lost}`].filter(Boolean).join('\n\n');
-    const note = shownNote === '' ? {} : { note: shownNote };
-    const section = roundColumnKeyOf(round.key);
-
-    if (round.variants.length === 0) return [];
-    if (!roundsGrouped) return round.variants.map(variantColumnOf);
-    if (!round.open) return [];
-
-    const group = {
-      key: section,
-      label: name,
-      ...(shownNote === '' ? {} : { title: shownNote }),
-      ...note,
-    };
-
-    return round.variants.map((variant) => ({ ...variantColumnOf(variant), group, section }));
-  });
-  const sectionOf = (column: string) =>
-    column === CURRENT ? currentSection : roundColumns.find((candidate) => candidate.key === column)?.section;
-  const columns: (MatrixColumn & { states: string[]; interactions: string[]; error?: string })[] = [
-    ...(part
-      ? [
-          {
-            key: CURRENT,
-            label: CURRENT,
-            drawing: false,
-            states: part.states,
-            interactions: interactionsOf(part),
-            error: loadErrorOf(part.problems),
-          },
-        ]
-      : []),
-    ...roundColumns.map((column) => variantColumnOf(column.key)),
-  ];
-  const rowOf = (row: MatrixRow, column: string) => {
-    const section = sectionOf(column);
-    return {
-      row: row.key === undefined ? undefined : rowKeyIn(section, row.key),
-      ...(row.group === undefined ? {} : { rowGroup: row.group }),
-    };
-  };
-  const variantColumns = columns.filter((column) => column.key !== CURRENT);
-  const blockOf = (key: string) => {
-    const primary = key === sketchPartOf(sketch);
-    const listed = primary ? part : (product.parts.find((candidate) => partKeyOf(candidate) === key) ?? null);
-    const stateKeyOf = (state: string) => sketchStateKeyOf({ sketch, part: key, state });
-    const factsOf = (column: (typeof columns)[number]) => {
-      if (primary) return column;
-      if (column.key === CURRENT)
-        return {
-          ...column,
-          states: listed?.states ?? [],
-          interactions: listed ? interactionsOf(listed) : [REST],
-          error: listed ? loadErrorOf(listed.problems) : undefined,
-        };
-
-      const target = targetOf(column.key, key);
-      const problems = sketch.problems?.find((entry) => entry.variant === column.key)?.problems ?? [];
-
-      return {
-        ...column,
-        states: target?.states ?? listed?.states ?? [],
-        interactions: [REST, ...(target?.interactions ?? listed?.interactions ?? [])],
-        error: [target?.error, loadErrorOf(problems)].filter(Boolean).join('\n') || undefined,
-      };
-    };
-    const partColumns = columns.map(factsOf);
-    const states = [...new Set(partColumns.flatMap((column) => column.states))];
-    const kept = keptStatesOf(
-      listed?.states ?? [],
-      variantColumns.map((column) => targetOf(column.key, key)?.unchanged ?? []),
-    );
-    const ordered = [...states.filter((state) => !kept.includes(state)), ...kept];
-    const drawsCurrent = (state: string) =>
-      !kept.includes(state) || openStates[stateKeyOf(state)] === true ? (listed?.states ?? []).includes(state) : false;
-    const firstKept = kept[0];
-    const defaultOpen =
-      listed !== null &&
-      firstKept !== undefined &&
-      openStates[stateKeyOf(firstKept)] === undefined &&
-      !ordered.some(drawsCurrent)
-        ? firstKept
-        : undefined;
-    const isOpen = (state: string) => openStates[stateKeyOf(state)] === true || state === defaultOpen;
-    const rowStates = ordered.filter((state) => !kept.includes(state) || isOpen(state));
-    const rows: MatrixRow[] =
-      states.length === 0
-        ? [
-            {
-              state: undefined,
-              interaction: shownInteractions[0] ?? REST,
-              key: primary ? undefined : key,
-              ...(primary ? {} : { stateKey: key, group: key }),
-            },
-          ]
-        : rowStates.flatMap((state) =>
-            shownInteractions.map((shown): MatrixRow => {
-              const stateKey = stateKeyOf(state);
-
-              return grouped
-                ? {
-                    state,
-                    stateKey,
-                    interaction: shown,
-                    key: `${stateKey} · ${shown}`,
-                    group: stateKey,
-                  }
-                : {
-                    state,
-                    stateKey,
-                    interaction: shown,
-                    key: stateKey,
-                    ...(several ? { group: key } : {}),
-                  };
-            }),
-          );
-
-    const frameOf = (column: (typeof partColumns)[number], row: MatrixRow): CanvasFrame => {
-      const { state, interaction: shown } = row;
-      const address: PartAddress = {
-        port,
-        product: product.name,
-        part: key,
-        state: state ?? '',
-        epoch,
-        revision,
-        surface,
-        color,
-        ...(column.key === CURRENT ? {} : { sketch: sketch.target, variant: column.key }),
-        ...(size === null ? { fit: true } : {}),
-        ...(shown === REST ? {} : { interaction: shown }),
-      };
-
-      return {
-        id: idOf(column.key, row),
-        src: partFrameUrl(address),
-        ...(cell.width ? { width: cell.width } : {}),
-        ...(cell.height ? { height: cell.height } : {}),
-        label: cell.label,
-        ...rowOf(row, column.key),
-        column: column.key,
-        ...(rejectionOf(sketch, column.key) ? { rejected: true } : {}),
-        screenshot: partShotUrl({
-          ...address,
-          preset: cell.preset,
-          width: cell.preset ? undefined : cell.width,
-          revision,
-        }),
-        error: column.states.length > 0 ? undefined : column.error,
-        ...(state === undefined
-          ? {}
-          : {
-              place: {
-                part: key,
-                state,
-                size: cell.preset ?? cell.width ?? FITTED,
-                ...(shown === REST ? {} : { interaction: shown }),
-                ...(column.key === CURRENT ? {} : { sketch: { target: sketch.target, variant: column.key } }),
-              },
-            }),
-      };
-    };
-
-    const frames = partColumns.flatMap((column) => {
-      if (column.drawing) return [];
-
-      const absent = column.key === CURRENT && listed === null;
-
-      if (column.states.length === 0 && !absent) return rows[0] ? [frameOf(column, rows[0])] : [];
-
-      return rows.flatMap((row): CanvasFrame[] => {
-        if (row.state === undefined && !absent) return [];
-
-        const missing =
-          row.state === undefined || !column.states.includes(row.state)
-            ? SYSTEM_TREE_LABELS.noState(column.key, row.state)
-            : !column.interactions.includes(row.interaction)
-              ? SYSTEM_TREE_LABELS.noInteraction(column.key, row.interaction)
-              : null;
-
-        if (missing === null) return [frameOf(column, row)];
-
-        return [
-          {
-            id: idOf(column.key, row),
-            src: '',
-            ...(cell.width ? { width: cell.width } : {}),
-            ...(cell.height ? { height: cell.height } : {}),
-            label: cell.label,
-            ...rowOf(row, column.key),
-            column: column.key,
-            empty: column.key === CURRENT ? SYSTEM_TREE_LABELS.newInSketch(row.state, column.states) : missing,
-          },
-        ];
-      });
-    });
-
-    return { frames };
-  };
-  const blocks = (sketch.targetParts ?? [sketch.target]).map(blockOf);
-  const frames = blocks.flatMap((block) => block.frames);
-
-  const headOf = ({ key, label, title, note, drawing: isDrawing, group }: MatrixColumn): MatrixColumn => ({
-    key,
-    label,
-    drawing: isDrawing,
-    ...(title === undefined ? {} : { title }),
-    ...(note === undefined ? {} : { note }),
-    ...(group === undefined ? {} : { group }),
-  });
-
-  const heads = [...columns.slice(0, part ? 1 : 0), ...roundColumns].map(headOf);
-  const pages = sketchUsingPagesOf({ product, sketch, part });
-  const contextFrames = pages.flatMap((page) =>
-    columns.flatMap((column): CanvasFrame[] => {
-      const frame = column.drawing
-        ? null
-        : pageFrameOf({
-            port,
-            product,
-            page,
-            epoch,
-            revision,
-            surface,
-            color,
-            ...(column.key === CURRENT ? {} : { sketch: { target: sketch.target, variant: column.key } }),
-          });
-      const key = partKeyOf(page);
-
-      return frame
-        ? [
-            {
-              ...frame,
-              id: `${IN_CONTEXT} ${column.key} ${key}`,
-              row: `${IN_CONTEXT} ${key}`,
-              column: contextColumnKeyOf(column.key),
-              ...(rejectionOf(sketch, column.key) ? { rejected: true } : {}),
-            },
-          ]
-        : [];
-    }),
-  );
-
-  if (contextFrames.length === 0)
-    return {
-      columns: heads,
-      frames,
-      sizes,
-      size,
-      interactions,
-      interaction,
-    };
-
-  return {
-    columns: [
-      ...heads,
-      ...heads.map(({ key, label, drawing: isDrawing }) => ({
-        key: contextColumnKeyOf(key),
-        label,
-        drawing: isDrawing,
-      })),
-    ],
-    frames: [...frames, ...contextFrames],
-    sizes,
-    size,
-    interactions,
-    interaction,
-  };
-};
-
 /** Whether the user may pick a variant: the sketch is ready, and the variant is not rejected and is checked to break no rule. */
 export const canPick = (sketch: ListedSketch, variant: string) =>
   sketch.status === 'ready' &&
   !rejectionOf(sketch, variant) &&
   !!sketch.problems &&
   (sketch.problems.find((entry) => entry.variant === variant)?.problems.length ?? 0) === 0;
-
-/**
- * The tag, "Rejected: <reason>" or "Rejected", and who rejected the variant and who wrote the reason; a variant its
- * `null` while it is live.
- */
-const rejectedLabelOf = (sketch: Pick<ListedSketch, 'rejections'>, variant: string) => {
-  const rejection = rejectionOf(sketch, variant);
-
-  if (!rejection) return null;
-
-  const reasonBy =
-    rejection.reason && rejection.reasonBy && rejection.reasonBy !== rejection.by
-      ? SYSTEM_TREE_LABELS.reasonBy(rejection.reasonBy)
-      : '';
-
-  return {
-    tag: SYSTEM_TREE_LABELS.rejected,
-    text: rejection.reason ? SYSTEM_TREE_LABELS.rejectedWith(rejection.reason) : SYSTEM_TREE_LABELS.rejectedLabel,
-    by: SYSTEM_TREE_LABELS.rejectedBy(rejection.by, reasonBy),
-  };
-};
 
 /** The width a call frame takes when its call declares none. */
 export const DEFAULT_CALL_WIDTH = 1280;
@@ -1419,7 +896,7 @@ export const sketchRowsOf = ({
   variantRevisions = {},
   surface,
   color,
-}: Omit<SketchFramesSource, 'size' | 'interaction' | 'openRounds' | 'openStates' | 'now'> & {
+}: SketchFramesSource & {
   variants: string[];
   currentRevision?: number;
   variantRevisions?: Record<string, number>;

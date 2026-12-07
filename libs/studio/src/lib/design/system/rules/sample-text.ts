@@ -4,6 +4,8 @@ import { Problem } from '../problem';
 import { isLibraryProduct } from '../library-product';
 import { ResolvedProduct } from '../resolve-product';
 import { perSource, sourceFileOf } from '../ts-source';
+import { cssImageValuesOf, isImageProp, isProductImage, markupImageValuesOf } from './sample-text-images';
+import { sampleSourcesOf } from './sample-text-sources';
 
 export const SAMPLE_TEXT_RULE = 'SAMPLE-TEXT';
 
@@ -13,7 +15,9 @@ const ENTITY = /&[#\w]+;/gu;
 const CLASS_TOKEN = /^[a-z0-9:_\-[\]()/.%#,=!&*>+~@]+$/u;
 const IDENTIFIER = /^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$/u;
 
-type Literal = { text: string; line: number };
+type Literal = { text: string; file: string };
+
+type Sample = Literal & { kind: 'text' | 'image' };
 
 const piecesOf = (node: ts.Node): string[] | null => {
   if (loadTypeScript().isStringLiteral(node) || loadTypeScript().isNoSubstitutionTemplateLiteral(node))
@@ -40,56 +44,31 @@ const isText = (run: string) =>
   !IDENTIFIER.test(run) &&
   !run.split(' ').every((token) => CLASS_TOKEN.test(token));
 
-const topLevelOf = (file: ts.SourceFile) => {
-  const declared = new Map<string, ts.Expression>();
-
-  for (const statement of file.statements) {
-    if (!loadTypeScript().isVariableStatement(statement)) continue;
-
-    for (const declaration of statement.declarationList.declarations) {
-      if (!declaration.initializer) continue;
-
-      const names = loadTypeScript().isIdentifier(declaration.name)
-        ? [declaration.name.text]
-        : declaration.name.elements.flatMap((element) =>
-            loadTypeScript().isBindingElement(element) && loadTypeScript().isIdentifier(element.name)
-              ? [element.name.text]
-              : [],
-          );
-
-      for (const name of names) declared.set(name, declaration.initializer);
-    }
-  }
-
-  return declared;
-};
-
-const statesOf = (file: ts.SourceFile): ts.Node | null => {
-  let found: ts.Node | null = null;
+const definitionOf = perSource((source): ts.ObjectLiteralExpression | undefined => {
+  const syntax = loadTypeScript();
+  let definition: ts.ObjectLiteralExpression | undefined;
   const visit = (node: ts.Node) => {
-    if (found) return;
+    if (definition) return;
 
     if (
-      loadTypeScript().isCallExpression(node) &&
-      loadTypeScript().isIdentifier(node.expression) &&
+      syntax.isCallExpression(node) &&
+      syntax.isIdentifier(node.expression) &&
       node.expression.text === 'definePart' &&
       node.arguments[0] &&
-      loadTypeScript().isObjectLiteralExpression(node.arguments[0])
+      syntax.isObjectLiteralExpression(node.arguments[0])
     ) {
-      for (const property of node.arguments[0].properties)
-        if (property.name && loadTypeScript().isIdentifier(property.name) && property.name.text === 'states')
-          found = loadTypeScript().isPropertyAssignment(property) ? property.initializer : property.name;
+      definition = node.arguments[0];
 
       return;
     }
 
-    loadTypeScript().forEachChild(node, visit);
+    syntax.forEachChild(node, visit);
   };
 
-  visit(file);
+  visit(sourceFileOf(source));
 
-  return found;
-};
+  return definition;
+});
 
 const isReference = (node: ts.Identifier) => {
   const parent = node.parent;
@@ -104,79 +83,204 @@ const isReference = (node: ts.Identifier) => {
   );
 };
 
-/** Each run of text the states of a part file carry, following the module constants they name. */
-export const stateTextsOf = perSource((source): Literal[] => {
-  const file = sourceFileOf(source);
-  const states = statesOf(file);
+const isImageValue = (value: string) =>
+  /^(?:[./]|[a-z][a-z0-9+.-]*:\/\/|data:|blob:|@assets\/)/iu.test(value) ||
+  /\.(?:avif|gif|ico|jpe?g|png|svg|webp)(?:[?#]|$)/iu.test(value);
 
-  if (!states) return [];
+const IMAGE_INTERPOLATION = /\uE000(\d+)\uE000/gu;
 
-  const declared = topLevelOf(file);
-  const followed = new Set<string>();
-  const found: Literal[] = [];
-  const visit = (node: ts.Node) => {
+type FindSamples = {
+  source: string;
+  file: string;
+  resolveBinding: ReturnType<ReturnType<typeof sampleSourcesOf>>;
+};
+
+const samplesOf = ({ source, file, resolveBinding }: FindSamples): Sample[] => {
+  const syntax = loadTypeScript();
+  const definition = definitionOf(source);
+
+  if (!definition) return [];
+
+  const found: Sample[] = [];
+  const visited = new Map<string, Set<ts.Node>>();
+  const imageProps = new Set<string>();
+  const isImageField = (name: string) => isImageProp(name) || imageProps.has(name);
+  const visit = ({ node, file: from, text, image }: { node: ts.Node; file: string; text: boolean; image: boolean }) => {
+    const key = `${from}\0${text}\0${image}`;
+    const seen = visited.get(key) ?? new Set<ts.Node>();
+
+    if (seen.has(node) || syntax.isTypeNode(node)) return;
+    seen.add(node);
+    visited.set(key, seen);
+
+    const walk = (child: ts.Node, isImage = image) => visit({ node: child, file: from, text, image: isImage });
+    const addImage = (value: string) => {
+      if (!value.startsWith('#')) found.push({ kind: 'image', text: value, file: from });
+    };
     const pieces = piecesOf(node);
 
     if (pieces) {
-      const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+      const spans = syntax.isTemplateExpression(node) ? node.templateSpans : [];
+      const value = pieces.map((piece, index) => (index ? `\uE000${index - 1}\uE000${piece}` : piece)).join('');
+      const sources =
+        image && !value.includes('<') && !value.includes('url(') ? [value.trim()] : markupImageValuesOf(value);
 
-      for (const text of textRunsOf(pieces).filter(isText)) found.push({ text, line });
+      for (const candidate of sources.filter(Boolean)) {
+        const interpolations = [...candidate.matchAll(IMAGE_INTERPOLATION)];
+
+        const first = interpolations[0]?.[0];
+        const suffix = first && candidate.startsWith(first) ? candidate.slice(first.length) : null;
+
+        if (suffix === null || (suffix !== '' && !/^[?#]/u.test(suffix))) {
+          addImage(candidate.replace(IMAGE_INTERPOLATION, '${…}'));
+        }
+
+        for (const [, index] of interpolations) {
+          const span = spans[Number(index)];
+
+          if (!span) continue;
+
+          const expression = span.expression;
+
+          if (syntax.isPropertyAccessExpression(expression)) imageProps.add(expression.name.text);
+          else if (syntax.isIdentifier(expression)) imageProps.add(expression.text);
+
+          walk(expression, true);
+        }
+      }
+
+      if (text && !image && !isImageValue(value))
+        for (const run of textRunsOf(pieces).filter(isText)) found.push({ kind: 'text', text: run, file: from });
     }
 
-    if (loadTypeScript().isIdentifier(node) && isReference(node) && !followed.has(node.text)) {
-      const initializer = declared.get(node.text);
+    if (syntax.isIdentifier(node) && isReference(node)) {
+      const parent = node.parent;
+      const member =
+        syntax.isPropertyAccessExpression(parent) && parent.expression === node
+          ? parent.name.text
+          : syntax.isElementAccessExpression(parent) &&
+              parent.expression === node &&
+              syntax.isStringLiteralLike(parent.argumentExpression)
+            ? parent.argumentExpression.text
+            : undefined;
 
-      followed.add(node.text);
-      if (initializer) visit(initializer);
+      for (const bound of resolveBinding({ file: from, name: node.text, member })) {
+        if ('asset' in bound) {
+          if (image) addImage(bound.asset);
+        } else {
+          visit({ ...bound, text: text || bound.shared, image });
+        }
+      }
     }
 
-    loadTypeScript().forEachChild(node, visit);
+    if (syntax.isPropertyAssignment(node)) {
+      const name = node.name;
+
+      walk(
+        node.initializer,
+        (syntax.isIdentifier(name) || syntax.isStringLiteralLike(name)) && isImageField(name.text),
+      );
+
+      return;
+    }
+
+    if (syntax.isShorthandPropertyAssignment(node)) {
+      walk(node.name, isImageField(node.name.text));
+
+      return;
+    }
+
+    if (syntax.isTemplateExpression(node)) {
+      for (const span of node.templateSpans) walk(span.expression);
+
+      return;
+    }
+
+    syntax.forEachChild(node, (child) => walk(child));
   };
 
-  visit(states);
+  for (const field of ['render', 'styles', 'states']) {
+    const property = definition.properties.find(({ name }) => {
+      return name && (syntax.isIdentifier(name) || syntax.isStringLiteralLike(name)) && name.text === field;
+    });
+
+    if (!property) continue;
+
+    const node = syntax.isPropertyAssignment(property)
+      ? property.initializer
+      : syntax.isShorthandPropertyAssignment(property)
+        ? property.name
+        : property;
+
+    visit({ node, file, text: field === 'states', image: false });
+  }
 
   return found;
-});
-
-const fixtureTextsOf = (product: ResolvedProduct) => {
-  if (!product.fixtures) return new Set<string>();
-
-  const texts = new Set<string>();
-  const visit = (node: ts.Node) => {
-    const pieces = piecesOf(node);
-
-    if (pieces) textRunsOf(pieces).forEach((text) => texts.add(text));
-    loadTypeScript().forEachChild(node, visit);
-  };
-
-  visit(sourceFileOf(readFileSync(product.fixtures, 'utf8')));
-
-  return texts;
 };
 
-/**
- * Each run of text a part's states carry as a literal of its own file instead of taking it from the product's sample
- * data, `fixtures.ts` (`SAMPLE-TEXT`); a library product has none. A run counts as text when it holds a capital or a space and is neither a class list nor a camelCase name.
- */
+const fixturesOf = (product: ResolvedProduct) => {
+  const texts = new Set<string>();
+  const images = new Set<string>();
+
+  if (product.fixtures) {
+    const syntax = loadTypeScript();
+    const visit = (node: ts.Node) => {
+      const pieces = piecesOf(node);
+
+      if (pieces) {
+        textRunsOf(pieces).forEach((text) => texts.add(text));
+        if (pieces.length === 1 && pieces[0] !== undefined) images.add(pieces[0].trim());
+        markupImageValuesOf(pieces.join(GAP)).forEach((image) => images.add(image));
+      }
+
+      syntax.forEachChild(node, visit);
+    };
+
+    visit(sourceFileOf(readFileSync(product.fixtures, 'utf8')));
+  }
+
+  return { texts, images };
+};
+
 export const sampleTextsOf = (product: ResolvedProduct): Problem[] => {
   if (isLibraryProduct(product)) return [];
 
-  const fixtures = fixtureTextsOf(product);
+  const fixtures = fixturesOf(product);
+  const resolveFor = sampleSourcesOf(product);
 
   return product.parts
     .filter((part) => part.origin !== 'base' && part.layer !== 'foundations')
-    .flatMap((part) =>
-      stateTextsOf(part.source)
-        .filter(({ text }) => !fixtures.has(text))
-        .map(({ text }) => {
-          const quoted = `"${text.length > 48 ? `${text.slice(0, 47)}…` : text}"`;
+    .flatMap((part) => {
+      const samples = samplesOf({ source: part.source, file: part.file, resolveBinding: resolveFor(part.file) });
+      const seen = new Set<string>();
 
-          return {
-            rule: SAMPLE_TEXT_RULE,
-            file: part.file,
-            at: quoted,
-            message: `${quoted} is sample text outside the product's sample data - put it in fixtures.ts and import it from @system/fixtures`,
-          };
-        }),
-    );
+      if (part.css && part.cssSource)
+        for (const text of cssImageValuesOf(part.cssSource))
+          if (!text.startsWith('#')) samples.push({ kind: 'image', file: part.css, text });
+
+      return samples.flatMap(({ kind, file, text }): Problem[] => {
+        if (
+          kind === 'text'
+            ? fixtures.texts.has(text)
+            : fixtures.images.has(text) || isProductImage({ product, file, value: text })
+        )
+          return [];
+
+        const reportFile = file === part.css ? file : part.file;
+        const key = `${kind}\0${reportFile}\0${text}`;
+
+        if (seen.has(key)) return [];
+        seen.add(key);
+
+        const quoted = `"${text.length > 48 ? `${text.slice(0, 47)}…` : text}"`;
+        const message =
+          kind === 'text'
+            ? `${quoted} is sample text outside the product's sample data - put it in fixtures.ts and import it from @system/fixtures`
+            : `${quoted} is an image outside the product's assets and sample data - use assets/ or import it from @system/fixtures`;
+
+        return [
+          { rule: SAMPLE_TEXT_RULE, file: reportFile, at: kind === 'image' ? `image ${quoted}` : quoted, message },
+        ];
+      });
+    });
 };

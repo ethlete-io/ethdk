@@ -100,7 +100,7 @@ import { utilityCssOf } from './rules/utility-css';
 import { sampleDefaultProblemsOf, sampleDefaultWarningsOf } from './rules/sample-default';
 import { pendingStateWarningsOf } from './rules/pending-state';
 import { orphanPartsOf } from './rules/orphan-part';
-import { sampleTextsOf } from './rules/sample-text';
+import { SAMPLE_TEXT_RULE, sampleTextsOf } from './rules/sample-text';
 import { stateGroupProblemsOf } from './rules/state-groups';
 import { missingStateSentencesOf } from './rules/state-sentences';
 import { uncoveredViewsOf, uncoveredViewsText } from './rules/view-coverage';
@@ -188,6 +188,8 @@ export const warningProblemsOf = (product: ResolvedProduct): Problem[] => [
   ...pendingStateWarningsOf(product),
 ];
 
+const isWarnedWhenMerged = (problem: Problem) => problem.rule === SAMPLE_TEXT_RULE;
+
 export const ruleLinesOf = (target: string, product: ResolvedProduct) =>
   ruleProblemsOf(product).map((problem) => lineOf(target, problem));
 
@@ -226,7 +228,7 @@ export const checkRules = (options: {
     );
     const baselined = ruleBaselineOf({ product, problems: own, checked: isStaticRule });
     const problems = [
-      ...baselined.problems.filter((problem) => !isInBasePart(product, problem.file)),
+      ...baselined.problems.filter((problem) => !isInBasePart(product, problem.file) && !isWarnedWhenMerged(problem)),
       ...uncomparedOf({ product, changed, invocation }),
       ...uncoveredViewsOf(product).map((view) => ({
         rule: 'VIEW-COVERAGE',
@@ -246,7 +248,7 @@ export const checkRules = (options: {
       console.log(line),
     );
     allSkips.filter((skip) => !isFailingSkip(skip, ci)).forEach((skip) => console.log(skipLineOf(skip, ci)));
-    warningProblemsOf(product)
+    [...warningProblemsOf(product), ...baselined.problems.filter(isWarnedWhenMerged)]
       .filter((problem) => !isInBasePart(product, problem.file))
       .forEach((problem) => console.warn(`WARNING ${lineOf(target, problem)}`));
     problems.forEach((problem) => console.error(lineOf(target, problem)));
@@ -540,14 +542,15 @@ const reportSystemSteps = function* (
     if (!options.part) goneSketchCommentWarningsOf(product).forEach((warning) => console.warn(warning));
     const isWanted = (problem: Problem) => !options.part || partOfFile(product, problem.file) === options.part;
     const isOwn = (problem: Problem) => !isInBasePart(product, problem.file) && isWanted(problem);
-    const warnings = warningProblemsOf(product);
     const found = ruleProblemsOf(product, options.part ? [options.part] : undefined);
     const baselined = ruleBaselineOf({
       product,
       problems: found.filter(isOwn),
       checked: (rule, part) => isStaticRule(rule) && (!options.part || part === options.part),
     });
-    const problems = [...baselined.problems, ...found.filter((problem) => !isOwn(problem))];
+    const unbaselined = [...baselined.problems, ...found.filter((problem) => !isOwn(problem))];
+    const problems = unbaselined.filter((problem) => !isWarnedWhenMerged(problem));
+    const warnings = [...warningProblemsOf(product), ...unbaselined.filter(isWarnedWhenMerged)];
 
     warnings.filter(isOwn).forEach((problem) => {
       console.warn(`WARNING ${lineOf(target, problem)}`);
