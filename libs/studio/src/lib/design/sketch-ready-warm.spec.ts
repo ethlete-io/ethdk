@@ -13,6 +13,11 @@ const weakStarted = vi.hoisted(() => ({ resolve: (): void => undefined }));
 
 vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
 
+vi.mock('./sketch-cases', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sketch-cases')>()),
+  missingCaseLines: vi.fn(async () => ({ refusals: [], orders: [] })),
+}));
+
 vi.mock('./ready-shots', () => {
   const weakCalled = new Promise<void>((resolve) => (weakStarted.resolve = resolve));
   const identicalRenderLines = vi.fn(async (): Promise<string[]> => {

@@ -447,3 +447,38 @@ describe('scroll behaviours of the source notes', () => {
     expect(run1454States('hero', true)).toEqual([]);
   });
 });
+
+describe('the base case of a part', () => {
+  const badge = (props: { update?: boolean; notice?: boolean }) => ({
+    body: `<a>${props.update ? '<button>Update</button>' : ''}${props.notice ? '<p>Restart</p>' : ''}</a>`,
+  });
+
+  // Rule 9 of the lifecycle: conditional features are off in the base case.
+  it('initialises a part with every conditional prop off, and lets a prop that another state turns off stay on by default', async () => {
+    const { product, sketch } = cardSketch();
+    const part = (states: Record<string, unknown>) => ({ states, render: badge });
+    const load = (a: unknown) => loadOf({ a: a as Record<string, unknown>, b: part({ rest: {} }) });
+
+    expect(
+      await missingCaseLinesOf({ product, sketch, load: load(part({ rest: {}, update: { update: true } })) }),
+    ).toEqual([]);
+
+    expect(
+      await missingCaseLinesOf({
+        product,
+        sketch,
+        load: load(part({ rest: { update: true }, off: {}, notice: { notice: true } })),
+      }),
+    ).toEqual([
+      'elements/hero a: the base case (first state) switches on update - every conditional prop is off in the base case, draw it in a state of its own',
+    ]);
+
+    expect(
+      await missingCaseLinesOf({
+        product,
+        sketch,
+        load: load(part({ shimmer: { animated: true }, static: { animated: false } })),
+      }),
+    ).toEqual([]);
+  });
+});

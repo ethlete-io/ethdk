@@ -179,6 +179,29 @@ const drawnTextsOf = async (part: LoadedPart): Promise<string[] | null> => {
 
 const drawsLabel = (texts: string[], label: string) => texts.includes(label.replace(/\s+/gu, ' ').trim().toLowerCase());
 
+const switchedOf = (states: Record<string, unknown>[]) =>
+  [...new Set(states.flatMap((state) => Object.keys(state).filter((key) => state[key] === true)))].filter((key) =>
+    states.some((state) => !(key in state)),
+  );
+
+/**
+ * What breaks the base case of a part: its first state switches on a boolean prop that another state leaves out. A prop
+ * another state sets to `false` is on by default and stays allowed.
+ */
+const baseCaseProblemsOf = (parts: LoadedPart[]): string[] =>
+  parts.flatMap((part) => {
+    const states = isRecord(part.states) ? Object.values(part.states).filter(isRecord) : [];
+    const [base] = states;
+    const on = base ? switchedOf(states).filter((condition) => base[condition] === true) : [];
+
+    return on.length > 0
+      ? [
+          `the base case (first state) switches on ${on.join(', ')} - every conditional prop is off in the base case, ` +
+            `draw it in a state of its own`,
+        ]
+      : [];
+  });
+
 /**
  * One line per live variant that draws no state for a recorded case of the source design. A target covers a case
  * with a state named after it (alone, or as the first or last word, `hover` in `danger-hover`), an interaction, a
@@ -210,8 +233,6 @@ export const caseLinesOf = async (options: {
   const lines: string[] = [];
   const ordered = new Set<string>();
 
-  if (cases.length === 0 && labels.length === 0) return { refusals: [], orders: [] };
-
   for (const variant of sketch.variants.filter((entry) => !rejectionOf(sketch, entry))) {
     const parts: { part: LoadedPart; presets: string[] | null }[] = [];
 
@@ -232,6 +253,12 @@ export const caseLinesOf = async (options: {
     }
 
     if (parts.length === 0) continue;
+
+    lines.push(
+      ...baseCaseProblemsOf(parts.map(({ part }) => part)).map((problem) => `${sketch.target} ${variant}: ${problem}`),
+    );
+
+    if (cases.length === 0 && labels.length === 0) continue;
 
     const shown = [
       ...new Set([
@@ -316,7 +343,7 @@ const sourceStatesForSketch = (options: { target: string; product: ResolvedProdu
   return source ? sourceStatesOf({ ...source, layoutPart: options.sketch.target.startsWith('elements/') }) : [];
 };
 
-/** Loads each target of each live variant on a render server when the sketch records cases; see `caseLinesOf`. */
+/** Loads each target of each live variant on a render server; see `caseLinesOf`. */
 export const missingCaseLines = async (options: {
   target: string;
   config: DesignConfig;
@@ -326,8 +353,6 @@ export const missingCaseLines = async (options: {
 }): Promise<CaseLines> => {
   const labels = sourceLabelsForSketch(options);
   const states = sourceStatesForSketch(options);
-
-  if (readCases(options.sketch).length === 0 && states.length === 0) return { refusals: [], orders: [] };
 
   try {
     return await loadingOn(options, (server) =>
