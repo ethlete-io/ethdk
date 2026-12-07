@@ -38,8 +38,8 @@ Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). Three gaps stay, each in a
 
 - Goal: after the last sub-sketch merges, the agent works out the parent with switches over its real inputs. Tom
   flips the switches and merges it with one click. No open sketch remains (e2e assertion).
-- Files: `apps/studio-v2/agent/sketch-agent.mjs`, `apps/studio-v2/src/app/sketch/`,
-  `apps/studio-v2/e2e/flow-02.e2e.mjs`.
+- Files: `apps/studio-v2/agent/sketch-agent.mjs`, `apps/studio-v2/server/sketch-actions.mts`,
+  `apps/studio-v2/src/app/app.component.ts`, `apps/studio-v2/e2e/flow-02.e2e.mjs`.
 - Tom sees: on the S2 copy, the worked "Filmdetail-Kopf" with its switches; after "Mergen", the tree shows it merged
   and no sketch open.
 - Done: a shot of the worked parent and one of the tree after the merge.
