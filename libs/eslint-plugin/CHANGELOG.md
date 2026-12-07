@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-next.35
+
+### Minor Changes
+
+- Add the opt-in rule `ethlete/no-hand-built-control`: it reports a hand-built focus ring and rebuilt `et-button` internals in templates and CSS. Studio turns it on.
+- Add the opt-in `no-literal-template-text` rule. It reports fixed visible text in Angular templates (text nodes, literal words in interpolations, `placeholder`, `aria-label`, `alt`, `title`) so texts come from label constants or translations.
+
 ## 1.0.0-next.34
 
 ### Minor Changes
