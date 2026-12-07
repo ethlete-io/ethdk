@@ -1316,7 +1316,7 @@ type ReadyChecks = {
   drifts: Promise<string[]>;
   inner: Promise<string[]>;
   rounded: Promise<string[]>;
-  repeated: Promise<string[]>;
+  repeated: Promise<{ refusals: string[]; warnings: string[] }>;
   identical: Promise<string[] | null>;
   uncovered: Promise<CaseLines>;
   alike: Promise<string[]>;
@@ -1378,10 +1378,11 @@ const checkedAndReady = async (
 
   const repeated = await checks.repeated;
 
-  if (repeated.length > 0)
+  repeated.warnings.forEach((warning) => console.warn(warning));
+  if (repeated.refusals.length > 0)
     return readyRefused(
       { product, sketch },
-      `${repeated.join('\n')}\n${sketch.target} draws the interactions of a content row - draw that row only at rest before ready`,
+      `${repeated.refusals.join('\n')}\n${sketch.target} draws the interactions of a content row - draw that row only at rest before ready`,
     );
 
   const identical = await checks.identical;
@@ -2734,11 +2735,12 @@ const checkedShots = async (
           interactionRoundLines({ target, config, product, sketch, warm: shots }),
         ),
       );
-      refuse(
-        await timedPhase('interaction-repeat', () =>
-          interactionRepeatLines({ target, config, product, sketch, warm: shots }),
-        ),
+      const repeated = await timedPhase('interaction-repeat', () =>
+        interactionRepeatLines({ target, config, product, sketch, warm: shots }),
       );
+
+      refuse(repeated.refusals);
+      repeated.warnings.forEach((warning) => console.warn(warning));
       (
         await timedPhase('rest-like', () => restLikeStateWarnings({ target, config, product, sketch, warm: shots }))
       ).forEach((warning) => console.warn(warning));

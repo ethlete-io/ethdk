@@ -1004,14 +1004,14 @@ export default definePart<{ display: Display }>({
       '--product',
       'acme',
     );
-    vi.mocked(interactionRepeatLines).mockResolvedValueOnce([repeated]);
+    vi.mocked(interactionRepeatLines).mockResolvedValueOnce({ refusals: [repeated], warnings: [] });
 
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(1);
     expect(lines.at(-1)).toBe(
       `${repeated}\ncomponents/button draws the interactions of a content row - draw that row only at rest before ready`,
     );
 
-    vi.mocked(interactionRepeatLines).mockResolvedValueOnce([repeated]);
+    vi.mocked(interactionRepeatLines).mockResolvedValueOnce({ refusals: [repeated], warnings: [] });
     lines.length = 0;
 
     expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);

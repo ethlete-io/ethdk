@@ -124,13 +124,15 @@ export const stateInnerLines = async (
 };
 
 /** Renders each target of each live variant on a render server; see `interactionRepeatLinesOf`. */
-export const interactionRepeatLines = async (options: SketchShots): Promise<string[]> => {
+export const interactionRepeatLines = async (
+  options: SketchShots,
+): Promise<{ refusals: string[]; warnings: string[] }> => {
   try {
     return await loadingOn(options, (server) =>
       interactionRepeatLinesOf({ product: options.product, sketch: options.sketch, load: loaderOf(server) }),
     );
   } catch (error) {
-    return [couldNotRender(options.sketch, error)];
+    return { refusals: [couldNotRender(options.sketch, error)], warnings: [] };
   }
 };
 

@@ -824,7 +824,8 @@ line names the state and the part, and asks to add the state in that part instea
 `sketch ready` also refuses (`INTERACTION-REPEAT`) a grid row after the first that draws an interaction (hover, focus,
 active) the same way the first row does and only changes content, such as a title card row that adds a "New season"
 badge. The first row draws the interactions once; a content row is drawn only at rest. With `interactionRows`, name such
-a row in `restOnly`.
+a row in `restOnly`. In a change sketch on a merged part, a repeat whose states the sketch leaves unchanged against the
+merged part is a `WARNING` line, in `sketch check` too: only a repeat on a changed or new state refuses.
 
 The agent that drew such a variant takes it out of the open set with `et design sketch withdraw <part> --variant <key>
 --by <model id>`. It refuses unless `--by` is a model id (not `designer`) that drew the variant, and the variant draws

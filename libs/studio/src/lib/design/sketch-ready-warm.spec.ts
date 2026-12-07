@@ -35,7 +35,7 @@ vi.mock('./ready-shots', () => {
     sketchRenderLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
     sampleMarkDriftLines: vi.fn(async (): Promise<string[]> => []),
     stateInnerLines: vi.fn(async (): Promise<string[]> => []),
-    interactionRepeatLines: vi.fn(async (): Promise<string[]> => []),
+    interactionRepeatLines: vi.fn(async () => ({ refusals: [] as string[], warnings: [] as string[] })),
     interactionRoundLines: vi.fn(async (): Promise<string[]> => []),
     weakStateWarnings: vi.fn(async (): Promise<string[]> => {
       weakStarted.resolve();
