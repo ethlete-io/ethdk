@@ -332,6 +332,8 @@ ${source.slice(0, exported.start)}((drawn) => {
 })(${source.slice(exported.start, exported.end)})${source.slice(exported.end)}`;
 };
 
+const UNDRAWN_BRANCH_CMD = 'design check (undrawn branch)';
+
 /**
  * Opens `<part>@<state>` for an app branch no design state draws (B251b): its one variant `built`
  * is the part with `state` declared and drawn as `picture`, the developer's build. The hit waits while it is open.
@@ -363,6 +365,7 @@ export const openUndesignedSketch = (options: {
     roundNote: missingNoteOf(branch),
     variantNotes: new Map([[BUILT_VARIANT, BUILT_NOTE]]),
     author,
+    createdByCmd: UNDRAWN_BRANCH_CMD,
     merge: resolved.origin === 'overridden' ? 'override' : undefined,
   });
 

@@ -1019,10 +1019,10 @@ const isCreatedBy = (value: unknown) => {
   return typeof cmd === 'string' && (session === undefined || typeof session === 'string');
 };
 
-const createdByOf = (): SketchCreatedBy => {
+const createdByOf = (cmd?: string): SketchCreatedBy => {
   const session = process.env['ETHLETE_AGENT_ROLE'] || process.env['CLAUDE_CODE_SESSION_ID'];
 
-  return { cmd: portableCmdOf(process.argv.slice(2)), ...(session ? { session } : {}) };
+  return { cmd: cmd ?? portableCmdOf(process.argv.slice(2)), ...(session ? { session } : {}) };
 };
 
 const sketchFileOf = (sketch: Sketch): SketchFile => ({
@@ -1364,6 +1364,7 @@ export const createSketch = (options: {
   ownership?: SketchOwnership;
   fromPick?: boolean;
   seed?: SketchSeed;
+  createdByCmd?: string;
 }): Sketch | string => {
   const { product, sketch, variants, roundTitle, roundNote, author, like, variantNotes, merge } = options;
   const dir = sketchDirOf({ productDir: product.dir, sketch });
@@ -1422,7 +1423,7 @@ export const createSketch = (options: {
     targets,
     status: 'in progress',
     createdAt: new Date().toISOString(),
-    createdBy: createdByOf(),
+    createdBy: createdByOf(options.createdByCmd),
     baseline: baselineOf(product),
     ...baselineTreeFieldOf({ product, sketchDir: dir }),
     ...(Object.keys(sharedBase).length > 0 ? { sharedBase } : {}),

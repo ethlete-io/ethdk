@@ -467,6 +467,7 @@ describe('openUndesignedSketches (B251b)', () => {
       expect.objectContaining({ part: HERO, state: 'untitled', props: MISSING.props }),
     );
     expect(sketchesOf(target).map((sketch) => sketch.target)).toEqual([`${HERO}@untitled`]);
+    expect(sketchesOf(target).map((sketch) => sketch.createdBy?.cmd)).toEqual(['design check (undrawn branch)']);
     expect(log).toHaveBeenCalledWith(expect.stringContaining('@if (other())'));
   });
 });
