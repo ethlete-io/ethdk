@@ -1,7 +1,7 @@
 import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -278,11 +278,31 @@ test('create accepts custom directions and refuses an existing sketch without ch
   );
 });
 
+test('create lists the layer and refuses a second open sketch for the same target', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const openDir = sketchDirOf(designRoot, product, 'elements-alte-suche');
+  mkdirSync(openDir, { recursive: true });
+  writeFileSync(join(openDir, 'sketch.json'), JSON.stringify({ target: 'elements/suchleiste', status: 'in progress' }));
+
+  const refused = run(project, 'create', '--product', product, '--layer', 'elements', '--name', 'suchleiste');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /tomflix\/elements-alte-suche already exists and is open for elements\/suchleiste/u);
+  assert.equal(existsSync(sketchDirOf(designRoot, product, 'elements-suchleiste')), false);
+
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'fussleiste');
+  assert.match(created, /Merged elements parts: none\./u);
+  assert.match(
+    created,
+    /Parts in progress in elements \(open sketches, not a reference\): elements\/header, elements\/suchleiste\./u,
+  );
+  assert.doesNotMatch(created, /alte-suche/u);
+});
+
 test('create derives the folder and target from layer and name', (t) => {
   const { project } = copyProject(t);
-  succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'colors');
-  const created = readDesign(project).sketches.find((summary) => summary.id === 'foundations-colors');
-  assert.equal(created.target, 'foundations/colors');
+  succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'spacing');
+  const created = readDesign(project).sketches.find((summary) => summary.id === 'foundations-spacing');
+  assert.equal(created.target, 'foundations/spacing');
 });
 
 test('create refuses --sketch, --target, an unknown layer and a bad name', (t) => {
@@ -633,7 +653,7 @@ test('edit opens a one-direction edit sketch of a merged part; its merge lists t
   assert.deepEqual(pickDirection({ ...identity, direction: 'a' }), { ok: true });
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
 
-  const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'header');
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'footer');
   assert.match(
     created,
     /tomflix\/foundations\/logo LogoMark: import \{ LogoMark \} from '@design\/foundations\/logo'; imports: \[LogoMark\]; <et-logo-mark \/>/u,

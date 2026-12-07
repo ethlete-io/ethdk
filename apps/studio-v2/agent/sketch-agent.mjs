@@ -171,6 +171,13 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     throw new Error('--directions needs distinct lowercase letters separated by commas.');
   }
 
+  const openSketches = openSketchesOf(designRoot, product);
+  const sameTarget = openSketches.find((open) => open.target === target);
+  if (sameTarget)
+    throw new Error(
+      `Sketch ${product}/${sameTarget.sketch} already exists and is open for ${target}: continue it, do not start a second one.`,
+    );
+
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   const themeLines = await productThemeTokenLines({
     designRoot,
@@ -207,6 +214,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
 
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
   printNamedPieceRule(layer);
+  printLayer(designRoot, product, layer, openSketches);
   if (!printMergedParts(designRoot, product, target)) console.log('No merged parts yet: draw from the request alone.');
   console.log(themeLines.length ? `Theme tokens:\n${themeLines.join('\n')}` : 'Theme tokens: none available.');
   console.log(
@@ -215,6 +223,48 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   console.log(
     `Next: fill ${keys.join('/')} template and styles in ${sketchDir}, run describe for each direction, ` +
       'then run wait in the background.',
+  );
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @returns {{ sketch: string; target: string }[]}
+ */
+function openSketchesOf(designRoot, product) {
+  return subdirectories(join(designRoot, product, 'sketches')).flatMap((sketch) => {
+    const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+    if (!existsSync(file)) return [];
+    const target = /** @type {SketchJson} */ (readJson(file)).target?.split('@')[0];
+
+    return target ? [{ sketch, target }] : [];
+  });
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} layer
+ * @param {{ sketch: string; target: string }[]} openSketches
+ */
+function printLayer(designRoot, product, layer, openSketches) {
+  const inLayer = (/** @type {string} */ part) => part.startsWith(`${layer}/`);
+  const parts = mergedPartsOf(designRoot, product)
+    .map(({ part }) => part)
+    .filter(inLayer);
+  const open = openSketches.filter(({ target }) => inLayer(target));
+
+  console.log(`Merged ${layer} parts: ${parts.length ? parts.join(', ') : 'none'}.`);
+  console.log(
+    `Parts in progress in ${layer} (open sketches, not a reference): ` +
+      `${
+        open.length
+          ? open
+              .map(({ target }) => target)
+              .sort()
+              .join(', ')
+          : 'none'
+      }.`,
   );
 }
 
