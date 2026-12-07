@@ -142,5 +142,6 @@
       "round": "r1",
       "note": "Seitenleiste rechts: Schalter untereinander, ⇅ und ⇆ oben. Kostet Breite der Fläche."
     }
-  }
+  },
+  "targets": ["pages/sketches", "components/sketch-head"]
 }
