@@ -35,6 +35,7 @@ import { optionValuesChecker } from './rules/option-values';
 import { SEE_THROUGH_STATEMENTS } from './see-through';
 import { BUTTON_GROUP_RULE, BUTTON_GROUP_STATEMENTS } from './button-group';
 import { BUTTON_PART, PART_REPEAT_RULE, PARTS_ONLY_RULE, PARTS_ONLY_STATEMENTS } from './rules/parts-only';
+import { partsOnlyBaselineOf } from './rules/parts-only-key';
 import { FONT_FACES_SCRIPT } from './font-faces';
 import { ESCAPABLE_RULES } from './skip-classes';
 import { loadScaledMs, NoVerdict, noVerdictOf } from './no-verdict';
@@ -1874,6 +1875,7 @@ export const renderIssuesOf = async (options: {
                       namespaces,
                       scheme,
                       controlInputs,
+                      checkButtonComposition: key !== BUTTON_PART && buttonCompositionParts?.has(key),
                       embedControls: mergedEmbedControls,
                       measures: platformMeasuresOf(mergedDefinition, state),
                       weight: stateWeightOf({ product, part: key, state }),
@@ -1994,7 +1996,9 @@ export const renderIssuesOf = async (options: {
     const existing = new Set(
       inProduct.flatMap((issue) => [sameIssueOf(issue, null), sameIssueOf(issue, framedOf(issue, null))]),
     );
+    const isOldPartsOnly = partsOnlyBaselineOf(inProduct);
     const isOld = (issue: RenderIssue) =>
+      isOldPartsOnly(issue) ||
       existing.has(sameIssueOf(issue, null)) ||
       (framedOf(issue, issue.sketch) !== framedOf(issue, null) &&
         existing.has(sameIssueOf(issue, framedOf(issue, issue.sketch))));

@@ -164,7 +164,54 @@ describe('parts only', () => {
     ).toEqual(['components/action']);
   }, 120_000);
 
-  it('requires the Studio sketch toolbar to compose the inherited button part', async (context) => {
+  it('blocks a change sketch only for hand-built content it adds, not for what the merged part already has', async (context) => {
+    const target = checkout();
+    const product = join(target, DESIGN_DIR, 'shop');
+    const sketchDir = join(product, 'sketches/components-tagged');
+    const imports = "import chip from '@system/components/chip';";
+    const tags = '<p style="margin: 0">Tags</p>';
+    const chip = '${(await chip.render({})).body}';
+
+    writePart(join(sketchDir, 'a'), 'components/tagged', {
+      imports,
+      body: `<div style="display: flex; gap: 8px"><section>${tags}${chip}</section></div>`,
+    });
+    writePart(join(sketchDir, 'b'), 'components/tagged', {
+      imports,
+      body: `<div style="display: flex; gap: 8px">${tags}<p style="margin: 0">More</p>${chip}</div>`,
+    });
+    writeFileSync(
+      join(sketchDir, 'sketch.json'),
+      JSON.stringify({ target: 'components/tagged', status: 'in progress', baseline: {} }),
+    );
+
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const rendered = await renderIssuesOf({
+      target,
+      config: readConfig(target) ?? {},
+      jobs: ['a', 'b'].map((variant) => ({
+        product: 'shop',
+        sketch: { target: 'components/tagged', variant },
+        parts: ['components/tagged'],
+      })),
+      before: [{ product: 'shop', part: 'components/tagged' }],
+    });
+
+    if ('unavailable' in rendered) {
+      if (process.env['CI']) throw new Error(rendered.unavailable);
+
+      return context.skip(rendered.unavailable);
+    }
+
+    const partsOnly = (issues: typeof rendered.issues) =>
+      issues.filter(({ rule }) => rule === 'PARTS-ONLY').map(({ sketch, detail }) => [sketch?.variant, detail]);
+
+    expect(partsOnly(rendered.issues).map(([variant]) => variant)).toEqual(['b']);
+    expect(partsOnly(rendered.issues)[0]?.[1]).toContain('"More"');
+  }, 120_000);
+
+  it('does not block the Studio sketch toolbar for the inherited hand-built buttons it leaves unchanged', async (context) => {
     const target = resolve(__dirname, '../../../../../../..');
     const productName = 'studio';
     const sketchTarget = 'pages/sketches';
@@ -207,10 +254,7 @@ describe('parts only', () => {
         issue.rule === 'PARTS-ONLY' && issue.part === part && issue.detail.includes('compose components/button'),
     );
 
-    expect(findings.map(({ detail }) => detail)).toEqual(
-      expect.arrayContaining([expect.stringContaining('Schalter'), expect.stringContaining('⇅')]),
-    );
-    expect(findings.some(({ state, path }) => state === 'plain' && path.includes('button'))).toBe(true);
+    expect(findings).toEqual([]);
   }, 120_000);
 
   it('measures composing parts and repeated groups in the render', async (context) => {
