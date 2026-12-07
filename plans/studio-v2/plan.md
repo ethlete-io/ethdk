@@ -19,15 +19,6 @@ flow-02 e2e are green, `nx lint studio-v2` is green, and the doc session has a s
 copy. The doc session deletes a step here when it is done and starts the next one with
 `node tools/scripts/start-step.mjs <id>`, which sends it to the builder without a restart.
 
-### S1 The shell keeps the SDK of this repo (F16b)
-
-- Goal: only importers inside the product's design folder resolve the product's own SDK; the Studio v2 shell always
-  uses this repo's SDK. Remove the `sdk-tokens` layer and the theme initializer of ad1dcea54c.
-- Files: `apps/studio-v2/vite.config.mts`, `apps/studio-v2/src/main.ts`, `apps/studio-v2/src/styles.css`.
-- Tom sees: on a tomflix-clean copy (tomflix owns an older SDK) every shell button has its border, and a disabled
-  "Mergen" looks dimmed.
-- Done: a shot of the sketch view on the copy with a disabled "Mergen".
-
 ### S2 Flow 02 steps 1-5 on a tomflix-clean copy
 
 - Goal: the part lookup and sub-sketches work on a real product that owns its own `node_modules`, not only in the
