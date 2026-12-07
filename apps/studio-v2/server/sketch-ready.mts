@@ -118,6 +118,7 @@ export const markReady = (options: {
   product: string;
   sketch: string;
   isRed: (direction: string) => boolean;
+  clippedOf: (direction: string) => string[];
   typeErrorsOf: (files: string[]) => Map<string, string>;
   themeVars: ThemeVars;
   write: OwnWrite;
@@ -156,6 +157,9 @@ export const markReady = (options: {
     const shared = sharedStylesOf(source);
 
     if (typeError) reasons.push(`Richtung ${key}: Typfehler ${typeError}`);
+    const clipped = options.clippedOf(key);
+    if (clipped.length)
+      reasons.push(`Richtung ${key}: im Studio abgeschnitten: ${clipped.join(', ')} - gib dem Inhalt Platz.`);
     if (shared.length)
       reasons.push(`Richtung ${key}: ${shared.join(', ')} teilt Stile mit den anderen Richtungen - lass es weg.`);
     if (colours.length) reasons.push(`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`);

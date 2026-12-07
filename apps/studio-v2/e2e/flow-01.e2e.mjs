@@ -336,29 +336,6 @@ const playCase = async (page, testCase, index) => {
       `${product}: d and e share the class round-two and keep their own style (${indents.join(' ')})`,
     );
 
-    const clippedNotice = (cell) => cell.locator('[data-direction-clipped]');
-    writeFileSync(
-      join(dir, 'e', 'direction.component.ts'),
-      `import { Component } from '@angular/core';
-
-@Component({
-  selector: 'et-variant-clipped-e',
-  template: '<div class="card"><p>Oben</p><p class="late">Unten</p></div>',
-  styles: ':host { display: block; font: 14px sans-serif; } .card { height: 24px; overflow: hidden; }',
-})
-export default class ClippedComponent {}
-`,
-    );
-    await clippedNotice(cellE).waitFor();
-    expect(
-      (await clippedNotice(cellE).innerText()) === 'Abgeschnitten: 1 Element',
-      `${product}: a cell whose drawing has a line past a clipping card says so`,
-    );
-    expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
-    if (shots) await cellE.screenshot({ path: `${shots}-clipped.png` });
-    writeFileSync(join(dir, 'e', 'direction.component.ts'), drawnDirection(product, 'e', 40));
-    await cellE.getByText(`Runde 2 ${product} e`).waitFor();
-    await clippedNotice(cellE).waitFor({ state: 'detached' });
   }
 
   const about = (key) => ({ description: `${product} ${key}: eine Zeile zur Idee.`, cost: `${key}: ein Nachmittag` });
@@ -397,6 +374,37 @@ export default class ClippedComponent {}
   for (const started = Date.now(); Date.now() - started < 10000 && !(await shownAbout());)
     await page.waitForTimeout(100);
   expect(await shownAbout(), `${product}: each round 2 cell shows the description and cost the agent wrote`);
+  if (index === 0) {
+    const cellE = page.locator('et-direction-cell[data-direction="e"]');
+    const clippedNotice = (cell) => cell.locator('[data-direction-clipped]');
+    writeFileSync(
+      join(dir, 'e', 'direction.component.ts'),
+      `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-clipped-e',
+  template: '<div class="card"><p>Oben</p><p class="late">Unten</p></div>',
+  styles: ':host { display: block; font: 14px sans-serif; } .card { height: 24px; overflow: hidden; }',
+})
+export default class ClippedComponent {}
+`,
+    );
+    await clippedNotice(cellE).waitFor();
+    expect(
+      (await clippedNotice(cellE).innerText()) === 'Abgeschnitten: 1 Element',
+      `${product}: a cell whose drawing has a line past a clipping card says so`,
+    );
+    expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
+    if (shots) await cellE.screenshot({ path: `${shots}-clipped.png` });
+    const clippedReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
+    expect(
+      clippedReady.status === 1 && clippedReady.stderr.includes('Richtung e: im Studio abgeschnitten: p "Unten"'),
+      `${product}: ready refuses a direction the cell shows clipped ${clippedReady.stderr}`,
+    );
+    writeFileSync(join(dir, 'e', 'direction.component.ts'), drawnDirection(product, 'e', 40));
+    await cellE.getByText(`Runde 2 ${product} e`).waitFor();
+    await clippedNotice(cellE).waitFor({ state: 'detached' });
+  }
 
   const ready = agent('ready', '--product', product, '--sketch', testCase.sketch);
   const status = readJson(join(dir, 'sketch.json')).status;

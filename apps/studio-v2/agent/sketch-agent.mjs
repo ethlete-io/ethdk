@@ -25,6 +25,7 @@ import {
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
+import { clippedOf } from '../server/sketch-clipped.mts';
 import { markReady } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
@@ -575,7 +576,16 @@ async function markSketchReady({ designRoot, project, product, sketch }) {
     return !existsSync(entry) || transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors.length > 0;
   };
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(project ?? process.cwd()), workspaceRoot));
-  const result = markReady({ designRoot, product, sketch, isRed, typeErrorsOf, themeVars, write: writeText });
+  const result = markReady({
+    designRoot,
+    product,
+    sketch,
+    isRed,
+    clippedOf: (/** @type {string} */ direction) => clippedOf(designRoot, product, sketch, direction),
+    typeErrorsOf,
+    themeVars,
+    write: writeText,
+  });
 
   if (!result.ok) throw new Error(result.reason);
 

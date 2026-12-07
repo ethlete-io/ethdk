@@ -29,7 +29,7 @@ import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-
 import { productThemeEntriesOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
 import { mergedPartFileOf } from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
-import { recordClipped } from './sketch-clipped.mts';
+import { clippedOf, recordClipped } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 
@@ -383,7 +383,7 @@ export const sketchStore = (projectRoot: string): Plugin => ({
           if (!product || !sketch || !direction || !isFolderName(product) || !isFolderName(sketch))
             return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
 
-          recordClipped(product, sketch, direction, Array.isArray(elements) ? elements.map(String) : []);
+          recordClipped(designRoot, product, sketch, direction, Array.isArray(elements) ? elements.map(String) : []);
           sendJson(res, 200, { ok: true });
         },
         () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
@@ -419,6 +419,7 @@ export const sketchStore = (projectRoot: string): Plugin => ({
         product,
         sketch,
         isRed: (direction) => progress.stateOf(product, sketch).isRed(direction),
+        clippedOf: (direction) => clippedOf(designRoot, product, sketch, direction),
         typeErrorsOf,
         themeVars: await themeVars,
         write,
