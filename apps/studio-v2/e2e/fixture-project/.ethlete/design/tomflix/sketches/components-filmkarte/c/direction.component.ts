@@ -4,7 +4,7 @@ import { BadgeComponent } from '@ethlete/components';
 @Component({
   selector: 'et-variant-filmkarte-c',
   template: `
-    <div class="poster" role="img" aria-label="Filmplakat mit Mond über einem nächtlichen Gebirge"></div>
+    <div class="poster" role="img" aria-label="Filmplakat"></div>
     <div class="details">
       <h3>Jenseits der Nacht</h3>
       <p>
@@ -40,17 +40,7 @@ import { BadgeComponent } from '@ethlete/components';
     et-variant-filmkarte-c .poster {
       position: absolute;
       inset: 0;
-      background:
-        radial-gradient(circle at 65% 30%, var(--et-surface-text) 0 10%, transparent 10.6%),
-        linear-gradient(160deg, var(--et-surface-next-background), var(--et-tone-fill));
-    }
-
-    et-variant-filmkarte-c .poster::after {
-      position: absolute;
-      inset: 0;
-      background: var(--et-surface-background);
-      clip-path: polygon(0 74%, 24% 50%, 44% 69%, 68% 47%, 100% 73%, 100% 100%, 0 100%);
-      content: '';
+      background: var(--et-surface-next-background);
     }
 
     et-variant-filmkarte-c .details {
