@@ -8,10 +8,10 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const planPath = join(repoRoot, 'plans/studio-v2/plan.md');
 const sessionsScript = join(repoRoot, '.agents/skills/ethlete-agent-sessions/agent-sessions.mjs');
 
-const usage = 'usage: node tools/scripts/start-step.mjs <step id> [--session <name>] [--dry-run]';
+const usage = 'usage: node tools/scripts/start-step.mjs <step id> (--session <builder session> | --dry-run)';
 
 const parseArgs = (argv) => {
-  const options = { id: undefined, session: 'claude', dryRun: false };
+  const options = { id: undefined, session: undefined, dryRun: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--dry-run') options.dryRun = true;
@@ -19,7 +19,7 @@ const parseArgs = (argv) => {
     else if (!options.id) options.id = arg;
     else throw new Error(`unknown argument: ${arg}\n${usage}`);
   }
-  if (!options.id || !options.session) throw new Error(usage);
+  if (!options.id || (!options.session && !options.dryRun)) throw new Error(usage);
   return options;
 };
 
