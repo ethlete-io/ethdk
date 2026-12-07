@@ -11,7 +11,7 @@ import { iconMarkup } from '@ethlete/components/design/icon';
 import { SDK_ICONS } from '@ethlete/components/design/icon-set';
 import { select, selectStyles } from '@ethlete/components/design/select';
 import { tooltip, tooltipStyles } from '@ethlete/components/design/tooltip';
-import button from '../../../../sdk/sketches/components-button.switches/a/components/button/button';
+import button from '../../../../sdk/components/button/button';
 import { WORKED_SWITCHES_LABELS as LABELS } from '../../../../../../apps/ethlete-studio/src/app/i18n/worked-switches-labels';
 
 type ButtonProps = Parameters<typeof button.render>[0];
