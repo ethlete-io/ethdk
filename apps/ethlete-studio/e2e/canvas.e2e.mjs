@@ -7503,11 +7503,12 @@ const serverTraceSince = (since, keep = () => true) => {
 };
 
 const assertSketchFixtures = async (page, designPort, assertStates) => {
-  const url = `http://[::1]:${designPort}/__design/sketches?product=studio`;
+  // `comparisons=wait`: without it the compares run in the background into the worker's first cases and slow their draws.
+  const url = `http://[::1]:${designPort}/__design/sketches?product=studio&comparisons=wait`;
   const limit = zoomFixture ? ZOOM_LISTING_MS : COLD_START_MS;
   const startedAt = performance.now();
   const startedWall = Date.now();
-  let listing = await page.request
+  const listing = await page.request
     .get(url, { timeout: limit })
     .then((response) => response.json())
     .catch(async (error) => {
@@ -7529,16 +7530,6 @@ const assertSketchFixtures = async (page, designPort, assertStates) => {
     );
 
   if (!assertStates) return;
-
-  const wanted = new Set(FIXTURE_CHANGES.map(({ target }) => target));
-  const deadline = Date.now() + FULL_COMPARE_MS;
-
-  while (listing.comparing?.some((target) => wanted.has(target)) && Date.now() < deadline) {
-    await page.waitForTimeout(1000);
-    listing = await page.request
-      .get(`${url}&comparisons=kept`, { timeout: Math.max(1, deadline - Date.now()) })
-      .then((response) => response.json());
-  }
 
   const faults = FIXTURE_CHANGES.flatMap(({ target, part, variants, changed }) => {
     const sketch = listing?.sketches?.find((candidate) => candidate.target === target);
