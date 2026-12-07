@@ -4,6 +4,7 @@ import { NOTE_LANGUAGE_NAMES } from './note-language';
 import { REVIEWER_PROMPT } from './reviewer-prompt';
 import { isEditSketch } from './merged-parts';
 import { drawnPartsOf } from './drawn-parts';
+import { drawnPartInputsOf } from './part-inputs';
 import { openRoundSketchOf, rejectionOf, runningRoundOf, Sketch } from './sketch';
 
 /** One picture the reviewer gets: which part it draws, as which sketch variant (`null`: as merged), its label and how many states. */
@@ -262,6 +263,13 @@ export const reviewRefusalsOf = (options: {
 
     return drawnByVariant.get(variant) as Set<string>;
   };
+  const inputsByVariant = new Map<string, Set<string>>();
+  const partInputs = (variant: string) => {
+    if (!inputsByVariant.has(variant)) inputsByVariant.set(variant, drawnPartInputsOf({ product, sketch, variant }));
+
+    return inputsByVariant.get(variant) as Set<string>;
+  };
+  const isPartInput = (text: string) => live.some((variant) => partInputs(variant).has(text.trim().toLowerCase()));
   const found = (inMerged: boolean | undefined, line: string) =>
     (changes && inMerged === true ? warnings : refusals).push(line);
   const findingsOf = (findings: ReviewFinding[] | undefined, inMerged: boolean) =>
@@ -287,7 +295,7 @@ export const reviewRefusalsOf = (options: {
   if (context !== 'brief' && !verdict.fits)
     refusals.push(`${sketch.target} does not fit next to the existing screens: ${verdict.fit}`);
   for (const inMerged of [false, true]) {
-    const texts = findingsOf(verdict.otherLanguage, inMerged);
+    const texts = findingsOf(verdict.otherLanguage, inMerged).filter((text) => !isPartInput(text));
 
     if (texts.length > 0)
       (inMerged ? warnings : refusals).push(

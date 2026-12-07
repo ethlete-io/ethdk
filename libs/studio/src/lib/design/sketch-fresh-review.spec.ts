@@ -175,7 +175,7 @@ describe('sketch ready hands the sketch to a fresh reviewer', { timeout: 120_000
       'components/tag variant b: dot has no job',
     );
 
-    expect(out).toContain('components/tag fails its fresh review - fix it before ready');
+    expect(out).toContain('components/tag fails its fresh review (1 reason above) - fix it before ready');
   });
 
   it('refuses an element that follows a part the product lacks', () =>

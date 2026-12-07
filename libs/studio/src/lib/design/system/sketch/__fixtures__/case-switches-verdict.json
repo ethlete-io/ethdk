@@ -1,0 +1,116 @@
+{
+  "elements": [
+    {
+      "variant": "d",
+      "element": "Feld „Grundform“ mit Auswahlliste (filled/outline/tonal)",
+      "job": "Legt fest, in welcher Grundform der Button in der Vorschau gezeigt wird.",
+      "follows": "components/select",
+      "imitates": null,
+      "inMerged": false
+    },
+    {
+      "variant": "d",
+      "element": "Gruppenlabel „Zustand“",
+      "job": "Benennt die Gruppe der Zustands-Häkchen daneben.",
+      "follows": "components/form-field",
+      "imitates": null,
+      "inMerged": false
+    },
+    {
+      "variant": "d",
+      "element": "Checkbox „pressed“",
+      "job": "Schaltet den gedrückten Zustand in der Vorschau ein oder aus.",
+      "follows": "components/checkbox",
+      "imitates": null,
+      "inMerged": false
+    },
+    {
+      "variant": "d",
+      "element": "Checkbox „disabled“",
+      "job": "Schaltet den deaktivierten Zustand in der Vorschau ein oder aus.",
+      "follows": "components/checkbox",
+      "imitates": null,
+      "inMerged": false
+    },
+    {
+      "variant": "d",
+      "element": "Checkbox „loading“",
+      "job": "Schaltet den Ladezustand in der Vorschau ein oder aus.",
+      "follows": "components/checkbox",
+      "imitates": null,
+      "inMerged": false
+    },
+    {
+      "variant": "d",
+      "element": "Feld „Größe“ mit Auswahlliste (md/lg)",
+      "job": "Legt die Größe des Buttons in der Vorschau fest.",
+      "follows": "components/select",
+      "imitates": null,
+      "inMerged": false
+    },
+    {
+      "variant": "d",
+      "element": "Feld „Farb-Theme“ mit Auswahlliste (default)",
+      "job": "Legt das Farb-Theme fest, in dem die Vorschau gezeigt wird.",
+      "follows": "components/select",
+      "imitates": null,
+      "inMerged": false
+    },
+    {
+      "variant": "d",
+      "element": "Senkrechte Trennlinien zwischen den Feldgruppen",
+      "job": "Trennen die einzelnen Schalter optisch voneinander.",
+      "follows": "components/divider",
+      "imitates": null,
+      "inMerged": false
+    },
+    {
+      "variant": "d",
+      "element": "Waagrechte Trennlinie unter der Schalterleiste",
+      "job": "Trennt die Schalter von der Vorschaufläche.",
+      "follows": "components/divider",
+      "imitates": null,
+      "inMerged": false
+    },
+    {
+      "variant": "d",
+      "element": "Vorschau-Button „Speichern“",
+      "job": "Zeigt den Button so, wie die gewählte Kombination aus Schaltern ihn darstellt.",
+      "follows": "components/button",
+      "imitates": null,
+      "inMerged": false
+    },
+    {
+      "variant": "d",
+      "element": "Spinner im Vorschau-Button (Zustand loading)",
+      "job": "Zeigt in der Vorschau, dass der Button gerade lädt.",
+      "follows": "components/loader",
+      "imitates": null,
+      "inMerged": false
+    }
+  ],
+  "fits": true,
+  "fit": "Der dunkle Grund, die Akzentfarbe Türkis, die kleinen grauen Feldlabels, die umrandeten Auswahllisten und die türkisen Häkchen entsprechen den Feldern, Buttons und Linien des Studios. Nur das Label „Zustand“ sitzt etwas tiefer als die anderen Feldlabels.",
+  "differs": "Es gibt nur Variante d. Die drei Bilder zeigen dieselbe Leiste mit verschiedenen Einstellungen (default, outline mit pressed in lg, tonal mit loading); in outline-pressed sieht die Vorschau genauso aus wie bei filled, und bei lg wird der Button nicht sichtbar größer.",
+  "trivial": false,
+  "otherLanguage": [
+    {
+      "text": "pressed",
+      "inMerged": false
+    },
+    {
+      "text": "disabled",
+      "inMerged": false
+    },
+    {
+      "text": "loading",
+      "inMerged": false
+    },
+    {
+      "text": "default",
+      "inMerged": false
+    }
+  ],
+  "mixed": [],
+  "empty": false
+}

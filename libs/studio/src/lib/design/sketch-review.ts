@@ -23,7 +23,9 @@ export type SketchReviewTools = { command?: ReviewerCommand; shoot?: typeof revi
 const refusalOf = ({ target, review, alike }: { target: string; review: SketchFreshReview; alike: string[] }) => {
   const others = review.refusals.filter((line) => !alike.includes(line));
   const lines = [
-    others.length > 0 ? `${others.join('\n')}\n${target} fails its fresh review - fix it before ready` : null,
+    others.length > 0
+      ? `${others.join('\n')}\n${target} fails its fresh review (${others.length} ${others.length === 1 ? 'reason' : 'reasons'} above) - fix it before ready`
+      : null,
     variantsAlikeRefusalOf(target, alike),
   ].filter((line) => line !== null);
 

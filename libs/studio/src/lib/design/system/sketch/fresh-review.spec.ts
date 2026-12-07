@@ -1,7 +1,16 @@
-import { resolve } from 'path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join, resolve } from 'path';
 import { ResolvedPart, ResolvedProduct } from '../resolve-product';
 import { ReviewVerdict } from './fresh-review-record';
-import { freshReviewOf, parsedReviewOf, ReviewerCommand, reviewContextOf, reviewPromptOf } from './fresh-review';
+import {
+  freshReviewOf,
+  parsedReviewOf,
+  ReviewerCommand,
+  reviewContextOf,
+  reviewPromptOf,
+  reviewRefusalsOf,
+} from './fresh-review';
 import { variantsAlikeRefusalOf } from './several-variants';
 import { Sketch } from './sketch';
 
@@ -398,5 +407,88 @@ describe('a change sketch of a merged part (Tom 07.12. Q1)', () => {
       states: 3,
     });
     expect(asks.map((ask) => ask.part)).toEqual(['components/tag', 'pages/home', 'components/badge']);
+  });
+});
+
+const BUTTON_PART = `definePart({
+  madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5', 'design check'],
+  states,
+  switches: {
+    variant: ['filled', 'outline', 'tonal', 'transparent'],
+    size: ['xs', 'sm', 'md', 'lg', 'xl'],
+    pressed: [true, false],
+    disabled: [true, false],
+    loading: [true, false],
+    color: ['default', 'error', 'success', 'warning', 'surface'],
+  },
+  impossible: [
+    {
+      when: { disabled: true, loading: true },
+      reason: 'a disabled button cannot start the action whose work loading shows',
+    },
+  ],
+});`;
+
+describe('reviewRefusalsOf for texts that are part inputs', () => {
+  let dir = '';
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const drawingButton = (): { product: ResolvedProduct; sketch: Sketch } => {
+    dir = mkdtempSync(join(tmpdir(), 'fresh-review-inputs-'));
+    mkdirSync(join(dir, 'd/components/case-switches'), { recursive: true });
+    mkdirSync(join(dir, 'shared'), { recursive: true });
+    writeFileSync(
+      join(dir, 'd/components/case-switches/case-switches.ts'),
+      "import { caseRender } from '@shared/button-switches';\n",
+    );
+    writeFileSync(join(dir, 'shared/button-switches.ts'), "import button from '@system/components/button';\n");
+
+    const button = { layer: 'components', name: 'button', file: '/p/components/button.ts', source: BUTTON_PART };
+
+    return {
+      product: {
+        name: 'studio',
+        dir: join(dir, 'product'),
+        base: null,
+        config: {},
+        parts: [button as ResolvedPart],
+      } as unknown as ResolvedProduct,
+      sketch: {
+        target: 'components/case-switches',
+        targets: ['components/case-switches'],
+        layer: 'components',
+        name: 'case-switches',
+        dir,
+        variants: ['d'],
+        rounds: [{ key: '1', title: 'Switches', note: 'Switch proof' }],
+        rejections: {},
+      } as unknown as Sketch,
+    };
+  };
+
+  const recorded = JSON.parse(
+    readFileSync(resolve(__dirname, '__fixtures__/case-switches-verdict.json'), 'utf8'),
+  ) as ReviewVerdict;
+
+  it('does not call the recorded input names and values mixed languages', () => {
+    const { product, sketch } = drawingButton();
+    const { refusals } = reviewRefusalsOf({ product, sketch, context: 'parts', verdict: recorded });
+
+    expect(refusals.filter((line) => line.includes('mixes languages'))).toEqual([]);
+  });
+
+  it('still refuses a foreign word that is no input of a drawn part', () => {
+    const { product, sketch } = drawingButton();
+    const { refusals } = reviewRefusalsOf({
+      product,
+      sketch,
+      context: 'parts',
+      verdict: { ...recorded, otherLanguage: [...(recorded.otherLanguage ?? []), 'Hover'] },
+    });
+
+    expect(refusals.filter((line) => line.includes('mixes languages'))).toEqual([
+      `components/case-switches mixes languages: "Hover" - write every text in the product's language`,
+    ]);
   });
 });
