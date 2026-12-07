@@ -3,6 +3,7 @@ import { isReviewVerdict, ReviewContext, ReviewFinding, ReviewVerdict, SketchFre
 import { NOTE_LANGUAGE_NAMES } from './note-language';
 import { REVIEWER_PROMPT } from './reviewer-prompt';
 import { isEditSketch } from './merged-parts';
+import { drawnPartsOf } from './drawn-parts';
 import { openRoundSketchOf, rejectionOf, runningRoundOf, Sketch } from './sketch';
 
 /** One picture the reviewer gets: which part it draws, as which sketch variant (`null`: as merged), its label and how many states. */
@@ -255,6 +256,12 @@ export const reviewRefusalsOf = (options: {
   const changes = mergedTargetsOf({ product, sketch }).length > 0;
   const refusals: string[] = [];
   const warnings: string[] = [];
+  const drawnByVariant = new Map<string, Set<string>>();
+  const drawnParts = (variant: string) => {
+    if (!drawnByVariant.has(variant)) drawnByVariant.set(variant, drawnPartsOf(sketch, variant));
+
+    return drawnByVariant.get(variant) as Set<string>;
+  };
   const found = (inMerged: boolean | undefined, line: string) =>
     (changes && inMerged === true ? warnings : refusals).push(line);
   const findingsOf = (findings: ReviewFinding[] | undefined, inMerged: boolean) =>
@@ -273,7 +280,7 @@ export const reviewRefusalsOf = (options: {
         element.inMerged,
         `${where} follows ${element.follows}, a part ${product.name} lacks - draw from its parts`,
       );
-    if (element.imitates && !unnamed(element.imitates))
+    if (element.imitates && !unnamed(element.imitates) && !drawnParts(element.variant).has(element.imitates.trim()))
       found(element.inMerged, `${where} imitates ${element.imitates.trim()} - draw it as that part`);
   }
 

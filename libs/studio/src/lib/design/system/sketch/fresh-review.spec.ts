@@ -1,3 +1,4 @@
+import { resolve } from 'path';
 import { ResolvedPart, ResolvedProduct } from '../resolve-product';
 import { ReviewVerdict } from './fresh-review-record';
 import { freshReviewOf, parsedReviewOf, ReviewerCommand, reviewContextOf, reviewPromptOf } from './fresh-review';
@@ -77,6 +78,36 @@ describe('freshReviewOf', () => {
     expect(review.refusals).toEqual([
       'components/tag variant a: pill imitates components/badge - draw it as that part',
     ]);
+  });
+
+  it("passes cards the variant draws with the imitated part's own helper (components/case-switches c)", async () => {
+    const sketch = {
+      ...SKETCH,
+      target: 'components/case-switches',
+      dir: resolve(__dirname, '../../../../../../../.ethlete/design/studio/sketches/components-case-switches'),
+      variants: ['c'],
+      variantInfo: { c: { round: '1' } },
+    } as unknown as Sketch;
+    const row = (element: string) => ({
+      variant: 'c',
+      element,
+      job: 'Picks the size of the rendered part.',
+      follows: null,
+      imitates: 'components/radio-group',
+      inMerged: false,
+    });
+    const verdict = verdictOf({ elements: [row('Größe row of boxed radio cards')] });
+    const { review } = await freshReviewOf({
+      product: productOf(['components/radio-group']),
+      sketch,
+      by: 'claude-opus-5-5',
+      context: 'parts',
+      dir: '/tmp',
+      shots: [],
+      command: answering(verdict),
+    });
+
+    expect(review.refusals).toEqual([]);
   });
 
   it('passes fallback content with a job and no listed part serving the same purpose', async () => {
