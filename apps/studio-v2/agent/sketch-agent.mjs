@@ -50,7 +50,7 @@ const commandOptions = {
   addressed: ['product', 'sketch', 'note', 'round'],
 };
 
-const layers = ['elements', 'components', 'pages'];
+const layers = ['foundations', 'components', 'elements', 'pages'];
 
 /** @param {string} value */
 const isFolderName = (value) => /^[\w.-]+$/u.test(value) && value !== '.' && value !== '..';

@@ -164,9 +164,9 @@ test('create accepts custom directions and refuses an existing sketch without ch
 
 test('create derives the folder and target from layer and name', (t) => {
   const { project } = copyProject(t);
-  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'search-bar');
-  const created = readDesign(project).sketches.find((summary) => summary.id === 'pages-search-bar');
-  assert.equal(created.target, 'pages/search-bar');
+  succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'colors');
+  const created = readDesign(project).sketches.find((summary) => summary.id === 'foundations-colors');
+  assert.equal(created.target, 'foundations/colors');
 });
 
 test('create refuses --sketch, --target, an unknown layer and a bad name', (t) => {
@@ -177,7 +177,7 @@ test('create refuses --sketch, --target, an unknown layer and a bad name', (t) =
   assert.match(old.stderr, /--layer.*--name/u);
   const layer = run(project, ...base, '--layer', 'widgets', '--name', 'x');
   assert.equal(layer.status, 1);
-  assert.match(layer.stderr, /--layer needs one of elements, components, pages/u);
+  assert.match(layer.stderr, /--layer needs one of foundations, components, elements, pages/u);
   const name = run(project, ...base, '--layer', 'elements', '--name', 'Bad_Name');
   assert.equal(name.status, 1);
   assert.match(name.stderr, /kebab-case/u);
