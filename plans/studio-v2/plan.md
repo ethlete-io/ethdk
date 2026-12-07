@@ -8,6 +8,8 @@ an open point is marked OPEN.
 - Build only what a flow in this plan names. A finding from an agent run that no flow needs goes to "## After the flows" below, not to the queue.
 - No new check, refusal or gate until every flow runs on tomflix. The only checks are the two in "bereit": lint and the switch combinations.
 - A step counts as done only with a shot from Tom's live Studio v2 on tomflix-clean (or a copy he can open). An e2e fixture shot is not enough.
+- One plan step = one fresh session whose first message is the step text plus this gate; no handoffs inside a step (Tom 07.12.).
+- The doc session checks each step in a real Studio v2 on a tomflix-clean copy and then starts the next step itself. Tom does not approve single steps; he reviews a finished flow (Tom 07.12.).
 
 ## After the flows
 
