@@ -37,13 +37,24 @@ export const clearDiscardsOf = (options: { productDir: string; keys: string[] })
 export const discardRecordsOf = (options: { productDir: string; key: string }) =>
   readAll(options.productDir).filter((record) => record.targets.includes(options.key));
 
-/** The agent-facing lines for the earlier discards of the parts `keys`: the reason and, for a sub-sketch, the next step. */
-export const discardLinesFor = (options: { productDir: string; keys: string[] }) =>
-  options.keys.flatMap((key) =>
-    discardRecordsOf({ productDir: options.productDir, key }).map(
-      (record) => `earlier discard of ${key}: ${record.reason}${record.next ? `\n${record.next}` : ''}`,
-    ),
+const parentKeyOf = (parent: string) => parent.slice(parent.indexOf(':') + 1);
+
+/** The agent-facing lines for the earlier discards of the parts `keys` and of the sub-sketches discarded under them: the reason and, for a sub-sketch, the next step. */
+export const discardLinesFor = (options: { productDir: string; keys: string[] }) => {
+  const all = readAll(options.productDir);
+  const records = all.filter(
+    (record) =>
+      record.targets.some((target) => options.keys.includes(target)) ||
+      (record.parent !== undefined && options.keys.includes(parentKeyOf(record.parent))),
   );
+
+  return records.map(
+    (record) =>
+      `earlier discard of ${
+        record.targets.find((target) => options.keys.includes(target)) ?? record.targets.join(', ')
+      }: ${record.reason}${record.next ? `\n${record.next}` : ''}`,
+  );
+};
 
 /** The record of the discard of sub-sketch `target` made under `parent`, if any. */
 export const subSketchDiscardOf = (options: { productDir: string; target: string; parent: string }) =>
