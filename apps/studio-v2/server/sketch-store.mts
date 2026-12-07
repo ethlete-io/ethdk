@@ -21,7 +21,7 @@ import {
 } from './sketch-actions.mts';
 import { writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
-import { sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
+import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 
@@ -85,6 +85,9 @@ export const readDesign = (projectRoot: string, progress?: SketchProgressTracker
       const json = readJson<SketchJson>(join(sketchRoot, 'sketch.json'));
       const state = progress?.stateOf(product, id);
 
+      const notes = openNotesOf(designRoot, product, json);
+      const done = json.status === 'ready' || ((state?.isSettled ?? false) && notes.length === 0);
+
       return {
         product,
         id,
@@ -106,14 +109,14 @@ export const readDesign = (projectRoot: string, progress?: SketchProgressTracker
           };
         }),
         picked: json.direction?.variant ?? null,
-        notes: openNotesOf(designRoot, product, json).map(({ id: noteId, note }) => ({
+        notes: notes.map(({ id: noteId, note }) => ({
           id: noteId,
           text: note.text,
           round: note.sketch?.round ?? null,
           direction: note.sketch?.round ? null : (note.sketch?.variant ?? null),
           point: note.point ?? null,
         })),
-        progress: state?.steps ?? [],
+        progress: done ? [...(state?.steps ?? []), DONE_STEP] : (state?.steps ?? []),
       };
     }),
   );

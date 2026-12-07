@@ -34,6 +34,9 @@ const CASES = [
   },
 ];
 
+const DONE = 'fertig, wartet auf dich';
+const currentStep = (page) => page.locator('[data-progress] [aria-current="step"]');
+
 const EXPECTED_STEPS = ['startet Runde 2', 'baut Feedback ein', 'zeichnet d'];
 
 const drawnDirection = (product, key = 'd', indent = 16) => `import { Component } from '@angular/core';
@@ -204,7 +207,11 @@ const playCase = async (page, testCase, index) => {
 
   const addressed = agent('addressed', '--product', product, '--sketch', testCase.sketch, '--round', 'r2');
   expect(addressed.status === 0, `${product}: the agent script addresses round r2 ${addressed.stderr}`);
-  await page.locator('[data-progress] [aria-current="step"]', { hasText: 'baut Feedback ein' }).waitFor();
+  await currentStep(page).filter({ hasText: DONE }).waitFor();
+  expect(
+    (await page.locator('[data-progress]').innerText()).includes('baut Feedback ein'),
+    `${product}: after all notes are addressed the line ends on the done state`,
+  );
 
   const entry = join(dir, 'd', 'direction.component.ts');
   writeFileSync(entry, brokenDirection);
@@ -287,6 +294,13 @@ const playCase = async (page, testCase, index) => {
       : ready.status === 0 && status === 'ready',
     `${product}: the agent script ${testCase.readyRefusal ? 'refuses' : 'marks'} ready ${ready.stderr}`,
   );
+
+  if (!testCase.readyRefusal) {
+    await currentStep(page).filter({ hasText: DONE }).waitFor({ timeout: 5000 });
+    expect(true, `${product}: after ready the line ends on the done state`);
+    if (shots && index === 0)
+      await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-progress-done.png` });
+  }
 
   expect(
     (await page.locator('[data-round="r1"] et-direction-cell').getByRole('button', { name: 'Auswählen' }).count()) ===

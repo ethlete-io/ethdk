@@ -3,7 +3,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { readJson, type NoteFile, type SketchJson } from './sketch-actions.mts';
 
-type SketchProgress = { steps: string[]; rounds: number; red: Set<string>; revisions: Map<string, number> };
+type SketchProgress = {
+  steps: string[];
+  rounds: number;
+  red: Set<string>;
+  revisions: Map<string, number>;
+  settled: boolean;
+};
+
+export const DONE_STEP = 'fertig, wartet auf dich';
 
 const MAX_STEPS = 8;
 const DIRECTION_KEY = /^[a-z]$/u;
@@ -24,7 +32,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
     let progress = sketches.get(key);
 
     if (!progress) {
-      progress = { steps: [], rounds: 0, red: new Set(), revisions: new Map() };
+      progress = { steps: [], rounds: 0, red: new Set(), revisions: new Map(), settled: false };
       sketches.set(key, progress);
     }
 
@@ -35,6 +43,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
     const kept = progress.steps.filter((known) => known !== step && (!direction || !known.endsWith(` ${direction}`)));
 
     progress.steps = [...kept, step].slice(-MAX_STEPS);
+    progress.settled = false;
   };
 
   const bump = (progress: SketchProgress, direction: string) =>
@@ -85,7 +94,12 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
         const key = sketchOfTarget(product, note.sketch?.target);
 
-        if (key) push(progressOf(key), 'baut Feedback ein');
+        if (key) {
+          const progress = progressOf(key);
+
+          push(progress, 'baut Feedback ein');
+          progress.settled = true;
+        }
 
         return;
       }
@@ -128,6 +142,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
       return {
         steps: progress?.steps ?? [],
+        isSettled: progress?.settled ?? false,
         isRed: (direction: string) => progress?.red.has(direction) ?? false,
         revisionOf: (direction: string) => progress?.revisions.get(direction) ?? 0,
       };
