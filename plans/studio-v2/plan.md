@@ -13,6 +13,7 @@ an open point is marked OPEN.
 
 - Already built beyond the plan, kept until Tom decides (Q1, 07.12.): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - F15 long merged names are cut in the tree.
+- The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
 
 ## Decided
 
