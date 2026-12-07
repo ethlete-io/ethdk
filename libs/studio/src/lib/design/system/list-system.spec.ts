@@ -612,7 +612,10 @@ describe('gridReportOf', () => {
       gridReportOf({ columns: ['x', 'y'], rows: { r1: { x: 'a', y: 'a' }, r2: { x: 'b', y: 'gone' } } }, states),
     ).toEqual({
       line: 'grid 2 rows x 2 columns, leaves out c, d',
-      problems: ['grid names the state a twice (r1 x, r1 y)', 'grid cell r2 y names gone, which is no state'],
+      problems: [
+        { state: 'a', detail: 'grid names the state a twice (r1 x, r1 y)' },
+        { state: 'gone', detail: 'grid cell r2 y names gone, which is no state' },
+      ],
       warnings: [],
     });
   });

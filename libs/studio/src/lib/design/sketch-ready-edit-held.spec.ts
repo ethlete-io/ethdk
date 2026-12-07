@@ -12,7 +12,7 @@ import { openEditSketch } from './system/sketch/edit-sketch';
 import { readMerged, recordMerged } from './system/sketch/merged-parts';
 import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 
-vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async () => ({ refusals: [], warnings: [] })) }));
 
 vi.mock('./ready-shots', () => {
   const identicalRenders = vi.fn<
@@ -30,10 +30,10 @@ vi.mock('./ready-shots', () => {
       refusals: await identicalRenderLines(options),
       warnings: [],
     })),
-    sampleMarkDriftLines: vi.fn(async (): Promise<string[]> => []),
-    stateInnerLines: vi.fn(async (): Promise<string[]> => []),
-    interactionRepeatLines: vi.fn(async (): Promise<string[]> => []),
-    interactionRoundLines: vi.fn(async (): Promise<string[]> => []),
+    sampleMarkDriftLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
+    stateInnerLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
+    interactionRepeatLines: vi.fn(async () => ({ refusals: [] as string[], warnings: [] as string[] })),
+    interactionRoundLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
     weakStateWarnings: vi.fn(async (): Promise<string[]> => []),
     variantChangesShown: vi.fn(async () => []),
     variantsThatDoNotLoad: vi.fn(async (): Promise<string[]> => []),

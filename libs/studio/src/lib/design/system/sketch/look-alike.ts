@@ -1,3 +1,4 @@
+import { ReadyFinding } from './ready-findings';
 import { ChangedBox } from '../../contact-sheet';
 import { BoxOf } from '../../variant-diff';
 import { decodePng, Pixels } from '../part-compare';
@@ -278,14 +279,15 @@ export const askedStatesOf = async (options: {
  * it), or of the frame where nothing differs; it names the
  * state in which they differ least. A pair `twins` answers true for is left out.
  */
-export const alikePairLinesOf = async (options: {
+export const alikePairFindingsOf = async (options: {
   target: string;
+  part: string;
   rounds: readonly AskingRound[];
   current: LookAlikeVariant | null;
   boxOf: BoxOf;
   twins?: (one: string, other: string) => boolean;
-}): Promise<string[]> => {
-  const { target, rounds, current, boxOf, twins } = options;
+}): Promise<ReadyFinding[]> => {
+  const { target, part, rounds, current, boxOf, twins } = options;
   const decoded = new Map<Buffer, Pixels | null>();
   const pixelsOf = (shot: Buffer) => {
     if (!decoded.has(shot))
@@ -297,7 +299,7 @@ export const alikePairLinesOf = async (options: {
 
     return decoded.get(shot) ?? null;
   };
-  const lines: string[] = [];
+  const findings: ReadyFinding[] = [];
   const live = rounds.flatMap((round) => round.variants);
   const areas = new Map<string, number | null>();
   const changedAreaOf = async (state: string) => {
@@ -350,13 +352,15 @@ export const alikePairLinesOf = async (options: {
         }
 
         if (least && least.share < ALIKE_SHARE)
-          lines.push(
-            `${target}: variants ${one.name} and ${other.name} look alike in ${least.state} ` +
+          findings.push({
+            line:
+              `${target}: variants ${one.name} and ${other.name} look alike in ${least.state} ` +
               `(${least.visible} px, ${(least.share * 100).toFixed(1)} % of the ${least.base === 'region' ? 'region the round changes' : 'frame'}, under ${ALIKE_SHARE * 100} %) - ` +
               `redraw one variant so it looks distinct in this state`,
-          );
+            scope: { part, variants: [one.name, other.name], states: [least.state] },
+          });
       }
   }
 
-  return lines;
+  return findings;
 };

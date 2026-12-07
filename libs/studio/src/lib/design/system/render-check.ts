@@ -65,6 +65,7 @@ export type RenderIssue = {
   product: string;
   part: string;
   state: string;
+  states?: string[];
   size: string;
   path: string;
   detail: string;
@@ -1806,19 +1807,32 @@ export const renderIssuesOf = async (options: {
             size: '-',
             path: '-',
             detail: gap.detail,
+            states: gap.states,
             sketch,
           });
 
         if (grid) {
           const mergedGridProblems = new Set(
-            sketch ? (gridReportOf(mergedDefinition?.grid, mergedStates)?.problems ?? []) : [],
+            sketch
+              ? (gridReportOf(mergedDefinition?.grid, mergedStates)?.problems ?? []).map(({ detail }) => detail)
+              : [],
           );
 
           grids.push({ product, part: key, sketch, line: grid.line });
           grid.problems
-            .filter((detail) => !mergedGridProblems.has(detail))
-            .forEach((detail) =>
-              issues.push({ rule: 'GRID', product, part: key, state: '-', size: '-', path: '-', detail, sketch }),
+            .filter(({ detail }) => !mergedGridProblems.has(detail))
+            .forEach(({ state, detail }) =>
+              issues.push({
+                rule: 'GRID',
+                product,
+                part: key,
+                state: '-',
+                states: [state],
+                size: '-',
+                path: '-',
+                detail,
+                sketch,
+              }),
             );
           grid.warnings.forEach((detail) =>
             gridWarnings.push({

@@ -5,6 +5,7 @@ import { DesignConfig } from './design-config';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { isEditSketch } from './system/sketch/merged-parts';
 import { overlaySketch } from './system/sketch/overlay';
+import { ReadyFinding, ReadyFindingLines, readyFindingLinesOf } from './system/sketch/ready-findings';
 import { rejectionOf, Sketch, SketchNotCase, writeSketchFile } from './system/sketch/sketch';
 import {
   readSourceFiles,
@@ -30,7 +31,7 @@ const CASE_OF_INPUT: Record<string, string> = { pointer: 'hover', keyboard: 'foc
 
 const INTERACTION_CASES = new Set<string>([...INTERACTIONS, ...Object.values(CASE_OF_INPUT)]);
 
-export type CaseLines = { refusals: string[]; orders: string[] };
+export type CaseLines = ReadyFindingLines & { orders: string[] };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -188,19 +189,27 @@ const switchedOf = (states: Record<string, unknown>[]) =>
  * What breaks the base case of a part: its first state switches on a boolean prop that another state leaves out. A prop
  * another state sets to `false` is on by default and stays allowed.
  */
-const baseCaseProblemsOf = (parts: LoadedPart[]): string[] =>
-  parts.flatMap((part) => {
-    const states = isRecord(part.states) ? Object.values(part.states).filter(isRecord) : [];
-    const [base] = states;
-    const on = base ? switchedOf(states).filter((condition) => base[condition] === true) : [];
+const baseCaseProblemOf = (part: LoadedPart) => {
+  const states = isRecord(part.states)
+    ? Object.entries(part.states).flatMap(([name, props]) => (isRecord(props) ? [{ name, props }] : []))
+    : [];
+  const [base] = states;
+  const on = base
+    ? switchedOf(states.map(({ props }) => props)).filter((condition) => base.props[condition] === true)
+    : [];
 
-    return on.length > 0
-      ? [
+  return base && on.length > 0
+    ? {
+        line:
           `the base case (first state) switches on ${on.join(', ')} - every conditional prop is off in the base case, ` +
-            `draw it in a state of its own`,
-        ]
-      : [];
-  });
+          'draw it in a state of its own',
+        states: [
+          base.name,
+          ...states.filter(({ props }) => on.some((condition) => !(condition in props))).map(({ name }) => name),
+        ],
+      }
+    : null;
+};
 
 /**
  * One line per live variant that draws no state for a recorded case of the source design. A target covers a case
@@ -211,13 +220,13 @@ const baseCaseProblemsOf = (parts: LoadedPart[]): string[] =>
  * dismiss, is missing too. A variant whose target fails to load is left to the load check. A variant of the first round of a new part draws only rest: an interaction case
  * (hover, focus, ...) is no refusal there, and while the sketch is in that round an order for round 2.
  */
-export const caseLinesOf = async (options: {
+const caseFindingsOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   load: SketchPartLoader;
   labels?: string[];
   states?: string[];
-}): Promise<CaseLines> => {
+}): Promise<{ findings: ReadyFinding[]; orders: string[] }> => {
   const { product, sketch, load } = options;
   const dismissed = new Set((sketch.notCases ?? []).map((entry) => entry.value.toLowerCase()));
   const cases = [
@@ -230,11 +239,11 @@ export const caseLinesOf = async (options: {
   const firstRound = sketch.rounds[0]?.key;
   const restRoundOf = (variant: string) =>
     freshTargetsOf({ product, sketch }).length > 0 && sketch.variantInfo[variant]?.round === firstRound;
-  const lines: string[] = [];
+  const findings: ReadyFinding[] = [];
   const ordered = new Set<string>();
 
   for (const variant of sketch.variants.filter((entry) => !rejectionOf(sketch, entry))) {
-    const parts: { part: LoadedPart; presets: string[] | null }[] = [];
+    const parts: { part: LoadedPart; target: string; presets: string[] | null }[] = [];
 
     for (const target of sketch.targets) {
       const drawn = overlaySketch({ product, sketch, variant }).parts.find((part) => partKeyOf(part) === target);
@@ -249,14 +258,20 @@ export const caseLinesOf = async (options: {
         : undefined;
 
       if (isRecord(loaded))
-        parts.push({ part: loaded, presets: drawn?.layer === 'pages' ? Object.keys(product.presets) : null });
+        parts.push({ part: loaded, target, presets: drawn?.layer === 'pages' ? Object.keys(product.presets) : null });
     }
 
     if (parts.length === 0) continue;
 
-    lines.push(
-      ...baseCaseProblemsOf(parts.map(({ part }) => part)).map((problem) => `${sketch.target} ${variant}: ${problem}`),
-    );
+    for (const { part, target } of parts) {
+      const problem = baseCaseProblemOf(part);
+
+      if (problem)
+        findings.push({
+          line: `${sketch.target} ${variant}: ${problem.line}`,
+          scope: { part: target, variants: [variant], states: problem.states },
+        });
+    }
 
     if (cases.length === 0 && labels.length === 0) continue;
 
@@ -274,10 +289,11 @@ export const caseLinesOf = async (options: {
     const missing = required.filter((entry) => !parts.some((drawn) => coversCase(drawn, entry)));
 
     if (missing.length > 0)
-      lines.push(
-        `${sketch.target} ${variant}: no state draws ${missing.join(', ')}, which the source design shows - ` +
-          `draw a state named after each case; a case never waits for a later round`,
-      );
+      findings.push({
+        line:
+          `${sketch.target} ${variant}: no state draws ${missing.join(', ')}, which the source design shows - ` +
+          'draw a state named after each case; a case never waits for a later round',
+      });
 
     const texts = labels.length > 0 ? await Promise.all(parts.map(({ part }) => drawnTextsOf(part))) : [];
     const drew = texts.some((text) => text !== null);
@@ -285,11 +301,12 @@ export const caseLinesOf = async (options: {
     const unshown = drew ? labels.filter((label) => !drawsLabel(drawn, label)) : [];
 
     if (unshown.length > 0)
-      lines.push(
-        `${sketch.target} ${variant}: no state shows the label ${unshown.join(', ')}, which the source design shows ` +
+      findings.push({
+        line:
+          `${sketch.target} ${variant}: no state shows the label ${unshown.join(', ')}, which the source design shows ` +
           `in this part - draw a state with each, or dismiss one the product does not show: sketch cases ` +
           `${sketch.target} --not <label> --reason <why the product does not show it> --by <model id>`,
-      );
+      });
   }
 
   const orders =
@@ -301,7 +318,13 @@ export const caseLinesOf = async (options: {
             `\`sketch variant ${sketch.target} <key> --from <picked> --round <title> --note <why>\` and draw them there`,
         ];
 
-  return { refusals: lines, orders };
+  return { findings, orders };
+};
+
+export const caseLinesOf = async (options: Parameters<typeof caseFindingsOf>[0]) => {
+  const { findings, orders } = await caseFindingsOf(options);
+
+  return { ...(await readyFindingLinesOf({ ...options, findings })), orders };
 };
 
 export const missingCaseLinesOf = async (options: Parameters<typeof caseLinesOf>[0]): Promise<string[]> =>
@@ -368,6 +391,7 @@ export const missingCaseLines = async (options: {
     return {
       refusals: [couldNotRenderText(options.sketch.target, error instanceof Error ? error.message : String(error))],
       orders: [],
+      warnings: [],
     };
   }
 };

@@ -10,7 +10,7 @@ import { ReviewerCommand, ReviewShotAsk } from './system/sketch/fresh-review';
 import { ReviewVerdict } from './system/sketch/fresh-review-record';
 import { findSketch } from './system/sketch/sketch';
 
-vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async () => ({ refusals: [], warnings: [] })) }));
 
 vi.mock('./ready-shots', () => {
   const identicalRenderLines = vi.fn<(options: object) => Promise<string[]>>(async () => []);
@@ -22,10 +22,10 @@ vi.mock('./ready-shots', () => {
       refusals: await identicalRenderLines(options),
       warnings: [],
     })),
-    sampleMarkDriftLines: vi.fn(async (): Promise<string[]> => []),
-    stateInnerLines: vi.fn(async (): Promise<string[]> => []),
+    sampleMarkDriftLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
+    stateInnerLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
     interactionRepeatLines: vi.fn(async () => ({ refusals: [] as string[], warnings: [] as string[] })),
-    interactionRoundLines: vi.fn(async (): Promise<string[]> => []),
+    interactionRoundLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
     weakStateWarnings: vi.fn(async (): Promise<string[]> => []),
     identicalRenders: vi.fn(async (): Promise<{ variant: string; sibling: string | null; line: string }[]> => []),
     variantChangesShown: vi.fn(async () => [{ variant: 'a', changed: 1, change: 'variant a changes default' }]),

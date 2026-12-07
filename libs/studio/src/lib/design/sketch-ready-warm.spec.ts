@@ -11,11 +11,11 @@ import { DesignServer, DrawQueue, WarmDraw } from './warm-draw';
 
 const weakStarted = vi.hoisted(() => ({ resolve: (): void => undefined }));
 
-vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async () => ({ refusals: [], warnings: [] })) }));
 
 vi.mock('./sketch-cases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./sketch-cases')>()),
-  missingCaseLines: vi.fn(async () => ({ refusals: [], orders: [] })),
+  missingCaseLines: vi.fn(async () => ({ refusals: [], orders: [], warnings: [] })),
 }));
 
 vi.mock('./ready-shots', () => {
@@ -33,10 +33,10 @@ vi.mock('./ready-shots', () => {
     aktuellPlaceholderWarnings: vi.fn(async (): Promise<string[]> => []),
     identicalRenderLines,
     sketchRenderLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
-    sampleMarkDriftLines: vi.fn(async (): Promise<string[]> => []),
-    stateInnerLines: vi.fn(async (): Promise<string[]> => []),
+    sampleMarkDriftLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
+    stateInnerLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
     interactionRepeatLines: vi.fn(async () => ({ refusals: [] as string[], warnings: [] as string[] })),
-    interactionRoundLines: vi.fn(async (): Promise<string[]> => []),
+    interactionRoundLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
     weakStateWarnings: vi.fn(async (): Promise<string[]> => {
       weakStarted.resolve();
 
@@ -51,13 +51,13 @@ vi.mock('./ready-shots', () => {
 
 vi.mock('./system/sketch/region-check', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./system/sketch/region-check')>()),
-  sketchRegionCheckOf: vi.fn(async () => ({ lines: [], notes: [] })),
+  sketchRegionCheckOf: vi.fn(async () => ({ findings: [], notes: [] })),
 }));
 
 vi.mock('./system/complete', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./system/complete')>()),
-  addedUndeclaredControlsOf: vi.fn(async () => ({ lines: [] })),
-  addedDemoBackdropsOf: vi.fn(async () => ({ lines: [] })),
+  addedUndeclaredControlsOf: vi.fn(async () => ({ findings: [] })),
+  addedDemoBackdropsOf: vi.fn(async () => ({ findings: [] })),
 }));
 
 vi.mock('./system/sketch/viewed-shots', async (importOriginal) => ({
@@ -129,7 +129,7 @@ describe('sketch ready in the resident', { timeout: 120_000 }, () => {
     vi.mocked(sketchRegionCheckOf).mockImplementationOnce(async () => {
       regionStarted();
 
-      return { lines: [], notes: [] };
+      return { findings: [], notes: [] };
     });
     vi.mocked(identicalRenderLines).mockImplementationOnce(async () => {
       await Promise.race([

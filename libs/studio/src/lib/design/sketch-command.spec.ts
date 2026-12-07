@@ -452,11 +452,15 @@ describe('designSketch', { timeout: 120_000 }, () => {
     vi.mocked(sketchOpenPointsOf).mockImplementation(() => ({ added: [], inherited: [] }));
   });
 
-  it('refuses ready on a render issue and keeps the sketch in progress', async () => {
+  it('refuses ready on a render issue in a redrawn state and keeps the sketch in progress', async () => {
     const target = acme();
     const lines = output();
 
     await newButton(target);
+
+    const file = join(target, DESIGN_DIR, 'acme/sketches/components-button/a/components/button/button.ts');
+
+    writeFileSync(file, readFileSync(file, 'utf8').replace("label: 'Play'", "label: 'Play from the beginning'"));
     vi.mocked(renderIssuesOf).mockResolvedValueOnce({
       issues: [
         {
@@ -892,14 +896,14 @@ export default definePart<{ display: Display }>({
       '--product',
       'acme',
     );
-    vi.mocked(sampleMarkDriftLines).mockResolvedValueOnce([drift]);
+    vi.mocked(sampleMarkDriftLines).mockResolvedValueOnce({ refusals: [drift], warnings: [] });
 
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(1);
     expect(lines.at(-1)).toBe(
       `${drift}\ncomponents/button draws one sample with different marks - align them before ready`,
     );
 
-    vi.mocked(sampleMarkDriftLines).mockResolvedValueOnce([drift]);
+    vi.mocked(sampleMarkDriftLines).mockResolvedValueOnce({ refusals: [drift], warnings: [] });
     lines.length = 0;
 
     expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);
@@ -928,14 +932,14 @@ export default definePart<{ display: Display }>({
       '--product',
       'acme',
     );
-    vi.mocked(stateInnerLines).mockResolvedValueOnce([inner]);
+    vi.mocked(stateInnerLines).mockResolvedValueOnce({ refusals: [inner], warnings: [] });
 
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(1);
     expect(lines.at(-1)).toBe(
       `${inner}\ncomponents/button draws a state of an inner part - move it into that part before ready`,
     );
 
-    vi.mocked(stateInnerLines).mockResolvedValueOnce([inner]);
+    vi.mocked(stateInnerLines).mockResolvedValueOnce({ refusals: [inner], warnings: [] });
     lines.length = 0;
 
     expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);
@@ -943,17 +947,13 @@ export default definePart<{ display: Display }>({
     expect(lines.at(-1)).toBe('check ok - ready will refuse 1 (see above)');
   });
 
-  it('prints an inherited inner-only state as a note at check and ready', async () => {
+  it('prints an inherited inner-only state as a warning at check and ready', async () => {
     const target = acme();
     const lines = output();
-    const file = '.ethlete/design/acme/sketches/components-button/a/components/button/button.ts';
-    const message = 'state "hover" differs from "default" only inside components/icon';
-    const note = `NOTE components/button a: STATE-INNER ${file}: ${message} (there before)`;
-    const inherited: typeof stateInnerLines = async ({ onBefore }) => {
-      onBefore?.({ variant: 'a', before: [{ rule: 'STATE-INNER', file: join(target, file), message }] });
-
-      return [];
-    };
+    const warning =
+      'WARNING STATE-INNER components/button a components/button: state "hover" differs from "default" ' +
+      'only inside components/icon (merged, components/button leaves these states unchanged)';
+    const inherited = { refusals: [], warnings: [warning] };
 
     vi.spyOn(console, 'warn').mockImplementation((line: unknown) => void lines.push(String(line)));
     await write(
@@ -971,15 +971,15 @@ export default definePart<{ display: Display }>({
       'acme',
     );
 
-    vi.mocked(stateInnerLines).mockImplementationOnce(inherited);
+    vi.mocked(stateInnerLines).mockResolvedValueOnce(inherited);
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
-    expect(lines).toContain(note);
+    expect(lines).toContain(warning);
     expect(lines).toContain('components/button is ready');
 
     lines.length = 0;
-    vi.mocked(stateInnerLines).mockImplementationOnce(inherited);
+    vi.mocked(stateInnerLines).mockResolvedValueOnce(inherited);
     expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);
-    expect(lines).toContain(note);
+    expect(lines).toContain(warning);
     expect(lines.at(-1)).toBe('ok');
   });
 
@@ -1040,14 +1040,14 @@ export default definePart<{ display: Display }>({
       '--product',
       'acme',
     );
-    vi.mocked(interactionRoundLines).mockResolvedValueOnce([rounded]);
+    vi.mocked(interactionRoundLines).mockResolvedValueOnce({ refusals: [rounded], warnings: [] });
 
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(1);
     expect(lines.at(-1)).toBe(
       `${rounded}\ncomponents/button draws the wrong states for its round - fix them before ready`,
     );
 
-    vi.mocked(interactionRoundLines).mockResolvedValueOnce([rounded]);
+    vi.mocked(interactionRoundLines).mockResolvedValueOnce({ refusals: [rounded], warnings: [] });
     lines.length = 0;
 
     expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);

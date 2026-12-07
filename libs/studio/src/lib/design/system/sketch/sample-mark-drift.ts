@@ -1,5 +1,6 @@
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { overlaySketch } from './overlay';
+import { ReadyFinding } from './ready-findings';
 import { rejectionOf, Sketch } from './sketch';
 import { SketchPartLoader } from './unchanged-states';
 
@@ -76,14 +77,13 @@ export const sampleMarkDriftLineOf = (drift: SampleMarkDrift) => {
   );
 };
 
-/** One `SAMPLE-MARK-DRIFT` line per sample whose marks differ between two states of a target of a live variant. */
-export const sampleMarkDriftLinesOf = async (options: {
+export const sampleMarkDriftFindingsOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   load: SketchPartLoader;
-}): Promise<string[]> => {
+}): Promise<ReadyFinding[]> => {
   const { product, sketch, load } = options;
-  const lines: string[] = [];
+  const findings: ReadyFinding[] = [];
 
   for (const variant of sketch.variants.filter((entry) => !rejectionOf(sketch, entry))) {
     const parts = overlaySketch({ product, sketch, variant }).parts;
@@ -100,9 +100,12 @@ export const sampleMarkDriftLinesOf = async (options: {
       }).catch(() => null)) as { default?: unknown } | null;
 
       for (const drift of await sampleMarkDriftsOf(loaded?.default))
-        lines.push(`${SAMPLE_MARK_DRIFT} ${sketch.target} ${variant} ${target}: ${sampleMarkDriftLineOf(drift)}`);
+        findings.push({
+          line: `${SAMPLE_MARK_DRIFT} ${sketch.target} ${variant} ${target}: ${sampleMarkDriftLineOf(drift)}`,
+          scope: { part: target, variants: [variant], states: [drift.first.state, drift.other.state] },
+        });
     }
   }
 
-  return lines;
+  return findings;
 };

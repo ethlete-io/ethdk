@@ -64,6 +64,7 @@ export const pageDrawingProblemsOf = async (options: {
           return [
             {
               ...problem,
+              states: added,
               message: `${key} already has a drawing and cannot add ${added.join(', ')} - add a page switch value or add the case to the sub-part it changes`,
             },
           ];

@@ -7,7 +7,7 @@ import { interactionRows } from '../../../design/interaction-rows';
 import { addCases, caseLinesOf, casesOf, dismissCase, missingCaseLinesOf, readCases } from './sketch-cases';
 import { readSourceFiles, readSourceNotes, sourceLabelsOf, sourceStatesOf } from './source-labels';
 import { resolveProduct } from './system/resolve-product';
-import { interactionRoundLinesOf } from './system/sketch/interaction-round';
+import { interactionRoundFindingsOf } from './system/sketch/interaction-round';
 import { addVariant, createSketch, readSketch, Sketch } from './system/sketch/sketch';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
 
@@ -183,7 +183,7 @@ describe('the first round of a new part', () => {
     const load = run1447Load(true);
 
     expect(await missingCaseLinesOf({ product, sketch, load })).toEqual([]);
-    expect(await interactionRoundLinesOf({ product, sketch, load })).toEqual([]);
+    expect(await interactionRoundFindingsOf({ product, sketch, load })).toEqual([]);
   });
 
   it('names hover and focus of the title card as orders for round 2', async () => {
@@ -213,6 +213,7 @@ describe('the first round of a new part', () => {
         'components/title-card d: no state draws hover, focus, which the source design shows - draw a state named after each case; a case never waits for a later round',
       ],
       orders: [],
+      warnings: [],
     });
   });
 });

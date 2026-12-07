@@ -167,6 +167,8 @@ describe('openSketchProblemsOf', () => {
           {
             rule: 'STATES',
             file: heroOf(join(sketch.dir, 'b')),
+            part: 'elements/hero',
+            states: ['empty'],
             message: 'drops the state empty that elements/hero has in acme - a variant keeps every state of the part',
           },
         ],
@@ -616,6 +618,8 @@ describe('STATES with a control the part does not own', () => {
           {
             rule: 'STATES',
             file: dialogOf('b'),
+            part: 'components/dialog',
+            states: ['long-body'],
             message:
               'drops the state long-body that components/dialog has in acme - a variant keeps every state of the part',
           },

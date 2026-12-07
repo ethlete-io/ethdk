@@ -11,7 +11,7 @@ import { findSketch } from './system/sketch/sketch';
 import { unviewedShotLinesOf, VariantChange } from './system/sketch/viewed-shots';
 import { gitSpawn } from '@ethlete/cli-core/git-test-env.fixtures';
 
-vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async () => ({ refusals: [], warnings: [] })) }));
 
 vi.mock('./ready-shots', () => {
   const identicalRenderLines = vi.fn<(options: object) => Promise<string[]>>(async () => []);
@@ -25,10 +25,10 @@ vi.mock('./ready-shots', () => {
       warnings: [],
     })),
     identicalRenders: vi.fn(async (): Promise<{ variant: string; sibling: string | null; line: string }[]> => []),
-    sampleMarkDriftLines: vi.fn(async (): Promise<string[]> => []),
-    stateInnerLines: vi.fn(async (): Promise<string[]> => []),
+    sampleMarkDriftLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
+    stateInnerLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
     interactionRepeatLines: vi.fn(async () => ({ refusals: [] as string[], warnings: [] as string[] })),
-    interactionRoundLines: vi.fn(async (): Promise<string[]> => []),
+    interactionRoundLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
     weakStateWarnings: vi.fn(async (): Promise<string[]> => []),
     variantChangesShown: vi.fn(async (): Promise<VariantChange[] | string> => [
       { variant: 'a', changed: 1, change: 'variant a changes default' },

@@ -114,6 +114,7 @@ export const statesNotInComponentOf = (product: ResolvedProduct): Problem[] => {
           {
             rule: STATE_NOT_IN_COMPONENT,
             file: part.file,
+            states: [state],
             message: `state "${state}" sets ${prop}: '${value}' of ${union.name} in ${path} (${union.values.join(' | ')}) - name the state "${value}" as the app does`,
           },
         ];

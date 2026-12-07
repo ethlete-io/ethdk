@@ -63,6 +63,8 @@ const droppedStatesOf = (options: Parameters<typeof droppedStateListsOf>[0]): Pr
   droppedStateListsOf(options).map(({ file, key, dropped }) => ({
     rule: 'STATES',
     file,
+    part: key,
+    states: dropped,
     message: `drops the state${dropped.length === 1 ? '' : 's'} ${dropped.join(', ')} that ${key} has in ${options.product.name} - a variant keeps every state of the part`,
   }));
 
@@ -97,6 +99,7 @@ const changedUntouchedStatesOf = (options: {
             {
               rule: 'STATES',
               file: part.file,
+              states: changed,
               message: `changes the state${changed.length === 1 ? '' : 's'} ${changed.join(', ')} of ${partKeyOf(part)} that round ${round.key} does not ask in - restore ${changed.length === 1 ? 'it' : 'them'}, add ${changed.length === 1 ? 'it' : 'them'} to --asks, or name ${changed.length === 1 ? 'it' : 'them'} in the round note`,
             },
           ];

@@ -4,9 +4,10 @@ import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { readConfig } from '../../design-config';
 import { resolveProduct } from '../resolve-product';
-import { interactionRoundLinesOf } from './interaction-round';
+import { interactionRoundFindingsOf } from './interaction-round';
+import { readyFindingLinesOf } from './ready-findings';
 import { addVariant, createSketch, Sketch, SketchTarget } from './sketch';
-import { SketchPartLoader } from './unchanged-states';
+import { forgetUnchangedStates, SketchPartLoader } from './unchanged-states';
 
 const productOf = (options: { mergedTitleCard?: boolean } = {}) => {
   const target = mkdtempSync(join(tmpdir(), 'cli-design-interaction-round-'));
@@ -38,6 +39,10 @@ const interactive = (interactions: string[]) => ({
 const handWrittenTitleCard = (hover: Record<string, unknown> = { interaction: 'hover' }) => ({
   controls: { card: { kind: 'button', input: ['pointer', 'keyboard'] } },
   states: { film: {}, '4k': {}, hover, 'focus-visible': {}, active: {} },
+  render: (props: Record<string, unknown>) => ({
+    body: `<button data-et-control="card">${JSON.stringify(props)}</button>`,
+    styles: '',
+  }),
 });
 
 const loading =
@@ -48,6 +53,12 @@ const titleCard = (
   product: ReturnType<typeof productOf>,
   target: SketchTarget = { layer: 'components', name: 'title-card' },
 ) => createSketch({ product, sketch: target, variants: ['a', 'b'] }) as Sketch;
+
+const classify = async (options: Parameters<typeof interactionRoundFindingsOf>[0]) =>
+  readyFindingLinesOf({ ...options, findings: await interactionRoundFindingsOf(options) });
+
+const interactionRoundLinesOf = async (options: Parameters<typeof interactionRoundFindingsOf>[0]) =>
+  (await classify(options)).refusals;
 
 // Decision 25.11. (B752): the first sketch of a new part draws every variant only at rest per content, and only the round after the pick of a base variant draws hover, active, focus-visible and disabled.
 describe('interactionRoundLinesOf', () => {
@@ -174,6 +185,7 @@ describe('interactionRoundLinesOf', () => {
         'with interactionRows(rows, { interactions, force }) from `@design-system` and spread its states and grid ' +
         'into definePart',
     ]);
+    forgetUnchangedStates();
     expect(
       await interactionRoundLinesOf({
         product,
@@ -181,18 +193,27 @@ describe('interactionRoundLinesOf', () => {
         load: loading({ '': handWrittenTitleCard(), a: handWrittenTitleCard({ filter: 'brightness(1.3)' }) }),
       }),
     ).toEqual([
-      'INTERACTION-ROUND components/title-card a components/title-card: the edit writes hover beside no rest ' +
+      'INTERACTION-ROUND components/title-card a components/title-card: the edit writes hover, focus-visible, active beside no rest ' +
         'state in a grid row, so `sketch ready` cannot compare them with rest - build them with ' +
         'interactionRows(rows, { interactions, force }) from `@design-system` and spread its states and grid into ' +
         'definePart',
     ]);
+    forgetUnchangedStates();
     expect(
-      await interactionRoundLinesOf({
+      await classify({
         product,
         sketch: edit,
         load: loading({ '': handWrittenTitleCard(), a: handWrittenTitleCard() }),
       }),
-    ).toEqual([]);
+    ).toEqual({
+      refusals: [],
+      warnings: [
+        'WARNING INTERACTION-ROUND components/title-card a components/title-card: the edit writes hover, focus-visible, ' +
+          'active beside no rest state in a grid row, so `sketch ready` cannot compare them with rest - build them ' +
+          'with interactionRows(rows, { interactions, force }) from `@design-system` and spread its states and grid ' +
+          'into definePart (merged, components/title-card leaves these states unchanged)',
+      ],
+    });
   });
 
   it('asks for no interaction round for a part with only embedded controls', async () => {

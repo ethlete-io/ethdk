@@ -1,10 +1,10 @@
 import { INTERACTION_REPEAT_RULE } from '../build-ready-contract';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { interactionRepeatMessageOf, RepeatedInteractions, repeatedInteractionsOf } from '../rules/interaction-repeat';
-import { mergedTargetsOf } from './fresh-review';
 import { overlaySketch } from './overlay';
+import { ReadyFinding } from './ready-findings';
 import { rejectionOf, Sketch } from './sketch';
-import { SketchPartLoader, unchangedStatesOf } from './unchanged-states';
+import { SketchPartLoader } from './unchanged-states';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -17,19 +17,13 @@ const comparedStatesOf = (definition: unknown, { row, baseRow, interactions }: R
   );
 };
 
-/**
- * One `INTERACTION-REPEAT` line per interaction cell of a target of a live variant, see `repeatedInteractionsOf`. On
- * a target the product has merged, a finding whose compared states the variant leaves unchanged is a warning.
- */
-export const interactionRepeatLinesOf = async (options: {
+export const interactionRepeatFindingsOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   load: SketchPartLoader;
-}): Promise<{ refusals: string[]; warnings: string[] }> => {
+}): Promise<ReadyFinding[]> => {
   const { product, sketch, load } = options;
-  const merged = mergedTargetsOf({ product, sketch });
-  const refusals: string[] = [];
-  const warnings: string[] = [];
+  const findings: ReadyFinding[] = [];
 
   for (const variant of sketch.variants.filter((entry) => !rejectionOf(sketch, entry))) {
     const parts = overlaySketch({ product, sketch, variant }).parts;
@@ -44,22 +38,14 @@ export const interactionRepeatLinesOf = async (options: {
         product: product.name,
         sketch: { target: sketch.target, variant },
       }).catch(() => null)) as { default?: unknown } | null;
-      const found = await repeatedInteractionsOf(loaded?.default);
-      const unchanged = new Set(
-        found.length > 0 && merged.includes(target)
-          ? await unchangedStatesOf({ product, sketch, variant, load, part: target })
-          : [],
-      );
 
-      for (const repeated of found) {
-        const line = `${INTERACTION_REPEAT_RULE} ${sketch.target} ${variant} ${target}: ${interactionRepeatMessageOf(repeated)}`;
-
-        if (comparedStatesOf(loaded?.default, repeated).every((state) => unchanged.has(state)))
-          warnings.push(`WARNING ${line} (merged, ${sketch.target} leaves these states unchanged)`);
-        else refusals.push(line);
-      }
+      for (const repeated of await repeatedInteractionsOf(loaded?.default))
+        findings.push({
+          line: `${INTERACTION_REPEAT_RULE} ${sketch.target} ${variant} ${target}: ${interactionRepeatMessageOf(repeated)}`,
+          scope: { part: target, variants: [variant], states: comparedStatesOf(loaded?.default, repeated) },
+        });
     }
   }
 
-  return { refusals, warnings };
+  return findings;
 };

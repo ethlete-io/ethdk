@@ -15,7 +15,7 @@ import { addedDemoBackdropsOf } from './system/complete';
 import { renderIssuesOf } from './system/render-check';
 import { WarmDraw } from './warm-draw';
 
-vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async () => ({ refusals: [], warnings: [] })) }));
 
 vi.mock('./ready-shots', () => {
   const identicalRenderLines = vi.fn<(options: object) => Promise<string[]>>(async () => []);
@@ -28,10 +28,10 @@ vi.mock('./ready-shots', () => {
       refusals: await identicalRenderLines(options),
       warnings: [],
     })),
-    sampleMarkDriftLines: vi.fn(async (): Promise<string[]> => []),
-    stateInnerLines: vi.fn(async (): Promise<string[]> => []),
+    sampleMarkDriftLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
+    stateInnerLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
     interactionRepeatLines: vi.fn(async () => ({ refusals: [] as string[], warnings: [] as string[] })),
-    interactionRoundLines: vi.fn(async (): Promise<string[]> => []),
+    interactionRoundLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
     weakStateWarnings: vi.fn(async (): Promise<string[]> => []),
     identicalRenders: vi.fn(async (): Promise<{ variant: string; sibling: string | null; line: string }[]> => []),
     variantChangesShown: vi.fn(async () => [{ variant: 'a', changed: 1, change: 'variant a changes default' }]),
@@ -42,7 +42,7 @@ vi.mock('./ready-shots', () => {
 
 vi.mock('./system/complete', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./system/complete')>()),
-  addedDemoBackdropsOf: vi.fn(async () => ({ lines: [] as string[] })),
+  addedDemoBackdropsOf: vi.fn(async () => ({ findings: [] })),
 }));
 
 vi.mock('./system/sketch/viewed-shots', async (importOriginal) => ({
@@ -165,7 +165,9 @@ describe('sketch check', { timeout: 120_000 }, () => {
 
     writeFileSync(
       sketchFile,
-      readFileSync(sketchFile, 'utf8').replace(/describe: \{[^}]*\}/, "describe: { rest: '' }"),
+      readFileSync(sketchFile, 'utf8')
+        .replace(/describe: \{[^}]*\}/, "describe: { rest: '' }")
+        .replace("label: 'Play'", "label: 'Play from the beginning'"),
     );
     vi.mocked(identicalRenderLines).mockClear();
     vi.mocked(identicalRenderLines).mockResolvedValueOnce([
@@ -210,6 +212,13 @@ describe('sketch check', { timeout: 120_000 }, () => {
 
   it('leaves out a render issue the rule baseline of the product lists, and prints its baseline line', async () => {
     const target = await sketched();
+    const sketchFile = join(target, DESIGN_DIR, 'acme/sketches/components-button.alt/a/components/button/button.ts');
+
+    writeFileSync(
+      sketchFile,
+      readFileSync(sketchFile, 'utf8').replace("label: 'Play'", "label: 'Play from the beginning'"),
+    );
+
     const issue = {
       rule: 'SCROLLS',
       product: 'acme',

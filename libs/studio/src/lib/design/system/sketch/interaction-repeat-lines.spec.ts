@@ -4,7 +4,8 @@ import { join } from 'path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readConfig } from '../../design-config';
 import { resolveProduct } from '../resolve-product';
-import { interactionRepeatLinesOf } from './interaction-repeat-lines';
+import { interactionRepeatFindingsOf } from './interaction-repeat-lines';
+import { readyFindingLinesOf } from './ready-findings';
 import { createSketch, Sketch, SketchTarget } from './sketch';
 import { forgetUnchangedStates, SketchPartLoader } from './unchanged-states';
 
@@ -54,7 +55,9 @@ const REPEAT =
   '"size md" only at rest - drop size-md-hover, size-md-active, size-md-focus-visible (with interactionRows, add ' +
   '"size md" to restOnly); its interactions are drawn once, on "filled"';
 
-// Tom 07.12.: a change sketch is judged only on what it changes; merged, unchanged content warns, it does not refuse.
+const interactionRepeatLinesOf = async (options: Parameters<typeof interactionRepeatFindingsOf>[0]) =>
+  readyFindingLinesOf({ ...options, findings: await interactionRepeatFindingsOf(options) });
+
 describe('interactionRepeatLinesOf', () => {
   beforeEach(() => forgetUnchangedStates());
 

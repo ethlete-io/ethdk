@@ -6,7 +6,7 @@ import { decodePng, encodePng } from '../part-compare';
 import {
   elementSpansOf,
   firstObjectShapeOf,
-  referenceElementLinesOf,
+  referenceElementFindingsOf,
   referenceLinesOf,
   referencePairOf,
   referenceShapeWarningsOf,
@@ -176,6 +176,9 @@ describe('referenceShapeWarningsOf', () => {
     expect(warningsFor(null)[0]).toContain('draws no state film');
   });
 });
+
+const referenceElementLinesOf = (options: Parameters<typeof referenceElementFindingsOf>[0]) =>
+  referenceElementFindingsOf(options).map(({ line }) => line);
 
 describe('referenceElementLinesOf', () => {
   const fixture = (name: string) => join(__dirname, '__fixtures__', 'reference-elements', name);

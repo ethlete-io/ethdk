@@ -1,3 +1,4 @@
+import { ReadyFinding } from './ready-findings';
 import { existsSync, readFileSync } from 'fs';
 import { isAbsolute, relative, resolve } from 'path';
 import { ASSETS_FOLDER } from '../assets';
@@ -249,12 +250,12 @@ const startsText = (spans: { from: number }[]) => spans.map((span) => `${Math.ro
  * elements than the first object of its reference picture, see `elementSpansOf`: a capsule without the menu icon the
  * reference shows.
  */
-export const referenceElementLinesOf = (options: {
+export const referenceElementFindingsOf = (options: {
   sketch: Sketch;
   productDir: string;
   part: string;
   variants: readonly { name: string; states: ReadonlyMap<string, { shot: Buffer }> }[];
-}): string[] => {
+}): ReadyFinding[] => {
   const reference = options.sketch.reference;
 
   if (!reference) return [];
@@ -276,12 +277,16 @@ export const referenceElementLinesOf = (options: {
         return drawn.length >= wanted.length
           ? []
           : [
-              `REFERENCE-DROPPED ${options.part} variant ${variant.name} keeps the reference look, but its ${state} ` +
-                `draws ${drawn.length} separate elements across its first object where ${image} shows ` +
-                `${wanted.length} (reference starts at ${startsText(wanted)} of its width, drawn at ` +
-                `${startsText(drawn)}) - draw every element the reference shows, or, when the user asked to leave ` +
-                `that look, draw it as a new variant in a new round that does not keep the reference and say so ` +
-                `with \`sketch reference ${options.part} --departs "<what the user asked>"\``,
+              {
+                line:
+                  `REFERENCE-DROPPED ${options.part} variant ${variant.name} keeps the reference look, but its ${state} ` +
+                  `draws ${drawn.length} separate elements across its first object where ${image} shows ` +
+                  `${wanted.length} (reference starts at ${startsText(wanted)} of its width, drawn at ` +
+                  `${startsText(drawn)}) - draw every element the reference shows, or, when the user asked to leave ` +
+                  `that look, draw it as a new variant in a new round that does not keep the reference and say so ` +
+                  `with \`sketch reference ${options.part} --departs "<what the user asked>"\``,
+                scope: { part: options.part, variants: [variant.name], states: [state] },
+              },
             ];
       }),
     );

@@ -19,15 +19,17 @@ import { Problem } from './system/problem';
 import { noVisibleChangeProblemsOf } from './system/rules/no-visible-change';
 import { restLikeStateWarningsOf } from './system/sketch/rest-like-states';
 import { textOnlyStateWarningsOf } from './system/sketch/text-only-states';
-import { sampleMarkDriftLinesOf } from './system/sketch/sample-mark-drift';
+import { sampleMarkDriftFindingsOf } from './system/sketch/sample-mark-drift';
 import { weakStateWarningsOf } from './system/sketch/weak-states';
 import { duplicatedTitleWarningsOf } from './system/sketch/duplicated-title';
 import { imageTextWarningsOf } from './system/sketch/image-text';
 import { unknownThemeWarningsOf } from './system/sketch/unknown-theme';
 import { Sketch } from './system/sketch/sketch';
-import { stateInnerLinesOf } from './system/sketch/state-inner-lines';
-import { interactionRepeatLinesOf } from './system/sketch/interaction-repeat-lines';
-import { interactionRoundLinesOf } from './system/sketch/interaction-round';
+import { ReadyFinding, ReadyFindingLines, readyFindingLinesOf } from './system/sketch/ready-findings';
+import { SketchPartLoader } from './system/sketch/unchanged-states';
+import { stateInnerFindingsOf } from './system/sketch/state-inner-lines';
+import { interactionRepeatFindingsOf } from './system/sketch/interaction-repeat-lines';
+import { interactionRoundFindingsOf } from './system/sketch/interaction-round';
 import { VariantChange } from './system/sketch/viewed-shots';
 import { createSystemModules, productModuleIdOf, SketchVariant } from './system/system-modules';
 import { DesignServer, Drawing, drawingOn, loadingOn, WarmDraw } from './warm-draw';
@@ -101,50 +103,29 @@ export const variantDeclaredActions = async (options: SketchShots) => {
   }
 };
 
-/** Renders each target of each live variant on a render server; see `sampleMarkDriftLinesOf`. */
-export const sampleMarkDriftLines = async (options: SketchShots): Promise<string[]> => {
-  try {
-    return await loadingOn(options, (server) =>
-      sampleMarkDriftLinesOf({ product: options.product, sketch: options.sketch, load: loaderOf(server) }),
-    );
-  } catch (error) {
-    return [couldNotRender(options.sketch, error)];
-  }
-};
-
-/** Renders each target of each live variant on a render server; see `stateInnerLinesOf`. */
-export const stateInnerLines = async (
-  options: SketchShots & Pick<Parameters<typeof stateInnerLinesOf>[0], 'onBefore'>,
-): Promise<string[]> => {
-  try {
-    return await loadingOn(options, (server) => stateInnerLinesOf({ ...options, load: loaderOf(server) }));
-  } catch (error) {
-    return [couldNotRender(options.sketch, error)];
-  }
-};
-
-/** Renders each target of each live variant on a render server; see `interactionRepeatLinesOf`. */
-export const interactionRepeatLines = async (
+const loadedFindingLinesOf = async (
   options: SketchShots,
-): Promise<{ refusals: string[]; warnings: string[] }> => {
+  find: (options: SketchShots & { load: SketchPartLoader }) => Promise<ReadyFinding[]>,
+): Promise<ReadyFindingLines> => {
   try {
-    return await loadingOn(options, (server) =>
-      interactionRepeatLinesOf({ product: options.product, sketch: options.sketch, load: loaderOf(server) }),
-    );
+    return await loadingOn(options, async (server) => {
+      const loaded = { ...options, load: loaderOf(server) };
+      return readyFindingLinesOf({ ...loaded, findings: await find(loaded) });
+    });
   } catch (error) {
     return { refusals: [couldNotRender(options.sketch, error)], warnings: [] };
   }
 };
 
-export const interactionRoundLines = async (options: SketchShots): Promise<string[]> => {
-  try {
-    return await loadingOn(options, (server) =>
-      interactionRoundLinesOf({ product: options.product, sketch: options.sketch, load: loaderOf(server) }),
-    );
-  } catch (error) {
-    return [couldNotRender(options.sketch, error)];
-  }
-};
+export const sampleMarkDriftLines = (options: SketchShots) => loadedFindingLinesOf(options, sampleMarkDriftFindingsOf);
+
+export const stateInnerLines = (options: SketchShots) => loadedFindingLinesOf(options, stateInnerFindingsOf);
+
+export const interactionRepeatLines = (options: SketchShots) =>
+  loadedFindingLinesOf(options, interactionRepeatFindingsOf);
+
+export const interactionRoundLines = (options: SketchShots) =>
+  loadedFindingLinesOf(options, interactionRoundFindingsOf);
 
 /**
  * Shoots every state of every variant of the sketch and of the product's part on a render server. What each live
@@ -233,32 +214,12 @@ export const weakStateWarnings = async (options: SketchShots): Promise<string[]>
   }
 };
 
-/**
- * Shoots the sketch on a render server; one line per live variant that adds nothing visible, see
- * `identicalRenderLinesOf`, and one per pair of variants that look alike in a state their round asks, see `alikePairLinesOf`.
- */
-export const identicalRenderLines = async (options: SketchShots): Promise<string[]> => {
-  try {
-    const renders = await drawingOn(options, (drawing) => {
-      const shooter = shooterOf(options, drawing);
+export const identicalRenderLines = async (options: SketchShots & { onWarning?: (line: string) => void }) => {
+  const { refusals, warnings } = await renderFindingLinesOf(options, false);
 
-      return sketchRendersOf({
-        product: options.product,
-        sketch: options.sketch,
-        pictureOf: shooter.pictureOf,
-        boxOf: shooter.changedBoxesOf,
-        load: loaderOf(drawing.server),
-      });
-    });
+  warnings.forEach((warning) => options.onWarning?.(warning));
 
-    return [
-      ...refusingRendersOf(options.sketch, renders.identical).map((render) => render.line),
-      ...renders.alike,
-      ...renders.dropped,
-    ];
-  } catch (error) {
-    return [couldNotRender(options.sketch, error)];
-  }
+  return refusals;
 };
 
 /** Shoots the sketch like `identicalRenderLines`, and says which sibling each named variant draws like. */
@@ -280,35 +241,30 @@ export const identicalRenders = async (options: SketchShots): Promise<IdenticalR
   }
 };
 
-/** Shoots the sketch once; the lines of `identicalRenderLines` and the warnings of `lookAlikeWarningsOf`. */
-export const sketchRenderLines = async (options: SketchShots): Promise<{ refusals: string[]; warnings: string[] }> => {
+const renderFindingLinesOf = async (options: SketchShots, lookAlike: boolean): Promise<ReadyFindingLines> => {
   try {
-    const renders = await drawingOn(options, (drawing) => {
+    return await drawingOn(options, async (drawing) => {
       const shooter = shooterOf(options, drawing);
-
-      return sketchRendersOf({
-        product: options.product,
-        sketch: options.sketch,
-        pictureOf: shooter.pictureOf,
+      const loaded = { ...options, load: loaderOf(drawing.server), pictureOf: shooter.pictureOf };
+      const renders = await sketchRendersOf({
+        ...loaded,
         boxOf: shooter.changedBoxesOf,
-        load: loaderOf(drawing.server),
-        lookAlike: true,
-        listWidth: studioListWidthOf(options.target) ?? undefined,
+        lookAlike,
+        listWidth: lookAlike ? (studioListWidthOf(options.target) ?? undefined) : undefined,
       });
-    });
+      const { refusals, warnings } = await readyFindingLinesOf({
+        ...loaded,
+        findings: [...refusingRendersOf(options.sketch, renders.identical), ...renders.alike, ...renders.dropped],
+      });
 
-    return {
-      refusals: [
-        ...refusingRendersOf(options.sketch, renders.identical).map((render) => render.line),
-        ...renders.alike,
-        ...renders.dropped,
-      ],
-      warnings: renders.lookAlike,
-    };
+      return { refusals, warnings: [...warnings, ...renders.lookAlike] };
+    });
   } catch (error) {
     return { refusals: [couldNotRender(options.sketch, error)], warnings: [] };
   }
 };
+
+export const sketchRenderLines = (options: SketchShots) => renderFindingLinesOf(options, true);
 
 /** Shoots the sketch on a render server; the `NO-VISIBLE-CHANGE` problems of its part, see `noVisibleChangeProblemsOf`. */
 export const noVisibleChangeProblems = async (options: SketchShots): Promise<Problem[]> =>

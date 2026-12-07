@@ -1444,12 +1444,12 @@ export default definePart({
 
     if ('unavailable' in first) return context.skip(first.unavailable);
 
-    expect(first.lines).toEqual([
+    expect(first.findings.map(({ line }) => line)).toEqual([
       expect.stringMatching(
         /^CONTROL-UNDECLARED components\/flat - button at div > button in rest - .* \(variant a\)$/,
       ),
     ]);
-    expect(await added('b')).toEqual({ lines: [] });
+    expect(await added('b')).toEqual({ findings: [] });
     expect(
       await addedUndeclaredControlsOf({
         target,
@@ -1458,7 +1458,7 @@ export default definePart({
         sketch: { target: 'components/undeclared', variant: 'c' },
         parts: ['components/undeclared'],
       }),
-    ).toEqual({ lines: [] });
+    ).toEqual({ findings: [] });
   }, 120_000);
 
   it('names a demo backdrop a sketch variant wraps around its part, and not the bare drawing', async (context) => {
@@ -1500,12 +1500,12 @@ export default definePart({
 
     if ('unavailable' in wrapped) return context.skip(wrapped.unavailable);
 
-    expect(wrapped.lines).toEqual([
+    expect(wrapped.findings.map(({ line }) => line)).toEqual([
       expect.stringMatching(
         /^DEMO-BACKDROP components\/flat - rest, hovered, open: the part root div\.aa-stage paints .* \(variant a\)$/,
       ),
     ]);
-    expect(await added('b')).toEqual({ lines: [] });
+    expect(await added('b')).toEqual({ findings: [] });
   }, 120_000);
 
   it('checks the open sketch variant of a part with --variant, as unmerged but not unreviewed', async (context) => {

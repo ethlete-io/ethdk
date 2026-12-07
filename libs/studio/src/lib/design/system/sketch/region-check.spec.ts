@@ -93,13 +93,11 @@ describe('sketchRegionCheckOf', () => {
       start,
     });
 
-    expect(check).toEqual({
-      lines: [
-        'variant a default: REGION elements/hero box: height -20 px in the design (design 0,40 1280x740, app 0,40 1280x760)',
-        'variant a default: REGION elements/hero clip: height -20 px in the design (design 0,40 1280x740, app 0,40 1280x760)',
-      ],
-      notes: [],
-    });
+    expect(check.findings.map(({ line }) => line)).toEqual([
+      'variant a default: REGION elements/hero box: height -20 px in the design (design 0,40 1280x740, app 0,40 1280x760)',
+      'variant a default: REGION elements/hero clip: height -20 px in the design (design 0,40 1280x740, app 0,40 1280x760)',
+    ]);
+    expect(check.notes).toEqual([]);
   });
 
   it('fails a variant whose part box runs to the bottom but whose wrapper clips it 20 px short', async () => {
@@ -115,7 +113,7 @@ describe('sketchRegionCheckOf', () => {
       start,
     });
 
-    expect(check.lines).toEqual([
+    expect(check.findings.map(({ line }) => line)).toEqual([
       'variant a default: REGION elements/hero clip: height -20 px in the design (design 0,40 1280x740, app 0,40 1280x760)',
     ]);
   });
@@ -133,7 +131,7 @@ describe('sketchRegionCheckOf', () => {
         inspect: inspectWith(heroOf(760), heroOf(740)),
         start,
       }),
-    ).toEqual({ lines: [], notes: [] });
+    ).toEqual({ findings: [], notes: [] });
   });
 
   it('skips the harness build when a variant keeps the merged geometry', async () => {
@@ -150,7 +148,7 @@ describe('sketchRegionCheckOf', () => {
           inspect: inspectWith(heroOf(740), heroOf(740)),
           start: startHarness,
         })
-      ).lines,
+      ).findings.map(({ line }) => line),
     ).toEqual([]);
     expect(startHarness).not.toHaveBeenCalled();
   });
@@ -173,7 +171,7 @@ describe('sketchRegionCheckOf', () => {
       start: startHarness,
     });
 
-    expect(result).toEqual({ lines: [], notes: [] });
+    expect(result).toEqual({ findings: [], notes: [] });
     expect(startHarness).not.toHaveBeenCalled();
   });
 
@@ -214,7 +212,7 @@ describe('sketchRegionCheckOf', () => {
     });
 
     expect(appShotsTaken).toBe(1);
-    expect(check.lines).toHaveLength(6);
+    expect(check.findings.map(({ line }) => line)).toHaveLength(6);
   });
 
   it('checks nothing for a page the live spec has no states of', async () => {
@@ -224,7 +222,7 @@ describe('sketchRegionCheckOf', () => {
     write(join(target, 'app/live.json'), JSON.stringify({ host: 'app-root', pages: {} }));
 
     expect(await sketchRegionCheckOf({ target, config, product, sketch, inspect, start })).toEqual({
-      lines: [],
+      findings: [],
       notes: [],
     });
     expect(inspect).not.toHaveBeenCalled();

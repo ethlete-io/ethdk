@@ -15,6 +15,13 @@ import { addressSketchComments, commentsOnSketch } from './system/comments/comme
 import { productDirOf } from './system/product';
 import { deniedLineOf } from './system/check-system';
 import { Problem } from './system/problem';
+import {
+  ReadyFinding,
+  ReadyFindingLines,
+  partitionReadyFindings,
+  readyFindingLinesOf,
+  readyWarningLineOf,
+} from './system/sketch/ready-findings';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { formatProblemsByVariant, formatProblemsOf, formatSketch } from './system/sketch/check-format';
 import { frameBudgetWarningsOf } from './system/sketch/frame-budget';
@@ -80,7 +87,7 @@ import {
   autoMergeForecastOf,
   changedStateCountLinesOf,
   noChangedStateLinesOf,
-  variantInteractionFallbackLinesOf,
+  variantInteractionFallbackFindingsOf,
 } from './system/sketch/no-visible-change';
 import { unchangedClaimLinesOf } from './system/sketch/unchanged-claim';
 import { referenceLinesOf, referencePairOf, withReference } from './system/sketch/reference-look';
@@ -1272,16 +1279,23 @@ const startedChecksOf = (
   const shots = { target: context.target, config: context.config, product, sketch: checked, warm: context.warm };
   return {
     drifts: started(timedPhase('mark-drift', () => sampleMarkDriftLines(shots))),
-    inner: started(timedPhase('state-inner', () => stateInnerRefusalsOf(shots))),
+    inner: started(timedPhase('state-inner', () => stateInnerLines(shots))),
     rounded: started(timedPhase('interaction-round', () => interactionRoundLines(shots))),
     repeated: started(timedPhase('interaction-repeat', () => interactionRepeatLines(shots))),
     identical: started(
       timedPhase('identical', async () => {
-        if (!isEditSketch(checked)) return identicalRenderLines(shots);
+        if (!isEditSketch(checked)) {
+          const warnings: string[] = [];
+          const refusals = await identicalRenderLines({ ...shots, onWarning: (line) => warnings.push(line) });
+
+          return { refusals, warnings };
+        }
 
         const renders = await identicalRenders(shots);
 
-        return editHoldsOf(checked, renders) ? null : refusingRendersOf(checked, renders).map((render) => render.line);
+        if (editHoldsOf(checked, renders)) return null;
+
+        return readyLinesOf({ ...shots, findings: refusingRendersOf(checked, renders) });
       }),
     ),
     uncovered: started(timedPhase('cases', () => missingCaseLines(shots))),
@@ -1313,17 +1327,17 @@ const startedChecksOf = (
 };
 
 type ReadyChecks = {
-  drifts: Promise<string[]>;
-  inner: Promise<string[]>;
-  rounded: Promise<string[]>;
-  repeated: Promise<{ refusals: string[]; warnings: string[] }>;
-  identical: Promise<string[] | null>;
+  drifts: Promise<ReadyFindingLines>;
+  inner: Promise<ReadyFindingLines>;
+  rounded: Promise<ReadyFindingLines>;
+  repeated: Promise<ReadyFindingLines>;
+  identical: Promise<ReadyFindingLines | null>;
   uncovered: Promise<CaseLines>;
-  alike: Promise<string[]>;
+  alike: Promise<ReadyFindingLines>;
   weak: Promise<string[]>;
-  undeclared: Promise<string[] | string>;
-  missing: Promise<string[] | string>;
-  backdrops: Promise<string[] | string>;
+  undeclared: Promise<ReadyFindingLines | string>;
+  missing: Promise<ReadyFindingLines | string>;
+  backdrops: Promise<ReadyFindingLines | string>;
   regions: Promise<RegionCheck | null>;
   changes: Promise<VariantChange[] | string | null>;
 };
@@ -1348,7 +1362,7 @@ const checkedAndReady = async (
     checks: ReadyChecks;
   },
 ) => {
-  const drifts = await checks.drifts;
+  const drifts = reportReadyFindings(await checks.drifts);
 
   if (drifts.length > 0)
     return readyRefused(
@@ -1356,7 +1370,7 @@ const checkedAndReady = async (
       `${drifts.join('\n')}\n${sketch.target} draws one sample with different marks - align them before ready`,
     );
 
-  const inner = await checks.inner;
+  const inner = reportReadyFindings(await checks.inner);
 
   if (inner.length > 0)
     return readyRefused(
@@ -1364,7 +1378,7 @@ const checkedAndReady = async (
       `${inner.join('\n')}\n${sketch.target} draws a state of an inner part - move it into that part before ready`,
     );
 
-  const rounded = await checks.rounded;
+  const rounded = reportReadyFindings(await checks.rounded);
 
   if (rounded.length > 0)
     return readyRefused(
@@ -1376,13 +1390,12 @@ const checkedAndReady = async (
       ].join('\n'),
     );
 
-  const repeated = await checks.repeated;
+  const repeated = reportReadyFindings(await checks.repeated);
 
-  repeated.warnings.forEach((warning) => console.warn(warning));
-  if (repeated.refusals.length > 0)
+  if (repeated.length > 0)
     return readyRefused(
       { product, sketch },
-      `${repeated.refusals.join('\n')}\n${sketch.target} draws the interactions of a content row - draw that row only at rest before ready`,
+      `${repeated.join('\n')}\n${sketch.target} draws the interactions of a content row - draw that row only at rest before ready`,
     );
 
   const identical = await checks.identical;
@@ -1390,12 +1403,13 @@ const checkedAndReady = async (
   if (identical === null) return heldEdit(context, { product, sketch });
 
   const uncovered = await checks.uncovered;
+  const missingCases = reportReadyFindings(uncovered);
 
-  if (uncovered.refusals.length > 0)
+  if (missingCases.length > 0)
     return readyRefused(
       { product, sketch },
       [
-        ...uncovered.refusals,
+        ...missingCases,
         ...uncovered.orders,
         `${sketch.target} lacks a state for a case of the source design - draw it before ready`,
       ].join('\n'),
@@ -1403,7 +1417,7 @@ const checkedAndReady = async (
 
   uncovered.orders.forEach((order) => console.log(order));
 
-  const alike = await checks.alike;
+  const alike = reportReadyFindings(await checks.alike);
 
   if (alike.length > 0)
     return readyRefused(
@@ -1411,37 +1425,55 @@ const checkedAndReady = async (
       `${alike.join('\n')}\n${sketch.target} draws states alike - fix them before ready`,
     );
 
-  const identicalRefusal = variantsAlikeRefusalOf(sketch.target, identical);
+  const identicalRefusal = variantsAlikeRefusalOf(sketch.target, reportReadyFindings(identical));
 
   if (identicalRefusal) return readyRefused({ product, sketch }, identicalRefusal);
 
   (await checks.weak).forEach((warning) => console.warn(warning));
 
-  const undeclared = await checks.undeclared;
+  const undeclaredCheck = await checks.undeclared;
 
-  if (typeof undeclared === 'string') return readyRefused({ product, sketch }, undeclared);
+  if (typeof undeclaredCheck === 'string') return readyRefused({ product, sketch }, undeclaredCheck);
+
+  const undeclared = reportReadyFindings(undeclaredCheck);
+
   if (undeclared.length > 0)
     return readyRefused(
       { product, sketch },
       `${undeclared.join('\n')}\n${sketch.target} draws controls no controls entry declares - declare them before ready`,
     );
 
-  const missing = await checks.missing;
+  const missingCheck = await checks.missing;
 
-  if (typeof missing === 'string') return readyRefused({ product, sketch }, missing);
+  if (typeof missingCheck === 'string') return readyRefused({ product, sketch }, missingCheck);
+
+  const missing = reportReadyFindings(missingCheck);
+
   if (missing.length > 0)
     return readyRefused(
       { product, sketch },
       `${missing.join('\n')}\n${sketch.target} drops a control state a completeness rule requires - draw it before ready`,
     );
 
-  const backdrops = await checks.backdrops;
+  const backdropsCheck = await checks.backdrops;
 
-  if (typeof backdrops === 'string') return readyRefused({ product, sketch }, backdrops);
+  if (typeof backdropsCheck === 'string') return readyRefused({ product, sketch }, backdropsCheck);
+
+  const backdrops = reportReadyFindings(backdropsCheck);
+
   if (backdrops.length > 0) return readyRefused({ product, sketch }, `${backdrops.join('\n')}\n${DEMO_BACKDROP_LINE}`);
 
   const compared = await checks.changes;
-  const fallbacks = Array.isArray(compared) ? variantInteractionFallbackLinesOf(compared) : [];
+  const fallbacks = Array.isArray(compared)
+    ? reportReadyFindings(
+        await readyLinesOf({
+          ...context,
+          product,
+          sketch: checked,
+          findings: variantInteractionFallbackFindingsOf(compared),
+        }),
+      )
+    : [];
 
   if (fallbacks.length > 0) return readyRefused({ product, sketch }, fallbacks.join('\n'));
 
@@ -1492,10 +1524,14 @@ const checkedAndReady = async (
 
   regions?.notes.forEach((note) => console.log(`region check not run: ${note}`));
 
-  if (regions && regions.lines.length > 0)
+  const regionRefusals = regions
+    ? reportReadyFindings(await readyLinesOf({ ...context, product, sketch: checked, findings: regions.findings }))
+    : [];
+
+  if (regionRefusals.length > 0)
     return readyRefused(
       { product, sketch },
-      `${regions.lines.join('\n')}\n${sketch.target} draws a region it does not claim elsewhere than the app - keep it where the app draws it, or hold its part in the variant, before ready`,
+      `${regionRefusals.join('\n')}\n${sketch.target} draws a region it does not claim elsewhere than the app - keep it where the app draws it, or hold its part in the variant, before ready`,
     );
 
   if (!existsSync(resolve(sketch.dir, SKETCH_FILE))) return goneFail(sketch);
@@ -1851,11 +1887,35 @@ const noteProblemsBefore = ({
     ),
   );
 
-const stateInnerRefusalsOf = (options: Parameters<typeof stateInnerLines>[0]) =>
-  stateInnerLines({
+const reportReadyFindings = ({ refusals, warnings }: ReadyFindingLines) => {
+  warnings.forEach((warning) => console.warn(warning));
+
+  return refusals;
+};
+
+const readyLinesOf = (options: VariantGapsOptions & { findings: ReadyFinding[] }) =>
+  readyFindingLinesOf({
     ...options,
-    onBefore: (entry) => noteProblemsBefore({ target: options.target, sketch: options.sketch, ...entry }),
+    load: (entry) => loadingOn(options, (server) => server.ssrLoadModule(productModuleIdOf(entry))),
   });
+
+const variantProblemLinesOf = (options: VariantGapsOptions & { variant: string; problems: Problem[] }) => {
+  const { variant, problems, target, product, sketch } = options;
+  const overlaid = problems.some(({ states }) => states?.length) ? overlaySketch({ product, sketch, variant }) : null;
+
+  return readyLinesOf({
+    ...options,
+    findings: problems.map((problem) => {
+      const line = `${sketch.target} ${variant}: ${problem.rule} ${relative(target, problem.file)}: ${problem.message}`;
+      const resolved = overlaid?.parts.find((part) => part.file === problem.file);
+      const part = problem.part ?? (resolved ? partKeyOf(resolved) : null);
+
+      return part && problem.states?.length
+        ? { line, scope: { part, variants: [variant], states: problem.states } }
+        : { line };
+    }),
+  });
+};
 
 const variantGateProblemsOf = async (options: {
   target: string;
@@ -1959,9 +2019,9 @@ type GapSource = {
 const addedGapLinesOf = async (
   options: VariantGapsOptions,
   { addedOf, partsOf = async (_, changed) => changed }: GapSource,
-): Promise<string[] | string> => {
+): Promise<ReadyFindingLines | string> => {
   const { sketch } = options;
-  const lines: string[] = [];
+  const findings: ReadyFinding[] = [];
 
   for (const variant of sketch.variants.filter((name) => !rejectionOf(sketch, name))) {
     const { changed } = mergePreviewOf({ product: options.product, sketch, variant });
@@ -1973,10 +2033,10 @@ const addedGapLinesOf = async (
 
     if ('unavailable' in added) return added.unavailable;
 
-    lines.push(...added.lines);
+    findings.push(...added.findings);
   }
 
-  return lines;
+  return readyLinesOf({ ...options, findings });
 };
 
 export const undeclaredLinesOf = (options: VariantGapsOptions) =>
@@ -2055,9 +2115,13 @@ const readyRefusalOf = async (
   const gateProblems = (
     await Promise.all(
       live.map(async ({ variant, problems }) =>
-        (await variantGateProblemsOf({ ...context, product, sketch, variant, problems })).map((problem) =>
-          lineOf(variant, problem),
-        ),
+        variantProblemLinesOf({
+          ...context,
+          product,
+          sketch,
+          variant,
+          problems: await variantGateProblemsOf({ ...context, product, sketch, variant, problems }),
+        }).then(reportReadyFindings),
       ),
     )
   ).flat();
@@ -2381,10 +2445,38 @@ export const renderedVariantsOf = async ({
     );
   const unbaselined =
     'unavailable' in drawnIssues ? [] : unbaselinedIssuesOf({ target, product, issues: drawnIssues.issues, print });
+  const issues = unbaselined.filter((issue) => !isEditOldIssue(issue));
+  const inherited = new Set<RenderIssue>();
+
+  for (const sketch of new Set(entries.map((entry) => entry.sketch))) {
+    const findings = issues.flatMap((issue) => {
+      if (issue.undrawn || issue.sketch?.target !== sketch.target || !sketch.targets.includes(issue.part)) return [];
+
+      const states = issue.states ?? (issue.state === '-' ? [] : [issue.state]);
+
+      return [{ issue, scope: { part: issue.part, variants: [issue.sketch.variant], states } }];
+    });
+
+    if (findings.length === 0) continue;
+
+    const { warnings } = await partitionReadyFindings({
+      product,
+      sketch,
+      findings,
+      load: (entry) =>
+        loadingOn({ target, config, warm: drawOn ?? warm }, (server) => server.ssrLoadModule(productModuleIdOf(entry))),
+    });
+
+    warnings.forEach(({ issue }) => inherited.add(issue));
+    groupedIssueLinesOf(warnings.map(({ issue }) => issue)).forEach((line) =>
+      print.warn(readyWarningLineOf(sketch, line)),
+    );
+  }
+
   const rendered =
     'unavailable' in drawnIssues
       ? drawnIssues
-      : { ...drawnIssues, issues: unbaselined.filter((issue) => !isEditOldIssue(issue)) };
+      : { ...drawnIssues, issues: issues.filter((issue) => !inherited.has(issue)) };
 
   groupedIssueLinesOf(unbaselined.filter(isEditOldIssue)).forEach((line) => print.log(`NOTE ${line} (there before)`));
 
@@ -2450,7 +2542,9 @@ const variantChangeProblems = async (options: {
 
   if (!Array.isArray(changes)) return { refusals: [], errors: [] };
 
-  const errors = variantInteractionFallbackLinesOf(changes);
+  const errors = reportReadyFindings(
+    await readyLinesOf({ ...shots, findings: variantInteractionFallbackFindingsOf(changes) }),
+  );
 
   if (!targetsInProduct(shots)) return { refusals: [], errors };
 
@@ -2624,13 +2718,18 @@ const checkedVariants = async (
       ...(typed.kind === 'unavailable' ? [{ rule: 'NO-TYPE-CHECKER', file: sketch.dir, message: typed.message }] : []),
     ];
 
-    for (const problem of all) {
-      console.error(
-        `${sketch.target} ${variant}: ${problem.rule} ${relative(target, problem.file)}: ${problem.message}`,
-      );
-    }
+    const findings = await variantProblemLinesOf({
+      ...context,
+      warm: context.shots,
+      product,
+      sketch,
+      variant,
+      problems: all,
+    });
+    const refusals = reportReadyFindings(findings);
 
-    failed ||= all.length > 0;
+    refusals.forEach((line) => console.error(line));
+    failed ||= refusals.length > 0;
     typeBroken ||= typed.kind !== 'ok';
   }
 
@@ -2714,33 +2813,24 @@ const checkedShots = async (
     }
 
     if (!failed && unloaded.length === 0) {
-      refuse(
-        await timedPhase('mark-drift', () => sampleMarkDriftLines({ target, config, product, sketch, warm: shots })),
-      );
-      const cases = await timedPhase('cases', () => missingCaseLines({ target, config, product, sketch, warm: shots }));
+      const options = { target, config, product, sketch, warm: shots };
+      const check = async (phase: string, linesOf: (shots: typeof options) => Promise<ReadyFindingLines>) =>
+        refuse(reportReadyFindings(await timedPhase(phase, () => linesOf(options))));
 
-      refuse(cases.refusals);
+      await check('mark-drift', sampleMarkDriftLines);
+
+      const cases = await timedPhase('cases', () => missingCaseLines(options));
+
+      refuse(reportReadyFindings(cases));
       cases.orders.forEach((order) => console.log(order));
-      refuse(await timedPhase('same-states', () => sameStateLines({ target, config, product, sketch, warm: shots })));
-      const backdrops = await timedPhase('demo-backdrop', () =>
-        demoBackdropLinesOf({ target, config, product, sketch, warm: shots }),
-      );
+      await check('same-states', sameStateLines);
 
-      refuse(typeof backdrops === 'string' ? [backdrops] : backdrops);
-      refuse(
-        await timedPhase('state-inner', () => stateInnerRefusalsOf({ target, config, product, sketch, warm: shots })),
-      );
-      refuse(
-        await timedPhase('interaction-round', () =>
-          interactionRoundLines({ target, config, product, sketch, warm: shots }),
-        ),
-      );
-      const repeated = await timedPhase('interaction-repeat', () =>
-        interactionRepeatLines({ target, config, product, sketch, warm: shots }),
-      );
+      const backdrops = await timedPhase('demo-backdrop', () => demoBackdropLinesOf(options));
 
-      refuse(repeated.refusals);
-      repeated.warnings.forEach((warning) => console.warn(warning));
+      refuse(typeof backdrops === 'string' ? [backdrops] : reportReadyFindings(backdrops));
+      await check('state-inner', stateInnerLines);
+      await check('interaction-round', interactionRoundLines);
+      await check('interaction-repeat', interactionRepeatLines);
       (
         await timedPhase('rest-like', () => restLikeStateWarnings({ target, config, product, sketch, warm: shots }))
       ).forEach((warning) => console.warn(warning));

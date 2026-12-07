@@ -2,6 +2,7 @@ import { INTERACTIONS } from '../../force-interactions';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { hasOwnedControls } from '../rules/state-inner';
 import { overlaySketch } from './overlay';
+import { ReadyFinding } from './ready-findings';
 import { rejectionOf, runningRoundOf, Sketch } from './sketch';
 import { restStatesOf, SketchPartLoader } from './unchanged-states';
 
@@ -44,6 +45,25 @@ export const drawnInteractionsOf = (definition: unknown): string[] => {
   );
 };
 
+const statesDrawingInteractionsOf = (definition: unknown, interactions: string[]): string[] => {
+  if (!isRecord(definition) || !isRecord(definition['states'])) return [];
+
+  const states = Object.keys(definition['states']);
+  const declared = definition['interactions'];
+
+  if (Array.isArray(declared) && interactions.some((interaction) => declared.includes(interaction))) return states;
+
+  const grid = definition['grid'];
+  const rows = isRecord(grid) && isRecord(grid['rows']) ? Object.values(grid['rows']).filter(isRecord) : [];
+  const cells = new Set(rows.flatMap((row) => interactions.map((interaction) => row[interaction])));
+
+  return states.filter(
+    (state) =>
+      cells.has(state) ||
+      interactions.some((interaction) => state === interaction || state.endsWith(`-${interaction}`)),
+  );
+};
+
 /** The targets of a sketch that are new parts: their first round draws them only at rest. */
 export const freshTargetsOf = (options: { product: ResolvedProduct; sketch: Pick<Sketch, 'targets'> }): string[] => {
   const known = new Set(options.product.parts.map(partKeyOf));
@@ -58,28 +78,17 @@ const UNPAIRED_FIX =
 const loadedDefinitionOf = async (load: SketchPartLoader, options: Parameters<SketchPartLoader>[0]): Promise<unknown> =>
   ((await load(options).catch(() => null)) as { default?: unknown } | null)?.default;
 
-/** The unpaired interaction states of an edit that the merged part does not already draw the same way. */
-const editedUnpairedStatesOf = (definition: unknown, merged: unknown): string[] => {
-  const before = isRecord(merged) && isRecord(merged['states']) ? merged['states'] : {};
-  const after = isRecord(definition) && isRecord(definition['states']) ? definition['states'] : {};
-  const unpairedBefore = new Set(unpairedInteractionStatesOf(merged));
-
-  return unpairedInteractionStatesOf(definition).filter(
-    (state) => !unpairedBefore.has(state) || JSON.stringify(before[state]) !== JSON.stringify(after[state]),
-  );
-};
-
-export const interactionRoundLinesOf = async (options: {
+export const interactionRoundFindingsOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   load: SketchPartLoader;
-}): Promise<string[]> => {
+}): Promise<ReadyFinding[]> => {
   const { product, sketch, load } = options;
   const fresh = new Set(freshTargetsOf({ product, sketch }));
   const round = runningRoundOf(sketch);
   const drops = round.drops ?? [];
   const first = sketch.rounds.length === 1;
-  const lines: string[] = [];
+  const findings: ReadyFinding[] = [];
 
   const live = sketch.variants.filter(
     (variant) => !rejectionOf(sketch, variant) && sketch.variantInfo[variant]?.round === round.key,
@@ -99,18 +108,17 @@ export const interactionRoundLinesOf = async (options: {
         sketch: { target: sketch.target, variant },
       });
       const prefix = `${INTERACTION_ROUND_RULE} ${sketch.target} ${variant} ${target}:`;
+      const report = (message: string, states: string[] = []) =>
+        findings.push({ line: `${prefix} ${message}`, scope: { part: target, variants: [variant], states } });
 
       if (!fresh.has(target)) {
-        const merged = product.parts.find((entry) => partKeyOf(entry) === target);
-        const edited = editedUnpairedStatesOf(
-          definition,
-          merged ? await loadedDefinitionOf(load, { file: merged.file, product: product.name, sketch: null }) : null,
-        );
+        const unpaired = unpairedInteractionStatesOf(definition);
 
-        if (edited.length > 0 && (await hasOwnedControls({ own: target, definition })))
-          lines.push(
-            `${prefix} the edit writes ${edited.join(', ')} beside no rest state in a grid row, so \`sketch ready\` ` +
+        if (unpaired.length > 0 && (await hasOwnedControls({ own: target, definition })))
+          report(
+            `the edit writes ${unpaired.join(', ')} beside no rest state in a grid row, so \`sketch ready\` ` +
               `cannot compare them with rest - ${UNPAIRED_FIX}`,
+            unpaired,
           );
 
         continue;
@@ -126,11 +134,12 @@ export const interactionRoundLinesOf = async (options: {
       if (droppedButDrawn.length > 0) {
         const kept = drops.filter((interaction) => !droppedButDrawn.includes(interaction));
 
-        lines.push(
-          `${prefix} round ${round.key} drops ${droppedButDrawn.join(', ')}, but this variant draws ` +
+        report(
+          `round ${round.key} drops ${droppedButDrawn.join(', ')}, but this variant draws ` +
             `${droppedButDrawn.length === 1 ? 'it' : 'them'} - a drop is for an interaction the part cannot have: ` +
             `remove the drop with \`sketch round ${sketch.target} ${round.key} --drops ` +
             `${kept.length > 0 ? kept.join(',') : "''"}\`, or remove the ${droppedButDrawn.join(', ')} states`,
+          statesDrawingInteractionsOf(definition, droppedButDrawn),
         );
       }
 
@@ -139,25 +148,27 @@ export const interactionRoundLinesOf = async (options: {
       const own = await hasOwnedControls({ own: target, definition });
 
       if (own && unpaired.length > 0)
-        lines.push(
-          `${prefix} ${unpaired.join(', ')} stand beside no rest state in a grid row, so \`sketch ready\` cannot ` +
+        report(
+          `${unpaired.join(', ')} stand beside no rest state in a grid row, so \`sketch ready\` cannot ` +
             `compare them with rest - ${UNPAIRED_FIX}`,
+          unpaired,
         );
 
       if (first ? drawn.length === 0 : missing.length === 0) continue;
 
       if (first)
-        lines.push(
-          `${prefix} the first round of a new part draws only rest, one state per content, but it draws ` +
+        report(
+          'the first round of a new part draws only rest, one state per content, but it draws ' +
             `${drawn.join(', ')} - remove them` +
             (own
               ? `; once the user picks a base variant, open a second round from it ` +
                 `with \`sketch variant ${sketch.target} <key> --from <picked> --round <title> --note <why>\` and draw them there`
               : ''),
+          statesDrawingInteractionsOf(definition, drawn),
         );
       else if (own)
-        lines.push(
-          `${prefix} round ${round.key} draws the interactions of the picked base, but it lacks ` +
+        report(
+          `round ${round.key} draws the interactions of the picked base, but it lacks ` +
             `${missing.join(', ')} - draw them (interactionRows or \`interactions\`, a disabled row), or drop ` +
             `the ones the part cannot have with \`sketch round ${sketch.target} ${round.key} --drops ` +
             `${missing.join(',')}\``,
@@ -165,5 +176,5 @@ export const interactionRoundLinesOf = async (options: {
     }
   }
 
-  return lines;
+  return findings;
 };

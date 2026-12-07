@@ -4,6 +4,7 @@ import { PictureOf } from './merge-compare';
 import { decodePng } from './system/part-compare';
 import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { overlaySketch } from './system/sketch/overlay';
+import { ReadyFinding, ReadyFindingLines, readyFindingLinesOf } from './system/sketch/ready-findings';
 import { rejectionOf, Sketch } from './system/sketch/sketch';
 import { framesOf, SketchPartLoader } from './system/sketch/unchanged-states';
 import { productModuleIdOf } from './system/system-modules';
@@ -59,14 +60,14 @@ const requiredByGridOf = (definition: Record<string, unknown>) => {
  * different. The rest cell of a grid row is not paired with a state outside its row: the grid needs that cell as the
  * rest its interactions are drawn against, even where it draws like another state.
  */
-export const sameStateLinesOf = async (options: {
+export const sameStateFindingsOf = async (options: {
   product: ResolvedProduct;
   sketch: Sketch;
   load: SketchPartLoader;
   pictureOf: PictureOf;
-}): Promise<string[]> => {
+}): Promise<ReadyFinding[]> => {
   const { product, sketch, load, pictureOf } = options;
-  const lines: string[] = [];
+  const findings: ReadyFinding[] = [];
 
   for (const variant of sketch.variants.filter((entry) => !rejectionOf(sketch, entry)))
     for (const target of sketch.targets) {
@@ -121,33 +122,40 @@ export const sameStateLinesOf = async (options: {
       }
 
       for (const [one, other] of pairs)
-        lines.push(
-          `${sketch.target} ${variant}: ${target} ${one} draws the same as ${other} ` +
+        findings.push({
+          line:
+            `${sketch.target} ${variant}: ${target} ${one} draws the same as ${other} ` +
             'in every frame - give one a change the user sees, or drop it',
-        );
+          scope: { part: target, variants: [variant], states: [one, other] },
+        });
     }
 
-  return lines;
+  return findings;
 };
 
-/** Shoots every state of each target of each live variant on a render server; see `sameStateLinesOf`. */
+/** Shoots every state of each target of each live variant on a render server; see `sameStateFindingsOf`. */
 export const sameStateLines = async (options: {
   target: string;
   config: DesignConfig;
   product: ResolvedProduct;
   sketch: Sketch;
   warm?: WarmDraw;
-}): Promise<string[]> => {
+}): Promise<ReadyFindingLines> => {
   try {
-    return await drawingOn(options, ({ server, base, queue }) =>
-      sameStateLinesOf({
-        product: options.product,
-        sketch: options.sketch,
-        load: ({ file, product, sketch }) => server.ssrLoadModule(productModuleIdOf({ file, product, sketch })),
-        pictureOf: shooterOf(options, { base, queue, server }).pictureOf,
-      }),
-    );
+    return await drawingOn(options, async (drawing) => {
+      const loaded = {
+        ...options,
+        load: (({ file, product, sketch }) =>
+          drawing.server.ssrLoadModule(productModuleIdOf({ file, product, sketch }))) satisfies SketchPartLoader,
+        pictureOf: shooterOf(options, drawing).pictureOf,
+      };
+
+      return readyFindingLinesOf({ ...loaded, findings: await sameStateFindingsOf(loaded) });
+    });
   } catch (error) {
-    return [couldNotRenderText(options.sketch.target, error instanceof Error ? error.message : String(error))];
+    return {
+      refusals: [couldNotRenderText(options.sketch.target, error instanceof Error ? error.message : String(error))],
+      warnings: [],
+    };
   }
 };

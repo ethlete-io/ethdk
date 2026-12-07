@@ -30,10 +30,13 @@ export const badMotionsOf = (product: ResolvedProduct): Problem[] =>
             [from, to].flatMap((state) =>
               state !== null && !states.includes(state)
                 ? [
-                    problem(
-                      'MOTION-STATE',
-                      `motion "${name}" runs to or from "${state}", which is no state of the part`,
-                    ),
+                    {
+                      ...problem(
+                        'MOTION-STATE',
+                        `motion "${name}" runs to or from "${state}", which is no state of the part`,
+                      ),
+                      states: [from, to].filter((entry) => entry !== null),
+                    },
                   ]
                 : [],
             ),
@@ -94,7 +97,7 @@ export const badUnreachableOf = (product: ResolvedProduct): Problem[] =>
                   ),
                 )
             : []),
-        ];
+        ].map((found) => ({ ...found, states: [from, to] }));
       }),
     ];
   });

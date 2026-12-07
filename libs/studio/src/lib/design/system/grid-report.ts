@@ -46,30 +46,36 @@ const coverageWarningsOf = (columns: string[], rows: [string, unknown][]) => {
   ];
 };
 
+type GridProblem = { state: string; detail: string };
+
 export const gridReportOf = (
   grid: unknown,
   states: string[],
-): { line: string; problems: string[]; warnings: string[] } | null => {
+): { line: string; problems: GridProblem[]; warnings: string[] } | null => {
   if (!isRecord(grid) || !Array.isArray(grid['columns']) || !isRecord(grid['rows'])) return null;
 
   const columns = grid['columns'].filter((column): column is string => typeof column === 'string');
   const rows = Object.entries(grid['rows']);
   const cellsOf = new Map<string, string[]>();
-  const problems: string[] = [];
+  const problems: GridProblem[] = [];
 
   for (const [row, cells] of rows)
     for (const column of columns) {
       const state = isRecord(cells) ? cells[column] : undefined;
 
       if (typeof state !== 'string') continue;
-      if (!states.includes(state)) problems.push(`grid cell ${row} ${column} names ${state}, which is no state`);
+      if (!states.includes(state))
+        problems.push({ state, detail: `grid cell ${row} ${column} names ${state}, which is no state` });
       else cellsOf.set(state, [...(cellsOf.get(state) ?? []), `${row} ${column}`]);
     }
 
   const twice = [...cellsOf].flatMap(([state, cells]) =>
     cells.length > 1
       ? [
-          `grid names the state ${state} ${cells.length === 2 ? 'twice' : `${cells.length} times`} (${cells.join(', ')})`,
+          {
+            state,
+            detail: `grid names the state ${state} ${cells.length === 2 ? 'twice' : `${cells.length} times`} (${cells.join(', ')})`,
+          },
         ]
       : [],
   );

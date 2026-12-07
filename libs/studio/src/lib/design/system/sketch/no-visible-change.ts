@@ -7,6 +7,7 @@ import { EDIT_NEW, EDIT_OLD } from './edit-old-base';
 import { mergePreviewOf } from './merge-preview';
 import { isEditSketch } from './merged-parts';
 import { overlaySketch } from './overlay';
+import { ReadyFinding } from './ready-findings';
 import { rejectionOf, Sketch, variantDirOf } from './sketch';
 import { SketchPartLoader, unchangedStatesOf } from './unchanged-states';
 import { VariantChange, VariantInteractionFallback } from './viewed-shots';
@@ -294,13 +295,14 @@ export const noChangedStateLinesOf = (options: {
   );
 };
 
-export const variantInteractionFallbackLinesOf = (changes: VariantChange[]): string[] =>
+export const variantInteractionFallbackFindingsOf = (changes: VariantChange[]): ReadyFinding[] =>
   changes.flatMap(({ variant, interactionFallbacks = [] }) =>
-    interactionFallbacks.map(
-      ({ part, state, rest }) =>
+    interactionFallbacks.map(({ part, state, rest }) => ({
+      line:
         `VARIANT-INTERACTION-FALLBACK variant ${variant} of ${part}: ${state} falls back to the SDK after changing ${rest} - ` +
         `draw ${state} with the variant’s rest look`,
-    ),
+      scope: { part, variants: [variant], states: [state, rest] },
+    })),
   );
 
 /** One `CHANGED STATES` line per live variant: how many states it draws differently from the design. */

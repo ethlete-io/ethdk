@@ -898,6 +898,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
 
       await write(target, 'hold', 'components/button', '--until', 'the round is picked', '--product', 'acme');
       markLegacyWithdrawal(target);
+      vi.spyOn(console, 'warn').mockImplementation((line: unknown) => void lines.push(String(line)));
       vi.mocked(renderIssuesOf).mockImplementationOnce(async ({ jobs }) => ({
         issues: jobs
           .filter((job) => job.sketch?.variant === 'b')
@@ -916,8 +917,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
         drawn: [],
       }));
 
-      expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(1);
-      expect(lines.some((line) => line.includes('CLIPPED'))).toBe(true);
+      expect(await run(target, 'check', 'components/button', '--product', 'acme')).toBe(0);
+      expect(lines.some((line) => line.startsWith('WARNING') && line.includes('CLIPPED'))).toBe(true);
       expect(lines.some((line) => line.startsWith('NOTE components/button b: withdrawn'))).toBe(false);
     });
   });

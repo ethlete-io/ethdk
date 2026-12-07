@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { cpSync, mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { describe, expect, it, vi } from 'vitest';
 import { markNamed, markPart } from '../../../../../design/mark-part';
+import { readConfig } from '../../design-config';
+import { sampleMarkDriftLines } from '../../ready-shots';
+import { DesignServer } from '../../warm-draw';
+import { resolveProduct } from '../resolve-product';
+import { sketchOfModuleId } from '../system-modules';
 import { sampleMarkDriftLineOf, sampleMarkDriftsOf } from './sample-mark-drift';
+import { createSketch, Sketch } from './sketch';
 
 type CellProps = { sample?: string; state: string; same?: boolean; look?: string; place?: string };
 
@@ -71,5 +80,46 @@ describe('sampleMarkDriftsOf', () => {
     expect(Object.getOwnPropertySymbols(globalThis).some((symbol) => symbol.description?.includes('samples'))).toBe(
       false,
     );
+  });
+});
+
+describe('SAMPLE-MARK-DRIFT on a change sketch', () => {
+  it.each([false, true])('classifies drift when one of the compared states changed: %s', async (changed) => {
+    const target = mkdtempSync(join(tmpdir(), 'cli-design-sample-mark-drift-'));
+
+    cpSync(join(__dirname, '..', '__fixtures__'), target, { recursive: true });
+
+    const config = readConfig(target)!;
+    const product = resolveProduct({ target, name: 'acme', config: config.products?.['acme'] ?? {} });
+    const sketch = createSketch({
+      product,
+      sketch: { layer: 'pages', name: 'home', sketch: 'layout' },
+      variants: ['a'],
+    }) as Sketch;
+    const before = page({ narrow: {}, wide: { steady: ['hover'] }, other: { unnamed: true } });
+    const after = page({
+      narrow: {},
+      wide: { steady: ['hover'], ...(changed ? { place: 'grid-column: 2' } : {}) },
+      other: { unnamed: true, place: 'grid-column: 2' },
+    });
+    const server = {
+      ssrLoadModule: async (id: string) => ({ default: sketchOfModuleId(id) ? after : before }),
+    } as unknown as DesignServer;
+    const line =
+      'SAMPLE-MARK-DRIFT pages/home@layout a pages/home: elements/cell "a hover" draws same=false look="rounded" in ' +
+      'narrow but same=true look="" in wide - give it the same marks in every state, or another id where the state shows another sample';
+
+    const result = await sampleMarkDriftLines({
+      target,
+      config,
+      product,
+      sketch,
+      warm: { server: async () => server, queue: vi.fn() },
+    });
+
+    expect(result).toEqual({
+      refusals: changed ? [line] : [],
+      warnings: changed ? [] : [`WARNING ${line} (merged, pages/home@layout leaves these states unchanged)`],
+    });
   });
 });

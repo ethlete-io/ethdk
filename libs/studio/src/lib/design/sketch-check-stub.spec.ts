@@ -9,7 +9,7 @@ vi.mock('./typecheck', async (importOriginal) => ({
   typecheckAsync: async () => ({ kind: 'ok' }),
 }));
 
-vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async () => ({ refusals: [], warnings: [] })) }));
 
 vi.mock('./ready-shots', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./ready-shots')>()),

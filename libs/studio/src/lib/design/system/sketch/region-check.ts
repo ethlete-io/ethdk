@@ -8,6 +8,7 @@ import { Region, RegionDelta, regionDeltaLineOf, regionDeltasOf } from '../regio
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { partSelectorsOf } from '../uncovered-regions';
 import { rejectionOf, Sketch, variantDirOf } from './sketch';
+import { ReadyFinding } from './ready-findings';
 
 /** The parts a variant claims to change: the sketch's targets and every part file the variant holds. */
 export const claimedPartsOf = (sketch: Sketch, variant: string) =>
@@ -42,7 +43,7 @@ const needsAppComparison = (options: { merged: DesignRegions; variant: DesignReg
   });
 };
 
-export type RegionCheck = { lines: string[]; notes: string[] };
+export type RegionCheck = { findings: ReadyFinding[]; notes: string[] };
 
 /**
  * Compares, for each live variant of a page sketch whose page implements an app component and has live states, the
@@ -62,7 +63,7 @@ export const sketchRegionCheckOf = async (options: {
 }): Promise<RegionCheck> => {
   const { target, config, product, sketch } = options;
   const part = partKeyOf(sketch);
-  const none: RegionCheck = { lines: [], notes: [] };
+  const none: RegionCheck = { findings: [], notes: [] };
 
   if (!part.startsWith('pages/') || !partSelectorsOf({ target, product }).some((entry) => entry.name === part))
     return none;
@@ -102,7 +103,7 @@ export const sketchRegionCheckOf = async (options: {
     url: undefined,
     start: options.start,
     run: async (url, root) => {
-      const found: RegionCheck = { lines: [], notes: [] };
+      const found: RegionCheck = { findings: [], notes: [] };
       const mergedAppShots = new Map<string, LiveAppShot>();
       const shootOf = (sketched: string | null, appShots: AppShots) =>
         (options.shoot ?? shootLiveStates)({
@@ -160,10 +161,13 @@ export const sketchRegionCheckOf = async (options: {
           const deltas = state.regions ? regionDeltasOf(state.regions) : [];
           const before = mergedRegionsOf(state.state);
 
-          found.lines.push(
+          found.findings.push(
             ...deltas
               .filter((delta) => !claims?.has(delta.name) && !drawnBefore(before, delta))
-              .map((delta) => `variant ${variant} ${state.state}: ${regionDeltaLineOf(delta)}`),
+              .map((delta) => ({
+                line: `variant ${variant} ${state.state}: ${regionDeltaLineOf(delta)}`,
+                scope: { part, variants: [variant], states: [state.state] },
+              })),
           );
         }
       });
@@ -172,5 +176,5 @@ export const sketchRegionCheckOf = async (options: {
     },
   });
 
-  return typeof checked === 'string' ? { lines: [], notes: [checked] } : checked;
+  return typeof checked === 'string' ? { findings: [], notes: [checked] } : checked;
 };

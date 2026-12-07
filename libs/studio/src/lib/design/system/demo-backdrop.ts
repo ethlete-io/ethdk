@@ -34,6 +34,7 @@ export const demoBackdropGapsOf = (options: { part: string; frames: SeenFrame[] 
     {
       code: 'DEMO-BACKDROP',
       target: options.part,
+      states,
       detail: `${states.join(', ')}: the part root ${first.path} paints the surface it sits on (${first.fill}), a demo backdrop the app part does not draw - drop the fill from the drawing and let the part stay transparent`,
     },
   ];

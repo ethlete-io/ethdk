@@ -4,7 +4,7 @@ import { join, resolve } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { designSketch } from './sketch-command';
 
-vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async () => ({ refusals: [], warnings: [] })) }));
 
 vi.mock('./ready-shots', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./ready-shots')>()),

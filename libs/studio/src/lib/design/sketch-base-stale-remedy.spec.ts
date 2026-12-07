@@ -11,16 +11,16 @@ import { decideSketch, listSketches, markSketchReady, Sketch } from './system/sk
 import { originOf } from './system/write-origin';
 import { gitExec } from '@ethlete/cli-core/git-test-env.fixtures';
 
-vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async () => ({ refusals: [], warnings: [] })) }));
 
 vi.mock('./ready-shots', () => ({
   aktuellPlaceholderWarnings: vi.fn(async (): Promise<string[]> => []),
   restLikeStateWarnings: vi.fn(async (): Promise<string[]> => []),
   identicalRenderLines: vi.fn(async (): Promise<string[]> => []),
-  sampleMarkDriftLines: vi.fn(async (): Promise<string[]> => []),
-  stateInnerLines: vi.fn(async (): Promise<string[]> => []),
+  sampleMarkDriftLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
+  stateInnerLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
   interactionRepeatLines: vi.fn(async () => ({ refusals: [] as string[], warnings: [] as string[] })),
-  interactionRoundLines: vi.fn(async (): Promise<string[]> => []),
+  interactionRoundLines: vi.fn(async () => ({ refusals: [], warnings: [] })),
   weakStateWarnings: vi.fn(async (): Promise<string[]> => []),
   sketchRenderLines: vi.fn(async () => ({ refusals: [] as string[], warnings: [] as string[] })),
   identicalRenders: vi.fn(async (): Promise<{ variant: string; sibling: string | null; line: string }[]> => []),

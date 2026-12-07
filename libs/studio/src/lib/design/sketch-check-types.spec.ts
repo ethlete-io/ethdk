@@ -7,7 +7,7 @@ import { createSketch, variantDirOf } from './system/sketch/sketch';
 import { readConfig } from './design-config';
 import { designSketch } from './sketch-command';
 
-vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock('./same-states', () => ({ sameStateLines: vi.fn(async () => ({ refusals: [], warnings: [] })) }));
 
 vi.mock('./ready-shots', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./ready-shots')>()),

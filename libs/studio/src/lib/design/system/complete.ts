@@ -25,6 +25,7 @@ import { partKeyOf, ResolvedPart, ResolvedProduct } from './resolve-product';
 import { changedSharesOf } from '../contact-sheet';
 import { partHashOf } from './sketch/baseline';
 import { readMerged } from './sketch/merged-parts';
+import { ReadyFinding } from './sketch/ready-findings';
 import { INSPECTS_AT_ONCE, renderErrorDetailOf } from './render-check';
 import { createSystemModules, productModuleIdOf, SketchVariant, SystemModules } from './system-modules';
 import { ListedException, readExceptions, withExceptions } from './exceptions';
@@ -48,7 +49,7 @@ import {
 } from './served-cache';
 
 /** One requirement of a part that `design complete` finds without evidence. `target` is `<part>[.<control>[.<requirement>]]`. */
-export type CompletenessGap = { code: string; target: string; detail: string };
+export type CompletenessGap = { code: string; target: string; detail: string; states?: string[] };
 
 /** A box in the pixels of a drawn frame, as its `/__design/shot` picture shows it. */
 export type FrameBox = { x: number; y: number; width: number; height: number };
@@ -314,6 +315,7 @@ export const controlStateGapsOf = (options: {
   return [...elements].map(([element, shown]) => ({
     code: 'CONTROL-STATE',
     target: part,
+    states: shown,
     detail: `${shown.length === 1 ? 'state' : 'states'} ${statesShownOf(shown)} draw${shown.length === 1 ? 's' : ''} an interaction (hover, focus, pressed, active or selected), which only a control part draws, and ${why} - ${fixOf(element)} and draw ${shown.length === 1 ? 'this state' : 'these states'} there`,
   }));
 };
@@ -411,6 +413,7 @@ const discoveryGapsOf = (options: {
         ? {
             code: 'CONTROL-UNDECLARED',
             target: part,
+            states,
             detail: `${where} - ${
               NATIVE_CONTROLS.includes(found.what)
                 ? 'mark it with control(markup, name) from @ethlete/components/design/control and declare the name in controls'
@@ -2201,6 +2204,11 @@ export const partsCompletenessOf = async (options: {
   }
 };
 
+const gapFindingOf = (gap: CompletenessGap, variant: string): ReadyFinding => ({
+  line: `${completenessGapLineOf(gap)} (variant ${variant})`,
+  ...(gap.states ? { scope: { part: gap.target, variants: [variant], states: gap.states } } : {}),
+});
+
 /**
  * The `CONTROL-UNDECLARED` gaps a sketch variant adds to `parts`: a control it draws at rest that no `controls`
  * entry declares and the merged part does not draw undeclared either. Answers the gap lines, or why it could not draw.
@@ -2212,7 +2220,7 @@ export const addedUndeclaredControlsOf = async (options: {
   sketch: SketchVariant;
   parts: string[];
   warm?: WarmDraw;
-}): Promise<{ lines: string[] } | { unavailable: string }> => {
+}): Promise<{ findings: ReadyFinding[] } | { unavailable: string }> => {
   const { target, config, product, sketch, parts, warm } = options;
   const drawn = await partsCompletenessOf({
     target,
@@ -2243,16 +2251,14 @@ export const addedUndeclaredControlsOf = async (options: {
 
   if (before && 'unavailable' in before) return before;
 
-  const lines = [...failed].flatMap(([part, gaps]) => {
+  const findings = [...failed].flatMap(([part, gaps]) => {
     const known = before?.gaps.get(part);
     const details = new Set(Array.isArray(known) ? known.map((gap) => gap.detail) : []);
 
-    return gaps
-      .filter((gap) => !details.has(gap.detail))
-      .map((gap) => `${completenessGapLineOf(gap)} (variant ${sketch.variant})`);
+    return gaps.filter((gap) => !details.has(gap.detail)).map((gap) => gapFindingOf(gap, sketch.variant));
   });
 
-  return { lines };
+  return { findings };
 };
 
 /**
@@ -2266,7 +2272,7 @@ export const addedDemoBackdropsOf = async (options: {
   sketch: SketchVariant;
   parts: string[];
   warm?: WarmDraw;
-}): Promise<{ lines: string[] } | { unavailable: string }> => {
+}): Promise<{ findings: ReadyFinding[] } | { unavailable: string }> => {
   const { target, config, product, sketch, parts, warm } = options;
   const backdropsOf = (gaps: CompletenessGap[] | string | undefined) =>
     Array.isArray(gaps) ? gaps.filter((gap) => gap.code === 'DEMO-BACKDROP') : [];
@@ -2292,13 +2298,11 @@ export const addedDemoBackdropsOf = async (options: {
 
   if (before && 'unavailable' in before) return before;
 
-  const lines = painted
+  const findings = painted
     .filter((part) => backdropsOf(before?.gaps.get(part)).length === 0)
-    .flatMap((part) =>
-      backdropsOf(drawn.gaps.get(part)).map((gap) => `${completenessGapLineOf(gap)} (variant ${sketch.variant})`),
-    );
+    .flatMap((part) => backdropsOf(drawn.gaps.get(part)).map((gap) => gapFindingOf(gap, sketch.variant)));
 
-  return { lines };
+  return { findings };
 };
 
 const missingStateGapsOf = (gaps: CompletenessGap[] | string | undefined) =>
@@ -2315,14 +2319,14 @@ export const addedMissingStatesOf = async (options: {
   sketch: SketchVariant;
   parts: string[];
   warm?: WarmDraw;
-}): Promise<{ lines: string[] } | { unavailable: string }> => {
+}): Promise<{ findings: ReadyFinding[] } | { unavailable: string }> => {
   const { target, config, product, sketch, warm } = options;
   const parts = product.parts
     .filter((part) => part.layer !== 'pages' && part.layer !== 'foundations')
     .map(partKeyOf)
     .filter((key) => options.parts.includes(key));
 
-  if (parts.length === 0) return { lines: [] };
+  if (parts.length === 0) return { findings: [] };
 
   const drawn = await partsCompletenessOf({ target, config, product, parts, sketch, warm, missingStatesOnly: true });
 
@@ -2334,7 +2338,7 @@ export const addedMissingStatesOf = async (options: {
     return gaps && gaps.length > 0 ? [{ part, gaps }] : [];
   });
 
-  if (missing.length === 0) return { lines: [] };
+  if (missing.length === 0) return { findings: [] };
 
   const before = await partsCompletenessOf({
     target,
@@ -2348,7 +2352,7 @@ export const addedMissingStatesOf = async (options: {
 
   if ('unavailable' in before) return before;
 
-  const lines = missing.flatMap(({ part, gaps }) => {
+  const findings = missing.flatMap(({ part, gaps }) => {
     const merged = missingStateGapsOf(before.gaps.get(part));
 
     if (!merged) return [];
@@ -2356,10 +2360,16 @@ export const addedMissingStatesOf = async (options: {
     const known = new Set(merged.map((gap) => gap.target));
 
     return [...new Map(gaps.filter((gap) => !known.has(gap.target)).map((gap) => [gap.target, gap])).values()].map(
-      (gap) =>
-        `MISSING-STATE ${part}: variant ${sketch.variant} drops state ${gap.target.slice(part.length + 1)} the rule requires - ${completenessGapLineOf(gap)}`,
+      (gap) => {
+        const state = gap.target.slice(part.length + 1);
+
+        return {
+          line: `MISSING-STATE ${part}: variant ${sketch.variant} drops state ${state} the rule requires - ${completenessGapLineOf(gap)}`,
+          scope: { part, variants: [sketch.variant], states: [state] },
+        };
+      },
     );
   });
 
-  return { lines };
+  return { findings };
 };

@@ -5,13 +5,14 @@ import { onGroundOf } from '../part-compare';
 import { BoxOf } from '../../variant-diff';
 import { inOrderAtOnce } from '../in-order-at-once';
 import { EDIT_NEW } from './edit-old-base';
-import { alikePairLinesOf, lookAlikeWarningsOf } from './look-alike';
-import { referenceElementLinesOf, referenceShapeWarningsOf } from './reference-look';
+import { alikePairFindingsOf, lookAlikeWarningsOf } from './look-alike';
+import { referenceElementFindingsOf, referenceShapeWarningsOf } from './reference-look';
 import { readPartModule } from '../list-system';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { SketchVariant } from '../system-modules';
 import { isEditSketch } from './merged-parts';
 import { overlaySketch } from './overlay';
+import { ReadyFinding } from './ready-findings';
 import { rejectionOf, Sketch } from './sketch';
 import { framesOf, SketchPartLoader } from './unchanged-states';
 
@@ -101,15 +102,16 @@ const firstChangeOf = async (boxOf: BoxOf, pair: { drawn: Drawn; current: Drawn 
 
 const likeOf = (drawn: Drawn) => (drawn.name === AKTUELL ? AKTUELL : `variant ${drawn.name}`);
 
-export type IdenticalRender = { variant: string; sibling: string | null; everyState: boolean; line: string };
+export type IdenticalRender = ReadyFinding & { variant: string; sibling: string | null; everyState: boolean };
 
 const refusalsOf = async (options: {
   variants: Drawn[];
   current: Drawn | null;
   of: string;
+  part: string;
   boxOf: BoxOf;
 }): Promise<IdenticalRender[]> => {
-  const { variants, current, of, boxOf } = options;
+  const { variants, current, of, part, boxOf } = options;
   const refusals: IdenticalRender[] = [];
 
   for (const [index, drawn] of variants.entries()) {
@@ -140,6 +142,7 @@ const refusalsOf = async (options: {
           variant: drawn.name,
           sibling: like.other.name === AKTUELL ? null : like.other.name,
           everyState: false,
+          scope: { part, variants: [drawn.name, like.other.name], states: [shown.state, like.first.state] },
           line: `variant ${drawn.name}${of} first changes ${shown.state}, which draws the same pixels as ${likeOf(like.other)} draws at its first change ${like.first.state}, so the Studio sketch view shows identical frames - redraw it`,
         });
 
@@ -150,6 +153,11 @@ const refusalsOf = async (options: {
       variant: drawn.name,
       sibling: twin.name === AKTUELL ? null : twin.name,
       everyState: true,
+      scope: {
+        part,
+        variants: twin.name === AKTUELL ? [drawn.name] : [drawn.name, twin.name],
+        states: [...drawn.states.keys()],
+      },
       line: `variant ${drawn.name}${of} draws the same pixels as ${likeOf(twin)} in every state (${[...drawn.states.keys()].join(', ')}) - it adds nothing visible: redraw it`,
     });
   }
@@ -187,8 +195,8 @@ export const identicalRendersOf = async (options: Omit<Parameters<typeof sketchR
   (await sketchRendersOf(options)).identical;
 
 /**
- * The variants `identicalRendersOf` names, the refusals of `alikePairLinesOf` for the pairs not named there and of
- * `referenceElementLinesOf` for the variants that keep a reference look and, with `lookAlike`, the warnings of `lookAlikeWarningsOf` for each target, from one shot of each state.
+ * The variants `identicalRendersOf` names, the refusals of `alikePairFindingsOf` for the pairs not named there and of
+ * `referenceElementFindingsOf` for the variants that keep a reference look and, with `lookAlike`, the warnings of `lookAlikeWarningsOf` for each target, from one shot of each state.
  */
 export const sketchRendersOf = async (options: {
   product: ResolvedProduct;
@@ -198,11 +206,11 @@ export const sketchRendersOf = async (options: {
   boxOf: BoxOf;
   lookAlike?: boolean;
   listWidth?: number;
-}): Promise<{ identical: IdenticalRender[]; lookAlike: string[]; alike: string[]; dropped: string[] }> => {
+}): Promise<{ identical: IdenticalRender[]; lookAlike: string[]; alike: ReadyFinding[]; dropped: ReadyFinding[] }> => {
   const { product, sketch, load, pictureOf, boxOf } = options;
   const lookAlike: string[] = [];
-  const alike: string[] = [];
-  const dropped: string[] = [];
+  const alike: ReadyFinding[] = [];
+  const dropped: ReadyFinding[] = [];
   const live = sketch.variants.filter((variant) => !rejectionOf(sketch, variant));
   const loadOnly = live.length < 2 && !options.lookAlike && !sketch.reference?.keeps?.length;
   const found: IdenticalRender[] = [];
@@ -238,7 +246,7 @@ export const sketchRendersOf = async (options: {
     if (loadOnly) continue;
 
     if (part === sketch.target)
-      dropped.push(...referenceElementLinesOf({ sketch, productDir: product.dir, part: sketch.target, variants }));
+      dropped.push(...referenceElementFindingsOf({ sketch, productDir: product.dir, part: sketch.target, variants }));
 
     const file = product.parts.find((entry) => partKeyOf(entry) === part)?.file;
     const drawnNow = file ? await drawingOf({ product, part, file, sketch: null, load, pictureOf }) : null;
@@ -261,12 +269,13 @@ export const sketchRendersOf = async (options: {
           : []),
       );
 
-    const refusals = await refusalsOf({ variants, current, of, boxOf });
+    const refusals = await refusalsOf({ variants, current, of, part, boxOf });
 
     for (const render of refusals) found.push({ ...render, line: `${sketch.target} ${render.line}` });
 
     alike.push(
-      ...(await alikePairLinesOf({
+      ...(await alikePairFindingsOf({
+        part,
         target: `${sketch.target}${of}`,
         rounds: sketch.rounds.map((round) => ({
           asks: round.asks,

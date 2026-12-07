@@ -9,7 +9,7 @@ import { WarmDraw } from './warm-draw';
 
 vi.mock('./system/complete', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./system/complete')>()),
-  addedUndeclaredControlsOf: vi.fn(async () => ({ lines: [] as string[] })),
+  addedUndeclaredControlsOf: vi.fn(async () => ({ findings: [] })),
 }));
 vi.mock('./system/sketch/new-controls-parts', () => ({ partsWithNewControlsOf: vi.fn() }));
 vi.mock('./system/sketch/merge-preview', () => ({
@@ -41,7 +41,7 @@ describe('undeclaredLinesOf', () => {
     vi.mocked(addedUndeclaredControlsOf).mockClear();
     vi.mocked(partsWithNewControlsOf).mockResolvedValue([]);
 
-    expect(await undeclaredLinesOf(options())).toEqual([]);
+    expect(await undeclaredLinesOf(options())).toEqual({ refusals: [], warnings: [] });
     expect(addedUndeclaredControlsOf).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,7 @@ import { join, resolve } from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import { readConfig } from './design-config';
 import { PictureOf } from './merge-compare';
-import { sameStateLinesOf } from './same-states';
+import { sameStateFindingsOf } from './same-states';
 import { resolveProduct } from './system/resolve-product';
 import { createSketch, Sketch } from './system/sketch/sketch';
 import { SketchPartLoader } from './system/sketch/unchanged-states';
@@ -44,6 +44,9 @@ const TABLE_GRID = {
     'focus-visible': 'select-checkbox-focus-visible',
   },
 };
+
+const sameStateLinesOf = async (options: Parameters<typeof sameStateFindingsOf>[0]) =>
+  (await sameStateFindingsOf(options)).map(({ line }) => line);
 
 describe('sameStateLinesOf', () => {
   it('passes the 8% row hover and active tints of the real SDK table, which stay under 12 of 255', async () => {

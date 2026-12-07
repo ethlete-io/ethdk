@@ -812,6 +812,11 @@ targets. An `--at <commit>` shot of a sketch records a view for the content the 
 for example a foundations or components sketch in a page that embeds it. It refuses a part that neither imports a
 sketch target, directly or through another part, nor takes it as a tokens part of the product.
 
+`sketch ready` and `sketch check` print a finding that would otherwise refuse readiness as `WARNING` when it names
+states of a merged target and the sketch leaves every named state unchanged against the merged part. A blocking
+finding that names a changed or new state, or a state of a new part, still refuses readiness. Findings about the
+whole sketch, such as a missing round note, keep their own readiness requirements.
+
 `sketch ready` also refuses (`SAMPLE-MARK-DRIFT`) while one sample carries different marks in two states of a
 target. A part opts in with `sample: { id: 'sample', marks: ['same', 'look'] }`: every instance a host draws with a
 prop `sample` is identified by that value, and its `marks` props must be equal in every state of the host. A host state
@@ -823,9 +828,8 @@ line names the state and the part, and asks to add the state in that part instea
 
 `sketch ready` also refuses (`INTERACTION-REPEAT`) a grid row after the first that draws an interaction (hover, focus,
 active) the same way the first row does and only changes content, such as a title card row that adds a "New season"
-badge. The first row draws the interactions once; a content row is drawn only at rest. With `interactionRows`, name such
-a row in `restOnly`. In a change sketch on a merged part, a repeat whose states the sketch leaves unchanged against the
-merged part is a `WARNING` line, in `sketch check` too: only a repeat on a changed or new state refuses.
+badge. The first row draws the interactions once. A content row is drawn only at rest. With `interactionRows`, name such
+a row in `restOnly`.
 
 The agent that drew such a variant takes it out of the open set with `et design sketch withdraw <part> --variant <key>
 --by <model id>`. It refuses unless `--by` is a model id (not `designer`) that drew the variant, and the variant draws
