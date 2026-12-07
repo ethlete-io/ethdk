@@ -37,6 +37,9 @@ export type SketchDecision =
 /** The direction the user chose after the exploration round: the agent works this variant out, and the merge takes it. */
 export type SketchDirection = { variant: string; decidedAt: string } & Partial<WriteOrigin>;
 
+/** The variant the user picked at one product width (a `presets` key); the merge waits until every width has one. */
+export type SketchWidthPick = { variant: string; decidedAt: string } & Partial<WriteOrigin>;
+
 /** The user's choice on a sub-sketch seed: work the seed out as it is, or explore three directions first. */
 export type SketchSeedChoice = 'work' | 'explore';
 
@@ -204,6 +207,7 @@ export type SketchFile = {
   sharedBase?: Record<string, string>;
   decision?: SketchDecision;
   direction?: SketchDirection;
+  widthPicks?: Record<string, SketchWidthPick>;
   seed?: SketchSeed;
   variantInfo?: Record<string, SketchVariantInfo>;
   /** Per variant, every rejection it had, oldest first. */
@@ -920,6 +924,15 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
   )
     return `${file}: direction must be { variant, decidedAt, by?, cmd?, pid? }`;
   if (
+    parsed.widthPicks !== undefined &&
+    (typeof parsed.widthPicks !== 'object' ||
+      parsed.widthPicks === null ||
+      Object.values(parsed.widthPicks).some(
+        (pick) => typeof pick?.variant !== 'string' || typeof pick.decidedAt !== 'string',
+      ))
+  )
+    return `${file}: widthPicks must be { <preset>: { variant, decidedAt, by?, cmd?, pid? } }`;
+  if (
     parsed.seed !== undefined &&
     (typeof parsed.seed?.parent !== 'string' ||
       typeof parsed.seed.variant !== 'string' ||
@@ -1030,6 +1043,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.sharedBase && Object.keys(sketch.sharedBase).length > 0 ? { sharedBase: sketch.sharedBase } : {}),
   ...(sketch.decision ? { decision: sketch.decision } : {}),
   ...(sketch.direction ? { direction: sketch.direction } : {}),
+  ...(sketch.widthPicks && Object.keys(sketch.widthPicks).length > 0 ? { widthPicks: sketch.widthPicks } : {}),
   ...(sketch.seed ? { seed: sketch.seed } : {}),
   rounds: sketch.rounds,
   ...(Object.keys(sketch.variantInfo).length > 0 ? { variantInfo: sketch.variantInfo } : {}),
@@ -1058,7 +1072,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
 
 type Fields = Record<string, unknown>;
 
-const PER_VARIANT_FIELDS = new Set(['variantInfo', 'rejections', 'readyContent', 'readyActions']);
+const PER_VARIANT_FIELDS = new Set(['variantInfo', 'rejections', 'readyContent', 'readyActions', 'widthPicks']);
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -2032,6 +2046,73 @@ export const decideSketch = (options: { sketch: Sketch; decision: SketchDecision
   writeSketchFile(decided, { base: sketch, sets: ['decision'] });
 
   return decided;
+};
+
+/** Where the picks per width stand: a width still without a live pick, one variant at every width, or a split. */
+export type WidthPicksVerdict =
+  | { kind: 'open'; missing: string[] }
+  | { kind: 'one'; variant: string }
+  | { kind: 'split'; widthsOf: Record<string, string[]> };
+
+export const widthPicksVerdictOf = (
+  sketch: Pick<Sketch, 'widthPicks' | 'rejections'>,
+  widths: string[],
+): WidthPicksVerdict => {
+  const live = (width: string) => {
+    const pick = sketch.widthPicks?.[width];
+
+    return pick && !rejectionOf(sketch, pick.variant) ? pick.variant : null;
+  };
+  const missing = widths.filter((width) => live(width) === null);
+
+  if (missing.length > 0) return { kind: 'open', missing };
+
+  const widthsOf: Record<string, string[]> = {};
+
+  for (const width of widths) (widthsOf[live(width) as string] ??= []).push(width);
+
+  const variants = Object.keys(widthsOf);
+
+  return variants.length === 1 ? { kind: 'one', variant: variants[0] as string } : { kind: 'split', widthsOf };
+};
+
+/** The line that tells the agent to draw one variant from picks that differ per width. */
+export const splitWidthPicksProblemOf = (target: string, widthsOf: Record<string, string[]>) =>
+  `${target}: the picks differ per width (${Object.entries(widthsOf)
+    .map(([variant, widths]) => `${variant} at ${widths.join(', ')}`)
+    .join('; ')}) - nothing merged. Draw one combined variant that takes each pick at its width, then pick it.`;
+
+/** Records the variant the user picked at one product width; it merges nothing. */
+export const pickWidth = (options: {
+  sketch: Sketch;
+  width: string;
+  widths: string[];
+  variant: string;
+  origin: WriteOrigin;
+}): Sketch | string => {
+  const { sketch, width, widths, variant, origin } = options;
+
+  if (!hasActor(origin)) return `${sketch.target}: a pick needs the actor that writes it (by)`;
+  if (sketch.status !== 'ready') return `${sketch.target} is ${sketch.status} - a variant is picked once it is ready`;
+  if (widths.length === 0)
+    return `${sketch.target}: the product has no presets, so it has one width - pick without --preset`;
+  if (!widths.includes(width))
+    return `${sketch.target}: "${width}" is no width of the product - it has ${widths.join(', ')}`;
+  if (!sketch.variants.includes(variant))
+    return `${sketch.target} has no variant "${variant}" - it has ${sketch.variants.join(', ')}`;
+
+  const rejected = rejectedProblemOf(sketch, variant);
+
+  if (rejected) return rejected;
+
+  const picked: Sketch = {
+    ...sketch,
+    widthPicks: { ...sketch.widthPicks, [width]: { variant, decidedAt: new Date().toISOString(), ...origin } },
+  };
+
+  writeSketchFile(picked, { base: sketch });
+
+  return picked;
 };
 
 /**

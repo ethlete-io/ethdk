@@ -74,6 +74,8 @@ const FLAG_HELP: Record<string, string> = {
     'the plan entry that lets the merge go without a pick in Studio; noted in merged.json, needs --variant',
   '--mandate':
     "on pick: the quoted chat text that tells the agent to pick; recorded as the agent's own (--by), never as a person's",
+  '--preset':
+    'on pick: the product width (a presets key) the pick is for; it merges once every width has a pick of one variant, and refuses picks that differ per width',
   '--replace-note': "on merge: also write --note over each target part's note",
   '--reason':
     'why; required on discard; on reject of a variant that is rejected already it sets the reason of that rejection; stored with who wrote it; with --override or --product-only: why the part stays in the product, kept in sketch.json ownership',

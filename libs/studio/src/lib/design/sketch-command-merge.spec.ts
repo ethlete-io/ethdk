@@ -238,6 +238,46 @@ describe('designSketch', { timeout: 120_000 }, () => {
       });
     });
 
+    it('waits for a pick at every width, then merges the one variant picked at all of them', async () => {
+      const { target, lines } = await readied('a,b');
+      const pickAt = (preset: string, variant: string) =>
+        write(target, 'pick', 'components/button', '--variant', variant, '--preset', preset, '--product', 'acme');
+
+      expect(await pickAt('phone', 'b')).toBe(0);
+      expect(lines.pop()).toBe('picked b at phone for components/button; still without a pick: desktop');
+      expect(existsSync(sketchDir(target))).toBe(true);
+      expect(JSON.parse(readFileSync(join(sketchDir(target), 'sketch.json'), 'utf8')).widthPicks).toMatchObject({
+        phone: { variant: 'b', by: 'claude-opus-5-5' },
+      });
+
+      expect(await pickAt('desktop', 'b')).toBe(0);
+      expect(lines.join('\n')).toContain('picked and merged components/button variant b into acme');
+      expect(existsSync(sketchDir(target))).toBe(false);
+    });
+
+    it('refuses to merge picks that differ per width and tells the agent to draw one combined variant', async () => {
+      const { target, lines } = await readied('a,b');
+      const pickAt = (preset: string, variant: string) =>
+        write(target, 'pick', 'components/button', '--variant', variant, '--preset', preset, '--product', 'acme');
+
+      expect(await pickAt('phone', 'a')).toBe(0);
+      expect(await pickAt('desktop', 'b')).toBe(1);
+      expect(lines.pop()).toBe(
+        'components/button: the picks differ per width (a at phone; b at desktop) - nothing merged. Draw one combined variant that takes each pick at its width, then pick it.',
+      );
+      expect(existsSync(sketchDir(target))).toBe(true);
+      expect(existsSync(join(target, DESIGN_DIR, 'acme/merged.json'))).toBe(false);
+    });
+
+    it('refuses a pick at a width the product has no preset for', async () => {
+      const { target, lines } = await readied('a,b');
+
+      expect(
+        await write(target, 'pick', 'components/button', '--variant', 'a', '--preset', 'tablet', '--product', 'acme'),
+      ).toBe(1);
+      expect(lines.pop()).toBe('components/button: "tablet" is no width of the product - it has phone, desktop');
+    });
+
     it("records an agent pick as the agent's own, never as a person", async () => {
       const { target } = await readied('a,b');
       const mandate = 'chat: nimm b';

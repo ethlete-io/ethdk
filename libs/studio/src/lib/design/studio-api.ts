@@ -88,6 +88,7 @@ import {
   Sketch,
   variantContentHashOf,
   variantDirOf,
+  pickWidth,
 } from './system/sketch/sketch';
 import { noChangedStateLinesOf } from './system/sketch/no-visible-change';
 import { partKeyOf } from './system/resolve-product';
@@ -119,6 +120,7 @@ const SKETCH_DECISION_KINDS = [
   'reopen',
   'drop-sub-sketch',
   'seed',
+  'width-pick',
 ] as const;
 
 const SEED_CHOICES = ['work', 'explore'] as const;
@@ -1199,7 +1201,8 @@ const mergeRequestAnswerOf = (options: { asked: Asked; product: ResolvedProduct;
  * POST `?product=&sketch=`, body `{ kind: 'direction', variant }`, `{ kind: 'merge', variant }`,
  * `{ kind: 'discard', comment? }`, or a verdict by the designer on one variant: `{ kind: 'reject' | 'reopen', variant, reason? }`
  * or `{ kind: 'reason', variant, reason }`, or `{ kind: 'drop-sub-sketch', subSketch }` to go on without a discarded sub-sketch,
- * or `{ kind: 'seed', choice: 'work' | 'explore' }` on a sub-sketch seed. A direction is recorded and installs nothing; a merge takes the chosen direction,
+ * or `{ kind: 'seed', choice: 'work' | 'explore' }` on a sub-sketch seed, or `{ kind: 'width-pick', variant, preset }` to pick a
+ * variant at one product width; the agent merges the picks. A direction is recorded and installs nothing; a merge takes the chosen direction,
  * or the only live variant, and answers with the merged parts. The others are written into sketch.json.
  */
 export const sketchDecisionAnswer = withSketch('POST', async ({ asked, product, sketch }) => {
@@ -1240,6 +1243,20 @@ export const sketchDecisionAnswer = withSketch('POST', async ({ asked, product, 
   if (kind !== 'discard' && !variant) return failure(400, `a ${kind} needs a variant`);
   if (kind === 'reason' && !reason) return failure(400, 'a reason needs text');
 
+  if (kind === 'width-pick') {
+    const preset = textOf(body?.['preset']);
+
+    if (!preset) return failure(400, 'a width-pick needs a preset');
+
+    const picked = await journaledAsync(
+      { productDir: product.dir, root: asked.target, label: `width pick of ${sketch.target}`, waitMs: MERGE_WAIT_MS },
+      () => pickWidth({ sketch, width: preset, widths: Object.keys(product.presets), variant, origin: studioOrigin }),
+    );
+
+    return typeof picked === 'string'
+      ? failure(422, picked)
+      : { status: 200, body: sketchOf({ sketch: picked, target: asked.target }) };
+  }
   if (kind === 'direction') return directionAnswerOf({ asked, product, sketch, variant });
   if (kind === 'merge') return mergeRequestAnswerOf({ asked, product, sketch, variant });
 

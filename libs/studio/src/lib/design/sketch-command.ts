@@ -163,6 +163,9 @@ import {
   staleReadyRefusalOf,
   releaseSketch,
   openRoundSketchOf,
+  pickWidth,
+  splitWidthPicksProblemOf,
+  widthPicksVerdictOf,
   removeSketchDir,
   reportSketch,
   runningRoundOf,
@@ -2805,16 +2808,38 @@ const previewed = (context: Context) =>
 
 const picked = (context: Context) =>
   withSketch(context, async ({ product, sketch }) => {
-    const { '--variant': variant, '--mandate': mandate } = context.args.values;
+    const { '--variant': picked, '--mandate': mandate, '--preset': width } = context.args.values;
     const author = authorOf(context.args);
     const words = mandate?.trim() ?? '';
 
-    if (context.args.positional.length !== 1 || !variant || !author)
+    if (context.args.positional.length !== 1 || !picked || !author)
       return fail(
-        `usage: sketch pick <layer>/<name> --variant <key> [--mandate <the quoted chat text that tells you to pick>] --by <model id> [--product <name>] - ${COMMAND_HELP['pick']}`,
+        `usage: sketch pick <layer>/<name> --variant <key> [--preset <name>] [--mandate <the quoted chat text that tells you to pick>] --by <model id> [--product <name>] - ${COMMAND_HELP['pick']}`,
       );
     if (!isModelId(author)) return fail(`--by "${author}" is not a model id: a pick here is the agent's own`);
     if (hasPersonName(words)) return fail(`--mandate ${PERSON_NAME_REFUSAL}`);
+
+    let variant = picked;
+
+    if (width !== undefined) {
+      const widths = Object.keys(product.presets);
+      const recorded = pickWidth({ sketch, width, widths, variant: picked, origin: originOf(author) });
+
+      if (typeof recorded === 'string') return fail(recorded);
+
+      const verdict = widthPicksVerdictOf(recorded, widths);
+
+      if (verdict.kind === 'open') {
+        console.log(
+          `picked ${picked} at ${width} for ${sketch.target}; still without a pick: ${verdict.missing.join(', ')}`,
+        );
+
+        return 0;
+      }
+      if (verdict.kind === 'split') return fail(splitWidthPicksProblemOf(sketch.target, verdict.widthsOf));
+
+      variant = verdict.variant;
+    }
 
     const pick = {
       kind: 'pick' as const,

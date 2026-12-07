@@ -1669,6 +1669,35 @@ describe('the design server for sketches and comments', () => {
     });
   }, 120_000);
 
+  it("records the user's pick per width without a merge, and refuses a width the product has no preset for", async () => {
+    const target = acme();
+    const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+    const button = createSketch({
+      product,
+      sketch: parseTarget('components/button') as SketchTarget,
+      variants: ['a', 'b'],
+      merge: 'override',
+    });
+
+    markSketchReady({ checkout: target, sketch: button as Sketch });
+
+    const query = '?product=acme&sketch=components/button';
+    const { ask } = await serveAcme(target);
+    const pickAt = (preset: string) =>
+      ask('/__design/sketch-decision', query, 'POST', { kind: 'width-pick', variant: 'b', preset });
+
+    expect(await pickAt('phone')).toMatchObject({
+      status: 200,
+      body: { widthPicks: { phone: { variant: 'b', by: 'designer' } } },
+    });
+    expect(await pickAt('desktop')).toMatchObject({
+      status: 200,
+      body: { widthPicks: { phone: { variant: 'b' }, desktop: { variant: 'b' } } },
+    });
+    expect(await pickAt('tablet')).toMatchObject({ status: 422 });
+    expect(existsSync(join(target, DESIGN_DIR, 'acme/sketches/components-button'))).toBe(true);
+  }, 120_000);
+
   it("drops a discarded sub-sketch on the user's click and frees the parent, and refuses to drop an open one", async () => {
     const target = acme();
     const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
