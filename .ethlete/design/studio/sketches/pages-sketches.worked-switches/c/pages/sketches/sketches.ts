@@ -72,6 +72,7 @@ import {
   markedScreen,
   screenOf,
 } from '@shared/change-crop';
+import { WORKED_SWITCHES_LABELS } from '../../../../../../../../apps/ethlete-studio/src/app/i18n/worked-switches-labels';
 import { SKETCHES_LABELS } from '../../../../../../../../apps/ethlete-studio/src/app/i18n/sketches-labels';
 import { BUILD_READY_LABELS } from '../../../../../../../../apps/ethlete-studio/src/app/i18n/system-labels';
 
@@ -733,8 +734,14 @@ const workedPage = async (state: WorkedState) => {
       class="my-space-3 ml-space-3 flex w-(--st-side-width) shrink-0 flex-col gap-space-4 rounded-control-lg border border-et-surface-border bg-et-surface-background p-space-4"
       data-worked-switches
     >
-      <div class="flex justify-end">${fans.body}</div>
+      <div class="flex items-center gap-space-2 border-b border-(--et-surface-border) pb-space-3">
+        <span class="font-ui-strong text-ui-sm text-(--et-surface-text)">${WORKED_SWITCHES_LABELS.switches}</span>
+        <span class="ms-auto">${fans.body}</span>
+      </div>
       ${options.body}
+      <footer class="mt-auto flex border-t border-(--et-surface-border) pt-space-3 text-ui-sm">
+        <span class="font-code text-(--et-surface-text)">${[props.variant, props.size, props.color].join(' · ')}</span>
+      </footer>
     </aside>
     <div class="relative flex min-w-0 flex-1 flex-col">
       ${canvasViewport({

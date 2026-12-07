@@ -736,7 +736,17 @@ const workedPage = async (state: WorkedState) => {
     modal: false,
     placement: 'top',
     anchor: '[data-worked-open] > button',
-    content: html`<div class="p-space-4">${options.body}</div>`,
+    content: html`<div class="text-ui-sm">
+      <header
+        class="flex items-baseline gap-space-4 border-b border-(--et-surface-border) px-space-4 pt-space-3 pb-space-2"
+      >
+        <span class="font-ui-strong text-(--et-surface-text)">${WORKED_SWITCHES_LABELS.switches}</span>
+        <span class="ms-auto font-code text-ui-xs text-(--et-surface-text-muted)"
+          >${[props.variant, props.size, props.color].join(' · ')}</span
+        >
+      </header>
+      <div class="p-space-4">${options.body}</div>
+    </div>`,
   });
   const head = await sketchHead({
     round: WORKED_ROUND,
