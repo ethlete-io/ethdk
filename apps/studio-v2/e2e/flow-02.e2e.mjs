@@ -228,6 +228,7 @@ const playCase = async (page, { product, parent, children }, index) => {
     (await mergeButton().isDisabled()) && (await openPartsShown()) === [...childTargets].sort().join(', '),
     `${product}: the parent's Mergen waits for ${childTargets.join(', ')}`,
   );
+  if (shots && index === 0) await page.screenshot({ path: `${shots}-parent-waits.png` });
   const earlyMerge = await page.request.post(`${base}/api/merge`, { data: { product, sketch: parentSketch } });
   const earlyReason = (await earlyMerge.json()).reason ?? '';
   expect(
