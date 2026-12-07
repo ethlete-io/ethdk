@@ -46,6 +46,8 @@ const FLAG_HELP: Record<string, string> = {
     'on a new component or element of a product with a base: the part is for this product alone; without it sketch new refuses and names the base part to change or the command that opens the new part in the base; needs --reason',
   '--until-sketch':
     'on hold: the open sketch the change waits on; <base>:<layer>/<name> names a sketch on the base, so a product change waits for the base change it needs',
+  '--for':
+    'on new: the open sketch this one is a sub-sketch of, after the user chose its direction; that sketch is not ready and does not merge until this one merged; <product>: names a sketch of the product whose base this one opens in',
   '--ready':
     'on new: run sketch ready (its gates are the check) right after opening the sketch; it fails when either refuses and the sketch stays in progress',
   '--ported':

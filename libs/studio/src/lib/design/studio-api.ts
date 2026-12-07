@@ -41,6 +41,7 @@ import { Problem } from './system/problem';
 import { ResolvedProduct } from './system/resolve-product';
 import { openSketchListingOf } from './system/sketch/check-sketches';
 import { holdTargetEndOf, isEditSketch } from './system/sketch/merged-parts';
+import { subSketchProblemOf } from './system/sketch/sub-sketches';
 import { variantActivityOf } from './system/sketch/variant-activity';
 import { staleBaseOf } from './system/sketch/stale-base';
 import { rebaseUncommittedOf } from './system/sketch/rebase-uncommitted';
@@ -261,6 +262,7 @@ const sketchOf = ({ sketch, target }: { sketch: Sketch; target: string }) => {
     dir: relative(target, dir),
     changedSinceReady: changedSinceReadyOf(sketch),
     holdTargetEnd: holdTargetEndOf(sketch),
+    waitsOnSubSketches: subSketchProblemOf(sketch),
   };
 };
 

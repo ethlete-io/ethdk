@@ -848,6 +848,12 @@ out only that variant and runs `sketch ready` again, which judges only it. **Mer
 (a change to a merged part, an `@edit` sketch). Each merge is its own click, bottom-up: a part that has its own open
 sketch is left out of another sketch's merge and stays open for its own click.
 
+Sub-sketches open leaves-first. Once the user chose the parent's direction, a part it needs that is not there yet
+opens with `sketch new <layer>/<name> --for <parent>` (`--for <product>:<layer>/<name>` when the sub-sketch opens on
+the parent product's base). `sketch.json` of the parent lists it under `subSketches`. Until each sub-sketch merged,
+`sketch ready` on the parent and its merge are refused with the waiting sub-sketches named; a discarded sub-sketch
+keeps the parent waiting until it is opened again with `--for`. A sub-sketch can have sub-sketches of its own.
+
 A merge commits what it wrote as `feat(repo): Merge <target> variant <key> into <product>`. When the checkout has a
 `.changeset` folder and a merged file lies in a workspace package, the commit also holds a changeset that names each
 such package with the level `none`. When git refuses that commit (a held `index.lock`, a failing hook), the merge

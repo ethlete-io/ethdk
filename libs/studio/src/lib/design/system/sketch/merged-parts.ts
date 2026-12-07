@@ -6,7 +6,7 @@ import { withProductLock } from '../product-lock';
 import { readStampText, readTrackedStampText, writeStampEntries } from '../stamp-files';
 import { partHashesHold, partHashHolds, partHashOf } from './baseline';
 import { heldEditsOf } from './held-edits';
-import { findSketch, listSketches, parseTarget, Sketch, SketchHold, variantDirOf } from './sketch';
+import { findSketch, listSketches, parseTarget, Sketch, SketchHold, SketchSubSketch, variantDirOf } from './sketch';
 
 export const MERGED_FILE = 'merged.json';
 
@@ -300,11 +300,18 @@ export const untilSketchOf = (options: {
  * How the sketch a hold waits on ended: `merged` when its part merged since the hold began, `discarded` when it is gone
  * or decided to discard otherwise, `null` while it is open or the hold names no sketch.
  */
-export const holdTargetEndOf = (sketch: Pick<Sketch, 'dir' | 'product' | 'hold'>): 'merged' | 'discarded' | null => {
-  const until = sketch.hold?.untilSketch;
-  const parsed = until ? parseTarget(until.target) : null;
+export const holdTargetEndOf = (sketch: Pick<Sketch, 'dir' | 'product' | 'hold'>): 'merged' | 'discarded' | null =>
+  sketch.hold?.untilSketch ? sketchEndOf({ sketch, until: sketch.hold.untilSketch }) : null;
 
-  if (!until || parsed === null || typeof parsed === 'string') return null;
+/** How the sketch `until` names, as seen from `sketch`, ended: `merged`, `discarded`, or `null` while it is open. */
+export const sketchEndOf = (options: {
+  sketch: Pick<Sketch, 'dir' | 'product'>;
+  until: SketchSubSketch;
+}): 'merged' | 'discarded' | null => {
+  const { sketch, until } = options;
+  const parsed = parseTarget(until.target);
+
+  if (typeof parsed === 'string') return null;
 
   const ownDir = resolve(sketch.dir, '..', '..');
   const productDir = until.productDir === undefined ? ownDir : resolve(ownDir, until.productDir);

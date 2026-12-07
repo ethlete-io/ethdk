@@ -96,6 +96,7 @@ import { repoInvocation } from '@ethlete/cli-core/invocation';
 import { editDiscardRefusalOf, editHoldsOf } from './system/sketch/edit-sketch';
 import { refusingRendersOf } from './system/sketch/identical-renders';
 import { holderOf, isEditSketch, MERGED_FILE, recordMerged, untilSketchOf } from './system/sketch/merged-parts';
+import { recordSubSketch, subSketchParentProblemOf, subSketchProblemOf } from './system/sketch/sub-sketches';
 import { EDIT_OLD } from './system/sketch/edit-old-base';
 import { noVerdictLineOf } from './system/no-verdict';
 import { renderFindingsOf } from './system/render-findings';
@@ -298,6 +299,29 @@ const statesOf = (value: string | undefined) =>
     .map((state) => state.trim())
     .filter((state) => state !== '');
 
+const parentSketchOf = (
+  context: Context,
+  asked: string,
+): { parent: Sketch; parentProduct: ResolvedProduct } | string => {
+  const [named, key] = asked.includes(':') ? asked.split(':', 2) : [context.args.values['--product'], asked];
+  const parentProduct = oneProductOf({ target: context.target, config: context.config, asked: named });
+
+  if (typeof parentProduct === 'string') return parentProduct;
+
+  const parsed = parseTarget(key ?? '');
+
+  if (typeof parsed === 'string') return parsed;
+
+  const parent = findSketch({ productDir: parentProduct.dir, product: parentProduct.name, sketch: parsed });
+
+  if (parent === null) return `no open sketch ${asked} - --for names the open sketch this one is a sub-sketch of`;
+  if (typeof parent === 'string') return parent;
+
+  const refused = subSketchParentProblemOf(parent);
+
+  return refused ?? { parent, parentProduct };
+};
+
 const opened = (context: Context) => {
   const { target, config, args } = context;
   const product = oneProductOf({ target, config, asked: args.values['--product'] });
@@ -339,6 +363,14 @@ const opened = (context: Context) => {
   const like = asked === undefined ? undefined : sketchSourceOf({ product, like: asked });
 
   if (typeof like === 'string') return fail(like);
+
+  const forParent = args.values['--for'] === undefined ? null : parentSketchOf(context, args.values['--for']);
+
+  if (typeof forParent === 'string') return fail(forParent);
+  if (forParent && ![forParent.parentProduct.dir, forParent.parentProduct.base?.dir].includes(product.dir))
+    return fail(
+      `a sub-sketch of ${forParent.parentProduct.name}:${forParent.parent.target} opens in ${forParent.parentProduct.name} or its base, not in ${product.name}`,
+    );
 
   const cases = args.values['--cases'] === undefined ? [] : casesOf(args.values['--cases']);
 
@@ -386,6 +418,9 @@ const opened = (context: Context) => {
   if (typeof fresh === 'string') return fail(fresh);
 
   const sketch = cases.length > 0 ? addCases(fresh, cases) : fresh;
+  const parentOf = forParent ? recordSubSketch({ ...forParent, child: sketch, childProduct: product }) : null;
+
+  if (typeof parentOf === 'string') return fail(parentOf);
 
   seedOverrideAtRest(sketch, statesOf(args.values['--asks']) ?? []);
   formatSketch({ target, sketch, variants: sketch.variants });
@@ -403,6 +438,7 @@ const opened = (context: Context) => {
     shared.forEach((file) => console.log(`    ${relative(target, file)}`));
   }
 
+  if (parentOf) console.log(`${parentOf.target} waits until ${sketch.target} merged`);
   nextStepsOf(sketch, product).forEach((line) => console.log(line));
 
   return 0;
@@ -949,6 +985,10 @@ const readied = (context: Context) => {
   const hold = heldProblemOf(found.sketch);
 
   if (hold !== null) return fail(hold);
+
+  const waiting = subSketchProblemOf(found.sketch);
+
+  if (waiting !== null) return fail(waiting);
 
   const reopened = reportedReopen(found.sketch, context.args.flags.has('--reopen'));
 

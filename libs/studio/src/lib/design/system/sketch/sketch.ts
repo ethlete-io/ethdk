@@ -101,6 +101,9 @@ export type SketchHold = {
   untilSketch?: { target: string; mergedHash: string | null; product?: string; productDir?: string };
 };
 
+/** A sketch opened with `sketch new --for` this one, named and hashed like `SketchHold['untilSketch']`. */
+export type SketchSubSketch = NonNullable<SketchHold['untilSketch']>;
+
 /** A rebase after the merge of `merged` that could not port `parts` by itself; the sketch's agent ports `reasons` by hand. */
 export type SketchPortMark = { merged: string[]; parts: string[]; reasons: string[]; at: string };
 
@@ -172,6 +175,8 @@ export type SketchFile = {
   /** The `STATE-UNDESIGNED` branches of the app whose built look this sketch holds; each waits for the pick while it is open (B251b). */
   undesigned?: string[];
   hold?: SketchHold;
+  /** The sub-sketches opened for this sketch; it is not ready, and does not merge, until each of them merged. */
+  subSketches?: SketchSubSketch[];
   /** The content hash of each variant when `sketch ready` judged it; a change drops a ready sketch back to in progress. */
   readyContent?: Record<string, string>;
   /** The action keys each target of each variant declared when `sketch ready` judged it; the merge keeps only these. */
@@ -771,6 +776,11 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
   if (parsed.hold !== undefined && !isHold(parsed.hold)) return `${file}: hold must be { until, by, heldAt }`;
   if (parsed.hold !== undefined && parsed.status !== 'in progress') return `${file}: a held sketch must be in progress`;
   if (
+    parsed.subSketches !== undefined &&
+    (!Array.isArray(parsed.subSketches) || !parsed.subSketches.every((sub) => isUntilSketch(sub)))
+  )
+    return `${file}: subSketches must be a list of { target, mergedHash, product?, productDir? }`;
+  if (
     parsed.readyContent !== undefined &&
     (!parsed.readyContent ||
       typeof parsed.readyContent !== 'object' ||
@@ -940,6 +950,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.merge ? { merge: sketch.merge } : {}),
   ...(sketch.ownership && sketch.ownership.length > 0 ? { ownership: sketch.ownership } : {}),
   ...(sketch.hold ? { hold: sketch.hold } : {}),
+  ...(sketch.subSketches && sketch.subSketches.length > 0 ? { subSketches: sketch.subSketches } : {}),
   ...(sketch.readyContent && sketch.status === 'ready' ? { readyContent: sketch.readyContent } : {}),
   ...(sketch.readyActions && sketch.status === 'ready' ? { readyActions: sketch.readyActions } : {}),
   ...(sketch.covers && sketch.covers.length > 0 ? { covers: sketch.covers } : {}),

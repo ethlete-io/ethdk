@@ -46,6 +46,7 @@ import { dropAtRest } from './override-round-one';
 import { madeByOf, noteOf, withMadeBy, withNote } from './part-definition';
 import { staleEmbeddedOf } from './stale-base';
 import { CleanCopy, cleanCopyOf, contentsBelow } from './clean-copy';
+import { subSketchProblemOf } from './sub-sketches';
 import {
   authorsOf,
   clearSketchReport,
@@ -510,7 +511,7 @@ const sketchedElsewhereOf = (options: { product: ResolvedProduct; sketch: Sketch
 /** Why `sketch` cannot be merged as it stands - held, not ready, no valid pick, or a rejected pick - or `null` when it can. */
 export const mergeRefusalOf = (options: { product: ResolvedProduct; sketch: Sketch }) => {
   const { product, sketch } = options;
-  const held = heldProblemOf(sketch);
+  const held = heldProblemOf(sketch) ?? subSketchProblemOf(sketch);
 
   if (held !== null) return held;
   if (sketch.status !== 'ready')

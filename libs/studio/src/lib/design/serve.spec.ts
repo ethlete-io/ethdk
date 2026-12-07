@@ -30,6 +30,7 @@ import {
 } from './serve';
 import { resolveProduct } from './system/resolve-product';
 import { originOf } from './system/write-origin';
+import { recordSubSketch } from './system/sketch/sub-sketches';
 import {
   chooseDirection,
   createSketch,
@@ -1621,6 +1622,50 @@ describe('the design server for sketches and comments', () => {
       body: { discarded: 'components/card' },
     });
     expect((await ask('/__design/sketch-discard', sketchQuery, 'POST')).status).toBe(404);
+  }, 120_000);
+
+  // Lifecycle rule 7: the parent's merge waits on its open sub-sketch, and each sketch merges with its own click.
+  it('refuses the merge of a parent while its sub-sketch is open, and merges each alone', async () => {
+    const target = acme();
+    const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+    const hero = createSketch({ product, sketch: parseTarget('elements/hero') as SketchTarget, variants: ['a', 'b'] });
+    const directed = workedOut(target, markSketchReady({ checkout: target, sketch: hero as Sketch }) as Sketch, 'a');
+    const button = createSketch({
+      product,
+      sketch: parseTarget('components/button') as SketchTarget,
+      variants: ['a'],
+      merge: 'override',
+    });
+    const child = markSketchReady({ checkout: target, sketch: button as Sketch }) as Sketch;
+    const heroQuery = '?product=acme&sketch=elements/hero';
+    const buttonQuery = '?product=acme&sketch=components/button';
+
+    recordSubSketch({ parent: directed, parentProduct: product, child, childProduct: product });
+
+    const { ask } = await serveAcme(target);
+
+    expect(await ask('/__design/sketch-decision', heroQuery, 'POST', { kind: 'merge', variant: 'a' })).toMatchObject({
+      status: 422,
+      body: {
+        error: 'elements/hero waits on its open sub-sketch components/button - each merges first, with its own click',
+      },
+    });
+    expect(await ask('/__design/sketch-decision', buttonQuery, 'POST', { kind: 'merge', variant: 'a' })).toMatchObject({
+      status: 200,
+      body: { merged: ['components/button'] },
+    });
+    markSketchReady({
+      checkout: target,
+      sketch: findSketch({
+        productDir: join(target, DESIGN_DIR, 'acme'),
+        product: 'acme',
+        sketch: parseTarget('elements/hero') as SketchTarget,
+      }) as Sketch,
+    });
+    expect(await ask('/__design/sketch-decision', heroQuery, 'POST', { kind: 'merge', variant: 'a' })).toMatchObject({
+      status: 200,
+      body: { merged: ['elements/hero'] },
+    });
   }, 120_000);
 
   it('writes, lists and finishes a canvas comment', async () => {

@@ -1,8 +1,9 @@
-import { cpSync, mkdirSync, mkdtempSync } from 'fs';
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
-import { describe, expect, it } from 'vitest';
-import { DESIGN_DIR } from './design-config';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DESIGN_DIR, readConfig } from './design-config';
+import { designSketch } from './sketch-command';
 import {
   CONFIG,
   opened,
@@ -15,17 +16,24 @@ import {
 } from './open-sub-part.fixtures';
 import { resolveProduct } from './system/resolve-product';
 import { typecheckVariant, variantProblemsOf } from './system/sketch/check-sketches';
-import { mergeRefusalOf } from './system/sketch/merge';
+import { discardSketch } from './system/sketch/discard-sketch';
+import { mergeRefusalOf, mergeSketch } from './system/sketch/merge';
 import {
+  chooseDirection,
   createSketch,
+  decideSketch,
   findSketch,
+  markSketchReady,
   parseTarget,
   sharedDirOf,
   Sketch,
+  SketchTarget,
   variantDirOf,
   writeSketchFile,
 } from './system/sketch/sketch';
+import { subSketchProblemOf } from './system/sketch/sub-sketches';
 import { createSystemModules, productModuleIdOf } from './system/system-modules';
+import { originOf } from './system/write-origin';
 
 const reread = (target: string, key: string): Sketch => {
   const parsed = parseTarget(key);
@@ -297,4 +305,83 @@ describe('a composition sketch whose variants differ in a sub-part', () => {
       { variant: 'b', messages: [differs, unmarked('b')] },
     ]);
   });
+});
+
+const subSketchAcme = () => {
+  const target = mkdtempSync(join(tmpdir(), 'cli-sub-sketches-'));
+
+  cpSync(join(__dirname, 'system/__fixtures__'), target, { recursive: true });
+  writeFileSync(join(target, '.prettierignore'), '*\n');
+
+  return target;
+};
+
+describe('the sub-sketches of a sketch', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // Lifecycle rule 7: sub-sketches open leaves-first, and each merges alone before its parent is worked out.
+  it('creates pending child sketches leaf-first and allows parent work only after each dependency is separately merged, keeping the parent blocked after a discard', async () => {
+    const target = subSketchAcme();
+    const lines: string[] = [];
+    const productDir = join(target, DESIGN_DIR, 'acme');
+    const product = () =>
+      resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+    const sketchOn = (key: string) =>
+      findSketch({ productDir, product: 'acme', sketch: parseTarget(key) as SketchTarget });
+    const open = (key: string) => sketchOn(key) as Sketch;
+    const cli = (...argv: string[]) =>
+      designSketch({
+        target,
+        argv: [...argv, '--product', 'acme', '--by', 'claude-opus-5-5'],
+        invocation: 'et design',
+      });
+    const button = ['new', 'components/button', '--override', '--reason', 'own look', '--variants', 'a'];
+    const mergeAlone = (key: string) => {
+      const ready = markSketchReady({ checkout: target, sketch: open(key) }) as Sketch;
+      const picked = decideSketch({ sketch: ready, decision: { kind: 'pick', variant: 'a', ...originOf('designer') } });
+
+      return mergeSketch({ target, config: readConfig(target) ?? {}, product: product(), sketch: picked as Sketch });
+    };
+
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => void lines.push(String(line)));
+    vi.spyOn(console, 'error').mockImplementation((line: unknown) => void lines.push(String(line)));
+
+    expect(await cli('new', 'pages/home', '--variants', 'a,b')).toBe(0);
+    markSketchReady({ checkout: target, sketch: open('pages/home') });
+    expect(await cli('new', 'elements/hero', '--variants', 'a', '--for', 'pages/home')).toBe(1);
+    expect(lines.at(-1)).toBe(
+      'pages/home explores a, b - the user chooses its direction first, and each sub-sketch starts with that look',
+    );
+    expect(sketchOn('elements/hero')).toBeNull();
+
+    chooseDirection({ sketch: open('pages/home'), variant: 'a', origin: originOf('designer') });
+    expect(await cli('new', 'elements/hero', '--variants', 'a', '--for', 'pages/home')).toBe(0);
+    expect(await cli(...button, '--for', 'elements/hero')).toBe(0);
+    expect(open('pages/home').subSketches).toMatchObject([{ target: 'elements/hero' }]);
+    expect(open('elements/hero').subSketches).toMatchObject([{ target: 'components/button' }]);
+
+    expect(await cli('ready', 'pages/home')).toBe(1);
+    expect(lines.at(-1)).toBe(
+      'pages/home waits on its open sub-sketch elements/hero - each merges first, with its own click',
+    );
+    expect(await cli('ready', 'elements/hero')).toBe(1);
+    expect(mergeRefusalOf({ product: product(), sketch: open('elements/hero') })).toBe(
+      'elements/hero waits on its open sub-sketch components/button - each merges first, with its own click',
+    );
+
+    expect(discardSketch({ target, sketch: open('components/button') })).toBeNull();
+    expect(await cli('ready', 'elements/hero')).toBe(1);
+    expect(lines.at(-1)).toBe(
+      'elements/hero waits on its sub-sketch components/button, which was discarded - open it again: sketch new components/button --for elements/hero',
+    );
+
+    expect(await cli(...button, '--for', 'elements/hero')).toBe(0);
+    expect(mergeAlone('components/button')).toEqual(['components/button']);
+    expect(subSketchProblemOf(open('elements/hero'))).toBeNull();
+    expect(subSketchProblemOf(open('pages/home'))).toBe(
+      'pages/home waits on its open sub-sketch elements/hero - each merges first, with its own click',
+    );
+    expect(mergeAlone('elements/hero')).toEqual(['elements/hero']);
+    expect(subSketchProblemOf(open('pages/home'))).toBeNull();
+  }, 240_000);
 });
