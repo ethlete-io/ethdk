@@ -1,0 +1,144 @@
+import { app, BrowserWindow, shell } from 'electron';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { constants } from 'node:os';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
+import { isPortTaken, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
+
+const workspaceRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const viteChildPath = fileURLToPath(new URL('./vite-child.mjs', import.meta.url));
+const stopping = new AbortController();
+let vite;
+let viteExited;
+let studioWindow;
+
+async function stopVite() {
+  if (!vite) return;
+  const deadline = setTimeout(() => vite.kill('SIGKILL'), 5000).unref();
+  try {
+    vite.stdin.end();
+    await viteExited;
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+function exit(code) {
+  if (stopping.signal.aborted) return;
+  stopping.abort();
+  void stopVite().then(
+    () => app.exit(code),
+    (error) => {
+      console.error(`Studio v2: ${error.message}`);
+      app.exit(code || 1);
+    },
+  );
+}
+
+function fail(error) {
+  if (stopping.signal.aborted) return;
+  console.error(`Studio v2: ${error.message}`);
+  exit(1);
+}
+
+function startVite() {
+  vite = spawn('node', [viteChildPath], {
+    cwd: workspaceRoot,
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  viteExited = new Promise((resolve) => {
+    vite.once('exit', (code, signal) => {
+      resolve();
+      exit(code ?? 128 + constants.signals[signal]);
+    });
+    vite.once('error', (error) => {
+      resolve();
+      fail(error);
+    });
+  });
+  vite.stdin.on('error', fail);
+  vite.stdout.pipe(process.stdout, { end: false });
+  return vite.stdout;
+}
+
+async function waitForViteListen({ stdout, url, signal }) {
+  const output = createInterface({ input: stdout });
+  const closeOutput = () => output.close();
+  signal.addEventListener('abort', closeOutput, { once: true });
+
+  try {
+    // Vite prints its local URL after it binds the port. An HTTP response alone could come from a competing process.
+    for await (const line of output) {
+      const localUrl = /Local:\s+(\S+)$/u.exec(stripVTControlCharacters(line).trim())?.[1];
+      if (localUrl === url) return;
+    }
+    signal.throwIfAborted();
+    await once(vite, 'exit', { signal });
+  } finally {
+    signal.removeEventListener('abort', closeOutput);
+    output.close();
+  }
+}
+
+async function openWindow(url) {
+  const origin = new URL(url).origin;
+  studioWindow = new BrowserWindow({
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+
+  const openExternal = (destination) => {
+    if (destination.protocol === 'https:' || destination.protocol === 'http:') {
+      void shell.openExternal(destination.href).catch((error) => console.error(`Studio v2: ${error.message}`));
+    }
+  };
+  const guardNavigation = (event) => {
+    const destination = new URL(event.url);
+    if (destination.origin === origin) return;
+    event.preventDefault();
+    if (event.isMainFrame) openExternal(destination);
+  };
+  studioWindow.webContents.on('will-frame-navigate', guardNavigation);
+  studioWindow.webContents.on('will-redirect', guardNavigation);
+  studioWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+    const destination = new URL(target);
+    if (destination.origin !== origin) openExternal(destination);
+    return { action: 'deny' };
+  });
+  studioWindow.on('closed', () => {
+    studioWindow = undefined;
+  });
+  await studioWindow.loadURL(url);
+}
+
+app.on('before-quit', (event) => {
+  event.preventDefault();
+  exit(0);
+});
+app.on('window-all-closed', () => exit(0));
+process.on('SIGINT', () => exit(130));
+process.on('SIGTERM', () => exit(143));
+
+async function start() {
+  const port = readPort(process.env);
+  const url = studioUrl(port);
+  if (await isPortTaken(port)) throw new Error(`Port ${port} is already in use`);
+  await app.whenReady();
+  stopping.signal.throwIfAborted();
+
+  const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(60_000)]);
+  try {
+    await waitForViteListen({ stdout: startVite(), url, signal });
+    await waitUntilReady(url, { signal });
+  } catch (error) {
+    if (signal.reason?.name === 'TimeoutError') {
+      throw new Error(`Timed out waiting for Studio Vite at ${url}`, { cause: error });
+    }
+    throw error;
+  }
+  stopping.signal.throwIfAborted();
+  await openWindow(url);
+}
+
+void start().catch(fail);

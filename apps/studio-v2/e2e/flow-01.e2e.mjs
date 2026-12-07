@@ -79,16 +79,12 @@ const waitFor = async (check, what, timeout = 20000) => {
 
 const startServer = async () => {
   const vite = join(workspace, 'node_modules', '.bin', 'vite');
-  const server = spawn(
-    vite,
-    ['--config', config, '--host', '127.0.0.1', '--port', String(port), '--strictPort', '--bypass-lock'],
-    {
-      cwd: workspace,
-      env: { ...process.env, STUDIO_V2_PROJECT: scratch },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: true,
-    },
-  );
+  const server = spawn(vite, ['--config', config, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+    cwd: workspace,
+    env: { ...process.env, STUDIO_V2_PROJECT: scratch, STUDIO_V2_PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true,
+  });
   let log = '';
   server.stdout.on('data', (chunk) => (log += chunk));
   server.stderr.on('data', (chunk) => (log += chunk));

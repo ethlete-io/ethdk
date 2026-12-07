@@ -19,14 +19,16 @@ const sdkAliases = Object.entries(basePaths)
     replacement: resolve(workspaceRoot, target ?? ''),
   }));
 const projectRoot = resolve(process.env['STUDIO_V2_PROJECT'] ?? workspaceRoot);
+const port = Number(process.env['STUDIO_V2_PORT'] ?? 4510);
 
 export default defineConfig({
   root,
+  cacheDir: `${workspaceRoot}node_modules/.vite/studio-v2-${port}`,
   plugins: [angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), sketchStore(projectRoot)],
   resolve: { tsconfigPaths: true, alias: sdkAliases },
   optimizeDeps: {
     entries: ['index.html', `${projectRoot}/.ethlete/design/*/sketches/*/*/direction.component.ts`],
   },
-  server: { port: 4510, strictPort: true, hmr: { overlay: false } },
+  server: { port, strictPort: true, hmr: { overlay: false } },
   build: { outDir: `${workspaceRoot}dist/apps/studio-v2`, emptyOutDir: true },
 });
