@@ -2,6 +2,7 @@ import { angular } from '@oxc-angular/vite';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import postcss, { type AtRule, type Root } from 'postcss';
 import { type Plugin, defineConfig } from 'vite';
 import { projectAssets } from './server/project-assets.mts';
 import { sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
@@ -41,7 +42,46 @@ const projectSdk = (): Plugin => ({
 
     return this.resolve(id, resolve(projectRoot, 'package.json'), { ...options, skipSelf: true });
   },
+  transform: { filter: { id: /\/node_modules\/@ethlete\// }, handler: scopeProductSdkStyles },
 });
+const unscopableAtRules = new Set(['property', 'keyframes', 'font-face', 'counter-style', 'font-feature-values']);
+const scopeToCells = (container: Root | AtRule) => {
+  const scope = postcss.atRule({ name: 'scope', params: '([data-sk-frame])' });
+
+  for (const node of [...(container.nodes ?? [])]) {
+    if (node.type === 'atrule' && node.name === 'layer') {
+      if (node.nodes) scopeToCells(node);
+    } else if (node.type !== 'atrule' || !unscopableAtRules.has(node.name)) {
+      scope.append(node);
+    }
+  }
+
+  if (scope.nodes?.length) container.append(scope);
+};
+// `[data-sk-frame]` is the cell frame in direction-cell.component.ts: renaming it lets the product SDK restyle the shell.
+function scopeProductSdkStyles(code: string, id: string) {
+  if (projectRoot === resolve(workspaceRoot) || !id.startsWith(`${projectRoot}/`)) return null;
+
+  let changed = false;
+  const scoped = code.replace(/"@layer (?:[^"\\\n]|\\.)*"/gu, (literal) => {
+    let css: string;
+
+    try {
+      css = JSON.parse(literal) as string;
+    } catch {
+      return literal;
+    }
+
+    const root = postcss.parse(css);
+
+    scopeToCells(root);
+    changed = true;
+
+    return JSON.stringify(root.toString());
+  });
+
+  return changed ? { code: scoped, map: null } : null;
+}
 const sdkAliases = Object.entries(basePaths)
   .filter(([name]) => name.startsWith('@ethlete/') && !projectOwnsSdk(packageOf(name)))
   .map(([name, [target]]) => ({
@@ -75,6 +115,15 @@ export default defineConfig({
     ],
   },
   optimizeDeps: {
+    rolldownOptions: {
+      plugins: [
+        {
+          // Vite keys the prebundle cache on this name: bump it when scopeProductSdkStyles changes.
+          name: 'studio-v2-product-sdk-scope@1',
+          transform: { filter: { id: /\/node_modules\/@ethlete\// }, handler: scopeProductSdkStyles },
+        },
+      ],
+    },
     entries: ['index.html', `${projectRoot}/.ethlete/design/*/sketches/*/*/direction.component.ts`],
   },
   server: {
