@@ -70,7 +70,8 @@ const readyLinesOf = (product: ResolvedProduct) => {
 const sketchLinesOf = (product: ResolvedProduct) => {
   const tracked = gitIn(product.dir, ['ls-files', '-z', '--', 'sketches']);
   const trackedFolders = new Set((tracked ?? '').split('\0').map((path) => path.split('/')[1]));
-  const discard = (target: string) => `sketch discard ${target} --reason <why> --product ${product.name} --by <model id>`;
+  const discard = (target: string) =>
+    `sketch discard ${target} --reason <why> --product ${product.name} --by <model id>`;
 
   const sketches = listSketches({ productDir: product.dir, product: product.name }).flatMap((sketch) => {
     if (typeof sketch === 'string') return [];
