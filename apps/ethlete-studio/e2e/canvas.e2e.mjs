@@ -2694,11 +2694,36 @@ const CASES = [
 
           return style?.willChange === 'transform' ? Number(/scale\(([\d.]+)\)/.exec(style.transform)?.[1]) : 1;
         };
+        const labelOf = (element) =>
+          [...element.attributes]
+            .filter((attribute) => attribute.name.startsWith('data-'))
+            .map(
+              (attribute) =>
+                attribute.name.slice(5) + (attribute.value && attribute.value.length < 30 ? `=${attribute.value}` : ''),
+            )
+            .join('+');
+        const heightsOf = () => {
+          const rows = [...document.querySelectorAll('ethlete-sketches [data-sk-row]')].map((row, index) => {
+            const parts = [row, ...row.querySelectorAll('*')]
+              .filter((element) => element.tagName === 'IFRAME' || labelOf(element) !== '')
+              .map(
+                (element) =>
+                  `${element.tagName.toLowerCase()}[${labelOf(element)}]:${Math.round(element.getBoundingClientRect().height * 10) / 10}`,
+              );
+
+            return `R${index} ${parts.join(' ')}`;
+          });
+          const fonts = [...document.fonts]
+            .filter((font) => font.status === 'loaded')
+            .map((font) => `${font.family} ${font.weight}`);
+
+          return `${rows.join('\n')}\nFONTS ${document.fonts.status} ${fonts.join(';')} of ${document.fonts.size}`;
+        };
         const probe = { samples: [], lastWheel: 0, stop: false };
         window.__rowProbe = probe;
         window.addEventListener('wheel', () => (probe.lastWheel = performance.now()), { capture: true, passive: true });
         const tick = () => {
-          probe.samples.push({ at: performance.now(), rows: read(), scale: scaleOf() });
+          probe.samples.push({ at: performance.now(), rows: read(), scale: scaleOf(), heights: heightsOf() });
           if (!probe.stop) requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
@@ -2747,7 +2772,9 @@ const CASES = [
         ok: preview !== undefined && final !== before && !jumps,
         detail: `attempt ${attempt + 1}: row heights before the zoom ${before}, in the preview ${preview?.rows ?? '-'}, settled ${final ?? '-'}; scales ${[...new Set(after.map((sample) => sample.scale))].join('>')}; changes after the last wheel: ${changes
           .map((sample) => `${Math.round(sample.at - lastWheel)} ms ${sample.rows}`)
-          .join(' | ')}; ${after.length} frames sampled`,
+          .join(' | ')}; ${after.length} frames sampled\nHEIGHTS before\n${samples[0]?.heights}\n${changes
+          .map((sample) => `HEIGHTS @${Math.round(sample.at - lastWheel)} ms\n${sample.heights}`)
+          .join('\n')}\nHEIGHTS settled\n${after.at(-1)?.heights}`,
       };
     },
   },
