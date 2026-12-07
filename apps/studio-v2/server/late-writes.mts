@@ -17,8 +17,9 @@ const versionOf = (file: string) => {
 
 /**
  * Re-emits `change` for a file written again shortly after a reported write. Chokidar 3 (Vite's watcher) drops a
- * second `change` of one path within 50 ms (`_throttle(EV_CHANGE, path, 50)` in `_emit`), so a fast rewrite would
- * never reach Vite.
+ * second `change` of one path within 50 ms (`_throttle(EV_CHANGE, path, 50)` in `_emit`, bundled in
+ * vite/dist/node/chunks/node.js as of Vite 8.4), so a fast rewrite would never reach Vite. Workaround: delete this
+ * file once Vite's watcher no longer throttles `change`.
  */
 export const reportLateWrites = (watcher: Watcher, watches: (file: string) => boolean, settleMs = 80) => {
   const pending = new Map<string, ReturnType<typeof setTimeout>>();
