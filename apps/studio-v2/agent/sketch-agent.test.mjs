@@ -336,6 +336,15 @@ test('ready refuses a red direction and hardcoded colours, then marks the sketch
   assert.equal(readJson(sketchFile).status, 'in progress');
 
   fill('b', '<div class="b"></div>', '.b { color: var(--et-surface-color, #fff); }');
+  const entryB = join(sketchDir, 'b', DIRECTION_ENTRY);
+  const drawnB = readFileSync(entryB, 'utf8');
+  writeFileMaking(entryB, drawnB.replace(/\{\}\s*$/u, "{\n  count: number = 'eins';\n}\n"));
+  const typeError = run(project, ...args);
+  assert.equal(typeError.status, 1);
+  assert.match(typeError.stderr, /^Richtung b: Typfehler in Zeile \d+: .*'string'.*'number'/mu);
+  assert.equal(readJson(sketchFile).status, 'in progress');
+
+  writeFileMaking(entryB, drawnB);
   assert.match(succeeds(project, ...args), /Marked tomflix\/elements-ready-demo ready/u);
   assert.equal(readJson(sketchFile).status, 'ready');
   assert.equal(readDesign(project).sketches.find((summary) => summary.id === id).status, 'ready');

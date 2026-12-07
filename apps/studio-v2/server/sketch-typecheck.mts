@@ -1,0 +1,74 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
+const tsgo = join(workspaceRoot, 'node_modules', '.bin', 'tsgo');
+const CONFIG_ERROR = /^error TS\d+:|tsconfig\.json\(\d+,\d+\): error/mu;
+const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/u;
+
+const sdkPaths = () => {
+  const base = JSON.parse(readFileSync(join(workspaceRoot, 'tsconfig.base.json'), 'utf8')) as {
+    compilerOptions: { paths: Record<string, string[]> };
+  };
+
+  return Object.fromEntries(
+    Object.entries(base.compilerOptions.paths).map(([name, targets]) => [
+      name,
+      targets.map((target) => resolve(workspaceRoot, target)),
+    ]),
+  );
+};
+
+/** Type-checks direction files with tsgo and returns the first type error of each file that has one. */
+export const typeErrorsOf = (files: string[]): Map<string, string> => {
+  const errors = new Map<string, string>();
+
+  if (!files.length) return errors;
+
+  const dir = mkdtempSync(join(tmpdir(), 'studio-v2-typecheck-'));
+
+  try {
+    const config = join(dir, 'tsconfig.json');
+    writeFileSync(
+      config,
+      JSON.stringify({
+        extends: join(workspaceRoot, 'apps', 'studio-v2', 'tsconfig.json'),
+        compilerOptions: {
+          noEmit: true,
+          rootDir: '/',
+          baseUrl: null,
+          types: [],
+          typeRoots: [join(workspaceRoot, 'node_modules', '@types')],
+          paths: { ...sdkPaths(), '*': [join(workspaceRoot, 'node_modules', '*')] },
+        },
+        files,
+        include: [],
+        references: [],
+      }),
+    );
+
+    const result = spawnSync(tsgo, ['-p', config, '--pretty', 'false'], { cwd: dir, encoding: 'utf8' });
+
+    if (result.error) throw result.error;
+
+    for (const line of result.stdout.split('\n')) {
+      const match = DIAGNOSTIC.exec(line.trim());
+      const file = match?.[1] && resolve(dir, match[1]);
+
+      if (match && file && files.includes(file) && !errors.has(file)) {
+        errors.set(file, `in Zeile ${match[2]}: ${match[5]}`);
+      }
+    }
+
+    if (CONFIG_ERROR.test(result.stdout)) {
+      throw new Error(`tsgo failed: ${result.stderr || result.stdout}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  return errors;
+};

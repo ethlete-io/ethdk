@@ -17,7 +17,7 @@ const SWATCHES = [
 const HEX = Object.fromEntries(SWATCHES.map(({ role, hex }) => [role, hex]));
 
 const rgb = (role: (typeof SWATCHES)[number]['role']) =>
-  [1, 3, 5].map((start) => parseInt(HEX[role].slice(start, start + 2), 16)).join(' ');
+  [1, 3, 5].map((start) => parseInt((HEX[role] ?? '').slice(start, start + 2), 16)).join(' ');
 
 const tone = (fill: string, hover: string) => ({
   color: { default: fill, hover, active: hover, disabled: rgb('Surface 3') },

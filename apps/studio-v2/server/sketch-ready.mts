@@ -92,6 +92,7 @@ export const markReady = (options: {
   product: string;
   sketch: string;
   isRed: (direction: string) => boolean;
+  typeErrorsOf: (files: string[]) => Map<string, string>;
   write: OwnWrite;
 }): ActionResult => {
   const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
@@ -102,6 +103,7 @@ export const markReady = (options: {
   const json = readJson<SketchJson>(file);
   const lastRound = lastRoundOf(json);
   const reasons: string[] = [];
+  const entries = new Map<string, string>();
 
   for (const key of directionKeysOf(sketchDir, json)) {
     if (roundOf(json, key) !== lastRound) continue;
@@ -112,8 +114,16 @@ export const markReady = (options: {
       return { ok: false, reason: `Richtung ${key} lässt sich nicht übersetzen.` };
     }
 
+    entries.set(key, sourceFile);
+  }
+
+  const typeErrors = options.typeErrorsOf([...entries.values()]);
+
+  for (const [key, sourceFile] of entries) {
+    const typeError = typeErrors.get(sourceFile);
     const colours = hardCodedColoursOf(readFileSync(sourceFile, 'utf8'));
 
+    if (typeError) reasons.push(`Richtung ${key}: Typfehler ${typeError}`);
     if (colours.length) reasons.push(`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`);
   }
 

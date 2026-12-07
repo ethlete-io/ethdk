@@ -14,7 +14,14 @@ const sketchFixture = (context: TestContext) => {
   const sketch = 'suchleiste';
   const directory = sketchDirOf(designRoot, product, sketch);
   const file = join(directory, 'sketch.json');
-  const options = { designRoot, product, sketch, isRed: () => false, write: writeFileSync };
+  const options = {
+    designRoot,
+    product,
+    sketch,
+    isRed: () => false,
+    typeErrorsOf: () => new Map<string, string>(),
+    write: writeFileSync,
+  };
 
   mkdirSync(directory, { recursive: true });
 
@@ -105,5 +112,23 @@ test('refuses the fixed colour in direction a from the real agent output', (cont
 
   assert.equal(result.ok, false);
   assert.match(result.reason, /^Richtung a: feste Farben [^\n]*#e50914/mu);
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
+test('refuses a direction with a type error and names its line', (context) => {
+  const { directory, file, options, writeDirection } = sketchFixture(context);
+  writeDirection('a', '@Component({ styles: `.a { color: var(--et-surface-color); }` })');
+  writeDirection('b', '@Component({ styles: `.b { color: var(--et-surface-color); }` })');
+  const checked: string[][] = [];
+  const typeErrorsOf = (files: string[]) => {
+    checked.push(files);
+    return new Map([[join(directory, 'b', 'direction.component.ts'), "in Zeile 3: Cannot find name 'x'."]]);
+  };
+
+  assert.deepEqual(markReady({ ...options, typeErrorsOf }), {
+    ok: false,
+    reason: "Richtung b: Typfehler in Zeile 3: Cannot find name 'x'.",
+  });
+  assert.deepEqual(checked, [['a', 'b'].map((key) => join(directory, key, 'direction.component.ts'))]);
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 });

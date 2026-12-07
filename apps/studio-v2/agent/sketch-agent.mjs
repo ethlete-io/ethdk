@@ -15,6 +15,7 @@ import {
   subdirectories,
 } from '../server/sketch-actions.mts';
 import { markReady } from '../server/sketch-ready.mts';
+import { typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
@@ -44,7 +45,7 @@ The project defaults to the current directory.
    addressed --round <r> to acknowledge the request and its notes. For feedback
    handled without a new round, edit the direction and use addressed --note <id>.
 5. When every direction of the last round is done, run ready. It refuses a direction
-   that does not compile or has hardcoded colours: fix it and run ready again.
+   that does not compile, has a type error or hardcoded colours: fix it and run ready again.
 
 Next: run create with --layer and --name for the part the user requested.`;
 
@@ -282,7 +283,7 @@ function markSketchReady({ designRoot, product, sketch }) {
 
     return !existsSync(entry) || transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors.length > 0;
   };
-  const result = markReady({ designRoot, product, sketch, isRed, write: writeText });
+  const result = markReady({ designRoot, product, sketch, isRed, typeErrorsOf, write: writeText });
 
   if (!result.ok) throw new Error(result.reason);
 

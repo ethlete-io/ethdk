@@ -137,6 +137,7 @@
     "@types/node": "26.6.6",
     "@types/vscode": "^1.90.0",
     "@typescript-eslint/utils": "8.72.1",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "@vitest/browser": "5.0.5",
     "@vitest/browser-playwright": "5.0.5",
     "@vitest/coverage-v8": "5.0.5",

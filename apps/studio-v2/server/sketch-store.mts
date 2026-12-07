@@ -21,6 +21,7 @@ import {
 } from './sketch-actions.mts';
 import { sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { markReady } from './sketch-ready.mts';
+import { typeErrorsOf } from './sketch-typecheck.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
 
@@ -281,6 +282,7 @@ export const sketchStore = (projectRoot: string): Plugin => ({
         product,
         sketch,
         isRed: (direction) => progress.stateOf(product, sketch).isRed(direction),
+        typeErrorsOf,
         write,
       }),
     );
