@@ -60,7 +60,7 @@
         </p>
       }
       @if (migration().length > 0) {
-        <div class="shrink-0" data-sk-migration>
+        <div class="max-h-1/3 shrink-0 overflow-y-auto" data-sk-migration>
           <ethlete-migration-counts [counts]="migration()" />
         </div>
       }
