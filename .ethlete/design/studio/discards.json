@@ -1,0 +1,30 @@
+[
+  {
+    "targets": ["components/agent-chat"],
+    "reason": "Tom 07.12. Q2: aufgeräumt, Varianten bleiben in git"
+  },
+  {
+    "targets": ["pages/sketches", "components/sketch-head"],
+    "reason": "Tom 07.12. Q2: aufgeräumt, Varianten bleiben in git"
+  },
+  {
+    "targets": ["pages/sketches", "components/sketch-head"],
+    "reason": "Tom 07.12. Q2: aufgeräumt, Varianten bleiben in git"
+  },
+  {
+    "targets": ["components/sketch-head"],
+    "reason": "Tom 07.12. Q2: aufgeräumt, Varianten bleiben in git"
+  },
+  {
+    "targets": ["elements/variant-cell"],
+    "reason": "Tom 07.12. Q2: aufgeräumt, Varianten bleiben in git"
+  },
+  {
+    "targets": ["pages/sketches"],
+    "reason": "Tom 07.12. Q2: aufgeräumt, Varianten bleiben in git"
+  },
+  {
+    "targets": ["pages/sketches"],
+    "reason": "Tom 07.12. Q2: aufgeräumt, Varianten bleiben in git"
+  }
+]
