@@ -103,10 +103,10 @@ test('create publishes three empty directions readable by Studio and compilable 
     project,
     '--product',
     product,
-    '--sketch',
-    id,
-    '--target',
-    'elements/agent-demo',
+    '--layer',
+    'elements',
+    '--name',
+    'agent-demo',
   );
   assert.match(output, /Created tomflix\/elements-agent-demo r1/u);
 
@@ -146,20 +146,59 @@ test('create publishes three empty directions readable by Studio and compilable 
 test('create accepts custom directions and refuses an existing sketch without changing it', (t) => {
   const { project, sketchFile } = copyProject(t);
   const original = readFileSync(sketchFile, 'utf8');
-  const args = ['create', '--product', product, '--target', 'elements/header', '--directions', 'b,e'];
+  const args = ['create', '--product', product, '--directions', 'b,e'];
 
-  const refused = run(project, ...args, '--sketch', sketch);
+  const refused = run(project, ...args, '--layer', 'elements', '--name', 'kopfleiste');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /already exists/u);
   assert.equal(readFileSync(sketchFile, 'utf8'), original);
 
-  const id = 'custom-directions';
-  succeeds(project, ...args, '--sketch', id);
+  const id = 'elements-custom-directions';
+  succeeds(project, ...args, '--layer', 'elements', '--name', 'custom-directions');
   const custom = readDesign(project).sketches.find((summary) => summary.id === id);
   assert.deepEqual(
     custom.directions.map(({ key }) => key),
     ['b', 'e'],
   );
+});
+
+test('create derives the folder and target from layer and name', (t) => {
+  const { project } = copyProject(t);
+  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'search-bar');
+  const created = readDesign(project).sketches.find((summary) => summary.id === 'pages-search-bar');
+  assert.equal(created.target, 'pages/search-bar');
+});
+
+test('create refuses --sketch, --target, an unknown layer and a bad name', (t) => {
+  const { project } = copyProject(t);
+  const base = ['create', '--product', product];
+  const old = run(project, ...base, '--sketch', 'suchleiste', '--target', 'elements/suchleiste');
+  assert.equal(old.status, 1);
+  assert.match(old.stderr, /--layer.*--name/u);
+  const layer = run(project, ...base, '--layer', 'widgets', '--name', 'x');
+  assert.equal(layer.status, 1);
+  assert.match(layer.stderr, /--layer needs one of elements, components, pages/u);
+  const name = run(project, ...base, '--layer', 'elements', '--name', 'Bad_Name');
+  assert.equal(name.status, 1);
+  assert.match(name.stderr, /kebab-case/u);
+  assert.equal(
+    readDesign(project).sketches.some(({ id }) => id === 'suchleiste' || id === 'elements-Bad_Name'),
+    false,
+  );
+});
+
+test('wait --once returns 2 without work and 0 with an open note, without blocking', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const started = Date.now();
+  const none = run(project, 'wait', '--once');
+  assert.equal(none.status, 2, none.stderr);
+  assert.match(none.stdout, /No open round requests or notes\./u);
+
+  const id = addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
+  const some = run(project, 'wait', '--once');
+  assert.equal(some.status, 0, some.stderr);
+  assert.ok(some.stdout.includes(`Note tomflix/${sketch} r1 ${id} direction a "Mehr Platz"`), some.stdout);
+  assert.ok(Date.now() - started < 4000);
 });
 
 test('open lists requests and direction or round notes on single lines and filters by product', (t) => {

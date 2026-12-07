@@ -17,15 +17,15 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {{ designRoot: string; product?: string }} WorkOptions */
-/** @typedef {{ designRoot: string; product: string; sketch: string; target?: string; directions?: string }} CreateOptions */
+/** @typedef {{ designRoot: string; product: string; layer?: string; name?: string; directions?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 
 const help = `Usage: node sketch-agent.mjs <command> [--project <dir>]
 The project defaults to the current directory.
 
-  create --product <p> --sketch <id> --target <part> [--directions a,b,c]
+  create --product <p> --layer <layer> --name <name> [--directions a,b,c]
   open [--product <p>]
-  wait [--product <p>] [--timeout <seconds>]
+  wait [--product <p>] [--timeout <seconds>] [--once]
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
 
 1. Run create, then fill only template and styles in each direction.component.ts.
@@ -33,21 +33,24 @@ The project defaults to the current directory.
    to scope styles for each direction, including copies in later rounds.
 2. Run wait in the background with completion notifications. It exits 0 for new work,
    or 2 on timeout. With no timeout, it waits until new work arrives.
+   wait --once checks once without blocking (0 with open work, 2 without) for headless runs.
 3. Re-arm wait in the background after it returns, then run open to catch work
    that arrived between waits. Leave notes open while the user requests a new round.
 4. Fill template and styles in the requested round's direction folders, then run
    addressed --round <r> to acknowledge the request and its notes. For feedback
    handled without a new round, edit the direction and use addressed --note <id>.
 
-Next: run create for the part the user requested.`;
+Next: run create with --layer and --name for the part the user requested.`;
 
 /** @type {Record<string, string[]>} */
 const commandOptions = {
-  create: ['product', 'sketch', 'target', 'directions'],
+  create: ['product', 'layer', 'name', 'directions'],
   open: ['product'],
-  wait: ['product', 'timeout'],
+  wait: ['product', 'timeout', 'once'],
   addressed: ['product', 'sketch', 'note', 'round'],
 };
+
+const layers = ['elements', 'components', 'pages'];
 
 /** @param {string} value */
 const isFolderName = (value) => /^[\w.-]+$/u.test(value) && value !== '.' && value !== '..';
@@ -93,13 +96,13 @@ export default class DirectionComponent {}
 }
 
 /** @param {CreateOptions} options */
-function createSketch({ designRoot, product, sketch, target, directions = 'a,b,c' }) {
-  if (
-    !target ||
-    !target.split('/').every((segment) => segment.split('@').every((name) => name && isFolderName(name)))
-  ) {
-    throw new Error('--target needs a relative part path such as elements/header.');
-  }
+function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }) {
+  if (!layer || !layers.includes(layer)) throw new Error(`--layer needs one of ${layers.join(', ')}.`);
+  if (!name || !/^[a-z0-9]+(-[a-z0-9]+)*$/u.test(name))
+    throw new Error('--name needs a kebab-case name such as header.');
+
+  const sketch = `${layer}-${name}`;
+  const target = `${layer}/${name}`;
 
   const keys = directions.split(',');
   if (new Set(keys).size !== keys.length || keys.some((key) => !/^[a-z]$/u.test(key))) {
@@ -265,19 +268,28 @@ async function main(argv) {
   }
   if (!Object.hasOwn(commandOptions, command)) throw new Error(`Unknown command ${command}.`);
 
+  if (command === 'create' && args.some((arg) => /^--(sketch|target)(=|$)/u.test(arg))) {
+    throw new Error(
+      'create builds the sketch id itself: pass --layer <layer> and --name <name> instead of --sketch or --target.',
+    );
+  }
+
   const { values } = parseArgs({
     args,
     options: Object.fromEntries(
-      ['project', ...(commandOptions[command] ?? [])].map((name) => [name, { type: 'string' }]),
+      ['project', ...(commandOptions[command] ?? [])].map((name) => [
+        name,
+        { type: name === 'once' ? 'boolean' : 'string' },
+      ]),
     ),
   });
-  const flags = /** @type {{ project?: string; product?: string; sketch?: string }} */ (values);
+  const flags = /** @type {{ project?: string; product?: string; sketch?: string; once?: boolean }} */ (values);
   const options = { ...flags, designRoot: designRootOf(resolve(flags.project ?? process.cwd())) };
 
   if (command === 'create' || command === 'addressed' || flags.product !== undefined) {
     requireName('product', flags.product);
   }
-  if (command === 'create' || command === 'addressed') requireName('sketch', flags.sketch);
+  if (command === 'addressed') requireName('sketch', flags.sketch);
 
   switch (command) {
     case 'create':
@@ -291,6 +303,16 @@ async function main(argv) {
       break;
     }
     case 'wait': {
+      if (flags.once) {
+        const lines = [...openWork(options).values()];
+        for (const line of lines) console.log(line);
+        if (!lines.length) {
+          console.log('No open round requests or notes.');
+          process.exitCode = 2;
+        }
+        console.log('Next: run wait --once again later, or run wait in the background.');
+        break;
+      }
       const lines = await waitForWork(options);
       for (const line of lines) console.log(line);
       if (!lines.length) {
