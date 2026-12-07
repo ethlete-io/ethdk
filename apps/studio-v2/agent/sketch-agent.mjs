@@ -19,7 +19,7 @@ import {
   subdirectories,
   writeFileMaking,
 } from '../server/sketch-actions.mts';
-import { themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
+import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { markReady } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
@@ -27,13 +27,14 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {{ designRoot: string; product?: string }} WorkOptions */
-/** @typedef {{ designRoot: string; product: string; layer?: string; name?: string; directions?: string }} CreateOptions */
+/** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; product: string; part?: string }} EditOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; sketch: string }} ReadyOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; direction?: string; description?: string; cost?: string }} DescribeOptions */
 
 const scriptPath = fileURLToPath(import.meta.url);
+const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 
 const layers = ['foundations', 'components', 'elements', 'pages'];
 const piecedLayers = ['foundations', 'elements'];
@@ -59,6 +60,7 @@ under .ethlete/design (older Studio data), no folder outside the project. Do not
 list or search .ethlete/design yourself: create, edit, open and wait print what you need.
 
 1. Run create, then fill only template and styles in each direction.component.ts.
+   Use the product's theme tokens listed by role in the create output.
    The shells have et-button and et-input available. Each direction has its own
    style scope: style the host with :host and use any class name.
    A merged part is reused by import, never by copying its markup: create and wait
@@ -156,7 +158,7 @@ export default class DirectionComponent {}
 }
 
 /** @param {CreateOptions} options */
-function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }) {
+async function createSketch({ designRoot, project, product, layer, name, directions = 'a,b,c' }) {
   if (!layer || !layers.includes(layer)) throw new Error(`--layer needs one of ${layers.join(', ')}.`);
   if (!name || !/^[a-z0-9]+(-[a-z0-9]+)*$/u.test(name))
     throw new Error('--name needs a kebab-case name such as header.');
@@ -170,6 +172,11 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
   }
 
   const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const themeLines = await productThemeTokenLines({
+    designRoot,
+    product,
+    themeCssModule: themeCssModuleOf(resolve(project ?? process.cwd()), workspaceRoot),
+  });
   mkdirSync(dirname(sketchDir), { recursive: true });
   try {
     mkdirSync(sketchDir);
@@ -201,6 +208,7 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
   printNamedPieceRule(layer);
   if (!printMergedParts(designRoot, product, target)) console.log('No merged parts yet: draw from the request alone.');
+  console.log(themeLines.length ? `Theme tokens:\n${themeLines.join('\n')}` : 'Theme tokens: none available.');
   console.log(
     'Do not open any other file under .ethlete/design or outside the project: it is older Studio data, not the design.',
   );
@@ -496,7 +504,6 @@ async function markSketchReady({ designRoot, project, product, sketch }) {
 
     return !existsSync(entry) || transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors.length > 0;
   };
-  const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(project ?? process.cwd()), workspaceRoot));
   const result = markReady({ designRoot, product, sketch, isRed, typeErrorsOf, themeVars, write: writeText });
 
@@ -558,7 +565,7 @@ async function main(argv) {
 
   switch (command) {
     case 'create':
-      createSketch(/** @type {CreateOptions} */ (options));
+      await createSketch(/** @type {CreateOptions} */ (options));
       break;
     case 'open': {
       const lines = [...openWork(options).values()];

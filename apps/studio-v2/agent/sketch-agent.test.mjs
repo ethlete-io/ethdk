@@ -18,6 +18,8 @@ import {
   writeFileMaking,
   writeNote,
 } from '../server/sketch-actions.mts';
+import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
+import { tokenProblemsOf } from '../server/sketch-ready.mts';
 import { sketchProgress } from '../server/sketch-progress.mts';
 import { DIRECTION_ENTRY, readDesign } from '../server/sketch-store.mts';
 
@@ -35,6 +37,37 @@ function copyProject(t) {
   const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
   return { project, designRoot, sketchFile };
 }
+
+test('theme token guidance groups the colors emitted by the merged theme', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  const theme = join(designRoot, product, 'foundations', 'palette');
+  mkdirSync(theme, { recursive: true });
+  const source = readFileSync(
+    join(designRoot, product, 'sketches', 'foundations-farben', 'a', DIRECTION_ENTRY),
+    'utf8',
+  );
+  writeFileSync(
+    join(theme, DIRECTION_ENTRY),
+    source.replace("border: rgb('Surface 3'),", "border: rgb('Surface 3'), tint: rgb('Surface 2'),"),
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'foundations/palette': { variant: 'a' } }));
+  const workspace = fileURLToPath(new URL('../../..', import.meta.url));
+  const themeCssModule = themeCssModuleOf(project, workspace);
+
+  const lines = await productThemeTokenLines({ designRoot, product, themeCssModule });
+  assert.deepEqual(lines, [
+    'Background: --et-surface-background, --et-surface-next-background',
+    'Text: --et-surface-text, --et-surface-text-muted, --et-surface-text-subtle',
+    'Border: --et-surface-border',
+    'Interaction (mix only, e.g. color-mix 12-20%): --et-surface-tint',
+    'Accent: --et-tone-fill, --et-tone-on-fill, --et-tone-text',
+  ]);
+  const colorMix = 'styles: `:host { background: color-mix(in srgb, var(--et-surface-tint) 12%, transparent); }`';
+  assert.deepEqual(tokenProblemsOf(colorMix, await themeVarsOf(themeCssModule)), {
+    undefinedVars: [],
+    channelVars: [],
+  });
+});
 
 function run(project, ...args) {
   const result = spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: 'utf8', timeout: 5000 });

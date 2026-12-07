@@ -1,6 +1,9 @@
+import { build } from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 
 const THEMES_EXPORT = /\bexport\s+const\s+themes\b/u;
 const PART_ENTRY = 'direction.component.ts';
@@ -17,7 +20,8 @@ export const productThemeEntriesOf = (designRoot: string, product: string): stri
     .filter((entry) => existsSync(entry) && exportsThemes(readFileSync(entry, 'utf8')));
 };
 
-type ThemeCss = (themes: { surfaceThemes: unknown[]; colorThemes: unknown[] }) => string;
+type Themes = { surfaceThemes: unknown[]; colorThemes: unknown[] };
+type ThemeCss = (themes: Themes) => string;
 
 const SAMPLE_RGB = '0 0 0';
 const sampleSwatch = () => ({ color: { default: SAMPLE_RGB }, onColor: { default: SAMPLE_RGB } });
@@ -33,6 +37,7 @@ const SAMPLE_THEMES = {
       colorMuted: SAMPLE_RGB,
       colorSubtle: SAMPLE_RGB,
       border: SAMPLE_RGB,
+      tint: SAMPLE_RGB,
     },
   ],
   colorThemes: [
@@ -76,10 +81,72 @@ export const themeVarsFromCss = (css: string): ThemeVars => {
   };
 };
 
-export const themeVarsOf = async (themeCssModule: string | null): Promise<ThemeVars> => {
+export const themeVarsOf = async (
+  themeCssModule: string | null,
+  themes: Themes = SAMPLE_THEMES,
+): Promise<ThemeVars> => {
   if (!themeCssModule) return { defined: new Set(), channels: new Set() };
 
   const { themeCss } = (await import(pathToFileURL(themeCssModule).href)) as { themeCss: ThemeCss };
 
-  return themeVarsFromCss(themeCss(SAMPLE_THEMES));
+  return themeVarsFromCss(themeCss(themes));
+};
+
+const readThemes = async (entry: string): Promise<Partial<Themes>> => {
+  const source = ts.createSourceFile(entry, readFileSync(entry, 'utf8'), ts.ScriptTarget.Latest, true);
+  const themeSource = source.statements
+    .filter((statement) => !ts.isClassDeclaration(statement) || !ts.getDecorators(statement)?.length)
+    .map((statement) => statement.getFullText(source))
+    .join('');
+  const { outputText } = ts.transpileModule(themeSource, {
+    fileName: entry,
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
+  });
+  const { outputFiles } = await build({
+    stdin: { contents: outputText, resolveDir: dirname(entry), sourcefile: entry },
+    bundle: true,
+    format: 'iife',
+    globalName: 'themePart',
+    write: false,
+  });
+
+  return JSON.parse(
+    runInNewContext(`${outputFiles[0]?.text}\nJSON.stringify(themePart.themes)`, undefined, {
+      filename: entry,
+      timeout: 1000,
+      contextCodeGeneration: { strings: false, wasm: false },
+    }) as string,
+  ) as Partial<Themes>;
+};
+
+const interactionRole = 'Interaction (mix only, e.g. color-mix 12-20%)';
+const surfaceTokensByRole = [
+  ['Background', ['--et-surface-background', '--et-surface-next-background']],
+  ['Text', ['--et-surface-text', '--et-surface-text-muted', '--et-surface-text-subtle']],
+  ['Border', ['--et-surface-border']],
+  [interactionRole, ['--et-surface-tint']],
+] as const;
+
+type ProductThemeOptions = { designRoot: string; product: string; themeCssModule: string | null };
+
+export const productThemeTokenLines = async ({ designRoot, product, themeCssModule }: ProductThemeOptions) => {
+  const entries = productThemeEntriesOf(designRoot, product);
+  if (!entries.length || !themeCssModule) return [];
+
+  const parts = await Promise.all(entries.map(readThemes));
+  const themes = {
+    surfaceThemes: parts.flatMap((part) => part.surfaceThemes ?? []),
+    colorThemes: parts.flatMap((part) => part.colorThemes ?? []),
+  };
+  const { defined } = await themeVarsOf(themeCssModule, themes);
+  const roles: ReadonlyArray<readonly [string, readonly string[]]> = themes.colorThemes.length
+    ? [...surfaceTokensByRole, ['Accent', ['--et-tone-fill', '--et-tone-on-fill', '--et-tone-text']]]
+    : surfaceTokensByRole;
+
+  return roles.flatMap(([role, tokens]) => {
+    const available = tokens.filter((token) => defined.has(token));
+    if (available.length) return [`${role}: ${available.join(', ')}`];
+
+    return role === interactionRole ? [`${role}: none defined`] : [];
+  });
 };
