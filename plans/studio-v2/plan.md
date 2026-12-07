@@ -53,6 +53,11 @@ an open point is marked OPEN.
   reads each builder commit's file list against this plan and opens a diff only for a suspicious path. A violation is
   reverted; a check is added only if it fits one of the three places.
 
+## Look pass (after flow 01, not built now)
+
+- Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
+- Disabled "Mergen" looks active: the SDK filled-disabled button stays teal (f5510f90ce, Tom saw it as active).
+
 ## Trust only
 
 - Copy only what flow 01 needs from the old app.
