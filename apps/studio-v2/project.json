@@ -30,6 +30,13 @@
       "options": {
         "commands": ["ngc -p apps/studio-v2/tsconfig.app.json --noEmit", "tsc -p apps/studio-v2/tsconfig.node.json"]
       }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test 'apps/studio-v2/server/**/*.test.mts' 'apps/studio-v2/agent/**/*.test.mjs'",
+        "forwardAllArgs": false
+      }
     }
   }
 }
