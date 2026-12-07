@@ -240,7 +240,7 @@ describe('parsedReviewOf', () => {
 });
 
 describe('reviewContextOf', () => {
-  it("shows the product's merged pages and parts, never the base's or the sketch's own", () => {
+  it("shows the product's merged pages and parts and the sketch's own before it, never the base's", () => {
     const { context, asks } = reviewContextOf({
       product: productOf(['components/tag', 'components/badge', 'pages/home', 'foundations/colors']),
       sketch: SKETCH,
@@ -248,7 +248,11 @@ describe('reviewContextOf', () => {
     });
 
     expect(context).toBe('parts');
-    expect(asks.map((ask) => ask.label)).toEqual(['merged pages/home', 'merged components/badge']);
+    expect(asks.map((ask) => ask.label)).toEqual([
+      'merged components/tag, before this sketch',
+      'merged pages/home',
+      'merged components/badge',
+    ]);
   });
 
   it('falls back to open sketches and foundations', () => {
@@ -286,5 +290,74 @@ describe('reviewContextOf', () => {
     });
 
     expect(review.refusals).toEqual([]);
+  });
+});
+
+describe('a change sketch of a merged part (Tom 07.12. Q1)', () => {
+  const merged = productOf(['components/tag', 'components/badge', 'pages/home']);
+  const changeVerdict = verdictOf({
+    elements: [
+      { variant: 'a', element: 'mono path', job: '', follows: null, inMerged: true },
+      { variant: 'b', element: 'hint line', job: '', follows: null, inMerged: false },
+    ],
+    otherLanguage: [
+      { text: 'Hover', inMerged: true },
+      { text: 'Save', inMerged: false },
+    ],
+    mixed: [
+      { text: 'toolbar icons in three colours', inMerged: true },
+      { text: 'filters as pills beside a radio group', inMerged: false },
+    ],
+  });
+
+  it('warns on what the merged part already has and refuses only what the sketch adds', async () => {
+    const { review } = await reviewed(answering(changeVerdict), merged);
+
+    expect(review.refusals).toEqual([
+      'components/tag variant b: hint line has no job - drop it or give it one',
+      `components/tag mixes languages: "Save" - write every text in the product's language`,
+      'components/tag draws one role in different ways: filters as pills beside a radio group',
+    ]);
+    expect(review.warnings).toEqual([
+      'components/tag variant a: mono path has no job - drop it or give it one',
+      `components/tag mixes languages: "Hover" - write every text in the product's language`,
+      'components/tag draws one role in different ways: toolbar icons in three colours',
+    ]);
+  });
+
+  it('passes when every finding is in the merged part already', async () => {
+    const { review } = await reviewed(
+      answering(
+        verdictOf({
+          elements: [{ variant: 'a', element: 'mono path', job: '', follows: null, inMerged: true }],
+          otherLanguage: [{ text: 'Hover', inMerged: true }],
+          mixed: [{ text: 'toolbar icons in three colours', inMerged: true }],
+        }),
+      ),
+      merged,
+    );
+
+    expect(review.refusals).toEqual([]);
+    expect(review.warnings).toHaveLength(3);
+  });
+
+  it('refuses an inMerged finding of a sketch whose target is not merged', async () => {
+    const { review } = await reviewed(answering(changeVerdict));
+
+    expect(review.refusals).toHaveLength(5);
+    expect(review.warnings).toBeUndefined();
+  });
+
+  it('shows the reviewer the merged target before the sketch', () => {
+    const { context, asks } = reviewContextOf({ product: merged, sketch: SKETCH, openSketches: [] });
+
+    expect(context).toBe('parts');
+    expect(asks[0]).toEqual({
+      label: 'merged components/tag, before this sketch',
+      part: 'components/tag',
+      sketch: null,
+      states: 3,
+    });
+    expect(asks.map((ask) => ask.part)).toEqual(['components/tag', 'pages/home', 'components/badge']);
   });
 });

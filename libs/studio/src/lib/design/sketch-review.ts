@@ -69,6 +69,7 @@ export const sketchReviewOf = async (
         : await freshReviewOf({ product, sketch, by, context, dir, shots, command });
 
     writeSketchFile({ ...sketch, freshReview: review }, { base: sketch, sets: ['freshReview'] });
+    review.warnings?.forEach((line) => console.log(`NOTE ${line} (the merged part has it already)`));
 
     return refusalOf({ target: sketch.target, review, alike });
   } finally {

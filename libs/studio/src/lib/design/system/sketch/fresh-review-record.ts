@@ -1,6 +1,7 @@
 /**
  * One visible element of a variant as the reviewer saw it: its job, the product part it follows and the part whose
- * job it does without being drawn as it, `null` for none. `imitates` is missing in a review from before it existed.
+ * job it does without being drawn as it, `null` for none. `inMerged` is true when the merged target already shows it
+ * before the sketch. `imitates` and `inMerged` are missing in a review from before they existed.
  */
 export type ReviewedElement = {
   variant: string;
@@ -8,7 +9,11 @@ export type ReviewedElement = {
   job: string;
   follows: string | null;
   imitates?: string | null;
+  inMerged?: boolean;
 };
+
+/** One `otherLanguage` or `mixed` finding; a review from before `inMerged` existed holds the bare text. */
+export type ReviewFinding = string | { text: string; inMerged: boolean };
 
 /**
  * What the reviewer answered: every visible element, whether the sketch fits next to the product's screens, how its
@@ -21,8 +26,8 @@ export type ReviewVerdict = {
   fit: string;
   differs: string;
   trivial: boolean;
-  otherLanguage?: string[];
-  mixed?: string[];
+  otherLanguage?: ReviewFinding[];
+  mixed?: ReviewFinding[];
   empty?: boolean;
 };
 
@@ -31,7 +36,7 @@ export type ReviewContext = 'parts' | 'sketches' | 'brief';
 
 /**
  * The fresh review `sketch ready` ran: `by` is the model id that drew the sketch, `reviewer` the model that judged it,
- * `verdict` its answer (`null` when the reviewer failed) and `refusals` why ready refused, empty when it passed.
+ * `verdict` its answer (`null` when the reviewer failed) and `refusals` why ready refused, empty when it passed, and `warnings` the findings the merged target already had.
  */
 export type SketchFreshReview = {
   by: string | null;
@@ -39,12 +44,24 @@ export type SketchFreshReview = {
   context: ReviewContext;
   verdict: ReviewVerdict | null;
   refusals: string[];
+  warnings?: string[];
   at: string;
 };
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 
 const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+
+const isFinding = (value: unknown): value is ReviewFinding => {
+  const entry = value as { text?: unknown; inMerged?: unknown } | null;
+
+  return (
+    isText(value) ||
+    (typeof entry === 'object' && entry !== null && isText(entry.text) && typeof entry.inMerged === 'boolean')
+  );
+};
+
+const isFindingList = (value: unknown): value is ReviewFinding[] => Array.isArray(value) && value.every(isFinding);
 
 const isElement = (value: unknown): value is ReviewedElement => {
   const entry = value as Partial<ReviewedElement> | null;
@@ -56,7 +73,8 @@ const isElement = (value: unknown): value is ReviewedElement => {
     isText(entry.element) &&
     isText(entry.job) &&
     (entry.follows === null || isText(entry.follows)) &&
-    (entry.imitates === undefined || entry.imitates === null || isText(entry.imitates))
+    (entry.imitates === undefined || entry.imitates === null || isText(entry.imitates)) &&
+    (entry.inMerged === undefined || typeof entry.inMerged === 'boolean')
   );
 };
 
@@ -72,8 +90,8 @@ export const isReviewVerdict = (value: unknown): value is ReviewVerdict => {
     isText(entry.fit) &&
     isText(entry.differs) &&
     typeof entry.trivial === 'boolean' &&
-    (entry.otherLanguage === undefined || isTextList(entry.otherLanguage)) &&
-    (entry.mixed === undefined || isTextList(entry.mixed)) &&
+    (entry.otherLanguage === undefined || isFindingList(entry.otherLanguage)) &&
+    (entry.mixed === undefined || isFindingList(entry.mixed)) &&
     (entry.empty === undefined || typeof entry.empty === 'boolean')
   );
 };
@@ -90,6 +108,7 @@ export const isFreshReview = (value: unknown): value is SketchFreshReview => {
     (entry.verdict === null || isReviewVerdict(entry.verdict)) &&
     Array.isArray(entry.refusals) &&
     entry.refusals.every(isText) &&
+    (entry.warnings === undefined || isTextList(entry.warnings)) &&
     isText(entry.at)
   );
 };

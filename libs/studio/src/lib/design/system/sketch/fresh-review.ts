@@ -1,5 +1,5 @@
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
-import { ReviewContext, ReviewVerdict, isReviewVerdict, SketchFreshReview } from './fresh-review-record';
+import { isReviewVerdict, ReviewContext, ReviewFinding, ReviewVerdict, SketchFreshReview } from './fresh-review-record';
 import { NOTE_LANGUAGE_NAMES } from './note-language';
 import { REVIEWER_PROMPT } from './reviewer-prompt';
 import { isEditSketch } from './merged-parts';
@@ -38,6 +38,13 @@ const CONTEXT_SHOTS = 8;
 
 const LAYER_ORDER = ['pages', 'elements', 'components'];
 
+const FINDING_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['text', 'inMerged'],
+  properties: { text: { type: 'string' }, inMerged: { type: 'boolean' } },
+};
+
 export const REVIEW_SCHEMA = JSON.stringify({
   type: 'object',
   additionalProperties: false,
@@ -49,13 +56,14 @@ export const REVIEW_SCHEMA = JSON.stringify({
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['variant', 'element', 'job', 'follows', 'imitates'],
+        required: ['variant', 'element', 'job', 'follows', 'imitates', 'inMerged'],
         properties: {
           variant: { type: 'string' },
           element: { type: 'string' },
           job: { type: 'string' },
           follows: { type: ['string', 'null'] },
           imitates: { type: ['string', 'null'] },
+          inMerged: { type: 'boolean' },
         },
       },
     },
@@ -63,8 +71,8 @@ export const REVIEW_SCHEMA = JSON.stringify({
     fit: { type: 'string' },
     differs: { type: 'string' },
     trivial: { type: 'boolean' },
-    otherLanguage: { type: 'array', items: { type: 'string' } },
-    mixed: { type: 'array', items: { type: 'string' } },
+    otherLanguage: { type: 'array', items: FINDING_SCHEMA },
+    mixed: { type: 'array', items: FINDING_SCHEMA },
     empty: { type: 'boolean' },
   },
 });
@@ -87,6 +95,10 @@ export const variantShotAsksOf = (sketch: Sketch): ReviewShotAsk[] =>
     })),
   );
 
+/** The sketch's targets the product already has merged: the sketch changes them, so the reviewer sees them before. */
+export const mergedTargetsOf = ({ product, sketch }: { product: ResolvedProduct; sketch: Sketch }) =>
+  sketch.targets.filter((target) => product.parts.some((part) => partKeyOf(part) === target));
+
 const shownVariantOf = (sketch: Sketch) => {
   const live = liveVariantsOf(sketch);
 
@@ -105,16 +117,25 @@ export const reviewContextOf = (options: {
   const { product, sketch } = options;
   const own = product.parts.filter((part) => part.origin !== 'base' && !sketch.targets.includes(partKeyOf(part)));
   const merged = LAYER_ORDER.flatMap((layer) => own.filter((part) => part.layer === layer)).slice(0, CONTEXT_SHOTS);
+  const before = mergedTargetsOf({ product, sketch }).map((part) => ({
+    label: `merged ${part}, before this sketch`,
+    part,
+    sketch: null,
+    states: VARIANT_STATES,
+  }));
 
-  if (merged.length > 0)
+  if (merged.length > 0 || before.length > 0)
     return {
       context: 'parts',
-      asks: merged.map((part) => ({
-        label: `merged ${partKeyOf(part)}`,
-        part: partKeyOf(part),
-        sketch: null,
-        states: 1,
-      })),
+      asks: [
+        ...before,
+        ...merged.map((part) => ({
+          label: `merged ${partKeyOf(part)}`,
+          part: partKeyOf(part),
+          sketch: null,
+          states: 1,
+        })),
+      ],
     };
 
   const sketches = options.openSketches.flatMap((open) => {
@@ -172,6 +193,12 @@ export const reviewPromptOf = (options: {
     context === 'brief'
       ? 'The product has no other screens yet: judge the variants against the brief alone and answer fits: true.'
       : `Context shots are ${context === 'parts' ? "the product's merged parts" : "the product's open sketches and foundations"}.`,
+    ...(mergedTargetsOf({ product, sketch }).length > 0
+      ? [
+          'This sketch changes a merged part. The shots labelled "before this sketch" show that part as merged now.',
+          'Set inMerged: true on an element or finding that already shows the same way in those before shots.',
+        ]
+      : ['There are no before shots: set every inMerged to false.']),
     '',
     ...shots.map((shot) => `- ${shot.file}: ${shot.label}`),
   ].join('\n');
@@ -221,37 +248,54 @@ export const reviewRefusalsOf = (options: {
   sketch: Sketch;
   context: ReviewContext;
   verdict: ReviewVerdict;
-}): { refusals: string[]; alike: string[] } => {
+}): { refusals: string[]; warnings: string[]; alike: string[] } => {
   const { product, sketch, context, verdict } = options;
   const live = liveVariantsOf(sketch);
   const known = new Set([...product.parts.map(partKeyOf), ...sketch.targets]);
+  const changes = mergedTargetsOf({ product, sketch }).length > 0;
   const refusals: string[] = [];
+  const warnings: string[] = [];
+  const found = (inMerged: boolean | undefined, line: string) =>
+    (changes && inMerged === true ? warnings : refusals).push(line);
+  const findingsOf = (findings: ReviewFinding[] | undefined, inMerged: boolean) =>
+    (findings ?? [])
+      .map((finding) => (typeof finding === 'string' ? { text: finding, inMerged: false } : finding))
+      .filter((finding) => (changes && finding.inMerged) === inMerged)
+      .map((finding) => finding.text);
 
   for (const element of verdict.elements) {
     const where = `${sketch.target} variant ${element.variant}: ${element.element}`;
 
     if (!live.includes(element.variant)) refusals.push(`${where} is in a variant the sketch does not draw`);
-    if (unnamed(element.job)) refusals.push(`${where} has no job - drop it or give it one`);
+    if (unnamed(element.job)) found(element.inMerged, `${where} has no job - drop it or give it one`);
     if (element.follows !== null && !unnamed(element.follows) && !known.has(element.follows.trim()))
-      refusals.push(`${where} follows ${element.follows}, a part ${product.name} lacks - draw from its parts`);
+      found(
+        element.inMerged,
+        `${where} follows ${element.follows}, a part ${product.name} lacks - draw from its parts`,
+      );
     if (element.imitates && !unnamed(element.imitates))
-      refusals.push(`${where} imitates ${element.imitates.trim()} - draw it as that part`);
+      found(element.inMerged, `${where} imitates ${element.imitates.trim()} - draw it as that part`);
   }
 
   if (context !== 'brief' && !verdict.fits)
     refusals.push(`${sketch.target} does not fit next to the existing screens: ${verdict.fit}`);
-  if (verdict.otherLanguage && verdict.otherLanguage.length > 0)
-    refusals.push(
-      `${sketch.target} mixes languages: ${verdict.otherLanguage.map((text) => `"${text}"`).join(', ')} - write every text in the product's language`,
-    );
-  for (const group of verdict.mixed ?? []) refusals.push(`${sketch.target} draws one role in different ways: ${group}`);
+  for (const inMerged of [false, true]) {
+    const texts = findingsOf(verdict.otherLanguage, inMerged);
+
+    if (texts.length > 0)
+      (inMerged ? warnings : refusals).push(
+        `${sketch.target} mixes languages: ${texts.map((text) => `"${text}"`).join(', ')} - write every text in the product's language`,
+      );
+    for (const group of findingsOf(verdict.mixed, inMerged))
+      (inMerged ? warnings : refusals).push(`${sketch.target} draws one role in different ways: ${group}`);
+  }
   if (verdict.empty)
     refusals.push(`${sketch.target} leaves most of a frame empty - let the content use the space or shrink the frame`);
 
   const alike =
     live.length > 1 && verdict.trivial ? [`${sketch.target} variants differ only trivially: ${verdict.differs}`] : [];
 
-  return { refusals, alike };
+  return { refusals, warnings, alike };
 };
 
 /** Runs the reviewer once on the written shots; a failure, a timeout or an unparsable answer is a refusal. */
@@ -266,16 +310,20 @@ export const freshReviewOf = async (options: {
   timeoutMs?: number;
 }): Promise<{ review: SketchFreshReview; alike: string[] }> => {
   const { product, sketch, by, context, dir, shots, command } = options;
-  const recorded = (verdict: ReviewVerdict | null, refusals: string[]): SketchFreshReview => ({
+  const recorded = (
+    verdict: ReviewVerdict | null,
+    { refusals, warnings = [] }: { refusals: string[]; warnings?: string[] },
+  ): SketchFreshReview => ({
     by,
     reviewer: REVIEWER_MODEL,
     context,
     verdict,
     refusals,
+    ...(warnings.length > 0 ? { warnings } : {}),
     at: new Date().toISOString(),
   });
   const failed = (reason: string) => ({
-    review: recorded(null, [`${sketch.target} was not reviewed: ${reason}`]),
+    review: recorded(null, { refusals: [`${sketch.target} was not reviewed: ${reason}`] }),
     alike: [],
   });
   let run: ReviewerRun;
@@ -303,7 +351,7 @@ export const freshReviewOf = async (options: {
 
   if (typeof verdict === 'string') return failed(verdict);
 
-  const { refusals, alike } = reviewRefusalsOf({ product, sketch, context, verdict });
+  const { refusals, warnings, alike } = reviewRefusalsOf({ product, sketch, context, verdict });
 
-  return { review: recorded(verdict, [...refusals, ...alike]), alike };
+  return { review: recorded(verdict, { refusals: [...refusals, ...alike], warnings }), alike };
 };
