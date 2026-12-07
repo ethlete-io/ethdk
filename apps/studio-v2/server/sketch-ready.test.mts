@@ -24,6 +24,7 @@ const sketchFixture = (context: TestContext) => {
     sketch,
     isRed: () => false,
     clippedOf: () => [],
+    switchFailuresOf: () => [],
     typeErrorsOf: () => new Map<string, string>(),
     themeVars: noThemeVars,
     write: writeFileSync,

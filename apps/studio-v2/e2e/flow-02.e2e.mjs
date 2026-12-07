@@ -49,6 +49,27 @@ const parentDirection = (product) => `import { Component } from '@angular/core';
 export default class DirectionComponent {}
 `;
 
+const BROKEN = 'variant=tonal, disabled=true';
+
+const switchDirection = (product, broken) => `import { Component, computed, input } from '@angular/core';
+
+export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const;
+
+@Component({
+  selector: 'et-variant-${product}-switch-a',
+  template: '<p class="switch-look">{{ label() }}</p>',
+  styles: \`.switch-look { padding: 12px; } et-variant-${product}-switch-a { display: block; }\`,
+})
+export default class DirectionComponent {
+  readonly variant = input<'filled' | 'tonal'>('filled');
+  readonly disabled = input(false);
+  protected label = computed(() => {
+    ${broken ? "if (this.variant() === 'tonal' && this.disabled()) throw new Error('tonal kann nicht aus sein');" : ''}
+    return \`\${this.variant()} \${this.disabled() ? 'aus' : 'an'}\`;
+  });
+}
+`;
+
 const failures = [];
 const expect = (ok, message) => {
   if (!ok) failures.push(message);
@@ -121,6 +142,66 @@ const treeRows = (page) =>
 const openSketch = async (page, target) => {
   await page.locator(`nav button[aria-label="${target}"]`).click();
   await page.locator('h2', { hasText: target }).waitFor();
+};
+
+const workOutSwitches = async (page, { product, child }, index) => {
+  const sketch = `elements-${child}`;
+  const file = join(sketchDir({ product, sketch }), 'a', 'direction.component.ts');
+  const reported = () => page.waitForResponse((response) => response.url().endsWith('/api/switches'));
+  const ready = () => agent('ready', '--product', product, '--sketch', sketch);
+  await openSketch(page, `elements/${child}`);
+  const cell = page.locator('et-direction-cell[data-direction="a"]');
+  const look = cell.locator('[data-direction-root] .switch-look');
+
+  writeFileSync(file, switchDirection(product, false));
+  await waitFor(
+    async () =>
+      (await cell.locator('[data-switch="variant"] button').count()) === 2 &&
+      (await cell.locator('[data-switch="disabled"] button').count()) === 2,
+    `${product} ${sketch}: the cell shows a switch per input`,
+  );
+  expect(true, `${product} ${sketch}: the cell shows the switches variant and disabled`);
+  await waitFor(async () => (await look.innerText()) === 'filled an', `${product} ${sketch}: renders filled an`);
+  await cell.locator('[data-switch="variant"]').getByRole('button', { name: 'tonal' }).click();
+  await waitFor(async () => (await look.innerText()) === 'tonal an', `${product} ${sketch}: flipping variant`);
+  expect(true, `${product} ${sketch}: flipping variant to tonal changes the render`);
+  if (shots && index === 0) await page.screenshot({ path: `${shots}-switches.png` });
+
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    sketch,
+    '--direction',
+    'a',
+    '--description',
+    'Teil',
+    '--cost',
+    'gering',
+  );
+  const brokenReport = reported();
+  writeFileSync(file, switchDirection(product, true));
+  await brokenReport;
+  await waitFor(
+    async () => (await cell.locator('[data-switch-failures]').count()) === 1,
+    `${product} ${sketch}: the cell names the failing combination`,
+  );
+  const refused = ready();
+  expect(
+    refused.status === 1 && refused.stderr.includes(`Schalter ${BROKEN} wirft`),
+    `${product} ${sketch}: ready refuses while ${BROKEN} throws ${refused.stderr.trim()}`,
+  );
+
+  const fixedReport = reported();
+  writeFileSync(file, switchDirection(product, false));
+  await fixedReport;
+  await waitFor(
+    async () => (await cell.locator('[data-switch-failures]').count()) === 0,
+    `${product} ${sketch}: the failure goes away after the fix`,
+  );
+  const passed = ready();
+  expect(passed.status === 0, `${product} ${sketch}: ready passes after the fix ${passed.stderr.trim()}`);
 };
 
 const playCase = async (page, { product, parent, children }, index) => {
@@ -214,6 +295,11 @@ const playCase = async (page, { product, parent, children }, index) => {
       work.stdout.includes(`${product}/elements-${children[1]} mode three-directions`),
     `${product}: wait prints the chosen modes as work`,
   );
+  expect(
+    work.stdout.includes('export const switches'),
+    `${product}: wait tells the agent to declare the work-out states as switches`,
+  );
+  await workOutSwitches(page, { product, child: children[0] }, index);
 
   const childTargets = children.map((child) => `elements/${child}`);
   const mergeButton = () => page.getByRole('button', { name: 'Mergen' });

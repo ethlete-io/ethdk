@@ -29,7 +29,7 @@ import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-
 import { productThemeEntriesOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
 import { mergedPartFileOf } from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
-import { clippedOf, recordClipped } from './sketch-clipped.mts';
+import { clippedOf, recordClipped, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 
@@ -167,6 +167,7 @@ type ActionBody = {
   direction?: string;
   point?: { x: number; y: number };
   elements?: string[];
+  failures?: string[];
   mode?: string;
 };
 
@@ -390,6 +391,27 @@ export const sketchStore = (projectRoot: string): Plugin => ({
       );
     });
 
+    server.middlewares.use('/api/switches', (req, res, next) => {
+      if (req.method !== 'POST') return next();
+
+      bodyOf(req).then(
+        ({ product, sketch, direction, failures }) => {
+          if (!product || !sketch || !direction || !isFolderName(product) || !isFolderName(sketch))
+            return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
+
+          recordSwitchFailures(
+            designRoot,
+            product,
+            sketch,
+            direction,
+            Array.isArray(failures) ? failures.map(String) : [],
+          );
+          sendJson(res, 200, { ok: true });
+        },
+        () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
+      );
+    });
+
     action('/api/note', ({ product, sketch, text, round, direction, point }) => {
       const on: NoteOn | null = round ? { round } : direction ? { direction, ...(point ? { point } : {}) } : null;
 
@@ -420,6 +442,7 @@ export const sketchStore = (projectRoot: string): Plugin => ({
         sketch,
         isRed: (direction) => progress.stateOf(product, sketch).isRed(direction),
         clippedOf: (direction) => clippedOf(designRoot, product, sketch, direction),
+        switchFailuresOf: (direction) => switchFailuresOf(designRoot, product, sketch, direction),
         typeErrorsOf,
         themeVars: await themeVars,
         write,

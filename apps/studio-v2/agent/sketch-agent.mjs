@@ -25,7 +25,7 @@ import {
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
-import { clippedOf } from '../server/sketch-clipped.mts';
+import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { markReady } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
@@ -378,7 +378,11 @@ function openWork({ designRoot, product }) {
         work.set(
           `mode ${label} ${json.mode}`,
           json.mode === 'work-out'
-            ? `Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')}, then run ready.`
+            ? `Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')} with every state ` +
+                'the part can have as input()s, and declare them next to the component as ' +
+                "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
+                '(keys are its real inputs; colour is never a switch, it comes from the theme). ' +
+                'Studio shows one switch per key; ready refuses while a combination fails to render. Then run ready.'
             : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions ` +
                 "in the parent's look and run describe for each; then flow 01 rounds as notes arrive.",
         );
@@ -582,6 +586,7 @@ async function markSketchReady({ designRoot, project, product, sketch }) {
     sketch,
     isRed,
     clippedOf: (/** @type {string} */ direction) => clippedOf(designRoot, product, sketch, direction),
+    switchFailuresOf: (/** @type {string} */ direction) => switchFailuresOf(designRoot, product, sketch, direction),
     typeErrorsOf,
     themeVars,
     write: writeText,

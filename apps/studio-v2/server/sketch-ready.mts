@@ -119,6 +119,7 @@ export const markReady = (options: {
   sketch: string;
   isRed: (direction: string) => boolean;
   clippedOf: (direction: string) => string[];
+  switchFailuresOf: (direction: string) => string[];
   typeErrorsOf: (files: string[]) => Map<string, string>;
   themeVars: ThemeVars;
   write: OwnWrite;
@@ -160,6 +161,7 @@ export const markReady = (options: {
     const clipped = options.clippedOf(key);
     if (clipped.length)
       reasons.push(`Richtung ${key}: im Studio abgeschnitten: ${clipped.join(', ')} - gib dem Inhalt Platz.`);
+    for (const failure of options.switchFailuresOf(key)) reasons.push(`Richtung ${key}: Schalter ${failure}`);
     if (shared.length)
       reasons.push(`Richtung ${key}: ${shared.join(', ')} teilt Stile mit den anderen Richtungen - lass es weg.`);
     if (colours.length) reasons.push(`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`);

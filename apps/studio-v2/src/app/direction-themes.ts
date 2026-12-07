@@ -1,10 +1,11 @@
 import { Injector, StaticProvider } from '@angular/core';
 import { ColorTheme, SurfaceTheme, ɵProvideColorThemes, ɵProvideSurfaceThemes } from '@ethlete/core';
 import { themeCss } from '@ethlete/core/design/theme-css';
+import { DirectionSwitches } from './direction-switches';
 
 export type DirectionThemes = { colorThemes?: ColorTheme[]; surfaceThemes?: SurfaceTheme[] };
 
-export type DirectionModule<T = unknown> = { default: T; themes?: DirectionThemes };
+export type DirectionModule<T = unknown> = { default: T; themes?: DirectionThemes; switches?: DirectionSwitches };
 
 export const productThemesOf = (parts: DirectionModule[]): DirectionThemes | null => {
   const themes = parts.flatMap((part) => (part.themes ? [part.themes] : []));

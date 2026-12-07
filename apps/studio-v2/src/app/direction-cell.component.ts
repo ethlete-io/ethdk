@@ -11,6 +11,7 @@ import {
   inject,
   Injector,
   input,
+  linkedSignal,
   output,
   resource,
   signal,
@@ -23,6 +24,14 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementDimensions, signalElementMutations } from '@ethlete/core';
 import { ClippedElement, clippedElementsOf } from './clipped-content';
 import { onDirectionChange } from './direction-changes';
+import {
+  DirectionSwitches,
+  firstSwitchValuesOf,
+  switchCombinationsOf,
+  switchLabelOf,
+  switchProblemsOf,
+  SwitchValues,
+} from './direction-switches';
 import { DirectionModule, directionThemeInjector, directionThemeStyles, productThemesOf } from './direction-themes';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
@@ -56,6 +65,43 @@ const sameEntries = (a: string[], b: string[]) =>
           </button>
         }
       </div>
+      @if (switchEntries().length) {
+        <div class="flex flex-col gap-space-1" data-switches>
+          @for (toggle of switchEntries(); track toggle.key) {
+            <div
+              [attr.aria-label]="toggle.key"
+              [attr.data-switch]="toggle.key"
+              class="flex flex-wrap items-center gap-space-1"
+              role="group"
+            >
+              <span class="min-w-16 text-ui-xs text-et-surface-text-muted">{{ toggle.key }}</span>
+              @for (value of toggle.values; track $index) {
+                <button
+                  [pressed]="switchValues()[toggle.key] === value"
+                  (click)="flip(toggle.key, value)"
+                  et-button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  color="surface"
+                >
+                  {{ value }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+      }
+      @if (switchFailures().length) {
+        <ul
+          class="m-0 flex list-none flex-col gap-space-1 p-0 text-ui-xs text-et-surface-text-muted"
+          data-switch-failures
+        >
+          @for (failure of switchFailures(); track $index) {
+            <li>Schalter {{ failure }}</li>
+          }
+        </ul>
+      }
       @if (direction().description || direction().cost || clipped().length) {
         <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
           @if (direction().description; as description) {
@@ -187,7 +233,9 @@ export class DirectionCellComponent {
   protected renderError = signal<string | null>(null);
   protected clipped = signal<ClippedElement[]>([]);
   protected showClipped = signal(false);
+  protected switchFailures = signal<string[]>([]);
   private reportedClipped = false;
+  private reportedSwitchFailures = false;
   private changedAt = signal(0);
   private entry = computed(() => this.direction().entry);
   private productThemes = computed(() => this.direction().themes, { equal: sameEntries });
@@ -218,10 +266,23 @@ export class DirectionCellComponent {
         return {
           type: module.default,
           themes,
+          switches: module.switches ?? null,
           injector: themes ? directionThemeInjector(themes, this.parentInjector) : this.parentInjector,
         };
       }),
   });
+
+  private switches = computed(() => (this.component.hasValue() ? this.component.value().switches : null));
+  protected switchValues = linkedSignal<DirectionSwitches | null, SwitchValues>({
+    source: this.switches,
+    computation: firstSwitchValuesOf,
+  });
+  protected switchEntries = computed(() =>
+    Object.entries(this.switches() ?? {}).map(([key, values]) => ({
+      key,
+      values: Array.isArray(values) ? values : [],
+    })),
+  );
 
   constructor() {
     onDirectionChange((folder) => {
@@ -232,9 +293,11 @@ export class DirectionCellComponent {
       const scope = this.themeScope()?.nativeElement;
       const loaded = this.component.hasValue() ? this.component.value() : null;
 
+      const values = this.switchValues();
+
       if (!scope || !loaded) return;
 
-      const created = untracked(() => this.create(scope, loaded));
+      const created = untracked(() => this.create(scope, { ...loaded, values }));
 
       onCleanup(() => created?.destroy());
     });
@@ -269,6 +332,27 @@ export class DirectionCellComponent {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ product, sketch, direction: key, elements }),
+        }).catch(() => undefined);
+      });
+    });
+
+    effect(() => {
+      const [product, sketch] = this.sketchKey().split('/');
+      const loaded = this.component.hasValue() ? this.component.value() : null;
+
+      if (!sketch || !loaded) return;
+
+      untracked(() => {
+        const failures = loaded.switches ? this.switchFailuresOf(loaded, loaded.switches) : [];
+
+        this.switchFailures.set(failures);
+        if (!failures.length && !this.reportedSwitchFailures) return;
+
+        this.reportedSwitchFailures = failures.length > 0;
+        void fetch('/api/switches', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ product, sketch, direction: this.direction().key, failures }),
         }).catch(() => undefined);
       });
     });
@@ -310,19 +394,58 @@ export class DirectionCellComponent {
     this.stopPlacing();
   }
 
+  protected flip(key: string, value: unknown) {
+    this.switchValues.update((values) => ({ ...values, [key]: value }));
+  }
+
   protected stopPlacing() {
     this.placing.set(false);
     this.point.set(null);
   }
 
-  private create(scope: HTMLElement, loaded: { type: Type<unknown>; injector: Injector }) {
+  private switchFailuresOf(loaded: { type: Type<unknown>; injector: Injector }, switches: DirectionSwitches) {
+    const problems = switchProblemsOf(loaded.type, switches);
+
+    if (problems.length) return problems;
+
+    return switchCombinationsOf(switches).flatMap((values) => {
+      try {
+        const ref = this.instantiate(loaded, values);
+
+        try {
+          ref.changeDetectorRef.detectChanges();
+        } finally {
+          ref.destroy();
+        }
+
+        return [];
+      } catch (error) {
+        return [`${switchLabelOf(values)} wirft: ${error instanceof Error ? error.message : String(error)}`];
+      }
+    });
+  }
+
+  private instantiate(loaded: { type: Type<unknown>; injector: Injector }, values: SwitchValues) {
+    const ref = createComponent(loaded.type, {
+      environmentInjector: this.environmentInjector,
+      elementInjector: loaded.injector,
+    });
+
+    try {
+      for (const [key, value] of Object.entries(values)) ref.setInput(key, value);
+    } catch (error) {
+      ref.destroy();
+      throw error;
+    }
+
+    return ref;
+  }
+
+  private create(scope: HTMLElement, loaded: { type: Type<unknown>; injector: Injector; values: SwitchValues }) {
     this.renderError.set(null);
 
     try {
-      const ref = createComponent(loaded.type, {
-        environmentInjector: this.environmentInjector,
-        elementInjector: loaded.injector,
-      });
+      const ref = this.instantiate(loaded, loaded.values);
 
       this.renderer.appendChild(scope, ref.location.nativeElement);
 
