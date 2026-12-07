@@ -81,6 +81,8 @@ Decided (Tom 07.12. evening, Q6-Q9):
 - Every missing part becomes a sub-sketch in the product. Moving a part into the SDK is a later, separate flow.
 - Switches live in the cell; Tom flips them himself. "Bereit" compiles every switch combination once. No background checker.
 - Order: first the Arztpraxis case (line above) on flow 01, then flow 02.
+- Tests (doc 07.12., from Q8): one `flow-02.e2e.mjs` with the same product loop as flow 01, unit tests only for real logic.
+- Build order: sub-sketch link (step 3), leaves-first merge (5), switches (4), lookup (2), worked parent (6). "No open sketch remains" is an e2e assertion, not a new check.
 
 ## Look pass (after flow 01, not built now)
 
