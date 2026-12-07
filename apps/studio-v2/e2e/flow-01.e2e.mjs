@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,7 @@ const shots = process.env['STUDIO_V2_E2E_SHOTS'] ?? null;
 const base = `http://127.0.0.1:${port}`;
 const scratch = join(workspace, 'tmp', `studio-v2-flow01-${process.pid}`);
 const design = join(scratch, '.ethlete', 'design');
+const agentScript = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url));
 
 const CASES = [
   {
@@ -28,6 +29,7 @@ const CASES = [
     sketch: 'components-plant-card',
     notes: [{ on: 'round', round: 'r1', text: 'Alle drei mit Pflegeangabe zeigen.' }],
     added: ['d', 'e', 'f'],
+    readyRefusal: 'Richtung e: feste Farben #6b8f5a - nimm Theme-Tokens.',
   },
 ];
 
@@ -60,6 +62,8 @@ const expect = (ok, message) => {
 };
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const agent = (command, ...args) =>
+  spawnSync(process.execPath, [agentScript, command, '--project', scratch, ...args], { encoding: 'utf8' });
 const sketchDir = ({ product, sketch }) => join(design, product, 'sketches', sketch);
 const notesOf = (product) => {
   const dir = join(design, product, 'comments');
@@ -176,15 +180,8 @@ const playCase = async (page, testCase, index) => {
     `${product}: round r2 folders ${testCase.added.join(', ')}`,
   );
 
-  for (const { file, note } of written)
-    writeFileSync(
-      file,
-      JSON.stringify(
-        { ...note, addressed: { by: 'agent', reason: 'round', addressedAt: new Date().toISOString(), round: 'r2' } },
-        null,
-        2,
-      ) + '\n',
-    );
+  const addressed = agent('addressed', '--product', product, '--sketch', testCase.sketch, '--round', 'r2');
+  expect(addressed.status === 0, `${product}: the agent script addresses round r2 ${addressed.stderr}`);
   await page.locator('[data-progress] [aria-current="step"]', { hasText: 'baut Feedback ein' }).waitFor();
 
   const entry = join(dir, 'd', 'direction.component.ts');
@@ -229,6 +226,15 @@ const playCase = async (page, testCase, index) => {
     `${product}: progress steps ${EXPECTED_STEPS.join(' | ')}`,
   );
   expect(true, `${product}: progress steps ${EXPECTED_STEPS.join(' | ')}`);
+
+  const ready = agent('ready', '--product', product, '--sketch', testCase.sketch);
+  const status = readJson(join(dir, 'sketch.json')).status;
+  expect(
+    testCase.readyRefusal
+      ? ready.status === 1 && ready.stderr.startsWith(testCase.readyRefusal) && status === 'in progress'
+      : ready.status === 0 && status === 'ready',
+    `${product}: the agent script ${testCase.readyRefusal ? 'refuses' : 'marks'} ready ${ready.stderr}`,
+  );
 
   expect(
     (await page.locator('[data-round="r1"] et-direction-cell').getByRole('button', { name: 'Auswählen' }).count()) ===
@@ -331,6 +337,17 @@ const checkMergeGuard = async (page, { sketch, why }) => {
   );
 };
 
+const checkAgentCreate = async (page) => {
+  const created = agent('create', '--product', 'tomflix', '--layer', 'elements', '--name', 'agent-suche');
+  expect(created.status === 0, `the agent script creates elements-agent-suche ${created.stderr}`);
+  await page.locator('nav button[aria-label="elements/agent-suche"]').click();
+  await page.locator('h2', { hasText: 'elements/agent-suche' }).waitFor();
+  expect(
+    (await page.locator('[data-round="r1"] et-direction-cell').count()) === 3,
+    'the created sketch shows three directions in round 1',
+  );
+};
+
 const checkUnrenderableCell = async (page) => {
   const cell = page.locator('et-direction-cell[data-direction="d"]');
 
@@ -373,6 +390,7 @@ try {
   expect(new Set(labels).size === labels.length, `tree rows are distinct: ${labels.join(' | ')}`);
   await checkTree(page);
   if (shots) await page.locator('nav').screenshot({ path: `${shots}-tree.png` });
+  await checkAgentCreate(page);
   await checkUnrenderableCell(page);
   await checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' });
   if (shots) await page.screenshot({ path: `${shots}-merge.png` });
