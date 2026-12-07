@@ -805,6 +805,12 @@ export class SketchViewComponent {
     });
   });
 
+  public agentProgress = computed<{ message: string } | null>(() => {
+    const report = this.sketch().report;
+
+    return report && this.drawnVariant() !== null ? { message: report.message } : null;
+  });
+
   protected agentRun = computed<SketchAgentRun | null>(() => {
     const report = this.sketch().report;
     const at = report ? Date.parse(report.updatedAt) : NaN;

@@ -1201,6 +1201,31 @@ describe('SketchViewComponent', () => {
     expect(toolbar).not.toContain('baut Runde 3');
   });
 
+  // flow-spec Lifecycle 10: agent progress = work state + the agent's current status line, until work ends.
+  it('keeps the work state and the latest agent report after the first frame and clears both when work ends', async () => {
+    const updatedAt = new Date().toISOString();
+    const running = (message: string) => ({
+      ...SKETCH,
+      status: 'in progress' as const,
+      decision: undefined,
+      report: { message, updatedAt, variant: 'b', author: 'claude-sonnet-5-5' },
+    });
+    const { fixture } = await render(running('baut Runde 3'), noComments);
+    const progress = () => fixture.componentInstance['agentProgress']();
+
+    expect(progress()).toEqual({ message: 'baut Runde 3' });
+
+    fixture.componentRef.setInput('sketch', running('Zustand hover fertig'));
+    await settle(fixture);
+
+    expect(progress()).toEqual({ message: 'Zustand hover fertig' });
+
+    fixture.componentRef.setInput('sketch', { ...SKETCH, status: 'ready', decision: undefined, report: null });
+    await settle(fixture);
+
+    expect(progress()).toBeNull();
+  });
+
   // Tom 06.12. (B1259 Q23): sub-part code paths are nothing a viewer sees, so the variant head lists none.
   it("lists no marked sub-part or stated difference at a variant's head", async () => {
     const { root } = await render(
