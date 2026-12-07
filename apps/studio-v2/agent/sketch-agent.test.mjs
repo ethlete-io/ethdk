@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  chooseSubSketchMode,
   designRootOf,
   mergeSketch,
   notesDirOf,
@@ -661,4 +662,52 @@ test('edit opens a one-direction edit sketch of a merged part; its merge lists t
   assert.match(created, /tomflix\/foundations\/logo board: import FoundationsLogoPart from/u);
   assert.doesNotMatch(created, /has no named piece/u);
   assert.match(succeeds(project, '--help'), /edit --product <p> --part <layer>\/<name>/u);
+});
+
+test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode once', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const child = (name) => ['create', '--product', product, '--layer', 'elements', '--name', name, '--parent', sketch];
+  const unpicked = run(project, ...child('play-button'));
+  assert.equal(unpicked.status, 1);
+  assert.match(unpicked.stderr, /Tom picks a parent direction first/u);
+  assert.equal(run(project, ...child('play-button').slice(0, -1), 'elements-missing').status, 1);
+  assert.equal(run(project, ...child('play-button'), '--directions', 'a,b').status, 1);
+
+  const write = writeFileMaking;
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
+  assert.match(succeeds(project, ...child('play-button')), /Erst 3 Richtungen/u);
+  succeeds(project, ...child('watchlist-button'));
+
+  const parentSource = readFileSync(join(sketchDirOf(designRoot, product, sketch), 'b', DIRECTION_ENTRY), 'utf8');
+  const parentStyles = /styles:\s*`([^`]*)`/u.exec(parentSource)[1];
+  const entry = (name, key) => readFileSync(join(sketchDirOf(designRoot, product, name), key, DIRECTION_ENTRY), 'utf8');
+  const json = (name) => readJson(join(sketchDirOf(designRoot, product, name), 'sketch.json'));
+  assert.ok(parentStyles.trim());
+  assert.deepEqual(json('elements-play-button').parent, { sketch, direction: 'b' });
+  assert.equal(json('elements-play-button').mode, undefined);
+  assert.deepEqual(Object.keys(json('elements-play-button').variantInfo), ['a']);
+  assert.match(entry('elements-play-button', 'a'), /template: ``/u);
+  assert.match(entry('elements-play-button', 'a'), /selector: 'et-variant-tomflix-elements-play-button-a'/u);
+  assert.ok(
+    entry('elements-play-button', 'a').includes(
+      parentStyles.replaceAll('et-variant-kopfleiste-b', 'et-variant-tomflix-elements-play-button-a'),
+    ),
+  );
+
+  const choose = (name, mode) => chooseSubSketchMode({ designRoot, product, sketch: name, mode, write });
+  assert.equal(choose(sketch, 'work-out').ok, false);
+  assert.equal(choose('elements-play-button', 'later').ok, false);
+  assert.deepEqual(choose('elements-play-button', 'three-directions'), { ok: true });
+  assert.equal(choose('elements-play-button', 'work-out').ok, false);
+  assert.deepEqual(choose('elements-watchlist-button', 'work-out'), { ok: true });
+
+  assert.deepEqual(Object.keys(json('elements-play-button').variantInfo), ['a', 'b', 'c']);
+  assert.match(entry('elements-play-button', 'c'), /selector: 'et-variant-tomflix-elements-play-button-c'/u);
+  assert.ok(entry('elements-play-button', 'c').includes(parentStyles.trim().split('\n')[0]));
+  assert.deepEqual(Object.keys(json('elements-watchlist-button').variantInfo), ['a']);
+  assert.deepEqual(transformAngularFileSync(entry('elements-play-button', 'b'), DIRECTION_ENTRY).errors, []);
+
+  const work = succeeds(project, 'open', '--product', product);
+  assert.match(work, /tomflix\/elements-play-button mode three-directions: draw a, b, c/u);
+  assert.match(work, /tomflix\/elements-watchlist-button mode work-out: work out direction a/u);
 });

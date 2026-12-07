@@ -10,7 +10,13 @@ export type SketchJson = {
   variantInfo?: Record<string, { round?: string; note?: string; from?: string; description?: string; cost?: string }>;
   direction?: { variant: string; decidedAt: string };
   roundRequest?: { requestedAt: string; comments: string[] };
+  parent?: { sketch: string; direction: string };
+  mode?: SubSketchMode;
 };
+
+export type SubSketchMode = 'work-out' | 'three-directions';
+
+export const SUB_SKETCH_MODES: readonly SubSketchMode[] = ['work-out', 'three-directions'];
 
 export type NoteFile = {
   part: string;
@@ -60,6 +66,50 @@ export const directionKeysOf = (sketchDir: string, json: SketchJson) =>
   ].sort();
 
 const firstRoundKey = 'r1';
+
+export const directionSelectorOf = (product: string, sketch: string, key: string) =>
+  `et-variant-${product}-${sketch}-${key}`.replace(/[^a-z0-9-]/giu, '-').toLowerCase();
+
+export const emptyDirectionSource = (selector: string, styles = '') => `import { Component } from '@angular/core';
+import { ButtonComponent, InputComponent } from '@ethlete/components';
+
+@Component({
+  selector: '${selector}',
+  template: \`\`,
+  imports: [ButtonComponent, InputComponent],
+  styles: \`${styles}\`,
+})
+export default class DirectionComponent {}
+`;
+
+/** The parent's picked direction and its `styles`, the look every direction of a sub-sketch starts from. */
+export const parentLookOf = (designRoot: string, product: string, parent: string) => {
+  const found = sketchJsonOf(designRoot, product, parent);
+  const direction = found?.json.direction?.variant;
+  const entry = direction && join(sketchDirOf(designRoot, product, parent), direction, 'direction.component.ts');
+
+  if (!found || !direction || !entry || !existsSync(entry)) return null;
+
+  const source = readFileSync(entry, 'utf8');
+
+  return {
+    target: found.json.target,
+    direction,
+    selector: /selector:\s*['"`]([^'"`]+)['"`]/u.exec(source)?.[1],
+    styles: /styles:\s*`([^`]*)`/u.exec(source)?.[1] ?? '',
+  };
+};
+
+export const subSketchDirectionSource = (
+  look: { selector?: string; styles: string },
+  product: string,
+  sketch: string,
+  key: string,
+) => {
+  const selector = directionSelectorOf(product, sketch, key);
+
+  return emptyDirectionSource(selector, look.selector ? look.styles.split(look.selector).join(selector) : look.styles);
+};
 
 export const roundOf = (json: SketchJson, direction: string) =>
   json.variantInfo?.[direction]?.round ?? json.rounds?.[0]?.key ?? firstRoundKey;
@@ -331,6 +381,63 @@ export const mergeSketch = (options: {
     );
 
   rmSync(sketchDir, { recursive: true, force: true });
+
+  return { ok: true };
+};
+
+/** Records Tom's choice for a sub-sketch: work out direction `a`, or first draw two more directions in the parent's look. */
+export const chooseSubSketchMode = (options: {
+  designRoot: string;
+  product: string;
+  sketch: string;
+  mode: string;
+  write: OwnWrite;
+}): ActionResult => {
+  const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
+
+  if (!found) return refuse('Diesen Sketch gibt es nicht.');
+
+  const { json, file } = found;
+
+  if (!json.parent) return refuse('Dieser Sketch ist kein Teil eines anderen Sketches.');
+  if (json.mode) return refuse('Der Weg für diesen Sketch ist schon gewählt.');
+
+  const mode = SUB_SKETCH_MODES.find((known) => known === options.mode);
+
+  if (!mode) return refuse('Diesen Weg gibt es nicht.');
+
+  const added: string[] = [];
+
+  if (mode === 'three-directions') {
+    const look = parentLookOf(options.designRoot, options.product, json.parent.sketch);
+
+    if (!look) return refuse('Den Eltern-Sketch gibt es nicht mehr.');
+
+    const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
+    const keys = directionKeysOf(sketchDir, json);
+
+    added.push(
+      ...'abcdefghijklmnopqrstuvwxyz'
+        .split('')
+        .filter((key) => !keys.includes(key))
+        .slice(0, 2),
+    );
+
+    for (const key of added)
+      options.write(
+        join(sketchDir, key, 'direction.component.ts'),
+        subSketchDirectionSource(look, options.product, options.sketch, key),
+      );
+  }
+
+  const round = lastRoundOf(json);
+  const next: SketchJson = {
+    ...json,
+    mode,
+    variantInfo: { ...json.variantInfo, ...Object.fromEntries(added.map((key) => [key, { round, note: '' }])) },
+  };
+
+  options.write(file, jsonText(next));
 
   return { ok: true };
 };

@@ -27,6 +27,16 @@ const treeLabelOf = (sketch: SketchSummary, sketches: SketchSummary[]) => {
   return shared.length > 1 ? sketch.id + ' · ' + sketch.target : sketch.target;
 };
 
+const nestedOf = (sketches: SketchSummary[]) => {
+  const ids = new Set(sketches.map((sketch) => sketch.id));
+  const childrenOf = (parent: string | null, depth: number): { sketch: SketchSummary; depth: number }[] =>
+    sketches
+      .filter((sketch) => (sketch.parent && ids.has(sketch.parent.sketch) ? sketch.parent.sketch : null) === parent)
+      .flatMap((sketch) => [{ sketch, depth }, ...childrenOf(sketch.id, depth + 1)]);
+
+  return childrenOf(null, 0);
+};
+
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
 
 const partDirectionOf = (part: PartSummary): DirectionSummary => ({
@@ -72,6 +82,33 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                 Mergen
               </button>
             </div>
+            @if (sketch.parent; as parent) {
+              <div class="flex items-center gap-space-3" data-parent>
+                <p class="m-0 text-ui-sm text-et-surface-text-muted">Teil von {{ parent.target ?? parent.sketch }}</p>
+                @if (!sketch.mode) {
+                  <button
+                    (click)="chooseMode(sketch, 'work-out')"
+                    et-button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    color="surface"
+                  >
+                    So ausarbeiten
+                  </button>
+                  <button
+                    (click)="chooseMode(sketch, 'three-directions')"
+                    et-button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    color="surface"
+                  >
+                    Erst 3 Richtungen
+                  </button>
+                }
+              </div>
+            }
             <et-progress-line [steps]="sketch.progress" />
             @if (refusal()) {
               <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
@@ -168,14 +205,13 @@ export class AppComponent {
     this.products().map((product) => ({
       label: product,
       items: [
-        ...this.sketches()
-          .filter((sketch) => sketch.product === product)
-          .map((sketch) => ({
-            key: keyOf(sketch),
-            label: treeLabelOf(sketch, this.sketches()),
-            status: TREE_STATUS[sketch.status ?? ''],
-            selected: sketch === this.selectedSketch(),
-          })),
+        ...nestedOf(this.sketches().filter((sketch) => sketch.product === product)).map(({ sketch, depth }) => ({
+          key: keyOf(sketch),
+          label: treeLabelOf(sketch, this.sketches()),
+          status: TREE_STATUS[sketch.status ?? ''],
+          selected: sketch === this.selectedSketch(),
+          depth,
+        })),
         ...this.parts()
           .filter((part) => part.product === product)
           .map((part) => ({
@@ -242,6 +278,10 @@ export class AppComponent {
 
   protected pick(sketch: SketchSummary, direction: string) {
     this.act({ url: '/api/pick', sketch, body: { direction } });
+  }
+
+  protected chooseMode(sketch: SketchSummary, mode: NonNullable<SketchSummary['mode']>) {
+    this.act({ url: '/api/sub-sketch-mode', sketch, body: { mode } });
   }
 
   protected merge(sketch: SketchSummary) {

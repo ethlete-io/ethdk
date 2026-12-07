@@ -7,16 +7,20 @@ import { parseArgs } from 'node:util';
 import {
   designRootOf,
   directionKeysOf,
+  directionSelectorOf,
+  emptyDirectionSource,
   isLayoutV2Sketch,
   lastRoundOf,
   notesDirOf,
   notesOf,
   openNotesOf,
+  parentLookOf,
   readJson,
   roundOf,
   sketchDirOf,
   startRound,
   subdirectories,
+  subSketchDirectionSource,
   writeFileMaking,
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
@@ -27,7 +31,7 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {{ designRoot: string; product?: string }} WorkOptions */
-/** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string }} CreateOptions */
+/** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; product: string; part?: string }} EditOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; sketch: string }} ReadyOptions */
@@ -46,6 +50,7 @@ The project defaults to the current directory. A product is a folder under
 <project>/.ethlete/design; a wrong --product lists the existing ones.
 
   create --product <p> --layer <layer> --name <name> [--directions a,b,c]
+  create --product <p> --layer <layer> --name <name> --parent <sketch>   (a sub-sketch for a missing part)
   open [--product <p>]
   wait [--product <p>] [--timeout <seconds>] [--once]
   round --product <p> --sketch <id> [--from a,b]
@@ -97,7 +102,7 @@ Next: run create with --layer and --name for the part the user requested.`;
 
 /** @type {Record<string, string[]>} */
 const commandOptions = {
-  create: ['product', 'layer', 'name', 'directions'],
+  create: ['product', 'layer', 'name', 'directions', 'parent'],
   open: ['product'],
   wait: ['product', 'timeout', 'once'],
   round: ['product', 'sketch', 'from'],
@@ -140,25 +145,8 @@ function writeText(file, content) {
   }
 }
 
-/** @param {{ product: string; sketch: string; key: string }} options */
-function directionSource({ product, sketch, key }) {
-  const selector = `et-variant-${product}-${sketch}-${key}`.replace(/[^a-z0-9-]/giu, '-').toLowerCase();
-
-  return `import { Component } from '@angular/core';
-import { ButtonComponent, InputComponent } from '@ethlete/components';
-
-@Component({
-  selector: '${selector}',
-  template: \`\`,
-  imports: [ButtonComponent, InputComponent],
-  styles: \`\`,
-})
-export default class DirectionComponent {}
-`;
-}
-
 /** @param {CreateOptions} options */
-async function createSketch({ designRoot, project, product, layer, name, directions = 'a,b,c' }) {
+async function createSketch({ designRoot, project, product, layer, name, directions, parent }) {
   if (!layer || !layers.includes(layer)) throw new Error(`--layer needs one of ${layers.join(', ')}.`);
   if (!name || !/^[a-z0-9]+(-[a-z0-9]+)*$/u.test(name))
     throw new Error('--name needs a kebab-case name such as header.');
@@ -166,7 +154,14 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   const sketch = `${layer}-${name}`;
   const target = `${layer}/${name}`;
 
-  const keys = directions.split(',');
+  if (parent !== undefined && directions !== undefined)
+    throw new Error('A sub-sketch starts with direction a: drop --directions.');
+  if (parent !== undefined) requireName('parent', parent);
+  const look = parent === undefined ? undefined : parentLookOf(designRoot, product, parent);
+  if (parent !== undefined && !look)
+    throw new Error(`Parent sketch ${product}/${parent} has no picked direction: Tom picks a parent direction first.`);
+
+  const keys = (look ? 'a' : (directions ?? 'a,b,c')).split(',');
   if (new Set(keys).size !== keys.length || keys.some((key) => !/^[a-z]$/u.test(key))) {
     throw new Error('--directions needs distinct lowercase letters separated by commas.');
   }
@@ -197,13 +192,19 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     for (const key of keys) {
       const dir = join(sketchDir, key);
       mkdirSync(dir);
-      writeFileSync(join(dir, DIRECTION_ENTRY), directionSource({ product, sketch, key }));
+      writeFileSync(
+        join(dir, DIRECTION_ENTRY),
+        look
+          ? subSketchDirectionSource(look, product, sketch, key)
+          : emptyDirectionSource(directionSelectorOf(product, sketch, key)),
+      );
     }
 
     writeJson(join(sketchDir, 'sketch.json'), {
       target,
       status: 'in progress',
       createdAt: new Date().toISOString(),
+      ...(look ? { parent: { sketch: parent, direction: look.direction } } : {}),
       rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
       variantInfo: Object.fromEntries(keys.map((key) => [key, { round: 'r1', note: '' }])),
     });
@@ -220,6 +221,14 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   console.log(
     'Do not open any other file under .ethlete/design or outside the project: it is older Studio data, not the design.',
   );
+  if (look) {
+    console.log(
+      `Sub-sketch of ${product}/${parent} (${look.target}): direction a starts with the styles of its picked direction ${look.direction}. ` +
+        'Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c in the same look).',
+    );
+    console.log("Next: run wait in the background; it prints Tom's choice as work.");
+    return;
+  }
   console.log(
     `Next: fill ${keys.join('/')} template and styles in ${sketchDir}, run describe for each direction, ` +
       'then run wait in the background.',
@@ -360,6 +369,17 @@ function openWork({ designRoot, product }) {
         work.set(
           `round ${label} ${round} ${request.requestedAt}`,
           `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}`,
+        );
+      }
+
+      if (json.mode && json.status !== 'ready') {
+        const keys = directionKeysOf(dir, json);
+        work.set(
+          `mode ${label} ${json.mode}`,
+          json.mode === 'work-out'
+            ? `Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')}, then run ready.`
+            : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions ` +
+                "in the parent's look and run describe for each; then flow 01 rounds as notes arrive.",
         );
       }
 
@@ -587,9 +607,13 @@ async function main(argv) {
       ]),
     ),
   });
-  const flags = /** @type {{ project?: string; product?: string; sketch?: string; once?: boolean }} */ (values);
+  const flags =
+    /** @type {{ project?: string; product?: string; sketch?: string; parent?: string; once?: boolean }} */ (values);
   if (flags.product && flags.sketch?.startsWith(`${flags.product}/`)) {
     flags.sketch = flags.sketch.slice(flags.product.length + 1);
+  }
+  if (flags.product && flags.parent?.startsWith(`${flags.product}/`)) {
+    flags.parent = flags.parent.slice(flags.product.length + 1);
   }
   const options = { ...flags, designRoot: designRootOf(resolve(flags.project ?? process.cwd())) };
 

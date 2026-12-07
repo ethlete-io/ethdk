@@ -1,7 +1,13 @@
 import { Component, input, output, ViewEncapsulation } from '@angular/core';
 import { TreeRowItemComponent, TreeRowStatus } from './tree-row-item.component';
 
-export type SketchTreeItem = { key: string; label: string; status?: TreeRowStatus; selected?: boolean };
+export type SketchTreeItem = {
+  key: string;
+  label: string;
+  status?: TreeRowStatus;
+  selected?: boolean;
+  depth?: number;
+};
 
 export type SketchTreeGroup = { label: string; items: SketchTreeItem[] };
 
@@ -20,7 +26,13 @@ export type SketchTreeGroup = { label: string; items: SketchTreeItem[] };
           @for (item of group.items; track item.key) {
             <li class="flex flex-col">
               <button
-                [item]="{ label: item.label, depth: 1, kind: 'leaf', selected: item.selected, status: item.status }"
+                [item]="{
+                  label: item.label,
+                  depth: 1 + (item.depth ?? 0),
+                  kind: 'leaf',
+                  selected: item.selected,
+                  status: item.status,
+                }"
                 [attr.aria-label]="item.label"
                 (rowPress)="activate.emit(item.key)"
                 class="w-full text-left"

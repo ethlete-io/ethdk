@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { searchForWorkspaceRoot, type EnvironmentModuleNode, type Plugin, type ViteDevServer } from 'vite';
 import {
+  chooseSubSketchMode,
   designRootOf,
   directionKeysOf,
   isLayoutV2Sketch,
@@ -15,6 +16,7 @@ import {
   roundOf,
   type SketchJson,
   sketchDirOf,
+  type SubSketchMode,
   startRound,
   subdirectories,
   writeFileMaking,
@@ -57,6 +59,8 @@ export type SketchSummary = {
   rounds: { key: string; title: string | null }[];
   directions: DirectionSummary[];
   picked: string | null;
+  parent: { sketch: string; direction: string; target: string | null } | null;
+  mode: SubSketchMode | null;
   notes: NoteSummary[];
   progress: string[];
 };
@@ -91,6 +95,12 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
       ? [{ product, part, variant: typeof value === 'string' ? null : (value.variant ?? null), entry, themes }]
       : [];
   });
+};
+
+const targetOf = (designRoot: string, product: string, sketch: string) => {
+  const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+
+  return existsSync(file) ? (readJson<SketchJson>(file).target ?? null) : null;
 };
 
 export const readDesign = (projectRoot: string, progress?: SketchProgressTracker): DesignSummary => {
@@ -131,6 +141,8 @@ export const readDesign = (projectRoot: string, progress?: SketchProgressTracker
           };
         }),
         picked: json.direction?.variant ?? null,
+        parent: json.parent ? { ...json.parent, target: targetOf(designRoot, product, json.parent.sketch) } : null,
+        mode: json.mode ?? null,
         notes: notes.map(({ id: noteId, note }) => ({
           id: noteId,
           text: note.text,
@@ -154,6 +166,7 @@ type ActionBody = {
   direction?: string;
   point?: { x: number; y: number };
   elements?: string[];
+  mode?: string;
 };
 
 const bodyOf = (req: IncomingMessage) =>
@@ -385,6 +398,9 @@ export const sketchStore = (projectRoot: string): Plugin => ({
     action('/api/round', ({ product, sketch }) => startRound({ designRoot, product, sketch, write }));
     action('/api/pick', ({ product, sketch, direction }) =>
       pickDirection({ designRoot, product, sketch, direction: direction ?? '', write }),
+    );
+    action('/api/sub-sketch-mode', ({ product, sketch, mode }) =>
+      chooseSubSketchMode({ designRoot, product, sketch, mode: mode ?? '', write }),
     );
     action('/api/merge', ({ product, sketch }) =>
       mergeSketch({
