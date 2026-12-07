@@ -11,7 +11,7 @@ await page.locator('nav li').first().waitFor({ timeout: 20000 });
 console.log('sketches:', (await page.locator('nav li button').allTextContents()).map((t) => t.trim()).join(' | '));
 for (const button of await page.locator('nav li button').all()) {
   await button.click();
-  await page.waitForTimeout(1500);
+  await page.waitForLoadState('networkidle');
   const cells = await page
     .locator('et-direction-cell')
     .evaluateAll((nodes) =>

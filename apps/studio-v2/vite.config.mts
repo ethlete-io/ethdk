@@ -24,6 +24,9 @@ export default defineConfig({
   root,
   plugins: [angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), sketchStore(projectRoot)],
   resolve: { tsconfigPaths: true, alias: sdkAliases },
+  optimizeDeps: {
+    entries: ['index.html', `${projectRoot}/.ethlete/design/*/sketches/*/*/direction.component.ts`],
+  },
   server: { port: 4510, strictPort: true },
   build: { outDir: `${workspaceRoot}dist/apps/studio-v2`, emptyOutDir: true },
 });
