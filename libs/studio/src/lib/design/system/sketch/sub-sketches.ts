@@ -11,6 +11,14 @@ const reopenCommandOf = (sketch: Pick<Sketch, 'target' | 'product'>, sub: Sketch
     ? `sketch new ${sub.target} --product ${sub.product} --for ${sketch.product}:${sketch.target}`
     : `sketch new ${sub.target} --for ${sketch.target}`;
 
+/** The open and discarded sub-sketches `sketch` still waits on, by name; merged ones are not listed. */
+export const subSketchStatesOf = (sketch: Pick<Sketch, 'dir' | 'product' | 'subSketches'>) =>
+  (sketch.subSketches ?? []).flatMap((sub) => {
+    const end = sketchEndOf({ sketch, until: sub });
+
+    return end === 'merged' ? [] : [{ name: subSketchNameOf(sub), state: end ?? ('open' as const) }];
+  });
+
 /**
  * Why `sketch` is not worked out, made ready or merged yet: a sub-sketch opened for it is still open, or was discarded
  * and not opened again. `null` once each sub-sketch merged.
@@ -88,4 +96,32 @@ export const recordSubSketch = (options: {
   writeSketchFile(recorded, { base: parent });
 
   return recorded;
+};
+
+/**
+ * Drops the discarded sub-sketch `name` from `parent`, so the parent goes on without it. The parent goes back in
+ * progress for its agent to redraw. An open or merged entry is refused.
+ */
+export const dropSubSketch = (options: { parent: Sketch; name: string }): Sketch | string => {
+  const { parent, name } = options;
+  const sub = (parent.subSketches ?? []).find((known) => subSketchNameOf(known) === name);
+
+  if (!sub) return `${parent.target} has no sub-sketch ${name}`;
+
+  const end = sketchEndOf({ sketch: parent, until: sub });
+
+  if (end !== 'discarded')
+    return `${name} is ${end === null ? 'still open' : 'merged'} - only a discarded sub-sketch can be dropped`;
+
+  const { readyContent: _readyContent, mergeHold: _mergeHold, subSketches: _subSketches, ...unready } = parent;
+  const kept = (parent.subSketches ?? []).filter((known) => known !== sub);
+  const dropped: Sketch = {
+    ...unready,
+    status: 'in progress' as const,
+    ...(kept.length > 0 ? { subSketches: kept } : {}),
+  };
+
+  writeSketchFile(dropped, { base: parent });
+
+  return dropped;
 };

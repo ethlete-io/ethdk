@@ -280,6 +280,8 @@ export class SketchesComponent {
   /** The chosen direction: the only variant that offers Übernehmen. */
   public worked = input<string | null>(null);
   public merging = input(false);
+  /** The open and discarded sub-sketches the parent waits on: Übernehmen stays disabled while any is listed. */
+  public subSketches = input<readonly { name: string; state: 'open' | 'discarded' }[]>([]);
   public status = input<SketchStatus>('waiting');
   public openPoints = input<OpenPointGroup[]>([]);
   public pointsClosed = model(true);
@@ -320,6 +322,7 @@ export class SketchesComponent {
   public shellAction = output<ShellAction>();
   public discard = output();
   public merge = output<string>();
+  public dropSubSketch = output<string>();
   /** The variant the user chose as the direction to work out; merges nothing. */
   public direction = output<string>();
   public roundChange = output<string>();
@@ -328,6 +331,7 @@ export class SketchesComponent {
   public pick = output<string>();
   public expandedChange = output<readonly string[]>();
   public cameraChange = output<Camera | null>();
+
   /** True while the camera pans or zooms, false once it rested for `MOVE_REST_MS`. */
   public moving = output<boolean>();
 
@@ -790,6 +794,17 @@ export class SketchesComponent {
 
     return draft?.round !== undefined && draft.round === this.round() ? draft : null;
   });
+
+  protected openSubSketches = computed(() =>
+    this.subSketches()
+      .filter(({ state }) => state === 'open')
+      .map(({ name }) => name),
+  );
+  protected discardedSubSketches = computed(() =>
+    this.subSketches()
+      .filter(({ state }) => state === 'discarded')
+      .map(({ name }) => name),
+  );
 
   constructor() {
     afterRenderEffect(() => {

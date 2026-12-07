@@ -1668,6 +1668,42 @@ describe('the design server for sketches and comments', () => {
     });
   }, 120_000);
 
+  it("drops a discarded sub-sketch on the user's click and frees the parent, and refuses to drop an open one", async () => {
+    const target = acme();
+    const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+    const hero = createSketch({ product, sketch: parseTarget('elements/hero') as SketchTarget, variants: ['a', 'b'] });
+    const directed = workedOut(target, markSketchReady({ checkout: target, sketch: hero as Sketch }) as Sketch, 'a');
+    const button = createSketch({
+      product,
+      sketch: parseTarget('components/button') as SketchTarget,
+      variants: ['a'],
+      merge: 'override',
+    });
+    const child = markSketchReady({ checkout: target, sketch: button as Sketch }) as Sketch;
+    const heroQuery = '?product=acme&sketch=elements/hero';
+    const drop = { kind: 'drop-sub-sketch', subSketch: 'components/button' };
+
+    recordSubSketch({ parent: directed, parentProduct: product, child, childProduct: product });
+
+    const { ask } = await serveAcme(target);
+
+    expect(await ask('/__design/sketches', `${heroQuery}&unchanged=no`)).toMatchObject({
+      body: { sketches: [{ subSketchStates: [{ name: 'components/button', state: 'open' }] }] },
+    });
+    expect(await ask('/__design/sketch-decision', heroQuery, 'POST', drop)).toMatchObject({ status: 422 });
+    expect((await ask('/__design/sketch-decision', heroQuery, 'POST', { kind: 'drop-sub-sketch' })).status).toBe(400);
+
+    await ask('/__design/sketch-discard', '?product=acme&sketch=components/button', 'POST');
+
+    expect(await ask('/__design/sketches', `${heroQuery}&unchanged=no`)).toMatchObject({
+      body: { sketches: [{ subSketchStates: [{ name: 'components/button', state: 'discarded' }] }] },
+    });
+    expect(await ask('/__design/sketch-decision', heroQuery, 'POST', drop)).toMatchObject({
+      status: 200,
+      body: { status: 'in progress', waitsOnSubSketches: null, subSketchStates: [] },
+    });
+  }, 120_000);
+
   it('writes, lists and finishes a canvas comment', async () => {
     const target = acme();
     gitExec(['init', '--quiet'], { cwd: target });

@@ -1082,6 +1082,48 @@ describe('SketchViewComponent', () => {
     expect(buttonNamed(ready.root, SKETCHES_LABELS.merge)).toBeDefined();
   });
 
+  // Lifecycle rule 7: a parent waits on its sub-sketches, each merged alone, and the user may drop a discarded one.
+  it('keeps Übernehmen disabled and names the open sub-sketch while the parent waits on it', async () => {
+    const direction = { variant: 'b', decidedAt: '2026-10-27T10:00:00Z' };
+    const base = { ...SKETCH, decision: undefined, direction };
+    const waits = {
+      ...base,
+      waitsOnSubSketches: 'elements/hero waits on its open sub-sketch components/button',
+      subSketchStates: [{ name: 'components/button', state: 'open' as const }],
+    };
+    const waiting = await render(waits, noComments);
+
+    expect(buttonNamed(waiting.root, SKETCHES_LABELS.merge)?.disabled).toBe(true);
+    expect(waiting.root.querySelector('[data-sk-waits]')?.textContent).toContain('Wartet auf components/button');
+    waiting.fixture.destroy();
+
+    const free = await render({ ...base, waitsOnSubSketches: null, subSketchStates: [] }, noComments);
+
+    expect(buttonNamed(free.root, SKETCHES_LABELS.merge)?.disabled).toBe(false);
+    expect(free.root.querySelector('[data-sk-waits]')).toBeNull();
+    free.fixture.destroy();
+
+    const requests: string[] = [];
+    const discarded = await render(
+      { ...waits, subSketchStates: [{ name: 'components/button', state: 'discarded' as const }] },
+      (url, init) => {
+        if (init?.method === 'POST') requests.push(String(init.body));
+
+        return noComments(url);
+      },
+    );
+    const drop = buttonNamed(discarded.root, SKETCHES_LABELS.dropSubSketch('components/button'));
+
+    expect(discarded.root.querySelector('[data-sk-waits]')?.textContent).toContain('components/button verworfen');
+    drop?.click();
+    await settle(discarded.fixture);
+
+    expect(requests.map((body) => JSON.parse(body))).toContainEqual({
+      kind: 'drop-sub-sketch',
+      subSketch: 'components/button',
+    });
+  });
+
   it('shows only zeichnet in the toolbar while the drawing report runs: no model, task or time', async () => {
     const updatedAt = new Date(Date.now() - 3 * 60_000).toISOString();
     const { root } = await render(

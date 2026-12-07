@@ -513,6 +513,10 @@ export type ListedSketch = {
    * (the design server retries once they are committed).
    */
   mergeHold?: { reason: string; at: string; dirty?: string[] };
+  /** Why the sketch waits on its sub-sketches, `null` once each merged. Missing from an `@ethlete/cli` older than it. */
+  waitsOnSubSketches?: string | null;
+  /** The open and discarded sub-sketches the sketch waits on, by name. Missing from an `@ethlete/cli` older than it. */
+  subSketchStates?: { name: string; state: 'open' | 'discarded' }[];
   /** The variants of a ready sketch whose files changed since `sketch ready` judged them. Missing from an `@ethlete/cli` older than it. */
   changedSinceReady?: string[];
   /** The parts that changed since the sketch was drawn or rebased, `[]` without a baseline, `null` while current. Missing from an `@ethlete/cli` older than it. */
@@ -764,6 +768,13 @@ export const chooseDirection$ = (address: SketchAddress, variant: string): Obser
   designAnswer$<unknown>(
     sketchUrl({ ...address, path: 'sketch-decision' }),
     postJson({ kind: 'direction', variant }),
+  ).pipe(map(() => undefined));
+
+/** Lets the parent go on without its discarded sub-sketch `subSketch`; the parent goes back in progress. */
+export const dropSubSketch$ = (address: SketchAddress, subSketch: string): Observable<void> =>
+  designAnswer$<unknown>(
+    sketchUrl({ ...address, path: 'sketch-decision' }),
+    postJson({ kind: 'drop-sub-sketch', subSketch }),
   ).pipe(map(() => undefined));
 
 /** Asks the agent for one new round that answers every open comment on the sketch. */

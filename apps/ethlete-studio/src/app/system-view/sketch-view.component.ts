@@ -44,6 +44,7 @@ import {
   SketchAddress,
   chooseDirection$,
   discardSketch$,
+  dropSubSketch$,
   rejectionOf,
   requestRound$,
   saveListWidth,
@@ -255,6 +256,7 @@ const scrollOf = (data: unknown) =>
       [directions]="choosesDirection()"
       [worked]="sketch().direction?.variant ?? null"
       [merging]="busy() === 'merge' || picking()"
+      [subSketches]="sketch().waitsOnSubSketches ? (sketch().subSketchStates ?? []) : []"
       [status]="sketchStatus()"
       [failures]="renderFailures()"
       [hold]="held()"
@@ -298,6 +300,7 @@ const scrollOf = (data: unknown) =>
       (listWidthChange)="saveListWidth($event)"
       (discard)="discard()"
       (merge)="merge($event)"
+      (dropSubSketch)="dropSubSketch($event)"
       (direction)="chooseDirection($event)"
       (roundChange)="pickRound($event)"
       (pinToggle)="shellAction.emit({ kind: 'section', section: 'Inbox' })"
@@ -1198,6 +1201,10 @@ export class SketchViewComponent {
 
     this.mergeError.set(null);
     this.pick.emit({ address, variant });
+  }
+
+  protected dropSubSketch(name: string) {
+    this.run('round', dropSubSketch$(this.address(), name));
   }
 
   protected saveListWidth(width: number) {

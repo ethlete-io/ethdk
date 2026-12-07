@@ -47,7 +47,7 @@ const FLAG_HELP: Record<string, string> = {
   '--until-sketch':
     'on hold: the open sketch the change waits on; <base>:<layer>/<name> names a sketch on the base, so a product change waits for the base change it needs',
   '--for':
-    'on new: the open sketch this one is a sub-sketch of, after the user chose its direction; that sketch is not ready and does not merge until this one merged; <product>: names a sketch of the product whose base this one opens in',
+    'on new: the open sketch this one is a sub-sketch of, after the user chose its direction; that sketch is not ready and does not merge until this one merged (a discarded one is opened again, or the user drops it in Studio); <product>: names a sketch of the product whose base this one opens in',
   '--ready':
     'on new: run sketch ready (its gates are the check) right after opening the sketch; it fails when either refuses and the sketch stays in progress',
   '--ported':

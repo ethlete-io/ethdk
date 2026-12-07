@@ -685,7 +685,7 @@
         <span #take [attr.data-sk-take]="row.key" class="relative flex">
           <button
             [loading]="merging() && row.key === selected()"
-            [disabled]="merging() && row.key !== selected()"
+            [disabled]="(merging() && row.key !== selected()) || subSketches().length > 0"
             (click)="askMerge(row)"
             et-button
             type="button"
@@ -701,6 +701,27 @@
           <button et-button type="button" variant="outline" size="sm" disabled data-sk-merge>
             {{ LABELS.merge }}
           </button>
+        </span>
+      }
+      @if (offer && subSketches().length > 0) {
+        <span class="flex flex-wrap items-center gap-space-2 text-ui-xs text-et-surface-text-muted" data-sk-waits>
+          @if (openSubSketches().length > 0) {
+            <span>{{ LABELS.waitsOn(openSubSketches()) }}</span>
+          }
+          @for (name of discardedSubSketches(); track name) {
+            <span>{{ LABELS.subSketchDiscarded(name) }}</span>
+            <button
+              [disabled]="merging()"
+              (click)="dropSubSketch.emit(name)"
+              et-button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-sk-drop-sub
+            >
+              {{ LABELS.dropSubSketch(name) }}
+            </button>
+          }
         </span>
       }
       @if (points) {

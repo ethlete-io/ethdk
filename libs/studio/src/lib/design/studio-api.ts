@@ -41,7 +41,7 @@ import { Problem } from './system/problem';
 import { ResolvedProduct } from './system/resolve-product';
 import { openSketchListingOf } from './system/sketch/check-sketches';
 import { holdTargetEndOf, isEditSketch } from './system/sketch/merged-parts';
-import { subSketchProblemOf } from './system/sketch/sub-sketches';
+import { dropSubSketch, subSketchProblemOf, subSketchStatesOf } from './system/sketch/sub-sketches';
 import { variantActivityOf } from './system/sketch/variant-activity';
 import { staleBaseOf } from './system/sketch/stale-base';
 import { rebaseUncommittedOf } from './system/sketch/rebase-uncommitted';
@@ -103,7 +103,15 @@ export const SKETCH_CROP_PATH = '/__design/sketch-crop';
 export const STATE_DIFF_PATH = '/__design/state-diff';
 export const SKETCH_DECISION_PATH = '/__design/sketch-decision';
 
-const SKETCH_DECISION_KINDS = ['direction', 'merge', 'discard', 'reject', 'reason', 'reopen'] as const;
+const SKETCH_DECISION_KINDS = [
+  'direction',
+  'merge',
+  'discard',
+  'reject',
+  'reason',
+  'reopen',
+  'drop-sub-sketch',
+] as const;
 
 type StudioDecisionKind = (typeof SKETCH_DECISION_KINDS)[number];
 export const SKETCH_DISCARD_PATH = '/__design/sketch-discard';
@@ -263,6 +271,7 @@ const sketchOf = ({ sketch, target }: { sketch: Sketch; target: string }) => {
     changedSinceReady: changedSinceReadyOf(sketch),
     holdTargetEnd: holdTargetEndOf(sketch),
     waitsOnSubSketches: subSketchProblemOf(sketch),
+    subSketchStates: subSketchStatesOf(sketch),
   };
 };
 
@@ -1169,7 +1178,7 @@ const mergeRequestAnswerOf = (options: { asked: Asked; product: ResolvedProduct;
 /**
  * POST `?product=&sketch=`, body `{ kind: 'direction', variant }`, `{ kind: 'merge', variant }`,
  * `{ kind: 'discard', comment? }`, or a verdict by the designer on one variant: `{ kind: 'reject' | 'reopen', variant, reason? }`
- * or `{ kind: 'reason', variant, reason }`. A direction is recorded and installs nothing; a merge takes the chosen direction,
+ * or `{ kind: 'reason', variant, reason }`, or `{ kind: 'drop-sub-sketch', subSketch }` to go on without a discarded sub-sketch. A direction is recorded and installs nothing; a merge takes the chosen direction,
  * or the only live variant, and answers with the merged parts. The others are written into sketch.json.
  */
 export const sketchDecisionAnswer = withSketch('POST', async ({ asked, product, sketch }) => {
@@ -1182,6 +1191,17 @@ export const sketchDecisionAnswer = withSketch('POST', async ({ asked, product, 
 
   if (!SKETCH_DECISION_KINDS.includes(kind))
     return failure(400, `kind must be one of ${SKETCH_DECISION_KINDS.join(', ')}`);
+  if (kind === 'drop-sub-sketch') {
+    const name = textOf(body?.['subSketch']);
+
+    if (!name) return failure(400, 'a drop-sub-sketch needs a subSketch name');
+
+    const dropped = dropSubSketch({ parent: sketch, name });
+
+    return typeof dropped === 'string'
+      ? failure(422, dropped)
+      : { status: 200, body: sketchOf({ sketch: dropped, target: asked.target }) };
+  }
   if (kind !== 'discard' && !variant) return failure(400, `a ${kind} needs a variant`);
   if (kind === 'reason' && !reason) return failure(400, 'a reason needs text');
 
