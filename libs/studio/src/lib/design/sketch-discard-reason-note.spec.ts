@@ -4,7 +4,7 @@ import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR } from './design-config';
 import { designSketch } from './sketch-command';
-import { discardLinesOf } from './status';
+import { designStatus, discardLinesOf } from './status';
 import { listComments } from './system/comments/comment';
 import { discardSketch } from './system/sketch/discard-sketch';
 import {
@@ -142,6 +142,19 @@ describe('the reason of a discarded sub-sketch', () => {
     discardSketch({ target, sketch: open('elements/hero'), reason: 'the hero belongs in the shell' });
 
     expect(discardLinesOf(target).join('\n')).toContain(
+      'DISCARDED acme pages/home: sub-sketch elements/hero - elements/hero was discarded: the hero belongs in the shell',
+    );
+  });
+
+  it('design status shows the discard reason in a checkout without a git range', async () => {
+    const { target, open } = await withSubSketch();
+
+    discardSketch({ target, sketch: open('elements/hero'), reason: 'the hero belongs in the shell' });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    designStatus({ target, argv: [], invocation: 'et design' });
+
+    expect(log.mock.calls.flat().join('\n')).toContain(
       'DISCARDED acme pages/home: sub-sketch elements/hero - elements/hero was discarded: the hero belongs in the shell',
     );
   });

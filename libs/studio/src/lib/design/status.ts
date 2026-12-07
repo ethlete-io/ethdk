@@ -124,16 +124,16 @@ export const designStatus = (options: { target: string; argv: string[]; invocati
     }
 
     const push = pushStatusOf(target);
+    const discarded = discardLinesOf(target);
 
     if (push === null) {
       console.error('NO GIT RANGE - the checkout has no commits to compare.');
-      if (stale.length > 0) console.log(stale.join('\n'));
+      if (stale.length > 0 || discarded.length > 0) console.log([...stale, ...discarded].join('\n'));
 
       return 1;
     }
 
     const uncommitted = uncommittedLinesOf(target);
-    const discarded = discardLinesOf(target);
 
     console.log(
       json
