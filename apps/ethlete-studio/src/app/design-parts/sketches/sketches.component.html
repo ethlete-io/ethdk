@@ -299,7 +299,7 @@
                     @if (sameOpen()) {
                       <div class="flex flex-col gap-space-2 pt-space-2">
                         @for (row of sameRows(); track row.key) {
-                          <ng-container *ngTemplateOutlet="rowTemplate; context: { $implicit: row }" />
+                          <ng-container *ngTemplateOutlet="rowTemplate; context: { $implicit: row, folded: true }" />
                         }
                       </div>
                     }
@@ -515,7 +515,7 @@
     </div>
   </div>
 </ethlete-shell-page>
-<ng-template #rowTemplate let-row let-block="block">
+<ng-template #rowTemplate let-row let-block="block" let-folded="folded">
   <section
     #section
     [attr.data-sk-row]="row.key"
@@ -526,10 +526,11 @@
     [class.gap-space-5]="!headHidden()"
     [style.gap]="chromeSpace()(headHidden() ? 2 : 5)"
     [style.padding]="chromeSpace()(3)"
-    [class.row-span-full]="!!grid() && stackedGridRowOf(block) === null"
+    [class.row-span-full]="!!grid() && !folded && stackedGridRowOf(block) === null"
     [style.grid-row]="stackedGridRowOf(block)"
     [style.grid-column]="stackedGridRowOf(block) === null ? null : 2"
-    [class.grid-rows-subgrid]="!!grid()"
+    [class.grid-rows-subgrid]="!!grid() && !folded"
+    [style.grid-template-rows]="folded && grid() ? 'repeat(' + (2 + grid()!.lines.length * 2) + ', auto)' : null"
     class="grid grid-cols-[minmax(0,1fr)] rounded-control-md p-space-3 data-selected:shadow-[0_0_0_2px_var(--et-tone-fill)]"
   >
     <div

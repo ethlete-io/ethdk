@@ -584,6 +584,27 @@ describe('SketchesComponent', () => {
     expect(root.querySelectorAll('[data-sk-merge]').length).toBe(1);
   });
 
+  it('gives a row in the open fold its own state tracks, so its states never stack in one track', async () => {
+    const shots = ['md', 'md-hover', 'md-active'].map((state) => ({ ...ROWS[0]!.shots[0]!, state, changed: false }));
+    const rows: SketchRow[] = [
+      { ...ROWS[0]!, shots },
+      { ...ROWS[1]!, shots: shots.map((shot) => ({ ...shot, changed: shot.state === 'md' })) },
+      { ...ROWS[1]!, key: 'y', shots },
+    ];
+    const fixture = await render({ camera: '100', status: 'waiting', rows });
+    const root: HTMLElement = fixture.nativeElement;
+
+    fixture.componentInstance.sameOpen.set(true);
+    await fixture.whenStable();
+
+    const row = root.querySelector<HTMLElement>('section[data-sk-row="y"]')!;
+    const tracks = root.querySelector<HTMLElement>('[data-sk-grid]')?.style.gridTemplateRows;
+
+    expect(tracks).toMatch(/^repeat\(\d+, auto\)$/);
+    expect(row.classList.contains('grid-rows-subgrid')).toBe(false);
+    expect(row.style.gridTemplateRows).toBe(tracks);
+  });
+
   // The human wants the model icon and name in the variant label; keep it.
   it('shows the model icon and name beside the variant label, without a tooltip', async () => {
     const root: HTMLElement = (await render({})).nativeElement;
