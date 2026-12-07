@@ -19,15 +19,20 @@ flow-02 e2e are green, `nx lint studio-v2` is green, and the doc session has a s
 copy. The doc session deletes a step here when it is done and starts the next one with
 `node tools/scripts/start-step.mjs <id>`, which sends it to the builder without a restart.
 
-### S2 Flow 02 steps 1-5 on a tomflix-clean copy
+### S2 Flow 02 steps 3-4: what Tom sees in a sub-sketch
 
-- Goal: the part lookup and sub-sketches work on a real product that owns its own `node_modules`, not only in the
-  e2e fixture. Case: tomflix "Filmdetail-Kopf" (play button, watchlist button, cast list missing).
-- Files: `apps/studio-v2/agent/part-lookup.mjs`, `apps/studio-v2/agent/sketch-agent.mjs`,
+Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). Three gaps stay, each in a step this flow names:
+
+- Goal: (F2) a cell that renders the product's SDK never changes the shell: tomflix next.79 puts its button CSS
+  outside `@layer components.sdk`, and every Studio button loses its border, so Tom cannot see the switch value he
+  set. (F1) a new sub-sketch shows the parent's picked direction at once, template and styles, not an empty cell.
+  (F4) each switch starts at the input's default value, not at the first value.
+- Files: `apps/studio-v2/vite.config.mts`, `apps/studio-v2/src/app/direction-cell.component.ts`,
+  `apps/studio-v2/src/app/direction-switches.ts`, `apps/studio-v2/agent/sketch-agent.mjs`,
   `apps/studio-v2/e2e/flow-02.e2e.mjs`.
-- Tom sees: the parent with 3 directions and one picked; one sub-sketch per missing part, each with the parent's look;
-  one sub-sketch worked out with switches; the sub-sketches merged leaves-first, one click each.
-- Done: the copy stays on disk for Tom. Its path and the names of the real parts on it go into the report.
+- Tom sees: on a fresh tomflix-clean copy, a play-button sub-sketch whose first look is the parent's button; its
+  switches start at the defaults, and the set value is visible while the cell shows tomflix's `et-button`.
+- Done: shots of the first look and of the switches after a flip, on the copy.
 
 ### S3 Flow 02 step 6: the worked parent
 
@@ -43,6 +48,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
 
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - F15 long merged names are cut in the tree.
+- F3: the play-button cell says "Abgeschnitten: 3 Elemente"; suspect: the inner elements of `et-button` count as clipped.
+- F5: after a merge, a sub-part moves to the top level of the tree, not under its parent.
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
 
 ## Decided
