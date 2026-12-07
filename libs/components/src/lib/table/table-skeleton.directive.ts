@@ -1,4 +1,4 @@
-import { afterRenderEffect, computed, Directive, inject, Injector, input, signal, untracked } from '@angular/core';
+import { afterEveryRender, computed, Directive, inject, Injector, input, signal, untracked } from '@angular/core';
 import { SkeletonItemComponent } from '../skeleton/skeleton-item.component';
 import { injectTableFeatureHost, TableFeatureConfig, tableFeatureConfig } from './headless/table-features';
 import { TableSkeletonRowsComponent } from './table-skeleton-rows.component';
@@ -56,9 +56,10 @@ export class TableSkeletonDirective {
     // as a flex child, which is what stretches it to the cell's inline size.
     this.table.registerCellPlaceholder({ component: SkeletonItemComponent, enabled });
 
-    // Measured from a rendered body cell (a row is `display: contents` and has no box of its own), only
-    // when that cell is a new element - a read after every tick forces a layout per tick.
-    afterRenderEffect({
+    // Measured from a rendered body cell (a row is `display: contents` and has no box of its own)
+    // whenever the render changes - cheap, and the only way to know a row's height when its cells hold
+    // arbitrary content.
+    afterEveryRender({
       read: () => {
         const cell = this.table.firstBodyCellElement();
 

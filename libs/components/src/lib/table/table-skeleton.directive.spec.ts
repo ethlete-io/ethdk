@@ -181,22 +181,4 @@ describe('TableSkeletonDirective', () => {
     expect(cell?.querySelector('et-skeleton-item')).not.toBeNull();
     expect(cell?.textContent?.trim()).toBe('');
   });
-
-  it('does not measure a cell again on every render once it is measured', () => {
-    const fixture = create();
-
-    fixture.componentInstance.data.set(PEOPLE);
-    fixture.componentInstance.loading.set(false);
-    fixture.detectChanges();
-
-    const cell = createTableDriver(fixture).cell(0, 'name') as HTMLElement;
-    const spy = vi.spyOn(cell, 'getBoundingClientRect');
-
-    fixture.componentInstance.rows.set(3);
-    fixture.detectChanges();
-    fixture.componentInstance.rows.set(4);
-    fixture.detectChanges();
-
-    expect(spy).not.toHaveBeenCalled();
-  });
 });

@@ -1,12 +1,10 @@
 import {
-  afterNextRender,
   DOCUMENT,
   computed,
   DestroyRef,
   effect,
   ElementRef,
   inject,
-  Injector,
   isDevMode,
   NgZone,
   Signal,
@@ -88,7 +86,6 @@ export const signalElementDimensions = (el: SignalElementBindingType) => {
   const elements = buildElementSignal(el);
   const firstEl = firstElementSignal(elements);
   const zone = inject(NgZone);
-  const injector = inject(Injector);
   const isRendered = signalIsRendered();
 
   const initialValue = () => createElementDimensions(firstEl().currentElement);
@@ -103,15 +100,9 @@ export const signalElementDimensions = (el: SignalElementBindingType) => {
     const rendered = isRendered();
 
     untracked(() => {
-      if (!rendered) {
-        elementDimensionsSignal.set(initialValue());
+      elementDimensionsSignal.set(initialValue());
 
-        return;
-      }
-
-      afterNextRender({ read: () => elementDimensionsSignal.set(initialValue()) }, { injector });
-
-      if (typeof ResizeObserver === 'undefined') {
+      if (!rendered || typeof ResizeObserver === 'undefined') {
         return;
       }
 

@@ -1,4 +1,4 @@
-import { ElementRef, Signal, afterRenderEffect, computed, effect, inject, signal } from '@angular/core';
+import { ElementRef, Signal, computed, effect, inject } from '@angular/core';
 import { equal } from '../utils/comparison';
 import { SignalElementBindingType, buildElementSignal, firstElementSignal } from './element';
 import { NullableElementDimensions, signalElementDimensions } from './element-dimensions';
@@ -69,36 +69,19 @@ export const signalElementScrollState = (el: SignalElementBindingType, options?:
     elementDimensions: dimensions,
   });
 
-  const overflow = signal({ horizontal: false, vertical: false }, { equal: (a, b) => equal(a, b) });
-
-  afterRenderEffect({
-    read: () => {
-      const element = observedEl().currentElement;
-
-      elementDimensions();
-      elementMutations();
-
-      if (!element || !isRendered()) {
-        overflow.set({ horizontal: false, vertical: false });
-
-        return;
-      }
-
-      overflow.set({
-        horizontal: element.scrollWidth > element.clientWidth,
-        vertical: element.scrollHeight > element.clientHeight,
-      });
-    },
-  });
-
   return computed<ElementScrollState>(
     () => {
       const element = observedEl().currentElement;
       const dimensions = elementDimensions();
 
+      elementMutations();
+
       if (!element || !isRendered()) return notScrollable(dimensions);
 
-      const { horizontal: canScrollHorizontally, vertical: canScrollVertically } = overflow();
+      const { scrollWidth, scrollHeight, clientHeight, clientWidth } = element;
+
+      const canScrollHorizontally = scrollWidth > clientWidth;
+      const canScrollVertically = scrollHeight > clientHeight;
 
       return {
         canScroll: canScrollHorizontally || canScrollVertically,
