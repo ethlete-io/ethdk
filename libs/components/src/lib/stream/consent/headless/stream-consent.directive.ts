@@ -18,6 +18,7 @@ export class StreamConsentDirective {
   private localGranted = signal(false);
 
   public isGranted = this.handler ? computed(() => (this.handler as ConsentHandler).isGranted()) : this.localGranted;
+  public hasSettings = typeof this.handler?.openSettings === 'function';
 
   public grant() {
     if (this.handler) {
@@ -33,5 +34,9 @@ export class StreamConsentDirective {
     } else {
       this.localGranted.set(false);
     }
+  }
+
+  public openSettings() {
+    this.handler?.openSettings?.();
   }
 }

@@ -145,7 +145,9 @@ provideStreamConfig({
 });
 ```
 
-The built-in `et-stream-consent` shows a lock icon, heading/description and an accept button; texts are configurable via `provideStreamLabels` and react to the app [locale](/core/providers#locale); `provideStreamConsentConfig` keeps only the accept button's color. Loading (`et-stream-player-loading`) and error (`et-stream-player-error`, with retry) overlays are equally replaceable via `provideStreamConfig`.
+The built-in `et-stream-consent` shows a lock icon, heading, description and accept button. When the `ConsentHandler` supplies `openSettings`, the gate also shows a **Cookie settings** button that calls it. With `createUserConsentProvider`, use the optional `openSettings` factory to return your consent manager's settings callback.
+
+The gate's labels are configurable via `provideStreamLabels` and react to the app [locale](/core/providers#locale). `provideStreamConsentConfig` sets the accept button's color. Loading (`et-stream-player-loading`) and error (`et-stream-player-error`, with retry) overlays are also replaceable via `provideStreamConfig`.
 
 ### Per-slot loading component
 
@@ -246,7 +248,7 @@ The example below demonstrates a PiP grid mixing 16∶9 and 9∶16 players.
 ## Localization
 
 Every string the built-in chrome renders comes from `STREAM_LABELS` - the consent gate's
-heading/description/accept, the failure overlay's heading/description/retry, the PiP placeholder and
+heading, description, accept button and optional settings button (`consentSettings`, default English **Cookie settings**), the failure overlay's heading/description/retry, the PiP placeholder and
 its back button, the PiP window's close, focus and grid-toggle controls and its title bar, the loading overlay's announcement, and
 the `title` on iframes the library creates:
 
@@ -254,6 +256,7 @@ the `title` on iframes the library creates:
 provideStreamLabels({
   consentHeading: 'Inhalt blockiert',
   consentAccept: 'Erlauben und abspielen',
+  consentSettings: 'Cookie-Einstellungen',
   errorRetry: 'Erneut versuchen',
 });
 ```

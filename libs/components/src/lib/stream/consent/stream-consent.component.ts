@@ -1,10 +1,10 @@
-import { Component, ViewEncapsulation, computed } from '@angular/core';
+import { Component, ViewEncapsulation, computed, inject } from '@angular/core';
 import { injectStreamLabels } from '../stream-labels';
 import { mountStreamOverlayCardStyles } from '../stream-overlay-card-styles.component';
 import { ButtonComponent } from '../../button';
 import { IconDirective, LOCK_ICON, provideIcons } from '../../icon';
 import { StreamConsentAcceptDirective } from './headless/stream-consent-accept.directive';
-import { StreamConsentDirective } from './headless/stream-consent.directive';
+import { STREAM_CONSENT_TOKEN, StreamConsentDirective } from './headless/stream-consent.directive';
 import { injectStreamConsentConfig } from './stream-consent-config';
 
 let nextHeadingId = 0;
@@ -16,9 +16,21 @@ let nextHeadingId = 0;
       <span class="et-stream-consent-icon" etIcon="et-lock"></span>
       <p [id]="HEADING_ID" class="et-stream-consent-heading">{{ heading() }}</p>
       <p class="et-stream-consent-description">{{ description() }}</p>
-      <button [color]="acceptButtonColor()" et-button etStreamConsentAccept>
-        {{ acceptLabel() }}
-      </button>
+      <div class="et-stream-consent-actions">
+        <button
+          [color]="acceptButtonColor()"
+          [size]="consent.hasSettings ? 'sm' : 'md'"
+          et-button
+          etStreamConsentAccept
+        >
+          {{ acceptLabel() }}
+        </button>
+        @if (consent.hasSettings) {
+          <button (click)="consent.openSettings()" et-button variant="outline" size="sm" type="button">
+            {{ settingsLabel() }}
+          </button>
+        }
+      </div>
     </div>
   `,
   styleUrl: './stream-consent.component.css',
@@ -35,11 +47,13 @@ let nextHeadingId = 0;
 export class StreamConsentComponent {
   private config = injectStreamConsentConfig();
   private labels = injectStreamLabels();
+  protected consent = inject(STREAM_CONSENT_TOKEN);
   protected readonly HEADING_ID = `et-stream-consent-heading-${nextHeadingId++}`;
 
   public heading = computed(() => this.labels().consentHeading);
   public description = computed(() => this.labels().consentDescription);
   public acceptLabel = computed(() => this.labels().consentAccept);
+  protected settingsLabel = computed(() => this.labels().consentSettings);
   public acceptButtonColor = computed(() => this.config.acceptButtonColor);
 
   constructor() {

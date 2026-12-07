@@ -33,11 +33,32 @@ describe('createUserConsentProvider', () => {
     expect(handler?.isGranted()).toBe(false);
   });
 
-  it('omits revoke when no factory is given', () => {
+  it('omits revoke and openSettings when no factories are given', () => {
     TestBed.configureTestingModule({
       providers: [createUserConsentProvider({ for: TOKEN, isGranted: () => signal(true), grant: () => () => null })],
     });
 
     expect(TestBed.inject(TOKEN)?.revoke).toBeUndefined();
+    expect(TestBed.inject(TOKEN)?.openSettings).toBeUndefined();
+  });
+
+  it('resolves the settings callback in the injection context', () => {
+    const OPEN_SETTINGS = new InjectionToken<() => void>('TEST_OPEN_SETTINGS');
+    const openSettings = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: OPEN_SETTINGS, useValue: openSettings },
+        createUserConsentProvider({
+          for: TOKEN,
+          isGranted: () => signal(false),
+          grant: () => vi.fn(),
+          openSettings: () => inject(OPEN_SETTINGS),
+        }),
+      ],
+    });
+
+    TestBed.inject(TOKEN)?.openSettings?.();
+
+    expect(openSettings).toHaveBeenCalledOnce();
   });
 });

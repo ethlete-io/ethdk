@@ -24,6 +24,8 @@ export type StreamLabels = {
   consentDescription: string;
   /** The consent gate's accept button. */
   consentAccept: string;
+  /** The consent gate's optional cookie settings button. */
+  consentSettings: string;
 
   /** The failure overlay's heading. */
   errorHeading: string;
@@ -56,6 +58,7 @@ export const DEFAULT_STREAM_LABELS: StreamLabels = {
   consentHeading: 'Content blocked',
   consentDescription: 'Playback requires your consent. Third-party cookies and data may be used.',
   consentAccept: 'Allow and play',
+  consentSettings: 'Cookie settings',
 
   errorHeading: 'Playback failed',
   errorDescription: 'The player could not be loaded. Please check your connection or try again.',
@@ -78,6 +81,7 @@ export const GERMAN_STREAM_LABELS: StreamLabels = {
   consentDescription:
     'Die Wiedergabe erfordert eine Zustimmung. Cookies und Daten von Drittanbietern können verwendet werden.',
   consentAccept: 'Erlauben und abspielen',
+  consentSettings: 'Cookie-Einstellungen',
   errorHeading: 'Wiedergabe fehlgeschlagen',
   errorDescription: 'Der Player konnte nicht geladen werden. Bitte Verbindung prüfen oder erneut versuchen.',
   errorRetry: 'Erneut versuchen',

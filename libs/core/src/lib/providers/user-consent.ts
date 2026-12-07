@@ -7,6 +7,8 @@ export type ConsentHandler = {
   grant: () => void;
   /** Revokes consent and writes the decision back to the source. */
   revoke?: () => void;
+  /** Opens the consent manager's settings. */
+  openSettings?: () => void;
 };
 
 export type CreateUserConsentProviderOptions = {
@@ -36,6 +38,9 @@ export type CreateUserConsentProviderOptions = {
    * revoke : () => () => inject(CookieService).revokeAll()
    */
   revoke?: () => () => void;
+
+  /** Factory executed inside the injection context that returns the settings callback. */
+  openSettings?: () => () => void;
 };
 
 export const createUserConsentProvider = (options: CreateUserConsentProviderOptions): Provider => ({
@@ -44,5 +49,6 @@ export const createUserConsentProvider = (options: CreateUserConsentProviderOpti
     isGranted: options.isGranted(),
     grant: options.grant(),
     ...(options.revoke ? { revoke: options.revoke() } : {}),
+    ...(options.openSettings ? { openSettings: options.openSettings() } : {}),
   }),
 });

@@ -97,4 +97,27 @@
   .et-stream-consent-description {
     margin-block-end: 0.8rem;
   }
+
+  .et-stream-consent-actions {
+    display: flex;
+    justify-content: center;
+    gap: calc(var(--et-stream-consent-gap) / 2);
+    max-inline-size: min(100%, 36rem);
+
+    &:has(> button + button) > button {
+      min-inline-size: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  @container (max-height: 200px) {
+    .et-stream-consent-card:has(> .et-stream-consent-actions > button + button) {
+      gap: calc(var(--et-stream-consent-gap) / 3);
+
+      > .et-stream-consent-description {
+        margin-block-end: 0;
+      }
+    }
+  }
 }

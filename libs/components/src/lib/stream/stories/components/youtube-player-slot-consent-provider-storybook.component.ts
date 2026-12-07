@@ -9,31 +9,36 @@ import { STREAM_DEFAULT_COMPONENTS } from '../../stream-default-components';
 import { STREAM_IMPORTS, STREAM_YOUTUBE_IMPORTS } from '../../stream.imports';
 
 const MEDIA_CONSENT = new InjectionToken<WritableSignal<boolean>>('MEDIA_CONSENT');
+const SETTINGS_OPEN = new InjectionToken<WritableSignal<boolean>>('SETTINGS_OPEN');
 
 @Component({
   selector: 'et-sb-youtube-player-slot-consent-provider',
   template: `
     <div class="flex flex-col gap-4 p-8">
-      <div [class.et-sb-cookie-bar--granted]="mediaConsent()" class="et-sb-cookie-bar" etAutoSurface>
-        <span class="et-sb-cookie-bar__badge">
+      @if (settingsOpen() || mediaConsent()) {
+        <div [class.et-sb-cookie-bar--granted]="mediaConsent()" class="et-sb-cookie-bar" etAutoSurface>
+          <span class="et-sb-cookie-bar__badge">
+            @if (mediaConsent()) {
+              <i etIcon="et-circle-check"></i>
+            } @else {
+              <i etIcon="et-eye-slash"></i>
+            }
+          </span>
+          <div class="et-sb-cookie-bar__text">
+            <p class="et-sb-cookie-bar__title">Cookie settings</p>
+            <p class="et-sb-cookie-bar__status">
+              Embedded media {{ mediaConsent() ? 'allowed' : 'blocked until you allow it' }}
+            </p>
+          </div>
           @if (mediaConsent()) {
-            <i etIcon="et-circle-check"></i>
+            <button (click)="mediaConsent.set(false)" et-button variant="outline" size="sm" type="button">
+              Revoke
+            </button>
           } @else {
-            <i etIcon="et-eye-slash"></i>
+            <button (click)="mediaConsent.set(true)" et-button size="sm" type="button">Allow media</button>
           }
-        </span>
-        <div class="et-sb-cookie-bar__text">
-          <p class="et-sb-cookie-bar__title">Cookie banner</p>
-          <p class="et-sb-cookie-bar__status">
-            Embedded media {{ mediaConsent() ? 'allowed' : 'blocked until you allow it' }}
-          </p>
         </div>
-        @if (mediaConsent()) {
-          <button (click)="mediaConsent.set(false)" et-button variant="outline" size="sm" type="button">Revoke</button>
-        } @else {
-          <button (click)="mediaConsent.set(true)" et-button size="sm" type="button">Allow media</button>
-        }
-      </div>
+      }
 
       <et-youtube-player-slot [videoId]="videoId()" class="block w-full max-w-4xl aspect-video" />
     </div>
@@ -43,6 +48,7 @@ const MEDIA_CONSENT = new InjectionToken<WritableSignal<boolean>>('MEDIA_CONSENT
   providers: [
     provideIcons(CIRCLE_CHECK_ICON, EYE_SLASH_ICON),
     { provide: MEDIA_CONSENT, useFactory: () => signal(false) },
+    { provide: SETTINGS_OPEN, useFactory: () => signal(false) },
     ...provideStreamConfig({ ...STREAM_DEFAULT_COMPONENTS, consentComponent: StreamConsentComponent }),
     createUserConsentProvider({
       for: STREAM_USER_CONSENT_PROVIDER_TOKEN,
@@ -60,6 +66,11 @@ const MEDIA_CONSENT = new InjectionToken<WritableSignal<boolean>>('MEDIA_CONSENT
         const mediaConsent = inject(MEDIA_CONSENT);
 
         return () => mediaConsent.set(false);
+      },
+      openSettings: () => {
+        const settingsOpen = inject(SETTINGS_OPEN);
+
+        return () => settingsOpen.set(true);
       },
     }),
   ],
@@ -118,6 +129,7 @@ const MEDIA_CONSENT = new InjectionToken<WritableSignal<boolean>>('MEDIA_CONSENT
 })
 export class YoutubePlayerSlotConsentProviderStorybookComponent {
   protected mediaConsent = inject(MEDIA_CONSENT);
+  protected settingsOpen = inject(SETTINGS_OPEN);
 
   public videoId = input('dQw4w9WgXcQ');
 }
