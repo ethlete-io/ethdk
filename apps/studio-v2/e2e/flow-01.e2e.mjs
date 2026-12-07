@@ -358,6 +358,10 @@ const checkUnrenderableCell = async (page) => {
 
 mkdirSync(join(workspace, 'tmp'), { recursive: true });
 cpSync(fixture, scratch, { recursive: true });
+cpSync(join(workspace, 'node_modules', '@angular', 'core'), join(scratch, 'node_modules', '@angular', 'core'), {
+  recursive: true,
+  dereference: true,
+});
 cpSync(sketchDir(CASES[0]), `${sketchDir(CASES[0])}-zweit`, { recursive: true });
 mkdirSync(join(design, 'tomflix', 'sketches', 'components-filmkarte', 'd'));
 const filmCard = join(design, 'tomflix', 'sketches', 'components-filmkarte', 'sketch.json');

@@ -25,7 +25,19 @@ export default defineConfig({
   root,
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v2-${port}`,
   plugins: [angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), sketchStore(projectRoot)],
-  resolve: { tsconfigPaths: true, alias: sdkAliases },
+  resolve: {
+    tsconfigPaths: true,
+    alias: sdkAliases,
+    dedupe: [
+      '@angular/common',
+      '@angular/core',
+      '@angular/forms',
+      '@angular/platform-browser',
+      '@angular/router',
+      'rxjs',
+      'tslib',
+    ],
+  },
   optimizeDeps: {
     entries: ['index.html', `${projectRoot}/.ethlete/design/*/sketches/*/*/direction.component.ts`],
   },
