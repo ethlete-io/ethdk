@@ -10,6 +10,7 @@ import {
   COMPLETENESS_MODULES,
   designPictureCodeOf,
   RENDER_INSPECT_MODULES,
+  sketchCheckRuleModulesOf,
 } from './code-hash';
 
 describe('codeHashOf', () => {
@@ -57,6 +58,19 @@ describe('codeHashOf', () => {
 
       expect(hash(), file).not.toBe(prior);
     }
+  });
+
+  it('without follow counts only the entries, so an edit of an import keeps its hash', () => {
+    const own = () => codeHashOf({ entries: ['producer'], root, follow: false });
+    const before = own();
+
+    write('system/helper.ts', 'edited');
+
+    expect(own()).toBe(before);
+
+    write('producer.ts', 'edited');
+
+    expect(own()).not.toBe(before);
   });
 
   it('follows a module the built cli requires', () => {
@@ -112,5 +126,18 @@ describe('the code each check cache is keyed on', () => {
       ])
         expect(modules).not.toContain(unrelated);
     }
+  });
+});
+
+describe('the rules a ready sketch is judged under', () => {
+  it('count only the rule modules, so a cli edit outside them keeps every ready sketch', () => {
+    const modules = sketchCheckRuleModulesOf();
+
+    expect(modules).toEqual(
+      expect.arrayContaining(['system/check-rules', 'system/render-check', 'system/sketch/reviewer-prompt']),
+    );
+    expect(modules.some((name) => name.startsWith('system/rules/'))).toBe(true);
+    for (const unrelated of ['sketch-command', 'serve', 'system/sketch/sketch', 'status', 'code-hash'])
+      expect(modules).not.toContain(unrelated);
   });
 });

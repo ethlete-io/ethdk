@@ -83,13 +83,24 @@ const filesUnder = (dir: string) =>
 
 /**
  * @internal A hash of the cli code that can change what `entries` produce (`codeModulesOf`), plus every file under
- * `assets` when given: the part of a cache key that an unrelated cli edit keeps.
+ * `assets` when given: the part of a cache key that an unrelated cli edit keeps. With `follow: false` only the
+ * entries' own text counts.
  */
-export const codeHashOf = (options: { entries: readonly string[]; assets?: string; root?: string }) => {
+export const codeHashOf = (options: {
+  entries: readonly string[];
+  assets?: string;
+  root?: string;
+  follow?: boolean;
+}) => {
   const hash = createHash('sha256');
 
-  for (const [name, file] of codeModulesOf(options.entries, options.root))
-    hash.update(`${name}\0`).update(readFileSync(file));
+  const root = options.root ?? __dirname;
+  const modules =
+    options.follow === false
+      ? new Map(options.entries.map((entry) => [entry, entryFileOf(root, entry)]))
+      : codeModulesOf(options.entries, root);
+
+  for (const [name, file] of modules) hash.update(`${name}\0`).update(readFileSync(file));
 
   if (options.assets)
     for (const file of filesUnder(options.assets))
@@ -147,10 +158,22 @@ export const actionCheckCodeOf = () =>
     assets: assetRoot(),
   });
 
+/** @internal The modules whose own text decides the findings of `sketch check`: the rules, the render check, the G2 reviewer prompt and the sketch checks. */
+export const sketchCheckRuleModulesOf = (root = __dirname) => [
+  'system/check-rules',
+  'system/render-check',
+  'system/sketch/reviewer-prompt',
+  'system/sketch/check-sketches',
+  ...readdirSync(join(root, 'system/rules'))
+    .filter((file) => /^[^.]+\.(js|ts)$/.test(file))
+    .map((file) => `system/rules/${file.replace(/\.(js|ts)$/, '')}`),
+];
+
 let sketchCheckRules: string | undefined;
 
 /**
- * @internal The code `sketch check` judges a sketch with, as this process runs it: a ready sketch judged under another
- * hash is re-checked.
+ * @internal The rules `sketch check` judges a sketch with, as this process runs them: a ready sketch judged under
+ * another hash is re-checked. Only the rule modules' own text counts, so a cli edit elsewhere keeps every ready sketch.
  */
-export const sketchCheckRulesOf = () => (sketchCheckRules ??= codeHashOf({ entries: ['sketch-command'] }));
+export const sketchCheckRulesOf = () =>
+  (sketchCheckRules ??= codeHashOf({ entries: sketchCheckRuleModulesOf(), follow: false }));
