@@ -20,7 +20,8 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
-import { injectRenderer } from '@ethlete/core';
+import { injectRenderer, signalElementDimensions, signalElementMutations } from '@ethlete/core';
+import { ClippedElement, clippedElementsOf } from './clipped-content';
 import { onDirectionChange } from './direction-changes';
 import { DirectionModule, directionThemeInjector, directionThemeStyles, productThemesOf } from './direction-themes';
 import { NoteBoxComponent } from './notes/note-box.component';
@@ -55,7 +56,7 @@ const sameEntries = (a: string[], b: string[]) =>
           </button>
         }
       </div>
-      @if (direction().description || direction().cost) {
+      @if (direction().description || direction().cost || clipped().length) {
         <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
           @if (direction().description; as description) {
             <p class="m-0" data-direction-description>{{ description }}</p>
@@ -63,10 +64,25 @@ const sameEntries = (a: string[], b: string[]) =>
           @if (direction().cost; as cost) {
             <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
           }
+          @if (clipped().length) {
+            <p
+              (mouseenter)="showClipped.set(true)"
+              (mouseleave)="showClipped.set(false)"
+              class="m-0 w-fit"
+              data-direction-clipped
+            >
+              Abgeschnitten: {{ clipped().length }} {{ clipped().length === 1 ? 'Element' : 'Elemente' }}
+            </p>
+          }
         </div>
       }
     </div>
-    <div [attr.data-sk-sketch]="sketchKey()" class="relative w-fit self-start bg-et-surface-background" data-sk-frame>
+    <div
+      #frame
+      [attr.data-sk-sketch]="sketchKey()"
+      class="relative w-fit self-start bg-et-surface-background"
+      data-sk-frame
+    >
       @if (!direction().entry) {
         <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
       } @else if (component.error()) {
@@ -84,6 +100,18 @@ const sameEntries = (a: string[], b: string[]) =>
           class="pointer-events-none absolute size-space-2 -translate-1/2 rounded-full bg-et-tone-fill shadow-[0_0_0_2px_var(--et-surface-background)]"
           data-note-point
         ></span>
+      }
+      @if (showClipped()) {
+        @for (item of clipped(); track $index) {
+          <span
+            [style.left.px]="item.x"
+            [style.top.px]="item.y"
+            [style.width.px]="item.width"
+            [style.height.px]="item.height"
+            class="pointer-events-none absolute shadow-[0_0_0_1px_var(--et-tone-fill)]"
+            data-clipped-outline
+          ></span>
+        }
       }
       <span
         class="pointer-events-none absolute inset-0 shadow-[0_0_0_0.1rem_var(--et-surface-border)]"
@@ -144,11 +172,22 @@ export class DirectionCellComponent {
   public note = output<DirectionNote>();
 
   private themeScope = viewChild<ElementRef<HTMLElement>>('themeScope');
+  private frame = viewChild<ElementRef<HTMLElement>>('frame');
+  private scopeSize = signalElementDimensions(this.themeScope);
+  private scopeMutations = signalElementMutations(this.themeScope, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
 
   protected placing = signal(false);
   protected noteOpen = signal(false);
   protected point = signal<NotePoint | null>(null);
   protected renderError = signal<string | null>(null);
+  protected clipped = signal<ClippedElement[]>([]);
+  protected showClipped = signal(false);
+  private reportedClipped = false;
   private changedAt = signal(0);
   private entry = computed(() => this.direction().entry);
   private productThemes = computed(() => this.direction().themes, { equal: sameEntries });
@@ -198,6 +237,40 @@ export class DirectionCellComponent {
       const created = untracked(() => this.create(scope, loaded));
 
       onCleanup(() => created?.destroy());
+    });
+
+    effect((onCleanup) => {
+      const scope = this.themeScope()?.nativeElement;
+      const frame = this.frame()?.nativeElement;
+
+      if (!scope || !frame || !this.component.hasValue()) return untracked(() => this.clipped.set([]));
+
+      this.scopeSize();
+      this.scopeMutations();
+
+      const request = requestAnimationFrame(() => this.clipped.set(clippedElementsOf(scope, frame)));
+
+      onCleanup(() => cancelAnimationFrame(request));
+    });
+
+    effect(() => {
+      const [product, sketch] = this.sketchKey().split('/');
+      const elements = this.clipped().map(({ label }) => label);
+
+      if (!sketch) return;
+
+      untracked(() => {
+        const key = this.direction().key;
+
+        if (!elements.length && !this.reportedClipped) return;
+
+        this.reportedClipped = elements.length > 0;
+        void fetch('/api/clipped', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ product, sketch, direction: key, elements }),
+        }).catch(() => undefined);
+      });
     });
 
     effect((onCleanup) => {

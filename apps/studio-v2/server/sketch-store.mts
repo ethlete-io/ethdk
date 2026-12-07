@@ -26,6 +26,7 @@ import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { productThemeEntriesOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
 import { mergedPartFileOf } from './merged-parts.mts';
+import { recordClipped } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 
@@ -152,6 +153,7 @@ type ActionBody = {
   round?: string;
   direction?: string;
   point?: { x: number; y: number };
+  elements?: string[];
 };
 
 const bodyOf = (req: IncomingMessage) =>
@@ -357,6 +359,21 @@ export const sketchStore = (projectRoot: string): Plugin => ({
             (error: unknown) => sendJson(res, 500, { ok: false, reason: String(error) }),
           );
       });
+
+    server.middlewares.use('/api/clipped', (req, res, next) => {
+      if (req.method !== 'POST') return next();
+
+      bodyOf(req).then(
+        ({ product, sketch, direction, elements }) => {
+          if (!product || !sketch || !direction || !isFolderName(product) || !isFolderName(sketch))
+            return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
+
+          recordClipped(product, sketch, direction, Array.isArray(elements) ? elements.map(String) : []);
+          sendJson(res, 200, { ok: true });
+        },
+        () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
+      );
+    });
 
     action('/api/note', ({ product, sketch, text, round, direction, point }) => {
       const on: NoteOn | null = round ? { round } : direction ? { direction, ...(point ? { point } : {}) } : null;

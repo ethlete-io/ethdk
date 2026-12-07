@@ -335,6 +335,31 @@ const playCase = async (page, testCase, index) => {
       indents.join(' ') === '16px 40px',
       `${product}: d and e share the class round-two and keep their own style (${indents.join(' ')})`,
     );
+
+    const clippedNotice = (cell) => cell.locator('[data-direction-clipped]');
+    await page.waitForTimeout(1500);
+    writeFileSync(
+      join(dir, 'e', 'direction.component.ts'),
+      `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-clipped-e',
+  template: '<div class="card"><p>Oben</p><p class="late">Unten</p></div>',
+  styles: ':host { display: block; font: 14px sans-serif; } .card { height: 24px; overflow: hidden; }',
+})
+export default class ClippedComponent {}
+`,
+    );
+    await clippedNotice(cellE).waitFor();
+    expect(
+      (await clippedNotice(cellE).innerText()) === 'Abgeschnitten: 1 Element',
+      `${product}: a cell whose drawing has a line past a clipping card says so`,
+    );
+    expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
+    if (shots) await cellE.screenshot({ path: `${shots}-clipped.png` });
+    writeFileSync(join(dir, 'e', 'direction.component.ts'), drawnDirection(product, 'e', 40));
+    await cellE.getByText(`Runde 2 ${product} e`).waitFor();
+    await clippedNotice(cellE).waitFor({ state: 'detached' });
   }
 
   const about = (key) => ({ description: `${product} ${key}: eine Zeile zur Idee.`, cost: `${key}: ein Nachmittag` });
