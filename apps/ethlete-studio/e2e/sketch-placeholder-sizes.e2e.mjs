@@ -134,8 +134,6 @@ const openSketch = async (page, studioUrl, target) => {
   await page.waitForSelector('ethlete-variant-cell[data-sk-state] [data-sk-frame]', { timeout: CELLS_TIMEOUT_MS });
 };
 
-const SPLASH_TIMEOUT_MS = 20000;
-
 const splashUpOf = (page) =>
   page.evaluate(() => {
     const splash = document.getElementById('studio-splash');
@@ -143,11 +141,7 @@ const splashUpOf = (page) =>
     return !!splash && Number(getComputedStyle(splash).opacity) > 0.01;
   });
 
-const splashLifted = async (page) => {
-  const deadline = Date.now() + SPLASH_TIMEOUT_MS;
-
-  while (Date.now() < deadline && (await splashUpOf(page))) await page.waitForTimeout(100);
-};
+const splashLifted = (page) => page.locator('#studio-splash').waitFor({ state: 'detached', timeout: CELLS_TIMEOUT_MS });
 
 const layoutOf = (page) =>
   page.evaluate(() => {
@@ -406,10 +400,14 @@ const CASES = [
     slowFrame: (state) => state.endsWith('-phone'),
     run: async (page) => {
       await page.waitForTimeout(SLOW_FRAME_MS + LOAD_SETTLE_MS);
+      await page.locator('[data-sk-matrix] [data-sk-row]').first().waitFor({ timeout: CELLS_TIMEOUT_MS });
       const { zoom, heads, frames } = await layoutOf(page);
+      const missing = frames.filter(({ key }) => !heads[key.split(' ')[0]]);
       const off = frames.filter(({ key, x }) => Math.abs(x - heads[key.split(' ')[0]]?.x) > POSITION_TOLERANCE_PX);
 
-      if (Object.keys(heads).length === 0) return { ok: false, detail: 'no matrix column heads' };
+      if (!frames.some(({ key }) => key.endsWith('-phone'))) return { ok: false, detail: 'no hero phone frames' };
+      if (missing.length > 0)
+        return { ok: false, detail: `no column head for ${missing.map(({ key }) => key).join(', ')}` };
 
       return {
         ok: off.length === 0,
