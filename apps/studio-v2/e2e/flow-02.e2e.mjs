@@ -228,7 +228,7 @@ try {
   cpSync(fixture, scratch, { recursive: true });
   server = await startServer();
   browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
   page.on('pageerror', (error) => errors.push(String(error)));
   page.on('response', (response) => response.status() === 404 && missingFiles.push(`404 ${response.url()}`));
   page.on(

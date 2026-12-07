@@ -335,7 +335,6 @@ const playCase = async (page, testCase, index) => {
       indents.join(' ') === '16px 40px',
       `${product}: d and e share the class round-two and keep their own style (${indents.join(' ')})`,
     );
-
   }
 
   const about = (key) => ({ description: `${product} ${key}: eine Zeile zur Idee.`, cost: `${key}: ein Nachmittag` });
@@ -635,7 +634,7 @@ const errors = [];
 try {
   server = await startServer();
   browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
   page.on('pageerror', (error) => errors.push(String(error)));
   page.on('response', (response) => response.status() === 404 && missingFiles.push(`404 ${response.url()}`));
   page.on(
@@ -664,9 +663,11 @@ try {
   const merged = await page
     .locator('nav li button')
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')));
+  if (shots) await page.locator('nav[aria-label="Sketches"]').screenshot({ path: `${shots}-tree.png` });
   expect(
-    merged.filter((label) => label?.endsWith(' · gemergt')).length >= CASES.length &&
-      new Set(merged).size === merged.length,
+    merged.filter((label) => label?.includes(' · gemergt')).length >= CASES.length &&
+      new Set(merged).size === merged.length &&
+      ['tomflix', 'praxis'].every((product) => merged.includes(`foundations/palette · gemergt · ${product}`)),
     `merged parts have their own rows: ${merged.join(' | ')}`,
   );
 } catch (error) {

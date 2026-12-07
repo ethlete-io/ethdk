@@ -37,6 +37,12 @@ const nestedOf = (sketches: SketchSummary[]) => {
   return childrenOf(null, 0);
 };
 
+const partLabelOf = (part: PartSummary, parts: PartSummary[]) => {
+  const shared = parts.some((other) => other.product !== part.product && other.part === part.part);
+
+  return part.part + ' · gemergt' + (shared ? ' · ' + part.product : '');
+};
+
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
 
 const partDirectionOf = (part: PartSummary): DirectionSummary => ({
@@ -88,6 +94,12 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
               >
                 Mergen
               </button>
+              @let children = openChildren(sketch);
+              @if (children.length) {
+                <p class="m-0 text-ui-sm text-et-surface-text-muted" data-open-children>
+                  Erst die Teile mergen: {{ children.join(', ') }}
+                </p>
+              }
             </div>
             @if (sketch.parent; as parent) {
               <div class="flex items-center gap-space-3" data-parent>
@@ -223,7 +235,7 @@ export class AppComponent {
           .filter((part) => part.product === product)
           .map((part) => ({
             key: partKeyOf(part),
-            label: `${part.part} · gemergt`,
+            label: partLabelOf(part, this.parts()),
             selected: part === this.selectedPart(),
           })),
       ],
@@ -260,9 +272,18 @@ export class AppComponent {
   protected mergeable(sketch: SketchSummary) {
     const lastRound = sketch.rounds.at(-1)?.key;
 
-    return sketch.directions.some(
-      (direction) => direction.key === sketch.picked && direction.round === lastRound && direction.entry,
+    return (
+      !this.openChildren(sketch).length &&
+      sketch.directions.some(
+        (direction) => direction.key === sketch.picked && direction.round === lastRound && direction.entry,
+      )
     );
+  }
+
+  protected openChildren(sketch: SketchSummary) {
+    return this.sketches()
+      .filter((child) => child.product === sketch.product && child.parent?.sketch === sketch.id)
+      .map((child) => child.target?.split('@')[0] ?? child.id);
   }
 
   protected roundNotes(sketch: SketchSummary, round: string) {
