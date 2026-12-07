@@ -1,4 +1,4 @@
-import { realpathSync, statSync } from 'fs';
+import { existsSync, realpathSync, statSync } from 'fs';
 import { dirname, resolve, sep } from 'path';
 import { assetDirsOf, assetFileOf, assetPathOf, ASSETS_FOLDER } from '../assets';
 import { ResolvedProduct } from '../resolve-product';
@@ -38,7 +38,9 @@ export const isProductImage = ({ product, file, value }: { product: ResolvedProd
   try {
     const real = realpathSync(candidate);
 
-    return assetDirsOf(product).some((dir) => real.startsWith(`${dir}${sep}`));
+    return assetDirsOf(product)
+      .map((dir) => (existsSync(dir) ? realpathSync(dir) : dir))
+      .some((dir) => real.startsWith(`${dir}${sep}`));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
 
