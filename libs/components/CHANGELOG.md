@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-next.126
+
+### Minor Changes
+
+- Stream consent gates can show a localized Cookie settings button that opens the configured consent manager.
+
 ## 1.0.0-next.125
 
 ### Patch Changes

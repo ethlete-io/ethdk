@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.64
+
+### Patch Changes
+
+- A project that uses Studio v2 no longer gets the old design server or the design-exploration skill from `ethlete-agents sync`, and Studio v2 removes both when it opens the project.
+
 ## 0.1.0-next.63
 
 ### Patch Changes
