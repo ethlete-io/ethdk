@@ -28,9 +28,18 @@ an open point is marked OPEN.
 - Work: the builder first proves live rendering (max 1 h). Then builder = backend, one Codex agent = app side (a Claude
   agent when Codex is idle).
 
+- Compiler: the Oxc Angular Compiler (`@oxc-angular/vite`, Rust, templates included, HMR). The builder proves it in
+  the 1 h slice with the 3 tomflix cases; fallback Angular JIT in the webview. Typecheck with `tsgo`, only on "bereit".
+  ngp only once it is stable.
+- Progress: the app derives the steps from what happens in the sketch folder (file written in a = "zeichnet a", a red =
+  "fixt Fehler in a", note read = "baut Feedback ein", new round folder = "startet Runde 2"). An agent status line is
+  only an extra.
+- No Studio-only or product-only feature: the e2e plays flow 01 on two real-looking products from the start, tomflix
+  and Farn (a plant shop, nothing to do with tomflix). Tool code must not name a product or a product path. Studio is
+  no product in its own tool during the MVP. A feature names its step in `plans/studio/b1259/flow-spec.md`; one without
+  a step or for one product only is reverted, not patched.
+- Second product case after Tom confirms tomflix: Terminbuchung einer Arztpraxis (light, form-heavy).
+
 ## OPEN
 
-- Compiler path in Rust: what exactly runs where.
-- How the tool stays free of Studio-only and tomflix-only features, and what happens when one slips in anyway.
-- How the setup survives agents (doc included) that ignore an instruction.
-- The second product case.
+- Q14: what a "check" is, without hook, pre-commit or CI spam and without burning tokens.
