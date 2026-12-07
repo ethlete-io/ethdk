@@ -1,14 +1,30 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { isPortTaken } from '../electron/server-ready.mjs';
 
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
 const fixture = fileURLToPath(new URL('./fixture-project', import.meta.url));
 const config = resolve(workspace, process.env['STUDIO_V2_CONFIG'] ?? 'apps/studio-v2/vite.config.mts');
-const port = Number(process.env['STUDIO_V2_E2E_PORT'] ?? 4531);
+const freePort = () =>
+  new Promise((done, fail) => {
+    const probe = createServer();
+    probe.once('error', fail);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port: free } = probe.address();
+      probe.close(() => done(free));
+    });
+  });
+const port = process.env['STUDIO_V2_E2E_PORT'] ? Number(process.env['STUDIO_V2_E2E_PORT']) : await freePort();
+
+if (await isPortTaken(port)) {
+  console.error(`flow 01 refused: another server holds port ${port}; unset STUDIO_V2_E2E_PORT to use a free port`);
+  process.exit(1);
+}
 const shots = process.env['STUDIO_V2_E2E_SHOTS'] ?? null;
 const base = `http://127.0.0.1:${port}`;
 const scratch = join(tmpdir(), `studio-v2-flow01-${process.pid}`);
@@ -112,7 +128,7 @@ const startServer = async () => {
   const vite = join(workspace, 'node_modules', '.bin', 'vite');
   const server = spawn(vite, ['--config', config, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
     cwd: workspace,
-    env: { ...process.env, STUDIO_V2_PROJECT: scratch, STUDIO_V2_PORT: String(port) },
+    env: { ...process.env, STUDIO_V2_PROJECT: scratch, STUDIO_V2_PORT: String(port), STUDIO_V2_WATCH: 'project' },
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });

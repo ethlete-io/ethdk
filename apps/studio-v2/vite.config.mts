@@ -34,6 +34,8 @@ const sdkAliases = Object.entries(basePaths)
     replacement: resolve(workspaceRoot, target ?? ''),
   }));
 const port = Number(process.env['STUDIO_V2_PORT'] ?? 4510);
+const watchesProjectOnly = process.env['STUDIO_V2_WATCH'] === 'project';
+const outsideProject = (path: string) => path.startsWith(workspaceRoot) && !path.startsWith(projectRoot);
 
 export default defineConfig({
   root,
@@ -59,6 +61,11 @@ export default defineConfig({
   optimizeDeps: {
     entries: ['index.html', `${projectRoot}/.ethlete/design/*/sketches/*/*/direction.component.ts`],
   },
-  server: { port, strictPort: true, hmr: { overlay: false } },
+  server: {
+    port,
+    strictPort: true,
+    hmr: { overlay: false },
+    watch: watchesProjectOnly ? { ignored: [outsideProject] } : undefined,
+  },
   build: { outDir: `${workspaceRoot}dist/apps/studio-v2`, emptyOutDir: true },
 });
