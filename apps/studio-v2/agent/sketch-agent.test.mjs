@@ -320,7 +320,7 @@ test('ready refuses a red direction and hardcoded colours, then marks the sketch
       .replace(/styles: `[^`]*`/u, `styles: \`${styles}\``);
     writeFileMaking(entry, source);
   };
-  const args = ['ready', '--product', product, '--sketch', id];
+  const args = ['ready', '--product', product, '--sketch', `${product}/${id}`];
 
   fill('a', '<div class="a">@if (open) {</div>', '.a { color: var(--et-surface-color); }');
   fill('b', '<div class="b"></div>', '.b { color: #e50914; background: rgb(1 2 3); }');

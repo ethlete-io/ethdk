@@ -316,6 +316,9 @@ async function main(argv) {
     ),
   });
   const flags = /** @type {{ project?: string; product?: string; sketch?: string; once?: boolean }} */ (values);
+  if (flags.product && flags.sketch?.startsWith(`${flags.product}/`)) {
+    flags.sketch = flags.sketch.slice(flags.product.length + 1);
+  }
   const options = { ...flags, designRoot: designRootOf(resolve(flags.project ?? process.cwd())) };
 
   if (command === 'create' || command === 'addressed' || command === 'ready' || flags.product !== undefined) {
