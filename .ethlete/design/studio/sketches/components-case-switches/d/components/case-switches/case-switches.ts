@@ -1,5 +1,6 @@
 import { definePart, drawing, html } from '@design-system';
-import { caseRender, type CaseSwitches, FLAGS, LABELS, STATES, SWITCHES } from '@shared/button-switches';
+import { CASE_SWITCHES_R2_LABELS as LABELS } from '@system/fixtures';
+import { caseRender, type CaseSwitches, FLAGS, STATES, SWITCHES } from '@shared/button-switches';
 import { controlStyles, flagField, rule, selectField } from '@shared/case-controls';
 import styles from './case-switches.css?inline';
 

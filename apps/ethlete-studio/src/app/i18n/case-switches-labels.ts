@@ -1,7 +1,7 @@
 export const CASE_SWITCHES_LABELS = {
   shape: 'Grundform',
-  every: 'Zustand',
+  every: 'Bei jeder Variante',
   size: 'Größe',
-  theme: 'Farb-Theme',
+  theme: 'Farbe kommt vom Theme',
   impossible: 'Kommt nicht vor',
 } as const;

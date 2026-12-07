@@ -47,3 +47,10 @@ export const BUTTON_SWITCHES = {
   theme: { color: ['default', 'error', 'success', 'warning', 'surface'] },
   impossible: [{ when: { disabled: true, loading: true } }],
 } as const;
+
+export const CASE_SWITCHES_R2_LABELS = {
+  shape: 'Grundform',
+  every: 'Zustand',
+  size: 'Größe',
+  theme: 'Farb-Theme',
+} as const;
