@@ -8,6 +8,7 @@ import {
   directionKeysOf,
   lastRoundOf,
   notesDirOf,
+  notesOf,
   openNotesOf,
   readJson,
   roundOf,
@@ -172,10 +173,14 @@ function openWork({ designRoot, product }) {
       const request = json.roundRequest;
       if (request) {
         const round = lastRoundOf(json);
-        const keys = directionKeysOf(dir, json).filter((key) => roundOf(json, key) === round);
+        const directions = directionKeysOf(dir, json)
+          .filter((key) => roundOf(json, key) === round)
+          .map((key) => (json.variantInfo?.[key]?.from ? `${key} from ${json.variantInfo[key].from}` : key));
+        const texts = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
+        const notes = request.comments.map((id) => `${id} ${JSON.stringify(texts.get(id) ?? '')}`);
         work.set(
           `round ${label} ${round} ${request.requestedAt}`,
-          `Round request ${label} ${round} directions ${keys.join(',')} notes ${request.comments.join(',')}`,
+          `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}`,
         );
       }
 

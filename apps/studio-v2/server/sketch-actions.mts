@@ -7,7 +7,7 @@ export type SketchJson = {
   status?: string;
   createdAt?: string;
   rounds?: { key: string; title?: string; note?: string }[];
-  variantInfo?: Record<string, { round?: string; note?: string }>;
+  variantInfo?: Record<string, { round?: string; note?: string; from?: string }>;
   direction?: { variant: string; decidedAt: string };
   roundRequest?: { requestedAt: string; comments: string[] };
 };
@@ -211,7 +211,7 @@ export const startRound = (options: {
     rounds: [...rounds, round],
     variantInfo: {
       ...json.variantInfo,
-      ...Object.fromEntries(added.map(({ key }) => [key, { round: round.key }])),
+      ...Object.fromEntries(added.map(({ source, key }) => [key, { round: round.key, from: source }])),
     },
     roundRequest: { requestedAt: new Date().toISOString(), comments: notes.map(({ id }) => id) },
   };

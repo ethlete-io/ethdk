@@ -217,7 +217,13 @@ test('open lists requests and direction or round notes on single lines and filte
   assert.ok(lines.includes(`Note tomflix/${sketch} r1 ${directionNote} direction a "Größere Suche\\nMehr Platz"`));
   assert.ok(lines.includes(`Note tomflix/${sketch} r1 ${roundNote} direction - "Mehr Abstand"`));
   assert.ok(lines.includes(`Note farn/components-plant-card r1 ${otherNote} direction a "Größeres Bild"`));
-  assert.ok(lines.some((line) => line.startsWith(`Round request tomflix/${sketch} r2 directions d,e,f notes `)));
+  const request = lines.find((line) => line.startsWith('Round request '));
+  assert.ok(
+    request.startsWith(`Round request tomflix/${sketch} r2 directions d from a, e from b, f from c notes `),
+    request,
+  );
+  assert.ok(request.includes(`${directionNote} "Größere Suche\\nMehr Platz"`), request);
+  assert.ok(request.includes(`${roundNote} "Mehr Abstand"`), request);
   assert.doesNotMatch(succeeds(project, 'open', '--product', product), /farn/u);
 });
 
@@ -243,7 +249,10 @@ test('wait wakes for a new round request without repeating the preexisting note'
 
   const { status, stdout, stderr } = await closed;
   assert.equal(status, 0, stderr || stdout);
-  assert.ok(stdout.split('\n').includes(`Round request tomflix/${sketch} r2 directions d notes ${id}`), stdout);
+  assert.ok(
+    stdout.split('\n').includes(`Round request tomflix/${sketch} r2 directions d from a notes ${id} "Mehr Platz"`),
+    stdout,
+  );
   assert.doesNotMatch(stdout, /^Note /mu);
 });
 
