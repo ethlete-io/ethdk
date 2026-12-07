@@ -61,107 +61,115 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
       <et-studio-logo [busy]="design.isLoading()" shellMainStudio />
       <et-sketch-tree [groups]="tree()" (activate)="select($event)" shellMainSide />
       <div
-        class="box-border size-full overflow-auto p-space-5 pl-[calc(var(--st-shell-inset-left,0px)+var(--space-5))]"
+        class="@container box-border size-full overflow-auto p-space-5 pl-[calc(var(--st-shell-inset-left,0px)+var(--space-5))]"
       >
-        @if (selectedSketch(); as sketch) {
-          <header class="mb-space-4 flex flex-col gap-space-2">
-            <div class="flex items-center gap-space-3">
-              <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ sketch.target ?? sketch.id }}</h2>
-              <button
-                [disabled]="!sketch.notes.length"
-                (click)="startRound(sketch)"
-                et-button
-                type="button"
-                size="sm"
-                variant="outline"
-                color="surface"
-              >
-                Neue Runde
-              </button>
-              <button [disabled]="!mergeable(sketch)" (click)="merge(sketch)" et-button type="button" size="sm">
-                Mergen
-              </button>
-              @let children = openChildren(sketch);
-              @if (children.length) {
-                <p class="m-0 text-ui-sm text-et-surface-text-muted" data-open-children>
-                  Erst die Teile mergen: {{ children.join(', ') }}
-                </p>
-              } @else if (workingOut(sketch)) {
-                <p class="m-0 text-ui-sm text-et-surface-text-muted" data-working-out>
-                  Der Agent arbeitet den Sketch aus
-                </p>
-              }
-            </div>
-            @if (sketch.parent; as parent) {
-              <div class="flex items-center gap-space-3" data-parent>
-                <p class="m-0 text-ui-sm text-et-surface-text-muted">Teil von {{ parent.target ?? parent.sketch }}</p>
-                @if (!sketch.mode) {
-                  <button
-                    (click)="chooseMode(sketch, 'work-out')"
-                    et-button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    color="surface"
-                  >
-                    So ausarbeiten
-                  </button>
-                  <button
-                    (click)="chooseMode(sketch, 'three-directions')"
-                    et-button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    color="surface"
-                  >
-                    Erst 3 Richtungen
-                  </button>
+        <div class="w-max min-w-full">
+          @if (selectedSketch(); as sketch) {
+            <header
+              class="sticky left-[calc(var(--st-shell-inset-left,0px)+var(--space-5))] mb-space-4 flex w-fit max-w-[100cqw] flex-col gap-space-2"
+            >
+              <div class="flex items-center gap-space-3">
+                <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ sketch.target ?? sketch.id }}</h2>
+                <button
+                  [disabled]="!sketch.notes.length"
+                  (click)="startRound(sketch)"
+                  et-button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  color="surface"
+                >
+                  Neue Runde
+                </button>
+                <button [disabled]="!mergeable(sketch)" (click)="merge(sketch)" et-button type="button" size="sm">
+                  Mergen
+                </button>
+                @let children = openChildren(sketch);
+                @if (children.length) {
+                  <p class="m-0 text-ui-sm text-et-surface-text-muted" data-open-children>
+                    Erst die Teile mergen: {{ children.join(', ') }}
+                  </p>
+                } @else if (workingOut(sketch)) {
+                  <p class="m-0 text-ui-sm text-et-surface-text-muted" data-working-out>
+                    Der Agent arbeitet den Sketch aus
+                  </p>
                 }
               </div>
-            }
-            <et-progress-line [steps]="sketch.progress" />
-            @if (refusal()) {
-              <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
-            }
-          </header>
-          @for (round of sketch.rounds; track round.key; let last = $last) {
-            <section [attr.data-round]="round.key" class="mb-space-5 flex flex-col gap-space-2">
-              <h3 class="m-0 text-ui-sm text-et-surface-text-muted">{{ round.title ?? round.key }}</h3>
-              <et-note-box
-                [notes]="roundNotes(sketch, round.key)"
-                (save)="writeNote(sketch, { round: round.key, text: $event })"
-                class="max-w-120"
-                label="Notiz zur Runde"
-              />
-              <div class="flex items-start gap-space-2">
-                @for (direction of sketch.directions; track direction.key) {
-                  @if (direction.round === round.key) {
-                    <et-direction-cell
-                      [direction]="direction"
-                      [sketchKey]="sketch.product + '/' + sketch.id"
-                      [pickable]="last"
-                      [picked]="sketch.picked === direction.key"
-                      [notes]="directionNotes(sketch, direction.key)"
-                      (choose)="pick(sketch, direction.key)"
-                      (note)="writeNote(sketch, { direction: direction.key, text: $event.text, point: $event.point })"
-                      notable
-                    />
+              @if (sketch.parent; as parent) {
+                <div class="flex items-center gap-space-3" data-parent>
+                  <p class="m-0 text-ui-sm text-et-surface-text-muted">Teil von {{ parent.target ?? parent.sketch }}</p>
+                  @if (!sketch.mode) {
+                    <button
+                      (click)="chooseMode(sketch, 'work-out')"
+                      et-button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      color="surface"
+                    >
+                      So ausarbeiten
+                    </button>
+                    <button
+                      (click)="chooseMode(sketch, 'three-directions')"
+                      et-button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      color="surface"
+                    >
+                      Erst 3 Richtungen
+                    </button>
                   }
-                }
-              </div>
-            </section>
+                </div>
+              }
+              <et-progress-line [steps]="sketch.progress" />
+              @if (refusal()) {
+                <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
+              }
+            </header>
+            @for (round of sketch.rounds; track round.key; let last = $last) {
+              <section [attr.data-round]="round.key" class="mb-space-5 flex flex-col gap-space-2">
+                <div
+                  class="sticky left-[calc(var(--st-shell-inset-left,0px)+var(--space-5))] flex w-fit max-w-[100cqw] flex-col gap-space-2"
+                >
+                  <h3 class="m-0 text-ui-sm text-et-surface-text-muted">{{ round.title ?? round.key }}</h3>
+                  <et-note-box
+                    [notes]="roundNotes(sketch, round.key)"
+                    (save)="writeNote(sketch, { round: round.key, text: $event })"
+                    class="max-w-120"
+                    label="Notiz zur Runde"
+                  />
+                </div>
+                <div class="flex items-start gap-space-2">
+                  @for (direction of sketch.directions; track direction.key) {
+                    @if (direction.round === round.key) {
+                      <et-direction-cell
+                        [direction]="direction"
+                        [sketchKey]="sketch.product + '/' + sketch.id"
+                        [pickable]="last"
+                        [picked]="sketch.picked === direction.key"
+                        [notes]="directionNotes(sketch, direction.key)"
+                        (choose)="pick(sketch, direction.key)"
+                        (note)="writeNote(sketch, { direction: direction.key, text: $event.text, point: $event.point })"
+                        notable
+                      />
+                    }
+                  }
+                </div>
+              </section>
+            }
+          } @else if (selectedPart(); as part) {
+            <h2 class="m-0 mb-space-4 font-ui-strong text-ui-lg text-et-surface-text">{{ part.part }}</h2>
+            <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" data-merged>
+              Gemergt aus Richtung {{ part.variant }}
+            </p>
+            <et-direction-cell
+              [direction]="partDirection()!"
+              [sketchKey]="part.product + ':' + part.part"
+              [label]="part.part"
+            />
           }
-        } @else if (selectedPart(); as part) {
-          <h2 class="m-0 mb-space-4 font-ui-strong text-ui-lg text-et-surface-text">{{ part.part }}</h2>
-          <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" data-merged>
-            Gemergt aus Richtung {{ part.variant }}
-          </p>
-          <et-direction-cell
-            [direction]="partDirection()!"
-            [sketchKey]="part.product + ':' + part.part"
-            [label]="part.part"
-          />
-        }
+        </div>
       </div>
     </et-shell-main>
   `,

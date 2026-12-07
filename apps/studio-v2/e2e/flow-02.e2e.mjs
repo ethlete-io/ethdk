@@ -224,7 +224,7 @@ export const switches = { variant: ['filled', 'tonal'] } as const;
   selector: 'et-variant-${product}-parent-a',
   imports: [${name}],
   template: '<p class="${LOOK}">Eltern ${product}</p><${selector} [variant]="variant()" />',
-  styles: \`.${LOOK} { padding: 12px; } et-variant-${product}-parent-a { display: block; }\`,
+  styles: \`.${LOOK} { padding: 12px; } :host { display: block; width: 1800px; }\`,
 })
 export default class DirectionComponent {
   readonly variant = input<'filled' | 'tonal'>('filled');
@@ -272,6 +272,12 @@ const workOutParent = async (page, { product, parent, children }, index) => {
   await cell.locator('[data-switch="variant"]').getByRole('button', { name: 'tonal' }).click();
   await waitFor(async () => (await look.innerText()) === 'tonal an', `${product}: flipping the parent's switch`);
   expect(true, `${product}: flipping the worked parent's switch changes the imported leaf`);
+  await cell.evaluate((element) => element.scrollIntoView({ inline: 'end', block: 'nearest' }));
+  const mergeBox = await mergeButton().boundingBox();
+  expect(
+    !!mergeBox && mergeBox.x >= 0 && mergeBox.x + mergeBox.width <= page.viewportSize().width,
+    `${product}: Mergen stays in view after the wide parent's switch click (x ${mergeBox?.x})`,
+  );
 
   for (const direction of ['a', 'b', 'c'])
     agent(
