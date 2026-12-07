@@ -61,6 +61,34 @@ describe('compareMerge', () => {
   // jiti cache, as on CI, beyond the 5-s test timeout on a loaded runner.
   beforeAll(() => comparePixelPair(Buffer.from('a'), Buffer.from('b')).catch(() => undefined), 60_000);
 
+  it('draws an unsketched embedding page before and after a component change and reports its pixel change', async () => {
+    const { product, sketch } = sketchOn('components', 'card');
+    const drawn = vi.fn<PictureOf>(async ({ sketch: overlay }) => ({
+      png: encodePng({ width: 1, height: 1, data: Buffer.from([overlay ? 255 : 0, 0, 0, 255]) }),
+      marks: [card],
+      source: 'drawn',
+    }));
+
+    expect(sketch.targets).toEqual(['components/card']);
+
+    const compared = await compareMerge({
+      product,
+      sketch,
+      variant: 'a',
+      size: null,
+      params: new URLSearchParams(),
+      pictureOf: drawn,
+      load: loadWith({ states: { default: {} } }),
+    });
+
+    expect(drawn.mock.calls.map(([{ part, state, sketch: overlay }]) => ({ part, state, overlay }))).toEqual([
+      { part: 'pages/home', state: 'default', overlay: null },
+      { part: 'pages/home', state: 'default', overlay: { target: 'components/card', variant: 'a' } },
+    ]);
+    expect(compared.changed).toEqual([expect.objectContaining({ part: 'pages/home', state: 'default' })]);
+    expect(compared.unchanged).toEqual([]);
+  });
+
   it('splits the states of each user by whether a pixel changes, with the outlines of the target', async () => {
     const { product, sketch } = sketchOn('components', 'card');
     const compared = await compareMerge({
