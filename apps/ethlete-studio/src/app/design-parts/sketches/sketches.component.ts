@@ -646,16 +646,17 @@ export class SketchesComponent {
 
       const rejected = this.rejectedRows();
 
-      return rows.filter(
+      const live = rows.filter((row) => !isBaseRow(row) && !rejected.includes(row));
+      const same = live.filter(
         (row) =>
-          !isBaseRow(row) &&
-          !rejected.includes(row) &&
           row.key !== drawn &&
           !row.untouched &&
           shotsOf(row.key).length > 0 &&
           !dropsBaseState(row.key, listed) &&
           shotsOf(row.key).every((shot) => shot.changed === false || (shot.changed === null && wasSame.has(row.key))),
       );
+
+      return same;
     },
   });
   protected changedRows = computed(() => {
@@ -735,6 +736,7 @@ export class SketchesComponent {
           .map((row) => row.key),
       ),
   );
+  protected onlySame = computed(() => this.sameRows().length > 0 && this.changedRows().every(isBaseRow));
   protected rejectedLabels = computed(() => this.rejectedRows().map((row) => row.key));
   protected sameLabel = computed(() =>
     this.LABELS.sameVariants(this.sameRows().map((row) => row.label ?? this.LABELS.variant(row.key))),

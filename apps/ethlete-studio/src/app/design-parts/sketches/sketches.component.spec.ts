@@ -1433,6 +1433,18 @@ describe('SketchesComponent', () => {
     expect(root.querySelector('ethlete-comment-pin')).toBeNull();
   });
 
+  it('offers Übernehmen in the open fold when every variant draws like Aktuell', async () => {
+    const unchanged = (row: SketchRow) => ({ ...row, shots: row.shots.map((shot) => ({ ...shot, changed: false })) });
+    const rows = [ROWS[0], { ...unchanged(ROWS[1] as SketchRow), key: 'a' }];
+    const fixture = await render({ camera: '100', rows });
+    const root: HTMLElement = fixture.nativeElement;
+
+    root.querySelector<HTMLButtonElement>('[data-sk-same] button')?.click();
+    await fixture.whenStable();
+
+    expect(root.querySelector('[data-sk-same] [data-sk-row="a"] [data-sk-merge]')).not.toBeNull();
+  });
+
   it('names a folded variant by its label like its row head', async () => {
     const unchanged = (row: SketchRow) => ({ ...row, shots: row.shots.map((shot) => ({ ...shot, changed: false })) });
     const rows = [ROWS[0], ROWS[1], { ...unchanged(ROWS[1] as SketchRow), key: 'b', label: 'Entwurf 2' }];

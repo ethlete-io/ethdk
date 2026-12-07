@@ -689,7 +689,10 @@
 <ng-template #mergeTemplate let-row>
   @let mergeOpen = status() === 'waiting';
   @let take =
-    (mergeOpen || status() === 'drawing') && errored().length === 0 && !sameKeys().has(row.key) && !row.untouched;
+    (mergeOpen || status() === 'drawing') &&
+    errored().length === 0 &&
+    (onlySame() || !sameKeys().has(row.key)) &&
+    !row.untouched;
   @let points = openPoints().length > 0 && row.key === selected();
   @let offer = take && (worked() === null || worked() === row.key);
   @let working = worked() === row.key && !mergeOpen;
