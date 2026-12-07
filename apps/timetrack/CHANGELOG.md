@@ -1,5 +1,11 @@
 # timetrack-app
 
+## 0.2.0-next.31
+
+### Patch Changes
+
+- Update serde_json to 1.0.157 to fix RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
 ## 0.2.0-next.30
 
 ### Patch Changes
