@@ -7,6 +7,7 @@ an open point is marked OPEN.
 
 - New app in the repo. The old Studio app and `libs/studio` are frozen: no fixes, no features, kept only to look things up.
 - Look: copy only the components of the old app that flow 01 needs, file by file. No import from the old app or lib.
+- Function before look (Tom 07.12. 14:15): flow 01 works end to end first. Look refusals that do not block a step go to the look pass after flow 01; they are listed, not built now.
 - Variants are real Angular components, rendered live in the app. No headless Chromium, no shots, no checker in the MVP.
 - Data: the existing `.ethlete/design` sketch folder format stays.
 - The agent never has to obey a text rule for a rule that matters. The tool creates each direction as a fixed Angular
