@@ -109,6 +109,7 @@ test('create publishes three empty directions readable by Studio and compilable 
     'agent-demo',
   );
   assert.match(output, /Created tomflix\/elements-agent-demo r1/u);
+  assert.match(output, /Do not read any other file under \.ethlete\/design/u);
 
   const created = readDesign(project).sketches.find((summary) => summary.id === id);
   assert.equal(created.target, 'elements/agent-demo');

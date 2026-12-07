@@ -22,7 +22,14 @@ import { assertKnownGitHooks, emitGitHooks, HUSKY_DIR, huskyHookPath, KNOWN_GIT_
 import { assertKnownHooks, KNOWN_HOOKS } from './targets/hooks-shared';
 import { COPILOT_FILE, emitCopilot } from './targets/copilot';
 import { emitCursor } from './targets/cursor';
-import { CLAUDE_MCP_FILE, CODEX_CONFIG_FILE, emitClaudeMcp, emitCodexMcp, isStudioPluginEnabled } from './targets/mcp';
+import {
+  CLAUDE_MCP_FILE,
+  CODEX_CONFIG_FILE,
+  emitClaudeMcp,
+  emitCodexMcp,
+  isStudioPluginEnabled,
+  isStudioV2Project,
+} from './targets/mcp';
 import { EmitContext, EmittedFile } from './targets/shared';
 
 export type SyncPlan = {
@@ -326,12 +333,13 @@ export const buildPlan = (options: { config: SyncConfig }): SyncPlan => {
         runner: packageRunnerVar(config.vars),
         command: designMcpCommandVar(config.vars),
         studioPluginEnabled: isStudioPluginEnabled(config.root),
+        studioV2: isStudioV2Project(config.root),
       });
 
       if (claudeMcp) files.push(claudeMcp);
     }
 
-    if (config.targets.includes('codex')) {
+    if (config.targets.includes('codex') && !isStudioV2Project(config.root)) {
       files.push(
         emitCodexMcp({
           existing: readExisting(config.root, CODEX_CONFIG_FILE),

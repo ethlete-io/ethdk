@@ -38,3 +38,12 @@ test('never writes into the checkout that holds the tool', (context) => {
   assert.equal(writeAgentLine(root, join(root, 'apps', 'studio-v2', 'agent', 'sketch-agent.mjs')), false);
   assert.throws(() => readFileSync(file, 'utf8'), { code: 'ENOENT' });
 });
+
+test('replaces an older line of the tool instead of adding a second one', (context) => {
+  const { root, file } = projectOf(context);
+  writeFileSync(file, `# Project\nDraw a UI part (sketch) in Studio: run \`node /old/sketch-agent.mjs --help\`.\n`);
+
+  assert.equal(writeAgentLine(root, script), true);
+
+  assert.equal(readFileSync(file, 'utf8'), `# Project\n${agentLineOf(script)}\n`);
+});

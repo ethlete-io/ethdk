@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { SyncConfig } from './config';
 import { ContentItem } from './load-content';
+import { isStudioV2Project } from './targets/mcp';
 
 export type SkipCause = 'excluded' | 'scope' | 'requires' | 'vars';
 
@@ -46,6 +47,7 @@ export const isPackageInstalled = (root: string, packageName: string) => {
 export const isBinInstalled = (root: string, binary: string) => existsSync(join(root, 'node_modules', '.bin', binary));
 
 export const filterContent = (items: ContentItem[], config: SyncConfig): FilterResult => {
+  const studioV2 = isStudioV2Project(config.root);
   const kept: ContentItem[] = [];
   const skipped: SkippedItem[] = [];
 
@@ -54,6 +56,11 @@ export const filterContent = (items: ContentItem[], config: SyncConfig): FilterR
 
     if (config.exclude.includes(name)) {
       skipped.push({ name, cause: 'excluded', reason: 'excluded by config' });
+      continue;
+    }
+
+    if (studioV2 && name === 'design-exploration') {
+      skipped.push({ name, cause: 'excluded', reason: 'the project uses Studio v2' });
       continue;
     }
 

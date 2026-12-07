@@ -156,8 +156,26 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
   }
 
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
+  const ready = subdirectories(join(designRoot, product, 'sketches')).filter(
+    (id) =>
+      id !== sketch &&
+      existsSync(join(sketchDirOf(designRoot, product, id), 'sketch.json')) &&
+      isReady(designRoot, product, id),
+  );
+  console.log(
+    `Design data to use: ${ready.length > 0 ? ready.map((id) => `${product}/${id}`).join(', ') : 'none yet (draw from the request alone)'}. ` +
+      'Do not read any other file under .ethlete/design: it is older Studio data and not the design.',
+  );
   console.log(`Next: fill ${keys.join('/')} template and styles in ${sketchDir}, then run wait in the background.`);
 }
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} id
+ */
+const isReady = (designRoot, product, id) =>
+  /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, id), 'sketch.json'))).status === 'ready';
 
 /** @param {WorkOptions} options */
 function openWork({ designRoot, product }) {

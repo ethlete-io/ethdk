@@ -212,4 +212,41 @@ describe('et design mcp registration', () => {
       'model = "m"\n\n[mcp_servers.ethlete-design]\ncommand = "npx"\nargs = ["et", "design", "mcp"]\n\n[mcp_servers.other]\ncommand = "x"\n',
     );
   });
+
+  describe('in a Studio v2 project', () => {
+    const v2 = () => {
+      const root = repo({ cli: true });
+
+      writeFileSync(
+        join(root, 'AGENTS.md'),
+        'Draw a UI part: run `node /x/apps/studio-v2/agent/sketch-agent.mjs --help`.\n',
+      );
+      writeFileSync(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'x' } } }));
+
+      return root;
+    };
+
+    it('writes no design server and no design-exploration skill', () => {
+      const root = v2();
+
+      run(root);
+
+      expect(Object.keys(JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers)).toEqual(['other']);
+      expect(existsSync(join(root, '.codex/config.toml'))).toBe(false);
+      expect(existsSync(join(root, '.agents/skills/ethlete-design-exploration'))).toBe(false);
+      expect(existsSync(join(root, '.claude/skills/ethlete-design-exploration'))).toBe(false);
+    });
+
+    it('does not bring the skill back after it was synced before the project became a Studio v2 project', () => {
+      const root = repo({ cli: true });
+
+      run(root);
+      expect(existsSync(join(root, '.claude/skills/ethlete-design-exploration/SKILL.md'))).toBe(true);
+
+      writeFileSync(join(root, 'AGENTS.md'), 'run `node /x/apps/studio-v2/agent/sketch-agent.mjs --help`\n');
+      run(root);
+
+      expect(existsSync(join(root, '.claude/skills/ethlete-design-exploration'))).toBe(false);
+    });
+  });
 });
