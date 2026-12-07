@@ -1,4 +1,5 @@
 import { clearDiscardsOf } from './discard-records';
+import { repoInvocation } from '@ethlete/cli-core/invocation';
 import { DesignConfig } from '../../design-config';
 import { timedPhase } from '../../phase-timing';
 import { decisionRefsOf } from '../decision-refs';
@@ -189,6 +190,18 @@ export const printPortItems = async (options: {
     console.log(portItemLineOf(unported, product.name));
 };
 
+/** Re-checks each ready sketch the merge rebased (`recheckReadyBases`); its result never changes the merge's exit code. */
+export const recheckAfterMerge = async (options: { target: string; product: ResolvedProduct }) => {
+  const { recheckReadyBases } = await import('./recheck-ready-base.js');
+
+  await recheckReadyBases({
+    target: options.target,
+    invocation: repoInvocation({ root: options.target, subcommand: 'design' }),
+    name: options.product.name,
+    rules: false,
+  });
+};
+
 /**
  * Runs `merge` behind the app gate and then `finish` (the writes that complete it, up to its commit) as one journaled
  * step: a refusal, a throw or a commit git refuses (`finish` answers git's reason) undoes every file it wrote, and the
@@ -324,6 +337,7 @@ export const mergeStepOf = (options: {
       await afterMerge();
       console.log(`merged ${sketch.target} variant ${merged.variant} into ${product.name}: ${merged.parts.join(', ')}`);
       await printPortItems({ target, config, product, parts: merged.parts });
+      await recheckAfterMerge({ target, product });
 
       return 0;
     },

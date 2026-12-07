@@ -62,6 +62,7 @@ import { EDIT_NEW } from './system/sketch/edit-old-base';
 import { discardReasonOf, discardSketch } from './system/sketch/discard-sketch';
 import { mergeRefusalOf } from './system/sketch/merge';
 import { mergeInWorker } from './system/sketch/merge-runner';
+import { startReadyRecheck } from './system/sketch/recheck-spawn';
 import { DrawStates } from './system/accepted-pictures';
 import { readPartModule } from './system/list-system';
 import { PictureOf } from './merge-compare';
@@ -1109,7 +1110,11 @@ const mergeAnswerOf = async (options: {
 
   const merged = await mergeInWorker({ target: asked.target, product: product.name, sketch, note, pick });
 
-  if (Array.isArray(merged)) return { status: 200, body: { merged } };
+  if (Array.isArray(merged)) {
+    startReadyRecheck({ target: asked.target, log: (line) => console.log(`design-explore: ${line}`) });
+
+    return { status: 200, body: { merged } };
+  }
 
   if (merged.findings)
     return refusal({

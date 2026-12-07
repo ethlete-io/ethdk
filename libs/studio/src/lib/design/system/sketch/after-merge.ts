@@ -82,6 +82,12 @@ const rebaseStaleSketches = (options: {
       continue;
     }
 
+    if (rebased.status === 'ready')
+      writeSketchFile(
+        { ...rebased, recheck: { why: `${hits.join(', ')} changed ${after}`, at: new Date().toISOString() } },
+        { base: rebased },
+      );
+
     lines.push(`REBASED ${id} ${after}`, ...(withdrawn ?? []));
   }
 

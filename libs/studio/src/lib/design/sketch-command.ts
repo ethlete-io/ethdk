@@ -91,6 +91,7 @@ import {
   MERGE_WAIT_MS,
   mergeAndRecord,
   printPortItems,
+  recheckAfterMerge,
 } from './system/sketch/merge-step';
 import { journaled, openJournalOf } from './system/write-journal';
 import { staleBaseOf, staleSketchBasesOf } from './system/sketch/stale-base';
@@ -768,7 +769,7 @@ const listed = (context: Context) => {
       const extra = sketch.targets.slice(1);
 
       console.log(
-        `${sketch.product}  ${sketch.target}${extra.length > 0 ? ` (+ ${extra.join(', ')})` : ''}  ${sketch.status}  ${sketch.variants.join(', ')}${decided}${rejected.length > 0 ? `, rejected ${rejected.join(', ')}` : ''}${withdrawnKeys.length > 0 ? `, withdrawn ${withdrawnKeys.join(', ')}` : ''}${sketch.hold ? `, held until: ${sketch.hold.until}` : ''}${seedListingOf(sketch)}`,
+        `${sketch.product}  ${sketch.target}${extra.length > 0 ? ` (+ ${extra.join(', ')})` : ''}  ${sketch.status}  ${sketch.variants.join(', ')}${decided}${rejected.length > 0 ? `, rejected ${rejected.join(', ')}` : ''}${withdrawnKeys.length > 0 ? `, withdrawn ${withdrawnKeys.join(', ')}` : ''}${sketch.hold ? `, held until: ${sketch.hold.until}` : ''}${sketch.recheck ? `, prüft: ${sketch.recheck.why}` : ''}${seedListingOf(sketch)}`,
       );
 
       for (const round of sketch.rounds) {
@@ -2824,6 +2825,7 @@ const picked = (context: Context) =>
       `picked and merged ${sketch.target} variant ${result.variant} into ${product.name}: ${result.parts.join(', ')}`,
     );
     await printPortItems({ target: context.target, config: context.config, product, parts: result.parts });
+    await recheckAfterMerge({ target: context.target, product });
 
     return 0;
   });
@@ -2913,6 +2915,7 @@ const merged = (context: Context) =>
       await afterMerge();
       console.log(`merged ${sketch.target} variant ${result.variant} into ${product.name}: ${result.parts.join(', ')}`);
       await printPortItems({ target: context.target, config: context.config, product, parts: result.parts });
+      await recheckAfterMerge({ target: context.target, product });
 
       return 0;
     };

@@ -172,6 +172,7 @@ const autoSketchFields = new Set([
   'merge',
   'undesigned',
   'readyContent',
+  'readyRules',
   'product',
   'layer',
   'name',

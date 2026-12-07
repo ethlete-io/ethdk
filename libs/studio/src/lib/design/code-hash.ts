@@ -146,3 +146,11 @@ export const actionCheckCodeOf = () =>
     entries: [...DESIGN_PICTURE_MODULES, 'system/actions-command', 'system/action-cache', 'system/harness-shot'],
     assets: assetRoot(),
   });
+
+let sketchCheckRules: string | undefined;
+
+/**
+ * @internal The code `sketch check` judges a sketch with, as this process runs it: a ready sketch judged under another
+ * hash is re-checked.
+ */
+export const sketchCheckRulesOf = () => (sketchCheckRules ??= codeHashOf({ entries: ['sketch-command'] }));

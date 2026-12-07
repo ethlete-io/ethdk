@@ -1,3 +1,4 @@
+import { sketchCheckRulesOf } from '../../code-hash';
 import { writeDesignFile } from '../design-file';
 import { foundationSkeletonOf } from './foundation-skeletons';
 import { gitStatusOf } from '../../git-reader';
@@ -122,6 +123,9 @@ export type SketchSubSketch = NonNullable<SketchHold['untilSketch']>;
 /** A rebase after the merge of `merged` that could not port `parts` by itself; the sketch's agent ports `reasons` by hand. */
 export type SketchPortMark = { merged: string[]; parts: string[]; reasons: string[]; at: string };
 
+/** Why a ready sketch is re-checked (its base or the check rules changed) and since when. */
+export type SketchRecheck = { why: string; at: string };
+
 /**
  * Why the last `sketch ready` run left a ready sketch unmerged; only a ready sketch keeps it. `dirty` lists the
  * uncommitted files that refused the automatic merge; the next sketch command retries it once they are committed.
@@ -199,6 +203,10 @@ export type SketchFile = {
   readyActions?: Record<string, Record<string, string[]>>;
   portAfterMerge?: SketchPortMark;
   mergeHold?: SketchMergeHold;
+  /** The check rules (`sketchCheckRulesOf`) `sketch ready`, or the last clean re-check, judged the ready sketch under. */
+  readyRules?: string;
+  /** Set on a ready sketch from the start of its re-check until it passes: it shows as `prüft`. */
+  recheck?: SketchRecheck;
   autoMergeForecast?: SketchAutoMergeForecast;
   /** The model id that drew the sketch and the verdict of the fresh reviewer `sketch ready` ran on it. */
   freshReview?: SketchFreshReview;
@@ -809,6 +817,13 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     return `${file}: portAfterMerge must be { merged: string[], parts: string[], reasons: string[], at }`;
   if (parsed.mergeHold !== undefined && !isMergeHold(parsed.mergeHold))
     return `${file}: mergeHold must be { reason, at }`;
+  if (parsed.readyRules !== undefined && (typeof parsed.readyRules !== 'string' || !parsed.readyRules))
+    return `${file}: readyRules must be a check rules hash`;
+  if (
+    parsed.recheck !== undefined &&
+    (typeof parsed.recheck?.why !== 'string' || typeof parsed.recheck.at !== 'string')
+  )
+    return `${file}: recheck must be { why, at }`;
   if (parsed.autoMergeForecast !== undefined && !isAutoMergeForecast(parsed.autoMergeForecast))
     return `${file}: autoMergeForecast must be { merges, reason?, contents, at }`;
   if (parsed.freshReview !== undefined && !isFreshReview(parsed.freshReview))
@@ -984,6 +999,8 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.undesigned && sketch.undesigned.length > 0 ? { undesigned: sketch.undesigned } : {}),
   ...(sketch.portAfterMerge ? { portAfterMerge: sketch.portAfterMerge } : {}),
   ...(sketch.mergeHold && sketch.status === 'ready' ? { mergeHold: sketch.mergeHold } : {}),
+  ...(sketch.readyRules && sketch.status === 'ready' ? { readyRules: sketch.readyRules } : {}),
+  ...(sketch.recheck && sketch.status === 'ready' ? { recheck: sketch.recheck } : {}),
   ...(sketch.autoMergeForecast ? { autoMergeForecast: sketch.autoMergeForecast } : {}),
   ...(sketch.freshReview ? { freshReview: sketch.freshReview } : {}),
   ...(sketch.recommended ? { recommended: sketch.recommended } : {}),
@@ -1639,7 +1656,7 @@ export const markSketchReady = (options: {
   if (held !== null) return held;
   if (sketch.variants.length === 0) return `${sketch.target} holds no variant`;
 
-  const { portAfterMerge: _ported, ...unmarked } = sketch;
+  const { portAfterMerge: _ported, recheck: _recheck, ...unmarked } = sketch;
   const authored = author
     ? sketch.variants
         .filter((variant) => authorsOf(sketch, variant).length === 0)
@@ -1649,6 +1666,7 @@ export const markSketchReady = (options: {
     ...authored,
     status: 'ready',
     readyContent: readyContentOf(sketch),
+    readyRules: sketchCheckRulesOf(),
     ...(readyActions ? { readyActions } : {}),
   };
 
