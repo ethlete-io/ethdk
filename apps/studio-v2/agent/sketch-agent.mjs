@@ -31,6 +31,7 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; product: string; part?: string }} EditOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; sketch: string }} ReadyOptions */
+/** @typedef {{ designRoot: string; product: string; sketch: string; direction?: string; description?: string; cost?: string }} DescribeOptions */
 
 const scriptPath = fileURLToPath(import.meta.url);
 
@@ -48,6 +49,7 @@ The project defaults to the current directory. A product is a folder under
   wait [--product <p>] [--timeout <seconds>] [--once]
   round --product <p> --sketch <id> [--from a,b]
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
+  describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>
   ready --product <p> --sketch <id>
   edit --product <p> --part <layer>/<name>
 
@@ -68,6 +70,9 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
    To change a merged part (e.g. to export a piece of its board), run edit: it opens
    an edit sketch with one direction a copied from the part. Edit a, run ready, and
    the user merges it in Studio. Never edit a merged part's folder directly.
+   Then run describe for each direction: --description is one sentence on the idea of
+   the direction, --cost says briefly what building it would take. Studio shows both
+   beside the drawing, so the drawing itself carries no caption explaining the direction.
 2. Run wait in the background with completion notifications. It exits 0 for new work,
    or 2 on timeout. With no timeout, it waits until new work arrives.
    wait --once checks once without blocking (0 with open work, 2 without) for headless runs.
@@ -76,11 +81,11 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
    A note that asks for another iteration is answered with the round command that wait
    and open print under it; do not ask the user. The round derives from the directions
    carrying a direction note. For a round note, pass --from with the directions it names.
-4. Fill template and styles in the requested round's direction folders, then run
-   addressed --round <r> to acknowledge the request and its notes. For feedback
+4. Fill template and styles in the requested round's direction folders, run describe
+   for each new direction, then run addressed --round <r> to acknowledge the request and its notes. For feedback
    handled without a new round, edit the direction and use addressed --note <id>.
 5. When every direction of the last round is done, run ready. It refuses a direction
-   that does not compile, has a type error, hardcoded colours, an --et-* var the product's
+   without description and cost, one that does not compile, has a type error, hardcoded colours, an --et-* var the product's
    theme does not define or a copy of a merged part's markup: fix it and run ready again.
 
 Next: run create with --layer and --name for the part the user requested.`;
@@ -92,6 +97,7 @@ const commandOptions = {
   wait: ['product', 'timeout', 'once'],
   round: ['product', 'sketch', 'from'],
   addressed: ['product', 'sketch', 'note', 'round'],
+  describe: ['product', 'sketch', 'direction', 'description', 'cost'],
   ready: ['product', 'sketch'],
   edit: ['product', 'part'],
 };
@@ -195,7 +201,10 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
   console.log(
     'Do not open any other file under .ethlete/design or outside the project: it is older Studio data, not the design.',
   );
-  console.log(`Next: fill ${keys.join('/')} template and styles in ${sketchDir}, then run wait in the background.`);
+  console.log(
+    `Next: fill ${keys.join('/')} template and styles in ${sketchDir}, run describe for each direction, ` +
+      'then run wait in the background.',
+  );
 }
 
 /** @param {string} layer */
@@ -374,7 +383,7 @@ function requestRound({ designRoot, product, sketch, from }) {
   const added = Object.entries(json.variantInfo ?? {}).filter(([, info]) => info.round === round);
   console.log(`Round ${round}: ${added.map(([key, info]) => `${key} from ${info.from}`).join(', ')}`);
   console.log(
-    `Next: fill the new directions, then run addressed --product ${product} --sketch ${sketch} --round ${round}.`,
+    `Next: fill and describe the new directions, then run addressed --product ${product} --sketch ${sketch} --round ${round}.`,
   );
 }
 
@@ -417,9 +426,68 @@ function markAddressed({ designRoot, product, sketch, note, round }) {
   console.log('Next: keep wait running in the background, then use open to check for pending work.');
 }
 
+/** @param {DescribeOptions} options */
+function describeDirection({ designRoot, product, sketch, direction, description, cost }) {
+  const label = `${product}/${sketch}`;
+  const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  if (!existsSync(file)) throw new Error(`Sketch ${label} does not exist.`);
+
+  const json = /** @type {SketchJson} */ (readJson(file));
+  const keys = directionKeysOf(dirname(file), json);
+  if (!direction || !keys.includes(direction))
+    throw new Error(`--direction needs a direction of ${label}: ${keys.join(', ')}.`);
+  const text = describedText('description', description, 200);
+  const effort = describedText('cost', cost, 100);
+
+  const info = json.variantInfo?.[direction] ?? { round: roundOf(json, direction) };
+  writeJson(file, {
+    ...json,
+    variantInfo: { ...json.variantInfo, [direction]: { ...info, description: text, cost: effort } },
+  });
+
+  console.log(`Described ${label} ${direction}.`);
+  console.log('Next: describe the other directions of the round, or run wait or ready.');
+}
+
+/**
+ * @param {string} option
+ * @param {string | undefined} value
+ * @param {number} max
+ */
+function describedText(option, value, max) {
+  const text = value?.trim() ?? '';
+  if (!text || text.length > max || /[\r\n]/u.test(text))
+    throw new Error(`--${option} needs one short line of text (at most ${max} characters).`);
+  return text;
+}
+
+/**
+ * @param {string} sketchDir
+ * @param {string} product
+ * @param {string} sketch
+ */
+function requireDescriptions(sketchDir, product, sketch) {
+  const file = join(sketchDir, 'sketch.json');
+  if (!existsSync(file)) return;
+
+  const json = /** @type {SketchJson} */ (readJson(file));
+  const round = lastRoundOf(json);
+  const missing = directionKeysOf(sketchDir, json).filter((key) => {
+    const info = json.variantInfo?.[key];
+    return roundOf(json, key) === round && !(info?.description && info.cost);
+  });
+  if (!missing.length) return;
+
+  throw new Error(
+    `Direction ${missing.join(', ')} has no description and cost. Run for each: describe --product ${product} ` +
+      `--sketch ${sketch} --direction <key> --description "<one sentence: the idea>" --cost "<what building it takes>".`,
+  );
+}
+
 /** @param {ReadyOptions} options */
 async function markSketchReady({ designRoot, project, product, sketch }) {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
+  requireDescriptions(sketchDir, product, sketch);
   const isRed = (/** @type {string} */ direction) => {
     const entry = join(sketchDir, direction, DIRECTION_ENTRY);
 
@@ -471,6 +539,7 @@ async function main(argv) {
     command === 'round' ||
     command === 'addressed' ||
     command === 'ready' ||
+    command === 'describe' ||
     flags.product !== undefined
   ) {
     requireName('product', flags.product);
@@ -481,7 +550,8 @@ async function main(argv) {
       `No product ${flags.product} in ${options.designRoot}. Products: ${products.join(', ') || 'none'}. Pass one with --product.`,
     );
   }
-  if (command === 'round' || command === 'addressed' || command === 'ready') requireName('sketch', flags.sketch);
+  if (command === 'round' || command === 'addressed' || command === 'ready' || command === 'describe')
+    requireName('sketch', flags.sketch);
 
   switch (command) {
     case 'create':
@@ -525,6 +595,9 @@ async function main(argv) {
       break;
     case 'edit':
       editPart(/** @type {EditOptions} */ (options));
+      break;
+    case 'describe':
+      describeDirection(/** @type {DescribeOptions} */ (options));
       break;
     case 'ready':
       await markSketchReady(/** @type {ReadyOptions} */ (options));

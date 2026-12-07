@@ -2,6 +2,8 @@ export type DirectionSummary = {
   key: string;
   round: string | null;
   note: string | null;
+  description: string | null;
+  cost: string | null;
   entry: string | null;
   revision: number;
   themes: string[];

@@ -327,6 +327,43 @@ const playCase = async (page, testCase, index) => {
     );
   }
 
+  const about = (key) => ({ description: `${product} ${key}: eine Zeile zur Idee.`, cost: `${key}: ein Nachmittag` });
+  for (const key of testCase.added) {
+    const { description, cost } = about(key);
+    agent(
+      'describe',
+      '--product',
+      product,
+      '--sketch',
+      testCase.sketch,
+      '--direction',
+      key,
+      '--description',
+      description,
+      '--cost',
+      cost,
+    );
+  }
+  const shownAbout = () =>
+    Promise.all(
+      testCase.added.map(async (key) => {
+        const cell = page.locator(`et-direction-cell[data-direction="${key}"]`);
+        const texts = await Promise.all(
+          ['description', 'cost'].map((field) =>
+            cell
+              .locator(`[data-direction-${field}]`)
+              .allInnerTexts()
+              .then((all) => all.join(' ')),
+          ),
+        );
+        const { description, cost } = about(key);
+        return texts[0] === description && texts[1] === `Aufwand: ${cost}`;
+      }),
+    ).then((shown) => shown.every(Boolean));
+  for (const started = Date.now(); Date.now() - started < 10000 && !(await shownAbout());)
+    await page.waitForTimeout(100);
+  expect(await shownAbout(), `${product}: each round 2 cell shows the description and cost the agent wrote`);
+
   const ready = agent('ready', '--product', product, '--sketch', testCase.sketch);
   const status = readJson(join(dir, 'sketch.json')).status;
   expect(

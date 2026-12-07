@@ -101,7 +101,14 @@ test('Studio lists only sketches in the v2 layout', (t) => {
 test('--help describes the complete agent loop', (t) => {
   const { project } = copyProject(t);
   const output = succeeds(project, '--help');
-  for (const phrase of ['create', 'template and styles', 'wait in the background', 'run open', 'addressed --round']) {
+  for (const phrase of [
+    'create',
+    'template and styles',
+    'wait in the background',
+    'run open',
+    'addressed --round',
+    'run describe',
+  ]) {
     assert.ok(output.includes(phrase), phrase);
   }
   for (const layer of ['foundations', 'components', 'elements', 'pages']) {
@@ -155,6 +162,8 @@ test('create publishes three empty directions readable by Studio and compilable 
       key,
       round: 'r1',
       note: '',
+      description: null,
+      cost: null,
       entry: join(sketchDirOf(designRoot, product, id), key, DIRECTION_ENTRY),
       revision: 0,
       themes: [],
@@ -385,6 +394,63 @@ test('ready refuses a red direction and hardcoded colours, then marks the sketch
     writeFileMaking(entry, source);
   };
   const args = ['ready', '--product', product, '--sketch', `${product}/${id}`];
+
+  const undescribed = run(project, ...args);
+  assert.equal(undescribed.status, 1);
+  assert.match(undescribed.stderr, /^Direction a, b has no description and cost\./mu);
+  succeeds(
+    project,
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    id,
+    '--direction',
+    'a',
+    '--description',
+    'Eine Zeile.',
+    '--cost',
+    'klein',
+  );
+  assert.match(run(project, ...args).stderr, /^Direction b has no description/mu);
+  const twoLines = run(
+    project,
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    id,
+    '--direction',
+    'b',
+    '--description',
+    'eins\nzwei',
+    '--cost',
+    'klein',
+  );
+  assert.equal(twoLines.status, 1);
+  succeeds(
+    project,
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    id,
+    '--direction',
+    'b',
+    '--description',
+    'Noch eine.',
+    '--cost',
+    'mittel',
+  );
+  assert.deepEqual(
+    readDesign(project)
+      .sketches.find((summary) => summary.id === id)
+      .directions.map(({ description, cost }) => [description, cost]),
+    [
+      ['Eine Zeile.', 'klein'],
+      ['Noch eine.', 'mittel'],
+    ],
+  );
 
   fill('a', '<div class="a">@if (open) {</div>', '.a { color: var(--x); }');
   fill('b', '<div class="b"></div>', '.b { color: #e50914; background: rgb(1 2 3); }');

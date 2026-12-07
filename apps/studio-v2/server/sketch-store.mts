@@ -35,6 +35,8 @@ export type DirectionSummary = {
   key: string;
   round: string | null;
   note: string | null;
+  description: string | null;
+  cost: string | null;
   entry: string | null;
   revision: number;
   themes: string[];
@@ -120,6 +122,8 @@ export const readDesign = (projectRoot: string, progress?: SketchProgressTracker
             key,
             round: roundOf(json, key),
             note: json.variantInfo?.[key]?.note ?? null,
+            description: json.variantInfo?.[key]?.description ?? null,
+            cost: json.variantInfo?.[key]?.cost ?? null,
             entry: existsSync(entry) ? entry : null,
             revision: state?.revisionOf(key) ?? 0,
             themes,

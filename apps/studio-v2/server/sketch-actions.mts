@@ -7,7 +7,7 @@ export type SketchJson = {
   status?: string;
   createdAt?: string;
   rounds?: { key: string; title?: string; note?: string }[];
-  variantInfo?: Record<string, { round?: string; note?: string; from?: string }>;
+  variantInfo?: Record<string, { round?: string; note?: string; from?: string; description?: string; cost?: string }>;
   direction?: { variant: string; decidedAt: string };
   roundRequest?: { requestedAt: string; comments: string[] };
 };

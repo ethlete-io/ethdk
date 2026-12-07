@@ -33,6 +33,8 @@ const partDirectionOf = (part: PartSummary): DirectionSummary => ({
   key: part.variant ?? part.part,
   round: null,
   note: null,
+  description: null,
+  cost: null,
   entry: part.entry,
   revision: 0,
   themes: part.themes,

@@ -34,24 +34,36 @@ const sameEntries = (a: string[], b: string[]) =>
 @Component({
   selector: 'et-direction-cell',
   template: `
-    <div class="flex items-center gap-space-2">
-      <h3
-        class="m-0 self-start rounded-full px-space-2 py-0.5 font-ui-medium text-ui-xs text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
-        data-sk-head-name
-      >
-        <span class="block cap-trim">{{ label() ?? direction().key }}</span>
-      </h3>
-      @if (picked()) {
-        <span class="text-ui-xs text-et-surface-text-muted" data-picked>gewählt</span>
-      } @else if (pickable() && direction().entry) {
-        <button (click)="choose.emit()" et-button type="button" size="sm" variant="outline" color="surface">
-          Auswählen
-        </button>
-      }
-      @if (notable() && direction().entry && !noteOpen()) {
-        <button (click)="startNote()" et-button type="button" size="sm" variant="outline" color="surface">
-          Notiz zur Richtung
-        </button>
+    <div class="flex flex-col gap-space-2">
+      <div class="flex items-center gap-space-2">
+        <h3
+          class="m-0 self-start rounded-full px-space-2 py-0.5 font-ui-medium text-ui-xs text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+          data-sk-head-name
+        >
+          <span class="block cap-trim">{{ label() ?? direction().key }}</span>
+        </h3>
+        @if (picked()) {
+          <span class="text-ui-xs text-et-surface-text-muted" data-picked>gewählt</span>
+        } @else if (pickable() && direction().entry) {
+          <button (click)="choose.emit()" et-button type="button" size="sm" variant="outline" color="surface">
+            Auswählen
+          </button>
+        }
+        @if (notable() && direction().entry && !noteOpen()) {
+          <button (click)="startNote()" et-button type="button" size="sm" variant="outline" color="surface">
+            Notiz zur Richtung
+          </button>
+        }
+      </div>
+      @if (direction().description || direction().cost) {
+        <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
+          @if (direction().description; as description) {
+            <p class="m-0" data-direction-description>{{ description }}</p>
+          }
+          @if (direction().cost; as cost) {
+            <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
+          }
+        </div>
       }
     </div>
     <div [attr.data-sk-sketch]="sketchKey()" class="relative w-fit self-start bg-et-surface-background" data-sk-frame>
