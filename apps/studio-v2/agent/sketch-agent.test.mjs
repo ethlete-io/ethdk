@@ -296,6 +296,24 @@ test('addressed marks a note, then acknowledges the requested round and its note
   assert.ok(progress.stateOf(product, sketch).steps.includes('baut Feedback ein'));
 });
 
+test('a new round copies a direction with its key suffix renamed', (t) => {
+  const { designRoot, sketchFile } = copyProject(t);
+  const dir = sketchDirOf(designRoot, product, sketch);
+  const entry = (key) => join(dir, key, DIRECTION_ENTRY);
+  writeFileMaking(
+    entry('a'),
+    readFileSync(entry('a'), 'utf8').replace(/template: `[^`]*`/u, 'template: `<p class="kopf-a lead-a">a</p>`'),
+  );
+  addNote(designRoot, { direction: 'a' }, 'Kleiner');
+  requestRound(designRoot);
+
+  const [key] = Object.entries(readJson(sketchFile).variantInfo).find(([, info]) => info.round === 'r2');
+  const copy = readFileSync(entry(key), 'utf8');
+  assert.match(copy, new RegExp(`selector: '[\\w-]+-${key}'`, 'u'));
+  assert.match(copy, new RegExp(`class="kopf-${key} lead-${key}"`, 'u'));
+  assert.doesNotMatch(copy, /-a\b(?!-)/u);
+});
+
 test('ready refuses a red direction and hardcoded colours, then marks the sketch ready', (t) => {
   const { project, designRoot } = copyProject(t);
   succeeds(

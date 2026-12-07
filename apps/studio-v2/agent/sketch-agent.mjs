@@ -34,8 +34,8 @@ The project defaults to the current directory.
   ready --product <p> --sketch <id>
 
 1. Run create, then fill only template and styles in each direction.component.ts.
-   The shells have et-button and et-input available. Use a unique template class
-   to scope styles for each direction, including copies in later rounds.
+   The shells have et-button and et-input available. Scope styles with template
+   classes that end in the direction key (badge-a); a new round renames them.
 2. Run wait in the background with completion notifications. It exits 0 for new work,
    or 2 on timeout. With no timeout, it waits until new work arrives.
    wait --once checks once without blocking (0 with open work, 2 without) for headless runs.

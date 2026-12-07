@@ -193,8 +193,15 @@ export const startRound = (options: {
   const added = sources.map((source, index) => ({ source, key: free[index] as string }));
 
   for (const { source, key } of added) {
-    for (const from of filesOf(join(sketchDir, source)))
-      options.write(join(sketchDir, key, relative(join(sketchDir, source), from)), readFileSync(from));
+    const ownName = new RegExp(`(?<=[\\w-]-)${source}(?![\\w-])`, 'gu');
+
+    for (const from of filesOf(join(sketchDir, source))) {
+      const to = join(sketchDir, key, relative(join(sketchDir, source), from));
+      options.write(
+        to,
+        /\.(ts|css|html)$/u.test(from) ? readFileSync(from, 'utf8').replace(ownName, key) : readFileSync(from),
+      );
+    }
   }
 
   const next: SketchJson = {
