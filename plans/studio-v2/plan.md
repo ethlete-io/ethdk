@@ -24,7 +24,7 @@ an open point is marked OPEN.
      navigation, search). No pages. After Tom himself confirms tomflix, one more product case of a different kind.
 - Tests: one e2e that plays the tomflix cases through flow 01 in the real app with a fake agent that writes fixed
   files. Unit tests only for real logic. Red e2e = no commit.
-- The old Studio e2e shards leave CI while the old Studio is frozen; the files stay.
+- The old Studio e2e shards, the `libs/studio` unit tests and its dist specs leave CI while the old Studio is frozen; the files stay. A red old-Studio test is never repaired.
 - Work: the builder first proves live rendering (max 1 h). Then builder = backend, one Codex agent = app side (a Claude
   agent when Codex is idle).
 
