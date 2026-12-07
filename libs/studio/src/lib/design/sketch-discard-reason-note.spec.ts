@@ -96,6 +96,45 @@ describe('the reason of a discarded sub-sketch', () => {
     expect(notes[0]?.text).toContain('the hero belongs in the shell');
   });
 
+  // flow-spec Discard: the note the user reads is German and holds only the reason.
+  it('the discard note on the parent is German', async () => {
+    const { target, productDir, open } = await withSubSketch('components/capsule');
+
+    discardSketch({ target, sketch: open('components/capsule'), reason: 'use the SDK one' });
+
+    expect(listComments({ productDir, product: 'acme' }).comments.map((note) => note.text)).toEqual([
+      'components/capsule wurde verworfen: use the SDK one',
+    ]);
+  });
+
+  // flow-spec Discard: the parent comment holds only the German reason, without the agent proposal.
+  it('the parent comment holds only the German reason, without the agent proposal', async () => {
+    const { target, productDir, open } = await withSubSketch('components/capsule');
+
+    discardSketch({ target, sketch: open('components/capsule'), reason: 'use the SDK one' });
+
+    const [note] = listComments({ productDir, product: 'acme' }).comments;
+
+    expect(note?.text).not.toMatch(/Propose|Ohne|Redraw|- components\//u);
+  });
+
+  // flow-spec Discard: "Every later agent sees the reason."
+  it('a later sketch new on the part shows the earlier discard reason', async () => {
+    const { target, open } = await withSubSketch();
+
+    discardSketch({ target, sketch: open('pages/home'), reason: 'the page is not needed' });
+    vi.mocked(console.log).mockClear();
+    await designSketch({
+      target,
+      argv: ['new', 'pages/home', '--variants', 'a', '--product', 'acme', '--by', 'claude-opus-5-5'],
+      invocation: 'et design',
+    });
+
+    expect(vi.mocked(console.log).mock.calls.map(([line]) => String(line))).toContain(
+      'earlier discard of pages/home: the page is not needed',
+    );
+  });
+
   // flow-spec Discard: "Every later agent sees the reason."
   it('status shows the discard reason to a later agent', async () => {
     const { target, open } = await withSubSketch();

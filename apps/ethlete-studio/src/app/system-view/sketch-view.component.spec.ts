@@ -1637,6 +1637,28 @@ describe('SketchViewComponent', () => {
     expect(root.querySelector('[data-sk-row="a"] ethlete-comment-pin')).toBeNull();
   });
 
+  // flow-spec Discard: "The reason stays as a note on the parent" - on the chosen direction, as the existing comment pin.
+  it('the discard note shows as a pin on the direction', async () => {
+    const note: ListedComment = {
+      id: 'd1',
+      part: 'components/card',
+      state: 'default',
+      size: 'fit',
+      text: 'components/capsule wurde verworfen: gehoert in die Shell',
+      createdAt: '2026-10-27T11:00:00Z',
+      replies: [],
+      threadState: 'agent',
+      stale: null,
+      sketch: { target: 'components/card', variant: 'b', createdAt: SKETCH.createdAt, whole: true },
+    };
+    const { root } = await render(SKETCH, (url) =>
+      url.includes('/__design/comments') ? json({ comments: [note], unreadable: [] }) : noComments(url),
+    );
+
+    expect(root.querySelector('[data-sk-row="b"] ethlete-comment-pin')).not.toBeNull();
+    expect(root.querySelector('[data-sk-row="a"] ethlete-comment-pin')).toBeNull();
+  });
+
   it('keeps a comment from before whole-variant comments on its frame at 0,0 and marks a new whole one', async () => {
     const listed = (id: string, sketch: Partial<{ whole: true }>): ListedComment => ({
       id,

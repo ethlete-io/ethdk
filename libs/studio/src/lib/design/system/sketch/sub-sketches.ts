@@ -3,6 +3,7 @@ import { resolve } from 'path';
 import { readConfig } from '../../design-config';
 import { withLegacyProducts } from '../../legacy';
 import { writeDiscardNote } from '../comments/comment';
+import { recordDiscard } from './discard-records';
 import { productDirOf } from '../product';
 import { partKeyOf, resolveProduct, ResolvedProduct } from '../resolve-product';
 import { WriteOrigin } from '../write-origin';
@@ -271,21 +272,26 @@ export const noteSubSketchDiscard = (options: { target: string; sketch: Sketch; 
   const { seed } = sketch;
   const asked = seed ? parseTarget(seed.parent) : null;
 
-  if (!seed || !asked || typeof asked === 'string') return;
+  if (!seed || !asked || typeof asked === 'string') return false;
 
   const product = seed.product ?? sketch.product;
   const parent = findSketch({ productDir: productDirOf({ target, product }), product, sketch: asked });
 
-  if (!parent || typeof parent === 'string') return;
+  if (!parent || typeof parent === 'string') return false;
 
   const name = product === sketch.product ? sketch.target : `${sketch.product}:${sketch.target}`;
 
-  writeDiscardNote({
-    sketch: parent,
-    variant: seed.variant,
-    discarded: name,
-    reason,
-    next: nextStepOf({ target, product, sketch }),
+  writeDiscardNote({ sketch: parent, variant: seed.variant, discarded: name, reason });
+  recordDiscard({
+    productDir: productDirOf({ target, product: sketch.product }),
+    record: {
+      targets: sketch.targets ?? [sketch.target],
+      reason,
+      parent: parent.target,
+      next: `Redraw ${parent.target} without it.\n${nextStepOf({ target, product, sketch })}`,
+    },
   });
   dropSubSketch({ parent, name });
+
+  return true;
 };

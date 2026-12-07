@@ -394,21 +394,15 @@ export const createComment = (options: {
 };
 
 /** Writes the user's reason for discarding sub-sketch `discarded` as a comment on the whole chosen variant of its parent `sketch`. */
-export const writeDiscardNote = (options: {
-  sketch: Sketch;
-  variant: string;
-  discarded: string;
-  reason: string;
-  next: string;
-}) => {
-  const { sketch, variant, discarded, reason, next } = options;
+export const writeDiscardNote = (options: { sketch: Sketch; variant: string; discarded: string; reason: string }) => {
+  const { sketch, variant, discarded, reason } = options;
   const productDir = resolve(sketch.dir, '..', '..');
   const comment: CommentFile = {
     part: partKeyOf(sketch),
     state: REST,
     size: FITTED,
     sketch: { target: sketch.target, variant, createdAt: sketch.createdAt, whole: true },
-    text: `${discarded} was discarded: ${reason}\nRedraw ${sketch.target} without it. ${next}`,
+    text: `${discarded} wurde verworfen: ${reason}`,
     createdAt: strictlyLaterNow(),
     discarded,
   };

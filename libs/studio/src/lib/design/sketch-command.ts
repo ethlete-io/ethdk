@@ -80,6 +80,7 @@ import { referenceLinesOf, referencePairOf, withReference } from './system/sketc
 import { coverPartProblemOf, editCovers } from './system/sketch/covered-diffs';
 import { unviewedShotLinesOf, VariantChange } from './system/sketch/viewed-shots';
 import { addedDemoBackdropsOf, addedMissingStatesOf, addedUndeclaredControlsOf } from './system/complete';
+import { discardLinesFor } from './system/sketch/discard-records';
 import { discardReasonOf, discardSketch } from './system/sketch/discard-sketch';
 import { mergeSketch } from './system/sketch/merge';
 import { embedderCheckAroundMerge } from './system/sketch/merge-embedders';
@@ -469,6 +470,10 @@ const opened = (context: Context) => {
 
   if (parentOf) console.log(`${parentOf.target} waits until ${sketch.target} merged`);
 
+  discardLinesFor({ productDir: resolve(sketch.dir, '..', '..'), keys: sketch.targets ?? [sketch.target] }).forEach(
+    (line) => console.log(line),
+  );
+
   const awaiting = seedChoiceProblemOf(sketch);
 
   (awaiting ? [awaiting, ...seedStepsOf(sketch)] : nextStepsOf(sketch, product)).forEach((line) => console.log(line));
@@ -817,6 +822,9 @@ const reported = (context: Context) =>
 
     console.log(
       `reported on ${sketch.target} variant ${variant}: ${message}${sketch.status === 'ready' ? ' - back in progress, mark it ready again when done' : ''}`,
+    );
+    discardLinesFor({ productDir: resolve(sketch.dir, '..', '..'), keys: sketch.targets ?? [sketch.target] }).forEach(
+      (line) => console.log(line),
     );
 
     return 0;

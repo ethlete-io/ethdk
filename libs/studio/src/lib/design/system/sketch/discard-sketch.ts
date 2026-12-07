@@ -3,6 +3,7 @@ import { addressSketchComments, resolveSketchEndComments } from '../comments/com
 import { withProductLock } from '../product-lock';
 import { journaled } from '../write-journal';
 import { clearSketchReport, removeSketchDir, Sketch } from './sketch';
+import { recordDiscard } from './discard-records';
 import { noteSubSketchDiscard } from './sub-sketches';
 
 /** The trimmed reason of a discard, or the refusal naming `--reason` when it is missing or blank. */
@@ -30,7 +31,8 @@ export const discardSketch = (options: {
         addressSketchComments({ sketch, reason: 'discard', author: options.author });
         removeSketchDir(sketch.dir);
         clearSketchReport({ checkout: target, sketch });
-        if (options.reason) noteSubSketchDiscard({ target, sketch, reason: options.reason });
+        if (options.reason && !noteSubSketchDiscard({ target, sketch, reason: options.reason }))
+          recordDiscard({ productDir, record: { targets: sketch.targets ?? [sketch.target], reason: options.reason } });
       }),
   );
 

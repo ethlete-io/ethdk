@@ -7,6 +7,7 @@ import { callsRootOf, readConfig } from './design-config';
 import { listComments } from './system/comments/comment';
 import { productDirOf } from './system/product';
 import { pushStatusLines, pushStatusOf } from './push-status';
+import { subSketchDiscardOf } from './system/sketch/discard-records';
 import { oneProductOf } from './system/sketch/cli-args';
 import { staleSketchBasesOf } from './system/sketch/stale-base';
 import { uncommittedLinesOf } from './uncommitted-state';
@@ -65,17 +66,32 @@ export const staleSketchLinesOf = (options: { target: string; invocation: string
   });
 };
 
-/** One DISCARDED line per open comment that records the discard of a sub-sketch, with the user's reason. */
-export const discardLinesOf = (target: string) =>
-  Object.keys(readConfig(target)?.products ?? {}).flatMap((product) =>
-    listComments({ productDir: productDirOf({ target, product }), product }).comments.flatMap((comment) =>
-      comment.discarded && comment.sketch
-        ? [
-            `DISCARDED ${product} ${comment.sketch.target}: sub-sketch ${comment.discarded} - ${comment.text.replace(/\n(?!- )/gu, ' ')}`,
-          ]
-        : [],
-    ),
+/** One DISCARDED line per open comment that records the discard of a sub-sketch, with the user's reason and the next step. */
+export const discardLinesOf = (target: string) => {
+  const products = Object.keys(readConfig(target)?.products ?? {});
+
+  return products.flatMap((product) =>
+    listComments({ productDir: productDirOf({ target, product }), product }).comments.flatMap((comment) => {
+      if (!comment.discarded || !comment.sketch) return [];
+
+      const key = comment.discarded.replace(/^[^:]+:/u, '');
+      const record = products
+        .map((name) =>
+          subSketchDiscardOf({
+            productDir: productDirOf({ target, product: name }),
+            target: key,
+            parent: comment.sketch?.target ?? '',
+          }),
+        )
+        .find((found) => found !== undefined);
+      const text = record ? `${comment.discarded} was discarded: ${record.reason}\n${record.next ?? ''}` : comment.text;
+
+      return [
+        `DISCARDED ${product} ${comment.sketch.target}: sub-sketch ${comment.discarded} - ${text.replace(/\n(?!- )/gu, ' ')}`,
+      ];
+    }),
   );
+};
 
 const isState = (value: string | undefined): value is CallState => CALL_STATES.includes(value as CallState);
 
