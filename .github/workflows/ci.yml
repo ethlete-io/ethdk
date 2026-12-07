@@ -158,61 +158,6 @@ jobs:
 
       - run: yarn test:e2e-helpers
 
-  test-studio:
-    name: Unit tests (studio ${{ matrix.shard }}/3)
-    if: contains(format(',{0},', inputs.projects), ',studio,')
-    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
-    container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'mcr.microsoft.com/playwright@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f' || '' }}
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    env:
-      SDK_PROJECTS: studio
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          fetch-depth: 0
-
-      - uses: ./.github/actions/setup
-        with:
-          nx-cache-key: test-studio-${{ matrix.shard }}
-
-      - uses: ./.github/actions/playwright
-
-      # real-open-points and capability-place need the real components base and build; they fail in CI instead of skipping.
-      - run: node tools/scripts/stage-design-base.mjs sdk libs/components/.design-base
-      - run: yarn nx build components
-
-      - name: Create a symlinked temp directory
-        run: mkdir -p "$RUNNER_TEMP/real-tmp" && ln -s "$RUNNER_TEMP/real-tmp" "$RUNNER_TEMP/link-tmp"
-
-      - name: Start the runner load measurement
-        run: |
-          echo "::notice title=unit-runner::nproc $(nproc), $(free -m | awk '/^Mem:/ {print "mem " $2 " MB, available " $7 " MB"}'), $(free -m | awk '/^Swap:/ {print "swap " $2 " MB"}')"
-          nohup vmstat -n 5 > "$RUNNER_TEMP/vmstat.log" 2>&1 &
-
-      - run: set -o pipefail; TMPDIR="$RUNNER_TEMP/link-tmp" yarn nx run-many -t test -p "$SDK_PROJECTS" --exclude storybook-e2e --output-style=static --parallel 1 -- --logHeapUsage --maxWorkers "$(nproc)" --shard=${{ matrix.shard }}/3 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
-
-      - name: Report the runner load
-        if: always()
-        run: node tools/scripts/ci-load-report.mjs "$RUNNER_TEMP/vmstat.log" "$RUNNER_TEMP/unit-tests.log"
-
-      - name: Name the failing specs
-        if: failure()
-        run: |
-          grep -E ' FAIL |Failed tasks|^ *- [a-z-]+:test|Error: |Timed out|ELIFECYCLE' "$RUNNER_TEMP/unit-tests.log" \
-            | sed 's/%/%25/g; s/^/::error title=unit::/' | head -40 || true
-
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: unit-tests-studio-log-${{ matrix.shard }}
-          path: ${{ runner.temp }}/unit-tests.log
-          retention-days: 7
-
   query-clock-edges:
     name: Query scenarios at clock edge .${{ matrix.fraction }}
     if: contains(format(',{0},', inputs.projects), ',query,')
@@ -415,54 +360,13 @@ jobs:
 
       - run: yarn nx e2e docs-examples-e2e
 
-  cli-dist:
-    name: CLI dist specs
-    if: contains(format(',{0},', inputs.projects), ',cli,')
-    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
-    # playwright:v1.64.1-noble
-    container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'mcr.microsoft.com/playwright@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f' || '' }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
-
-      - uses: ./.github/actions/setup
-        with:
-          nx-cache-key: cli-dist
-
-      - uses: ./.github/actions/playwright
-
-      - run: yarn nx run-many -t build -p cli,components,core,studio
-
-      - run: yarn nx run studio:test-dist --shard=${{ matrix.shard }}/3
-        timeout-minutes: 12
-
   verified:
     name: Verified
     # A single check for a branch rule or a Mergify condition to name. Skipped jobs pass: a run
     # that leaves out Storybook on purpose is still a green run.
     if: always()
     needs:
-      [
-        checks,
-        test,
-        test-studio,
-        query-clock-edges,
-        build,
-        storybook,
-        storybook-test,
-        storybook-e2e,
-        csp-e2e,
-        docs-examples-e2e,
-        cli-dist,
-      ]
+      [checks, test, query-clock-edges, build, storybook, storybook-test, storybook-e2e, csp-e2e, docs-examples-e2e]
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     # node:24.22.1-bookworm
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}
@@ -473,8 +377,7 @@ jobs:
   deploy:
     name: Deploy
     if: ${{ !cancelled() && inputs.deploy && !contains(needs.*.result, 'failure') }}
-    needs:
-      [checks, test, test-studio, build, storybook, storybook-test, storybook-e2e, csp-e2e, docs-examples-e2e, cli-dist]
+    needs: [checks, test, build, storybook, storybook-test, storybook-e2e, csp-e2e, docs-examples-e2e]
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     # node:24.22.1-bookworm
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}

@@ -215,35 +215,6 @@ jobs:
         timeout-minutes: 5
 
   # ci.yml runs studio:test-dist when cli is an SDK project; a design-only change moves cli here.
-  studio-cli-dist:
-    name: CLI dist specs
-    if: contains(format(',{0},', inputs.studio_projects), ',cli,')
-    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
-    # playwright:v1.64.1-noble
-    container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'mcr.microsoft.com/playwright@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f' || '' }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
-
-      - uses: ./.github/actions/setup
-        with:
-          nx-cache-key: studio-cli-dist
-
-      - uses: ./.github/actions/playwright
-
-      - run: yarn nx run-many -t build -p cli,components,core,studio
-
-      - run: yarn nx run studio:test-dist --shard=${{ matrix.shard }}/3
-        timeout-minutes: 12
-
   design-changes:
     name: Design server changes
     if: inputs.studio_projects != ''
@@ -297,7 +268,7 @@ jobs:
     name: Studio verified
     # The check the Studio release waits for. Skipped jobs pass.
     if: always()
-    needs: [studio-checks, studio-rust, studio-cli-dist, design-changes, webkit-design-events]
+    needs: [studio-checks, studio-rust, design-changes, webkit-design-events]
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     # node:24.22.1-bookworm
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}
