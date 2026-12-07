@@ -662,13 +662,17 @@ try {
 
   const merged = await page
     .locator('nav li button')
-    .evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')));
+    .evaluateAll((rows) =>
+      rows.map((row) => ({ product: row.getAttribute('data-product'), label: row.getAttribute('aria-label') })),
+    );
   if (shots) await page.locator('nav[aria-label="Sketches"]').screenshot({ path: `${shots}-tree.png` });
   expect(
-    merged.filter((label) => label?.includes(' · gemergt')).length >= CASES.length &&
-      new Set(merged).size === merged.length &&
-      ['tomflix', 'praxis'].every((product) => merged.includes(`foundations/palette · gemergt · ${product}`)),
-    `merged parts have their own rows: ${merged.join(' | ')}`,
+    merged.filter(({ label }) => label?.includes(' · gemergt')).length >= CASES.length &&
+      new Set(merged.map(({ product, label }) => `${product}:${label}`)).size === merged.length &&
+      ['tomflix', 'praxis'].every((product) =>
+        merged.some((row) => row.product === product && row.label === 'foundations/palette · gemergt'),
+      ),
+    `merged parts have their own rows: ${merged.map(({ product, label }) => `${product}/${label}`).join(' | ')}`,
   );
 } catch (error) {
   failures.push(String(error));

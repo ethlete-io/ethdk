@@ -34,6 +34,7 @@ export type SketchTreeGroup = { label: string; items: SketchTreeItem[] };
                   status: item.status,
                 }"
                 [attr.aria-label]="item.label"
+                [attr.data-product]="group.label"
                 (rowPress)="activate.emit(item.key)"
                 class="w-full text-left"
                 et-tree-row-item

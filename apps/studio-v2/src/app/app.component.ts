@@ -37,12 +37,6 @@ const nestedOf = (sketches: SketchSummary[]) => {
   return childrenOf(null, 0);
 };
 
-const partLabelOf = (part: PartSummary, parts: PartSummary[]) => {
-  const shared = parts.some((other) => other.product !== part.product && other.part === part.part);
-
-  return part.part + ' · gemergt' + (shared ? ' · ' + part.product : '');
-};
-
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
 
 const partDirectionOf = (part: PartSummary): DirectionSummary => ({
@@ -84,13 +78,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
               >
                 Neue Runde
               </button>
-              <button
-                [disabled]="!mergeable(sketch)"
-                (click)="merge(sketch)"
-                et-button
-                type="button"
-                size="sm"
-              >
+              <button [disabled]="!mergeable(sketch)" (click)="merge(sketch)" et-button type="button" size="sm">
                 Mergen
               </button>
               @let children = openChildren(sketch);
@@ -234,7 +222,7 @@ export class AppComponent {
           .filter((part) => part.product === product)
           .map((part) => ({
             key: partKeyOf(part),
-            label: partLabelOf(part, this.parts()),
+            label: `${part.part} · gemergt`,
             selected: part === this.selectedPart(),
           })),
       ],
