@@ -4,7 +4,7 @@ import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../../design-config';
 import { resolveProduct } from '../resolve-product';
-import { mergePreviewOf } from './merge-preview';
+import { mergePreviewOf, migrationCountLinesOf, migrationCountsOf } from './merge-preview';
 import { createSketch, Sketch } from './sketch';
 
 const acme = () => {
@@ -111,5 +111,50 @@ describe('mergePreviewOf', () => {
       affected: ['pages/home'],
     });
     expect(mergePreviewOf({ product, sketch, variant: 'b' }).shared).toEqual([]);
+  });
+});
+
+describe('migrationCountsOf', () => {
+  const migration: Sketch['migration'] = [
+    { page: 'pages/home', drawing: 'mobile', to: { kind: 'switch', name: 'width', value: 'phone' } },
+    { page: 'pages/home', drawing: 'loading', to: { kind: 'switch', name: 'loading', value: 'true' } },
+    { page: 'pages/home', drawing: 'hero-card', to: { kind: 'sub-part', part: 'elements/hero-card' } },
+    { page: 'pages/home', drawing: 'broken', to: { kind: 'checker' } },
+    { page: 'pages/home', drawing: 'empty' },
+  ];
+
+  it('counts the drawings of today and where each went', () => {
+    expect(migrationCountsOf({ migration })).toEqual([
+      {
+        page: 'pages/home',
+        today: 5,
+        switches: 2,
+        subParts: 1,
+        checker: 1,
+        unsorted: 1,
+        went: [
+          { drawing: 'mobile', to: { kind: 'switch', name: 'width', value: 'phone' } },
+          { drawing: 'loading', to: { kind: 'switch', name: 'loading', value: 'true' } },
+          { drawing: 'hero-card', to: { kind: 'sub-part', part: 'elements/hero-card' } },
+          { drawing: 'broken', to: { kind: 'checker' } },
+          { drawing: 'empty', to: null },
+        ],
+      },
+    ]);
+  });
+
+  it('prints the counts line and one line per drawing', () => {
+    expect(migrationCountLinesOf({ migration })).toEqual([
+      'pages/home: 5 drawings today; new: 1 drawing, 2 switches, 1 sub-parts, 1 to the checker, 1 not sorted',
+      '  mobile -> switch width=phone',
+      '  loading -> switch loading=true',
+      '  hero-card -> sub-part elements/hero-card',
+      '  broken -> checker',
+      '  empty -> not sorted yet',
+    ]);
+  });
+
+  it('has nothing for a sketch without a migration', () => {
+    expect(migrationCountsOf({})).toEqual([]);
   });
 });

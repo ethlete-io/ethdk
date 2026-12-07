@@ -3,7 +3,7 @@ import { importedSharedOf, partUsersOf } from '../imports';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { editedSharedPathsOf } from './merge-shared';
 import { overlaySketch } from './overlay';
-import { Sketch, sourceFilesIn } from './sketch';
+import { Sketch, SketchMigrationEntry, sourceFilesIn } from './sketch';
 
 export type MergePreview = { changed: string[]; shared: string[]; affected: string[] };
 
@@ -55,3 +55,52 @@ export const mergePreviewOf = (options: {
     affected: [...reached].filter((key) => !changed.has(key) && SHOWN.has(key.split('/')[0] ?? '')).sort(),
   };
 };
+
+/** Per migrated page: how many drawings it has today, and where each went (null while it is unsorted). */
+export type MigrationCounts = {
+  page: string;
+  today: number;
+  switches: number;
+  subParts: number;
+  checker: number;
+  unsorted: number;
+  went: { drawing: string; to: NonNullable<SketchMigrationEntry['to']> | null }[];
+};
+
+export const migrationCountsOf = (sketch: Pick<Sketch, 'migration'>): MigrationCounts[] => {
+  const migration = sketch.migration ?? [];
+
+  return [...new Set(migration.map((entry) => entry.page))].map((page) => {
+    const entries = migration.filter((entry) => entry.page === page);
+    const count = (kind: NonNullable<SketchMigrationEntry['to']>['kind']) =>
+      entries.filter((entry) => entry.to?.kind === kind).length;
+
+    return {
+      page,
+      today: entries.length,
+      switches: count('switch'),
+      subParts: count('sub-part'),
+      checker: count('checker'),
+      unsorted: entries.filter((entry) => entry.to === undefined).length,
+      went: entries.map((entry) => ({ drawing: entry.drawing, to: entry.to ?? null })),
+    };
+  });
+};
+
+const wentTextOf = (to: NonNullable<SketchMigrationEntry['to']> | null) => {
+  if (to === null) return 'not sorted yet';
+  if (to.kind === 'sub-part') return `sub-part ${to.part}`;
+  if (to.kind === 'switch') return `switch ${to.name}=${to.value}`;
+
+  return 'checker';
+};
+
+/** The merge view lines of a migrated page: the counts, then where each drawing went. */
+export const migrationCountLinesOf = (sketch: Pick<Sketch, 'migration'>) =>
+  migrationCountsOf(sketch).flatMap((counts) => [
+    `${counts.page}: ${counts.today} drawings today; new: 1 drawing, ${counts.switches} switches` +
+      (counts.subParts > 0 ? `, ${counts.subParts} sub-parts` : '') +
+      (counts.checker > 0 ? `, ${counts.checker} to the checker` : '') +
+      (counts.unsorted > 0 ? `, ${counts.unsorted} not sorted` : ''),
+    ...counts.went.map(({ drawing, to }) => `  ${drawing} -> ${wentTextOf(to)}`),
+  ]);

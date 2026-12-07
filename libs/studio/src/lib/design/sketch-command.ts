@@ -119,7 +119,7 @@ import { EDIT_OLD } from './system/sketch/edit-old-base';
 import { noVerdictLineOf } from './system/no-verdict';
 import { renderFindingsOf } from './system/render-findings';
 import { BusyState, groupedIssueLinesOf, RenderIssue, renderIssueLineOf, renderIssuesOf } from './system/render-check';
-import { mergePreviewOf } from './system/sketch/merge-preview';
+import { mergePreviewOf, migrationCountLinesOf, migrationCountsOf } from './system/sketch/merge-preview';
 import { openPointsText, PartOpenPoints } from './system/open-points';
 import { instantLinesOf, sketchOpenPointsOf } from './system/read-open-points';
 import { addedSkipsOf } from './system/sketch/added-skips';
@@ -2792,10 +2792,12 @@ const previewed = (context: Context) =>
       return fail(`${sketch.target} has no variant "${variant ?? ''}" - it has ${sketch.variants.join(', ')}`);
 
     const preview = mergePreviewOf({ product, sketch, variant });
+    const migration = migrationCountsOf(sketch);
 
     if (context.args.flags.has('--json')) {
-      console.log(JSON.stringify(preview, null, 2));
+      console.log(JSON.stringify(migration.length > 0 ? { ...preview, migration } : preview, null, 2));
     } else {
+      migrationCountLinesOf(sketch).forEach((line) => console.log(line));
       console.log(`changes: ${preview.changed.join(', ')}`);
 
       if (preview.shared.length > 0) console.log(`a shared/ edit reaches: ${preview.shared.join(', ')}`);

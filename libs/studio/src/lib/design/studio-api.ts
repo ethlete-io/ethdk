@@ -40,6 +40,7 @@ import { flowProblemsOf } from './system/rules/flow';
 import { Problem } from './system/problem';
 import { ResolvedProduct } from './system/resolve-product';
 import { openSketchListingOf } from './system/sketch/check-sketches';
+import { migrationCountsOf } from './system/sketch/merge-preview';
 import { holdTargetEndOf, isEditSketch } from './system/sketch/merged-parts';
 import {
   chooseSeed,
@@ -285,6 +286,7 @@ const sketchOf = ({ sketch, target }: { sketch: Sketch; target: string }) => {
     waitsOnSubSketches: subSketchProblemOf(sketch),
     subSketchStates: subSketchStatesOf(sketch),
     seedState: seedStateOf(sketch),
+    migrationCounts: migrationCountsOf(sketch),
   };
 };
 
