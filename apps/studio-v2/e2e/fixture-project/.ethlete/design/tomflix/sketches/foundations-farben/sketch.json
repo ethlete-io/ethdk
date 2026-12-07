@@ -1,0 +1,24 @@
+{
+  "target": "foundations/colors",
+  "status": "in progress",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Runde 1"
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "round": "r1",
+      "note": "Blau-Schwarz und Signalrot erinnern an einen Kinosaal. Rot als Akzent rückt visuell näher an Fehlermeldungen."
+    },
+    "b": {
+      "round": "r1",
+      "note": "Neutrales Graphit lässt die Filmfarben wirken, Türkis setzt klare Akzente. Die zurückhaltenden Flächen geben der App weniger eigene Wiedererkennbarkeit."
+    },
+    "c": {
+      "round": "r1",
+      "note": "Braun-Schwarz und Gold erinnern an das warme Licht eines Filmprojektors. Gold und Warnorange brauchen klare Beschriftungen, damit ihre Rollen erkennbar bleiben."
+    }
+  }
+}

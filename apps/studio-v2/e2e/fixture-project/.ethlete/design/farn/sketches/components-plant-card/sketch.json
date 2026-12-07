@@ -1,0 +1,10 @@
+{
+  "target": "components/plant-card",
+  "status": "in progress",
+  "rounds": [{ "key": "r1", "title": "Runde 1" }],
+  "variantInfo": {
+    "a": { "round": "r1", "note": "Schlicht: Bild, Name, Preis. Keine Pflegeangabe." },
+    "b": { "round": "r1", "note": "Karte mit Pflege-Badge. Mehr Information, etwas unruhiger." },
+    "c": { "round": "r1", "note": "Karte mit Warenkorb-Knopf. Direkter Kauf, braucht mehr Höhe." }
+  }
+}
