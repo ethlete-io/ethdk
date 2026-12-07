@@ -35,10 +35,10 @@
   },
   "components/breadcrumb": "d71ad4a5424d2747",
   "components/button": {
-    "hash": "746f0d4a76c83eae",
-    "variant": "new",
+    "hash": "04710348208cfb75",
+    "variant": "a",
     "decidedBy": "user",
-    "at": "2026-11-20T19:26:55.265Z"
+    "at": "2026-12-07T10:54:25.077Z"
   },
   "components/calendar": {
     "hash": "a1791a943f625038",

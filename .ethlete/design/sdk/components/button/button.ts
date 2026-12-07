@@ -85,6 +85,20 @@ export default definePart({
   consumerAction: 'a button whose click the consumer binds',
   madeBy: ['claude-opus-5-5', 'claude-sonnet-5-5', 'design check'],
   states,
+  switches: {
+    variant: ['filled', 'outline', 'tonal', 'transparent'],
+    size: ['xs', 'sm', 'md', 'lg', 'xl'],
+    pressed: [true, false],
+    disabled: [true, false],
+    loading: [true, false],
+    color: ['default', 'error', 'success', 'warning', 'surface'],
+  },
+  impossible: [
+    {
+      when: { disabled: true, loading: true },
+      reason: 'a disabled button cannot start the action whose work loading shows',
+    },
+  ],
   grid,
   describe: {
     filled: 'The filled Save button; check the accent fill and the on-colour label.',
