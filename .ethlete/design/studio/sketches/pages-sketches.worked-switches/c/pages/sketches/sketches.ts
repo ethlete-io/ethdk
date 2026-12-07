@@ -56,7 +56,6 @@ import {
   WORKED_STATES,
   type WorkedState,
   fanControls,
-  rule,
   switchOptions,
   workedStyles,
   workedWorld,
@@ -720,7 +719,7 @@ const workedPage = async (state: WorkedState) => {
   const { chip } = await controlsOf();
   const side = await workedTree();
   const world = await workedWorld(props);
-  const fans = await fanControls(props, { labelled: true, menuAlign: 'start' });
+  const fans = await fanControls(props, { tip: true });
   const options = await switchOptions(props, 'vertical');
   const head = await sketchHead({
     round: WORKED_ROUND,
@@ -734,7 +733,8 @@ const workedPage = async (state: WorkedState) => {
       class="my-space-3 ml-space-3 flex w-(--st-side-width) shrink-0 flex-col gap-space-4 rounded-control-lg border border-et-surface-border bg-et-surface-background p-space-4"
       data-worked-switches
     >
-      ${fans.body} ${rule('horizontal')} ${options.body}
+      <div class="flex justify-end">${fans.body}</div>
+      ${options.body}
     </aside>
     <div class="relative flex min-w-0 flex-1 flex-col">
       ${canvasViewport({

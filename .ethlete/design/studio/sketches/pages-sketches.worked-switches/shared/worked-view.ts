@@ -183,23 +183,18 @@ export const switchOptions = async (props: Worked, orientation: 'horizontal' | '
 
 const ARROWS = SDK_ICONS.find(({ name }) => name === 'et-arrows-left-right');
 
-const fanButton = async (direction: 'rows' | 'columns', props: Worked, labelled: boolean) => {
+const fanButton = async (direction: 'rows' | 'columns', props: Worked) => {
   const fanned = direction === 'rows' ? props.rows : props.columns;
   const label = fanned ? LABELS.fold : direction === 'rows' ? LABELS.rows : LABELS.columns;
-  const icon = ARROWS ? iconMarkup(ARROWS, direction === 'rows' ? 'rotate-90' : undefined) : '';
-  const drawn = await button.render(
-    (labelled
-      ? { label, icon, size: 'sm', variant: 'tonal', pressed: !!fanned }
-      : {
-          iconOnly: true,
-          icon,
-          ariaLabel: label,
-          size: 'sm',
-          variant: 'transparent',
-          color: 'surface',
-          pressed: !!fanned,
-        }) as ButtonProps,
-  );
+  const drawn = await button.render({
+    iconOnly: true,
+    icon: ARROWS ? iconMarkup(ARROWS, direction === 'rows' ? 'rotate-90' : undefined) : '',
+    ariaLabel: label,
+    size: 'sm',
+    variant: 'transparent',
+    color: 'surface',
+    pressed: !!fanned,
+  } as ButtonProps);
 
   return { body: drawn.body, styles: drawn.styles, label };
 };
@@ -224,36 +219,38 @@ const axisMenu = (props: Worked, direction: 'rows' | 'columns') => {
   });
 };
 
-/** ⇅ and ⇆: buttons whose menu lists the switches; icon-only unless `labelled`; `tip` shows the tooltip of ⇅ while nothing is open. */
+/** ⇅ and ⇆: icon buttons whose menu lists the switches; `tip` shows the tooltip of ⇅ below it, or of ⇆ to its right, while nothing is open. */
 export const fanControls = async (
   props: Worked,
-  { tip = false, labelled = false, menuSide = 'below' as 'below' | 'above', menuAlign = 'end' as 'start' | 'end' } = {},
+  { tip = false as boolean | 'columns-right', menuSide = 'below' as 'below' | 'above' } = {},
 ) => {
   const styles: string[] = [];
   const one = async (direction: 'rows' | 'columns') => {
-    const fan = await fanButton(direction, props, labelled);
+    const fan = await fanButton(direction, props);
     const open = props.menu === direction ? await axisMenu(props, direction) : undefined;
-    const tipped = tip && direction === 'rows' && !props.menu;
+    const tipped = !props.menu && (tip === 'columns-right' ? direction === 'columns' : tip && direction === 'rows');
     styles.push(fan.styles, open?.styles ?? '');
     const place = menuSide === 'below' ? 'top-full mt-space-2' : 'bottom-full mb-space-2';
 
-    return html`<span class="relative flex ${labelled ? 'flex-col' : ''}" data-worked-fan="${direction}"
+    return html`<span class="relative flex" data-worked-fan="${direction}"
       >${fan.body}${
         tipped
-          ? html`<span class="absolute top-full left-1/2 z-10 mt-space-2 w-max -translate-x-1/2"
-              >${tooltip({ text: fan.label, placement: 'bottom', anchor: '[data-worked-fan] > button' })}</span
-            >`
+          ? tip === 'columns-right'
+            ? html`<span class="absolute top-1/2 left-full z-10 ml-space-2 w-max -translate-y-1/2"
+                >${tooltip({ text: fan.label, placement: 'right', anchor: '[data-worked-fan] > button' })}</span
+              >`
+            : html`<span class="absolute top-full left-1/2 z-10 mt-space-2 w-max -translate-x-1/2"
+                >${tooltip({ text: fan.label, placement: 'bottom', anchor: '[data-worked-fan] > button' })}</span
+              >`
           : ''
-      }${open ? html`<div class="absolute ${menuAlign === 'end' ? 'right-0' : 'left-0'} z-10 w-64 ${place}">${open.body}</div>` : ''}</span
+      }${open ? html`<div class="absolute right-0 z-20 w-64 ${place}">${open.body}</div>` : ''}</span
     >`;
   };
   const rows = await one('rows');
   const columns = await one('columns');
 
   return {
-    body: labelled
-      ? html`<div class="flex flex-col gap-space-2">${rows}${columns}</div>`
-      : html`<span class="flex items-center gap-space-1">${rows}${columns}</span>`,
+    body: html`<span class="flex items-center gap-space-1">${rows}${columns}</span>`,
     styles: styles.join('\n'),
   };
 };

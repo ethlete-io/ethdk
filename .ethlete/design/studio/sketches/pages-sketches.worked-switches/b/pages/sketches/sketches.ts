@@ -720,7 +720,7 @@ const workedPage = async (state: WorkedState) => {
   const { chip } = await controlsOf();
   const side = await workedTree();
   const world = await workedWorld(props);
-  const fans = await fanControls(props, { menuSide: 'above' });
+  const fans = await fanControls(props, { menuSide: 'above', tip: 'columns-right' });
   const switches = await button.render({
     iconOnly: true,
     icon: icon('panel', { cls: 'et-icon' }),
@@ -728,24 +728,22 @@ const workedPage = async (state: WorkedState) => {
     size: 'sm',
     variant: 'transparent',
     color: 'surface',
-    pressed: !props.menu,
+    pressed: true,
   });
-  const options = props.menu ? undefined : await switchOptions(props, 'horizontal');
-  const panel = options
-    ? await anchoredDialog.render({
-        label: WORKED_SWITCHES_LABELS.switches,
-        modal: false,
-        placement: 'top',
-        anchor: '[data-worked-open] > button',
-        content: html`<div class="p-space-4">${options.body}</div>`,
-      })
-    : undefined;
+  const options = await switchOptions(props, 'horizontal');
+  const panel = await anchoredDialog.render({
+    label: WORKED_SWITCHES_LABELS.switches,
+    modal: false,
+    placement: 'top',
+    anchor: '[data-worked-open] > button',
+    content: html`<div class="p-space-4">${options.body}</div>`,
+  });
   const head = await sketchHead({
     round: WORKED_ROUND,
     tools: html`<span class="relative flex" data-worked-open
-        >${switches.body}${
-          panel ? html`<div class="absolute bottom-full left-1/2 z-10 mb-2.5 -translate-x-1/2">${panel.body}</div>` : ''
-        }</span
+        >${switches.body}${html`<div class="absolute bottom-full left-1/2 z-10 mb-2.5 -translate-x-1/2">
+          ${panel.body}
+        </div>`}</span
       >${fans.body}`,
     class: 'absolute bottom-space-3 left-1/2 z-3 -translate-x-1/2',
   });
@@ -759,7 +757,7 @@ const workedPage = async (state: WorkedState) => {
     })}
     ${head.body} ${chip.body}
   </div>`;
-  fans.styles += switches.styles + (panel?.styles ?? '') + (options?.styles ?? '');
+  fans.styles += switches.styles + panel.styles + options.styles;
   const menu = await studioMenu({ open: false });
   const shell = await shellMain.render({
     studio: menu.body,
