@@ -11,6 +11,8 @@ const newButtonSketch = (target: string) =>
     'new',
     'components/button',
     '--override',
+    '--reason',
+    'own look',
     '--variants',
     'a,b',
     '--round',
