@@ -130,6 +130,52 @@ describe('a merge commits its own result', { timeout: 120_000 }, () => {
     expect(git('diff', '--', merged).stdout).toContain('bbbbbbbbbbbbbbbb');
   });
 
+  // The auto-commit never adds a file that was untracked before the merge, so a rebased draft stays untracked.
+  it('leaves a rebased untracked draft sketch out of the merge commit', () => {
+    const lines: string[] = [];
+
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => void lines.push(String(line)));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const target = acme();
+    const git = gitOf(target);
+
+    git('init');
+    git('config', 'user.name', 't');
+    git('config', 'user.email', 't@t');
+    git('add', '.');
+    git('commit', '-m', 'base');
+
+    const hero = pickedSketch(
+      target,
+      { layer: 'elements', name: 'hero' },
+      '.acme-hero { background: var(--acme-accent); }',
+    );
+
+    git('add', '--', hero.dir);
+    git('commit', '-m', 'sketch');
+
+    const draft = createSketch({
+      product: productOf(target),
+      sketch: { layer: 'pages', name: 'home' },
+      variants: ['a'],
+    }) as Sketch;
+    const ready = join(target, DESIGN_DIR, 'acme/ready.json');
+
+    writeFileSync(ready, `${JSON.stringify({ foreign: { by: 'other' } }, null, 2)}\n`);
+
+    expect(mergeOf(target, hero)).toMatchObject({ parts: ['elements/hero'] });
+
+    const names = git('show', '--name-status', '--format=', 'HEAD').stdout;
+
+    expect(lines.some((line) => line.startsWith('REBASED acme pages/home'))).toBe(true);
+    expect(names).not.toContain('pages-home');
+    expect(names).not.toContain('ready.json');
+    expect(git('ls-files', '--', draft.dir).stdout.trim()).toBe('');
+    expect(existsSync(join(draft.dir, 'sketch.json'))).toBe(true);
+    expect(lines).toContain(`Left out of the merge commit, still untracked: ${draft.dir}`);
+  });
+
   // A command that writes ready.json commits it formatted.
   it('commits its own entries of a foreign-edited ready.json formatted', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);

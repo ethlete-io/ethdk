@@ -135,6 +135,7 @@ function* commitFlow(options: {
   sketchDirs?: string[];
   extraFiles?: string[];
   pickedFiles?: string[];
+  leftOut?: string[];
 }): GitFlow<string | null> {
   const { product, sketch, before } = options;
   const after = yield* dirtyFilesFlow(product);
@@ -146,10 +147,34 @@ function* commitFlow(options: {
   const held = [sketch.dir, ...(options.sketchDirs ?? [])].map((dir) =>
     resolve(productDir, relative(product.dir, dir)),
   );
+  const rebasedDirs = held.filter((dir) => dir !== resolve(productDir, relative(product.dir, sketch.dir)));
+  const tracked =
+    rebasedDirs.length > 0 ? yield { args: ['ls-files', '-z', '--full-name', '--', ...rebasedDirs] } : null;
+  const toplevel = rebasedDirs.length > 0 ? yield { args: ['rev-parse', '--show-toplevel'] } : null;
+  const trackedFiles = new Set(
+    tracked?.status === 0 && toplevel?.status === 0
+      ? tracked.stdout
+          .split('\0')
+          .filter(Boolean)
+          .map((file) => resolve(realpathSync(toplevel.stdout.trim()), file))
+      : [],
+  );
+  const untrackedDrafts = new Set<string>();
   const files = [...after]
     .filter(([file, hash]) => before.get(file) !== hash)
     .map(([file]) => file)
-    .filter((file) => !below(file, sketches) || held.some((dir) => below(file, dir)));
+    .filter((file) => !below(file, sketches) || held.some((dir) => below(file, dir)))
+    .filter((file) => {
+      const dir = rebasedDirs.find((candidate) => below(file, candidate));
+
+      if (!dir || trackedFiles.has(file)) return true;
+
+      untrackedDrafts.add(dir);
+
+      return false;
+    });
+
+  options.leftOut?.push(...untrackedDrafts);
 
   if (files.length === 0) return null;
 
@@ -237,7 +262,14 @@ export const dirtyFilesOfSync = (options: { target: string; product: ResolvedPro
  * `null` (also outside a git checkout); a refused commit unstages what it staged and leaves the files to the caller.
  */
 export const commitMergeResultSync = (options: CommitOptions) =>
-  withProductLock(options.product.dir, () => runSync(options.target, commitFlow(options)));
+  withProductLock(options.product.dir, () => {
+    const leftOut: string[] = [];
+    const result = runSync(options.target, commitFlow({ ...options, leftOut }));
+
+    for (const dir of leftOut) console.log(`Left out of the merge commit, still untracked: ${dir}`);
+
+    return result;
+  });
 
 /**
  * Commits `files` (absolute paths) alone as one commit with `subject`, with a `none` changeset like a merge commit, and
