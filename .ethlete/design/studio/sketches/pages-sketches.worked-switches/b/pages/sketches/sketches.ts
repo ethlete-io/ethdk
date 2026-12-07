@@ -731,6 +731,19 @@ const workedPage = async (state: WorkedState) => {
     pressed: true,
   });
   const options = await switchOptions(props, 'horizontal');
+  const reset = await button.render({
+    label: 'Zurücksetzen',
+    icon: icon('refresh', { size: 14 }),
+    variant: 'outline',
+    color: 'surface',
+    size: 'sm',
+  });
+  const done = await button.render({
+    label: 'Fertig',
+    icon: icon('check', { size: 14 }),
+    variant: 'filled',
+    size: 'sm',
+  });
   const panel = await anchoredDialog.render({
     label: WORKED_SWITCHES_LABELS.switches,
     modal: false,
@@ -741,11 +754,14 @@ const workedPage = async (state: WorkedState) => {
         class="flex items-baseline gap-space-4 border-b border-(--et-surface-border) px-space-4 pt-space-3 pb-space-2"
       >
         <span class="font-ui-strong text-(--et-surface-text)">${WORKED_SWITCHES_LABELS.switches}</span>
-        <span class="ms-auto font-code text-ui-xs text-(--et-surface-text-muted)"
+        <span class="ms-auto font-code text-ui-sm text-(--et-surface-text)"
           >${[props.variant, props.size, props.color].join(' · ')}</span
         >
       </header>
       <div class="p-space-4">${options.body}</div>
+      <footer class="flex justify-end gap-space-2 border-t border-(--et-surface-border) px-space-4 py-space-3">
+        ${reset.body}${done.body}
+      </footer>
     </div>`,
   });
   const head = await sketchHead({
@@ -767,7 +783,7 @@ const workedPage = async (state: WorkedState) => {
     })}
     ${head.body} ${chip.body}
   </div>`;
-  fans.styles += switches.styles + panel.styles + options.styles;
+  fans.styles += switches.styles + panel.styles + options.styles + reset.styles + done.styles;
   const menu = await studioMenu({ open: false });
   const shell = await shellMain.render({
     studio: menu.body,
