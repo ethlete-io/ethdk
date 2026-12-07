@@ -22,6 +22,7 @@ export const STANDALONE_FILES = [
   { file: 'sketch-frame-transparent.e2e.mjs', takesBuilt: true },
   { file: 'sketch-placeholder-sizes.e2e.mjs', takesBuilt: true },
   { file: 'sketch-inbox-edit-heads.e2e.mjs', takesBuilt: true },
+  { file: 'sketch-migration-cap.e2e.mjs', takesBuilt: true },
   { file: 'sketch-render-error.e2e.mjs', takesBuilt: true },
 ];
 
