@@ -11,7 +11,7 @@ import {
   sentenceNewPart,
   write,
 } from './sketch-command.fixtures';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_DIR } from './design-config';
@@ -745,6 +745,71 @@ describe('designSketch', { timeout: 120_000 }, () => {
 
       expect(await write(target, 'ready', 'pages/home', '--product', 'acme')).toBe(1);
       expect(lines.join('\n')).toContain(message);
+    } finally {
+      rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  // A page switch value that only changes a badge is refused and names the badge part.
+  it.each([
+    { change: 'badge', exit: 1 },
+    { change: 'arrangement', exit: 0 },
+  ])('routes a new page switch that changes the $change', async ({ change, exit }) => {
+    const target = acme();
+    const lines = output();
+    const product = join(target, DESIGN_DIR, 'acme');
+    const badge = join(product, 'components/badge');
+
+    try {
+      mkdirSync(badge);
+      writeFileSync(
+        join(badge, 'badge.ts'),
+        `import { definePart, drawing, html } from '@design-system';
+export default definePart({
+  note: 'The result badge.',
+  states: { default: { label: 'New' } },
+  describe: { default: 'The result is new.' },
+  render: ({ label }: { label: string }) => drawing({ body: html\`<span>\${label}</span>\` }),
+});
+`,
+      );
+
+      const source = `import { definePart, drawing, html } from '@design-system';
+import badge from '@system/components/badge';
+type Display = 'default' | 'extra';
+export default definePart<{ display: Display }>({
+  note: 'A page with a result badge.',
+  states: { default: { display: 'default' } },
+  switches: { display: ['default'] },
+  describe: { default: 'The page shows the current result.' },
+  render: async ({ display }) => {
+    const result = await badge.render({ label: ${change === 'badge' ? "display === 'extra' ? 'Updated' : 'New'" : "'New'"} });
+    const direction = ${change === 'arrangement' ? "display === 'extra' ? 'column' : 'row'" : "'row'"};
+    return drawing({ body: html\`<main style="display: flex; flex-direction: \${direction}">\${result.body}</main>\` });
+  },
+});
+`;
+
+      writeFileSync(join(product, 'pages/home/home.ts'), source);
+      expect(await write(target, 'new', 'pages/home', '--variants', 'a', '--note', 'Home', '--product', 'acme')).toBe(
+        0,
+      );
+      writeFileSync(
+        join(product, 'sketches/pages-home/a/pages/home/home.ts'),
+        source.replace("display: ['default']", "display: ['default', 'extra']"),
+      );
+
+      const refusal = 'pages/home switch display="extra" only changes components/badge';
+
+      lines.length = 0;
+      const ready = await write(target, 'ready', 'pages/home', '--product', 'acme');
+      if (exit === 1) expect.soft(lines.join('\n')).toContain(refusal);
+      expect.soft(ready, lines.join('\n')).toBe(exit);
+
+      lines.length = 0;
+      const checked = await run(target, 'check', 'pages/home', '--product', 'acme');
+      if (exit === 1) expect.soft(lines.join('\n')).toContain(refusal);
+      expect(checked, lines.join('\n')).toBe(exit);
     } finally {
       rmSync(target, { recursive: true, force: true });
     }

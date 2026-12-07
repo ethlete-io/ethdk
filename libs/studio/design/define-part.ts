@@ -70,6 +70,8 @@ export type Part<TProps, TState extends string = string> = {
   madeBy?: string[];
   family?: string;
   states: Record<TState, TProps>;
+  /** Lists render prop values that can vary independently of the named drawings. */
+  switches?: { [TKey in keyof TProps]?: readonly Extract<TProps[TKey], string | number | boolean>[] };
   describe: Record<TState, string>;
   styles?: string;
   frame?: (body: string, props: TProps) => string;

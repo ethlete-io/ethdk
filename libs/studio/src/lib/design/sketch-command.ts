@@ -19,6 +19,7 @@ import { partKeyOf, ResolvedProduct } from './system/resolve-product';
 import { formatProblemsByVariant, formatProblemsOf, formatSketch } from './system/sketch/check-format';
 import { frameBudgetWarningsOf } from './system/sketch/frame-budget';
 import { pageDrawingProblemsOf } from './system/sketch/page-drawings';
+import { pageSwitchProblemsOf } from './system/sketch/page-switches';
 import {
   dropAtRest,
   overrideBudgetProblemOf,
@@ -1839,6 +1840,7 @@ const variantGateProblemsOf = async (options: {
 }): Promise<Problem[]> => [
   ...options.problems,
   ...(await pageDrawingProblemsOf(options)),
+  ...(await pageSwitchProblemsOf(options)),
   ...(options.formatProblems ?? formatProblemsOf(options)),
   ...unusedInVariantOf(options),
 ];
