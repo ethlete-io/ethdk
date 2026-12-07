@@ -41,6 +41,7 @@ export const SKETCHES_LABELS = {
   compareFailed: (message: string) => `Vergleich fehlgeschlagen: ${message}`,
   reload: 'Erneut laden',
   sameVariants: (names: string[]) => `Unverändert: ${names.map((name) => name.replace(/ /g, '\u00A0')).join(', ')}`,
+  sameChangeIn: (count: number) => `gleiche Änderung in ${count} Zuständen`,
   newInSketch: 'neu in der Skizze',
   missingInVariant: 'fehlt in dieser Variante',
   removedIn: (variant: string) => `entfällt in ${variant}`,

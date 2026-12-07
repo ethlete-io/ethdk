@@ -818,6 +818,25 @@
     @if (shot(); as template) {
       <ng-container *ngTemplateOutlet="template; context: { $implicit: row, state: item.state }" />
     }
+    @if (item.repeats; as repeats) {
+      <div [style.zoom]="chromeZoom()" class="pt-space-1" data-sk-repeats ngProjectAs="[repeats]">
+        <ethlete-disclosure
+          [open]="repeatsOpen().has(item.state)"
+          [label]="LABELS.sameChangeIn(repeats.length + 1)"
+          (openChange)="toggleRepeats(item.state, $event)"
+          size="xs"
+        >
+          <ul
+            class="m-0 flex list-none flex-col gap-space-1 p-0 pl-space-4 pt-space-1 font-code text-ui-xs text-et-surface-text-muted"
+            data-sk-repeat-states
+          >
+            @for (state of [item.state, ...repeats]; track state) {
+              <li>{{ stateNameOf(state) }}</li>
+            }
+          </ul>
+        </ethlete-disclosure>
+      </div>
+    }
   </ethlete-variant-cell>
 </ng-template>
 <ng-template #commentPinTemplate let-comment>

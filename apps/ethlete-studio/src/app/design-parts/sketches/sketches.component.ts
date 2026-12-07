@@ -85,6 +85,7 @@ import {
 } from './matrix-blocks';
 import { caseRowsOf } from './case-rows';
 import { gridColumnWidthOf, gridScaleOf, interactionGridOf, variantsStackedOf } from './interaction-grid';
+import { foldRepeatedChangesOf } from './repeated-changes';
 import { coversEverything, cropGroupsOf, cutEdgesOf } from './sketch-crops';
 import {
   SKETCH_CURRENT,
@@ -291,8 +292,8 @@ export class SketchesComponent {
   public pins = input<SketchPin[]>(SKETCH_PINS);
   public sameOpen = model(false);
   public wholeScreens = model<readonly string[]>([]);
-
   public loadingShots = input<ReadonlySet<string>>(new Set());
+
   public nearLoadingShots = input<ReadonlySet<string> | null>(new Set());
   public shot = input<TemplateRef<SketchShotContext> | null>(null);
   public tree = input(SKETCH_TREE);
@@ -313,14 +314,14 @@ export class SketchesComponent {
   public discard = output();
   public merge = output<string>();
   public roundChange = output<string>();
-
   public pinToggle = output<string>();
+
   public pick = output<string>();
   public expandedChange = output<readonly string[]>();
   public cameraChange = output<Camera | null>();
-
   /** True while the camera pans or zooms, false once it rested for `MOVE_REST_MS`. */
   public moving = output<boolean>();
+
   public listWidthChange = output<number>();
   public openPoint = output<OpenPointTarget>();
   public commentStart = output<SketchCommentPlace>();
@@ -331,8 +332,8 @@ export class SketchesComponent {
   private world = viewChild.required('world', { read: ElementRef<HTMLElement> });
   private matrix = viewChild('matrix', { read: ElementRef<HTMLElement> });
   private fold = viewChild('fold', { read: ElementRef<HTMLElement> });
-
   private stages = viewChildren('stage', { read: ElementRef<HTMLElement> });
+
   private sections = viewChildren('section', { read: ElementRef<HTMLElement> });
   private columnHeadParts = viewChildren('columnHeadPart', { read: ElementRef<HTMLElement> });
   private lineHeads = viewChildren('lineHeads', { read: ElementRef<HTMLElement> });
@@ -341,6 +342,7 @@ export class SketchesComponent {
   private head = viewChild.required(SketchHeadComponent);
   private gutters = viewChildren('gutter', { read: ElementRef<HTMLElement> });
   private notes = viewChildren('note', { read: ElementRef<HTMLElement> });
+  protected repeatsOpen = signal<ReadonlySet<string>>(new Set());
   public viewport = computed(() => this.list().nativeElement as HTMLElement);
   private frames = computed(() => this.cells().flatMap((cell) => cell.frameRef() ?? []));
   private labels = computed(() => this.cells().flatMap((cell) => cell.stateLabelRef() ?? []));
@@ -1005,6 +1007,17 @@ export class SketchesComponent {
     return this.croppedOf(item.state) ? 'crop' : 'whole';
   }
 
+  protected toggleRepeats(state: string, open: boolean) {
+    this.repeatsOpen.update((current) => {
+      const next = new Set(current);
+
+      if (open) next.add(state);
+      else next.delete(state);
+
+      return next;
+    });
+  }
+
   protected stateNameOf(state: string) {
     const prefix = `${this.part().replace(/@.*/, '').split('/').pop()}.`;
 
@@ -1293,7 +1306,7 @@ export class SketchesComponent {
   }
 
   private shownRowsOf() {
-    return shownSketchRowsOf({ listed: this.listedRows() });
+    return foldRepeatedChangesOf(shownSketchRowsOf({ listed: this.listedRows() }));
   }
 
   private confirmTargetOf(kind: SketchConfirm) {

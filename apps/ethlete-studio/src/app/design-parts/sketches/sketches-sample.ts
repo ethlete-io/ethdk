@@ -17,6 +17,8 @@ export type SketchShot = {
   sameAsRest?: boolean;
   /** The states this row folds as drawn like this rest state. */
   restOf?: string[];
+  /** The states folded behind this cell: they change exactly as this state does. */
+  repeats?: string[];
   /** The variant does not draw this state; the cell shows the base's. */
   inherited?: true;
 };

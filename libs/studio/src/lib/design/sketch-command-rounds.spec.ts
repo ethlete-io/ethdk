@@ -75,6 +75,34 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
   });
 
+  it('refuses ready while the round note reports a refusal to agents instead of saying what the round shows', async () => {
+    const target = acme();
+    const lines = output();
+
+    expect(
+      await write(
+        target,
+        'new',
+        'components/button',
+        '--override',
+        '--variants',
+        'a,b',
+        '--round',
+        'Pill',
+        '--note',
+        'Call 3 abgelehnt: Fülltext im Spaltenkopf',
+        '--product',
+        'acme',
+      ),
+    ).toBe(0);
+    expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(1);
+    expect(lines.pop()).toContain(
+      'note names a call or round number: the user reads the round note as the column head',
+    );
+    expect(await write(target, 'round', 'components/button', 'r1', '--note', 'pill', '--product', 'acme')).toBe(0);
+    expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
+  });
+
   it('refuses ready on a product with a source design until the sketch records its cases', async () => {
     const target = acme();
     const lines = output();

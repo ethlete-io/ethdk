@@ -26,6 +26,7 @@ import {
 } from './system/sketch/override-round-one';
 import { clearReadyRefusal, recordReadyRefusal } from './system/sketch/ready-refusal';
 import { RegionCheck, sketchRegionCheckOf } from './system/sketch/region-check';
+import { agentNoteProblemOf } from './system/sketch/round-note';
 import { NOTE_LANGUAGE_NAMES, noteLanguageOf, noteLanguageWarningsOf } from './system/sketch/note-language';
 import {
   OPEN_PART_RULE,
@@ -1749,9 +1750,14 @@ const addedSkipLinesOf = ({ product, sketch }: { product: ResolvedProduct; sketc
 const roundNoteRefusalOf = (sketch: Sketch): string | null => {
   const running = runningRoundOf(sketch);
 
-  return running.note.trim() === ''
-    ? `${sketch.target} round ${running.key} has no note - set it with: sketch round ${sketch.target} ${running.key} --note "<what the round shows>" --by <model id>`
-    : null;
+  if (running.note.trim() === '')
+    return `${sketch.target} round ${running.key} has no note - set it with: sketch round ${sketch.target} ${running.key} --note "<what the round shows>" --by <model id>`;
+
+  const agentNote = agentNoteProblemOf(running.note);
+
+  return agentNote === null
+    ? null
+    : `${sketch.target} round ${running.key} note ${agentNote}: the user reads the round note as the column head. Say what the round shows, and keep messages to agents in the chat: sketch round ${sketch.target} ${running.key} --note "<what the round shows>" --by <model id>`;
 };
 
 const roundNotReadyProblemOf = (sketch: Sketch): string | null =>
