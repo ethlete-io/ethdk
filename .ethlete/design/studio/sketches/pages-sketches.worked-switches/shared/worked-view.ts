@@ -136,6 +136,7 @@ const optionGroup = async (
   values: readonly string[],
   isPressed: (value: string) => boolean,
   size: 'sm' | 'md',
+  labelClass: string,
 ) => {
   const drawn = await Promise.all(
     values.map((each) =>
@@ -150,7 +151,7 @@ const optionGroup = async (
 
   return {
     body: html`<div class="flex flex-col gap-space-2">
-      <span class="text-ui-xs text-et-surface-text-muted">${label}</span>
+      <span class="${labelClass}">${label}</span>
       <div class="flex flex-wrap gap-space-1" role="group" aria-label="${label}">
         ${drawn.map((each) => each.body).join('')}
       </div>
@@ -162,11 +163,15 @@ const optionGroup = async (
 /** The switches as button groups with the current value pressed, each flag a toggle; two columns or stacked. */
 export const switchOptions = async (props: Worked, orientation: 'horizontal' | 'vertical') => {
   const size = orientation === 'horizontal' ? 'md' : 'sm';
+  const labelClass =
+    orientation === 'horizontal'
+      ? 'text-ui-xs text-et-surface-text-muted'
+      : 'font-ui-strong text-ui-sm text-et-surface-text';
   const groups = await Promise.all([
-    optionGroup(LABELS.shape, VARIANTS, (value) => value === props.variant, size),
-    optionGroup(LABELS.size, SIZES, (value) => value === props.size, size),
-    optionGroup(LABELS.theme, COLORS, (value) => value === props.color, size),
-    optionGroup(LABELS.state, FLAGS, (value) => props[value as Flag], size),
+    optionGroup(LABELS.shape, VARIANTS, (value) => value === props.variant, size, labelClass),
+    optionGroup(LABELS.size, SIZES, (value) => value === props.size, size, labelClass),
+    optionGroup(LABELS.theme, COLORS, (value) => value === props.color, size, labelClass),
+    optionGroup(LABELS.state, FLAGS, (value) => props[value as Flag], size, labelClass),
   ]);
   const layout =
     orientation === 'horizontal'

@@ -722,6 +722,22 @@ const workedPage = async (state: WorkedState) => {
   const world = await workedWorld(props);
   const fans = await fanControls(props);
   const options = await switchOptions(props, 'vertical');
+  const hide = await button.render({
+    iconOnly: true,
+    icon: icon('panel', { cls: 'et-icon' }),
+    ariaLabel: WORKED_SWITCHES_LABELS.switches,
+    size: 'sm',
+    variant: 'transparent',
+    color: 'surface',
+    pressed: true,
+  });
+  const reset = await button.render({
+    label: 'Zurücksetzen',
+    icon: icon('refresh', { size: 14 }),
+    variant: 'outline',
+    color: 'surface',
+    size: 'sm',
+  });
   const head = await sketchHead({
     round: WORKED_ROUND,
     class: 'absolute bottom-space-3 left-1/2 z-3 max-w-[calc(100%-40rem)] -translate-x-1/2',
@@ -735,12 +751,14 @@ const workedPage = async (state: WorkedState) => {
       data-worked-switches
     >
       <div class="flex items-center gap-space-2 border-b border-(--et-surface-border) pb-space-3">
+        ${hide.body}
         <span class="font-ui-strong text-ui-sm text-(--et-surface-text)">${WORKED_SWITCHES_LABELS.switches}</span>
         <span class="ms-auto">${fans.body}</span>
       </div>
       ${options.body}
-      <footer class="mt-auto flex border-t border-(--et-surface-border) pt-space-3 text-ui-sm">
+      <footer class="mt-auto flex flex-col gap-space-3 border-t border-(--et-surface-border) pt-space-3 text-ui-sm">
         <span class="font-code text-(--et-surface-text)">${[props.variant, props.size, props.color].join(' · ')}</span>
+        ${reset.body}
       </footer>
     </aside>
     <div class="relative flex min-w-0 flex-1 flex-col">
@@ -770,6 +788,8 @@ const workedPage = async (state: WorkedState) => {
       head.styles,
       fans.styles,
       options.styles,
+      reset.styles,
+      hide.styles,
       world.styles,
       workedStyles,
       canvasViewportStyles,
