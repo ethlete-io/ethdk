@@ -1,3 +1,4 @@
+import { clearDiscardsOf } from './discard-records';
 import { DesignConfig } from '../../design-config';
 import { timedPhase } from '../../phase-timing';
 import { decisionRefsOf } from '../decision-refs';
@@ -145,7 +146,11 @@ export const mergeAndRecord = (options: {
           for (const part of sketch.targets)
             recordMergeReason({ product, part, planRef: allowed?.planRef.trim(), reason });
 
-        const extraFiles = regenerateStudioThemesOf({ target, product, parts: sketch.targets });
+        const cleared = clearDiscardsOf({ productDir: product.dir, keys: sketch.targets });
+        const extraFiles = [
+          ...regenerateStudioThemesOf({ target, product, parts: sketch.targets }),
+          ...(cleared ? [cleared] : []),
+        ];
 
         return commitMergeResultSync({
           target,

@@ -91,4 +91,35 @@ describe('merge --allowed-by that is refused', { timeout: 120_000 }, () => {
     expect(await step.run()).toBe(0);
     expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining(`merged ${sketch.target} variant b`));
   });
+
+  it('a merge of a part clears its earlier discard reasons, because the merged part is the current state', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const { target, hero, git } = readyOn({ variants: ['a'], sketch: 'edit' });
+    const discards = join(target, DESIGN_DIR, 'acme', 'discards.json');
+    const other = { targets: ['elements/other'], reason: 'kept' };
+
+    writeFileSync(discards, JSON.stringify([{ targets: ['elements/hero'], reason: 'too loud' }, other]));
+    git('commit', '-m', 'hero', '--', join(hero, 'hero.css'));
+    git('add', discards);
+    git('commit', '-m', 'discards', '--', discards);
+
+    const step = mergeStepOf({
+      target,
+      product: 'acme',
+      part: 'elements/hero@edit',
+      variant: 'a',
+      note: 'Impl',
+      by: BY,
+    });
+
+    if (typeof step === 'string') throw new Error(step);
+
+    const code = await step.run();
+
+    expect([code, vi.mocked(console.error).mock.calls.flat().join(' | ')]).toEqual([0, '']);
+    expect(JSON.parse(readFileSync(discards, 'utf8'))).toEqual([other]);
+    expect(git('status', '--porcelain', '--', discards).stdout).toBe('');
+  });
 });

@@ -7,7 +7,7 @@ export type DiscardRecord = {
   reason: string;
   parent?: string;
   next?: string;
-}
+};
 
 const fileOf = (productDir: string) => resolve(productDir, 'discards.json');
 
@@ -20,6 +20,18 @@ const readAll = (productDir: string): DiscardRecord[] => {
 /** Keeps the reason of a discarded sketch so a later agent on the same part sees it. */
 export const recordDiscard = (options: { productDir: string; record: DiscardRecord }) =>
   writeDesignJsonFile({ file: fileOf(options.productDir), value: [...readAll(options.productDir), options.record] });
+
+/** Drops the records of every part in `keys`; answers the file when it changed, so a merge commit can hold it. */
+export const clearDiscardsOf = (options: { productDir: string; keys: string[] }) => {
+  const all = readAll(options.productDir);
+  const kept = all.filter((record) => !record.targets.some((target) => options.keys.includes(target)));
+
+  if (kept.length === all.length) return null;
+
+  writeDesignJsonFile({ file: fileOf(options.productDir), value: kept });
+
+  return fileOf(options.productDir);
+};
 
 /** The records of earlier discards of the part `key` (`layer/name`) in one product, oldest first. */
 export const discardRecordsOf = (options: { productDir: string; key: string }) =>
