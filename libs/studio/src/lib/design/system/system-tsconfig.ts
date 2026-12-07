@@ -113,7 +113,7 @@ export const withMergeTypecheckState = <T>(options: { target: string; copy: stri
 };
 
 /** `typecheckProduct` that does not block the event loop. */
-export const typecheckProductAsync = (options: ProductTypecheck) => {
+export const typecheckProductAsync = async (options: ProductTypecheck) => {
   const baseProduct = baseProductOf(options.product);
   let baseOwn: string[] = [];
   const baseRun = baseProduct
@@ -125,16 +125,20 @@ export const typecheckProductAsync = (options: ProductTypecheck) => {
 
   baseRun?.catch(() => undefined);
 
-  return typecheckAsync({
-    ...productTypecheckOf(options),
-    keep: async (diagnostics) => {
-      if (!baseRun || !diagnostics.some(isInstalledDiagnostic)) return diagnostics;
+  try {
+    return await typecheckAsync({
+      ...productTypecheckOf(options),
+      keep: async (diagnostics) => {
+        if (!baseRun || !diagnostics.some(isInstalledDiagnostic)) return diagnostics;
 
-      await baseRun;
+        await baseRun;
 
-      return withoutBaseOwn(diagnostics, baseOwn);
-    },
-  });
+        return withoutBaseOwn(diagnostics, baseOwn);
+      },
+    });
+  } finally {
+    await baseRun?.catch(() => undefined);
+  }
 };
 
 /**
