@@ -1083,6 +1083,63 @@ describe('SketchViewComponent', () => {
   });
 
   // Lifecycle rule 7: a parent waits on its sub-sketches, each merged alone, and the user may drop a discarded one.
+  // Lifecycle rule 8: a sub-sketch starts with the parent's look, and the user picks "So ausarbeiten" or "Erst 3 Richtungen".
+  it('offers both choices on the seeded child and dispatches only the clicked choice', async () => {
+    const pending = { parent: 'pages/home', variant: 'a', choice: 'pending' as const };
+    const seeded = { ...SKETCH, decision: undefined, seedState: pending };
+
+    for (const [label, choice] of [
+      [SKETCHES_LABELS.seedWork, 'work'],
+      [SKETCHES_LABELS.seedExplore, 'explore'],
+    ] as const) {
+      const requests: string[] = [];
+      const { root, fixture } = await render(seeded, (url, init) => {
+        if (init?.method === 'POST') requests.push(String(init.body));
+
+        return noComments(url);
+      });
+
+      expect(root.querySelector('[data-sk-seed]')?.textContent).toContain('So wie in pages/home · Richtung a');
+      expect(buttonNamed(root, 'So ausarbeiten')).toBeDefined();
+      expect(buttonNamed(root, 'Erst 3 Richtungen')).toBeDefined();
+      buttonNamed(root, label)?.click();
+      await settle(fixture);
+
+      expect(requests.map((body) => JSON.parse(body))).toEqual([{ kind: 'seed', choice }]);
+      fixture.destroy();
+    }
+
+    const chosen = await render({ ...seeded, seedState: { ...pending, choice: 'work' as const } }, noComments);
+
+    expect(chosen.root.querySelector('[data-sk-seed]')).toBeNull();
+    chosen.fixture.destroy();
+  });
+
+  it('shows which seed choice was taken', async () => {
+    const seeded = { ...SKETCH, decision: undefined };
+
+    for (const [choice, text] of [
+      ['work', SKETCHES_LABELS.seedWorkTaken],
+      ['explore', SKETCHES_LABELS.seedExploreTaken],
+    ] as const) {
+      const { root, fixture } = await render(
+        { ...seeded, seedState: { parent: 'pages/home', variant: 'a', choice } },
+        noComments,
+      );
+
+      expect(root.querySelector('[data-sk-seed-taken]')?.textContent?.trim()).toBe(text);
+      fixture.destroy();
+    }
+
+    const pending = await render(
+      { ...seeded, seedState: { parent: 'pages/home', variant: 'a', choice: 'pending' as const } },
+      noComments,
+    );
+
+    expect(pending.root.querySelector('[data-sk-seed-taken]')).toBeNull();
+    pending.fixture.destroy();
+  });
+
   it('keeps Übernehmen disabled and names the open sub-sketch while the parent waits on it', async () => {
     const direction = { variant: 'b', decidedAt: '2026-10-27T10:00:00Z' };
     const base = { ...SKETCH, decision: undefined, direction };

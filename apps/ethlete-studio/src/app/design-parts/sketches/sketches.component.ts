@@ -68,7 +68,7 @@ import { CommentListComponent } from '../comment-flow/comment-list.component';
 import { CommentDraftComponent, CommentSendPhase } from '../system-page/comment-draft.component';
 import { DisclosureComponent } from '../disclosure/disclosure.component';
 import { PartTreeComponent } from '../part-tree/part-tree.component';
-import { SketchChange } from '../../../host/design';
+import { SeedChoice, SeedState, SketchChange } from '../../../host/design';
 import { SHELL_SAMPLE, ShellAction, ShellPageComponent, ShellState } from '../shell-main/shell-page.component';
 import { ZoomChipComponent } from '../zoom-chip/zoom-chip.component';
 import { OpenPointsChipComponent } from '../system-page/open-points-chip.component';
@@ -282,6 +282,8 @@ export class SketchesComponent {
   public merging = input(false);
   /** The open and discarded sub-sketches the parent waits on: Übernehmen stays disabled while any is listed. */
   public subSketches = input<readonly { name: string; state: 'open' | 'discarded' }[]>([]);
+  /** A sub-sketch seed: while its choice is pending, the row offers "So ausarbeiten" and "Erst 3 Richtungen" instead of Übernehmen. */
+  public seed = input<SeedState | null>(null);
   public status = input<SketchStatus>('waiting');
   public openPoints = input<OpenPointGroup[]>([]);
   public pointsClosed = model(true);
@@ -323,6 +325,7 @@ export class SketchesComponent {
   public discard = output();
   public merge = output<string>();
   public dropSubSketch = output<string>();
+  public seedChoice = output<SeedChoice>();
   /** The variant the user chose as the direction to work out; merges nothing. */
   public direction = output<string>();
   public roundChange = output<string>();

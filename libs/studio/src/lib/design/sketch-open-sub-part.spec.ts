@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +24,7 @@ import {
   decideSketch,
   findSketch,
   markSketchReady,
+  mergeVariantOf,
   parseTarget,
   sharedDirOf,
   Sketch,
@@ -31,7 +32,8 @@ import {
   variantDirOf,
   writeSketchFile,
 } from './system/sketch/sketch';
-import { subSketchProblemOf } from './system/sketch/sub-sketches';
+import { newPartAlternativesProblemOf } from './system/sketch/several-variants';
+import { chooseSeed, seedChoiceProblemOf, subSketchProblemOf } from './system/sketch/sub-sketches';
 import { createSystemModules, productModuleIdOf } from './system/system-modules';
 import { originOf } from './system/write-origin';
 
@@ -383,5 +385,93 @@ describe('the sub-sketches of a sketch', () => {
     );
     expect(mergeAlone('elements/hero')).toEqual(['elements/hero']);
     expect(subSketchProblemOf(open('pages/home'))).toBeNull();
+  }, 240_000);
+});
+
+const TAG_IN_HOME = `import { definePart, drawing, html } from '@design-system';
+
+export default definePart<{ label: string }>({
+  note: 'Pill with the accent of home direction a.',
+  states: { default: { label: 'Neu' } },
+  describe: { default: 'The tag; check that it reads as a label.' },
+  render: ({ label }) => drawing({ body: html\`<span class="acme-tag">\${label}</span>\`, styles: '' }),
+});
+`;
+
+describe('the seed of a sub-sketch', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // Lifecycle rule 8: each sub-sketch starts with the look of the parent's chosen direction; the user picks "So ausarbeiten" or "Erst 3 Richtungen".
+  it("seeds each child from the chosen parent variant and starts either one worked version or three distinct directions on the child's own choice", async () => {
+    const target = subSketchAcme();
+    const lines: string[] = [];
+    const productDir = join(target, DESIGN_DIR, 'acme');
+    const product = () =>
+      resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+    const open = (key: string) =>
+      findSketch({ productDir, product: 'acme', sketch: parseTarget(key) as SketchTarget }) as Sketch;
+    const cli = (...argv: string[]) =>
+      designSketch({
+        target,
+        argv: [...argv, '--product', 'acme', '--by', 'claude-opus-5-5'],
+        invocation: 'et design',
+      });
+    const designer = originOf('designer');
+    const productOnly = ['--product-only', '--reason', 'the tag of acme alone'];
+
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => void lines.push(String(line)));
+    vi.spyOn(console, 'error').mockImplementation((line: unknown) => void lines.push(String(line)));
+
+    expect(await cli('new', 'pages/home', '--variants', 'a,b')).toBe(0);
+    write(resolve(variantDirOf(open('pages/home'), 'b'), 'components/tag/tag.ts'), TAG_IN_HOME.replace('a.', 'b.'));
+    write(resolve(variantDirOf(open('pages/home'), 'a'), 'components/tag/tag.ts'), TAG_IN_HOME);
+    markSketchReady({ checkout: target, sketch: open('pages/home') });
+    chooseDirection({ sketch: open('pages/home'), variant: 'a', origin: designer });
+
+    expect(await cli('new', 'components/chip', ...productOnly, '--for', 'pages/home')).toBe(1);
+    expect(lines.at(-1)).toBe(
+      'pages/home direction a draws no components/chip in components/chip/ of its variant folder - draw it there first: the sub-sketch starts with that look',
+    );
+    expect(await cli('new', 'components/tag', ...productOnly, '--variants', 'a,b,c', '--for', 'pages/home')).toBe(1);
+
+    expect(await cli('new', 'components/tag', ...productOnly, '--for', 'pages/home')).toBe(0);
+    expect(await cli('new', 'components/button', '--override', '--reason', 'own look', '--for', 'pages/home')).toBe(0);
+
+    const tag = open('components/tag');
+    const awaiting =
+      'components/tag starts with the look of pages/home direction a and waits for the user\'s choice in Studio: "So ausarbeiten" (work this one variant out) or "Erst 3 Richtungen" (draw 3 clearly different directions first) - draw nothing until then';
+
+    expect(tag.variants).toEqual(['a']);
+    expect(tag.seed).toMatchObject({ parent: 'pages/home', variant: 'a' });
+    expect(tag.seed?.choice).toBeUndefined();
+    expect(readFileSync(resolve(variantDirOf(tag, 'a'), 'components/tag/tag.ts'), 'utf8')).toContain(
+      'Pill with the accent of home direction a.',
+    );
+    expect(lines).toContain(awaiting);
+    expect(await cli('ready', 'components/tag')).toBe(1);
+    expect(lines.at(-1)).toBe(awaiting);
+    expect(await cli('variant', 'components/tag', 'b', '--from', 'a')).toBe(1);
+    expect(lines.at(-1)).toBe(awaiting);
+
+    const worked = chooseSeed({ sketch: open('components/tag'), choice: 'work', origin: designer }) as Sketch;
+
+    expect(open('components/tag')).toMatchObject({ seed: { choice: 'work' }, direction: { variant: 'a' } });
+    expect(seedChoiceProblemOf(worked)).toBeNull();
+    expect(newPartAlternativesProblemOf({ product: product(), sketch: open('components/tag') })).toBeNull();
+    expect(mergeVariantOf(open('components/tag'))).toBe('a');
+    expect(chooseSeed({ sketch: worked, choice: 'explore', origin: designer })).toBe(
+      'components/tag already chose "So ausarbeiten"',
+    );
+
+    chooseSeed({ sketch: open('components/button'), choice: 'explore', origin: designer });
+
+    expect(open('components/button').direction).toBeUndefined();
+    expect(newPartAlternativesProblemOf({ product: product(), sketch: open('components/button') })).toBe(
+      'components/button holds 1 live (a): the user asked for 3 clearly different directions first ("Erst 3 Richtungen") - add the rest with sketch variant',
+    );
+    expect(await cli('variant', 'components/button', 'b,c', '--from', 'a')).toBe(0);
+    expect(open('components/button').variants).toEqual(['a', 'b', 'c']);
+    expect(newPartAlternativesProblemOf({ product: product(), sketch: open('components/button') })).toBeNull();
+    expect(mergeVariantOf(open('components/button'))).toBeNull();
   }, 240_000);
 });

@@ -96,7 +96,14 @@ import { repoInvocation } from '@ethlete/cli-core/invocation';
 import { editDiscardRefusalOf, editHoldsOf } from './system/sketch/edit-sketch';
 import { refusingRendersOf } from './system/sketch/identical-renders';
 import { holderOf, isEditSketch, MERGED_FILE, recordMerged, untilSketchOf } from './system/sketch/merged-parts';
-import { recordSubSketch, subSketchParentProblemOf, subSketchProblemOf } from './system/sketch/sub-sketches';
+import {
+  recordSubSketch,
+  SEED_CHOICE_LABELS,
+  seedChoiceProblemOf,
+  subSketchParentProblemOf,
+  subSketchProblemOf,
+  subSketchSeedOf,
+} from './system/sketch/sub-sketches';
 import { EDIT_OLD } from './system/sketch/edit-old-base';
 import { noVerdictLineOf } from './system/no-verdict';
 import { renderFindingsOf } from './system/render-findings';
@@ -131,6 +138,7 @@ import {
   forecastedSketchOf,
   heldProblemOf,
   holdSketch,
+  isNewPartSketch,
   isVariantName,
   listSketches,
   markSketchReady,
@@ -343,7 +351,23 @@ const opened = (context: Context) => {
 
   if (typeof named === 'string') return fail(named);
 
-  const variants = (args.values['--variants'] ?? '').split(',').filter((variant) => variant !== '');
+  const asked = args.values['--like'];
+  const forParent = args.values['--for'] === undefined ? null : parentSketchOf(context, args.values['--for']);
+
+  if (typeof forParent === 'string') return fail(forParent);
+  if (forParent && ![forParent.parentProduct.dir, forParent.parentProduct.base?.dir].includes(product.dir))
+    return fail(
+      `a sub-sketch of ${forParent.parentProduct.name}:${forParent.parent.target} opens in ${forParent.parentProduct.name} or its base, not in ${product.name}`,
+    );
+
+  const variantsAsked = (args.values['--variants'] ?? '').split(',').filter((variant) => variant !== '');
+
+  if (forParent && (variantsAsked.length > 1 || asked !== undefined))
+    return fail(
+      `a sub-sketch starts as one seed with the look of ${forParent.parent.target}'s chosen direction - drop ${variantsAsked.length > 1 ? '--variants' : '--like'}; the user then picks "${SEED_CHOICE_LABELS.work}" or "${SEED_CHOICE_LABELS.explore}"`,
+    );
+
+  const variants = forParent && variantsAsked.length === 0 ? ['a'] : variantsAsked;
   const notes = variantNotesOf(args.repeated['--variant-note'] ?? [], variants);
 
   if (typeof notes === 'string') return fail(notes);
@@ -359,18 +383,21 @@ const opened = (context: Context) => {
       `--note reads as ${NOTE_LANGUAGE_NAMES[written]}, but this product's notes are ${NOTE_LANGUAGE_NAMES[noteLanguage]}: write the note in ${NOTE_LANGUAGE_NAMES[noteLanguage]}`,
     );
 
-  const asked = args.values['--like'];
   const like = asked === undefined ? undefined : sketchSourceOf({ product, like: asked });
 
   if (typeof like === 'string') return fail(like);
 
-  const forParent = args.values['--for'] === undefined ? null : parentSketchOf(context, args.values['--for']);
+  const keys = [named, ...others].flatMap((entry) => (typeof entry === 'string' ? [] : [partKeyOf(entry)]));
+  const seeded = forParent
+    ? subSketchSeedOf({
+        ...forParent,
+        childProduct: product,
+        child: named,
+        isNew: isNewPartSketch(product, keys),
+      })
+    : null;
 
-  if (typeof forParent === 'string') return fail(forParent);
-  if (forParent && ![forParent.parentProduct.dir, forParent.parentProduct.base?.dir].includes(product.dir))
-    return fail(
-      `a sub-sketch of ${forParent.parentProduct.name}:${forParent.parent.target} opens in ${forParent.parentProduct.name} or its base, not in ${product.name}`,
-    );
+  if (typeof seeded === 'string') return fail(seeded);
 
   const cases = args.values['--cases'] === undefined ? [] : casesOf(args.values['--cases']);
 
@@ -382,7 +409,6 @@ const opened = (context: Context) => {
 
   const override = stated.intent === 'override';
   const intoBase = stated.intent === 'into-base';
-  const keys = [named, ...others].flatMap((entry) => (typeof entry === 'string' ? [] : [partKeyOf(entry)]));
   const route = sdkRouteOf({
     product,
     keys,
@@ -409,10 +435,11 @@ const opened = (context: Context) => {
     roundNote: args.values['--note'],
     roundAsks: statesOf(args.values['--asks']),
     author: authorOf(args) ?? undefined,
-    like,
+    like: seeded?.like ?? like,
     variantNotes: notes,
     merge: override ? 'override' : intoBase ? 'into-base' : undefined,
     ownership: ownershipOf({ ...stated, parts: keys }),
+    seed: seeded?.seed,
   });
 
   if (typeof fresh === 'string') return fail(fresh);
@@ -439,7 +466,10 @@ const opened = (context: Context) => {
   }
 
   if (parentOf) console.log(`${parentOf.target} waits until ${sketch.target} merged`);
-  nextStepsOf(sketch, product).forEach((line) => console.log(line));
+
+  const awaiting = seedChoiceProblemOf(sketch);
+
+  (awaiting ? [awaiting, ...seedStepsOf(sketch)] : nextStepsOf(sketch, product)).forEach((line) => console.log(line));
 
   return 0;
 };
@@ -475,6 +505,17 @@ const noteLanguageLineOf = (product: ResolvedProduct) =>
     : [
         `  write every round and variant note in ${NOTE_LANGUAGE_NAMES[product.config.noteLanguage]}: that is the product's UI language`,
       ];
+
+const seedStepsOf = (sketch: Sketch) => {
+  const at = `${sketch.target} --product ${sketch.product}`;
+  const variant = sketch.variants[0] ?? 'a';
+
+  return [
+    'Next, once sketch list shows the choice:',
+    `  "${SEED_CHOICE_LABELS.work}": work variant ${variant} out in every state the part needs, then sketch ready ${at} --by <model id>; the user merges it with its own click`,
+    `  "${SEED_CHOICE_LABELS.explore}": sketch variant ${at} b,c --from ${variant} --by <model id>, draw 3 clearly different directions (${variant} may stay one), then sketch ready; the user chooses one`,
+  ];
+};
 
 const nextStepsOf = (sketch: Sketch, productSource: ResolvedProduct) => {
   const product = productSource.name;
@@ -588,6 +629,10 @@ const varied = (context: Context) =>
       )
         return fail(VARIANT_USAGE);
 
+      const awaiting = seedChoiceProblemOf(sketch);
+
+      if (awaiting !== null) return fail(awaiting);
+
       const open =
         title === undefined
           ? commentsOnSketch({ productDir: resolve(sketch.dir, '..', '..'), product: sketch.product, sketch })
@@ -675,6 +720,11 @@ const varied = (context: Context) =>
     },
   );
 
+const seedListingOf = ({ seed }: Sketch) =>
+  seed
+    ? `, seed of ${seed.product ? `${seed.product}:` : ''}${seed.parent} direction ${seed.variant}: ${seed.choice ? `"${SEED_CHOICE_LABELS[seed.choice]}"` : "waits for the user's choice"}`
+    : '';
+
 const listed = (context: Context) => {
   const names = productNamesOf({ config: context.config, asked: context.args.values['--product'] });
 
@@ -711,7 +761,7 @@ const listed = (context: Context) => {
       const extra = sketch.targets.slice(1);
 
       console.log(
-        `${sketch.product}  ${sketch.target}${extra.length > 0 ? ` (+ ${extra.join(', ')})` : ''}  ${sketch.status}  ${sketch.variants.join(', ')}${decided}${rejected.length > 0 ? `, rejected ${rejected.join(', ')}` : ''}${withdrawnKeys.length > 0 ? `, withdrawn ${withdrawnKeys.join(', ')}` : ''}${sketch.hold ? `, held until: ${sketch.hold.until}` : ''}`,
+        `${sketch.product}  ${sketch.target}${extra.length > 0 ? ` (+ ${extra.join(', ')})` : ''}  ${sketch.status}  ${sketch.variants.join(', ')}${decided}${rejected.length > 0 ? `, rejected ${rejected.join(', ')}` : ''}${withdrawnKeys.length > 0 ? `, withdrawn ${withdrawnKeys.join(', ')}` : ''}${sketch.hold ? `, held until: ${sketch.hold.until}` : ''}${seedListingOf(sketch)}`,
       );
 
       for (const round of sketch.rounds) {
@@ -986,7 +1036,7 @@ const readied = (context: Context) => {
 
   if (hold !== null) return fail(hold);
 
-  const waiting = subSketchProblemOf(found.sketch);
+  const waiting = subSketchProblemOf(found.sketch) ?? seedChoiceProblemOf(found.sketch);
 
   if (waiting !== null) return fail(waiting);
 

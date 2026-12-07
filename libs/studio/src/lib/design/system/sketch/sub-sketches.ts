@@ -1,6 +1,21 @@
+import { existsSync } from 'fs';
+import { resolve } from 'path';
 import { ResolvedProduct } from '../resolve-product';
+import { WriteOrigin } from '../write-origin';
 import { sketchEndOf, untilSketchOf } from './merged-parts';
-import { liveVariantsOf, Sketch, SketchSubSketch, writeSketchFile } from './sketch';
+import {
+  liveVariantsOf,
+  mergeVariantOf,
+  sharedDirOf,
+  Sketch,
+  SketchSeed,
+  SketchSeedChoice,
+  SketchSource,
+  SketchSubSketch,
+  SketchTarget,
+  variantDirOf,
+  writeSketchFile,
+} from './sketch';
 
 type ProductRef = Pick<ResolvedProduct, 'name' | 'dir' | 'base'>;
 
@@ -125,3 +140,101 @@ export const dropSubSketch = (options: { parent: Sketch; name: string }): Sketch
 
   return dropped;
 };
+
+/** The Studio labels of the two choices on a sub-sketch seed, as the agent texts name them. */
+export const SEED_CHOICE_LABELS: Record<SketchSeedChoice, string> = {
+  work: 'So ausarbeiten',
+  explore: 'Erst 3 Richtungen',
+};
+
+const seedFromOf = (seed: SketchSeed) =>
+  `${seed.product ? `${seed.product}:` : ''}${seed.parent} direction ${seed.variant}`;
+
+/**
+ * Where a sub-sketch of `parent` starts: `child` as the parent's chosen direction draws it in its own folder
+ * (`<variant>/<layer>/<name>`), with the parent's `shared/` folder. A part the product already holds and the direction
+ * does not draw starts as the product resolves it; a new part the direction does not draw is refused.
+ */
+export const subSketchSeedOf = (options: {
+  parent: Sketch;
+  parentProduct: Pick<ResolvedProduct, 'name'>;
+  childProduct: Pick<ResolvedProduct, 'name'>;
+  child: SketchTarget;
+  isNew: boolean;
+}): { like?: SketchSource; seed: SketchSeed } | string => {
+  const { parent, parentProduct, childProduct, child, isNew } = options;
+  const variant = mergeVariantOf(parent);
+
+  if (variant === null) return `${parent.target} has no chosen direction - the user chooses it first`;
+
+  const seed: SketchSeed = {
+    parent: parent.target,
+    variant,
+    ...(parentProduct.name !== childProduct.name ? { product: parentProduct.name } : {}),
+  };
+  const folder = resolve(variantDirOf(parent, variant), child.layer, child.name);
+
+  if (existsSync(folder))
+    return {
+      seed,
+      like: {
+        folder,
+        name: child.name,
+        shared: existsSync(sharedDirOf(parent)) ? sharedDirOf(parent) : null,
+      },
+    };
+
+  return isNew
+    ? `${seedFromOf(seed)} draws no ${child.layer}/${child.name} in ${child.layer}/${child.name}/ of its variant folder - draw it there first: the sub-sketch starts with that look`
+    : { seed };
+};
+
+/** Why the agent does not draw on or make `sketch` ready yet: it is a seed that waits for the user's choice; else `null`. */
+export const seedChoiceProblemOf = (sketch: Pick<Sketch, 'target' | 'seed'>) =>
+  sketch.seed && !sketch.seed.choice
+    ? `${sketch.target} starts with the look of ${seedFromOf(sketch.seed)} and waits for the user's choice in Studio: "${SEED_CHOICE_LABELS.work}" (work this one variant out) or "${SEED_CHOICE_LABELS.explore}" (draw 3 clearly different directions first) - draw nothing until then`
+    : null;
+
+/**
+ * Records the user's choice on a seed. `work` makes the seed variant the chosen direction, so the agent works this one
+ * version out; `explore` leaves no direction, so ready needs 3 live, clearly different directions like any exploration.
+ */
+export const chooseSeed = (options: {
+  sketch: Sketch;
+  choice: SketchSeedChoice;
+  origin: WriteOrigin;
+}): Sketch | string => {
+  const { sketch, choice, origin } = options;
+  const { seed } = sketch;
+
+  if (!seed)
+    return `${sketch.target} is no sub-sketch seed - "${SEED_CHOICE_LABELS.work}" and "${SEED_CHOICE_LABELS.explore}" are for a sub-sketch that starts with its parent's look`;
+  if (seed.choice) return `${sketch.target} already chose "${SEED_CHOICE_LABELS[seed.choice]}"`;
+
+  const live = liveVariantsOf(sketch);
+  const variant = live[0];
+
+  if (live.length !== 1 || variant === undefined)
+    return `${sketch.target} holds ${live.length} live variants - a seed holds one`;
+
+  const decidedAt = new Date().toISOString();
+  const chosen: Sketch = {
+    ...sketch,
+    seed: { ...seed, choice, decidedAt, ...origin },
+    ...(choice === 'work' ? { direction: { variant, decidedAt, ...origin } } : {}),
+  };
+
+  writeSketchFile(chosen, { base: sketch });
+
+  return chosen;
+};
+
+/** The Studio view of a seed: where its look comes from and the user's choice, `pending` until made; `null` for no seed. */
+export const seedStateOf = (sketch: Pick<Sketch, 'seed'>) =>
+  sketch.seed
+    ? {
+        parent: `${sketch.seed.product ? `${sketch.seed.product}:` : ''}${sketch.seed.parent}`,
+        variant: sketch.seed.variant,
+        choice: sketch.seed.choice ?? ('pending' as const),
+      }
+    : null;

@@ -41,8 +41,10 @@ import {
   ListedPart,
   ListedProduct,
   ListedSketch,
+  SeedChoice,
   SketchAddress,
   chooseDirection$,
+  chooseSeed$,
   discardSketch$,
   dropSubSketch$,
   rejectionOf,
@@ -257,6 +259,7 @@ const scrollOf = (data: unknown) =>
       [worked]="sketch().direction?.variant ?? null"
       [merging]="busy() === 'merge' || picking()"
       [subSketches]="sketch().waitsOnSubSketches ? (sketch().subSketchStates ?? []) : []"
+      [seed]="sketch().seedState ?? null"
       [status]="sketchStatus()"
       [failures]="renderFailures()"
       [hold]="held()"
@@ -301,6 +304,7 @@ const scrollOf = (data: unknown) =>
       (discard)="discard()"
       (merge)="merge($event)"
       (dropSubSketch)="dropSubSketch($event)"
+      (seedChoice)="chooseSeed($event)"
       (direction)="chooseDirection($event)"
       (roundChange)="pickRound($event)"
       (pinToggle)="shellAction.emit({ kind: 'section', section: 'Inbox' })"
@@ -1205,6 +1209,10 @@ export class SketchViewComponent {
 
   protected dropSubSketch(name: string) {
     this.run('round', dropSubSketch$(this.address(), name));
+  }
+
+  protected chooseSeed(choice: SeedChoice) {
+    this.run('round', chooseSeed$(this.address(), choice));
   }
 
   protected saveListWidth(width: number) {

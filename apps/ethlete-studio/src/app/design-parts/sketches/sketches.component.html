@@ -654,6 +654,33 @@
     </div>
   </section>
 </ng-template>
+<ng-template #seedTemplate>
+  <span class="flex flex-wrap items-center gap-space-2 text-ui-xs text-et-surface-text-muted" data-sk-seed>
+    <span>{{ LABELS.seedFrom(seed()?.parent ?? '', seed()?.variant ?? '') }}</span>
+    <button
+      [disabled]="merging()"
+      (click)="seedChoice.emit('work')"
+      et-button
+      type="button"
+      variant="outline"
+      size="sm"
+      data-sk-seed-work
+    >
+      {{ LABELS.seedWork }}
+    </button>
+    <button
+      [disabled]="merging()"
+      (click)="seedChoice.emit('explore')"
+      et-button
+      type="button"
+      variant="outline"
+      size="sm"
+      data-sk-seed-explore
+    >
+      {{ LABELS.seedExplore }}
+    </button>
+  </span>
+</ng-template>
 <ng-template #mergeTemplate let-row>
   @let mergeOpen = status() === 'waiting';
   @let take =
@@ -866,7 +893,14 @@
       {{ row.note }}
     </p>
     @if (row.key !== CURRENT) {
-      @if (drawn && !failures()[row.key]) {
+      @if (seed()?.choice === 'work' || seed()?.choice === 'explore') {
+        <span class="text-ui-xs text-et-surface-text-muted" data-sk-seed-taken>{{
+          seed()?.choice === 'work' ? LABELS.seedWorkTaken : LABELS.seedExploreTaken
+        }}</span>
+      }
+      @if (seed()?.choice === 'pending') {
+        <ng-container *ngTemplateOutlet="seedTemplate" />
+      } @else if (drawn && !failures()[row.key]) {
         <span class="flex items-center gap-space-1 text-ui-sm text-et-surface-text-muted"
           ><span class="size-1.5 animate-pulse rounded-full bg-(--et-tone-fill)"></span>{{ LABELS.drawingMark }}</span
         >

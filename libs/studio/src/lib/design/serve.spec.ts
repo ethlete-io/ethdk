@@ -1704,6 +1704,42 @@ describe('the design server for sketches and comments', () => {
     });
   }, 120_000);
 
+  // Lifecycle rule 8: the user's choice on a sub-sketch seed is "So ausarbeiten" or "Erst 3 Richtungen", and only a seed takes it.
+  it("moves a sub-sketch seed to one worked version or to an exploration on the user's choice, and refuses a choice on any other sketch", async () => {
+    const target = acme();
+    const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+    const seed = { parent: 'pages/home', variant: 'a' };
+    const seedOn = (key: string, extra: { merge?: 'override' } = {}) =>
+      createSketch({ product, sketch: parseTarget(key) as SketchTarget, variants: ['a'], seed, ...extra });
+
+    seedOn('components/button', { merge: 'override' });
+    seedOn('elements/hero');
+    createSketch({ product, sketch: parseTarget('pages/home') as SketchTarget, variants: ['a', 'b'] });
+
+    const { ask } = await serveAcme(target);
+    const choose = (key: string, choice: unknown) =>
+      ask('/__design/sketch-decision', `?product=acme&sketch=${key}`, 'POST', { kind: 'seed', choice });
+
+    expect(await ask('/__design/sketches', '?product=acme&sketch=components/button&unchanged=no')).toMatchObject({
+      body: { sketches: [{ seedState: { parent: 'pages/home', variant: 'a', choice: 'pending' } }] },
+    });
+    expect((await choose('components/button', 'later')).status).toBe(400);
+    expect(await choose('components/button', 'work')).toMatchObject({
+      status: 200,
+      body: { status: 'in progress', direction: { variant: 'a' }, seedState: { choice: 'work' } },
+    });
+    expect(await choose('components/button', 'explore')).toMatchObject({ status: 422 });
+
+    const explored = await choose('elements/hero', 'explore');
+
+    expect(explored).toMatchObject({ status: 200, body: { seedState: { choice: 'explore' } } });
+    expect((explored.body as { direction?: unknown }).direction).toBeUndefined();
+    expect(await choose('pages/home', 'work')).toMatchObject({
+      status: 422,
+      body: { error: expect.stringContaining('pages/home is no sub-sketch seed') },
+    });
+  }, 120_000);
+
   it('writes, lists and finishes a canvas comment', async () => {
     const target = acme();
     gitExec(['init', '--quiet'], { cwd: target });

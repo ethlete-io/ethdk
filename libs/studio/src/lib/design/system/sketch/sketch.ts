@@ -36,6 +36,21 @@ export type SketchDecision =
 /** The direction the user chose after the exploration round: the agent works this variant out, and the merge takes it. */
 export type SketchDirection = { variant: string; decidedAt: string } & Partial<WriteOrigin>;
 
+/** The user's choice on a sub-sketch seed: work the seed out as it is, or explore three directions first. */
+export type SketchSeedChoice = 'work' | 'explore';
+
+/**
+ * A sub-sketch seeded from `variant`, the chosen direction of the parent sketch `parent` (of `product` when it is
+ * another product). It waits for the user's `choice` before the agent draws on.
+ */
+export type SketchSeed = {
+  parent: string;
+  variant: string;
+  product?: string;
+  choice?: SketchSeedChoice;
+  decidedAt?: string;
+} & Partial<WriteOrigin>;
+
 /**
  * What `sketch.json` knows about one variant: the model ids that reported on it, in the order of their first report,
  * the key of its round, its note - what it is and what it costs - kept apart from the part's merged note, and the
@@ -155,6 +170,7 @@ export type SketchFile = {
   sharedBase?: Record<string, string>;
   decision?: SketchDecision;
   direction?: SketchDirection;
+  seed?: SketchSeed;
   variantInfo?: Record<string, SketchVariantInfo>;
   /** Per variant, every rejection it had, oldest first. */
   rejections?: Record<string, SketchRejection[]>;
@@ -840,6 +856,13 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     (typeof parsed.direction?.variant !== 'string' || typeof parsed.direction.decidedAt !== 'string')
   )
     return `${file}: direction must be { variant, decidedAt, by?, cmd?, pid? }`;
+  if (
+    parsed.seed !== undefined &&
+    (typeof parsed.seed?.parent !== 'string' ||
+      typeof parsed.seed.variant !== 'string' ||
+      (parsed.seed.choice !== undefined && !['work', 'explore'].includes(parsed.seed.choice)))
+  )
+    return `${file}: seed must be { parent, variant, product?, choice?: work | explore, decidedAt? }`;
 
   const rounds = parsed.rounds ?? [firstRoundOf({})];
   const running = runningRoundOf({ rounds }).key;
@@ -944,6 +967,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.sharedBase && Object.keys(sketch.sharedBase).length > 0 ? { sharedBase: sketch.sharedBase } : {}),
   ...(sketch.decision ? { decision: sketch.decision } : {}),
   ...(sketch.direction ? { direction: sketch.direction } : {}),
+  ...(sketch.seed ? { seed: sketch.seed } : {}),
   rounds: sketch.rounds,
   ...(Object.keys(sketch.variantInfo).length > 0 ? { variantInfo: sketch.variantInfo } : {}),
   ...(sketch.rejections && Object.keys(sketch.rejections).length > 0 ? { rejections: sketch.rejections } : {}),
@@ -1248,7 +1272,8 @@ const alreadySketched = (target: string, holder?: string) =>
  * target is new. A part's own `shared/` folder becomes the sketch's, imported as `@shared/`. A target holds one open
  * sketch at a time, or one per sketch name when `sketch.sketch` names it. Each of `others` joins every variant the same way, as a further target; `like` takes one target only.
  * A target the product overrides in its base needs `merge`: `override` or `into-base`. A sketch whose targets are all
- * new needs two variants or more, unless `fromPick` opens it from a picked variant.
+ * new needs two variants or more, unless `fromPick` opens it from a picked variant or `seed` opens it from a parent's
+ * chosen direction.
  */
 export const createSketch = (options: {
   product: ResolvedProduct;
@@ -1264,6 +1289,7 @@ export const createSketch = (options: {
   merge?: SketchMerge;
   ownership?: SketchOwnership;
   fromPick?: boolean;
+  seed?: SketchSeed;
 }): Sketch | string => {
   const { product, sketch, variants, roundTitle, roundNote, author, like, variantNotes, merge } = options;
   const dir = sketchDirOf({ productDir: product.dir, sketch });
@@ -1296,7 +1322,7 @@ export const createSketch = (options: {
   if (invalid !== undefined)
     return `"${invalid}" is no variant name - use lower case letters, digits and dashes, and not "shared"`;
   if (new Set(variants).size !== variants.length) return 'each variant name must be unique';
-  if (variants.length === 1 && !options.fromPick && isNewPartSketch(product, targets))
+  if (variants.length === 1 && !options.fromPick && !options.seed && isNewPartSketch(product, targets))
     return `${sketchIdOf(sketch)}: ${NEW_PART_VARIANTS}`;
 
   const clash = like
@@ -1346,6 +1372,7 @@ export const createSketch = (options: {
     variants: [...variants].sort(),
     ...(merge ? { merge } : {}),
     ...(options.ownership ? { ownership: [options.ownership] } : {}),
+    ...(options.seed ? { seed: options.seed } : {}),
   };
 
   writeSketchFile(created, { replace: true });

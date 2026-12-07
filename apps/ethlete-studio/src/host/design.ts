@@ -461,6 +461,10 @@ export type SketchRejection = {
 };
 
 /** An open sketch of a product: `target` is `<layer>/<name>`, and each variant lists the rule problems it has laid over the product. */
+export type SeedChoice = 'work' | 'explore';
+
+export type SeedState = { parent: string; variant: string; choice: SeedChoice | 'pending' };
+
 export type ListedSketch = {
   target: string;
   status: 'in progress' | 'ready';
@@ -517,6 +521,8 @@ export type ListedSketch = {
   waitsOnSubSketches?: string | null;
   /** The open and discarded sub-sketches the sketch waits on, by name. Missing from an `@ethlete/cli` older than it. */
   subSketchStates?: { name: string; state: 'open' | 'discarded' }[];
+  /** A sub-sketch seed: the parent and direction its look comes from, and the user's choice. Missing from an `@ethlete/cli` older than it. */
+  seedState?: SeedState | null;
   /** The variants of a ready sketch whose files changed since `sketch ready` judged them. Missing from an `@ethlete/cli` older than it. */
   changedSinceReady?: string[];
   /** The parts that changed since the sketch was drawn or rebased, `[]` without a baseline, `null` while current. Missing from an `@ethlete/cli` older than it. */
@@ -776,6 +782,12 @@ export const dropSubSketch$ = (address: SketchAddress, subSketch: string): Obser
     sketchUrl({ ...address, path: 'sketch-decision' }),
     postJson({ kind: 'drop-sub-sketch', subSketch }),
   ).pipe(map(() => undefined));
+
+/** The user's choice on a sub-sketch seed: work it out as it is, or explore three directions first. */
+export const chooseSeed$ = (address: SketchAddress, choice: SeedChoice): Observable<void> =>
+  designAnswer$<unknown>(sketchUrl({ ...address, path: 'sketch-decision' }), postJson({ kind: 'seed', choice })).pipe(
+    map(() => undefined),
+  );
 
 /** Asks the agent for one new round that answers every open comment on the sketch. */
 export const requestRound$ = (address: SketchAddress): Observable<void> =>

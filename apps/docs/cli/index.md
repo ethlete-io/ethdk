@@ -854,6 +854,17 @@ the parent product's base). `sketch.json` of the parent lists it under `subSketc
 `sketch ready` on the parent and its merge are refused with the waiting sub-sketches named; a discarded sub-sketch
 keeps the parent waiting until it is opened again with `--for`. A sub-sketch can have sub-sketches of its own.
 
+Each sub-sketch opens as a seed with one variant `a`: the part as the parent's chosen direction draws it in
+`<variant>/<layer>/<name>/` of its variant folder, with the parent's `shared/` folder (a part the product already holds
+and the direction does not draw starts as the product resolves it; a new one the direction does not draw is refused).
+`--variants` with more than one variant and `--like` are refused with `--for`. The seed waits for the user's choice in
+Studio, and `sketch ready` and `sketch variant` are refused until then; `sketch list` shows the choice:
+
+- **So ausarbeiten**: `a` becomes the chosen direction. Work it out in every state the part needs, run `sketch ready`,
+  and the user merges it with its own click.
+- **Erst 3 Richtungen**: a normal exploration round. Add `sketch variant <part> b,c --from a`, draw 3 clearly different
+  directions, run `sketch ready` (it refuses fewer than 3 live ones), and the user chooses one.
+
 A merge commits what it wrote as `feat(repo): Merge <target> variant <key> into <product>`. When the checkout has a
 `.changeset` folder and a merged file lies in a workspace package, the commit also holds a changeset that names each
 such package with the level `none`. When git refuses that commit (a held `index.lock`, a failing hook), the merge
