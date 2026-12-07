@@ -1,5 +1,4 @@
 /* eslint-disable no-restricted-globals, ethlete/no-direct-dom-manipulation, ethlete/no-dom-query -- Playwright runs the comparison in an inert Chromium document. */
-import { Part } from '../../../../../design/define-part';
 import { resolve } from 'path';
 import { DesignConfig } from '../../design-config';
 import { assetRoot } from '../../package-root';
@@ -16,11 +15,11 @@ import { overlaySketch } from './overlay';
 import { Sketch, variantDirOf } from './sketch';
 
 type Props = Record<string, unknown>;
-type PagePart = Part<Props>;
 type PageModule = { default?: PagePart };
 
 type SwitchValue = string | number | boolean;
 type SwitchCase = { name: string; value: SwitchValue; comparisons: SwitchValue[] };
+type PagePart = { states: Record<string, Props>; switches?: Record<string, SwitchValue[]> };
 
 const switchCasesOf = (page: PagePart, previous?: PagePart): SwitchCase[] => {
   const baseline = Object.values((previous ?? page).states ?? {})[0];
@@ -43,8 +42,8 @@ const routedCasesOf = async ({
   page,
 }: {
   part: PagePart;
-  drawState: typeof import('../../../../../design/define-part').drawState;
-  markNgStyles: typeof import('../../../../../design/define-call').markNgStyles;
+  drawState: (part: PagePart, props: Props) => Promise<{ body: string; styles: string }>;
+  markNgStyles: () => () => void;
   cases: SwitchCase[];
   imports: string[];
   page: string;
