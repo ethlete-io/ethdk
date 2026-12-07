@@ -163,13 +163,28 @@ export const writeNote = (options: {
 };
 
 /**
+ * The directions a new round derives from: those carrying a direction or point note; only when no direction does,
+ * the directions of the noted rounds.
+ */
+export const roundSourcesOf = (json: SketchJson, keys: string[], notes: NoteFile[]) => {
+  const noted = (matches: (note: NoteFile, key: string) => boolean) =>
+    keys.filter((key) => notes.some((note) => matches(note, key)));
+  const ofDirections = noted((note, key) => !note.sketch?.round && note.sketch?.variant === key);
+
+  return ofDirections.length
+    ? ofDirections
+    : noted((note, key) => Boolean(note.sketch?.round) && roundOf(json, key) === note.sketch?.round);
+};
+
+/**
  * Starts the next round from the sketch's open notes: records them as the round's `roundRequest`, adds the round, and
- * gives each noted direction (every direction of a noted round) a new direction folder that starts as its copy.
+ * gives each source direction (see `roundSourcesOf`, or `from`) a new direction folder that starts as its copy.
  */
 export const startRound = (options: {
   designRoot: string;
   product: string;
   sketch: string;
+  from?: string[];
   write: OwnWrite;
 }): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
@@ -183,11 +198,16 @@ export const startRound = (options: {
   if (notes.length === 0) return refuse('Eine neue Runde braucht eine Notiz.');
 
   const keys = directionKeysOf(sketchDir, json);
-  const sources = keys.filter((key) =>
-    notes.some(({ note }) =>
-      note.sketch?.round ? roundOf(json, key) === note.sketch.round : note.sketch?.variant === key,
-    ),
-  );
+  const sources = options.from?.length
+    ? options.from
+    : roundSourcesOf(
+        json,
+        keys,
+        notes.map(({ note }) => note),
+      );
+
+  if (sources.some((source) => !keys.includes(source))) return refuse('Diese Richtung gibt es nicht.');
+
   const rounds = json.rounds?.length ? json.rounds : [{ key: firstRoundKey, title: 'Runde 1', note: '' }];
   const number = rounds.length + 1;
   const round = { key: `r${number}`, title: `Runde ${number}`, note: '' };

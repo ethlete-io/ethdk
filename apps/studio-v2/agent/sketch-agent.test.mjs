@@ -226,15 +226,12 @@ test('open lists requests and direction or round notes on single lines and filte
 
   const output = succeeds(project, 'open');
   const lines = output.trimEnd().split('\n');
-  assert.equal(lines.length, 5);
+  assert.equal(lines.length, 6);
   assert.ok(lines.includes(`Note tomflix/${sketch} r1 ${directionNote} direction a "Größere Suche\\nMehr Platz"`));
   assert.ok(lines.includes(`Note tomflix/${sketch} r1 ${roundNote} direction - "Mehr Abstand"`));
   assert.ok(lines.includes(`Note farn/components-plant-card r1 ${otherNote} direction a "Größeres Bild"`));
   const request = lines.find((line) => line.startsWith('Round request '));
-  assert.ok(
-    request.startsWith(`Round request tomflix/${sketch} r2 directions d from a, e from b, f from c notes `),
-    request,
-  );
+  assert.ok(request.startsWith(`Round request tomflix/${sketch} r2 directions d from a notes `), request);
   assert.ok(request.includes(`${directionNote} "Größere Suche\\nMehr Platz"`), request);
   assert.ok(request.includes(`${roundNote} "Mehr Abstand"`), request);
   assert.doesNotMatch(succeeds(project, 'open', '--product', product), /farn/u);
@@ -313,7 +310,7 @@ test('addressed marks a note, then acknowledges the requested round and its note
   assert.ok(Number.isFinite(Date.parse(roundAddressed.addressedAt)));
   delete request.roundRequest;
   assert.deepEqual(readJson(sketchFile), request);
-  assert.match(succeeds(project, 'open'), new RegExp(`^Note .* ${unrelated} direction c`, 'u'));
+  assert.match(succeeds(project, 'open'), new RegExp(`^Note .* ${unrelated} direction c`, 'mu'));
   await progress.changed(noteFile(feedback));
   assert.ok(progress.stateOf(product, sketch).steps.includes('baut Feedback ein'));
 });
@@ -387,4 +384,39 @@ test('ready refuses a red direction and hardcoded colours, then marks the sketch
   assert.match(succeeds(project, ...args), /Marked tomflix\/elements-ready-demo ready/u);
   assert.equal(readJson(sketchFile).status, 'ready');
   assert.equal(readDesign(project).sketches.find((summary) => summary.id === id).status, 'ready');
+});
+
+test('the agent starts the next round from the one noted direction and wait names the command', (t) => {
+  const { project, designRoot, sketchFile } = copyProject(t);
+  addNote(designRoot, { direction: 'b' }, 'Auf b nochmal iterieren');
+
+  const named = succeeds(project, 'open', '--product', product)
+    .split('\n')
+    .find((line) => line.startsWith('Start round '));
+  assert.ok(named?.includes(`round --product ${product} --sketch ${sketch}`), named);
+
+  const command = named.slice(named.indexOf('node ') + 5).split(' ');
+  const { status, stderr, stdout } = run(project, ...command.slice(1));
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /Round r2: d from b\n/u);
+  assert.deepEqual(
+    Object.entries(readJson(sketchFile).variantInfo)
+      .filter(([, info]) => info.round === 'r2')
+      .map(([key, info]) => [key, info.from]),
+    [['d', 'b']],
+  );
+});
+
+test('a round note names no direction: --from picks the source, and a direction note narrows it', (t) => {
+  const { project, designRoot, sketchFile } = copyProject(t);
+  addNote(designRoot, { round: 'r1' }, 'lass auf b nochmal iterieren');
+  assert.match(succeeds(project, 'open', '--product', product), /Start round .* --from <directions the note names>/u);
+  assert.equal(run(project, 'round', '--product', product, '--sketch', sketch, '--from', 'z').status, 1);
+  succeeds(project, 'round', '--product', product, '--sketch', sketch, '--from', 'b');
+  assert.deepEqual(
+    Object.values(readJson(sketchFile).variantInfo)
+      .filter((info) => info.round === 'r2')
+      .map((info) => info.from),
+    ['b'],
+  );
 });

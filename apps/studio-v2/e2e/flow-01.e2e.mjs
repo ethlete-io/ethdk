@@ -24,12 +24,14 @@ const CASES = [
       { on: 'cell', direction: 'b', text: 'Hier fehlt der Kontrast.' },
     ],
     added: ['d', 'e'],
+    from: ['a', 'b'],
   },
   {
     product: 'farn',
     sketch: 'components-plant-card',
     notes: [{ on: 'round', round: 'r1', text: 'Alle drei mit Pflegeangabe zeigen.' }],
     added: ['d', 'e', 'f'],
+    from: ['a', 'b', 'c'],
     readyRefusal: 'Richtung e: feste Farben #6b8f5a - nimm Theme-Tokens.',
   },
 ];
@@ -204,6 +206,12 @@ const playCase = async (page, testCase, index) => {
     ),
     `${product}: round r2 folders ${testCase.added.join(', ')}`,
   );
+
+  expect(
+    testCase.added.every((key, index) => started.variantInfo[key]?.from === testCase.from[index]),
+    `${product}: round r2 derives ${testCase.added.join(', ')} from ${testCase.from.join(', ')}`,
+  );
+  if (shots) await page.locator('[data-round="r2"]').screenshot({ path: `${shots}-new-round-${product}.png` });
 
   const addressed = agent('addressed', '--product', product, '--sketch', testCase.sketch, '--round', 'r2');
   expect(addressed.status === 0, `${product}: the agent script addresses round r2 ${addressed.stderr}`);

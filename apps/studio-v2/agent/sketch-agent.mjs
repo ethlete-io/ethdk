@@ -15,7 +15,9 @@ import {
   readJson,
   roundOf,
   sketchDirOf,
+  startRound,
   subdirectories,
+  writeFileMaking,
 } from '../server/sketch-actions.mts';
 import { themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { markReady } from '../server/sketch-ready.mts';
@@ -28,6 +30,8 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; sketch: string }} ReadyOptions */
 
+const scriptPath = fileURLToPath(import.meta.url);
+
 const help = `Usage: node sketch-agent.mjs <command> [--project <dir>]
 The project defaults to the current directory. A product is a folder under
 <project>/.ethlete/design; a wrong --product lists the existing ones.
@@ -35,6 +39,7 @@ The project defaults to the current directory. A product is a folder under
   create --product <p> --layer <layer> --name <name> [--directions a,b,c]
   open [--product <p>]
   wait [--product <p>] [--timeout <seconds>] [--once]
+  round --product <p> --sketch <id> [--from a,b]
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
   ready --product <p> --sketch <id>
 
@@ -45,7 +50,10 @@ The project defaults to the current directory. A product is a folder under
    or 2 on timeout. With no timeout, it waits until new work arrives.
    wait --once checks once without blocking (0 with open work, 2 without) for headless runs.
 3. Re-arm wait in the background after it returns, then run open to catch work
-   that arrived between waits. Leave notes open while the user requests a new round.
+   that arrived between waits. Leave notes open until a round starts or a note is addressed.
+   A note that asks for another iteration is answered with the round command that wait
+   and open print under it; do not ask the user. The round derives from the directions
+   carrying a direction note. For a round note, pass --from with the directions it names.
 4. Fill template and styles in the requested round's direction folders, then run
    addressed --round <r> to acknowledge the request and its notes. For feedback
    handled without a new round, edit the direction and use addressed --note <id>.
@@ -60,6 +68,7 @@ const commandOptions = {
   create: ['product', 'layer', 'name', 'directions'],
   open: ['product'],
   wait: ['product', 'timeout', 'once'],
+  round: ['product', 'sketch', 'from'],
   addressed: ['product', 'sketch', 'note', 'round'],
   ready: ['product', 'sketch'],
 };
@@ -208,7 +217,16 @@ function openWork({ designRoot, product }) {
         );
       }
 
-      for (const { id, note } of openNotesOf(designRoot, name, json)) {
+      const open = openNotesOf(designRoot, name, json);
+      if (open.length && !request) {
+        const hint = open.every(({ note }) => note.sketch?.round) ? ' --from <directions the note names>' : '';
+        work.set(
+          `start ${label} ${open.map(({ id }) => id).join(' ')}`,
+          `Start round ${label}: node ${scriptPath} round --product ${name} --sketch ${sketch}${hint}`,
+        );
+      }
+
+      for (const { id, note } of open) {
         const direction = note.sketch?.round ? '-' : (note.sketch?.variant ?? '-');
         const round = note.sketch?.round ?? roundOf(json, direction);
         work.set(
@@ -262,6 +280,26 @@ function waitForWork(options) {
       }
     }
   });
+}
+
+/** @param {{ designRoot: string; product: string; sketch: string; from?: string }} options */
+function requestRound({ designRoot, product, sketch, from }) {
+  const result = startRound({
+    designRoot,
+    product,
+    sketch,
+    from: from?.split(',').filter(Boolean),
+    write: writeFileMaking,
+  });
+  if (!result.ok) throw new Error(result.reason);
+
+  const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')));
+  const round = lastRoundOf(json);
+  const added = Object.entries(json.variantInfo ?? {}).filter(([, info]) => info.round === round);
+  console.log(`Round ${round}: ${added.map(([key, info]) => `${key} from ${info.from}`).join(', ')}`);
+  console.log(
+    `Next: fill the new directions, then run addressed --product ${product} --sketch ${sketch} --round ${round}.`,
+  );
 }
 
 /** @param {AddressedOptions} options */
@@ -351,7 +389,13 @@ async function main(argv) {
   }
   const options = { ...flags, designRoot: designRootOf(resolve(flags.project ?? process.cwd())) };
 
-  if (command === 'create' || command === 'addressed' || command === 'ready' || flags.product !== undefined) {
+  if (
+    command === 'create' ||
+    command === 'round' ||
+    command === 'addressed' ||
+    command === 'ready' ||
+    flags.product !== undefined
+  ) {
     requireName('product', flags.product);
   }
   if (flags.product && !existsSync(join(options.designRoot, flags.product))) {
@@ -360,7 +404,7 @@ async function main(argv) {
       `No product ${flags.product} in ${options.designRoot}. Products: ${products.join(', ') || 'none'}. Pass one with --product.`,
     );
   }
-  if (command === 'addressed' || command === 'ready') requireName('sketch', flags.sketch);
+  if (command === 'round' || command === 'addressed' || command === 'ready') requireName('sketch', flags.sketch);
 
   switch (command) {
     case 'create':
@@ -393,6 +437,9 @@ async function main(argv) {
       console.log('Next: re-arm wait in the background, then run open for pending work.');
       break;
     }
+    case 'round':
+      requestRound(/** @type {Parameters<typeof requestRound>[0]} */ (options));
+      break;
     case 'addressed':
       markAddressed(/** @type {AddressedOptions} */ (options));
       break;
