@@ -230,6 +230,19 @@ const playCase = async (page, { product, parent, children }, index) => {
   await cellA.getByRole('button', { name: 'Auswählen' }).click();
   await cellA.locator('[data-picked]').waitFor();
 
+  const looked = agent('lookup', '--product', product, 'button', ...children);
+  expect(
+    looked.status === 0 &&
+      /^button: sdk, in @ethlete\/components/mu.test(looked.stdout) &&
+      children.every((child) => looked.stdout.includes(`${child}: missing`)),
+    `${product}: lookup reports button as an SDK component and every sub-sketch name as missing ${looked.stdout}`,
+  );
+  const sdkRefused = createChild('button');
+  expect(
+    sdkRefused.status === 1 && sdkRefused.stderr.includes('is not missing: button: sdk'),
+    `${product}: create --parent refuses a name that @ethlete/components has ${sdkRefused.stderr}`,
+  );
+
   for (const child of children) {
     const created = createChild(child);
     expect(created.status === 0, `${product}: the agent creates the sub-sketch elements/${child} ${created.stderr}`);
@@ -350,6 +363,17 @@ const playCase = async (page, { product, parent, children }, index) => {
       `${product}: the parent still waits for the open sub-sketch`,
     );
   }
+
+  const mergedLookup = agent('lookup', '--product', product, children[0]);
+  expect(
+    mergedLookup.stdout.includes(`${children[0]}: merged elements/${children[0]}`),
+    `${product}: lookup reports the merged sub-sketch as merged ${mergedLookup.stdout}`,
+  );
+  const mergedRefused = createChild(children[0]);
+  expect(
+    mergedRefused.status === 1 && mergedRefused.stderr.includes(`is not missing: ${children[0]}: merged`),
+    `${product}: create --parent refuses a merged part ${mergedRefused.stderr}`,
+  );
 
   await openSketch(page, parentTarget);
   await waitFor(async () => !(await mergeButton().isDisabled()), `${product}: the parent's Mergen opens`);

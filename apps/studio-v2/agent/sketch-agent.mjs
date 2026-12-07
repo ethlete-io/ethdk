@@ -25,6 +25,7 @@ import {
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
+import { lookupLinesOf, lookupPart } from './part-lookup.mjs';
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { markReady } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
@@ -52,6 +53,7 @@ The project defaults to the current directory. A product is a folder under
 
   create --product <p> --layer <layer> --name <name> [--directions a,b,c]
   create --product <p> --layer <layer> --name <name> --parent <sketch>   (a sub-sketch for a missing part)
+  lookup --product <p> <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch)
   open [--product <p>]
   wait [--product <p>] [--timeout <seconds>] [--once]
   round --product <p> --sketch <id> [--from a,b]
@@ -59,6 +61,10 @@ The project defaults to the current directory. A product is a folder under
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>
   ready --product <p> --sketch <id>
   edit --product <p> --part <layer>/<name>
+
+A part of a sketch that does not exist yet becomes a sub-sketch only when lookup says it is missing:
+look up each part first, reuse a merged part or an @ethlete/components piece by import, and
+create --parent refuses a name that is merged or in @ethlete/components.
 
 Your only design input is the user's request and the merged parts this tool prints.
 Never open other design material: no *-exploration.md, no other file or sketch folder
@@ -104,6 +110,7 @@ Next: run create with --layer and --name for the part the user requested.`;
 /** @type {Record<string, string[]>} */
 const commandOptions = {
   create: ['product', 'layer', 'name', 'directions', 'parent'],
+  lookup: ['product'],
   open: ['product'],
   wait: ['product', 'timeout', 'once'],
   round: ['product', 'sketch', 'from'],
@@ -161,6 +168,14 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   const look = parent === undefined ? undefined : parentLookOf(designRoot, product, parent);
   if (parent !== undefined && !look)
     throw new Error(`Parent sketch ${product}/${parent} has no picked direction: Tom picks a parent direction first.`);
+
+  if (parent !== undefined) {
+    const found = lookupPart(designRoot, product, name);
+    if (found.kind !== 'missing')
+      throw new Error(
+        `${layer}/${name} is not missing: ${lookupLinesOf(found, name)[0]}. Use it instead of a sub-sketch.`,
+      );
+  }
 
   const keys = (look ? 'a' : (directions ?? 'a,b,c')).split(',');
   if (new Set(keys).size !== keys.length || keys.some((key) => !/^[a-z]$/u.test(key))) {
@@ -613,7 +628,8 @@ async function main(argv) {
     );
   }
 
-  const { values } = parseArgs({
+  const { values, positionals } = parseArgs({
+    allowPositionals: command === 'lookup',
     args,
     options: Object.fromEntries(
       ['project', ...(commandOptions[command] ?? [])].map((name) => [
@@ -656,6 +672,14 @@ async function main(argv) {
     case 'create':
       await createSketch(/** @type {CreateOptions} */ (options));
       break;
+    case 'lookup': {
+      if (!positionals.length) throw new Error('lookup needs at least one part name.');
+      for (const name of positionals)
+        for (const line of lookupLinesOf(lookupPart(options.designRoot, flags.product ?? '', name), name))
+          console.log(line);
+      console.log('Next: create --parent only for a name that is missing; import the others.');
+      break;
+    }
     case 'open': {
       const lines = [...openWork(options).values()];
       for (const line of lines) console.log(line);
