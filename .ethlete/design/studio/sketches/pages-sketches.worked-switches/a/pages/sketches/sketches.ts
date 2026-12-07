@@ -781,9 +781,8 @@ export default definePart<Props>({
     'comment-send': { kind: 'button', part: 'components/button' },
     'comment-target': { kind: 'button', part: 'components/comment-target' },
   },
-  switches: { worked: ['worked-single', 'worked-rows', 'worked-matrix', 'worked-menu', 'worked-impossible'] },
   states: {
-    'page-sketch': { camera: 'fit' },
+    'page-sketch': { camera: 'fit', worked: 'worked-single' },
     'page-100': { camera: '100' },
     'zoomed-page': { camera: { zoom: 0.6, x: -853.2, y: 44 }, selected: 'a' },
     drawing: { camera: 'fit', status: 'drawing' },
@@ -791,7 +790,7 @@ export default definePart<Props>({
     paused: { camera: 'fit', status: 'paused' },
     failed: { camera: 'fit', status: 'failed', errored: ['b'], failures: FAILED_REASONS },
     'new-part': { camera: 'fit', fresh: true },
-    'narrow-part': { camera: 'fit', part: 'narrow' },
+    'narrow-part': { camera: 'fit', part: 'narrow', worked: 'worked-rows' },
     'sticky-names': { camera: { zoom: 0.8, x: -1700, y: -260 } },
     comparing: { camera: 'fit', comparing: true },
     'comparing-narrow': { camera: 'fit', part: 'narrow', comparing: true },
@@ -800,7 +799,7 @@ export default definePart<Props>({
     'compare-pending': { camera: 'fit', part: 'narrow', comparing: true, known: [...COUNT_STATES] },
     'compare-answered': { camera: 'fit', part: 'narrow', same: ['a'] },
     neighbourhood: { camera: 'fit', part: 'neighbours' },
-    'added-state': { camera: 'fit', part: 'narrow', added: true },
+    'added-state': { camera: 'fit', part: 'narrow', added: true, worked: 'worked-impossible' },
     'narrow-wide-state': { camera: 'fit', part: 'narrow', wideState: true },
     'panned-zoomed': { camera: { zoom: 1.5, x: -500, y: 0 }, part: 'narrow' },
     'merge-error': { camera: 'fit', part: 'narrow', selected: 'b', error: MERGE_ERROR },
@@ -823,11 +822,12 @@ export default definePart<Props>({
       selected: 'b',
       points: true,
       pointsOpen: true,
+      worked: 'worked-menu',
     },
     'edit-sketch': { camera: 'fit', part: 'edit' },
     'change-crop': { camera: 'fit', part: 'narrow', screen: 'crop' },
     'change-crop-whole': { camera: 'fit', part: 'narrow', screen: 'whole' },
-    'many-states-wrap': { camera: 'fit', part: 'many' },
+    'many-states-wrap': { camera: 'fit', part: 'many', worked: 'worked-matrix' },
     'farn-page': { camera: { zoom: 0.6, x: 0, y: 0 }, part: 'many' },
     'farn-page-narrow': { camera: 'fit', part: 'phone' },
     'multi-part': { camera: 'fit', part: 'narrow', multi: 'three' },
@@ -841,7 +841,7 @@ export default definePart<Props>({
   },
   describe: {
     'page-sketch':
-      'A sketch fitted to the view with Aktuell and the first variant; check each row head with variant, model, note and Übernehmen and the state grid beside it.',
+      'The worked button as one case; check the switch fields with their values and the single frame on the canvas.',
     'page-100': 'The sketch at 100 %; check the 15px notes and 13px state names, and that no cell is cut off.',
     'zoomed-page':
       'The sketch zoomed to 60 % and panned with variant a selected; check that the row heads stay pinned at the left edge, opaque over the cells.',
@@ -853,8 +853,7 @@ export default definePart<Props>({
     failed:
       'Variant b failed to render; check the Fehler badge in the toolbar, Render fehlgeschlagen: default: and the error in the head of row b in the error colour, and no Übernehmen in any row.',
     'new-part': 'A sketch of a new part; check that there is no Aktuell row and the neu badge shows.',
-    'narrow-part':
-      'A narrow part as one row per variant; check the state grid with its names and the cell widths that follow each measured state.',
+    'narrow-part': 'The button fanned into rows by Grundform; check one frame per shape, each head naming its case.',
     'sticky-names':
       'A wide part as a matrix panned at 80 %; check that the state names scroll with the cells, with no opaque column behind them.',
     comparing: 'The comparison still running; check vergleicht … in the header and that every frame stays neutral.',
@@ -869,8 +868,7 @@ export default definePart<Props>({
       'Each variant changes one interaction of a control; check that the whole row of that control shows, the changed cell bright and its neighbours dimmed, and that the other controls are not drawn.',
     'compare-answered':
       'The comparison done with Entwurf 1 unchanged; check that the unchanged states are not drawn and no bar names them, the same grid as compare-pending.',
-    'added-state':
-      'A variant adds a state Aktuell lacks; check the dashed neu in der Skizze frame in Aktuell and fehlt in dieser Variante where it is missing.',
+    'added-state': 'A matrix of two switches where one case cannot occur; check the Kommt nicht vor cell in its frame.',
     'narrow-wide-state':
       'A narrow part with one wide state; check that this cell takes its measured width and nothing in the row is cut off.',
     'panned-zoomed':
@@ -896,8 +894,7 @@ export default definePart<Props>({
       'A failed agent run; check the failure in the error colour in the head of row b, and no model, round or failure text in the toolbar.',
     'sketch-only-points':
       'A new part with open points after Übernehmen on b; check the open-points chip beside Übernehmen in the head of b.',
-    'sketch-only-points-open':
-      'The open-points list opened; check the Offene Punkte popover under the chip, not cut off by the canvas.',
+    'sketch-only-points-open': 'The ⇆ menu open over the canvas; check that it lists the switches and is not cut off.',
     'edit-sketch':
       'A direct edit; check the rows Änderung behalten and Zuletzt gemergter Stand, each with Übernehmen, and no Verwerfen.',
     'change-crop':
@@ -909,7 +906,7 @@ export default definePart<Props>({
     'farn-page-narrow':
       'The Farn shop page in a 390 px wide frame; check that the logo sits left, the account and basket right, and the hero and cards stack without clipping.',
     'many-states-wrap':
-      'A part with 30 wide states in a 1100 px list; check that Einpassen stops at frames 160 px wide, shows the states in one block in state order with the full variant heads and Übernehmen, and the list scrolls to the rest.',
+      'The button as a matrix, Grundform in rows and Größe in columns; check that every cell has its head and nothing is cut off.',
     'multi-part': 'A sketch over three parts; check that each part shows its own block of state rows with its name.',
     'multi-part-many':
       'A sketch over many parts; check that the part blocks stay readable and the list stays inside the canvas.',
