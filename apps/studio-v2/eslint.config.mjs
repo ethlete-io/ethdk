@@ -36,6 +36,19 @@ export default [
     files: ['**/direction.component.ts'],
     rules: { 'ethlete/require-view-encapsulation-none': 'off' },
   },
+  {
+    files: ['server', 'src', 'agent', 'electron'].map((dir) => `${dir}/**/*.{ts,mts,mjs}`),
+    ignores: ['**/*.test.*', '**/*.spec.*', '**/__fixtures__/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...['Literal', 'TemplateElement'].map((type) => ({
+          selector: `${type}[value=/tomflix|farn|fifagg/i]`,
+          message: 'Studio v2 tool code must not name a product; read it from the project.',
+        })),
+      ],
+    },
+  },
   ethlete.configs.recommendedTemplate,
   ethlete.configs.recommendedSpec,
 ];

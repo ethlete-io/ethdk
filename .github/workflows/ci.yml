@@ -139,6 +139,9 @@ jobs:
       - if: contains(format(',{0},', inputs.projects), ',storybook-e2e,')
         run: yarn nx run storybook-e2e:test
 
+      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
+        run: node apps/studio-v2/e2e/flow-01.e2e.mjs
+
       - name: Report the runner load
         if: always()
         run: node tools/scripts/ci-load-report.mjs "$RUNNER_TEMP/vmstat.log" "$RUNNER_TEMP/unit-tests.log"
