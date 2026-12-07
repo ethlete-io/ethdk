@@ -1,4 +1,4 @@
-import { reflectComponentType, Type } from '@angular/core';
+import { isSignal, reflectComponentType, Type } from '@angular/core';
 
 export type DirectionSwitches = Readonly<Record<string, readonly unknown[]>>;
 
@@ -11,8 +11,26 @@ export const switchCombinationsOf = (switches: DirectionSwitches): SwitchValues[
     [{}],
   );
 
-export const firstSwitchValuesOf = (switches: DirectionSwitches | null): SwitchValues =>
-  Object.fromEntries(Object.entries(switches ?? {}).map(([key, values]) => [key, values[0]]));
+export const startSwitchValuesOf = (switches: DirectionSwitches | null, defaults: SwitchValues): SwitchValues =>
+  Object.fromEntries(
+    Object.entries(switches ?? {}).map(([key, values]) => [
+      key,
+      key in defaults && values.includes(defaults[key]) ? defaults[key] : values[0],
+    ]),
+  );
+
+export const inputValuesOf = (type: Type<unknown>, instance: unknown): SwitchValues =>
+  Object.fromEntries(
+    (reflectComponentType(type)?.inputs ?? []).flatMap(({ propName, templateName }) => {
+      try {
+        const value = (instance as Record<string, unknown>)[propName];
+
+        return [[templateName, isSignal(value) ? value() : value]];
+      } catch {
+        return [];
+      }
+    }),
+  );
 
 export const switchLabelOf = (values: SwitchValues) =>
   Object.entries(values)

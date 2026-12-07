@@ -53,7 +53,7 @@ const BROKEN = 'variant=tonal, disabled=true';
 
 const switchDirection = (product, broken) => `import { Component, computed, input } from '@angular/core';
 
-export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const;
+export const switches = { variant: ['filled', 'tonal'], disabled: [true, false] } as const;
 
 @Component({
   selector: 'et-variant-${product}-switch-a',
@@ -162,6 +162,13 @@ const workOutSwitches = async (page, { product, child }, index) => {
   );
   expect(true, `${product} ${sketch}: the cell shows the switches variant and disabled`);
   await waitFor(async () => (await look.innerText()) === 'filled an', `${product} ${sketch}: renders filled an`);
+  expect(
+    (await cell
+      .locator('[data-switch="disabled"]')
+      .getByRole('button', { name: 'false' })
+      .getAttribute('aria-pressed')) === 'true',
+    `${product} ${sketch}: each switch starts at the input's default, not at its first value`,
+  );
   await cell.locator('[data-switch="variant"]').getByRole('button', { name: 'tonal' }).click();
   await waitFor(async () => (await look.innerText()) === 'tonal an', `${product} ${sketch}: flipping variant`);
   expect(true, `${product} ${sketch}: flipping variant to tonal changes the render`);

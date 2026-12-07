@@ -26,7 +26,8 @@ import { ClippedElement, clippedElementsOf } from './clipped-content';
 import { onDirectionChange } from './direction-changes';
 import {
   DirectionSwitches,
-  firstSwitchValuesOf,
+  inputValuesOf,
+  startSwitchValuesOf,
   switchCombinationsOf,
   switchLabelOf,
   switchProblemsOf,
@@ -272,10 +273,12 @@ export class DirectionCellComponent {
       }),
   });
 
-  private switches = computed(() => (this.component.hasValue() ? this.component.value().switches : null));
-  protected switchValues = linkedSignal<DirectionSwitches | null, SwitchValues>({
-    source: this.switches,
-    computation: firstSwitchValuesOf,
+  private loaded = computed(() => (this.component.hasValue() ? this.component.value() : null));
+  private switches = computed(() => this.loaded()?.switches ?? null);
+  protected switchValues = linkedSignal({
+    source: this.loaded,
+    computation: (loaded) =>
+      loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {},
   });
   protected switchEntries = computed(() =>
     Object.entries(this.switches() ?? {}).map(([key, values]) => ({
@@ -423,6 +426,20 @@ export class DirectionCellComponent {
         return [`${switchLabelOf(values)} wirft: ${error instanceof Error ? error.message : String(error)}`];
       }
     });
+  }
+
+  private inputDefaultsOf(loaded: { type: Type<unknown>; injector: Injector }) {
+    try {
+      const ref = this.instantiate(loaded, {});
+
+      try {
+        return inputValuesOf(loaded.type, ref.instance);
+      } finally {
+        ref.destroy();
+      }
+    } catch {
+      return {};
+    }
   }
 
   private instantiate(loaded: { type: Type<unknown>; injector: Injector }, values: SwitchValues) {
