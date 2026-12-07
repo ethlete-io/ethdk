@@ -30,35 +30,45 @@ await page.goto(url);
 await page.locator('nav li').first().waitFor({ timeout: 20000 });
 console.log('sketches:', (await page.locator('nav li button').allTextContents()).map((t) => t.trim()).join(' | '));
 
-const cellContent = (node) => {
-  const box = [...node.children]
-    .filter((child) => child.tagName !== 'H3')
-    .map((child) => child.getBoundingClientRect())
-    .find((rect) => rect.width > 0 && rect.height > 0);
-  return box
-    ? `${Math.round(box.width)}x${Math.round(box.height)} ${node.innerText.replace(/\s+/gu, ' ').slice(0, 50)}`
-    : null;
+const cellContent = (frame) => {
+  const error = frame.querySelector(':scope > [role="alert"]');
+  if (error) return { error: error.innerText.trim() || 'Direction failed to compile' };
+  if (frame.querySelector(':scope > p')) return { content: null };
+
+  const preview = frame.querySelector(':scope > div');
+  const box = preview?.getBoundingClientRect();
+  if (!box?.width || !box.height) return null;
+
+  return {
+    content: `${Math.round(box.width)}x${Math.round(box.height)} ${preview.innerText.replace(/\s+/gu, ' ').slice(0, 50)}`,
+  };
 };
 
+const cells = page.locator('et-direction-cell');
+const currentRow = page.locator('[aria-current="true"]');
 for (const button of await page.locator('nav li button').all()) {
   const sketch = (await button.textContent())?.trim();
-  const cells = page.locator('et-direction-cell');
-  const previous = (await button.getAttribute('aria-current')) ? [] : await cells.elementHandles();
   await button.click();
-  for (const handle of previous) {
-    await page.waitForFunction((node) => !node.isConnected, handle, { timeout: 20000 });
-  }
+  await button.and(currentRow).waitFor({ timeout: 20000 });
   await cells.first().waitFor({ timeout: 20000 });
   const lines = [];
   for (const cell of await cells.all()) {
-    const key = (await cell.locator(':scope > h3').textContent())?.trim();
-    let content = null;
-    for (const started = Date.now(); !content && Date.now() - started < 20000; await page.waitForTimeout(100)) {
-      content = await cell.evaluate(cellContent);
+    const key = (await cell.locator('[data-sk-head-name]').textContent())?.trim();
+    const frame = cell.locator(':scope > [data-sk-frame]');
+    let result = null;
+    for (const started = Date.now(); Date.now() - started < 20000; await page.waitForTimeout(100)) {
+      result = await frame.evaluate(cellContent);
+      if (result) break;
     }
+    if (result?.error) {
+      errors.push(`${sketch} ${key}: ${result.error}`);
+      lines.push(`${key}: ERROR`);
+      continue;
+    }
+    const content = result?.content;
     if (!content) empty.push(`${sketch} ${key}`);
     lines.push(`${key}: ${content ?? 'EMPTY'}`);
-    const accent = await cell.evaluate(accentButton);
+    const accent = await frame.evaluate(accentButton);
     if (accent) {
       console.log(`${sketch} ${key} accent ${accent.swatch}, et-button ${accent.fill}`);
       if (accent.swatch !== accent.fill) offPalette.push(`${sketch} ${key}`);
