@@ -16,6 +16,7 @@ import {
   lintGateLinesOf,
 } from './design-lint';
 import { checkRules, checkSystemRendered } from './system/check-system';
+import { CheckRenderFindings } from './system/render-check';
 import { derivedLinksOf, writeDerivedLinks } from './system/derived-links';
 import { pagePropTakerOf } from './system/dropped-props';
 import { liveUncoveredOf, uncoveredFindingLineOf } from './system/live-uncovered';
@@ -362,6 +363,30 @@ export const checkDesign = async (options: {
   invocation: string;
   warm?: WarmDraw;
 }): Promise<number> => {
+  if (!options.argv.includes('--json')) return checkWithReceipt(options);
+
+  const findings: CheckRenderFindings = { issues: [], warnings: [] };
+  const log = console.log;
+  console.log = console.error;
+
+  try {
+    const code = await checkWithReceipt({
+      ...options,
+      onRenderFindings: ({ issues, warnings }) => {
+        findings.issues.push(...issues);
+        findings.warnings.push(...warnings);
+      },
+    });
+
+    log(JSON.stringify({ ok: code === 0, ...findings }));
+
+    return code;
+  } finally {
+    console.log = log;
+  }
+};
+
+const checkWithReceipt = async (options: Parameters<typeof checkWithStatus>[0]) => {
   const { receipt, rest } = receiptArgvOf(options.argv);
 
   if (!receipt) return checkWithStatus(options);
@@ -483,6 +508,7 @@ const checkSinceBase = async (options: {
   base: string;
   invocation: string;
   warm?: WarmDraw;
+  onRenderFindings?: (findings: CheckRenderFindings) => void;
 }) => {
   const { target, config, base } = options;
   const missing = options.products.filter((name) => !config.products?.[name]);
@@ -625,7 +651,9 @@ const CALL_FLAGS = ['--lint', '--tsconfig', '--call', '--variant'];
 /** The first flag of `argv` no form of `check` reads, or one its mode ignores, as `--part with --live`. */
 const unreadArgumentOf = (argv: string[]) => {
   const flags = argv.filter((argument) => argument.startsWith('-'));
-  const unknown = flags.find((flag) => !VALUE_FLAGS.includes(flag) && flag !== '--fix' && !(flag in MODE_FLAGS));
+  const unknown = flags.find(
+    (flag) => !VALUE_FLAGS.includes(flag) && !['--fix', '--json'].includes(flag) && !(flag in MODE_FLAGS),
+  );
 
   if (unknown) return unknown;
 
@@ -636,7 +664,13 @@ const unreadArgumentOf = (argv: string[]) => {
 
   const system = flags.find((flag) => flag === '--product' || flag === '--part');
   const scope = mode ?? system;
-  const allowed = mode ? (MODE_FLAGS[mode] ?? []) : system ? ['--product', '--part', '--base'] : CALL_FLAGS;
+  const allowed = mode
+    ? (MODE_FLAGS[mode] ?? [])
+    : system
+      ? ['--product', '--part', '--base', '--json']
+      : flags.includes('--json') && flags.length === 1
+        ? ['--json']
+        : CALL_FLAGS;
   const ignored = flags.find((flag) => flag !== mode && !allowed.includes(flag));
 
   if (!ignored) return null;
@@ -649,8 +683,9 @@ const checkWithStatus = async (options: {
   argv: string[];
   invocation: string;
   warm?: WarmDraw;
+  onRenderFindings?: (findings: CheckRenderFindings) => void;
 }): Promise<number> => {
-  const { target, invocation, warm } = options;
+  const { target, invocation, warm, onRenderFindings } = options;
   const hooksProblem = hooksProblemOf(target);
 
   if (hooksProblem) console.log(hooksProblem);
@@ -669,6 +704,7 @@ const checkWithStatus = async (options: {
       argument !== '--rules' &&
       argument !== '--live' &&
       argument !== '--slow' &&
+      argument !== '--json' &&
       (baseAt === -1 || (index !== baseAt && index !== baseAt + 1)),
   );
   const unread = unreadArgumentOf(options.argv);
@@ -722,21 +758,56 @@ const checkWithStatus = async (options: {
 
   const part = parts?.[0];
 
-  if (products) {
-    if (products.length === 0) {
-      console.error(`usage: ${invocation} check --product <name>… [--part <layer>/<name>]`);
+  if (products?.length === 0) {
+    console.error(`usage: ${invocation} check --product <name>… [--part <layer>/<name>]`);
 
-      return 2;
+    return 2;
+  }
+
+  if (part?.includes('@')) {
+    const { designSketch } = await import('./sketch-command.js');
+    let code = 0;
+
+    for (const product of products ?? [undefined]) {
+      const checked = await designSketch({
+        target,
+        argv: ['check', part, ...(product ? ['--product', product] : [])],
+        invocation,
+        warm,
+        onRenderFindings,
+      });
+
+      code = Math.max(code, checked);
     }
 
+    return code;
+  }
+
+  if (products) {
     if (appClasses && fix) return fixAppClasses({ target, config: readConfig(target) ?? {}, products });
     if (appClasses) return checkAppClasses({ target, config: readConfig(target) ?? {}, products });
     if (rules) return checkRules({ target, config: readConfig(target) ?? {}, products, base, invocation });
     if (live) return checkLive({ target, config: readConfig(target) ?? {}, products });
     if (base !== undefined)
-      return checkSinceBase({ target, config: readConfig(target) ?? {}, products, base, invocation, warm });
+      return checkSinceBase({
+        target,
+        config: readConfig(target) ?? {},
+        products,
+        base,
+        invocation,
+        warm,
+        onRenderFindings,
+      });
 
-    return renderedAndLinted({ target, config: readConfig(target) ?? {}, products, part, invocation, warm });
+    return renderedAndLinted({
+      target,
+      config: readConfig(target) ?? {},
+      products,
+      part,
+      invocation,
+      warm,
+      onRenderFindings,
+    });
   }
 
   if (part) {
@@ -753,13 +824,20 @@ const checkWithStatus = async (options: {
       return 1;
     }
 
-    return renderedAndLinted({ target, config, products: holding, part, invocation, warm });
+    return renderedAndLinted({ target, config, products: holding, part, invocation, warm, onRenderFindings });
   }
 
   const config = argv.length === 0 ? readConfig(target) : null;
 
   if (config?.products && Object.keys(config.products).length > 0)
-    return renderedAndLinted({ target, config, products: Object.keys(config.products), invocation, warm });
+    return renderedAndLinted({
+      target,
+      config,
+      products: Object.keys(config.products),
+      invocation,
+      warm,
+      onRenderFindings,
+    });
 
   const slug = flags['--call']?.[0];
   let failure = '';

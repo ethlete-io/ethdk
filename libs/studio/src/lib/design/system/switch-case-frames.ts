@@ -15,7 +15,14 @@ const SELF_DEFINED_TYPES = ['default', 'surface'];
 
 export type CaseTheme = { surface?: string; color?: string };
 
-export type SwitchCaseRender = { case: SwitchCase; theme: CaseTheme; label: string };
+export type SwitchFindingCase = {
+  state: string;
+  inputs: SwitchCase;
+  theme?: { type: string };
+  frameTheme: CaseTheme;
+};
+
+export type SwitchCaseRender = { case: SwitchCase; theme: CaseTheme; label: string; assignment?: SwitchFindingCase };
 
 const switchedOf = (definition: { switches?: unknown; impossible?: unknown }) => ({
   switches:
@@ -71,6 +78,7 @@ export const switchCaseRendersOf = (options: {
   const uncheckedTypes = new Set<string>();
   const cases = declared.flatMap((combination) => {
     const resolved: SwitchCase = {};
+    let colorType: string | undefined;
 
     for (const [name, value] of Object.entries(combination)) {
       const type = String(value);
@@ -80,6 +88,7 @@ export const switchCaseRendersOf = (options: {
         continue;
       }
 
+      colorType = type;
       const theme = themeOfType(type);
 
       if (theme) resolved[name] = theme;
@@ -91,7 +100,7 @@ export const switchCaseRendersOf = (options: {
       }
     }
 
-    return [resolved];
+    return [{ combination, resolved, colorType }];
   });
   const registered: CaseTheme[] = [
     ...(options.themes?.surface ?? []).map((surface) => ({ surface })),
@@ -99,7 +108,24 @@ export const switchCaseRendersOf = (options: {
   ];
   const themes = registered.length ? registered : [{}];
   const all = cases
-    .flatMap((combination) => themes.map((theme) => ({ case: combination, theme })))
+    .flatMap(({ combination, resolved, colorType }) =>
+      themes.map((theme): Omit<SwitchCaseRender, 'label'> => {
+        const type = colorType ?? (theme.color ? options.themes?.colorTypes?.[theme.color] : undefined);
+
+        return {
+          case: resolved,
+          theme,
+          ...(Object.keys(combination).length > 0 && {
+            assignment: {
+              state: options.state,
+              inputs: combination,
+              ...(type && { theme: { type } }),
+              frameTheme: theme,
+            },
+          }),
+        };
+      }),
+    )
     .filter((render) => Object.keys(render.case).length > 0 || Object.keys(render.theme).length > 0)
     .map((render) => ({
       ...render,
@@ -112,7 +138,9 @@ export const switchCaseRendersOf = (options: {
 
   if (all.length <= cap) return { renders: all, total: all.length, uncheckedTypes: [...uncheckedTypes] };
 
-  const kept = new Set(pairwiseCasesOf(cases).map((combination) => JSON.stringify(combination)));
+  const kept = new Set(
+    pairwiseCasesOf(cases.map(({ resolved }) => resolved)).map((caseProps) => JSON.stringify(caseProps)),
+  );
   const pairwise = all.filter((render) => kept.has(JSON.stringify(render.case)));
 
   return { renders: pairwise.slice(0, cap), total: all.length, uncheckedTypes: [...uncheckedTypes] };

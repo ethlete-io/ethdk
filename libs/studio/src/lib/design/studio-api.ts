@@ -40,6 +40,7 @@ import { flowProblemsOf } from './system/rules/flow';
 import { Problem } from './system/problem';
 import { ResolvedProduct } from './system/resolve-product';
 import { openSketchListingOf } from './system/sketch/check-sketches';
+import { recordedCheckRenderFindingsOf } from './system/sketch/check-render-findings';
 import { migrationCountsOf } from './system/sketch/merge-preview';
 import { holdTargetEndOf, isEditSketch } from './system/sketch/merged-parts';
 import {
@@ -771,6 +772,7 @@ const listingOf = async ({
       : null;
     const unchanged = checked && targets ? noChangedStateProblemsOf({ sketch, targets }) : [];
     const variants = checked?.variants.filter((entry) => entry.target === sketch.target) ?? [];
+    const renderFindings = recordedCheckRenderFindingsOf({ productDir: product.dir, sketch });
 
     return {
       ...sketchOf({ sketch, target }),
@@ -779,6 +781,7 @@ const listingOf = async ({
       staleBase: sketch.decision?.kind === 'discard' ? null : staleBaseOf({ product, sketch }),
       rebaseUncommitted: rebaseUncommitted.get(sketch.dir) ?? null,
       addedSkips: sketch.decision ? [] : addedSkipsOf({ product, sketch }),
+      ...(renderFindings && { renderFindings }),
       readyRefusal:
         sketch.status === 'ready' && changedSinceReadyOf(sketch).length === 0
           ? null

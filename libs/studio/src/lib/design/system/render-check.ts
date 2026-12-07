@@ -14,7 +14,13 @@ import { VISUALLY_HIDDEN_STATEMENTS } from './visually-hidden';
 import { classesOf, cssBlocksOf } from './css-source';
 import { createDesignServer } from '../serve';
 import { emptySlotsScriptOf, PartAddress, partFrameOf, viewportOf } from '../shot';
-import { CaseTheme, SWITCH_CASES_CAPPED, SWITCH_COLOR_UNCHECKED, switchCaseRendersOf } from './switch-case-frames';
+import {
+  SWITCH_CASES_CAPPED,
+  SWITCH_COLOR_UNCHECKED,
+  SwitchCaseRender,
+  switchCaseRendersOf,
+  SwitchFindingCase,
+} from './switch-case-frames';
 import {
   awaitSwitchedEmbeds,
   bootKeyOf,
@@ -66,6 +72,7 @@ export type RenderIssue = {
   part: string;
   state: string;
   states?: string[];
+  case?: SwitchFindingCase;
   size: string;
   path: string;
   detail: string;
@@ -73,6 +80,8 @@ export type RenderIssue = {
   /** Set when the issue says a whole part (`part`) or one state of it (`state`) did not draw. */
   undrawn?: 'part' | 'state';
 };
+
+export type CheckRenderFindings = { issues: RenderIssue[]; warnings: RenderIssue[] };
 
 /** One state of a part that was drawn, at the size it was drawn in. */
 export type RenderedState = Pick<RenderIssue, 'product' | 'part' | 'state' | 'size' | 'sketch'>;
@@ -134,6 +143,7 @@ type Found = { rule: string; path: string; detail: string; undrawn?: true };
 
 type Frame = {
   label?: string;
+  case?: SwitchFindingCase;
   address: PartAddress;
   size: string;
   search: string;
@@ -1214,6 +1224,7 @@ export const inspectedLoadOf = async (options: {
       product,
       part,
       state: frame.label ?? state,
+      ...(frame.case && { case: frame.case }),
       sketch,
       size: frame.size,
     }));
@@ -1576,8 +1587,17 @@ const inspect = async (options: {
 
         const groupIssues = found.flat();
 
-        if (first)
-          for (const line of new Set(drawn.flatMap(({ lines }) => lines)))
+        if (first) {
+          const errors = new Map<string, SwitchFindingCase | undefined>();
+
+          for (const [index, { lines }] of drawn.entries()) {
+            const firstFrame = group.loads[index]?.[0];
+            const assignment = firstFrame === undefined ? undefined : group.frames[firstFrame]?.case;
+
+            for (const line of lines) if (!errors.has(line)) errors.set(line, assignment);
+          }
+
+          for (const [line, assignment] of errors)
             groupIssues.push({
               rule: 'RENDER',
               product: first.product,
@@ -1587,7 +1607,9 @@ const inspect = async (options: {
               path: '-',
               detail: `logged SDK error ${line.split('\n')[0]}`,
               sketch: first.sketch,
+              ...(assignment && { case: assignment }),
             });
+        }
 
         shared(group.key, groupIssues);
 
@@ -1905,21 +1927,19 @@ export const renderIssuesOf = async (options: {
           );
         }
 
-        const pushFrame = (
-          address: PartAddress,
-          extra: { scheme: ColorScheme | null; theme?: CaseTheme; label?: string },
-        ) => {
-          const { scheme } = extra;
+        const pushFrame = (address: PartAddress, extra: { scheme: ColorScheme | null; render?: SwitchCaseRender }) => {
+          const { scheme, render } = extra;
           const { preset, width, state } = address;
           const frame = partFrameOf({ system, ...address });
 
           if (frame instanceof Error) return;
 
-          if (extra.theme?.surface) frame.search.set('surface', extra.theme.surface);
-          if (extra.theme?.color) frame.search.set('color', extra.theme.color);
+          if (render?.theme.surface) frame.search.set('surface', render.theme.surface);
+          if (render?.theme.color) frame.search.set('color', render.theme.color);
 
           frames.push({
-            ...(extra.label ? { label: extra.label } : {}),
+            ...(render && { label: render.label }),
+            ...(render?.assignment && { case: render.assignment }),
             address,
             size: preset ?? (width ? `${width}px` : 'fitted'),
             search: frame.search.toString(),
@@ -1996,7 +2016,7 @@ export const renderIssuesOf = async (options: {
                   interaction: null,
                   compose: Object.keys(render.case).length > 0 ? { [key]: render.case } : null,
                 },
-                { scheme, theme: render.theme, label: render.label },
+                { scheme, render },
               );
         }
       }

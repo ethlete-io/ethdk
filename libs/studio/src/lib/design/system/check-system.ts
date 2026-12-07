@@ -63,6 +63,7 @@ import { componentCopiesOf } from './rules/component-copy';
 import {
   BASELINED_RENDER_RULES,
   BusyState,
+  CheckRenderFindings,
   RenderIssue,
   preloadRenderModules,
   renderIssueLineOf,
@@ -348,6 +349,7 @@ type CheckOptions = {
   part?: string;
   tally?: Tally;
   drawPictures?: DrawStates;
+  onRenderFindings?: (findings: CheckRenderFindings) => void;
   /** How the repo runs `et design`; defaults to the one its package.json implies. */
   invocation?: string;
   chromiumOf?: typeof chromiumOf;
@@ -1153,14 +1155,15 @@ const renderSystem = async (
   found.baselineProblems.forEach(({ problem }) => console.error(lineOf(options.target, problem)));
   found.failed.forEach(({ product, part, rule }) => tallyOf(options.tally, { product, part })?.problems.push(rule));
 
-  rendered.warnings
-    .filter((issue) => !isInBase(issue) && !options.embedder)
-    .forEach((issue) => {
-      console.warn(`WARNING ${renderIssueLineOf(issue)}`);
-      const counted = tallyOf(options.tally, { product: issue.product, part: countedPartOf(issue) });
+  const warnings = rendered.warnings.filter((issue) => !isInBase(issue) && !options.embedder);
 
-      if (counted) counted.warnings += 1;
-    });
+  options.onRenderFindings?.({ issues, warnings });
+  warnings.forEach((issue) => {
+    console.warn(`WARNING ${renderIssueLineOf(issue)}`);
+    const counted = tallyOf(options.tally, { product: issue.product, part: countedPartOf(issue) });
+
+    if (counted) counted.warnings += 1;
+  });
   const old = oldIssuesOfRun({
     resolved,
     part: options.part,

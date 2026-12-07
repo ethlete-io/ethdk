@@ -42,6 +42,7 @@ import {
   syncAtRestAsks,
 } from './system/sketch/override-round-one';
 import { clearReadyRefusal, recordReadyRefusal } from './system/sketch/ready-refusal';
+import { checkRevisionOf, recordCheckRenderFindings } from './system/sketch/check-render-findings';
 import { RegionCheck, sketchRegionCheckOf } from './system/sketch/region-check';
 import { agentNoteProblemOf } from './system/sketch/round-note';
 import { NOTE_LANGUAGE_NAMES, noteLanguageOf, noteLanguageWarningsOf } from './system/sketch/note-language';
@@ -121,7 +122,14 @@ import {
 import { EDIT_OLD } from './system/sketch/edit-old-base';
 import { noVerdictLineOf } from './system/no-verdict';
 import { renderFindingsOf } from './system/render-findings';
-import { BusyState, groupedIssueLinesOf, RenderIssue, renderIssueLineOf, renderIssuesOf } from './system/render-check';
+import {
+  BusyState,
+  CheckRenderFindings,
+  groupedIssueLinesOf,
+  RenderIssue,
+  renderIssueLineOf,
+  renderIssuesOf,
+} from './system/render-check';
 import { mergePreviewOf, migrationCountLinesOf, migrationCountsOf } from './system/sketch/merge-preview';
 import { openPointsText, PartOpenPoints } from './system/open-points';
 import { instantLinesOf, sketchOpenPointsOf } from './system/read-open-points';
@@ -213,6 +221,7 @@ type Context = {
   noSketchHint?: string;
   warm?: WarmDraw;
   review?: SketchReviewTools;
+  onRenderFindings?: (findings: CheckRenderFindings) => void;
 };
 
 const staleBasesOf = (context: Context, options: { product: ResolvedProduct; targets: Set<string> }) =>
@@ -2137,6 +2146,7 @@ export const renderedVariantsOf = async ({
   drawOn,
   print = console,
   signal,
+  onRenderFindings,
 }: {
   target: string;
   config: DesignConfig;
@@ -2147,6 +2157,7 @@ export const renderedVariantsOf = async ({
   drawOn?: WarmDraw;
   print?: Printer;
   signal?: AbortSignal;
+  onRenderFindings?: (findings: CheckRenderFindings) => void;
 }) => {
   const jobs = await Promise.all(
     entries.map(async ({ sketch, variant }) => {
@@ -2228,6 +2239,8 @@ export const renderedVariantsOf = async ({
 
   if ('unavailable' in rendered) print.log(`RENDER CHECK SKIPPED - ${rendered.unavailable}`);
   else {
+    onRenderFindings?.({ issues: rendered.issues, warnings: [...rendered.warnings, ...inherited] });
+
     for (const { sketch, part, state, size } of drawn ? rendered.drawn : []) {
       const rules = [
         ...new Set(
@@ -2495,6 +2508,10 @@ const checkedShots = async (
   },
 ) => {
   const { target, config, product, chosen, failed, typeBroken, stale, shots } = context;
+  const revisions = new Map(
+    [...new Set(chosen.map(({ sketch }) => sketch))].map((sketch) => [sketch, checkRevisionOf(sketch)]),
+  );
+  const results: { findings?: CheckRenderFindings } = {};
 
   if (!failed)
     for (const sketch of new Set(chosen.map((entry) => entry.sketch)))
@@ -2513,6 +2530,10 @@ const checkedShots = async (
           drawn: true,
           warm: context.warm,
           drawOn: context.warm ? undefined : shots,
+          onRenderFindings: (found) => {
+            results.findings = found;
+            context.onRenderFindings?.(found);
+          },
         }),
       );
   const busy = rendered !== null && 'issues' in rendered ? (rendered.busy ?? []) : [];
@@ -2610,6 +2631,21 @@ const checkedShots = async (
   const denied = [...new Set(shots.takeDeniedIds?.() ?? [])];
 
   denied.forEach((id) => console.error(deniedLineOf(id)));
+
+  for (const [sketch, revision] of revisions) {
+    const ofSketch = (issue: RenderIssue) => issue.sketch?.target === sketch.target;
+    const found = results.findings;
+
+    recordCheckRenderFindings({
+      productDir: product.dir,
+      sketch,
+      revision,
+      findings:
+        found && denied.length === 0
+          ? { issues: found.issues.filter(ofSketch), warnings: found.warnings.filter(ofSketch) }
+          : null,
+    });
+  }
 
   if (failed || staleSince.length > 0 || denied.length > 0) return 1;
 
@@ -3096,8 +3132,9 @@ export const designSketch = (options: {
   invocation: string;
   warm?: WarmDraw;
   review?: SketchReviewTools;
+  onRenderFindings?: (findings: CheckRenderFindings) => void;
 }) => {
-  const { target, argv, invocation, warm, review } = options;
+  const { target, argv, invocation, warm, review, onRenderFindings } = options;
   const [command = '', ...rest] = argv;
   const run = (COMMANDS as Partial<Record<string, (context: Context) => number | Promise<number>>>)[command];
   const usageError = sketchUsageErrorOf(argv, invocation);
@@ -3113,5 +3150,5 @@ export const designSketch = (options: {
 
   if (typeof config === 'string') return fail(config);
 
-  return run({ target, config, args, invocation, warm, review });
+  return run({ target, config, args, invocation, warm, review, onRenderFindings });
 };

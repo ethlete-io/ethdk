@@ -8,7 +8,9 @@ import { PictureOf } from './merge-compare';
 import { detachRunningListings, sketchesAnswer } from './studio-api';
 import { initGitRepo } from './system/git-repo.fixtures';
 import { encodePng } from './system/part-compare';
+import { CheckRenderFindings } from './system/render-check';
 import { resolveProduct } from './system/resolve-product';
+import { checkRevisionOf, recordCheckRenderFindings } from './system/sketch/check-render-findings';
 import { recordReadyRefusal } from './system/sketch/ready-refusal';
 import { createSketch, markSketchReady, parseTarget, readSketch } from './system/sketch/sketch';
 import { CheckSketches, openSketchListingAt } from './system/sketch/sketch-checker';
@@ -25,6 +27,7 @@ type Listed = {
     staleBase: string[] | null;
     addedSkips: { variant: string; part: string; classes: string }[];
     readyRefusal: { lines: string[] } | null;
+    renderFindings?: CheckRenderFindings;
     problems?: { variant: string; problems: { rule: string; message: string }[] }[];
     targets?: {
       variant: string;
@@ -679,6 +682,42 @@ describe('the first full sketch listing', () => {
 });
 
 describe('what changed under a sketch since it was drawn or judged ready', () => {
+  it('lists structured render findings while the checked sketch revision matches', async () => {
+    const target = acme();
+    const never = () => new Promise(() => undefined);
+    const listed = async () => (await listing(target, '&unchanged=no&targets=no', never)).sketches[0];
+    const dir = join(target, (await listed())?.dir ?? '');
+    const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
+    const sketch = readSketch({ product: product.dir, dir });
+
+    if (typeof sketch === 'string') throw new Error(sketch);
+
+    const findings: CheckRenderFindings = {
+      issues: [
+        {
+          rule: 'UNKNOWN-THEME',
+          product: product.name,
+          part: sketch.target,
+          sketch: { target: sketch.target, variant: 'a' },
+          state: 'default[color=test-error]',
+          size: 'fitted',
+          path: 'button',
+          detail: 'Theme missing',
+          case: { state: 'default', inputs: { color: 'error' }, theme: { type: 'error' }, frameTheme: {} },
+        },
+      ],
+      warnings: [],
+    };
+
+    recordCheckRenderFindings({ productDir: product.dir, sketch, revision: checkRevisionOf(sketch), findings });
+
+    expect((await listed())?.renderFindings).toEqual(findings);
+
+    writeFileSync(join(dir, 'a', 'changed.ts'), 'export const changed = true;\n');
+
+    expect((await listed())?.renderFindings).toBeUndefined();
+  });
+
   it('lists the variants whose files changed since sketch ready judged them, in the quick listing too', async () => {
     const target = acme();
     const never = () => new Promise(() => undefined);

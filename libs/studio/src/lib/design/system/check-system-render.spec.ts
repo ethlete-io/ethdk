@@ -155,7 +155,7 @@ describe('checkDesign', () => {
 
     const code = await checkDesign({
       target,
-      argv: ['--product', 'acme', '--part', 'elements/hero'],
+      argv: ['--product', 'acme', '--part', 'elements/hero', '--json'],
       invocation: 'et design',
     });
 
@@ -171,6 +171,22 @@ describe('checkDesign', () => {
       'CLIPPED acme elements/hero default[tone=loud,size=m,color=calm]',
     ]);
     expect(lines.filter((line) => line.includes('impossible case drawn'))).toEqual([]);
+    expect(JSON.parse(lines.at(-1) ?? '')).toMatchObject({
+      ok: false,
+      issues: expect.arrayContaining([
+        {
+          rule: 'CLIPPED',
+          product: 'acme',
+          part: 'elements/hero',
+          state: 'default[tone=loud,size=s,color=brand]',
+          sketch: null,
+          size: 'fitted',
+          path: expect.any(String),
+          detail: expect.any(String),
+          case: { state: 'default', inputs: { tone: 'loud', size: 's' }, frameTheme: { color: 'brand' } },
+        },
+      ]),
+    });
   }, 120_000);
 
   it('leaves the problems of a base part to the base, and checks a part the product overrides as its own', async () => {
