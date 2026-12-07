@@ -1,5 +1,4 @@
 {
-  "version": 2,
   "target": "components/plant-card",
   "status": "in progress",
   "rounds": [{ "key": "r1", "title": "Runde 1" }],

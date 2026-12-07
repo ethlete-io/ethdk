@@ -28,10 +28,6 @@ import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
-export const SKETCH_VERSION = 2;
-
-export const isCurrentSketch = (sketchFile: string) =>
-  existsSync(sketchFile) && readJson<{ version?: number }>(sketchFile).version === SKETCH_VERSION;
 
 export type DirectionSummary = {
   key: string;
@@ -71,7 +67,7 @@ export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };
 const sketchIdsOf = (designRoot: string, product: string) => {
   const sketchesRoot = join(designRoot, product, 'sketches');
 
-  return subdirectories(sketchesRoot).filter((id) => isCurrentSketch(join(sketchesRoot, id, 'sketch.json')));
+  return subdirectories(sketchesRoot).filter((id) => existsSync(join(sketchesRoot, id, 'sketch.json')));
 };
 
 const partsOf = (designRoot: string, product: string): PartSummary[] => {

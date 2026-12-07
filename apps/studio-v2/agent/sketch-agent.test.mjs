@@ -377,22 +377,3 @@ test('ready refuses a red direction and hardcoded colours, then marks the sketch
   assert.equal(readJson(sketchFile).status, 'ready');
   assert.equal(readDesign(project).sketches.find((summary) => summary.id === id).status, 'ready');
 });
-
-test('a sketch without the current version is invisible to open, create and Studio', (t) => {
-  const { project, designRoot, sketchFile } = copyProject(t);
-  const { version, ...old } = readJson(sketchFile);
-  assert.equal(version, 2);
-  writeFileMaking(
-    sketchFile,
-    JSON.stringify({ ...old, status: 'ready', roundRequest: { requestedAt: 'x', comments: [] } }),
-  );
-  const note = addNote(designRoot, { direction: 'a' }, 'Alt');
-
-  assert.doesNotMatch(succeeds(project, 'open'), new RegExp(`${sketch}|${note}`, 'u'));
-  assert.doesNotMatch(
-    succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'neu'),
-    /kopfleiste/u,
-  );
-  assert.ok(!readDesign(project).sketches.some(({ id }) => id === sketch));
-  assert.equal(readJson(join(sketchDirOf(designRoot, product, 'elements-neu'), 'sketch.json')).version, 2);
-});
