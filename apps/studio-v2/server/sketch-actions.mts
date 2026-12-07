@@ -1,0 +1,294 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+export type SketchJson = {
+  target?: string;
+  status?: string;
+  createdAt?: string;
+  rounds?: { key: string; title?: string; note?: string }[];
+  variantInfo?: Record<string, { round?: string; note?: string }>;
+  direction?: { variant: string; decidedAt: string };
+  roundRequest?: { requestedAt: string; comments: string[] };
+};
+
+export type NoteFile = {
+  part: string;
+  state: string;
+  size: string;
+  point?: { x: number; y: number };
+  sketch?: { target: string; variant: string; createdAt?: string; whole?: true; round?: string };
+  text: string;
+  createdAt: string;
+  addressed?: { by: 'user' | 'agent'; reason: string; addressedAt: string; round?: string };
+  resolved?: { by: 'user'; resolvedAt: string };
+};
+
+export type NoteOn = { round: string } | { direction: string; point?: { x: number; y: number } };
+
+export type ActionResult = { ok: true } | { ok: false; reason: string };
+
+export type OwnWrite = (file: string, content: string | Buffer) => void;
+
+const DIRECTION_KEY = /^[a-z]$/u;
+
+export const designRootOf = (projectRoot: string) => join(projectRoot, '.ethlete', 'design');
+
+export const sketchDirOf = (designRoot: string, product: string, sketch: string) =>
+  join(designRoot, product, 'sketches', sketch);
+
+export const notesDirOf = (designRoot: string, product: string) => join(designRoot, product, 'comments');
+
+export const readJson = <T,>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;
+
+const jsonText = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
+
+export const subdirectories = (path: string) =>
+  existsSync(path) ? readdirSync(path).filter((name) => statSync(join(path, name)).isDirectory()) : [];
+
+export const directionKeysOf = (sketchDir: string, json: SketchJson) =>
+  [
+    ...new Set([
+      ...Object.keys(json.variantInfo ?? {}),
+      ...subdirectories(sketchDir).filter((key) => DIRECTION_KEY.test(key)),
+    ]),
+  ].sort();
+
+const firstRoundKey = 'r1';
+
+export const roundOf = (json: SketchJson, direction: string) =>
+  json.variantInfo?.[direction]?.round ?? json.rounds?.[0]?.key ?? firstRoundKey;
+
+export const lastRoundOf = (json: SketchJson) => json.rounds?.at(-1)?.key ?? firstRoundKey;
+
+const filesOf = (dir: string): string[] =>
+  readdirSync(dir)
+    .sort()
+    .flatMap((name) => {
+      const path = join(dir, name);
+
+      return statSync(path).isDirectory() ? filesOf(path) : [path];
+    });
+
+/** The content hash `merged.json` records for a part folder: every file's relative path and bytes, sorted. */
+export const partHashOf = (dir: string) => {
+  const hash = createHash('sha256');
+
+  for (const file of filesOf(dir)) hash.update(`${relative(dir, file)}\0`).update(readFileSync(file));
+
+  return hash.digest('hex').slice(0, 16);
+};
+
+const noteIdOf = (now: Date) =>
+  `${now
+    .toISOString()
+    .replace(/[-:]/gu, '')
+    .replace(/\.\d+Z$/u, 'Z')}-${randomBytes(2).toString('hex')}`;
+
+export const notesOf = (designRoot: string, product: string) => {
+  const dir = notesDirOf(designRoot, product);
+
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter((name) => name.endsWith('.json'))
+        .sort()
+        .map((name) => ({ id: name.slice(0, -'.json'.length), note: readJson<NoteFile>(join(dir, name)) }))
+    : [];
+};
+
+export const openNotesOf = (designRoot: string, product: string, json: SketchJson) =>
+  notesOf(designRoot, product).filter(
+    ({ note }) =>
+      !note.addressed &&
+      !note.resolved &&
+      note.sketch?.target === json.target &&
+      (!json.createdAt || !note.sketch.createdAt || note.sketch.createdAt === json.createdAt),
+  );
+
+const sketchJsonOf = (designRoot: string, product: string, sketch: string) => {
+  const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+
+  return existsSync(file) ? { file, json: readJson<SketchJson>(file) } : null;
+};
+
+const refuse = (reason: string): ActionResult => ({ ok: false, reason });
+
+/** Writes a note on a round, a whole direction, or one point of a direction, as a file of the product's `comments` folder. */
+export const writeNote = (options: {
+  designRoot: string;
+  product: string;
+  sketch: string;
+  on: NoteOn;
+  text: string;
+  write: OwnWrite;
+}): ActionResult => {
+  const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
+  const text = options.text.trim();
+
+  if (!found?.json.target) return refuse('Diesen Sketch gibt es nicht.');
+  if (!text) return refuse('Die Notiz ist leer.');
+
+  const { json } = found;
+  const keys = directionKeysOf(sketchDirOf(options.designRoot, options.product, options.sketch), json);
+  const on = options.on;
+  const variant = 'round' in on ? keys.find((key) => roundOf(json, key) === on.round) : on.direction;
+
+  if (!variant || !keys.includes(variant)) return refuse('Diese Runde oder Richtung gibt es nicht.');
+
+  const now = new Date();
+  const note: NoteFile = {
+    part: json.target.split('@')[0] ?? json.target,
+    state: 'rest',
+    size: 'fitted',
+    ...('point' in on && on.point ? { point: on.point } : {}),
+    sketch: {
+      target: json.target,
+      variant,
+      ...(json.createdAt ? { createdAt: json.createdAt } : {}),
+      ...('round' in on ? { whole: true as const, round: on.round } : on.point ? {} : { whole: true as const }),
+    },
+    text,
+    createdAt: now.toISOString(),
+  };
+
+  options.write(join(notesDirOf(options.designRoot, options.product), `${noteIdOf(now)}.json`), jsonText(note));
+
+  return { ok: true };
+};
+
+/**
+ * Starts the next round from the sketch's open notes: records them as the round's `roundRequest`, adds the round, and
+ * gives each noted direction (every direction of a noted round) a new direction folder that starts as its copy.
+ */
+export const startRound = (options: {
+  designRoot: string;
+  product: string;
+  sketch: string;
+  write: OwnWrite;
+}): ActionResult => {
+  const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
+
+  if (!found) return refuse('Diesen Sketch gibt es nicht.');
+
+  const { json, file } = found;
+  const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
+  const notes = openNotesOf(options.designRoot, options.product, json);
+
+  if (notes.length === 0) return refuse('Eine neue Runde braucht eine Notiz.');
+
+  const keys = directionKeysOf(sketchDir, json);
+  const sources = keys.filter((key) =>
+    notes.some(({ note }) =>
+      note.sketch?.round ? roundOf(json, key) === note.sketch.round : note.sketch?.variant === key,
+    ),
+  );
+  const rounds = json.rounds?.length ? json.rounds : [{ key: firstRoundKey, title: 'Runde 1', note: '' }];
+  const number = rounds.length + 1;
+  const round = { key: `r${number}`, title: `Runde ${number}`, note: '' };
+  const free = 'abcdefghijklmnopqrstuvwxyz'.split('').filter((key) => !keys.includes(key));
+
+  if (free.length < sources.length) return refuse('Dieser Sketch hat keinen Platz für weitere Richtungen.');
+
+  const added = sources.map((source, index) => ({ source, key: free[index] as string }));
+
+  for (const { source, key } of added) {
+    for (const from of filesOf(join(sketchDir, source)))
+      options.write(join(sketchDir, key, relative(join(sketchDir, source), from)), readFileSync(from));
+  }
+
+  const next: SketchJson = {
+    ...json,
+    direction: undefined,
+    status: 'in progress',
+    rounds: [...rounds, round],
+    variantInfo: {
+      ...json.variantInfo,
+      ...Object.fromEntries(added.map(({ key }) => [key, { round: round.key }])),
+    },
+    roundRequest: { requestedAt: new Date().toISOString(), comments: notes.map(({ id }) => id) },
+  };
+
+  options.write(file, jsonText(next));
+
+  return { ok: true };
+};
+
+/** Records the direction the user picked; only a direction of the last round can be picked, and nothing merges yet. */
+export const pickDirection = (options: {
+  designRoot: string;
+  product: string;
+  sketch: string;
+  direction: string;
+  write: OwnWrite;
+}): ActionResult => {
+  const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
+
+  if (!found) return refuse('Diesen Sketch gibt es nicht.');
+
+  const { json, file } = found;
+  const keys = directionKeysOf(sketchDirOf(options.designRoot, options.product, options.sketch), json);
+
+  if (!keys.includes(options.direction)) return refuse('Diese Richtung gibt es nicht.');
+  if (roundOf(json, options.direction) !== lastRoundOf(json))
+    return refuse('Nur eine Richtung der letzten Runde kann gewählt werden.');
+
+  options.write(
+    file,
+    jsonText({ ...json, direction: { variant: options.direction, decidedAt: new Date().toISOString() } }),
+  );
+
+  return { ok: true };
+};
+
+/**
+ * Merges the picked direction: its files become the product's part folder, `merged.json` records the part's hash and
+ * the pick, the sketch's open notes count as addressed by the merge, and the sketch folder is deleted.
+ */
+export const mergeSketch = (options: {
+  designRoot: string;
+  product: string;
+  sketch: string;
+  isRed: (direction: string) => boolean;
+  write: OwnWrite;
+}): ActionResult => {
+  const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
+
+  if (!found?.json.target) return refuse('Diesen Sketch gibt es nicht.');
+
+  const { json } = found;
+  const picked = json.direction?.variant;
+
+  if (!picked) return refuse('Erst eine Richtung wählen.');
+  if (options.isRed(picked)) return refuse(`Richtung ${picked} lässt sich nicht übersetzen.`);
+
+  const part = json.target.split('@')[0] ?? json.target;
+  const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
+  const partDir = join(options.designRoot, options.product, part);
+  const productDir = join(options.designRoot, options.product);
+  const mergedFile = join(productDir, 'merged.json');
+  const merged = existsSync(mergedFile) ? readJson<Record<string, unknown>>(mergedFile) : {};
+  const at = new Date().toISOString();
+
+  rmSync(partDir, { recursive: true, force: true });
+  mkdirSync(partDir, { recursive: true });
+  cpSync(join(sketchDir, picked), partDir, { recursive: true });
+  options.write(
+    mergedFile,
+    jsonText({ ...merged, [part]: { hash: partHashOf(partDir), variant: picked, decidedBy: 'user', at } }),
+  );
+
+  for (const { id, note } of openNotesOf(options.designRoot, options.product, json))
+    options.write(
+      join(notesDirOf(options.designRoot, options.product), `${id}.json`),
+      jsonText({ ...note, addressed: { by: 'user', reason: 'merge', addressedAt: at } }),
+    );
+
+  rmSync(sketchDir, { recursive: true, force: true });
+
+  return { ok: true };
+};
+
+export const writeFileMaking = (file: string, content: string | Buffer) => {
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, content);
+};

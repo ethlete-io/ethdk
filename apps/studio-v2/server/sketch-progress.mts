@@ -1,0 +1,138 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { readJson, type NoteFile, type SketchJson } from './sketch-actions.mts';
+
+type SketchProgress = { steps: string[]; rounds: number; red: Set<string>; revisions: Map<string, number> };
+
+const MAX_STEPS = 8;
+const DIRECTION_KEY = /^[a-z]$/u;
+
+const hashOf = (content: string | Buffer) => createHash('sha256').update(content).digest('hex');
+
+/**
+ * Derives the agent's plain progress steps from changes in the design folder: a file written in a direction draws it,
+ * a direction that does not compile is being fixed, a note the agent addressed is read, a new round key starts a round.
+ */
+export const sketchProgress = (options: { designRoot: string; compiles: (file: string) => Promise<boolean> }) => {
+  const sketches = new Map<string, SketchProgress>();
+  const ownWrites = new Map<string, string>();
+  const addressed = new Set<string>();
+  const targets = new Map<string, string | undefined>();
+
+  const progressOf = (key: string) => {
+    let progress = sketches.get(key);
+
+    if (!progress) {
+      progress = { steps: [], rounds: 0, red: new Set(), revisions: new Map() };
+      sketches.set(key, progress);
+    }
+
+    return progress;
+  };
+
+  const push = (progress: SketchProgress, step: string, direction?: string) => {
+    const kept = progress.steps.filter((known) => known !== step && (!direction || !known.endsWith(` ${direction}`)));
+
+    progress.steps = [...kept, step].slice(-MAX_STEPS);
+  };
+
+  const bump = (progress: SketchProgress, direction: string) =>
+    progress.revisions.set(direction, (progress.revisions.get(direction) ?? 0) + 1);
+
+  const roundsIn = (file: string) => readJson<SketchJson>(file).rounds?.length ?? 1;
+
+  const sketchOfTarget = (product: string, target: string | undefined) =>
+    [...targets].find(([key, known]) => key.startsWith(`${product}/`) && known === target)?.[0];
+
+  const isOwn = (file: string) => {
+    const expected = ownWrites.get(file);
+
+    if (expected === undefined || !existsSync(file)) return false;
+    if (hashOf(readFileSync(file)) !== expected) return false;
+    ownWrites.delete(file);
+
+    return true;
+  };
+
+  return {
+    /** Records the sketches present at start, so only later rounds count as started. */
+    know(product: string, id: string, file: string) {
+      const key = `${product}/${id}`;
+      const json = readJson<SketchJson>(file);
+
+      progressOf(key).rounds = json.rounds?.length ?? 1;
+      targets.set(key, json.target);
+    },
+
+    /** Marks a write as the tool's own, so it draws no step. */
+    own(file: string, content: string | Buffer) {
+      ownWrites.set(file, hashOf(content));
+    },
+
+    async changed(file: string) {
+      if (!existsSync(file)) return;
+
+      const [product, area, id, inner, ...rest] = relative(options.designRoot, file).split(sep);
+
+      if (!product || !area || !id) return;
+
+      if (area === 'comments' && id.endsWith('.json') && !inner) {
+        const note = readJson<NoteFile>(file);
+
+        if (note.addressed?.by !== 'agent' || addressed.has(file)) return;
+        addressed.add(file);
+
+        const key = sketchOfTarget(product, note.sketch?.target);
+
+        if (key) push(progressOf(key), 'baut Feedback ein');
+
+        return;
+      }
+
+      if (area !== 'sketches' || !inner) return;
+
+      const key = `${product}/${id}`;
+      const progress = progressOf(key);
+
+      if (inner === 'sketch.json' && rest.length === 0) {
+        isOwn(file);
+        targets.set(key, readJson<SketchJson>(file).target);
+
+        const rounds = roundsIn(file);
+
+        if (rounds > progress.rounds && progress.rounds > 0) push(progress, `startet Runde ${rounds}`);
+        progress.rounds = rounds;
+
+        return;
+      }
+
+      if (!DIRECTION_KEY.test(inner) || rest.length === 0 || isOwn(file)) return;
+
+      push(progress, `zeichnet ${inner}`, inner);
+
+      const entry = join(options.designRoot, product, area, id, inner, 'direction.component.ts');
+      const compiles = existsSync(entry) ? await options.compiles(entry) : true;
+
+      if (!compiles) {
+        if (!progress.red.has(inner)) bump(progress, inner);
+        progress.red.add(inner);
+        push(progress, `fixt Fehler in ${inner}`, inner);
+      } else if (progress.red.delete(inner)) {
+        bump(progress, inner);
+      }
+    },
+
+    stateOf(product: string, id: string) {
+      const progress = sketches.get(`${product}/${id}`);
+
+      return {
+        steps: progress?.steps ?? [],
+        isRed: (direction: string) => progress?.red.has(direction) ?? false,
+        revisionOf: (direction: string) => progress?.revisions.get(direction) ?? 0,
+      };
+    },
+  };
+};
+
+export type SketchProgressTracker = ReturnType<typeof sketchProgress>;

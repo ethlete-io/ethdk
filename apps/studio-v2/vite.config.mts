@@ -27,6 +27,6 @@ export default defineConfig({
   optimizeDeps: {
     entries: ['index.html', `${projectRoot}/.ethlete/design/*/sketches/*/*/direction.component.ts`],
   },
-  server: { port: 4510, strictPort: true },
+  server: { port: 4510, strictPort: true, hmr: { overlay: false } },
   build: { outDir: `${workspaceRoot}dist/apps/studio-v2`, emptyOutDir: true },
 });

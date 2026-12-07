@@ -1,4 +1,20 @@
-export type DirectionSummary = { key: string; round: string | null; note: string | null; entry: string | null };
+export type DirectionSummary = {
+  key: string;
+  round: string | null;
+  note: string | null;
+  entry: string | null;
+  revision: number;
+};
+
+export type NotePoint = { x: number; y: number };
+
+export type NoteSummary = {
+  id: string;
+  text: string;
+  round: string | null;
+  direction: string | null;
+  point: NotePoint | null;
+};
 
 export type SketchSummary = {
   product: string;
@@ -7,4 +23,11 @@ export type SketchSummary = {
   status: string | null;
   rounds: { key: string; title: string | null }[];
   directions: DirectionSummary[];
+  picked: string | null;
+  notes: NoteSummary[];
+  progress: string[];
 };
+
+export type PartSummary = { product: string; part: string; variant: string | null; entry: string };
+
+export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };

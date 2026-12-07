@@ -1,9 +1,14 @@
-import { httpResource } from '@angular/common/http';
-import { Component, computed, signal, ViewEncapsulation } from '@angular/core';
+import { PlatformLocation } from '@angular/common';
+import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
+import { Component, computed, DestroyRef, effect, inject, signal, ViewEncapsulation } from '@angular/core';
+import { BUTTON_IMPORTS } from '@ethlete/components';
+import { catchError, EMPTY, tap } from 'rxjs';
 import { DirectionCellComponent } from './direction-cell.component';
 import { StudioLogoComponent } from './logo/studio-logo.component';
+import { NoteBoxComponent } from './notes/note-box.component';
+import { ProgressLineComponent } from './progress/progress-line.component';
 import { ShellMainComponent } from './shell/shell-main.component';
-import { SketchSummary } from './sketch.types';
+import { DesignSummary, DirectionSummary, NotePoint, PartSummary, SketchSummary } from './sketch.types';
 import { SketchTreeComponent, SketchTreeGroup } from './tree/sketch-tree.component';
 import { TreeRowStatus } from './tree/tree-row-item.component';
 
@@ -11,78 +16,238 @@ const TREE_STATUS: Partial<Record<string, TreeRowStatus>> = { 'in progress': 'in
 
 const keyOf = (sketch: SketchSummary) => sketch.product + '/' + sketch.id;
 
+const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
+
+const partDirectionOf = (part: PartSummary): DirectionSummary => ({
+  key: part.variant ?? part.part,
+  round: null,
+  note: null,
+  entry: part.entry,
+  revision: 0,
+});
+
+type ActionReply = { ok: boolean; reason?: string };
+
+type NoteBody = { text: string; round?: string; direction?: string; point?: NotePoint | null };
+
 @Component({
   selector: 'et-studio-v2-root',
   template: `
     <et-shell-main [product]="product()" [products]="products()" (productChange)="pickProduct($event)">
-      <et-studio-logo [busy]="sketches.isLoading()" shellMainStudio />
-      <et-sketch-tree [groups]="tree()" (activate)="selectedKey.set($event)" shellMainSide />
-      @for (sketch of shown(); track sketch.product + '/' + sketch.id) {
-        <div
-          class="box-border size-full overflow-auto p-space-5 pl-[calc(var(--st-shell-inset-left,0px)+var(--space-5))]"
-        >
-          <h2 class="m-0 mb-space-4 font-ui-strong text-ui-lg text-et-surface-text">
-            {{ sketch.target ?? sketch.id }}
-          </h2>
-          @for (round of sketch.rounds; track round.key) {
-            <section class="mb-space-5 flex flex-col gap-space-2">
+      <et-studio-logo [busy]="design.isLoading()" shellMainStudio />
+      <et-sketch-tree [groups]="tree()" (activate)="select($event)" shellMainSide />
+      <div
+        class="box-border size-full overflow-auto p-space-5 pl-[calc(var(--st-shell-inset-left,0px)+var(--space-5))]"
+      >
+        @if (selectedSketch(); as sketch) {
+          <header class="mb-space-4 flex flex-col gap-space-2">
+            <div class="flex items-center gap-space-3">
+              <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ sketch.target ?? sketch.id }}</h2>
+              <button
+                [disabled]="!sketch.notes.length"
+                (click)="startRound(sketch)"
+                et-button
+                type="button"
+                size="sm"
+                variant="outline"
+                color="surface"
+              >
+                Neue Runde
+              </button>
+              <button [disabled]="!sketch.picked" (click)="merge(sketch)" et-button type="button" size="sm">
+                Mergen
+              </button>
+            </div>
+            <et-progress-line [steps]="sketch.progress" />
+            @if (refusal()) {
+              <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
+            }
+          </header>
+          @for (round of sketch.rounds; track round.key; let last = $last) {
+            <section [attr.data-round]="round.key" class="mb-space-5 flex flex-col gap-space-2">
               <h3 class="m-0 text-ui-sm text-et-surface-text-muted">{{ round.title ?? round.key }}</h3>
+              <et-note-box
+                [notes]="roundNotes(sketch, round.key)"
+                (save)="writeNote(sketch, { round: round.key, text: $event })"
+                class="max-w-120"
+                label="Notiz zur Runde"
+              />
               <div class="flex items-start gap-space-2">
                 @for (direction of sketch.directions; track direction.key) {
                   @if (direction.round === round.key) {
-                    <et-direction-cell [direction]="direction" />
+                    <et-direction-cell
+                      [direction]="direction"
+                      [pickable]="last"
+                      [picked]="sketch.picked === direction.key"
+                      [notes]="directionNotes(sketch, direction.key)"
+                      (choose)="pick(sketch, direction.key)"
+                      (note)="writeNote(sketch, { direction: direction.key, text: $event.text, point: $event.point })"
+                      notable
+                    />
                   }
                 }
               </div>
             </section>
           }
-        </div>
-      }
+        } @else if (selectedPart(); as part) {
+          <h2 class="m-0 mb-space-4 font-ui-strong text-ui-lg text-et-surface-text">{{ part.part }}</h2>
+          <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" data-merged>
+            Gemergt aus Richtung {{ part.variant }}
+          </p>
+          <et-direction-cell [direction]="partDirection()!" [label]="part.part" />
+        }
+      </div>
     </et-shell-main>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [DirectionCellComponent, ShellMainComponent, SketchTreeComponent, StudioLogoComponent],
+  imports: [
+    BUTTON_IMPORTS,
+    DirectionCellComponent,
+    NoteBoxComponent,
+    ProgressLineComponent,
+    ShellMainComponent,
+    SketchTreeComponent,
+    StudioLogoComponent,
+  ],
   host: { class: 'flex h-dvh overflow-hidden' },
 })
 export class AppComponent {
-  protected sketches = httpResource<SketchSummary[]>(() => '/api/sketches');
-  protected selectedKey = signal<string | null>(null);
+  private http = inject(HttpClient);
 
-  private all = computed(() => this.sketches.value() ?? []);
+  private location = inject(PlatformLocation);
+  protected design = httpResource<DesignSummary>(() => '/api/design');
+  private selectedKey = signal<string | null>(decodeURIComponent(this.location.hash.slice(1)) || null);
+  protected refusal = signal<string | null>(null);
 
-  protected products = computed(() => [...new Set(this.all().map((sketch) => sketch.product))]);
+  private sketches = computed(() => this.design.value()?.sketches ?? []);
+  private parts = computed(() => this.design.value()?.parts ?? []);
 
-  public selected = computed(() => {
-    const all = this.all();
+  protected products = computed(() => [
+    ...new Set([...this.sketches(), ...this.parts()].map((entry) => entry.product)),
+  ]);
 
-    return all.find((sketch) => keyOf(sketch) === this.selectedKey()) ?? all[0] ?? null;
+  public selectedSketch = computed(() => {
+    const key = this.selectedKey();
+    const sketches = this.sketches();
+
+    if (key === null) return sketches[0] ?? null;
+
+    return sketches.find((sketch) => keyOf(sketch) === key) ?? null;
   });
 
-  protected shown = computed(() => {
-    const sketch = this.selected();
+  protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.selectedKey()) ?? null);
 
-    return sketch ? [sketch] : [];
+  protected partDirection = computed(() => {
+    const part = this.selectedPart();
+
+    return part ? partDirectionOf(part) : null;
   });
 
-  protected product = computed(() => this.selected()?.product ?? '');
+  protected product = computed(() => (this.selectedSketch() ?? this.selectedPart())?.product ?? '');
 
   protected tree = computed<SketchTreeGroup[]>(() =>
     this.products().map((product) => ({
       label: product,
-      items: this.all()
-        .filter((sketch) => sketch.product === product)
-        .map((sketch) => ({
-          key: keyOf(sketch),
-          label: sketch.target ?? sketch.id,
-          status: TREE_STATUS[sketch.status ?? ''],
-          selected: sketch === this.selected(),
-        })),
+      items: [
+        ...this.sketches()
+          .filter((sketch) => sketch.product === product)
+          .map((sketch) => ({
+            key: keyOf(sketch),
+            label:
+              this.sketches().filter((other) => other.product === product && other.target === sketch.target).length >
+                1 || !sketch.target
+                ? `${sketch.target ?? sketch.id} · ${sketch.id}`
+                : sketch.target,
+            status: TREE_STATUS[sketch.status ?? ''],
+            selected: sketch === this.selectedSketch(),
+          })),
+        ...this.parts()
+          .filter((part) => part.product === product)
+          .map((part) => ({
+            key: partKeyOf(part),
+            label: `${part.part} · gemergt`,
+            selected: part === this.selectedPart(),
+          })),
+      ],
     })),
   );
 
-  protected pickProduct(product: string) {
-    const first = this.all().find((sketch) => sketch.product === product);
+  constructor() {
+    effect(() => {
+      const key = this.selectedKey();
 
-    if (first) this.selectedKey.set(keyOf(first));
+      if (key) this.location.replaceState(null, '', '#' + encodeURIComponent(key));
+    });
+
+    const events = new EventSource('/api/events');
+
+    events.onmessage = () => this.design.reload();
+    inject(DestroyRef).onDestroy(() => events.close());
+  }
+
+  protected select(key: string) {
+    this.refusal.set(null);
+    this.selectedKey.set(key);
+  }
+
+  protected pickProduct(product: string) {
+    const first =
+      this.sketches().find((sketch) => sketch.product === product) ??
+      this.parts().find((part) => part.product === product);
+
+    if (!first) return;
+    this.select('id' in first ? keyOf(first) : partKeyOf(first));
+  }
+
+  protected roundNotes(sketch: SketchSummary, round: string) {
+    return sketch.notes.filter((note) => note.round === round);
+  }
+
+  protected directionNotes(sketch: SketchSummary, direction: string) {
+    return sketch.notes.filter((note) => note.direction === direction);
+  }
+
+  protected writeNote(sketch: SketchSummary, note: NoteBody) {
+    const { point, ...rest } = note;
+
+    this.act({ url: '/api/note', sketch, body: point ? { ...rest, point } : rest });
+  }
+
+  protected startRound(sketch: SketchSummary) {
+    this.act({ url: '/api/round', sketch });
+  }
+
+  protected pick(sketch: SketchSummary, direction: string) {
+    this.act({ url: '/api/pick', sketch, body: { direction } });
+  }
+
+  protected merge(sketch: SketchSummary) {
+    const part = (sketch.target ?? '').split('@')[0] ?? '';
+
+    this.act({
+      url: '/api/merge',
+      sketch,
+      done: () => this.selectedKey.set(partKeyOf({ product: sketch.product, part })),
+    });
+  }
+
+  private act(action: { url: string; sketch: SketchSummary; body?: object; done?: () => void }) {
+    const { url, sketch, body, done } = action;
+
+    this.refusal.set(null);
+    this.http
+      .post<ActionReply>(url, { product: sketch.product, sketch: sketch.id, ...body })
+      .pipe(
+        tap(() => {
+          done?.();
+          this.design.reload();
+        }),
+        catchError((error: HttpErrorResponse) => {
+          this.refusal.set((error.error as ActionReply | null)?.reason ?? 'Die Aktion ist fehlgeschlagen.');
+
+          return EMPTY;
+        }),
+      )
+      .subscribe();
   }
 }

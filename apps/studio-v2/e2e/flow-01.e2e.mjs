@@ -1,0 +1,303 @@
+import { spawn } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const workspace = fileURLToPath(new URL('../../..', import.meta.url));
+const fixture = fileURLToPath(new URL('./fixture-project', import.meta.url));
+const config = resolve(workspace, process.env['STUDIO_V2_CONFIG'] ?? 'apps/studio-v2/vite.config.mts');
+const port = Number(process.env['STUDIO_V2_E2E_PORT'] ?? 4531);
+const shots = process.env['STUDIO_V2_E2E_SHOTS'] ?? null;
+const base = `http://127.0.0.1:${port}`;
+const scratch = join(workspace, 'tmp', `studio-v2-flow01-${process.pid}`);
+const design = join(scratch, '.ethlete', 'design');
+
+const CASES = [
+  {
+    product: 'tomflix',
+    sketch: 'foundations-farben',
+    notes: [
+      { on: 'direction', direction: 'a', text: 'Die Flächen dunkler, das Rot bleibt.' },
+      { on: 'cell', direction: 'b', text: 'Hier fehlt der Kontrast.' },
+    ],
+    added: ['d', 'e'],
+  },
+  {
+    product: 'farn',
+    sketch: 'components-plant-card',
+    notes: [{ on: 'round', round: 'r1', text: 'Alle drei mit Pflegeangabe zeigen.' }],
+    added: ['d', 'e', 'f'],
+  },
+];
+
+const EXPECTED_STEPS = ['startet Runde 2', 'baut Feedback ein', 'zeichnet d'];
+
+const drawnDirection = (product) => `import { Component, ViewEncapsulation } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-round-two-d',
+  template: '<p class="round-two">Runde 2 ${product} d</p>',
+  encapsulation: ViewEncapsulation.None,
+  styles: 'et-variant-round-two-d { display: block; padding: 16px; font: 14px sans-serif; }',
+})
+export default class RoundTwoDComponent {}
+`;
+
+const brokenDirection = `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-round-two-d',
+  template: '<p>Runde 2</p>',
+})
+export default class RoundTwoDComponent {
+`;
+
+const failures = [];
+const expect = (ok, message) => {
+  if (!ok) failures.push(message);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${message}`);
+};
+
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const sketchDir = ({ product, sketch }) => join(design, product, 'sketches', sketch);
+const notesOf = (product) => {
+  const dir = join(design, product, 'comments');
+
+  return existsSync(dir)
+    ? readdirSync(dir).map((name) => ({ file: join(dir, name), note: readJson(join(dir, name)) }))
+    : [];
+};
+
+const waitFor = async (check, what, timeout = 20000) => {
+  for (const started = Date.now(); Date.now() - started < timeout; await new Promise((r) => setTimeout(r, 100))) {
+    if (await check()) return true;
+  }
+  expect(false, `timed out: ${what}`);
+  throw new Error(`timed out: ${what}`);
+};
+
+const startServer = async () => {
+  const vite = join(workspace, 'node_modules', '.bin', 'vite');
+  const server = spawn(
+    vite,
+    ['--config', config, '--host', '127.0.0.1', '--port', String(port), '--strictPort', '--bypass-lock'],
+    {
+      cwd: workspace,
+      env: { ...process.env, STUDIO_V2_PROJECT: scratch },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
+    },
+  );
+  let log = '';
+  server.stdout.on('data', (chunk) => (log += chunk));
+  server.stderr.on('data', (chunk) => (log += chunk));
+  await waitFor(
+    () => {
+      if (server.exitCode !== null) throw new Error(`server exited:\n${log}`);
+      return fetch(`${base}/`).then(
+        (res) => res.ok,
+        () => false,
+      );
+    },
+    `server on :${port}\n${log}`,
+    60000,
+  );
+  server.on('exit', () => log && !serverStopping && console.log(log));
+  return server;
+};
+
+let serverStopping = false;
+
+const stopServer = async (server) => {
+  serverStopping = true;
+  if (server.exitCode !== null) return;
+  const exited = new Promise((done) => server.once('exit', done));
+  process.kill(-server.pid, 'SIGTERM');
+  const timer = setTimeout(() => process.kill(-server.pid, 'SIGKILL'), 5000);
+  await exited;
+  clearTimeout(timer);
+};
+
+const playCase = async (page, testCase, index) => {
+  const { product } = testCase;
+  const dir = sketchDir(testCase);
+  const target = readJson(join(dir, 'sketch.json')).target;
+
+  await page
+    .locator(`nav button[aria-label="${target}"], nav button[aria-label="${target} · ${testCase.sketch}"]`)
+    .click();
+  await page.locator('h2', { hasText: target }).waitFor();
+
+  for (const note of testCase.notes) {
+    if (note.on === 'round') {
+      const round = page.locator(`[data-round="${note.round}"]`);
+      await round.getByRole('button', { name: 'Notiz zur Runde' }).click();
+      await round.locator('[data-note-field]').first().fill(note.text);
+      await round.getByRole('button', { name: 'Notiz speichern' }).first().click();
+    } else {
+      const cell = page.locator(`et-direction-cell[data-direction="${note.direction}"]`);
+      await cell.getByRole('button', { name: 'Notiz zur Richtung' }).click();
+      if (note.on === 'cell') await cell.locator('[data-note-place]').click({ position: { x: 20, y: 30 } });
+      await cell.locator('[data-note-field]').fill(note.text);
+      await cell.getByRole('button', { name: 'Notiz speichern' }).click();
+    }
+    await page.locator('[data-note]', { hasText: note.text }).waitFor();
+  }
+
+  const written = notesOf(product).filter(({ note }) => note.sketch?.target === target);
+  expect(written.length === testCase.notes.length, `${product}: ${testCase.notes.length} note file(s) written`);
+  for (const note of testCase.notes) {
+    const file = written.find((entry) => entry.note.text === note.text)?.note;
+    const shape =
+      note.on === 'round'
+        ? file?.sketch.whole === true && file.sketch.round === note.round
+        : note.on === 'direction'
+          ? file?.sketch.whole === true && file.sketch.variant === note.direction && !file.point
+          : !file?.sketch.whole &&
+            file?.sketch.variant === note.direction &&
+            Math.abs((file.point?.x ?? -9) - 20) <= 1 &&
+            Math.abs((file.point?.y ?? -9) - 30) <= 1;
+    expect(
+      Boolean(shape && file.part === target && file.state === 'rest'),
+      `${product}: ${note.on} note in the comment format ${JSON.stringify(file?.point ?? null)}`,
+    );
+  }
+
+  await page.getByRole('button', { name: 'Neue Runde' }).click();
+  await page.locator('[data-round="r2"] et-direction-cell').first().waitFor();
+
+  const started = readJson(join(dir, 'sketch.json'));
+  expect(started.rounds.at(-1)?.key === 'r2', `${product}: sketch.json has round r2`);
+  expect(
+    started.roundRequest?.comments.length === testCase.notes.length,
+    `${product}: roundRequest names the ${testCase.notes.length} note(s)`,
+  );
+  expect(
+    testCase.added.every(
+      (key) => started.variantInfo[key]?.round === 'r2' && existsSync(join(dir, key, 'direction.component.ts')),
+    ),
+    `${product}: round r2 folders ${testCase.added.join(', ')}`,
+  );
+
+  for (const { file, note } of written)
+    writeFileSync(
+      file,
+      JSON.stringify(
+        { ...note, addressed: { by: 'agent', reason: 'round', addressedAt: new Date().toISOString(), round: 'r2' } },
+        null,
+        2,
+      ) + '\n',
+    );
+  await page.locator('[data-progress] [aria-current="step"]', { hasText: 'baut Feedback ein' }).waitFor();
+
+  const entry = join(dir, 'd', 'direction.component.ts');
+  writeFileSync(entry, brokenDirection);
+  await page.locator('[data-progress] [aria-current="step"]', { hasText: 'fixt Fehler in d' }).waitFor();
+  const redLine = await page.locator('[data-progress]').innerText();
+  expect(
+    !/error|fehler:|expected|unexpected|TS\d|\.ts\b/iu.test(redLine.replace('fixt Fehler in d', '')),
+    `${product}: progress line shows no compiler text`,
+  );
+  if (shots && index === 0)
+    await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-progress.png` });
+
+  writeFileSync(entry, drawnDirection(product));
+  const cellD = page.locator('et-direction-cell[data-direction="d"]');
+  await cellD.getByText(`Runde 2 ${product} d`).waitFor();
+  await waitFor(
+    async () =>
+      (await page.locator('[data-progress] li:not([aria-hidden])').allInnerTexts()).join(' | ') ===
+      EXPECTED_STEPS.join(' | '),
+    `${product}: progress steps ${EXPECTED_STEPS.join(' | ')}`,
+  );
+  expect(true, `${product}: progress steps ${EXPECTED_STEPS.join(' | ')}`);
+
+  expect(
+    (await page.locator('[data-round="r1"] et-direction-cell').getByRole('button', { name: 'Auswählen' }).count()) ===
+      0,
+    `${product}: round 1 directions cannot be picked`,
+  );
+  await cellD.getByRole('button', { name: 'Auswählen' }).click();
+  await cellD.locator('[data-picked]').waitFor();
+  expect(readJson(join(dir, 'sketch.json')).direction?.variant === 'd', `${product}: sketch.json records direction d`);
+  expect(!existsSync(join(design, product, target, 'direction.component.ts')), `${product}: the pick merges nothing`);
+
+  await page.getByRole('button', { name: 'Mergen' }).click();
+  await page.locator('[data-merged]').waitFor();
+  await page.getByText(`Runde 2 ${product} d`).waitFor();
+
+  const merged = readJson(join(design, product, 'merged.json'))[target];
+  const partFile = join(design, product, target, 'direction.component.ts');
+  expect(
+    existsSync(partFile) && readFileSync(partFile, 'utf8') === drawnDirection(product),
+    `${product}: part folder holds direction d`,
+  );
+  expect(
+    merged?.variant === 'd' && merged.decidedBy === 'user' && /^[0-9a-f]{16}$/u.test(merged.hash) && Boolean(merged.at),
+    `${product}: merged.json records ${target}`,
+  );
+  expect(!existsSync(dir), `${product}: sketch folder deleted`);
+  if (shots) await page.screenshot({ path: `${shots}-merged-${product}.png` });
+};
+
+mkdirSync(join(workspace, 'tmp'), { recursive: true });
+cpSync(fixture, scratch, { recursive: true });
+cpSync(sketchDir(CASES[0]), `${sketchDir(CASES[0])}-zweit`, { recursive: true });
+
+let server = null;
+let browser = null;
+let page = null;
+const consoleLines = [];
+const errors = [];
+
+try {
+  server = await startServer();
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page.on('pageerror', (error) => errors.push(String(error)));
+  page.on(
+    'console',
+    (message) => message.type() !== 'debug' && consoleLines.push(`${message.type()}: ${message.text()}`),
+  );
+  await page.goto(`${base}/`);
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+
+  const labels = await page
+    .locator('nav li button')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')));
+  expect(new Set(labels).size === labels.length, `tree rows are distinct: ${labels.join(' | ')}`);
+
+  for (const [index, testCase] of CASES.entries()) await playCase(page, testCase, index);
+
+  const merged = await page
+    .locator('nav li button')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')));
+  expect(
+    merged.filter((label) => label?.endsWith(' · gemergt')).length >= CASES.length &&
+      new Set(merged).size === merged.length,
+    `merged parts have their own rows: ${merged.join(' | ')}`,
+  );
+} catch (error) {
+  failures.push(String(error));
+  console.log(`FAIL ${error}`);
+  const line = await page
+    ?.locator('[data-progress]')
+    .innerText({ timeout: 1000 })
+    .catch(() => 'none');
+  console.log(`progress line at the failure: ${line}`);
+  const cells = await page
+    ?.locator('et-direction-cell[data-direction="d"]')
+    .allInnerTexts()
+    .catch(() => []);
+  console.log(`console at the failure:\n${consoleLines.slice(-8).join('\n').slice(0, 1500)}`);
+  console.log(`cells at the failure: ${cells?.join(' || ').replace(/\s+/gu, ' ').slice(0, 600)}`);
+} finally {
+  await browser?.close();
+  if (server) await stopServer(server);
+  rmSync(scratch, { recursive: true, force: true });
+}
+
+expect(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+console.log(failures.length ? `${failures.length} failure(s)` : 'flow 01 passed');
+process.exit(failures.length ? 1 : 0);

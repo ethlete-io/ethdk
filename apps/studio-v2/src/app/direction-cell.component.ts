@@ -1,51 +1,108 @@
 import { NgComponentOutlet } from '@angular/common';
 import {
+  booleanAttribute,
   Component,
+  computed,
   CSP_NONCE,
   effect,
   ElementRef,
   inject,
   Injector,
   input,
+  output,
   resource,
+  signal,
   Type,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
+import { BUTTON_IMPORTS } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { directionThemeInjector, DirectionThemes, directionThemeStyles } from './direction-themes';
-import { DirectionSummary } from './sketch.types';
+import { NoteBoxComponent } from './notes/note-box.component';
+import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
+
+export type DirectionNote = { text: string; point: NotePoint | null };
 
 @Component({
   selector: 'et-direction-cell',
   template: `
-    <h3
-      class="m-0 self-start rounded-full px-space-2 py-0.5 font-ui-medium text-ui-xs text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
-      data-sk-head-name
-    >
-      <span class="block cap-trim">{{ direction().key }}</span>
-    </h3>
-    <div class="relative min-w-60 self-start bg-et-surface-background" data-sk-frame>
+    <div class="flex items-center gap-space-2">
+      <h3
+        class="m-0 self-start rounded-full px-space-2 py-0.5 font-ui-medium text-ui-xs text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+        data-sk-head-name
+      >
+        <span class="block cap-trim">{{ label() ?? direction().key }}</span>
+      </h3>
+      @if (picked()) {
+        <span class="text-ui-xs text-et-surface-text-muted" data-picked>gewählt</span>
+      } @else if (pickable()) {
+        <button (click)="choose.emit()" et-button type="button" size="sm" variant="outline" color="surface">
+          Auswählen
+        </button>
+      }
+      @if (notable() && !noteOpen()) {
+        <button (click)="startNote()" et-button type="button" size="sm" variant="outline" color="surface">
+          Notiz zur Richtung
+        </button>
+      }
+    </div>
+    <div class="relative w-fit self-start bg-et-surface-background" data-sk-frame>
       @if (!direction().entry) {
-        <p class="m-0 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
+        <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
       } @else if (component.error()) {
-        <p class="m-0 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ component.error() }}</p>
+        <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ component.error() }}</p>
       } @else if (component.value(); as loaded) {
         <div #themeScope>
           <ng-container *ngComponentOutlet="loaded.type; injector: loaded.injector" />
         </div>
       }
+      @for (point of points(); track $index) {
+        <span
+          [style.left.px]="point.x"
+          [style.top.px]="point.y"
+          class="pointer-events-none absolute size-space-2 -translate-1/2 rounded-full bg-et-tone-fill shadow-[0_0_0_2px_var(--et-surface-background)]"
+          data-note-point
+        ></span>
+      }
       <span
         class="pointer-events-none absolute inset-0 shadow-[0_0_0_0.1rem_var(--et-surface-border)]"
         data-frame-border
       ></span>
+      @if (placing()) {
+        <button
+          (click)="place($event)"
+          class="absolute inset-0 size-full cursor-crosshair p-0"
+          aria-label="Stelle für die Notiz markieren"
+          data-note-place
+          et-button
+          type="button"
+          variant="transparent"
+          color="surface"
+        ></button>
+      }
     </div>
+    @if (notable()) {
+      <et-note-box
+        [(open)]="noteOpen"
+        [notes]="notes()"
+        [hint]="
+          point() ? 'Die Notiz gilt der markierten Stelle.' : 'Ein Klick in die Zeichnung heftet sie an eine Stelle.'
+        "
+        (save)="saveNote($event)"
+        (dismiss)="stopPlacing()"
+        label="Notiz zur Richtung"
+        externalTrigger
+      />
+    }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgComponentOutlet],
+  imports: [NgComponentOutlet, BUTTON_IMPORTS, NoteBoxComponent],
   host: {
     class:
       'flex min-w-0 flex-col gap-space-5 rounded-control-md p-space-3 data-selected:shadow-[0_0_0_2px_var(--et-tone-fill)]',
+    '[attr.data-selected]': 'picked() ? "" : null',
+    '[attr.data-direction]': 'direction().key',
   },
 })
 export class DirectionCellComponent {
@@ -54,25 +111,48 @@ export class DirectionCellComponent {
   private nonce = inject(CSP_NONCE, { optional: true });
 
   public direction = input.required<DirectionSummary>();
+  public label = input<string | null>(null);
+  public pickable = input(false);
+  public picked = input(false);
+  public notable = input(false, { transform: booleanAttribute });
+  public notes = input<NoteSummary[]>([]);
+
+  public choose = output();
+  public note = output<DirectionNote>();
 
   private themeScope = viewChild<ElementRef<HTMLElement>>('themeScope');
 
+  protected placing = signal(false);
+  protected noteOpen = signal(false);
+  protected point = signal<NotePoint | null>(null);
+
+  protected points = computed(() => {
+    const placed = this.point();
+    const saved = this.notes().flatMap((note) => (note.point ? [note.point] : []));
+
+    return placed ? [...saved, placed] : saved;
+  });
+
   protected component = resource({
-    params: () => this.direction().entry ?? undefined,
+    params: () => {
+      const { entry, revision } = this.direction();
+
+      return entry ? { entry, revision } : undefined;
+    },
     loader: ({ params }) =>
-      import(/* @vite-ignore */ `/@fs${params}`).then(
-        (module: { default: Type<unknown>; themes?: DirectionThemes }) => ({
-          type: module.default,
-          themes: module.themes ?? null,
-          injector: module.themes ? directionThemeInjector(module.themes, this.parentInjector) : this.parentInjector,
-        }),
-      ),
+      import(
+        /* @vite-ignore */ `/@fs${params.revision ? params.entry.replace(/\.ts$/u, `.rev-${params.revision}.ts`) : params.entry}`
+      ).then((module: { default: Type<unknown>; themes?: DirectionThemes }) => ({
+        type: module.default,
+        themes: module.themes ?? null,
+        injector: module.themes ? directionThemeInjector(module.themes, this.parentInjector) : this.parentInjector,
+      })),
   });
 
   constructor() {
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
-      const themes = this.component.value()?.themes;
+      const themes = this.component.hasValue() ? this.component.value().themes : null;
 
       if (!scope || !themes) return;
 
@@ -83,5 +163,32 @@ export class DirectionCellComponent {
       this.renderer.insertBefore(scope, style, scope.firstChild);
       onCleanup(() => this.renderer.removeChild(scope, style));
     });
+  }
+
+  protected place(event: MouseEvent) {
+    if (!this.placing()) return;
+
+    const frame = ((event.currentTarget as HTMLElement).parentElement as HTMLElement).getBoundingClientRect();
+    const keyboard = event.detail === 0;
+
+    this.point.set({
+      x: Math.round(keyboard ? frame.width / 2 : event.clientX - frame.left),
+      y: Math.round(keyboard ? frame.height / 2 : event.clientY - frame.top),
+    });
+  }
+
+  protected startNote() {
+    this.noteOpen.set(true);
+    this.placing.set(true);
+  }
+
+  protected saveNote(text: string) {
+    this.note.emit({ text, point: this.point() });
+    this.stopPlacing();
+  }
+
+  protected stopPlacing() {
+    this.placing.set(false);
+    this.point.set(null);
   }
 }
