@@ -68,6 +68,9 @@ const unwrap = <T>(value: MaybeSignal<T>) => (isSignal(value) ? value() : value)
 
 const isZeroMargin = (margin: string | undefined) => !margin || /^(0(px|%)?\s*)+$/.test(margin.trim());
 
+// Display scaling makes a fully visible element report about 0.998; callers test `intersectionRatio !== 1`.
+const snapFullRatio = (ratio: number) => (ratio >= 0.995 ? 1 : ratio);
+
 export const signalElementIntersection = (el: SignalElementBindingType, options?: SignalElementIntersectionOptions) => {
   const { root: rootBinding, enabled, rootMargin, threshold, ...observerOptions } = options ?? {};
   const destroyRef = inject(DestroyRef);
@@ -89,12 +92,9 @@ export const signalElementIntersection = (el: SignalElementBindingType, options?
     for (const entry of entries) {
       const existingEntryIndex = currentValues.findIndex((v) => v.target === entry.target);
 
-      // Round the intersection ratio to the nearest 0.01 to avoid floating point errors and system scaling issues.
-      const roundedIntersectionRatio = Math.round(entry.intersectionRatio * 100) / 100;
-
       const intersectionEntry: IntersectionObserverEntryWithDetails = {
         boundingClientRect: entry.boundingClientRect,
-        intersectionRatio: roundedIntersectionRatio,
+        intersectionRatio: snapFullRatio(entry.intersectionRatio),
         intersectionRect: entry.intersectionRect,
         isIntersecting: entry.isIntersecting,
         rootBounds: entry.rootBounds,

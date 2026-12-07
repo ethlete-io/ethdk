@@ -110,6 +110,9 @@ export type CurrentElementVisibility = {
   elementRect: DOMRect;
 };
 
+// Display scaling makes a fully visible element report about 0.998; callers test `intersectionRatio !== 1`.
+const snapFullRatio = (ratio: number) => (ratio >= 0.995 ? 1 : ratio);
+
 export const isElementVisible = (options: IsElementVisibleOptions): CurrentElementVisibility | null => {
   const { container, element } = options;
 
@@ -151,8 +154,7 @@ export const isElementVisible = (options: IsElementVisibleOptions): CurrentEleme
     containerRect,
     elementRect,
 
-    // Round the intersection ratio to the nearest 0.01 to avoid floating point errors and system scaling issues.
-    intersectionRatio: Math.round(inlineIntersectionPercentage * blockIntersectionPercentage * 100) / 100,
+    intersectionRatio: snapFullRatio(inlineIntersectionPercentage * blockIntersectionPercentage),
   };
 };
 

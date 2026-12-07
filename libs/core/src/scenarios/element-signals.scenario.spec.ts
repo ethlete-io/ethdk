@@ -54,6 +54,16 @@ class ChatComponent {
 }
 
 @Component({
+  selector: 'et-scenario-carousel',
+  template: '<div #slide></div>',
+})
+class CarouselComponent {
+  watching = signal(false);
+  slide = viewChild.required<ElementRef<HTMLElement>>('slide');
+  intersections = signalElementIntersection(this.slide, { enabled: this.watching, threshold: 0.001 });
+}
+
+@Component({
   selector: 'et-scenario-rail',
   template: `
     @for (item of items(); track item) {
@@ -192,6 +202,68 @@ describe('element signal scenarios', () => {
 
     expect(chat.messageIntersections()).toEqual([]);
     expect(s.observedElements()).toEqual([loadMore]);
+
+    fixture.destroy();
+  });
+
+  it('preserves the ratio when a carousel slide crosses a 0.001 threshold in one observer entry', () => {
+    const s = scenario();
+    const Observer = globalThis.IntersectionObserver;
+    const ratio = 0.003;
+
+    globalThis.IntersectionObserver = class extends Observer {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super(
+          (entries, observer) =>
+            callback(
+              entries.map((entry) => ({ ...entry, intersectionRatio: ratio })),
+              observer,
+            ),
+          options,
+        );
+        expect(options?.threshold).toBe(0.001);
+      }
+    };
+
+    try {
+      const fixture = TestBed.createComponent(CarouselComponent);
+      const carousel = fixture.componentInstance;
+      s.flush();
+
+      const slide = carousel.slide().nativeElement;
+      slide.getBoundingClientRect = () => DOMRect.fromRect({ x: window.innerWidth, width: 1000, height: 100 });
+      carousel.watching.set(true);
+      s.flush();
+
+      expect(carousel.intersections()[0]).toMatchObject({ isIntersecting: false, intersectionRatio: 0 });
+
+      slide.getBoundingClientRect = () => DOMRect.fromRect({ x: window.innerWidth - 3, width: 1000, height: 100 });
+      s.intersect(slide, true);
+
+      expect(carousel.intersections()).toEqual([
+        expect.objectContaining({ target: slide, isIntersecting: true, isVisible: true, intersectionRatio: ratio }),
+      ]);
+
+      fixture.destroy();
+    } finally {
+      globalThis.IntersectionObserver = Observer;
+    }
+  });
+
+  it('preserves the ratio when a carousel slide is already slightly visible on observation', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(CarouselComponent);
+    const carousel = fixture.componentInstance;
+    s.flush();
+
+    const slide = carousel.slide().nativeElement;
+    slide.getBoundingClientRect = () => DOMRect.fromRect({ x: window.innerWidth - 3, width: 1000, height: 100 });
+    carousel.watching.set(true);
+    s.flush();
+
+    expect(carousel.intersections()).toEqual([
+      expect.objectContaining({ target: slide, isIntersecting: true, isVisible: true, intersectionRatio: 0.003 }),
+    ]);
 
     fixture.destroy();
   });
