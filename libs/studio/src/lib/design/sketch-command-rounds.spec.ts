@@ -435,8 +435,22 @@ export default definePart({
     });
     expect(holdTargetEndOf(held())).toBeNull();
 
-    expect(await write(target, 'discard', 'components/button', '--product', 'acme')).toBe(0);
+    expect(await write(target, 'discard', 'components/button', '--reason', 'dropped', '--product', 'acme')).toBe(0);
     expect(holdTargetEndOf(held())).toBe('discarded');
+  });
+
+  // flow-spec "## Discard": Verwerfen needs a reason (required field).
+  it('refuses sketch discard without a reason and keeps the sketch', async () => {
+    const target = acme();
+    const lines = output();
+    const dir = join(target, DESIGN_DIR, 'acme/sketches/elements-hero');
+
+    await write(target, 'new', 'elements/hero', '--variants', 'a', '--note', 'n', '--product', 'acme');
+
+    expect(await write(target, 'discard', 'elements/hero', '--product', 'acme')).toBe(1);
+    expect(lines.pop()).toContain('--reason');
+    expect(await write(target, 'discard', 'elements/hero', '--reason', '  ', '--product', 'acme')).toBe(1);
+    expect(existsSync(dir)).toBe(true);
   });
 
   it('refuses ready while a variant drops a state of the part', async () => {
@@ -1175,7 +1189,7 @@ export default definePart({
     expect(lines.pop()).toBe('components/button has no pick - the user picks a variant in Studio before a merge');
     expect(await write(target, 'rebase', 'components/button', '--product', 'acme')).toBe(0);
     expect(lines.pop()).toBe('components/button now compares with the product as it is');
-    expect(await write(target, 'discard', 'components/button', '--product', 'acme')).toBe(0);
+    expect(await write(target, 'discard', 'components/button', '--reason', 'dropped', '--product', 'acme')).toBe(0);
     expect(existsSync(join(target, DESIGN_DIR, 'acme/sketches/components-button'))).toBe(false);
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toBe('NO SKETCH on components/button in acme');
@@ -1274,7 +1288,7 @@ export default definePart({
     expect(
       await write(target, 'new', 'elements/hero@edit', '--variants', 'old,new', '--note', 'n', '--product', 'acme'),
     ).toBe(0);
-    expect(await write(target, 'discard', 'elements/hero@edit', '--product', 'acme')).toBe(1);
+    expect(await write(target, 'discard', 'elements/hero@edit', '--reason', 'dropped', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toMatch(
       /^EDIT-DISCARD-REFUSED: elements\/hero@edit .* pick old to undo the edit or new to keep it$/u,
     );

@@ -78,7 +78,7 @@ import { referenceLinesOf, referencePairOf, withReference } from './system/sketc
 import { coverPartProblemOf, editCovers } from './system/sketch/covered-diffs';
 import { unviewedShotLinesOf, VariantChange } from './system/sketch/viewed-shots';
 import { addedDemoBackdropsOf, addedMissingStatesOf, addedUndeclaredControlsOf } from './system/complete';
-import { discardSketch } from './system/sketch/discard-sketch';
+import { discardReasonOf, discardSketch } from './system/sketch/discard-sketch';
 import { mergeSketch } from './system/sketch/merge';
 import { embedderCheckAroundMerge } from './system/sketch/merge-embedders';
 import {
@@ -2906,7 +2906,16 @@ const discarded = (context: Context) =>
 
     if (refused) return fail(refused);
 
-    const problem = discardSketch({ target: context.target, sketch, author: authorOf(context.args) ?? undefined });
+    const asked = discardReasonOf(context.args.values['--reason']);
+
+    if ('refusal' in asked) return fail(asked.refusal);
+
+    const problem = discardSketch({
+      target: context.target,
+      sketch,
+      author: authorOf(context.args) ?? undefined,
+      reason: asked.reason,
+    });
 
     if (problem) return fail(problem);
 

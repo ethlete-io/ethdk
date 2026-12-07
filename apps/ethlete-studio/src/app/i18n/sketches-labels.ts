@@ -22,6 +22,8 @@ export const SKETCHES_LABELS = {
     question: (part: string) => `Skizze ${part} verwerfen?`,
     note: 'Alle Varianten der Skizze gehen verloren.',
     confirm: 'Verwerfen',
+    reasonLabel: 'Grund',
+    reasonPlaceholder: 'Warum wird die Skizze verworfen?',
   },
   mergeConfirm: {
     label: 'Variante übernehmen',

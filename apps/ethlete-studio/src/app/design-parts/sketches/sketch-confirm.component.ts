@@ -1,5 +1,5 @@
-import { Component, input, output, ViewEncapsulation } from '@angular/core';
-import { BUTTON_IMPORTS, OverlayCloseDirective } from '@ethlete/components';
+import { Component, computed, input, output, signal, ViewEncapsulation } from '@angular/core';
+import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, OverlayCloseDirective, TEXTAREA_IMPORTS } from '@ethlete/components';
 import { injectSemanticColorTheme } from '@ethlete/core';
 import { SKETCHES_LABELS } from '../../i18n/sketches-labels';
 
@@ -7,6 +7,7 @@ export type SketchConfirmText = {
   question: string;
   note: string;
   confirm: string;
+  reason?: { label: string; placeholder: string };
 };
 
 @Component({
@@ -17,6 +18,12 @@ export type SketchConfirmText = {
         <span class="font-ui-strong wrap-anywhere text-et-surface-text">{{ text().question }}</span>
         <span class="text-et-surface-text-muted">{{ text().note }}</span>
       </div>
+      @if (text().reason; as reason) {
+        <et-form-field>
+          <et-label>{{ reason.label }}</et-label>
+          <et-textarea [(value)]="written" [placeholder]="reason.placeholder" rows="3" data-sk-confirm-reason />
+        </et-form-field>
+      }
       <div class="flex justify-end gap-space-2">
         <button
           et-button
@@ -31,7 +38,8 @@ export type SketchConfirmText = {
         </button>
         <button
           [color]="destructive() ? errorTheme() : undefined"
-          (click)="confirm.emit()"
+          [disabled]="!ready()"
+          (click)="confirm.emit(reason())"
           et-button
           type="button"
           variant="filled"
@@ -44,7 +52,7 @@ export type SketchConfirmText = {
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, OverlayCloseDirective],
+  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, OverlayCloseDirective, TEXTAREA_IMPORTS],
 })
 export class SketchConfirmComponent {
   protected errorTheme = injectSemanticColorTheme('error');
@@ -53,6 +61,10 @@ export class SketchConfirmComponent {
 
   public destructive = input(false);
 
-  public confirm = output();
+  public confirm = output<string>();
+
+  protected written = signal('');
+  protected reason = computed(() => this.written().trim());
+  protected ready = computed(() => !this.text().reason || this.reason() !== '');
   protected readonly LABELS = SKETCHES_LABELS.confirm;
 }

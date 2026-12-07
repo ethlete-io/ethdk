@@ -1617,11 +1617,12 @@ describe('the design server for sketches and comments', () => {
         rebase: expect.stringMatching(/ sketch rebase components\/card --product acme --by <model id>$/u),
       },
     });
-    expect(await ask('/__design/sketch-discard', sketchQuery, 'POST')).toMatchObject({
+    expect((await ask('/__design/sketch-discard', sketchQuery, 'POST')).status).toBe(400);
+    expect(await ask('/__design/sketch-discard', sketchQuery, 'POST', { reason: 'dropped' })).toMatchObject({
       status: 200,
       body: { discarded: 'components/card' },
     });
-    expect((await ask('/__design/sketch-discard', sketchQuery, 'POST')).status).toBe(404);
+    expect((await ask('/__design/sketch-discard', sketchQuery, 'POST', { reason: 'dropped' })).status).toBe(404);
   }, 120_000);
 
   // Lifecycle rule 7: the parent's merge waits on its open sub-sketch, and each sketch merges with its own click.
@@ -1693,7 +1694,7 @@ describe('the design server for sketches and comments', () => {
     expect(await ask('/__design/sketch-decision', heroQuery, 'POST', drop)).toMatchObject({ status: 422 });
     expect((await ask('/__design/sketch-decision', heroQuery, 'POST', { kind: 'drop-sub-sketch' })).status).toBe(400);
 
-    await ask('/__design/sketch-discard', '?product=acme&sketch=components/button', 'POST');
+    await ask('/__design/sketch-discard', '?product=acme&sketch=components/button', 'POST', { reason: 'dropped' });
 
     expect(await ask('/__design/sketches', `${heroQuery}&unchanged=no`)).toMatchObject({
       body: { sketches: [{ subSketchStates: [{ name: 'components/button', state: 'discarded' }] }] },

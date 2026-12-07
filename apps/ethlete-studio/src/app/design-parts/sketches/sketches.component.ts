@@ -322,7 +322,7 @@ export class SketchesComponent {
   public retry = output();
   public frameActivate = output<string | null>();
   public shellAction = output<ShellAction>();
-  public discard = output();
+  public discard = output<string>();
   public merge = output<string>();
   public dropSubSketch = output<string>();
   public seedChoice = output<SeedChoice>();
@@ -1391,10 +1391,15 @@ export class SketchesComponent {
     const { origin, row } = target;
     const { label, question, note, confirm } =
       kind === 'discard' ? this.LABELS.discardConfirm : this.LABELS.mergeConfirm;
+    const reason =
+      kind === 'discard'
+        ? { label: this.LABELS.discardConfirm.reasonLabel, placeholder: this.LABELS.discardConfirm.reasonPlaceholder }
+        : undefined;
     const text: SketchConfirmText = {
       question: row ? question(row.label ?? this.LABELS.variant(row.key), this.part()) : question(this.part(), ''),
       note,
       confirm,
+      ...(reason ? { reason } : {}),
     };
     const ref = this.overlay.open(SketchConfirmComponent, {
       origin,
@@ -1405,10 +1410,10 @@ export class SketchesComponent {
       bindings: [
         inputBinding('text', () => text),
         inputBinding('destructive', () => kind === 'discard'),
-        outputBinding('confirm', () => {
+        outputBinding<string>('confirm', (reason) => {
           ref.close();
           if (row) this.merge.emit(row.key);
-          else this.discard.emit();
+          else this.discard.emit(reason);
         }),
       ],
     });

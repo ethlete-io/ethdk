@@ -105,7 +105,7 @@ describe('design status and uncommitted design state', () => {
     const today = new Date().toISOString().slice(0, 10);
 
     expect(statusLines(target)).toEqual([
-      `SKETCH LEFTOVER acme elements-hero.edit: elements/hero@edit, in progress, created ${today}, by \`design check\` - its part matches HEAD, discard it: sketch discard elements/hero@edit --product acme --by <model id>`,
+      `SKETCH LEFTOVER acme elements-hero.edit: elements/hero@edit, in progress, created ${today}, by \`design check\` - its part matches HEAD, discard it: sketch discard elements/hero@edit --reason <why> --product acme --by <model id>`,
       `SKETCH UNTRACKED acme pages-home: pages/home, in progress, created ${today}, by \`design sketch open pages/home\` - commit it or discard it`,
       'SKETCH LEFTOVER acme components-gone: holds no sketch file - delete the folder',
     ]);

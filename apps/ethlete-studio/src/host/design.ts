@@ -795,9 +795,9 @@ export const requestRound$ = (address: SketchAddress): Observable<void> =>
     map(() => undefined),
   );
 
-/** Deletes the sketch with all its variants. */
-export const discardSketch$ = (address: SketchAddress): Observable<void> =>
-  designAnswer$<unknown>(sketchUrl({ ...address, path: 'sketch-discard' }), { method: 'POST' }).pipe(
+/** Deletes the sketch with all its variants; the host refuses a blank `reason`. */
+export const discardSketch$ = (address: SketchAddress, reason: string): Observable<void> =>
+  designAnswer$<unknown>(sketchUrl({ ...address, path: 'sketch-discard' }), postJson({ reason })).pipe(
     map(() => undefined),
   );
 

@@ -75,7 +75,7 @@ const FLAG_HELP: Record<string, string> = {
     "on pick: the quoted chat text that tells the agent to pick; recorded as the agent's own (--by), never as a person's",
   '--replace-note': "on merge: also write --note over each target part's note",
   '--reason':
-    'why; on reject of a variant that is rejected already it sets the reason of that rejection; stored with who wrote it; with --override or --product-only: why the part stays in the product, kept in sketch.json ownership',
+    'why; required on discard; on reject of a variant that is rejected already it sets the reason of that rejection; stored with who wrote it; with --override or --product-only: why the part stays in the product, kept in sketch.json ownership',
   '--until': 'what the pending change waits on: an open decision, a helper still to land',
   '--done': 'end the live report of the variant',
   '--reopen': 'on report or ready: move a ready sketch back to in progress; a picked one keeps its pick',

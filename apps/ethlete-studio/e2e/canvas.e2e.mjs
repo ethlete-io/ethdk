@@ -2287,6 +2287,7 @@ const CASES = [
         const opened = await openDiscardConfirm(page);
 
         if (!opened.ok) throw new Error(opened.detail);
+        await page.locator('[role="alertdialog"] textarea').fill('zu ähnlich');
         await page.locator('[role="alertdialog"] [data-sk-confirm]').click();
 
         return { ok: true };

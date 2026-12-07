@@ -130,8 +130,22 @@ const confirmed = async (button: HTMLButtonElement | undefined, fixture: Compone
   [...document.querySelectorAll<HTMLElement>('[data-sk-confirm]')].at(-1)?.click();
 };
 
-const discardConfirmed = (root: HTMLElement, fixture: ComponentFixture<unknown>) =>
-  confirmed(buttonNamed(root, 'Verwerfen'), fixture);
+const typeReason = async (fixture: ComponentFixture<unknown>, reason: string) => {
+  const field = [...document.querySelectorAll<HTMLTextAreaElement>('[role="alertdialog"] textarea')].at(-1);
+
+  if (!field) return;
+
+  field.value = reason;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  await fixture.whenStable();
+};
+
+const discardConfirmed = async (root: HTMLElement, fixture: ComponentFixture<unknown>, reason = 'zu ähnlich') => {
+  buttonNamed(root, 'Verwerfen')?.click();
+  await fixture.whenStable();
+  await typeReason(fixture, reason);
+  [...document.querySelectorAll<HTMLElement>('[data-sk-confirm]')].at(-1)?.click();
+};
 
 const buttonsLabelled = (root: HTMLElement, label: string) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].filter((button) => button.textContent?.trim() === label);
@@ -953,7 +967,7 @@ describe('SketchViewComponent', () => {
     await settle(fixture);
 
     fixture.componentInstance['merge']('b');
-    fixture.componentInstance['discard']();
+    fixture.componentInstance['discard']('zu ähnlich');
     await settle(fixture);
 
     expect(picks).toEqual([]);
@@ -1516,6 +1530,45 @@ describe('SketchViewComponent', () => {
     await settle(fixture);
 
     expect(asked.some((url) => url.includes('/__design/sketch-discard'))).toBe(true);
+  });
+
+  // flow-spec "## Discard": Verwerfen needs a reason (required field).
+  it('keeps Verwerfen disabled until a reason is typed', async () => {
+    const bodies: string[] = [];
+    const { fixture, root } = await render(SKETCH, (url, init) => {
+      if (url.includes('/__design/sketch-discard')) {
+        bodies.push(String(init?.body));
+
+        return json({});
+      }
+
+      return noComments(url);
+    });
+
+    buttonNamed(root, 'Verwerfen')?.click();
+    await fixture.whenStable();
+
+    const confirm = () => [...document.querySelectorAll<HTMLButtonElement>('[data-sk-confirm]')].at(-1);
+
+    expect(confirm()?.disabled).toBe(true);
+    expect(
+      document
+        .querySelector('[data-sk-confirm-reason]')
+        ?.closest('et-form-field')
+        ?.querySelector('et-label')
+        ?.textContent?.trim(),
+    ).toBe('Grund');
+
+    await typeReason(fixture, '   ');
+    expect(confirm()?.disabled).toBe(true);
+
+    await typeReason(fixture, ' zu ähnlich ');
+    expect(confirm()?.disabled).toBe(false);
+
+    confirm()?.click();
+    await settle(fixture);
+
+    expect(bodies).toEqual([JSON.stringify({ reason: 'zu ähnlich' })]);
   });
 
   it('keeps the Verwerfen confirm open when a new listing names the same sketch', async () => {

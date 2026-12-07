@@ -150,7 +150,7 @@ export const helpOf = (invocation: string) =>
     '  A sketch with several targets needs <layer>/<name>:<state> (a bare state exits 2); one target takes both.',
     '  No state clears them; a pick ends the cover.',
     '',
-    `${invocation} sketch merge <layer>/<name> [--note <reason> [--replace-note]] --by <model id> | sketch discard <layer>/<name> --by <model id>`,
+    `${invocation} sketch merge <layer>/<name> [--note <reason> [--replace-note]] --by <model id> | sketch discard <layer>/<name> --reason <why> --by <model id>`,
     '  Merge the variant the user picked, note --note in merged.json (the part note stays; --replace-note writes it',
     '  over), set madeBy (its authors) on the target, then check and',
     '  restore the old files on failure. Or drop the sketch. Both resolve the addressed comments on its variants and mark the open ones addressed;',

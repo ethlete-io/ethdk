@@ -101,7 +101,7 @@ describe('the SDK owner of a part sketch new opens', () => {
     expect(await write(target, 'merge', 'elements/hero', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toBe(waits);
 
-    expect(await write(target, 'discard', 'components/card', '--product', 'acme-base')).toBe(0);
+    expect(await write(target, 'discard', 'components/card', '--reason', 'dropped', '--product', 'acme-base')).toBe(0);
     expect(holdTargetEndOf(hero())).toBe('discarded');
   });
 });

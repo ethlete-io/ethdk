@@ -241,7 +241,7 @@ export const MCP_TOOLS: ToolSpec[] = [
     description: 'Drop a sketch. Studio runs it on the click of the user.',
     command: ['sketch', 'discard'],
     positional: [PART],
-    values: [BY],
+    values: [{ name: 'reason', flag: '--reason', description: 'Why the sketch is dropped; required.' }, BY],
   },
   {
     name: 'sketch_variant',

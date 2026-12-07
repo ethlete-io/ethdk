@@ -841,8 +841,17 @@ describe('SketchesComponent', () => {
     expect(discarded).not.toHaveBeenCalled();
 
     await open();
+
+    const field = [...document.querySelectorAll<HTMLTextAreaElement>('[role="alertdialog"] textarea')].at(-1);
+
+    if (field) {
+      field.value = 'zu ähnlich';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await fixture.whenStable();
+    }
+
     await press('[data-sk-confirm]');
-    expect(discarded).toHaveBeenCalledTimes(1);
+    expect(discarded).toHaveBeenCalledExactlyOnceWith('zu ähnlich');
   });
 
   it('offers no merge while the sketch is not ready', async () => {

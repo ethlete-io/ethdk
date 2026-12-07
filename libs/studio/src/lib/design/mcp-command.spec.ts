@@ -252,7 +252,7 @@ describe('et design mcp', () => {
       target,
       run,
       name: 'sketch_discard',
-      args: { part: 'elements/hero', by: 'claude-opus-5-5' },
+      args: { part: 'elements/hero', reason: 'dropped', by: 'claude-opus-5-5' },
     });
 
     expect(discarded.result.isError).toBe(false);

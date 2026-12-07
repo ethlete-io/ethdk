@@ -44,7 +44,7 @@ export const SKETCH_USAGE = [
   'sketch rebase-open --commit <rev> [--product <name>] [--json]',
   'sketch pick <layer>/<name> --variant <key> [--mandate <quoted chat text>] --by <model id> [--product <name>]',
   'sketch merge <layer>/<name> [--note <reason> [--replace-note]] [--variant <key> --allowed-by <plan ref>] --by <model id> [--product <name>]',
-  'sketch discard <layer>/<name> --by <model id> [--product <name>]',
+  'sketch discard <layer>/<name> --reason <why> --by <model id> [--product <name>]',
   'sketch reject <layer>/<name> --variant <key> [--reason <text>] --by designer [--product <name>]',
   'sketch reopen <layer>/<name> --variant <key> [--reason <text>] --by <model id | designer> [--product <name>]',
   'sketch recommend <layer>/<name> --variant <key> --by <model id> [--product <name>]',

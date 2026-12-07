@@ -330,7 +330,7 @@ const leftStaleEditLinesOf = (product: ResolvedProduct, parts: string[] | undefi
         ? [
             pickContradictsPart(product, sketch)
               ? `STALE EDIT SKETCH ${product.name} ${sketch.target}: ${partKeyOf(sketch)} matches HEAD, but ${pickedEditRemedyOf(product, sketch)}`
-              : `STALE EDIT SKETCH ${product.name} ${sketch.target}: ${partKeyOf(sketch)} matches HEAD - discard it: sketch discard ${sketch.target} --product ${product.name} --by <model id>`,
+              : `STALE EDIT SKETCH ${product.name} ${sketch.target}: ${partKeyOf(sketch)} matches HEAD - discard it: sketch discard ${sketch.target} --reason <why> --product ${product.name} --by <model id>`,
           ]
         : [],
     ),

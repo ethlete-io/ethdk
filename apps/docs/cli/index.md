@@ -897,6 +897,9 @@ comments on the variants become addressed. A merge leaves a thread open when it 
 last entry asks a question. `et design comment resolve-ended [--product <product>]` resolves the addressed
 comments whose sketch no longer exists.
 
+`sketch discard` needs `--reason <why>` and refuses a missing or blank one; Studio's Verwerfen asks for the same reason
+before it deletes the sketch.
+
 Token validation follows relative, `@shared/` and `@system/` imports through helpers and CSS
 imports. A variant's `shared/` overrides take precedence; unused sketch-shared files do not supply
 token definitions. Pixel comparisons for sketches use fresh rendering results on each request,

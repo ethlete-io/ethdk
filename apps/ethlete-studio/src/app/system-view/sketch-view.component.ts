@@ -301,7 +301,7 @@ const scrollOf = (data: unknown) =>
       (cameraChange)="camera.set($event); cameraChange.emit($event)"
       (moving)="moving.set($event)"
       (listWidthChange)="saveListWidth($event)"
-      (discard)="discard()"
+      (discard)="discard($event)"
       (merge)="merge($event)"
       (dropSubSketch)="dropSubSketch($event)"
       (seedChoice)="chooseSeed($event)"
@@ -1225,10 +1225,10 @@ export class SketchViewComponent {
     void saveListWidth(this.port(), width);
   }
 
-  protected discard() {
+  protected discard(reason: string) {
     const address = this.address();
 
-    this.run('discard', discardSketch$(address).pipe(tap(() => this.discardComplete.emit(address.sketch))));
+    this.run('discard', discardSketch$(address, reason).pipe(tap(() => this.discardComplete.emit(address.sketch))));
   }
 
   protected framePainted({

@@ -59,7 +59,7 @@ import { editAwaitsCommit } from './system/sketch/edit-awaits-commit';
 import { editDiscardRefusalOf, headSnapshotStamp, withHeadSnapshot } from './system/sketch/edit-sketch';
 import { editVariantInfoOf, withEditUnchanged } from './system/sketch/edit-summary';
 import { EDIT_NEW } from './system/sketch/edit-old-base';
-import { discardSketch } from './system/sketch/discard-sketch';
+import { discardReasonOf, discardSketch } from './system/sketch/discard-sketch';
 import { mergeRefusalOf } from './system/sketch/merge';
 import { mergeInWorker } from './system/sketch/merge-runner';
 import { DrawStates } from './system/accepted-pictures';
@@ -1130,13 +1130,18 @@ const mergeAnswerOf = async (options: {
   };
 };
 
-/** POST `?product=&sketch=`: deletes the sketch with all its variants, as `et design sketch discard` does. */
-export const sketchDiscardAnswer = withSketch('POST', ({ asked, product, sketch }) => {
+/** POST `?product=&sketch=`, body `{ reason }`: deletes the sketch with all its variants, as `et design sketch discard` does; a missing or blank reason is refused. */
+export const sketchDiscardAnswer = withSketch('POST', async ({ asked, product, sketch }) => {
   const refused = editDiscardRefusalOf(product, sketch);
 
   if (refused) return refusal({ status: 422, reason: 'edit-discard-refused', message: refused });
 
-  const problem = discardSketch({ target: asked.target, sketch });
+  const body = await bodyOf(asked.request);
+  const given = discardReasonOf(body?.['reason']);
+
+  if ('refusal' in given) return failure(400, given.refusal);
+
+  const problem = discardSketch({ target: asked.target, sketch, reason: given.reason });
 
   return problem ? failure(422, problem) : { status: 200, body: { discarded: sketch.target } };
 });
