@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, writeFileSync } from 'fs';
+import { cpSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +18,7 @@ import {
 import { subSketchProblemOf } from './system/sketch/sub-sketches';
 import { originOf } from './system/write-origin';
 
-const withSubSketch = async () => {
+const withSubSketch = async (sub = 'elements/hero') => {
   const target = mkdtempSync(join(tmpdir(), 'cli-discard-note-'));
 
   cpSync(join(__dirname, 'system/__fixtures__'), target, { recursive: true });
@@ -35,7 +35,28 @@ const withSubSketch = async () => {
   await cli('new', 'pages/home', '--variants', 'a,b');
   markSketchReady({ checkout: target, sketch: open('pages/home') });
   chooseDirection({ sketch: open('pages/home'), variant: 'a', origin: originOf('designer') });
-  await cli('new', 'elements/hero', '--variants', 'a', '--for', 'pages/home');
+  if (sub !== 'elements/hero') {
+    const name = sub.split('/')[1] ?? '';
+    const drawn = join(open('pages/home').dir, 'a', 'elements', name);
+
+    cpSync(join(productDir, 'elements', 'hero'), drawn, { recursive: true });
+    renameSync(join(drawn, 'hero.ts'), join(drawn, `${name}.ts`));
+    renameSync(join(drawn, 'hero.css'), join(drawn, `${name}.css`));
+    writeFileSync(
+      join(drawn, `${name}.ts`),
+      readFileSync(join(drawn, `${name}.ts`), 'utf8').replace('hero.css', `${name}.css`),
+    );
+  }
+
+  await cli(
+    'new',
+    sub,
+    '--variants',
+    'a',
+    '--for',
+    'pages/home',
+    ...(sub === 'elements/hero' ? [] : ['--product-only', '--reason', 'a hero look']),
+  );
 
   return { target, productDir, open };
 };
@@ -74,5 +95,20 @@ describe('the reason of a discarded sub-sketch', () => {
     expect(discardLinesOf(target).join('\n')).toContain(
       'DISCARDED acme pages/home: sub-sketch elements/hero - elements/hero was discarded: the hero belongs in the shell',
     );
+  });
+
+  // flow-spec Discard, bullet 3: the agent proposes the SDK part or "Ohne ... weiter" as the next step.
+  it('the discard output carries the SDK proposal', async () => {
+    const matched = await withSubSketch('elements/hero-button');
+
+    discardSketch({ target: matched.target, sketch: matched.open('elements/hero-button'), reason: 'use the SDK one' });
+
+    expect(discardLinesOf(matched.target).join('\n')).toContain('embed components/button instead');
+
+    const bare = await withSubSketch();
+
+    discardSketch({ target: bare.target, sketch: bare.open('elements/hero'), reason: 'not needed' });
+
+    expect(discardLinesOf(bare.target).join('\n')).toContain('"Ohne elements/hero weiter"');
   });
 });

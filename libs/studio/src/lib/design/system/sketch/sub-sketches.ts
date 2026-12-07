@@ -1,9 +1,12 @@
 import { existsSync } from 'fs';
 import { resolve } from 'path';
+import { readConfig } from '../../design-config';
+import { withLegacyProducts } from '../../legacy';
 import { writeDiscardNote } from '../comments/comment';
 import { productDirOf } from '../product';
-import { ResolvedProduct } from '../resolve-product';
+import { resolveProduct, ResolvedProduct } from '../resolve-product';
 import { WriteOrigin } from '../write-origin';
+import { endsInPartName, REUSABLE_LAYERS } from './sub-parts';
 import { sketchEndOf, untilSketchOf } from './merged-parts';
 import {
   liveVariantsOf,
@@ -243,6 +246,21 @@ export const seedStateOf = (sketch: Pick<Sketch, 'seed'>) =>
       }
     : null;
 
+const nextStepOf = (options: { target: string; product: string; sketch: Sketch }) => {
+  const { target, product, sketch } = options;
+  const entry = withLegacyProducts(target, readConfig(target) ?? {}).products?.[product];
+  const base = entry ? resolveProduct({ target, name: product, config: entry }).parts : [];
+  const names = sketch.targets ?? [sketch.target];
+  const matches = base
+    .filter((part) => part.origin !== 'product' && REUSABLE_LAYERS.has(part.layer))
+    .filter((part) => names.some((key) => endsInPartName(key.split('/')[1] ?? '', part.name)))
+    .map((part) => `${part.layer}/${part.name}`);
+
+  return matches.length > 0
+    ? `Propose to the user: embed ${matches.join(' or ')} instead - draw nothing before the answer.`
+    : `Propose to the user: continue without ${sketch.target} ("Ohne ${sketch.target} weiter") - draw nothing before the answer.`;
+};
+
 /**
  * Once the sub-sketch `sketch` of a parent is discarded: writes the user's `reason` as a comment on the parent and
  * lets the parent go on without it, back in progress for its agent to redraw. Does nothing for a sketch that is no
@@ -262,6 +280,12 @@ export const noteSubSketchDiscard = (options: { target: string; sketch: Sketch; 
 
   const name = product === sketch.product ? sketch.target : `${sketch.product}:${sketch.target}`;
 
-  writeDiscardNote({ sketch: parent, variant: seed.variant, discarded: name, reason });
+  writeDiscardNote({
+    sketch: parent,
+    variant: seed.variant,
+    discarded: name,
+    reason,
+    next: nextStepOf({ target, product, sketch }),
+  });
   dropSubSketch({ parent, name });
 };
