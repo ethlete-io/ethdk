@@ -1044,6 +1044,7 @@ export const COMPONENTS_CLASSES: readonly string[] = [
   'et-stat-tile-value',
   'et-stat-tile-value-skeleton',
   'et-stream-consent',
+  'et-stream-consent-actions',
   'et-stream-consent-card',
   'et-stream-consent-description',
   'et-stream-consent-heading',
