@@ -1,5 +1,5 @@
 import { existsSync } from 'fs';
-import { dirname, resolve } from 'path';
+import { dirname, relative, resolve } from 'path';
 import { partFilesOf } from '../product';
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { withProductLock } from '../product-lock';
@@ -262,22 +262,38 @@ export const recordMergeReason = (options: {
   });
 };
 
-/** What a sketch holds `hold.untilSketch` of at the start of a hold: its target and the `merged.json` hash of its part. */
+/**
+ * What a sketch holds `hold.untilSketch` of at the start of a hold: its target and the `merged.json` hash of its part.
+ * `<base>:<layer>/<name>` names a sketch on the product's base, kept with the base's folder relative to the product's.
+ */
 export const untilSketchOf = (options: {
   productDir: string;
   product: string;
   target: string;
+  base?: { name: string; dir: string } | null;
 }): NonNullable<SketchHold['untilSketch']> | string => {
-  const parsed = parseTarget(options.target);
+  const [holder, key] = options.target.includes(':') ? options.target.split(':', 2) : [undefined, options.target];
+
+  if (holder !== undefined && holder !== options.base?.name)
+    return `${holder} is not the base of ${options.product}${options.base ? ` - name a sketch on ${options.base.name} as ${options.base.name}:<layer>/<name>` : ''}`;
+
+  const parsed = parseTarget(key ?? '');
 
   if (typeof parsed === 'string') return parsed;
 
-  const found = findSketch({ productDir: options.productDir, product: options.product, sketch: parsed });
+  const onBase = holder !== undefined && options.base ? options.base : null;
+  const productDir = onBase ? onBase.dir : options.productDir;
+  const product = onBase ? onBase.name : options.product;
+  const found = findSketch({ productDir, product, sketch: parsed });
 
   if (found === null) return `no open sketch ${options.target} - hold with --until instead`;
   if (typeof found === 'string') return found;
 
-  return { target: found.target, mergedHash: readMerged(options.productDir)[found.targets[0] ?? ''] ?? null };
+  return {
+    target: found.target,
+    mergedHash: readMerged(productDir)[found.targets[0] ?? ''] ?? null,
+    ...(onBase ? { product, productDir: relative(options.productDir, productDir) } : {}),
+  };
 };
 
 /**
@@ -290,8 +306,9 @@ export const holdTargetEndOf = (sketch: Pick<Sketch, 'dir' | 'product' | 'hold'>
 
   if (!until || parsed === null || typeof parsed === 'string') return null;
 
-  const productDir = resolve(sketch.dir, '..', '..');
-  const found = findSketch({ productDir, product: sketch.product, sketch: parsed });
+  const ownDir = resolve(sketch.dir, '..', '..');
+  const productDir = until.productDir === undefined ? ownDir : resolve(ownDir, until.productDir);
+  const found = findSketch({ productDir, product: until.product ?? sketch.product, sketch: parsed });
 
   if (found !== null && typeof found !== 'string') return found.decision?.kind === 'discard' ? 'discarded' : null;
 

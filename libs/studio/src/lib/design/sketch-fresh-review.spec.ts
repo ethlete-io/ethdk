@@ -78,7 +78,19 @@ const sketch = (target: string, ...argv: string[]) =>
   designSketch({ target, argv: [...argv, '--product', 'acme', '--by', 'claude-opus-5-5'], invocation: 'et design' });
 
 const open = (target: string, part: string, variants: string, ...extra: string[]) =>
-  sketch(target, 'new', part, '--variants', variants, '--round', 'R', '--note', 'n', ...extra);
+  sketch(
+    target,
+    'new',
+    part,
+    '--variants',
+    variants,
+    '--round',
+    'R',
+    '--note',
+    'n',
+    ...(extra.includes('--override') ? [] : ['--product-only']),
+    ...extra,
+  );
 const found = (target: string) => {
   const sketchFile = findSketch({
     productDir: join(target, DESIGN_DIR, 'acme'),

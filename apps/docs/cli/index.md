@@ -713,10 +713,17 @@ elements/tag-list cannot target elements/tag (UPWARD-DEPENDENCY): elements may u
 `remove` deletes the target and its folder in every variant. It refuses the main target (the first one; discard the
 sketch instead) and a part that is no target of the sketch.
 
-A sketch of a part the product takes from its base (`et design sketch new components/button --product studio`)
-merges into the base: the part folder in the base, and the base's `merged.json`. `sketch new … --override` opens it as a
-product override instead, and the merge writes a product copy. When the product overrides the part already, `sketch new`
-refuses without one of two flags: `--override` sketches the product copy, and `--into-base` starts from the copy, merges
+In a product with a base, `sketch new` looks every target up in the base first, in the base's own folder, so a product
+override never hides the base part. A gap in a base part is a change sketch on that part, never a product copy:
+`et design sketch new components/input --product studio` refuses, names the base part and prints the command that opens
+the sketch on the base (`et design sketch new components/input --product sdk --variants a,b --by <model id>`). A new
+component or element whose name ends in a base part's name (`components/search-input`) is refused the same way. A new
+component or element needs its intent: a part every product may use opens on the base, and `--product-only` opens one
+for this product alone; the output names the flag. A base installed from a package (`@ethlete/components`) is changed in
+the checkout that ships it.
+
+`sketch new … --override` opens a base part as a product override instead, and the merge writes a product copy. When the
+product overrides the part already, `--override` sketches the product copy, and `--into-base` starts from the copy, merges
 into the base and removes the copy with its `merged.json` entry. A part of a built-in base takes `--override` only.
 
 A part holds one open sketch, or one per name: `sketch new components/card --name alt --variants x` opens a second one
@@ -735,6 +742,9 @@ A sketch goes to `ready` only when no change to it waits on anything. `et design
 "the radius token lands" --by <model id>` records the wait in `sketch.json`: a `ready` sketch goes back to in progress
 and leaves the merge queue, and `sketch ready` refuses with the `--until` text and the `et design sketch release <part> --by <name>` command. Make the change, then
 `et design sketch release components/button --by <model id>` removes the hold. `sketch list` and `sketch check` show it.
+A product change that needs a change of its base waits for the base sketch: `et design sketch hold elements/hero
+--until-sketch sdk:components/input --by <model id>`. While it holds, `sketch ready` and `sketch merge` refuse and name
+that sketch.
 
 `sketch ready` also refuses (rule `UNUSED`) while the files of a live variant, with the `shared/` files they import, keep
 an import nothing uses, a parameter a named function never reads, a parameter of a `shared/` function no call passes, or a

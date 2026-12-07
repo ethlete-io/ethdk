@@ -24,7 +24,7 @@ export const COMPLETE_USAGE =
   'complete <layer>/<name> [--variant <key> | --handoff] [--product <name>] | complete --handoff [--product <name>] | complete --request <layer>/<name>.<control>.<requirement> --reason <text> [--product <name>]';
 
 export const SKETCH_USAGE = [
-  'sketch new <layer>/<name> [<layer>/<name>…] --variants a,b --by <model id> [--like <layer>/<name>[:<variant>]] [--name <sketch name>] [--round <title>] [--note <what the user reads as the column head>] [--asks <state,state>] [--cases <state,state>] [--variant-note <variant>=<text>]… [--override | --into-base] [--ready] [--product <name>]',
+  'sketch new <layer>/<name> [<layer>/<name>…] --variants a,b --by <model id> [--like <layer>/<name>[:<variant>]] [--name <sketch name>] [--round <title>] [--note <what the user reads as the column head>] [--asks <state,state>] [--cases <state,state>] [--variant-note <variant>=<text>]… [--override | --into-base | --product-only] [--ready] [--product <name>]',
   'sketch cases <layer>/<name> [<state,state>] [--not <label> --reason <text>] --by <model id> [--product <name>]',
   'sketch reference <layer>/<name> [<state>=<image>] [--keeps <variant>] [--departs <what the user asked>] --by <model id> [--product <name>]',
   'sketch variant <layer>/<name> <variant>[,<variant>…] --from <variant> --by <model id> [--round <title> --note <why the running round lost> [--round-note <what the new round shows: the user reads it as the column head>] [--asks <state,state>]] [--product <name>]',
@@ -36,7 +36,7 @@ export const SKETCH_USAGE = [
   'sketch list [--product <name>] [--json]',
   'sketch report <layer>/<name> --variant <key> --by <model id> (<text> | --done) [--reopen] [--product <name>]',
   'sketch ready <layer>/<name> [--no-visible-change] [--reopen] --by <model id> [--product <name>]',
-  'sketch hold <layer>/<name> (--until <what the change waits on> | --until-sketch <layer>/<name>[@<sketch>]) --by <model id> [--product <name>]',
+  'sketch hold <layer>/<name> (--until <what the change waits on> | --until-sketch <sketch, as [<base>:]<layer>/<name>[@<sketch>]>) --by <model id> [--product <name>]',
   'sketch release <layer>/<name> --by <model id> [--product <name>]',
   'sketch check [<layer>/<name>] [--fix] [--no-visible-change] [--product <name>]',
   'sketch preview <layer>/<name> <variant> [--product <name>] [--json]',

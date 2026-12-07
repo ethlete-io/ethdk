@@ -49,6 +49,7 @@ import { CleanCopy, cleanCopyOf, contentsBelow } from './clean-copy';
 import {
   authorsOf,
   clearSketchReport,
+  heldProblemOf,
   rebaseOutsideImports,
   removeSketchDir,
   rejectedProblemOf,
@@ -493,10 +494,12 @@ const commitOrderRefusalOf = (options: {
   };
 };
 
-/** Why `sketch` cannot be merged as it stands - not ready, no valid pick, or a rejected pick - or `null` when it can. */
+/** Why `sketch` cannot be merged as it stands - held, not ready, no valid pick, or a rejected pick - or `null` when it can. */
 export const mergeRefusalOf = (options: { product: ResolvedProduct; sketch: Sketch }) => {
   const { product, sketch } = options;
+  const held = heldProblemOf(sketch);
 
+  if (held !== null) return held;
   if (sketch.status !== 'ready')
     return `${sketch.target} is ${sketch.status} - mark it ready before a merge: design sketch ready ${sketch.target} --by <model id> --product ${product.name}`;
 

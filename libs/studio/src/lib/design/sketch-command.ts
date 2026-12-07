@@ -2,6 +2,7 @@ import { SKETCH_USAGE } from './usage-lines';
 import { COMMAND_HELP, flagsOf, SketchCommandName, sketchUsageErrorOf, WRITES } from './sketch-usage';
 import { writeDesignFile } from './system/design-file';
 import { unusedInVariantOf } from './system/sketch/unused-closure';
+import { sdkRouteOf } from './system/sketch/sdk-owner';
 import { createHash } from 'crypto';
 import { existsSync, readFileSync, realpathSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
@@ -345,7 +346,20 @@ const opened = (context: Context) => {
   const override = args.flags.has('--override');
   const intoBase = args.flags.has('--into-base');
 
-  if (override && intoBase) return fail('pass --override or --into-base, not both');
+  const productOnly = args.flags.has('--product-only');
+
+  if ([override, intoBase, productOnly].filter(Boolean).length > 1)
+    return fail('pass one of --override, --into-base and --product-only');
+
+  const route = sdkRouteOf({
+    product,
+    keys: [named, ...others].flatMap((entry) => (typeof entry === 'string' ? [] : [partKeyOf(entry)])),
+    intent: override ? 'override' : intoBase ? 'into-base' : productOnly ? 'product-only' : undefined,
+    invocation: context.invocation ?? repoInvocation({ root: context.target, subcommand: 'design' }),
+    variants: args.values['--variants'] || 'a,b,c',
+  });
+
+  if ('refusal' in route) return fail(route.refusal);
 
   const budget =
     override && variants.length > 1
@@ -374,6 +388,7 @@ const opened = (context: Context) => {
 
   seedOverrideAtRest(sketch, statesOf(args.values['--asks']) ?? []);
   formatSketch({ target, sketch, variants: sketch.variants });
+  route.notes.forEach((line) => console.log(line));
   console.log(
     `${sketch.targets.join(', ')} in progress: ${relative(target, sketch.dir)} with ${sketch.variants.join(', ')}`,
   );
@@ -2053,12 +2068,12 @@ const held = (context: Context) =>
     const untilSketch =
       asked === undefined
         ? undefined
-        : untilSketchOf({ productDir: product.dir, product: product.name, target: asked });
+        : untilSketchOf({ productDir: product.dir, product: product.name, target: asked, base: product.base });
     const until = context.args.values['--until'] ?? (untilSketch ? `the sketch ${asked}` : undefined);
 
     if (context.args.positional.length !== 1 || until === undefined)
       return fail(
-        `usage: sketch hold <layer>/<name> (--until <what the change waits on> | --until-sketch <layer>/<name>[@<sketch>]) --by <model id> [--product <name>]`,
+        `usage: sketch hold <layer>/<name> (--until <what the change waits on> | --until-sketch <sketch, as [<base>:]<layer>/<name>[@<sketch>]>) --by <model id> [--product <name>]`,
       );
     if (typeof untilSketch === 'string') return fail(untilSketch);
 

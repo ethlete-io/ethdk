@@ -45,6 +45,7 @@ describe('sketch check on a variant left as the stub sketch new wrote', () => {
       argv: [
         'new',
         'components/stubbed',
+        '--product-only',
         '--variants',
         'a,b',
         '--round',

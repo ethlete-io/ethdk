@@ -91,8 +91,11 @@ export type SketchHold = {
   until: string;
   by: string;
   heldAt: string;
-  /** The sketch the hold waits on, `<layer>/<name>[@<sketch>]`, and its part's `merged.json` hash when the hold began. */
-  untilSketch?: { target: string; mergedHash: string | null };
+  /**
+   * The sketch the hold waits on, `<layer>/<name>[@<sketch>]`, and its part's `merged.json` hash when the hold began;
+   * on a sketch of the base also the base's name and its folder relative to the product's.
+   */
+  untilSketch?: { target: string; mergedHash: string | null; product?: string; productDir?: string };
 };
 
 /** A rebase after the merge of `merged` that could not port `parts` by itself; the sketch's agent ports `reasons` by hand. */
@@ -544,14 +547,17 @@ const isRounds = (value: unknown): value is SketchRound[] =>
   new Set(value.map((round: SketchRound) => round.key)).size === value.length;
 
 const isUntilSketch = (value: unknown) => {
-  const until = value as { target?: unknown; mergedHash?: unknown } | null;
+  const until = value as { target?: unknown; mergedHash?: unknown; product?: unknown; productDir?: unknown } | null;
 
   return (
     typeof until === 'object' &&
     until !== null &&
     typeof until.target === 'string' &&
     typeof parseTarget(until.target) !== 'string' &&
-    (until.mergedHash === null || typeof until.mergedHash === 'string')
+    (until.mergedHash === null || typeof until.mergedHash === 'string') &&
+    (until.product === undefined) === (until.productDir === undefined) &&
+    (until.product === undefined || typeof until.product === 'string') &&
+    (until.productDir === undefined || typeof until.productDir === 'string')
   );
 };
 

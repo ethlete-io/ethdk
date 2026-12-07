@@ -6,7 +6,7 @@ import { isEditSketch } from './merged-parts';
 import { SketchedProduct } from './overlay';
 import { Sketch, variantDirOf } from './sketch';
 
-const REUSABLE_LAYERS = new Set(['components', 'elements']);
+export const REUSABLE_LAYERS = new Set(['components', 'elements']);
 const COMPOSITION_LAYERS = new Set(['elements', 'pages']);
 
 /** The `<layer>/<name>` keys of the new parts `variant` builds that its agent marked as sub-parts. */
@@ -38,6 +38,9 @@ const wordsOf = (name: string) => name.split('-').map(singular);
 
 const endsWith = (words: string[], end: string[]) =>
   end.length <= words.length && end.every((word, index) => words[words.length - end.length + index] === word);
+
+/** Whether the part name `name` ends in the part name `existing`, singular or plural (`hero-badges` in `badge`). */
+export const endsInPartName = (name: string, existing: string) => endsWith(wordsOf(name), wordsOf(existing));
 
 const embeds = (part: ResolvedPart, existing: ResolvedPart) =>
   partDependenciesOf(part).some((imported) => partKeyOf(imported) === partKeyOf(existing)) ||

@@ -42,6 +42,10 @@ const FLAG_HELP: Record<string, string> = {
     'on a base part: merge into a product copy that overrides the base, not into the base; on a product override: sketch that copy',
   '--into-base':
     'on a part the product overrides: start from the product copy, merge into the base and remove the copy',
+  '--product-only':
+    'on a new component or element of a product with a base: the part is for this product alone; without it sketch new refuses and names the base part to change or the command that opens the new part in the base',
+  '--until-sketch':
+    'on hold: the open sketch the change waits on; <base>:<layer>/<name> names a sketch on the base, so a product change waits for the base change it needs',
   '--ready':
     'on new: run sketch ready (its gates are the check) right after opening the sketch; it fails when either refuses and the sketch stays in progress',
   '--ported':

@@ -425,6 +425,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
       target,
       'new',
       'components/new-part',
+      '--product-only',
       '--variants',
       'a,b',
       '--round',

@@ -470,7 +470,7 @@ describe('sketch target add', () => {
 
     expect(await acmeWrite(target, 'target', 'add', 'components/button', 'components/button')).toBe(1);
     expect(lines.pop()).toContain('targets components/button already');
-    expect(await acmeWrite(target, 'new', 'components/card', '--variants', 'a')).toBe(0);
+    expect(await acmeWrite(target, 'new', 'components/card', '--override', '--variants', 'a')).toBe(0);
     expect(await acmeWrite(target, 'target', 'add', 'components/button', 'components/card')).toBe(1);
     expect(lines.pop()).toContain('components/card already has an open sketch');
     expect(await acmeWrite(target, 'target', 'add', 'components/button', 'nonsense')).toBe(1);
@@ -550,7 +550,8 @@ describe('sketch new --name', () => {
     const target = acme();
     const lines = output();
     const sketches = join(target, DESIGN_DIR, 'acme/sketches');
-    const open = (...argv: string[]) => write(target, 'new', 'components/card', ...argv, '--product', 'acme');
+    const open = (...argv: string[]) =>
+      write(target, 'new', 'components/card', '--override', ...argv, '--product', 'acme');
 
     expect(await open('--variants', 'a')).toBe(0);
     expect(await open('--variants', 'x', '--name', 'alt')).toBe(0);
@@ -577,7 +578,7 @@ describe('a sketches folder that holds only generated tsconfigs', { timeout: 120
     const leftover = join(target, DESIGN_DIR, 'acme/sketches/pages-sketches.change-crop');
     const real = join(target, DESIGN_DIR, 'acme/sketches/components-card');
 
-    expect(await write(target, 'new', 'components/card', '--variants', 'a', '--product', 'acme')).toBe(0);
+    expect(await write(target, 'new', 'components/card', '--override', '--variants', 'a', '--product', 'acme')).toBe(0);
 
     mkdirSync(join(leftover, 'a'), { recursive: true });
     writeFileSync(join(leftover, 'tsconfig.json'), '{}');
