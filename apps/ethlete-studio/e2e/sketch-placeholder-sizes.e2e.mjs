@@ -35,6 +35,7 @@ const UNESTIMATED_STATES = new Set(['phone', 'no-poster-phone', 'no-logo-phone']
 const RELOAD_SETTLE_MS = 6000;
 const RELOAD_TIMEOUT_MS = 60000;
 const RECT_TOLERANCE_PX = 1;
+const HERO_LOGO_DELAY_MS = 2000;
 
 const fixtureCheckout = () => {
   const checkout = tempCheckout(root, 'studio-sketch-placeholder-sizes-e2e-');
@@ -360,6 +361,9 @@ const CASES = [
     warm: true,
     run: async (page) => {
       await page.waitForTimeout(PICTURE_DELAY_MS);
+      await page.route('**/a-knight-of-the-seven-kingdoms-2026-logo.png', (route) =>
+        setTimeout(() => route.continue().catch(() => undefined), HERO_LOGO_DELAY_MS),
+      );
       await installReloadSampler(page);
       await page.evaluate((flag) => localStorage.setItem(flag, 'on'), RELOAD_SAMPLER);
       await page.reload();

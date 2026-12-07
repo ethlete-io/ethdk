@@ -653,9 +653,13 @@ const drawFrame = async () => {
   };
 
   watchPlace(root, place);
-  // A size measured in the fallback font is reported first and replaced once the web font loads, so the cell that
-  // shows this frame would resize with no input.
-  await document.fonts.ready;
+  // Reporting before fonts and eager images settle lets an incomplete live frame resize an already visible cell.
+  await Promise.all([
+    document.fonts.ready,
+    ...[...document.images]
+      .filter((image) => image.loading !== 'lazy')
+      .map((image) => image.decode().catch(() => undefined)),
+  ]);
 
   const reported = new ResizeObserver(report);
 
