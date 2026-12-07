@@ -333,6 +333,14 @@ export const pickDirection = (options: {
  * Merges the picked direction: its files become the product's part folder, `merged.json` records the part's hash and
  * the pick, the sketch's open notes count as addressed by the merge, and the sketch folder is deleted.
  */
+/** The targets of the sub-sketches of `sketch` that are not merged yet; a merge removes the sketch folder. */
+export const openChildrenOf = (designRoot: string, product: string, sketch: string) =>
+  subdirectories(join(designRoot, product, 'sketches')).flatMap((id) => {
+    const json = sketchJsonOf(designRoot, product, id)?.json;
+
+    return json?.parent?.sketch === sketch ? [json.target?.split('@')[0] ?? id] : [];
+  });
+
 export const mergeSketch = (options: {
   designRoot: string;
   product: string;
@@ -358,6 +366,9 @@ export const mergeSketch = (options: {
   )
     return refuse('Erst eine Richtung wählen.');
   if (options.isRed(picked)) return refuse(`Richtung ${picked} lässt sich nicht übersetzen.`);
+
+  const openChildren = openChildrenOf(options.designRoot, options.product, options.sketch);
+  if (openChildren.length) return refuse(`Erst die Teile mergen: ${openChildren.join(', ')}.`);
 
   const part = target.split('@')[0] ?? target;
   const partDir = join(options.designRoot, options.product, part);

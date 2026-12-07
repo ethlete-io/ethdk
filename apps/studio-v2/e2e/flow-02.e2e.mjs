@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -214,6 +214,63 @@ const playCase = async (page, { product, parent, children }, index) => {
       work.stdout.includes(`${product}/elements-${children[1]} mode three-directions`),
     `${product}: wait prints the chosen modes as work`,
   );
+
+  const childTargets = children.map((child) => `elements/${child}`);
+  const mergeButton = () => page.getByRole('button', { name: 'Mergen' });
+  const openPartsShown = async () =>
+    (await page.locator('[data-open-children]').innerText())
+      .replace('Erst die Teile mergen: ', '')
+      .split(', ')
+      .sort()
+      .join(', ');
+  await openSketch(page, parentTarget);
+  expect(
+    (await mergeButton().isDisabled()) && (await openPartsShown()) === [...childTargets].sort().join(', '),
+    `${product}: the parent's Mergen waits for ${childTargets.join(', ')}`,
+  );
+  const earlyMerge = await page.request.post(`${base}/api/merge`, { data: { product, sketch: parentSketch } });
+  const earlyReason = (await earlyMerge.json()).reason ?? '';
+  expect(
+    earlyMerge.status() === 409 && earlyReason.startsWith('Erst die Teile mergen: elements/'),
+    `${product}: the server refuses the parent merge while a sub-sketch is open (${earlyReason})`,
+  );
+
+  const mergedFile = join(design, product, 'merged.json');
+  for (const [at, child] of children.entries()) {
+    const target = `elements/${child}`;
+    await openSketch(page, target);
+    const cell = page.locator('et-direction-cell[data-direction="a"]');
+    await cell.getByRole('button', { name: 'Auswählen' }).click();
+    await cell.locator('[data-picked]').waitFor();
+    await mergeButton().click();
+    await waitFor(
+      async () =>
+        !existsSync(sketchDir({ product, sketch: `elements-${child}` })) &&
+        existsSync(mergedFile) &&
+        target in readJson(mergedFile),
+      `${product} ${target}: one click merges the sub-sketch`,
+    );
+    expect(true, `${product} ${target}: one click merges the sub-sketch`);
+    if (at === children.length - 1) break;
+    await openSketch(page, parentTarget);
+    expect(
+      (await mergeButton().isDisabled()) &&
+        (await openPartsShown()) ===
+          childTargets
+            .slice(at + 1)
+            .sort()
+            .join(', '),
+      `${product}: the parent still waits for the open sub-sketch`,
+    );
+  }
+
+  await openSketch(page, parentTarget);
+  await waitFor(async () => !(await mergeButton().isDisabled()), `${product}: the parent's Mergen opens`);
+  expect(
+    (await page.locator('[data-open-children]').count()) === 0,
+    `${product}: after the leaves merge, the parent's Mergen is open and names no open part`,
+  );
+  if (shots && index === 0) await page.screenshot({ path: `${shots}-leaves-merged.png` });
   await appKept(page, `${product} sub-sketches`);
 };
 
