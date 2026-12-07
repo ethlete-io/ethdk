@@ -839,6 +839,15 @@ sketch the user has not picked in, only when `<key>` is its one live (not reject
 go together; the part note stays. An `@edit` sketch whose live variants are just `new` and its baseline `old`
 merges `--variant new` the same way. With any other two live variants the user picks in Studio.
 
+A sketch runs three phases. **Erkunden**: round 1 of a new part holds 3 clearly different live directions;
+`sketch ready` refuses fewer. **Ausarbeiten**: the user chooses one direction in Studio
+(`POST /__design/sketch-decision` with `{ kind: 'direction', variant }`). That records `direction` in `sketch.json`,
+sets the other live variants aside as rejected, puts the sketch back in progress and installs nothing. The agent works
+out only that variant and runs `sketch ready` again, which judges only it. **Mergen**: one Übernehmen click
+(`{ kind: 'merge', variant }`) merges the chosen direction, or the only live variant of a sketch worked out directly
+(a change to a merged part, an `@edit` sketch). Each merge is its own click, bottom-up: a part that has its own open
+sketch is left out of another sketch's merge and stays open for its own click.
+
 A merge commits what it wrote as `feat(repo): Merge <target> variant <key> into <product>`. When the checkout has a
 `.changeset` folder and a merged file lies in a workspace package, the commit also holds a changeset that names each
 such package with the level `none`. When git refuses that commit (a held `index.lock`, a failing hook), the merge

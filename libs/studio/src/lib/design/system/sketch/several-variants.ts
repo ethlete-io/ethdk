@@ -1,14 +1,14 @@
 import { ResolvedProduct } from '../resolve-product';
-import { isNewPartSketch, NEW_PART_VARIANTS, rejectionOf, Sketch } from './sketch';
+import { isNewPartSketch, liveVariantsOf, NEW_PART_VARIANTS, Sketch } from './sketch';
 
-/** Why `sketch ready` refuses a new-part sketch with fewer than two live variants, or `null`. */
+/** Why `sketch ready` refuses the exploration of a new part with fewer than three live directions, or `null` once one is chosen. */
 export const newPartAlternativesProblemOf = ({ product, sketch }: { product: ResolvedProduct; sketch: Sketch }) => {
-  if (!isNewPartSketch(product, sketch.targets)) return null;
+  if (!isNewPartSketch(product, sketch.targets) || sketch.direction) return null;
 
-  const live = sketch.variants.filter((variant) => !rejectionOf(sketch, variant));
+  const live = liveVariantsOf(sketch);
 
-  return live.length < 2
-    ? `${sketch.target} holds ${live.length === 1 ? `one live variant (${live[0]})` : 'no live variant'}: ${NEW_PART_VARIANTS} - add one with sketch variant`
+  return live.length < 3
+    ? `${sketch.target} holds ${live.length === 0 ? 'no live variant' : `${live.length} live (${live.join(', ')})`}: ${NEW_PART_VARIANTS} - add the rest with sketch variant`
     : null;
 };
 

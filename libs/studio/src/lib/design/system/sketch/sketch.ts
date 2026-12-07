@@ -33,6 +33,9 @@ export type SketchDecision =
   | ({ kind: 'pick'; variant: string; comment?: string; agentPick?: true; decidedAt: string } & Partial<WriteOrigin>)
   | ({ kind: 'discard'; comment?: string; decidedAt: string } & Partial<WriteOrigin>);
 
+/** The direction the user chose after the exploration round: the agent works this variant out, and the merge takes it. */
+export type SketchDirection = { variant: string; decidedAt: string } & Partial<WriteOrigin>;
+
 /**
  * What `sketch.json` knows about one variant: the model ids that reported on it, in the order of their first report,
  * the key of its round, its note - what it is and what it costs - kept apart from the part's merged note, and the
@@ -148,6 +151,7 @@ export type SketchFile = {
   /** The content hash of each part `shared/` file the sketch lifted into its own, keyed `<layer>/<name>/shared/<path>`, when it was created or rebased. */
   sharedBase?: Record<string, string>;
   decision?: SketchDecision;
+  direction?: SketchDirection;
   variantInfo?: Record<string, SketchVariantInfo>;
   /** Per variant, every rejection it had, oldest first. */
   rejections?: Record<string, SketchRejection[]>;
@@ -821,6 +825,11 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     return `${file}: reference must be { images: { <state>: <image> }, keeps?: string[], departs?: { <round>: <why> }, by: string }`;
   if (parsed.undesigned !== undefined && !isStringList(parsed.undesigned))
     return `${file}: undesigned must be a list of app template branches`;
+  if (
+    parsed.direction !== undefined &&
+    (typeof parsed.direction?.variant !== 'string' || typeof parsed.direction.decidedAt !== 'string')
+  )
+    return `${file}: direction must be { variant, decidedAt, by?, cmd?, pid? }`;
 
   const rounds = parsed.rounds ?? [firstRoundOf({})];
   const running = runningRoundOf({ rounds }).key;
@@ -924,6 +933,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.editOldCommit ? { editOldCommit: sketch.editOldCommit } : {}),
   ...(sketch.sharedBase && Object.keys(sketch.sharedBase).length > 0 ? { sharedBase: sketch.sharedBase } : {}),
   ...(sketch.decision ? { decision: sketch.decision } : {}),
+  ...(sketch.direction ? { direction: sketch.direction } : {}),
   rounds: sketch.rounds,
   ...(Object.keys(sketch.variantInfo).length > 0 ? { variantInfo: sketch.variantInfo } : {}),
   ...(sketch.rejections && Object.keys(sketch.rejections).length > 0 ? { rejections: sketch.rejections } : {}),
@@ -1193,7 +1203,20 @@ const seedTarget = (options: {
 };
 
 export const NEW_PART_VARIANTS =
-  'a new part offers alternatives: name 2-4 variants, each with its cost - one variant is only for a change to a merged part';
+  'a new part opens with an exploration round of 3 clearly different directions, each with its cost - one variant is only for a change to a merged part';
+
+/** The variants no rejection sets aside. */
+export const liveVariantsOf = (sketch: Pick<Sketch, 'variants' | 'rejections'>) =>
+  sketch.variants.filter((variant) => !rejectionOf(sketch, variant));
+
+/** The variant a merge takes: the chosen direction, or the only live variant of a sketch worked out directly; else `null`. */
+export const mergeVariantOf = (sketch: Pick<Sketch, 'variants' | 'rejections' | 'direction'>) => {
+  if (sketch.direction) return sketch.direction.variant;
+
+  const live = liveVariantsOf(sketch);
+
+  return live.length === 1 ? (live[0] ?? null) : null;
+};
 
 /** Whether a sketch opens a part the product does not hold yet, so it has to offer alternatives. */
 export const isNewPartSketch = (product: ResolvedProduct, targets: readonly string[]) =>
@@ -1636,7 +1659,12 @@ const readyHashOf = (sketch: Sketch, variant: string) => {
 };
 
 const readyContentOf = (sketch: Sketch) =>
-  Object.fromEntries(sketch.variants.map((variant) => [variant, readyHashOf(sketch, variant)]));
+  Object.fromEntries(
+    (sketch.direction ? [sketch.direction.variant] : sketch.variants).map((variant) => [
+      variant,
+      readyHashOf(sketch, variant),
+    ]),
+  );
 
 /** The variants of a ready sketch, not discarded, that changed since `sketch ready` judged them; reads only. */
 export const changedSinceReadyOf = (sketch: Sketch) => {
@@ -1899,6 +1927,53 @@ export const decideSketch = (options: { sketch: Sketch; decision: SketchDecision
   writeSketchFile(decided, { base: sketch, sets: ['decision'] });
 
   return decided;
+};
+
+/**
+ * Records the direction the user chose on a ready exploration round: sets the other live variants aside and opens the
+ * sketch for the agent to work the chosen one out. Installs nothing; the merge is its own request once it is ready again.
+ */
+export const chooseDirection = (options: { sketch: Sketch; variant: string; origin: WriteOrigin }): Sketch | string => {
+  const { sketch, variant, origin } = options;
+
+  if (sketch.status !== 'ready')
+    return `${sketch.target} is ${sketch.status} - a direction is chosen once its round is ready`;
+  if (sketch.direction) return `${sketch.target} already works out direction ${sketch.direction.variant}`;
+  if (!sketch.variants.includes(variant))
+    return `${sketch.target} has no variant "${variant}" - it has ${sketch.variants.join(', ')}`;
+
+  const rejected = rejectedProblemOf(sketch, variant);
+
+  if (rejected) return rejected;
+
+  const others = liveVariantsOf(sketch).filter((other) => other !== variant);
+
+  if (others.length === 0) return `${sketch.target} has one live variant - it is worked out without a direction`;
+
+  let setAside: Sketch = sketch;
+
+  for (const other of others) {
+    const judged = withVerdict(setAside, {
+      kind: 'reject',
+      variant: other,
+      reason: `direction ${variant} chosen`,
+      by: 'designer',
+    });
+
+    if (typeof judged === 'string') return judged;
+
+    setAside = judged;
+  }
+
+  const chosen: Sketch = {
+    ...setAside,
+    status: 'in progress',
+    direction: { variant, decidedAt: new Date().toISOString(), ...origin },
+  };
+
+  writeSketchFile(chosen, { base: sketch });
+
+  return chosen;
 };
 
 /**

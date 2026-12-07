@@ -466,6 +466,8 @@ export type ListedSketch = {
   status: 'in progress' | 'ready';
   createdAt: string;
   decision?: SketchDecision;
+  /** The direction the user chose after the exploration round; the agent works it out and the merge takes it. */
+  direction?: { variant: string; decidedAt: string };
   product: string;
   layer: string;
   name: string;
@@ -748,14 +750,21 @@ export const listedSketches$ = ({
   );
 
 /**
- * Picks `variant` and merges it into the product in one step, and answers the merged parts. A refused merge leaves no
- * pick behind; a stale baseline fails with {@link MergeNeedsRebaseError}.
+ * Merges `variant`, the chosen direction or the only live variant of a ready sketch, into the product, and answers the
+ * merged parts; a stale baseline fails with {@link MergeNeedsRebaseError}.
  */
-export const pickSketch$ = (address: SketchAddress, variant: string): Observable<string[]> =>
+export const mergeSketch$ = (address: SketchAddress, variant: string): Observable<string[]> =>
   designAnswer$<{ merged: string[] }>(
     sketchUrl({ ...address, path: 'sketch-decision' }),
-    postJson({ kind: 'pick', variant }),
+    postJson({ kind: 'merge', variant }),
   ).pipe(map(({ merged }) => merged));
+
+/** Chooses `variant` as the direction the agent works out next; merges nothing. */
+export const chooseDirection$ = (address: SketchAddress, variant: string): Observable<void> =>
+  designAnswer$<unknown>(
+    sketchUrl({ ...address, path: 'sketch-decision' }),
+    postJson({ kind: 'direction', variant }),
+  ).pipe(map(() => undefined));
 
 /** Asks the agent for one new round that answers every open comment on the sketch. */
 export const requestRound$ = (address: SketchAddress): Observable<void> =>

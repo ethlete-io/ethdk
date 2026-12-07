@@ -108,7 +108,7 @@ describe('a new part sketch offers alternatives', { timeout: 120_000 }, () => {
 
     expect(await open(target, 'components/tag', 'a')).toBe(1);
     expect(lines.at(-1)).toBe(
-      'components/tag: a new part offers alternatives: name 2-4 variants, each with its cost - one variant is only for a change to a merged part',
+      'components/tag: a new part opens with an exploration round of 3 clearly different directions, each with its cost - one variant is only for a change to a merged part',
     );
     expect(found(target, 'tag')).toBeNull();
   });
@@ -148,19 +148,19 @@ describe('a new part sketch offers alternatives', { timeout: 120_000 }, () => {
 
     expect(await sketch(target, 'ready', 'components/tag')).toBe(1);
     expect(lines.at(-1)).toBe(
-      'components/tag holds one live variant (a): a new part offers alternatives: name 2-4 variants, each with its cost - one variant is only for a change to a merged part - add one with sketch variant',
+      'components/tag holds 1 live (a): a new part opens with an exploration round of 3 clearly different directions, each with its cost - one variant is only for a change to a merged part - add the rest with sketch variant',
     );
     expect(found(target, 'tag')?.status).toBe('in progress');
   });
 
-  it('readies a new part with two live variants', async () => {
+  it('readies a new part with three live directions', async () => {
     const target = acme();
 
     const lines = output();
 
-    expect(await open(target, 'components/tag', 'a,b')).toBe(0);
+    expect(await open(target, 'components/tag', 'a,b,c')).toBe(0);
 
-    for (const variant of ['a', 'b']) {
+    for (const variant of ['a', 'b', 'c']) {
       const file = join(target, DESIGN_DIR, `acme/sketches/components-tag/${variant}/components/tag/tag.ts`);
 
       writeFileSync(

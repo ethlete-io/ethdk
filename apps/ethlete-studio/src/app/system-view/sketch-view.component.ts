@@ -42,7 +42,9 @@ import {
   ListedProduct,
   ListedSketch,
   SketchAddress,
+  chooseDirection$,
   discardSketch$,
+  rejectionOf,
   requestRound$,
   saveListWidth,
   sketchPartOf,
@@ -250,6 +252,8 @@ const scrollOf = (data: unknown) =>
       [rows]="rows()"
       [fresh]="!part()"
       [autoMerge]="sketch().autoMergeForecast?.merges === true"
+      [directions]="choosesDirection()"
+      [worked]="sketch().direction?.variant ?? null"
       [merging]="busy() === 'merge' || picking()"
       [status]="sketchStatus()"
       [failures]="renderFailures()"
@@ -294,6 +298,7 @@ const scrollOf = (data: unknown) =>
       (listWidthChange)="saveListWidth($event)"
       (discard)="discard()"
       (merge)="merge($event)"
+      (direction)="chooseDirection($event)"
       (roundChange)="pickRound($event)"
       (pinToggle)="shellAction.emit({ kind: 'section', section: 'Inbox' })"
       (expandedChange)="expandedChange.emit($event)"
@@ -828,6 +833,13 @@ export class SketchViewComponent {
     return { merged: mark.merged, since: Number.isNaN(at) ? '' : SKETCHES_LABELS.since(minutesSince(at)) };
   });
 
+  protected choosesDirection = computed(() => {
+    const sketch = this.sketch();
+    const live = sketch.variants.filter((variant) => !rejectionOf(sketch, variant));
+
+    return sketch.status === 'ready' && !sketch.direction && !sketch.target.endsWith('@edit') && live.length > 1;
+  });
+
   protected renderFailures = computed(() => {
     const { errors } = this.renderState();
     const sketchPrefix = this.sketchDir().replaceAll('\\', '/') + '/';
@@ -1170,6 +1182,11 @@ export class SketchViewComponent {
 
     this.openRounds.set(rounds);
     this.remember({ rounds, roundsFor: this.sketch().createdAt });
+  }
+
+  protected chooseDirection(variant: string) {
+    this.taken.set(variant);
+    this.run('round', chooseDirection$(this.address(), variant));
   }
 
   protected merge(variant: string) {

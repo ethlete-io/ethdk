@@ -144,12 +144,14 @@ export const output = () => {
 export const run = (target: string, ...argv: string[]) => designSketch({ target, argv, invocation: 'et design' });
 
 export const sentenceNewPart = (target: string) => {
-  for (const variant of ['a', 'b']) {
+  for (const variant of ['a', 'b', 'c']) {
     const file = join(
       target,
       DESIGN_DIR,
       `acme/sketches/components-new-part/${variant}/components/new-part/new-part.ts`,
     );
+
+    if (!existsSync(file)) continue;
 
     writeFileSync(
       file,

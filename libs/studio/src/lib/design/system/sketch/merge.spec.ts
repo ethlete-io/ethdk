@@ -23,6 +23,7 @@ import { mergeSketch } from './merge';
 import { drawsAtRest, withAtRest } from './override-round-one';
 import { changedOutsideSketchOf, readMergeDecision, readMergeNote, readMerged, recordMerged } from './merged-parts';
 import {
+  chooseDirection,
   createSketch,
   decideSketch,
   markSketchReady,
@@ -85,6 +86,12 @@ const readySketch = (
 const picked = (sketch: Sketch, variant = 'b') =>
   decideSketch({ sketch, decision: { kind: 'pick', variant, ...originOf('designer') } }) as Sketch;
 
+const directed = (target: string, sketch: Sketch, variant = 'b') =>
+  markSketchReady({
+    checkout: target,
+    sketch: chooseDirection({ sketch, variant, origin: originOf('designer') }) as Sketch,
+  }) as Sketch;
+
 const reasonOf = (result: ReturnType<typeof mergeSketch>) => (Array.isArray(result) ? result : result.reason);
 
 const mergeResult = (target: string, found: { product: ReturnType<typeof resolveAcme>; sketch: Sketch }) =>
@@ -141,12 +148,12 @@ describe('mergeSketch', { timeout: 60_000 }, () => {
     config.products.acme.harness = harness;
     writeFileSync(configFile, JSON.stringify(config));
 
-    readySketch(target);
+    directed(target, readySketch(target).sketch);
 
     const answer = await sketchDecisionAnswer({
       target,
       url: new URL('http://localhost/?product=acme&sketch=elements/hero'),
-      request: Object.assign(Readable.from([JSON.stringify({ kind: 'pick', variant: 'b' })]), {
+      request: Object.assign(Readable.from([JSON.stringify({ kind: 'merge', variant: 'b' })]), {
         method: 'POST',
       }) as unknown as IncomingMessage,
     });
@@ -157,7 +164,7 @@ describe('mergeSketch', { timeout: 60_000 }, () => {
 
   it('runs a Studio merge without a child process', async () => {
     const target = acme();
-    readySketch(target);
+    directed(target, readySketch(target).sketch);
 
     const spawners = (['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'] as const).map(
       (name) => vi.spyOn(childProcess, name),
@@ -168,7 +175,7 @@ describe('mergeSketch', { timeout: 60_000 }, () => {
     const answer = await sketchDecisionAnswer({
       target,
       url: new URL('http://localhost/?product=acme&sketch=elements/hero'),
-      request: Object.assign(Readable.from([JSON.stringify({ kind: 'pick', variant: 'b' })]), {
+      request: Object.assign(Readable.from([JSON.stringify({ kind: 'merge', variant: 'b' })]), {
         method: 'POST',
       }) as unknown as IncomingMessage,
     });
@@ -680,12 +687,12 @@ describe('mergeSketch', { timeout: 60_000 }, () => {
     }) as Sketch;
 
     writeFileSync(join(created.dir, 'b/elements/hero/hero.css'), '.acme-hero { color: #fff; }');
-    picked(markSketchReady({ checkout: target, sketch: created }) as Sketch);
+    directed(target, markSketchReady({ checkout: target, sketch: created }) as Sketch);
 
     const answer = await sketchDecisionAnswer({
       target,
       url: new URL('http://localhost/?product=acme&sketch=elements/hero'),
-      request: Object.assign(Readable.from([JSON.stringify({ kind: 'pick', variant: 'b' })]), {
+      request: Object.assign(Readable.from([JSON.stringify({ kind: 'merge', variant: 'b' })]), {
         method: 'POST',
       }) as unknown as IncomingMessage,
     });

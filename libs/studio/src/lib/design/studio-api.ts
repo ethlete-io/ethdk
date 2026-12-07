@@ -63,8 +63,11 @@ import { stateDiffOf } from './state-diff';
 import { addedSkipsOf } from './system/sketch/added-skips';
 import { overlaySketch } from './system/sketch/overlay';
 import {
+  chooseDirection,
   decideSketch,
   findSketch,
+  liveVariantsOf,
+  mergeVariantOf,
   SketchDecisionInput,
   listSketches,
   changedSinceReadyOf,
@@ -99,7 +102,9 @@ export const SKETCH_CROP_PATH = '/__design/sketch-crop';
 export const STATE_DIFF_PATH = '/__design/state-diff';
 export const SKETCH_DECISION_PATH = '/__design/sketch-decision';
 
-const SKETCH_DECISION_KINDS: readonly SketchDecisionInput['kind'][] = ['pick', 'discard', 'reject', 'reason', 'reopen'];
+const SKETCH_DECISION_KINDS = ['direction', 'merge', 'discard', 'reject', 'reason', 'reopen'] as const;
+
+type StudioDecisionKind = (typeof SKETCH_DECISION_KINDS)[number];
 export const SKETCH_DISCARD_PATH = '/__design/sketch-discard';
 export const SKETCH_ROUND_REQUEST_PATH = '/__design/sketch-round-request';
 export const COMMENTS_PATH = '/__design/comments';
@@ -1123,15 +1128,51 @@ const userNameOf = (dir: string) => {
   }
 };
 
+const directionAnswerOf = async (options: {
+  asked: Asked;
+  product: ResolvedProduct;
+  sketch: Sketch;
+  variant: string;
+}) => {
+  const { asked, product, sketch, variant } = options;
+  const chosen = await journaledAsync(
+    { productDir: product.dir, root: asked.target, label: `direction of ${sketch.target}`, waitMs: MERGE_WAIT_MS },
+    () => chooseDirection({ sketch, variant, origin: originOf('designer', `POST ${SKETCH_DECISION_PATH}`) }),
+  );
+
+  return typeof chosen === 'string'
+    ? failure(422, chosen)
+    : { status: 200, body: sketchOf({ sketch: chosen, target: asked.target }) };
+};
+
+const mergeRequestAnswerOf = (options: { asked: Asked; product: ResolvedProduct; sketch: Sketch; variant: string }) => {
+  const { asked, product, sketch, variant } = options;
+  const mergeable = isEditSketch(sketch) ? variant : mergeVariantOf(sketch);
+
+  if (mergeable === null)
+    return failure(
+      422,
+      `${sketch.target} explores ${liveVariantsOf(sketch).join(', ')} - choose a direction first; the agent works it out before its merge`,
+    );
+  if (variant !== mergeable) return failure(422, `${sketch.target} merges variant ${mergeable}, not ${variant}`);
+
+  return mergeAnswerOf({
+    asked,
+    product,
+    sketch,
+    pick: { kind: 'pick', variant, ...originOf('designer', `POST ${SKETCH_DECISION_PATH}`) },
+  });
+};
+
 /**
- * POST `?product=&sketch=`, body `{ kind: 'pick', variant, comment? }`, `{ kind: 'discard', comment? }`, or a verdict
- * by the designer on one variant: `{ kind: 'reject' | 'reopen', variant, reason? }` or `{ kind: 'reason', variant, reason }`.
- * A pick merges the variant at once and answers with the merge; a refused merge leaves no pick. The others are
- * written into sketch.json.
+ * POST `?product=&sketch=`, body `{ kind: 'direction', variant }`, `{ kind: 'merge', variant }`,
+ * `{ kind: 'discard', comment? }`, or a verdict by the designer on one variant: `{ kind: 'reject' | 'reopen', variant, reason? }`
+ * or `{ kind: 'reason', variant, reason }`. A direction is recorded and installs nothing; a merge takes the chosen direction,
+ * or the only live variant, and answers with the merged parts. The others are written into sketch.json.
  */
 export const sketchDecisionAnswer = withSketch('POST', async ({ asked, product, sketch }) => {
   const body = await bodyOf(asked.request);
-  const kind = body?.['kind'] as SketchDecisionInput['kind'];
+  const kind = body?.['kind'] as StudioDecisionKind;
   const comment = textOf(body?.['comment']);
   const reason = textOf(body?.['reason']);
   const variant = textOf(body?.['variant']) ?? '';
@@ -1142,14 +1183,13 @@ export const sketchDecisionAnswer = withSketch('POST', async ({ asked, product, 
   if (kind !== 'discard' && !variant) return failure(400, `a ${kind} needs a variant`);
   if (kind === 'reason' && !reason) return failure(400, 'a reason needs text');
 
+  if (kind === 'direction') return directionAnswerOf({ asked, product, sketch, variant });
+  if (kind === 'merge') return mergeRequestAnswerOf({ asked, product, sketch, variant });
+
   const decision: SketchDecisionInput =
     kind === 'discard'
       ? { kind, ...(comment ? { comment } : {}), ...studioOrigin }
-      : kind === 'pick'
-        ? { kind, variant, ...(comment ? { comment } : {}), ...studioOrigin }
-        : { kind, variant, reason: reason ?? '', by: 'designer' };
-
-  if (decision.kind === 'pick') return mergeAnswerOf({ asked, product, sketch, pick: decision });
+      : { kind, variant, reason: reason ?? '', by: 'designer' };
 
   const decided = await journaledAsync(
     { productDir: product.dir, root: asked.target, label: `pick of ${sketch.target}`, waitMs: MERGE_WAIT_MS },

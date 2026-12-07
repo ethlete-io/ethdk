@@ -50,6 +50,7 @@ import {
   authorsOf,
   clearSketchReport,
   heldProblemOf,
+  listSketches,
   rebaseOutsideImports,
   removeSketchDir,
   rejectedProblemOf,
@@ -239,10 +240,14 @@ type CheckedMerge = {
   changes: Map<string, Buffer | null>;
 };
 
-const checkedMergeOf = (options: MergeOptions & { variant: string }): string | MergeRefusal | CheckedMerge => {
-  const { target, config, product, sketch, note, replaceNote, variant } = options;
+const checkedMergeOf = (
+  options: MergeOptions & { variant: string; sketchedElsewhere: ReadonlySet<string> },
+): string | MergeRefusal | CheckedMerge => {
+  const { target, config, product, sketch, note, replaceNote, variant, sketchedElsewhere } = options;
   const dir = variantDirOf(sketch, variant);
-  const { parts, problems } = partFilesOf(dir);
+  const files = partFilesOf(dir);
+  const { problems } = files;
+  const parts = files.parts.filter((part) => !sketchedElsewhere.has(partKeyOf(part)));
 
   if (problems.length > 0) return problems.map((problem) => `${problem.file}: ${problem.message}`).join('\n');
 
@@ -494,6 +499,14 @@ const commitOrderRefusalOf = (options: {
   };
 };
 
+/** The parts another open sketch of the product targets: each merges on its own request, never with `sketch`. */
+const sketchedElsewhereOf = (options: { product: ResolvedProduct; sketch: Sketch }) =>
+  new Set(
+    listSketches({ productDir: options.product.dir, product: options.product.name })
+      .flatMap((other) => (typeof other === 'string' || other.dir === options.sketch.dir ? [] : other.targets))
+      .filter((key) => !options.sketch.targets.includes(key)),
+  );
+
 /** Why `sketch` cannot be merged as it stands - held, not ready, no valid pick, or a rejected pick - or `null` when it can. */
 export const mergeRefusalOf = (options: { product: ResolvedProduct; sketch: Sketch }) => {
   const { product, sketch } = options;
@@ -548,6 +561,7 @@ const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal 
     };
 
   const decision = { variant, decidedBy: options.decidedBy ?? 'user', at: pick.at };
+  const sketchedElsewhere = sketchedElsewhereOf({ product, sketch });
 
   const copy = cleanCopyOf({ target, cloned: clonedDirsOf({ target, product }) });
 
@@ -578,6 +592,7 @@ const mergeOrReason = (options: MergeOptions): string[] | string | MergeRefusal 
         product: copied,
         sketch: copiedSketch,
         variant,
+        sketchedElsewhere,
       }),
     );
 

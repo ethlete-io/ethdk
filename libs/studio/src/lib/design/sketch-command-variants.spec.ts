@@ -587,7 +587,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
       '--reason',
       'own look',
       '--variants',
-      'a,b',
+      'a,b,c',
       '--round',
       'New',
       '--note',

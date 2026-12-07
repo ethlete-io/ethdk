@@ -29,7 +29,9 @@ import {
   terminalPortLine,
 } from './serve';
 import { resolveProduct } from './system/resolve-product';
+import { originOf } from './system/write-origin';
 import {
+  chooseDirection,
   createSketch,
   findSketch,
   markSketchReady,
@@ -928,6 +930,22 @@ const readySketch = (target: string) => {
   return markSketchReady({ checkout: target, sketch: created }) as Sketch;
 };
 
+const workedOut = (target: string, sketch: Sketch, variant = 'b') =>
+  markSketchReady({
+    checkout: target,
+    sketch: chooseDirection({ sketch, variant, origin: originOf('designer') }) as Sketch,
+  }) as Sketch;
+
+const cardReadyAgain = (target: string) =>
+  markSketchReady({
+    checkout: target,
+    sketch: findSketch({
+      productDir: join(target, DESIGN_DIR, 'acme'),
+      product: 'acme',
+      sketch: parseTarget('components/card') as SketchTarget,
+    }) as Sketch,
+  }) as Sketch;
+
 describe('the design server for flows', () => {
   it('lists the flows of a product with the problems the flow rule finds in each', async () => {
     const target = acme();
@@ -1518,7 +1536,7 @@ describe('the design server for sketches and comments', () => {
   });
 
   // Decision: a pick in Studio is a merge; there is no picked-but-unmerged state.
-  it('merges a pick at once on POST only, and 422 for a variant that does not exist', async () => {
+  it('records a direction and merges it once worked out on POST only, and 422 for a variant that does not exist', async () => {
     const target = acme();
 
     readySketch(target);
@@ -1527,18 +1545,26 @@ describe('the design server for sketches and comments', () => {
     const file = join(target, DESIGN_DIR, 'acme/sketches/components-card/sketch.json');
 
     expect((await ask('/__design/sketch-decision', sketchQuery)).status).toBe(405);
-    expect((await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'pick', variant: 'z' })).status).toBe(
-      422,
-    );
-    expect((await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'nope' })).status).toBe(400);
     expect(
-      await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'pick', variant: 'b', comment: 'calmer' }),
-    ).toMatchObject({ status: 200, body: { merged: ['components/card'] } });
+      (await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'direction', variant: 'z' })).status,
+    ).toBe(422);
+    expect((await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'nope' })).status).toBe(400);
+    expect((await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'pick', variant: 'b' })).status).toBe(
+      400,
+    );
+    expect(
+      await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'direction', variant: 'b' }),
+    ).toMatchObject({ status: 200, body: { status: 'in progress', direction: { variant: 'b' } } });
+    cardReadyAgain(target);
+    expect(await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'merge', variant: 'b' })).toMatchObject({
+      status: 200,
+      body: { merged: ['components/card'] },
+    });
     expect(existsSync(file)).toBe(false);
     expect((await ask('/__design/sketch-decision', '?product=acme&sketch=elements/none', 'POST', {})).status).toBe(404);
   }, 120_000);
 
-  it('records a designer rejection, refuses its pick and merge with the reason, and reopens it', async () => {
+  it('records a designer rejection, refuses its direction with the reason, and reopens it', async () => {
     const target = acme();
 
     readySketch(target);
@@ -1556,7 +1582,7 @@ describe('the design server for sketches and comments', () => {
       status: 200,
       body: { rejections: { b: [{ by: 'designer', reason: 'too flat', reasonBy: 'designer' }] } },
     });
-    expect(await decide({ kind: 'pick', variant: 'b' })).toMatchObject({
+    expect(await decide({ kind: 'direction', variant: 'b' })).toMatchObject({
       status: 422,
       body: { error: 'components/card variant b is rejected by the designer: too flat - reopen it first' },
     });
@@ -1564,21 +1590,25 @@ describe('the design server for sketches and comments', () => {
       status: 200,
       body: { rejections: { b: [{ reopened: { by: 'designer', reason: 'second look' } }] } },
     });
-    expect(await decide({ kind: 'pick', variant: 'b' })).toMatchObject({
+    expect(await decide({ kind: 'direction', variant: 'b' })).toMatchObject({
       status: 200,
-      body: { merged: ['components/card'] },
+      body: { direction: { variant: 'b' } },
     });
   }, 120_000);
 
-  it('discards a sketch, and refuses a merge without a pick and a pick whose merge is refused', async () => {
+  it('discards a sketch, and refuses a merge without a direction and a merge on a changed base', async () => {
     const target = acme();
-
-    readySketch(target);
+    const ready = readySketch(target);
 
     const { ask } = await serveAcme(target);
 
+    expect(await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'merge', variant: 'b' })).toMatchObject({
+      status: 422,
+      body: { error: expect.stringContaining('choose a direction first') },
+    });
+    workedOut(target, ready);
     writeFileSync(join(target, DESIGN_DIR, 'acme-base/components/card/card.css'), '.acme-card { padding: 0; }');
-    expect(await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'pick', variant: 'b' })).toMatchObject({
+    expect(await ask('/__design/sketch-decision', sketchQuery, 'POST', { kind: 'merge', variant: 'b' })).toMatchObject({
       status: 422,
       body: {
         error: expect.stringContaining('changed in the product'),
@@ -1728,7 +1758,7 @@ describe('the design server for a merge', () => {
     const drawn = join(variantDirOf(created, 'b'), 'elements/hero/hero.ts');
 
     writeFileSync(drawn, `import '@system/components/card';\n${readFileSync(drawn, 'utf8')}`);
-    markSketchReady({ checkout: target, sketch: created });
+    workedOut(target, markSketchReady({ checkout: target, sketch: created }) as Sketch);
 
     const { ask, handlers, watchers } = await serveAcme(target);
     const written: string[] = [];
@@ -1747,7 +1777,7 @@ describe('the design server for a merge', () => {
     expect(await usersOf('components/card')).not.toContain('elements/hero');
     expect(
       await ask('/__design/sketch-decision', '?product=acme&sketch=elements/hero', 'POST', {
-        kind: 'pick',
+        kind: 'merge',
         variant: 'b',
       }),
     ).toMatchObject({ status: 200, body: { merged: ['elements/hero'] } });

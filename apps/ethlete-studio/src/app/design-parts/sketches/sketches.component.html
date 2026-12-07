@@ -654,10 +654,29 @@
   @let take =
     (mergeOpen || status() === 'drawing') && errored().length === 0 && !sameKeys().has(row.key) && !row.untouched;
   @let points = openPoints().length > 0 && row.key === selected();
-  @let offer = take;
-  @if (offer || points) {
+  @let offer = take && (worked() === null || worked() === row.key);
+  @let working = worked() === row.key && !mergeOpen;
+  @if (offer || points || working) {
     <span #pointsHead class="relative flex flex-wrap items-center gap-space-2">
-      @if (offer && mergeOpen) {
+      @if (working) {
+        <span class="text-ui-xs text-et-surface-text-muted" data-sk-worked>{{ LABELS.workedMark }}</span>
+      }
+      @if (offer && mergeOpen && directions()) {
+        <span class="relative flex">
+          <button
+            [loading]="merging() && row.key === selected()"
+            [disabled]="merging()"
+            (click)="direction.emit(row.key)"
+            et-button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-sk-direction
+          >
+            {{ LABELS.chooseDirection }}
+          </button>
+        </span>
+      } @else if (offer && mergeOpen) {
         <span #take [attr.data-sk-take]="row.key" class="relative flex">
           <button
             [loading]="merging() && row.key === selected()"

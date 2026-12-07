@@ -18,7 +18,7 @@ const SKETCH: ListedSketch = {
   target: 'components/card',
   status: 'ready',
   createdAt: '2026-10-27T10:00:00Z',
-  decision: { kind: 'pick', variant: 'b', decidedAt: '2026-10-27T10:00:00Z' },
+  direction: { variant: 'b', decidedAt: '2026-10-27T10:00:00Z' },
   product: 'web',
   layer: 'components',
   name: 'card',
@@ -886,22 +886,47 @@ describe('SketchViewComponent', () => {
     expect(root.querySelector('[data-sk-row="b"]')).not.toBeNull();
   });
 
-  // Decision: a pick in Studio is a merge, so Übernehmen asks the host once and no pick waits for a merge.
-  it('asks to confirm Übernehmen and asks the host to merge the variant only once confirmed', async () => {
-    const { fixture, root } = await render(SKETCH, noComments);
+  // Rule: one click is one merge, and choosing a direction merges nothing.
+  it('fires one merge request from one Übernehmen activation, and a direction choice fires no merge', async () => {
+    const decisions: unknown[] = [];
+    const explored: ListedSketch = { ...SKETCH, decision: undefined, direction: undefined, variants: ['a', 'b', 'c'] };
+    const { fixture, root } = await render(explored, (url, init) => {
+      if (url.includes('/__design/sketch-decision')) {
+        decisions.push(JSON.parse(String(init?.body)));
+
+        return json({ ...explored, status: 'in progress', direction: { variant: 'b', decidedAt: '' } });
+      }
+
+      return noComments(url);
+    });
     const picks: SketchPickRequest[] = [];
 
     fixture.componentInstance.pick.subscribe((request) => picks.push(request));
 
-    expect(mergeButtons(root)).toHaveLength(2);
+    expect(mergeButtons(root)).toEqual([]);
+    expect(buttonsLabelled(root, SKETCHES_LABELS.chooseDirection)).toHaveLength(3);
 
-    mergeButtons(root)[1]?.click();
+    buttonsLabelled(root, SKETCHES_LABELS.chooseDirection)[1]?.click();
+    await settle(fixture);
+
+    expect(decisions).toEqual([{ kind: 'direction', variant: 'b' }]);
+    expect(picks).toEqual([]);
+
+    fixture.componentRef.setInput('sketch', {
+      ...explored,
+      direction: { variant: 'b', decidedAt: '2026-10-27T10:00:00Z' },
+    });
+    await settle(fixture);
+
+    expect(mergeButtons(root)).toHaveLength(1);
+    expect(buttonsLabelled(root, SKETCHES_LABELS.chooseDirection)).toEqual([]);
+
+    mergeButtons(root)[0]?.click();
     await settle(fixture);
 
     const dialog = [...document.querySelectorAll('[role="alertdialog"]')].at(-1);
 
     expect(dialog?.textContent).toContain(SKETCHES_LABELS.mergeConfirm.question('Variante b', 'components/card'));
-    expect(root.querySelector('ethlete-sketches')).not.toBeNull();
 
     dialog?.querySelector<HTMLElement>('[data-sk-confirm-cancel]')?.click();
     await settle(fixture);
@@ -911,7 +936,8 @@ describe('SketchViewComponent', () => {
     await confirmed(mergeButtons(root)[0], fixture);
     await settle(fixture);
 
-    expect(picks).toEqual([{ address: { port: 4402, product: 'web', sketch: 'components/card' }, variant: 'a' }]);
+    expect(picks).toEqual([{ address: { port: 4402, product: 'web', sketch: 'components/card' }, variant: 'b' }]);
+    expect(decisions).toHaveLength(1);
   });
 
   it('asks for no pick or discard while the host runs a pick, and shows it as merging', async () => {
@@ -1015,7 +1041,7 @@ describe('SketchViewComponent', () => {
       root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status');
     const fresh = new Date(Date.now() - 2 * 60_000).toISOString();
     const stale = new Date(Date.now() - 6 * 60_000).toISOString();
-    const open = { ...SKETCH, status: 'in progress' as const, decision: undefined };
+    const open = { ...SKETCH, status: 'in progress' as const, decision: undefined, direction: undefined };
 
     const drawing = await render(
       { ...open, report: { message: 'zeichnet', updatedAt: fresh, variant: 'b', author: 'claude-opus-5-5' } },

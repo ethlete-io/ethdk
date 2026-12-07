@@ -275,6 +275,10 @@ export class SketchesComponent {
   public fresh = input(false);
   public empty = input(false, { transform: booleanAttribute });
   public autoMerge = input(false);
+  /** Whether the ready round asks for a direction: each variant offers its choice, none Übernehmen. */
+  public directions = input(false);
+  /** The chosen direction: the only variant that offers Übernehmen. */
+  public worked = input<string | null>(null);
   public merging = input(false);
   public status = input<SketchStatus>('waiting');
   public openPoints = input<OpenPointGroup[]>([]);
@@ -316,6 +320,8 @@ export class SketchesComponent {
   public shellAction = output<ShellAction>();
   public discard = output();
   public merge = output<string>();
+  /** The variant the user chose as the direction to work out; merges nothing. */
+  public direction = output<string>();
   public roundChange = output<string>();
   public pinToggle = output<string>();
 

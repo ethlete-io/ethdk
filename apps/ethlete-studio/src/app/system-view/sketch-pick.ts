@@ -1,5 +1,5 @@
 import { Observable, catchError, map, of } from 'rxjs';
-import { MergeNeedsRebaseError, SketchAddress, pickSketch$ } from '../../host/design';
+import { MergeNeedsRebaseError, SketchAddress, mergeSketch$ } from '../../host/design';
 import { MERGE_LABELS } from '../i18n/sketches-labels';
 import { refusalMessageOf } from './inventory';
 
@@ -12,7 +12,7 @@ export const pickErrorOf = (error: unknown) =>
   error instanceof MergeNeedsRebaseError ? MERGE_LABELS.needsRebase(error.changed) : refusalMessageOf(error);
 
 export const sketchPickOutcome$ = ({ address, variant }: SketchPickRequest): Observable<SketchPickOutcome> =>
-  pickSketch$(address, variant).pipe(
+  mergeSketch$(address, variant).pipe(
     map(() => ({ merged: true, error: null })),
     catchError((error: unknown) => of({ merged: false, error: pickErrorOf(error) })),
   );

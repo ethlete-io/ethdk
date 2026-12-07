@@ -22,11 +22,11 @@ const answering = (status: number, body: unknown) => {
 describe('sketchPickOutcome$', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('posts the pick and answers merged', async () => {
+  it('posts the merge and answers merged', async () => {
     const bodies = answering(200, { merged: ['components/card'] });
 
     expect(await firstValueFrom(sketchPickOutcome$(REQUEST))).toEqual({ merged: true, error: null });
-    expect(bodies).toEqual([{ kind: 'pick', variant: 'a' }]);
+    expect(bodies).toEqual([{ kind: 'merge', variant: 'a' }]);
   });
 
   it.each([

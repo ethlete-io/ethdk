@@ -26,11 +26,13 @@ export const SKETCHES_LABELS = {
   mergeConfirm: {
     label: 'Variante übernehmen',
     question: (variant: string, part: string) => `${variant} in ${part} übernehmen?`,
-    note: 'Die übrigen Varianten der Skizze gehen verloren.',
+    note: 'Nur dieser Sketch wird übernommen; die übrigen Varianten gehen verloren.',
     confirm: 'Übernehmen',
   },
   confirm: { cancel: 'Abbrechen' },
   merge: 'Übernehmen',
+  chooseDirection: 'Diese Richtung',
+  workedMark: 'Wird ausgearbeitet',
   variant: (label: string) => `Variante ${label}`,
   fitHint: 'Doppelklick zum Einpassen',
   current: 'Aktuell',
@@ -71,8 +73,8 @@ export const SKETCHES_LABELS = {
   statusTip: {
     drawing: { label: 'Agent zeichnet', detail: 'Der Agent zeichnet gerade eine Variante.' },
     waiting: {
-      label: 'Variante auswählen',
-      detail: 'Alle Varianten stehen. Wähle eine aus, sie wird sofort übernommen.',
+      label: 'Richtung wählen oder übernehmen',
+      detail: 'Die Runde steht. Wähle eine Richtung zum Ausarbeiten, oder übernimm die ausgearbeitete Variante.',
     },
     paused: { label: 'Pausiert', detail: 'Der Agent macht weiter, sobald andere Arbeit fertig ist.' },
     failed: { label: 'Fehler prüfen', detail: 'Der Render ist fehlgeschlagen. Prüfe den Fehler.' },

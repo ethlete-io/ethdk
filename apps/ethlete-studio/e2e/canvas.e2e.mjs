@@ -2270,7 +2270,7 @@ const CASES = [
           { cwd: checkout },
         );
 
-        return ask('sketch-decision', { kind: 'pick', variant: 'a' });
+        return ask('sketch-decision', { kind: 'merge', variant: 'a' });
       }),
   },
   {

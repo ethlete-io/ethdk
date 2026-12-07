@@ -102,9 +102,9 @@ const found = (target: string) => {
 };
 
 const opened = async (target: string) => {
-  expect(await open(target, 'components/tag', 'a,b')).toBe(0);
+  expect(await open(target, 'components/tag', 'a,b,c')).toBe(0);
 
-  for (const variant of ['a', 'b']) {
+  for (const variant of ['a', 'b', 'c']) {
     const file = join(target, DESIGN_DIR, `acme/sketches/components-tag/${variant}/components/tag/tag.ts`);
 
     writeFileSync(
@@ -118,6 +118,7 @@ const passing: ReviewVerdict = {
   elements: [
     { variant: 'a', element: 'label', job: 'names the tag', follows: 'components/button' },
     { variant: 'b', element: 'pill', job: 'names the tag in a pill', follows: null },
+    { variant: 'c', element: 'badge', job: 'names the tag in a corner badge', follows: null },
   ],
   fits: true,
   fit: 'sits beside the home page',
@@ -231,7 +232,7 @@ describe('sketch ready hands the sketch to a fresh reviewer', { timeout: 120_000
 
     expect(await ready(target, tools), lines.join('\n')).toBe(0);
     expect(found(target)?.freshReview).toMatchObject({ context: 'brief', refusals: [] });
-    expect(tools.asked[0]?.map((ask) => ask.label)).toEqual(['variant a', 'variant b']);
+    expect(tools.asked[0]?.map((ask) => ask.label)).toEqual(['variant a', 'variant b', 'variant c']);
     expect(tools.command.mock.calls[0]?.[0].prompt).toContain('The product has no other screens yet');
   });
 });

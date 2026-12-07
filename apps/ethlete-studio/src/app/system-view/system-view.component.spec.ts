@@ -1949,7 +1949,11 @@ describe('SystemViewComponent on a merge', () => {
   });
 
   it.each([
-    { kind: 'variant', target: 'elements/rating', extra: { variants: ['a', 'b'] } },
+    {
+      kind: 'variant',
+      target: 'elements/rating',
+      extra: { variants: ['a', 'b'], direction: { variant: 'b', decidedAt: '2026-10-27T10:00:00Z' } },
+    },
     {
       kind: 'edit',
       target: 'elements/rating@edit',
@@ -2000,7 +2004,7 @@ describe('SystemViewComponent on a merge', () => {
           (button) => button.textContent?.trim() === label,
         );
 
-      clickButton('Übernehmen')[1]?.click();
+      clickButton('Übernehmen').at(-1)?.click();
       await settle(fixture);
 
       [...document.querySelectorAll<HTMLElement>('[data-sk-confirm]')].at(-1)?.click();

@@ -51,17 +51,24 @@ describe('sketch check and ready on a variant with a type error', () => {
       vi.spyOn(console, 'warn').mockImplementation(push);
 
       const product = resolveProduct({ target, name: 'acme', config: readConfig(target)?.products?.['acme'] ?? {} });
-      const sketch = createSketch({ product, sketch: { layer: 'components', name: 'typed' }, variants: ['a', 'b'] });
+      const sketch = createSketch({
+        product,
+        sketch: { layer: 'components', name: 'typed' },
+        variants: ['a', 'b', 'c'],
+      });
 
       if (typeof sketch === 'string') throw new Error(sketch);
 
       writeFileSync(join(variantDirOf(sketch, 'a'), 'components/typed/typed.ts'), BOTH);
-      const stub = join(variantDirOf(sketch, 'b'), 'components/typed/typed.ts');
 
-      writeFileSync(
-        stub,
-        readFileSync(stub, 'utf8').replace("describe: { default: '' }", "describe: { default: 'at rest' }"),
-      );
+      for (const variant of ['b', 'c']) {
+        const stub = join(variantDirOf(sketch, variant), 'components/typed/typed.ts');
+
+        writeFileSync(
+          stub,
+          readFileSync(stub, 'utf8').replace("describe: { default: '' }", "describe: { default: 'at rest' }"),
+        );
+      }
       lines.length = 0;
 
       const code = await designSketch({
