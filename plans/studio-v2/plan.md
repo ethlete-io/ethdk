@@ -21,19 +21,23 @@ copy. The doc session deletes a step here when it is done and starts the next on
 
 ### S2 Flow 02 steps 3-4: what Tom sees in a sub-sketch
 
-Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). Three gaps stay, each in a step this flow names:
+Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). These gaps stay, each in a step this flow names:
 
 - Goal: (F2) a cell that renders the product's SDK never changes the shell: tomflix next.79 puts its button CSS
   outside `@layer components.sdk`, and every Studio button loses its border, so Tom cannot see the switch value he
   set. (F1) a new sub-sketch shows the parent's picked direction at once, template and styles, not an empty cell.
   (F4) each switch starts at the input's default value, not at the first value.
   (F9) a wide cell never scrolls the page sideways: the header with "Mergen" stays in view (s3-02, 07.12.).
+  (F17) the product's SDK styles in a cell never dedupe against the shell's: today the cell drops tomflix's
+  `et-button-properties-styles` sheet, so an outline `et-button` renders filled with invisible text (outline.md, 07.12.).
+  (F18) the F2 transform also applies when the copy's `node_modules` are symlinks (realpath, not `startsWith`).
 - Files: `apps/studio-v2/vite.config.mts`, `apps/studio-v2/src/app/direction-cell.component.ts`,
   `apps/studio-v2/src/app/direction-switches.ts`, `apps/studio-v2/src/app/app.component.ts`,
   `apps/studio-v2/agent/sketch-agent.mjs`,
   `apps/studio-v2/e2e/flow-02.e2e.mjs`.
 - Tom sees: on a fresh tomflix-clean copy, a play-button sub-sketch whose first look is the parent's button; its
-  switches start at the defaults, and the set value is visible while the cell shows tomflix's `et-button`.
+  switches start at the defaults, and the set value is visible while the cell shows tomflix's `et-button`;
+  an outline `et-button` looks as in tomflix's own app.
 - Done: shots of the first look and of the switches after a flip, on the copy.
 
 ## After the flows
