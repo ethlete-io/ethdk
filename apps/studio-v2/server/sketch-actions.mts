@@ -102,7 +102,7 @@ export const openNotesOf = (designRoot: string, product: string, json: SketchJso
       !note.addressed &&
       !note.resolved &&
       note.sketch?.target === json.target &&
-      (!json.createdAt || !note.sketch.createdAt || note.sketch.createdAt === json.createdAt),
+      (!json.createdAt || !note.sketch?.createdAt || note.sketch.createdAt === json.createdAt),
   );
 
 const sketchJsonOf = (designRoot: string, product: string, sketch: string) => {
@@ -124,8 +124,9 @@ export const writeNote = (options: {
 }): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
   const text = options.text.trim();
+  const target = found?.json.target;
 
-  if (!found?.json.target) return refuse('Diesen Sketch gibt es nicht.');
+  if (!found || !target) return refuse('Diesen Sketch gibt es nicht.');
   if (!text) return refuse('Die Notiz ist leer.');
 
   const { json } = found;
@@ -137,12 +138,12 @@ export const writeNote = (options: {
 
   const now = new Date();
   const note: NoteFile = {
-    part: json.target.split('@')[0] ?? json.target,
+    part: target.split('@')[0] ?? target,
     state: 'rest',
     size: 'fitted',
     ...('point' in on && on.point ? { point: on.point } : {}),
     sketch: {
-      target: json.target,
+      target,
       variant,
       ...(json.createdAt ? { createdAt: json.createdAt } : {}),
       ...('round' in on ? { whole: true as const, round: on.round } : on.point ? {} : { whole: true as const }),
@@ -252,8 +253,9 @@ export const mergeSketch = (options: {
   write: OwnWrite;
 }): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
+  const target = found?.json.target;
 
-  if (!found?.json.target) return refuse('Diesen Sketch gibt es nicht.');
+  if (!found || !target) return refuse('Diesen Sketch gibt es nicht.');
 
   const { json } = found;
   const picked = json.direction?.variant;
@@ -261,7 +263,7 @@ export const mergeSketch = (options: {
   if (!picked) return refuse('Erst eine Richtung wählen.');
   if (options.isRed(picked)) return refuse(`Richtung ${picked} lässt sich nicht übersetzen.`);
 
-  const part = json.target.split('@')[0] ?? json.target;
+  const part = target.split('@')[0] ?? target;
   const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
   const partDir = join(options.designRoot, options.product, part);
   const productDir = join(options.designRoot, options.product);

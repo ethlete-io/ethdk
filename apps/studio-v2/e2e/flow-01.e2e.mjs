@@ -199,6 +199,27 @@ const playCase = async (page, testCase, index) => {
     !/error|fehler:|expected|unexpected|TS\d|\.ts\b/iu.test(redLine.replace('fixt Fehler in d', '')),
     `${product}: progress line shows no compiler text`,
   );
+
+  const brokenAlert = page.locator('et-direction-cell[data-direction="d"] [data-sk-frame] [role="alert"]');
+  await brokenAlert.waitFor();
+  expect(
+    (await brokenAlert.innerText()).trim().length > 0,
+    `${product}: direction d shows its compile error in its own cell`,
+  );
+  const others = page.locator('et-direction-cell:not([data-direction="d"])');
+  const otherKeys = await others.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-direction')));
+  const rendered = await others.evaluateAll((cells) =>
+    cells.filter(
+      (cell) =>
+        !cell.querySelector('[data-sk-frame] [role="alert"]') &&
+        cell.querySelector('[data-sk-frame] > div')?.firstElementChild,
+    ),
+  );
+  expect(
+    otherKeys.length > 0 && rendered.length === otherKeys.length,
+    `${product}: the other cells still render (${otherKeys.join(', ')})`,
+  );
+  expect((await page.locator('vite-error-overlay').count()) === 0, `${product}: no vite error overlay`);
   if (shots && index === 0)
     await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-progress.png` });
 
