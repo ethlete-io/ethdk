@@ -448,6 +448,25 @@ const checkThemeColour = async (page) => {
     `a template edit re-creates only the drawing of a ${JSON.stringify(kept)}`,
   );
   if (shots) await page.locator('[data-round="r1"]').screenshot({ path: `${shots}-cells.png` });
+
+  const themePart = join(design, 'tomflix', 'foundations', 'palette');
+  mkdirSync(themePart, { recursive: true });
+  cpSync(entry, join(themePart, 'direction.component.ts'));
+  writeFileSync(
+    join(design, 'tomflix', 'merged.json'),
+    JSON.stringify({ 'foundations/palette': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() } }),
+  );
+  await page.locator('nav button[aria-label="elements/header"]').click();
+  await page.locator('h2', { hasText: 'elements/header' }).waitFor();
+  const header = page.locator('et-direction-cell[data-direction="a"] et-variant-kopfleiste-a header');
+  await header.waitFor();
+  const productSurface = 'rgb(11, 16, 32)';
+  let background = '';
+  for (let tries = 0; tries < 100 && background !== productSurface; tries++) {
+    if (tries) await page.waitForTimeout(100);
+    background = await header.evaluate((element) => getComputedStyle(element).backgroundColor);
+  }
+  expect(background === productSurface, `a sketch cell renders the merged product theme: ${background}`);
 };
 
 const checkUnrenderableCell = async (page) => {

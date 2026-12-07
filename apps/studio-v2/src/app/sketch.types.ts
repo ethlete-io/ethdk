@@ -4,6 +4,7 @@ export type DirectionSummary = {
   note: string | null;
   entry: string | null;
   revision: number;
+  themes: string[];
 };
 
 export type NotePoint = { x: number; y: number };
@@ -28,6 +29,12 @@ export type SketchSummary = {
   progress: string[];
 };
 
-export type PartSummary = { product: string; part: string; variant: string | null; entry: string };
+export type PartSummary = {
+  product: string;
+  part: string;
+  variant: string | null;
+  entry: string;
+  themes: string[];
+};
 
 export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };

@@ -2,6 +2,7 @@ import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
   designRootOf,
@@ -15,6 +16,7 @@ import {
   sketchDirOf,
   subdirectories,
 } from '../server/sketch-actions.mts';
+import { themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { markReady } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
@@ -23,7 +25,7 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 /** @typedef {{ designRoot: string; product?: string }} WorkOptions */
 /** @typedef {{ designRoot: string; product: string; layer?: string; name?: string; directions?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
-/** @typedef {{ designRoot: string; product: string; sketch: string }} ReadyOptions */
+/** @typedef {{ designRoot: string; project?: string; product: string; sketch: string }} ReadyOptions */
 
 const help = `Usage: node sketch-agent.mjs <command> [--project <dir>]
 The project defaults to the current directory. A product is a folder under
@@ -47,7 +49,8 @@ The project defaults to the current directory. A product is a folder under
    addressed --round <r> to acknowledge the request and its notes. For feedback
    handled without a new round, edit the direction and use addressed --note <id>.
 5. When every direction of the last round is done, run ready. It refuses a direction
-   that does not compile, has a type error or hardcoded colours: fix it and run ready again.
+   that does not compile, has a type error, hardcoded colours or an --et-* var the product's
+   theme does not define: fix it and run ready again.
 
 Next: run create with --layer and --name for the part the user requested.`;
 
@@ -299,14 +302,16 @@ function markAddressed({ designRoot, product, sketch, note, round }) {
 }
 
 /** @param {ReadyOptions} options */
-function markSketchReady({ designRoot, product, sketch }) {
+async function markSketchReady({ designRoot, project, product, sketch }) {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   const isRed = (/** @type {string} */ direction) => {
     const entry = join(sketchDir, direction, DIRECTION_ENTRY);
 
     return !existsSync(entry) || transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors.length > 0;
   };
-  const result = markReady({ designRoot, product, sketch, isRed, typeErrorsOf, write: writeText });
+  const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
+  const themeVars = await themeVarsOf(themeCssModuleOf(resolve(project ?? process.cwd()), workspaceRoot));
+  const result = markReady({ designRoot, product, sketch, isRed, typeErrorsOf, themeVars, write: writeText });
 
   if (!result.ok) throw new Error(result.reason);
 
@@ -390,7 +395,7 @@ async function main(argv) {
       markAddressed(/** @type {AddressedOptions} */ (options));
       break;
     case 'ready':
-      markSketchReady(/** @type {ReadyOptions} */ (options));
+      await markSketchReady(/** @type {ReadyOptions} */ (options));
       break;
   }
 }

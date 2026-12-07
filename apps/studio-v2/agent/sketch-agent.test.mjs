@@ -123,6 +123,7 @@ test('create publishes three empty directions readable by Studio and compilable 
       note: '',
       entry: join(sketchDirOf(designRoot, product, id), key, DIRECTION_ENTRY),
       revision: 0,
+      themes: [],
     })),
   );
 
@@ -349,7 +350,7 @@ test('ready refuses a red direction and hardcoded colours, then marks the sketch
   };
   const args = ['ready', '--product', product, '--sketch', `${product}/${id}`];
 
-  fill('a', '<div class="a">@if (open) {</div>', '.a { color: var(--et-surface-color); }');
+  fill('a', '<div class="a">@if (open) {</div>', '.a { color: var(--x); }');
   fill('b', '<div class="b"></div>', '.b { color: #e50914; background: rgb(1 2 3); }');
   const red = run(project, ...args);
   assert.equal(red.status, 1);
@@ -362,7 +363,7 @@ test('ready refuses a red direction and hardcoded colours, then marks the sketch
   assert.match(colours.stderr, /^Richtung b: feste Farben #e50914, rgb\(1 2 3\) - nimm Theme-Tokens\./mu);
   assert.equal(readJson(sketchFile).status, 'in progress');
 
-  fill('b', '<div class="b"></div>', '.b { color: var(--et-surface-color, #fff); }');
+  fill('b', '<div class="b"></div>', '.b { color: var(--x, #fff); }');
   const entryB = join(sketchDir, 'b', DIRECTION_ENTRY);
   const drawnB = readFileSync(entryB, 'utf8');
   writeFileMaking(entryB, drawnB.replace(/\{\}\s*$/u, "{\n  count: number = 'eins';\n}\n"));

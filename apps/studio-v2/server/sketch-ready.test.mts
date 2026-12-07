@@ -3,8 +3,12 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { themeCssModuleOf, themeVarsFromCss, themeVarsOf } from './product-theme.mts';
 import { type SketchJson, readJson, sketchDirOf } from './sketch-actions.mts';
 import { markReady } from './sketch-ready.mts';
+
+const workspaceRoot = join(import.meta.dirname, '..', '..', '..');
+const noThemeVars = { defined: new Set<string>(), channels: new Set<string>() };
 
 const sketchFixture = (context: TestContext) => {
   const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-ready-'));
@@ -20,6 +24,7 @@ const sketchFixture = (context: TestContext) => {
     sketch,
     isRed: () => false,
     typeErrorsOf: () => new Map<string, string>(),
+    themeVars: noThemeVars,
     write: writeFileSync,
   };
 
@@ -34,7 +39,14 @@ const sketchFixture = (context: TestContext) => {
     writeFileSync(join(directionDirectory, 'direction.component.ts'), source);
   };
 
-  return { directory, file, options, writeSketch, writeDirection };
+  const mergeThemePart = () => {
+    const part = join(designRoot, product, 'foundations', 'colors');
+    mkdirSync(part, { recursive: true });
+    writeFileSync(join(part, 'direction.component.ts'), 'export const themes = { colorThemes: [] };');
+    writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'foundations/colors': { variant: 'a' } }));
+  };
+
+  return { directory, file, options, writeSketch, writeDirection, mergeThemePart };
 };
 
 test('refuses fixed colours in CSS declarations and lists each affected direction', (context) => {
@@ -136,8 +148,8 @@ test('refuses the fixed colour in direction a from the real agent output', (cont
 
 test('refuses a direction with a type error and names its line', (context) => {
   const { directory, file, options, writeDirection } = sketchFixture(context);
-  writeDirection('a', '@Component({ styles: `.a { color: var(--et-surface-color); }` })');
-  writeDirection('b', '@Component({ styles: `.b { color: var(--et-surface-color); }` })');
+  writeDirection('a', '@Component({ styles: `.a { color: var(--x); }` })');
+  writeDirection('b', '@Component({ styles: `.b { color: var(--x); }` })');
   const checked: string[][] = [];
   const typeErrorsOf = (files: string[]) => {
     checked.push(files);
@@ -150,4 +162,62 @@ test('refuses a direction with a type error and names its line', (context) => {
   });
   assert.deepEqual(checked, [['a', 'b'].map((key) => join(directory, key, 'direction.component.ts'))]);
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
+test('refuses an --et-* var while the product has no merged theme, naming the var and the file', (context) => {
+  const { options, file, writeDirection } = sketchFixture(context);
+  writeDirection('a', '@Component({ styles: `.chip { background: var(--et-surface-background-solid); }` })');
+
+  assert.deepEqual(markReady(options), {
+    ok: false,
+    reason:
+      'Richtung a: --et-surface-background-solid in tomflix/sketches/suchleiste/a/direction.component.ts ist im ' +
+      'Theme des Produkts nicht definiert - das Produkt hat noch kein gemergtes Theme (export const themes).',
+  });
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
+test('checks --et-* vars against the theme CSS of the SDK the cells render with', async (context) => {
+  const { options, file, writeDirection, mergeThemePart } = sketchFixture(context);
+  const themeVars = await themeVarsOf(themeCssModuleOf(join(tmpdir(), 'no-project-sdk'), workspaceRoot));
+  mergeThemePart();
+  writeDirection(
+    'a',
+    '@Component({ template: `<i style="--et-own: 1px; width: var(--et-own)"></i>`, styles: `' +
+      '.chip { background: var(--et-tone-fill); color: var(--et-surface-text); }`, })',
+  );
+  writeDirection('b', '@Component({ styles: `.chip { background: var(--et-theme-color-primary-solid); }` })');
+
+  assert.deepEqual(markReady({ ...options, themeVars }), {
+    ok: false,
+    reason:
+      'Richtung b: --et-theme-color-primary-solid in tomflix/sketches/suchleiste/b/direction.component.ts ist im ' +
+      'Theme des Produkts nicht definiert.',
+  });
+
+  writeDirection('b', '@Component({ styles: `.chip { background: var(--et-tone-fill); }` })');
+
+  assert.deepEqual(markReady({ ...options, themeVars }), { ok: true });
+  assert.equal(readJson<SketchJson>(file).status, 'ready');
+});
+
+test('refuses a theme channel var read outside rgb()', (context) => {
+  const { options, writeDirection, mergeThemePart } = sketchFixture(context);
+  const themeVars = themeVarsFromCss(
+    ':root { --et-surface-background: 0 0 0; --et-surface-background-rgb: var(--et-surface-background); ' +
+      '--et-surface-background-solid: rgb(var(--et-surface-background-rgb)); }',
+  );
+  mergeThemePart();
+  writeDirection(
+    'a',
+    '@Component({ styles: `.a { color: rgb(var(--et-surface-background-rgb) / 0.5); ' +
+      'background: var(--et-surface-background-solid); border-color: var(--et-surface-background); }` })',
+  );
+
+  assert.deepEqual(markReady({ ...options, themeVars }), {
+    ok: false,
+    reason:
+      'Richtung a: --et-surface-background in tomflix/sketches/suchleiste/a/direction.component.ts sind ' +
+      'Farbkanäle - nur in rgb(var(...)).',
+  });
 });

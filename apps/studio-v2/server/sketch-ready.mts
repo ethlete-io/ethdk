@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { coloursIn, withoutVarFallbacks } from './colour.mts';
 import { cssBlocksOf, declarationValueOf } from './css-source.mts';
+import { declaredVarsOf, exportsThemes, productThemeEntriesOf, type ThemeVars } from './product-theme.mts';
 import {
   type ActionResult,
   type OwnWrite,
@@ -96,12 +97,28 @@ export const sharedStylesOf = (source: string): string[] => {
   ];
 };
 
+export const tokenProblemsOf = (source: string, theme: ThemeVars | null) => {
+  const css = cssOf(source).join('\n');
+  const own = declaredVarsOf(css);
+  const undefinedVars = new Set<string>();
+  const channelVars = new Set<string>();
+
+  for (const { 1: name = '', index } of css.matchAll(/var\(\s*(--et-[\w-]+)/gu)) {
+    if (own.has(name)) continue;
+    if (!theme?.defined.has(name)) undefinedVars.add(name);
+    else if (theme.channels.has(name) && !/(?:rgba?|hsla?)\(\s*$/u.test(css.slice(0, index))) channelVars.add(name);
+  }
+
+  return { undefinedVars: [...undefinedVars], channelVars: [...channelVars] };
+};
+
 export const markReady = (options: {
   designRoot: string;
   product: string;
   sketch: string;
   isRed: (direction: string) => boolean;
   typeErrorsOf: (files: string[]) => Map<string, string>;
+  themeVars: ThemeVars;
   write: OwnWrite;
 }): ActionResult => {
   const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
@@ -127,6 +144,7 @@ export const markReady = (options: {
   }
 
   const typeErrors = options.typeErrorsOf([...entries.values()]);
+  const productHasTheme = productThemeEntriesOf(options.designRoot, options.product).length > 0;
 
   for (const [key, sourceFile] of entries) {
     const typeError = typeErrors.get(sourceFile);
@@ -138,6 +156,19 @@ export const markReady = (options: {
     if (shared.length)
       reasons.push(`Richtung ${key}: ${shared.join(', ')} teilt Stile mit den anderen Richtungen - lass es weg.`);
     if (colours.length) reasons.push(`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`);
+
+    const tokens = tokenProblemsOf(source, productHasTheme || exportsThemes(source) ? options.themeVars : null);
+    const where = relative(options.designRoot, sourceFile);
+
+    if (tokens.undefinedVars.length)
+      reasons.push(
+        `Richtung ${key}: ${tokens.undefinedVars.join(', ')} in ${where} ist im Theme des Produkts nicht definiert` +
+          (productHasTheme ? '.' : ' - das Produkt hat noch kein gemergtes Theme (export const themes).'),
+      );
+    if (tokens.channelVars.length)
+      reasons.push(
+        `Richtung ${key}: ${tokens.channelVars.join(', ')} in ${where} sind Farbkanäle - nur in rgb(var(...)).`,
+      );
   }
 
   if (reasons.length) return { ok: false, reason: reasons.join('\n') };

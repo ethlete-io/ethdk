@@ -4,6 +4,19 @@ import { themeCss } from '@ethlete/core/design/theme-css';
 
 export type DirectionThemes = { colorThemes?: ColorTheme[]; surfaceThemes?: SurfaceTheme[] };
 
+export type DirectionModule<T = unknown> = { default: T; themes?: DirectionThemes };
+
+export const productThemesOf = (parts: DirectionModule[]): DirectionThemes | null => {
+  const themes = parts.flatMap((part) => (part.themes ? [part.themes] : []));
+
+  return themes.length
+    ? {
+        colorThemes: themes.flatMap((theme) => theme.colorThemes ?? []),
+        surfaceThemes: themes.flatMap((theme) => theme.surfaceThemes ?? []),
+      }
+    : null;
+};
+
 export const directionThemeInjector = (themes: DirectionThemes, parent: Injector) => {
   const providers: StaticProvider[] = [];
 

@@ -35,6 +35,7 @@ const partDirectionOf = (part: PartSummary): DirectionSummary => ({
   note: null,
   entry: part.entry,
   revision: 0,
+  themes: part.themes,
 });
 
 type ActionReply = { ok: boolean; reason?: string };

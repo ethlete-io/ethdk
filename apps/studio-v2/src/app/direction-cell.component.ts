@@ -22,11 +22,14 @@ import {
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { onDirectionChange } from './direction-changes';
-import { directionThemeInjector, DirectionThemes, directionThemeStyles } from './direction-themes';
+import { DirectionModule, directionThemeInjector, directionThemeStyles, productThemesOf } from './direction-themes';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
 export type DirectionNote = { text: string; point: NotePoint | null };
+
+const sameEntries = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((entry, index) => entry === b[index]);
 
 @Component({
   selector: 'et-direction-cell',
@@ -136,6 +139,7 @@ export class DirectionCellComponent {
   protected renderError = signal<string | null>(null);
   private changedAt = signal(0);
   private entry = computed(() => this.direction().entry);
+  private productThemes = computed(() => this.direction().themes, { equal: sameEntries });
 
   protected points = computed(() => {
     const placed = this.point();
@@ -149,16 +153,23 @@ export class DirectionCellComponent {
       const entry = this.entry();
       const changedAt = this.changedAt();
 
-      return entry ? { entry, changedAt } : undefined;
+      return entry ? { entry, changedAt, productThemes: this.productThemes() } : undefined;
     },
     loader: ({ params }) =>
-      import(/* @vite-ignore */ `/@fs${params.entry}${params.changedAt ? `?t=${params.changedAt}` : ''}`).then(
-        (module: { default: Type<unknown>; themes?: DirectionThemes }) => ({
+      Promise.all([
+        import(/* @vite-ignore */ `/@fs${params.entry}${params.changedAt ? `?t=${params.changedAt}` : ''}`) as Promise<
+          DirectionModule<Type<unknown>>
+        >,
+        ...params.productThemes.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>),
+      ]).then(([module, ...themeParts]) => {
+        const themes = module.themes ?? productThemesOf(themeParts);
+
+        return {
           type: module.default,
-          themes: module.themes ?? null,
-          injector: module.themes ? directionThemeInjector(module.themes, this.parentInjector) : this.parentInjector,
-        }),
-      ),
+          themes,
+          injector: themes ? directionThemeInjector(themes, this.parentInjector) : this.parentInjector,
+        };
+      }),
   });
 
   constructor() {

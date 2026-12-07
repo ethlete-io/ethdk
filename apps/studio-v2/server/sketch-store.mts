@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { searchForWorkspaceRoot, type Plugin, type ViteDevServer } from 'vite';
 import {
   designRootOf,
@@ -22,6 +23,7 @@ import {
 import { writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
+import { productThemeEntriesOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 
@@ -33,6 +35,7 @@ export type DirectionSummary = {
   note: string | null;
   entry: string | null;
   revision: number;
+  themes: string[];
 };
 export type NoteSummary = {
   id: string;
@@ -52,7 +55,13 @@ export type SketchSummary = {
   notes: NoteSummary[];
   progress: string[];
 };
-export type PartSummary = { product: string; part: string; variant: string | null; entry: string };
+export type PartSummary = {
+  product: string;
+  part: string;
+  variant: string | null;
+  entry: string;
+  themes: string[];
+};
 export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };
 
 const sketchIdsOf = (designRoot: string, product: string) => {
@@ -66,11 +75,13 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
 
   if (!existsSync(file)) return [];
 
+  const themes = productThemeEntriesOf(designRoot, product);
+
   return Object.entries(readJson<Record<string, string | { variant?: string }>>(file)).flatMap(([part, value]) => {
     const entry = join(designRoot, product, part, DIRECTION_ENTRY);
 
     return existsSync(entry)
-      ? [{ product, part, variant: typeof value === 'string' ? null : (value.variant ?? null), entry }]
+      ? [{ product, part, variant: typeof value === 'string' ? null : (value.variant ?? null), entry, themes }]
       : [];
   });
 };
@@ -86,6 +97,7 @@ export const readDesign = (projectRoot: string, progress?: SketchProgressTracker
       const state = progress?.stateOf(product, id);
 
       const notes = openNotesOf(designRoot, product, json);
+      const themes = productThemeEntriesOf(designRoot, product);
       const done = json.status === 'ready' || ((state?.isSettled ?? false) && notes.length === 0);
 
       return {
@@ -106,6 +118,7 @@ export const readDesign = (projectRoot: string, progress?: SketchProgressTracker
             note: json.variantInfo?.[key]?.note ?? null,
             entry: existsSync(entry) ? entry : null,
             revision: state?.revisionOf(key) ?? 0,
+            themes,
           };
         }),
         picked: json.direction?.variant ?? null,
@@ -280,23 +293,34 @@ export const sketchStore = (projectRoot: string): Plugin => ({
       req.on('close', () => listeners.delete(res));
     });
 
-    const action = (route: string, run: (body: ActionBody & { product: string; sketch: string }) => ActionResult) =>
+    const themeVars = themeVarsOf(themeCssModuleOf(projectRoot, fileURLToPath(new URL('../../..', import.meta.url))));
+
+    themeVars.catch(() => undefined);
+
+    const action = (
+      route: string,
+      run: (body: ActionBody & { product: string; sketch: string }) => ActionResult | Promise<ActionResult>,
+    ) =>
       server.middlewares.use(route, (req, res, next) => {
         if (req.method !== 'POST') return next();
 
-        bodyOf(req).then(
-          (body) => {
-            const { product, sketch } = body;
-            const result =
+        bodyOf(req)
+          .then(
+            ({ product, sketch, ...body }) =>
               product && sketch && isFolderName(product) && isFolderName(sketch)
                 ? run({ ...body, product, sketch })
-                : { ok: false as const, reason: 'Produkt und Sketch fehlen.' };
+                : { ok: false as const, reason: 'Produkt und Sketch fehlen.' },
+            () => null,
+          )
+          .then(
+            (result) => {
+              if (!result) return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
 
-            announce();
-            sendJson(res, result.ok ? 200 : 409, result);
-          },
-          () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
-        );
+              announce();
+              sendJson(res, result.ok ? 200 : 409, result);
+            },
+            (error: unknown) => sendJson(res, 500, { ok: false, reason: String(error) }),
+          );
       });
 
     action('/api/note', ({ product, sketch, text, round, direction, point }) => {
@@ -319,13 +343,14 @@ export const sketchStore = (projectRoot: string): Plugin => ({
         write,
       }),
     );
-    action('/api/ready', ({ product, sketch }) =>
+    action('/api/ready', async ({ product, sketch }) =>
       markReady({
         designRoot,
         product,
         sketch,
         isRed: (direction) => progress.stateOf(product, sketch).isRed(direction),
         typeErrorsOf,
+        themeVars: await themeVars,
         write,
       }),
     );
