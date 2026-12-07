@@ -1,6 +1,6 @@
 {
   "target": "components/button@switches",
-  "status": "in progress",
+  "status": "ready",
   "createdAt": "2026-12-07T09:05:26.184Z",
   "createdBy": {
     "cmd": "design sketch new components/button --variants a --by claude-sonnet-5-5 --name switches --note Declares the real switches and impossible cases; no visible change --product sdk",
@@ -83,5 +83,47 @@
       "session": "63124155-5a84-4de7-9bac-2918864deb9d",
       "round": "r1"
     }
+  },
+  "autoMergeForecast": {
+    "merges": true,
+    "contents": {
+      "a": "b3ebddba213ebbc1"
+    },
+    "at": "2026-12-07T09:14:51.711Z"
+  },
+  "readyContent": {
+    "a": "b3ebddba213ebbc1"
+  },
+  "readyActions": {
+    "a": {
+      "components/button": []
+    }
+  },
+  "readyRules": "6462f8b96934749b",
+  "freshReview": {
+    "by": "claude-opus-5-5",
+    "reviewer": "opus",
+    "context": "parts",
+    "verdict": {
+      "elements": [
+        {
+          "variant": "a",
+          "element": "Filled \"Save\" button",
+          "job": "Lets the user save their changes.",
+          "follows": "components/button",
+          "imitates": null,
+          "inMerged": true
+        }
+      ],
+      "fits": true,
+      "fit": "The button looks the same as the merged one in the filled, hover and active states: bright green fill, rounded corners, dark sans-serif label. That matches the product's accent colour and type.",
+      "differs": "There is only one variant, and it shows no visible change from the merged button.",
+      "trivial": false,
+      "otherLanguage": [],
+      "mixed": [],
+      "empty": false
+    },
+    "refusals": [],
+    "at": "2026-12-07T10:09:18.156Z"
   }
 }
