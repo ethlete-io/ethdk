@@ -1,4 +1,4 @@
-@layer sdk-tokens, studio-tokens, theme, base, components, studio-sdk, utilities;
+@layer studio-tokens, theme, base, components, studio-sdk, utilities;
 
 @import 'tailwindcss' source('../');
 

@@ -1,7 +1,7 @@
 import { Injector, StaticProvider } from '@angular/core';
-import { ColorTheme, SurfaceTheme, ɵProvideColorThemes, ɵProvideSurfaceThemes } from '@ethlete/core';
-import { themeCss } from '@ethlete/core/design/theme-css';
+import { ColorTheme, SurfaceTheme } from '@ethlete/core';
 import { DirectionSwitches } from './direction-switches';
+import { themeCss, ɵProvideColorThemes, ɵProvideSurfaceThemes } from './product-sdk';
 
 export type DirectionThemes = { colorThemes?: ColorTheme[]; surfaceThemes?: SurfaceTheme[] };
 

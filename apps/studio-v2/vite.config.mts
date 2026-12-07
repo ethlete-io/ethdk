@@ -12,22 +12,36 @@ const projectRoot = resolve(process.env['STUDIO_V2_PROJECT'] ?? workspaceRoot);
 const packageOf = (id: string) => id.split('/').slice(0, 2).join('/');
 const projectOwnsSdk = (name: string) =>
   projectRoot !== resolve(workspaceRoot) && existsSync(resolve(projectRoot, 'node_modules', name, 'package.json'));
-const projectSdk = (): Plugin => ({
-  name: 'studio-v2-project-sdk',
-  enforce: 'pre',
-  async resolveId(id, _importer, options) {
-    const name = /^(@ethlete\/[^/]+)(?:\/.*)?$/u.exec(id)?.[1];
-
-    if (!name || !projectOwnsSdk(packageOf(name))) return null;
-
-    return this.resolve(id, resolve(projectRoot, 'package.json'), { ...options, skipSelf: true });
-  },
-});
 const basePaths = (
   JSON.parse(readFileSync(`${workspaceRoot}tsconfig.base.json`, 'utf8')) as {
     compilerOptions: { paths: Record<string, string[]> };
   }
 ).compilerOptions.paths;
+const productSdkModule = `${root}src/app/product-sdk.ts`;
+const importsProductSdk = (importer: string | undefined) => {
+  const path = importer?.split('?')[0];
+
+  if (!path) return false;
+
+  return path === productSdkModule || !path.startsWith(workspaceRoot) || path.startsWith(`${projectRoot}/`);
+};
+/** The product's own `@ethlete/*` serves only its design files (and `product-sdk.ts`); the shell keeps this repo's. */
+const projectSdk = (): Plugin => ({
+  name: 'studio-v2-project-sdk',
+  enforce: 'pre',
+  async resolveId(id, importer, options) {
+    const name = /^(@ethlete\/[^/]+)(?:\/.*)?$/u.exec(id)?.[1];
+
+    if (!name || !projectOwnsSdk(packageOf(name))) return null;
+    if (!importsProductSdk(importer)) {
+      const target = basePaths[id]?.[0];
+
+      return target ? resolve(workspaceRoot, target) : null;
+    }
+
+    return this.resolve(id, resolve(projectRoot, 'package.json'), { ...options, skipSelf: true });
+  },
+});
 const sdkAliases = Object.entries(basePaths)
   .filter(([name]) => name.startsWith('@ethlete/') && !projectOwnsSdk(packageOf(name)))
   .map(([name, [target]]) => ({
