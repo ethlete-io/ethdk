@@ -13,7 +13,7 @@ How the doc session and the builder work. A process change edits this page.
 
 - `plans/QUEUE.md` holds at most 15 open rows: ID, name, goal in one sentence, state (latest state and next step only), owner. Parked rows are one line each at the end. Git keeps the history.
 - The commit that finishes a row deletes it. A 16th row needs one row dropped or parked first.
-- The builder takes the first open row that can move without the human, then a "Füllarbeit" row, then a parked row. The two top rows in progress get slots first; a free slot goes to the next row that shares no file with a running slice. A free slot never waits, and an empty queue never stops the builder.
+- The builder takes the first open row that can move without the human, then the first row of `plans/BACKLOG.md`, then a parked row. The two top rows in progress get slots first; a free slot goes to the next row that shares no file with a running slice. A free slot never waits, and an empty queue never stops the builder.
 - A started row runs until it is done and verified. Only red CI or a blocked consumer interrupts it.
 - A row that needs an answer waits with the reason in its row; the session takes the next free row. Nobody plays a sound.
 - Feedback on a row in progress stays in that row. Every other new row, a finding of the human too, goes to the end. A row moves up only when the human names its priority. An SDK finding for fifagg goes to the top.
