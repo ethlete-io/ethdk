@@ -1,386 +1,1499 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
-<head>
-<meta charset="utf-8">
-<title>Flow 2 · Neuer Part, dessen Teile alle fehlen</title>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: #0b0d11; color: #d8dbe2; }
-  .top { display: flex; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid #262a33; }
-  .top h1 { font-size: 15px; margin: 0; }
-  .dots { display: flex; gap: 6px; }
-  .dots span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: #1b1f27; color: #7d8392; }
-  .dots span.on { background: #4fd1c5; color: #0b0d11; }
-  .dots span.done { background: #17332f; color: #4fd1c5; }
-  .ex { display: flex; gap: 4px; margin-left: auto; font-size: 12px; color: #7d8392; align-items: center; }
-  .ex button.on { border-color: #4fd1c5; color: #4fd1c5; }
-  button { font: inherit; background: #1b1f27; color: #d8dbe2; border: 1px solid #333846; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
-  .phase { font-size: 11px; letter-spacing: .04em; color: #4fd1c5; margin-bottom: 2px; }
-  .say { padding: 16px 28px 0; font-size: 17px; max-width: 1100px; }
-  .say small { display: block; font-size: 13px; color: #9aa0ad; margin-top: 4px; }
-  .heute { margin: 10px 28px 0; max-width: 1100px; font-size: 12.5px; color: #e0a96d; border-left: 3px solid #e0a96d66; padding: 2px 10px; }
-  .who { font-size: 12px; padding: 1px 8px; border-radius: 10px; margin-right: 8px; vertical-align: 2px; }
-  .who.du { background: #17332f; color: #4fd1c5; }
-  .who.agent { background: #1f2a44; color: #8fb3ff; }
+  <head>
+    <meta charset="utf-8" />
+    <title>Flow 2 · Neuer Part, dessen Teile alle fehlen</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          14px/1.45 system-ui,
+          sans-serif;
+        background: #0b0d11;
+        color: #d8dbe2;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 14px 28px;
+        border-bottom: 1px solid #262a33;
+      }
+      .top h1 {
+        font-size: 15px;
+        margin: 0;
+      }
+      .dots {
+        display: flex;
+        gap: 6px;
+      }
+      .dots span {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        background: #1b1f27;
+        color: #7d8392;
+      }
+      .dots span.on {
+        background: #4fd1c5;
+        color: #0b0d11;
+      }
+      .dots span.done {
+        background: #17332f;
+        color: #4fd1c5;
+      }
+      .ex {
+        display: flex;
+        gap: 4px;
+        margin-left: auto;
+        font-size: 12px;
+        color: #7d8392;
+        align-items: center;
+      }
+      .ex button.on {
+        border-color: #4fd1c5;
+        color: #4fd1c5;
+      }
+      button {
+        font: inherit;
+        background: #1b1f27;
+        color: #d8dbe2;
+        border: 1px solid #333846;
+        border-radius: 6px;
+        padding: 4px 12px;
+        cursor: pointer;
+      }
+      .phase {
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        color: #4fd1c5;
+        margin-bottom: 2px;
+      }
+      .say {
+        padding: 16px 28px 0;
+        font-size: 17px;
+        max-width: 1100px;
+      }
+      .say small {
+        display: block;
+        font-size: 13px;
+        color: #9aa0ad;
+        margin-top: 4px;
+      }
+      .heute {
+        margin: 10px 28px 0;
+        max-width: 1100px;
+        font-size: 12.5px;
+        color: #e0a96d;
+        border-left: 3px solid #e0a96d66;
+        padding: 2px 10px;
+      }
+      .who {
+        font-size: 12px;
+        padding: 1px 8px;
+        border-radius: 10px;
+        margin-right: 8px;
+        vertical-align: 2px;
+      }
+      .who.du {
+        background: #17332f;
+        color: #4fd1c5;
+      }
+      .who.agent {
+        background: #1f2a44;
+        color: #8fb3ff;
+      }
 
-  .studio { margin: 16px 28px 40px; border: 1px solid #262a33; border-radius: 10px; background: #0f1115; display: grid; grid-template-columns: 290px 1fr; min-height: 560px; overflow: hidden; }
-  .tree { border-right: 1px solid #262a33; padding: 14px 10px; font-size: 13px; }
-  .tb { position: relative; display: flex; align-items: center; height: 32px; width: 720px; background: #0b0d11; border-bottom: 1px solid #262a33; font-size: 11px; color: #c9ccd4; }
-  .tb .srch { position: absolute; left: 50%; transform: translateX(-50%); width: 240px; height: 22px; border: 1px solid #262a33; border-radius: 6px; background: #14171d; display: flex; align-items: center; padding: 0 8px; color: #9aa0ad; }
-  .tb.b .srch { position: static; transform: none; margin-left: 10px; }
-  .tb .ttl { position: absolute; left: 50%; transform: translateX(-50%); color: #c9ccd4; }
-  .tb .end { margin-left: auto; display: flex; align-items: center; gap: 6px; height: 100%; padding-right: 6px; }
-  .tb .lx { width: 18px; height: 18px; border-radius: 50%; background: #232730; display: grid; place-items: center; font-size: 10px; }
-  .tb .wn { width: 46px; height: 32px; display: grid; place-items: center; font-size: 11px; }
-  .tb .mac { display: flex; gap: 6px; padding-left: 12px; width: 78px; } .tb .mac i { width: 10px; height: 10px; border-radius: 50%; background: #3a3f4b; }
-  .tb .upd { background: #4fd1c5; color: #0b0d11; border-radius: 6px; padding: 2px 8px; font-weight: 600; }
-  .tb .rst { background: #17332f; color: #4fd1c5; border-radius: 6px; padding: 2px 8px; }
-  .tbs { display: flex; flex-direction: column; gap: 10px; } .tbs .os { font-size: 11px; color: #7d8392; margin-bottom: 3px; }
-  .toast { margin: 8px 8px 0 auto; width: 280px; border: 1px solid #5a2a2a; background: #1d1214; border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #e8c4c4; }
-  .tree .g { color: #7d8392; font-size: 11px; margin: 14px 4px 4px; }
-  .tree .g:first-child { margin-top: 0; }
-  .tree .i { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
-  .tree .i.sel { background: #17332f; color: #4fd1c5; }
-  .tree .s { font-size: 11px; color: #7d8392; }
-  .s.run { color: #8fb3ff; }
-  .tree .new { animation: flash 1.6s ease-out 1; }
-  @keyframes flash { from { background: #4fd1c544; } to { background: transparent; } }
-  .pagev { padding: 16px 22px; }
-  .pagev h2 { margin: 0; font-size: 16px; font-weight: 600; }
-  .pagev .sub { color: #7d8392; font-size: 12px; margin-bottom: 14px; }
+      .studio {
+        margin: 16px 28px 40px;
+        border: 1px solid #262a33;
+        border-radius: 10px;
+        background: #0f1115;
+        display: grid;
+        grid-template-columns: 290px 1fr;
+        min-height: 560px;
+        overflow: hidden;
+      }
+      .tree {
+        border-right: 1px solid #262a33;
+        padding: 14px 10px;
+        font-size: 13px;
+      }
+      .tb {
+        position: relative;
+        display: flex;
+        align-items: center;
+        height: 32px;
+        width: 720px;
+        background: #0b0d11;
+        border-bottom: 1px solid #262a33;
+        font-size: 11px;
+        color: #c9ccd4;
+      }
+      .tb .srch {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 240px;
+        height: 22px;
+        border: 1px solid #262a33;
+        border-radius: 6px;
+        background: #14171d;
+        display: flex;
+        align-items: center;
+        padding: 0 8px;
+        color: #9aa0ad;
+      }
+      .tb.b .srch {
+        position: static;
+        transform: none;
+        margin-left: 10px;
+      }
+      .tb .ttl {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        color: #c9ccd4;
+      }
+      .tb .end {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 100%;
+        padding-right: 6px;
+      }
+      .tb .lx {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #232730;
+        display: grid;
+        place-items: center;
+        font-size: 10px;
+      }
+      .tb .wn {
+        width: 46px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+      }
+      .tb .mac {
+        display: flex;
+        gap: 6px;
+        padding-left: 12px;
+        width: 78px;
+      }
+      .tb .mac i {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #3a3f4b;
+      }
+      .tb .upd {
+        background: #4fd1c5;
+        color: #0b0d11;
+        border-radius: 6px;
+        padding: 2px 8px;
+        font-weight: 600;
+      }
+      .tb .rst {
+        background: #17332f;
+        color: #4fd1c5;
+        border-radius: 6px;
+        padding: 2px 8px;
+      }
+      .tbs {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .tbs .os {
+        font-size: 11px;
+        color: #7d8392;
+        margin-bottom: 3px;
+      }
+      .toast {
+        margin: 8px 8px 0 auto;
+        width: 280px;
+        border: 1px solid #5a2a2a;
+        background: #1d1214;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 11px;
+        color: #e8c4c4;
+      }
+      .tree .g {
+        color: #7d8392;
+        font-size: 11px;
+        margin: 14px 4px 4px;
+      }
+      .tree .g:first-child {
+        margin-top: 0;
+      }
+      .tree .i {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        column-gap: 6px;
+        padding: 3px 8px;
+        border-radius: 6px;
+        white-space: nowrap;
+      }
+      .tree .i.sel {
+        background: #17332f;
+        color: #4fd1c5;
+      }
+      .tree .s {
+        font-size: 11px;
+        color: #7d8392;
+      }
+      .s.run {
+        color: #8fb3ff;
+      }
+      .tree .new {
+        animation: flash 1.6s ease-out 1;
+      }
+      @keyframes flash {
+        from {
+          background: #4fd1c544;
+        }
+        to {
+          background: transparent;
+        }
+      }
+      .pagev {
+        padding: 16px 22px;
+      }
+      .pagev h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .pagev .sub {
+        color: #7d8392;
+        font-size: 12px;
+        margin-bottom: 14px;
+      }
 
-  .frame { display: grid; grid-template-columns: 170px auto; gap: 16px 22px; align-items: start; }
-  .fh { font-size: 11px; color: #7d8392; border-bottom: 1px solid #262a33; padding-bottom: 4px; }
-  .rh { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-  .tag { font-size: 12px; border: 1px solid #333846; border-radius: 10px; padding: 1px 8px; }
-  .note { color: #9aa0ad; font-size: 12px; }
-  .line { grid-column: 1 / -1; border-top: 1px solid #1d2129; margin: -6px 0; }
-  .p { border-color: #4fd1c5; color: #4fd1c5; font-size: 12px; padding: 2px 10px; }
-  .cards { display: flex; gap: 10px; align-items: flex-start; }
-  .ph { border: 1px dashed #333846; border-radius: 6px; display: grid; place-items: center; color: #555b69; font-size: 11px; }
-  .review { margin-top: 18px; max-width: 760px; border: 1px solid #262a33; border-radius: 8px; padding: 10px 14px; font-size: 13px; }
-  .review .ok { color: #4fd1c5; }
-  .review .warn { color: #e0a96d; margin-top: 8px; }
-  .review .row { display: flex; gap: 14px; align-items: flex-start; margin-top: 8px; }
+      .frame {
+        display: grid;
+        grid-template-columns: 170px auto;
+        gap: 16px 22px;
+        align-items: start;
+      }
+      .fh {
+        font-size: 11px;
+        color: #7d8392;
+        border-bottom: 1px solid #262a33;
+        padding-bottom: 4px;
+      }
+      .rh {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        align-items: flex-start;
+      }
+      .tag {
+        font-size: 12px;
+        border: 1px solid #333846;
+        border-radius: 10px;
+        padding: 1px 8px;
+      }
+      .note {
+        color: #9aa0ad;
+        font-size: 12px;
+      }
+      .line {
+        grid-column: 1 / -1;
+        border-top: 1px solid #1d2129;
+        margin: -6px 0;
+      }
+      .p {
+        border-color: #4fd1c5;
+        color: #4fd1c5;
+        font-size: 12px;
+        padding: 2px 10px;
+      }
+      .cards {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+      }
+      .ph {
+        border: 1px dashed #333846;
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        color: #555b69;
+        font-size: 11px;
+      }
+      .review {
+        margin-top: 18px;
+        max-width: 760px;
+        border: 1px solid #262a33;
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 13px;
+      }
+      .review .ok {
+        color: #4fd1c5;
+      }
+      .review .warn {
+        color: #e0a96d;
+        margin-top: 8px;
+      }
+      .review .row {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        margin-top: 8px;
+      }
 
-  .next { outline: 2px solid #4fd1c5; outline-offset: 3px; animation: pulse 1.4s ease-in-out infinite; }
-  @keyframes pulse { 50% { outline-color: #4fd1c533; } }
-  .agentbar { margin: 4px 22px 20px; display: flex; gap: 10px; align-items: center; color: #8fb3ff; font-size: 13px; }
-  .agentbar.du { color: #4fd1c5; }
-  .tree .s.ok { color: #4fd1c5; } .tree .s.wait { color: #e0a96d; }
-  .need { font-size: 11.5px; color: #9aa0ad; margin-top: 6px; } .need b { font-weight: 500; color: #d8dbe2; }
-  .mx { display: grid; gap: 10px 16px; align-items: center; justify-items: start; margin-top: 4px; }
-  .mx .lb { font-size: 11px; color: #7d8392; }
-  .sec { font-size: 11px; color: #7d8392; margin: 18px 0 6px; letter-spacing: .03em; }
-  .uses { margin-top: 14px; font-size: 12.5px; color: #9aa0ad; } .uses b { color: #d8dbe2; font-weight: 500; }
-  .notebox { margin-top: 18px; max-width: 620px; border: 1px solid #333846; border-radius: 8px; padding: 8px 10px; font-size: 13px; display: flex; gap: 10px; align-items: center; }
-  .notebox span { flex: 1; color: #d8dbe2; }
-  .earlier { font-size: 12px; color: #7d8392; border: 1px dashed #262a33; border-radius: 6px; padding: 6px 10px; margin-bottom: 14px; max-width: 760px; }
+      .next {
+        outline: 2px solid #4fd1c5;
+        outline-offset: 3px;
+        animation: pulse 1.4s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        50% {
+          outline-color: #4fd1c533;
+        }
+      }
+      .agentbar {
+        margin: 4px 22px 20px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        color: #8fb3ff;
+        font-size: 13px;
+      }
+      .agentbar.du {
+        color: #4fd1c5;
+      }
+      .tree .s.ok {
+        color: #4fd1c5;
+      }
+      .tree .s.wait {
+        color: #e0a96d;
+      }
+      .need {
+        font-size: 11.5px;
+        color: #9aa0ad;
+        margin-top: 6px;
+      }
+      .need b {
+        font-weight: 500;
+        color: #d8dbe2;
+      }
+      .mx {
+        display: grid;
+        gap: 10px 16px;
+        align-items: center;
+        justify-items: start;
+        margin-top: 4px;
+      }
+      .mx .lb {
+        font-size: 11px;
+        color: #7d8392;
+      }
+      .sec {
+        font-size: 11px;
+        color: #7d8392;
+        margin: 18px 0 6px;
+        letter-spacing: 0.03em;
+      }
+      .uses {
+        margin-top: 14px;
+        font-size: 12.5px;
+        color: #9aa0ad;
+      }
+      .uses b {
+        color: #d8dbe2;
+        font-weight: 500;
+      }
+      .notebox {
+        margin-top: 18px;
+        max-width: 620px;
+        border: 1px solid #333846;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 13px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .notebox span {
+        flex: 1;
+        color: #d8dbe2;
+      }
+      .earlier {
+        font-size: 12px;
+        color: #7d8392;
+        border: 1px dashed #262a33;
+        border-radius: 6px;
+        padding: 6px 10px;
+        margin-bottom: 14px;
+        max-width: 760px;
+      }
 
-  .b { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 22px; padding: 0 10px; font-size: 11.5px; border: 1px solid transparent; border-radius: 6px; white-space: nowrap; position: relative; }
-  .b.sm { height: 28px; padding: 0 12px; font-size: 12.5px; }
-  .b.pill { border-radius: 999px; } .b.sq { border-radius: 2px; }
-  .b.filled { background: #4fd1c5; color: #0b0d11; font-weight: 600; }
-  .b.tonal { background: #17332f; color: #4fd1c5; }
-  .b.ghost { background: transparent; color: #c9ccd4; }
-  .b.sq.tonal { background: transparent; border-color: #4fd1c588; }
-  .b.h.filled { background: #72e3d8; } .b.h.tonal { background: #1f4540; } .b.h.ghost { background: #1b1f27; }
-  .b.p.filled { background: #39a99f; } .b.p.tonal { background: #11251f; } .b.p.ghost { background: #14171d; }
-  .b.f { outline: 2px solid #8fb3ff; outline-offset: 2px; }
-  .b.dis { opacity: .4; }
-  .b.load .lbl { visibility: hidden; }
-  .b.load::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -6px 0 0 -6px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; }
+      .b {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        height: 22px;
+        padding: 0 10px;
+        font-size: 11.5px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        white-space: nowrap;
+        position: relative;
+      }
+      .b.sm {
+        height: 28px;
+        padding: 0 12px;
+        font-size: 12.5px;
+      }
+      .b.pill {
+        border-radius: 999px;
+      }
+      .b.sq {
+        border-radius: 2px;
+      }
+      .b.filled {
+        background: #4fd1c5;
+        color: #0b0d11;
+        font-weight: 600;
+      }
+      .b.tonal {
+        background: #17332f;
+        color: #4fd1c5;
+      }
+      .b.ghost {
+        background: transparent;
+        color: #c9ccd4;
+      }
+      .b.sq.tonal {
+        background: transparent;
+        border-color: #4fd1c588;
+      }
+      .b.h.filled {
+        background: #72e3d8;
+      }
+      .b.h.tonal {
+        background: #1f4540;
+      }
+      .b.h.ghost {
+        background: #1b1f27;
+      }
+      .b.p.filled {
+        background: #39a99f;
+      }
+      .b.p.tonal {
+        background: #11251f;
+      }
+      .b.p.ghost {
+        background: #14171d;
+      }
+      .b.f {
+        outline: 2px solid #8fb3ff;
+        outline-offset: 2px;
+      }
+      .b.dis {
+        opacity: 0.4;
+      }
+      .b.load .lbl {
+        visibility: hidden;
+      }
+      .b.load::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 10px;
+        height: 10px;
+        margin: -6px 0 0 -6px;
+        border: 1.5px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+      }
 
-  .sf { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; background: #14171d; border: 1px solid #262a33; color: #9aa0ad; font-size: 11px; }
-  .sf .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sf .nm b { color: #d8dbe2; font-weight: 600; }
-  .sf.ctr .nm { text-align: center; } .sf.bare { background: none; border-color: transparent; }
-  .sf.h { background: #1b1f27; color: #d8dbe2; } .sf.p { background: #101318; color: #d8dbe2; } .sf.f { outline: 2px solid #8fb3ff; outline-offset: 1px; color: #d8dbe2; } .sf.dis { opacity: .4; }
-  .kbd { font-size: 10px; border: 1px solid #333846; border-radius: 4px; padding: 0 4px; color: #9aa0ad; line-height: 14px; } .kbd.faint { opacity: .5; }
-  .kbd.b2 { border-bottom-width: 2px; } .kbd.c2 { border: none; background: #232730; }
+      .sf {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 6px;
+        background: #14171d;
+        border: 1px solid #262a33;
+        color: #9aa0ad;
+        font-size: 11px;
+      }
+      .sf .nm {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sf .nm b {
+        color: #d8dbe2;
+        font-weight: 600;
+      }
+      .sf.ctr .nm {
+        text-align: center;
+      }
+      .sf.bare {
+        background: none;
+        border-color: transparent;
+      }
+      .sf.h {
+        background: #1b1f27;
+        color: #d8dbe2;
+      }
+      .sf.p {
+        background: #101318;
+        color: #d8dbe2;
+      }
+      .sf.f {
+        outline: 2px solid #8fb3ff;
+        outline-offset: 1px;
+        color: #d8dbe2;
+      }
+      .sf.dis {
+        opacity: 0.4;
+      }
+      .kbd {
+        font-size: 10px;
+        border: 1px solid #333846;
+        border-radius: 4px;
+        padding: 0 4px;
+        color: #9aa0ad;
+        line-height: 14px;
+      }
+      .kbd.faint {
+        opacity: 0.5;
+      }
+      .kbd.b2 {
+        border-bottom-width: 2px;
+      }
+      .kbd.c2 {
+        border: none;
+        background: #232730;
+      }
 
-  .pal { border: 1px solid #333846; border-radius: 8px; background: #14171d; font-size: 12px; overflow: hidden; }
-  .pal .in { padding: 7px 10px; border-bottom: 1px solid #262a33; color: #d8dbe2; } .pal .in.hint { color: #555b69; }
-  .pal .gh { padding: 6px 10px 2px; font-size: 10.5px; color: #7d8392; }
-  .pal .r { display: flex; gap: 8px; padding: 4px 10px; align-items: center; } .pal .r .ly { color: #7d8392; }
-  .pal .r.sel { background: #17332f; color: #4fd1c5; } .pal .r.hov { background: #1b1f27; }
-  .pal mark { background: none; color: #4fd1c5; font-weight: 600; }
-  .pal .empty { padding: 14px 10px; color: #9aa0ad; }
-  .pal .keys { border-top: 1px solid #262a33; padding: 5px 10px; display: flex; gap: 12px; color: #7d8392; font-size: 10.5px; }
-  .scrim { background: #0006; padding: 14px; border-radius: 8px; display: inline-block; }
+      .pal {
+        border: 1px solid #333846;
+        border-radius: 8px;
+        background: #14171d;
+        font-size: 12px;
+        overflow: hidden;
+      }
+      .pal .in {
+        padding: 7px 10px;
+        border-bottom: 1px solid #262a33;
+        color: #d8dbe2;
+      }
+      .pal .in.hint {
+        color: #555b69;
+      }
+      .pal .gh {
+        padding: 6px 10px 2px;
+        font-size: 10.5px;
+        color: #7d8392;
+      }
+      .pal .r {
+        display: flex;
+        gap: 8px;
+        padding: 4px 10px;
+        align-items: center;
+      }
+      .pal .r .ly {
+        color: #7d8392;
+      }
+      .pal .r.sel {
+        background: #17332f;
+        color: #4fd1c5;
+      }
+      .pal .r.hov {
+        background: #1b1f27;
+      }
+      .pal mark {
+        background: none;
+        color: #4fd1c5;
+        font-weight: 600;
+      }
+      .pal .empty {
+        padding: 14px 10px;
+        color: #9aa0ad;
+      }
+      .pal .keys {
+        border-top: 1px solid #262a33;
+        padding: 5px 10px;
+        display: flex;
+        gap: 12px;
+        color: #7d8392;
+        font-size: 10.5px;
+      }
+      .scrim {
+        background: #0006;
+        padding: 14px;
+        border-radius: 8px;
+        display: inline-block;
+      }
 
-  .tt { display: inline-block; background: #e8e9ee; color: #0b0d11; font-size: 11px; padding: 3px 8px; border-radius: 5px; }
-  .tt.dk { background: #232730; color: #d8dbe2; border: 1px solid #333846; }
-  .tt.ar { position: relative; } .tt.ar::before { content: ''; position: absolute; top: -4px; right: 12px; border: 4px solid transparent; border-top: 0; border-bottom-color: #e8e9ee; }
+      .tt {
+        display: inline-block;
+        background: #e8e9ee;
+        color: #0b0d11;
+        font-size: 11px;
+        padding: 3px 8px;
+        border-radius: 5px;
+      }
+      .tt.dk {
+        background: #232730;
+        color: #d8dbe2;
+        border: 1px solid #333846;
+      }
+      .tt.ar {
+        position: relative;
+      }
+      .tt.ar::before {
+        content: '';
+        position: absolute;
+        top: -4px;
+        right: 12px;
+        border: 4px solid transparent;
+        border-top: 0;
+        border-bottom-color: #e8e9ee;
+      }
 
-  .tb .lx.h { background: #343946; } .tb .wn.x { background: #c42b1c; color: #fff; }
-  .wcx { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px; background: #0b0d11; }
-  .wcx .k { width: 18px; height: 18px; border-radius: 50%; background: #232730; display: grid; place-items: center; font-size: 10px; color: #c9ccd4; }
-  .wcx.b .k { border-radius: 4px; } .wcx.c { gap: 0; padding: 0; } .wcx.c .k { width: 32px; height: 32px; border-radius: 0; background: transparent; }
-  .wcx .k.h { background: #343946; } .wcx .k.p { background: #15181e; } .wcx .k.f { outline: 2px solid #8fb3ff; outline-offset: 1px; }
-  .wtx { display: inline-flex; height: 32px; background: #0b0d11; } .wtx .t { width: 46px; height: 32px; display: grid; place-items: center; font-size: 11px; color: #c9ccd4; }
-  .wtx .t.h { background: #232730; } .wtx .t.p { background: #1b1f27; } .wtx .t.f { outline: 2px solid #8fb3ff; outline-offset: -2px; }
-  .wtx .t.x.h { background: #c42b1c; color: #fff; } .wtx .t.x.p { background: #a4261a; color: #fff; }
-  .hintrow { display: flex; justify-content: flex-end; padding: 6px 60px 0 0; width: 820px; }
-.cond{font-size:10px;color:#7d8392;margin:8px 0 4px}
-.sw{display:flex;gap:6px;align-items:center;margin-bottom:6px}.sw .lb{width:110px;font-size:11px;color:#7d8392}.tg{background:#161a21;border:1px solid #2a2f3a;color:#c9ced8;border-radius:6px;padding:3px 9px;font-size:11px;cursor:pointer}.tg.on{background:#1d3b36;border-color:#3fb8a6;color:#bff3ea}.tg:disabled{opacity:.35;cursor:default}
-</style>
-</head>
-<body>
-<div class="top"><h1>Flow 2 · Neuer Part, dessen Teile alle fehlen</h1><div class="dots" id="dots"></div>
-  <div class="ex">Beispiel <button data-ex="title" class="on">Studio · title-bar</button></div>
-  <button id="back">← Zurück</button></div>
-<div class="say" id="say"></div>
-<div class="heute" id="heute"></div>
-<div class="studio" id="studio"></div>
+      .tb .lx.h {
+        background: #343946;
+      }
+      .tb .wn.x {
+        background: #c42b1c;
+        color: #fff;
+      }
+      .wcx {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 6px;
+        background: #0b0d11;
+      }
+      .wcx .k {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #232730;
+        display: grid;
+        place-items: center;
+        font-size: 10px;
+        color: #c9ccd4;
+      }
+      .wcx.b .k {
+        border-radius: 4px;
+      }
+      .wcx.c {
+        gap: 0;
+        padding: 0;
+      }
+      .wcx.c .k {
+        width: 32px;
+        height: 32px;
+        border-radius: 0;
+        background: transparent;
+      }
+      .wcx .k.h {
+        background: #343946;
+      }
+      .wcx .k.p {
+        background: #15181e;
+      }
+      .wcx .k.f {
+        outline: 2px solid #8fb3ff;
+        outline-offset: 1px;
+      }
+      .wtx {
+        display: inline-flex;
+        height: 32px;
+        background: #0b0d11;
+      }
+      .wtx .t {
+        width: 46px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        color: #c9ccd4;
+      }
+      .wtx .t.h {
+        background: #232730;
+      }
+      .wtx .t.p {
+        background: #1b1f27;
+      }
+      .wtx .t.f {
+        outline: 2px solid #8fb3ff;
+        outline-offset: -2px;
+      }
+      .wtx .t.x.h {
+        background: #c42b1c;
+        color: #fff;
+      }
+      .wtx .t.x.p {
+        background: #a4261a;
+        color: #fff;
+      }
+      .hintrow {
+        display: flex;
+        justify-content: flex-end;
+        padding: 6px 60px 0 0;
+        width: 820px;
+      }
+      .cond {
+        font-size: 10px;
+        color: #7d8392;
+        margin: 8px 0 4px;
+      }
+      .sw {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin-bottom: 6px;
+      }
+      .sw .lb {
+        width: 110px;
+        font-size: 11px;
+        color: #7d8392;
+      }
+      .tg {
+        background: #161a21;
+        border: 1px solid #2a2f3a;
+        color: #c9ced8;
+        border-radius: 6px;
+        padding: 3px 9px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .tg.on {
+        background: #1d3b36;
+        border-color: #3fb8a6;
+        color: #bff3ea;
+      }
+      .tg:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <h1>Flow 2 · Neuer Part, dessen Teile alle fehlen</h1>
+      <div id="dots" class="dots"></div>
+      <div class="ex">Beispiel <button class="on" data-ex="title">Studio · title-bar</button></div>
+      <button id="back">← Zurück</button>
+    </div>
+    <div id="say" class="say"></div>
+    <div id="heute" class="heute"></div>
+    <div id="studio" class="studio"></div>
 
-<script>
-const BTN_SHAPE = { a: '', b: 'pill', c: 'sq' };
-const btn = (dir, kind, label, st = '', size = '') => `<span class="b ${BTN_SHAPE[dir]} ${kind} ${st} ${size}"><span class="lbl">${label}</span></span>`;
-const UPD = (st = '') => btn('a', 'filled', 'Update', st);
-const RST = (st = '') => btn('a', 'tonal', '↕ Neu starten', st);
+    <script>
+      const BTN_SHAPE = { a: '', b: 'pill', c: 'sq' };
+      const btn = (dir, kind, label, st = '', size = '') =>
+        `<span class="b ${BTN_SHAPE[dir]} ${kind} ${st} ${size}"><span class="lbl">${label}</span></span>`;
+      const UPD = (st = '') => btn('a', 'filled', 'Update', st);
+      const RST = (st = '') => btn('a', 'tonal', '↕ Neu starten', st);
 
-function sf(dir, { part = 'Title bar', product = 'studio', os = 'linux', st = '', w = 240 } = {}) {
-  const k = os === 'macos' ? '⌘ K' : 'Ctrl K';
-  const name = part ? `${product} / <b>${part}</b>` : product;
-  const kbd = { '1a': `<span class="kbd">${k}</span>`, '1b': `<span class="kbd">${k}</span>`, '1c': '', '2a': '', '2b': st === 'h' || st === 'f' ? `<span class="kbd">${k}</span>` : '', '2c': `<span class="kbd faint">${k}</span>` }[dir];
-  const cls = { '1a': 'ctr', '1b': '', '1c': 'bare', '2a': '', '2b': '', '2c': '' }[dir];
-  const width = dir === '1b' ? 180 : dir === '1c' ? 'auto' : w;
-  return `<span class="sf ${cls} ${st}" style="width:${width === 'auto' ? 'auto' : width + 'px'}">⌕<span class="nm">${name}</span>${kbd}</span>`;
-}
+      function sf(dir, { part = 'Title bar', product = 'studio', os = 'linux', st = '', w = 240 } = {}) {
+        const k = os === 'macos' ? '⌘ K' : 'Ctrl K';
+        const name = part ? `${product} / <b>${part}</b>` : product;
+        const kbd = {
+          '1a': `<span class="kbd">${k}</span>`,
+          '1b': `<span class="kbd">${k}</span>`,
+          '1c': '',
+          '2a': '',
+          '2b': st === 'h' || st === 'f' ? `<span class="kbd">${k}</span>` : '',
+          '2c': `<span class="kbd faint">${k}</span>`,
+        }[dir];
+        const cls = { '1a': 'ctr', '1b': '', '1c': 'bare', '2a': '', '2b': '', '2c': '' }[dir];
+        const width = dir === '1b' ? 180 : dir === '1c' ? 'auto' : w;
+        return `<span class="sf ${cls} ${st}" style="width:${width === 'auto' ? 'auto' : width + 'px'}">⌕<span class="nm">${name}</span>${kbd}</span>`;
+      }
 
-const GL = { min: '–', max: '□', close: '✕' };
-const wcx = (dir, keys = ['min', 'max', 'close'], st = {}) => `<span class="wcx ${dir}">${keys.map((k) => `<span class="k ${st[k] || ''}">${GL[k]}</span>`).join('')}</span>`;
-const wtx = (st = {}) => `<span class="wtx">${['min', 'max', 'close'].map((k) => `<span class="t ${k === 'close' ? 'x' : ''} ${st[k] || ''}">${GL[k]}</span>`).join('')}</span>`;
-const WC_NOTE = { a: 'runde Knöpfe in der Leiste', b: 'eckige kleine Knöpfe', c: 'flache Felder über die volle Höhe' };
-const LINUX = { full: ['min', 'max', 'close'], close: ['close'], left: ['close', 'min', 'max'] };
-function titlebar(v, { layout = 'full', os = 'linux', update = false, notice = false, restart = '', focus = '', hover = '', search = '1a', w = 820 } = {}) {
-  const field = v === 'c' ? '<span class="ttl">studio · Title bar</span>' : `<span style="position:absolute;left:${v === 'b' ? '10px' : os === 'windows' ? '42%' : '50%'};transform:${v === 'b' ? 'none' : 'translateX(-50%)'}">${sf(search, { os })}</span>`;
-  const ctl = os === 'windows' ? `<span class="wn">–</span><span class="wn">□</span><span class="wn ${hover === 'close' ? 'x' : ''}">✕</span>`
-    : os === 'macos' || layout === 'left' ? '' : LINUX[layout].map((k) => `<span class="lx">${GL[k]}</span>`).join('');
-  const lead = os === 'macos' ? '<span class="mac"><i></i><i></i><i></i></span>' : layout === 'left' && os === 'linux' ? `<span style="display:flex;gap:6px;padding-left:6px">${LINUX.left.map((k) => `<span class="lx">${GL[k]}</span>`).join('')}</span>` : '';
-  const extra = (notice ? RST(restart === 'pending' ? 'load' : focus === 'notice' ? 'f' : '') : '') + (update ? UPD() : '');
-  return `<div class="tb" style="width:${w}px">${lead}${field}<span class="end" ${os === 'windows' ? 'style="padding-right:0"' : ''}>${extra}${ctl}</span></div>`;
-}
-const toast = () => `<div class="toast" style="margin:8px 0 0 auto"><b>Neustart fehlgeschlagen</b><br>Der Design-Server antwortet nicht. Das Log steht im Studio-Menü. <span style="float:right">${btn('a', 'ghost', 'Schließen')}</span><div style="clear:both"></div></div>`;
+      const GL = { min: '–', max: '□', close: '✕' };
+      const wcx = (dir, keys = ['min', 'max', 'close'], st = {}) =>
+        `<span class="wcx ${dir}">${keys.map((k) => `<span class="k ${st[k] || ''}">${GL[k]}</span>`).join('')}</span>`;
+      const wtx = (st = {}) =>
+        `<span class="wtx">${['min', 'max', 'close'].map((k) => `<span class="t ${k === 'close' ? 'x' : ''} ${st[k] || ''}">${GL[k]}</span>`).join('')}</span>`;
+      const WC_NOTE = {
+        a: 'runde Knöpfe in der Leiste',
+        b: 'eckige kleine Knöpfe',
+        c: 'flache Felder über die volle Höhe',
+      };
+      const LINUX = { full: ['min', 'max', 'close'], close: ['close'], left: ['close', 'min', 'max'] };
+      function titlebar(
+        v,
+        {
+          layout = 'full',
+          os = 'linux',
+          update = false,
+          notice = false,
+          restart = '',
+          focus = '',
+          hover = '',
+          search = '1a',
+          w = 820,
+        } = {},
+      ) {
+        const field =
+          v === 'c'
+            ? '<span class="ttl">studio · Title bar</span>'
+            : `<span style="position:absolute;left:${v === 'b' ? '10px' : os === 'windows' ? '42%' : '50%'};transform:${v === 'b' ? 'none' : 'translateX(-50%)'}">${sf(search, { os })}</span>`;
+        const ctl =
+          os === 'windows'
+            ? `<span class="wn">–</span><span class="wn">□</span><span class="wn ${hover === 'close' ? 'x' : ''}">✕</span>`
+            : os === 'macos' || layout === 'left'
+              ? ''
+              : LINUX[layout].map((k) => `<span class="lx">${GL[k]}</span>`).join('');
+        const lead =
+          os === 'macos'
+            ? '<span class="mac"><i></i><i></i><i></i></span>'
+            : layout === 'left' && os === 'linux'
+              ? `<span style="display:flex;gap:6px;padding-left:6px">${LINUX.left.map((k) => `<span class="lx">${GL[k]}</span>`).join('')}</span>`
+              : '';
+        const extra =
+          (notice ? RST(restart === 'pending' ? 'load' : focus === 'notice' ? 'f' : '') : '') + (update ? UPD() : '');
+        return `<div class="tb" style="width:${w}px">${lead}${field}<span class="end" ${os === 'windows' ? 'style="padding-right:0"' : ''}>${extra}${ctl}</span></div>`;
+      }
+      const toast = () =>
+        `<div class="toast" style="margin:8px 0 0 auto"><b>Neustart fehlgeschlagen</b><br>Der Design-Server antwortet nicht. Das Log steht im Studio-Menü. <span style="float:right">${btn('a', 'ghost', 'Schließen')}</span><div style="clear:both"></div></div>`;
 
-const PARTS = [['components', 'title-bar'], ['components', 'title-search'], ['components', 'agent-chat'], ['elements', 'shell-primary'], ['pages', 'system']];
-function pal(dir, st = 'leer', w) {
-  const width = w || { a: 420, b: 240, c: 520 }[dir];
-  const row = ([l, n], cls = '', q = '') => `<div class="r ${cls}"><span class="ly">${l}/</span><span>${q ? n.replace(q, `<mark>${q}</mark>`) : n}</span></div>`;
-  let input = '<div class="in hint">Part, Seite, Skizze oder Befehl suchen</div>', list = '';
-  if (st === 'leer') list = `<div class="gh">Zuletzt geöffnet</div>${row(PARTS[0])}${row(PARTS[2])}${row(PARTS[4])}`;
-  if (st === 'tippt') { input = '<div class="in">tit</div>'; list = `<div class="gh">Parts</div>${row(PARTS[0], 'sel', 'tit')}${row(PARTS[1], '', 'tit')}`; }
-  if (st === 'tastatur') { input = '<div class="in">tit</div>'; list = `<div class="gh">Parts</div>${row(PARTS[0], '', 'tit')}${row(PARTS[1], 'sel', 'tit')}`; }
-  if (st === 'hover') { input = '<div class="in">tit</div>'; list = `<div class="gh">Parts</div>${row(PARTS[0], 'sel', 'tit')}${row(PARTS[1], 'hov', 'tit')}`; }
-  if (st === 'keine') { input = '<div class="in">xyz</div>'; list = '<div class="empty">Nichts heißt „xyz“.</div>'; }
-  if (st === 'nichts') list = '<div class="empty">Suche nach Parts, Seiten, Skizzen und Befehlen. Ctrl K öffnet die Suche überall.</div>';
-  const keys = dir === 'b' ? '' : '<div class="keys"><span>↑↓ wählen</span><span>↵ öffnen</span><span>Esc schließen</span></div>';
-  const body = `<div class="pal" style="width:${width}px">${dir === 'b' ? '' : input}${dir === 'c' ? `<div style="display:grid;grid-template-columns:1fr 200px"><div>${list}</div><div style="border-left:1px solid #262a33;padding:10px;color:#555b69;font-size:11px">Vorschau des gewählten Parts</div></div>` : list}${keys}</div>`;
-  if (dir === 'b') return `<div>${sf('1a')}<div style="margin-top:4px">${body.replace('<div class="pal"', '<div class="pal"')}</div></div>`;
-  return dir === 'a' ? `<div class="scrim">${body}</div>` : body;
-}
+      const PARTS = [
+        ['components', 'title-bar'],
+        ['components', 'title-search'],
+        ['components', 'agent-chat'],
+        ['elements', 'shell-primary'],
+        ['pages', 'system'],
+      ];
+      function pal(dir, st = 'leer', w) {
+        const width = w || { a: 420, b: 240, c: 520 }[dir];
+        const row = ([l, n], cls = '', q = '') =>
+          `<div class="r ${cls}"><span class="ly">${l}/</span><span>${q ? n.replace(q, `<mark>${q}</mark>`) : n}</span></div>`;
+        let input = '<div class="in hint">Part, Seite, Skizze oder Befehl suchen</div>',
+          list = '';
+        if (st === 'leer')
+          list = `<div class="gh">Zuletzt geöffnet</div>${row(PARTS[0])}${row(PARTS[2])}${row(PARTS[4])}`;
+        if (st === 'tippt') {
+          input = '<div class="in">tit</div>';
+          list = `<div class="gh">Parts</div>${row(PARTS[0], 'sel', 'tit')}${row(PARTS[1], '', 'tit')}`;
+        }
+        if (st === 'tastatur') {
+          input = '<div class="in">tit</div>';
+          list = `<div class="gh">Parts</div>${row(PARTS[0], '', 'tit')}${row(PARTS[1], 'sel', 'tit')}`;
+        }
+        if (st === 'hover') {
+          input = '<div class="in">tit</div>';
+          list = `<div class="gh">Parts</div>${row(PARTS[0], 'sel', 'tit')}${row(PARTS[1], 'hov', 'tit')}`;
+        }
+        if (st === 'keine') {
+          input = '<div class="in">xyz</div>';
+          list = '<div class="empty">Nichts heißt „xyz“.</div>';
+        }
+        if (st === 'nichts')
+          list =
+            '<div class="empty">Suche nach Parts, Seiten, Skizzen und Befehlen. Ctrl K öffnet die Suche überall.</div>';
+        const keys =
+          dir === 'b'
+            ? ''
+            : '<div class="keys"><span>↑↓ wählen</span><span>↵ öffnen</span><span>Esc schließen</span></div>';
+        const body = `<div class="pal" style="width:${width}px">${dir === 'b' ? '' : input}${dir === 'c' ? `<div style="display:grid;grid-template-columns:1fr 200px"><div>${list}</div><div style="border-left:1px solid #262a33;padding:10px;color:#555b69;font-size:11px">Vorschau des gewählten Parts</div></div>` : list}${keys}</div>`;
+        if (dir === 'b')
+          return `<div>${sf('1a')}<div style="margin-top:4px">${body.replace('<div class="pal"', '<div class="pal"')}</div></div>`;
+        return dir === 'a' ? `<div class="scrim">${body}</div>` : body;
+      }
 
-const mx = (cols, rows) => `<div class="mx" style="grid-template-columns:110px repeat(${cols.length}, auto)"><span></span>${cols.map((c) => `<span class="lb">${c}</span>`).join('')}${rows.map(([lb, cells]) => `<span class="lb">${lb}</span>${cells.join('')}`).join('')}</div>`;
-const list = (rows) => `<div class="mx" style="grid-template-columns:150px auto">${rows.map(([lb, x]) => `<span class="lb">${lb}</span><div>${x}</div>`).join('')}</div>`;
+      const mx = (cols, rows) =>
+        `<div class="mx" style="grid-template-columns:110px repeat(${cols.length}, auto)"><span></span>${cols.map((c) => `<span class="lb">${c}</span>`).join('')}${rows.map(([lb, cells]) => `<span class="lb">${lb}</span>${cells.join('')}`).join('')}</div>`;
+      const list = (rows) =>
+        `<div class="mx" style="grid-template-columns:150px auto">${rows.map(([lb, x]) => `<span class="lb">${lb}</span><div>${x}</div>`).join('')}</div>`;
 
-const K = ['bar', 'search', 'palette', 'dialog', 'wc'];
-const NAME = { bar: 'title-bar', search: 'title-search', palette: 'command-palette', dialog: 'update-dialog', wc: 'window-controls' };
-const DEPTH = { bar: 0, search: 1, palette: 2, dialog: 1, wc: 0 };
-const IN_SDK = { wc: true };
-const INHERITED = ['button', 'kbd', 'tooltip', 'notification', 'dialog', 'input', 'loader'];
-const LABEL = { C: ['ausarbeiten oder erkunden?', ''], R: ['● erkundet', 'run'], P: ['Richtungen bereit', ''], A: ['● arbeitet aus', 'run'], B: ['bereit', ''] };
-function tree(st, sel, fresh = [], showSdk = false) {
-  const stat = (v) => v.startsWith('W:') ? [`wartet auf ${v.slice(2)}`, 'wait'] : v.startsWith('2') ? [`Runde 2 · ${LABEL[v.slice(1)][0]}`, LABEL[v.slice(1)][1]] : LABEL[v];
-  const openRow = (k) => { const [s, c] = stat(st[k]); return `<div class="i ${k === sel ? 'sel' : ''}" style="padding-left:${8 + DEPTH[k] * 14}px"><span>${DEPTH[k] ? '└ ' : ''}components/${NAME[k]}</span><span class="s ${c}">${s}</span></div>`; };
-  const open = (sdk) => K.filter((k) => st[k] && st[k] !== 'M' && !!IN_SDK[k] === sdk);
-  const merged = (sdk) => K.filter((k) => st[k] === 'M' && !!IN_SDK[k] === sdk);
-  const mergedRow = (k) => `<div class="i ${fresh.includes(k) ? 'new' : ''} ${k === sel ? 'sel' : ''}"><span>components/${NAME[k]}</span></div>`;
-  const studioOpen = open(false).map(openRow).join('') || '<div class="i"><span class="s">keine offenen</span></div>';
-  const sdkOpen = open(true).length ? `<div class="g">SDK · Sketches</div>${open(true).map(openRow).join('')}` : '';
-  const studioParts = ['foundations/colors', 'foundations/icons', 'foundations/type'].map((n) => `<div class="i"><span>${n}</span></div>`).join('') + merged(false).map(mergedRow).join('');
-  const sdkParts = showSdk ? `<div class="g">SDK · geerbt</div>${INHERITED.map((n) => `<div class="i"><span>components/${n}</span></div>`).join('')}${merged(true).map(mergedRow).join('')}` : '';
-  return `<div class="tree"><div class="g">Studio · Sketches</div>${studioOpen}${sdkOpen}<div class="g">Studio · Teile</div>${studioParts}${sdkParts}</div>`;
-}
-const origin = (rows) => `<div class="mx" style="grid-template-columns:130px 150px auto">${['Teil', 'Woher', 'Warum'].map((h) => `<span class="lb">${h}</span>`).join('')}${rows.map(([t, w, y]) => `<span>${t}</span><span class="lb">${w}</span><span class="note">${y}</span>`).join('')}</div>`;
-function frame(rows, note) {
-  let h = '<div class="frame">';
-  rows.forEach((r, j) => {
-    if (j) h += '<div class="line"></div>';
-    h += `<div class="rh"><span class="tag">Richtung ${r.v}</span><span class="note">${note[r.v]}</span>${r.btn || ''}</div><div>${r.body}${r.need ? `<div class="need">neu: <b>${r.need}</b></div>` : ''}</div>`;
-  });
-  return h + '</div>';
-}
-const choice = (part, look, go, note) => `<div class="sec" style="margin-top:0">So wie in title-bar · Richtung a</div>${look}<div class="notebox"><span>${note}</span><span style="display:flex;gap:8px"><button class="p ${go === 'direkt' ? 'next' : ''}" data-go="${go === 'direkt' ? 1 : ''}">So ausarbeiten</button><button class="p ${go === 'erkunden' ? 'next' : ''}" data-go="${go === 'erkunden' ? 1 : ''}">Erst 3 Richtungen</button></span></div>`;
-const pick = (v, go) => `<button class="p ${go ? 'next' : ''}" data-go="${go ? 1 : ''}">Mit ${v} weiter</button>`;
-const page = (title, sub, body) => `<div class="pagev"><h2>components/${title}</h2><div class="sub">${sub}</div>${body}</div>`;
-const take = `<div style="margin-top:16px"><button class="p next" data-go="1">Übernehmen</button></div>`;
-const review = (ok, flag) => `<div class="review"><div class="ok">✓ geprüft: ${ok}</div><div class="warn">Aufgefallen: ${flag ? 1 : 0}</div>${flag ? `<div class="row">${flag}</div>` : ''}</div>`;
+      const K = ['bar', 'search', 'palette', 'dialog', 'wc'];
+      const NAME = {
+        bar: 'title-bar',
+        search: 'title-search',
+        palette: 'command-palette',
+        dialog: 'update-dialog',
+        wc: 'window-controls',
+      };
+      const DEPTH = { bar: 0, search: 1, palette: 2, dialog: 1, wc: 0 };
+      const IN_SDK = { wc: true };
+      const INHERITED = ['button', 'kbd', 'tooltip', 'notification', 'dialog', 'input', 'loader'];
+      const LABEL = {
+        C: ['ausarbeiten oder erkunden?', ''],
+        R: ['● erkundet', 'run'],
+        P: ['Richtungen bereit', ''],
+        A: ['● arbeitet aus', 'run'],
+        B: ['bereit', ''],
+      };
+      function tree(st, sel, fresh = [], showSdk = false) {
+        const stat = (v) =>
+          v.startsWith('W:')
+            ? [`wartet auf ${v.slice(2)}`, 'wait']
+            : v.startsWith('2')
+              ? [`Runde 2 · ${LABEL[v.slice(1)][0]}`, LABEL[v.slice(1)][1]]
+              : LABEL[v];
+        const openRow = (k) => {
+          const [s, c] = stat(st[k]);
+          return `<div class="i ${k === sel ? 'sel' : ''}" style="padding-left:${8 + DEPTH[k] * 14}px"><span>${DEPTH[k] ? '└ ' : ''}components/${NAME[k]}</span><span class="s ${c}">${s}</span></div>`;
+        };
+        const open = (sdk) => K.filter((k) => st[k] && st[k] !== 'M' && !!IN_SDK[k] === sdk);
+        const merged = (sdk) => K.filter((k) => st[k] === 'M' && !!IN_SDK[k] === sdk);
+        const mergedRow = (k) =>
+          `<div class="i ${fresh.includes(k) ? 'new' : ''} ${k === sel ? 'sel' : ''}"><span>components/${NAME[k]}</span></div>`;
+        const studioOpen =
+          open(false).map(openRow).join('') || '<div class="i"><span class="s">keine offenen</span></div>';
+        const sdkOpen = open(true).length
+          ? `<div class="g">SDK · Sketches</div>${open(true).map(openRow).join('')}`
+          : '';
+        const studioParts =
+          ['foundations/colors', 'foundations/icons', 'foundations/type']
+            .map((n) => `<div class="i"><span>${n}</span></div>`)
+            .join('') + merged(false).map(mergedRow).join('');
+        const sdkParts = showSdk
+          ? `<div class="g">SDK · geerbt</div>${INHERITED.map((n) => `<div class="i"><span>components/${n}</span></div>`).join('')}${merged(true).map(mergedRow).join('')}`
+          : '';
+        return `<div class="tree"><div class="g">Studio · Sketches</div>${studioOpen}${sdkOpen}<div class="g">Studio · Teile</div>${studioParts}${sdkParts}</div>`;
+      }
+      const origin = (rows) =>
+        `<div class="mx" style="grid-template-columns:130px 150px auto">${['Teil', 'Woher', 'Warum'].map((h) => `<span class="lb">${h}</span>`).join('')}${rows.map(([t, w, y]) => `<span>${t}</span><span class="lb">${w}</span><span class="note">${y}</span>`).join('')}</div>`;
+      function frame(rows, note) {
+        let h = '<div class="frame">';
+        rows.forEach((r, j) => {
+          if (j) h += '<div class="line"></div>';
+          h += `<div class="rh"><span class="tag">Richtung ${r.v}</span><span class="note">${note[r.v]}</span>${r.btn || ''}</div><div>${r.body}${r.need ? `<div class="need">neu: <b>${r.need}</b></div>` : ''}</div>`;
+        });
+        return h + '</div>';
+      }
+      const choice = (part, look, go, note) =>
+        `<div class="sec" style="margin-top:0">So wie in title-bar · Richtung a</div>${look}<div class="notebox"><span>${note}</span><span style="display:flex;gap:8px"><button class="p ${go === 'direkt' ? 'next' : ''}" data-go="${go === 'direkt' ? 1 : ''}">So ausarbeiten</button><button class="p ${go === 'erkunden' ? 'next' : ''}" data-go="${go === 'erkunden' ? 1 : ''}">Erst 3 Richtungen</button></span></div>`;
+      const pick = (v, go) => `<button class="p ${go ? 'next' : ''}" data-go="${go ? 1 : ''}">Mit ${v} weiter</button>`;
+      const page = (title, sub, body) =>
+        `<div class="pagev"><h2>components/${title}</h2><div class="sub">${sub}</div>${body}</div>`;
+      const take = `<div style="margin-top:16px"><button class="p next" data-go="1">Übernehmen</button></div>`;
+      const review = (ok, flag) =>
+        `<div class="review"><div class="ok">✓ geprüft: ${ok}</div><div class="warn">Aufgefallen: ${flag ? 1 : 0}</div>${flag ? `<div class="row">${flag}</div>` : ''}</div>`;
 
-const BAR_NOTE = { a: 'Suchfeld in der Mitte', b: 'Suchfeld links', c: 'nur der Name des Parts, kein Suchfeld' };
-const BAR_NEED = 'aus dem SDK: Knopf, Tastenkürzel, Tooltip, Meldung, Fenster · neu: Suchfeld, Suchfenster, Fensterknöpfe, Update-Inhalt';
-const S1_NOTE = { '1a': 'breites Feld, Name in der Mitte, Kürzel rechts', '1b': 'schmales Feld, Name links', '1c': 'kein Feld, nur Lupe und Name' };
-const S2_NOTE = { '2a': 'Name links, kein Kürzel', '2b': 'Name links, Kürzel erst bei Hover und Fokus', '2c': 'Name links, Kürzel immer, aber leise' };
-const PAL_NOTE = { a: 'mittiges Fenster über einem Scrim', b: 'Liste direkt unter dem Feld', c: 'Liste mit Vorschau rechts' };
+      const BAR_NOTE = { a: 'Suchfeld in der Mitte', b: 'Suchfeld links', c: 'nur der Name des Parts, kein Suchfeld' };
+      const BAR_NEED =
+        'aus dem SDK: Knopf, Tastenkürzel, Tooltip, Meldung, Fenster · neu: Suchfeld, Suchfenster, Fensterknöpfe, Update-Inhalt';
+      const S1_NOTE = {
+        '1a': 'breites Feld, Name in der Mitte, Kürzel rechts',
+        '1b': 'schmales Feld, Name links',
+        '1c': 'kein Feld, nur Lupe und Name',
+      };
+      const S2_NOTE = {
+        '2a': 'Name links, kein Kürzel',
+        '2b': 'Name links, Kürzel erst bei Hover und Fokus',
+        '2c': 'Name links, Kürzel immer, aber leise',
+      };
+      const PAL_NOTE = {
+        a: 'mittiges Fenster über einem Scrim',
+        b: 'Liste direkt unter dem Feld',
+        c: 'Liste mit Vorschau rechts',
+      };
 
-const HEUTE = {
-  bar: 'Heute: Das Suchfeld entstand im title-bar-Sketch und wurde am 02.11. mit der Leiste in einem Commit gemergt (9fe0b8a417).',
-  sdk: 'Heute: title-bar.ts nimmt Knopf, Tooltip, Loader und Meldung schon aus dem SDK; error-toast ist nur eine SDK-Meldung mit Studio-Text. Die Fensterknöpfe stehen in title-bar/shared/chrome.ts, obwohl Studio und Timetrack beide ohne System-Rahmen laufen (decorations: false).',
-  search: 'Heute: Das Suchfeld hatte nie eine eigene Erkundung. Es zeichnet Ruhe, Hover, Druck, Fokus und einen langen Namen, aber keinen gesperrten Zustand.',
-  palette: 'Heute: Das Suchfenster (command-palette) kam erst am 13.11. als eigener Part, elf Tage nach der Leiste, und baut Eingabefeld und Fenster von Hand statt aus SDK input und dialog.',
-  end: 'Heute: 38 Commits an der Leiste; sie zeichnet 29 Zustände, Update und Neu starten in allen fünf Leisten.',
-};
-const SDKV = `<div style="display:flex;gap:10px;align-items:center">${btn('a', 'filled', 'Update')}${btn('a', 'tonal', '↕ Neu starten')}${btn('a', 'ghost', 'Später')}<span class="kbd">Ctrl K</span><span class="kbd">⌘ K</span><span class="tt">Tooltip aus dem SDK</span></div>`;
-const dlg = (v) => `<div class="toast" style="width:${v === 'c' ? 360 : 320}px"><b>Update auf 1.4.0</b><br>${v === 'a' ? '1.3.2 → 1.4.0' : v === 'b' ? '▸ 6 Änderungen' : '· Suche schneller<br>· Merge per Klick<br>· 4 weitere'}<div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">${btn('a', 'ghost', 'Später')}${btn('a', 'filled', 'Neu starten')}</div></div>`;
+      const HEUTE = {
+        bar: 'Heute: Das Suchfeld entstand im title-bar-Sketch und wurde am 02.11. mit der Leiste in einem Commit gemergt (9fe0b8a417).',
+        sdk: 'Heute: title-bar.ts nimmt Knopf, Tooltip, Loader und Meldung schon aus dem SDK; error-toast ist nur eine SDK-Meldung mit Studio-Text. Die Fensterknöpfe stehen in title-bar/shared/chrome.ts, obwohl Studio und Timetrack beide ohne System-Rahmen laufen (decorations: false).',
+        search:
+          'Heute: Das Suchfeld hatte nie eine eigene Erkundung. Es zeichnet Ruhe, Hover, Druck, Fokus und einen langen Namen, aber keinen gesperrten Zustand.',
+        palette:
+          'Heute: Das Suchfenster (command-palette) kam erst am 13.11. als eigener Part, elf Tage nach der Leiste, und baut Eingabefeld und Fenster von Hand statt aus SDK input und dialog.',
+        end: 'Heute: 38 Commits an der Leiste; sie zeichnet 29 Zustände, Update und Neu starten in allen fünf Leisten.',
+      };
+      const SDKV = `<div style="display:flex;gap:10px;align-items:center">${btn('a', 'filled', 'Update')}${btn('a', 'tonal', '↕ Neu starten')}${btn('a', 'ghost', 'Später')}<span class="kbd">Ctrl K</span><span class="kbd">⌘ K</span><span class="tt">Tooltip aus dem SDK</span></div>`;
+      const dlg = (v) =>
+        `<div class="toast" style="width:${v === 'c' ? 360 : 320}px"><b>Update auf 1.4.0</b><br>${v === 'a' ? '1.3.2 → 1.4.0' : v === 'b' ? '▸ 6 Änderungen' : '· Suche schneller<br>· Merge per Klick<br>· 4 weitere'}<div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">${btn('a', 'ghost', 'Später')}${btn('a', 'filled', 'Neu starten')}</div></div>`;
 
+      const T = { sys: 'linux', update: false, notice: false, narrow: false, st: '', fan: 'sys' };
+      const COND = [
+        [false, false, 'keine'],
+        [true, false, 'Update'],
+        [false, true, 'CLI geändert'],
+        [true, true, 'beide'],
+      ];
+      const SYS = [
+        ['linux', 'Linux'],
+        ['close', 'Linux, nur Schließen'],
+        ['left', 'Linux, alle links'],
+        ['windows', 'Windows'],
+        ['macos', 'macOS'],
+      ];
+      const NST = [
+        ['', 'Ruhe'],
+        ['f', 'Fokus'],
+        ['load', 'lädt'],
+        ['fail', 'fehlgeschlagen'],
+      ];
+      const tg = (key, val, label, on, off = false) =>
+        `<button class="tg ${on ? 'on' : ''}" ${off ? 'disabled' : ''} data-t="${key}" data-v="${val}">${label}</button>`;
+      function switches() {
+        const fan = (k) =>
+          `<button class="tg fan ${T.fan === k ? 'on' : ''}" data-t="fan" data-v="${k}" title="alle Werte untereinander zeigen">⇅ alle zeigen</button>`;
+        const row = (k, label, inner) =>
+          `<div class="sw"><span class="lb">${label}</span>${T.fan === k ? '<span class="note">alle untereinander</span>' : inner}<span style="flex:1"></span>${fan(k)}</div>`;
+        return (
+          row('sys', 'System', SYS.map(([v, l]) => tg('sys', v, l, T.sys === v)).join('')) +
+          row(
+            'cond',
+            'Bedingungen',
+            `${tg('update', !T.update, 'Update verfügbar', T.update)}${tg('notice', !T.notice, 'CLI geändert · nur Dev', T.notice)}`,
+          ) +
+          row(
+            'narrow',
+            'Fenster',
+            `${tg('narrow', false, 'normal', !T.narrow)}${tg('narrow', true, 'schmalstes (900 px)', T.narrow)}`,
+          ) +
+          row('st', 'Neu starten', NST.map(([v, l]) => tg('st', v, l, T.notice && T.st === v, !T.notice)).join(''))
+        );
+      }
+      function bar14() {
+        const vals =
+          T.fan === 'sys'
+            ? SYS.map(([v, l]) => [l, { sys: v }])
+            : T.fan === 'cond'
+              ? COND.map(([u, n, l]) => [l, { update: u, notice: n }])
+              : T.fan === 'narrow'
+                ? [
+                    ['normal', { narrow: false }],
+                    ['schmalstes', { narrow: true }],
+                  ]
+                : NST.map(([v, l]) => [l, { notice: true, st: v }]);
+        if (!T.fan) return bar1(T);
+        return list(vals.map(([l, o]) => [l, bar1({ ...T, ...o })]));
+      }
+      function bar1(T) {
+        const os = ['windows', 'macos'].includes(T.sys) ? T.sys : 'linux';
+        const layout = ['close', 'left'].includes(T.sys) ? T.sys : 'full';
+        const o = {
+          search: '2b',
+          os,
+          layout,
+          update: T.update,
+          notice: T.notice,
+          w: T.narrow ? 680 : 820,
+          focus: T.st === 'f' ? 'notice' : '',
+          restart: T.st === 'load' ? 'pending' : '',
+        };
+        let h = titlebar('a', o);
+        if (T.notice && T.st === 'f')
+          h +=
+            '<div class="hintrow"><span class="tt ar">CLI geändert: Neu starten lädt den Design-Server neu</span></div>';
+        if (T.notice && T.st === 'fail') h = `<div style="width:${o.w}px">${h}${toast()}</div>`;
+        return h;
+      }
+      const review14 = () =>
+        `<div class="review"><div class="ok">✓ geprüft im Hintergrund: alle Kombinationen (5 Systeme × 4 Bedingungs-Kombinationen × 2 Fensterbreiten, dazu jeder Zustand von Neu starten), nicht einzeln gezeichnet</div><div class="warn">Aufgefallen: 2</div><div class="row"><div>Linux, CLI geändert, Fokus auf Neu starten: der Tooltip hängt unter der Leiste und deckt die erste Zeile der Seite ab.</div><button class="tg" data-show="tip">Zeigen</button></div><div class="row"><div>Windows, beide Bedingungen an, 900 px: Neu starten liegt über dem Suchfeld.</div><button class="tg" data-show="narrow">Zeigen</button></div></div>`;
+      function rerender14() {
+        const w = document.getElementById('tw');
+        if (!w) return;
+        w.innerHTML = bar14();
+        document.querySelectorAll('.sw').forEach((e) => e.remove());
+        w.insertAdjacentHTML('beforebegin', switches());
+      }
+      document.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-t],[data-show]');
+        if (!b) return;
+        if (b.dataset.show)
+          Object.assign(
+            T,
+            b.dataset.show === 'tip'
+              ? { sys: 'linux', update: false, notice: true, narrow: false, st: 'f', fan: '' }
+              : { sys: 'windows', update: true, notice: true, narrow: true, st: '', fan: '' },
+          );
+        else {
+          const k = b.dataset.t,
+            v = b.dataset.v;
+          T[k] = v === 'true' ? true : v === 'false' ? false : v;
+          if (k === 'notice' && !T.notice) T.st = '';
+          if (k === 'fan' && b.classList.contains('on')) T.fan = '';
+        }
+        rerender14();
+      });
 
-const T = { sys: 'linux', update: false, notice: false, narrow: false, st: '', fan: 'sys' };
-const COND = [[false, false, 'keine'], [true, false, 'Update'], [false, true, 'CLI geändert'], [true, true, 'beide']];
-const SYS = [['linux', 'Linux'], ['close', 'Linux, nur Schließen'], ['left', 'Linux, alle links'], ['windows', 'Windows'], ['macos', 'macOS']];
-const NST = [['', 'Ruhe'], ['f', 'Fokus'], ['load', 'lädt'], ['fail', 'fehlgeschlagen']];
-const tg = (key, val, label, on, off = false) => `<button class="tg ${on ? 'on' : ''}" ${off ? 'disabled' : ''} data-t="${key}" data-v="${val}">${label}</button>`;
-function switches() {
-  const fan = (k) => `<button class="tg fan ${T.fan === k ? 'on' : ''}" data-t="fan" data-v="${k}" title="alle Werte untereinander zeigen">⇅ alle zeigen</button>`;
-  const row = (k, label, inner) => `<div class="sw"><span class="lb">${label}</span>${T.fan === k ? '<span class="note">alle untereinander</span>' : inner}<span style="flex:1"></span>${fan(k)}</div>`;
-  return row('sys', 'System', SYS.map(([v, l]) => tg('sys', v, l, T.sys === v)).join(''))
-    + row('cond', 'Bedingungen', `${tg('update', !T.update, 'Update verfügbar', T.update)}${tg('notice', !T.notice, 'CLI geändert · nur Dev', T.notice)}`)
-    + row('narrow', 'Fenster', `${tg('narrow', false, 'normal', !T.narrow)}${tg('narrow', true, 'schmalstes (900 px)', T.narrow)}`)
-    + row('st', 'Neu starten', NST.map(([v, l]) => tg('st', v, l, T.notice && T.st === v, !T.notice)).join(''));
-}
-function bar14() {
-  const vals = T.fan === 'sys' ? SYS.map(([v, l]) => [l, { sys: v }])
-    : T.fan === 'cond' ? COND.map(([u, n, l]) => [l, { update: u, notice: n }])
-    : T.fan === 'narrow' ? [['normal', { narrow: false }], ['schmalstes', { narrow: true }]]
-    : NST.map(([v, l]) => [l, { notice: true, st: v }]);
-  if (!T.fan) return bar1(T);
-  return list(vals.map(([l, o]) => [l, bar1({ ...T, ...o })]));
-}
-function bar1(T) {
-  const os = ['windows', 'macos'].includes(T.sys) ? T.sys : 'linux';
-  const layout = ['close', 'left'].includes(T.sys) ? T.sys : 'full';
-  const o = { search: '2b', os, layout, update: T.update, notice: T.notice, w: T.narrow ? 680 : 820, focus: T.st === 'f' ? 'notice' : '', restart: T.st === 'load' ? 'pending' : '' };
-  let h = titlebar('a', o);
-  if (T.notice && T.st === 'f') h += '<div class="hintrow"><span class="tt ar">CLI geändert: Neu starten lädt den Design-Server neu</span></div>';
-  if (T.notice && T.st === 'fail') h = `<div style="width:${o.w}px">${h}${toast()}</div>`;
-  return h;
-}
-const review14 = () => `<div class="review"><div class="ok">✓ geprüft im Hintergrund: alle Kombinationen (5 Systeme × 4 Bedingungs-Kombinationen × 2 Fensterbreiten, dazu jeder Zustand von Neu starten), nicht einzeln gezeichnet</div><div class="warn">Aufgefallen: 2</div><div class="row"><div>Linux, CLI geändert, Fokus auf Neu starten: der Tooltip hängt unter der Leiste und deckt die erste Zeile der Seite ab.</div><button class="tg" data-show="tip">Zeigen</button></div><div class="row"><div>Windows, beide Bedingungen an, 900 px: Neu starten liegt über dem Suchfeld.</div><button class="tg" data-show="narrow">Zeigen</button></div></div>`;
-function rerender14() { const w = document.getElementById('tw'); if (!w) return; w.innerHTML = bar14(); document.querySelectorAll('.sw').forEach((e) => e.remove()); w.insertAdjacentHTML('beforebegin', switches()); }
-document.addEventListener('click', (ev) => {
-  const b = ev.target.closest('[data-t],[data-show]'); if (!b) return;
-  if (b.dataset.show) Object.assign(T, b.dataset.show === 'tip' ? { sys: 'linux', update: false, notice: true, narrow: false, st: 'f', fan: '' } : { sys: 'windows', update: true, notice: true, narrow: true, st: '', fan: '' });
-  else { const k = b.dataset.t, v = b.dataset.v; T[k] = v === 'true' ? true : v === 'false' ? false : v; if (k === 'notice' && !T.notice) T.st = ''; if (k === 'fan' && b.classList.contains('on')) T.fan = ''; }
-  rerender14();
-});
+      const S = [
+        {
+          phase: 'ERKUNDEN',
+          who: 'agent',
+          say: 'Der Agent legt title-bar an und zeichnet 3 klar verschiedene Richtungen.',
+          small:
+            'Er zeichnet schon mit den echten SDK-Teilen (Knopf, Kürzel, Tooltip). Was es noch nicht gibt, deutet er grob an und schreibt darunter, was neu wäre.',
+          heute: HEUTE.bar,
+          st: { bar: 'R' },
+          sel: 'bar',
+          sdk: true,
+          body: page(
+            'title-bar',
+            'erkunden · wird gezeichnet',
+            frame(
+              ['a', 'b', 'c'].map((v, j) => ({
+                v,
+                body: j ? '<div class="ph" style="width:820px;height:32px">wird gezeichnet</div>' : titlebar(v),
+                need: j ? '' : BAR_NEED,
+              })),
+              BAR_NOTE,
+            ),
+          ),
+          agent: 'Agent ist fertig',
+        },
+        {
+          phase: 'ERKUNDEN',
+          who: 'du',
+          say: 'Du wählst eine Richtung der Leiste. Dabei wird nichts gemergt.',
+          small:
+            'Jede Richtung zeigt die Leiste im häufigsten Fall (kein Update, kein Dev-Hinweis) und darunter einmal mit allen Bedingungen an, im schmalsten Fenster (900 px). Du nimmst a.',
+          heute: HEUTE.bar,
+          st: { bar: 'P' },
+          sel: 'bar',
+          sdk: true,
+          body: page(
+            'title-bar',
+            'erkunden · 3 Richtungen',
+            frame(
+              ['a', 'b', 'c'].map((v) => ({
+                v,
+                body: `${titlebar(v)}<div class="cond">alle Bedingungen an</div>${titlebar(v, { update: true, notice: true, w: 680 })}`,
+                need: v === 'c' ? BAR_NEED.replace('Suchfeld, ', '') : BAR_NEED,
+                btn: pick(v, v === 'a'),
+              })),
+              BAR_NOTE,
+            ),
+          ),
+        },
+        {
+          phase: 'TEILE',
+          who: 'agent',
+          say: 'Der Agent sucht jedes Teil zuerst im SDK. Nur was dort fehlt, bekommt einen Sub-Sketch.',
+          small:
+            'Geerbte Teile wählst du nicht neu, ihre Zustände sind im SDK schon geprüft. Ein neues Teil, das jedes Produkt braucht, entsteht im SDK, nicht in Studio. Fehlt einem SDK-Teil etwas, ändert der Agent das SDK-Teil, nie eine Kopie in Studio. Jeder Sub-Sketch startet mit dem Look aus der gewählten Richtung der Leiste; du entscheidest je Teil, ob er so ausgearbeitet wird oder erst Richtungen bekommt.',
+          heute: HEUTE.sdk,
+          st: { bar: 'W:4 Teile', search: 'C', palette: 'C', dialog: 'C', wc: 'C' },
+          sel: 'bar',
+          sdk: true,
+          body: page(
+            'title-bar',
+            'Richtung a · wartet auf 4 Teile',
+            `${titlebar('a')}<div class="sec">Woher jedes Teil kommt</div>${origin([
+              ['Knopf', 'SDK button', 'gefüllt, tonal, ohne Fläche, alle Zustände, lädt, Größe xs: alles da'],
+              ['Tastenkürzel', 'SDK kbd', 'da'],
+              ['Tooltip', 'SDK tooltip', 'da'],
+              ['Fehlermeldung', 'SDK notification', 'Status Fehler mit Aktion; kein eigener Part, nur Studio-Text'],
+              ['Fensterknöpfe', 'neu im SDK', 'Studio und Timetrack zeichnen beide ihr Fenster selbst'],
+              ['Suchfeld', 'neu in Studio', 'zeigt Studios Projekt und Part'],
+              ['Suchfenster', 'neu in Studio', 'aus SDK dialog, input und kbd, gefüllt mit Studios Parts'],
+              ['Update-Fenster', 'neu in Studio', 'SDK dialog und button, nur der Inhalt ist neu'],
+            ])}<div class="sec">Bedingungen der Leiste</div>${origin([
+              ['Update verfügbar', 'Nutzer', 'nur wenn eine neue Version da ist; Knopf Update'],
+              [
+                'CLI geändert',
+                'nur Dev',
+                'nur wenn Studio aus dem Repo läuft und sich die CLI geändert hat; Knopf Neu starten',
+              ],
+            ])}<div class="note" style="margin-top:6px">Der Grundfall ist: keine Bedingung an. Jede Bedingung bekommt im Ausarbeiten eine eigene Gruppe.</div><div class="sec">Geerbt, so wie sie in der Leiste stehen</div>${SDKV}`,
+          ),
+          agent: 'Agent ist fertig',
+        },
+        {
+          phase: 'TEILE · FENSTERKNÖPFE (SDK)',
+          who: 'du',
+          say: 'Die Fensterknöpfe entstehen im SDK. Der Look aus der Leiste gefällt dir: du lässt sie direkt ausarbeiten.',
+          small:
+            'Keine weiteren Richtungen. Der Agent zeichnet nur noch alle Zustände und die drei Linux-Anordnungen, die GNOME und KDE geben: alle rechts, nur Schließen, alle links.',
+          heute: HEUTE.sdk,
+          st: { bar: 'W:4 Teile', search: 'C', palette: 'C', dialog: 'C', wc: 'C' },
+          sel: 'wc',
+          sdk: true,
+          body: page(
+            'window-controls',
+            'SDK-Sketch für studio/title-bar · Look aus der Leiste',
+            choice('wc', wcx('a', LINUX.full), 'direkt', 'Passt so, oder willst du erst andere Richtungen sehen?'),
+          ),
+        },
+        {
+          phase: 'TEILE · FENSTERKNÖPFE (SDK)',
+          who: 'du',
+          say: 'Der Agent hat sie ausgearbeitet: jeder Knopf in jedem Zustand, Linux und Windows.',
+          small:
+            'macOS ist die Ausnahme: die Ampel bleibt nativ, weil eine nachgebaute Ampel Funktionen verliert (Vollbild beim Halten, Kacheln). Das Teil lässt dort nur 78 px frei. Ein Klick merged es ins SDK.',
+          heute: HEUTE.sdk,
+          st: { bar: 'W:4 Teile', search: 'C', palette: 'C', dialog: 'C', wc: 'B' },
+          sel: 'wc',
+          sdk: true,
+          body: page(
+            'window-controls',
+            'SDK-Sketch für studio/title-bar · bereit',
+            `${mx(
+              ['Ruhe', 'Hover', 'Druck', 'Fokus'],
+              [
+                ['Linux, Minimieren', ['', 'h', 'p', 'f'].map((c) => wcx('a', ['min'], { min: c }))],
+                ['Linux, Maximieren', ['', 'h', 'p', 'f'].map((c) => wcx('a', ['max'], { max: c }))],
+                ['Linux, Schließen', ['', 'h', 'p', 'f'].map((c) => wcx('a', ['close'], { close: c }))],
+                ['Windows, Minimieren', ['', 'h', 'p', 'f'].map((c) => wtx({ min: c }))],
+                ['Windows, Schließen', ['', 'h', 'p', 'f'].map((c) => wtx({ close: c }))],
+              ],
+            )}<div class="sec">Anordnungen</div>${list([
+              ['Linux, alle rechts', wcx('a', LINUX.full)],
+              ['Linux, nur Schließen', wcx('a', LINUX.close)],
+              ['Linux, alle links', wcx('a', LINUX.left)],
+              ['Windows', wtx()],
+              ['macOS', '<span class="note">nativ, 78 px frei links</span>'],
+            ])}${review('Minimieren, Maximieren, Schließen; Ruhe, Hover, Druck, Fokus; drei Linux-Anordnungen, Windows', `${wtx({ close: 'f' })}<div>Windows, Fokus auf Schließen: der Ring liegt innen, weil die Kachel bündig an der Fensterkante sitzt.</div>`)}${take}`,
+          ),
+        },
+        {
+          phase: 'TEILE · SUCHFELD',
+          who: 'du',
+          say: 'Beim Suchfeld bist du unsicher: du willst erst Richtungen sehen.',
+          small:
+            'Der Agent zeichnet 3 Richtungen nur für das Suchfeld. Suchfenster und Update-Fenster warten weiter auf deine Wahl.',
+          heute: HEUTE.search,
+          st: { bar: 'W:3 Teile', search: 'C', palette: 'C', dialog: 'C', wc: 'M' },
+          sel: 'search',
+          fresh: ['wc'],
+          sdk: true,
+          body: page(
+            'title-search',
+            'Sub-Sketch von title-bar · Look aus der Leiste',
+            choice('search', sf('1a'), 'erkunden', 'Passt so, oder willst du erst andere Richtungen sehen?'),
+          ),
+        },
+        {
+          phase: 'TEILE · SUCHFELD',
+          who: 'du',
+          say: 'Das Suchfeld hat 3 Richtungen. Keine passt dir. Du schreibst, was du willst, und forderst eine neue Runde an.',
+          small: 'Der Agent zeichnet daraus 3 neue Richtungen. Runde 1 bleibt aufklappbar. Das Kürzel ist das SDK-kbd.',
+          heute: HEUTE.search,
+          st: { bar: 'W:3 Teile', search: 'P', palette: 'C', dialog: 'C', wc: 'M' },
+          sel: 'search',
+          sdk: true,
+          body: page(
+            'title-search',
+            'Sub-Sketch von title-bar · Runde 1 · 3 Richtungen',
+            `${frame(
+              ['1a', '1b', '1c'].map((v) => ({ v, body: sf(v), btn: pick(v, false) })),
+              S1_NOTE,
+            )}<div class="notebox"><span>Name immer links. Das Kürzel lenkt ab, es soll erst kommen, wenn ich auf das Feld zeige.</span><button class="p next" data-go="1">Neue Runde</button></div>`,
+          ),
+        },
+        {
+          phase: 'TEILE · SUCHFELD',
+          who: 'du',
+          say: 'Runde 2 folgt deiner Notiz. Du nimmst 2b.',
+          small: 'Das Suchfeld öffnet das Suchfenster. Darum wartet es nach der Wahl auf command-palette.',
+          heute: HEUTE.search,
+          st: { bar: 'W:3 Teile', search: '2P', palette: 'C', dialog: 'C', wc: 'M' },
+          sel: 'search',
+          sdk: true,
+          body: page(
+            'title-search',
+            'Sub-Sketch von title-bar · Runde 2 · 3 Richtungen',
+            `<div class="earlier">▸ Runde 1: 1a, 1b, 1c · deine Notiz: „Name immer links. Das Kürzel lenkt ab, es soll erst kommen, wenn ich auf das Feld zeige.“</div>${frame(
+              ['2a', '2b', '2c'].map((v) => ({
+                v,
+                body: `<div style="display:flex;gap:14px;align-items:center">${sf(v)}${v === '2b' ? `<span class="lb" style="font-size:11px;color:#7d8392">Hover:</span>${sf(v, { st: 'h' })}` : ''}</div>`,
+                btn: pick(v, v === '2b'),
+              })),
+              S2_NOTE,
+            )}`,
+          ),
+        },
+        {
+          phase: 'TEILE · SUCHFENSTER',
+          who: 'du',
+          say: 'Das Suchfenster, gebaut aus SDK dialog, input und kbd: der Look aus der Leiste passt, du lässt es direkt ausarbeiten.',
+          small: 'Gezeigt mit einer Eingabe, damit man die Treffer sieht.',
+          heute: HEUTE.palette,
+          st: { bar: 'W:3 Teile', search: 'W:command-palette', palette: 'C', dialog: 'C', wc: 'M' },
+          sel: 'palette',
+          sdk: true,
+          body: page(
+            'command-palette',
+            'Sub-Sketch von title-search · Look aus der Leiste',
+            choice('palette', pal('a', 'tippt'), 'direkt', 'Passt so, oder willst du erst andere Richtungen sehen?'),
+          ),
+        },
+        {
+          phase: 'TEILE · SUCHFENSTER',
+          who: 'du',
+          say: 'Das Suchfenster ist ausgearbeitet: jeder Zustand, den eine Suche haben kann.',
+          small: 'Ein Klick merged es.',
+          heute: HEUTE.palette,
+          st: { bar: 'W:3 Teile', search: 'W:command-palette', palette: 'B', dialog: 'C', wc: 'M' },
+          sel: 'palette',
+          sdk: true,
+          body: page(
+            'command-palette',
+            'Sub-Sketch von title-search · bereit',
+            `<div style="display:grid;grid-template-columns:repeat(2,auto);gap:14px 18px;justify-content:start">${[
+              ['zuletzt geöffnet', 'leer'],
+              ['nichts geöffnet', 'nichts'],
+              ['Eingabe, erster Treffer gewählt', 'tippt'],
+              ['mit Pfeiltaste gewählt', 'tastatur'],
+              ['Hover auf einem Treffer', 'hover'],
+              ['kein Treffer', 'keine'],
+            ]
+              .map(([lb, s]) => `<div><div class="sec" style="margin-top:0">${lb}</div>${pal('a', s, 340)}</div>`)
+              .join(
+                '',
+              )}</div>${review('zuletzt geöffnet, nichts geöffnet, Eingabe, Pfeiltasten, Hover, kein Treffer')}${take}`,
+          ),
+        },
+        {
+          phase: 'TEILE · SUCHFELD',
+          who: 'du',
+          say: 'Jetzt arbeitet der Agent 2b aus: jeder Zustand, ein langer Name, macOS.',
+          small: 'Ein Klick merged das Suchfeld.',
+          heute: HEUTE.search,
+          st: { bar: 'W:2 Teile', search: 'B', dialog: 'C', palette: 'M', wc: 'M' },
+          sel: 'search',
+          fresh: ['palette'],
+          sdk: true,
+          body: page(
+            'title-search',
+            'Sub-Sketch von title-bar · Richtung 2b · bereit · öffnet command-palette ✓',
+            `${mx(
+              ['Ruhe', 'Hover', 'Druck', 'Fokus', 'gesperrt'],
+              [['studio / Title bar', ['', 'h', 'p', 'f', 'dis'].map((c) => sf('2b', { st: c, w: 200 }))]],
+            )}<div class="sec">Randfälle</div>${list([
+              ['ohne Part', sf('2b', { part: '' })],
+              ['langer Name', sf('2b', { part: 'Canvas viewport with a long part name that has to be cut off' })],
+              ['macOS, Fokus', sf('2b', { os: 'macos', st: 'f' })],
+            ])}${review('Ruhe, Hover, Druck, Fokus, gesperrt, ohne Part, langer Name, macOS', `${sf('2b', { st: 'dis' })}<div>Gesperrt, solange kein Projekt offen ist: das Feld zeigt dann nur „studio“. Ist das der richtige Text?</div>`)}${take}`,
+          ),
+        },
+        {
+          phase: 'TEILE · UPDATE-FENSTER',
+          who: 'du',
+          say: 'Das Update-Fenster ist SDK dialog mit SDK-Knöpfen; neu ist nur der Inhalt. Du lässt es direkt ausarbeiten.',
+          small:
+            'Der Agent zeichnet lädt, fehlgeschlagen und keine Änderungen; du übernimmst es danach mit einem Klick.',
+          heute: HEUTE.sdk,
+          st: { bar: 'W:1 Teil', dialog: 'C', search: 'M', palette: 'M', wc: 'M' },
+          sel: 'dialog',
+          fresh: ['search'],
+          sdk: true,
+          body: page(
+            'update-dialog',
+            'Sub-Sketch von title-bar · Look aus der Leiste',
+            choice('dialog', dlg('a'), 'direkt', 'Passt so, oder willst du erst andere Richtungen sehen?'),
+          ),
+        },
+        {
+          phase: 'AUSARBEITEN',
+          who: 'agent',
+          say: 'Alle neuen Teile sind gemergt. Erst jetzt arbeitet der Agent die Leiste aus.',
+          small:
+            'Die Leiste setzt nur noch zusammen: 4 neue Teile und 5 aus dem SDK. Update und Neu starten sind Bedingungen, nicht Teil jeder Zeile. Ein frischer Prüfer schaut alles an.',
+          heute: HEUTE.end,
+          st: { bar: 'A', search: 'M', palette: 'M', dialog: 'M', wc: 'M' },
+          sel: 'bar',
+          fresh: ['dialog'],
+          sdk: true,
+          body: page(
+            'title-bar',
+            'ausarbeiten · Richtung a',
+            `${list([
+              ['Linux', titlebar('a', { search: '2b' })],
+              ['Windows', titlebar('a', { os: 'windows', search: '2b' })],
+              ['Update verfügbar', titlebar('a', { search: '2b', update: true })],
+            ])}<div class="review"><span style="color:#8fb3ff">● Prüfer läuft</span></div>`,
+          ),
+          agent: 'Agent ist fertig',
+        },
+        {
+          phase: 'AUSARBEITEN',
+          who: 'du',
+          say: 'Die Leiste ist fertig. Du siehst sie einmal und schaltest System, Bedingungen und Zustände selbst um.',
+          small:
+            'Eine Achse steht ausgefächert untereinander (Start: System), die anderen sind Schalter; ⇅ wechselt, welche Achse ausgefächert ist, nochmal ⇅ zeigt nur einen Fall. System und Bedingungen sind Schalter des Parts, keine eigenen Zeilen. Gezeichnet wird nur der Fall, den du einstellst; alle Kombinationen rendert der Prüfer im Hintergrund, und jede Auffälligkeit springt mit Zeigen auf ihre Schalter.',
+          heute: HEUTE.end,
+          st: { bar: 'B', search: 'M', palette: 'M', dialog: 'M', wc: 'M' },
+          sel: 'bar',
+          sdk: true,
+          body: page(
+            'title-bar',
+            'ausarbeiten · Richtung a · bereit',
+            `${switches()}<div id="tw" style="margin-top:14px">${bar14()}</div>${review14()}${take}`,
+          ),
+        },
+        {
+          phase: 'MERGEN',
+          who: 'du',
+          say: 'Ein Klick hat die Leiste gemergt. 4 neue Teile in Studio, 1 im SDK, kein offener Sketch.',
+          small:
+            'Jeder Merge war ein eigener Klick, von unten nach oben. Die Fensterknöpfe kann Timetrack jetzt auch erben.',
+          heute: HEUTE.end,
+          st: { bar: 'M', search: 'M', palette: 'M', dialog: 'M', wc: 'M' },
+          sel: 'bar',
+          fresh: ['bar'],
+          sdk: true,
+          body: page(
+            'title-bar',
+            'gemergt',
+            list([
+              ['Linux', titlebar('a', { search: '2b' })],
+              ['Windows', titlebar('a', { os: 'windows', search: '2b' })],
+              ['macOS', titlebar('a', { os: 'macos', search: '2b' })],
+            ]),
+          ),
+        },
+      ];
 
-const S = [
-  { phase: 'ERKUNDEN', who: 'agent', say: 'Der Agent legt title-bar an und zeichnet 3 klar verschiedene Richtungen.',
-    small: 'Er zeichnet schon mit den echten SDK-Teilen (Knopf, Kürzel, Tooltip). Was es noch nicht gibt, deutet er grob an und schreibt darunter, was neu wäre.', heute: HEUTE.bar,
-    st: { bar: 'R' }, sel: 'bar', sdk: true,
-    body: page('title-bar', 'erkunden · wird gezeichnet', frame(['a', 'b', 'c'].map((v, j) => ({ v, body: j ? '<div class="ph" style="width:820px;height:32px">wird gezeichnet</div>' : titlebar(v), need: j ? '' : BAR_NEED })), BAR_NOTE)),
-    agent: 'Agent ist fertig' },
-  { phase: 'ERKUNDEN', who: 'du', say: 'Du wählst eine Richtung der Leiste. Dabei wird nichts gemergt.',
-    small: 'Jede Richtung zeigt die Leiste im häufigsten Fall (kein Update, kein Dev-Hinweis) und darunter einmal mit allen Bedingungen an, im schmalsten Fenster (900 px). Du nimmst a.', heute: HEUTE.bar,
-    st: { bar: 'P' }, sel: 'bar', sdk: true,
-    body: page('title-bar', 'erkunden · 3 Richtungen', frame(['a', 'b', 'c'].map((v) => ({ v, body: `${titlebar(v)}<div class="cond">alle Bedingungen an</div>${titlebar(v, { update: true, notice: true, w: 680 })}`, need: v === 'c' ? BAR_NEED.replace('Suchfeld, ', '') : BAR_NEED, btn: pick(v, v === 'a') })), BAR_NOTE)) },
-  { phase: 'TEILE', who: 'agent', say: 'Der Agent sucht jedes Teil zuerst im SDK. Nur was dort fehlt, bekommt einen Sub-Sketch.',
-    small: 'Geerbte Teile wählst du nicht neu, ihre Zustände sind im SDK schon geprüft. Ein neues Teil, das jedes Produkt braucht, entsteht im SDK, nicht in Studio. Fehlt einem SDK-Teil etwas, ändert der Agent das SDK-Teil, nie eine Kopie in Studio. Jeder Sub-Sketch startet mit dem Look aus der gewählten Richtung der Leiste; du entscheidest je Teil, ob er so ausgearbeitet wird oder erst Richtungen bekommt.', heute: HEUTE.sdk,
-    st: { bar: 'W:4 Teile', search: 'C', palette: 'C', dialog: 'C', wc: 'C' }, sel: 'bar', sdk: true,
-    body: page('title-bar', 'Richtung a · wartet auf 4 Teile', `${titlebar('a')}<div class="sec">Woher jedes Teil kommt</div>${origin([
-      ['Knopf', 'SDK button', 'gefüllt, tonal, ohne Fläche, alle Zustände, lädt, Größe xs: alles da'],
-      ['Tastenkürzel', 'SDK kbd', 'da'],
-      ['Tooltip', 'SDK tooltip', 'da'],
-      ['Fehlermeldung', 'SDK notification', 'Status Fehler mit Aktion; kein eigener Part, nur Studio-Text'],
-      ['Fensterknöpfe', 'neu im SDK', 'Studio und Timetrack zeichnen beide ihr Fenster selbst'],
-      ['Suchfeld', 'neu in Studio', 'zeigt Studios Projekt und Part'],
-      ['Suchfenster', 'neu in Studio', 'aus SDK dialog, input und kbd, gefüllt mit Studios Parts'],
-      ['Update-Fenster', 'neu in Studio', 'SDK dialog und button, nur der Inhalt ist neu'],
-    ])}<div class="sec">Bedingungen der Leiste</div>${origin([
-      ['Update verfügbar', 'Nutzer', 'nur wenn eine neue Version da ist; Knopf Update'],
-      ['CLI geändert', 'nur Dev', 'nur wenn Studio aus dem Repo läuft und sich die CLI geändert hat; Knopf Neu starten'],
-    ])}<div class="note" style="margin-top:6px">Der Grundfall ist: keine Bedingung an. Jede Bedingung bekommt im Ausarbeiten eine eigene Gruppe.</div><div class="sec">Geerbt, so wie sie in der Leiste stehen</div>${SDKV}`),
-    agent: 'Agent ist fertig' },
-  { phase: 'TEILE · FENSTERKNÖPFE (SDK)', who: 'du', say: 'Die Fensterknöpfe entstehen im SDK. Der Look aus der Leiste gefällt dir: du lässt sie direkt ausarbeiten.',
-    small: 'Keine weiteren Richtungen. Der Agent zeichnet nur noch alle Zustände und die drei Linux-Anordnungen, die GNOME und KDE geben: alle rechts, nur Schließen, alle links.', heute: HEUTE.sdk,
-    st: { bar: 'W:4 Teile', search: 'C', palette: 'C', dialog: 'C', wc: 'C' }, sel: 'wc', sdk: true,
-    body: page('window-controls', 'SDK-Sketch für studio/title-bar · Look aus der Leiste', choice('wc', wcx('a', LINUX.full), 'direkt', 'Passt so, oder willst du erst andere Richtungen sehen?')) },
-  { phase: 'TEILE · FENSTERKNÖPFE (SDK)', who: 'du', say: 'Der Agent hat sie ausgearbeitet: jeder Knopf in jedem Zustand, Linux und Windows.',
-    small: 'macOS ist die Ausnahme: die Ampel bleibt nativ, weil eine nachgebaute Ampel Funktionen verliert (Vollbild beim Halten, Kacheln). Das Teil lässt dort nur 78 px frei. Ein Klick merged es ins SDK.', heute: HEUTE.sdk,
-    st: { bar: 'W:4 Teile', search: 'C', palette: 'C', dialog: 'C', wc: 'B' }, sel: 'wc', sdk: true,
-    body: page('window-controls', 'SDK-Sketch für studio/title-bar · bereit', `${mx(['Ruhe', 'Hover', 'Druck', 'Fokus'], [
-      ['Linux, Minimieren', ['', 'h', 'p', 'f'].map((c) => wcx('a', ['min'], { min: c }))],
-      ['Linux, Maximieren', ['', 'h', 'p', 'f'].map((c) => wcx('a', ['max'], { max: c }))],
-      ['Linux, Schließen', ['', 'h', 'p', 'f'].map((c) => wcx('a', ['close'], { close: c }))],
-      ['Windows, Minimieren', ['', 'h', 'p', 'f'].map((c) => wtx({ min: c }))],
-      ['Windows, Schließen', ['', 'h', 'p', 'f'].map((c) => wtx({ close: c }))],
-    ])}<div class="sec">Anordnungen</div>${list([
-      ['Linux, alle rechts', wcx('a', LINUX.full)], ['Linux, nur Schließen', wcx('a', LINUX.close)], ['Linux, alle links', wcx('a', LINUX.left)],
-      ['Windows', wtx()], ['macOS', '<span class="note">nativ, 78 px frei links</span>'],
-    ])}${review('Minimieren, Maximieren, Schließen; Ruhe, Hover, Druck, Fokus; drei Linux-Anordnungen, Windows', `${wtx({ close: 'f' })}<div>Windows, Fokus auf Schließen: der Ring liegt innen, weil die Kachel bündig an der Fensterkante sitzt.</div>`)}${take}`) },
-  { phase: 'TEILE · SUCHFELD', who: 'du', say: 'Beim Suchfeld bist du unsicher: du willst erst Richtungen sehen.',
-    small: 'Der Agent zeichnet 3 Richtungen nur für das Suchfeld. Suchfenster und Update-Fenster warten weiter auf deine Wahl.', heute: HEUTE.search,
-    st: { bar: 'W:3 Teile', search: 'C', palette: 'C', dialog: 'C', wc: 'M' }, sel: 'search', fresh: ['wc'], sdk: true,
-    body: page('title-search', 'Sub-Sketch von title-bar · Look aus der Leiste', choice('search', sf('1a'), 'erkunden', 'Passt so, oder willst du erst andere Richtungen sehen?')) },
-  { phase: 'TEILE · SUCHFELD', who: 'du', say: 'Das Suchfeld hat 3 Richtungen. Keine passt dir. Du schreibst, was du willst, und forderst eine neue Runde an.',
-    small: 'Der Agent zeichnet daraus 3 neue Richtungen. Runde 1 bleibt aufklappbar. Das Kürzel ist das SDK-kbd.', heute: HEUTE.search,
-    st: { bar: 'W:3 Teile', search: 'P', palette: 'C', dialog: 'C', wc: 'M' }, sel: 'search', sdk: true,
-    body: page('title-search', 'Sub-Sketch von title-bar · Runde 1 · 3 Richtungen', `${frame(['1a', '1b', '1c'].map((v) => ({ v, body: sf(v), btn: pick(v, false) })), S1_NOTE)}<div class="notebox"><span>Name immer links. Das Kürzel lenkt ab, es soll erst kommen, wenn ich auf das Feld zeige.</span><button class="p next" data-go="1">Neue Runde</button></div>`) },
-  { phase: 'TEILE · SUCHFELD', who: 'du', say: 'Runde 2 folgt deiner Notiz. Du nimmst 2b.',
-    small: 'Das Suchfeld öffnet das Suchfenster. Darum wartet es nach der Wahl auf command-palette.', heute: HEUTE.search,
-    st: { bar: 'W:3 Teile', search: '2P', palette: 'C', dialog: 'C', wc: 'M' }, sel: 'search', sdk: true,
-    body: page('title-search', 'Sub-Sketch von title-bar · Runde 2 · 3 Richtungen', `<div class="earlier">▸ Runde 1: 1a, 1b, 1c · deine Notiz: „Name immer links. Das Kürzel lenkt ab, es soll erst kommen, wenn ich auf das Feld zeige.“</div>${frame(['2a', '2b', '2c'].map((v) => ({ v, body: `<div style="display:flex;gap:14px;align-items:center">${sf(v)}${v === '2b' ? `<span class="lb" style="font-size:11px;color:#7d8392">Hover:</span>${sf(v, { st: 'h' })}` : ''}</div>`, btn: pick(v, v === '2b') })), S2_NOTE)}`) },
-  { phase: 'TEILE · SUCHFENSTER', who: 'du', say: 'Das Suchfenster, gebaut aus SDK dialog, input und kbd: der Look aus der Leiste passt, du lässt es direkt ausarbeiten.',
-    small: 'Gezeigt mit einer Eingabe, damit man die Treffer sieht.', heute: HEUTE.palette,
-    st: { bar: 'W:3 Teile', search: 'W:command-palette', palette: 'C', dialog: 'C', wc: 'M' }, sel: 'palette', sdk: true,
-    body: page('command-palette', 'Sub-Sketch von title-search · Look aus der Leiste', choice('palette', pal('a', 'tippt'), 'direkt', 'Passt so, oder willst du erst andere Richtungen sehen?')) },
-  { phase: 'TEILE · SUCHFENSTER', who: 'du', say: 'Das Suchfenster ist ausgearbeitet: jeder Zustand, den eine Suche haben kann.',
-    small: 'Ein Klick merged es.', heute: HEUTE.palette,
-    st: { bar: 'W:3 Teile', search: 'W:command-palette', palette: 'B', dialog: 'C', wc: 'M' }, sel: 'palette', sdk: true,
-    body: page('command-palette', 'Sub-Sketch von title-search · bereit', `<div style="display:grid;grid-template-columns:repeat(2,auto);gap:14px 18px;justify-content:start">${[['zuletzt geöffnet', 'leer'], ['nichts geöffnet', 'nichts'], ['Eingabe, erster Treffer gewählt', 'tippt'], ['mit Pfeiltaste gewählt', 'tastatur'], ['Hover auf einem Treffer', 'hover'], ['kein Treffer', 'keine']].map(([lb, s]) => `<div><div class="sec" style="margin-top:0">${lb}</div>${pal('a', s, 340)}</div>`).join('')}</div>${review('zuletzt geöffnet, nichts geöffnet, Eingabe, Pfeiltasten, Hover, kein Treffer')}${take}`) },
-  { phase: 'TEILE · SUCHFELD', who: 'du', say: 'Jetzt arbeitet der Agent 2b aus: jeder Zustand, ein langer Name, macOS.',
-    small: 'Ein Klick merged das Suchfeld.', heute: HEUTE.search,
-    st: { bar: 'W:2 Teile', search: 'B', dialog: 'C', palette: 'M', wc: 'M' }, sel: 'search', fresh: ['palette'], sdk: true,
-    body: page('title-search', 'Sub-Sketch von title-bar · Richtung 2b · bereit · öffnet command-palette ✓', `${mx(['Ruhe', 'Hover', 'Druck', 'Fokus', 'gesperrt'], [
-      ['studio / Title bar', ['', 'h', 'p', 'f', 'dis'].map((c) => sf('2b', { st: c, w: 200 }))],
-    ])}<div class="sec">Randfälle</div>${list([
-      ['ohne Part', sf('2b', { part: '' })],
-      ['langer Name', sf('2b', { part: 'Canvas viewport with a long part name that has to be cut off' })],
-      ['macOS, Fokus', sf('2b', { os: 'macos', st: 'f' })],
-    ])}${review('Ruhe, Hover, Druck, Fokus, gesperrt, ohne Part, langer Name, macOS', `${sf('2b', { st: 'dis' })}<div>Gesperrt, solange kein Projekt offen ist: das Feld zeigt dann nur „studio“. Ist das der richtige Text?</div>`)}${take}`) },
-  { phase: 'TEILE · UPDATE-FENSTER', who: 'du', say: 'Das Update-Fenster ist SDK dialog mit SDK-Knöpfen; neu ist nur der Inhalt. Du lässt es direkt ausarbeiten.',
-    small: 'Der Agent zeichnet lädt, fehlgeschlagen und keine Änderungen; du übernimmst es danach mit einem Klick.', heute: HEUTE.sdk,
-    st: { bar: 'W:1 Teil', dialog: 'C', search: 'M', palette: 'M', wc: 'M' }, sel: 'dialog', fresh: ['search'], sdk: true,
-    body: page('update-dialog', 'Sub-Sketch von title-bar · Look aus der Leiste', choice('dialog', dlg('a'), 'direkt', 'Passt so, oder willst du erst andere Richtungen sehen?')) },
-  { phase: 'AUSARBEITEN', who: 'agent', say: 'Alle neuen Teile sind gemergt. Erst jetzt arbeitet der Agent die Leiste aus.',
-    small: 'Die Leiste setzt nur noch zusammen: 4 neue Teile und 5 aus dem SDK. Update und Neu starten sind Bedingungen, nicht Teil jeder Zeile. Ein frischer Prüfer schaut alles an.', heute: HEUTE.end,
-    st: { bar: 'A', search: 'M', palette: 'M', dialog: 'M', wc: 'M' }, sel: 'bar', fresh: ['dialog'], sdk: true,
-    body: page('title-bar', 'ausarbeiten · Richtung a', `${list([['Linux', titlebar('a', { search: '2b' })], ['Windows', titlebar('a', { os: 'windows', search: '2b' })], ['Update verfügbar', titlebar('a', { search: '2b', update: true })]])}<div class="review"><span style="color:#8fb3ff">● Prüfer läuft</span></div>`),
-    agent: 'Agent ist fertig' },
-  { phase: 'AUSARBEITEN', who: 'du', say: 'Die Leiste ist fertig. Du siehst sie einmal und schaltest System, Bedingungen und Zustände selbst um.',
-    small: 'Eine Achse steht ausgefächert untereinander (Start: System), die anderen sind Schalter; ⇅ wechselt, welche Achse ausgefächert ist, nochmal ⇅ zeigt nur einen Fall. System und Bedingungen sind Schalter des Parts, keine eigenen Zeilen. Gezeichnet wird nur der Fall, den du einstellst; alle Kombinationen rendert der Prüfer im Hintergrund, und jede Auffälligkeit springt mit Zeigen auf ihre Schalter.', heute: HEUTE.end,
-    st: { bar: 'B', search: 'M', palette: 'M', dialog: 'M', wc: 'M' }, sel: 'bar', sdk: true,
-    body: page('title-bar', 'ausarbeiten · Richtung a · bereit', `${switches()}<div id="tw" style="margin-top:14px">${bar14()}</div>${review14()}${take}`) },
-  { phase: 'MERGEN', who: 'du', say: 'Ein Klick hat die Leiste gemergt. 4 neue Teile in Studio, 1 im SDK, kein offener Sketch.',
-    small: 'Jeder Merge war ein eigener Klick, von unten nach oben. Die Fensterknöpfe kann Timetrack jetzt auch erben.', heute: HEUTE.end,
-    st: { bar: 'M', search: 'M', palette: 'M', dialog: 'M', wc: 'M' }, sel: 'bar', fresh: ['bar'], sdk: true,
-    body: page('title-bar', 'gemergt', list([['Linux', titlebar('a', { search: '2b' })], ['Windows', titlebar('a', { os: 'windows', search: '2b' })], ['macOS', titlebar('a', { os: 'macos', search: '2b' })]])) },
-];
-
-let i = Math.min(S.length, Math.max(1, Number(new URLSearchParams(location.search).get('step')) || 1)) - 1;
-function render() {
-  const s = S[i];
-  history.replaceState(null, '', `?step=${i + 1}`);
-  document.getElementById('dots').innerHTML = S.map((_, j) => `<span data-step="${j}" style="cursor:pointer" class="${j === i ? 'on' : j < i ? 'done' : ''}">${j + 1}</span>`).join('');
-  document.getElementById('say').innerHTML = `<div class="phase">${s.phase}</div><span class="who ${s.who}">${s.who === 'du' ? 'Du' : 'Agent'}</span>${s.say}<small>${s.small}</small>`;
-  document.getElementById('heute').textContent = s.heute;
-  document.getElementById('studio').innerHTML = tree(s.st, s.sel, s.fresh || [], s.sdk) + `<div>${s.body}${s.agent ? `<div class="agentbar ${s.du ? 'du' : ''}">${s.du ? '' : 'Hier arbeitet der Agent. '}<button class="next" data-go="1">${s.agent} →</button></div>` : ''}</div>`;
-}
-document.body.addEventListener('click', (ev) => {
-  const d = ev.target.closest('[data-step]'); if (d) { i = Number(d.dataset.step); return render(); }
-  const b = ev.target.closest('button'); if (!b) return;
-  if (b.id === 'back') { i = Math.max(0, i - 1); return render(); }
-  if (b.dataset.go) { i = Math.min(S.length - 1, i + 1); render(); }
-});
-render();
-</script>
-</body>
+      let i = Math.min(S.length, Math.max(1, Number(new URLSearchParams(location.search).get('step')) || 1)) - 1;
+      function render() {
+        const s = S[i];
+        history.replaceState(null, '', `?step=${i + 1}`);
+        document.getElementById('dots').innerHTML = S.map(
+          (_, j) =>
+            `<span data-step="${j}" style="cursor:pointer" class="${j === i ? 'on' : j < i ? 'done' : ''}">${j + 1}</span>`,
+        ).join('');
+        document.getElementById('say').innerHTML =
+          `<div class="phase">${s.phase}</div><span class="who ${s.who}">${s.who === 'du' ? 'Du' : 'Agent'}</span>${s.say}<small>${s.small}</small>`;
+        document.getElementById('heute').textContent = s.heute;
+        document.getElementById('studio').innerHTML =
+          tree(s.st, s.sel, s.fresh || [], s.sdk) +
+          `<div>${s.body}${s.agent ? `<div class="agentbar ${s.du ? 'du' : ''}">${s.du ? '' : 'Hier arbeitet der Agent. '}<button class="next" data-go="1">${s.agent} →</button></div>` : ''}</div>`;
+      }
+      document.body.addEventListener('click', (ev) => {
+        const d = ev.target.closest('[data-step]');
+        if (d) {
+          i = Number(d.dataset.step);
+          return render();
+        }
+        const b = ev.target.closest('button');
+        if (!b) return;
+        if (b.id === 'back') {
+          i = Math.max(0, i - 1);
+          return render();
+        }
+        if (b.dataset.go) {
+          i = Math.min(S.length - 1, i + 1);
+          render();
+        }
+      });
+      render();
+    </script>
+  </body>
 </html>

@@ -1,84 +1,233 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
-<head>
-<meta charset="utf-8">
-<title>Flow 10 · Basis geändert unter offenem Sketch</title>
-<link rel="stylesheet" href="shell.css">
-<style>
-  .tb { display: flex; align-items: center; gap: 14px; width: 620px; height: 44px; padding: 0 12px; background: #0b0d11; border: 1px solid #262a33; border-radius: 8px; font-size: 12px; color: #9aa0ad; }
-  .tb .sp { flex: 1; }
-  .fld { display: flex; align-items: center; gap: 8px; width: 300px; height: 30px; padding: 0 0 0 10px; border-radius: 8px; background: #151820; border: 1px solid #2a2f3a; overflow: hidden; color: #7d8392; }
-  .fld.fix { height: 34px; padding-right: 4px; overflow: visible; }
-  .fld .t { flex: 1; }
-  .tbt { --t: #5b8cff; display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 8px; font-weight: 600; font-size: 11.5px; background: color-mix(in srgb, var(--t) 18%, #0f1115); color: color-mix(in srgb, var(--t) 60%, #fff); white-space: nowrap; }
-  .fld.fix .tbt { height: 24px; border-radius: 6px; }
-  .tbt.old { box-shadow: 0 0 0 1px color-mix(in srgb, var(--t) 30%, transparent); }
-  .tbt.new { outline: 2px solid color-mix(in srgb, var(--t) 70%, #fff); outline-offset: 2px; }
-  .win { display: flex; gap: 6px; } .win i { width: 10px; height: 10px; border-radius: 50%; background: #2a2f3a; }
-  .banner { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; max-width: 760px; padding: 8px 12px; border-radius: 8px; background: #2a2116; border: 1px solid #e0a96d55; color: #ecc49a; font-size: 13px; }
-  .banner.ok { background: #13261f; border-color: #4fd1c555; color: #9fe6dc; }
-  .ba3 { display: grid; grid-template-columns: 200px auto; gap: 10px 14px; align-items: center; }
-  .ba3 .lb { font-size: 11px; color: #7d8392; }
-  .cut { outline: 2px solid #e0a96d; outline-offset: 3px; border-radius: 8px; }
-  .s.warn { color: #e0a96d; }
-</style>
-</head>
-<body>
-<div class="top"><h1>Flow 10 · Basis geändert unter offenem Sketch</h1><div class="dots" id="dots"></div>
-  <div class="ex">Beispiel <button class="on">Studio · title-search</button></div>
-  <button id="back">← Zurück</button></div>
-<div class="say" id="say"></div>
-<div class="heute" id="heute"></div>
-<div class="studio" id="studio"></div>
-<script src="engine.js"></script>
-<script>
-const LU = '<span style="width:11px;height:11px;border:2px solid currentColor;border-radius:50%;display:inline-block"></span>';
-function bar(o = {}) {
-  const ring = o.state === 'fokus' ? (o.base === 'neu' ? 'new' : 'old') : '';
-  return `<div class="tb"><span class="win"><i></i><i></i><i></i></span><span style="color:#d8dbe2">ethlete studio</span><span class="sp"></span>
+  <head>
+    <meta charset="utf-8" />
+    <title>Flow 10 · Basis geändert unter offenem Sketch</title>
+    <link rel="stylesheet" href="shell.css" />
+    <style>
+      .tb {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        width: 620px;
+        height: 44px;
+        padding: 0 12px;
+        background: #0b0d11;
+        border: 1px solid #262a33;
+        border-radius: 8px;
+        font-size: 12px;
+        color: #9aa0ad;
+      }
+      .tb .sp {
+        flex: 1;
+      }
+      .fld {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 300px;
+        height: 30px;
+        padding: 0 0 0 10px;
+        border-radius: 8px;
+        background: #151820;
+        border: 1px solid #2a2f3a;
+        overflow: hidden;
+        color: #7d8392;
+      }
+      .fld.fix {
+        height: 34px;
+        padding-right: 4px;
+        overflow: visible;
+      }
+      .fld .t {
+        flex: 1;
+      }
+      .tbt {
+        --t: #5b8cff;
+        display: inline-flex;
+        align-items: center;
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 11.5px;
+        background: color-mix(in srgb, var(--t) 18%, #0f1115);
+        color: color-mix(in srgb, var(--t) 60%, #fff);
+        white-space: nowrap;
+      }
+      .fld.fix .tbt {
+        height: 24px;
+        border-radius: 6px;
+      }
+      .tbt.old {
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--t) 30%, transparent);
+      }
+      .tbt.new {
+        outline: 2px solid color-mix(in srgb, var(--t) 70%, #fff);
+        outline-offset: 2px;
+      }
+      .win {
+        display: flex;
+        gap: 6px;
+      }
+      .win i {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #2a2f3a;
+      }
+      .banner {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin: 0 0 14px;
+        max-width: 760px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: #2a2116;
+        border: 1px solid #e0a96d55;
+        color: #ecc49a;
+        font-size: 13px;
+      }
+      .banner.ok {
+        background: #13261f;
+        border-color: #4fd1c555;
+        color: #9fe6dc;
+      }
+      .ba3 {
+        display: grid;
+        grid-template-columns: 200px auto;
+        gap: 10px 14px;
+        align-items: center;
+      }
+      .ba3 .lb {
+        font-size: 11px;
+        color: #7d8392;
+      }
+      .cut {
+        outline: 2px solid #e0a96d;
+        outline-offset: 3px;
+        border-radius: 8px;
+      }
+      .s.warn {
+        color: #e0a96d;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <h1>Flow 10 · Basis geändert unter offenem Sketch</h1>
+      <div id="dots" class="dots"></div>
+      <div class="ex">Beispiel <button class="on">Studio · title-search</button></div>
+      <button id="back">← Zurück</button>
+    </div>
+    <div id="say" class="say"></div>
+    <div id="heute" class="heute"></div>
+    <div id="studio" class="studio"></div>
+    <script src="engine.js"></script>
+    <script>
+      const LU =
+        '<span style="width:11px;height:11px;border:2px solid currentColor;border-radius:50%;display:inline-block"></span>';
+      function bar(o = {}) {
+        const ring = o.state === 'fokus' ? (o.base === 'neu' ? 'new' : 'old') : '';
+        return `<div class="tb"><span class="win"><i></i><i></i><i></i></span><span style="color:#d8dbe2">ethlete studio</span><span class="sp"></span>
     <span class="fld ${o.fix ? 'fix' : ''} ${o.mark ? 'cut' : ''}">${LU}<span class="t">Teil suchen …</span><span class="tbt ${ring}">Alle Projekte</span></span><span class="sp"></span><span>Update</span></div>`;
-}
-const row = (l, html) => `<span class="lb">${l}</span><div>${html}</div>`;
+      }
+      const row = (l, html) => `<span class="lb">${l}</span><div>${html}</div>`;
 
-const HEUTE = {
-  ready: 'Heute: Ein bereiter Sketch bleibt bereit, auch wenn sich ein SDK-Teil darunter ändert. Wer ihn später mergt, merkt nicht, dass er nie mit der neuen Basis gesehen wurde.',
-  check: 'Heute: Nach einem SDK-Merge prüft niemand die offenen Sketches. Ein Fehler zeigt sich erst im gemergten Teil.',
-};
+      const HEUTE = {
+        ready:
+          'Heute: Ein bereiter Sketch bleibt bereit, auch wenn sich ein SDK-Teil darunter ändert. Wer ihn später mergt, merkt nicht, dass er nie mit der neuen Basis gesehen wurde.',
+        check:
+          'Heute: Nach einem SDK-Merge prüft niemand die offenen Sketches. Ein Fehler zeigt sich erst im gemergten Teil.',
+      };
 
-const S = [
-  { phase: 'BEREIT', who: 'du', say: 'Der Studio-Sketch title-search ist bereit. Du hast ihn noch nicht gemergt.', heute: HEUTE.ready,
-    small: 'Bereit heißt fertig (ready means final). Der Knopf „Alle Projekte“ ist ein SDK-Button, tonal.',
-    body: page('title-search', 'Studio-Sketch · Richtung 2b · bereit', `<div class="ba3">${row('Ruhe', bar())}${row('Fokus auf „Alle Projekte“', bar({ state: 'fokus' }))}</div>${take('Inzwischen: SDK button wird gemergt (Flow 7)')}`) },
-  { phase: 'BASIS GEÄNDERT', who: 'agent', say: 'Der SDK-Button ist gemergt. Jeder offene Sketch, der ihn nutzt, fällt von „bereit“ auf „prüft“.', heute: HEUTE.check,
-    small: 'Der Prüfer rendert jeden Fall des Sketches neu, mit der neuen Basis. Zwei offene Studio-Sketches nutzen den Button.',
-    status: 'Prüfer rendert 96 Fälle von title-search mit der neuen Basis', pct: 55, agent: 'Prüfung fertig',
-    body: page('title-search', 'Studio-Sketch · prüft', `<div class="banner"><span>Basis geändert: SDK button (Fokus-Ring)</span><span class="sp" style="flex:1"></span><span>prüft …</span></div><div class="ba3">${row('Ruhe', bar())}${row('Fokus auf „Alle Projekte“', bar({ state: 'fokus', base: 'neu' }))}</div>`) },
-  { phase: 'GEPRÜFT', who: 'du', say: 'Nur 2 von 96 Fällen sind anders. Bei einem stößt der neue Fokus-Ring an den Rand des Suchfelds und wird abgeschnitten.', heute: HEUTE.check,
-    small: 'agent-connect-dialog hatte keinen Fund und ist von selbst wieder bereit (Baum links). Bei title-search arbeitet der Agent den Fund im Sketch ab.',
-    body: page('title-search', 'Studio-Sketch · prüft · 1 Fund', `<div class="banner"><span>Basis geändert: SDK button · 2 Fälle anders · 1 Fund</span></div>
+      const S = [
+        {
+          phase: 'BEREIT',
+          who: 'du',
+          say: 'Der Studio-Sketch title-search ist bereit. Du hast ihn noch nicht gemergt.',
+          heute: HEUTE.ready,
+          small: 'Bereit heißt fertig (ready means final). Der Knopf „Alle Projekte“ ist ein SDK-Button, tonal.',
+          body: page(
+            'title-search',
+            'Studio-Sketch · Richtung 2b · bereit',
+            `<div class="ba3">${row('Ruhe', bar())}${row('Fokus auf „Alle Projekte“', bar({ state: 'fokus' }))}</div>${take('Inzwischen: SDK button wird gemergt (Flow 7)')}`,
+          ),
+        },
+        {
+          phase: 'BASIS GEÄNDERT',
+          who: 'agent',
+          say: 'Der SDK-Button ist gemergt. Jeder offene Sketch, der ihn nutzt, fällt von „bereit“ auf „prüft“.',
+          heute: HEUTE.check,
+          small:
+            'Der Prüfer rendert jeden Fall des Sketches neu, mit der neuen Basis. Zwei offene Studio-Sketches nutzen den Button.',
+          status: 'Prüfer rendert 96 Fälle von title-search mit der neuen Basis',
+          pct: 55,
+          agent: 'Prüfung fertig',
+          body: page(
+            'title-search',
+            'Studio-Sketch · prüft',
+            `<div class="banner"><span>Basis geändert: SDK button (Fokus-Ring)</span><span class="sp" style="flex:1"></span><span>prüft …</span></div><div class="ba3">${row('Ruhe', bar())}${row('Fokus auf „Alle Projekte“', bar({ state: 'fokus', base: 'neu' }))}</div>`,
+          ),
+        },
+        {
+          phase: 'GEPRÜFT',
+          who: 'du',
+          say: 'Nur 2 von 96 Fällen sind anders. Bei einem stößt der neue Fokus-Ring an den Rand des Suchfelds und wird abgeschnitten.',
+          heute: HEUTE.check,
+          small:
+            'agent-connect-dialog hatte keinen Fund und ist von selbst wieder bereit (Baum links). Bei title-search arbeitet der Agent den Fund im Sketch ab.',
+          body: page(
+            'title-search',
+            'Studio-Sketch · prüft · 1 Fund',
+            `<div class="banner"><span>Basis geändert: SDK button · 2 Fälle anders · 1 Fund</span></div>
       <div class="ba3"><span></span><span class="lb">alte Basis → neue Basis</span>${row('Fokus · breit', bar({ state: 'fokus' }) + '<div style="height:8px"></div>' + bar({ state: 'fokus', base: 'neu', mark: true }))}${row('Fokus · schmal', '<span class="note">gleich wie breit, gleicher Fund</span>')}</div>
-      <div class="review"><div class="warn" style="margin-top:0">Fund: Der Fokus-Ring von „Alle Projekte“ liegt außerhalb des Suchfelds; das Feld schneidet ihn oben und unten ab.</div></div>`),
-    agent: 'Agent hat es behoben', status: 'Agent passt title-search an', pct: 80 },
-  { phase: 'BEHOBEN', who: 'du', say: 'Der Agent hat den Sketch angepasst: Das Feld ist 4 px höher, der Knopf sitzt innen mit Abstand. Du siehst es, bevor der Sketch wieder bereit ist.', heute: HEUTE.ready,
-    small: 'Die Änderung kam nicht von dir, also schaust du sie an. Erst dann ist der Sketch wieder bereit.',
-    body: page('title-search', 'Studio-Sketch · angepasst', `<div class="ba3"><span></span><span class="lb">vorher (neue Basis) → nachher (angepasst)</span>${row('Fokus auf „Alle Projekte“', bar({ state: 'fokus', base: 'neu', mark: true }) + '<div style="height:8px"></div>' + bar({ state: 'fokus', base: 'neu', fix: true }))}${row('Ruhe', bar({ fix: true }))}</div>
-      <div class="review"><div class="ok">✓ Prüfer: 96 Fälle mit der neuen Basis, kein Fund. Anders als vorher bereit: die 2 Fokus-Fälle und das 4 px höhere Feld.</div></div>${take('Gesehen, wieder bereit')}`) },
-  { phase: 'BEREIT', who: 'du', say: 'title-search ist wieder bereit, mit der neuen Basis. Mergen kannst du wie immer.', heute: HEUTE.ready,
-    small: 'Ohne Fund geht ein Sketch von selbst zurück auf bereit. Mit Fund erst, wenn du die Anpassung gesehen hast.',
-    body: page('title-search', 'Studio-Sketch · Richtung 2b · bereit', `<div class="banner ok"><span>Basis geändert: SDK button · angepasst und gesehen</span></div><div class="ba3">${row('Ruhe', bar({ fix: true }))}${row('Fokus auf „Alle Projekte“', bar({ state: 'fokus', base: 'neu', fix: true }))}</div>${take('Mergen')}`) },
-];
+      <div class="review"><div class="warn" style="margin-top:0">Fund: Der Fokus-Ring von „Alle Projekte“ liegt außerhalb des Suchfelds; das Feld schneidet ihn oben und unten ab.</div></div>`,
+          ),
+          agent: 'Agent hat es behoben',
+          status: 'Agent passt title-search an',
+          pct: 80,
+        },
+        {
+          phase: 'BEHOBEN',
+          who: 'du',
+          say: 'Der Agent hat den Sketch angepasst: Das Feld ist 4 px höher, der Knopf sitzt innen mit Abstand. Du siehst es, bevor der Sketch wieder bereit ist.',
+          heute: HEUTE.ready,
+          small: 'Die Änderung kam nicht von dir, also schaust du sie an. Erst dann ist der Sketch wieder bereit.',
+          body: page(
+            'title-search',
+            'Studio-Sketch · angepasst',
+            `<div class="ba3"><span></span><span class="lb">vorher (neue Basis) → nachher (angepasst)</span>${row('Fokus auf „Alle Projekte“', bar({ state: 'fokus', base: 'neu', mark: true }) + '<div style="height:8px"></div>' + bar({ state: 'fokus', base: 'neu', fix: true }))}${row('Ruhe', bar({ fix: true }))}</div>
+      <div class="review"><div class="ok">✓ Prüfer: 96 Fälle mit der neuen Basis, kein Fund. Anders als vorher bereit: die 2 Fokus-Fälle und das 4 px höhere Feld.</div></div>${take('Gesehen, wieder bereit')}`,
+          ),
+        },
+        {
+          phase: 'BEREIT',
+          who: 'du',
+          say: 'title-search ist wieder bereit, mit der neuen Basis. Mergen kannst du wie immer.',
+          heute: HEUTE.ready,
+          small:
+            'Ohne Fund geht ein Sketch von selbst zurück auf bereit. Mit Fund erst, wenn du die Anpassung gesehen hast.',
+          body: page(
+            'title-search',
+            'Studio-Sketch · Richtung 2b · bereit',
+            `<div class="banner ok"><span>Basis geändert: SDK button · angepasst und gesehen</span></div><div class="ba3">${row('Ruhe', bar({ fix: true }))}${row('Fokus auf „Alle Projekte“', bar({ state: 'fokus', base: 'neu', fix: true }))}</div>${take('Mergen')}`,
+          ),
+        },
+      ];
 
-function tree(i) {
-  const ts = ['bereit', 'prüft', 'prüft · 1 Fund', 'angepasst · ansehen', 'bereit'][i];
-  const acd = i === 0 ? 'bereit' : i === 1 ? 'prüft' : 'bereit ✓ Basis neu';
-  return `<div class="tree"><div class="g">Studio · Sketches</div>
+      function tree(i) {
+        const ts = ['bereit', 'prüft', 'prüft · 1 Fund', 'angepasst · ansehen', 'bereit'][i];
+        const acd = i === 0 ? 'bereit' : i === 1 ? 'prüft' : 'bereit ✓ Basis neu';
+        return `<div class="tree"><div class="g">Studio · Sketches</div>
     <div class="i sel"><span>title-search</span><span class="s ${i >= 1 && i <= 3 ? 'warn' : ''}">${ts}</span></div>
     <div class="i"><span>agent-connect-dialog</span><span class="s ${i === 1 ? 'warn' : i >= 2 ? 'ok' : ''}">${acd}</span></div>
     <div class="i"><span>components-motion-timeline</span><span class="s">Runde 1</span></div>
     <div class="g">SDK · Teile</div><div class="i ${i === 1 ? 'new' : ''}"><span>components/button</span>${i >= 1 ? '<span class="s ok">gerade gemergt</span>' : '<span class="s">Änderung offen</span>'}</div>
     ${['components/dialog', 'components/input', 'components/kbd'].map((n) => `<div class="i"><span>${n}</span></div>`).join('')}</div>`;
-}
-boot();
-</script>
-</body>
+      }
+      boot();
+    </script>
+  </body>
 </html>
