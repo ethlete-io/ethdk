@@ -57,7 +57,7 @@ import {
   type WorkedState,
   fanControls,
   rule,
-  switchFields,
+  switchOptions,
   workedStyles,
   workedWorld,
 } from '@shared/worked-view';
@@ -721,6 +721,7 @@ const workedPage = async (state: WorkedState) => {
   const side = await workedTree();
   const world = await workedWorld(props);
   const fans = await fanControls(props, { labelled: true, menuAlign: 'start' });
+  const options = await switchOptions(props, 'vertical');
   const head = await sketchHead({
     round: WORKED_ROUND,
     class: 'absolute bottom-space-3 left-1/2 z-3 max-w-[calc(100%-40rem)] -translate-x-1/2',
@@ -733,7 +734,7 @@ const workedPage = async (state: WorkedState) => {
       class="my-space-3 ml-space-3 flex w-(--st-side-width) shrink-0 flex-col gap-space-4 rounded-control-lg border border-et-surface-border bg-et-surface-background p-space-4"
       data-worked-switches
     >
-      ${fans.body} ${rule('horizontal')} ${switchFields(props, 'vertical')}
+      ${fans.body} ${rule('horizontal')} ${options.body}
     </aside>
     <div class="relative flex min-w-0 flex-1 flex-col">
       ${canvasViewport({
@@ -761,6 +762,7 @@ const workedPage = async (state: WorkedState) => {
       side.styles,
       head.styles,
       fans.styles,
+      options.styles,
       world.styles,
       workedStyles,
       canvasViewportStyles,

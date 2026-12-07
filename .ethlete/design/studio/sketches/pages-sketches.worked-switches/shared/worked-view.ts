@@ -133,15 +133,19 @@ export const switchFields = (props: Worked, orientation: 'horizontal' | 'vertica
     : html`<div class="flex items-end gap-space-4">${fields.join(rule('vertical'))}</div>`;
 };
 
-const optionGroup = async (label: string, values: readonly string[], value: string) => {
+const optionGroup = async (
+  label: string,
+  values: readonly string[],
+  isPressed: (value: string) => boolean,
+  size: 'sm' | 'md',
+) => {
   const drawn = await Promise.all(
     values.map((each) =>
       button.render({
         label: each,
-        size: 'xs',
+        size,
         variant: 'outline',
-        color: 'surface',
-        pressed: each === value,
+        pressed: isPressed(each),
       } as ButtonProps),
     ),
   );
@@ -149,24 +153,30 @@ const optionGroup = async (label: string, values: readonly string[], value: stri
   return {
     body: html`<div class="flex flex-col gap-space-2">
       <span class="text-ui-xs text-et-surface-text-muted">${label}</span>
-      <div class="flex gap-space-1" role="group" aria-label="${label}">${drawn.map((each) => each.body).join('')}</div>
+      <div class="flex flex-wrap gap-space-1" role="group" aria-label="${label}">
+        ${drawn.map((each) => each.body).join('')}
+      </div>
     </div>`,
     styles: drawn.map((each) => each.styles).join('\n'),
   };
 };
 
-/** The switches as button option groups with the current value pressed, the flags as checkboxes. */
-export const switchOptions = async (props: Worked) => {
+/** The switches as button groups with the current value pressed, each flag a toggle; two columns or stacked. */
+export const switchOptions = async (props: Worked, orientation: 'horizontal' | 'vertical') => {
+  const size = orientation === 'horizontal' ? 'md' : 'sm';
   const groups = await Promise.all([
-    optionGroup(LABELS.shape, VARIANTS, props.variant),
-    optionGroup(LABELS.size, SIZES, props.size),
-    optionGroup(LABELS.theme, COLORS, props.color),
+    optionGroup(LABELS.shape, VARIANTS, (value) => value === props.variant, size),
+    optionGroup(LABELS.size, SIZES, (value) => value === props.size, size),
+    optionGroup(LABELS.theme, COLORS, (value) => value === props.color, size),
+    optionGroup(LABELS.state, FLAGS, (value) => props[value as Flag], size),
   ]);
+  const layout =
+    orientation === 'horizontal'
+      ? 'grid grid-cols-[max-content_max-content] gap-x-space-6 gap-y-space-4'
+      : 'flex flex-col gap-space-4';
 
   return {
-    body: html`<div class="grid grid-cols-[max-content_max-content] gap-x-space-6 gap-y-space-4">
-      ${groups.map((group) => group.body).join('')} ${flagField(props, 'horizontal')}
-    </div>`,
+    body: html`<div class="${layout}">${groups.map((group) => group.body).join('')}</div>`,
     styles: groups.map((group) => group.styles).join('\n'),
   };
 };
@@ -217,12 +227,7 @@ const axisMenu = (props: Worked, direction: 'rows' | 'columns') => {
 /** ⇅ and ⇆: buttons whose menu lists the switches; icon-only unless `labelled`; `tip` shows the tooltip of ⇅ while nothing is open. */
 export const fanControls = async (
   props: Worked,
-  {
-    tip = false,
-    labelled = false,
-    menuSide = 'below' as 'below' | 'above',
-    menuAlign = 'end' as 'start' | 'end',
-  } = {},
+  { tip = false, labelled = false, menuSide = 'below' as 'below' | 'above', menuAlign = 'end' as 'start' | 'end' } = {},
 ) => {
   const styles: string[] = [];
   const one = async (direction: 'rows' | 'columns') => {

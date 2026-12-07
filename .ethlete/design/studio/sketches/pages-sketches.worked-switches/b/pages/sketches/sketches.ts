@@ -730,7 +730,7 @@ const workedPage = async (state: WorkedState) => {
     color: 'surface',
     pressed: !props.menu,
   });
-  const options = props.menu ? undefined : await switchOptions(props);
+  const options = props.menu ? undefined : await switchOptions(props, 'horizontal');
   const panel = options
     ? await anchoredDialog.render({
         label: WORKED_SWITCHES_LABELS.switches,
