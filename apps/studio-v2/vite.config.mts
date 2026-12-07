@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Plugin, defineConfig } from 'vite';
+import { projectAssets } from './server/project-assets.mts';
 import { sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -42,6 +43,7 @@ export default defineConfig({
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v2-${port}`,
   plugins: [
     projectSdk(),
+    projectAssets(),
     withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot),
     sketchStore(projectRoot),
   ],

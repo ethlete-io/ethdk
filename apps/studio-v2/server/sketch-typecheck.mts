@@ -3,10 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assetFileOf } from './project-assets.mts';
 
 const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const tsgo = join(workspaceRoot, 'node_modules', '.bin', 'tsgo');
 const CONFIG_ERROR = /^error TS\d+:|tsconfig\.json\(\d+,\d+\): error/mu;
+const ASSET_SPECIFIER = /['"](@assets\/[^'"]+)['"]/gu;
 const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/u;
 
 const realPathOf = (path: string) => (existsSync(path) ? realpathSync(path) : path);
@@ -52,6 +54,12 @@ const productTypeErrorsOf = (files: string[], productDir: string | null): Map<st
 
   try {
     const config = join(dir, 'tsconfig.json');
+    const assetTypes = join(dir, 'assets.d.ts');
+    writeFileSync(
+      assetTypes,
+      "declare module '@assets/*?raw' { const text: string; export default text; }\n" +
+        "declare module '@assets/*' { const url: string; export default url; }\n",
+    );
     writeFileSync(
       config,
       JSON.stringify({
@@ -68,7 +76,7 @@ const productTypeErrorsOf = (files: string[], productDir: string | null): Map<st
             '*': [join(workspaceRoot, 'node_modules', '*')],
           },
         },
-        files,
+        files: [...files, assetTypes],
         include: [],
         references: [],
       }),
@@ -77,6 +85,14 @@ const productTypeErrorsOf = (files: string[], productDir: string | null): Map<st
     const result = spawnSync(tsgo, ['-p', config, '--pretty', 'false'], { cwd: dir, encoding: 'utf8' });
 
     if (result.error) throw result.error;
+
+    for (const file of files) {
+      const missing = [...readFileSync(file, 'utf8').matchAll(ASSET_SPECIFIER)]
+        .map((match) => match[1] ?? '')
+        .find((specifier) => !assetFileOf(specifier, file));
+
+      if (missing && !errors.has(file)) errors.set(file, `: ${missing} gibt es im assets-Ordner des Produkts nicht`);
+    }
 
     for (const line of result.stdout.split('\n')) {
       const match = DIAGNOSTIC.exec(line.trim());
