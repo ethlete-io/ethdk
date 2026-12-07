@@ -720,7 +720,7 @@ const workedPage = async (state: WorkedState) => {
   const { chip } = await controlsOf();
   const side = await workedTree();
   const world = await workedWorld(props);
-  const fans = await fanControls(props, { tip: true });
+  const fans = await fanControls(props);
   const head = await sketchHead({
     round: WORKED_ROUND,
     class: 'absolute bottom-space-3 left-1/2 z-3 max-w-[calc(100%-40rem)] -translate-x-1/2',

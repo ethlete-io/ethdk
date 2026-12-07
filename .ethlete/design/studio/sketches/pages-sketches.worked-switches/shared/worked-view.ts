@@ -10,7 +10,6 @@ import { formField, formFieldStyles } from '@ethlete/components/design/form-fiel
 import { iconMarkup } from '@ethlete/components/design/icon';
 import { SDK_ICONS } from '@ethlete/components/design/icon-set';
 import { select, selectStyles } from '@ethlete/components/design/select';
-import { tooltip, tooltipStyles } from '@ethlete/components/design/tooltip';
 import button from '../../../../sdk/components/button/button';
 import { WORKED_SWITCHES_LABELS as LABELS } from '../../../../../../apps/ethlete-studio/src/app/i18n/worked-switches-labels';
 
@@ -86,7 +85,6 @@ export const workedStyles = [
   formFieldStyles,
   iconButtonStyles,
   selectStyles,
-  tooltipStyles,
 ].join('\n');
 
 export const rule = (orientation: 'vertical' | 'horizontal') => divider({ orientation, decorative: true });
@@ -130,7 +128,7 @@ export const switchFields = (props: Worked, orientation: 'horizontal' | 'vertica
 
   return orientation === 'vertical'
     ? html`<div class="flex flex-col gap-space-4">${fields.join('')}</div>`
-    : html`<div class="flex items-end gap-space-4">${fields.join(rule('vertical'))}</div>`;
+    : html`<div class="flex items-start gap-space-4">${fields.join(rule('vertical'))}</div>`;
 };
 
 const optionGroup = async (
@@ -219,31 +217,17 @@ const axisMenu = (props: Worked, direction: 'rows' | 'columns') => {
   });
 };
 
-/** ⇅ and ⇆: icon buttons whose menu lists the switches; `tip` shows the tooltip of ⇅ below it, or of ⇆ to its right, while nothing is open. */
-export const fanControls = async (
-  props: Worked,
-  { tip = false as boolean | 'columns-right', menuSide = 'below' as 'below' | 'above' } = {},
-) => {
+/** ⇅ and ⇆: icon buttons whose menu lists the switches. */
+export const fanControls = async (props: Worked, { menuSide = 'below' as 'below' | 'above' } = {}) => {
   const styles: string[] = [];
   const one = async (direction: 'rows' | 'columns') => {
     const fan = await fanButton(direction, props);
     const open = props.menu === direction ? await axisMenu(props, direction) : undefined;
-    const tipped = !props.menu && (tip === 'columns-right' ? direction === 'columns' : tip && direction === 'rows');
     styles.push(fan.styles, open?.styles ?? '');
     const place = menuSide === 'below' ? 'top-full mt-space-2' : 'bottom-full mb-space-2';
 
     return html`<span class="relative flex" data-worked-fan="${direction}"
-      >${fan.body}${
-        tipped
-          ? tip === 'columns-right'
-            ? html`<span class="absolute top-1/2 left-full z-10 ml-space-2 w-max -translate-y-1/2"
-                >${tooltip({ text: fan.label, placement: 'right', anchor: '[data-worked-fan] > button' })}</span
-              >`
-            : html`<span class="absolute top-full left-1/2 z-10 mt-space-2 w-max -translate-x-1/2"
-                >${tooltip({ text: fan.label, placement: 'bottom', anchor: '[data-worked-fan] > button' })}</span
-              >`
-          : ''
-      }${open ? html`<div class="absolute right-0 z-20 w-64 ${place}">${open.body}</div>` : ''}</span
+      >${fan.body}${open ? html`<div class="absolute right-0 z-20 w-64 ${place}">${open.body}</div>` : ''}</span
     >`;
   };
   const rows = await one('rows');

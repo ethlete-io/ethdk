@@ -720,7 +720,7 @@ const workedPage = async (state: WorkedState) => {
   const { chip } = await controlsOf();
   const side = await workedTree();
   const world = await workedWorld(props);
-  const fans = await fanControls(props, { menuSide: 'above', tip: 'columns-right' });
+  const fans = await fanControls(props, { menuSide: 'above' });
   const switches = await button.render({
     iconOnly: true,
     icon: icon('panel', { cls: 'et-icon' }),
