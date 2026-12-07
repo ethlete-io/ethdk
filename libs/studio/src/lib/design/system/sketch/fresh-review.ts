@@ -1,5 +1,6 @@
 import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { ReviewContext, ReviewVerdict, isReviewVerdict, SketchFreshReview } from './fresh-review-record';
+import { NOTE_LANGUAGE_NAMES } from './note-language';
 import { REVIEWER_PROMPT } from './reviewer-prompt';
 import { isEditSketch } from './merged-parts';
 import { openRoundSketchOf, rejectionOf, runningRoundOf, Sketch } from './sketch';
@@ -40,7 +41,7 @@ const LAYER_ORDER = ['pages', 'elements', 'components'];
 export const REVIEW_SCHEMA = JSON.stringify({
   type: 'object',
   additionalProperties: false,
-  required: ['elements', 'fits', 'fit', 'differs', 'trivial'],
+  required: ['elements', 'fits', 'fit', 'differs', 'trivial', 'otherLanguage', 'mixed', 'empty'],
   properties: {
     elements: {
       type: 'array',
@@ -48,12 +49,13 @@ export const REVIEW_SCHEMA = JSON.stringify({
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['variant', 'element', 'job', 'follows'],
+        required: ['variant', 'element', 'job', 'follows', 'imitates'],
         properties: {
           variant: { type: 'string' },
           element: { type: 'string' },
           job: { type: 'string' },
           follows: { type: ['string', 'null'] },
+          imitates: { type: ['string', 'null'] },
         },
       },
     },
@@ -61,6 +63,9 @@ export const REVIEW_SCHEMA = JSON.stringify({
     fit: { type: 'string' },
     differs: { type: 'string' },
     trivial: { type: 'boolean' },
+    otherLanguage: { type: 'array', items: { type: 'string' } },
+    mixed: { type: 'array', items: { type: 'string' } },
+    empty: { type: 'boolean' },
   },
 });
 
@@ -151,6 +156,7 @@ export const reviewPromptOf = (options: {
     '## Task brief',
     '',
     `Product: ${product.name}`,
+    ...(product.config.noteLanguage ? [`UI language: ${NOTE_LANGUAGE_NAMES[product.config.noteLanguage]}`] : []),
     `Sketch target: ${sketch.targets.join(', ')}`,
     `Variants: ${liveVariantsOf(sketch).join(', ')}`,
     `Round: ${round.title}`,
@@ -206,7 +212,10 @@ export const parsedReviewOf = (stdout: string): ReviewVerdict | string => {
 
 const unnamed = (text: string) => text.trim() === '' || /^(?:none|n\/a|-|no job)$/iu.test(text.trim());
 
-/** Why ready refuses on the verdict: elements without a job, parts the product lacks, a misfit, trivially differing variants. */
+/**
+ * Why ready refuses on the verdict: elements without a job, parts the product lacks or imitates, a misfit, mixed
+ * languages, one role drawn in different ways, a mostly empty frame, trivially differing variants.
+ */
 export const reviewRefusalsOf = (options: {
   product: ResolvedProduct;
   sketch: Sketch;
@@ -225,10 +234,19 @@ export const reviewRefusalsOf = (options: {
     if (unnamed(element.job)) refusals.push(`${where} has no job - drop it or give it one`);
     if (element.follows !== null && !unnamed(element.follows) && !known.has(element.follows.trim()))
       refusals.push(`${where} follows ${element.follows}, a part ${product.name} lacks - draw from its parts`);
+    if (element.imitates && !unnamed(element.imitates))
+      refusals.push(`${where} imitates ${element.imitates.trim()} - draw it as that part`);
   }
 
   if (context !== 'brief' && !verdict.fits)
     refusals.push(`${sketch.target} does not fit next to the existing screens: ${verdict.fit}`);
+  if (verdict.otherLanguage && verdict.otherLanguage.length > 0)
+    refusals.push(
+      `${sketch.target} mixes languages: ${verdict.otherLanguage.map((text) => `"${text}"`).join(', ')} - write every text in the product's language`,
+    );
+  for (const group of verdict.mixed ?? []) refusals.push(`${sketch.target} draws one role in different ways: ${group}`);
+  if (verdict.empty)
+    refusals.push(`${sketch.target} leaves most of a frame empty - let the content use the space or shrink the frame`);
 
   const alike =
     live.length > 1 && verdict.trivial ? [`${sketch.target} variants differ only trivially: ${verdict.differs}`] : [];
