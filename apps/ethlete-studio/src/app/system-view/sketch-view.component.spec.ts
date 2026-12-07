@@ -18,7 +18,6 @@ const SKETCH: ListedSketch = {
   target: 'components/card',
   status: 'ready',
   createdAt: '2026-10-27T10:00:00Z',
-  direction: { variant: 'b', decidedAt: '2026-10-27T10:00:00Z' },
   product: 'web',
   layer: 'components',
   name: 'card',
@@ -1074,7 +1073,10 @@ describe('SketchViewComponent', () => {
     expect(buttonNamed(silent.root, SKETCHES_LABELS.merge)).toBeUndefined();
     silent.fixture.destroy();
 
-    const ready = await render({ ...SKETCH, decision: undefined }, noComments);
+    const ready = await render(
+      { ...SKETCH, decision: undefined, direction: { variant: 'b', decidedAt: '2026-10-27T10:00:00Z' } },
+      noComments,
+    );
 
     expect(badgeOf(ready.root)).toBe('waiting');
     expect(buttonNamed(ready.root, SKETCHES_LABELS.merge)).toBeDefined();
@@ -1227,7 +1229,10 @@ describe('SketchViewComponent', () => {
   });
 
   it('waits for a pick only once every live frame drew, and names the error of a frame that failed', async () => {
-    const { fixture, root } = await render({ ...ROUNDED, decision: undefined, report: null }, noComments);
+    const { fixture, root } = await render(
+      { ...ROUNDED, decision: undefined, direction: { variant: 'b', decidedAt: '2026-10-27T10:00:00Z' }, report: null },
+      noComments,
+    );
     const frames = [...root.querySelectorAll<HTMLIFrameElement>('iframe[data-state]')];
     const failing = frames.at(-1)!;
     const badge = () => root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status');

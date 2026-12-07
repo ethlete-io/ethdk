@@ -620,6 +620,11 @@ export class SketchesComponent {
     listed: this.listedRows(),
     drawn: this.drawnKey(),
   }));
+  protected rejectedRows = computed(() => {
+    const worked = this.worked();
+
+    return worked === null ? [] : this.shownRows().filter((row) => !isBaseRow(row) && row.key !== worked);
+  });
   protected sameRows = linkedSignal<
     { part: string; rows: SketchRow[]; listed: SketchRow[]; drawn: string | null },
     SketchRow[]
@@ -629,9 +634,12 @@ export class SketchesComponent {
       const wasSame = new Set(previous?.source.part === part ? previous.value.map((row) => row.key) : []);
       const shotsOf = (key: string) => listed.find((row) => row.key === key)?.shots ?? [];
 
+      const rejected = this.rejectedRows();
+
       return rows.filter(
         (row) =>
           !isBaseRow(row) &&
+          !rejected.includes(row) &&
           row.key !== drawn &&
           !row.untouched &&
           shotsOf(row.key).length > 0 &&
@@ -642,8 +650,9 @@ export class SketchesComponent {
   });
   protected changedRows = computed(() => {
     const same = this.sameRows();
+    const rejected = this.rejectedRows();
 
-    return this.shownRows().filter((row) => !same.includes(row));
+    return this.shownRows().filter((row) => !same.includes(row) && !rejected.includes(row));
   });
   private fitTransposed = computed(
     () =>
@@ -716,6 +725,7 @@ export class SketchesComponent {
           .map((row) => row.key),
       ),
   );
+  protected rejectedLabels = computed(() => this.rejectedRows().map((row) => row.key));
   protected sameLabel = computed(() =>
     this.LABELS.sameVariants(this.sameRows().map((row) => row.label ?? this.LABELS.variant(row.key))),
   );

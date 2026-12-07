@@ -33,6 +33,7 @@ export const SKETCHES_LABELS = {
   merge: 'Übernehmen',
   chooseDirection: 'Diese Richtung',
   workedMark: 'Wird ausgearbeitet',
+  rejectedFold: (letters: string[]) => `${letters.join(', ')} verworfen`,
   variant: (label: string) => `Variante ${label}`,
   fitHint: 'Doppelklick zum Einpassen',
   current: 'Aktuell',

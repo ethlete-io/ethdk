@@ -301,6 +301,11 @@
                   </ethlete-disclosure>
                 </section>
               }
+              @if (rejectedRows().length > 0) {
+                <p class="m-0 text-ui-sm text-et-surface-text-muted" data-sk-rejected>
+                  {{ LABELS.rejectedFold(rejectedLabels()) }}
+                </p>
+              }
             }
           </div>
         </div>

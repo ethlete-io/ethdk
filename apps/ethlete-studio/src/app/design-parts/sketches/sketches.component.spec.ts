@@ -2573,4 +2573,29 @@ describe('SketchesComponent', () => {
 
     expect(root.querySelector('[data-sk-drawing-empty]')).toBeNull();
   });
+
+  it('folds rejected directions to one line in the work and ready state', async () => {
+    // Rule: rejected directions fold to one line once a direction is chosen; the explore state is unchanged.
+    const variant = (key: string): SketchRow => ({ ...ROWS[1]!, key, note: key });
+    const rows = [ROWS[0]!, variant('a'), variant('b'), variant('c')];
+    const root: HTMLElement = (await render({ rows, camera: '100', status: 'drawing', worked: 'b' })).nativeElement;
+    const keys = [...root.querySelectorAll('[data-sk-row]')].map((row) => row.getAttribute('data-sk-row'));
+
+    expect(keys).toEqual(['current', 'b']);
+    expect(textOf(root.querySelector('[data-sk-rejected]'))).toBe(LABELS.rejectedFold(['a', 'c']));
+    expect(root.querySelector('[data-sk-rejected] button')).toBeNull();
+
+    const ready: HTMLElement = (await render({ rows, camera: '100', status: 'waiting', worked: 'b' })).nativeElement;
+
+    expect([...ready.querySelectorAll('[data-sk-row]')].map((row) => row.getAttribute('data-sk-row'))).toEqual([
+      'current',
+      'b',
+    ]);
+
+    const explore: HTMLElement = (await render({ rows, camera: '100', status: 'waiting', directions: true }))
+      .nativeElement;
+
+    expect(explore.querySelector('[data-sk-rejected]')).toBeNull();
+    expect(explore.querySelectorAll('[data-sk-row]')).toHaveLength(4);
+  });
 });
