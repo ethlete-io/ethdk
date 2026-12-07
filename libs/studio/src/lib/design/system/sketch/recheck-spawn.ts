@@ -2,6 +2,7 @@ import { spawn } from 'child_process';
 import { constants, setPriority } from 'os';
 import { createInterface } from 'readline';
 import { RESIDENT_ENV } from '../../resident/client';
+import { inJobScope } from '../own-scope.js';
 
 let enabled = false;
 let running = false;
@@ -29,10 +30,17 @@ export const startReadyRecheck = (options: { target: string; log: (line: string)
 
   running = true;
 
-  const child = spawn(process.execPath, [process.argv[1] ?? '', 'design', 'status', '--recheck'], {
+  const scoped = inJobScope('recheck', {
+    command: {
+      command: process.execPath,
+      args: [process.argv[1] ?? '', 'design', 'status', '--recheck'],
+      env: { ...process.env, [RESIDENT_ENV]: '0' },
+    },
+  });
+  const child = spawn(scoped.command, scoped.args, {
     cwd: target,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, [RESIDENT_ENV]: '0' },
+    env: scoped.env,
   });
 
   if (child.pid !== undefined)
