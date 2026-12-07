@@ -3,6 +3,7 @@ import { addressSketchComments, resolveSketchEndComments } from '../comments/com
 import { withProductLock } from '../product-lock';
 import { journaled } from '../write-journal';
 import { clearSketchReport, removeSketchDir, Sketch } from './sketch';
+import { noteSubSketchDiscard } from './sub-sketches';
 
 /** The trimmed reason of a discard, or the refusal naming `--reason` when it is missing or blank. */
 export const discardReasonOf = (raw: unknown): { reason: string } | { refusal: string } => {
@@ -11,7 +12,7 @@ export const discardReasonOf = (raw: unknown): { reason: string } | { refusal: s
   return reason ? { reason } : { refusal: 'a discard needs a reason: pass --reason <why the sketch is dropped>' };
 };
 
-/** Deletes a sketch with all its variants and resolves the addressed comments on them and marks the open ones addressed, by `author` or the user. `reason` is journaled with the discard. */
+/** Deletes a sketch with all its variants and resolves the addressed comments on them and marks the open ones addressed, by `author` or the user. `reason` is journaled with the discard; a sub-sketch's also becomes a comment on its parent, which goes on without it. */
 export const discardSketch = (options: {
   target: string;
   sketch: Sketch;
@@ -29,6 +30,7 @@ export const discardSketch = (options: {
         addressSketchComments({ sketch, reason: 'discard', author: options.author });
         removeSketchDir(sketch.dir);
         clearSketchReport({ checkout: target, sketch });
+        if (options.reason) noteSubSketchDiscard({ target, sketch, reason: options.reason });
       }),
   );
 

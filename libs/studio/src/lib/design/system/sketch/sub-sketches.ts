@@ -1,5 +1,7 @@
 import { existsSync } from 'fs';
 import { resolve } from 'path';
+import { writeDiscardNote } from '../comments/comment';
+import { productDirOf } from '../product';
 import { ResolvedProduct } from '../resolve-product';
 import { WriteOrigin } from '../write-origin';
 import { sketchEndOf, untilSketchOf } from './merged-parts';
@@ -13,6 +15,8 @@ import {
   SketchSource,
   SketchSubSketch,
   SketchTarget,
+  findSketch,
+  parseTarget,
   variantDirOf,
   writeSketchFile,
 } from './sketch';
@@ -238,3 +242,26 @@ export const seedStateOf = (sketch: Pick<Sketch, 'seed'>) =>
         choice: sketch.seed.choice ?? ('pending' as const),
       }
     : null;
+
+/**
+ * Once the sub-sketch `sketch` of a parent is discarded: writes the user's `reason` as a comment on the parent and
+ * lets the parent go on without it, back in progress for its agent to redraw. Does nothing for a sketch that is no
+ * sub-sketch or whose parent is gone. Call it after the sub-sketch's folder is removed.
+ */
+export const noteSubSketchDiscard = (options: { target: string; sketch: Sketch; reason: string }) => {
+  const { target, sketch, reason } = options;
+  const { seed } = sketch;
+  const asked = seed ? parseTarget(seed.parent) : null;
+
+  if (!seed || !asked || typeof asked === 'string') return;
+
+  const product = seed.product ?? sketch.product;
+  const parent = findSketch({ productDir: productDirOf({ target, product }), product, sketch: asked });
+
+  if (!parent || typeof parent === 'string') return;
+
+  const name = product === sketch.product ? sketch.target : `${sketch.product}:${sketch.target}`;
+
+  writeDiscardNote({ sketch: parent, variant: seed.variant, discarded: name, reason });
+  dropSubSketch({ parent, name });
+};

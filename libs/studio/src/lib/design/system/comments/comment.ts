@@ -77,6 +77,8 @@ export type CommentFile = {
   replies?: CommentReply[];
   addressed?: CommentAddressed;
   resolved?: CommentResolution;
+  /** The name of the sub-sketch whose discard this comment records; its `text` holds the user's reason. */
+  discarded?: string;
 };
 
 export type DesignComment = CommentFile & {
@@ -389,6 +391,24 @@ export const createComment = (options: {
   writeDesignJsonFile({ file: file, value: comment });
 
   return { ...comment, interaction: comment.interaction ?? REST, replies: [], id, product: product.name, file };
+};
+
+/** Writes the user's reason for discarding sub-sketch `discarded` as a comment on the whole chosen variant of its parent `sketch`. */
+export const writeDiscardNote = (options: { sketch: Sketch; variant: string; discarded: string; reason: string }) => {
+  const { sketch, variant, discarded, reason } = options;
+  const productDir = resolve(sketch.dir, '..', '..');
+  const comment: CommentFile = {
+    part: partKeyOf(sketch),
+    state: REST,
+    size: FITTED,
+    sketch: { target: sketch.target, variant, createdAt: sketch.createdAt, whole: true },
+    text: `${discarded} was discarded: ${reason}\nRedraw ${sketch.target} without it.`,
+    createdAt: strictlyLaterNow(),
+    discarded,
+  };
+
+  mkdirSync(commentsDirOf(productDir), { recursive: true });
+  writeDesignJsonFile({ file: resolve(commentsDirOf(productDir), `${newId()}.json`), value: comment });
 };
 
 /** Who spoke last in a comment thread: the user wrote the comment, so a thread without replies is the user's. */
