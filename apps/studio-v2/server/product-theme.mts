@@ -121,11 +121,29 @@ const readThemes = async (entry: string): Promise<Partial<Themes>> => {
 
 const interactionRole = 'Interaction (mix only, e.g. color-mix 12-20%)';
 const surfaceTokensByRole = [
-  ['Background', ['--et-surface-background', '--et-surface-next-background']],
-  ['Text', ['--et-surface-text', '--et-surface-text-muted', '--et-surface-text-subtle']],
-  ['Border', ['--et-surface-border']],
-  [interactionRole, ['--et-surface-tint']],
+  ['Background', ['--et-surface-background', '--et-surface-background-solid', '--et-surface-next-background']],
+  [
+    'Text',
+    [
+      '--et-surface-text',
+      '--et-surface-color-solid',
+      '--et-surface-text-muted',
+      '--et-surface-color-muted-solid',
+      '--et-surface-text-subtle',
+      '--et-surface-color-subtle-solid',
+    ],
+  ],
+  ['Border', ['--et-surface-border', '--et-surface-border-solid']],
+  [interactionRole, ['--et-surface-tint', '--et-surface-interaction-solid']],
 ] as const;
+const accentTokens = [
+  '--et-tone-fill',
+  '--et-tone-on-fill',
+  '--et-tone-text',
+  '--et-theme-color-primary-solid',
+  '--et-theme-color-on-primary-solid',
+  '--et-theme-color-ink-solid',
+];
 
 type ProductThemeOptions = { designRoot: string; product: string; themeCssModule: string | null };
 
@@ -139,12 +157,13 @@ export const productThemeTokenLines = async ({ designRoot, product, themeCssModu
     colorThemes: parts.flatMap((part) => part.colorThemes ?? []),
   };
   const { defined } = await themeVarsOf(themeCssModule, themes);
+  const { channels } = await themeVarsOf(themeCssModule);
   const roles: ReadonlyArray<readonly [string, readonly string[]]> = themes.colorThemes.length
-    ? [...surfaceTokensByRole, ['Accent', ['--et-tone-fill', '--et-tone-on-fill', '--et-tone-text']]]
+    ? [...surfaceTokensByRole, ['Accent', accentTokens]]
     : surfaceTokensByRole;
 
   return roles.flatMap(([role, tokens]) => {
-    const available = tokens.filter((token) => defined.has(token));
+    const available = tokens.filter((token) => defined.has(token) && !channels.has(token));
     if (available.length) return [`${role}: ${available.join(', ')}`];
 
     return role === interactionRole ? [`${role}: none defined`] : [];

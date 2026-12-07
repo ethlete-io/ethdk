@@ -69,6 +69,44 @@ test('theme token guidance groups the colors emitted by the merged theme', async
   });
 });
 
+test('every theme token create lists passes ready, for the workspace and a published core', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  const theme = join(designRoot, product, 'foundations', 'palette');
+  mkdirSync(theme, { recursive: true });
+  writeFileSync(
+    join(theme, DIRECTION_ENTRY),
+    readFileSync(join(designRoot, product, 'sketches', 'foundations-farben', 'a', DIRECTION_ENTRY), 'utf8'),
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'foundations/palette': { variant: 'a' } }));
+  const modules = [
+    themeCssModuleOf(project, fileURLToPath(new URL('../../..', import.meta.url))),
+    fileURLToPath(new URL('./fixtures/core-next-72-theme-css.mjs', import.meta.url)),
+  ];
+
+  for (const themeCssModule of modules) {
+    const lines = await productThemeTokenLines({ designRoot, product, themeCssModule });
+    const listed = lines
+      .flatMap((line) => line.slice(line.indexOf(': ') + 2).split(', '))
+      .filter((x) => x.startsWith('--'));
+    const accepted = await themeVarsOf(themeCssModule);
+
+    assert.deepEqual(
+      lines.map((line) => line.slice(0, line.indexOf(':'))).slice(0, 3),
+      ['Background', 'Text', 'Border'],
+      themeCssModule,
+    );
+    for (const token of listed)
+      assert.deepEqual(
+        tokenProblemsOf(`styles: \`:host { color: var(${token}); }\``, accepted),
+        {
+          undefinedVars: [],
+          channelVars: [],
+        },
+        `${token} from ${themeCssModule}`,
+      );
+  }
+});
+
 function run(project, ...args) {
   const result = spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: 'utf8', timeout: 5000 });
   assert.ifError(result.error);
