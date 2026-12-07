@@ -1,0 +1,258 @@
+import { transformAngularFileSync } from '@oxc-angular/vite/api';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  designRootOf,
+  notesDirOf,
+  notesOf,
+  readJson,
+  sketchDirOf,
+  startRound,
+  writeFileMaking,
+  writeNote,
+} from '../server/sketch-actions.mts';
+import { sketchProgress } from '../server/sketch-progress.mts';
+import { DIRECTION_ENTRY, readDesign } from '../server/sketch-store.mts';
+
+const fixture = new URL('../e2e/fixture-project/', import.meta.url);
+const script = fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
+const product = 'tomflix';
+const sketch = 'elements-kopfleiste';
+
+function copyProject(t) {
+  const project = mkdtempSync(join(tmpdir(), 'studio-sketch-agent-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  cpSync(fixture, project, { recursive: true });
+
+  const designRoot = designRootOf(project);
+  const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  return { project, designRoot, sketchFile };
+}
+
+function run(project, ...args) {
+  const result = spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: 'utf8', timeout: 5000 });
+  assert.ifError(result.error);
+  return result;
+}
+
+function succeeds(project, ...args) {
+  const { status, stderr, stdout } = run(project, ...args);
+  assert.equal(status, 0, stderr);
+  assert.match(stdout.trimEnd().split('\n').at(-1), /^Next: /u);
+  return stdout;
+}
+
+function addNote(designRoot, on, text, identity = { product, sketch }) {
+  const previous = new Set(notesOf(designRoot, identity.product).map(({ id }) => id));
+  assert.deepEqual(writeNote({ designRoot, ...identity, on, text, write: writeFileMaking }), { ok: true });
+  return notesOf(designRoot, identity.product).find(({ id }) => !previous.has(id)).id;
+}
+
+function requestRound(designRoot) {
+  assert.deepEqual(startRound({ designRoot, product, sketch, write: writeFileMaking }), { ok: true });
+}
+
+function backgroundWait(t, project) {
+  const child = spawn(process.execPath, [script, 'wait', '--project', project, '--product', product, '--timeout', '5']);
+  t.after(() => child.kill());
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+
+  let stdout = '';
+  let stderr = '';
+  let ready;
+  const watching = new Promise((resolve) => {
+    ready = resolve;
+  });
+  child.stdout.on('data', (data) => {
+    stdout += data;
+    if (stdout.includes('Waiting for new round requests or notes.\n')) ready();
+  });
+  child.stderr.on('data', (data) => (stderr += data));
+
+  const closed = new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (status) => {
+      ready();
+      resolve({ status, stdout, stderr });
+    });
+  });
+  return { watching, closed };
+}
+
+test('--help describes the complete agent loop', (t) => {
+  const { project } = copyProject(t);
+  const output = succeeds(project, '--help');
+  for (const phrase of ['create', 'template and styles', 'wait in the background', 'run open', 'addressed --round']) {
+    assert.ok(output.includes(phrase), phrase);
+  }
+});
+
+test('create publishes three empty directions readable by Studio and compilable by Oxc', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const id = 'elements-agent-demo';
+  const output = succeeds(
+    tmpdir(),
+    'create',
+    '--project',
+    project,
+    '--product',
+    product,
+    '--sketch',
+    id,
+    '--target',
+    'elements/agent-demo',
+  );
+  assert.match(output, /Created tomflix\/elements-agent-demo r1/u);
+
+  const created = readDesign(project).sketches.find((summary) => summary.id === id);
+  assert.equal(created.target, 'elements/agent-demo');
+  assert.equal(created.status, 'in progress');
+  assert.deepEqual(created.rounds, [{ key: 'r1', title: 'Runde 1' }]);
+  assert.deepEqual(
+    created.directions,
+    ['a', 'b', 'c'].map((key) => ({
+      key,
+      round: 'r1',
+      note: '',
+      entry: join(sketchDirOf(designRoot, product, id), key, DIRECTION_ENTRY),
+      revision: 0,
+    })),
+  );
+
+  for (const { entry } of created.directions) {
+    const source = readFileSync(entry, 'utf8');
+    assert.match(source, /template: ``/u);
+    assert.match(source, /styles: ``/u);
+    assert.match(source, /encapsulation: ViewEncapsulation.None/u);
+    assert.match(source, /export default class/u);
+    assert.doesNotMatch(source, /standalone:/u);
+    assert.deepEqual(
+      [...source.matchAll(/ from '([^']+)'/gu)].map((match) => match[1]),
+      ['@angular/core', '@ethlete/components'],
+    );
+    const compiled = transformAngularFileSync(source, entry);
+    assert.deepEqual(compiled.errors, []);
+    assert.deepEqual(compiled.warnings, []);
+    assert.match(compiled.code, /ɵɵdefineComponent/u);
+  }
+});
+
+test('create accepts custom directions and refuses an existing sketch without changing it', (t) => {
+  const { project, sketchFile } = copyProject(t);
+  const original = readFileSync(sketchFile, 'utf8');
+  const args = ['create', '--product', product, '--target', 'elements/header', '--directions', 'b,e'];
+
+  const refused = run(project, ...args, '--sketch', sketch);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /already exists/u);
+  assert.equal(readFileSync(sketchFile, 'utf8'), original);
+
+  const id = 'custom-directions';
+  succeeds(project, ...args, '--sketch', id);
+  const custom = readDesign(project).sketches.find((summary) => summary.id === id);
+  assert.deepEqual(
+    custom.directions.map(({ key }) => key),
+    ['b', 'e'],
+  );
+});
+
+test('open lists requests and direction or round notes on single lines and filters by product', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const directionNote = addNote(designRoot, { direction: 'a' }, 'Größere Suche\nMehr Platz');
+  const roundNote = addNote(designRoot, { round: 'r1' }, 'Mehr Abstand');
+  const otherNote = addNote(designRoot, { direction: 'a' }, 'Größeres Bild', {
+    product: 'farn',
+    sketch: 'components-plant-card',
+  });
+  requestRound(designRoot);
+
+  const output = succeeds(project, 'open');
+  const lines = output.trimEnd().split('\n');
+  assert.equal(lines.length, 5);
+  assert.ok(lines.includes(`Note tomflix/${sketch} r1 ${directionNote} direction a "Größere Suche\\nMehr Platz"`));
+  assert.ok(lines.includes(`Note tomflix/${sketch} r1 ${roundNote} direction - "Mehr Abstand"`));
+  assert.ok(lines.includes(`Note farn/components-plant-card r1 ${otherNote} direction a "Größeres Bild"`));
+  assert.ok(lines.some((line) => line.startsWith(`Round request tomflix/${sketch} r2 directions d,e,f notes `)));
+  assert.doesNotMatch(succeeds(project, 'open', '--product', product), /farn/u);
+});
+
+test('wait wakes for a note in a newly created comments directory', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  const { watching, closed } = backgroundWait(t, project);
+  await watching;
+  const id = addNote(designRoot, { direction: 'a' }, 'Mehr Platz für die Suche');
+
+  const { status, stdout, stderr } = await closed;
+  assert.equal(status, 0, stderr || stdout);
+  const expected = `Note tomflix/${sketch} r1 ${id} direction a "Mehr Platz für die Suche"`;
+  assert.ok(stdout.split('\n').includes(expected), stdout);
+  assert.ok(succeeds(project, 'open').split('\n').includes(expected));
+});
+
+test('wait wakes for a new round request without repeating the preexisting note', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  const id = addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
+  const { watching, closed } = backgroundWait(t, project);
+  await watching;
+  requestRound(designRoot);
+
+  const { status, stdout, stderr } = await closed;
+  assert.equal(status, 0, stderr || stdout);
+  assert.ok(stdout.split('\n').includes(`Round request tomflix/${sketch} r2 directions d notes ${id}`), stdout);
+  assert.doesNotMatch(stdout, /^Note /mu);
+});
+
+test('wait exits 2 on timeout when only preexisting work is open', (t) => {
+  const { project, designRoot } = copyProject(t);
+  addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
+  requestRound(designRoot);
+  const { status, stdout, stderr } = run(project, 'wait', '--timeout', '0.1');
+  assert.equal(status, 2, stderr);
+  assert.match(stdout, /Timed out waiting for new work.\nNext: /u);
+  assert.doesNotMatch(stdout, /^(Round request|Note) /mu);
+});
+
+test('addressed marks a note, then acknowledges the requested round and its notes', async (t) => {
+  const { project, designRoot, sketchFile } = copyProject(t);
+  const note = addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
+  const noteFile = (id) => join(notesDirOf(designRoot, product), `${id}.json`);
+  const original = readJson(noteFile(note));
+  const args = ['addressed', '--product', product, '--sketch', sketch];
+
+  assert.match(succeeds(project, ...args, '--note', note), /Addressed .* note/u);
+  const { addressed, ...stored } = readJson(noteFile(note));
+  assert.deepEqual(stored, original);
+  assert.deepEqual(addressed, { by: 'agent', reason: 'note', addressedAt: addressed.addressedAt });
+  assert.ok(Number.isFinite(Date.parse(addressed.addressedAt)));
+  assert.match(succeeds(project, 'open'), /^No open round requests or notes./u);
+
+  const feedback = addNote(designRoot, { direction: 'b' }, 'Mehr Abstand');
+  requestRound(designRoot);
+  const unrelated = addNote(designRoot, { direction: 'c' }, 'Anderer Punkt');
+  const request = readJson(sketchFile);
+  const progress = sketchProgress({ designRoot, compiles: async () => true });
+  progress.know(product, sketch, sketchFile);
+  assert.equal(run(project, ...args, '--round', 'r1').status, 1);
+  assert.deepEqual(readJson(sketchFile), request);
+
+  assert.match(succeeds(project, ...args, '--round', 'r2'), /Addressed .* round r2/u);
+  const roundAddressed = readJson(noteFile(feedback)).addressed;
+  assert.deepEqual(roundAddressed, {
+    by: 'agent',
+    reason: 'round',
+    addressedAt: roundAddressed.addressedAt,
+    round: 'r2',
+  });
+  assert.ok(Number.isFinite(Date.parse(roundAddressed.addressedAt)));
+  delete request.roundRequest;
+  assert.deepEqual(readJson(sketchFile), request);
+  assert.match(succeeds(project, 'open'), new RegExp(`^Note .* ${unrelated} direction c`, 'u'));
+  await progress.changed(noteFile(feedback));
+  assert.ok(progress.stateOf(product, sketch).steps.includes('baut Feedback ein'));
+});
