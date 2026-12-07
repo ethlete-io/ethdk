@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readConfig } from './design-config';
 import { PictureOf } from './merge-compare';
 import { detachRunningListings, sketchesAnswer } from './studio-api';
+import { initGitRepo } from './system/git-repo.fixtures';
 import { encodePng } from './system/part-compare';
 import { resolveProduct } from './system/resolve-product';
 import { recordReadyRefusal } from './system/sketch/ready-refusal';
@@ -142,6 +143,30 @@ describe('pending sketch listing diagnostics', () => {
 });
 
 describe('the sketch listing tiers', () => {
+  it('lists a ready sketch with a legacy automatic merge hold without applying the merge', async () => {
+    const target = acme();
+    const never = () => new Promise(() => undefined);
+    const query = '&unchanged=no&targets=no';
+    const [listed] = (await listing(target, query, never)).sketches;
+    const file = join(target, listed?.dir ?? '', 'sketch.json');
+    const saved = JSON.parse(readFileSync(file, 'utf8'));
+    const at = '2026-12-06T15:10:55.542Z';
+    const legacy = JSON.stringify({
+      ...saved,
+      autoMergeForecast: { merges: true, contents: saved.readyContent, at },
+      mergeHold: { reason: 'uncommitted edits', dirty: ['previously-dirty.ts'], at },
+    });
+
+    writeFileSync(file, legacy);
+    initGitRepo(target, 'base');
+    detachRunningListings();
+
+    expect((await listing(target, query, never)).sketches).toEqual([
+      expect.objectContaining({ target: 'components/card', status: 'ready', autoMergeForecast: null }),
+    ]);
+    expect(readFileSync(file, 'utf8')).toBe(legacy);
+  });
+
   it('marks an edited comparison pending and returns the fresh result on the next poll', async () => {
     const target = acme();
     let edited = false;

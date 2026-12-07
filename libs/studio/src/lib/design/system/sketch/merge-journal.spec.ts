@@ -38,20 +38,6 @@ const checkoutCase = () => {
   return target;
 };
 
-const readyCase = () => {
-  const target = checkoutCase();
-  markSketchReady({
-    checkout: target,
-    sketch: createSketch({
-      product: productOf(target),
-      sketch: { layer: 'elements', name: 'hero' },
-      variants: ['a'],
-    }) as Sketch,
-  });
-
-  return target;
-};
-
 const inProgressCase = () => {
   const target = checkoutCase();
 
@@ -287,15 +273,6 @@ export const typecheckAsync = async () => ({ kind: 'ok' });`,
       gone: `no sketch ${PART}`,
       minSteps: 5,
       caseOf: () => pickedCase(),
-    }));
-
-  it('a merge of a sketch with no visible change is undone or finished, and a re-run merges', () =>
-    killEveryWrite({
-      action: 'auto',
-      done: `merged ${PART} automatically`,
-      gone: `no sketch ${PART}`,
-      minSteps: 3,
-      caseOf: readyCase,
     }));
 
   it('a ready is undone or finished by the next process, and a re-run marks it ready', () =>

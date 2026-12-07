@@ -313,7 +313,6 @@ export default definePart({
       '  shot components/button --states --variants --product acme   look at it: ready refuses a pixel diff without a viewed shot',
       '  sketch ready components/button --product acme --by <model id>',
       expect.stringMatching(/sketch report .* --done .*none is needed now/u),
-      expect.stringContaining('et design commit-hunks <file> --part components/button'),
       THEMING_TEXT,
     ]);
   });
@@ -1154,7 +1153,7 @@ export default definePart({
         'acme',
       ),
     ).toBe(0);
-    expect(lines.splice(lines.indexOf('Next:')).length).toBe(10);
+    expect(lines.splice(lines.indexOf('Next:')).length).toBe(9);
     expect(lines.splice(-3)).toEqual([
       `components/button in progress: ${DESIGN_DIR}/acme/sketches/components-button with a, b`,
       `  a: ${DESIGN_DIR}/acme/sketches/components-button/a/components/button/button.ts  assets: ${DESIGN_DIR}/acme/sketches/components-button/a/assets/`,
@@ -1184,7 +1183,7 @@ export default definePart({
       'components/button is in progress - mark it ready before a merge: design sketch ready components/button --by <model id> --product acme',
     );
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
-    expect(lines.splice(-2)).toEqual(['components/button is ready', 'auto-merge skipped: variant a changes default']);
+    expect(lines.at(-1)).toBe('components/button is ready');
     expect(await write(target, 'merge', 'components/button', '--product', 'acme')).toBe(1);
     expect(lines.pop()).toBe('components/button has no pick - the user picks a variant in Studio before a merge');
     expect(await write(target, 'rebase', 'components/button', '--product', 'acme')).toBe(0);

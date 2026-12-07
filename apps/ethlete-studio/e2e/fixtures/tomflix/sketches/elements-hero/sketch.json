@@ -152,19 +152,5 @@
       "at": "2026-12-05T14:22:13.930Z"
     }
   ],
-  "mergeHold": {
-    "reason": "new part, the user merges",
-    "at": "2026-12-05T14:27:05.209Z"
-  },
-  "autoMergeForecast": {
-    "merges": false,
-    "reason": "new part, the user merges",
-    "contents": {
-      "a": "1af75d340ce68e6a",
-      "b": "02bfb8f6230bb3f1",
-      "c": "bf37f0d15cd40fb6"
-    },
-    "at": "2026-12-05T14:24:14.523Z"
-  },
   "recommended": "b"
 }

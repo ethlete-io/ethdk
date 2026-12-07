@@ -30,106 +30,36 @@ import { sketchOpenPointsOf } from './system/read-open-points';
 import { renderIssuesOf } from './system/render-check';
 import { withAtRest } from './system/sketch/override-round-one';
 import { findSketch } from './system/sketch/sketch';
-import { gitSpawn } from '@ethlete/cli-core/git-test-env.fixtures';
 
 describe('designSketch', { timeout: 120_000 }, () => {
   afterEach(resetSketchMocks);
 
-  it('merges a ready sketch by itself and logs it auto when no state shows a change', async () => {
+  it('keeps a no-visible-change sketch ready and leaves the merged design and HEAD alone', async () => {
     const target = acme();
     const lines = output();
-    const product = join(target, DESIGN_DIR, 'acme');
+    const git = gitRepo(target);
+    const productDir = join(target, DESIGN_DIR, 'acme');
+    const part = join(productDir, 'components/button/button.ts');
+    const variant = join(productDir, 'sketches/components-button/a/components/button/button.ts');
+    const merged = join(productDir, 'merged.json');
+    const partBefore = readFileSync(part, 'utf8');
+    const mergedBefore = existsSync(merged) ? readFileSync(merged, 'utf8') : null;
+    const headBefore = git('rev-parse', 'HEAD').stdout.trim();
 
-    vi.mocked(variantChangesShown).mockImplementationOnce(async ({ sketch }) =>
-      sketch.variants.map((variant) => ({ variant, changed: 0, change: null })),
-    );
-
-    await write(
-      target,
-      'new',
-      'components/button',
-      '--override',
-      '--reason',
-      'own look',
-      '--variants',
-      'a',
-      '--round',
-      'Same',
-      '--note',
-      'no change',
-      '--product',
-      'acme',
-    );
-
-    expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
-    expect(lines).toContain('No visible change in any state: merged components/button automatically.');
-    expect(lines.filter((line) => line.startsWith('  et design commit-hunks'))).toEqual([
-      '  et design commit-hunks .ethlete/design/acme/merged.json --part components/button',
-    ]);
-    expect(existsSync(join(product, 'sketches/components-button'))).toBe(false);
-    expect(JSON.parse(readFileSync(join(product, 'merged.json'), 'utf8'))).toMatchObject({
-      'components/button': { decidedBy: 'auto: no visible change' },
-    });
-  });
-
-  it('auto-merges past an uncommitted edit outside the sketch and keeps the edit', async () => {
-    const target = acme();
-    const lines = output();
-    const product = join(target, DESIGN_DIR, 'acme');
-    const home = join(product, 'pages/home/home.ts');
-    const git = (...args: string[]) =>
-      gitSpawn(['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: target, encoding: 'utf8' });
-
-    vi.mocked(variantChangesShown).mockImplementationOnce(async ({ sketch }) =>
-      sketch.variants.map((variant) => ({ variant, changed: 0, change: null })),
-    );
-    git('init');
-    git('add', '.');
-    git('commit', '-m', 'base');
-
-    await write(
-      target,
-      'new',
-      'components/button',
-      '--override',
-      '--reason',
-      'own look',
-      '--variants',
-      'a',
-      '--round',
-      'Same',
-      '--note',
-      'no change',
-      '--product',
-      'acme',
-    );
-
-    const edited = `${readFileSync(home, 'utf8')}\nexport const edited = true;\n`;
-
-    writeFileSync(home, edited);
-
-    expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
-    expect(lines).toContain('No visible change in any state: merged components/button automatically.');
-    expect(existsSync(join(product, 'sketches/components-button'))).toBe(false);
-    expect(readFileSync(home, 'utf8')).toBe(edited);
-    expect(git('log', '-1', '--format=%s').stdout.trim()).toBe('base');
-  });
-  it('writes why the auto-merge was skipped on the sketch', async () => {
-    const target = acme();
-
-    output();
     await sameButton(target);
+    writeFileSync(variant, `${readFileSync(variant, 'utf8')}// same pixels\n`);
+    vi.mocked(variantChangesShown).mockResolvedValueOnce([{ variant: 'a', changed: 0, change: null }]);
 
-    expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
+    expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
 
-    const sketchFile = JSON.parse(
-      readFileSync(join(target, DESIGN_DIR, 'acme/sketches/components-button/sketch.json'), 'utf8'),
-    );
+    const sketch = findSketch({ productDir, product: 'acme', sketch: { layer: 'components', name: 'button' } });
 
-    expect(sketchFile.mergeHold).toEqual({
-      reason: expect.stringContaining('variant a changes default'),
-      at: expect.any(String),
-    });
+    expect(sketch).toMatchObject({ status: 'ready' });
+    expect(sketch).not.toHaveProperty('decision');
+    expect(lines).toContain('components/button is ready');
+    expect(readFileSync(part, 'utf8')).toBe(partBefore);
+    expect(existsSync(merged) ? readFileSync(merged, 'utf8') : null).toBe(mergedBefore);
+    expect(git('rev-parse', 'HEAD').stdout.trim()).toBe(headBefore);
   });
 
   it('refuses cleanly when another run merged the sketch while this one checked it', async () => {
@@ -165,109 +95,6 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(unlock).toHaveBeenCalled();
     expect(lines).toContain('another sketch ready run on components/button is going - wait for it');
     expect(lines).toContain('second run: 1');
-  });
-
-  it('commits its own auto-merge when the product was clean beside the sketch', async () => {
-    const target = acme();
-    const lines = output();
-    const git = gitRepo(target);
-
-    vi.mocked(variantChangesShown).mockImplementationOnce(async ({ sketch }) =>
-      sketch.variants.map((variant) => ({ variant, changed: 0, change: null })),
-    );
-    await sameButton(target);
-
-    expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
-    expect(lines).toContain('Committed: feat(repo): Merge components/button, no visible change');
-    expect(lines.filter((line) => line.startsWith('  et design commit-hunks'))).toEqual([]);
-    expect(git('log', '-1', '--format=%s').stdout.trim()).toBe(
-      'feat(repo): Merge components/button, no visible change',
-    );
-    expect(git('status', '--porcelain', '--', DESIGN_DIR).stdout).toBe('');
-  });
-
-  it('undoes an auto-merge whose commit git refuses', async () => {
-    const target = acme();
-    const lines = output();
-    vi.spyOn(console, 'warn').mockImplementation((line) => void lines.push(String(line)));
-    const git = gitRepo(target);
-    const merged = join(target, DESIGN_DIR, 'acme/merged.json');
-    const sketchFile = join(target, DESIGN_DIR, 'acme/sketches/components-button/sketch.json');
-    const mergedBefore = existsSync(merged) ? readFileSync(merged, 'utf8') : null;
-
-    vi.mocked(variantChangesShown).mockImplementationOnce(async ({ sketch }) =>
-      sketch.variants.map((variant) => ({ variant, changed: 0, change: null })),
-    );
-    await sameButton(target);
-    expect(existsSync(sketchFile)).toBe(true);
-
-    writeFileSync(join(target, '.git/index.lock'), '');
-
-    expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
-    expect(lines.join('\n')).toContain('git refused the merge commit of components/button');
-    expect(lines).not.toContain('No visible change in any state: merged components/button automatically.');
-    expect(existsSync(merged) ? readFileSync(merged, 'utf8') : null).toBe(mergedBefore);
-    expect(existsSync(sketchFile)).toBe(true);
-    expect(git('log', '--format=%s').stdout.trim()).toBe('base');
-  });
-
-  it('leaves its auto-merge uncommitted when a shared file was dirty before', async () => {
-    const target = acme();
-    const lines = output();
-    const git = gitRepo(target);
-    const merged = join(target, DESIGN_DIR, 'acme/merged.json');
-
-    vi.mocked(variantChangesShown).mockImplementationOnce(async ({ sketch }) =>
-      sketch.variants.map((variant) => ({ variant, changed: 0, change: null })),
-    );
-    writeFileSync(merged, '{}\n');
-    await sameButton(target);
-
-    expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
-    expect(lines).toContain('No visible change in any state: merged components/button automatically.');
-    expect(lines).toContain('  et design commit-hunks .ethlete/design/acme/merged.json --part components/button');
-    expect(git('log', '-1', '--format=%s').stdout.trim()).toBe('base');
-  });
-
-  it('approves the part files its uncommitted auto-merge writes, and commit-hunks commits them with merged.json', async () => {
-    const target = acme();
-    const lines = output();
-    const git = gitRepo(target);
-    const merged = join(target, DESIGN_DIR, 'acme/merged.json');
-    const part = `${DESIGN_DIR}/acme/components/button/button.ts`;
-
-    vi.mocked(variantChangesShown).mockImplementationOnce(async ({ sketch }) =>
-      sketch.variants.map((variant) => ({ variant, changed: 0, change: null })),
-    );
-    writeFileSync(merged, '{}\n');
-    git('add', merged);
-    git('commit', '-qm', 'merged');
-    writeFileSync(join(target, DESIGN_DIR, 'acme/ready.json'), '{}\n');
-    await sameButton(target);
-
-    const variantFile = join(target, DESIGN_DIR, 'acme/sketches/components-button/a/components/button/button.ts');
-
-    writeFileSync(variantFile, `${readFileSync(variantFile, 'utf8')}// same pixels\n`);
-
-    expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
-    expect(lines).toContain('No visible change in any state: merged components/button automatically.');
-    expect(readFileSync(join(target, part), 'utf8')).toContain('// same pixels');
-
-    const blob = git('hash-object', part).stdout.trim();
-
-    expect(readFileSync(join(target, '.git/et-design-approved.log'), 'utf8')).toContain(`M ${blob} ${part}`);
-    expect(
-      await designCommitHunks({
-        target,
-        argv: [`${DESIGN_DIR}/acme/merged.json`, '--part', 'components/button'],
-        invocation: 'et design',
-      }),
-    ).toBe(0);
-    expect(git('show', '--name-only', '--format=', 'HEAD').stdout.trim().split('\n')).toEqual([
-      `${DESIGN_DIR}/acme/components/button/button.ts`,
-      `${DESIGN_DIR}/acme/merged.json`,
-    ]);
-    expect(git('status', '--porcelain', '--', part).stdout).toBe('');
   });
 
   it('leaves a part edit that does not hold its merged.json hash out of commit-hunks', async () => {

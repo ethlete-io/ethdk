@@ -1,10 +1,10 @@
 import { SKETCH_USAGE } from './usage-lines';
-import { COMMAND_HELP, flagsOf, SketchCommandName, sketchUsageErrorOf, WRITES } from './sketch-usage';
+import { COMMAND_HELP, flagsOf, SketchCommandName, sketchUsageErrorOf } from './sketch-usage';
 import { writeDesignFile } from './system/design-file';
 import { unusedInVariantOf } from './system/sketch/unused-closure';
 import { ownershipOf, sdkRouteOf, sketchIntentOf } from './system/sketch/sdk-owner';
 import { createHash } from 'crypto';
-import { existsSync, readFileSync, realpathSync, rmSync } from 'fs';
+import { existsSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, relative, resolve } from 'path';
 import { DesignConfig } from './design-config';
@@ -83,8 +83,6 @@ import {
   variantsThatDoNotLoad,
 } from './ready-shots';
 import {
-  autoMergeForecastLineOf,
-  autoMergeForecastOf,
   changedStateCountLinesOf,
   noChangedStateLinesOf,
   variantInteractionFallbackFindingsOf,
@@ -96,24 +94,22 @@ import { unviewedShotLinesOf, VariantChange } from './system/sketch/viewed-shots
 import { addedDemoBackdropsOf, addedMissingStatesOf, addedUndeclaredControlsOf } from './system/complete';
 import { discardLinesFor } from './system/sketch/discard-records';
 import { discardReasonOf, discardSketch } from './system/sketch/discard-sketch';
-import { mergeSketch } from './system/sketch/merge';
 import { embedderCheckAroundMerge } from './system/sketch/merge-embedders';
 import {
   editRefOf,
   standingPickOf,
-  journaledMergeOf,
   MERGE_WAIT_MS,
   mergeAndRecord,
   printPortItems,
   recheckAfterMerge,
 } from './system/sketch/merge-step';
-import { journaled, openJournalOf } from './system/write-journal';
+import { journaled } from './system/write-journal';
 import { staleBaseOf, staleSketchBasesOf } from './system/sketch/stale-base';
 import { notRebuildsOf, subPartKeyProblemOf, subPartsOf } from './system/sketch/sub-parts';
 import { repoInvocation } from '@ethlete/cli-core/invocation';
 import { editDiscardRefusalOf, editHoldsOf } from './system/sketch/edit-sketch';
 import { refusingRendersOf } from './system/sketch/identical-renders';
-import { holderOf, isEditSketch, MERGED_FILE, recordMerged, untilSketchOf } from './system/sketch/merged-parts';
+import { isEditSketch, recordMerged, untilSketchOf } from './system/sketch/merged-parts';
 import {
   recordSubSketch,
   SEED_CHOICE_LABELS,
@@ -153,7 +149,6 @@ import {
   editVariantNote,
   findSketch,
   finishSketchReport,
-  forecastedSketchOf,
   heldProblemOf,
   holdSketch,
   isNewPartSketch,
@@ -202,12 +197,9 @@ import {
   unrecordedCasesLineOf,
 } from './sketch-cases';
 import { sameStateLines } from './same-states';
-import { approveWritesSync } from './system/approved-writes';
 
 export { SKETCH_USAGE };
 export { sketchFlagHelpOf, sketchUsageErrorOf } from './sketch-usage';
-
-const RETRIES = new Set([...WRITES, 'check']);
 
 type Printer = Pick<Console, 'log' | 'warn' | 'error'>;
 
@@ -576,7 +568,6 @@ const nextStepsOf = (sketch: Sketch, productSource: ResolvedProduct) => {
     `  shot ${sketch.targets[0]} --states --variants --product ${product}   look at it: ready refuses a pixel diff without a viewed shot`,
     `  sketch ready ${at} --by <model id>`,
     `  sketch report ${at} --variant ${first} --by <model id> --done              after ready, once you stop drawing a variant; no report runs yet, so none is needed now`,
-    `  a shared JSON file ready wrote (merged.json): commit it with \`et design commit-hunks <file> --part ${sketch.targets[0]}\`, never as a whole file another session also edits`,
     THEMING_TEXT,
   ];
 };
@@ -1400,7 +1391,9 @@ const checkedAndReady = async (
 
   const identical = await checks.identical;
 
-  if (identical === null) return heldEdit(context, { product, sketch });
+  const noVisibleChange = context.args.flags.has('--no-visible-change');
+
+  if (identical === null && !noVisibleChange) return heldEdit(context, { product, sketch });
 
   const uncovered = await checks.uncovered;
   const missingCases = reportReadyFindings(uncovered);
@@ -1425,7 +1418,7 @@ const checkedAndReady = async (
       `${alike.join('\n')}\n${sketch.target} draws states alike - fix them before ready`,
     );
 
-  const identicalRefusal = variantsAlikeRefusalOf(sketch.target, reportReadyFindings(identical));
+  const identicalRefusal = identical && variantsAlikeRefusalOf(sketch.target, reportReadyFindings(identical));
 
   if (identicalRefusal) return readyRefused({ product, sketch }, identicalRefusal);
 
@@ -1478,16 +1471,12 @@ const checkedAndReady = async (
   if (fallbacks.length > 0) return readyRefused({ product, sketch }, fallbacks.join('\n'));
 
   const changes = targetsInProduct({ product, sketch }) ? compared : null;
-  const forecast = autoMergeForecastOf(changes);
-
-  console.log(autoMergeForecastLineOf(forecast));
-  recordAutoMergeForecast({ sketch, forecast });
 
   const unchangedVariants = Array.isArray(changes)
     ? noChangedStateLinesOf({
         sketch: checked,
         changes,
-        noVisibleChange: context.args.flags.has('--no-visible-change'),
+        noVisibleChange,
       })
     : [];
 
@@ -1556,7 +1545,7 @@ const checkedAndReady = async (
     variantDeclaredActions({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
   );
 
-  return timedPhase('auto-merge', () => autoMerged({ context, product, sketch, changes, readyActions }));
+  return timedPhase('mark-ready', () => finishReady({ context, product, sketch, readyActions }));
 };
 
 const heldEdit = (context: Context, { product, sketch }: { product: ResolvedProduct; sketch: Sketch }) => {
@@ -1578,129 +1567,43 @@ const comparesVariantChanges = ({ product, sketch }: { product: ResolvedProduct;
   targetsInProduct({ product, sketch }) ||
   product.parts.some((part) => part.origin === 'base' && sketch.targets.includes(partKeyOf(part)));
 
-/**
- * Marks `sketch` ready (a ready one stays as it is) and, with `hold`, records why it waits for the user's merge, as one
- * journaled step: a kill leaves `sketch.json` as it was or as it ends.
- */
+/** Marks an in-progress sketch ready in one journaled step. */
 export const journaledReadyOf = (options: {
   target: string;
   product: ResolvedProduct;
   sketch: Sketch;
   author?: string;
-  hold?: string;
   readyActions?: Sketch['readyActions'];
 }): Sketch | string => {
-  const { target, product, sketch, author, hold, readyActions } = options;
+  const { target, product, sketch, author, readyActions } = options;
+
+  if (sketch.status === 'ready') return sketch;
 
   return journaled(
     { productDir: product.dir, root: target, label: `ready of ${sketch.target}`, waitMs: MERGE_WAIT_MS },
-    () => {
-      const ready =
-        sketch.status === 'ready' ? sketch : markSketchReady({ checkout: target, sketch, author, readyActions });
-
-      if (typeof ready === 'string' || hold === undefined) return ready;
-
-      const held: Sketch = { ...ready, mergeHold: { reason: hold, at: new Date().toISOString() } };
-
-      writeSketchFile(held, { base: ready });
-
-      return held;
-    },
+    () => markSketchReady({ checkout: target, sketch, author, readyActions }),
   );
 };
 
-const gitIn = (target: string, ...args: string[]) => spawnPlain(['git', ...args], { cwd: target });
-
-const mergeDirsOf = (product: ResolvedProduct) => [product.dir, ...(product.base ? [product.base.dir] : [])];
-
-const cleanBesideSketch = (options: { target: string; product: ResolvedProduct; sketch: Sketch }) => {
-  const status = gitIn(
-    options.target,
-    'status',
-    '--porcelain',
-    '-z',
-    '--untracked-files=all',
-    '--',
-    ...mergeDirsOf(options.product),
-  );
-  const root = gitIn(options.target, 'rev-parse', '--show-toplevel');
-
-  if (status.status !== 0 || root.status !== 0) return false;
-
-  const top = root.stdout.trim();
-  const sketchDir = realpathSync(options.sketch.dir);
-
-  return status.stdout
-    .split('\0')
-    .filter((entry) => /^.. /.test(entry))
-    .every((entry) => resolve(top, entry.slice(3)).startsWith(`${sketchDir}/`));
-};
-
-const committedMerge = (options: { target: string; product: ResolvedProduct; sketch: Sketch }): string | null => {
-  const dirs = mergeDirsOf(options.product);
-  const subject = `feat(repo): Merge ${options.sketch.target}, no visible change`;
-  const top = gitIn(options.target, 'rev-parse', '--show-toplevel');
-  const head = gitIn(options.target, 'rev-parse', 'HEAD');
-
-  if (top.status === 0 && head.status === 0)
-    openJournalOf()?.markCommit({
-      top: realpathSync(top.stdout.trim()),
-      head: head.stdout.trim(),
-      subject,
-      paths: dirs,
-    });
-
-  approveWritesSync(options.target, dirs);
-
-  const added = gitIn(options.target, 'add', '--all', '--', ...dirs);
-  const committed = added.status === 0 ? gitIn(options.target, 'commit', '-m', subject, '--', ...dirs) : added;
-
-  if (committed.status === 0) return null;
-
-  gitIn(options.target, 'reset', '--quiet', '--', ...dirs);
-
-  return (committed.stderr || committed.stdout).trim() || `git exited with ${committed.status}`;
-};
-
-const recordAutoMergeForecast = ({ sketch, forecast }: { sketch: Sketch; forecast: true | string }) => {
-  if (!existsSync(resolve(sketch.dir, SKETCH_FILE))) return;
-
-  const forecasted = forecastedSketchOf(sketch, forecast);
-  const { autoMergeForecast: before } = sketch;
-  const { autoMergeForecast: after } = forecasted;
-
-  if (
-    before?.merges === after?.merges &&
-    before?.reason === after?.reason &&
-    JSON.stringify(before?.contents) === JSON.stringify(after?.contents)
-  )
-    return;
-
-  writeSketchFile(forecasted, { base: sketch, sets: ['autoMergeForecast'] });
-};
-
-const autoMerged = (options: {
+const finishReady = (options: {
   context: Context;
   product: ResolvedProduct;
   sketch: Sketch;
-  changes: VariantChange[] | string | null;
   readyActions?: Sketch['readyActions'];
 }) => {
-  const { context, product, changes, readyActions } = options;
+  const { context, product, readyActions } = options;
   const again = options.sketch.status === 'ready';
-  const author = authorOf(context.args) ?? undefined;
-  const noChange = autoMergeForecastOf(changes);
   const sketch = journaledReadyOf({
     target: context.target,
     product,
     sketch: options.sketch,
-    author,
+    author: authorOf(context.args) ?? undefined,
     readyActions,
-    ...(noChange === true ? {} : { hold: noChange }),
   });
 
   if (typeof sketch === 'string') return fail(sketch);
-  if (!again) console.log(`${sketch.target} is ready`);
+
+  console.log(`${sketch.target} is ${again ? 'still ' : ''}ready`);
 
   for (const variant of sketch.variants.filter((candidate) => !rejectionOf(sketch, candidate))) {
     const { shared } = mergePreviewOf({ product, sketch, variant });
@@ -1708,167 +1611,10 @@ const autoMerged = (options: {
     if (shared.length > 0) console.log(`variant ${variant}: a shared/ edit reaches ${shared.join(', ')}`);
   }
 
-  if (noChange !== true) {
-    console.log(`auto-merge skipped: ${noChange}`);
-
-    if (again) console.log(`${sketch.target} is still ready`);
-
-    return 0;
-  }
-
-  return mergedUnchanged({ target: context.target, config: context.config, author, product, sketch });
-};
-
-export const mergedUnchanged = (options: {
-  target: string;
-  config: DesignConfig;
-  author?: string;
-  product: ResolvedProduct;
-  sketch: Sketch;
-}) => {
-  const { target, config, author, product, sketch } = options;
-  const variant = sketch.variants.find((candidate) => !rejectionOf(sketch, candidate)) ?? '';
-  const commit = cleanBesideSketch({ target, product, sketch });
-  const decision = { kind: 'pick' as const, variant, ...originOf(author ?? '') };
-  const written = sharedFilesOf(product);
-  const before = written.map((file) => contentOf(file));
-  let committed = false;
-  let undecided: string | null = null;
-  const result = journaledMergeOf({
-    target,
-    product,
-    sketch: { ...sketch, decision: { ...decision, decidedAt: new Date().toISOString() } },
-    merge: () => {
-      const decided = decideSketch({ sketch, decision });
-
-      if (typeof decided === 'string') {
-        undecided = decided;
-
-        return { reason: decided };
-      }
-
-      return mergeSketch({
-        target,
-        config,
-        product,
-        sketch: decided,
-        author,
-        decidedBy: 'auto: no visible change',
-        deferRebase: true,
-      });
-    },
-    finish: () => {
-      if (!commit) return null;
-
-      const refused = committedMerge({ target, product, sketch });
-
-      committed = refused === null;
-
-      return refused;
-    },
-  });
-
-  if (undecided !== null) return fail(undecided);
-
-  if (!Array.isArray(result)) {
-    writeSketchFile(
-      {
-        ...sketch,
-        mergeHold: {
-          reason: result.reason,
-          at: new Date().toISOString(),
-          ...(result.dirty ? { dirty: result.dirty } : {}),
-        },
-      },
-      { base: sketch },
-    );
-    console.warn(`${sketch.target} shows no visible change but did not merge: ${result.reason}`);
-
-    return 0;
-  }
-
-  console.log(`No visible change in any state: merged ${sketch.targets.join(', ')} automatically.`);
-
-  if (!committed)
-    approveWritesSync(
-      target,
-      sketch.targets.map((part) => resolve(holderOf({ product, part }).dir, part)),
-    );
-
-  if (committed) {
-    console.log(`Committed: feat(repo): Merge ${sketch.target}, no visible change`);
-
-    return 0;
-  }
-
-  commitHunksLines({
-    target,
-    files: written.filter((file, index) => contentOf(file) !== before[index]),
-    parts: sketch.targets,
-  }).forEach((line) => console.log(line));
-
   return 0;
 };
 
-const stillDirtyOf = (options: { target: string; dirty: string[] }) => {
-  const status = gitIn(options.target, 'status', '--porcelain', '--untracked-files=all', '--', ...options.dirty);
-
-  return status.status !== 0 || status.stdout.trim() !== '';
-};
-
-/**
- * Merges every ready sketch whose automatic merge uncommitted files refused, once those files are committed or
- * reverted; `except` is a sketch target to leave alone.
- */
-export const retriedHeldMerges = (options: {
-  target: string;
-  config: DesignConfig;
-  author?: string;
-  except?: string;
-}) => {
-  const { target, config, author, except } = options;
-
-  for (const name of Object.keys(config.products ?? {})) {
-    const productDir = productDirOf({ target, product: name });
-    const held = listSketches({ productDir, product: name }).filter(
-      (sketch): sketch is Sketch =>
-        typeof sketch !== 'string' &&
-        sketch.status === 'ready' &&
-        !!sketch.mergeHold?.dirty &&
-        sketch.target !== except &&
-        !stillDirtyOf({ target, dirty: sketch.mergeHold.dirty }),
-    );
-
-    if (held.length === 0) continue;
-
-    const product = oneProductOf({ target, config, asked: name });
-
-    if (typeof product === 'string') continue;
-
-    for (const sketch of held) {
-      console.log(`${sketch.target}: the uncommitted edits that held its automatic merge are gone - merging it now`);
-      mergedUnchanged({ target, config, author, product, sketch });
-    }
-  }
-};
-
 const contentOf = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
-
-const sharedFilesOf = (product: ResolvedProduct) => [
-  resolve(product.dir, MERGED_FILE),
-  ...(product.base ? [resolve(product.base.dir, MERGED_FILE)] : []),
-];
-
-const commitHunksLines = ({ target, files, parts }: { target: string; files: string[]; parts: string[] }) =>
-  files.length === 0
-    ? []
-    : [
-        'Shared files written; commit only the hunks of this sketch, never the whole file another session also edits:',
-        ...files.map(
-          (file) =>
-            `  et design commit-hunks ${relative(target, file)} ${parts.map((part) => `--part ${part}`).join(' ')}`,
-        ),
-      ];
 
 const noteProblemsBefore = ({
   target,
@@ -3366,17 +3112,6 @@ export const designSketch = (options: {
   const config = configOf(target);
 
   if (typeof config === 'string') return fail(config);
-
-  if (RETRIES.has(command)) {
-    const named = parseTarget(args.positional[0] ?? '');
-
-    retriedHeldMerges({
-      target,
-      config,
-      author: authorOf(args) ?? undefined,
-      except: typeof named === 'string' ? undefined : partKeyOf(named),
-    });
-  }
 
   return run({ target, config, args, invocation, warm, review });
 };

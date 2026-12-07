@@ -119,7 +119,7 @@ describe('sketch ready on an edit sketch whose variants draw the same pixels', {
     expect(
       await designSketch({
         target,
-        argv: ['ready', `${HERO}@edit`, '--no-visible-change', '--product', 'acme', '--by', 'claude-opus-5-5'],
+        argv: ['ready', `${HERO}@edit`, '--product', 'acme', '--by', 'claude-opus-5-5'],
         invocation: 'et design',
       }),
       lines.join('\n'),
@@ -127,6 +127,28 @@ describe('sketch ready on an edit sketch whose variants draw the same pixels', {
     expect(existsSync(sketchDir)).toBe(false);
     expect(readMerged(productOf().dir)[HERO]).toBe(partHashOf({ product: productOf(), dir: heroDir }));
     expect(vi.mocked(identicalRenderLines)).not.toHaveBeenCalled();
+  });
+
+  it('keeps the edit sketch open for review with --no-visible-change', async () => {
+    const { target, productOf, sketchDir } = await pickedEditSketch();
+    const lines = output();
+    const mergedBefore = readMerged(productOf().dir);
+
+    vi.mocked(identicalRenders).mockResolvedValue([
+      { variant: 'new', sibling: null, everyState: true, line: `${HERO}@edit variant new draws like Aktuell` },
+      { variant: 'old', sibling: 'new', everyState: true, line: `${HERO}@edit variant old draws like variant new` },
+    ]);
+
+    expect(
+      await designSketch({
+        target,
+        argv: ['ready', `${HERO}@edit`, '--no-visible-change', '--product', 'acme', '--by', 'claude-opus-5-5'],
+        invocation: 'et design',
+      }),
+      lines.join('\n'),
+    ).toBe(0);
+    expect(JSON.parse(readFileSync(join(sketchDir, 'sketch.json'), 'utf8'))).toMatchObject({ status: 'ready' });
+    expect(readMerged(productOf().dir)).toEqual(mergedBefore);
   });
 
   it('keeps refusing when old draws a state differently', async () => {

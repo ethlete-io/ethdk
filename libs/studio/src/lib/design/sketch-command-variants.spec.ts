@@ -138,7 +138,14 @@ describe('designSketch', { timeout: 120_000 }, () => {
     ).toMatchObject({ status: 'in progress' });
 
     expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
-    expect(lines).toContain('No visible change in any state: merged components/button automatically.');
+    expect(lines).toContain('components/button is ready');
+    expect(
+      findSketch({
+        productDir: join(target, DESIGN_DIR, 'acme'),
+        product: 'acme',
+        sketch: { layer: 'components', name: 'button' },
+      }),
+    ).toMatchObject({ status: 'ready' });
   });
 
   it('refuses ready on the unchanged variant of a sketch whose other variant changes, also with --no-visible-change', async () => {
@@ -171,7 +178,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
     );
   });
 
-  it('opens one sketch on several targets and merges them all by itself when no state shows a change', async () => {
+  it('readies one sketch covering several targets when no state changes', async () => {
     const target = acme();
     const lines = output();
     const product = join(target, DESIGN_DIR, 'acme');
@@ -203,12 +210,11 @@ describe('designSketch', { timeout: 120_000 }, () => {
       `  a: ${join(DESIGN_DIR, 'acme/sketches/components-button/a/components/button/button.ts')}, ${join(DESIGN_DIR, 'acme/sketches/components-button/a/elements/hero/hero.ts')}  assets: ${join(DESIGN_DIR, 'acme/sketches/components-button/a/assets')}/`,
     );
     expect(await write(target, 'ready', 'elements/hero', '--no-visible-change', '--product', 'acme')).toBe(0);
-    expect(lines).toContain('No visible change in any state: merged components/button, elements/hero automatically.');
-    expect(existsSync(join(product, 'sketches/components-button'))).toBe(false);
-    expect(JSON.parse(readFileSync(join(product, 'merged.json'), 'utf8'))).toMatchObject({
-      'components/button': { decidedBy: 'auto: no visible change' },
-      'elements/hero': { decidedBy: 'auto: no visible change' },
-    });
+    expect(lines).toContain('components/button is ready');
+    expect(
+      findSketch({ productDir: product, product: 'acme', sketch: { layer: 'components', name: 'button' } }),
+    ).toMatchObject({ status: 'ready', targets: ['components/button', 'elements/hero'] });
+    expect(existsSync(join(product, 'merged.json'))).toBe(false);
   });
 
   it('names in preview and ready each part a shared/ edit reaches', async () => {
@@ -245,7 +251,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(lines).toContain('variant a: a shared/ edit reaches elements/hero');
   });
 
-  it('runs the check and the auto merge again on a sketch that is already ready', async () => {
+  it('runs the checks again and keeps a no-visible-change sketch ready', async () => {
     const target = acme();
     const lines = output();
     const product = join(target, DESIGN_DIR, 'acme');
@@ -277,10 +283,11 @@ describe('designSketch', { timeout: 120_000 }, () => {
     );
 
     expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
-    expect(existsSync(join(product, 'sketches/components-button'))).toBe(false);
+    expect(existsSync(join(product, 'sketches/components-button'))).toBe(true);
+    expect(lines.at(-1)).toBe('components/button is still ready');
   }, 30_000);
 
-  it('keeps a sketch ready when a state shows a change and names why', async () => {
+  it('marks a sketch ready when a state shows a change', async () => {
     const target = acme();
     const lines = output();
     await write(
@@ -302,7 +309,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
 
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
     expect(existsSync(join(target, DESIGN_DIR, 'acme/sketches/components-button'))).toBe(true);
-    expect(lines.pop()).toBe('auto-merge skipped: variant a changes default');
+    expect(lines.pop()).toBe('components/button is ready');
   });
 
   it.each(['check', 'ready'])(
@@ -412,7 +419,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
 
     expect(await write(target, 'ready', 'components/button', '--product', 'acme')).toBe(0);
     expect(sketch().status).toBe('ready');
-    expect(lines.pop()).toBe('auto-merge skipped: variant a changes default');
+    expect(lines.pop()).toBe('components/button is ready');
   });
 
   it('refuses ready on a viewed record without a shot the CLI drew of the current content', async () => {
@@ -576,7 +583,7 @@ describe('designSketch', { timeout: 120_000 }, () => {
     expect(await write(target, 'ready', 'components/button', '--no-visible-change', '--product', 'acme')).toBe(0);
   });
 
-  it('skips automatic merge for a new part without comparing shots', async () => {
+  it('readies a new part for the user to pick without comparing it to the merged design', async () => {
     const target = acme();
     const lines = output();
     await write(
@@ -598,8 +605,8 @@ describe('designSketch', { timeout: 120_000 }, () => {
     sentenceNewPart(target);
     vi.mocked(variantChangesShown).mockClear();
 
-    expect(await write(target, 'ready', 'components/new-part', '--product', 'acme')).toBe(0);
-    expect(lines.pop()).toBe('auto-merge skipped: new part, the user merges');
+    expect(await write(target, 'ready', 'components/new-part', '--no-visible-change', '--product', 'acme')).toBe(0);
+    expect(lines.at(-1)).toBe('components/new-part is ready');
     expect(variantChangesShown).not.toHaveBeenCalled();
   });
 

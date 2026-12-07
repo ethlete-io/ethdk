@@ -790,13 +790,14 @@ Each review is stored in the sketch's `sketch.json` as `freshReview` (`by`: the 
 the same diff as `SHOT-NOT-VIEWED` below; `sketch check` warns of it, and the Studio listing shows it as a problem of the
 variant. `sketch check` prints that count per live variant as `CHANGED STATES variant <key> of <part>: <n>`
 (`not counted - <why>` when a target does not load or the variant holds another part); the refusal fires exactly
-when `<n>` is 0. A sketch meant to change no pixel passes `--no-visible-change`: when no live variant draws a change, `sketch
-ready` then merges it by itself. The Studio sketch view shows each column's first
+when `<n>` is 0. Use `sketch ready --no-visible-change` for a sketch whose live variants all draw the same pixels as
+the product. The flag allows zero changed states. The other readiness checks still run, and the sketch waits for the
+usual review and merge in Studio. The Studio sketch view shows each column's first
 state (the current part's states first), so `sketch ready` also refuses a variant whose first shown state draws like
 the current part's or an earlier variant's: make a state the variant changes its first state.
 
 `sketch ready` also refuses (`SHOT-NOT-VIEWED`) while a live variant draws a pixel diff against the product (the
-same diff that stops the merge on its own, below) and no shot of that variant was handed out since the variant last
+same diff used for `NO-CHANGED-STATE`) and no shot of that variant was handed out since the variant last
 changed. `et design shot <layer>/<name> --states --variants` records a view for each variant on its sheet, and so does
 `GET /__design/shot?...&sketch=<target>&variant=<key>` without `priority=low`; an edit of the variant's files or of the
 sketch's `shared/` folder makes the view stale. Each view keeps its own copy of the shot it was handed, at
@@ -972,18 +973,16 @@ check staged changes against that log in a pre-commit hook and refuse a hand edi
 the ethlete-sdk hook runs `tools/scripts/design-part-guard.mjs`. The log never leaves the checkout, and
 changes under `sketches/`, the product's JSON records, and a new part folder stay open to any writer.
 
-`sketch ready` merges a sketch on its own only when no state of the target changes a pixel and
-no state of a part that `sketch preview` lists under `shows` changes either. Otherwise the sketch
-stays ready, and the output names each changed part and state. A state that looks changed is drawn once more on both sides first, so one odd picture under load does not stop the merge. A frame that never draws fails the drawing with its URL instead of giving a blank picture.
-Every variant must draw the same; one changed variant is enough to stop it. A variant draws its
-own part stylesheets, also where the product stylesheet `@import`s the merged file.
+`sketch ready` compares the target's states and the states of parts affected by the variant, including parts
+`sketch preview` lists under `shows`. A state that looks changed is drawn once more on both sides to check for a
+transient difference. A frame that never draws fails with its URL. A variant draws its own part stylesheets, including
+where the product stylesheet uses `@import` for the merged file.
 
-When `sketch ready` merges a sketch by itself it writes the shared file `merged.json` (and the base's
-`merged.json`), and prints one `et design commit-hunks <file> --part <part>` line for each file it changed. That command
-commits only the entries of the named part (an object key, or the list entries whose `part` it is; repeat `--part` for
-several) as HEAD plus those entries for that path, and leaves the entries of every other part uncommitted in the working
-file. A locked `.git/index.lock` is retried with a short backoff, up to ten times. `--message` sets the commit message; the default is `chore(repo): Record <part> in <file>`. It works on
-`implemented.json`, `ready.json` and the other part-keyed files too. There is no auto-commit in `ready`.
+Use `et design commit-hunks <file> --part <part>` to commit individual entries in a shared design record such as
+`merged.json`, `implemented.json` or `ready.json`. It commits the named object keys or list entries whose `part`
+matches and leaves other parts' edits in the working file. Repeat `--part` for several entries. The command retries a
+locked `.git/index.lock` with a short backoff up to ten times. Use `--message` to override the default commit message,
+`chore(repo): Record <part> in <file>`.
 
 A problem the product already had does not fail a variant: `sketch check` and `sketch ready` print one count line per
 variant, `NOTE elements/hero a: 2 problems were there before (design check lists them)`.

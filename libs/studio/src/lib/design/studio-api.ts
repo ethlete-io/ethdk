@@ -55,7 +55,6 @@ import { rebaseUncommittedOf } from './system/sketch/rebase-uncommitted';
 import { recordedReadyRefusalOf } from './system/sketch/ready-refusal';
 import { CheckSketches } from './system/sketch/sketch-checker';
 import { oneProductOf } from './system/sketch/cli-args';
-import { retriedHeldMerges } from './sketch-command';
 import { editAwaitsCommit } from './system/sketch/edit-awaits-commit';
 import { editDiscardRefusalOf, headSnapshotStamp, withHeadSnapshot } from './system/sketch/edit-sketch';
 import { editVariantInfoOf, withEditUnchanged } from './system/sketch/edit-summary';
@@ -80,7 +79,6 @@ import {
   SketchDecisionInput,
   listSketches,
   changedSinceReadyOf,
-  currentAutoMergeForecastOf,
   listSketchesInTurns,
   parseTarget,
   readSketchReport,
@@ -278,7 +276,7 @@ const sketchOf = ({ sketch, target }: { sketch: Sketch; target: string }) => {
 
   return {
     ...rest,
-    autoMergeForecast: currentAutoMergeForecastOf(sketch),
+    autoMergeForecast: null,
     targetParts: targets,
     dir: relative(target, dir),
     changedSinceReady: changedSinceReadyOf(sketch),
@@ -967,11 +965,8 @@ const startedListing = ({
  * Use `&comparisons=wait` to get the product listing after all compares have finished.
  * Requests for the same pending listing share an answer until `detachRunningListings` runs. If every
  * client closes before the answer, the listing stops.
- * Each listing first runs the held automatic merges whose uncommitted files are gone.
  */
-export const sketchesAnswer = withProduct('GET', ({ asked, config, product }) => {
-  retriedHeldMerges({ target: asked.target, config });
-
+export const sketchesAnswer = withProduct('GET', ({ asked, product }) => {
   const { searchParams } = asked.url;
   const only = searchParams.get('sketch');
   const light = searchParams.get('unchanged') === 'no';

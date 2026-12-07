@@ -1,6 +1,6 @@
 import './merge-journal.kill';
 import { readConfig } from '../../design-config';
-import { journaledReadyOf, mergedUnchanged } from '../../sketch-command';
+import { journaledReadyOf } from '../../sketch-command';
 import { resolveProduct } from '../resolve-product';
 import { openEditSketch } from './edit-sketch';
 import { discardSketch } from './discard-sketch';
@@ -41,19 +41,12 @@ const run = async () => {
     return;
   }
 
-  if (action === 'auto') {
-    mergedUnchanged({ target, config, author: 'claude-opus-5-5', product, sketch });
-
-    return;
-  }
-
   if (action === 'ready') {
     const ready = journaledReadyOf({
       target,
       product,
       sketch,
       author: 'claude-opus-5-5',
-      hold: 'new part, the user merges',
     });
 
     console.log(

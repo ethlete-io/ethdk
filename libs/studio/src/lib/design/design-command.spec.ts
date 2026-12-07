@@ -61,6 +61,10 @@ describe('designCommand', () => {
     expect(sketchVariant).toContain('  --from          the variant to copy');
     expect(sketchNew).toContain('  --variant-note  ');
 
+    const sketchReady = await helpOf('sketch', 'ready', '--help');
+    expect(sketchReady).toContain('--no-visible-change');
+    expect(sketchReady).toContain('After ready, the sketch waits for review in Studio');
+
     const sketchPick = await helpOf('sketch', 'pick', '--help');
     expect(sketchPick).toContain('  picks the variant and merges it at once, as one step; it takes no --note');
 

@@ -129,18 +129,12 @@ export type SketchPortMark = { merged: string[]; parts: string[]; reasons: strin
 /** Why a ready sketch is re-checked (its base or the check rules changed) and since when. */
 export type SketchRecheck = { why: string; at: string };
 
-/**
- * Why the last `sketch ready` run left a ready sketch unmerged; only a ready sketch keeps it. `dirty` lists the
- * uncommitted files that refused the automatic merge; the next sketch command retries it once they are committed.
- */
+/** A legacy record of why a ready sketch stayed unmerged. */
 export type SketchMergeHold = { reason: string; at: string; dirty?: string[] };
 /** A label of the source design the product does not show, dismissed with `sketch cases --not`: why, who and when. */
 export type SketchNotCase = { value: string; reason: string; by: string; at: string };
 
-/**
- * What `sketch ready` forecast for a sketch: `merges` when it would merge itself because no variant changes a state,
- * else `reason`. `contents` is the hash of each variant when it judged, so a later edit makes it stale.
- */
+/** A legacy forecast stored in older sketch files. */
 export type SketchAutoMergeForecast = {
   merges: boolean;
   reason?: string;
@@ -1897,27 +1891,6 @@ export const reopenChangedReady = (
   writeSketchFile(reopened, { base: sketch });
 
   return { sketch: reopened, changed };
-};
-
-const contentsOf = (sketch: Sketch) =>
-  Object.fromEntries(sketch.variants.map((variant) => [variant, variantContentHashOf(sketch, variant)]));
-
-/** The sketch with the forecast of `sketch ready` for its current variants, `merges` or the `reason` it would not. */
-export const forecastedSketchOf = (sketch: Sketch, forecast: true | string): Sketch => ({
-  ...sketch,
-  autoMergeForecast: {
-    merges: forecast === true,
-    ...(forecast === true ? {} : { reason: forecast }),
-    contents: contentsOf(sketch),
-    at: new Date().toISOString(),
-  },
-});
-
-/** The recorded forecast while no variant changed since it was made, else `null`. */
-export const currentAutoMergeForecastOf = (sketch: Sketch): SketchAutoMergeForecast | null => {
-  const { autoMergeForecast: forecast } = sketch;
-
-  return forecast && sameJson(forecast.contents, contentsOf(sketch)) ? forecast : null;
 };
 
 /** Why a held sketch cannot be ready, or `null` when it holds nothing. */

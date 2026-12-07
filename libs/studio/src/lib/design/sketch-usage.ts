@@ -89,7 +89,7 @@ const FLAG_HELP: Record<string, string> = {
     'on sub-part: the existing part (<holder>:<name>, e.g. sdk:slider) the one named sub-part, or the target for markup it draws inline, is not a rebuild of; <difference> states what it is that the existing part is not',
   '--fix': "write the variants in the checkout's Prettier format first",
   '--no-visible-change':
-    'the sketch must change no pixel: its variants may draw every state like the product, and ready merges it by itself',
+    'allow variants that all draw the same pixels as the product. After ready, the sketch waits for review in Studio',
 };
 
 const VERDICT_BY_HELP =
