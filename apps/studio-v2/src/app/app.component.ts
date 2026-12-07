@@ -73,7 +73,7 @@ export class AppComponent {
         .filter((sketch) => sketch.product === product)
         .map((sketch) => ({
           key: keyOf(sketch),
-          label: sketch.id,
+          label: sketch.target ?? sketch.id,
           status: TREE_STATUS[sketch.status ?? ''],
           selected: sketch === this.selected(),
         })),

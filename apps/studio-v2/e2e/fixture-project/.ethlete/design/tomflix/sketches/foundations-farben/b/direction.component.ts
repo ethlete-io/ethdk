@@ -93,7 +93,7 @@ const SWATCHES = [
 
     et-variant-farben-b .poster {
       height: 88px;
-      background: radial-gradient(ellipse at 68% 112%, var(--tf-surface-3), var(--tf-surface-1) 68%);
+      background: var(--tf-surface-3);
     }
 
     et-variant-farben-b .movie-details {
