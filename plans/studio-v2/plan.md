@@ -57,6 +57,7 @@ an open point is marked OPEN.
 
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
 - Disabled "Mergen" looks active: the SDK filled-disabled button stays teal (f5510f90ce, Tom saw it as active).
+- Electron window opens at the default 800x600 (7e0e2bbe0f).
 
 ## Trust only
 
