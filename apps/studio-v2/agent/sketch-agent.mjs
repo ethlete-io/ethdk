@@ -70,6 +70,9 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
    To change a merged part (e.g. to export a piece of its board), run edit: it opens
    an edit sketch with one direction a copied from the part. Edit a, run ready, and
    the user merges it in Studio. Never edit a merged part's folder directly.
+   Import project images and SVGs with import url from '@assets/<file>' (files in
+   .ethlete/design/<product>/assets/; also ?raw); never draw a gradient stand-in.
+   Ready refuses an unknown file.
    Then run describe for each direction: --description is one sentence on the idea of
    the direction, --cost says briefly what building it would take. Studio shows both
    beside the drawing, so the drawing itself carries no caption explaining the direction.
