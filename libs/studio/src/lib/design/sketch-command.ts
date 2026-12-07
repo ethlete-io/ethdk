@@ -892,8 +892,11 @@ const roundEdited = (context: Context) =>
   });
 
 const noteEdited = (context: Context) =>
-  withSketch(context, ({ sketch }) => {
-    const round = context.args.values['--round'];
+  withSketch(context, ({ product, sketch }) => {
+    const { '--round': round, '--preset': preset } = context.args.values;
+
+    if (round !== undefined && preset !== undefined)
+      return fail('--preset applies to a variant note, not a round note');
 
     if (round !== undefined) {
       const roundNote = context.args.positional.slice(1).join(' ').trim();
@@ -921,11 +924,21 @@ const noteEdited = (context: Context) =>
 
     if (!variant || note === '') return fail(`usage: ${SKETCH_USAGE.find((line) => line.startsWith('sketch note '))}`);
 
-    const edited = editVariantNote({ sketch, variant, note });
+    const presets = Object.keys(product.presets);
+
+    if (preset !== undefined && !presets.includes(preset)) {
+      return fail(
+        presets.length === 0
+          ? `${sketch.target}: the product has one width - write its variant note without --preset`
+          : `${sketch.target}: "${preset}" is no width of the product - it has ${presets.join(', ')}`,
+      );
+    }
+
+    const edited = editVariantNote({ sketch, variant, note, preset });
 
     if (typeof edited === 'string') return fail(edited);
 
-    console.log(`${edited.target} variant ${variant}: ${note}`);
+    console.log(`${edited.target} variant ${variant}${preset === undefined ? '' : ` at ${preset}`}: ${note}`);
 
     return 0;
   });

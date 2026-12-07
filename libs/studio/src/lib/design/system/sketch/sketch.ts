@@ -68,6 +68,7 @@ export type SketchVariantInfo = {
   session?: string;
   round?: string;
   note?: string;
+  widthNotes?: Record<string, string>;
   subParts?: string[];
   notRebuilds?: SubPartDifference[];
 };
@@ -555,6 +556,8 @@ const isVariantInfo = (value: unknown): value is Record<string, SketchVariantInf
       ['undefined', 'string'].includes(typeof (info as Partial<SketchVariantInfo>).session) &&
       ['undefined', 'string'].includes(typeof (info as Partial<SketchVariantInfo>).round) &&
       ['undefined', 'string'].includes(typeof (info as Partial<SketchVariantInfo>).note) &&
+      ((info as Partial<SketchVariantInfo>).widthNotes === undefined ||
+        isStringRecord((info as Partial<SketchVariantInfo>).widthNotes)) &&
       isAuthors((info as Partial<SketchVariantInfo>).subParts) &&
       isNotRebuilds((info as Partial<SketchVariantInfo>).notRebuilds),
   );
@@ -832,7 +835,7 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     return `${file}: targets must list unique <layer>/<name> keys, the target first`;
   if (!isStatus(parsed.status)) return `${file}: status must be one of ${SKETCH_STATUSES.join(', ')}`;
   if (parsed.variantInfo !== undefined && !isVariantInfo(parsed.variantInfo))
-    return `${file}: variantInfo must be { <variant>: { authors?: string[], session?: string, round?: string, note?: string } }`;
+    return `${file}: variantInfo must be { <variant>: { authors?: string[], session?: string, round?: string, note?: string, widthNotes?: { <preset>: string } } }`;
   if (parsed.rejections !== undefined && !isRejections(parsed.rejections))
     return `${file}: rejections must be { <variant>: [{ by: designer | agent, decidedAt, reason?, reasonBy?, status?: withdrawn, withdrawnBy?, reopened?: { by, decidedAt, reason? } }] }, each but the last reopened`;
   if (parsed.rounds !== undefined && !isRounds(parsed.rounds))
@@ -1786,7 +1789,7 @@ export const changedSinceReadyOf = (sketch: Sketch) => {
 
   const judged = sketch.readyContent;
 
-  return sketch.variants.filter((variant) => judged[variant] !== readyHashOf(sketch, variant));
+  return sketch.variants.filter((variant) => variant in judged && judged[variant] !== readyHashOf(sketch, variant));
 };
 
 /**
@@ -2288,15 +2291,23 @@ export const requestRound = (options: { sketch: Sketch; comments: string[] }): S
   return requested;
 };
 
-export const editVariantNote = (options: { sketch: Sketch; variant: string; note: string }): Sketch | string => {
-  const { sketch, variant, note } = options;
+export const editVariantNote = (options: {
+  sketch: Sketch;
+  variant: string;
+  note: string;
+  preset?: string;
+}): Sketch | string => {
+  const { sketch, variant, note, preset } = options;
 
   if (!sketch.variants.includes(variant))
     return `${sketch.target} has no variant "${variant}" - it has ${sketch.variants.join(', ')}`;
 
+  const info = sketch.variantInfo[variant];
+  const text = note.trim();
+  const updated = preset === undefined ? { note: text } : { widthNotes: { ...info?.widthNotes, [preset]: text } };
   const edited: Sketch = {
     ...sketch,
-    variantInfo: { ...sketch.variantInfo, [variant]: { ...sketch.variantInfo[variant], note: note.trim() } },
+    variantInfo: { ...sketch.variantInfo, [variant]: { ...info, ...updated } },
   };
 
   writeSketchFile(edited, { base: sketch });

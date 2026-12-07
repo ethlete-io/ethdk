@@ -115,6 +115,7 @@ export const sketchFlagHelpOf = (usage: string) => {
   const help: Record<string, string | undefined> = {
     ...FLAG_HELP,
     '--note': NOTE_HELP[command],
+    ...(command === 'note' ? { '--preset': 'the product width (a presets key) the variant note applies to' } : {}),
     ...(command === 'reject' ? { '--by': 'designer only' } : {}),
     ...(command === 'reopen' ? { '--by': VERDICT_BY_HELP } : {}),
   };

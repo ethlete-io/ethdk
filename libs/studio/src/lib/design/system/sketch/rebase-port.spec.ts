@@ -369,6 +369,17 @@ describe('a base change of a shared copy', () => {
     expect(changedSinceReadyOf(rebased as Sketch)).toEqual([]);
   });
 
+  it('does not count the variants a worked direction left behind as changed since ready', () => {
+    const { target, sketch } = sketched();
+    const ready = markSketchReady({
+      checkout: target,
+      sketch: { ...sketch, direction: { variant: 'a', decidedAt: '2026-12-07T09:28:42.457Z' } },
+    }) as Sketch;
+
+    expect(Object.keys(ready.readyContent ?? {})).toEqual(['a']);
+    expect(changedSinceReadyOf(ready)).toEqual([]);
+  });
+
   it('leaves a ready sketch to be judged again when the port changed a variant file', () => {
     const { target, sketch } = sketched({ sharedLabel: true });
     const ready = markSketchReady({ checkout: target, sketch }) as Sketch;

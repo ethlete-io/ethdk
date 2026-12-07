@@ -30,7 +30,7 @@ export const SKETCH_USAGE = [
   'sketch variant <layer>/<name> <variant>[,<variant>…] --from <variant> --by <model id> [--round <title> --note <why the running round lost> [--round-note <what the new round shows: the user reads it as the column head>] [--asks <state,state>]] [--product <name>]',
   'sketch round <layer>/<name> <round> [--title <text>] [--note <what the user reads as the column head>] [--drops <state,state>] [--asks <state,state>] --by <model id> [--product <name>]',
   'sketch covers <layer>/<name> [[<layer>/<name>:]<state>[@<x>,<y>,<w>,<h>]…] --by <model id> [--product <name>]',
-  'sketch note <layer>/<name> [<variant>] <text> [--round <round>] --by <model id> [--product <name>]',
+  'sketch note <layer>/<name> [<variant>] <text> [--round <round> | --preset <preset>] --by <model id> [--product <name>]',
   'sketch target add <layer>/<name> <layer>/<name> [--override --reason <why> | --into-base | --product-only --reason <why>] --by <model id> [--product <name>]',
   'sketch target remove <layer>/<name> <layer>/<name> --by <model id> [--product <name>]',
   'sketch list [--product <name>] [--json]',
