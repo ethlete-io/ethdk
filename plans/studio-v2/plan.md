@@ -25,7 +25,8 @@ an open point is marked OPEN.
   1. Farben (foundation), 2. Filmkarte (component: poster, title, year, rating), 3. Kopfleiste (element: logo,
      navigation, search). No pages. After Tom himself confirms tomflix, one more product case of a different kind.
 - Tests: one e2e that plays the tomflix cases through flow 01 in the real app with a fake agent that writes fixed
-  files. Unit tests only for real logic. Red e2e = no commit.
+  files. Unit tests only for real logic. Red e2e = no commit. A fix's bite is no reason for a new test file or case:
+  it becomes an assertion in its flow-01 step, or it stays a log in the report (docs/process.md Proof).
 - The old Studio e2e shards, the `libs/studio` unit tests and its dist specs leave CI while the old Studio is frozen; the files stay. A red old-Studio test is never repaired.
 - Work: the builder first proves live rendering (max 1 h). Then builder = backend, one Codex agent = app side (a Claude
   agent when Codex is idle).

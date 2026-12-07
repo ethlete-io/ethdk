@@ -21,7 +21,7 @@ How the doc session and the builder work. A process change edits this page.
 
 ## Proof
 
-- A fix counts only with a test that fails without it on the reported real case, and a shot of that case. Without both, the report says "not verified" and the commit is not a `fix`.
+- A fix counts only with a test that fails without it on the reported real case, and a shot of that case. Without both, the report says "not verified" and the commit is not a `fix`. No watering can (Tom 07.12., Q8): in Studio v2 that test is committed only as an assertion in its step of the flow-01 e2e or as a unit test of real logic; otherwise the bite stays a log in the report.
 - A finding says "Suspect:" until a bite or a measurement proves the cause, then "Cause:".
 - Design work happens in its sketch from the first stroke, never in a scratch folder. Shots are proof for the doc session only: the human looks in Studio. The doc session names a part, state or sketch to the human only after it has judged a shot of it for slop itself; a "ready for the human" report without a shot is not passed on. What Studio cannot show is a Studio defect and gets a row.
 - No smoke run, e2e or Studio check in pre-commit or pre-push. A slice that changes a Studio v2 view runs the flow-01 e2e (in the background) and `nx lint studio-v2`; the full suite stays in CI. The checks are only the ones in plans/studio-v2/plan.md.
