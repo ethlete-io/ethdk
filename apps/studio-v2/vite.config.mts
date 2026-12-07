@@ -9,7 +9,8 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
 const projectRoot = resolve(process.env['STUDIO_V2_PROJECT'] ?? workspaceRoot);
 const packageOf = (id: string) => id.split('/').slice(0, 2).join('/');
-const projectOwnsSdk = (name: string) => existsSync(resolve(projectRoot, 'node_modules', name, 'package.json'));
+const projectOwnsSdk = (name: string) =>
+  projectRoot !== resolve(workspaceRoot) && existsSync(resolve(projectRoot, 'node_modules', name, 'package.json'));
 const projectSdk = (): Plugin => ({
   name: 'studio-v2-project-sdk',
   enforce: 'pre',
