@@ -23,8 +23,8 @@ const CASES = [
       { on: 'direction', direction: 'a', text: 'Die Flächen dunkler, das Rot bleibt.' },
       { on: 'cell', direction: 'b', text: 'Hier fehlt der Kontrast.' },
     ],
-    added: ['d', 'e'],
-    from: ['a', 'b'],
+    added: ['d', 'e', 'f'],
+    from: ['a', 'b', 'a'],
   },
   {
     product: 'farn',

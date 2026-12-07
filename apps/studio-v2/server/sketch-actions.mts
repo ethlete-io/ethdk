@@ -178,7 +178,8 @@ export const roundSourcesOf = (json: SketchJson, keys: string[], notes: NoteFile
 
 /**
  * Starts the next round from the sketch's open notes: records them as the round's `roundRequest`, adds the round, and
- * gives each source direction (see `roundSourcesOf`, or `from`) a new direction folder that starts as its copy.
+ * adds as many directions as the last round has (at least one per source), each a copy of a source direction
+ * (see `roundSourcesOf`, or `from`), spread over the sources in turn.
  */
 export const startRound = (options: {
   designRoot: string;
@@ -212,10 +213,15 @@ export const startRound = (options: {
   const number = rounds.length + 1;
   const round = { key: `r${number}`, title: `Runde ${number}`, note: '' };
   const free = 'abcdefghijklmnopqrstuvwxyz'.split('').filter((key) => !keys.includes(key));
+  const lastRoundSize = keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).length;
+  const count = Math.max(sources.length, lastRoundSize);
 
-  if (free.length < sources.length) return refuse('Dieser Sketch hat keinen Platz für weitere Richtungen.');
+  if (free.length < count) return refuse('Dieser Sketch hat keinen Platz für weitere Richtungen.');
 
-  const added = sources.map((source, index) => ({ source, key: free[index] as string }));
+  const added = Array.from({ length: count }, (_, index) => ({
+    source: sources[index % sources.length] as string,
+    key: free[index] as string,
+  }));
 
   for (const { source, key } of added) {
     const ownSelector = new RegExp(`(?<=selector:\\s*['"\`][\\w-]*-)${source}(?=['"\`])`, 'u');

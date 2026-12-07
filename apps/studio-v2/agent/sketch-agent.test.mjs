@@ -231,7 +231,10 @@ test('open lists requests and direction or round notes on single lines and filte
   assert.ok(lines.includes(`Note tomflix/${sketch} r1 ${roundNote} direction - "Mehr Abstand"`));
   assert.ok(lines.includes(`Note farn/components-plant-card r1 ${otherNote} direction a "Größeres Bild"`));
   const request = lines.find((line) => line.startsWith('Round request '));
-  assert.ok(request.startsWith(`Round request tomflix/${sketch} r2 directions d from a notes `), request);
+  assert.ok(
+    request.startsWith(`Round request tomflix/${sketch} r2 directions d from a, e from a, f from a notes `),
+    request,
+  );
   assert.ok(request.includes(`${directionNote} "Größere Suche\\nMehr Platz"`), request);
   assert.ok(request.includes(`${roundNote} "Mehr Abstand"`), request);
   assert.doesNotMatch(succeeds(project, 'open', '--product', product), /farn/u);
@@ -260,7 +263,9 @@ test('wait wakes for a new round request without repeating the preexisting note'
   const { status, stdout, stderr } = await closed;
   assert.equal(status, 0, stderr || stdout);
   assert.ok(
-    stdout.split('\n').includes(`Round request tomflix/${sketch} r2 directions d from a notes ${id} "Mehr Platz"`),
+    stdout
+      .split('\n')
+      .includes(`Round request tomflix/${sketch} r2 directions d from a, e from a, f from a notes ${id} "Mehr Platz"`),
     stdout,
   );
   assert.doesNotMatch(stdout, /^Note /mu);
@@ -398,12 +403,16 @@ test('the agent starts the next round from the one noted direction and wait name
   const command = named.slice(named.indexOf('node ') + 5).split(' ');
   const { status, stderr, stdout } = run(project, ...command.slice(1));
   assert.equal(status, 0, stderr);
-  assert.match(stdout, /Round r2: d from b\n/u);
+  assert.match(stdout, /Round r2: d from b, e from b, f from b\n/u);
   assert.deepEqual(
     Object.entries(readJson(sketchFile).variantInfo)
       .filter(([, info]) => info.round === 'r2')
       .map(([key, info]) => [key, info.from]),
-    [['d', 'b']],
+    [
+      ['d', 'b'],
+      ['e', 'b'],
+      ['f', 'b'],
+    ],
   );
 });
 
@@ -417,6 +426,6 @@ test('a round note names no direction: --from picks the source, and a direction 
     Object.values(readJson(sketchFile).variantInfo)
       .filter((info) => info.round === 'r2')
       .map((info) => info.from),
-    ['b'],
+    ['b', 'b', 'b'],
   );
 });
