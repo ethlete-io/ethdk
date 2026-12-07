@@ -1,5 +1,6 @@
+import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
@@ -13,12 +14,14 @@ import {
   sketchDirOf,
   subdirectories,
 } from '../server/sketch-actions.mts';
+import { markReady } from '../server/sketch-ready.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {{ designRoot: string; product?: string }} WorkOptions */
 /** @typedef {{ designRoot: string; product: string; layer?: string; name?: string; directions?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
+/** @typedef {{ designRoot: string; product: string; sketch: string }} ReadyOptions */
 
 const help = `Usage: node sketch-agent.mjs <command> [--project <dir>]
 The project defaults to the current directory.
@@ -27,6 +30,7 @@ The project defaults to the current directory.
   open [--product <p>]
   wait [--product <p>] [--timeout <seconds>] [--once]
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
+  ready --product <p> --sketch <id>
 
 1. Run create, then fill only template and styles in each direction.component.ts.
    The shells have et-button and et-input available. Use a unique template class
@@ -39,6 +43,8 @@ The project defaults to the current directory.
 4. Fill template and styles in the requested round's direction folders, then run
    addressed --round <r> to acknowledge the request and its notes. For feedback
    handled without a new round, edit the direction and use addressed --note <id>.
+5. When every direction of the last round is done, run ready. It refuses a direction
+   that does not compile or has hardcoded colours: fix it and run ready again.
 
 Next: run create with --layer and --name for the part the user requested.`;
 
@@ -48,6 +54,7 @@ const commandOptions = {
   open: ['product'],
   wait: ['product', 'timeout', 'once'],
   addressed: ['product', 'sketch', 'note', 'round'],
+  ready: ['product', 'sketch'],
 };
 
 const layers = ['foundations', 'components', 'elements', 'pages'];
@@ -68,9 +75,17 @@ function requireName(option, value) {
  * @param {unknown} value
  */
 function writeJson(file, value) {
+  writeText(file, JSON.stringify(value, null, 2) + '\n');
+}
+
+/**
+ * @param {string} file
+ * @param {string | Buffer} content
+ */
+function writeText(file, content) {
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
-    writeFileSync(temp, JSON.stringify(value, null, 2) + '\n');
+    writeFileSync(temp, content);
     renameSync(temp, file);
   } finally {
     rmSync(temp, { force: true });
@@ -259,6 +274,22 @@ function markAddressed({ designRoot, product, sketch, note, round }) {
   console.log('Next: keep wait running in the background, then use open to check for pending work.');
 }
 
+/** @param {ReadyOptions} options */
+function markSketchReady({ designRoot, product, sketch }) {
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const isRed = (/** @type {string} */ direction) => {
+    const entry = join(sketchDir, direction, DIRECTION_ENTRY);
+
+    return !existsSync(entry) || transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors.length > 0;
+  };
+  const result = markReady({ designRoot, product, sketch, isRed, write: writeText });
+
+  if (!result.ok) throw new Error(result.reason);
+
+  console.log(`Marked ${product}/${sketch} ready.`);
+  console.log('Next: keep wait running in the background for notes on the ready sketch.');
+}
+
 /** @param {string[]} argv */
 async function main(argv) {
   const [command, ...args] = argv;
@@ -286,10 +317,10 @@ async function main(argv) {
   const flags = /** @type {{ project?: string; product?: string; sketch?: string; once?: boolean }} */ (values);
   const options = { ...flags, designRoot: designRootOf(resolve(flags.project ?? process.cwd())) };
 
-  if (command === 'create' || command === 'addressed' || flags.product !== undefined) {
+  if (command === 'create' || command === 'addressed' || command === 'ready' || flags.product !== undefined) {
     requireName('product', flags.product);
   }
-  if (command === 'addressed') requireName('sketch', flags.sketch);
+  if (command === 'addressed' || command === 'ready') requireName('sketch', flags.sketch);
 
   switch (command) {
     case 'create':
@@ -324,6 +355,9 @@ async function main(argv) {
     }
     case 'addressed':
       markAddressed(/** @type {AddressedOptions} */ (options));
+      break;
+    case 'ready':
+      markSketchReady(/** @type {ReadyOptions} */ (options));
       break;
   }
 }

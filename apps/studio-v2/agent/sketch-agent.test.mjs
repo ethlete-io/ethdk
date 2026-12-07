@@ -295,3 +295,48 @@ test('addressed marks a note, then acknowledges the requested round and its note
   await progress.changed(noteFile(feedback));
   assert.ok(progress.stateOf(product, sketch).steps.includes('baut Feedback ein'));
 });
+
+test('ready refuses a red direction and hardcoded colours, then marks the sketch ready', (t) => {
+  const { project, designRoot } = copyProject(t);
+  succeeds(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'elements',
+    '--name',
+    'ready-demo',
+    '--directions',
+    'a,b',
+  );
+  const id = 'elements-ready-demo';
+  const sketchDir = sketchDirOf(designRoot, product, id);
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const fill = (key, template, styles) => {
+    const entry = join(sketchDir, key, DIRECTION_ENTRY);
+    const source = readFileSync(entry, 'utf8')
+      .replace(/template: `[^`]*`/u, `template: \`${template}\``)
+      .replace(/styles: `[^`]*`/u, `styles: \`${styles}\``);
+    writeFileMaking(entry, source);
+  };
+  const args = ['ready', '--product', product, '--sketch', id];
+
+  fill('a', '<div class="a">@if (open) {</div>', '.a { color: var(--et-surface-color); }');
+  fill('b', '<div class="b"></div>', '.b { color: #e50914; background: rgb(1 2 3); }');
+  const red = run(project, ...args);
+  assert.equal(red.status, 1);
+  assert.match(red.stderr, /^Richtung a lässt sich nicht übersetzen\./mu);
+  assert.equal(readJson(sketchFile).status, 'in progress');
+
+  fill('a', '<div class="a"></div>', '');
+  const colours = run(project, ...args);
+  assert.equal(colours.status, 1);
+  assert.match(colours.stderr, /^Richtung b: feste Farben #e50914, rgb\(1 2 3\) - nimm Theme-Tokens\./mu);
+  assert.equal(readJson(sketchFile).status, 'in progress');
+
+  fill('b', '<div class="b"></div>', '.b { color: var(--et-surface-color, #fff); }');
+  assert.match(succeeds(project, ...args), /Marked tomflix\/elements-ready-demo ready/u);
+  assert.equal(readJson(sketchFile).status, 'ready');
+  assert.equal(readDesign(project).sketches.find((summary) => summary.id === id).status, 'ready');
+});

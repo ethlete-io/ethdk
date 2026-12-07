@@ -20,6 +20,7 @@ import {
   type ActionResult,
 } from './sketch-actions.mts';
 import { sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
+import { markReady } from './sketch-ready.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
 
@@ -267,6 +268,15 @@ export const sketchStore = (projectRoot: string): Plugin => ({
     );
     action('/api/merge', ({ product, sketch }) =>
       mergeSketch({
+        designRoot,
+        product,
+        sketch,
+        isRed: (direction) => progress.stateOf(product, sketch).isRed(direction),
+        write,
+      }),
+    );
+    action('/api/ready', ({ product, sketch }) =>
+      markReady({
         designRoot,
         product,
         sketch,
