@@ -108,7 +108,7 @@ const sameEntries = (a: string[], b: string[]) =>
   imports: [BUTTON_IMPORTS, NoteBoxComponent],
   host: {
     class:
-      'flex min-w-0 flex-col gap-space-5 rounded-control-md p-space-3 data-selected:shadow-[0_0_0_2px_var(--et-tone-fill)]',
+      'flex shrink-0 flex-col gap-space-5 [contain:paint] rounded-control-md p-space-3 data-selected:shadow-[0_0_0_2px_var(--et-tone-fill)]',
     '[attr.data-selected]': 'picked() ? "" : null',
     '[attr.data-direction]': 'direction().key',
   },

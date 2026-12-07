@@ -434,13 +434,24 @@ const checkThemeColour = async (page) => {
     entry,
     readFileSync(entry, 'utf8').replace(
       '<h4>Blaue Nacht</h4>',
-      '<h4>Blaue Nacht</h4><p class="tone-probe" style="color: var(--et-tone-fill)">Primär</p>',
+      '<h4>Blaue Nacht</h4><p class="tone-probe" style="color: var(--et-tone-fill)">Primär</p>' +
+        '<div style="display:flex"><i class="wide-probe" style="flex:none;width:700px;height:20px"></i></div>',
     ),
   );
   const probe = page.locator('et-direction-cell[data-direction="a"] .tone-probe');
   await probe.waitFor();
   const colour = await probe.evaluate((p) => getComputedStyle(p).color);
   expect(colour === 'rgb(255, 101, 121)', `--et-tone-fill resolves to the product accent: ${colour}`);
+  await probe.locator('xpath=following-sibling::div//i').waitFor();
+  const leaks = await page.evaluate(() => {
+    const cell = document.querySelector('et-direction-cell[data-direction="a"]');
+    const next = document.querySelector('et-direction-cell[data-direction="b"]').getBoundingClientRect();
+    const probe = cell.querySelector('.wide-probe').getBoundingClientRect();
+    return document
+      .elementsFromPoint(next.left + 4, probe.top + probe.height / 2)
+      .filter((element) => cell.contains(element)).length;
+  });
+  expect(leaks === 0, `a cell does not paint its drawing under the next cell, ${leaks} elements leak`);
   await appKept(page, 'a template edit of foundations/colors a');
   const kept = await keptDrawings(page);
   expect(
