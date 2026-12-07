@@ -1,0 +1,341 @@
+{
+  "target": "pages/sketches@worked-switches",
+  "targets": ["pages/sketches", "components/sketch-head"],
+  "status": "in progress",
+  "createdAt": "2026-12-07T10:04:23.217Z",
+  "createdBy": {
+    "cmd": "design sketch new pages/sketches components/sketch-head --name worked-switches --variants a,b,c --by claude-opus-5-5 --product studio --round Schalter am Ort --note Der Button in der Ausarbeitung auf der echten Sketch-Seite: wo die Schalter und ⇅/⇆ sitzen. Jede Variante zeigt einen Fall, Zeilen, Matrix, ein offenes Menü und einen unmöglichen Fall. --variant-note a=Leiste über der Fläche: alle Schalter sichtbar, ⇅ und ⇆ am Ende. Kostet eine Zeile Höhe. --variant-note b=In der Werkzeugleiste: ein Knopf öffnet die Schalter, ⇅ und ⇆ daneben. Die Fläche bleibt frei, die Werte sieht man nur offen. --variant-note c=Seitenleiste rechts: Schalter untereinander, ⇅ und ⇆ oben. Kostet Breite der Fläche.",
+    "session": "998da921-7c14-4c01-8a42-6f9e4d3805d4"
+  },
+  "baseline": {
+    "foundations/agent-logos": "bc651c568c63f7f1",
+    "foundations/colors": "66a03c57866babd4",
+    "foundations/elevation": "6af976995853a78e",
+    "foundations/icons": "c75e6ec1d9f0cb30",
+    "foundations/logo": "578c38aea52b1fab",
+    "foundations/motion": "eb901f46d52b7f06",
+    "foundations/spacing": "54a4700bba85215c",
+    "foundations/type": "96b1748d07645f90",
+    "components/about-dialog": "729609889814ef1e",
+    "components/accent-on-light": "782a9ba67154e1d1",
+    "components/accordion": "86d21ed81549091a",
+    "components/action-sheet": "40ce5570faa3c1fd",
+    "components/agent-connect-dialog": "28374bf7c62d1563",
+    "components/anchored-dialog": "59aae5e8fb68b5ec",
+    "components/avatar": "b76f8b4082501ca7",
+    "components/badge": "a930c662be28c23c",
+    "components/banner": "9a9ea9d7d09dd15a",
+    "components/bracket": "493a09cc23820f72",
+    "components/breadcrumb": "e78ed042c705224c",
+    "components/button": "aa36f47d92891728",
+    "components/calendar": "00b8f8af2be4ef4a",
+    "components/canvas-viewport": "c63dec3ea0aa312e",
+    "components/card": "83cd0787de640709",
+    "components/carousel": "04e2823c9156c31d",
+    "components/chart": "7c8f222243e833e8",
+    "components/checkbox": "4a6cba11eb8b7334",
+    "components/chip": "dbdca6aaf5454bd3",
+    "components/command-palette": "a5b6d49258c0bd92",
+    "components/comment-draft": "1ad57391739eb1f3",
+    "components/comment-flow": "a247037db9996042",
+    "components/comment-pin": "a09fc5ce6a597803",
+    "components/comment-row": "61cce62650f9ac6d",
+    "components/comment-target": "5fa40c2f51691d5b",
+    "components/copy-button": "19702cc5b7f16e4d",
+    "components/description-list": "7739387f87d74077",
+    "components/dialog": "3bc3e3ffcbb5a8c2",
+    "components/disclosure": "190c6651823739ee",
+    "components/divider": "07bbb99d58e652ba",
+    "components/empty-state": "f9bef40ee55b212a",
+    "components/error-toast": "623c3dfbf4bb6b0a",
+    "components/floating-action": "b0155b573126c865",
+    "components/form-field": "6d827bf2d951a53d",
+    "components/grid": "3985b0544fe40bc2",
+    "components/input": "de739e5dec41a757",
+    "components/kbd": "3b49251a319cee63",
+    "components/loader": "405672f927dd645d",
+    "components/masonry": "00c8b58913579fb4",
+    "components/match": "0b4fac7925b28633",
+    "components/menu": "1649e3b767807a39",
+    "components/notification": "d06333b296c7dcc6",
+    "components/otp-input": "c6a8e90bd94aede0",
+    "components/pagination": "ebff1a918ef02571",
+    "components/picture": "61b21fcec330944a",
+    "components/progress-steps": "880b82b4ade82b67",
+    "components/query-error": "50cf76f7c68d87b5",
+    "components/radio-group": "c6a8f12d923427c8",
+    "components/remove-project-dialog": "2d30304051ec6a9d",
+    "components/scheduler": "51e5ff77868179e6",
+    "components/scrollable": "f324969dd821071d",
+    "components/scrollbar": "8d47a83581db5854",
+    "components/select": "2c1a65dd660cb3f6",
+    "components/select-panel": "2d6669ef26a3e822",
+    "components/shell-collapse": "160ca29c79cb9bb1",
+    "components/shell-resize-handle": "e145b4db337032a2",
+    "components/shell-system-picker": "2b01ab7429b66c53",
+    "components/shortcuts-dialog": "646a46d7c8ef74b6",
+    "components/skeleton": "4a9b8f56a4d2f51f",
+    "components/sketch-head": "5d6e7068d34b35e1",
+    "components/sketch-status-badge": "8b5b3a8c4d91190a",
+    "components/slider": "dead62008c1fd01d",
+    "components/standings": "c1c824802ee9fc58",
+    "components/stat-tile": "6669fe3e05b674b6",
+    "components/stream": "2880babbcd85c922",
+    "components/switch": "46ce9acae6546eb6",
+    "components/table": "09d0f3cf25e7a7e7",
+    "components/tabs": "8d76126d12ac46de",
+    "components/textarea": "c2fde5d09d2f49d8",
+    "components/timeline": "254df2f6d83f2468",
+    "components/title-bar": "31814e2a92c9e422",
+    "components/title-search": "6e55bd8bc136d053",
+    "components/toolbar": "77067553762e0796",
+    "components/tooltip": "e3bb771154f0b489",
+    "components/tree": "3f3a8dfbbfc962ac",
+    "components/tree-row": "3061f5d73ac4794a",
+    "components/update-dialog": "643af83b561de5f1",
+    "components/zoom-chip": "c2203ed1933eabff",
+    "elements/canvas-frames": "6317941818c9bfd4",
+    "elements/part-tree": "9b57c22f1a5a2a2e",
+    "elements/shell-main": "49658158fe58c90a",
+    "elements/studio-menu": "61065445882f105e",
+    "elements/variant-cell": "33e5157747e7ccb0",
+    "pages/flows": "31f12897f49b48d1",
+    "pages/inbox": "613e2fcd898f95f7",
+    "pages/inventory": "2b5d1be0c74cba02",
+    "pages/sketches": "a6defaa52cb019fc",
+    "pages/start": "9ac236d365f1f040",
+    "pages/system": "feb6e89eb10487f6",
+    "fixtures.ts": "40fffa49a203429b"
+  },
+  "baselineTree": "a302311a55d7b31c94cfd24f0c13bc1f834d8595",
+  "sharedBase": {
+    "pages/sketches/shared/change-crop.ts": "790aa0f94784d5ef",
+    "pages/sketches/shared/multi-part.ts": "03d5de67a5159fb3",
+    "pages/sketches/shared/open-points.ts": "8032ea3aa0074441",
+    "pages/sketches/shared/sketch-rows.ts": "f4ff176b0c1fcc9f",
+    "pages/sketches/shared/sketch-status.ts": "a570e2526a940079"
+  },
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Schalter am Ort",
+      "note": "Der Button in der Ausarbeitung auf der echten Sketch-Seite: wo die Schalter und ⇅/⇆ sitzen. Jede Variante zeigt einen Fall, Zeilen, Matrix, ein offenes Menü und einen unmöglichen Fall.",
+      "author": "claude-opus-5-5",
+      "session": "998da921-7c14-4c01-8a42-6f9e4d3805d4"
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "authors": ["claude-opus-5-5"],
+      "session": "998da921-7c14-4c01-8a42-6f9e4d3805d4",
+      "round": "r1",
+      "note": "Leiste über der Fläche: alle Schalter sichtbar, ⇅ und ⇆ am Ende. Kostet eine Zeile Höhe."
+    },
+    "b": {
+      "authors": ["claude-opus-5-5"],
+      "session": "998da921-7c14-4c01-8a42-6f9e4d3805d4",
+      "round": "r1",
+      "note": "In der Werkzeugleiste: ein Knopf öffnet die Schalter, ⇅ und ⇆ daneben. Die Fläche bleibt frei, die Werte sieht man nur offen."
+    },
+    "c": {
+      "authors": ["claude-opus-5-5"],
+      "session": "998da921-7c14-4c01-8a42-6f9e4d3805d4",
+      "round": "r1",
+      "note": "Seitenleiste rechts: Schalter untereinander, ⇅ und ⇆ oben. Kostet Breite der Fläche."
+    }
+  },
+  "migration": [
+    {
+      "page": "pages/sketches",
+      "drawing": "page-sketch"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "page-100"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "zoomed-page"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "drawing"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "drawing-empty"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "paused"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "failed"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "new-part"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "narrow-part"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "sticky-names"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "comparing"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "comparing-narrow"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "no-sketches"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "list-error"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "compare-pending"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "compare-answered"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "neighbourhood"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "added-state"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "narrow-wide-state"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "panned-zoomed"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "merge-error"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "below-fit"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "far-out"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "narrow-below-fit"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "narrow-far-out"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "unchanged"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "unchanged-open"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "all-unchanged"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "unchanged-matrix"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "unchanged-matrix-open"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "port-round"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "agent-failed"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "sketch-only-points"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "sketch-only-points-open"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "edit-sketch"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "change-crop"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "change-crop-whole"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "many-states-wrap"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "farn-page"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "farn-page-narrow"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "multi-part"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "multi-part-many"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "comments"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "comments-mode"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "comments-draft"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "merge-confirm"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "discard-confirm"
+    },
+    {
+      "page": "pages/sketches",
+      "drawing": "live"
+    }
+  ]
+}
