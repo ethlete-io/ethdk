@@ -9,6 +9,7 @@ import { git } from '../git-repo.fixtures';
 import { resolveProduct } from '../resolve-product';
 import { originOf } from '../write-origin';
 import { mergeSketch } from './merge';
+import { readyRecheckNeededOf } from './recheck-need';
 import { recheckReadyBases } from './recheck-ready-base';
 import { createSketch, decideSketch, markSketchReady, readSketch, Sketch, SketchTarget } from './sketch';
 
@@ -58,6 +59,14 @@ const output = () => {
 };
 
 const rulesBecome = (rules: string) => vi.mocked(sketchCheckRulesOf).mockReturnValue(rules);
+
+const dropReadyRules = (sketch: Sketch, recheck?: Sketch['recheck']) => {
+  const file = join(sketch.dir, 'sketch.json');
+  const old = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+
+  delete old['readyRules'];
+  writeFileSync(file, JSON.stringify(recheck ? { ...old, recheck } : old));
+};
 
 const checkExits = (code: number) => vi.mocked(designSketch).mockResolvedValue(code);
 
@@ -115,20 +124,29 @@ describe('a ready sketch after the check rules changed', { timeout: 120_000 }, (
     expect(after.readyRules).toBe('rules-2');
   });
 
-  it('re-checks a sketch readied before rules were recorded', async () => {
+  it('records the current rules on a sketch readied before rules were recorded, without a check', async () => {
     const target = acme();
     const home = readyOn(target, { layer: 'pages', name: 'home' });
-    const file = join(home.dir, 'sketch.json');
-    const old = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
 
-    delete old['readyRules'];
-    writeFileSync(file, JSON.stringify(old));
-    output();
-    checkExits(1);
+    dropReadyRules(home);
+    rulesBecome('rules-2');
 
-    await recheck(target);
+    expect(await recheck(target)).toBe(0);
+    expect(designSketch).not.toHaveBeenCalled();
+    expect(reread(home).recheck).toBeUndefined();
+    expect(reread(home).readyRules).toBe('rules-2');
+  });
 
-    expect(reread(home).recheck?.why).toBe('the check rules changed');
+  it('drops a rules-changed mark on a sketch readied before rules were recorded, without a check', async () => {
+    const target = acme();
+    const home = readyOn(target, { layer: 'pages', name: 'home' });
+
+    dropReadyRules(home, { why: 'the check rules changed', at: '2026-12-06T10:00:00.000Z' });
+
+    expect(await recheck(target)).toBe(0);
+    expect(designSketch).not.toHaveBeenCalled();
+    expect(reread(home).recheck).toBeUndefined();
+    expect(reread(home).readyRules).toBe('rules-1');
   });
 
   it('leaves a sketch judged under the current rules bereit without a check', async () => {
@@ -182,5 +200,45 @@ describe('a ready sketch a merge rebased', { timeout: 120_000 }, () => {
     expect(await recheck(target, false)).toBe(0);
     expect(lines).toContain('bereit acme pages/home');
     expect(reread(home).recheck).toBeUndefined();
+  });
+});
+
+describe('the test whether design serve starts a re-check', { timeout: 120_000 }, () => {
+  it('answers no when every ready sketch was judged under the current rules', () => {
+    const target = acme();
+
+    readyOn(target, { layer: 'pages', name: 'home' });
+
+    expect(readyRecheckNeededOf(target)).toBe(false);
+  });
+
+  it('answers no for a sketch readied before rules were recorded and records the current rules', () => {
+    const target = acme();
+    const home = readyOn(target, { layer: 'pages', name: 'home' });
+
+    dropReadyRules(home);
+    rulesBecome('rules-2');
+
+    expect(readyRecheckNeededOf(target)).toBe(false);
+    expect(reread(home).readyRules).toBe('rules-2');
+  });
+
+  it('answers no for a rules-changed mark on a sketch readied before rules were recorded', () => {
+    const target = acme();
+    const home = readyOn(target, { layer: 'pages', name: 'home' });
+
+    dropReadyRules(home, { why: 'the check rules changed', at: '2026-12-06T10:00:00.000Z' });
+
+    expect(readyRecheckNeededOf(target)).toBe(false);
+    expect(reread(home).recheck).toBeUndefined();
+  });
+
+  it('answers yes when a ready sketch was judged under other rules', () => {
+    const target = acme();
+
+    readyOn(target, { layer: 'pages', name: 'home' });
+    rulesBecome('rules-2');
+
+    expect(readyRecheckNeededOf(target)).toBe(true);
   });
 });

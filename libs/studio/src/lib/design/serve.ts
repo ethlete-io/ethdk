@@ -142,6 +142,7 @@ import {
   readConfig,
 } from './design-config';
 import { startSlowRunnerInWorker } from './system/slow-run-host';
+import { readyRecheckNeededOf } from './system/sketch/recheck-need';
 import { enableReadyRecheck, startReadyRecheck } from './system/sketch/recheck-spawn';
 import { stopOpenPointsWorkers, warmOpenPointsOf } from './system/open-points-runner';
 import { oneProductOf } from './system/sketch/cli-args';
@@ -1767,7 +1768,8 @@ export const serveDesign = async (options: {
 
     stopSlow = slow.stop;
     enableReadyRecheck();
-    startReadyRecheck({ target, log: (line) => console.log(`design-explore: ${line}`) });
+    if (readyRecheckNeededOf(target))
+      startReadyRecheck({ target, log: (line) => console.log(`design-explore: ${line}`) });
     void traced('warm open points', () =>
       warmOpenPointsOf(
         Object.keys(config.products ?? {}).flatMap((asked) => {

@@ -16,6 +16,7 @@ import {
   writeSketchFile,
 } from './sketch';
 import { staleSketchBasesOf } from './stale-base';
+import { recheckWhyOf, stampRulesOfOldReady } from './recheck-need';
 
 const readyVariantsOf = (sketch: Sketch) =>
   (sketch.direction ? [sketch.direction.variant] : sketch.variants).filter((variant) => !rejectionOf(sketch, variant));
@@ -26,9 +27,6 @@ const isStillReady = (sketch: Sketch, variants: string[]) =>
   sketch.portAfterMerge === undefined &&
   variants.length > 0 &&
   !changedSinceReadyOf(sketch).some((variant) => variants.includes(variant));
-
-const recheckWhyOf = (sketch: Sketch, rules: boolean) =>
-  sketch.recheck?.why ?? (!rules || sketch.readyRules === sketchCheckRulesOf() ? null : 'the check rules changed');
 
 /**
  * Runs `sketch check` on each ready sketch that a merge rebased or that was judged under other check rules: it is
@@ -48,7 +46,7 @@ const recheckMarkedOrNewRules = async (options: {
     if (typeof sketch === 'string' || sketch.status !== 'ready' || sketch.portAfterMerge || skip.has(sketch.dir))
       continue;
 
-    const why = recheckWhyOf(sketch, byRules);
+    const why = recheckWhyOf(stampRulesOfOldReady(product, sketch), byRules);
 
     if (why === null) continue;
 
