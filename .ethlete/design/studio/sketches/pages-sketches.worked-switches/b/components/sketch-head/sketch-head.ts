@@ -3,10 +3,13 @@ import { definePart, drawing, html, withAction } from '@design-system';
 import { iconButton, iconButtonStyles } from '@ethlete/components/design/button';
 import menu from '@system/components/menu';
 import { icon } from '@system/foundations/icons';
+import { iconMarkup } from '@ethlete/components/design/icon';
+import { SDK_ICONS } from '@ethlete/components/design/icon-set';
 import { type SketchBadgeStatus, sketchStatusBadge } from '@system/components/sketch-status-badge';
 import { HOLD } from './sketch-status';
 
 export { AGENT_RUNS, type AgentProgress, type AgentRun, modelName, OPUS, SOL } from './sketch-status';
+import { WORKED_SWITCHES_LABELS } from '../../../../../../../../apps/ethlete-studio/src/app/i18n/worked-switches-labels';
 import { SKETCHES_LABELS } from '../../../../../../../../apps/ethlete-studio/src/app/i18n/sketches-labels';
 import {
   BUILD_READY_LABELS,
@@ -172,7 +175,23 @@ type Props = Omit<SketchHead, 'round' | 'comment' | 'retry' | 'class'> & {
   round?: string;
   commentable?: boolean;
   listError?: boolean;
+  switches?: boolean;
 };
+
+const ARROWS = SDK_ICONS.find(({ name }) => name === 'et-arrows-left-right');
+
+const fanIcon = (turn?: string) => (ARROWS ? iconMarkup(ARROWS, turn) : '');
+
+const switchTools = () =>
+  [
+    { markup: icon('panel', { cls: 'et-icon' }), label: WORKED_SWITCHES_LABELS.switches, pressed: true },
+    { markup: fanIcon('rotate-90'), label: WORKED_SWITCHES_LABELS.rows, pressed: false },
+    { markup: fanIcon(), label: WORKED_SWITCHES_LABELS.columns, pressed: false },
+  ]
+    .map(({ markup, label, pressed }) =>
+      iconButton({ icon: markup, ariaLabel: label, size: 'sm', variant: 'transparent', color: 'surface', pressed }),
+    )
+    .join('');
 
 const MERGE_ERROR = 'components/zoom-chip hat sich seit dem Sketch geändert. Lass deinen Agent den Sketch rebasen.';
 
@@ -188,6 +207,7 @@ export default definePart({
     error: { error: MERGE_ERROR },
     'comments-retry': { commentable: true, listError: true },
     paused: { status: 'paused', hold: HOLD },
+    switches: { switches: true },
     rounds: {
       round: ROUND,
       rounds: [ROUND, SECOND_ROUND].map((label) => ({ value: label, label })),
@@ -198,7 +218,7 @@ export default definePart({
     { label: 'Runde', states: ['plain', 'edit', 'rounds'] },
     { label: 'Status', states: ['paused'] },
     { label: 'Agent', states: ['agent'] },
-    { label: 'Aktionen', states: ['comments-retry'] },
+    { label: 'Aktionen', states: ['comments-retry', 'switches'] },
     { label: 'Fehler', states: ['error'] },
   ],
   describe: {
@@ -210,6 +230,7 @@ export default definePart({
     error: 'A merge that failed outside the rows; check the server reason in the error colour before Verwerfen.',
     'comments-retry':
       'A commentable sketch whose listing failed; check the Kommentar icon, then Erneut laden, then the Verwerfen icon.',
+    switches: 'The worked-switches tools after a rule; check the pressed Schalter icon, then the two fan icons.',
     paused: 'A paused sketch; check the Pausiert badge, which opens the hold reason on click.',
   },
   instant: 'Der Status-Badge wechselt sofort; nur Zeichnen pulsiert per Deckkraft.',
@@ -220,9 +241,10 @@ export default definePart({
     discard: { kind: 'button', part: 'components/button' },
     round: { kind: 'button', part: 'components/button' },
   },
-  render: async ({ round = ROUND, commentable = false, listError = false, ...head }: Props) => {
+  render: async ({ round = ROUND, commentable = false, listError = false, switches = false, ...head }: Props) => {
     const { body, styles } = await sketchHead({
       round,
+      tools: switches ? switchTools() : undefined,
       comment: commentable ? { on: false } : undefined,
       retry: listError,
       ...head,
