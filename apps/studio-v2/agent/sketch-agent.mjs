@@ -239,7 +239,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   );
   if (look) {
     console.log(
-      `Sub-sketch of ${product}/${parent} (${look.target}): direction a starts with the styles of its picked direction ${look.direction}. ` +
+      `Sub-sketch of ${product}/${parent} (${look.target}): direction a starts as a copy of its picked direction ${look.direction}, so Tom sees the parent's look at once. ` +
         'Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c in the same look).',
     );
     console.log("Next: run wait in the background; it prints Tom's choice as work.");
@@ -411,13 +411,14 @@ function openWork({ designRoot, product }) {
         work.set(
           `mode ${label} ${json.mode}`,
           json.mode === 'work-out'
-            ? `Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')} with every state ` +
+            ? `Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')} ` +
+                "(it starts as a copy of the parent's pick: cut it down to this part) with every state " +
                 'the part can have as input()s, and declare them next to the component as ' +
                 "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
                 '(keys are its real inputs; colour is never a switch, it comes from the theme). ' +
                 'Studio shows one switch per key; ready refuses while a combination fails to render. Then run ready.'
             : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions ` +
-                "in the parent's look and run describe for each; then flow 01 rounds as notes arrive.",
+                "in the parent's look (each starts as a copy of the parent's pick: cut it down to this part) and run describe for each; then flow 01 rounds as notes arrive.",
         );
       }
 

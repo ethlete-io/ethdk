@@ -82,7 +82,7 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
 export default class DirectionComponent {}
 `;
 
-/** The parent's picked direction and its `styles`, the look every direction of a sub-sketch starts from. */
+/** The parent's picked direction and its source, the look every direction of a sub-sketch starts from. */
 export const parentLookOf = (designRoot: string, product: string, parent: string) => {
   const found = sketchJsonOf(designRoot, product, parent);
   const direction = found?.json.direction?.variant;
@@ -97,18 +97,19 @@ export const parentLookOf = (designRoot: string, product: string, parent: string
     direction,
     selector: /selector:\s*['"`]([^'"`]+)['"`]/u.exec(source)?.[1],
     styles: /styles:\s*`([^`]*)`/u.exec(source)?.[1] ?? '',
+    source,
   };
 };
 
 export const subSketchDirectionSource = (
-  look: { selector?: string; styles: string },
+  look: { selector?: string; styles: string; source: string },
   product: string,
   sketch: string,
   key: string,
 ) => {
   const selector = directionSelectorOf(product, sketch, key);
 
-  return emptyDirectionSource(selector, look.selector ? look.styles.split(look.selector).join(selector) : look.styles);
+  return look.selector ? look.source.split(look.selector).join(selector) : emptyDirectionSource(selector, look.styles);
 };
 
 export const roundOf = (json: SketchJson, direction: string) =>

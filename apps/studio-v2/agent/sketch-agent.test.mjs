@@ -686,13 +686,11 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   assert.deepEqual(json('elements-play-button').parent, { sketch, direction: 'b' });
   assert.equal(json('elements-play-button').mode, undefined);
   assert.deepEqual(Object.keys(json('elements-play-button').variantInfo), ['a']);
-  assert.match(entry('elements-play-button', 'a'), /template: ``/u);
-  assert.match(entry('elements-play-button', 'a'), /selector: 'et-variant-tomflix-elements-play-button-a'/u);
-  assert.ok(
-    entry('elements-play-button', 'a').includes(
-      parentStyles.replaceAll('et-variant-kopfleiste-b', 'et-variant-tomflix-elements-play-button-a'),
-    ),
+  assert.equal(
+    entry('elements-play-button', 'a'),
+    parentSource.replaceAll('et-variant-kopfleiste-b', 'et-variant-tomflix-elements-play-button-a'),
   );
+  assert.match(entry('elements-play-button', 'a'), /selector: 'et-variant-tomflix-elements-play-button-a'/u);
 
   const choose = (name, mode) => chooseSubSketchMode({ designRoot, product, sketch: name, mode, write });
   assert.equal(choose(sketch, 'work-out').ok, false);
