@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation } from '@angular/core';
+import { Component } from '@angular/core';
 import { ButtonComponent, InputComponent } from '@ethlete/components';
 
 @Component({
@@ -15,10 +15,9 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
       </nav>
     </header>
   `,
-  encapsulation: ViewEncapsulation.None,
   imports: [ButtonComponent, InputComponent],
   styles: `
-    et-variant-kopfleiste-b header {
+    header {
       display: grid;
       grid-template-columns: 94px 1fr 94px;
       align-items: center;
@@ -34,7 +33,7 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
         sans-serif;
     }
 
-    et-variant-kopfleiste-b .wordmark {
+    .wordmark {
       color: var(--et-tone-text);
       font-size: 19px;
       font-weight: 800;
@@ -43,7 +42,7 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
       justify-self: center;
     }
 
-    et-variant-kopfleiste-b nav {
+    nav {
       grid-column: 1 / -1;
       grid-row: 2;
       display: grid;
@@ -51,19 +50,19 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
       border-top: 1px solid var(--et-surface-border);
     }
 
-    et-variant-kopfleiste-b nav a {
+    nav a {
       --et-button-padding: 3px 4px;
       --et-button-font-size: 11px;
       white-space: nowrap;
     }
 
-    et-variant-kopfleiste-b nav .active-film {
+    nav .active-film {
       border-radius: 0;
       box-shadow: inset 0 -2px var(--et-tone-text);
       color: var(--et-tone-text);
     }
 
-    et-variant-kopfleiste-b et-input {
+    et-input {
       padding: 5px 6px;
       border: 1px solid var(--et-surface-border);
       border-radius: 5px;
@@ -72,12 +71,8 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
       grid-row: 1;
     }
 
-    et-variant-kopfleiste-b et-input:focus-within {
+    et-input:focus-within {
       border-color: var(--et-tone-text);
-    }
-
-    et-variant-kopfleiste-b .et-input-native::placeholder {
-      color: var(--et-surface-text-muted);
     }
   `,
 })

@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation } from '@angular/core';
+import { Component } from '@angular/core';
 import { ButtonComponent } from '@ethlete/components';
 
 const SWATCHES = [
@@ -73,11 +73,10 @@ export const themes = {
       </div>
     </article>
   `,
-  encapsulation: ViewEncapsulation.None,
   imports: [ButtonComponent],
   host: { '[style]': 'paletteStyles' },
   styles: `
-    et-variant-farben-a {
+    :host {
       display: block;
       box-sizing: border-box;
       width: 280px;
@@ -90,13 +89,13 @@ export const themes = {
         sans-serif;
     }
 
-    et-variant-farben-a h4 {
+    h4 {
       margin: 0 0 12px;
       font-size: 19px;
       font-weight: 700;
     }
 
-    et-variant-farben-a .palette {
+    .palette {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
@@ -105,46 +104,46 @@ export const themes = {
       list-style: none;
     }
 
-    et-variant-farben-a .palette li {
+    .palette li {
       display: grid;
       gap: 2px;
       font-size: 11px;
     }
 
-    et-variant-farben-a .swatch {
+    .swatch {
       height: 23px;
       margin-bottom: 2px;
       border: 1px solid var(--tf-surface-3);
       border-radius: 4px;
     }
 
-    et-variant-farben-a code,
-    et-variant-farben-a .movie p {
+    code,
+    .movie p {
       color: var(--tf-text-muted);
     }
 
-    et-variant-farben-a .movie {
+    .movie {
       overflow: hidden;
       border-radius: 8px;
       background: var(--tf-surface-2);
     }
 
-    et-variant-farben-a .poster {
+    .poster {
       height: 88px;
       background: var(--tf-surface-3);
     }
 
-    et-variant-farben-a .movie-details {
+    .movie-details {
       padding: 12px;
     }
 
-    et-variant-farben-a .movie h5 {
+    .movie h5 {
       margin: 0;
       font-size: 15px;
       font-weight: 700;
     }
 
-    et-variant-farben-a .movie p {
+    .movie p {
       margin: 4px 0 12px;
     }
   `,

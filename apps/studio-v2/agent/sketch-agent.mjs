@@ -34,8 +34,8 @@ The project defaults to the current directory.
   ready --product <p> --sketch <id>
 
 1. Run create, then fill only template and styles in each direction.component.ts.
-   The shells have et-button and et-input available. Scope styles with template
-   classes that end in the direction key (badge-a); a new round renames them.
+   The shells have et-button and et-input available. Each direction has its own
+   style scope: style the host with :host and use any class name.
 2. Run wait in the background with completion notifications. It exits 0 for new work,
    or 2 on timeout. With no timeout, it waits until new work arrives.
    wait --once checks once without blocking (0 with open work, 2 without) for headless runs.
@@ -97,13 +97,12 @@ function writeText(file, content) {
 function directionSource({ product, sketch, key }) {
   const selector = `et-variant-${product}-${sketch}-${key}`.replace(/[^a-z0-9-]/giu, '-').toLowerCase();
 
-  return `import { Component, ViewEncapsulation } from '@angular/core';
+  return `import { Component } from '@angular/core';
 import { ButtonComponent, InputComponent } from '@ethlete/components';
 
 @Component({
   selector: '${selector}',
   template: \`\`,
-  encapsulation: ViewEncapsulation.None,
   imports: [ButtonComponent, InputComponent],
   styles: \`\`,
 })

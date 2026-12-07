@@ -129,7 +129,7 @@ test('create publishes three empty directions readable by Studio and compilable 
     const source = readFileSync(entry, 'utf8');
     assert.match(source, /template: ``/u);
     assert.match(source, /styles: ``/u);
-    assert.match(source, /encapsulation: ViewEncapsulation.None/u);
+    assert.doesNotMatch(source, /encapsulation/u);
     assert.match(source, /export default class/u);
     assert.doesNotMatch(source, /standalone:/u);
     assert.deepEqual(
@@ -296,7 +296,7 @@ test('addressed marks a note, then acknowledges the requested round and its note
   assert.ok(progress.stateOf(product, sketch).steps.includes('baut Feedback ein'));
 });
 
-test('a new round copies a direction with its key suffix renamed', (t) => {
+test('a new round copies a direction with its selector renamed and its classes kept', (t) => {
   const { designRoot, sketchFile } = copyProject(t);
   const dir = sketchDirOf(designRoot, product, sketch);
   const entry = (key) => join(dir, key, DIRECTION_ENTRY);
@@ -310,8 +310,7 @@ test('a new round copies a direction with its key suffix renamed', (t) => {
   const [key] = Object.entries(readJson(sketchFile).variantInfo).find(([, info]) => info.round === 'r2');
   const copy = readFileSync(entry(key), 'utf8');
   assert.match(copy, new RegExp(`selector: '[\\w-]+-${key}'`, 'u'));
-  assert.match(copy, new RegExp(`class="kopf-${key} lead-${key}"`, 'u'));
-  assert.doesNotMatch(copy, /-a\b(?!-)/u);
+  assert.match(copy, /class="kopf-a lead-a"/u);
 });
 
 test('ready refuses a red direction and hardcoded colours, then marks the sketch ready', (t) => {

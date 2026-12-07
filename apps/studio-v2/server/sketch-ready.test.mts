@@ -55,6 +55,25 @@ test('refuses fixed colours in CSS declarations and lists each affected directio
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 });
 
+test('refuses a direction whose styles leave its own scope', (context) => {
+  const { options, file, writeDirection } = sketchFixture(context);
+  writeDirection('a', '@Component({ encapsulation: ViewEncapsulation.None, styles: `.kopf { color: var(--x); }` })');
+  writeDirection('b', '@Component({ styles: `::ng-deep .kopf { color: var(--x); }` })');
+  writeDirection(
+    'c',
+    '@Component({ encapsulation: ViewEncapsulation.Emulated, styles: `.kopf { color: var(--x); }` })',
+  );
+
+  assert.deepEqual(markReady(options), {
+    ok: false,
+    reason: [
+      'Richtung a: encapsulation ViewEncapsulation.None teilt Stile mit den anderen Richtungen - lass es weg.',
+      'Richtung b: ::ng-deep teilt Stile mit den anderen Richtungen - lass es weg.',
+    ].join('\n'),
+  });
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
 test('allows a colour inside a var fallback', (context) => {
   const { options, writeDirection } = sketchFixture(context);
   writeDirection('a', '@Component({ styles: `.icon { fill: var(--x, #fff); }` })');

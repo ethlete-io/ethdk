@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation } from '@angular/core';
+import { Component } from '@angular/core';
 import { ButtonComponent, InputComponent } from '@ethlete/components';
 
 @Component({
@@ -15,10 +15,9 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
       <et-input type="search" placeholder="Titel suchen" aria-label="Titel suchen" />
     </header>
   `,
-  encapsulation: ViewEncapsulation.None,
   imports: [ButtonComponent, InputComponent],
   styles: `
-    et-variant-kopfleiste-c header {
+    header {
       display: grid;
       grid-template-columns: auto 1fr;
       align-items: center;
@@ -34,30 +33,30 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
         sans-serif;
     }
 
-    et-variant-kopfleiste-c .wordmark {
+    .wordmark {
       color: var(--et-tone-text);
       font-size: 19px;
       font-weight: 800;
       letter-spacing: -0.05em;
     }
 
-    et-variant-kopfleiste-c nav {
+    nav {
       display: flex;
       justify-content: flex-end;
     }
 
-    et-variant-kopfleiste-c nav a {
+    nav a {
       --et-button-padding: 3px 4px;
       --et-button-font-size: 11px;
       white-space: nowrap;
     }
 
-    et-variant-kopfleiste-c nav .active-film {
+    nav .active-film {
       color: var(--et-tone-text);
       font-weight: 700;
     }
 
-    et-variant-kopfleiste-c et-input {
+    et-input {
       padding: 5px 9px;
       border: 1px solid var(--et-surface-border);
       border-radius: 5px;
@@ -65,12 +64,8 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
       grid-column: 1 / -1;
     }
 
-    et-variant-kopfleiste-c et-input:focus-within {
+    et-input:focus-within {
       border-color: var(--et-tone-text);
-    }
-
-    et-variant-kopfleiste-c .et-input-native::placeholder {
-      color: var(--et-surface-text-muted);
     }
   `,
 })

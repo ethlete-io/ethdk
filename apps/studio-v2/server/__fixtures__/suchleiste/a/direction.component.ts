@@ -1,15 +1,14 @@
-import { Component, ViewEncapsulation } from '@angular/core';
+import { Component } from '@angular/core';
 import { ButtonComponent, InputComponent } from '@ethlete/components';
 
 @Component({
   selector: 'et-variant-tomflix-suchleiste-a',
   template: `
-    <form class="tf-sl-a" role="search" (submit)="$event.preventDefault()">
+    <form (submit)="$event.preventDefault()" class="tf-sl-a" role="search">
       <et-input class="tf-sl-a__input" placeholder="Filme und Serien suchen" ariaLabel="Suche" />
-      <button et-button type="submit" class="tf-sl-a__button">Suchen</button>
+      <button class="tf-sl-a__button" et-button type="submit">Suchen</button>
     </form>
   `,
-  encapsulation: ViewEncapsulation.None,
   imports: [ButtonComponent, InputComponent],
   styles: `
     .tf-sl-a {

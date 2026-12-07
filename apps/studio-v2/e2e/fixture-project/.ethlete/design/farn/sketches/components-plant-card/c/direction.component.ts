@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation } from '@angular/core';
+import { Component } from '@angular/core';
 import { ButtonComponent, CardComponent } from '@ethlete/components';
 
 @Component({
@@ -11,14 +11,13 @@ import { ButtonComponent, CardComponent } from '@ethlete/components';
       <button et-button type="button">In den Warenkorb</button>
     </et-card>
   `,
-  encapsulation: ViewEncapsulation.None,
   imports: [CardComponent, ButtonComponent],
   styles: `
-    et-variant-plant-card-c {
+    :host {
       display: block;
       width: 200px;
     }
-    et-variant-plant-card-c .photo {
+    .photo {
       aspect-ratio: 4 / 5;
       background: #3d5a3a;
     }

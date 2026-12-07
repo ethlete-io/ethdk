@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation } from '@angular/core';
+import { Component } from '@angular/core';
 import { BadgeComponent } from '@ethlete/components';
 
 @Component({
@@ -15,10 +15,9 @@ import { BadgeComponent } from '@ethlete/components';
       </p>
     </div>
   `,
-  encapsulation: ViewEncapsulation.None,
   imports: [BadgeComponent],
   styles: `
-    et-variant-filmkarte-a {
+    :host {
       display: block;
       box-sizing: border-box;
       width: 188px;
@@ -33,23 +32,23 @@ import { BadgeComponent } from '@ethlete/components';
         sans-serif;
     }
 
-    et-variant-filmkarte-a .poster {
+    .poster {
       aspect-ratio: 2 / 3;
       position: relative;
       background: var(--et-surface-next-background);
     }
 
-    et-variant-filmkarte-a .details {
+    .details {
       padding: 12px;
     }
 
-    et-variant-filmkarte-a h3 {
+    h3 {
       margin: 0;
       font-size: 17px;
       line-height: 1.15;
     }
 
-    et-variant-filmkarte-a p {
+    p {
       display: flex;
       align-items: center;
       gap: 8px;

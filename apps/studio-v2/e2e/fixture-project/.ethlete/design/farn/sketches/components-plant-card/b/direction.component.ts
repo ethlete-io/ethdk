@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation } from '@angular/core';
+import { Component } from '@angular/core';
 import { BadgeComponent, CardComponent } from '@ethlete/components';
 
 @Component({
@@ -11,14 +11,13 @@ import { BadgeComponent, CardComponent } from '@ethlete/components';
       <et-badge>Pflegeleicht</et-badge>
     </et-card>
   `,
-  encapsulation: ViewEncapsulation.None,
   imports: [CardComponent, BadgeComponent],
   styles: `
-    et-variant-plant-card-b {
+    :host {
       display: block;
       width: 200px;
     }
-    et-variant-plant-card-b .photo {
+    .photo {
       aspect-ratio: 4 / 5;
       background: #6b8f5a;
     }

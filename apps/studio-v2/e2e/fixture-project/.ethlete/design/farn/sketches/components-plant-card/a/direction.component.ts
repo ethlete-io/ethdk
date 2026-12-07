@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation } from '@angular/core';
+import { Component } from '@angular/core';
 
 @Component({
   selector: 'et-variant-plant-card-a',
@@ -7,14 +7,13 @@ import { Component, ViewEncapsulation } from '@angular/core';
     <h3>Monstera deliciosa</h3>
     <p>24,90 €</p>
   `,
-  encapsulation: ViewEncapsulation.None,
   styles: `
-    et-variant-plant-card-a {
+    :host {
       display: block;
       width: 200px;
       font: 14px sans-serif;
     }
-    et-variant-plant-card-a .photo {
+    .photo {
       aspect-ratio: 4 / 5;
       background: #4f6b45;
     }

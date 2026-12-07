@@ -87,6 +87,15 @@ export const hardCodedColoursOf = (source: string): string[] => [
   ),
 ];
 
+export const sharedStylesOf = (source: string): string[] => {
+  const encapsulation = /\bencapsulation\s*:\s*([\w.]+)/u.exec(source)?.[1];
+
+  return [
+    ...(encapsulation && encapsulation !== 'ViewEncapsulation.Emulated' ? [`encapsulation ${encapsulation}`] : []),
+    ...(cssOf(source).some((css) => css.includes('::ng-deep')) ? ['::ng-deep'] : []),
+  ];
+};
+
 export const markReady = (options: {
   designRoot: string;
   product: string;
@@ -121,9 +130,13 @@ export const markReady = (options: {
 
   for (const [key, sourceFile] of entries) {
     const typeError = typeErrors.get(sourceFile);
-    const colours = hardCodedColoursOf(readFileSync(sourceFile, 'utf8'));
+    const source = readFileSync(sourceFile, 'utf8');
+    const colours = hardCodedColoursOf(source);
+    const shared = sharedStylesOf(source);
 
     if (typeError) reasons.push(`Richtung ${key}: Typfehler ${typeError}`);
+    if (shared.length)
+      reasons.push(`Richtung ${key}: ${shared.join(', ')} teilt Stile mit den anderen Richtungen - lass es weg.`);
     if (colours.length) reasons.push(`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`);
   }
 

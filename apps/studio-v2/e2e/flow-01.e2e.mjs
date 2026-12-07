@@ -35,15 +35,14 @@ const CASES = [
 
 const EXPECTED_STEPS = ['startet Runde 2', 'baut Feedback ein', 'zeichnet d'];
 
-const drawnDirection = (product) => `import { Component, ViewEncapsulation } from '@angular/core';
+const drawnDirection = (product, key = 'd', indent = 16) => `import { Component } from '@angular/core';
 
 @Component({
-  selector: 'et-variant-round-two-d',
-  template: '<p class="round-two">Runde 2 ${product} d</p>',
-  encapsulation: ViewEncapsulation.None,
-  styles: 'et-variant-round-two-d { display: block; padding: 16px; font: 14px sans-serif; }',
+  selector: 'et-variant-round-two-${key}',
+  template: '<p class="round-two">Runde 2 ${product} ${key}</p>',
+  styles: ':host { display: block; font: 14px sans-serif; } .round-two { padding-left: ${indent}px; }',
 })
-export default class RoundTwoDComponent {}
+export default class RoundTwoComponent {}
 `;
 
 const brokenDirection = `import { Component } from '@angular/core';
@@ -226,6 +225,17 @@ const playCase = async (page, testCase, index) => {
     `${product}: progress steps ${EXPECTED_STEPS.join(' | ')}`,
   );
   expect(true, `${product}: progress steps ${EXPECTED_STEPS.join(' | ')}`);
+  if (index === 0) {
+    writeFileSync(join(dir, 'e', 'direction.component.ts'), drawnDirection(product, 'e', 40));
+    const cellE = page.locator('et-direction-cell[data-direction="e"]');
+    await cellE.getByText(`Runde 2 ${product} e`).waitFor();
+    const indentOf = (cell) => cell.locator('.round-two').evaluate((p) => getComputedStyle(p).paddingLeft);
+    const indents = [await indentOf(cellD), await indentOf(cellE)];
+    expect(
+      indents.join(' ') === '16px 40px',
+      `${product}: d and e share the class round-two and keep their own style (${indents.join(' ')})`,
+    );
+  }
 
   const ready = agent('ready', '--product', product, '--sketch', testCase.sketch);
   const status = readJson(join(dir, 'sketch.json')).status;

@@ -32,6 +32,10 @@ export default [
       '@angular-eslint/no-output-on-prefix': 'error',
     },
   },
+  {
+    files: ['**/direction.component.ts'],
+    rules: { 'ethlete/require-view-encapsulation-none': 'off' },
+  },
   ethlete.configs.recommendedTemplate,
   ethlete.configs.recommendedSpec,
 ];
