@@ -156,6 +156,36 @@ export type SketchReference = {
   by: string;
 };
 
+export type SketchMigrationEntry = {
+  page: string;
+  drawing: string;
+  to?: { kind: 'sub-part'; part: string } | { kind: 'switch'; name: string; value: string } | { kind: 'checker' };
+};
+
+const isMigrationTarget = (to: unknown) => {
+  if (to === undefined) return true;
+  if (typeof to !== 'object' || to === null) return false;
+
+  const entry = to as Record<string, unknown>;
+
+  return (
+    (entry['kind'] === 'sub-part' && typeof entry['part'] === 'string') ||
+    (entry['kind'] === 'switch' && typeof entry['name'] === 'string' && typeof entry['value'] === 'string') ||
+    entry['kind'] === 'checker'
+  );
+};
+
+const isMigration = (value: unknown) =>
+  Array.isArray(value) &&
+  value.every(
+    (entry: unknown) =>
+      typeof entry === 'object' &&
+      entry !== null &&
+      typeof (entry as Record<string, unknown>)['page'] === 'string' &&
+      typeof (entry as Record<string, unknown>)['drawing'] === 'string' &&
+      isMigrationTarget((entry as Record<string, unknown>)['to']),
+  );
+
 export type SketchFile = {
   target: string;
   /** Every part the sketch targets, `target` first; absent on a sketch with one target. */
@@ -214,6 +244,8 @@ export type SketchFile = {
   recommended?: string;
   /** Set from the user's "Neue Runde" until the agent starts a round with `sketch variant --round`. */
   roundRequest?: SketchRoundRequest;
+  /** Every drawing of a merged page with more than one, as `sketch new` listed them; ready refuses until each is sorted. */
+  migration?: SketchMigrationEntry[];
 };
 
 export type SketchCreatedBy = { cmd: string; session?: string };
@@ -835,6 +867,8 @@ const sketchIn = (options: { product: string; dir: string; variants?: string[] }
     (typeof parsed.roundRequest?.requestedAt !== 'string' || !isStringList(parsed.roundRequest.comments))
   )
     return `${file}: roundRequest must be { requestedAt, comments: string[] }`;
+  if (parsed.migration !== undefined && !isMigration(parsed.migration))
+    return `${file}: migration must be a list of { page, drawing, to?: { kind: sub-part, part } | { kind: switch, name, value } | { kind: checker } }`;
   if (parsed.createdBy !== undefined && !isCreatedBy(parsed.createdBy))
     return `${file}: createdBy must be { cmd: string, session?: string }`;
   if (parsed.baselineTree !== undefined && (typeof parsed.baselineTree !== 'string' || !parsed.baselineTree))
@@ -1005,6 +1039,7 @@ const sketchFileOf = (sketch: Sketch): SketchFile => ({
   ...(sketch.freshReview ? { freshReview: sketch.freshReview } : {}),
   ...(sketch.recommended ? { recommended: sketch.recommended } : {}),
   ...(sketch.roundRequest ? { roundRequest: sketch.roundRequest } : {}),
+  ...(sketch.migration && sketch.migration.length > 0 ? { migration: sketch.migration } : {}),
 });
 
 type Fields = Record<string, unknown>;

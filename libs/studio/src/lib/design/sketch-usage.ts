@@ -26,6 +26,7 @@ export const SKETCH_COMMAND_NAMES = [
   'reopen',
   'recommend',
   'sub-part',
+  'migrate',
 ] as const;
 
 export type SketchCommandName = (typeof SKETCH_COMMAND_NAMES)[number];
@@ -102,6 +103,8 @@ const NOTE_HELP: Record<string, string> = {
 export const COMMAND_HELP: Record<string, string> = {
   pick: 'picks the variant and merges it at once, as one step; it takes no --note',
   merge: 'merges the variant the user picked in Studio; to pick one yourself, run sketch pick',
+  migrate:
+    'sorts one drawing of a merged page the sketch migrates (sketch new lists them): to the sub-part it changes, to a switch value of the page, or to the checker only; ready refuses while one is unsorted or its sub-part has not merged',
 };
 
 /** The command's summary and one line per flag the usage line names, for `sketch <command> --help`. */
@@ -142,6 +145,7 @@ export const WRITES = new Set([
   'discard',
   'recommend',
   'sub-part',
+  'migrate',
   'reject',
   'reopen',
 ]);

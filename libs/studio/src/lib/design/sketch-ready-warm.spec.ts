@@ -111,6 +111,8 @@ describe('sketch ready in the resident', { timeout: 120_000 }, () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     expect(await write('new', 'pages/home', '--variants', 'a', '--note', 'n', '--product', 'acme')).toBe(0);
+    expect(await write('migrate', 'pages/home', 'default', 'checker', '--product', 'acme')).toBe(0);
+    expect(await write('migrate', 'pages/home', 'empty', 'checker', '--product', 'acme')).toBe(0);
     expect(await write('ready', 'pages/home', '--product', 'acme')).toBe(0);
     expect(vi.mocked(sketchRegionCheckOf)).toHaveBeenCalledWith(expect.objectContaining({ start: harness }));
   });
@@ -139,6 +141,8 @@ describe('sketch ready in the resident', { timeout: 120_000 }, () => {
     });
 
     expect(await write('new', 'pages/home', '--variants', 'a', '--note', 'n', '--product', 'acme')).toBe(0);
+    expect(await write('migrate', 'pages/home', 'default', 'checker', '--product', 'acme')).toBe(0);
+    expect(await write('migrate', 'pages/home', 'empty', 'checker', '--product', 'acme')).toBe(0);
     expect(await write('ready', 'pages/home', '--product', 'acme')).toBe(0);
   });
 
@@ -152,6 +156,8 @@ describe('sketch ready in the resident', { timeout: 120_000 }, () => {
     vi.mocked(renderIssuesOf).mockClear();
 
     expect(await write('new', 'pages/home', '--variants', 'a', '--note', 'n', '--product', 'acme')).toBe(0);
+    expect(await write('migrate', 'pages/home', 'default', 'checker', '--product', 'acme')).toBe(0);
+    expect(await write('migrate', 'pages/home', 'empty', 'checker', '--product', 'acme')).toBe(0);
     expect(await write('ready', 'pages/home', '--product', 'acme')).toBe(0);
     expect(vi.mocked(renderIssuesOf).mock.calls[0]?.[0].jobs).toEqual([
       expect.objectContaining({ unchanged: expect.objectContaining({ 'pages/home': ['default', 'empty'] }) }),

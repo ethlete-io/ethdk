@@ -48,6 +48,7 @@ export const SKETCH_USAGE = [
   'sketch reject <layer>/<name> --variant <key> [--reason <text>] --by designer [--product <name>]',
   'sketch reopen <layer>/<name> --variant <key> [--reason <text>] --by <model id | designer> [--product <name>]',
   'sketch recommend <layer>/<name> --variant <key> --by <model id> [--product <name>]',
+  'sketch migrate <layer>/<name> <drawing> sub-part <layer>/<name> | switch <name>=<value> | checker --by <model id> [--product <name>]',
   'sketch sub-part <layer>/<name> <layer>/<name>[,<layer>/<name>…] [<difference>] --variant <key> [--not-rebuild-of <holder>:<name>] [--remove] [--override --reason <why> | --into-base | --product-only --reason <why>] --by <model id> [--product <name>]',
 ];
 

@@ -21,6 +21,13 @@ import { frameBudgetWarningsOf } from './system/sketch/frame-budget';
 import { pageDrawingProblemsOf } from './system/sketch/page-drawings';
 import { pageSwitchProblemsOf } from './system/sketch/page-switches';
 import {
+  migrationLinesOf,
+  migrationOf,
+  migrationRefusalLinesOf,
+  migrationSwitchProblemsOf,
+  sortedMigrationOf,
+} from './system/sketch/page-migration';
+import {
   dropAtRest,
   overrideBudgetProblemOf,
   removedAtRestLineOf,
@@ -485,11 +492,20 @@ const opened = (context: Context) => {
 const created = async (context: Context) => {
   const code = opened(context);
 
-  if (code !== 0 || !context.args.flags.has('--ready')) return code;
+  if (code !== 0) return code;
 
   const found = productAndSketchOf({ ...context, args: { ...context.args, positional: [openedTargetOf(context)] } });
 
   if (typeof found === 'string') return fail(found);
+
+  const migration = await migrationOf({ ...context, product: found.product, targets: found.sketch.targets });
+
+  if (migration.length > 0) {
+    writeSketchFile({ ...found.sketch, migration }, { base: found.sketch });
+    migrationLinesOf({ ...found.sketch, migration }).forEach((line) => console.log(line));
+  }
+
+  if (!context.args.flags.has('--ready')) return 0;
 
   const again = { ...context, args: { ...context.args, positional: [found.sketch.target] } };
 
@@ -1850,6 +1866,7 @@ const variantGateProblemsOf = async (options: {
   ...options.problems,
   ...(await pageDrawingProblemsOf(options)),
   ...(await pageSwitchProblemsOf(options)),
+  ...(await migrationSwitchProblemsOf(options)),
   ...(options.formatProblems ?? formatProblemsOf(options)),
   ...unusedInVariantOf(options),
 ];
@@ -2017,6 +2034,14 @@ const readyRefusalOf = async (
       `${stale.map((problem) => problem.line).join('\n')}\n${sketch.target} is stale${commit ? ` (base changed in ${commit})` : ''} - rebase it before ready`,
     );
   }
+
+  const unsorted = migrationRefusalLinesOf({ product, sketch });
+
+  if (unsorted.length > 0)
+    return readyRefused(
+      { product, sketch },
+      `${unsorted.join('\n')}\n${sketch.target} migrates a page with more than one drawing - sort every drawing before ready`,
+    );
 
   const found = variantProblemsOf({ product, sketch, unowned });
 
@@ -3099,6 +3124,30 @@ const subPartsMarked = (context: Context) =>
     return 0;
   });
 
+const migrated = (context: Context) =>
+  withSketch(context, ({ sketch }) => {
+    const [, drawing, ...words] = context.args.positional;
+
+    if (!drawing) return fail(`usage: ${SKETCH_USAGE.find((line) => line.startsWith('sketch migrate '))}`);
+
+    const migration = sortedMigrationOf({ sketch, drawing, words });
+
+    if (typeof migration === 'string') return fail(migration);
+
+    const changed = JSON.stringify(migration) !== JSON.stringify(sketch.migration);
+    const { readyContent: _readyContent, mergeHold: _mergeHold, ...unready } = sketch;
+    const reopened = changed && sketch.status === 'ready';
+
+    writeSketchFile(
+      { ...(reopened ? { ...unready, status: 'in progress' as const } : sketch), migration },
+      { base: sketch },
+    );
+    if (reopened) console.log(`${sketch.target} was ready; its migration list changed - back to in progress`);
+    migrationLinesOf({ ...sketch, migration }).forEach((line) => console.log(line));
+
+    return 0;
+  });
+
 const referenceRecorded = (context: Context) =>
   withSketch(context, ({ product, sketch }) => {
     const pair = context.args.positional[1];
@@ -3168,6 +3217,7 @@ const COMMANDS: Record<SketchCommandName, (context: Context) => number | Promise
   reopen: judged('reopen'),
   recommend: recommended,
   'sub-part': subPartsMarked,
+  migrate: migrated,
 };
 
 /**

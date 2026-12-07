@@ -725,6 +725,10 @@ describe('designSketch', { timeout: 120_000 }, () => {
       const source = readFileSync(variant, 'utf8');
       const message = 'add a page switch value or add the case to the sub-part it changes';
 
+      if (drawings === 2)
+        for (const drawing of ['default', 'empty'])
+          expect(await write(target, 'migrate', 'pages/home', drawing, 'checker', '--product', 'acme')).toBe(0);
+
       expect(await write(target, 'ready', 'pages/home', '--product', 'acme')).toBe(0);
 
       const withDrawing = source
