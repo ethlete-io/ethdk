@@ -19,7 +19,7 @@ import {
 import { themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { markReady } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
-import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
+import { DIRECTION_ENTRY, SKETCH_VERSION, isCurrentSketch } from '../server/sketch-store.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {{ designRoot: string; product?: string }} WorkOptions */
@@ -147,6 +147,7 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
     }
 
     writeJson(join(sketchDir, 'sketch.json'), {
+      version: SKETCH_VERSION,
       target,
       status: 'in progress',
       createdAt: new Date().toISOString(),
@@ -162,7 +163,7 @@ function createSketch({ designRoot, product, layer, name, directions = 'a,b,c' }
   const ready = subdirectories(join(designRoot, product, 'sketches')).filter(
     (id) =>
       id !== sketch &&
-      existsSync(join(sketchDirOf(designRoot, product, id), 'sketch.json')) &&
+      isCurrentSketch(join(sketchDirOf(designRoot, product, id), 'sketch.json')) &&
       isReady(designRoot, product, id),
   );
   console.log(
@@ -188,7 +189,7 @@ function openWork({ designRoot, product }) {
     for (const sketch of subdirectories(join(designRoot, name, 'sketches'))) {
       const dir = sketchDirOf(designRoot, name, sketch);
       const file = join(dir, 'sketch.json');
-      if (!existsSync(file)) continue;
+      if (!isCurrentSketch(file)) continue;
 
       const json = /** @type {SketchJson} */ (readJson(file));
       const label = `${name}/${sketch}`;
