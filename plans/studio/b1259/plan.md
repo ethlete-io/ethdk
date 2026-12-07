@@ -46,6 +46,17 @@ A fresh agent draws timeline and chat (tomflix-briefs.md), word for word, same m
 run. Baseline with the CLI built before G0; proof with G0-G2. Reported as "ready for Tom: open <sketch> in Studio";
 Tom judges the fit himself.
 
+## Visible design (V)
+
+Track 2, one designer, against flow-spec.md. Each V is a Studio sketch Tom judges.
+
+- V1 case-switches: one render with the part's real inputs as switches (done to r2 d).
+- V2 case-fan: fan one axis as rows, a second as columns (r1 drawn).
+- V3 finding "Zeigen": each check finding sets the switches to its case (flow-spec "Worked view").
+- V4 merge view of a shared part: only changed cases as label | vorher | nachher, equal cases listed, every embedding
+  page vorher/nachher, "ändert sich mit" in the tree (flow-spec "Shared parts").
+- V5 widths: pick per width, the worked page "frei" slider with breakpoint ticks (flow-spec "Widths").
+
 ## Rule audit
 
 All 113 rules classified (helps any product / Studio-only or single case / redundant once G0-G2 exist), one-line
