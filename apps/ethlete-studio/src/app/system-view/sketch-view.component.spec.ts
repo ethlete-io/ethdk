@@ -1,4 +1,4 @@
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { WritableSignal, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideColorThemesWithTailwind4 } from '@ethlete/core';
@@ -1462,6 +1462,46 @@ describe('SketchViewComponent', () => {
     expect(failing.classList.contains('invisible')).toBe(false);
     expect(badge()).toBe('waiting');
     expect(buttonNamed(root, SKETCHES_LABELS.merge)?.disabled).toBe(false);
+  });
+
+  it('keeps the status when a scroll mounts a frame that never drew, after every live frame drew', async () => {
+    const states = Array.from({ length: 8 }, (_, index) => `s${index}`);
+    const { fixture, root } = await render(
+      {
+        ...ROUNDED,
+        decision: undefined,
+        direction: { variant: 'b', decidedAt: '2026-10-27T10:00:00Z' },
+        report: null,
+        targets: ['a', 'b'].map((variant) => ({ variant, states, interactions: [], unchanged: [] })),
+      },
+      noComments,
+      { ...CARD, states },
+    );
+    const frames = () => [...root.querySelectorAll<HTMLIFrameElement>('iframe[data-state]')];
+    const badge = () => root.querySelector('[data-sk-toolbar] [data-sk-status]')?.getAttribute('data-sk-status');
+    const reportAll = async () => {
+      for (const frame of frames())
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            source: frame.contentWindow,
+            data: { type: 'design-explore:height', height: 80 },
+          }),
+        );
+      await settle(fixture);
+    };
+
+    await reportAll();
+
+    expect(badge()).toBe('waiting');
+
+    const mounted = new Set(frames().map((frame) => `${frame.dataset['variant']} ${frame.dataset['state']}`));
+    const scrolledTo = states.map((state) => `b ${state}`).find((key) => !mounted.has(key))!;
+
+    (fixture.componentInstance['activeShot'] as WritableSignal<string | null>).set(scrolledTo);
+    await settle(fixture);
+
+    expect(frames().length).toBe(mounted.size + 1);
+    expect(badge()).toBe('waiting');
   });
 
   it('shows the port after a merge as zeichnet, without the merged parts or the time in the toolbar', async () => {

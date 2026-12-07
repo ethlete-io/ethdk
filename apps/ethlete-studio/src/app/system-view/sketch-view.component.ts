@@ -858,13 +858,24 @@ export class SketchViewComponent {
     );
   });
 
+  private renderProgress = computed(() => ({
+    revision: this.revision(),
+    drawn: this.renderState().state === 'drawn' && this.shotFrames().length > 0,
+  }));
+
+  private renderDrawn = linkedSignal<{ revision: number; drawn: boolean }, boolean>({
+    source: this.renderProgress,
+    computation: ({ revision, drawn }, previous) =>
+      drawn || (previous !== undefined && previous.source.revision === revision && previous.value),
+  });
+
   protected sketchStatus = computed<SketchStatus>(() => {
     if (this.variantStates().drawing.size > 0) return 'drawing';
     if (this.sketch().hold) return 'paused';
 
     if (this.sketch().status !== 'ready' || this.sketch().readyRefusal) return 'not-ready';
     if (this.renderState().state === 'failed') return 'failed';
-    if (this.renderState().state === 'drawing') return 'drawing';
+    if (!this.renderDrawn() && this.renderState().state === 'drawing') return 'drawing';
 
     return 'waiting';
   });
