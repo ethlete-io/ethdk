@@ -40,6 +40,22 @@ an open point is marked OPEN.
   a step or for one product only is reverted, not patched.
 - Second product case after Tom confirms tomflix: Terminbuchung einer Arztpraxis (light, form-heavy).
 
-## OPEN
+- Checks live only where something already runs: (1) the compiler on render (allowed imports, type errors, shown in
+  the cell), (2) "bereit" (lint, for example hardcoded colours), (3) the one e2e on tomflix and Farn in the normal CI,
+  plus one lint rule in the normal lint: no product name in tool code. No new hook, pre-commit step or CI job. A rule
+  that fits none of these is marked "trust only" below, and Tom looks there himself. No review agent per commit: doc
+  reads each builder commit's file list against this plan and opens a diff only for a suspicious path. A violation is
+  reverted; a check is added only if it fits one of the three places.
 
-- Q14: what a "check" is, without hook, pre-commit or CI spam and without burning tokens.
+## Trust only
+
+- Copy only what flow 01 needs from the old app.
+- Nothing from the flow prototypes in the UI.
+- A feature names its flow-spec step.
+
+## Slices
+
+1. Builder, max 1 h: a minimal new app renders one variant component of each tomflix case live through
+   `@oxc-angular/vite`; an edit of the variant file shows in the cell without reload. Report: time per recompile, peak
+   memory, what failed. Fallback JIT only if oxc fails.
+2. Parallel (Codex): the old Studio e2e shards leave CI; CI (Next) green; push.
