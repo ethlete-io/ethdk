@@ -57,8 +57,10 @@ an open point is marked OPEN.
 - Agent entry (Tom 07.12.): Studio writes one line into the opened project's `AGENTS.md` that names a short command
   (`<cmd> --help`); the agent finds the tool from there. No skill, no other text. Tom then only asks for a part.
 
-- Frames apart (Tom 07.12.): each direction renders in its own iframe; the Studio app never imports a direction
-  file, so an agent write reloads at most that one cell, never the app.
+- Cells apart, no iframes (Tom 07.12., replaces "frames apart"): the app loads each direction by dynamic import
+  outside Vite's HMR graph (the plugin returns [] from hotUpdate for direction files and sends its own event; the
+  cell re-imports and re-creates). An agent write reloads only that cell, never the app. Per-cell error handling
+  shows a broken direction in its cell. No Shadow DOM, no frames, no sizes or shots for cells.
 
 ## Look pass (after flow 01, not built now)
 
