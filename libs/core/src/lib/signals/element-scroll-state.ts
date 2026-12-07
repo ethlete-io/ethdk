@@ -1,7 +1,7 @@
-import { ElementRef, Signal, computed, effect, inject } from '@angular/core';
+import { ElementRef, NgZone, Signal, computed, effect, inject, linkedSignal } from '@angular/core';
 import { equal } from '../utils/comparison';
 import { SignalElementBindingType, buildElementSignal, firstElementSignal } from './element';
-import { NullableElementDimensions, signalElementDimensions } from './element-dimensions';
+import { NullableElementDimensions, createElementDimensions } from './element-dimensions';
 import { signalElementMutations } from './element-mutations';
 import { signalIsRendered } from './render-utils';
 
@@ -10,12 +10,8 @@ export type SignalElementScrollStateOptions = {
   initialScrollPosition?: Signal<ScrollToOptions | null>;
 
   /**
-   * What the underlying `MutationObserver` watches for - a proxy for "the content may have changed size, so
-   * re-measure whether it still overflows". The default is deliberately broad.
-   *
-   * Narrow it wherever the consumer knows better. `attributes: true` means every inline style or class write
-   * anywhere in the subtree re-runs the measurement, and the measurement reads `scrollWidth`/`scrollHeight`
-   * - so a descendant written to per animation frame buys a forced layout per frame.
+   * Which DOM mutations request a new scroll measurement. Narrow these options when only some mutations
+   * can affect overflow.
    */
   mutations?: MutationObserverInit;
 };
@@ -29,21 +25,53 @@ export type ElementScrollState = {
   elementDimensions: NullableElementDimensions;
 };
 
-const areScrollStatesEqual = (a: ElementScrollState, b: ElementScrollState) => {
-  return (
-    a.canScroll === b.canScroll &&
-    a.canScrollHorizontally === b.canScrollHorizontally &&
-    a.canScrollVertically === b.canScrollVertically &&
-    equal(a.elementDimensions, b.elementDimensions)
-  );
-};
-
 export const signalElementScrollState = (el: SignalElementBindingType, options?: SignalElementScrollStateOptions) => {
+  const zone = inject(NgZone);
   const elements = buildElementSignal(el);
   const observedEl = firstElementSignal(elements);
-  const elementDimensions = signalElementDimensions(elements);
   const elementMutations = signalElementMutations(elements, options?.mutations ?? DEFAULT_SCROLL_STATE_MUTATIONS);
   const isRendered = signalIsRendered();
+  const emptyDimensions = createElementDimensions(null);
+  const dimensions = linkedSignal({
+    source: () => observedEl().currentElement,
+    computation: () => emptyDimensions,
+    equal: (a, b) =>
+      equal(a.client, b.client) &&
+      equal(a.scroll, b.scroll) &&
+      equal(a.offset, b.offset) &&
+      equal(a.rect?.(), b.rect?.()),
+  });
+
+  const measure = (element: HTMLElement) => {
+    if (observedEl().currentElement !== element) return;
+
+    const snapshot = createElementDimensions(element, element.getBoundingClientRect());
+    zone.run(() => dimensions.set(snapshot));
+  };
+
+  const resizeObserver =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(([entry]) => {
+          if (entry) measure(entry.target as HTMLElement);
+        });
+
+  effect((onCleanup) => {
+    if (!isRendered()) return;
+
+    const element = observedEl().currentElement;
+    elementMutations();
+    if (!element) return;
+
+    if (resizeObserver) {
+      // Re-observing requests a delivery even when a mutation changes overflow without resizing the element.
+      resizeObserver.observe(element);
+      onCleanup(() => resizeObserver.unobserve(element));
+    } else if (typeof requestAnimationFrame !== 'undefined') {
+      const frame = requestAnimationFrame(() => measure(element));
+      onCleanup(() => cancelAnimationFrame(frame));
+    }
+  });
 
   const initialScrollPosition = options?.initialScrollPosition;
 
@@ -62,36 +90,19 @@ export const signalElementScrollState = (el: SignalElementBindingType, options?:
     });
   }
 
-  const notScrollable = (dimensions: NullableElementDimensions) => ({
-    canScroll: false,
-    canScrollHorizontally: false,
-    canScrollVertically: false,
-    elementDimensions: dimensions,
+  return computed<ElementScrollState>(() => {
+    const elementDimensions = isRendered() ? dimensions() : emptyDimensions;
+    const { client, scroll } = elementDimensions;
+    const canScrollHorizontally = !!client && !!scroll && scroll.width > client.width;
+    const canScrollVertically = !!client && !!scroll && scroll.height > client.height;
+
+    return {
+      canScroll: canScrollHorizontally || canScrollVertically,
+      canScrollHorizontally,
+      canScrollVertically,
+      elementDimensions,
+    };
   });
-
-  return computed<ElementScrollState>(
-    () => {
-      const element = observedEl().currentElement;
-      const dimensions = elementDimensions();
-
-      elementMutations();
-
-      if (!element || !isRendered()) return notScrollable(dimensions);
-
-      const { scrollWidth, scrollHeight, clientHeight, clientWidth } = element;
-
-      const canScrollHorizontally = scrollWidth > clientWidth;
-      const canScrollVertically = scrollHeight > clientHeight;
-
-      return {
-        canScroll: canScrollHorizontally || canScrollVertically,
-        canScrollHorizontally,
-        canScrollVertically,
-        elementDimensions: dimensions,
-      };
-    },
-    { equal: (a, b) => areScrollStatesEqual(a, b) },
-  );
 };
 
 export const signalHostElementScrollState = () => signalElementScrollState(inject<ElementRef<HTMLElement>>(ElementRef));
