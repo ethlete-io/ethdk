@@ -52,6 +52,8 @@ export const PARSED_PART_FIELDS = [
   'dataStates',
   'groups',
   'viewports',
+  'switches',
+  'impossible',
 ] as const;
 
 type ParsedPartField = (typeof PARSED_PART_FIELDS)[number];
@@ -414,6 +416,75 @@ const literalOf = (node: ts.Expression | undefined) =>
   node && (loadTypeScript().isStringLiteral(node) || loadTypeScript().isNoSubstitutionTemplateLiteral(node))
     ? node.text
     : null;
+
+type SwitchLiteral = string | number | boolean;
+
+const switchLiteralOf = (node: ts.Expression): SwitchLiteral | undefined => {
+  const typescript = loadTypeScript();
+
+  if (typescript.isStringLiteral(node) || typescript.isNoSubstitutionTemplateLiteral(node)) return node.text;
+  if (typescript.isNumericLiteral(node)) return Number(node.text);
+  if (node.kind === typescript.SyntaxKind.TrueKeyword) return true;
+  if (node.kind === typescript.SyntaxKind.FalseKeyword) return false;
+
+  return undefined;
+};
+
+const literalRecordOf = (node: ts.Expression | undefined, valueOf: (value: ts.Expression) => unknown) => {
+  if (!node || !loadTypeScript().isObjectLiteralExpression(node)) return null;
+
+  const entries = node.properties.map((property) => {
+    const name = loadTypeScript().isPropertyAssignment(property) ? nameOf(property.name) : null;
+    const value =
+      name !== null && loadTypeScript().isPropertyAssignment(property) ? valueOf(property.initializer) : undefined;
+
+    return value === undefined || name === null ? null : ([name, value] as const);
+  });
+
+  return entries.every((entry) => entry !== null) ? Object.fromEntries(entries) : null;
+};
+
+/**
+ * The `switches` of a part file, read without running it: `{}` without the field, `null` when it or one of its value
+ * lists is not written as literals.
+ */
+export const switchesOf = (source: string): Record<string, SwitchLiteral[]> | null => {
+  const { definition } = definitionOf(source);
+  const switches = definition ? fieldOf(definition, 'switches') : undefined;
+
+  if (!switches) return {};
+
+  return literalRecordOf(switches.initializer, (values) => {
+    if (!loadTypeScript().isArrayLiteralExpression(values)) return undefined;
+
+    const literals = values.elements.map(switchLiteralOf);
+
+    return literals.every((value) => value !== undefined) ? literals : undefined;
+  }) as Record<string, SwitchLiteral[]> | null;
+};
+
+/**
+ * The `impossible` entries of a part file, read without running it: `[]` without the field, `null` when it is not an
+ * array of `{ when: { … }, reason: '…' }` literals.
+ */
+export const impossibleOf = (source: string): { when: Record<string, SwitchLiteral>; reason: string }[] | null => {
+  const { definition } = definitionOf(source);
+  const impossible = definition ? fieldOf(definition, 'impossible')?.initializer : undefined;
+
+  if (!impossible) return [];
+  if (!loadTypeScript().isArrayLiteralExpression(impossible)) return null;
+
+  const entries = impossible.elements.map((element) => {
+    if (!loadTypeScript().isObjectLiteralExpression(element)) return null;
+
+    const when = literalRecordOf(propertyOf(element, 'when')?.initializer, switchLiteralOf);
+    const reason = literalOf(propertyOf(element, 'reason')?.initializer);
+
+    return when && reason !== null ? { when: when as Record<string, SwitchLiteral>, reason } : null;
+  });
+
+  return entries.every((entry) => entry !== null) ? entries : null;
+};
 
 /**
  * The motions a part file writes in `definePart({ motions: { … } })` with the `from` and `to` it gives as string

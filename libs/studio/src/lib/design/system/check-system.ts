@@ -84,6 +84,7 @@ import { directEditPendingOf } from './rules/direct-edit-pending';
 import { topLevelAwaitsOf } from './rules/top-level-await';
 import { badSkipsOf } from './rules/skips';
 import { badMotionsOf, badUnreachableOf, hardCodedMotionOf, scriptedMotionOf } from './rules/motion';
+import { switchProblemsOf } from './rules/switches';
 import { goneSketchCommentWarningsOf, staleCommentsOf, staleNotesOf } from './rules/stale-comment';
 import { gluedInterpolationsOf } from './rules/glued-interpolation';
 import { undefinedClassesOf } from './rules/undefined-class';
@@ -135,6 +136,7 @@ const RULES = [
   scriptedMotionOf,
   badMotionsOf,
   badUnreachableOf,
+  switchProblemsOf,
   badSkipsOf,
   hardCodedMotionOf,
   staleCommentsOf,

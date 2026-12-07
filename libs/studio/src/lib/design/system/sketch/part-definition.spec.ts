@@ -139,6 +139,8 @@ describe('PARSED_PART_FIELDS', () => {
       dataStates: { loading: 'rest', error: 'rest', empty: 'rest' },
       groups: [{ label: 'All', states: ['rest', 'open'] }],
       viewports: { open: { height: 600 } },
+      switches: { open: [false, true] },
+      impossible: [{ when: { open: true }, reason: 'Opens only by hand.' }],
       render: () => ({ body: '<div></div>', styles: '' }),
     });
 

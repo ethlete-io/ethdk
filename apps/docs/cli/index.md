@@ -164,6 +164,13 @@ marks a pair no user reaches; `et design check` fails with `MOTION-UNREACHABLE-S
 `MOTION-UNREACHABLE-LITERAL` for an unknown state, an empty reason or a value that is no literal, and with `MOTION-UNREACHABLE-REACHABLE` when a pair marked unreachable also has a motion.
 A part whose states all switch without motion declares `instant: 'reason'` instead of listing every pair: it covers every pair of different states (a loop in an ongoing-work state is still asked for), `et design check` fails with `MOTION-INSTANT` when the value is no non-empty string literal, and `design sketch ready` prints `NOTE <sketch> <variant>: <part> declares instant state switches` for each variant that declares it. Keep `unreachable` for pairs no user reaches.
 
+`switches: { size: ['sm', 'md'], loading: [false, true] }` lists the values of each real input a part varies, and
+`impossible: [{ when: { loading: true, size: 'sm' }, reason: '…' }]` marks a combination no user reaches. `et design check`
+fails with `SWITCH-LITERAL` when either is not written as literals, with `SWITCH-IMPOSSIBLE` for an entry that names an
+unknown switch or value or gives no reason, and with `SWITCH-COLOR-NAME` when a `color`, `colour` or `theme` switch lists
+a theme name: colour comes from the theme, so such a switch lists only the theme types `default`, `error`, `success`,
+`warning` and `surface`.
+
 A part that can hold a scroll container draws both cases on purpose: a state where the content fits and a state where it
 scrolls. `scrolls: ['open-scrolls']` names the states that draw a box with more content than it shows. `et design check`
 fails with `SCROLLS` when a box with `overflow: auto` or `scroll` scrolls in a state the list does not name, and when a
