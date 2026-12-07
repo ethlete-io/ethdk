@@ -50,6 +50,16 @@ const CASES = [
     from: ['a', 'b', 'c'],
     readyRefusal: 'Richtung e: feste Farben #6b8f5a - nimm Theme-Tokens.',
   },
+  {
+    product: 'praxis',
+    sketch: 'components-termin-formular',
+    notes: [
+      { on: 'direction', direction: 'c', text: 'Die Uhrzeit-Buttons gefallen, bitte weiterverfolgen.' },
+      { on: 'round', round: 'r1', text: 'Alle Felder mit Pflichtangabe kennzeichnen.' },
+    ],
+    added: ['d', 'e', 'f'],
+    from: ['c', 'c', 'c'],
+  },
 ];
 
 const DONE = 'fertig, wartet auf dich';

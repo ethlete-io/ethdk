@@ -1,0 +1,10 @@
+{
+  "target": "components/termin-formular",
+  "status": "in progress",
+  "rounds": [{ "key": "r1", "title": "Runde 1" }],
+  "variantInfo": {
+    "a": { "round": "r1", "note": "Eine Spalte: Datum, Uhrzeit, Name, Versicherung untereinander. Ruhig, aber lang." },
+    "b": { "round": "r1", "note": "Zwei Spalten: Termin links, Angaben zur Person rechts. Kompakt, braucht Breite." },
+    "c": { "round": "r1", "note": "Uhrzeiten als Auswahl-Buttons statt Eingabefeld. Schneller zu treffen, mehr Fläche." }
+  }
+}

@@ -1,0 +1,56 @@
+import { Component } from '@angular/core';
+import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
+
+@Component({
+  selector: 'et-variant-termin-formular-c',
+  template: `
+    <h3>Termin vereinbaren</h3>
+    <et-form-field>
+      <et-label>Wunschdatum</et-label>
+      <et-input type="date" />
+    </et-form-field>
+    <div class="slots" role="group" aria-label="Uhrzeit">
+      <button et-button type="button" variant="outline" size="sm">08:30</button>
+      <button et-button type="button" variant="outline" size="sm">09:15</button>
+      <button et-button type="button" variant="outline" size="sm">10:00</button>
+      <button et-button type="button" variant="outline" size="sm">11:45</button>
+    </div>
+    <div class="grid">
+      <et-form-field>
+        <et-label>Vor- und Nachname</et-label>
+        <et-input autocomplete="name" />
+      </et-form-field>
+    </div>
+    <button et-button type="button">Termin anfragen</button>
+  `,
+  imports: [ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS],
+  styles: `
+    :host {
+      display: block;
+      box-sizing: border-box;
+      width: 320px;
+      max-width: 100%;
+      padding: 20px;
+      border: 1px solid var(--et-surface-border);
+      border-radius: 12px;
+      background: var(--et-surface-background);
+      color: var(--et-surface-text);
+      font: 14px sans-serif;
+    }
+    h3 {
+      margin: 0 0 16px;
+    }
+    .grid {
+      display: block;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .slots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+    }
+  `,
+})
+export default class TerminFormularCComponent {}
