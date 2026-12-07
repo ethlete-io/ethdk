@@ -78,7 +78,14 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
               >
                 Neue Runde
               </button>
-              <button [disabled]="!mergeable(sketch)" (click)="merge(sketch)" et-button type="button" size="sm">
+              <button
+                [disabled]="!mergeable(sketch)"
+                [variant]="mergeable(sketch) ? 'filled' : 'tonal'"
+                (click)="merge(sketch)"
+                et-button
+                type="button"
+                size="sm"
+              >
                 Mergen
               </button>
             </div>

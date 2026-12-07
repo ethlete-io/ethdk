@@ -515,6 +515,10 @@ const checkMergeGuard = async (page, { sketch, why }) => {
   await page.locator('h2', { hasText: target }).waitFor();
   await page.locator('et-direction-cell').first().waitFor();
   expect(await page.getByRole('button', { name: 'Mergen' }).isDisabled(), `${target} (${why}): Mergen is disabled`);
+  const mergeOpacity = await page
+    .getByRole('button', { name: 'Mergen' })
+    .evaluate((el) => Number(getComputedStyle(el).opacity));
+  expect(mergeOpacity < 1, `${target} (${why}): the disabled Mergen looks disabled (opacity ${mergeOpacity})`);
 
   const reply = await page.request.post(`${base}/api/merge`, { data: { product: 'tomflix', sketch } });
   expect(
