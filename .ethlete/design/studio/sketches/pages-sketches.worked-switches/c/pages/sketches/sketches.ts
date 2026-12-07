@@ -56,6 +56,7 @@ import {
   WORKED_STATES,
   type WorkedState,
   fanControls,
+  rule,
   switchFields,
   workedStyles,
   workedWorld,
@@ -719,7 +720,7 @@ const workedPage = async (state: WorkedState) => {
   const { chip } = await controlsOf();
   const side = await workedTree();
   const world = await workedWorld(props);
-  const fans = await fanControls(props, { tip: true });
+  const fans = await fanControls(props, { labelled: true, menuAlign: 'start' });
   const head = await sketchHead({
     round: WORKED_ROUND,
     class: 'absolute bottom-space-3 left-1/2 z-3 max-w-[calc(100%-40rem)] -translate-x-1/2',
@@ -728,6 +729,12 @@ const workedPage = async (state: WorkedState) => {
     class="relative isolate box-border flex h-full overflow-hidden pl-(--st-shell-inset-left,0px)"
     data-sketches-page
   >
+    <aside
+      class="my-space-3 ml-space-3 flex w-(--st-side-width) shrink-0 flex-col gap-space-4 rounded-control-lg border border-et-surface-border bg-et-surface-background p-space-4"
+      data-worked-switches
+    >
+      ${fans.body} ${rule('horizontal')} ${switchFields(props, 'vertical')}
+    </aside>
     <div class="relative flex min-w-0 flex-1 flex-col">
       ${canvasViewport({
         class: 'min-h-0 w-full flex-1',
@@ -735,13 +742,6 @@ const workedPage = async (state: WorkedState) => {
       })}
       ${head.body} ${chip.body}
     </div>
-    <aside
-      class="my-space-3 mr-space-3 flex w-(--st-side-width) shrink-0 flex-col gap-space-4 rounded-control-lg border border-et-surface-border bg-et-surface-background p-space-4"
-      data-worked-switches
-    >
-      <div class="flex justify-end">${fans.body}</div>
-      ${switchFields(props, 'vertical')}
-    </aside>
   </div>`;
   const menu = await studioMenu({ open: false });
   const shell = await shellMain.render({

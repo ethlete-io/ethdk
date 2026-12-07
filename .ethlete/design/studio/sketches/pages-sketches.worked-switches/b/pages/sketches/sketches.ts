@@ -56,7 +56,7 @@ import {
   WORKED_STATES,
   type WorkedState,
   fanControls,
-  switchFields,
+  switchOptions,
   workedStyles,
   workedWorld,
 } from '@shared/worked-view';
@@ -728,18 +728,18 @@ const workedPage = async (state: WorkedState) => {
     size: 'sm',
     variant: 'transparent',
     color: 'surface',
-    pressed: state === 'worked-single',
+    pressed: !props.menu,
   });
-  const panel =
-    state === 'worked-single'
-      ? await anchoredDialog.render({
-          label: WORKED_SWITCHES_LABELS.switches,
-          modal: false,
-          placement: 'top',
-          anchor: '[data-worked-open] > button',
-          content: html`<div class="p-space-4">${switchFields(props, 'horizontal')}</div>`,
-        })
-      : undefined;
+  const options = props.menu ? undefined : await switchOptions(props);
+  const panel = options
+    ? await anchoredDialog.render({
+        label: WORKED_SWITCHES_LABELS.switches,
+        modal: false,
+        placement: 'top',
+        anchor: '[data-worked-open] > button',
+        content: html`<div class="p-space-4">${options.body}</div>`,
+      })
+    : undefined;
   const head = await sketchHead({
     round: WORKED_ROUND,
     tools: html`<span class="relative flex" data-worked-open
@@ -759,7 +759,7 @@ const workedPage = async (state: WorkedState) => {
     })}
     ${head.body} ${chip.body}
   </div>`;
-  fans.styles += switches.styles + (panel?.styles ?? '');
+  fans.styles += switches.styles + (panel?.styles ?? '') + (options?.styles ?? '');
   const menu = await studioMenu({ open: false });
   const shell = await shellMain.render({
     studio: menu.body,
