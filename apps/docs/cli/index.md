@@ -779,7 +779,7 @@ cases, the list of the product's parts, and as context shots the product's own m
 without any, its other open sketches and its own foundations; without those, the brief alone (a fresh product is never
 refused for missing screens). It never sees the source or the sketch's text files. It answers, per visible element,
 the element, its job and the product part it follows, whether the sketch fits next to the existing screens, and what
-differs between the variants. Ready refuses (`<target> fails its fresh review - fix it before ready`) when an element
+differs between the variants. Ready refuses (`<target> fails its fresh review (<n> reasons above) - fix it before ready`) when an element
 has no job, follows a part the product lacks, or does not fit; and when the variants differ only trivially (a colour or
 size swap) with the same `<target> draws variants alike` refusal as pixel-alike variants. A reviewer that does not
 start, fails, times out (10 min) or answers outside its schema refuses with `<target> was not reviewed: <reason>`.
