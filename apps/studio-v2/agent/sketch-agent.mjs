@@ -157,7 +157,8 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
    .ethlete/design/<product>/assets/; also ?raw); never draw a gradient stand-in.
    Ready refuses an unknown file.
    Then run describe for each direction: --description is one sentence on the idea of
-   the direction, --cost says briefly what building it would take. Studio shows both
+   the direction, --cost says briefly what building it would take, both in the language
+   of the user's notes. Studio shows both
    beside the drawing, so the drawing itself carries no caption explaining the direction.
 2. Run wait in the background with completion notifications. wait blocks until new work
    arrives (or --timeout runs out): in the foreground it stops you. It exits 0 for new work,
@@ -1119,7 +1120,7 @@ function requestRound({ designRoot, product, sketch, from, note }) {
   console.log(`Round ${round}: ${added.map(([key, info]) => `${key} from ${info.from}`).join(', ')}`);
   for (const [key] of added) console.log(`Direction ${key} folder ${join(sketchDir, key)}`);
   console.log(
-    `Next: fill and describe the new directions, then run addressed --product ${product} --sketch ${sketch} --round ${round}.`,
+    `Next: fill the new directions; run for each: ${describeCommandOf(product, sketch)}; then run addressed --product ${product} --sketch ${sketch} --round ${round}.`,
   );
 }
 

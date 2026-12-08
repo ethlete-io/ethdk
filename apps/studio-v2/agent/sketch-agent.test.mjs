@@ -654,6 +654,16 @@ test('a round note names no direction: --from picks the source, and a direction 
   );
 });
 
+test("the round's next step names the describe command in the user's language", (t) => {
+  const { project, designRoot } = copyProject(t);
+  addNote(designRoot, { round: 'r1' }, 'lass auf b nochmal iterieren');
+  const out = succeeds(project, 'round', '--product', product, '--sketch', sketch, '--from', 'b');
+  assert.match(
+    out,
+    /Next: fill the new directions; run for each: describe .*both in the user's language; then run addressed/u,
+  );
+});
+
 test('round --note starts a round with no open note and keeps the text as the round note', (t) => {
   const { project, designRoot, sketchFile } = copyProject(t);
   const round = (...extra) => run(project, 'round', '--product', product, '--sketch', sketch, '--from', 'b', ...extra);
