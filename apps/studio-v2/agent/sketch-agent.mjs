@@ -99,8 +99,13 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
    Then run describe for each direction: --description is one sentence on the idea of
    the direction, --cost says briefly what building it would take. Studio shows both
    beside the drawing, so the drawing itself carries no caption explaining the direction.
-2. Run wait in the background with completion notifications. It exits 0 for new work,
-   or 2 on timeout. With no timeout, it waits until new work arrives.
+2. Run wait in the background with completion notifications. wait blocks until new work
+   arrives (or --timeout runs out): in the foreground it stops you. It exits 0 for new work,
+   or 2 on timeout. In Claude Code, run it as its own Bash call with run_in_background: true,
+   with nothing chained before it:
+     node ${scriptPath} wait --product <p>
+   In a plain shell, put the whole line in the background (a bare & covers only the last command):
+     (node ${scriptPath} wait --product <p>; echo "exit $?") > wait.log 2>&1 &
    wait --once checks once without blocking (0 with open work, 2 without) for headless runs.
 3. Re-arm wait in the background after it returns, then run open to catch work
    that arrived between waits. Leave notes open until a round starts or a note is addressed.
@@ -579,9 +584,14 @@ function openWork({ designRoot, product }) {
       for (const { id, note } of open) {
         const direction = note.sketch?.round ? '-' : (note.sketch?.variant ?? '-');
         const round = note.sketch?.round ?? roundOf(json, direction);
+        const folders = (
+          direction === '-' ? directionKeysOf(dir, json).filter((key) => roundOf(json, key) === round) : [direction]
+        )
+          .map((key) => join(dir, key))
+          .join(', ');
         work.set(
           `note ${label} ${id}`,
-          `Note ${label} ${round} ${id} direction ${direction} ${JSON.stringify(note.text)}`,
+          `Note ${label} ${round} ${id} direction ${direction} folder ${folders} ${JSON.stringify(note.text)}`,
         );
       }
     }
@@ -663,7 +673,9 @@ function requestRound({ designRoot, product, sketch, from, note }) {
   const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')));
   const round = lastRoundOf(json);
   const added = Object.entries(json.variantInfo ?? {}).filter(([, info]) => info.round === round);
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
   console.log(`Round ${round}: ${added.map(([key, info]) => `${key} from ${info.from}`).join(', ')}`);
+  for (const [key] of added) console.log(`Direction ${key} folder ${join(sketchDir, key)}`);
   console.log(
     `Next: fill and describe the new directions, then run addressed --product ${product} --sketch ${sketch} --round ${round}.`,
   );
