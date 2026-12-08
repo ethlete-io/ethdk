@@ -7,6 +7,16 @@ import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { isPortTaken, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
 
+if (
+  process.env.STUDIO_V2_HEADLESS === '1' &&
+  (process.env.WAYLAND_DISPLAY || !process.argv.includes('--ozone-platform=x11'))
+) {
+  console.error(
+    'Studio v2: STUDIO_V2_HEADLESS=1 needs WAYLAND_DISPLAY unset and --ozone-platform=x11, or the window opens on the real screen. Start it with `nx run studio-v2:electron-headless`.',
+  );
+  process.exit(1);
+}
+
 const workspaceRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const viteChildPath = fileURLToPath(new URL('./vite-child.mjs', import.meta.url));
 const stopping = new AbortController();

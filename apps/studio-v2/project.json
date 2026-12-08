@@ -11,6 +11,12 @@
         "command": "electron apps/studio-v2/electron/main.mjs"
       }
     },
+    "electron-headless": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node apps/studio-v2/electron/headless.mjs"
+      }
+    },
     "serve": {
       "executor": "nx:run-commands",
       "continuous": true,
