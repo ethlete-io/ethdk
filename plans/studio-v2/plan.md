@@ -153,8 +153,7 @@ Doc defaults (Tom may change them):
 - Files: `apps/studio-v2/src/app/*`, `apps/studio-v2/agent/sketch-agent.mjs`, `apps/studio-v2/e2e/flow-03.e2e.mjs`.
 - Tom sees: on a fresh tomflix-clean copy, the film card gets the watchlist button through a note on the merged card.
 - Done: shots of the note, of before/after, and of the tree after the merge, on the copy. Starts after S4.
-- Open S5 slices, in this order (each needs a bite and a live shot on a tomflix-flow copy; no new test file):
-  - s5y: the SDK lookup line searches the real `@ethlete/components` exports, not a fixed "button input" list.
+- Open S5 slice: the closing run (flow 03 on a fresh tomflix-flow copy, four shots).
 
 ### S6 Flow 03 steps 2-3: a change that touches an SDK component
 
@@ -170,6 +169,8 @@ Doc defaults (Tom may change them):
 - Tom sees: a note on a merged part opens an SDK change sketch first, then the product change with before/after.
 - Done: shots of the SDK sketch with 3 directions, of the merged SDK change, and of the product before/after, on the
   copy. Part 2 starts after S5.
+- Known lookup gaps from s5y (1ab40de59a), for part 2: an exact name match only ("tabs" finds nothing), and a
+  symlinked `libs/components` without `types/` gives "missing".
 
 ## Look pass (after flow 01, not built now)
 
