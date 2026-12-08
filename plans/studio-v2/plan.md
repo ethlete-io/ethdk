@@ -32,6 +32,9 @@ block steps 3, 4 and 6 on real data:
   (R3) a merged part imported into a parent renders the part, never its board: in `s2final-12` the film card shows
   rating-badge's showcase ("Auf der Filmkarte", "Auf der Filmseite") and play-button's size row. Suspect: the tool
   offers the board as the import, and the agent cannot tell (correct by construction, not a text rule).
+  (R3c, open after adde5a805f) the named piece the tool writes keeps the part's real inputs: today RatingBadge gets only `r`, the
+  board's loop variable, so the parent cannot pass `value="8,2"`. Suspect: the piece takes its inputs from the board's
+  template. R1-R3b are done (3b8d5169ec, 24333da69f, 803671eabd, adde5a805f).
 - Files: `apps/studio-v2/agent/sketch-agent.mjs`, the ready and import code it calls in `apps/studio-v2`,
   `apps/studio-v2/e2e/flow-02.e2e.mjs`.
 - Tom sees: on a fresh tomflix-clean copy, the play-button sub-sketch is ready without an agent fix; the worked film card
@@ -50,6 +53,7 @@ block steps 3, 4 and 6 on real data:
 - Flow 03 ready view: 12 before/after pairs make about 7700px; "vorher" and the description repeat for every pair (s5real-3, 08.12.).
 - The round row scrolls under the tree panel: a wide direction a sits behind it (`s2final-11`).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
+- F-e: while a board sub-sketch is open, the tree lists its part twice (R3b run, 08.12.).
 
 ## Decided
 
