@@ -827,6 +827,25 @@ test('edit of a part with only its base case hands out the work at once, with no
   assert.ok(chosen.includes('chooses in Studio how the change goes on'), chosen);
 });
 
+test('before the user chose the way of a change, the progress line names the wait, not drawing', async (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  const entry = join(designRoot, product, part, DIRECTION_ENTRY);
+  writeFileSync(entry, `${readFileSync(entry, 'utf8')}export const switches = { soldOut: [false, true] };\n`);
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const sketchDir = sketchDirOf(designRoot, product, 'components-produktkachel');
+  const tracker = sketchProgress({ designRoot, compiles: async () => true });
+  await tracker.changed(join(sketchDir, 'sketch.json'));
+  await tracker.changed(join(sketchDir, 'a', DIRECTION_ENTRY));
+  const progressOf = () =>
+    readDesign(project, tracker).sketches.find(({ id }) => id === 'components-produktkachel')?.progress;
+
+  assert.deepEqual(progressOf(), ['wartet auf deine Wahl']);
+
+  const mode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out' };
+  assert.deepEqual(chooseSubSketchMode({ ...mode, write: writeFileMaking }), { ok: true });
+  assert.deepEqual(progressOf(), ['zeichnet a']);
+});
+
 test('the work-out and three-directions lines of an edit without a note name no notes', (t) => {
   const { project, designRoot, part } = seedSdkPart(t);
   rmSync(notesDirOf(designRoot, product), { recursive: true, force: true });

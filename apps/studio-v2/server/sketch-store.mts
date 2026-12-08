@@ -152,6 +152,11 @@ const changeOf = (designRoot: string, product: string, change: NonNullable<Sketc
   };
 };
 
+const CHOICE_STEP = 'wartet auf deine Wahl';
+
+const waitsForChoice = (json: SketchJson) =>
+  !!json.change?.notes.length && !json.mode && !json.waitsFor && json.status !== 'ready';
+
 const sketchesOf = (
   designRoot: string,
   product: string,
@@ -202,7 +207,11 @@ const sketchesOf = (
         direction: note.sketch?.round ? null : (note.sketch?.variant ?? null),
         point: note.point ?? null,
       })),
-      progress: done ? [...(state?.steps ?? []), DONE_STEP] : (state?.steps ?? []),
+      progress: waitsForChoice(json)
+        ? [CHOICE_STEP]
+        : done
+          ? [...(state?.steps ?? []), DONE_STEP]
+          : (state?.steps ?? []),
     };
   });
 
