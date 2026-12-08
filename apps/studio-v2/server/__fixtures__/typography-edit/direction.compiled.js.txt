@@ -1,0 +1,246 @@
+import * as i0 from "@angular/core";
+import { input } from "@angular/core";
+import font0 from "@assets/fonts/big-shoulders-display-700.woff2";
+import font3 from "@assets/fonts/big-shoulders-display-800.woff2";
+import font1 from "@assets/fonts/source-sans-3-400-normal.woff2";
+import font2 from "@assets/fonts/source-sans-3-600-normal.woff2";
+const _c0 = ["*"];
+const fontFiles = [
+	[
+		"Big Shoulders Display",
+		font0,
+		"700",
+		"normal"
+	],
+	[
+		"Big Shoulders Display",
+		font3,
+		"800",
+		"normal"
+	],
+	[
+		"Source Sans 3",
+		font1,
+		"400",
+		"normal"
+	],
+	[
+		"Source Sans 3",
+		font2,
+		"600",
+		"normal"
+	]
+];
+for (const [family, url, weight, style] of fontFiles) {
+	const face = new FontFace(family, `url(${url})`, {
+		weight,
+		style,
+		display: "swap"
+	});
+	document.fonts.add(face);
+	void face.load();
+}
+export const fontHeading = "'Big Shoulders Display', sans-serif";
+export const fontBody = "'Source Sans 3', sans-serif";
+export class BridgeHeading {
+	level = input(
+		2,
+		/* @ts-ignore */
+		...ngDevMode ? [{ debugName: "level" }] : /* istanbul ignore next */ []
+	);
+	static ɵfac = function BridgeHeading_Factory(__ngFactoryType__) {
+		return new (__ngFactoryType__ || BridgeHeading)();
+	};
+	static ɵcmp = /*@__PURE__*/ i0.ɵɵdefineComponent({
+		type: BridgeHeading,
+		selectors: [["et-bridge-heading-a"]],
+		hostAttrs: ["role", "heading"],
+		hostVars: 2,
+		hostBindings: function BridgeHeading_HostBindings(rf, ctx) {
+			if (rf & 2) {
+				i0.ɵɵattribute("data-level", ctx.level())("aria-level", ctx.level());
+			}
+		},
+		inputs: { level: [1, "level"] },
+		ngContentSelectors: _c0,
+		decls: 1,
+		vars: 0,
+		template: function BridgeHeading_Template(rf, ctx) {
+			if (rf & 1) {
+				i0.ɵɵprojectionDef();
+				i0.ɵɵprojection(0);
+			}
+		},
+		styles: ["[_nghost-%COMP%] { display: block; font-family: 'Big Shoulders Display', sans-serif; font-weight: 700; font-style: normal; text-transform: uppercase; letter-spacing: 0.02em; line-height: 1; margin: 0; }\n    [data-level='1'][_nghost-%COMP%] { font-size: 6.4rem; font-weight: 800; }\n    [data-level='2'][_nghost-%COMP%] { font-size: 4rem; }\n    [data-level='3'][_nghost-%COMP%] { font-size: 2.6rem; letter-spacing: 0.04em; }"]
+	});
+}
+(() => {
+	(typeof ngDevMode === "undefined" || ngDevMode) && i0.ɵsetClassMetadata(BridgeHeading, [{
+		type: Component,
+		args: [{
+			selector: "et-bridge-heading-a",
+			template: "<ng-content />",
+			host: {
+				"[attr.data-level]": "level()",
+				role: "heading",
+				"[attr.aria-level]": "level()"
+			},
+			styles: ["\n    :host { display: block; font-family: 'Big Shoulders Display', sans-serif; font-weight: 700; font-style: normal; text-transform: uppercase; letter-spacing: 0.02em; line-height: 1; margin: 0; }\n    :host([data-level='1']) { font-size: 6.4rem; font-weight: 800; }\n    :host([data-level='2']) { font-size: 4rem; }\n    :host([data-level='3']) { font-size: 2.6rem; letter-spacing: 0.04em; }\n  "]
+		}]
+	}], null, { level: [{
+		type: i0.Input,
+		args: [{
+			isSignal: true,
+			alias: "level",
+			required: false
+		}]
+	}] });
+})();
+(() => {
+	(typeof ngDevMode === "undefined" || ngDevMode) && i0.ɵsetClassDebugInfo(BridgeHeading, { className: "BridgeHeading" });
+})();
+(() => {
+	const id = "%2Fproject%2F.ethlete%2Fdesign%2Ftomflix%2Fsketches%2Ffoundations-typography%2Fa%2Fdirection.component.ts%40BridgeHeading";
+	function BridgeHeading_HmrLoad(t) {
+		import(
+			/* @vite-ignore */
+			i0.ɵɵgetReplaceMetadataURL(id, t, import.meta.url)
+).then((m) => m.default && i0.ɵɵreplaceMetadata(BridgeHeading, m.default, [i0], [], import.meta, id));
+	}
+	(typeof ngDevMode === "undefined" || ngDevMode) && BridgeHeading_HmrLoad(Date.now());
+	(typeof ngDevMode === "undefined" || ngDevMode) && import.meta.hot && import.meta.hot.accept(() => {});
+	(typeof ngDevMode === "undefined" || ngDevMode) && import.meta.hot && import.meta.hot.on("angular:component-update", (d) => d.id === id && BridgeHeading_HmrLoad(d.timestamp));
+	(typeof ngDevMode === "undefined" || ngDevMode) && import.meta.hot && import.meta.hot.on("angular:invalidate", (d) => d.id === id && location.reload());
+})();
+export class BridgeLabel {
+	static ɵfac = function BridgeLabel_Factory(__ngFactoryType__) {
+		return new (__ngFactoryType__ || BridgeLabel)();
+	};
+	static ɵcmp = /*@__PURE__*/ i0.ɵɵdefineComponent({
+		type: BridgeLabel,
+		selectors: [["et-bridge-label-a"]],
+		ngContentSelectors: _c0,
+		decls: 1,
+		vars: 0,
+		template: function BridgeLabel_Template(rf, ctx) {
+			if (rf & 1) {
+				i0.ɵɵprojectionDef();
+				i0.ɵɵprojection(0);
+			}
+		},
+		styles: ["[_nghost-%COMP%] { display: inline-block; font-family: 'Source Sans 3', sans-serif; font-size: 1.2rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.24em; opacity: 0.7; }"]
+	});
+}
+(() => {
+	(typeof ngDevMode === "undefined" || ngDevMode) && i0.ɵsetClassMetadata(BridgeLabel, [{
+		type: Component,
+		args: [{
+			selector: "et-bridge-label-a",
+			template: "<ng-content />",
+			styles: ["\n    :host { display: inline-block; font-family: 'Source Sans 3', sans-serif; font-size: 1.2rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.24em; opacity: 0.7; }\n  "]
+		}]
+	}], null, null);
+})();
+(() => {
+	(typeof ngDevMode === "undefined" || ngDevMode) && i0.ɵsetClassDebugInfo(BridgeLabel, { className: "BridgeLabel" });
+})();
+(() => {
+	const id = "%2Fproject%2F.ethlete%2Fdesign%2Ftomflix%2Fsketches%2Ffoundations-typography%2Fa%2Fdirection.component.ts%40BridgeLabel";
+	function BridgeLabel_HmrLoad(t) {
+		import(
+			/* @vite-ignore */
+			i0.ɵɵgetReplaceMetadataURL(id, t, import.meta.url)
+).then((m) => m.default && i0.ɵɵreplaceMetadata(BridgeLabel, m.default, [i0], [], import.meta, id));
+	}
+	(typeof ngDevMode === "undefined" || ngDevMode) && BridgeLabel_HmrLoad(Date.now());
+	(typeof ngDevMode === "undefined" || ngDevMode) && import.meta.hot && import.meta.hot.accept(() => {});
+	(typeof ngDevMode === "undefined" || ngDevMode) && import.meta.hot && import.meta.hot.on("angular:component-update", (d) => d.id === id && BridgeLabel_HmrLoad(d.timestamp));
+	(typeof ngDevMode === "undefined" || ngDevMode) && import.meta.hot && import.meta.hot.on("angular:invalidate", (d) => d.id === id && location.reload());
+})();
+export default class DirectionComponent {
+	static ɵfac = function DirectionComponent_Factory(__ngFactoryType__) {
+		return new (__ngFactoryType__ || DirectionComponent)();
+	};
+	static ɵcmp = /*@__PURE__*/ i0.ɵɵdefineComponent({
+		type: DirectionComponent,
+		selectors: [["et-variant-tomflix-foundations-typography-a"]],
+		decls: 14,
+		vars: 3,
+		consts: [
+			[3, "level"],
+			[1, "lead"],
+			[1, "small"]
+		],
+		template: function DirectionComponent_Template(rf, ctx) {
+			if (rf & 1) {
+				i0.ɵɵelementStart(0, "et-bridge-label-a");
+				i0.ɵɵtext(1, "Willkommen im Club");
+				i0.ɵɵelementEnd();
+				i0.ɵɵelementStart(2, "et-bridge-heading-a", 0);
+				i0.ɵɵtext(3, "Bridge spielen, lernen, treffen");
+				i0.ɵɵelementEnd();
+				i0.ɵɵelementStart(4, "p", 1);
+				i0.ɵɵtext(5, "Jeden Dienstag und Donnerstag treffen wir uns zum Clubabend. Neue Spielerinnen und Spieler sind herzlich willkommen.");
+				i0.ɵɵelementEnd();
+				i0.ɵɵelementStart(6, "et-bridge-heading-a", 0);
+				i0.ɵɵtext(7, "Termine im Dezember");
+				i0.ɵɵelementEnd();
+				i0.ɵɵelementStart(8, "et-bridge-heading-a", 0);
+				i0.ɵɵtext(9, "Paarturnier am Dienstag");
+				i0.ɵɵelementEnd();
+				i0.ɵɵelementStart(10, "p");
+				i0.ɵɵtext(11, "Beginn um 19 Uhr im Clubraum. Bitte melden Sie sich bis Montag an. Für Anfänger bieten wir vorher eine kurze Einführung in die Reizung an.");
+				i0.ɵɵelementEnd();
+				i0.ɵɵelementStart(12, "p", 2);
+				i0.ɵɵtext(13, "Kleiner Text: Ergebnisse, Fußnoten, Kontakt.");
+				i0.ɵɵelementEnd();
+			}
+			if (rf & 2) {
+				i0.ɵɵadvance(2);
+				i0.ɵɵproperty("level", 1);
+				i0.ɵɵadvance(4);
+				i0.ɵɵproperty("level", 2);
+				i0.ɵɵadvance(2);
+				i0.ɵɵproperty("level", 3);
+			}
+		},
+		dependencies: i0.ɵɵgetComponentDepsFactory(DirectionComponent, [BridgeHeading, BridgeLabel]),
+		styles: ["[_nghost-%COMP%] { display: grid; gap: 1.6rem; padding: 4rem; max-width: 72rem; font-family: 'Source Sans 3', sans-serif; font-size: 1.6rem; line-height: 1.6; }\n    p[_ngcontent-%COMP%] { margin: 0; }\n    .lead[_ngcontent-%COMP%] { font-size: 2rem; line-height: 1.5; }\n    .small[_ngcontent-%COMP%] { font-size: 1.3rem; opacity: 0.7; }\n    et-bridge-heading-a[data-level='2'][_ngcontent-%COMP%] { margin-top: 1.6rem; }"]
+	});
+}
+(() => {
+	(typeof ngDevMode === "undefined" || ngDevMode) && i0.ɵsetClassMetadata(DirectionComponent, [{
+		type: Component,
+		args: [{
+			selector: "et-variant-tomflix-foundations-typography-a",
+			template: `
+    <et-bridge-label-a>Willkommen im Club</et-bridge-label-a>
+    <et-bridge-heading-a [level]="1">Bridge spielen, lernen, treffen</et-bridge-heading-a>
+    <p class="lead">Jeden Dienstag und Donnerstag treffen wir uns zum Clubabend. Neue Spielerinnen und Spieler sind herzlich willkommen.</p>
+    <et-bridge-heading-a [level]="2">Termine im Dezember</et-bridge-heading-a>
+    <et-bridge-heading-a [level]="3">Paarturnier am Dienstag</et-bridge-heading-a>
+    <p>Beginn um 19 Uhr im Clubraum. Bitte melden Sie sich bis Montag an. Für Anfänger bieten wir vorher eine kurze Einführung in die Reizung an.</p>
+    <p class="small">Kleiner Text: Ergebnisse, Fußnoten, Kontakt.</p>
+  `,
+			imports: [BridgeHeading, BridgeLabel],
+			styles: ["\n    :host { display: grid; gap: 1.6rem; padding: 4rem; max-width: 72rem; font-family: 'Source Sans 3', sans-serif; font-size: 1.6rem; line-height: 1.6; }\n    p { margin: 0; }\n    .lead { font-size: 2rem; line-height: 1.5; }\n    .small { font-size: 1.3rem; opacity: 0.7; }\n    et-bridge-heading-a[data-level='2'] { margin-top: 1.6rem; }\n  "]
+		}]
+	}], null, null);
+})();
+(() => {
+	(typeof ngDevMode === "undefined" || ngDevMode) && i0.ɵsetClassDebugInfo(DirectionComponent, { className: "DirectionComponent" });
+})();
+(() => {
+	const id = "%2Fproject%2F.ethlete%2Fdesign%2Ftomflix%2Fsketches%2Ffoundations-typography%2Fa%2Fdirection.component.ts%40DirectionComponent";
+	function DirectionComponent_HmrLoad(t) {
+		import(
+			/* @vite-ignore */
+			i0.ɵɵgetReplaceMetadataURL(id, t, import.meta.url)
+).then((m) => m.default && i0.ɵɵreplaceMetadata(DirectionComponent, m.default, [i0], [], import.meta, id));
+	}
+	(typeof ngDevMode === "undefined" || ngDevMode) && DirectionComponent_HmrLoad(Date.now());
+	(typeof ngDevMode === "undefined" || ngDevMode) && import.meta.hot && import.meta.hot.accept(() => {});
+	(typeof ngDevMode === "undefined" || ngDevMode) && import.meta.hot && import.meta.hot.on("angular:component-update", (d) => d.id === id && DirectionComponent_HmrLoad(d.timestamp));
+	(typeof ngDevMode === "undefined" || ngDevMode) && import.meta.hot && import.meta.hot.on("angular:invalidate", (d) => d.id === id && location.reload());
+})();
+
