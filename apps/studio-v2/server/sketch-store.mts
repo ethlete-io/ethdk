@@ -158,9 +158,14 @@ const parentOf = (designRoot: string, product: string, child: SketchJson, link: 
 const hostEntryOf = (designRoot: string, product: string, json: SketchJson) => {
   if (!json.parent || !json.target) return null;
 
+  const parentDir = sketchDirOf(designRoot, product, json.parent.sketch);
+  const parentFile = join(parentDir, 'sketch.json');
+  const openParent = existsSync(parentFile) ? readJson<SketchJson>(parentFile) : null;
   const merged = mergedPartOfSketch(designRoot, product, json.parent.sketch)?.part;
   const entry = [
-    join(sketchDirOf(designRoot, product, json.parent.sketch), json.parent.direction, DIRECTION_ENTRY),
+    ...(openParent && isChildOfOpenSketch(json, openParent)
+      ? [join(parentDir, json.parent.direction, DIRECTION_ENTRY)]
+      : []),
     ...(merged ? [join(designRoot, product, merged, DIRECTION_ENTRY)] : []),
   ].find((file) => existsSync(file));
   const importPath = partImportPathOf(json.target);
