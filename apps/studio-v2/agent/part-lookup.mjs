@@ -5,7 +5,6 @@ import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-par
 import { writeNamedPiece } from '../server/named-piece.mts';
 
 const SELECTOR = /\bselector\s*:\s*(['"`])([^'"`]+)\1/gu;
-const SDK_TAG = /\bet-[a-z0-9]+(?:-[a-z0-9]+)*/gu;
 
 /** @param {string} designRoot */
 const projectRootOf = (designRoot) => join(designRoot, '..', '..');
@@ -23,24 +22,77 @@ const sdkFesmDirOf = (designRoot) => {
   }
 };
 
-/** @type {Map<string, Map<string, string>>} */
-const sdkSelectorsByProject = new Map();
+const DECLARATION =
+  /static ɵ(?:cmp|dir): i0\.ɵɵ(?:Component|Directive)Declaration<(\w+), "([^"]*)", (?:never|\[[^\]]*\]), /gu;
+const KEBAB_BOUNDARY = /([a-z0-9])([A-Z])/gu;
 
-/** The `et-` selectors of the project's installed @ethlete/components: name without the prefix to selector. */
-const sdkSelectorsOf = (/** @type {string} */ designRoot) => {
-  const cached = sdkSelectorsByProject.get(designRoot);
-  if (cached) return cached;
-  const selectors = new Map();
+/** @typedef {{ className: string | null; selector: string; inputs: string[] }} SdkExport */
+
+/** @param {string} text @param {number} from @returns {string} the balanced `{...}` starting at the first brace after from */
+const braceBlockOf = (text, from) => {
+  const start = text.indexOf('{', from);
+  let depth = 0;
+  for (let index = start; index < text.length; index++) {
+    if (text[index] === '{') depth++;
+    else if (text[index] === '}' && --depth === 0) return text.slice(start, index + 1);
+  }
+  return '';
+};
+
+/** @param {string} dts @returns {SdkExport[]} */
+const exportsOfDeclarations = (dts) => {
+  const exported = new Set([...dts.matchAll(/^export declare class (\w+)/gmu)].map(([, name = '']) => name));
+  const found = [];
+  for (const match of dts.matchAll(DECLARATION)) {
+    const [whole, className = '', selector = ''] = match;
+    if (!exported.has(className)) continue;
+    const inputs = [...braceBlockOf(dts, match.index + whole.length).matchAll(/"alias": "(\w+)"/gu)].map(
+      ([, alias = '']) => alias,
+    );
+    found.push({ className, selector, inputs });
+  }
+  return found;
+};
+
+/** @param {string} designRoot @returns {SdkExport[]} */
+const sdkExportsFromTypes = (designRoot) => {
+  try {
+    const manifest = createRequire(join(projectRootOf(designRoot), 'package.json')).resolve(
+      '@ethlete/components/package.json',
+    );
+    const types = join(dirname(manifest), 'types', 'ethlete-components.d.ts');
+    return existsSync(types) ? exportsOfDeclarations(readFileSync(types, 'utf8')) : [];
+  } catch {
+    return [];
+  }
+};
+
+/** @param {string} designRoot @returns {SdkExport[]} */
+const sdkExportsFromBundle = (designRoot) => {
   const dir = sdkFesmDirOf(designRoot);
+  const found = [];
   for (const file of dir ? readdirSync(dir).filter((entry) => entry.endsWith('.mjs')) : [])
     for (const [, , selector = ''] of readFileSync(join(dir ?? '', file), 'utf8').matchAll(SELECTOR))
-      for (const [tag] of selector.matchAll(SDK_TAG)) {
-        const name = tag.slice('et-'.length);
-        if (!selectors.has(name)) selectors.set(name, selector);
-      }
-  sdkSelectorsByProject.set(designRoot, selectors);
-  return selectors;
+      found.push({ className: null, selector, inputs: [] });
+  return found;
 };
+
+/** @type {Map<string, SdkExport[]>} */
+const sdkExportsByProject = new Map();
+
+/** The components and directives the project's installed @ethlete/components exports. */
+const sdkExportsOf = (/** @type {string} */ designRoot) => {
+  const cached = sdkExportsByProject.get(designRoot);
+  if (cached) return cached;
+  const fromTypes = sdkExportsFromTypes(designRoot);
+  const found = fromTypes.length ? fromTypes : sdkExportsFromBundle(designRoot);
+  sdkExportsByProject.set(designRoot, found);
+  return found;
+};
+
+/** The kebab-case names a selector answers to: `et-button` for `[et-button]`, `et-tooltip` for `[etTooltip]`. */
+const selectorNamesOf = (/** @type {string} */ selector) =>
+  [...selector.matchAll(/[A-Za-z][\w-]*/gu)].map(([token]) => token.replace(KEBAB_BOUNDARY, '$1-$2').toLowerCase());
 
 /** @param {string} designRoot */
 export const hasSdkComponents = (designRoot) => sdkFesmDirOf(designRoot) !== null;
@@ -59,7 +111,7 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
  * @param {string} designRoot
  * @param {string} product
  * @param {string} name
- * @returns {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; selector: string } | { kind: 'missing' }}
+ * @returns {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[] } | { kind: 'missing' }}
  */
 export const lookupPart = (designRoot, product, name) => {
   const wanted = partNameOf(name);
@@ -80,8 +132,8 @@ export const lookupPart = (designRoot, product, name) => {
       ? { kind: 'merged', part: merged.part, source, pieces }
       : { kind: 'board', part: merged.part, source };
   }
-  const selector = sdkSelectorsOf(designRoot).get(wanted);
-  return selector ? { kind: 'sdk', selector } : { kind: 'missing' };
+  const hits = sdkExportsOf(designRoot).filter(({ selector }) => selectorNamesOf(selector).includes(`et-${wanted}`));
+  return hits.length ? { kind: 'sdk', hits } : { kind: 'missing' };
 };
 
 /**
@@ -102,7 +154,12 @@ export const lookupLinesOf = (found, name) => {
         `change it with edit --part ${found.part}`,
     ];
   if (found.kind === 'sdk')
-    return [`${name}: sdk, in @ethlete/components as ${found.selector}: use it, do not sub-sketch it`];
+    return found.hits.map(({ className, selector, inputs }) => {
+      const origin = className
+        ? `import { ${className} } from '@ethlete/components'; selector ${selector}`
+        : `selector ${selector}`;
+      return `${name}: sdk, in @ethlete/components: ${origin}${inputs.length ? `; inputs ${inputs.join(', ')}` : ''}: use it, do not sub-sketch it`;
+    });
   return [`${name}: missing: create --parent a sub-sketch for it`];
 };
 
