@@ -1703,3 +1703,42 @@ test('a merged board that binds component state points to an edit of it, never a
   assert.match(refused.stderr, /edit --product tomflix --part components\/genre-chip/u);
   assert.doesNotMatch(refused.stderr, /create --parent a sub-sketch/u);
 });
+
+test('create --parent finds the parent by part name, target or folder and hands out the import', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const child = (parent, name) => [
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'elements',
+    '--name',
+    name,
+    '--parent',
+    parent,
+  ];
+  const write = writeFileMaking;
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
+  const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  const json = JSON.parse(readFileSync(file, 'utf8'));
+  json.target = 'elements/header';
+  writeFileSync(file, JSON.stringify(json, null, 2));
+
+  const missing = run(project, ...child('footer', 'play-button'));
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /No sketch tomflix\/footer/u);
+  assert.ok(missing.stderr.includes(sketch));
+  assert.doesNotMatch(missing.stderr, /picks a parent direction/u);
+
+  const byTarget = succeeds(project, ...child('elements/header', 'play-button'));
+  assert.match(byTarget, /replace the inline markup of this part with the import @design\/elements\/play-button/u);
+  assert.match(byTarget, /et-variant-tomflix-elements-play-button-a/u);
+  succeeds(project, ...child('header', 'watchlist-button'));
+  succeeds(project, ...child(sketch, 'share-button'));
+  for (const name of ['play-button', 'watchlist-button', 'share-button'])
+    assert.equal(
+      JSON.parse(readFileSync(join(sketchDirOf(designRoot, product, `elements-${name}`), 'sketch.json'), 'utf8')).parent
+        .sketch,
+      sketch,
+    );
+});

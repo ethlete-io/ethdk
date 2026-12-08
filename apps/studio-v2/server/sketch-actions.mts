@@ -109,8 +109,28 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
 export default class DirectionComponent {}
 `;
 
+export const sketchFoldersOf = (designRoot: string, product: string) =>
+  subdirectories(join(designRoot, product, 'sketches')).filter((folder) =>
+    existsSync(join(sketchDirOf(designRoot, product, folder), 'sketch.json')),
+  );
+
+/** The sketch folder a `--parent` value names: the folder itself, its target `layer/part`, or the part alone. */
+export const parentFolderOf = (designRoot: string, product: string, parent: string) => {
+  const folders = sketchFoldersOf(designRoot, product);
+  if (folders.includes(parent)) return parent;
+
+  return (
+    folders.find((folder) => {
+      const target = sketchJsonOf(designRoot, product, folder)?.json.target;
+
+      return target === parent || target?.endsWith(`/${parent}`);
+    }) ?? null
+  );
+};
+
 /** The parent's picked direction and its source, the look every direction of a sub-sketch starts from. */
-export const parentLookOf = (designRoot: string, product: string, parent: string) => {
+export const parentLookOf = (designRoot: string, product: string, parentName: string) => {
+  const parent = parentFolderOf(designRoot, product, parentName) ?? parentName;
   const found = sketchJsonOf(designRoot, product, parent);
   const merged = found ? null : mergedPartOfSketch(designRoot, product, parent);
   const direction = found ? found.json.direction?.variant : merged?.variant;
@@ -123,6 +143,7 @@ export const parentLookOf = (designRoot: string, product: string, parent: string
   const source = readFileSync(entry, 'utf8');
 
   return {
+    folder: parent,
     target: found ? found.json.target : merged?.part,
     direction,
     isMerged: !found,

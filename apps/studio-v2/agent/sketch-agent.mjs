@@ -27,7 +27,9 @@ import {
   openChildrenOf,
   openNotesOf,
   openPartNotesOf,
+  parentFolderOf,
   parentLookOf,
+  sketchFoldersOf,
   readJson,
   roundOf,
   SDK_MERGED_DIR,
@@ -243,7 +245,8 @@ async function createSketch({ designRoot, project, product, layer, name, directi
 
   if (parent !== undefined && directions !== undefined)
     throw new Error('A sub-sketch starts with direction a: drop --directions.');
-  if (parent !== undefined) requireName('parent', parent);
+  if (parent !== undefined && !/^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)?$/u.test(parent))
+    throw new Error('--parent needs a part name, its target such as elements/header, or a sketch folder.');
   const merged = mergedNamesOf(designRoot, product).find((entry) => entry.part === target);
   if (merged && (parent === undefined || merged.isTheme))
     throw new Error(`${target} is merged: change it with edit --product ${product} --part ${target}.`);
@@ -252,8 +255,17 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     if (found.kind === 'board') throw new Error(boardEditLineOf(found, name));
   }
   const look = parent === undefined ? undefined : parentLookOf(designRoot, product, parent);
-  if (parent !== undefined && !look)
+  if (parent !== undefined && !look) {
+    const exists =
+      parentFolderOf(designRoot, product, parent) ||
+      mergedNamesOf(designRoot, product).some((entry) => entry.part.replace('/', '-') === parent);
+    if (!exists)
+      throw new Error(
+        `No sketch ${product}/${parent}: --parent takes a part name, its target or a sketch folder. ` +
+          `Sketch folders: ${sketchFoldersOf(designRoot, product).join(', ') || 'none'}.`,
+      );
     throw new Error(`Parent sketch ${product}/${parent} has no picked direction: Tom picks a parent direction first.`);
+  }
 
   if (parent !== undefined) {
     const found = lookupPart(designRoot, product, name);
@@ -306,7 +318,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       target,
       status: 'in progress',
       createdAt: new Date().toISOString(),
-      ...(look ? { parent: { sketch: parent, direction: look.direction } } : {}),
+      ...(look ? { parent: { sketch: look.folder, direction: look.direction } } : {}),
       rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
       variantInfo: Object.fromEntries(keys.map((key) => [key, { round: 'r1', note: '' }])),
     });
@@ -351,6 +363,11 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         `a copy of ${look.isMerged ? `the merged ${look.target} (direction ${look.direction})` : `its picked direction ${look.direction}`}. ` +
         `Cut a down to ${target} at once (keep the parent's look, drop everything that is not this part) and run describe for a, before Tom sees the mode choice. ` +
         'Then Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c are copies of the cut-down a).',
+    );
+    console.log(
+      `In the parent's picked direction replace the inline markup of this part with the import @design/${layer}/${name} ` +
+        `and the child's selector (${directionSelectorOf(product, sketch, 'a')}), so the host renders the child. ` +
+        'Without that import the cell shows the child alone.',
     );
     console.log("Next: run wait in the background; it prints Tom's choice as work.");
     return;
