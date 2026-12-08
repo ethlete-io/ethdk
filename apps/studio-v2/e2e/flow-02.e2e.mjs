@@ -52,12 +52,14 @@ export default class DirectionComponent {}
 const BROKEN = 'variant=tonal, disabled=true';
 
 const switchDirection = (product, broken) => `import { Component, computed, input } from '@angular/core';
+import { ButtonComponent } from '@ethlete/components';
 
 export const switches = { variant: ['filled', 'tonal'], disabled: [true, false] } as const;
 
 @Component({
   selector: 'et-variant-${product}-switch-a',
-  template: '<p class="switch-look">{{ label() }}</p>',
+  imports: [ButtonComponent],
+  template: '<p class="switch-look">{{ label() }}</p><div class="sized"><button et-button type="button" size="xs">x</button><button et-button type="button" size="sm">x</button><button et-button type="button" size="md">x</button><button et-button type="button" size="lg">x</button><button et-button type="button" size="xl">x</button></div>',
   styles: \`.switch-look { padding: 12px; } et-variant-${product}-switch-a { display: block; }\`,
 })
 export default class DirectionComponent {
@@ -169,11 +171,24 @@ const workOutSwitches = async (page, { product, child }, index) => {
       .getAttribute('aria-pressed')) === 'true',
     `${product} ${sketch}: each switch starts at the input's default, not at its first value`,
   );
+  const sized = await cell
+    .locator('[data-direction-root] .sized [et-button]')
+    .evaluateAll((buttons) =>
+      buttons.map((button) => ({ size: button.dataset.size, height: getComputedStyle(button).height })),
+    );
+  expect(
+    sized.length === 5 &&
+      new Set(sized.map((look) => look.height)).size === new Set(sized.map((look) => look.size)).size,
+    `${product} ${sketch}: every et-button size renders at its own height ${JSON.stringify(sized)}`,
+  );
   const pressedBackground = await cell
     .locator('[data-switch="disabled"]')
     .getByRole('button', { name: 'false' })
     .evaluate((button) => getComputedStyle(button).backgroundColor);
-  const channels = pressedBackground.match(/[\d.]+/g).slice(0, 3).map(Number);
+  const channels = pressedBackground
+    .match(/[\d.]+/g)
+    .slice(0, 3)
+    .map(Number);
   const scale = pressedBackground.startsWith('color(') ? 1 : 255;
   expect(
     (Math.max(...channels) - Math.min(...channels)) / scale > 0.15,
