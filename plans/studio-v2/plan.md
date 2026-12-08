@@ -153,6 +153,8 @@ Doc defaults (Tom may change them):
 - s5wake: `wait` wakes at once on a sub-sketch mode choice and builds its lines at wake time (flow 02).
 - s5sel: a round copy renames the piece selector in the board template too; `round` and `open` print the folder path
   (flow 01).
+- s5bc (Tom 08.12., Q2): after "So ausarbeiten" on a sub-sketch, the unpicked b and c hide behind one line "b, c nicht
+  gewählt" instead of two "Auswählen" buttons (flow 02).
 - s5gate (2c1b98147b) is checked only on the flow-03 fixture: confirm on a real ready edit sketch with a case section.
 
 ### S6 Flow 03 steps 2-3: a change that touches an SDK component
@@ -169,6 +171,9 @@ Doc defaults (Tom may change them):
 - Tom sees: a note on a merged part opens an SDK change sketch first, then the product change with before/after.
 - Done: shots of the SDK sketch with 3 directions, of the merged SDK change, and of the product before/after, on the
   copy. Part 2 starts after S5.
+- Where the SDK change sketch lives (Tom 08.12., Q3: "like Studio v1"): in the `sdk` product of the SDK repo
+  (`.ethlete/design/sdk`), not in the consumer. Studio v1 reached it through `libs/studio/src/lib/design/system/reachable-files.ts`
+  (`sdkDesign`); read it there, do not import it. Build proposal: `.claude/handoffs/agent-results/s6m.md`.
 - Known lookup gaps from s5y (1ab40de59a), for part 2: an exact name match only ("tabs" finds nothing), and a
   symlinked `libs/components` without `types/` gives "missing".
 
