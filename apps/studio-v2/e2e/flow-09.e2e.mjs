@@ -269,6 +269,55 @@ const playFlow = async (page) => {
       discardedLine.includes(`lookup --product ${product} <name> before you create a new part.`),
     `wait --once prints the discarded line ${discardedLine ?? work.stdout}`,
   );
+
+  const again = agent(
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'elements',
+    '--name',
+    'search-capsule',
+    '--parent',
+    parentSketch,
+  );
+  expect(again.status === 0, `the agent creates ${childTarget} again ${again.stderr}`);
+  for (const key of ['a', 'b']) {
+    mkdirSync(join(sketchDir(child), key), { recursive: true });
+    writeFileSync(join(sketchDir(child), key, 'direction.component.ts'), childDirection(key));
+  }
+  await waitFor(async () => (await treeLabels(page)).includes(childTarget), `the tree lists ${childTarget} again`);
+  await openSketch(page, childTarget);
+  await childCellB.getByRole('button', { name: 'Auswählen' }).click();
+  await childCellB.locator('[data-picked]').waitFor();
+  for (const key of ['a', 'b'])
+    agent(
+      'describe',
+      '--product',
+      product,
+      '--sketch',
+      child,
+      '--direction',
+      key,
+      '--description',
+      'Kapsel',
+      '--cost',
+      'klein',
+    );
+  const childReady = agent('ready', '--product', product, '--sketch', child);
+  expect(childReady.status === 0, `ready passes on ${childTarget} b ${childReady.stdout}${childReady.stderr}`);
+  const merge = page.getByRole('button', { name: 'Mergen' });
+  await waitFor(async () => !(await merge.isDisabled()), `${childTarget}: Mergen opens`);
+  await merge.click();
+  await waitFor(() => !existsSync(sketchDir(child)), `the merge removes ${child}`);
+  await openSketch(page, parentTarget);
+  const mergedRoot = page.locator('et-direction-cell[data-direction="a"] [data-direction-root]');
+  const mounted = () => mergedRoot.locator(`header.catalog-bar ${childSelector('a')} .search-capsule`).innerText();
+  const merged = await waitFor(async () => (await mounted().catch(() => '')) === 'Suche b', 'merged b mounts').catch(
+    () => false,
+  );
+  expect(merged, `the parent's cell a mounts the merged b of ${childTarget} under the tag it uses`);
+  if (shots) await page.locator('et-direction-cell[data-direction="a"]').screenshot({ path: `${shots}-merged.png` });
 };
 
 let server = null;

@@ -613,6 +613,11 @@ export const mergeSketch = (options: {
   mkdirSync(partDir, { recursive: true });
   cpSync(join(sketchDir, picked), partDir, { recursive: true });
   const partFile = join(partDir, 'direction.component.ts');
+  if (json.parent && !sdkFor && existsSync(partFile))
+    writeFileSync(
+      partFile,
+      withBoardSelector(readFileSync(partFile, 'utf8'), directionSelectorOf(options.product, options.sketch, 'a')),
+    );
   if (!sdkFor && existsSync(partFile) && !exportsThemes(readFileSync(partFile, 'utf8')))
     writeNamedPiece(options.product, { part, file: partFile, importPath: partImportPathOf(part), exports: [] });
   options.write(
