@@ -53,6 +53,7 @@ import {
   sdkImportLineOf,
 } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
+import { caseTextOf, sdkCaseNotesFor } from '../server/part-cases.mts';
 import {
   buildsOnSdk,
   hasSdkComponents,
@@ -829,7 +830,7 @@ function openWork(options) {
         const sdkHint = sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)]);
         work.set(
           `part note ${name} ${id}`,
-          `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}: ` +
+          `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}: ` +
             `first run node ${scriptPath} lookup --product ${name} ${lookup}. ` +
             `Then run node ${scriptPath} edit --product ${name} --part ${part}.` +
             (sdkHint ? `\nAfter edit: ${sdkHint}` : ''),
@@ -843,6 +844,15 @@ function openWork(options) {
 
   const sdk = sdkSketchesFor(options);
   for (const sketch of sdk?.sketches ?? []) addSketchWork(work, sdk?.sdkDesign ?? '', SDK_PRODUCT, sketch);
+  const consumes = (/** @type {string} */ name) => (product ? name === product : existsSync(join(designRoot, name)));
+  for (const { id, note, consumer } of sdk
+    ? sdkCaseNotesFor(sdk.sdkDesign, options.project ?? process.cwd(), consumes)
+    : [])
+    work.set(
+      `sdk part note ${id}`,
+      `Note from ${consumer} on the SDK part ${SDK_PRODUCT}/${note.part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}. ` +
+        'Studio has no rebuild step for a note on an SDK part case yet: leave the note open and keep wait running.',
+    );
 
   return work;
 }

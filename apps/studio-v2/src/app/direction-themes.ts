@@ -2,8 +2,9 @@ import { Injector, StaticProvider, Type } from '@angular/core';
 import { ColorTheme, SurfaceTheme } from '@ethlete/core';
 import { lastChangeOf } from './direction-changes';
 import { DirectionSwitches } from './direction-switches';
+import { PartTheme } from './part-cases.types';
 import { themeCss, ɵProvideColorThemes, ɵProvideSurfaceThemes } from './product-sdk';
-import { cellThemesOf, ThemeExports, ThemeSet } from './theme-exports.mjs';
+import { cellThemesOf, mergedThemesOf, ThemeExports, ThemeSet } from './theme-exports.mjs';
 
 export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme>;
 
@@ -24,6 +25,25 @@ export const directionThemeInjector = (themes: DirectionThemes, parent: Injector
 /** A prelude-less `@scope`: the `<style>` holding it must be a child of the element the themes apply to. */
 export const directionThemeStyles = (themes: DirectionThemes) =>
   `@scope {\n${themeCss({ surfaceThemes: themes.surfaceThemes ?? [], colorThemes: themes.colorThemes ?? [] }).replaceAll(':root', ':scope')}\n}`;
+
+const importThemeParts = (entries: string[]) =>
+  Promise.all(entries.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>));
+
+export const loadPartThemes = (entries: string[]) => importThemeParts(entries).then(mergedThemesOf);
+
+export const partThemeClasses = (theme: PartTheme | null) =>
+  (['surface', 'color'] as const).flatMap((kind) => {
+    const name = theme?.[kind];
+
+    return name
+      ? [
+          `et-${kind}--${name
+            .toLowerCase()
+            .replace(/\s+/gu, '-')
+            .replace(/[^a-z0-9-]/gu, '')}`,
+        ]
+      : [];
+  });
 
 export const timeOf = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 
@@ -48,8 +68,8 @@ export const loadDirection = (
     import(/* @vite-ignore */ `/@fs${host?.entry ?? params.entry}${query ? `?${query}` : ''}`) as Promise<
       DirectionModule<Type<unknown>>
     >,
-    ...params.productThemes.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>),
-  ]).then(([module, ...themeParts]) => {
+    importThemeParts(params.productThemes),
+  ]).then(([module, themeParts]) => {
     const themes = cellThemesOf(module, themeParts);
 
     return {

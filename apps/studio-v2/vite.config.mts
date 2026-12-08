@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import postcss, { type AtRule, type Root } from 'postcss';
 import { type Plugin, defineConfig } from 'vite';
 import { mergedPartUsersRoute } from './server/merged-part-users-route.mts';
+import { partCasesRoute } from './server/part-cases-route.mts';
 import { ownComponentIds } from './server/own-component-ids.mts';
 import { productFonts } from './server/product-fonts.mts';
 import { projectAssets } from './server/project-assets.mts';
@@ -128,11 +129,15 @@ export default defineConfig({
     withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot, sdkRootOf()),
     sketchStore(projectRoot, sdkRootOf()),
     mergedPartUsersRoute(projectRoot),
+    partCasesRoute({ project: projectRoot, sdk: sdkRootOf() }),
     ownComponentIds(),
   ],
   resolve: {
     tsconfigPaths: true,
-    alias: sdkAliases,
+    alias: [
+      { find: /^@design-system$/u, replacement: resolve(workspaceRoot, 'libs/studio/design/define-part.ts') },
+      ...sdkAliases,
+    ],
     dedupe: [
       '@angular/common',
       '@angular/core',
@@ -143,6 +148,7 @@ export default defineConfig({
       'tslib',
     ],
   },
+  ssr: { noExternal: [/^@ethlete\/.+\/design\//u] },
   optimizeDeps: {
     rolldownOptions: {
       plugins: [

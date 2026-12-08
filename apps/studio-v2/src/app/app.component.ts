@@ -7,6 +7,8 @@ import { ChangeCasesComponent } from './change/change-cases.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteBoxComponent } from './notes/note-box.component';
+import { PartCaseNoteBody, PartCasesReply, PartCatalogueReply, PartTheme } from './part-cases.types';
+import { PartMatrixComponent } from './part-matrix.component';
 import { ProgressLineComponent } from './progress/progress-line.component';
 import { ShellMainComponent } from './shell/shell-main.component';
 import { DiscardDialogComponent } from './sketch/discard-dialog.component';
@@ -300,23 +302,39 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 }
               </div>
             }
-            <div class="mb-space-4 flex max-w-120 flex-col gap-space-2" data-part-note>
-              @if (changeOf(part); as change) {
-                <button
-                  (click)="select(keyOf(change))"
-                  class="self-start"
-                  et-button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  color="surface"
-                  data-open-change
-                >
-                  Änderung öffnen
-                </button>
-              }
-              <et-note-box [notes]="part.notes" (save)="writePartNote(part, $event)" label="Notiz zum Part" />
-            </div>
+            @if (refusal()) {
+              <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>
+                {{ refusal() }}
+              </p>
+            }
+            @if (matrix(); as view) {
+              <et-part-matrix
+                [matrix]="view.data"
+                [direction]="view.direction"
+                [theme]="matrixTheme()"
+                (themeChange)="matrixTheme.set($event)"
+                (save)="writeCaseNote(view.data, $event)"
+              />
+            }
+            @if (partNotes(); as notes) {
+              <div class="mb-space-4 flex max-w-120 flex-col gap-space-2" data-part-note>
+                @if (changeOf(part); as change) {
+                  <button
+                    (click)="select(keyOf(change))"
+                    class="self-start"
+                    et-button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    color="surface"
+                    data-open-change
+                  >
+                    Änderung öffnen
+                  </button>
+                }
+                <et-note-box [notes]="notes" (save)="writePartNote(part, $event)" label="Notiz zum Part" />
+              </div>
+            }
             @if (standalonePartDirection(); as direction) {
               <et-direction-cell
                 [direction]="direction"
@@ -336,6 +354,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
     DirectionCellComponent,
     DiscardDialogComponent,
     NoteBoxComponent,
+    PartMatrixComponent,
     ProgressLineComponent,
     ShellMainComponent,
     SketchTreeComponent,
@@ -347,6 +366,13 @@ export class AppComponent {
   private http = inject(HttpClient);
 
   private location = inject(PlatformLocation);
+  private initialQuery = new URLSearchParams(this.location.search);
+  private sdkConsumer = signal(this.initialQuery.get('consumer'));
+  protected matrixTheme = signal<Partial<PartTheme>>({
+    surface: this.initialQuery.has('surface') ? this.initialQuery.get('surface') || null : undefined,
+    color: this.initialQuery.has('color') ? this.initialQuery.get('color') || null : undefined,
+  });
+  private partCatalogue = httpResource<PartCatalogueReply>(() => '/api/part-catalogue');
   protected design = httpResource<DesignSummary>(() => '/api/design');
   private selectedKey = signal<string | null>(decodeURIComponent(this.location.hash.slice(1)) || null);
   protected refusal = signal<string | null>(null);
@@ -354,7 +380,9 @@ export class AppComponent {
   protected skippedOpen = signal<ReadonlySet<string>>(new Set());
 
   private sketches = computed(() => (this.design.value()?.sketches ?? []).filter((sketch) => !isOldFormat(sketch)));
-  private parts = computed(() => this.design.value()?.parts ?? []);
+  private designParts = computed(() => this.design.value()?.parts ?? []);
+  private parts = computed(() => [...this.designParts(), ...(this.partCatalogue.value()?.parts ?? [])]);
+  private consumers = computed(() => this.partCatalogue.value()?.consumers ?? []);
 
   protected products = computed(() => [
     ...new Set([...this.sketches(), ...this.parts()].map((entry) => entry.product)),
@@ -370,6 +398,41 @@ export class AppComponent {
   });
 
   protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.selectedKey()) ?? null);
+
+  private partCases = httpResource<PartCasesReply | null>(() => {
+    const part = this.selectedPart();
+    if (!part) return undefined;
+
+    const consumers = this.consumers();
+    const saved = this.sdkConsumer();
+    const consumer =
+      part.product === 'sdk' && consumers.length
+        ? saved && consumers.includes(saved)
+          ? saved
+          : (consumers[0] ?? part.product)
+        : part.product;
+    const query = new URLSearchParams({ product: part.product, part: part.part, consumer });
+
+    return `/api/part-cases?${query}`;
+  });
+
+  protected matrix = computed(() => {
+    const part = this.selectedPart();
+    const data = this.partCases.hasValue() ? this.partCases.value() : null;
+
+    return part && data?.cases.length && data.product === part.product && data.part === part.part
+      ? { data, direction: partDirectionOf(part) }
+      : null;
+  });
+
+  protected partNotes = computed(() => {
+    const part = this.selectedPart();
+    if (!part || !this.designParts().includes(part)) return null;
+
+    const cellNotes = new Set(this.matrix()?.data.notes.map(({ note }) => note.id));
+
+    return part.notes.filter(({ id }) => !cellNotes.has(id));
+  });
 
   private partUsersUrl = computed(() => {
     const part = this.selectedPart();
@@ -409,7 +472,9 @@ export class AppComponent {
   protected standalonePartDirection = computed(() => {
     const part = this.selectedPart();
 
-    return part && this.selectedPartUsers()?.length === 0 ? partDirectionOf(part) : null;
+    return part && !this.partCases.isLoading() && !this.matrix() && this.selectedPartUsers()?.length === 0
+      ? partDirectionOf(part)
+      : null;
   });
 
   protected product = computed(() => (this.selectedSketch() ?? this.selectedPart())?.product ?? '');
@@ -445,7 +510,19 @@ export class AppComponent {
     effect(() => {
       const key = this.selectedKey();
 
-      if (key) this.location.replaceState(null, '', '#' + encodeURIComponent(key));
+      if (!key) return;
+
+      const query = new URLSearchParams(this.initialQuery);
+      const consumer = this.sdkConsumer();
+      if (consumer) query.set('consumer', consumer);
+      const theme = this.matrixTheme();
+      for (const kind of ['surface', 'color'] as const) {
+        const name = theme[kind];
+        if (name === undefined) query.delete(kind);
+        else query.set(kind, name ?? '');
+      }
+      const search = query.size ? '?' + query.toString() : '';
+      this.location.replaceState(null, '', search + '#' + encodeURIComponent(key));
     });
 
     const events = new EventSource('/api/events');
@@ -453,6 +530,8 @@ export class AppComponent {
     events.onmessage = () => {
       this.design.reload();
       this.partUsers.reload();
+      this.partCatalogue.reload();
+      this.partCases.reload();
     };
     inject(DestroyRef).onDestroy(() => events.close());
   }
@@ -463,6 +542,10 @@ export class AppComponent {
 
   protected select(key: string) {
     this.refusal.set(null);
+    const product =
+      this.sketches().find((sketch) => keyOf(sketch) === key)?.product ??
+      this.parts().find((part) => partKeyOf(part) === key)?.product;
+    if (product && this.consumers().includes(product)) this.sdkConsumer.set(product);
     this.selectedKey.set(key);
   }
 
@@ -491,6 +574,28 @@ export class AppComponent {
 
   protected changeAfter(sketch: SketchSummary) {
     return sketch.directions.find((direction) => direction.key === sketch.merges) ?? null;
+  }
+
+  protected writeCaseNote(
+    address: Pick<PartCaseNoteBody, 'product' | 'part' | 'consumer'>,
+    note: Omit<PartCaseNoteBody, 'product' | 'part' | 'consumer'>,
+  ) {
+    const { product, part, consumer } = address;
+    this.refusal.set(null);
+    this.http
+      .post<ActionReply>('/api/part-case-note', { product, part, consumer, ...note })
+      .pipe(
+        tap(() => {
+          this.partCases.reload();
+          this.design.reload();
+        }),
+        catchError((error: HttpErrorResponse) => {
+          this.refusal.set((error.error as ActionReply | null)?.reason ?? 'Die Notiz ist fehlgeschlagen.');
+
+          return EMPTY;
+        }),
+      )
+      .subscribe();
   }
 
   protected writePartNote(part: PartSummary, text: string) {

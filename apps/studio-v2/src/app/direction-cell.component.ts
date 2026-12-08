@@ -34,7 +34,8 @@ import {
   switchProblemsOf,
   SwitchValues,
 } from './direction-switches';
-import { directionThemeStyles, loadDirection, timeOf } from './direction-themes';
+import { directionThemeStyles, loadDirection, loadPartThemes, partThemeClasses, timeOf } from './direction-themes';
+import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
@@ -61,9 +62,9 @@ const sameEntries = (a: string[], b: string[]) =>
             Auswählen
           </button>
         }
-        @if (notable() && direction().entry && !noteOpen()) {
+        @if (notable() && renderable() && !noteOpen()) {
           <button (click)="startNote()" et-button type="button" size="sm" variant="outline" color="surface">
-            Notiz zur Richtung
+            {{ noteLabel() }}
           </button>
         }
       </div>
@@ -132,15 +133,15 @@ const sameEntries = (a: string[], b: string[]) =>
       class="relative w-fit self-start bg-et-surface-background"
       data-sk-frame
     >
-      @if (!direction().entry) {
+      @if (!renderable()) {
         <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
       } @else if (component.error()) {
         <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ component.error() }}</p>
-      } @else if (component.hasValue()) {
+      } @else if (component.hasValue() || drawing()) {
         @if (renderError(); as error) {
           <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
         }
-        <div #themeScope data-direction-root></div>
+        <div #themeScope [attr.data-et-force]="fixedInteraction()" data-direction-root></div>
       }
       @for (point of points(); track $index) {
         <span
@@ -179,16 +180,16 @@ const sameEntries = (a: string[], b: string[]) =>
         ></button>
       }
     </div>
-    @if (notable() && direction().entry) {
+    @if (notable() && renderable()) {
       <et-note-box
         [(open)]="noteOpen"
         [notes]="notes()"
         [hint]="
           point() ? 'Die Notiz gilt der markierten Stelle.' : 'Ein Klick in die Zeichnung heftet sie an eine Stelle.'
         "
+        [label]="noteLabel()"
         (save)="saveNote($event)"
         (dismiss)="stopPlacing()"
-        label="Notiz zur Richtung"
         externalTrigger
       />
     }
@@ -218,6 +219,10 @@ export class DirectionCellComponent {
   public notes = input<NoteSummary[]>([]);
   /** Renders this one switch case, without switches; values the component has no input for are left out. */
   public fixedValues = input<SwitchValues | null>(null);
+  public fixedTheme = input<PartTheme | null>(null);
+  public fixedInteraction = input<string | null>(null);
+  public drawing = input<PartCaseDrawing | null>(null);
+  public noteLabel = input('Notiz zur Richtung');
 
   public choose = output();
   public note = output<DirectionNote>();
@@ -257,6 +262,14 @@ export class DirectionCellComponent {
     return placed ? [...saved, placed] : saved;
   });
 
+  protected renderable = computed(() => !!this.entry() || !!this.drawing());
+  // The theme rules sit in an implicit @scope, which matches only descendants of the scope root.
+  private themeClasses = computed(() => partThemeClasses(this.fixedTheme()));
+  private drawingThemes = resource({
+    params: () => (this.drawing() ? this.productThemes() : undefined),
+    loader: ({ params }) => loadPartThemes(params),
+  });
+
   protected component = resource({
     params: () => {
       const entry = this.entry();
@@ -269,11 +282,15 @@ export class DirectionCellComponent {
 
   private loaded = computed(() => (this.component.hasValue() ? this.component.value() : null));
   private switches = computed(() => this.loaded()?.switches ?? null);
-  private switchSource = computed(() => ({ loaded: this.loaded(), fixed: this.fixedValues() }));
+  private switchSource = computed(() => ({
+    loaded: this.loaded(),
+    fixed: this.fixedValues(),
+    interaction: this.fixedInteraction(),
+  }));
   protected switchValues = linkedSignal({
     source: this.switchSource,
-    computation: ({ loaded, fixed }) => {
-      if (loaded && fixed) return inputsOnly(loaded.type, fixed);
+    computation: ({ loaded, fixed, interaction }) => {
+      if (loaded && fixed) return inputsOnly(loaded.type, { ...(interaction ? { interaction } : {}), ...fixed });
 
       return loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {};
     },
@@ -296,10 +313,12 @@ export class DirectionCellComponent {
       const loaded = this.component.hasValue() ? this.component.value() : null;
 
       const values = this.switchValues();
+      const themeClasses = this.themeClasses();
 
       if (!scope || !loaded) return;
 
       const created = untracked(() => this.create(scope, { ...loaded, values }));
+      for (const name of themeClasses) if (created) this.renderer.addClass(created.location.nativeElement, name);
 
       onCleanup(() => created?.destroy());
     });
@@ -361,14 +380,31 @@ export class DirectionCellComponent {
 
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
-      const themes = this.component.hasValue() ? this.component.value().themes : null;
+      const drawing = this.drawing();
+      if (!scope || !drawing) return;
 
-      if (!scope || !themes) return;
+      const content = this.renderer.createElement('div');
+      for (const name of this.themeClasses()) this.renderer.addClass(content, name);
+      this.renderer.setProperty(content, 'innerHTML', drawing.body);
+      this.renderer.appendChild(scope, content);
+      onCleanup(() => this.renderer.removeChild(scope, content));
+    });
+
+    effect((onCleanup) => {
+      const scope = this.themeScope()?.nativeElement;
+      const drawing = this.drawing();
+      const themes = this.loaded()?.themes ?? (this.drawingThemes.hasValue() ? this.drawingThemes.value() : null);
+      const css = [
+        themes ? directionThemeStyles(themes) : '',
+        drawing?.styles ? `@scope { ${drawing.styles} }` : '',
+      ].join('\n');
+
+      if (!scope || !css.trim()) return;
 
       const style = this.renderer.createElement('style');
 
       if (this.nonce) this.renderer.setAttribute(style, 'nonce', this.nonce);
-      this.renderer.setTextContent(style, directionThemeStyles(themes));
+      this.renderer.setTextContent(style, css);
       this.renderer.insertBefore(scope, style, scope.firstChild);
       onCleanup(() => this.renderer.removeChild(scope, style));
     });
