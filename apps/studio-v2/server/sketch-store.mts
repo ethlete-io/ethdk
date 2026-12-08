@@ -453,8 +453,10 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     });
 
     const themeVars = themeVarsOf(themeCssModuleOf(projectRoot, fileURLToPath(new URL('../../..', import.meta.url))));
+    const sdkThemeVars = sdkRoot ? themeVarsOf(themeCssModuleOf(sdkRoot, sdkRoot)) : themeVars;
 
     themeVars.catch(() => undefined);
+    sdkThemeVars.catch(() => undefined);
 
     const action = (
       route: string,
@@ -572,7 +574,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         clippedOf: (direction) => clippedOf(rootOf(product), product, sketch, direction),
         switchFailuresOf: (direction) => switchFailuresOf(rootOf(product), product, sketch, direction),
         typeErrorsOf,
-        themeVars: await themeVars,
+        themeVars: await (isSdk(product) ? sdkThemeVars : themeVars),
         write,
       }),
     );

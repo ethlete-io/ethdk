@@ -59,7 +59,7 @@ export const designRootOf = (projectRoot: string) => join(projectRoot, '.ethlete
 
 export const SDK_PRODUCT = 'sdk';
 
-const SDK_MERGED_DIR = 'merged-v2';
+export const SDK_MERGED_DIR = 'merged-v2';
 
 /** The SDK checkout named by `STUDIO_V2_SDK`, whose `.ethlete/design/sdk/sketches` Studio shows as product `sdk`. */
 export const sdkRootOf = (env: Record<string, string | undefined> = process.env) =>

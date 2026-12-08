@@ -8,6 +8,7 @@ import {
   type ActionResult,
   type OwnWrite,
   type SketchJson,
+  designRootOf,
   directionKeysOf,
   lastRoundOf,
   readJson,
@@ -152,7 +153,10 @@ export const markReady = (options: {
   }
 
   const typeErrors = options.typeErrorsOf([...entries.values()]);
-  const productHasTheme = productThemeEntriesOf(options.designRoot, options.product).length > 0;
+  const themeOwner = json.sdkFor
+    ? { designRoot: designRootOf(json.sdkFor.project), product: json.sdkFor.product }
+    : options;
+  const productHasTheme = productThemeEntriesOf(themeOwner.designRoot, themeOwner.product).length > 0;
   const ownPart = json.target?.split('@')[0];
   const parts = mergedPartsOf(options.designRoot, options.product).filter(({ part }) => part !== ownPart);
 

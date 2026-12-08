@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assetFileOf } from './project-assets.mts';
+import { SDK_PRODUCT } from './sketch-actions.mts';
 
 const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const tsgo = join(workspaceRoot, 'node_modules', '.bin', 'tsgo');
@@ -13,20 +14,28 @@ const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/u;
 
 const realPathOf = (path: string) => (existsSync(path) ? realpathSync(path) : path);
 
-const sdkPaths = () => {
-  const base = JSON.parse(readFileSync(join(workspaceRoot, 'tsconfig.base.json'), 'utf8')) as {
+const sdkPaths = (root: string) => {
+  const base = JSON.parse(readFileSync(join(root, 'tsconfig.base.json'), 'utf8')) as {
     compilerOptions: { paths: Record<string, string[]> };
   };
 
   return Object.fromEntries(
     Object.entries(base.compilerOptions.paths).map(([name, targets]) => [
       name,
-      targets.map((target) => resolve(workspaceRoot, target)),
+      targets.map((target) => resolve(root, target)),
     ]),
   );
 };
 
 const DESIGN_DIR = `${sep}.ethlete${sep}design${sep}`;
+
+const SDK_DIR = `${DESIGN_DIR}${SDK_PRODUCT}`;
+
+const pathsRootOf = (productDir: string | null) => {
+  const sdkRoot = productDir?.endsWith(SDK_DIR) ? productDir.slice(0, -SDK_DIR.length) : null;
+
+  return sdkRoot && existsSync(join(sdkRoot, 'tsconfig.base.json')) ? sdkRoot : workspaceRoot;
+};
 
 const productDirOf = (file: string) => {
   const at = file.lastIndexOf(DESIGN_DIR);
@@ -71,7 +80,7 @@ const productTypeErrorsOf = (files: string[], productDir: string | null): Map<st
           types: [],
           typeRoots: [join(workspaceRoot, 'node_modules', '@types')],
           paths: {
-            ...sdkPaths(),
+            ...sdkPaths(pathsRootOf(productDir)),
             ...(productDir ? { '@design/*': [join(productDir, '*', 'direction.component.ts')] } : {}),
             '*': [join(workspaceRoot, 'node_modules', '*')],
           },

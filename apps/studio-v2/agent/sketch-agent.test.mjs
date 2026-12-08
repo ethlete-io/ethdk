@@ -143,8 +143,14 @@ function requestRound(designRoot) {
   assert.deepEqual(startRound({ designRoot, product, sketch, write: writeFileMaking }), { ok: true });
 }
 
-function backgroundWait(t, project) {
-  const child = spawn(process.execPath, [script, 'wait', '--project', project, '--product', product, '--timeout', '5']);
+function backgroundWait(t, project, env = {}) {
+  const child = spawn(
+    process.execPath,
+    [script, 'wait', '--project', project, '--product', product, '--timeout', '5'],
+    {
+      env: { ...process.env, ...env },
+    },
+  );
   t.after(() => child.kill());
   child.stdout.setEncoding('utf8');
   child.stderr.setEncoding('utf8');
@@ -968,4 +974,113 @@ test('an et- name in plain TypeScript text is no SDK use: only templates count',
   );
 
   assert.deepEqual(sdkComponentsOf(designRoot, product, part), []);
+});
+
+test('wait hands out the SDK sketch work of the product and its change once the SDK change is merged', async (t) => {
+  const { project, designRoot, sdkDesign } = openSdkChange(t);
+  const env = { STUDIO_V2_SDK: project };
+  const sdkSketch = { product: 'sdk', sketch: 'components-button' };
+  const id = addNote(sdkDesign, { direction: 'b' }, 'Etwas runder.', sdkSketch);
+  const before = runWith(project, env, 'wait', '--product', product, '--once').stdout;
+  assert.ok(before.includes(`Note sdk/components-button r1 ${id} direction b`), before);
+  writeFileSync(
+    join(notesDirOf(sdkDesign, 'sdk'), `${id}.json`),
+    JSON.stringify({ ...readJson(join(notesDirOf(sdkDesign, 'sdk'), `${id}.json`)), addressed: { by: 'agent' } }),
+  );
+
+  const waiting = backgroundWait(t, project, env);
+  await waiting.watching;
+  const identity = { designRoot: sdkDesign, ...sdkSketch, write: writeFileMaking };
+  assert.deepEqual(pickDirection({ ...identity, direction: 'b' }), { ok: true });
+  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
+
+  const merged = join(sdkDesign, 'sdk', 'merged-v2', 'components', 'button', DIRECTION_ENTRY);
+  const woke = await waiting.closed;
+  assert.equal(woke.status, 0, woke.stderr || woke.stdout);
+  const line = woke.stdout.split('\n').find((entry) => entry.includes('merged-v2 components/button'));
+  assert.ok(line?.includes(`${product}/components-produktkachel`) && line.includes(merged), woke.stdout);
+  assert.ok(!line.includes('waits for'), line);
+
+  const once = runWith(project, env, 'wait', '--product', product, '--once');
+  assert.equal(once.status, 0, once.stderr);
+  assert.ok(once.stdout.split('\n').includes(line), once.stdout);
+
+  const again = await backgroundWait(t, project, env).closed;
+  assert.equal(again.status, 2, again.stderr || again.stdout);
+  assert.ok(!again.stdout.includes('merged-v2'), again.stdout);
+
+  const mode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out', write: writeFileMaking };
+  assert.deepEqual(chooseSubSketchMode(mode), { ok: true });
+  const workOut = runWith(project, env, 'open', '--product', product)
+    .stdout.split('\n')
+    .find((entry) => entry.includes('mode work-out'));
+  assert.ok(workOut?.includes('merged-v2 components/button') && !workOut.includes('waits for'), workOut);
+});
+
+test('ready --product sdk checks theme tokens and types against the SDK root and the asking product', (t) => {
+  const sdkRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sdk-root-')));
+  t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
+  const { project, designRoot, part, sdkDesign } = openSdkChange(t, sdkRoot);
+  const theme = join(designRoot, product, 'foundations', 'palette');
+  mkdirSync(theme, { recursive: true });
+  cpSync(
+    join(designRoot, product, 'sketches', 'foundations-farben', 'a', DIRECTION_ENTRY),
+    join(theme, DIRECTION_ENTRY),
+  );
+  writeFileSync(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify({ [part]: { variant: 'a' }, 'foundations/palette': { variant: 'a' } }),
+  );
+  const coreDesign = join(sdkRoot, 'node_modules', '@ethlete', 'core', 'design');
+  mkdirSync(coreDesign, { recursive: true });
+  writeFileSync(join(coreDesign, 'theme-css.js'), "export const themeCss = () => ':root { --et-sdk-only: 1px; }';\n");
+  mkdirSync(join(sdkRoot, 'libs', 'components'), { recursive: true });
+  writeFileSync(
+    join(sdkRoot, 'libs', 'components', 'index.ts'),
+    "export class ButtonComponent {}\nexport const sdkOnly = 'sdk';\n",
+  );
+  writeFileSync(
+    join(sdkRoot, 'tsconfig.base.json'),
+    JSON.stringify({ compilerOptions: { paths: { '@ethlete/components': ['libs/components/index.ts'] } } }),
+  );
+  const sketchDir = sketchDirOf(sdkDesign, 'sdk', 'components-button');
+  const entry = join(sketchDir, 'a', DIRECTION_ENTRY);
+  writeFileSync(
+    entry,
+    readFileSync(entry, 'utf8')
+      .replace('{ ButtonComponent }', '{ ButtonComponent, sdkOnly }')
+      .replace(
+        ':host { display: block; }',
+        ':host { display: block; gap: var(--et-sdk-only); margin: var(--et-bogus); }',
+      )
+      .replace('class DirectionComponent {}', 'class DirectionComponent {\n  marker = sdkOnly;\n}'),
+  );
+  const identity = { designRoot: sdkDesign, product: 'sdk', sketch: 'components-button', write: writeFileMaking };
+  assert.deepEqual(pickDirection({ ...identity, direction: 'a' }), { ok: true });
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const json = readJson(sketchFile);
+  writeFileSync(
+    sketchFile,
+    JSON.stringify({
+      ...json,
+      variantInfo: { ...json.variantInfo, a: { ...json.variantInfo.a, description: 'Runder.', cost: 'Klein.' } },
+    }),
+  );
+  const ready = () =>
+    spawnSync(process.execPath, [script, 'ready', '--product', 'sdk', '--sketch', 'components-button'], {
+      cwd: project,
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: { ...process.env, STUDIO_V2_SDK: sdkRoot },
+    });
+
+  const refused = ready();
+  assert.notEqual(refused.status, 0, refused.stdout);
+  assert.match(refused.stderr, /--et-bogus/u);
+  assert.doesNotMatch(refused.stderr, /--et-sdk-only|Typfehler/u);
+
+  writeFileSync(entry, readFileSync(entry, 'utf8').replace(' margin: var(--et-bogus);', ''));
+  const passed = ready();
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.equal(readJson(sketchFile).status, 'ready');
 });
