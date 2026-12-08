@@ -74,14 +74,53 @@ const pieceElementsOf = (html: string, name: string) => {
   return found;
 };
 
-const rootElementOf = (html: string) => {
-  const match = new RegExp(OPENING_TAG.source, 'iu').exec(html);
-  if (!match) return [];
+type Element = { start: number; end: number; tag: string; attributes: string };
 
-  const start = match.index;
-  const end = elementEndOf(html, start, match[1] ?? '', match[3] === '/', start + match[0].length);
+const elementAt = (html: string, match: RegExpExecArray): Element | null => {
+  const end = elementEndOf(html, match.index, match[1] ?? '', match[3] === '/', match.index + match[0].length);
 
-  return end >= 0 ? [{ start, html: html.slice(start, end) }] : [];
+  return end >= 0 ? { start: match.index, end, tag: (match[1] ?? '').toLowerCase(), attributes: match[2] ?? '' } : null;
+};
+
+const childElementsOf = (html: string, element: Element) => {
+  const opening = new RegExp(OPENING_TAG.source, 'iu').exec(html.slice(element.start, element.end));
+  const children: Element[] = [];
+  const tags = new RegExp(OPENING_TAG.source, 'giu');
+  const scope = html.slice(0, element.end);
+
+  tags.lastIndex = element.start + (opening?.[0].length ?? 0);
+  for (let match = tags.exec(scope); match; match = tags.exec(scope)) {
+    const child = elementAt(html, match);
+    if (!child) break;
+    children.push(child);
+    tags.lastIndex = child.end;
+  }
+
+  return children;
+};
+
+const unlabelledChildrenOf = (html: string, element: Element) =>
+  childElementsOf(html, element).filter(
+    ({ attributes }) => !(CLASS_ATTRIBUTE.exec(attributes)?.[1]?.split(/\s+/u) ?? []).includes('label'),
+  );
+
+const mainElementOf = (html: string) => {
+  const rootMatch = new RegExp(OPENING_TAG.source, 'iu').exec(html);
+  const root = rootMatch ? elementAt(html, rootMatch) : null;
+  if (!root) return [];
+
+  const children = childElementsOf(html, root);
+  const first = children.find(({ tag }) => tag === 'section') ?? children[0];
+  let element = first ? (unlabelledChildrenOf(html, first)[0] ?? first) : root;
+
+  for (;;) {
+    const only = unlabelledChildrenOf(html, element);
+    const child = only.length === 1 ? only[0] : undefined;
+    if (!child || child.tag === 'svg') break;
+    element = child;
+  }
+
+  return [{ start: element.start, html: html.slice(element.start, element.end) }];
 };
 
 const expressionsOf = (html: string) => [
@@ -154,7 +193,7 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
 
   const isTakenAsItIs = ({ html }: { html: string }) =>
     !expressionsOf(html).some((expression) => identifiersOf(expression).length) && !UNSUPPORTED_SYNTAX.test(html);
-  const element = [...pieceElementsOf(template, name), ...rootElementOf(template)].find(isTakenAsItIs);
+  const element = [...pieceElementsOf(template, name), ...mainElementOf(template)].find(isTakenAsItIs);
 
   if (!element) return null;
 
