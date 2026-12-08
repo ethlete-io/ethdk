@@ -43,6 +43,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Flow 03 ready view: under the before/after pair, the round block repeats the same pair once more (typography edit, 08.12.).
 - Web fonts need a tool command that fetches an open-licence font (Fontsource) into `<product>/assets/`: on tomflix-flow the agent's own `curl` from cdn.jsdelivr.net was denied by the copy's shared project settings (Tom, 08.12.).
 - After "So ausarbeiten" the header shows no agent step until the agent writes (s5w, 83c2b3e6ee, 08.12.).
+- Flow 03 page before/after (s5close, 08.12.): each cell is 1224px wide, so the after cell needs a viewport of about
+  2600px; the after frame starts about 45px lower than the before frame; the sticky header covers "Notiz zur Runde".
 
 ## Decided
 
