@@ -33,7 +33,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - The round row scrolls under the tree panel: a wide direction a sits behind it (`s2final-11`).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
 - F-e: while a board sub-sketch is open, the tree lists its part twice (R3b run, 08.12.).
-- NG0912 warnings: harmless, intended. The about 256 per page load come from @ethlete/core loaded once in the shell and once in the product prebundle; own component ids per design file (b16abe35e3, shot s5g4, 08.12.) target the 3 for "nachher"; count after the fix not yet measured.
+- NG0912 warnings: harmless, intended. The SDK ones come from @ethlete/core loaded once in the shell and once in the product prebundle. After b16abe35e3 a tomflix-flow load shows 6: 5 SDK style components and 1 DirectionComponent of the foundations-colors edit (a); no render change seen (ng0912, 08.12.).
 - The round row starts at x=624 while the sticky header starts at x=344: the left inset seems counted twice (s5ab, 08.12.).
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 - The agent tool is a script path in the SDK checkout (`node /home/tom/dev/ethlete-sdk/apps/studio-v2/agent/sketch-agent.mjs`), written into the consumer's AGENTS.md; it works only on this machine (Tom, 08.12.).
