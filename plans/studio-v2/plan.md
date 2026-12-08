@@ -39,6 +39,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - The agent tool is a script path in the SDK checkout (`node /home/tom/dev/ethlete-sdk/apps/studio-v2/agent/sketch-agent.mjs`), written into the consumer's AGENTS.md; it works only on this machine (Tom, 08.12.).
 - Suspect, not reproduced in 8 cases (s5h, 08.12.): on tomflix-flow the typography cells kept system fonts after an edit to a ready direction until a hard reload. Reopen when Tom sees it again.
 - Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
+- Flow 03 ready view: under the before/after pair, the round block repeats the same pair once more (typography edit, 08.12.).
 - Web fonts need a tool command that fetches an open-licence font (Fontsource) into `<product>/assets/`: on tomflix-flow the agent's own `curl` from cdn.jsdelivr.net was denied by the copy's shared project settings (Tom, 08.12.).
 
 ## Decided
@@ -131,6 +132,8 @@ Flow 03 = `plans/studio/b1259/flows/03-part-aendern.html`: Tom changes a merged 
 3. If it does, an SDK change sketch starts with today's component plus the change, in the look of Tom's note: 3
    directions, Tom picks one, flips its states, merges.
 4. Then the change of the product part: before and after side by side; Tom lets it work out at once.
+   If the part has only its base case, there is nothing to work out: Studio skips "So ausarbeiten" and shows
+   before/after with "Mergen" at once (Tom 08.12., typography edit).
 5. "Bereit" shows only the cases that change as before/after; the rest is confirmed as equal.
 6. One click merges. No open sketch remains.
 
