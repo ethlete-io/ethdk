@@ -161,8 +161,6 @@ Doc defaults (Tom may change them):
 
 ### S5 follow-ups (S5 itself is done, 08.12.)
 
-- s5wake2: `wait` misses the second atomic replace of sketch.json (Node 24 Linux recursive `fs.watch`); one watch per
-  directory. Help text landed in c29e09ef13.
 - s5bc (Tom 08.12., Q2): after "So ausarbeiten" on a sub-sketch, the unpicked b and c hide behind one line "b, c nicht
   gewählt" instead of two "Auswählen" buttons (flow 02).
 - s5pages (Tom 08.12., Q4b: measure before any check): `create` on the pages layer tells the agent to list the visible
