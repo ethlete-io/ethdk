@@ -54,6 +54,7 @@ block steps 3, 4 and 6 on real data:
 - The round row scrolls under the tree panel: a wide direction a sits behind it (`s2final-11`).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
 - F-e: while a board sub-sketch is open, the tree lists its part twice (R3b run, 08.12.).
+- NG0912 warnings: about 256 per Studio v2 page load from the SDK, and 3 for the "nachher" component of a change after ready (s5f14, 08.12.). Suspect: duplicate component ids; no render change seen.
 
 ## Decided
 
