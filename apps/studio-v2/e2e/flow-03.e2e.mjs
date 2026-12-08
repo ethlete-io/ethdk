@@ -104,6 +104,14 @@ const waitFor = async (check, what, timeout = 20000) => {
   throw new Error(`timed out: ${what}`);
 };
 
+const DONE = 'fertig, wartet auf dich';
+
+const settle = async (check, timeout = 5000) => {
+  for (const started = Date.now(); Date.now() - started < timeout; await new Promise((r) => setTimeout(r, 100))) {
+    if (await check()) return;
+  }
+};
+
 const startServer = async () => {
   const vite = join(workspace, 'node_modules', '.bin', 'vite');
   const server = spawn(vite, ['--config', config, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
@@ -353,8 +361,11 @@ const playThreeDirections = async (page) => {
     async () => (await change.getByRole('button', { name: 'Erst 3 Richtungen' }).count()) === 0,
     'three directions: the choice leaves the header',
   );
-  const progress = await page.locator('[data-progress]').innerText();
-  expect(!progress.includes('fertig'), `three directions: the header no longer says done ${progress}`);
+  const stepsOf = async () => (await page.locator('[data-progress] li').allInnerTexts()).join(' | ');
+  const drawing = 'zeichnet b | zeichnet c';
+  await settle(async () => (await stepsOf()) === drawing);
+  const progress = await stepsOf();
+  expect(progress === drawing, `three directions: right after the click the header says ${drawing} (${progress})`);
   if (shots) await page.screenshot({ path: `${shots}-three-directions-header.png` });
 
   for (const key of ['b', 'c']) {
@@ -367,6 +378,10 @@ const playThreeDirections = async (page) => {
   const ready = agent('ready', '--product', product, '--sketch', sketch);
   expect(ready.status === 0, `three directions: ready passes on a, b, c ${ready.stderr.trim()}`);
   const cellOf = (key) => page.locator(`et-direction-cell[data-direction="${key}"]:not([data-change-before])`);
+  await settle(async () => (await stepsOf()) === DONE);
+  const readySteps = await stepsOf();
+  expect(readySteps === DONE, `three directions: after ready the header says only ${DONE} (${readySteps})`);
+  if (shots) await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-three-ready.png` });
   await waitFor(
     async () => (await cellOf('b').locator('[data-direction-root] .sold-out').count()) === 1,
     'three directions: b shows its drawing',

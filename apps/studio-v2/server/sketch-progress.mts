@@ -9,6 +9,7 @@ type SketchProgress = {
   red: Set<string>;
   revisions: Map<string, number>;
   settled: boolean;
+  directions: Set<string>;
 };
 
 export const DONE_STEP = 'fertig, wartet auf dich';
@@ -20,7 +21,8 @@ const hashOf = (content: string | Buffer) => createHash('sha256').update(content
 
 /**
  * Derives the agent's plain progress steps from changes in the design folder: a file written in a direction draws it,
- * a direction that does not compile is being fixed, a note the agent addressed is read, a new round key starts a round.
+ * a direction that does not compile is being fixed, a note the agent addressed is read, a new round key starts a round,
+ * a direction the tool hands out without a new round is being drawn, and a ready sketch starts its steps over.
  */
 export const sketchProgress = (options: { designRoot: string; compiles: (file: string) => Promise<boolean> }) => {
   const sketches = new Map<string, SketchProgress>();
@@ -32,7 +34,14 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
     let progress = sketches.get(key);
 
     if (!progress) {
-      progress = { steps: [], rounds: 0, red: new Set(), revisions: new Map(), settled: false };
+      progress = {
+        steps: [],
+        rounds: 0,
+        red: new Set(),
+        revisions: new Map(),
+        settled: false,
+        directions: new Set(),
+      };
       sketches.set(key, progress);
     }
 
@@ -49,7 +58,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
   const bump = (progress: SketchProgress, direction: string) =>
     progress.revisions.set(direction, (progress.revisions.get(direction) ?? 0) + 1);
 
-  const roundsIn = (file: string) => readJson<SketchJson>(file).rounds?.length ?? 1;
+  const directionsIn = (json: SketchJson) => new Set(Object.keys(json.variantInfo ?? {}));
 
   const sketchOfTarget = (product: string, target: string | undefined) =>
     [...targets].find(([key, known]) => key.startsWith(`${product}/`) && known === target)?.[0];
@@ -70,7 +79,10 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       const key = `${product}/${id}`;
       const json = readJson<SketchJson>(file);
 
-      progressOf(key).rounds = json.rounds?.length ?? 1;
+      const progress = progressOf(key);
+
+      progress.rounds = json.rounds?.length ?? 1;
+      progress.directions = directionsIn(json);
       targets.set(key, json.target);
     },
 
@@ -116,13 +128,22 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       const progress = progressOf(key);
 
       if (inner === 'sketch.json' && rest.length === 0) {
-        isOwn(file);
-        targets.set(key, readJson<SketchJson>(file).target);
+        const own = isOwn(file);
+        const json = readJson<SketchJson>(file);
+        const rounds = json.rounds?.length ?? 1;
+        const directions = directionsIn(json);
+        const known = progress.rounds > 0;
 
-        const rounds = roundsIn(file);
+        targets.set(key, json.target);
 
-        if (rounds > progress.rounds && progress.rounds > 0) push(progress, `startet Runde ${rounds}`);
+        if (json.status === 'ready') progress.steps = [];
+        else if (known && rounds > progress.rounds) push(progress, `startet Runde ${rounds}`);
+        else if (known && own)
+          for (const direction of directions)
+            if (!progress.directions.has(direction)) push(progress, `zeichnet ${direction}`, direction);
+
         progress.rounds = rounds;
+        progress.directions = directions;
 
         return;
       }
