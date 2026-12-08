@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { partImportPathOf } from './merged-parts.mts';
+import { hasOnlyBaseCase, partImportPathOf } from './merged-parts.mts';
 import { writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 
@@ -662,6 +662,21 @@ export const chooseSubSketchMode = (options: {
   options.write(file, jsonText(next));
 
   return { ok: true };
+};
+
+/** Records 'work-out' for a change of a part whose only case is its base case: there is nothing for Tom to choose. */
+export const settleBaseCaseChange = (options: {
+  designRoot: string;
+  product: string;
+  sketch: string;
+  write: OwnWrite;
+}) => {
+  const json = sketchJsonOf(options.designRoot, options.product, options.sketch)?.json;
+
+  if (!json?.change || json.mode || json.waitsFor) return;
+  if (!hasOnlyBaseCase(options.designRoot, options.product, json.change.part)) return;
+
+  chooseSubSketchMode({ ...options, mode: 'work-out' });
 };
 
 export const writeFileMaking = (file: string, content: string | Buffer) => {

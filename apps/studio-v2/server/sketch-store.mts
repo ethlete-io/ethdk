@@ -18,6 +18,7 @@ import {
   pickDirection,
   readJson,
   roundOf,
+  settleBaseCaseChange,
   SDK_MERGED_DIR,
   SDK_PRODUCT,
   type SketchJson,
@@ -426,10 +427,26 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     server.watcher.add([designRoot, ...(sdkDesignRoot ? [join(sdkDesignRoot, SDK_PRODUCT)] : [])]);
     reportLateWrites(server.watcher, isDesignFile);
 
+    const settleChanges = (root: string, product: string) => {
+      for (const id of sketchIdsOf(root, product))
+        settleBaseCaseChange({ designRoot: root, product, sketch: id, write });
+    };
+
+    for (const product of subdirectories(designRoot)) settleChanges(designRoot, product);
+
+    const settleChangeOf = (file: string) => {
+      const match = /([^\\/]+)[\\/]sketches[\\/]([^\\/]+)[\\/]sketch\.json$/u.exec(file);
+      const root = isSdkFile(file) ? sdkDesignRoot : designRoot;
+
+      if (match?.[1] && match[2] && root)
+        settleBaseCaseChange({ designRoot: root, product: match[1], sketch: match[2], write });
+    };
+
     let queue = Promise.resolve();
 
     const onFile = (file: string) => {
       if (!isDesignFile(file) || file.endsWith('.tmp')) return;
+      settleChangeOf(file);
       queue = queue
         .then(() =>
           progressOfFile(file)

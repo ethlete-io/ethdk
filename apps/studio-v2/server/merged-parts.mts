@@ -3,6 +3,7 @@ import { join, relative, sep } from 'node:path';
 
 const PART_ENTRY = 'direction.component.ts';
 const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes|colorThemes)\b/u;
+const SWITCHES_EXPORT = /\bexport\s+const\s+switches\b/u;
 const PART_IMPORT = /^@design\/([\w.-]+)\/([\w.-]+)$/u;
 const SDK_IMPORT = /^@design-sdk\/(components\/[\w.-]+)$/u;
 const SHAPE_DATA = /\s(?:d|points)\s*=\s*"([^"]{24,})"/gu;
@@ -69,6 +70,13 @@ const exportsOf = (source: string, defaultName: string): PartExport[] => {
 };
 
 export const exportsThemes = (source: string) => THEMES_EXPORT.test(source);
+
+/** True when the merged part declares no `switches` export, so its base case is its only case. */
+export const hasOnlyBaseCase = (designRoot: string, product: string, part: string) => {
+  const file = join(designRoot, product, part, PART_ENTRY);
+
+  return existsSync(file) && !SWITCHES_EXPORT.test(readFileSync(file, 'utf8'));
+};
 
 /** Lists every merged part of a product, its theme parts included, with the file of each. */
 export const mergedNamesOf = (designRoot: string, product: string): MergedName[] => {

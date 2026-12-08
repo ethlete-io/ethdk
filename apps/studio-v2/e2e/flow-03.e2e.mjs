@@ -536,10 +536,14 @@ const playSecondCompared = async (page, merge) => {
 
 const playSubSketchOfMergedPage = async (page) => {
   const product = 'tomflix';
-  const home = `import { Component } from '@angular/core';
+  const home = `import { Component, input } from '@angular/core';
+
+export const switches = { compact: [false, true] } as const;
 
 @Component({ selector: 'et-variant-${product}-pages-home-l', template: '<header class="kopf">Kopf</header>' })
-export default class HomePage {}
+export default class HomePage {
+  readonly compact = input(false);
+}
 `;
   mkdirSync(join(design, product, 'pages', 'home'), { recursive: true });
   writeFileSync(join(design, product, 'pages', 'home', 'direction.component.ts'), home);

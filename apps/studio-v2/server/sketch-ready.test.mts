@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { themeCssModuleOf, themeVarsFromCss, themeVarsOf } from './product-theme.mts';
-import { type SketchJson, readJson, sketchDirOf } from './sketch-actions.mts';
+import { type SketchJson, readJson, settleBaseCaseChange, sketchDirOf } from './sketch-actions.mts';
 import { markReady } from './sketch-ready.mts';
 
 const workspaceRoot = join(import.meta.dirname, '..', '..', '..');
@@ -314,6 +314,62 @@ test('refuses a change sketch with notes before Tom chose the mode', (context) =
 
   assert.equal(markReady(options).ok, true);
   assert.equal(readJson<SketchJson>(file).status, 'ready');
+});
+
+const mergePart = (designRoot: string, source: string) => {
+  const part = join(designRoot, 'tomflix', 'components', 'rating-badge');
+  mkdirSync(part, { recursive: true });
+  writeFileSync(join(part, 'direction.component.ts'), source);
+  writeFileSync(join(designRoot, 'tomflix', 'merged.json'), JSON.stringify({ 'components/rating-badge': {} }));
+};
+
+const changeOfPart = { part: 'components/rating-badge', notes: ['n1'] };
+
+test('a change of a part with only its base case is ready without a chosen mode', (context) => {
+  const { options, file, writeSketch, writeDirection } = sketchFixture(context);
+  mergePart(options.designRoot, '@Component({ template: `<p></p>` }) export class A {}');
+  writeSketch({ status: 'in progress', target: 'components/rating-badge', change: changeOfPart });
+  writeDirection('a', '@Component({ template: `<p></p>` })');
+
+  assert.equal(markReady(options).ok, true);
+  assert.equal(readJson<SketchJson>(file).status, 'ready');
+});
+
+test('a change of a part with switches still waits for Tom to choose the mode', (context) => {
+  const { options, writeSketch, writeDirection } = sketchFixture(context);
+  mergePart(options.designRoot, 'export const switches = { size: ["sm", "lg"] };');
+  writeSketch({ status: 'in progress', target: 'components/rating-badge', change: changeOfPart });
+  writeDirection('a', '@Component({ template: `<p></p>` })');
+
+  assert.equal(markReady(options).ok, false);
+});
+
+test('settleBaseCaseChange records work-out only for a base-case-only part that waits for nothing', (context) => {
+  const { options, file, writeSketch } = sketchFixture(context);
+  const settle = () =>
+    settleBaseCaseChange({
+      designRoot: options.designRoot,
+      product: options.product,
+      sketch: options.sketch,
+      write: writeFileSync,
+    });
+  mergePart(options.designRoot, 'export const switches = { size: ["sm"] };');
+  writeSketch({ status: 'in progress', change: changeOfPart });
+  settle();
+  assert.equal(readJson<SketchJson>(file).mode, undefined);
+
+  mergePart(options.designRoot, '@Component({ template: `<p></p>` }) export class A {}');
+  writeSketch({
+    status: 'in progress',
+    change: changeOfPart,
+    waitsFor: { product: 'sdk', sketch: 'components-button' },
+  });
+  settle();
+  assert.equal(readJson<SketchJson>(file).mode, undefined);
+
+  writeSketch({ status: 'in progress', change: changeOfPart });
+  settle();
+  assert.equal(readJson<SketchJson>(file).mode, 'work-out');
 });
 
 test('a change sketch without notes needs no mode to be ready', (context) => {
