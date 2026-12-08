@@ -29,6 +29,7 @@ const shots = process.env['STUDIO_V2_E2E_SHOTS'] ?? null;
 const base = `http://127.0.0.1:${port}`;
 const scratch = join(tmpdir(), `studio-v2-flow03-${process.pid}`);
 const design = join(scratch, '.ethlete', 'design');
+const sdkRoot = join(tmpdir(), `studio-v2-flow03-sdk-${process.pid}`);
 const agentScript = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url));
 
 const CASES = [
@@ -89,7 +90,10 @@ const expect = (ok, message) => {
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const agent = (command, ...args) =>
-  spawnSync(process.execPath, [agentScript, command, '--project', scratch, ...args], { encoding: 'utf8' });
+  spawnSync(process.execPath, [agentScript, command, '--project', scratch, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, STUDIO_V2_SDK: sdkRoot },
+  });
 const sketchDir = ({ product, sketch }) => join(design, product, 'sketches', sketch);
 const appKept = async (page, what) => {
   await page.waitForTimeout(1500);
@@ -116,7 +120,13 @@ const startServer = async () => {
   const vite = join(workspace, 'node_modules', '.bin', 'vite');
   const server = spawn(vite, ['--config', config, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
     cwd: workspace,
-    env: { ...process.env, STUDIO_V2_PROJECT: scratch, STUDIO_V2_PORT: String(port), STUDIO_V2_WATCH: 'project' },
+    env: {
+      ...process.env,
+      STUDIO_V2_SDK: sdkRoot,
+      STUDIO_V2_PROJECT: scratch,
+      STUDIO_V2_PORT: String(port),
+      STUDIO_V2_WATCH: 'project',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });
@@ -597,6 +607,173 @@ export default class HomePage {}
   expect(await underPart(), 'sub-sketch: after the merge elements/footer is still under pages/home');
 };
 
+const SDK_PART_SOURCE = `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-farn-warenkorb',
+  template: \`<article><p class="cart-title">Farn</p><button et-button>In den Warenkorb</button></article>\`,
+})
+export default class Warenkorb {}
+`;
+
+const sdkDirectionSource = (selector, key) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: '${selector}',
+  template: '<button class="sdk-look-${key}">In den Warenkorb</button>',
+})
+export default class SdkButtonDirection {}
+`;
+
+const seedSdkRoot = () => {
+  const sdkDesign = join(sdkRoot, '.ethlete', 'design', 'sdk');
+  mkdirSync(join(sdkDesign, 'sketches'), { recursive: true });
+  mkdirSync(join(sdkDesign, 'components', 'button'), { recursive: true });
+  writeFileSync(join(sdkDesign, 'components', 'button', 'button.ts'), "export const v1Button = 'v1';\n");
+  writeFileSync(
+    join(sdkDesign, 'merged.json'),
+    JSON.stringify({ 'components/button': { hash: 'v1', variant: 'a', decidedBy: 'user', at: '2026-01-01' } }),
+  );
+  writeFileSync(join(design, 'config.json'), JSON.stringify({ products: { farn: { base: '@ethlete/components' } } }));
+  const part = join(design, 'farn', 'components', 'warenkorb');
+  mkdirSync(part, { recursive: true });
+  writeFileSync(join(part, 'direction.component.ts'), SDK_PART_SOURCE);
+  const mergedFile = join(design, 'farn', 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...readJson(mergedFile),
+      'components/warenkorb': { hash: 'seed', variant: 'a', decidedBy: 'user', at: '2026-12-08T00:00:00.000Z' },
+    }),
+  );
+};
+
+const v1SdkFiles = () =>
+  ['components/button/button.ts', 'merged.json'].map((file) =>
+    readFileSync(join(sdkRoot, '.ethlete', 'design', 'sdk', file), 'utf8'),
+  );
+
+const playSdkChange = async (page) => {
+  const product = 'farn';
+  const part = 'components/warenkorb';
+  const sketch = 'components-warenkorb';
+  const sdkSketch = 'components-button';
+  const dir = sketchDir({ product, sketch });
+  const sdkDesign = join(sdkRoot, '.ethlete', 'design', 'sdk');
+  const sdkDir = join(sdkDesign, 'sketches', sdkSketch);
+  const v1Before = v1SdkFiles();
+  const sdkChange = `sdk-change --product ${product} --part ${part} --component button`;
+
+  const edited = agent('edit', '--product', product, '--part', part);
+  expect(
+    edited.status === 0 && edited.stdout.includes('[et-button]') && edited.stdout.includes(sdkChange),
+    `sdk: edit names et-button and the sdk-change command ${edited.stderr.trim()}`,
+  );
+  const changed = agent(...sdkChange.split(' '));
+  expect(changed.status === 0, `sdk: sdk-change opens the SDK sketch ${changed.stderr.trim()}`);
+  expect(
+    ['a', 'b', 'c'].every((key) => existsSync(join(sdkDir, key, 'direction.component.ts'))) &&
+      readJson(join(sdkDir, 'sketch.json')).sdkFor?.sketch === sketch,
+    'sdk: sdk-change writes three directions into the SDK root',
+  );
+
+  await page.locator(`nav button[aria-label="${part} · gemergt"]`).click();
+  await page.locator('[data-open-change]').click();
+  const change = page.locator('[data-change]');
+  const waits = change.locator('[data-waits-for]');
+  await waitFor(async () => (await waits.count()) === 1, 'sdk: the change shows Erst SDK');
+  const waitsText = (await waits.innerText()).replace(/\s+/gu, ' ').trim();
+  const workOut = change.getByRole('button', { name: 'So ausarbeiten' });
+  expect(waitsText === 'Erst SDK: et-button', `sdk: the change says Erst SDK: et-button (${waitsText})`);
+  expect(await workOut.isDisabled(), 'sdk: So ausarbeiten waits for the SDK change');
+  if (shots) await page.screenshot({ path: `${shots}-sdk-waits.png` });
+
+  await waits.locator('[data-waits-for-link]').click();
+  await page.locator('h2', { hasText: 'components/button' }).waitFor();
+  const selectorOf = (key) =>
+    /selector: '([^']+)'/u.exec(readFileSync(join(sdkDir, key, 'direction.component.ts'), 'utf8'))?.[1];
+  for (const key of ['a', 'b', 'c']) {
+    writeFileSync(join(sdkDir, key, 'direction.component.ts'), sdkDirectionSource(selectorOf(key), key));
+    agent(
+      'describe',
+      '--product',
+      'sdk',
+      '--sketch',
+      sdkSketch,
+      '--direction',
+      key,
+      '--description',
+      key,
+      '--cost',
+      'gering',
+    );
+  }
+  const ready = agent('ready', '--product', 'sdk', '--sketch', sdkSketch);
+  expect(ready.status === 0, `sdk: ready passes on the SDK sketch ${ready.stderr.trim()}`);
+  const cellOf = (key) =>
+    page.locator(`[data-round] et-direction-cell[data-direction="${key}"]:not([data-change-before])`);
+  await waitFor(
+    async () => (await cellOf('b').locator('[data-direction-root] .sdk-look-b').count()) === 1,
+    'sdk: the SDK sketch shows direction b',
+  );
+  await cellOf('b').getByRole('button', { name: 'Auswählen' }).click();
+  await waitFor(async () => (await cellOf('b').locator('[data-picked]').count()) === 1, 'sdk: b is picked');
+  const merge = page.getByRole('button', { name: 'Mergen' });
+  await waitFor(async () => !(await merge.isDisabled()), 'sdk: Mergen opens on the ready SDK sketch');
+  await merge.click();
+  const mergedV2 = join(sdkDesign, 'merged-v2', 'components', 'button', 'direction.component.ts');
+  await waitFor(() => existsSync(mergedV2) && !existsSync(sdkDir), 'sdk: Mergen writes merged-v2');
+  expect(
+    readFileSync(mergedV2, 'utf8').includes('sdk-look-b') &&
+      readJson(join(sdkDesign, 'merged-v2.json'))['components/button']?.variant === 'b',
+    'sdk: merged-v2 holds the pick b',
+  );
+  expect(
+    JSON.stringify(v1SdkFiles()) === JSON.stringify(v1Before),
+    'sdk: the v1 components/ and merged.json of the SDK stay byte-equal',
+  );
+
+  await page.locator(`nav button[aria-label^="${part} "]`).first().click();
+  await page.locator('[data-open-change]').click();
+  await waitFor(async () => (await change.locator('[data-waits-for]').count()) === 0, 'sdk: Erst SDK leaves');
+  await waitFor(async () => !(await workOut.isDisabled()), 'sdk: So ausarbeiten opens after the SDK merge');
+  await workOut.click();
+  await waitFor(async () => readJson(join(dir, 'sketch.json')).mode === 'work-out', 'sdk: work-out recorded');
+  const worked = agent('wait', '--once', '--product', product);
+  const line = worked.stdout.split('\n').find((entry) => entry.includes(`Change ${product}/${sketch} mode work-out`));
+  const used = /import (Sdk\w+) from '(@design-sdk\/components\/button)'; imports: \[\1\]; <([\w-]+) \/>/u.exec(
+    line ?? '',
+  );
+  expect(!!used, `sdk: wait hands out the change with the @design-sdk import ${worked.stdout.trim()}`);
+  if (!used) return;
+  const [, name, specifier, tag] = used;
+  const afterFile = join(dir, 'a', 'direction.component.ts');
+  const afterSelector = /selector: '([^']+)'/u.exec(readFileSync(afterFile, 'utf8'))?.[1];
+  writeFileSync(
+    afterFile,
+    `import { Component } from '@angular/core';
+import ${name} from '${specifier}';
+
+@Component({
+  selector: '${afterSelector}',
+  imports: [${name}],
+  template: \`<article><p class="cart-title">Farn</p><${tag} /></article>\`,
+})
+export default class Warenkorb {}
+`,
+  );
+  const before = page.locator('et-direction-cell[data-change-before]');
+  const after = page.locator('et-direction-cell[data-direction="a"]:not([data-change-before])');
+  await waitFor(
+    async () =>
+      (await after.locator('[data-direction-root] .sdk-look-b').count()) === 1 &&
+      (await before.locator('[data-direction-root] .cart-title').count()) === 1 &&
+      (await before.locator('[data-direction-root] .sdk-look-b').count()) === 0,
+    'sdk: the after cell holds the SDK marker class, the before cell does not',
+  );
+  if (shots) await page.screenshot({ path: `${shots}-sdk-after.png` });
+};
+
 const playMergedThemePart = () => {
   const product = 'tomflix';
   const part = 'foundations/colors';
@@ -683,6 +860,7 @@ try {
   );
   for (const testCase of CASES) seedMerged(testCase);
   seedMerged({ product: 'tomflix', card: 'hero-banner' });
+  seedSdkRoot();
   server = await startServer();
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
@@ -700,6 +878,7 @@ try {
   await playThreeDirections(page);
   await playSubSketchOfMergedPage(page);
   playMergedThemePart();
+  await playSdkChange(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);
@@ -708,6 +887,7 @@ try {
   await browser?.close();
   if (server) await stopServer(server);
   rmSync(scratch, { recursive: true, force: true });
+  rmSync(sdkRoot, { recursive: true, force: true });
 }
 
 expect(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
