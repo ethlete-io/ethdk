@@ -404,7 +404,7 @@ const playThreeDirections = async (page) => {
   );
 };
 
-const playSubSketchOfMergedPage = () => {
+const playSubSketchOfMergedPage = async (page) => {
   const product = 'tomflix';
   const home = `import { Component } from '@angular/core';
 
@@ -446,6 +446,69 @@ export default class HomePage {}
       home.replaceAll(`et-variant-${product}-pages-home-l`, `et-variant-${product}-elements-footer-a`),
     'sub-sketch: direction a is the merged page with its own selector',
   );
+
+  const underPart = async () => {
+    const rows = await treeRows(page);
+    const at = rows.findIndex(({ label }) => label?.startsWith('pages/home · '));
+    const next = rows[at + 1];
+
+    return at >= 0 && next?.label === 'elements/footer' && next.depth === rows[at].depth + 1;
+  };
+  await page.locator('nav button[aria-label="pages/home · gemergt"]').click();
+  await page.locator('[data-merged]').waitFor();
+  const box = page.locator('[data-part-note]');
+  await box.getByRole('button', { name: 'Notiz zum Part' }).click();
+  await box.locator('[data-note-field]').fill('Der Kopf braucht ein Logo.');
+  await box.getByRole('button', { name: 'Notiz speichern' }).click();
+  await waitFor(
+    async () => (await box.locator('[data-note]').count()) === 1,
+    'sub-sketch: the note shows on pages/home',
+  );
+  const edited = agent('edit', '--product', product, '--part', 'pages/home');
+  expect(edited.status === 0, `sub-sketch: edit opens pages/home ${edited.stderr.trim()}`);
+  await page.locator('[data-open-change]').click();
+  await page.locator('[data-change]').getByRole('button', { name: 'So ausarbeiten' }).click();
+  const edit = 'pages-home';
+  await waitFor(
+    () => readJson(join(sketchDir({ product, sketch: edit }), 'sketch.json')).mode === 'work-out',
+    'sub-sketch: the edit sketch is worked out',
+  );
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    edit,
+    '--direction',
+    'a',
+    '--description',
+    'Ä',
+    '--cost',
+    'gering',
+  );
+  const ready = agent('ready', '--product', product, '--sketch', edit);
+  expect(ready.status === 0, `sub-sketch: the edit sketch of pages/home is ready ${ready.stderr.trim()}`);
+  await settle(underPart);
+  expect(
+    await underPart(),
+    `sub-sketch: elements/footer stays under the merged pages/home, not the edit sketch ${JSON.stringify(await treeRows(page))}`,
+  );
+  const merge = page.getByRole('button', { name: 'Mergen' });
+  await settle(async () => !(await merge.isDisabled()));
+  const mergeable = !(await merge.isDisabled());
+  expect(mergeable, 'sub-sketch: Mergen of the edit sketch does not wait for the older sub-sketch');
+  if (!mergeable) return;
+  await merge.click();
+  await waitFor(
+    async () => !existsSync(sketchDir({ product, sketch: edit })) || (await page.locator('[data-refusal]').count()) > 0,
+    'sub-sketch: Mergen answers',
+  );
+  expect(
+    !existsSync(sketchDir({ product, sketch: edit })) && existsSync(child),
+    'sub-sketch: the edit sketch merges and the older sub-sketch stays open',
+  );
+  await settle(underPart);
+  expect(await underPart(), 'sub-sketch: after the merge elements/footer is still under pages/home');
 };
 
 const playMergedThemePart = () => {
@@ -549,7 +612,7 @@ try {
 
   for (const [index, testCase] of CASES.entries()) await playCase(page, testCase, index);
   await playThreeDirections(page);
-  playSubSketchOfMergedPage();
+  await playSubSketchOfMergedPage(page);
   playMergedThemePart();
 } catch (error) {
   failures.push(String(error));

@@ -28,7 +28,7 @@ export type SketchSummary = {
   rounds: { key: string; title: string | null }[];
   directions: DirectionSummary[];
   picked: string | null;
-  parent: { sketch: string; direction: string; target: string | null } | null;
+  parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: 'work-out' | 'three-directions' | null;
   change: { part: string; entry: string | null; notes: string[] } | null;
   notes: NoteSummary[];

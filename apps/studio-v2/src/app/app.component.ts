@@ -35,7 +35,7 @@ const nestedOf = (sketches: SketchSummary[], parts: PartSummary[]): TreeEntry[] 
   const merged = new Set(parts.map((part) => part.part));
   const parentKeyOf = ({ parent }: SketchSummary) => {
     if (!parent) return null;
-    if (ids.has(parent.sketch)) return parent.sketch;
+    if (parent.ofOpenSketch && ids.has(parent.sketch)) return parent.sketch;
 
     return parent.target && merged.has(parent.target) ? 'part:' + parent.target : null;
   };
@@ -408,7 +408,9 @@ export class AppComponent {
 
   protected openChildren(sketch: SketchSummary) {
     return this.sketches()
-      .filter((child) => child.product === sketch.product && child.parent?.sketch === sketch.id)
+      .filter(
+        (child) => child.product === sketch.product && child.parent?.sketch === sketch.id && child.parent.ofOpenSketch,
+      )
       .map((child) => child.target?.split('@')[0] ?? child.id);
   }
 

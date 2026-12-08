@@ -462,17 +462,29 @@ export const pickDirection = (options: {
 };
 
 /**
+ * Whether `child` belongs to the open sketch `parent` its `parent.sketch` names. A sub-sketch made from the merged
+ * part before a later edit sketch with the same id stays with the merged part.
+ */
+export const isChildOfOpenSketch = (child: Pick<SketchJson, 'createdAt'>, parent: Pick<SketchJson, 'createdAt'>) =>
+  !child.createdAt || !parent.createdAt || child.createdAt >= parent.createdAt;
+
+/** The targets of the sub-sketches of `sketch` that are not merged yet; a merge removes the sketch folder. */
+export const openChildrenOf = (designRoot: string, product: string, sketch: string) => {
+  const parent = sketchJsonOf(designRoot, product, sketch)?.json;
+
+  return subdirectories(join(designRoot, product, 'sketches')).flatMap((id) => {
+    const json = sketchJsonOf(designRoot, product, id)?.json;
+
+    return parent && json?.parent?.sketch === sketch && isChildOfOpenSketch(json, parent)
+      ? [json.target?.split('@')[0] ?? id]
+      : [];
+  });
+};
+
+/**
  * Merges the picked direction: its files become the product's part folder, `merged.json` records the part's hash and
  * the pick, the sketch's open notes count as addressed by the merge, and the sketch folder is deleted.
  */
-/** The targets of the sub-sketches of `sketch` that are not merged yet; a merge removes the sketch folder. */
-export const openChildrenOf = (designRoot: string, product: string, sketch: string) =>
-  subdirectories(join(designRoot, product, 'sketches')).flatMap((id) => {
-    const json = sketchJsonOf(designRoot, product, id)?.json;
-
-    return json?.parent?.sketch === sketch ? [json.target?.split('@')[0] ?? id] : [];
-  });
-
 export const mergeSketch = (options: {
   designRoot: string;
   product: string;
@@ -541,7 +553,12 @@ export const mergeSketch = (options: {
   const parentSketch = json.parent?.sketch;
   const parent = parentSketch ? sketchJsonOf(options.designRoot, options.product, parentSketch) : null;
 
-  if (parentSketch && parent && !openChildrenOf(options.designRoot, options.product, parentSketch).length)
+  if (
+    parentSketch &&
+    parent &&
+    isChildOfOpenSketch(json, parent.json) &&
+    !openChildrenOf(options.designRoot, options.product, parentSketch).length
+  )
     options.write(parent.file, jsonText({ ...parent.json, mode: 'work-out', status: 'in progress' }));
 
   return { ok: true };

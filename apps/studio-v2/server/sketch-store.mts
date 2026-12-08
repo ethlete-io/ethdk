@@ -7,6 +7,7 @@ import {
   chooseSubSketchMode,
   designRootOf,
   directionKeysOf,
+  isChildOfOpenSketch,
   isLayoutV2Sketch,
   mergeSketch,
   mergedPartOfSketch,
@@ -65,7 +66,7 @@ export type SketchSummary = {
   rounds: { key: string; title: string | null }[];
   directions: DirectionSummary[];
   picked: string | null;
-  parent: { sketch: string; direction: string; target: string | null } | null;
+  parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
   change: { part: string; entry: string | null; notes: string[] } | null;
   notes: NoteSummary[];
@@ -125,12 +126,15 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
   );
 };
 
-const targetOf = (designRoot: string, product: string, sketch: string) => {
-  const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+const parentOf = (designRoot: string, product: string, child: SketchJson, link: NonNullable<SketchJson['parent']>) => {
+  const file = join(sketchDirOf(designRoot, product, link.sketch), 'sketch.json');
+  const parent = existsSync(file) ? readJson<SketchJson>(file) : null;
 
-  return existsSync(file)
-    ? (readJson<SketchJson>(file).target ?? null)
-    : (mergedPartOfSketch(designRoot, product, sketch)?.part ?? null);
+  return {
+    ...link,
+    target: parent ? (parent.target ?? null) : (mergedPartOfSketch(designRoot, product, link.sketch)?.part ?? null),
+    ofOpenSketch: !!parent && isChildOfOpenSketch(child, parent),
+  };
 };
 
 const changeOf = (designRoot: string, product: string, change: NonNullable<SketchJson['change']>) => {
@@ -182,7 +186,7 @@ export const readDesign = (projectRoot: string, progress?: SketchProgressTracker
           };
         }),
         picked: json.direction?.variant ?? null,
-        parent: json.parent ? { ...json.parent, target: targetOf(designRoot, product, json.parent.sketch) } : null,
+        parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
         mode: json.mode ?? null,
         change: json.change ? changeOf(designRoot, product, json.change) : null,
         notes: notes.map(({ id: noteId, note }) => ({
