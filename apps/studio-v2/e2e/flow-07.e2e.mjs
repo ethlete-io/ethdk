@@ -91,7 +91,8 @@ const playCase = async (page, base, { owner, part, caseId, note }) => {
   const { caseContext } = readJson(join(comments, entry));
   assert.deepEqual(caseContext, { id: caseId, theme, consumer: { project, product } });
   const work = wait();
-  for (const fragment of [`${owner}/${part}`, entry.slice(0, -5), caseId, surface, note]) {
+  const rebuild = `rebuild --product ${owner} --part ${part} --note ${entry.slice(0, -5)}`;
+  for (const fragment of [`${owner}/${part}`, entry.slice(0, -5), caseId, surface, note, rebuild]) {
     assert.ok(work.includes(fragment), work);
   }
   assert.deepEqual(subdirectories(sketches), before);

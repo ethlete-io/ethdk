@@ -23,10 +23,15 @@ type ProductConfig = { base?: string; themes?: Partial<PartThemeChoices> };
 type MergedIndex = Record<string, string | { variant?: string; changedAt?: string }>;
 type CaseContext = { id: string; theme: PartTheme; consumer: { project: string; product: string } };
 type CaseNoteFile = NoteFile & { caseContext: CaseContext };
+export type RebuildInventory = { part: string; consumer: string; themes: PartThemeChoices; cases: PartCase[] };
 export type LegacyBoard = {
   states: Record<string, PartCase['inputs']>;
   grid?: { rows: Record<string, Record<string, string>>; columns: string[] };
 };
+
+export const REBUILD_INVENTORY = 'inventory.json';
+export const rebuildDirOf = (designRoot: string, owner: string, note: string) =>
+  join(designRoot, owner, 'rebuilds', note);
 
 const DEFAULT_THEME: PartTheme = { surface: null, color: null };
 const SDK_BASE = '@ethlete/components';
@@ -244,6 +249,12 @@ export const writeCaseNote = (
     ...(point ? { point } : {}),
     caseContext: { id: cell.id, theme, consumer: { project: resolve(roots.project), product: consumer } },
   };
+  const inventory: RebuildInventory = { part, consumer, themes: source.themes, cases: cases ?? [] };
+  // Before the note: wait hands the note out as soon as its file exists, and rebuild reads this pin.
+  writeFileMaking(
+    join(rebuildDirOf(source.designRoot, product, id), REBUILD_INVENTORY),
+    `${JSON.stringify(inventory, null, 2)}\n`,
+  );
   writeFileMaking(join(notesDirOf(source.designRoot, product), `${id}.json`), `${JSON.stringify(note, null, 2)}\n`);
   return { ok: true, id };
 };

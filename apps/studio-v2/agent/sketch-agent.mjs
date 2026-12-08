@@ -53,7 +53,8 @@ import {
   sdkImportLineOf,
 } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
-import { caseTextOf, sdkCaseNotesFor } from '../server/part-cases.mts';
+import { caseContextOf, caseTextOf, sdkCaseNotesFor } from '../server/part-cases.mts';
+import { beginRebuild, publishRebuild, rebuildStateOf } from '../server/part-rebuild.mts';
 import {
   buildsOnSdk,
   hasSdkComponents,
@@ -131,6 +132,7 @@ The project defaults to the current directory. A product is a folder under
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
   edit --product <p> --part <layer>/<name>
   sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs STUDIO_V2_SDK)
+  rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
 
 A part of a sketch that does not exist yet becomes a sub-sketch only when lookup says it is missing:
 look up each part first, reuse a merged part or an @ethlete/components piece by import, and
@@ -203,6 +205,7 @@ const commandOptions = {
   edit: ['product', 'part'],
   font: ['product', 'family', 'weights', 'styles'],
   'sdk-change': ['product', 'part', 'component'],
+  rebuild: ['product', 'part', 'note', 'publish'],
 };
 
 /** @param {string} value */
@@ -810,6 +813,69 @@ const sdkMergedTextOf = (designRoot, product, part, sdkMerged) => {
   );
 };
 
+/**
+ * @param {string} designRoot
+ * @param {string} owner
+ * @param {string} part
+ * @param {string} note
+ */
+function rebuildStepOf(designRoot, owner, part, note) {
+  const state = rebuildStateOf(designRoot, owner, note);
+  const command = `node ${scriptPath} rebuild --product ${owner} --part ${part} --note ${note}`;
+  if (state.kind === 'published')
+    return (
+      `Its rebuild is published as revision ${state.revision} (${state.file}). ` +
+      'Round 1 on the rebuild has no command yet: leave the note open and keep wait running.'
+    );
+  if (state.kind === 'draft')
+    return (
+      `Its rebuild draft is in ${state.dir}: finish the after board and map every old case in ${state.map}, ` +
+      `then run ${command} --publish ${state.map}.`
+    );
+
+  return `First rebuild the part after its real inputs, before round 1: run ${command}.`;
+}
+
+/** @param {{ designRoot: string; product: string; part?: string; note?: string; publish?: string }} options */
+function rebuildPart({ designRoot, product, part, note, publish }) {
+  if (!part || !/^[\w.-]+\/[\w.-]+$/u.test(part)) throw new Error('--part needs <layer>/<name>.');
+  requireName('note', note);
+  const id = /** @type {string} */ (note);
+  const command = `node ${scriptPath} rebuild --product ${product} --part ${part} --note ${id}`;
+
+  if (publish) {
+    const result = publishRebuild(designRoot, product, part, id, resolve(publish));
+    if (!result.ok) {
+      for (const problem of result.problems) console.log(`- ${problem}`);
+      throw new Error(
+        `The rebuild map has ${result.problems.length} problem(s): fix them and run ${command} --publish ${publish} again.`,
+      );
+    }
+    console.log(
+      `Published revision ${result.rebuild.revision} of the rebuild of ${product}/${part} in ${result.file}: ` +
+        `${result.rebuild.cases.length} old cases mapped.`,
+    );
+    console.log('Next: keep wait running in the background.');
+    return;
+  }
+
+  const draft = beginRebuild(sdkRootOf(), designRoot, product, part, id);
+  console.log(
+    `Rebuild draft of ${product}/${part} in ${draft.dir}; the old board is copied to ${join(draft.dir, 'before')}.`,
+  );
+  console.log(`Old inputs over ${draft.inventory.cases.length} cases: ${draft.inputValues.join('; ')}.`);
+  console.log(
+    `Draw the after board in ${draft.after}: the base form is one input(), every other real input is a switch ` +
+      'for each base form (export const switches), and the colour comes from the theme, never from an input. ' +
+      `Themes: surface ${draft.inventory.themes.surface.join(', ') || 'none'}; color ${draft.inventory.themes.color.join(', ') || 'none'}.`,
+  );
+  console.log(
+    `Map every old case in ${draft.map}: inputs of the after board, the interaction and the theme ` +
+      '({ surface, color }, null = default). Keep every old case; a split into a new part waits.',
+  );
+  console.log(`Next: run ${command} --publish ${draft.map}.`);
+}
+
 /** @param {WorkOptions} options */
 function openWork(options) {
   const { designRoot, product } = options;
@@ -825,6 +891,14 @@ function openWork(options) {
         : [];
 
       for (const { id, note } of notes) {
+        if (caseContextOf(note)) {
+          work.set(
+            `part note ${name} ${id}`,
+            `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}. ` +
+              rebuildStepOf(designRoot, name, part, id),
+          );
+          continue;
+        }
         const candidates = [...new Set([...namedControlsOf([note.text]), ...usedControls])];
         const lookup = [part, ...candidates].join(' ');
         const sdkHint = sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)]);
@@ -851,7 +925,7 @@ function openWork(options) {
     work.set(
       `sdk part note ${id}`,
       `Note from ${consumer} on the SDK part ${SDK_PRODUCT}/${note.part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}. ` +
-        'Studio has no rebuild step for a note on an SDK part case yet: leave the note open and keep wait running.',
+        rebuildStepOf(sdk?.sdkDesign ?? '', SDK_PRODUCT, note.part, id),
     );
 
   return work;
@@ -1435,6 +1509,7 @@ async function main(argv) {
     command === 'addressed' ||
     command === 'ready' ||
     command === 'describe' ||
+    command === 'rebuild' ||
     flags.product !== undefined
   ) {
     requireName('product', flags.product);
@@ -1528,6 +1603,9 @@ async function main(argv) {
       break;
     case 'ready':
       await markSketchReady(/** @type {ReadyOptions} */ (options));
+      break;
+    case 'rebuild':
+      rebuildPart(/** @type {Parameters<typeof rebuildPart>[0]} */ (options));
       break;
   }
 }

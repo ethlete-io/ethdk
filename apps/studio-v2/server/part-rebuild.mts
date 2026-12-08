@@ -1,0 +1,211 @@
+import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { PartCase, PartTheme, PartThemeChoices } from '../src/app/part-cases.types.ts';
+import {
+  caseContextOf,
+  partCaseSourceOf,
+  type PartRoots,
+  readPartCases,
+  REBUILD_INVENTORY,
+  rebuildDirOf,
+  type RebuildInventory,
+} from './part-cases.mts';
+import { emptyDirectionSource, notesOf, readJson, writeFileMaking } from './sketch-actions.mts';
+import { DIRECTION_ENTRY } from './sketch-store.mts';
+
+export type RebuildTarget = { inputs: Record<string, unknown>; interaction: string; theme: PartTheme };
+export type RebuildCase = { id: string; before: RebuildTarget; after: RebuildTarget };
+export type PublishedRebuild = {
+  owner: string;
+  part: string;
+  note: string;
+  consumer: { project: string; product: string };
+  revision: number;
+  publishedAt: string;
+  after: string;
+  cases: RebuildCase[];
+};
+export type RebuildState =
+  | { kind: 'none'; dir: string }
+  | { kind: 'draft'; dir: string; map: string }
+  | { kind: 'published'; dir: string; file: string; revision: number };
+type MapEntry = { inputs?: unknown; interaction?: unknown; theme?: unknown };
+
+const MAP = 'map.json';
+const REBUILD = 'rebuild.json';
+
+export const rebuildStateOf = (designRoot: string, owner: string, note: string): RebuildState => {
+  const dir = rebuildDirOf(designRoot, owner, note);
+  const file = join(dir, REBUILD);
+  if (existsSync(file)) return { kind: 'published', dir, file, revision: readJson<PublishedRebuild>(file).revision };
+
+  return existsSync(join(dir, 'after', DIRECTION_ENTRY))
+    ? { kind: 'draft', dir, map: join(dir, MAP) }
+    : { kind: 'none', dir };
+};
+
+export const readPublishedRebuild = (designRoot: string, owner: string, note: string) => {
+  const file = join(rebuildDirOf(designRoot, owner, note), REBUILD);
+
+  return existsSync(file) ? readJson<PublishedRebuild>(file) : null;
+};
+
+const caseNoteOf = (designRoot: string, owner: string, part: string, note: string) => {
+  const found = notesOf(designRoot, owner).find(({ id }) => id === note)?.note;
+  const context = found && caseContextOf(found);
+  if (!found || !context) throw new Error(`No cell note ${note} on ${owner}: rebuild needs a note on one case.`);
+  if (found.part !== part) throw new Error(`Note ${note} is on ${found.part}, not on ${part}.`);
+  if (found.sketch || found.addressed || found.resolved) throw new Error(`Note ${note} is no longer open.`);
+
+  return { note: found, context };
+};
+
+const inventoryOf = (roots: PartRoots, owner: string, part: string, consumer: string, dir: string) => {
+  const pinned = join(dir, REBUILD_INVENTORY);
+  if (existsSync(pinned)) return readJson<RebuildInventory>(pinned);
+
+  const source = partCaseSourceOf(roots, { product: owner, part, consumer });
+  if (!source || source.legacy)
+    throw new Error(`${owner}/${part} has no pinned case inventory: write the cell note again in Studio.`);
+
+  return { part, consumer, themes: source.themes, cases: readPartCases(source) };
+};
+
+export const inputNamesOf = (source: string) =>
+  [...source.matchAll(/\b(\w+)\s*=\s*input(?:\.required)?\s*(?:<[^>]*>)?\s*\(/gu)].map(([, name]) => name ?? '');
+
+const valueTextOf = (value: unknown) => {
+  const text = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+
+  return text.length > 40 || text.includes('\n') ? '<markup>' : text;
+};
+
+const inputValuesOf = (cases: PartCase[]) => {
+  const values = new Map<string, Set<string>>();
+  for (const { inputs } of cases)
+    for (const [key, value] of Object.entries(inputs))
+      values.set(key, (values.get(key) ?? new Set()).add(valueTextOf(value)));
+
+  return [...values].map(([key, seen]) => `${key}: ${[...seen].join(', ')}`);
+};
+
+export const beginRebuild = (sdk: string | null, designRoot: string, owner: string, part: string, note: string) => {
+  const { context } = caseNoteOf(designRoot, owner, part, note);
+  const roots: PartRoots = { project: context.consumer.project, sdk };
+  const dir = rebuildDirOf(designRoot, owner, note);
+  const inventory = inventoryOf(roots, owner, part, context.consumer.product, dir);
+  if (!inventory.cases.length) throw new Error(`${owner}/${part} has no cases to rebuild.`);
+
+  const source = partCaseSourceOf(roots, { product: owner, part, consumer: context.consumer.product });
+  const before = join(dir, 'before');
+  if (source && !existsSync(before)) cpSync(dirname(source.entry), before, { recursive: true });
+
+  const pinned = join(dir, REBUILD_INVENTORY);
+  if (!existsSync(pinned)) writeFileMaking(pinned, `${JSON.stringify(inventory, null, 2)}\n`);
+  const after = join(dir, 'after', DIRECTION_ENTRY);
+  if (!existsSync(after)) writeFileMaking(after, emptyDirectionSource(`rebuild-${note.toLowerCase()}`));
+  const map = join(dir, MAP);
+  if (!existsSync(map)) {
+    const entries = inventory.cases.map(({ id, interaction, theme }) => [id, { inputs: {}, interaction, theme }]);
+    writeFileMaking(map, `${JSON.stringify(Object.fromEntries(entries), null, 2)}\n`);
+  }
+
+  return { dir, after, map, inventory, inputValues: inputValuesOf(inventory.cases) };
+};
+
+const themeProblemOf = (theme: unknown, themes: PartThemeChoices) => {
+  if (!theme || typeof theme !== 'object') return 'theme needs { surface, color }';
+  const { surface, color } = theme as Partial<PartTheme>;
+  if (surface !== null && !themes.surface.includes(String(surface))) return `surface ${String(surface)} is no theme`;
+  if (color !== null && !themes.color.includes(String(color))) return `color ${String(color)} is no theme`;
+
+  return null;
+};
+
+export const rebuildProblemsOf = (
+  inventory: RebuildInventory,
+  afterSource: string,
+  map: Record<string, MapEntry>,
+): string[] => {
+  const inputs = new Set(inputNamesOf(afterSource));
+  const known = new Set(inventory.cases.map(({ id }) => id));
+  const problems = inputs.size ? [] : ['the after board declares no input()'];
+  for (const id of Object.keys(map)) if (!known.has(id)) problems.push(`${id} is no old case`);
+
+  for (const { id } of inventory.cases) {
+    const entry = map[id];
+    const mapped = entry?.inputs;
+    if (!mapped || typeof mapped !== 'object' || !Object.keys(mapped).length) {
+      problems.push(`${id} is not mapped to the new inputs`);
+      continue;
+    }
+    for (const key of Object.keys(mapped))
+      if (!inputs.has(key)) problems.push(`${id}: ${key} is no input of the after board`);
+    if (entry.interaction !== undefined && typeof entry.interaction !== 'string')
+      problems.push(`${id}: interaction needs a string`);
+    const theme = entry.theme === undefined ? null : themeProblemOf(entry.theme, inventory.themes);
+    if (theme) problems.push(`${id}: ${theme}`);
+  }
+
+  return problems;
+};
+
+const nextRevisionOf = (dir: string) => {
+  const revisions = join(dir, 'revisions');
+
+  return Math.max(0, ...(existsSync(revisions) ? readdirSync(revisions) : []).map(Number).filter(Number.isInteger)) + 1;
+};
+
+export const publishRebuild = (
+  designRoot: string,
+  owner: string,
+  part: string,
+  note: string,
+  mapFile: string,
+  now = new Date(),
+) => {
+  const { context } = caseNoteOf(designRoot, owner, part, note);
+  const dir = rebuildDirOf(designRoot, owner, note);
+  const pinned = join(dir, REBUILD_INVENTORY);
+  const after = join(dir, 'after', DIRECTION_ENTRY);
+  if (!existsSync(pinned) || !existsSync(after))
+    throw new Error(`No rebuild draft for ${note}: run rebuild without --publish first.`);
+  if (!existsSync(mapFile)) throw new Error(`No map file ${mapFile}.`);
+
+  const inventory = readJson<RebuildInventory>(pinned);
+  const afterSource = readFileSync(after, 'utf8');
+  const map = readJson<Record<string, MapEntry>>(mapFile);
+  const problems = rebuildProblemsOf(inventory, afterSource, map);
+  if (problems.length) return { ok: false as const, problems };
+
+  const revision = nextRevisionOf(dir);
+  const revisionDir = join(dir, 'revisions', String(revision));
+  cpSync(join(dir, 'after'), join(revisionDir, 'after'), { recursive: true });
+  const cases = inventory.cases.map(({ id, inputs, interaction, theme }): RebuildCase => {
+    const entry = map[id] ?? {};
+
+    return {
+      id,
+      before: { inputs, interaction, theme },
+      after: {
+        inputs: entry.inputs as Record<string, unknown>,
+        interaction: typeof entry.interaction === 'string' ? entry.interaction : interaction,
+        theme: entry.theme === undefined ? theme : (entry.theme as PartTheme),
+      },
+    };
+  });
+  const rebuild: PublishedRebuild = {
+    owner,
+    part,
+    note,
+    consumer: context.consumer,
+    revision,
+    publishedAt: now.toISOString(),
+    after: join('revisions', String(revision), 'after', DIRECTION_ENTRY),
+    cases,
+  };
+  writeFileMaking(join(revisionDir, REBUILD), `${JSON.stringify(rebuild, null, 2)}\n`);
+  writeFileMaking(join(dir, REBUILD), `${JSON.stringify(rebuild, null, 2)}\n`);
+
+  return { ok: true as const, file: join(dir, REBUILD), rebuild };
+};

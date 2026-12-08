@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { rebuildDirOf, writeCaseNote } from './part-cases.mts';
+import { beginRebuild, inputNamesOf, publishRebuild, readPublishedRebuild, rebuildStateOf } from './part-rebuild.mts';
+import { designRootOf } from './sketch-actions.mts';
+
+const agent = join(dirname(fileURLToPath(import.meta.url)), '..', 'agent', 'sketch-agent.mjs');
+const part = 'components/example';
+const base = { row: 'filled', column: 'rest', interaction: 'rest', theme: { surface: null, color: null } };
+const cases = [
+  { ...base, id: 'filled-rest', inputs: { variant: 'filled' } },
+  { ...base, id: 'danger-rest', inputs: { variant: 'filled', color: 'danger' } },
+  {
+    ...base,
+    id: 'tonal-focus',
+    column: 'focus',
+    interaction: 'focus-visible',
+    inputs: { variant: 'tonal', icon: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>' },
+  },
+];
+const afterSource = `import { Component, input } from '@angular/core';
+export const switches = { variant: ['filled', 'tonal'], loading: [false, true] };
+@Component({ selector: 'after-example', template: '' })
+export default class After {
+  variant = input<'filled' | 'tonal'>('filled');
+  loading = input.required<boolean>();
+}
+`;
+
+const fixture = (t: { after: (fn: () => void) => void }) => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-v2-rebuild-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = join(root, 'consumer');
+  const sdk = join(root, 'sdk');
+  const sdkDesign = designRootOf(sdk);
+  const board = join(sdkDesign, 'sdk', 'merged-v2', part);
+  const write = (file: string, value: unknown) => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
+  };
+  write(join(designRootOf(project), 'config.json'), {
+    products: { example: { base: '@ethlete/components', themes: { color: ['error'] } } },
+  });
+  mkdirSync(join(designRootOf(project), 'example'));
+  write(join(sdkDesign, 'sdk', 'merged-v2.json'), { [part]: { variant: 'b' } });
+  write(join(board, 'direction.component.ts'), 'export default class Before {}\n');
+  write(join(board, 'cases.json'), cases);
+  const stored = writeCaseNote(
+    { project, sdk },
+    { product: 'sdk', part, consumer: 'example', caseId: 'tonal-focus', theme: base.theme, text: 'Fokus zu schwach' },
+  );
+  const note = stored.id ?? assert.fail(stored.reason);
+
+  return { project, sdk, sdkDesign, note, write };
+};
+
+const fullMap = {
+  'filled-rest': { inputs: { variant: 'filled', loading: false } },
+  'danger-rest': { inputs: { variant: 'filled', loading: false }, theme: { surface: null, color: 'error' } },
+  'tonal-focus': { inputs: { variant: 'tonal', loading: false }, interaction: 'focus-visible' },
+};
+
+test('reads the input names of an after board', () => {
+  assert.deepEqual(inputNamesOf(afterSource), ['variant', 'loading']);
+});
+
+test('a cell note pins its case inventory and the rebuild stages a draft from it', (t) => {
+  const { sdk, sdkDesign, note } = fixture(t);
+  const dir = rebuildDirOf(sdkDesign, 'sdk', note);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'inventory.json'), 'utf8')).cases.length, 3);
+  assert.equal(rebuildStateOf(sdkDesign, 'sdk', note).kind, 'none');
+
+  const draft = beginRebuild(sdk, sdkDesign, 'sdk', part, note);
+  assert.ok(existsSync(join(dir, 'before', 'cases.json')));
+  assert.ok(existsSync(draft.after));
+  assert.deepEqual(
+    Object.keys(JSON.parse(readFileSync(draft.map, 'utf8'))),
+    cases.map(({ id }) => id),
+  );
+  assert.deepEqual(draft.inputValues, ['variant: filled, tonal', 'color: danger', 'icon: <markup>']);
+  assert.deepEqual(rebuildStateOf(sdkDesign, 'sdk', note), { kind: 'draft', dir, map: draft.map });
+  assert.throws(() => beginRebuild(sdk, sdkDesign, 'sdk', 'components/other', note), /not on components\/other/u);
+  assert.equal(existsSync(join(sdkDesign, 'sdk', 'sketches')), false);
+});
+
+test('publish refuses an unmapped case, an unknown input and a theme the consumer lacks', (t) => {
+  const { sdk, sdkDesign, note, write } = fixture(t);
+  const draft = beginRebuild(sdk, sdkDesign, 'sdk', part, note);
+  const empty = publishRebuild(sdkDesign, 'sdk', part, note, draft.map);
+  assert.equal(empty.ok, false);
+  assert.ok(!empty.ok && empty.problems.includes('the after board declares no input()'));
+
+  write(draft.after, afterSource);
+  write(draft.map, {
+    'filled-rest': { inputs: { variant: 'filled', size: 'md' } },
+    'danger-rest': { inputs: { variant: 'filled' }, theme: { surface: null, color: 'danger' } },
+    gone: { inputs: { variant: 'filled' } },
+  });
+  const wrong = publishRebuild(sdkDesign, 'sdk', part, note, draft.map);
+  assert.deepEqual(!wrong.ok && wrong.problems, [
+    'gone is no old case',
+    'filled-rest: size is no input of the after board',
+    'danger-rest: color danger is no theme',
+    'tonal-focus is not mapped to the new inputs',
+  ]);
+  assert.equal(rebuildStateOf(sdkDesign, 'sdk', note).kind, 'draft');
+});
+
+test('publish maps every old case to new inputs and theme in an immutable revision', (t) => {
+  const { sdk, sdkDesign, note, write } = fixture(t);
+  const draft = beginRebuild(sdk, sdkDesign, 'sdk', part, note);
+  write(draft.after, afterSource);
+  write(draft.map, fullMap);
+
+  const first = publishRebuild(sdkDesign, 'sdk', part, note, draft.map, new Date('2026-12-09T10:00:00Z'));
+  assert.ok(first.ok);
+  const published = readPublishedRebuild(sdkDesign, 'sdk', note);
+  assert.equal(published?.revision, 1);
+  assert.deepEqual(
+    published?.cases.map(({ id, before, after }) => [
+      id,
+      before.inputs,
+      after.inputs,
+      after.theme.color,
+      after.interaction,
+    ]),
+    [
+      ['filled-rest', { variant: 'filled' }, { variant: 'filled', loading: false }, null, 'rest'],
+      ['danger-rest', { variant: 'filled', color: 'danger' }, { variant: 'filled', loading: false }, 'error', 'rest'],
+      ['tonal-focus', cases[2]?.inputs, { variant: 'tonal', loading: false }, null, 'focus-visible'],
+    ],
+  );
+
+  write(draft.after, afterSource.replace("'filled'", "'tonal'"));
+  const second = publishRebuild(sdkDesign, 'sdk', part, note, draft.map);
+  assert.ok(second.ok);
+  const dir = rebuildDirOf(sdkDesign, 'sdk', note);
+  assert.equal(rebuildStateOf(sdkDesign, 'sdk', note).kind, 'published');
+  assert.equal(readPublishedRebuild(sdkDesign, 'sdk', note)?.revision, 2);
+  assert.equal(readFileSync(join(dir, 'revisions', '1', 'after', 'direction.component.ts'), 'utf8'), afterSource);
+});
+
+test('wait points a cell note to the rebuild, then to its draft, then to the published revision', (t) => {
+  const { project, sdk, sdkDesign, note, write } = fixture(t);
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [agent, ...args], {
+      cwd: project,
+      encoding: 'utf8',
+      timeout: 10000,
+      env: { ...process.env, STUDIO_V2_SDK: sdk },
+    });
+  const wait = () => run('wait', '--once', '--product', 'example');
+
+  const first = wait();
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, new RegExp(`rebuild --product sdk --part ${part} --note ${note}\\.`, 'u'));
+
+  const begun = run('rebuild', '--product', 'sdk', '--part', part, '--note', note);
+  assert.equal(begun.status, 0, begun.stderr);
+  const map = join(rebuildDirOf(sdkDesign, 'sdk', note), 'map.json');
+  assert.match(begun.stdout, new RegExp(`--publish ${map}`, 'u'));
+  assert.match(wait().stdout, /Its rebuild draft is in /u);
+
+  const refused = run('rebuild', '--product', 'sdk', '--part', part, '--note', note, '--publish', map);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stdout, /- filled-rest is not mapped to the new inputs/u);
+
+  write(join(rebuildDirOf(sdkDesign, 'sdk', note), 'after', 'direction.component.ts'), afterSource);
+  write(map, fullMap);
+  const published = run('rebuild', '--product', 'sdk', '--part', part, '--note', note, '--publish', map);
+  assert.equal(published.status, 0, published.stderr);
+  assert.match(published.stdout, /Published revision 1 .* 3 old cases mapped/u);
+  assert.match(wait().stdout, /Its rebuild is published as revision 1 /u);
+});
