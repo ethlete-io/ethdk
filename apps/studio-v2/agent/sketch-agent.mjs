@@ -1159,7 +1159,11 @@ function markAddressed({ designRoot, product, sketch, note, round }) {
   }
 
   console.log(`Addressed ${label} ${round === undefined ? `note ${note}` : `round ${round}`}.`);
-  console.log('Next: keep wait running in the background, then use open to check for pending work.');
+  console.log(
+    json.mode
+      ? `Next: run ready --product ${product} --sketch ${sketch}, then keep wait running in the background.`
+      : 'Next: keep wait running in the background, then use open to check for pending work.',
+  );
 }
 
 /** @param {DescribeOptions} options */

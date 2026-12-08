@@ -704,6 +704,37 @@ test('three directions on a ready edit sketch put it back in progress and wait h
   );
 });
 
+test('a round on a worked-out change needs ready: addressed names it and the line is not done', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  const part = 'foundations/colors';
+  const partDir = join(designRoot, product, part);
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(
+    join(partDir, DIRECTION_ENTRY),
+    "@Component({ selector: 'et-colors', template: '<p>Farben</p>' })\nexport default class Colors {}\n",
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+  const editSketch = 'foundations-colors';
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const sketchFile = join(sketchDirOf(designRoot, product, editSketch), 'sketch.json');
+  const identity = { designRoot, product, sketch: editSketch, write: writeFileMaking };
+  assert.deepEqual(chooseSubSketchMode({ ...identity, mode: 'work-out' }), { ok: true });
+  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
+
+  const note = addNote(designRoot, { direction: 'a' }, 'Chips enger', { product, sketch: editSketch });
+  assert.deepEqual(startRound(identity), { ok: true });
+  const progress = sketchProgress({ designRoot, compiles: async () => true });
+  progress.know(product, editSketch, sketchFile);
+
+  const addressed = succeeds(project, 'addressed', '--product', product, '--sketch', editSketch, '--round', 'r2');
+  assert.match(addressed, new RegExp(`^Next: run ready --product ${product} --sketch ${editSketch}`, 'mu'));
+  await progress.changed(join(notesDirOf(designRoot, product), `${note}.json`));
+
+  assert.equal(readJson(sketchFile).status, 'in progress');
+  const summary = readDesign(project, progress).sketches.find((entry) => entry.id === editSketch);
+  assert.ok(!summary.progress.includes('fertig, wartet auf dich'), summary.progress.join());
+});
+
 test('a pick on a pages sketch hands out create --parent for each loose block through wait', (t) => {
   const { project, designRoot } = copyProject(t);
   const home = 'pages-home';

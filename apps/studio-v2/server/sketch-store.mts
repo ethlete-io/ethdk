@@ -172,7 +172,7 @@ const sketchesOf = (
 
     const notes = openNotesOf(designRoot, product, json);
     const themes = themesOf(json);
-    const done = json.status === 'ready' || ((state?.isSettled ?? false) && notes.length === 0);
+    const done = json.status === 'ready' || (!json.mode && (state?.isSettled ?? false) && notes.length === 0);
 
     return {
       product,
