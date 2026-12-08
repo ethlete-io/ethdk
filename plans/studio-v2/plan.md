@@ -43,6 +43,13 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Flow 03 ready view: under the before/after pair, the round block repeats the same pair once more (typography edit, 08.12.).
 - The SDK root comes from an env var only (S6). Studio v1 kept a list of checkouts that Studio adds; Studio v2 needs the
   same, also in Electron. Carrying an SDK merge into `libs/components` is also open.
+- Page structure (flow-71 on tomflix pages/home, 08.12.; Tom's goal: the tool makes the agent build the right
+  structure without Tom). The merged page had only header, event-card and footer as pieces; text link, tag, hero,
+  next-event card, events grid and course CTA were loose markup, with no media queries, no hrefs and uneven spacing.
+  Candidates, all checks or gates, so they wait for the scope gate: (1) `create` on the pages layer asks for a part
+  list and a `lookup` per visible block before any markup; (2) ready names styled or repeated blocks that are no piece
+  as sub-sketch candidates; (3) pictures at 375, 768 and 1280 px, with overflow named; (4) a state strip for hover and
+  focus; (5) `<a>` without href and click targets that are no button or link; (6) a short self-review list at ready.
 - Web fonts need a tool command that fetches an open-licence font (Fontsource) into `<product>/assets/`: on tomflix-flow the agent's own `curl` from cdn.jsdelivr.net was denied by the copy's shared project settings (Tom, 08.12.).
 - After "So ausarbeiten" the header shows no agent step until the agent writes (s5w, 83c2b3e6ee, 08.12.).
 - Flow 03 page before/after (s5close, 08.12.): each cell is 1224px wide, so the after cell needs a viewport of about
@@ -186,6 +193,9 @@ Doc defaults (Tom may change them):
 
 ## Look pass (after flow 01, not built now)
 
+- Lookup matches names, not meaning (flow-71, 08.12.): "banner" gives `et-banner` (a dismissible notice) for a
+  marketing CTA box, and "tag" finds nothing where `et-badge` fits. Lookup should say what each SDK hit is for and know
+  common synonyms (tag -> badge, chip).
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
 - Disabled "Mergen" looks active: the SDK filled-disabled button stays teal (f5510f90ce, Tom saw it as active).
 - Electron window opens at the default 800x600 (7e0e2bbe0f).
