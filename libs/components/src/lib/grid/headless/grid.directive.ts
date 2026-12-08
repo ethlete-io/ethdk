@@ -123,6 +123,10 @@ const resolveItemConstraints = (
 const LEAVE_ANIMATION_MS = 200;
 const CONTAINER_RESIZE_SETTLE_MS = 150;
 
+/**
+ * Headless dashboard grid: lays items out per breakpoint with a row height and gap, handles drag
+ * and resize, and emits `layoutChange`. Set `readOnly` to lock it.
+ */
 @Directive({
   selector: '[etGrid]',
   exportAs: 'etGrid',

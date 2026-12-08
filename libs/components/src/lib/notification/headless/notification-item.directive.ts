@@ -2,6 +2,10 @@ import { Directive, ElementRef, effect, inject, input } from '@angular/core';
 import { NotificationRef } from '../notification-ref';
 import { NotificationStackDirective } from './notification-stack.directive';
 
+/**
+ * Headless wrapper of one notification in the stack, bound to its `ref`, that handles its enter
+ * and leave.
+ */
 @Directive({
   selector: '[etNotificationItem]',
   host: {

@@ -1,5 +1,8 @@
 import { Component, ViewEncapsulation } from '@angular/core';
 
+/**
+ * The toolbar of an `et-grid-item` that holds its drag handle and actions.
+ */
 @Component({
   selector: 'et-grid-item-toolbar, [et-grid-item-toolbar]',
   template: `<ng-content />`,

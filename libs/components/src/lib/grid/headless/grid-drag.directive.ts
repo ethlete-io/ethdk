@@ -24,6 +24,9 @@ import {
 
 const GRID_DRAG_TOUCH_HOLD_DELAY = 250;
 
+/**
+ * Makes the host the drag handle that moves its `[etGridItem]` within the grid.
+ */
 @Directive({
   selector: '[etGridDrag]',
   providers: [provideDragHandleDefaults({ touchHoldDelay: GRID_DRAG_TOUCH_HOLD_DELAY })],

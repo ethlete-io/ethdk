@@ -29,6 +29,10 @@ import {
   ScrollableScrollState,
 } from './headless/scrollable.types';
 
+/**
+ * A horizontal or vertical scroll area with edge masks, previous and next buttons and a loading
+ * placeholder. Wrap overflowing content in `<et-scrollable>`.
+ */
 @Component({
   selector: 'et-scrollable',
   templateUrl: './scrollable.component.html',

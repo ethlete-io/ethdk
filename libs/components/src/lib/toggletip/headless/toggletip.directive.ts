@@ -29,6 +29,10 @@ import { ToggletipContent } from './toggletip.types';
 
 const createToggletipId = /* @__PURE__ */ createIdFactory('et-toggletip');
 
+/**
+ * Headless toggletip: a small anchored popover with `content` that opens on click, unlike a
+ * tooltip that opens on hover. Set `placement` and `ariaLabel`.
+ */
 @Directive({
   selector: '[etToggletip]',
   exportAs: 'etToggletip',

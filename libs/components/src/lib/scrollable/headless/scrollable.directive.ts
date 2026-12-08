@@ -67,6 +67,10 @@ const ELEMENT_INTERSECTION_THRESHOLD = /* @__PURE__ */ (() => [
   0.999,
 ])();
 
+/**
+ * Headless scroll container: scroll by item or smoothly in either direction, with origin, margin
+ * and optional custom scrollbars. Pair it with buttons and masks.
+ */
 @Directive({
   selector: '[etScrollable]',
   exportAs: 'etScrollable',

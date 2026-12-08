@@ -10,6 +10,9 @@ const MASK_HOLE_PROPERTIES = {
   position: '--_et-scrollable-mask-hole-position',
 } as const;
 
+/**
+ * The fade masks at the scrollable edges that show more content lies beyond them.
+ */
 @Component({
   selector: 'et-scrollable-masks, [et-scrollable-masks]',
   template: `

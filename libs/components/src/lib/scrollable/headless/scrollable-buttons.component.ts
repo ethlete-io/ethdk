@@ -9,6 +9,10 @@ import { mountScrollableFooterStyles } from './scrollable-footer-styles.componen
 import { ScrollableDirective } from './scrollable.directive';
 import { ScrollableButtonPosition } from './scrollable.types';
 
+/**
+ * The previous and next buttons of an `et-scrollable` that scroll its content. Choose `position`,
+ * `size` and `variant`.
+ */
 @Component({
   selector: 'et-scrollable-buttons, [et-scrollable-buttons]',
   template: `

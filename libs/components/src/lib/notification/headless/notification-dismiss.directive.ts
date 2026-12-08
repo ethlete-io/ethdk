@@ -3,6 +3,9 @@ import { injectHostElement, RuntimeError } from '@ethlete/core';
 import { NOTIFICATION_ERROR_CODES } from '../notification-errors';
 import { NotificationDirective } from './notification.directive';
 
+/**
+ * Makes the host a button that dismisses its notification.
+ */
 @Directive({
   selector: '[etNotificationDismiss]',
   exportAs: 'etNotificationDismiss',

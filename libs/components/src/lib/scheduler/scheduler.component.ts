@@ -42,6 +42,10 @@ import { Appointment, AppointmentId, SchedulerDraftRange, SchedulerView } from '
 
 const NARROW_CONTAINER_WIDTH = 480;
 
+/**
+ * A calendar scheduler that shows `appointments` on a time grid and lets users create, move and
+ * delete them. Listen to `appointmentSave` and `appointmentsDelete` to persist changes.
+ */
 @Component({
   selector: 'et-scheduler',
   templateUrl: './scheduler.component.html',

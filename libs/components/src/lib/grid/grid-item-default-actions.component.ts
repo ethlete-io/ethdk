@@ -6,6 +6,9 @@ import { GridItemToolbarComponent } from './grid-item-toolbar.component';
 import { GridItemComponent } from './grid-item.component';
 import { GRID_TOKEN } from './headless/grid.tokens';
 
+/**
+ * The default move and remove actions shown in the toolbar of an `et-grid-item`.
+ */
 @Component({
   selector: 'et-grid-item-default-actions',
   template: `

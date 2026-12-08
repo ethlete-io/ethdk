@@ -1,6 +1,9 @@
 import { DestroyRef, Directive, ElementRef, booleanAttribute, inject, input } from '@angular/core';
 import { ScrollableActiveChildRef, ScrollableDirective } from './scrollable.directive';
 
+/**
+ * Marks the child a `[etScrollable]` keeps scrolled into view as the active one.
+ */
 @Directive({
   selector: '[etScrollableActiveChild]',
 })

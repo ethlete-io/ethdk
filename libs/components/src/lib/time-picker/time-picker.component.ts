@@ -64,6 +64,9 @@ const sunRays = (sun: { x: number; y: number }) =>
     };
   });
 
+/**
+ * A time-of-day picker with hour and minute columns, used on its own or inside the time inputs.
+ */
 @Component({
   selector: 'et-time-picker',
   templateUrl: './time-picker.component.html',

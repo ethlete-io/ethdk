@@ -25,6 +25,9 @@ type PendingAnimation = {
 
 type RegisteredNotificationItem = { id: string; el: HTMLElement };
 
+/**
+ * Headless container that stacks and positions the notifications the notification manager shows.
+ */
 @Directive({
   selector: '[etNotificationStack]',
   exportAs: 'etNotificationStack',

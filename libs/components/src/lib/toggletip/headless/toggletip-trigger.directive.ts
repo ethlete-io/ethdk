@@ -4,6 +4,9 @@ import { ButtonDirective } from '../../button/headless';
 import { TOGGLETIP_ERROR_CODES } from '../toggletip-errors';
 import { ToggletipDirective } from './toggletip.directive';
 
+/**
+ * Opens its toggletip on click and gives the host the matching ARIA attributes.
+ */
 @Directive({
   selector: '[etToggletipTrigger]',
   exportAs: 'etToggletipTrigger',

@@ -22,6 +22,10 @@ import { GridDirective } from './headless/grid.directive';
 import { GridItemConfig, GridSerializedState } from './headless/grid.types';
 import { positionToPixelRect } from './headless/internals';
 
+/**
+ * A dashboard grid whose `et-grid-item` children can be dragged and resized across breakpoints.
+ * Bind `items` and listen to `layoutChange` to persist the layout.
+ */
 @Component({
   selector: 'et-grid, [et-grid]',
   template: `

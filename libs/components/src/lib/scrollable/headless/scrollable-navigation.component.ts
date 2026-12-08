@@ -6,6 +6,9 @@ import { mountScrollableFooterStyles } from './scrollable-footer-styles.componen
 import { ScrollableDirective } from './scrollable.directive';
 import { ScrollableNavigation } from './scrollable.types';
 
+/**
+ * The navigation controls of an `et-scrollable`: its buttons and edge masks together.
+ */
 @Component({
   selector: 'et-scrollable-navigation, [et-scrollable-navigation]',
   template: `

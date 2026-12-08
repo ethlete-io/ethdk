@@ -17,6 +17,10 @@ const KEY_SHORTCUTS =
   'Control+ArrowLeft Control+ArrowRight Control+ArrowUp Control+ArrowDown ' +
   'Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Control+Delete';
 
+/**
+ * One tile of an `et-grid`: placed by the grid layout, draggable and resizable, with a toolbar and
+ * a `remove` output.
+ */
 @Component({
   selector: 'et-grid-item, [et-grid-item]',
   template: `

@@ -3,6 +3,10 @@ import { Component, TemplateRef, ViewEncapsulation, computed, effect, inject, in
 import { AutoSurfaceDirective, COLOR_PROVIDER, ProvideColorDirective } from '@ethlete/core';
 import { TooltipContent } from './headless/tooltip.directive';
 
+/**
+ * The default tooltip bubble that renders the `content` of an `[etTooltip]`. Created by the
+ * directive, not placed by hand.
+ */
 @Component({
   selector: 'et-tooltip',
   templateUrl: './tooltip.component.html',

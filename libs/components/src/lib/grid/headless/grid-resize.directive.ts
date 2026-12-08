@@ -17,6 +17,9 @@ import {
 
 const ALL_RESIZE_EDGES: readonly ResizeEdge[] = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'];
 
+/**
+ * Makes the host the resize handle of its `[etGridItem]`.
+ */
 @Directive({
   selector: '[etGridResize]',
   host: {

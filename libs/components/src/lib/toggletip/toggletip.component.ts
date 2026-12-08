@@ -13,6 +13,10 @@ import {
 import { AutoSurfaceDirective, COLOR_PROVIDER, ProvideColorDirective } from '@ethlete/core';
 import { ToggletipContent } from './headless/toggletip.types';
 
+/**
+ * The default toggletip bubble that renders the `content` of an `[etToggletip]`. Created by the
+ * directive, not placed by hand.
+ */
 @Component({
   selector: 'et-toggletip',
   templateUrl: './toggletip.component.html',

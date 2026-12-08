@@ -29,6 +29,10 @@ const optionalNumberAttribute = (value: unknown) => {
   return Number.isFinite(number) ? number : undefined;
 };
 
+/**
+ * Headless grid tile: its `itemId` and its minimum and maximum column and row spans, including
+ * per-breakpoint limits.
+ */
 @Directive({
   selector: '[etGridItem]',
   exportAs: 'etGridItem',

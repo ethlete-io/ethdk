@@ -63,6 +63,10 @@ const TOUCH_HIDE_DELAY = 1500;
 
 const createTooltipId = /* @__PURE__ */ createIdFactory('et-tooltip');
 
+/**
+ * Headless tooltip: shows `content` on hover and focus, positioned by `placement` and `offset`,
+ * and describes the host for assistive tech. Use it as `[etTooltip]`.
+ */
 @Directive({
   selector: '[etTooltip]',
   exportAs: 'etTooltip',

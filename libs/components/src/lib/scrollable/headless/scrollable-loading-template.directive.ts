@@ -1,6 +1,9 @@
 import { Directive, TemplateRef, computed, inject, input, numberAttribute } from '@angular/core';
 import { ScrollableDirective } from './scrollable.directive';
 
+/**
+ * Provides the placeholder template an `et-scrollable` repeats while it loads more items.
+ */
 @Directive({
   selector: 'ng-template[etScrollableLoadingTemplate]',
 })

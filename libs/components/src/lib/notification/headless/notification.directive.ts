@@ -4,6 +4,10 @@ import { ANIMATED_LIFECYCLE_TOKEN } from '@ethlete/core';
 import { filter, of, switchMap, take, tap } from 'rxjs';
 import { NotificationRef } from '../notification-ref';
 
+/**
+ * Headless notification: binds to a notification `ref` and provides its content, actions and
+ * dismissal.
+ */
 @Directive({
   selector: '[etNotification]',
   exportAs: 'etNotification',

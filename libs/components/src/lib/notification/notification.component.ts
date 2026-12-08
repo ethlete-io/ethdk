@@ -28,6 +28,10 @@ import { NotificationDirective } from './headless/notification.directive';
 import { injectNotificationManagerConfig, resolveNotificationStatusIcon } from './notification-config';
 import { injectNotificationLabels } from './notification-labels';
 
+/**
+ * The default toast shown by the notification manager: an icon, text and optional action that
+ * dismisses itself. Open one through the manager, not directly in a template.
+ */
 @Component({
   selector: 'et-notification',
   templateUrl: './notification.component.html',
