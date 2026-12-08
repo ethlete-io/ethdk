@@ -71,7 +71,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
         <div class="w-max min-w-full">
           @if (selectedSketch(); as sketch) {
             <header
-              class="sticky left-[calc(var(--st-shell-inset-left,0px)+var(--space-5))] mb-space-4 flex w-fit max-w-[100cqw] flex-col gap-space-2"
+              class="sticky -top-space-5 left-[calc(var(--st-shell-inset-left,0px)+var(--space-5))] z-1 -mt-space-5 mb-space-4 flex w-[100cqw] flex-col gap-space-2 bg-et-surface-background pt-space-5 pb-space-2"
             >
               <div class="flex items-center gap-space-3">
                 <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ sketch.target ?? sketch.id }}</h2>
@@ -199,7 +199,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                         [direction]="direction"
                         [label]="before ? 'nachher ' + direction.key : null"
                         [sketchKey]="sketch.product + '/' + sketch.id"
-                        [pickable]="last"
+                        [pickable]="last && !sketch.change"
                         [picked]="sketch.picked === direction.key"
                         [notes]="directionNotes(sketch, direction.key)"
                         (choose)="pick(sketch, direction.key)"

@@ -224,6 +224,10 @@ const playCase = async (page, { product, card, note, piece }, index) => {
     `${product}: step 4 shows before left of after in one row`,
   );
   expect(await page.getByRole('button', { name: 'Mergen' }).isDisabled(), `${product}: Mergen waits for ready`);
+  expect(
+    (await after.getByRole('button', { name: 'Auswählen' }).count()) === 0,
+    `${product}: a change sketch offers no pick on its after cell`,
+  );
   await shot('before-after');
 
   agent(
@@ -260,6 +264,27 @@ const playCase = async (page, { product, card, note, piece }, index) => {
 
   const merge = page.getByRole('button', { name: 'Mergen' });
   await waitFor(async () => !(await merge.isDisabled()), `${product}: Mergen opens on ready`);
+  await page.setViewportSize({ width: 1400, height: 400 });
+  const scrolled = await merge.evaluate((button) => {
+    let scroller = button.parentElement;
+    while (scroller && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement;
+    if (!scroller) return 0;
+    scroller.scrollTop = scroller.scrollHeight;
+    return scroller.scrollTop;
+  });
+  await page.waitForTimeout(100);
+  const mergeBox = await merge.boundingBox();
+  const onTop =
+    !!mergeBox &&
+    (await merge.evaluate((button, { x, y }) => button.contains(document.elementFromPoint(x, y)), {
+      x: mergeBox.x + mergeBox.width / 2,
+      y: mergeBox.y + mergeBox.height / 2,
+    }));
+  expect(
+    scrolled > 0 && !!mergeBox && mergeBox.y >= 0 && mergeBox.y + mergeBox.height <= 400 && onTop,
+    `${product}: Mergen stays in view at the page end (scrolled ${scrolled}, y ${mergeBox?.y})`,
+  );
+  await page.setViewportSize({ width: 1400, height: 900 });
   await merge.click();
   await waitFor(() => !existsSync(dir) && !!readJson(mergedFile)[part]?.changedAt, `${product}: one click merges`);
   expect(
