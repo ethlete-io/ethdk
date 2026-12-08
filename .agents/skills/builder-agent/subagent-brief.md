@@ -22,3 +22,4 @@ Copy each line into every subagent brief.
 - Delete your `plans/QUEUE.md` row in the same step as your commit, never earlier: the doc session commits QUEUE.md too and sweeps a waiting deletion in. Handing back without a commit leaves the row in place.
 - After a verified consumer fix, leave the built dists in the consumer's `node_modules`; never restore the published packages.
 - Your report names the commit hash from `git log -1` and every result file by path; the builder checks both before passing it on.
+- Start every Electron headless only with `env -u WAYLAND_DISPLAY ELECTRON_OZONE_PLATFORM_HINT=x11 xvfb-run ...` (or `--ozone-platform=x11`): with WAYLAND_DISPLAY set, Electron ignores xvfb and opens a window on the human's screen.
