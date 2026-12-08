@@ -782,7 +782,7 @@ function openWork(options) {
           `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}: ` +
             `run node ${scriptPath} edit --product ${name} --part ${part}` +
             (sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)])
-              ? `.\n${sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)])} after edit`
+              ? `.\nAfter edit: ${sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)])}`
               : ''),
         );
 
@@ -1218,7 +1218,7 @@ function undescribedKeysOf(sketchDir, json) {
 function describeCommandOf(product, sketch) {
   return (
     `describe --product ${product} --sketch ${sketch} --direction <key> ` +
-    '--description "<one sentence: the idea>" --cost "<what building it takes>"'
+    '--description "<one sentence: the idea>" --cost "<what building it takes>", both in the language of the user\'s notes'
   );
 }
 
