@@ -203,6 +203,30 @@ const playFlow = async (page) => {
     );
   }
   if (shots) await page.locator('et-direction-cell[data-direction="b"]').screenshot({ path: `${shots}-cell.png` });
+
+  const parentCellRenders = async (key) => {
+    const root = page.locator('et-direction-cell[data-direction="a"] [data-direction-root]');
+    const rendered = () =>
+      Promise.all([
+        root.locator(`header.catalog-bar ${childSelector(key)} .search-capsule`).count(),
+        root.locator(childSelector(key === 'a' ? 'b' : 'a')).count(),
+      ]);
+    const found = await waitFor(async () => (await rendered()).join() === '1,0', `parent shows ${key}`).catch(
+      () => false,
+    );
+    expect(found, `the parent's cell a renders direction ${key} of ${childTarget} (${await rendered()})`);
+  };
+  await openSketch(page, parentTarget);
+  await parentCellRenders('a');
+  await openSketch(page, childTarget);
+  const childCellB = page.locator('et-direction-cell[data-direction="b"]');
+  await childCellB.getByRole('button', { name: 'Auswählen' }).click();
+  await childCellB.locator('[data-picked]').waitFor();
+  await openSketch(page, parentTarget);
+  await parentCellRenders('b');
+  if (shots) await page.locator('et-direction-cell[data-direction="a"]').screenshot({ path: `${shots}-picked.png` });
+  await openSketch(page, childTarget);
+
   const dialog = page.locator('[data-discard-dialog]');
   expect(!(await dialog.isVisible()), 'the discard dialog stays closed until Tom asks for it');
   await page.locator('[data-discard]').click();

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { searchForWorkspaceRoot, type EnvironmentModuleNode, type Plugin, type ViteDevServer } from 'vite';
 import {
@@ -357,6 +357,23 @@ const withDesignImporters = (designRoot: string, modules: EnvironmentModuleNode[
   return [...found];
 };
 
+const importersOfMovedSketchPart = (designRoot: string, file: string, modules: Iterable<EnvironmentModuleNode>) => {
+  const target = basename(file) === 'sketch.json' && existsSync(file) ? readJson<SketchJson>(file).target : null;
+
+  if (!target) return [];
+
+  const sketchDir = dirname(file);
+  const importPath = partImportPathOf(target);
+
+  return [...modules].flatMap((module) =>
+    module.file?.startsWith(`${sketchDir}${sep}`)
+      ? [...module.importers].filter(
+          (importer) => !!importer.id && mergedPartFileOf(designRoot, importPath, importer.id) !== module.file,
+        )
+      : [],
+  );
+};
+
 /**
  * Keeps @oxc-angular/vite from reloading the page for a design file: it sends `full-reload` for every class-body
  * edit of a component. The sketch store re-creates the one cell instead.
@@ -437,6 +454,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       const changed = withDesignImporters(designRoot, [
         ...modules,
         ...(this.environment.moduleGraph.getModulesByFile(file) ?? []),
+        ...importersOfMovedSketchPart(designRoot, file, this.environment.moduleGraph.idToModuleMap.values()),
       ]);
       const folders = new Set(
         [file, ...changed.map((module) => module.file ?? '')].flatMap(
