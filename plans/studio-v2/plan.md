@@ -171,6 +171,33 @@ Decided (Tom 07.12. evening, Q6-Q9):
 - Tests (doc 07.12., from Q8): one `flow-02.e2e.mjs` with the same product loop as flow 01, unit tests only for real logic.
 - Build order: sub-sketch link (step 3), leaves-first merge (5), switches (4), lookup (2), worked parent (6). "No open sketch remains" is an e2e assertion, not a new check.
 
+## Flow 03 (next, Tom 08.12., Q2)
+
+Flow 03 = `plans/studio/b1259/flows/03-part-aendern.html`: Tom changes a merged part. Steps as a state Studio must reach:
+
+1. Tom opens a merged part and writes what he misses.
+2. The agent looks up first whether the change touches an SDK component.
+3. If it does, an SDK change sketch starts with today's component plus the change, in the look of Tom's note: 3
+   directions, Tom picks one, flips its states, merges.
+4. Then the change of the product part: before and after side by side; Tom lets it work out at once.
+5. "Bereit" shows only the cases that change as before/after; the rest is confirmed as equal.
+6. One click merges. No open sketch remains.
+
+Doc defaults (Tom may change them):
+
+- Cases: tomflix "Filmkarte bekommt den Merkliste-Knopf" (uses the merged `elements/watchlist-button`) and Farn
+  "Produktkachel zeigt ausverkauft".
+- Build order: the product change without an SDK change (steps 1, 4-6) first, then the SDK change (2-3).
+- Tests: the same rule as flow 02, in one `flow-03.e2e.mjs`.
+
+### S5 Flow 03 steps 1 and 4-6: change a merged part
+
+- Goal: Tom opens a merged part, writes a note, and the agent opens an edit sketch whose cell shows before and after
+  side by side; "Bereit" lists only the cases that change; one click merges and no open sketch remains.
+- Files: `apps/studio-v2/src/app/*`, `apps/studio-v2/agent/sketch-agent.mjs`, `apps/studio-v2/e2e/flow-03.e2e.mjs`.
+- Tom sees: on a fresh tomflix-clean copy, the film card gets the watchlist button through a note on the merged card.
+- Done: shots of the note, of before/after, and of the tree after the merge, on the copy. Starts after S4.
+
 ## Look pass (after flow 01, not built now)
 
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
