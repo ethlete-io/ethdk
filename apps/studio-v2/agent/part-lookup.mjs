@@ -170,6 +170,82 @@ export const sdkUsageMarkupOf = (source, name) => {
     : null;
 };
 
+/**
+ * The opening tag of the first element of the part's markup that carries the SDK selector `et-<name>`, its bindings
+ * kept and the selector attribute moved behind the tag name; null when the part holds none.
+ * @param {string} source
+ * @param {string} name
+ */
+export const sdkUsageTagOf = (source, name) => {
+  const tag = `et-${name}`;
+  const opening =
+    new RegExp(`<${tag}\\b[^>]*>`, 'u').exec(source) ??
+    new RegExp(`<[a-z][\\w-]*\\b[^>]*\\s${tag}(?![\\w=-])[^>]*>`, 'u').exec(source);
+  if (!opening) return null;
+  const [whole] = opening;
+  if (whole.startsWith(`<${tag}`)) return whole;
+  const element = /^<[a-z][\w-]*/u.exec(whole)?.[0] ?? '';
+  const rest = whole.slice(element.length).replace(new RegExp(`\\s${tag}(?![\\w=-])`, 'u'), '');
+  return `${element} ${tag}${rest}`;
+};
+
+const SOURCE_TEMPLATE = /\btemplate\s*:\s*`([^`]*)`/u;
+const SOURCE_IMPORTS = /\bimports\s*:\s*\[([^\]]*)\]/u;
+const NAMED_IMPORT = /\bimport\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/gu;
+
+/** @param {string} dir @returns {string[]} */
+const sourceFilesOf = (dir) =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory()
+          ? sourceFilesOf(join(dir, entry.name))
+          : entry.name.endsWith('.ts') && !entry.name.endsWith('.spec.ts') && !entry.name.endsWith('.stories.ts')
+            ? [join(dir, entry.name)]
+            : [],
+      )
+    : [];
+
+/**
+ * The inline template of `className` in the SDK checkout's `libs/components/src`, with an import line for every entry
+ * of its `imports` (a relative one from `@ethlete/components`); null when the source or one import is not found.
+ * @param {string} sdkRoot
+ * @param {string} className
+ * @returns {{ template: string; names: string[]; importLines: string[] } | null}
+ */
+export const sdkTemplateOf = (sdkRoot, className) => {
+  const declaration = new RegExp(`\\bexport\\s+class\\s+${className}\\b`, 'u');
+  const file = sourceFilesOf(join(sdkRoot, 'libs', 'components', 'src')).find((entry) =>
+    declaration.test(readFileSync(entry, 'utf8')),
+  );
+  if (!file) return null;
+  const source = readFileSync(file, 'utf8');
+  const decorator = source.slice(0, declaration.exec(source)?.index ?? 0);
+  const template = SOURCE_TEMPLATE.exec(decorator)?.[1];
+  if (template === undefined) return null;
+  const names = (SOURCE_IMPORTS.exec(decorator)?.[1] ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const modules = new Map();
+  for (const [, clause = '', from = ''] of source.matchAll(NAMED_IMPORT))
+    for (const imported of clause.split(',').map(
+      (entry) =>
+        entry
+          .trim()
+          .split(/\s+as\s+/u)
+          .at(-1) ?? '',
+    ))
+      if (imported) modules.set(imported, from.startsWith('.') ? '@ethlete/components' : from);
+  if (names.some((entry) => !modules.has(entry))) return null;
+  const byModule = new Map();
+  for (const entry of names) byModule.set(modules.get(entry), [...(byModule.get(modules.get(entry)) ?? []), entry]);
+  return {
+    template,
+    names,
+    importLines: [...byModule].map(([from, list]) => `import { ${list.join(', ')} } from '${from}';`),
+  };
+};
+
 export const SDK_BASE = '@ethlete/components';
 
 /**

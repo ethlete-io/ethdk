@@ -1201,14 +1201,57 @@ function mergeSdkButton(t) {
   return { ...opened, sdkRoot };
 }
 
-test('the sdkMerged line names the @design-sdk import of the merged SDK component', (t) => {
-  const { project, sdkRoot } = mergeSdkButton(t);
+test('a pressed et-button: the SDK seed is the usable component and the sdkMerged line keeps its markup', (t) => {
+  const sdkRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sdk-root-')));
+  t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
+  const { project, designRoot, part } = seedSdkPart(t);
+  const types = join(project, 'node_modules', '@ethlete', 'components', 'types', 'ethlete-components.d.ts');
+  writeFileSync(
+    types,
+    readFileSync(types, 'utf8').replace(
+      '"disabled": {',
+      '"pressed": {\n      "alias": "pressed";\n    };\n    "disabled": {',
+    ),
+  );
+  const partFile = join(designRoot, product, part, DIRECTION_ENTRY);
+  writeFileSync(
+    partFile,
+    readFileSync(partFile, 'utf8')
+      .replace(
+        '<button et-button [disabled]="soldOut()">In den Warenkorb</button>',
+        '<button [pressed]="rated()" et-button type="button">Bewerten</button>',
+      )
+      .replace('soldOut = input(false);', 'rated = input(false);'),
+  );
+  mkdirSync(join(sdkRoot, '.ethlete', 'design', 'sdk'), { recursive: true });
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const created = runWith(
+    project,
+    { STUDIO_V2_SDK: sdkRoot },
+    ...['sdk-change', '--product', product, '--part', part, '--component', 'button'],
+  );
+  assert.equal(created.status, 0, created.stderr);
+  const sdkDesign = designRootOf(sdkRoot);
+  const seeded = readFileSync(join(sketchDirOf(sdkDesign, 'sdk', 'components-button'), 'b', DIRECTION_ENTRY), 'utf8');
+  assert.match(seeded, /selector: '\[et-button\]'[\s\S]*export class SdkButton extends ButtonComponent/u);
+  assert.match(seeded, /imports: \[SdkButton\]/u);
 
+  const identity = { designRoot: sdkDesign, product: 'sdk', sketch: 'components-button', write: writeFileMaking };
+  assert.deepEqual(pickDirection({ ...identity, direction: 'b' }), { ok: true });
+  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
   const line = runWith(project, { STUDIO_V2_SDK: sdkRoot }, 'open', '--product', product)
     .stdout.split('\n')
     .find((entry) => entry.includes('merged-v2 components/button'));
 
-  assert.ok(line?.includes("import SdkButton from '@design-sdk/components/button'; imports: [SdkButton]"), line);
+  assert.ok(
+    line?.includes(
+      "import { SdkButton } from '@design-sdk/components/button'; imports: [SdkButton] in place of ButtonComponent",
+    ),
+    line,
+  );
+  assert.ok(line.includes('<button et-button [pressed]="rated()" type="button">'), line);
+  assert.ok(line.includes('inputs pressed, disabled'), line);
+  assert.ok(!line.includes('<et-variant-sdk-'), line);
 });
 
 test('an after direction importing @design-sdk/components/<name> resolves in vite and passes the typecheck', async (t) => {
@@ -1218,11 +1261,10 @@ test('an after direction importing @design-sdk/components/<name> resolves in vit
     after,
     readFileSync(after, 'utf8')
       .replace(
-        "from '@ethlete/components';",
-        "from '@ethlete/components';\nimport SdkButton from '@design-sdk/components/button';",
+        "import { ButtonComponent, InputComponent } from '@ethlete/components';",
+        "import { InputComponent } from '@ethlete/components';\nimport { SdkButton } from '@design-sdk/components/button';",
       )
-      .replace('imports: [ButtonComponent, InputComponent]', 'imports: [ButtonComponent, InputComponent, SdkButton]')
-      .replace('</article>', '<et-variant-sdk-components-button-b /></article>'),
+      .replace('imports: [ButtonComponent, InputComponent]', 'imports: [SdkButton, InputComponent]'),
   );
   const env = { STUDIO_V2_PROJECT: project, STUDIO_V2_SDK: sdkRoot, STUDIO_V2_PORT: '7461' };
   const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));

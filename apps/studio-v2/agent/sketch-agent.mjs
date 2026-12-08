@@ -52,7 +52,9 @@ import {
   lookupNextLineOf,
   lookupPart,
   sdkComponentsOf,
+  sdkTemplateOf,
   sdkUsageMarkupOf,
+  sdkUsageTagOf,
 } from './part-lookup.mjs';
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
@@ -436,21 +438,80 @@ function sdkChangeHintOf(designRoot, product, part) {
   );
 }
 
+/** @param {string} name */
+const sdkPieceNameOf = (name) =>
+  `Sdk${name
+    .split('-')
+    .map((word) => (word[0] ?? '').toUpperCase() + word.slice(1))
+    .join('')}`;
+
 /**
- * @param {string} selector
- * @param {string | null} className
- * @param {string} markup
+ * @param {import('./part-lookup.mjs').SdkComponentUse} found
+ * @param {string} sdkRoot
  */
-const sdkDirectionSource = (selector, className, markup) => `import { Component } from '@angular/core';
-${className ? `import { ${className} } from '@ethlete/components';\n` : ''}
-@Component({
+const sdkPieceSourceOf = (found, sdkRoot) => {
+  const piece = sdkPieceNameOf(found.name);
+  if (found.isDirective)
+    return {
+      angular: ['Directive'],
+      sdk: [found.className ?? ''],
+      other: [],
+      source: `@Directive({ selector: '${found.selector}' })\nexport class ${piece} extends ${found.className} {}\n`,
+    };
+  const copied = sdkTemplateOf(sdkRoot, found.className ?? '');
+  const lines = copied?.importLines ?? [];
+  const sdkNames = lines
+    .filter((line) => line.endsWith("'@ethlete/components';"))
+    .flatMap(
+      (line) =>
+        /\{([^}]*)\}/u
+          .exec(line)?.[1]
+          ?.split(',')
+          .map((entry) => entry.trim()) ?? [],
+    );
+  return {
+    angular: ['Component'],
+    sdk: [found.className ?? '', ...sdkNames],
+    other: lines.filter((line) => !line.endsWith("'@ethlete/components';")),
+    source: `@Component({
+  selector: '${found.selector}',
+  template: \`${copied?.template ?? '<ng-content />'}\`,
+  imports: [${copied?.names.join(', ') ?? ''}],
+})
+export class ${piece} extends ${found.className} {}
+`,
+  };
+};
+
+/**
+ * The SDK direction: a named piece that extends the SDK class under its own selector, so a product renders it with the
+ * class's inputs, and a default export that shows it.
+ * @param {string} selector
+ * @param {import('./part-lookup.mjs').SdkComponentUse} found
+ * @param {string} markup
+ * @param {string} sdkRoot
+ */
+const sdkDirectionSource = (selector, found, markup, sdkRoot) => {
+  const show = (/** @type {string} */ imports) => `@Component({
   selector: '${selector}',
   template: \`${markup}\`,
-  imports: [${className ?? ''}],
+  imports: [${imports}],
   styles: \`:host { display: block; }\`,
 })
 export default class DirectionComponent {}
 `;
+  if (!found.className) return `import { Component } from '@angular/core';\n\n${show('')}`;
+  const piece = sdkPieceSourceOf(found, sdkRoot);
+  const angular = [...new Set(['Component', ...piece.angular])].sort();
+  return [
+    `import { ${angular.join(', ')} } from '@angular/core';`,
+    ...piece.other,
+    `import { ${[...new Set(piece.sdk)].join(', ')} } from '@ethlete/components';`,
+    '',
+    piece.source,
+    show(sdkPieceNameOf(found.name)),
+  ].join('\n');
+};
 
 /** @param {SdkChangeOptions} options */
 async function sdkChange({ designRoot, project, product, part, component }) {
@@ -510,7 +571,7 @@ async function sdkChange({ designRoot, project, product, part, component }) {
   for (const key of keys)
     writeFileMaking(
       join(sketchDir, key, DIRECTION_ENTRY),
-      sdkDirectionSource(directionSelectorOf(SDK_PRODUCT, sketch, key), found.className, markup),
+      sdkDirectionSource(directionSelectorOf(SDK_PRODUCT, sketch, key), found, markup, sdkRoot),
     );
   writeJson(join(sketchDir, 'sketch.json'), {
     target: `components/${found.name}`,
@@ -540,7 +601,12 @@ async function sdkChange({ designRoot, project, product, part, component }) {
   console.log(
     `Next: draw a, b and c as clearly different ways to change ${found.selector}` +
       `${hasNote ? ' for the note' : ''}, in the look of ${product}; keep its inputs and add an input only for ` +
-      `a state the ${hasNote ? 'note' : 'change'} brings. Then run for each: ` +
+      `a state the ${hasNote ? 'note' : 'change'} brings. ` +
+      (found.className
+        ? `Draw the change in ${sdkPieceNameOf(found.name)} (selector ${found.selector}, extends ` +
+          `${found.className}): its template and its own :host styles; the default export only shows it. `
+        : '') +
+      'Then run for each: ' +
       `${describeCommandOf(SDK_PRODUCT, sketch)}; then run ready --product ${SDK_PRODUCT} --sketch ${sketch}.`,
   );
 }
@@ -652,15 +718,29 @@ function sdkSketchesFor({ designRoot, product, project }) {
   return { sdkDesign, sketches };
 }
 
-/** @param {NonNullable<SketchJson['sdkMerged']>} sdkMerged */
-const sdkMergedTextOf = (sdkMerged) => {
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} part
+ * @param {NonNullable<SketchJson['sdkMerged']>} sdkMerged
+ */
+const sdkMergedTextOf = (designRoot, product, part, sdkMerged) => {
   const sdkRoot = sdkRootOf();
   const file = sdkRoot && join(designRootOf(sdkRoot), SDK_PRODUCT, SDK_MERGED_DIR, sdkMerged.target, DIRECTION_ENTRY);
   const importLine = file && sdkImportLineOf(file, sdkMerged.target);
+  const name = sdkMerged.target.split('/')[1] ?? '';
+  const used = sdkComponentsOf(designRoot, product, part).find((entry) => entry.name === name);
+  const partFile = join(designRoot, product, part, DIRECTION_ENTRY);
+  const tag = existsSync(partFile) ? sdkUsageTagOf(readFileSync(partFile, 'utf8'), name) : null;
+  const usage = importLine?.startsWith('import {')
+    ? (used?.className ? ` in place of ${used.className}` : '') +
+      (tag ? `; keep the markup of ${part}: ${tag}` : '') +
+      (used?.inputs.length ? ` (inputs ${used.inputs.join(', ')})` : '')
+    : '';
   return (
     `The SDK change ${SDK_PRODUCT}/${sdkMerged.sketch} is merged as merged-v2 ${sdkMerged.target}` +
     (file ? ` in ${file}` : '') +
-    (importLine ? `; the after direction uses it with ${importLine}` : '')
+    (importLine ? `; the after direction uses it with ${importLine}${usage}` : '')
   );
 };
 
@@ -734,7 +814,7 @@ function addSketchWork(work, designRoot, name, sketch) {
         (json.waitsFor
           ? ` It waits for the SDK change ${json.waitsFor.product}/${json.waitsFor.sketch}: the user merges it first.`
           : json.sdkMerged
-            ? ` ${sdkMergedTextOf(json.sdkMerged)}: draw the after state with it.`
+            ? ` ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}: draw the after state with it.`
             : sdkChangeHintOf(designRoot, name, json.change.part)
               ? ` ${sdkChangeHintOf(designRoot, name, json.change.part)}.`
               : ''),
@@ -742,8 +822,8 @@ function addSketchWork(work, designRoot, name, sketch) {
   } else if (json.change && json.sdkMerged && json.status !== 'ready') {
     work.set(
       `sdk merged ${label} ${json.sdkMerged.at}`,
-      `Change ${label}: ${sdkMergedTextOf(json.sdkMerged)}. The user now chooses in Studio how the ` +
-        'change goes on; keep wait running, it hands out the choice.',
+      `Change ${label}: ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}. The user now ` +
+        'chooses in Studio how the change goes on; keep wait running, it hands out the choice.',
     );
   } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
     const openChildren = openChildrenOf(designRoot, name, sketch);

@@ -135,11 +135,16 @@ export const mergedSdkFileOf = (mergedDir: string, id: string) => {
   return target ? join(mergedDir, target, PART_ENTRY) : null;
 };
 
-/** The import line of the merged SDK change `components/<name>` in `file`, or null while the file is missing. */
+/**
+ * The import line of the merged SDK change `components/<name>` in `file`, or null while the file is missing. Its named
+ * piece wins over the default export: a product renders it under the SDK selector, so the line names no tag.
+ */
 export const sdkImportLineOf = (file: string, target: string) => {
   if (!existsSync(file)) return null;
 
-  const [partExport] = exportsOf(readFileSync(file, 'utf8'), `Sdk${pascalCaseOf(target.split('/')[1] ?? '')}`);
+  const found = exportsOf(readFileSync(file, 'utf8'), `Sdk${pascalCaseOf(target.split('/')[1] ?? '')}`);
+  const piece = found.find(({ isDefault }) => !isDefault);
+  const partExport = piece ? { ...piece, selector: null } : found[0];
 
   return partExport
     ? importLineOf({ part: target, file, importPath: sdkImportPathOf(target), exports: [partExport] }, partExport)

@@ -621,20 +621,33 @@ export default class HomePage {}
   expect(await underPart(), 'sub-sketch: after the merge elements/footer is still under pages/home');
 };
 
-const SDK_PART_SOURCE = `import { Component } from '@angular/core';
+const SDK_PART_SOURCE = `import { Component, input } from '@angular/core';
+
+export const switches = { rated: [false, true] } as const;
 
 @Component({
   selector: 'et-farn-warenkorb',
-  template: \`<article><p class="cart-title">Farn</p><button et-button>In den Warenkorb</button></article>\`,
+  template: \`<article><p class="cart-title">Farn</p><button [pressed]="rated()" et-button>In den Warenkorb</button></article>\`,
 })
-export default class Warenkorb {}
+export default class Warenkorb {
+  readonly rated = input(false);
+}
 `;
 
 const sdkDirectionSource = (selector, key) => `import { Component } from '@angular/core';
+import { ButtonComponent } from '@ethlete/components';
+
+@Component({
+  selector: '[et-button]',
+  template: '<ng-content />',
+  host: { class: 'sdk-look-${key}' },
+})
+export class SdkButton extends ButtonComponent {}
 
 @Component({
   selector: '${selector}',
-  template: '<button class="sdk-look-${key}">In den Warenkorb</button>',
+  imports: [SdkButton],
+  template: '<button et-button>In den Warenkorb</button>',
 })
 export default class SdkButtonDirection {}
 `;
@@ -762,36 +775,45 @@ const playSdkChange = async (page) => {
   await waitFor(async () => readJson(join(dir, 'sketch.json')).mode === 'work-out', 'sdk: work-out recorded');
   const worked = agent('wait', '--once', '--product', product);
   const line = worked.stdout.split('\n').find((entry) => entry.includes(`Change ${product}/${sketch} mode work-out`));
-  const used = /import (Sdk\w+) from '(@design-sdk\/components\/button)'; imports: \[\1\]; <([\w-]+) \/>/u.exec(
-    line ?? '',
-  );
-  expect(!!used, `sdk: wait hands out the change with the @design-sdk import ${worked.stdout.trim()}`);
+  const used =
+    /import \{ (Sdk\w+) \} from '(@design-sdk\/components\/button)'; imports: \[\1\](?: in place of \w+)?; keep the markup of [\w/-]+: (<button et-button \[pressed\]="rated\(\)">)/u.exec(
+      line ?? '',
+    );
+  expect(!!used, `sdk: wait names the named piece and the real et-button markup ${worked.stdout.trim()}`);
   if (!used) return;
   const [, name, specifier, tag] = used;
   const afterFile = join(dir, 'a', 'direction.component.ts');
   const afterSelector = /selector: '([^']+)'/u.exec(readFileSync(afterFile, 'utf8'))?.[1];
   writeFileSync(
     afterFile,
-    `import { Component } from '@angular/core';
-import ${name} from '${specifier}';
+    `import { Component, input } from '@angular/core';
+import { ${name} } from '${specifier}';
+
+export const switches = { rated: [false, true] } as const;
 
 @Component({
   selector: '${afterSelector}',
   imports: [${name}],
-  template: \`<article><p class="cart-title">Farn</p><${tag} /></article>\`,
+  template: \`<article><p class="cart-title">Farn</p>${tag}In den Warenkorb</button></article>\`,
 })
-export default class Warenkorb {}
+export default class Warenkorb {
+  readonly rated = input(false);
+}
 `,
   );
   const before = page.locator('et-direction-cell[data-change-before]');
   const after = page.locator('et-direction-cell[data-direction="a"]:not([data-change-before])');
+  const pressedAfter = after.locator('[data-direction-root] button.sdk-look-b[data-pressed-variant]');
   await waitFor(
     async () =>
-      (await after.locator('[data-direction-root] .sdk-look-b').count()) === 1 &&
+      (await after.locator('[data-direction-root] button.sdk-look-b').count()) === 1 &&
+      (await pressedAfter.count()) === 0 &&
       (await before.locator('[data-direction-root] .cart-title').count()) === 1 &&
       (await before.locator('[data-direction-root] .sdk-look-b').count()) === 0,
     'sdk: the after cell holds the SDK marker class, the before cell does not',
   );
+  await after.locator('[data-switch="rated"]').getByRole('button', { name: 'true' }).click();
+  await waitFor(async () => (await pressedAfter.count()) === 1, 'sdk: the merged et-button follows the rated switch');
   if (shots) await page.screenshot({ path: `${shots}-sdk-after.png` });
   const collisions = consoleLines.filter((entry) => entry.includes('NG0912'));
   expect(collisions.length === 0, `sdk: no component ID collision in the console ${collisions.join(' | ')}`);
