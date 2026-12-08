@@ -779,6 +779,7 @@ test('edit, wait and the work-out line name the SDK components of the part and t
     readJson(join(sketchDirOf(designRoot, product, 'components-produktkachel'), 'sketch.json')).waitsFor,
     undefined,
   );
+  assert.equal(readDesign(project).sketches.find(({ id }) => id === 'components-produktkachel')?.waitsFor, null);
 });
 
 test('sdk-change opens a three-direction SDK sketch in the SDK root that the product change waits for', (t) => {
@@ -830,6 +831,18 @@ test('sdk-change opens a three-direction SDK sketch in the SDK root that the pro
   );
 
   const design = readDesign(project, undefined, sdkRoot);
+  assert.deepEqual(design.sketches.find(({ id }) => id === 'components-produktkachel')?.waitsFor, {
+    product: 'sdk',
+    sketch: 'components-button',
+  });
+  const workOut = chooseSubSketchMode({
+    designRoot,
+    product,
+    sketch: 'components-produktkachel',
+    mode: 'work-out',
+    write: writeFileMaking,
+  });
+  assert.deepEqual(workOut, { ok: false, reason: 'Erst die SDK-Änderung components-button mergen.' });
   const sdkThemes = design.sketches.find((entry) => entry.product === 'sdk')?.directions[0]?.themes;
   const productThemes = design.sketches.find((entry) => entry.id === 'components-produktkachel')?.directions[0]?.themes;
   assert.ok(productThemes?.length, 'the asking product has no theme');

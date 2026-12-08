@@ -31,6 +31,7 @@ export type SketchSummary = {
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: 'work-out' | 'three-directions' | null;
   change: { part: string; entry: string | null; notes: string[] } | null;
+  waitsFor: { product: string; sketch: string } | null;
   notes: NoteSummary[];
   progress: string[];
 };

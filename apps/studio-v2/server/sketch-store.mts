@@ -70,6 +70,7 @@ export type SketchSummary = {
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
   change: { part: string; entry: string | null; notes: string[] } | null;
+  waitsFor: { product: string; sketch: string } | null;
   notes: NoteSummary[];
   progress: string[];
 };
@@ -191,6 +192,7 @@ const sketchesOf = (
       parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
       mode: json.mode ?? null,
       change: json.change ? changeOf(designRoot, product, json.change) : null,
+      waitsFor: json.waitsFor ?? null,
       notes: notes.map(({ id: noteId, note }) => ({
         id: noteId,
         text: note.text,

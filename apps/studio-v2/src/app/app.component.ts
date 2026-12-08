@@ -145,9 +145,23 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                   @for (text of change.notes; track $index) {
                     <p class="m-0 max-w-120 text-ui-sm text-et-surface-text" data-change-note>{{ text }}</p>
                   }
+                  @if (sketch.waitsFor; as waitsFor) {
+                    <p class="m-0 flex items-center gap-space-2 text-ui-sm text-et-surface-text" data-waits-for>
+                      Erst SDK:
+                      <a
+                        [href]="'#' + waitsFor.product + '/' + waitsFor.sketch"
+                        (click)="$event.preventDefault(); select(waitsFor.product + '/' + waitsFor.sketch)"
+                        class="text-et-surface-text underline"
+                        data-waits-for-link
+                      >
+                        {{ sdkTagOf(waitsFor.sketch) }}
+                      </a>
+                    </p>
+                  }
                   @if (!sketch.mode) {
                     <div class="flex items-center gap-space-3">
                       <button
+                        [disabled]="!!sketch.waitsFor"
                         (click)="chooseMode(sketch, 'work-out')"
                         et-button
                         type="button"
@@ -372,6 +386,10 @@ export class AppComponent {
 
     events.onmessage = () => this.design.reload();
     inject(DestroyRef).onDestroy(() => events.close());
+  }
+
+  protected sdkTagOf(sketch: string) {
+    return 'et-' + sketch.replace(/^components-/u, '');
   }
 
   protected select(key: string) {

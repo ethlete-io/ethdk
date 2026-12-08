@@ -603,6 +603,7 @@ export const chooseSubSketchMode = (options: {
   const mode = SUB_SKETCH_MODES.find((known) => known === options.mode);
 
   if (!mode) return refuse('Diesen Weg gibt es nicht.');
+  if (mode === 'work-out' && json.waitsFor) return refuse(`Erst die SDK-Änderung ${json.waitsFor.sketch} mergen.`);
 
   const added: string[] = [];
 
