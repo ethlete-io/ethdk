@@ -20,27 +20,6 @@ flow-02 e2e are green, `nx lint studio-v2` is green, and the doc session has a s
 copy. The doc session deletes a step here when it is done and starts the next one with
 `node tools/scripts/start-step.mjs <id>`, which sends it to the builder without a restart.
 
-### S4 Flow 02 steps 3, 4 and 6: ready and the worked parent on real data
-
-The S2 final run on `/home/tom/dev/tomflix-s2final` (08.12., shots `s2final-*`) passed F1, F4, F9, F17-F20. These gaps
-block steps 3, 4 and 6 on real data:
-
-- Goal: (R1) `ready` on the worked parent checks only what Tom merges: today it also refuses the unpicked directions
-  b and c (old tomflix-clean data), so the agent rewrites work Tom did not pick before "Mergen" opens.
-  (R2) a new sub-sketch's copy of the parent's pick passes its first `ready`: today it keeps
-  `encapsulation: ViewEncapsulation.None`, and `ready` refuses it ("teilt Stile mit den anderen Richtungen").
-  (R3) a merged part imported into a parent renders the part, never its board: in `s2final-12` the film card shows
-  rating-badge's showcase ("Auf der Filmkarte", "Auf der Filmseite") and play-button's size row. Suspect: the tool
-  offers the board as the import, and the agent cannot tell (correct by construction, not a text rule).
-  (R3c, open after adde5a805f) the tool writes no named piece from a board whose only bound names come from the
-  board's own `@for` (tomflix-clean rating-badge: only `r`, r3c.md); the hand-out treats it as board-only, and the
-  parent gets the part through a create --parent sub-sketch, like genre-chip and logo. R1-R3b are done (3b8d5169ec, 24333da69f, 803671eabd, adde5a805f).
-- Files: `apps/studio-v2/agent/sketch-agent.mjs`, the ready and import code it calls in `apps/studio-v2`,
-  `apps/studio-v2/e2e/flow-02.e2e.mjs`.
-- Tom sees: on a fresh tomflix-clean copy, the play-button sub-sketch is ready without an agent fix; the worked film card
-  shows one play button and one rating badge; "Mergen" opens without a rewrite of b or c.
-- Done: shots of the ready sub-sketch and of the worked parent, on the copy.
-
 ## After the flows
 
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
