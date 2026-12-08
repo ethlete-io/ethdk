@@ -9,6 +9,7 @@ import {
   inject,
   Injector,
   input,
+  output,
   resource,
   signal,
   untracked,
@@ -75,6 +76,7 @@ export class ChangeCasesComponent {
   public before = input.required<DirectionSummary>();
   public after = input.required<DirectionSummary>();
   public sketchKey = input.required<string>();
+  public settle = output<boolean>();
 
   private probe = viewChild.required<ElementRef<HTMLElement>>('probe');
   private changedAt = signal(Date.now());
@@ -106,10 +108,14 @@ export class ChangeCasesComponent {
       ]),
   });
 
+  private done = computed(() => this.cases() !== null || this.failure() !== null);
+
   constructor() {
     onDirectionChange((folder) => {
       if (this.after().entry?.startsWith(`${folder}/`)) this.changedAt.set(Date.now());
     });
+
+    effect(() => this.settle.emit(this.done()));
 
     effect(() => {
       const probe = this.probe().nativeElement;

@@ -180,7 +180,12 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
             @let after = changeAfter(sketch);
             @if (before && after && sketch.status === 'ready') {
               <section class="mb-space-5" data-change-ready>
-                <et-change-cases [before]="before" [after]="after" [sketchKey]="sketch.product + '/' + sketch.id" />
+                <et-change-cases
+                  [before]="before"
+                  [after]="after"
+                  [sketchKey]="sketch.product + '/' + sketch.id"
+                  (settle)="comparedSketch.set($event ? sketch.product + '/' + sketch.id : null)"
+                />
               </section>
             }
             @for (round of sketch.rounds; track round.key; let last = $last) {
@@ -275,6 +280,7 @@ export class AppComponent {
   protected design = httpResource<DesignSummary>(() => '/api/design');
   private selectedKey = signal<string | null>(decodeURIComponent(this.location.hash.slice(1)) || null);
   protected refusal = signal<string | null>(null);
+  protected comparedSketch = signal<string | null>(null);
 
   private sketches = computed(() => (this.design.value()?.sketches ?? []).filter((sketch) => !isOldFormat(sketch)));
   private parts = computed(() => this.design.value()?.parts ?? []);
@@ -393,7 +399,14 @@ export class AppComponent {
     const lastRound = sketch.rounds.at(-1)?.key;
     const picked = mergedDirectionOf(sketch);
 
+    const comparing =
+      !!this.changeBefore(sketch) &&
+      !!this.changeAfter(sketch) &&
+      sketch.status === 'ready' &&
+      this.comparedSketch() !== `${sketch.product}/${sketch.id}`;
+
     return (
+      !comparing &&
       !this.workingOut(sketch) &&
       !this.openChildren(sketch).length &&
       sketch.directions.some(

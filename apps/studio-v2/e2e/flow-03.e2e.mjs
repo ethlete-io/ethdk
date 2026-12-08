@@ -272,6 +272,17 @@ const playCase = async (page, { product, card, note, piece }, index) => {
 
   const merge = page.getByRole('button', { name: 'Mergen' });
   await waitFor(async () => !(await merge.isDisabled()), `${product}: Mergen opens on ready`);
+  const slowDirection = (route) => setTimeout(() => route.continue().catch(() => undefined), 1500);
+  await page.route('**/@fs/**/direction.component.ts*', slowDirection);
+  await page.reload();
+  await page.evaluate(() => (window.__studioMarker = 1));
+  const comparing = page.getByText('Vergleicht die Fälle');
+  await waitFor(async () => (await comparing.count()) === 1, `${product}: a fresh load compares the cases`);
+  await shot('comparing');
+  expect(await merge.isDisabled(), `${product}: Mergen waits for the finished case comparison`);
+  await waitFor(async () => (await cases.locator('[data-change-count]').count()) === 1, `${product}: cases show again`);
+  await waitFor(async () => !(await merge.isDisabled()), `${product}: Mergen opens after the comparison`);
+  await page.unroute('**/@fs/**/direction.component.ts*', slowDirection);
   await page.setViewportSize({ width: 1400, height: 400 });
   const scrolled = await merge.evaluate((button) => {
     let scroller = button.parentElement;
