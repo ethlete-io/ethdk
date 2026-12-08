@@ -23,10 +23,20 @@ const sdkFesmDirOf = (designRoot) => {
 };
 
 const DECLARATION =
-  /static ɵ(?:cmp|dir): i0\.ɵɵ(?:Component|Directive)Declaration<(\w+), "([^"]*)", (?:never|\[[^\]]*\]), /gu;
+  /static ɵ(cmp|dir): i0\.ɵɵ(?:Component|Directive)Declaration<(\w+), "([^"]*)", (?:never|\[[^\]]*\]), /gu;
+const EXPORTED_CLASS = /(?:^\/\*\*((?:[^*]|\*(?!\/))*)\*\/\s*)?^export declare class (\w+)/gmu;
 const KEBAB_BOUNDARY = /([a-z0-9])([A-Z])/gu;
 
-/** @typedef {{ className: string | null; selector: string; inputs: string[] }} SdkExport */
+/** @typedef {{ className: string | null; selector: string; inputs: string[]; purpose: string; isDirective: boolean | null }} SdkExport */
+
+const purposeOf = (/** @type {string} */ jsdoc) => {
+  const [paragraph = ''] = jsdoc
+    .replace(/^[ \t]*\* ?/gmu, '')
+    .trim()
+    .split(/\n\s*\n|(?:^|\n)@/u, 1);
+  const description = paragraph.replace(/\s+/gu, ' ').trim();
+  return description.match(/^.*?[.!?](?=\s|$)/u)?.[0] ?? description;
+};
 
 /** @param {string} text @param {number} from @returns {string} the balanced `{...}` starting at the first brace after from */
 const braceBlockOf = (text, from) => {
@@ -41,15 +51,18 @@ const braceBlockOf = (text, from) => {
 
 /** @param {string} dts @returns {SdkExport[]} */
 const exportsOfDeclarations = (dts) => {
-  const exported = new Set([...dts.matchAll(/^export declare class (\w+)/gmu)].map(([, name = '']) => name));
+  const purposes = new Map(
+    [...dts.matchAll(EXPORTED_CLASS)].map(([, jsdoc = '', name = '']) => [name, purposeOf(jsdoc)]),
+  );
   const found = [];
   for (const match of dts.matchAll(DECLARATION)) {
-    const [whole, className = '', selector = ''] = match;
-    if (!exported.has(className)) continue;
+    const [whole, kind, className = '', selector = ''] = match;
+    const purpose = purposes.get(className);
+    if (purpose === undefined) continue;
     const inputs = [...braceBlockOf(dts, match.index + whole.length).matchAll(/"alias": "(\w+)"/gu)].map(
       ([, alias = '']) => alias,
     );
-    found.push({ className, selector, inputs });
+    found.push({ className, selector, inputs, purpose, isDirective: kind === 'dir' });
   }
   return found;
 };
@@ -73,7 +86,7 @@ const sdkExportsFromBundle = (designRoot) => {
   const found = [];
   for (const file of dir ? readdirSync(dir).filter((entry) => entry.endsWith('.mjs')) : [])
     for (const [, , selector = ''] of readFileSync(join(dir ?? '', file), 'utf8').matchAll(SELECTOR))
-      found.push({ className: null, selector, inputs: [] });
+      found.push({ className: null, selector, inputs: [], purpose: '', isDirective: null });
   return found;
 };
 
@@ -111,7 +124,7 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
  * @param {string} designRoot
  * @param {string} product
  * @param {string} name
- * @returns {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[] } | { kind: 'missing' }}
+ * @returns {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[] } | { kind: 'missing'; catalog: SdkExport[] }}
  */
 export const lookupPart = (designRoot, product, name) => {
   const wanted = partNameOf(name);
@@ -132,8 +145,11 @@ export const lookupPart = (designRoot, product, name) => {
       ? { kind: 'merged', part: merged.part, source, pieces }
       : { kind: 'board', part: merged.part, source };
   }
-  const hits = sdkExportsOf(designRoot).filter(({ selector }) => selectorNamesOf(selector).includes(`et-${wanted}`));
-  return hits.length ? { kind: 'sdk', hits } : { kind: 'missing' };
+  const sdk = sdkExportsOf(designRoot);
+  const hits = sdk.filter(({ selector }) => selectorNamesOf(selector).includes(`et-${wanted}`));
+  return hits.length
+    ? { kind: 'sdk', hits }
+    : { kind: 'missing', catalog: sdk.filter(({ isDirective }) => !isDirective) };
 };
 
 /**
@@ -154,12 +170,21 @@ export const lookupLinesOf = (found, name) => {
         `change it with edit --part ${found.part}`,
     ];
   if (found.kind === 'sdk')
-    return found.hits.map(({ className, selector, inputs }) => {
+    return found.hits.map(({ className, selector, inputs, purpose }) => {
       const origin = className
         ? `import { ${className} } from '@ethlete/components'; selector ${selector}`
         : `selector ${selector}`;
-      return `${name}: sdk, in @ethlete/components: ${origin}${inputs.length ? `; inputs ${inputs.join(', ')}` : ''}: use it, do not sub-sketch it`;
+      const inputsLine = inputs.length ? `; inputs ${inputs.join(', ')}` : '';
+      const guidance = purpose
+        ? `; purpose: ${purpose.replace(/([^.!?])$/u, '$1.')} Use it, do not sub-sketch it`
+        : ': use it, do not sub-sketch it';
+      return `${name}: sdk, in @ethlete/components: ${origin}${inputsLine}${guidance}`;
     });
+  if (found.catalog.length)
+    return [
+      `${name}: missing: no SDK name match. Review @ethlete/components:`,
+      ...found.catalog.map(({ selector, purpose }) => `  ${selector}${purpose ? `: ${purpose}` : ''}`),
+    ];
   return [`${name}: missing: create --parent a sub-sketch for it`];
 };
 
@@ -167,8 +192,10 @@ export const lookupLinesOf = (found, name) => {
 export const lookupNextLineOf = (looked) => {
   const subSketched = looked.filter(([, found]) => found.kind === 'board' || found.kind === 'missing');
   const others = subSketched.length < looked.length ? '; import or use the others' : '';
+  const catalog = looked.some(([, found]) => found.kind === 'missing' && found.catalog.length);
+  const chooseSdk = catalog ? 'use an SDK component that fits, or ' : '';
 
   return subSketched.length
-    ? `Next: create --parent a sub-sketch for ${subSketched.map(([name]) => name).join(', ')}${others}.`
+    ? `Next: ${chooseSdk}create --parent a sub-sketch for ${subSketched.map(([name]) => name).join(', ')}${others}.`
     : 'Next: import or use each of them; no sub-sketch needed.';
 };

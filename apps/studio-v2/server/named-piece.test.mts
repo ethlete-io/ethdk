@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lookupPart } from '../agent/part-lookup.mjs';
+import { lookupLinesOf, lookupNextLineOf, lookupPart } from '../agent/part-lookup.mjs';
 import { mergedPartsOf } from './merged-parts.mts';
 import { namedPieceSourceOf } from './named-piece.mts';
 
@@ -55,6 +55,62 @@ test('lookup writes the named piece of a merged board-only part once and offers 
   const written = readFileSync(file, 'utf8');
   lookupPart(designRoot, 'tomflix', 'rating-badge');
   assert.equal(readFileSync(file, 'utf8'), written);
+});
+
+const projectWithSdkComponents = (context: import('node:test').TestContext) => {
+  const project = mkdtempSync(join(tmpdir(), 'named-piece-sdk-'));
+  context.after(() => rmSync(project, { recursive: true, force: true }));
+
+  const sdk = join(project, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdk, 'types'), { recursive: true });
+  writeFileSync(join(sdk, 'package.json'), '{ "name": "@ethlete/components" }');
+  writeFileSync(
+    join(sdk, 'types', 'ethlete-components.d.ts'),
+    `/** A small, non-interactive pill for a status word or a count. */
+export declare class BadgeComponent {
+  static ɵcmp: i0.ɵɵComponentDeclaration<BadgeComponent, "et-badge", never, {}, {}, never, never, true, never>;
+}
+/**
+ * A static, dismissible page or
+ * section message. Its actions are projected.
+ * @example <et-banner />
+ */
+export declare class BannerComponent {
+  static ɵcmp: i0.ɵɵComponentDeclaration<BannerComponent, "et-banner", never, {}, {}, never, never, true, never>;
+}
+export declare class DividerComponent {
+  static ɵcmp: i0.ɵɵComponentDeclaration<DividerComponent, "et-divider", never, {}, {}, never, never, true, never>;
+}
+`,
+  );
+
+  return (name: string) => {
+    const found = lookupPart(join(project, 'studio', 'design'), 'tomflix', name);
+    return [...lookupLinesOf(found, name), lookupNextLineOf([[name, found]])].join('\n') + '\n';
+  };
+};
+
+test('lookup banner includes the SDK purpose from the first sentence of its class JSDoc', (context) => {
+  const lookup = projectWithSdkComponents(context);
+
+  assert.equal(
+    lookup('banner'),
+    "banner: sdk, in @ethlete/components: import { BannerComponent } from '@ethlete/components'; selector et-banner; purpose: A static, dismissible page or section message. Use it, do not sub-sketch it\n" +
+      'Next: import or use each of them; no sub-sketch needed.\n',
+  );
+});
+
+test('lookup tag lists the full SDK catalog with the purposes available in the package', (context) => {
+  const lookup = projectWithSdkComponents(context);
+
+  assert.equal(
+    lookup('tag'),
+    'tag: missing: no SDK name match. Review @ethlete/components:\n' +
+      '  et-badge: A small, non-interactive pill for a status word or a count.\n' +
+      '  et-banner: A static, dismissible page or section message.\n' +
+      '  et-divider\n' +
+      'Next: use an SDK component that fits, or create --parent a sub-sketch for tag.\n',
+  );
 });
 
 test('writes no piece when the part element binds a member of the board', () => {
