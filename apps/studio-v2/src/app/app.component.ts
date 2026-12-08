@@ -529,11 +529,14 @@ export class AppComponent {
 
   protected merge(sketch: SketchSummary) {
     const part = (sketch.target ?? '').split('@')[0] ?? '';
+    const waiting = this.sketches().find(
+      (entry) => entry.waitsFor?.product === sketch.product && entry.waitsFor.sketch === sketch.id,
+    );
 
     this.act({
       url: '/api/merge',
       sketch,
-      done: () => this.selectedKey.set(partKeyOf({ product: sketch.product, part })),
+      done: () => this.selectedKey.set(waiting ? keyOf(waiting) : partKeyOf({ product: sketch.product, part })),
     });
   }
 

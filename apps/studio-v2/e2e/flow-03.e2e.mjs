@@ -446,6 +446,20 @@ const playThreeDirections = async (page) => {
     readFileSync(join(design, product, part, 'direction.component.ts'), 'utf8').includes('sold-out'),
     `three directions: the merge takes c into ${part}`,
   );
+
+  const reEdited = agent('edit', '--product', product, '--part', part);
+  expect(reEdited.status === 0, `second edit: edit opens ${part} again ${reEdited.stderr.trim()}`);
+  await page.locator(`nav button[aria-label^="${part} "]`).first().click();
+  await page.locator('[data-open-change]').click();
+  const reAfter = page.locator('et-direction-cell[data-direction="a"]:not([data-change-before])');
+  await settle(async () => (await reAfter.locator('[data-direction-root] .sold-out').count()) === 1, 8000);
+  expect(
+    (await reAfter.locator('[data-direction-root] .sold-out').count()) === 1,
+    "second edit: the after cell shows the merged c, not the deleted sketch's a",
+  );
+  if (shots) await page.screenshot({ path: `${shots}-second-edit-after.png` });
+  await page.locator(`nav button[aria-label^="${part} "]`).first().click();
+  rmSync(dir, { recursive: true, force: true });
 };
 
 const sketchRowOf = async (page, name) => {
@@ -732,6 +746,13 @@ const playSdkChange = async (page) => {
     JSON.stringify(v1SdkFiles()) === JSON.stringify(v1Before),
     'sdk: the v1 components/ and merged.json of the SDK stay byte-equal',
   );
+  const waitingChange = page.locator('[data-change]', { hasText: `Änderung von ${part}` });
+  await settle(async () => (await waitingChange.count()) === 1, 8000);
+  expect(
+    (await waitingChange.count()) === 1 && (await page.locator('h2', { hasText: part }).count()) === 1,
+    'sdk: after Mergen Studio shows the product change that waited for the SDK',
+  );
+  if (shots) await page.screenshot({ path: `${shots}-sdk-merged.png` });
 
   await page.locator(`nav button[aria-label^="${part} "]`).first().click();
   await page.locator('[data-open-change]').click();
@@ -772,6 +793,8 @@ export default class Warenkorb {}
     'sdk: the after cell holds the SDK marker class, the before cell does not',
   );
   if (shots) await page.screenshot({ path: `${shots}-sdk-after.png` });
+  const collisions = consoleLines.filter((entry) => entry.includes('NG0912'));
+  expect(collisions.length === 0, `sdk: no component ID collision in the console ${collisions.join(' | ')}`);
 };
 
 const playMergedThemePart = () => {
