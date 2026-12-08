@@ -30,6 +30,7 @@ import {
   writeNote,
   writePartNote,
   type ActionResult,
+  mergedDirectionOf,
 } from './sketch-actions.mts';
 import { writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
@@ -69,6 +70,7 @@ export type SketchSummary = {
   rounds: { key: string; title: string | null }[];
   directions: DirectionSummary[];
   picked: string | null;
+  merges: string | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
   change: { part: string; entry: string | null; notes: string[] } | null;
@@ -198,6 +200,7 @@ const sketchesOf = (
         };
       }),
       picked: json.direction?.variant ?? null,
+      merges: mergedDirectionOf(json) ?? null,
       parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
       mode: json.mode ?? null,
       change: json.change ? changeOf(designRoot, product, json.change) : null,

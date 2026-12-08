@@ -735,6 +735,34 @@ test('a round on a worked-out change needs ready: addressed names it and the lin
   assert.ok(!summary.progress.includes('fertig, wartet auf dich'), summary.progress.join());
 });
 
+test('a worked-out change merges the direction of its newest round', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const part = 'foundations/colors';
+  const partDir = join(designRoot, product, part);
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(
+    join(partDir, DIRECTION_ENTRY),
+    "@Component({ selector: 'et-colors', template: '<p>Farben</p>' })\nexport default class Colors {}\n",
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+  const editSketch = 'foundations-colors';
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const sketchFile = join(sketchDirOf(designRoot, product, editSketch), 'sketch.json');
+  const identity = { designRoot, product, sketch: editSketch, write: writeFileMaking };
+  assert.deepEqual(chooseSubSketchMode({ ...identity, mode: 'work-out' }), { ok: true });
+  const summaryOf = () => readDesign(project).sketches.find((entry) => entry.id === editSketch);
+  assert.equal(summaryOf().merges, 'a');
+
+  addNote(designRoot, { direction: 'a' }, 'Chips enger', { product, sketch: editSketch });
+  assert.deepEqual(startRound(identity), { ok: true });
+  succeeds(project, 'addressed', '--product', product, '--sketch', editSketch, '--round', 'r2');
+  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
+
+  assert.equal(summaryOf().merges, 'b');
+  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
+  assert.equal(readJson(join(designRoot, product, 'merged.json'))[part].variant, 'b');
+});
+
 test('a pick on a pages sketch hands out create --parent for each loose block through wait', (t) => {
   const { project, designRoot } = copyProject(t);
   const home = 'pages-home';

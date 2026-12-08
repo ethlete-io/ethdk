@@ -318,6 +318,47 @@ const playCase = async (page, { product, card, note, piece }, index) => {
   );
   await shot('ready-cases');
 
+  const roundTwo = agent('round', '--product', product, '--sketch', sketch);
+  expect(roundTwo.status === 0, `${product}: the note on the nachher cell starts round 2 ${roundTwo.stderr.trim()}`);
+  const bFile = join(dir, 'b', 'direction.component.ts');
+  writeFileSync(
+    bFile,
+    readFileSync(bFile, 'utf8').replace(
+      '<p class="card-title">Titel</p>',
+      '<p class="card-title">Titel</p><i class="b-look"></i>',
+    ),
+  );
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    sketch,
+    '--direction',
+    'b',
+    '--description',
+    'b',
+    '--cost',
+    'gering',
+  );
+  const addressed = agent('addressed', '--product', product, '--sketch', sketch, '--round', 'r2');
+  expect(
+    addressed.status === 0 && addressed.stdout.includes('ready'),
+    `${product}: addressed --round r2 names ready first ${addressed.stdout.trim()}`,
+  );
+  const readyTwo = agent('ready', '--product', product, '--sketch', sketch);
+  expect(readyTwo.status === 0, `${product}: round 2 is ready ${readyTwo.stderr.trim()}`);
+  const afterB = cases.locator('et-direction-cell[data-direction="b"]');
+  await waitFor(
+    async () => (await afterB.locator('[data-direction-root] .b-look').count()) === 1,
+    `${product}: the nachher cell of the cases shows b after round 2`,
+  );
+  expect(
+    (await page.locator('[data-round="r2"]').count()) === 0,
+    `${product}: the newest round of a worked-out change shows no round block`,
+  );
+  await shot('nachher-b');
+
   const merge = page.getByRole('button', { name: 'Mergen' });
   await waitFor(async () => !(await merge.isDisabled()), `${product}: Mergen opens on ready`);
   const slowDirection = (route) => setTimeout(() => route.continue().catch(() => undefined), 1500);

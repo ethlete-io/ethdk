@@ -50,9 +50,6 @@ const nestedOf = (sketches: SketchSummary[], parts: PartSummary[]): TreeEntry[] 
   ];
 };
 
-const mergedDirectionOf = (sketch: SketchSummary) =>
-  sketch.picked ?? ((sketch.change || sketch.parent) && sketch.mode === 'work-out' ? 'a' : null);
-
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
 
 const partDirectionOf = (part: PartSummary): DirectionSummary => ({
@@ -430,7 +427,7 @@ export class AppComponent {
   }
 
   protected changeAfter(sketch: SketchSummary) {
-    return sketch.directions.find((direction) => direction.key === mergedDirectionOf(sketch)) ?? null;
+    return sketch.directions.find((direction) => direction.key === sketch.merges) ?? null;
   }
 
   protected writePartNote(part: PartSummary, text: string) {
@@ -450,7 +447,7 @@ export class AppComponent {
 
   protected mergeable(sketch: SketchSummary) {
     const lastRound = sketch.rounds.at(-1)?.key;
-    const picked = mergedDirectionOf(sketch);
+    const picked = sketch.merges;
 
     const comparing =
       !!this.changeBefore(sketch) &&

@@ -339,9 +339,20 @@ export const withBoardSelector = (source: string, selector: string) => {
   );
 };
 
-/** The direction a merge takes: the pick, or the only direction of a change or sub-sketch Tom let work out. */
-export const mergedDirectionOf = (json: SketchJson) =>
-  json.direction?.variant ?? ((json.change || json.parent) && json.mode === 'work-out' ? 'a' : undefined);
+/** The direction a merge takes: the pick, or the newest round's direction of a change or sub-sketch Tom let work out. */
+export const mergedDirectionOf = (json: SketchJson) => {
+  if (json.direction?.variant) return json.direction.variant;
+  if (!(json.change || json.parent) || json.mode !== 'work-out') return undefined;
+
+  const last = lastRoundOf(json);
+
+  return (
+    Object.keys(json.variantInfo ?? {})
+      .filter((key) => roundOf(json, key) === last)
+      .sort()
+      .at(-1) ?? 'a'
+  );
+};
 
 /**
  * The directions a new round derives from: those carrying a direction or point note; only when no direction does,
