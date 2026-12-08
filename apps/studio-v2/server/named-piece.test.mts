@@ -214,3 +214,18 @@ test('takes the lone wrapped element of the first section when no element has th
   assert.match(piece, /<span class="lockup">/u);
   assert.doesNotMatch(piece, /class="board"|Kopfleiste/u);
 });
+
+test('takes no root element from a board whose template is not one element', () => {
+  const cardBoard = `import { Component, input } from '@angular/core';
+
+@Component({
+  selector: 'et-tomflix-card-board',
+  template: \`@if (loading()) {<p class="card-skeleton">lädt</p>} @else {<p class="card-title">Titel</p>}\`,
+})
+export default class CardBoard {
+  readonly loading = input(false);
+}
+`;
+
+  assert.equal(namedPieceSourceOf(cardBoard, 'tomflix', 'components/film-card'), null);
+});

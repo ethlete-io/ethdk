@@ -107,7 +107,7 @@ const unlabelledChildrenOf = (html: string, element: Element) =>
 const mainElementOf = (html: string) => {
   const rootMatch = new RegExp(OPENING_TAG.source, 'iu').exec(html);
   const root = rootMatch ? elementAt(html, rootMatch) : null;
-  if (!root) return [];
+  if (!root || html.slice(0, root.start).trim() || html.slice(root.end).trim()) return [];
 
   const children = childElementsOf(html, root);
   const first = children.find(({ tag }) => tag === 'section') ?? children[0];
