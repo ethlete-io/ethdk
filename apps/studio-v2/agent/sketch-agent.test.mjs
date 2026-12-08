@@ -1,7 +1,7 @@
 import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -30,7 +30,7 @@ const product = 'tomflix';
 const sketch = 'elements-kopfleiste';
 
 function copyProject(t) {
-  const project = mkdtempSync(join(tmpdir(), 'studio-sketch-agent-'));
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sketch-agent-')));
   t.after(() => rmSync(project, { recursive: true, force: true }));
   cpSync(fixture, project, { recursive: true });
 
