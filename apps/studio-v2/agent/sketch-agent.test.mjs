@@ -495,6 +495,47 @@ test('an SDK hit is an offer the product base switches: lookup and create --pare
   assert.equal(run(project, ...child('header')).status, 1);
 });
 
+test('lookup of many names prints one line per name first, product hits before the SDK catalog', (t) => {
+  const { project, designRoot } = copyProject(t);
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }),
+  );
+  const sdkDir = join(project, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'fesm2022'), { recursive: true });
+  mkdirSync(join(sdkDir, 'types'), { recursive: true });
+  writeFileSync(join(sdkDir, 'package.json'), '{ "name": "@ethlete/components", "version": "0.0.0" }');
+  const declarations = [
+    'badge',
+    'banner',
+    'avatar',
+    'picture',
+    'accordion',
+    'tabs',
+    'tooltip',
+    'menu',
+    'button',
+    'chip',
+  ]
+    .map(
+      (name) =>
+        `export declare class ${name}Component {\n  static ɵcmp: i0.ɵɵComponentDeclaration<${name}Component, "et-${name}", never, {}, {}, never, never, true, never>;\n}\n`,
+    )
+    .join('');
+  writeFileSync(join(sdkDir, 'types', 'ethlete-components.d.ts'), declarations);
+  const names = ['header', 'hero', 'card-grid', 'footer', 'movie-card', 'badge', 'genre-chip', 'logo'];
+
+  const lines = run(project, 'lookup', '--product', product, ...names).stdout.split('\n');
+  const head = lines.slice(0, 8);
+  for (const name of names)
+    assert.ok(
+      head.some((line) => line.startsWith(`${name}: `)),
+      `${name}: ${lines.join('\n')}`,
+    );
+  assert.ok(head[0]?.startsWith('badge: sdk'), head.join('\n'));
+  assert.equal(lines.filter((line) => line === 'Review @ethlete/components:').length, 1);
+});
+
 test('wait exits 2 on timeout when only preexisting work is open', (t) => {
   const { project, designRoot } = copyProject(t);
   addNote(designRoot, { direction: 'a' }, 'Mehr Platz');

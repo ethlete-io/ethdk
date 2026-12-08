@@ -55,7 +55,7 @@ import {
   hasSdkComponents,
   SDK_BASE,
   lookupLinesOf,
-  lookupNextLineOf,
+  lookupOutputOf,
   lookupPart,
   sdkComponentsOf,
   sdkTemplateOf,
@@ -1317,8 +1317,7 @@ async function main(argv) {
         console.log('The project has no @ethlete/components installed.');
       /** @type {[string, ReturnType<typeof lookupPart>][]} */
       const looked = positionals.map((name) => [name, lookupPart(options.designRoot, flags.product ?? '', name)]);
-      for (const [name, found] of looked) for (const line of lookupLinesOf(found, name)) console.log(line);
-      console.log(lookupNextLineOf(looked));
+      for (const line of lookupOutputOf(looked)) console.log(line);
       break;
     }
     case 'open': {
