@@ -67,6 +67,11 @@ copy. The doc session deletes a step here when it is done and starts the next on
 
 - Suspect (Codex, s5copy, 08.12.): a round copy a->d keeps `<et-piece-a />` and `et-piece-a.css` when a direction has its own piece.ts with a CSS import. Reproduced only on hand-built files; no tomflix-clean or tomflix-flow sketch uses that layout. Reopen when a real sketch does.
 
+- C1 review edge cases (Codex, 2a4659cf98, 08.12.; see `.claude/handoffs/agent-results/c1-review.md` while it lives): a
+  selector change while the cell is loaded; a deleted helper stays cached; a `?child=` path can leave the folder (local
+  dev only); a commented or type-only import resolves; the tag regex also renames attribute values; `export default`
+  Board by name; `templateUrl` hosts; an old v1 folder sorts first; a separate SDK checkout as host.
+
 ## Decided
 
 - New app in the repo. The old Studio app and `libs/studio` are frozen: no fixes, no features, kept only to look things up.
@@ -266,6 +271,14 @@ copy that embeds the button (Tom 08.12.). Steps as a state Studio must reach:
 
 Out of scope (Scope gate): the background checker with "Zeigen" from the prototype's step 4.
 
+Build slices (gap check 08.12.): A note on one cell keeps case id and theme and reaches `wait --once`. B rebuild:
+each old case maps to the new inputs and theme, with a before/after pair per case before round 1. C round 1 on every
+base form at the noted state. D work-out grid, rows and columns = any input or the theme. E merge preview inside the
+real users (Flow 04 users scan, C1 import). F one merge, the users update in place. E needs C1; C and F need the
+mergedDirectionOf fix. Doc calls: "unchanged" is shown, never a gate; the agent sets what the note touches and Studio
+shows it, Tom changes it with a note (no scope editor); users = Studio parts in configured products, never raw package
+imports; every old case is mapped first, a split into a new part waits for "After the flows".
+
 ## Flow 05 (Tom 08.12.)
 
 Flow 05 = `plans/studio/b1259/flows/05-seite-breiten.html` "Seite in Breiten". It applies to every page in every product:
@@ -287,6 +300,15 @@ Studio must reach:
 
 Out of scope (Scope gate): the background checker for the widths in between and its "Zeigen" from the prototype's
 step 6.
+
+Build slices (gap check 08.12.): A product widths in config (default phone 390 × 844, desktop 1440 × 900), one list for
+agent and Studio. B create with a brief, shown in open and wait. C direction rows × width columns, fixed-width cells,
+screen-end line, a note keeps the width. D pick per width plus note gives one combined direction. E combined round:
+work out or one more round. F worked view with the widths fanned out and "frei" with ticks. G review in every width,
+one merge. Replay: a fresh pages/overview on a tomflix copy. Doc calls: create stays agent-led as in Flow 01 (no
+Anlegen form); cells are sized and the agent draws with container queries; Studio measures the "frei" ticks by
+rendering the page across 320-1920 and marking where the layout changes, never from a width list the page declares;
+a product with one width keeps the normal single pick.
 
 ## Flow 06 (Tom 08.12.)
 
