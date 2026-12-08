@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -93,6 +93,8 @@ const expect = (ok, message) => {
 };
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const pictureOf = (output, key) =>
+  new RegExp(`Picture of cell ${key} as Studio renders it now: (\\S+\\.png)`, 'u').exec(output)?.[1] ?? null;
 const agent = (command, ...args) =>
   spawnSync(process.execPath, [agentScript, command, '--project', scratch, ...args], { encoding: 'utf8' });
 const sketchDir = ({ product, sketch }) => join(design, product, 'sketches', sketch);
@@ -340,7 +342,8 @@ const playCase = async (page, testCase, index) => {
   const about = (key) => ({ description: `${product} ${key}: eine Zeile zur Idee.`, cost: `${key}: ein Nachmittag` });
   for (const key of testCase.added) {
     const { description, cost } = about(key);
-    agent(
+    const describedAt = Date.now();
+    const described = agent(
       'describe',
       '--product',
       product,
@@ -352,6 +355,11 @@ const playCase = async (page, testCase, index) => {
       description,
       '--cost',
       cost,
+    );
+    const picture = pictureOf(described.stdout, key);
+    expect(
+      picture !== null && existsSync(picture) && statSync(picture).mtimeMs >= describedAt,
+      `${product}: describe ${key} returns a fresh picture of the cell ${described.stdout}${described.stderr}`,
     );
   }
   const shownAbout = () =>
@@ -405,7 +413,15 @@ export default class ClippedComponent {}
     await clippedNotice(cellE).waitFor({ state: 'detached' });
   }
 
+  const readyAt = Date.now();
   const ready = agent('ready', '--product', product, '--sketch', testCase.sketch);
+  expect(
+    testCase.added.every((key) => {
+      const picture = pictureOf(ready.stdout, key);
+      return picture !== null && existsSync(picture) && statSync(picture).mtimeMs >= readyAt;
+    }),
+    `${product}: ready returns a fresh picture of each round 2 cell ${ready.stdout}`,
+  );
   const status = readJson(join(dir, 'sketch.json')).status;
   expect(
     testCase.readyRefusal

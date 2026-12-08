@@ -35,6 +35,7 @@ import { reportLateWrites } from './late-writes.mts';
 import { clippedOf, recordClipped, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
+import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
 
@@ -358,6 +359,9 @@ export const sketchStore = (projectRoot: string): Plugin => ({
     for (const product of subdirectories(designRoot))
       for (const id of sketchIdsOf(designRoot, product))
         progress.know(product, id, join(sketchDirOf(designRoot, product, id), 'sketch.json'));
+
+    server.httpServer?.on('listening', () => recordStudioUrl(designRoot, server.httpServer?.address() ?? null));
+    server.httpServer?.on('close', () => forgetStudioUrl(designRoot));
 
     server.watcher.add(designRoot);
     reportLateWrites(server.watcher, (file) => file.startsWith(`${designRoot}${sep}`));

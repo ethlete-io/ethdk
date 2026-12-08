@@ -34,6 +34,7 @@ import { hasSdkComponents, lookupLinesOf, lookupPart } from './part-lookup.mjs';
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
+import { cellPicturesOf } from '../server/cell-picture.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
@@ -634,7 +635,7 @@ function markAddressed({ designRoot, product, sketch, note, round }) {
 }
 
 /** @param {DescribeOptions} options */
-function describeDirection({ designRoot, product, sketch, direction, description, cost }) {
+async function describeDirection({ designRoot, product, sketch, direction, description, cost }) {
   const label = `${product}/${sketch}`;
   const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
   if (!existsSync(file)) throw new Error(`Sketch ${label} does not exist.`);
@@ -653,7 +654,24 @@ function describeDirection({ designRoot, product, sketch, direction, description
   });
 
   console.log(`Described ${label} ${direction}.`);
+  await printCellPictures(designRoot, product, sketch, [direction]);
   console.log('Next: describe the other directions of the round, or run wait or ready.');
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} sketch
+ * @param {string[]} directions
+ */
+async function printCellPictures(designRoot, product, sketch, directions) {
+  const { pictures, missing } = await cellPicturesOf(designRoot, product, sketch, directions);
+
+  for (const [direction, file] of Object.entries(pictures))
+    console.log(
+      `Picture of cell ${direction} as Studio renders it now: ${file}. Open it and check it shows your description.`,
+    );
+  if (missing) console.log(`No picture of the cell: ${missing}.`);
 }
 
 /**
@@ -731,6 +749,14 @@ async function markSketchReady({ designRoot, project, product, sketch }) {
 
     return !existsSync(entry) || transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors.length > 0;
   };
+  const sketchFile = join(sketchDir, 'sketch.json');
+  if (existsSync(sketchFile))
+    await printCellPictures(
+      designRoot,
+      product,
+      sketch,
+      readyKeysOf(sketchDir, /** @type {SketchJson} */ (readJson(sketchFile))),
+    );
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(project ?? process.cwd()), workspaceRoot));
   const result = markReady({
     designRoot,
@@ -858,7 +884,7 @@ async function main(argv) {
       editPart(/** @type {EditOptions} */ (options));
       break;
     case 'describe':
-      describeDirection(/** @type {DescribeOptions} */ (options));
+      await describeDirection(/** @type {DescribeOptions} */ (options));
       break;
     case 'ready':
       await markSketchReady(/** @type {ReadyOptions} */ (options));
