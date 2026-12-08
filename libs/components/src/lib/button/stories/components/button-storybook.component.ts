@@ -169,6 +169,42 @@ export class ButtonSurfaceStorybookComponent {
 }
 
 @Component({
+  selector: 'et-sb-button-pressed-filled',
+  template: `
+    <div class="flex flex-wrap items-center gap-3 p-8 font-sans">
+      <button [pressed]="true" data-case="outline" variant="filled" color="brand" et-button type="button">
+        Pressed outline
+      </button>
+      <button
+        [pressed]="true"
+        data-case="tonal"
+        variant="filled"
+        pressedVariant="tonal"
+        color="brand"
+        et-button
+        type="button"
+      >
+        Pressed tonal
+      </button>
+      <button
+        [pressed]="true"
+        data-case="filled"
+        variant="outline"
+        pressedVariant="filled"
+        color="brand"
+        et-button
+        type="button"
+      >
+        Pressed filled
+      </button>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [...BUTTON_IMPORTS],
+})
+export class ButtonPressedFilledStorybookComponent {}
+
+@Component({
   selector: 'et-sb-button-icon',
   template: `
     <div class="flex flex-col gap-8 p-8 font-sans">

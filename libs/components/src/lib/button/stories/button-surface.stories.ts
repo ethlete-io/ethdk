@@ -1,5 +1,9 @@
 import { Meta, moduleMetadata, StoryObj } from '@storybook/angular';
-import { ButtonSurfaceIconStorybookComponent, ButtonSurfaceStorybookComponent } from './components';
+import {
+  ButtonPressedFilledStorybookComponent,
+  ButtonSurfaceIconStorybookComponent,
+  ButtonSurfaceStorybookComponent,
+} from './components';
 
 const COLOR_OPTIONS = ['brand', 'danger', 'success', 'warning', 'neutral', 'neutral-dark', 'surface'] as const;
 
@@ -46,6 +50,15 @@ export const SurfaceColor: Story = {
  */
 export const NeutralUntilPressed: Story = {
   args: { color: 'surface', pressedColor: 'inherit', pressed: true },
+};
+
+/**
+ * A pressed filled button shows the outline look, `pressedVariant="tonal"` the tonal one. Both keep that
+ * look while the pointer is held down.
+ */
+export const PressedFilled: StoryObj<ButtonPressedFilledStorybookComponent> = {
+  decorators: [moduleMetadata({ imports: [ButtonPressedFilledStorybookComponent] })],
+  render: () => ({ template: `<et-sb-button-pressed-filled />` }),
 };
 
 /**

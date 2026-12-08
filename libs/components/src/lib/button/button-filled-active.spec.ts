@@ -5,9 +5,9 @@ const css = readFileSync(fileURLToPath(import.meta.url).replace(/[^/]+$/, 'butto
 
 describe('button filled active', () => {
   // A pressed filled button mixes 96% of the primary colour with its on-primary colour, and a disabled button never does.
-  it('mixes 96% primary with on-primary behind a guard that skips disabled buttons', () => {
+  it('mixes 96% primary with on-primary behind a guard that skips disabled buttons and pressed buttons with a non-filled look', () => {
     expect(css).toMatch(
-      /&:not\(\[disabled\], \[aria-disabled='true'\]\):active\s*\{\s*--_et-button-background:\s*color-mix\(\s*in srgb,\s*var\(--et-tone-fill-rest\) 96%,\s*var\(--et-tone-on-fill\)\s*\)/,
+      /&:not\(\[disabled\], \[aria-disabled='true'\], \[data-pressed='true'\]:not\(\[data-pressed-variant='filled'\]\)\):active\s*\{\s*--_et-button-background:\s*color-mix\(\s*in srgb,\s*var\(--et-tone-fill-rest\) 96%,\s*var\(--et-tone-on-fill\)\s*\)/,
     );
   });
 });

@@ -495,3 +495,55 @@ test.describe('button / loading spinner', () => {
     expect(strays.filter(Boolean)).toEqual([]);
   });
 });
+
+async function readLook(button: Locator) {
+  return button.evaluate((el) => {
+    const style = getComputedStyle(el);
+
+    return { background: style.backgroundColor, color: style.color };
+  });
+}
+
+function channels(color: string) {
+  const scale = color.startsWith('color(') ? 255 : 1;
+  const [r = 0, g = 0, b = 0, a = 1] = (color.match(/[\d.]+/g) ?? []).map(Number);
+
+  return [r * scale, g * scale, b * scale, a * 255] as const;
+}
+
+function distance(a: string, b: string) {
+  const [ca, cb] = [channels(a), channels(b)];
+
+  return Math.hypot(ca[0] - cb[0], ca[1] - cb[1], ca[2] - cb[2], ca[3] - cb[3]);
+}
+
+async function expectHeldKeepsPressedLook(page: Page, button: Locator, fullFill: Locator) {
+  const filled = await readLook(fullFill);
+
+  await button.hover();
+  await page.mouse.down();
+  await settle(page, 300);
+
+  const held = await readLook(button);
+
+  await page.mouse.up();
+
+  expect(distance(held.background, filled.background)).toBeGreaterThan(40);
+  expect(distance(held.color, held.background)).toBeGreaterThan(40);
+}
+
+test.describe('button / pressed filled held down', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: mouse down');
+
+  for (const name of ['outline', 'tonal'] as const) {
+    test(`a pressed filled button keeps the pressed ${name} look on :active`, async ({ page }) => {
+      const root = await openStory(page, 'components-actions-button-surface--pressed-filled');
+
+      await expectHeldKeepsPressedLook(
+        page,
+        root.locator(`button[data-case="${name}"]`),
+        root.locator('button[data-case="filled"]'),
+      );
+    });
+  }
+});

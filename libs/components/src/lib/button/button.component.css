@@ -174,7 +174,7 @@
         }
       }
 
-      &:not([disabled], [aria-disabled='true']):active {
+      &:not([disabled], [aria-disabled='true'], [data-pressed='true']:not([data-pressed-variant='filled'])):active {
         --_et-button-background: color-mix(in srgb, var(--et-tone-fill-rest) 96%, var(--et-tone-on-fill));
       }
     }
