@@ -174,6 +174,10 @@ Doc defaults (Tom may change them):
   offer, never a rule. `lookup` says "fits? use it; else sketch the product's own part"; `create --parent` no longer
   refuses an SDK name (a merged product part is still refused); the s5pages text says the same. S6: the SDK change
   sketch opens only when the user picks it; without it the product change runs at once and nothing waits.
+  Switch (Tom 08.12., like Studio v1): the product's `base` in `.ethlete/design/config.json`. With
+  `"base": "@ethlete/components"` the SDK offers above apply; without it every SDK rule is off: lookup lists no SDK,
+  no SDK line in create, edit, wait or the work-out line, no `sdk-change`. v2 reads the field; it changes with the
+  v1 command `et design product set <name> --base` (no new Studio v2 control).
 - s5merge (Codex review, Suspect until bitten): Mergen enabled on an unready edit sketch after a pick; Mergen stays
   disabled after a switch to a second compared sketch; Mergen stays enabled after pick b when only a was compared.
 - s5gate (2c1b98147b) is checked only on the flow-03 fixture: confirm on a real ready edit sketch with a case section.
