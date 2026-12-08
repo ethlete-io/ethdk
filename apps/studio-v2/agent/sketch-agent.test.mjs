@@ -959,13 +959,13 @@ test('a note that asks for an SDK change is quoted directly above the hint that 
   assert.ok(!/--component \S+ after edit/u.test(lines[at]), lines[at]);
 });
 
-test("the describe step names the language of the user's notes", (t) => {
+test("the describe step names the user's language", (t) => {
   const { project } = copyProject(t);
   succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'hero');
   const refused = run(project, 'ready', '--product', product, '--sketch', 'elements-hero');
   assert.match(
     refused.stderr,
-    /--description "<one sentence: the idea>" --cost "<what building it takes>", both in the language of the user's notes/u,
+    /--description "<one sentence: the idea>" --cost "<what building it takes>", both in the user's language/u,
   );
 });
 

@@ -1252,7 +1252,7 @@ function undescribedKeysOf(sketchDir, json) {
 function describeCommandOf(product, sketch) {
   return (
     `describe --product ${product} --sketch ${sketch} --direction <key> ` +
-    '--description "<one sentence: the idea>" --cost "<what building it takes>", both in the language of the user\'s notes'
+    '--description "<one sentence: the idea>" --cost "<what building it takes>", both in the user\'s language'
   );
 }
 
