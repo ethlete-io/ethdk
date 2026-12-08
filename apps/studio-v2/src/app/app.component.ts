@@ -210,8 +210,9 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                       label="vorher"
                     />
                   }
+                  @let skipped = unchosenDirections(sketch, round.key);
                   @for (direction of sketch.directions; track direction.key) {
-                    @if (direction.round === round.key) {
+                    @if (direction.round === round.key && !skipped.includes(direction.key)) {
                       <et-direction-cell
                         [direction]="direction"
                         [label]="before ? 'nachher ' + direction.key : null"
@@ -226,6 +227,25 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                     }
                   }
                 </div>
+                @if (skipped.length) {
+                  <details
+                    #disclosure
+                    (toggle)="toggleSkipped(sketch.product + '/' + sketch.id + '/' + round.key, disclosure.open)"
+                    class="text-ui-sm text-et-surface-text-muted"
+                    data-unchosen
+                  >
+                    <summary>{{ skipped.join(', ') }} nicht gewählt</summary>
+                    @if (skippedOpen().has(sketch.product + '/' + sketch.id + '/' + round.key)) {
+                      <div class="flex items-start gap-space-2 pt-space-2">
+                        @for (direction of sketch.directions; track direction.key) {
+                          @if (direction.round === round.key && skipped.includes(direction.key)) {
+                            <et-direction-cell [direction]="direction" [sketchKey]="sketch.product + '/' + sketch.id" />
+                          }
+                        }
+                      </div>
+                    }
+                  </details>
+                }
               </section>
             }
           } @else if (selectedPart(); as part) {
@@ -281,6 +301,7 @@ export class AppComponent {
   private selectedKey = signal<string | null>(decodeURIComponent(this.location.hash.slice(1)) || null);
   protected refusal = signal<string | null>(null);
   protected comparedSketch = signal<string | null>(null);
+  protected skippedOpen = signal<ReadonlySet<string>>(new Set());
 
   private sketches = computed(() => (this.design.value()?.sketches ?? []).filter((sketch) => !isOldFormat(sketch)));
   private parts = computed(() => this.design.value()?.parts ?? []);
@@ -413,6 +434,27 @@ export class AppComponent {
         (direction) => direction.key === picked && direction.round === lastRound && direction.entry,
       )
     );
+  }
+
+  protected unchosenDirections(sketch: SketchSummary, round: string) {
+    if (!sketch.parent || sketch.mode !== 'work-out' || round !== sketch.rounds[0]?.key) return [];
+
+    const kept = sketch.picked ?? 'a';
+
+    return sketch.directions
+      .filter((direction) => direction.round === round && direction.key !== kept)
+      .map((direction) => direction.key);
+  }
+
+  protected toggleSkipped(key: string, open: boolean) {
+    this.skippedOpen.update((keys) => {
+      const next = new Set(keys);
+
+      if (open) next.add(key);
+      else next.delete(key);
+
+      return next;
+    });
   }
 
   protected workingOut(sketch: SketchSummary) {

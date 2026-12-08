@@ -465,6 +465,47 @@ const playCase = async (page, { product, parent, children }, index) => {
       directions.every((key) => readFileSync(join(dir, key, 'direction.component.ts'), 'utf8').includes(`.${LOOK} {`)),
       `${product} ${target}: every direction starts with the parent's look`,
     );
+    if (mode === 'work-out') {
+      const sketchName = `elements-${child}`;
+      const source = readFileSync(join(dir, 'a', 'direction.component.ts'), 'utf8');
+      const file = join(dir, 'sketch.json');
+      const extra = ['b', 'c'];
+      for (const key of extra) {
+        mkdirSync(join(dir, key), { recursive: true });
+        writeFileSync(
+          join(dir, key, 'direction.component.ts'),
+          source.replaceAll(`${sketchName}-a`, `${sketchName}-${key}`),
+        );
+      }
+      const withExtra = readJson(file);
+      for (const key of extra) withExtra.variantInfo[key] = { round: 'r1', note: '' };
+      writeFileSync(file, `${JSON.stringify(withExtra, null, 2)}\n`);
+      for (const key of extra)
+        agent(
+          'describe',
+          '--product',
+          product,
+          '--sketch',
+          sketchName,
+          '--direction',
+          key,
+          '--description',
+          'Rest',
+          '--cost',
+          'gering',
+        );
+      await waitFor(
+        async () => (await page.locator('[data-unchosen]').count()) === 1,
+        `${product} ${target}: the unpicked directions fold into one line`,
+      );
+      expect(
+        (await page.locator('[data-unchosen] summary').innerText()) === 'b, c nicht gewählt' &&
+          (await page.locator('[data-round="r1"] et-direction-cell').count()) === 1 &&
+          (await page.getByRole('button', { name: 'Auswählen' }).count()) === 1,
+        `${product} ${target}: after So ausarbeiten b and c offer no Auswählen, one line says "b, c nicht gewählt"`,
+      );
+      if (shots && index === 0) await page.screenshot({ path: `${shots}-unchosen.png` });
+    }
   }
 
   const work = agent('wait', '--once', '--product', product);
