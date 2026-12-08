@@ -1,5 +1,6 @@
 import { Injector, StaticProvider, Type } from '@angular/core';
 import { ColorTheme, SurfaceTheme } from '@ethlete/core';
+import { lastChangeOf } from './direction-changes';
 import { DirectionSwitches } from './direction-switches';
 import { themeCss, ɵProvideColorThemes, ɵProvideSurfaceThemes } from './product-sdk';
 import { cellThemesOf, ThemeExports, ThemeSet } from './theme-exports.mjs';
@@ -30,9 +31,11 @@ export const timeOf = (iso: string | null | undefined) => (iso ? Date.parse(iso)
 export const loadDirection = (
   params: { entry: string; changedAt: number; productThemes: string[] },
   parentInjector: Injector,
-) =>
-  Promise.all([
-    import(/* @vite-ignore */ `/@fs${params.entry}${params.changedAt ? `?t=${params.changedAt}` : ''}`) as Promise<
+) => {
+  const version = Math.max(params.changedAt, lastChangeOf(params.entry));
+
+  return Promise.all([
+    import(/* @vite-ignore */ `/@fs${params.entry}${version ? `?t=${version}` : ''}`) as Promise<
       DirectionModule<Type<unknown>>
     >,
     ...params.productThemes.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>),
@@ -46,5 +49,6 @@ export const loadDirection = (
       injector: themes ? directionThemeInjector(themes, parentInjector) : parentInjector,
     };
   });
+};
 
 export type LoadedDirection = Awaited<ReturnType<typeof loadDirection>>;
