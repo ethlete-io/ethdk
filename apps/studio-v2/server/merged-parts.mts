@@ -176,9 +176,18 @@ const openSketchOfPart = (designRoot: string, product: string, part: string) => 
   const ids = existsSync(sketches) ? readdirSync(sketches).sort() : [];
   const sketch = ids.find((id) => readSketch(designRoot, product, id)?.target === part);
 
-  return sketch
-    ? sketchPartFile(designRoot, product, sketch, readSketch(designRoot, product, sketch)?.direction?.variant ?? 'a')
-    : null;
+  if (!sketch) return null;
+
+  const picked = readSketch(designRoot, product, sketch)?.direction?.variant;
+
+  if (picked) return sketchPartFile(designRoot, product, sketch, picked);
+
+  const drawn = readdirSync(join(sketches, sketch), { withFileTypes: true })
+    .filter((entry) => /^[a-z]$/u.test(entry.name) && existsSync(join(sketches, sketch, entry.name, PART_ENTRY)))
+    .map(({ name }) => name)
+    .sort();
+
+  return drawn[0] ? sketchPartFile(designRoot, product, sketch, drawn[0]) : null;
 };
 
 /** Maps `@design/<layer>/<part>` of each part an open sketch draws and no merge holds yet to the direction it renders. */
@@ -206,7 +215,8 @@ const productOf = (designRoot: string, importer: string | undefined) => {
 
 /**
  * The open sketch direction `@design/<layer>/<part>` resolves to from `importer`: the direction its `child` query names
- * when that sketch draws the part, else, while the part is not merged, the open sketch of the part at its pick or `a`.
+ * when that sketch draws the part, else, while the part is not merged, the open sketch of the part at its pick or its
+ * first drawn direction.
  */
 export const sketchPartOf = (designRoot: string, id: string, importer: string | undefined): SketchPart | null => {
   const match = PART_IMPORT.exec(id);

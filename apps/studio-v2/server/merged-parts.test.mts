@@ -178,3 +178,23 @@ test('lists each merged part and the other merged parts that import it', (contex
     ]),
   );
 });
+
+test('resolves an unpicked sketch without a to its first drawn direction, at runtime and in typecheck', (context) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-sketch-part-first-'));
+  context.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const sketch = join(designRoot, 'tomflix', 'sketches', 'elements-search-capsule');
+  const childFile = (key: string) => join(sketch, key, 'direction.component.ts');
+  mkdirSync(join(designRoot, 'tomflix', 'sketches', 'components-catalog-bar', 'a'), { recursive: true });
+  writeFileSync(join(sketch, '..', 'components-catalog-bar', 'sketch.json'), '{"target":"components/catalog-bar"}');
+  for (const key of ['b', 'c']) {
+    mkdirSync(join(sketch, key), { recursive: true });
+    writeFileSync(childFile(key), 'export default class DirectionComponent {}\n');
+  }
+  writeFileSync(join(sketch, 'sketch.json'), JSON.stringify({ target: 'elements/search-capsule' }));
+  const host = join(sketch, '..', 'components-catalog-bar', 'a', 'direction.component.ts');
+
+  assert.equal(mergedPartFileOf(designRoot, '@design/elements/search-capsule', host), childFile('b'));
+  assert.deepEqual(sketchPartPathsOf(join(designRoot, 'tomflix')), {
+    '@design/elements/search-capsule': [childFile('b')],
+  });
+});
