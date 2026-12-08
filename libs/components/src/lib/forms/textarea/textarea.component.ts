@@ -3,6 +3,10 @@ import { ColorInteractiveDirective } from '@ethlete/core';
 import { TextareaDirective } from './headless';
 import { TEXT_FIELD_CONTROL_INPUTS } from '../form-field/headless/text-field-control.directive';
 
+/**
+ * A multi-line text input that can grow with its content. Use `<et-textarea>` inside
+ * `et-form-field`.
+ */
 @Component({
   selector: 'et-textarea',
   templateUrl: './textarea.component.html',

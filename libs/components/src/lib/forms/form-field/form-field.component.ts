@@ -54,6 +54,10 @@ import {
   wireFormSupport,
 } from './headless';
 
+/**
+ * The wrapper of a form control: label, hint, description, prefix and suffix, and the error and
+ * warning messages. Place a control component inside `<et-form-field>`.
+ */
 @Component({
   selector: 'et-form-field',
   templateUrl: './form-field.component.html',

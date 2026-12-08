@@ -40,6 +40,10 @@ export type SegmentedButtonGroupOverflow =
 export type SegmentedButtonGroupVariant =
   (typeof SEGMENTED_BUTTON_GROUP_VARIANTS)[keyof typeof SEGMENTED_BUTTON_GROUP_VARIANTS];
 
+/**
+ * A row of connected buttons where one is selected, like a compact radio group. Use
+ * `<et-segmented-button-group>` with `et-segmented-button` children.
+ */
 @Component({
   selector: 'et-segmented-button-group',
   templateUrl: './segmented-button-group.component.html',

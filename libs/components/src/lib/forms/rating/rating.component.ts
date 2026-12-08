@@ -10,6 +10,9 @@ import { RatingDirective, RatingIconContext } from './headless';
 import { ACCESSIBLE_NAME_INPUTS } from '../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
+/**
+ * A star rating form control. Use `<et-rating>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-rating',
   templateUrl: './rating.component.html',

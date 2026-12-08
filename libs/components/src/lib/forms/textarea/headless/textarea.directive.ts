@@ -30,6 +30,10 @@ export const TEXTAREA_RESIZE_MODES = {
 
 export type TextareaResizeMode = (typeof TEXTAREA_RESIZE_MODES)[keyof typeof TEXTAREA_RESIZE_MODES];
 
+/**
+ * Headless textarea form control: `value`, rows, optional autosize between `minRows` and `maxRows`
+ * and resize behavior.
+ */
 @Directive({
   selector: '[etTextarea]',
   host: {

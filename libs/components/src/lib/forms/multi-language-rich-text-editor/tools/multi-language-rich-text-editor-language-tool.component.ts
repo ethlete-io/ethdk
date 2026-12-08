@@ -7,6 +7,9 @@ import { RichTextEditorDirective } from '../../rich-text-editor';
 import { MultiLanguageRichTextEditorDirective } from '../headless/multi-language-rich-text-editor.directive';
 import { MULTI_LANGUAGE_RICH_TEXT_EDITOR_ERROR_CODES } from '../multi-language-rich-text-editor-errors';
 
+/**
+ * The toolbar control of a multi-language rich text editor that switches the edited language.
+ */
 @Component({
   selector: 'et-multi-language-rich-text-editor-language-tool',
   templateUrl: './multi-language-rich-text-editor-language-tool.component.html',

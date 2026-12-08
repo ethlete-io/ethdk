@@ -1,6 +1,9 @@
 import { Component, DestroyRef, inject, ViewEncapsulation } from '@angular/core';
 import { FORM_FIELD_TOKEN, HintComponentBase } from './headless';
 
+/**
+ * Short helper text for a control inside `et-form-field`.
+ */
 @Component({
   selector: 'et-hint',
   template: '<ng-content />',

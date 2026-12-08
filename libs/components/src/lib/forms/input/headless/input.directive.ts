@@ -15,6 +15,10 @@ export const INPUT_TYPES = {
 
 type InputType = (typeof INPUT_TYPES)[keyof typeof INPUT_TYPES];
 
+/**
+ * Headless text input form control: `value`, `type`, placeholder and text alignment, without
+ * styling.
+ */
 @Directive({
   selector: '[etInput]',
   // the built-in mask host - any [etInputMask] on the same element attaches through this

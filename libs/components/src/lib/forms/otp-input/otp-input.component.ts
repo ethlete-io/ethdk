@@ -6,6 +6,9 @@ import { OtpInputDirective } from './headless';
 import { ACCESSIBLE_NAME_INPUTS } from '../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
+/**
+ * A one-time-code input with a cell per character. Use `<et-otp-input>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-otp-input',
   templateUrl: './otp-input.component.html',

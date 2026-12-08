@@ -11,6 +11,9 @@ import {
 import { SliderDirective, SliderThumbDirective, SliderThumbLabelContext, SliderTrackDirective } from './headless';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
+/**
+ * A slider to pick a number on a scale. Use `<et-slider>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-slider',
   templateUrl: './slider.component.html',

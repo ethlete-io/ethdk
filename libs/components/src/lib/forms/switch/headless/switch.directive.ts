@@ -19,6 +19,9 @@ import { FORM_FIELD_CONTROL_TYPES, FORM_FIELD_TOKEN, FormFieldControl } from '..
 import { FieldStateControlDirective } from '../../form-field/headless/field-state-control.directive';
 import { controlTouches } from '../../../internals/touch-output';
 
+/**
+ * Headless switch form control: an on and off `checked` state with the switch ARIA role.
+ */
 @Directive({
   selector: '[etSwitch]',
   host: {

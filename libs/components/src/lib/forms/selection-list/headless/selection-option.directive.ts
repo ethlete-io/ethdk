@@ -15,6 +15,9 @@ import { SELECTION_LIST_TOKEN, SelectionListItem } from './selection-list.tokens
 
 const UNBOUND_VALUE = /* @__PURE__ */ Symbol('et-selection-option-unbound');
 
+/**
+ * Headless option of a selection list: a `value` that can be checked or disabled.
+ */
 @Directive({
   selector: '[etSelectionOption]',
   host: {

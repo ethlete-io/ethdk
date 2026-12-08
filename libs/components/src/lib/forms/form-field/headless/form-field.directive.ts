@@ -50,6 +50,10 @@ const TEXT_FIELD_SHELL_CONTROL_TYPES: ReadonlySet<FormFieldControlType> = /* @__
 
 const tagOf = (element: HTMLElement) => `<${element.tagName.toLowerCase()}>`;
 
+/**
+ * Headless form field: connects a control with its label, hint, description and errors for
+ * assistive tech.
+ */
 @Directive({
   selector: '[etFormField]',
   providers: [{ provide: FORM_FIELD_TOKEN, useExisting: FormFieldDirective }],

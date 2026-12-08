@@ -5,6 +5,9 @@ import { injectOverlaySurfaceContext } from '../form-field/headless';
 import { SelectDirective, SelectListboxDirective, SelectViewportDirective } from './headless';
 import { SELECT_SPRING } from './select-spring';
 
+/**
+ * The dropdown panel of an `et-select` that lists its options, with search and load more.
+ */
 @Component({
   selector: 'et-select-panel',
   // a listbox may only own options and groups, so the state and action rows render beside it.

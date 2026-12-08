@@ -30,6 +30,10 @@ import {
   RICH_TEXT_EDITOR_LANGUAGE_TOOL,
 } from './tools/multi-language-rich-text-editor-language.provider';
 
+/**
+ * A rich text editor with one tab per language, bound to a value per language. Use
+ * `<et-multi-language-rich-text-editor>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-multi-language-rich-text-editor',
   templateUrl: './multi-language-rich-text-editor.component.html',

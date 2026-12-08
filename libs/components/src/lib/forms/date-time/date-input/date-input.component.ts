@@ -12,6 +12,10 @@ import { ControlSuffixDirective } from '../../form-field/partials';
 import { ACCESSIBLE_NAME_INPUTS } from '../../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../../form-field/headless/field-state-control.directive';
 
+/**
+ * A date form field with typed input and a calendar popover. Use `<et-date-input>` inside
+ * `et-form-field`.
+ */
 @Component({
   selector: 'et-date-input',
   templateUrl: './date-input.component.html',

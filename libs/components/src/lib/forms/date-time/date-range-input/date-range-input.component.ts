@@ -14,6 +14,10 @@ import { ACCESSIBLE_NAME_INPUTS } from '../../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../../form-field/headless/field-state-control.directive';
 import { mountRangeInputShellStyles } from '../range-input-shell-styles.component';
 
+/**
+ * A form field for a date range with typed start and end and a calendar popover. Use
+ * `<et-date-range-input>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-date-range-input',
   templateUrl: './date-range-input.component.html',

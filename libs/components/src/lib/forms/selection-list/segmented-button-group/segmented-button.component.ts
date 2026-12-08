@@ -20,6 +20,9 @@ import { SELECTION_LIST_TOKEN, SelectionOptionDirective } from '../headless';
 import { SELECTION_LIST_ERROR_CODES } from '../selection-list-errors';
 import { SegmentedButtonGroupComponent } from './segmented-button-group.component';
 
+/**
+ * One option of an `et-segmented-button-group`, with a `value` and projected label.
+ */
 @Component({
   selector: 'et-segmented-button',
   template: `

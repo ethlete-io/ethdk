@@ -13,6 +13,10 @@ import { ControlSuffixDirective } from '../../form-field/partials';
 import { ACCESSIBLE_NAME_INPUTS } from '../../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../../form-field/headless/field-state-control.directive';
 
+/**
+ * A time-of-day form field with typed input and a picker. Use `<et-time-input>` inside
+ * `et-form-field`.
+ */
 @Component({
   selector: 'et-time-input',
   templateUrl: './time-input.component.html',

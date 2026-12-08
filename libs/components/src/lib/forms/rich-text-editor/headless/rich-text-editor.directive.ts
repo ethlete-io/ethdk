@@ -191,6 +191,10 @@ const missingDomFeature = (method: string, provider: string) =>
     `${method} requires ${provider}(). Add it to a component or route's providers so this editor has the DOM operations it drives.`,
   );
 
+/**
+ * Headless rich text editor form control: edits formatted content as `value` and exposes the
+ * editor commands, without styling.
+ */
 @Directive({
   selector: '[etRichTextEditor]',
   exportAs: 'etRichTextEditor',

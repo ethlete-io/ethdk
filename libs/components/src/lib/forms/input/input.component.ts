@@ -3,6 +3,9 @@ import { ColorInteractiveDirective } from '@ethlete/core';
 import { TEXT_FIELD_CONTROL_INPUTS } from '../form-field/headless/text-field-control.directive';
 import { InputDirective } from './headless';
 
+/**
+ * A text input form control. Use `<et-input>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-input',
   templateUrl: './input.component.html',

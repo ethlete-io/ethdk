@@ -5,6 +5,10 @@ import { injectFormFieldLabels } from '../../../forms/form-field/form-field-labe
 import { ACCESSIBLE_NAME_INPUTS } from '../../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../../form-field/headless/field-state-control.directive';
 
+/**
+ * A form field for a duration such as hours and minutes, typed in a compact format. Use
+ * `<et-duration-input>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-duration-input',
   templateUrl: './duration-input.component.html',

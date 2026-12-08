@@ -66,6 +66,10 @@ const valuesEqual = (a: unknown, b: unknown) => {
   return false;
 };
 
+/**
+ * Headless file dropzone form control: the selected files as `value`, drag state and validation,
+ * without styling.
+ */
 @Directive({
   selector: '[etDropzone]',
   exportAs: 'etDropzone',

@@ -46,6 +46,10 @@ import {
 import { trackTriggerItems } from './internals/rich-text-editor-trigger-source';
 import { RichTextEditorDirective } from './rich-text-editor.directive';
 
+/**
+ * Adds inline triggers to a rich text editor, such as `@` mentions, that open a suggestion list
+ * and insert tokens.
+ */
 @Directive({
   selector: '[etRichTextEditorTriggers]',
 })

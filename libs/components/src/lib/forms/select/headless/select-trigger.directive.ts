@@ -4,6 +4,9 @@ import { RuntimeError, createComponentId } from '@ethlete/core';
 import { SELECT_ERROR_CODES } from '../select-errors';
 import { SelectDirective } from './select.directive';
 
+/**
+ * The element that opens a select and shows its current value.
+ */
 @Directive({
   selector: '[etSelectTrigger]',
   exportAs: 'etSelectTrigger',

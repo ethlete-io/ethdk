@@ -4,6 +4,9 @@ import { hitsInteractiveElement } from './interactive-element';
 
 let uniqueIdCounter = 0;
 
+/**
+ * The label of a control inside `et-form-field`, associated with it.
+ */
 @Component({
   selector: 'et-label',
   template: `

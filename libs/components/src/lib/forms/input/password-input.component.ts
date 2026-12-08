@@ -16,6 +16,10 @@ import { injectInputLabels } from './input-labels';
 import { ControlSuffixDirective } from '../form-field/partials';
 import { TEXT_FIELD_CONTROL_INPUTS } from '../form-field/headless/text-field-control.directive';
 
+/**
+ * A password input with a reveal toggle and a caps lock warning. Use `<et-password-input>` inside
+ * `et-form-field`.
+ */
 @Component({
   selector: 'et-password-input',
   templateUrl: './password-input.component.html',

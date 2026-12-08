@@ -3,6 +3,9 @@ import { FormValueControl } from '@angular/forms/signals';
 import { FORM_FIELD_CONTROL_TYPES, TextFieldControlDirective } from '../../form-field/headless';
 import { scorePasswordStrength } from './internals/password-strength';
 
+/**
+ * Headless password input: a `value` that can be `revealed` as plain text.
+ */
 @Directive({
   selector: '[etPasswordInput]',
   exportAs: 'etPasswordInput',

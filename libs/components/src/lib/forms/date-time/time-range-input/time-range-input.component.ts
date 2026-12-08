@@ -14,6 +14,10 @@ import { ACCESSIBLE_NAME_INPUTS } from '../../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../../form-field/headless/field-state-control.directive';
 import { mountRangeInputShellStyles } from '../range-input-shell-styles.component';
 
+/**
+ * A form field for a start and end time with typed input and a picker. Use `<et-time-range-input>`
+ * inside `et-form-field`.
+ */
 @Component({
   selector: 'et-time-range-input',
   templateUrl: './time-range-input.component.html',

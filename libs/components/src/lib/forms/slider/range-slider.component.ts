@@ -7,6 +7,9 @@ import { RangeSliderDirective, SliderThumbDirective, SliderThumbLabelContext, Sl
 import { injectSliderLabels } from '../../forms/slider/slider-labels';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
+/**
+ * A slider with two thumbs to pick a range. Use `<et-range-slider>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-range-slider',
   templateUrl: './range-slider.component.html',

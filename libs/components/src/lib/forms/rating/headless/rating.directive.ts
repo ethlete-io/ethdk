@@ -21,6 +21,9 @@ const PAGE_STEP_MULTIPLIER = 10;
 
 export type RatingIconState = 'full' | 'half' | 'empty';
 
+/**
+ * Headless rating form control: a numeric `value` picked on a scale, with a mixed state.
+ */
 @Directive({
   selector: '[etRating]',
   exportAs: 'etRating',

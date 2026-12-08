@@ -1,6 +1,9 @@
 import { computed, Directive, inject } from '@angular/core';
 import { SELECTION_LIST_TOKEN } from './selection-list.tokens';
 
+/**
+ * The control element of an option of a selection list, such as its radio or checkbox.
+ */
 @Directive({
   selector: '[etSelectionListControl]',
   host: {

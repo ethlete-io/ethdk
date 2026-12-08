@@ -3,6 +3,9 @@ import { AutoSurfaceDirective, ProvideColorDirective } from '@ethlete/core';
 import { injectOverlaySurfaceContext } from '../form-field/headless';
 import { injectDateTimeLabels } from '../../forms/date-time/date-time-labels';
 
+/**
+ * The calendar panel the date inputs open, usable on its own in a dialog.
+ */
 @Component({
   selector: 'et-date-picker-panel',
   template: `

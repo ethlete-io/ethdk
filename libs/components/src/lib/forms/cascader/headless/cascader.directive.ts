@@ -102,6 +102,10 @@ type CascaderSearchLike = {
   appendCharacter(character: string): void;
 };
 
+/**
+ * Headless cascader form control: single or multiple `value`, open state and the drill-down
+ * keyboard model, without styling.
+ */
 @Directive({
   selector: '[etCascader]',
   exportAs: 'etCascader',

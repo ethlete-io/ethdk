@@ -136,6 +136,10 @@ const warnMessagelessError = (kind: string) => {
   );
 };
 
+/**
+ * Shows the validation error of a control inside `et-form-field` with a translated message. Bind
+ * it with `error`.
+ */
 @Component({
   selector: 'et-form-error',
   template: '{{ message() }}',

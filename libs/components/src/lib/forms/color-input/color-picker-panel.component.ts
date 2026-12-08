@@ -24,6 +24,9 @@ import { COLOR_INPUT_TOKEN, ColorPickerAreaDirective, ColorPickerChannelDirectiv
 import { detectColorNotation, formatHsvToHex, formatHsvToNotation, HsvColor } from './headless/internals/color-convert';
 import { eyeDropperColor, isEyeDropperSupported } from './headless/internals/eye-dropper';
 
+/**
+ * The colour picker panel: saturation area, hue and alpha sliders, swatches and notation inputs.
+ */
 @Component({
   selector: 'et-color-picker-panel',
   templateUrl: './color-picker-panel.component.html',

@@ -40,6 +40,10 @@ export const CHOICE_FIELD_LAYOUTS = {
 
 export type ChoiceFieldLayout = (typeof CHOICE_FIELD_LAYOUTS)[keyof typeof CHOICE_FIELD_LAYOUTS];
 
+/**
+ * A card-like choice that wraps a checkbox, radio or switch with a label and description. Pick the
+ * look with `variant`, `layout` and `controlPosition`.
+ */
 @Component({
   selector: 'et-choice-field',
   templateUrl: './choice-field.component.html',

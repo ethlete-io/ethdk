@@ -25,6 +25,10 @@ import { ACCESSIBLE_NAME_INPUTS } from '../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 import { SemanticThemesDirective } from '../../internals/semantic-themes.directive';
 
+/**
+ * A select for hierarchical options: pick a value by drilling through levels in a panel, with
+ * search and clear. Use `<et-cascader>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-cascader',
   templateUrl: './cascader.component.html',

@@ -65,6 +65,10 @@ const provideRichTextEditorIcons = () =>
     ...(inject(RICH_TEXT_EDITOR_TOOL_ICON, { optional: true }) ?? []),
   ).useFactory();
 
+/**
+ * A rich text editor with a toolbar for formatting, lists and links. Use `<et-rich-text-editor>`
+ * inside `et-form-field`.
+ */
 @Component({
   selector: 'et-rich-text-editor',
   templateUrl: './rich-text-editor.component.html',

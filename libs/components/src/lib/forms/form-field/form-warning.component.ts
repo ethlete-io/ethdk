@@ -17,6 +17,9 @@ export const provideFormWarningMessageResolver = (resolver: FormWarningMessageRe
   useValue: resolver,
 });
 
+/**
+ * Shows a non-blocking warning of a control inside `et-form-field`. Bind it with `warning`.
+ */
 @Component({
   selector: 'et-form-warning',
   template: '{{ message() }}',

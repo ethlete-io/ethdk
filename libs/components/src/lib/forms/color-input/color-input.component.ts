@@ -5,6 +5,10 @@ import { ColorPickerPanelComponent } from './color-picker-panel.component';
 import { ColorInputDirective, ColorPickerSurfaceDirective, ColorPickerTriggerDirective } from './headless';
 import { TEXT_FIELD_CONTROL_INPUTS } from '../form-field/headless/text-field-control.directive';
 
+/**
+ * A colour field with a swatch trigger and a picker panel, for hex, RGB and HSL values with
+ * optional alpha. Use `<et-color-input>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-color-input',
   templateUrl: './color-input.component.html',

@@ -13,6 +13,10 @@ const defaultNormalizeValue = (raw: string) => {
 // a form model can hold `null` for a `string[]` field (a JSON `null` from an API)
 const tagsOf = (value: readonly string[] | null | undefined): readonly string[] => value ?? [];
 
+/**
+ * Headless tag input: turns typed text into a list of tag values using `separators`, with
+ * duplicate and length rules.
+ */
 @Directive({
   selector: '[etTagInput]',
   exportAs: 'etTagInput',

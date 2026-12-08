@@ -9,6 +9,10 @@ import { SelectionListOrientation } from '../selection-list.types';
 import { ACCESSIBLE_NAME_INPUTS } from '../../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../../form-field/headless/field-state-control.directive';
 
+/**
+ * A group of `et-radio`s where one value is selected, laid out by `orientation`. Use it inside
+ * `et-form-field`.
+ */
 @Component({
   selector: 'et-radio-group',
   templateUrl: './radio-group.component.html',

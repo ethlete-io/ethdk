@@ -4,6 +4,9 @@ import { SwitchDirective } from './headless';
 import { ACCESSIBLE_NAME_INPUTS } from '../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
+/**
+ * A toggle switch form control with a label. Use `<et-switch>` with `ngModel` or a form control.
+ */
 @Component({
   selector: 'et-switch',
   templateUrl: './switch.component.html',

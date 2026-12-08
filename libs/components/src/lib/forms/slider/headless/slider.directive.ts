@@ -35,6 +35,9 @@ import { injectFormFieldLabels } from '../../../forms/form-field/form-field-labe
 import { optionalNumberAttribute, positiveNumberAttribute } from '../../../internals/number-attributes';
 import { controlTouches } from '../../../internals/touch-output';
 
+/**
+ * Headless slider form control: a numeric `value` on a scale, with a mixed state.
+ */
 @Directive({
   selector: '[etSlider]',
   exportAs: 'etSlider',

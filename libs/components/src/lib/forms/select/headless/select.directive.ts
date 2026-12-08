@@ -108,6 +108,10 @@ const defaultNormalizeValue = (raw: string) => {
   return trimmed.length ? trimmed : null;
 };
 
+/**
+ * Headless select form control: single or multiple `value`, open state, typeahead and keyboard
+ * model, without styling.
+ */
 @Directive({
   selector: '[etSelect]',
   exportAs: 'etSelect',

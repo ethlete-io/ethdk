@@ -12,6 +12,9 @@ import { MULTI_LANGUAGE_RICH_TEXT_EDITOR_ERROR_CODES } from '../multi-language-r
 import { injectReportError } from '../../../internals/report-error';
 import { controlTouches } from '../../../internals/touch-output';
 
+/**
+ * Headless rich text editor that holds one value per language as a single form control.
+ */
 @Directive({
   selector: '[etMultiLanguageRichTextEditor]',
 })

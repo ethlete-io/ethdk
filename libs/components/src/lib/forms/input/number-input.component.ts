@@ -31,6 +31,10 @@ const SCRUB_COMMIT_THRESHOLD = 8;
 /** Set on the document while a scrub runs - the pointer is captured, so the grip's own cursor is not enough. */
 const SCRUB_ACTIVE_CLASS = 'et-number-input-scrubbing';
 
+/**
+ * A number input form control with optional stepper buttons. Use `<et-number-input>` inside
+ * `et-form-field`.
+ */
 @Component({
   selector: 'et-number-input',
   templateUrl: './number-input.component.html',

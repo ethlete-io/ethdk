@@ -4,6 +4,9 @@ import { injectHostElement, RuntimeError } from '@ethlete/core';
 import { CASCADER_ERROR_CODES } from '../cascader-errors';
 import { CascaderDirective, CascaderSurfaceContext } from './cascader.directive';
 
+/**
+ * Marks the `ng-template` that holds the panel content of a cascader.
+ */
 @Directive({
   selector: 'ng-template[etCascaderSurface]',
   exportAs: 'etCascaderSurface',

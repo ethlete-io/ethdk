@@ -31,6 +31,9 @@ const provideFloatingToolbarIcons = () =>
     ...(inject(RICH_TEXT_EDITOR_TOOL_ICON, { optional: true }) ?? []),
   ).useFactory();
 
+/**
+ * The toolbar that floats over the selection in a rich text editor with its formatting actions.
+ */
 @Component({
   selector: 'et-rich-text-editor-floating-toolbar',
   templateUrl: './rich-text-editor-floating-toolbar.component.html',

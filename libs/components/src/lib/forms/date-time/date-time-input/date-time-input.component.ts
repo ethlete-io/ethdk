@@ -17,6 +17,10 @@ import { ControlSuffixDirective } from '../../form-field/partials';
 import { ACCESSIBLE_NAME_INPUTS } from '../../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../../form-field/headless/field-state-control.directive';
 
+/**
+ * A form field for a date and time with typed input and a picker with date and time tabs. Use
+ * `<et-date-time-input>` inside `et-form-field`.
+ */
 @Component({
   selector: 'et-date-time-input',
   templateUrl: './date-time-input.component.html',

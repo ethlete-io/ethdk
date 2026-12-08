@@ -18,6 +18,9 @@ import { SelectDirective } from './select.directive';
 
 const UNBOUND_VALUE = /* @__PURE__ */ Symbol('et-select-option-unbound');
 
+/**
+ * Headless select option: a `value` and label that can be disabled or be the custom-value option.
+ */
 @Directive({
   selector: '[etSelectOption]',
   exportAs: 'etSelectOption',

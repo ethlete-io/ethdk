@@ -32,6 +32,10 @@ export type ColorInputSurfaceContext = {
 
 export const COLOR_INPUT_TOKEN = new InjectionToken<ColorInputDirective>('COLOR_INPUT_TOKEN');
 
+/**
+ * Headless colour form control: a `value` with optional `alpha`, `swatches` and `notations`, plus
+ * the picker open state.
+ */
 @Directive({
   selector: '[etColorInput]',
   providers: [{ provide: COLOR_INPUT_TOKEN, useExisting: ColorInputDirective }],

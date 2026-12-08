@@ -24,6 +24,10 @@ import { ACCESSIBLE_NAME_INPUTS } from '../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 import { SemanticThemesDirective } from '../../internals/semantic-themes.directive';
 
+/**
+ * A dropdown form control to pick one or several options, with search, clear, select all and
+ * creating new options. Use `<et-select>` with `et-select-option` children inside `et-form-field`.
+ */
 @Component({
   selector: 'et-select',
   templateUrl: './select.component.html',

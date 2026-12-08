@@ -23,6 +23,10 @@ import { injectPhoneInputLabels } from '../../forms/phone-input/phone-input-labe
 import { ControlSuffixDirective, FormFieldBarrierDirective } from '../form-field/partials';
 import { TEXT_FIELD_CONTROL_INPUTS } from '../form-field/headless';
 
+/**
+ * A phone number input with a country selector and formatting. Use `<et-phone-input>` inside
+ * `et-form-field`.
+ */
 @Component({
   selector: 'et-phone-input',
   templateUrl: './phone-input.component.html',

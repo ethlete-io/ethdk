@@ -35,6 +35,10 @@ const CHARSET_PATTERNS: Record<'numeric' | 'alphanumeric', RegExp> = {
   alphanumeric: /[a-zA-Z0-9]/,
 };
 
+/**
+ * Headless one-time-code form control: a `value` entered across several cells with paste and
+ * auto-advance.
+ */
 @Directive({
   selector: '[etOtpInput]',
   exportAs: 'etOtpInput',

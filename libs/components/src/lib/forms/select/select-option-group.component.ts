@@ -2,6 +2,9 @@ import { Component, ViewEncapsulation, inject } from '@angular/core';
 import { createComponentId } from '@ethlete/core';
 import { SelectOptionGroupDirective } from './headless';
 
+/**
+ * A labelled group of options inside an `et-select`.
+ */
 @Component({
   selector: 'et-select-option-group',
   template: `

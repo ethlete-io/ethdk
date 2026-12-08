@@ -42,6 +42,10 @@ export const numberInputStepMultiplierFrom = (event: { shiftKey: boolean; altKey
 
 const PAGE_STEP_MULTIPLIER = 100;
 
+/**
+ * Headless number input: parses and formats a numeric `value` within `min`, `max`, `step` and
+ * `decimals`.
+ */
 @Directive({
   selector: '[etNumberInput]',
   host: {

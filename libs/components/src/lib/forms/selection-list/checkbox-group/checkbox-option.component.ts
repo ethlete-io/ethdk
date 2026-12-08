@@ -19,6 +19,9 @@ export const CHECKBOX_OPTION_VARIANTS = {
 
 export type CheckboxOptionVariant = (typeof CHECKBOX_OPTION_VARIANTS)[keyof typeof CHECKBOX_OPTION_VARIANTS];
 
+/**
+ * One checkbox choice of an `et-checkbox-group`, with a `value`, label and control position.
+ */
 @Component({
   selector: 'et-checkbox-option',
   templateUrl: './checkbox-option.component.html',

@@ -4,6 +4,9 @@ import { RuntimeError, createComponentId } from '@ethlete/core';
 import { SELECT_ERROR_CODES } from '../select-errors';
 import { SelectDirective } from './select.directive';
 
+/**
+ * The listbox of a select that holds its options and handles their keyboard navigation.
+ */
 @Directive({
   selector: '[etSelectListbox]',
   exportAs: 'etSelectListbox',

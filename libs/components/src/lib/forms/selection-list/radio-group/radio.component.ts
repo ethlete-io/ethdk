@@ -19,6 +19,9 @@ export const RADIO_VARIANTS = {
 
 export type RadioVariant = (typeof RADIO_VARIANTS)[keyof typeof RADIO_VARIANTS];
 
+/**
+ * One radio choice of an `et-radio-group`, with a `value`, label and control position.
+ */
 @Component({
   selector: 'et-radio',
   templateUrl: './radio.component.html',

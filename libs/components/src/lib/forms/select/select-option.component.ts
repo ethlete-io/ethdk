@@ -4,6 +4,9 @@ import { SelectOptionDirective } from './headless';
 import { injectSelectIcons } from './select-icons';
 import { mountSelectOptionStyles } from './select-option-styles.component';
 
+/**
+ * One choice of an `et-select`, with a `value` and projected label.
+ */
 @Component({
   selector: 'et-select-option',
   templateUrl: './select-option.component.html',

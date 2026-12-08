@@ -9,6 +9,10 @@ import { SelectionListOrientation } from '../selection-list.types';
 import { ACCESSIBLE_NAME_INPUTS } from '../../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../../form-field/headless/field-state-control.directive';
 
+/**
+ * A group of `et-checkbox-option`s that share a multiple-selection value, laid out by
+ * `orientation`.
+ */
 @Component({
   selector: 'et-checkbox-group',
   templateUrl: './checkbox-group.component.html',

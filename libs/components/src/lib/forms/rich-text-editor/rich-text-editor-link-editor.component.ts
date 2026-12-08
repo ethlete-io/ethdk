@@ -31,6 +31,10 @@ export type RichTextEditorLinkEditorValue = {
   newTab: boolean;
 };
 
+/**
+ * The popover of a rich text editor to add, change or remove a link, with `href`, text and new-tab
+ * fields.
+ */
 @Component({
   selector: 'et-rich-text-editor-link-editor',
   templateUrl: './rich-text-editor-link-editor.component.html',

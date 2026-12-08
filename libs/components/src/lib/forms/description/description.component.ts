@@ -1,6 +1,9 @@
 import { Component, ElementRef, inject, ViewEncapsulation } from '@angular/core';
 import { createComponentId } from '@ethlete/core';
 
+/**
+ * Helper text shown under a form control inside `et-form-field`, wired to it for assistive tech.
+ */
 @Component({
   selector: 'et-description',
   template: '<ng-content />',

@@ -27,6 +27,10 @@ const toPhoneCountryCode = (iso2: string) => {
   return code;
 };
 
+/**
+ * Headless phone number form control: formats the number for a country and keeps `defaultCountry`
+ * and `preferredCountries`.
+ */
 @Directive({
   selector: '[etPhoneInput]',
   exportAs: 'etPhoneInput',

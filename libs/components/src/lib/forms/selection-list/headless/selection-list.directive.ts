@@ -33,6 +33,10 @@ const sortConnectedItems = (items: SelectionListItem[]) =>
 
 const referenceEquality: SelectionListCompareWith = (a, b) => a === b;
 
+/**
+ * Headless single or multiple selection list form control that backs the radio group, checkbox
+ * group and segmented buttons.
+ */
 @Directive({
   selector: '[etSelectionList]',
   providers: [{ provide: SELECTION_LIST_TOKEN, useExisting: SelectionListDirective }],

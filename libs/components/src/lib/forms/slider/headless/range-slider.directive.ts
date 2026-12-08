@@ -40,6 +40,9 @@ import { controlTouches } from '../../../internals/touch-output';
 
 export type RangeSliderValue = [number, number];
 
+/**
+ * Headless range slider form control: a start and end `value` on a scale, with a mixed state.
+ */
 @Directive({
   selector: '[etRangeSlider]',
   exportAs: 'etRangeSlider',

@@ -15,6 +15,10 @@ import { FORM_FIELD_CONTROL_TYPES, FORM_FIELD_TOKEN, FormFieldControl } from '..
 import { FieldStateControlDirective } from '../../form-field/headless/field-state-control.directive';
 import { controlTouches } from '../../../internals/touch-output';
 
+/**
+ * Headless checkbox form control: `checked`, `indeterminate`, disabled, readonly and validation
+ * state.
+ */
 @Directive({
   selector: '[etCheckbox]',
   host: {

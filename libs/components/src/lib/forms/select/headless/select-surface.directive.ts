@@ -10,6 +10,9 @@ export type SelectSurfaceContext = {
   close: () => void;
 };
 
+/**
+ * Marks the `ng-template` that holds the panel content of a select.
+ */
 @Directive({
   selector: 'ng-template[etSelectSurface]',
   exportAs: 'etSelectSurface',
