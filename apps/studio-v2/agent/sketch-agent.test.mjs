@@ -317,7 +317,12 @@ test('wait --once returns 2 without work and 0 with an open note, without blocki
   const id = addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
   const some = run(project, 'wait', '--once');
   assert.equal(some.status, 0, some.stderr);
-  assert.ok(some.stdout.includes(`Note tomflix/${sketch} r1 ${id} direction a "Mehr Platz"`), some.stdout);
+  assert.ok(
+    some.stdout.includes(
+      `Note tomflix/${sketch} r1 ${id} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Mehr Platz"`,
+    ),
+    some.stdout,
+  );
   assert.ok(Date.now() - started < 4000);
 });
 
@@ -334,9 +339,21 @@ test('open lists requests and direction or round notes on single lines and filte
   const output = succeeds(project, 'open');
   const lines = output.trimEnd().split('\n');
   assert.equal(lines.length, 6);
-  assert.ok(lines.includes(`Note tomflix/${sketch} r1 ${directionNote} direction a "Größere Suche\\nMehr Platz"`));
-  assert.ok(lines.includes(`Note tomflix/${sketch} r1 ${roundNote} direction - "Mehr Abstand"`));
-  assert.ok(lines.includes(`Note farn/components-plant-card r1 ${otherNote} direction a "Größeres Bild"`));
+  assert.ok(
+    lines.includes(
+      `Note tomflix/${sketch} r1 ${directionNote} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Größere Suche\\nMehr Platz"`,
+    ),
+  );
+  assert.ok(
+    lines.includes(
+      `Note tomflix/${sketch} r1 ${roundNote} direction - folder ${['a', 'b', 'c'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')} "Mehr Abstand"`,
+    ),
+  );
+  assert.ok(
+    lines.includes(
+      `Note farn/components-plant-card r1 ${otherNote} direction a folder ${join(designRoot, 'farn', 'sketches', 'components-plant-card', 'a')} "Größeres Bild"`,
+    ),
+  );
   const request = lines.find((line) => line.startsWith('Round request '));
   assert.ok(
     request.startsWith(`Round request tomflix/${sketch} r2 directions d from a, e from a, f from a notes `),
@@ -355,7 +372,7 @@ test('wait wakes for a note in a newly created comments directory', async (t) =>
 
   const { status, stdout, stderr } = await closed;
   assert.equal(status, 0, stderr || stdout);
-  const expected = `Note tomflix/${sketch} r1 ${id} direction a "Mehr Platz für die Suche"`;
+  const expected = `Note tomflix/${sketch} r1 ${id} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Mehr Platz für die Suche"`;
   assert.ok(stdout.split('\n').includes(expected), stdout);
   assert.ok(succeeds(project, 'open').split('\n').includes(expected));
 });

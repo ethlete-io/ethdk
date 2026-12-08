@@ -1,0 +1,17 @@
+Round r2: d from a, e from a, f from a
+Direction d folder /tmp/s5sel-copykbzw/.ethlete/design/tomflix/sketches/elements-header/d
+--- d/direction.component.ts
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-bridge-header-d',
+  template: '<h1>Header</h1>',
+})
+export class HeaderPieceComponent {}
+
+@Component({
+  selector: 'et-bridge-header-board',
+  template: '<et-bridge-header-d />',
+  imports: [HeaderPieceComponent],
+})
+export default class HeaderBoardComponent {}

@@ -406,14 +406,25 @@ export const startRound = (options: {
   }));
 
   for (const { source, key } of added) {
-    const ownSelector = new RegExp(`(?<=selector:\\s*['"\`][\\w-]*-)${source}(?=['"\`])`, 'u');
+    const ownSelector = new RegExp(`(?<=selector:\\s*['"\`])[\\w-]*-${source}(?=['"\`])`, 'u');
 
     for (const from of filesOf(join(sketchDir, source))) {
       const to = join(sketchDir, key, relative(join(sketchDir, source), from));
-      options.write(
-        to,
-        from.endsWith('.ts') ? readFileSync(from, 'utf8').replace(ownSelector, key) : readFileSync(from),
-      );
+
+      if (!from.endsWith('.ts')) {
+        options.write(to, readFileSync(from));
+        continue;
+      }
+
+      const text = readFileSync(from, 'utf8');
+      const selector = ownSelector.exec(text)?.[0];
+      const renamed = selector
+        ? text.replaceAll(
+            new RegExp(`(?<![\\w-])${selector}(?![\\w-])`, 'gu'),
+            `${selector.slice(0, -source.length)}${key}`,
+          )
+        : text;
+      options.write(to, renamed);
     }
   }
 

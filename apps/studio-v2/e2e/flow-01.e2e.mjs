@@ -219,6 +219,12 @@ const playCase = async (page, testCase, index) => {
     );
   }
 
+  const opened = agent('open', '--product', product);
+  expect(
+    opened.stdout.includes(`folder ${join(dir, testCase.notes[0].direction ?? 'a')}`),
+    `${product}: open prints the folder of a note ${opened.stdout}`,
+  );
+
   await page.getByRole('button', { name: 'Neue Runde' }).click();
   await page.locator('[data-round="r2"] et-direction-cell').first().waitFor();
 
@@ -239,6 +245,15 @@ const playCase = async (page, testCase, index) => {
     testCase.added.every((key, index) => started.variantInfo[key]?.from === testCase.from[index]),
     `${product}: round r2 derives ${testCase.added.join(', ')} from ${testCase.from.join(', ')}`,
   );
+  if (testCase.product === 'farn') {
+    const copy = readFileSync(join(dir, 'd', 'direction.component.ts'), 'utf8');
+    expect(
+      copy.includes("selector: 'et-variant-plant-card-d'") &&
+        copy.includes('<et-variant-plant-card-d />') &&
+        !copy.includes('<et-variant-plant-card-a />'),
+      `${product}: the round copy names its own selector in the board template too`,
+    );
+  }
   if (shots) await page.locator('[data-round="r2"]').screenshot({ path: `${shots}-new-round-${product}.png` });
 
   const addressed = agent('addressed', '--product', product, '--sketch', testCase.sketch, '--round', 'r2');
@@ -562,6 +577,11 @@ const checkRoundNote = async (page) => {
   const text = 'Noch eine Runde auf b, ruhiger.';
   const round = agent('round', '--product', 'tomflix', '--sketch', sketch, '--from', 'b', '--note', text);
   expect(round.status === 0, `round --note starts a round without an open note ${round.stderr}`);
+  const roundDir = join(design, 'tomflix', 'sketches', sketch);
+  expect(
+    round.stdout.includes(`Direction d folder ${join(roundDir, 'd')}`),
+    `round prints the folder of each new direction ${round.stdout}`,
+  );
   const target = readJson(join(design, 'tomflix', 'sketches', sketch, 'sketch.json')).target;
   await page.locator(`nav button[aria-label="${target}"]`).click();
   await page.locator('[data-round="r2"] et-direction-cell').first().waitFor();
@@ -652,6 +672,26 @@ cpSync(join(workspace, 'node_modules', '@angular', 'core'), join(scratch, 'node_
   dereference: true,
 });
 cpSync(sketchDir(CASES[0]), `${sketchDir(CASES[0])}-zweit`, { recursive: true });
+const plantCardA = join(sketchDir(CASES[1]), 'a', 'direction.component.ts');
+writeFileSync(
+  plantCardA,
+  `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-plant-card-a',
+  template: '<h3>Monstera deliciosa</h3>',
+  styles: ':host { display: block; width: 200px; }',
+})
+export class PlantCardPieceComponent {}
+
+@Component({
+  selector: 'et-variant-plant-card-a-board',
+  template: '<et-variant-plant-card-a />',
+  imports: [PlantCardPieceComponent],
+})
+export default class PlantCardBoardComponent {}
+`,
+);
 mkdirSync(join(design, 'tomflix', 'sketches', 'components-filmkarte', 'd'));
 const filmCard = join(design, 'tomflix', 'sketches', 'components-filmkarte', 'sketch.json');
 writeFileSync(
