@@ -374,9 +374,11 @@ export const roundSourcesOf = (json: SketchJson, keys: string[], notes: NoteFile
     : noted((note, key) => Boolean(note.sketch?.round) && roundOf(json, key) === note.sketch?.round);
 };
 
+const minRoundDirections = 3;
+
 /**
  * Starts the next round from the sketch's open notes: records them as the round's `roundRequest`, adds the round, and
- * adds as many directions as the last round has (at least one per source), each a copy of a source direction
+ * adds as many directions as the last round has (at least one per source, at least three when a round note is open), each a copy of a source direction
  * (see `roundSourcesOf`, or `from`), spread over the sources in turn. A `note` is first written as a note on the last
  * round.
  */
@@ -425,7 +427,8 @@ export const startRound = (options: {
   const round = { key: `r${number}`, title: `Runde ${number}`, note: '' };
   const free = 'abcdefghijklmnopqrstuvwxyz'.split('').filter((key) => !keys.includes(key));
   const lastRoundSize = keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).length;
-  const count = Math.max(sources.length, lastRoundSize);
+  const holdsRoundNote = notes.some(({ note }) => Boolean(note.sketch?.round));
+  const count = Math.max(sources.length, lastRoundSize, holdsRoundNote ? minRoundDirections : 0);
 
   if (free.length < count) return refuse('Dieser Sketch hat keinen Platz für weitere Richtungen.');
 
