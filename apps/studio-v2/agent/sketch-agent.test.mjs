@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
@@ -734,8 +734,55 @@ test('a parent is never offered a board: a board-only merged part becomes a sub-
 
   const create = ['create', '--product', product, '--name', 'rating-badge', '--parent', sketch];
   assert.match(run(project, ...create, '--layer', 'elements').stderr, /is merged as components\/rating-badge/u);
-  succeeds(project, ...create, '--layer', 'components');
+  const created = succeeds(project, ...create, '--layer', 'components');
   const child = sketchDirOf(designRoot, product, 'components-rating-badge');
   assert.deepEqual(readJson(join(child, 'sketch.json')).parent, { sketch, direction: 'a' });
   assert.equal(readFileSync(join(child, 'a', DIRECTION_ENTRY), 'utf8'), board);
+  assert.match(created, /direction a starts as the merged board of components\/rating-badge/u);
+
+  const waiting = succeeds(project, 'open', '--product', product);
+  assert.match(waiting, /elements-kopfleiste mode work-out waits for its open sub-sketches components\/rating-badge/u);
+  assert.doesNotMatch(waiting, /every sub-sketch is merged/u);
+
+  assert.deepEqual(
+    chooseSubSketchMode({ designRoot, product, sketch: 'components-rating-badge', mode: 'work-out', write }),
+    {
+      ok: true,
+    },
+  );
+  const childWork = succeeds(project, 'open', '--product', product);
+  assert.match(
+    childWork,
+    /components-rating-badge mode work-out: .*starts as the merged board of components\/rating-badge/u,
+  );
+  assert.doesNotMatch(childWork, /a copy of the parent's pick/u);
+});
+
+test('a board-only merged part a piece can be taken from reaches a parent as its piece, never as a sub-sketch', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const board = fileURLToPath(new URL('../server/__fixtures__/rating-badge/direction.component.ts', import.meta.url));
+  const badgeFile = join(designRoot, product, 'components', 'rating-badge', DIRECTION_ENTRY);
+  mkdirSync(dirname(badgeFile), { recursive: true });
+  cpSync(board, badgeFile);
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'components/rating-badge': {} }));
+  const write = writeFileMaking;
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'a', write }), { ok: true });
+  const parentFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  writeFileSync(parentFile, JSON.stringify({ ...readJson(parentFile), mode: 'work-out' }));
+
+  const handout = succeeds(project, 'open', '--product', product);
+  assert.match(
+    handout,
+    /components\/rating-badge RatingBadge: import \{ RatingBadge \} from '@design\/components\/rating-badge'; .*<et-tomflix-rating-badge \/>/u,
+  );
+  assert.doesNotMatch(handout, /--name rating-badge/u);
+
+  rmSync(dirname(badgeFile), { recursive: true });
+  writeFileSync(join(designRoot, product, 'merged.json'), '{}');
+  succeeds(project, 'create', '--product', product, '--layer', 'components', '--name', 'rating-badge');
+  const badgeSketch = { designRoot, product, sketch: 'components-rating-badge', write };
+  cpSync(board, join(sketchDirOf(designRoot, product, badgeSketch.sketch), 'a', DIRECTION_ENTRY));
+  assert.deepEqual(pickDirection({ ...badgeSketch, direction: 'a' }), { ok: true });
+  assert.deepEqual(mergeSketch({ ...badgeSketch, isRed: () => false }), { ok: true });
+  assert.match(readFileSync(badgeFile, 'utf8'), /export class RatingBadge \{/u);
 });

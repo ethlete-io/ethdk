@@ -1,6 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { partImportPathOf } from './merged-parts.mts';
+import { writeNamedPiece } from './named-piece.mts';
+import { exportsThemes } from './product-theme.mts';
 
 export type SketchJson = {
   target?: string;
@@ -461,6 +464,9 @@ export const mergeSketch = (options: {
   rmSync(partDir, { recursive: true, force: true });
   mkdirSync(partDir, { recursive: true });
   cpSync(join(sketchDir, picked), partDir, { recursive: true });
+  const partFile = join(partDir, 'direction.component.ts');
+  if (existsSync(partFile) && !exportsThemes(readFileSync(partFile, 'utf8')))
+    writeNamedPiece(options.product, { part, file: partFile, importPath: partImportPathOf(part), exports: [] });
   options.write(
     mergedFile,
     jsonText({

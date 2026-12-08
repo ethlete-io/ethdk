@@ -13,6 +13,7 @@ import {
   lastRoundOf,
   notesDirOf,
   notesOf,
+  openChildrenOf,
   openNotesOf,
   openPartNotesOf,
   parentLookOf,
@@ -27,6 +28,7 @@ import {
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
+import { writeNamedPiece } from '../server/named-piece.mts';
 import { hasSdkComponents, lookupLinesOf, lookupPart } from './part-lookup.mjs';
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
@@ -247,7 +249,10 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   );
   if (look) {
     console.log(
-      `Sub-sketch of ${product}/${parent} (${look.target}): direction a starts as a copy of its picked direction ${look.direction}, so Tom sees the parent's look at once. ` +
+      `Sub-sketch of ${product}/${parent} (${look.target}): direction a starts as ` +
+        (start === look
+          ? `a copy of its picked direction ${look.direction}, so Tom sees the parent's look at once. `
+          : `the merged board of ${target}, so Tom sees the part as merged. `) +
         'Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c in the same look).',
     );
     console.log("Next: run wait in the background; it prints Tom's choice as work.");
@@ -365,7 +370,7 @@ function editPart({ designRoot, product, part }) {
  */
 function printMergedParts(designRoot, product, ownPart) {
   const parts = (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
-    mergedPartsOf(designRoot, name)
+    piecedPartsOf(designRoot, name)
       .filter(({ part }) => part !== ownPart)
       .map((part) => ({ product: name, part })),
   );
@@ -386,6 +391,15 @@ function printMergedParts(designRoot, product, ownPart) {
         'and export the piece there; the user merges the edit.',
     );
   return true;
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ */
+function piecedPartsOf(designRoot, product) {
+  const parts = mergedPartsOf(designRoot, product);
+  return parts.filter((part) => writeNamedPiece(product, part)).length ? mergedPartsOf(designRoot, product) : parts;
 }
 
 /** @param {WorkOptions} options */
@@ -438,9 +452,10 @@ function openWork({ designRoot, product }) {
             'switch cases whose render changes. Then run ready.',
         );
       } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
+        const openChildren = openChildrenOf(designRoot, name, sketch);
         const picked = json.direction?.variant ?? 'a';
         const ownPart = json.target?.split('@')[0];
-        const imports = mergedPartsOf(designRoot, name)
+        const imports = piecedPartsOf(designRoot, name)
           .filter(({ part }) => part !== ownPart)
           .flatMap((part) => {
             const pieces = part.exports.filter(({ isDefault }) => !isDefault);
@@ -452,20 +467,32 @@ function openWork({ designRoot, product }) {
                     `${sketch} --layer ${layer} --name ${partName}: the sub-sketch starts from it`,
                 ];
           });
-        work.set(
-          `mode ${label} parent work-out`,
-          `Parent ${label} mode work-out: every sub-sketch is merged. Work out the picked direction ${picked} ` +
-            `in ${join(dir, picked)}: replace each inline drawing of a merged part by an import of it, ` +
-            `declare \`export const switches\` over the part's real inputs (same as a worked sub-sketch; colour ` +
-            `is never a switch), then run ready. Merged parts:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`,
-        );
+        if (openChildren.length)
+          work.set(
+            `mode ${label} parent waits ${openChildren.join(' ')}`,
+            `Parent ${label} mode work-out waits for its open sub-sketches ${openChildren.join(', ')}: ` +
+              'the user merges each in Studio before the parent is worked out.',
+          );
+        else
+          work.set(
+            `mode ${label} parent work-out`,
+            `Parent ${label} mode work-out: every sub-sketch is merged. Work out the picked direction ${picked} ` +
+              `in ${join(dir, picked)}: replace each inline drawing of a merged part by an import of it, ` +
+              `declare \`export const switches\` over the part's real inputs (same as a worked sub-sketch; colour ` +
+              `is never a switch), then run ready. Merged parts:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`,
+          );
       } else if (json.mode && json.status !== 'ready') {
         const keys = directionKeysOf(dir, json);
+        const target = json.target?.split('@')[0];
+        const board = mergedPartsOf(designRoot, name).some(({ part }) => part === target);
+        const start = board
+          ? `it starts as the merged board of ${target}: keep its look`
+          : "it starts as a copy of the parent's pick: cut it down to this part";
         work.set(
           `mode ${label} ${json.mode}`,
           json.mode === 'work-out'
             ? `Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')} ` +
-                "(it starts as a copy of the parent's pick: cut it down to this part). Export the part as a named " +
+                `(${start}). Export the part as a named ` +
                 'component class, the piece the parent imports; the default export is the board and shows the ' +
                 'piece through its tag. Give the piece every state it can have as input()s, pass them through ' +
                 'the board, and declare them next to the board as ' +
@@ -473,7 +500,8 @@ function openWork({ designRoot, product }) {
                 '(keys are its real inputs; colour is never a switch, it comes from the theme). ' +
                 'Studio shows one switch per key; ready refuses while a combination fails to render. Then run ready.'
             : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions ` +
-                "in the parent's look (each starts as a copy of the parent's pick: cut it down to this part) and run describe for each; then flow 01 rounds as notes arrive.",
+                `in the parent's look (${board ? `a ${start}; the others start as` : 'each starts as'} a copy of the ` +
+                "parent's pick: cut it down to this part) and run describe for each; then flow 01 rounds as notes arrive.",
         );
       }
 
