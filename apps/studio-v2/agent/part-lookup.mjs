@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
+import { writeNamedPiece } from '../server/named-piece.mts';
 
 const SELECTOR = /\bselector\s*:\s*(['"`])([^'"`]+)\1/gu;
 const SDK_TAG = /\bet-[a-z0-9]+(?:-[a-z0-9]+)*/gu;
@@ -55,7 +56,9 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
  */
 export const lookupPart = (designRoot, product, name) => {
   const wanted = partNameOf(name);
-  const merged = mergedPartsOf(designRoot, product).find(({ part }) => part.split('/')[1] === wanted);
+  const mergedOf = () => mergedPartsOf(designRoot, product).find(({ part }) => part.split('/')[1] === wanted);
+  const found = mergedOf();
+  const merged = found && writeNamedPiece(product, found) ? mergedOf() : found;
   if (merged) {
     const pieces = merged.exports
       .filter(({ isDefault }) => !isDefault)
