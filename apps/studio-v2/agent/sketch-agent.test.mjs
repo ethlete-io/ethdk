@@ -641,7 +641,7 @@ test('edit opens a one-direction edit sketch of a merged part; its merge lists t
   assert.deepEqual(readJson(join(editDir, 'sketch.json')).variantInfo, { a: { round: 'r1', note: '' } });
   assert.equal(
     readFileSync(join(editDir, 'a', DIRECTION_ENTRY), 'utf8'),
-    readFileSync(join(partDir, DIRECTION_ENTRY), 'utf8'),
+    readFileSync(join(partDir, DIRECTION_ENTRY), 'utf8').replace('et-logo-d', 'et-variant-tomflix-foundations-logo-a'),
   );
 
   writeFileSync(

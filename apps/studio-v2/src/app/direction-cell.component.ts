@@ -26,6 +26,7 @@ import { ClippedElement, clippedElementsOf } from './clipped-content';
 import { onDirectionChange } from './direction-changes';
 import {
   DirectionSwitches,
+  inputsOnly,
   inputValuesOf,
   startSwitchValuesOf,
   switchCombinationsOf,
@@ -33,7 +34,7 @@ import {
   switchProblemsOf,
   SwitchValues,
 } from './direction-switches';
-import { DirectionModule, directionThemeInjector, directionThemeStyles, productThemesOf } from './direction-themes';
+import { directionThemeStyles, loadDirection } from './direction-themes';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
@@ -215,6 +216,8 @@ export class DirectionCellComponent {
   public picked = input(false);
   public notable = input(false, { transform: booleanAttribute });
   public notes = input<NoteSummary[]>([]);
+  /** Renders this one switch case, without switches; values the component has no input for are left out. */
+  public fixedValues = input<SwitchValues | null>(null);
 
   public choose = output();
   public note = output<DirectionNote>();
@@ -239,6 +242,7 @@ export class DirectionCellComponent {
   private reportedClipped = false;
   private reportedSwitchFailures = false;
   private changedAt = signal(0);
+  private createdAt = Date.now();
   private entry = computed(() => this.direction().entry);
   private productThemes = computed(() => this.direction().themes, { equal: sameEntries });
 
@@ -252,37 +256,26 @@ export class DirectionCellComponent {
   protected component = resource({
     params: () => {
       const entry = this.entry();
-      const changedAt = this.changedAt();
+      const changedAt = this.changedAt() || (this.fixedValues() ? this.createdAt : 0);
 
       return entry ? { entry, changedAt, productThemes: this.productThemes() } : undefined;
     },
-    loader: ({ params }) =>
-      Promise.all([
-        import(/* @vite-ignore */ `/@fs${params.entry}${params.changedAt ? `?t=${params.changedAt}` : ''}`) as Promise<
-          DirectionModule<Type<unknown>>
-        >,
-        ...params.productThemes.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>),
-      ]).then(([module, ...themeParts]) => {
-        const themes = module.themes ?? productThemesOf(themeParts);
-
-        return {
-          type: module.default,
-          themes,
-          switches: module.switches ?? null,
-          injector: themes ? directionThemeInjector(themes, this.parentInjector) : this.parentInjector,
-        };
-      }),
+    loader: ({ params }) => loadDirection(params, this.parentInjector),
   });
 
   private loaded = computed(() => (this.component.hasValue() ? this.component.value() : null));
   private switches = computed(() => this.loaded()?.switches ?? null);
+  private switchSource = computed(() => ({ loaded: this.loaded(), fixed: this.fixedValues() }));
   protected switchValues = linkedSignal({
-    source: this.loaded,
-    computation: (loaded) =>
-      loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {},
+    source: this.switchSource,
+    computation: ({ loaded, fixed }) => {
+      if (loaded && fixed) return inputsOnly(loaded.type, fixed);
+
+      return loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {};
+    },
   });
   protected switchEntries = computed(() =>
-    Object.entries(this.switches() ?? {}).map(([key, values]) => ({
+    Object.entries(this.fixedValues() ? {} : (this.switches() ?? {})).map(([key, values]) => ({
       key,
       values: Array.isArray(values) ? values : [],
     })),

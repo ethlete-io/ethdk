@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/htt
 import { Component, computed, DestroyRef, effect, inject, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
+import { ChangeCasesComponent } from './change/change-cases.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteBoxComponent } from './notes/note-box.component';
@@ -36,6 +37,9 @@ const nestedOf = (sketches: SketchSummary[]) => {
 
   return childrenOf(null, 0);
 };
+
+const mergedDirectionOf = (sketch: SketchSummary) =>
+  sketch.picked ?? (sketch.change && sketch.mode === 'work-out' ? 'a' : null);
 
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
 
@@ -122,11 +126,50 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                   }
                 </div>
               }
+              @if (sketch.change; as change) {
+                <div class="flex flex-col gap-space-2" data-change>
+                  <p class="m-0 text-ui-sm text-et-surface-text-muted">Änderung von {{ change.part }}</p>
+                  @for (text of change.notes; track $index) {
+                    <p class="m-0 max-w-120 text-ui-sm text-et-surface-text" data-change-note>{{ text }}</p>
+                  }
+                  @if (!sketch.mode) {
+                    <div class="flex items-center gap-space-3">
+                      <button
+                        (click)="chooseMode(sketch, 'work-out')"
+                        et-button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        color="surface"
+                      >
+                        So ausarbeiten
+                      </button>
+                      <button
+                        (click)="chooseMode(sketch, 'three-directions')"
+                        et-button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        color="surface"
+                      >
+                        Erst 3 Richtungen
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
               <et-progress-line [steps]="sketch.progress" />
               @if (refusal()) {
                 <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
               }
             </header>
+            @let before = changeBefore(sketch);
+            @let after = changeAfter(sketch);
+            @if (before && after && sketch.status === 'ready') {
+              <section class="mb-space-5" data-change-ready>
+                <et-change-cases [before]="before" [after]="after" [sketchKey]="sketch.product + '/' + sketch.id" />
+              </section>
+            }
             @for (round of sketch.rounds; track round.key; let last = $last) {
               <section [attr.data-round]="round.key" class="mb-space-5 flex flex-col gap-space-2">
                 <div
@@ -141,10 +184,19 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                   />
                 </div>
                 <div class="flex items-start gap-space-2">
+                  @if (before && last) {
+                    <et-direction-cell
+                      [direction]="before"
+                      [sketchKey]="sketch.product + ':' + sketch.change?.part"
+                      data-change-before
+                      label="vorher"
+                    />
+                  }
                   @for (direction of sketch.directions; track direction.key) {
                     @if (direction.round === round.key) {
                       <et-direction-cell
                         [direction]="direction"
+                        [label]="before ? 'nachher ' + direction.key : null"
                         [sketchKey]="sketch.product + '/' + sketch.id"
                         [pickable]="last"
                         [picked]="sketch.picked === direction.key"
@@ -163,6 +215,23 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
             <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" data-merged>
               Gemergt aus Richtung {{ part.variant }}
             </p>
+            <div class="mb-space-4 flex max-w-120 flex-col gap-space-2" data-part-note>
+              @if (changeOf(part); as change) {
+                <button
+                  (click)="select(keyOf(change))"
+                  class="self-start"
+                  et-button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  color="surface"
+                  data-open-change
+                >
+                  Änderung öffnen
+                </button>
+              }
+              <et-note-box [notes]="part.notes" (save)="writePartNote(part, $event)" label="Notiz zum Part" />
+            </div>
             <et-direction-cell
               [direction]="partDirection()!"
               [sketchKey]="part.product + ':' + part.part"
@@ -176,6 +245,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
   encapsulation: ViewEncapsulation.None,
   imports: [
     BUTTON_IMPORTS,
+    ChangeCasesComponent,
     DirectionCellComponent,
     NoteBoxComponent,
     ProgressLineComponent,
@@ -234,12 +304,14 @@ export class AppComponent {
           .filter((part) => part.product === product)
           .map((part) => ({
             key: partKeyOf(part),
-            label: `${part.part} · gemergt`,
+            label: `${part.part} · ${part.changedAt ? 'geändert' : 'gemergt'}`,
             selected: part === this.selectedPart(),
           })),
       ],
     })),
   );
+
+  protected keyOf = keyOf;
 
   constructor() {
     effect(() => {
@@ -268,14 +340,48 @@ export class AppComponent {
     this.select('id' in first ? keyOf(first) : partKeyOf(first));
   }
 
+  protected changeOf(part: PartSummary) {
+    return (
+      this.sketches().find((sketch) => sketch.product === part.product && sketch.change?.part === part.part) ?? null
+    );
+  }
+
+  protected changeBefore(sketch: SketchSummary) {
+    const part =
+      sketch.change &&
+      this.parts().find((entry) => entry.product === sketch.product && entry.part === sketch.change?.part);
+
+    return part ? partDirectionOf(part) : null;
+  }
+
+  protected changeAfter(sketch: SketchSummary) {
+    return sketch.directions.find((direction) => direction.key === mergedDirectionOf(sketch)) ?? null;
+  }
+
+  protected writePartNote(part: PartSummary, text: string) {
+    this.refusal.set(null);
+    this.http
+      .post<ActionReply>('/api/part-note', { product: part.product, part: part.part, text })
+      .pipe(
+        tap(() => this.design.reload()),
+        catchError((error: HttpErrorResponse) => {
+          this.refusal.set((error.error as ActionReply | null)?.reason ?? 'Die Notiz ist fehlgeschlagen.');
+
+          return EMPTY;
+        }),
+      )
+      .subscribe();
+  }
+
   protected mergeable(sketch: SketchSummary) {
     const lastRound = sketch.rounds.at(-1)?.key;
+    const picked = mergedDirectionOf(sketch);
 
     return (
       !this.workingOut(sketch) &&
       !this.openChildren(sketch).length &&
       sketch.directions.some(
-        (direction) => direction.key === sketch.picked && direction.round === lastRound && direction.entry,
+        (direction) => direction.key === picked && direction.round === lastRound && direction.entry,
       )
     );
   }

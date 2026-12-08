@@ -12,6 +12,7 @@ export type SketchJson = {
   roundRequest?: { requestedAt: string; comments: string[] };
   parent?: { sketch: string; direction: string };
   mode?: SubSketchMode;
+  change?: { part: string; notes: string[] };
 };
 
 export type SubSketchMode = 'work-out' | 'three-directions';
@@ -101,6 +102,14 @@ export const parentLookOf = (designRoot: string, product: string, parent: string
   };
 };
 
+const ownLookOf = (entry: string) => {
+  if (!existsSync(entry)) return null;
+
+  const source = readFileSync(entry, 'utf8');
+
+  return { selector: /selector:\s*['"`]([^'"`]+)['"`]/u.exec(source)?.[1], styles: '', source };
+};
+
 export const subSketchDirectionSource = (
   look: { selector?: string; styles: string; source: string },
   product: string,
@@ -181,6 +190,12 @@ export const openNotesOf = (designRoot: string, product: string, json: SketchJso
       (!json.createdAt || !note.sketch?.createdAt || note.sketch.createdAt === json.createdAt),
   );
 
+/** The open notes written on the merged part `part` itself, not on a sketch; each asks for a change of the part. */
+export const openPartNotesOf = (designRoot: string, product: string, part: string) =>
+  notesOf(designRoot, product).filter(
+    ({ note }) => !note.sketch && !note.addressed && !note.resolved && note.part === part,
+  );
+
 const sketchJsonOf = (designRoot: string, product: string, sketch: string) => {
   const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
 
@@ -232,6 +247,51 @@ export const writeNote = (options: {
 
   return { ok: true };
 };
+
+/** Writes a note on a merged part; the agent answers it with an edit sketch of the part. */
+export const writePartNote = (options: {
+  designRoot: string;
+  product: string;
+  part: string;
+  text: string;
+  write: OwnWrite;
+}): ActionResult => {
+  const text = options.text.trim();
+  const mergedFile = join(options.designRoot, options.product, 'merged.json');
+  const merged = existsSync(mergedFile) ? readJson<Record<string, unknown>>(mergedFile) : {};
+
+  if (!(options.part in merged) || !existsSync(join(options.designRoot, options.product, options.part)))
+    return refuse('Diesen gemergten Part gibt es nicht.');
+  if (!text) return refuse('Die Notiz ist leer.');
+
+  const now = new Date();
+  const note: NoteFile = { part: options.part, state: 'rest', size: 'fitted', text, createdAt: now.toISOString() };
+
+  options.write(join(notesDirOf(options.designRoot, options.product), `${noteIdOf(now)}.json`), jsonText(note));
+
+  return { ok: true };
+};
+
+/**
+ * The board's selector in a part's source renamed to `selector`: the selector of the component that is the default
+ * export. Named pieces keep theirs, other parts use them by tag.
+ */
+export const withBoardSelector = (source: string, selector: string) => {
+  const board = source.search(/\bexport\s+default\s+class\b/u);
+  const own =
+    board < 0 ? undefined : [...source.slice(0, board).matchAll(/selector:\s*['"`]([^'"`]+)['"`]/gu)].at(-1)?.[1];
+
+  if (!own) return source;
+
+  return source.replace(
+    new RegExp(`(?<![\\w-])${own.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\w-])`, 'gu'),
+    selector,
+  );
+};
+
+/** The direction a merge takes: the pick, or the only direction of a change sketch Tom let work out. */
+export const mergedDirectionOf = (json: SketchJson) =>
+  json.direction?.variant ?? (json.change && json.mode === 'work-out' ? 'a' : undefined);
 
 /**
  * The directions a new round derives from: those carrying a direction or point note; only when no direction does,
@@ -375,7 +435,7 @@ export const mergeSketch = (options: {
   if (!found || !target) return refuse('Diesen Sketch gibt es nicht.');
 
   const { json } = found;
-  const picked = json.direction?.variant;
+  const picked = mergedDirectionOf(json);
 
   const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
 
@@ -403,7 +463,16 @@ export const mergeSketch = (options: {
   cpSync(join(sketchDir, picked), partDir, { recursive: true });
   options.write(
     mergedFile,
-    jsonText({ ...merged, [part]: { hash: partHashOf(partDir), variant: picked, decidedBy: 'user', at } }),
+    jsonText({
+      ...merged,
+      [part]: {
+        hash: partHashOf(partDir),
+        variant: picked,
+        decidedBy: 'user',
+        at,
+        ...(json.change ? { changedAt: at } : {}),
+      },
+    }),
   );
 
   for (const { id, note } of openNotesOf(options.designRoot, options.product, json))
@@ -437,7 +506,7 @@ export const chooseSubSketchMode = (options: {
 
   const { json, file } = found;
 
-  if (!json.parent) return refuse('Dieser Sketch ist kein Teil eines anderen Sketches.');
+  if (!json.parent && !json.change) return refuse('Dieser Sketch ist kein Teil und keine Änderung.');
   if (json.mode) return refuse('Der Weg für diesen Sketch ist schon gewählt.');
 
   const mode = SUB_SKETCH_MODES.find((known) => known === options.mode);
@@ -447,11 +516,13 @@ export const chooseSubSketchMode = (options: {
   const added: string[] = [];
 
   if (mode === 'three-directions') {
-    const look = parentLookOf(options.designRoot, options.product, json.parent.sketch);
+    const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
+    const look = json.parent
+      ? parentLookOf(options.designRoot, options.product, json.parent.sketch)
+      : ownLookOf(join(sketchDir, 'a', 'direction.component.ts'));
 
     if (!look) return refuse('Den Eltern-Sketch gibt es nicht mehr.');
 
-    const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
     const keys = directionKeysOf(sketchDir, json);
 
     added.push(

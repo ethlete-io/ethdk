@@ -29,6 +29,7 @@ export type SketchSummary = {
   picked: string | null;
   parent: { sketch: string; direction: string; target: string | null } | null;
   mode: 'work-out' | 'three-directions' | null;
+  change: { part: string; entry: string | null; notes: string[] } | null;
   notes: NoteSummary[];
   progress: string[];
 };
@@ -39,6 +40,8 @@ export type PartSummary = {
   variant: string | null;
   entry: string;
   themes: string[];
+  notes: NoteSummary[];
+  changedAt: string | null;
 };
 
 export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };

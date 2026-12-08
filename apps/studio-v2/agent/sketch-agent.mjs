@@ -14,6 +14,7 @@ import {
   notesDirOf,
   notesOf,
   openNotesOf,
+  openPartNotesOf,
   parentLookOf,
   readJson,
   roundOf,
@@ -21,6 +22,7 @@ import {
   startRound,
   subdirectories,
   subSketchDirectionSource,
+  withBoardSelector,
   writeFileMaking,
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
@@ -84,6 +86,8 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
    To change a merged part (e.g. to export a piece of its board), run edit: it opens
    an edit sketch with one direction a copied from the part. Edit a, run ready, and
    the user merges it in Studio. Never edit a merged part's folder directly.
+   A note the user writes on a merged part arrives through wait with its edit command;
+   after edit, wait hands out how the user wants the change worked.
    Import project images and SVGs with import url from '@assets/<file>' (files in
    .ethlete/design/<product>/assets/; also ?raw); never draw a gradient stand-in.
    Ready refuses an unknown file.
@@ -325,19 +329,32 @@ function editPart({ designRoot, product, part }) {
   if (existsSync(sketchDir)) throw new Error(`Sketch ${product}/${sketch} already exists: finish it first.`);
 
   cpSync(join(designRoot, product, part), join(sketchDir, 'a'), { recursive: true });
+  const entry = join(sketchDir, 'a', DIRECTION_ENTRY);
+  writeText(entry, withBoardSelector(readFileSync(entry, 'utf8'), directionSelectorOf(product, sketch, 'a')));
+  const notes = openPartNotesOf(designRoot, product, part);
+  const addressedAt = new Date().toISOString();
+  for (const { id, note } of notes)
+    writeJson(join(notesDirOf(designRoot, product), `${id}.json`), {
+      ...note,
+      addressed: { by: 'agent', reason: 'edit', addressedAt },
+    });
   writeJson(join(sketchDir, 'sketch.json'), {
     target: part,
     status: 'in progress',
-    createdAt: new Date().toISOString(),
+    createdAt: addressedAt,
     rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
     variantInfo: { a: { round: 'r1', note: '' } },
+    change: { part, notes: notes.map(({ id }) => id) },
   });
 
   console.log(`Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is a copy of it.`);
+  for (const { note } of notes) console.log(`The user's note on ${part}: ${JSON.stringify(note.text)}`);
   printNamedPieceRule(layer);
   printMergedParts(designRoot, product, part);
   console.log(
-    `Next: edit a in ${sketchDir}, then run ready --product ${product} --sketch ${sketch}; the user merges it in Studio.`,
+    notes.length
+      ? `Next: the user chooses in Studio how the change goes on; keep wait running, it hands out the choice.`
+      : `Next: edit a in ${sketchDir}, then run ready --product ${product} --sketch ${sketch}; the user merges it in Studio.`,
   );
 }
 
@@ -376,6 +393,14 @@ function openWork({ designRoot, product }) {
   const work = new Map();
 
   for (const name of product ? [product] : subdirectories(designRoot)) {
+    for (const { part } of mergedPartsOf(designRoot, name))
+      for (const { id, note } of openPartNotesOf(designRoot, name, part))
+        work.set(
+          `part note ${name} ${id}`,
+          `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}: ` +
+            `run node ${scriptPath} edit --product ${name} --part ${part}`,
+        );
+
     for (const sketch of subdirectories(join(designRoot, name, 'sketches'))) {
       const dir = sketchDirOf(designRoot, name, sketch);
       const file = join(dir, 'sketch.json');
@@ -397,7 +422,22 @@ function openWork({ designRoot, product }) {
         );
       }
 
-      if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
+      if (json.change && json.mode && json.status !== 'ready') {
+        const keys = directionKeysOf(dir, json);
+        const notes = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
+        const asked = json.change.notes.map((id) => JSON.stringify(notes.get(id) ?? '')).join(', ') || 'none';
+        work.set(
+          `mode ${label} ${json.mode}`,
+          (json.mode === 'work-out'
+            ? `Change ${label} mode work-out: apply the user's notes ${asked} to direction a in ${join(dir, 'a')} ` +
+              `(a starts as the merged ${json.change.part}). `
+            : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ways to apply ` +
+              `the user's notes ${asked} (each starts as the merged ${json.change.part}) and run describe for each. `) +
+            'Keep every input and switch the part has; add a switch only for a state the change brings. Studio ' +
+            'shows the merged part before and the direction after side by side, and on ready lists only the ' +
+            'switch cases whose render changes. Then run ready.',
+        );
+      } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
         const picked = json.direction?.variant ?? 'a';
         const ownPart = json.target?.split('@')[0];
         const imports = mergedPartsOf(designRoot, name)

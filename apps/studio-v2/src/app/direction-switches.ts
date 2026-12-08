@@ -45,3 +45,9 @@ export const switchProblemsOf = (type: Type<unknown>, switches: DirectionSwitche
     ...(Array.isArray(values) && values.length ? [] : [`${key} hat keine Werte`]),
   ]);
 };
+
+export const inputsOnly = (type: Type<unknown>, values: SwitchValues): SwitchValues => {
+  const inputs = new Set(reflectComponentType(type)?.inputs.map(({ templateName }) => templateName) ?? []);
+
+  return Object.fromEntries(Object.entries(values).filter(([key]) => inputs.has(key)));
+};

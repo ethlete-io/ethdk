@@ -10,7 +10,9 @@ import {
   isLayoutV2Sketch,
   mergeSketch,
   type NoteOn,
+  notesOf,
   openNotesOf,
+  openPartNotesOf,
   pickDirection,
   readJson,
   roundOf,
@@ -21,6 +23,7 @@ import {
   subdirectories,
   writeFileMaking,
   writeNote,
+  writePartNote,
   type ActionResult,
 } from './sketch-actions.mts';
 import { writeAgentLine } from './agent-line.mts';
@@ -62,6 +65,7 @@ export type SketchSummary = {
   picked: string | null;
   parent: { sketch: string; direction: string; target: string | null } | null;
   mode: SubSketchMode | null;
+  change: { part: string; entry: string | null; notes: string[] } | null;
   notes: NoteSummary[];
   progress: string[];
 };
@@ -71,6 +75,8 @@ export type PartSummary = {
   variant: string | null;
   entry: string;
   themes: string[];
+  notes: NoteSummary[];
+  changedAt: string | null;
 };
 export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };
 
@@ -89,19 +95,49 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
 
   const themes = productThemeEntriesOf(designRoot, product);
 
-  return Object.entries(readJson<Record<string, string | { variant?: string }>>(file)).flatMap(([part, value]) => {
-    const entry = join(designRoot, product, part, DIRECTION_ENTRY);
+  return Object.entries(readJson<Record<string, string | { variant?: string; changedAt?: string }>>(file)).flatMap(
+    ([part, value]) => {
+      const entry = join(designRoot, product, part, DIRECTION_ENTRY);
+      const notes = openPartNotesOf(designRoot, product, part).map(({ id, note }) => ({
+        id,
+        text: note.text,
+        round: null,
+        direction: null,
+        point: null,
+      }));
 
-    return existsSync(entry)
-      ? [{ product, part, variant: typeof value === 'string' ? null : (value.variant ?? null), entry, themes }]
-      : [];
-  });
+      return existsSync(entry)
+        ? [
+            {
+              product,
+              part,
+              variant: typeof value === 'string' ? null : (value.variant ?? null),
+              entry,
+              themes,
+              notes,
+              changedAt: typeof value === 'string' ? null : (value.changedAt ?? null),
+            },
+          ]
+        : [];
+    },
+  );
 };
 
 const targetOf = (designRoot: string, product: string, sketch: string) => {
   const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
 
   return existsSync(file) ? (readJson<SketchJson>(file).target ?? null) : null;
+};
+
+const changeOf = (designRoot: string, product: string, change: NonNullable<SketchJson['change']>) => {
+  const entry = join(designRoot, product, change.part, DIRECTION_ENTRY);
+  const texts = new Map(notesOf(designRoot, product).map(({ id, note }) => [id, note.text]));
+
+  return {
+    part: change.part,
+    entry: existsSync(entry) ? entry : null,
+    notes: change.notes.flatMap((id) => texts.get(id) ?? []),
+  };
 };
 
 export const readDesign = (projectRoot: string, progress?: SketchProgressTracker): DesignSummary => {
@@ -144,6 +180,7 @@ export const readDesign = (projectRoot: string, progress?: SketchProgressTracker
         picked: json.direction?.variant ?? null,
         parent: json.parent ? { ...json.parent, target: targetOf(designRoot, product, json.parent.sketch) } : null,
         mode: json.mode ?? null,
+        change: json.change ? changeOf(designRoot, product, json.change) : null,
         notes: notes.map(({ id: noteId, note }) => ({
           id: noteId,
           text: note.text,
@@ -169,6 +206,7 @@ type ActionBody = {
   elements?: string[];
   failures?: string[];
   mode?: string;
+  part?: string;
 };
 
 const bodyOf = (req: IncomingMessage) =>
@@ -418,6 +456,22 @@ export const sketchStore = (projectRoot: string): Plugin => ({
       return on
         ? writeNote({ designRoot, product, sketch, on, text: text ?? '', write })
         : { ok: false, reason: 'Die Notiz braucht eine Runde oder eine Richtung.' };
+    });
+    server.middlewares.use('/api/part-note', (req, res, next) => {
+      if (req.method !== 'POST') return next();
+
+      bodyOf(req).then(
+        ({ product, part, text }) => {
+          if (!product || !part || !isFolderName(product) || !/^[\w.-]+\/[\w.-]+$/u.test(part))
+            return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
+
+          const result = writePartNote({ designRoot, product, part, text: text ?? '', write });
+
+          announce();
+          sendJson(res, result.ok ? 200 : 409, result);
+        },
+        () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
+      );
     });
     action('/api/round', ({ product, sketch }) => startRound({ designRoot, product, sketch, write }));
     action('/api/pick', ({ product, sketch, direction }) =>

@@ -1,0 +1,340 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { isPortTaken } from '../electron/server-ready.mjs';
+
+const workspace = fileURLToPath(new URL('../../..', import.meta.url));
+const fixture = fileURLToPath(new URL('./fixture-project', import.meta.url));
+const config = resolve(workspace, process.env['STUDIO_V2_CONFIG'] ?? 'apps/studio-v2/vite.config.mts');
+const freePort = () =>
+  new Promise((done, fail) => {
+    const probe = createServer();
+    probe.once('error', fail);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port: free } = probe.address();
+      probe.close(() => done(free));
+    });
+  });
+const port = process.env['STUDIO_V2_E2E_PORT'] ? Number(process.env['STUDIO_V2_E2E_PORT']) : await freePort();
+
+if (await isPortTaken(port)) {
+  console.error(`flow 03 refused: another server holds port ${port}; unset STUDIO_V2_E2E_PORT to use a free port`);
+  process.exit(1);
+}
+const shots = process.env['STUDIO_V2_E2E_SHOTS'] ?? null;
+const base = `http://127.0.0.1:${port}`;
+const scratch = join(tmpdir(), `studio-v2-flow03-${process.pid}`);
+const design = join(scratch, '.ethlete', 'design');
+const agentScript = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url));
+
+const CASES = [
+  { product: 'tomflix', card: 'film-card', note: 'Die Karte braucht den Merkliste-Knopf.', piece: 'watchlist-button' },
+  { product: 'farn', card: 'produktkachel', note: 'Die Kachel soll zeigen, wenn die Pflanze ausverkauft ist.' },
+];
+
+const pieceSource = (product) => `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-${product}-watchlist', template: '<span class="watch-look">Merken</span>' })
+export class WatchlistButton {}
+
+@Component({
+  selector: 'et-${product}-watchlist-board',
+  imports: [WatchlistButton],
+  template: '<et-${product}-watchlist />',
+})
+export default class WatchlistBoard {}
+`;
+
+const cardSource = (product, { piece, after, selector = `et-${product}-card-board` }) => {
+  const added = !after ? '' : piece ? `<et-${product}-watchlist />` : '<span class="sold-out">ausverkauft</span>';
+
+  return `import { Component, input } from '@angular/core';
+${after && piece ? `import { WatchlistButton } from '@design/elements/${piece}';\n` : ''}
+export const switches = { loading: [false, true] } as const;
+
+@Component({
+  selector: '${selector}',
+  ${after && piece ? 'imports: [WatchlistButton],\n  ' : ''}template: \`@if (loading()) {<p class="card-skeleton">lädt</p>} @else {<p class="card-title">Titel</p>${added}}\`,
+  styles: \`.card-title { padding: 8px; }\`,
+})
+export default class CardBoard {
+  readonly loading = input(false);
+}
+`;
+};
+
+const seedMerged = ({ product, card, piece }) => {
+  const parts = { [`components/${card}`]: cardSource(product, { piece, after: false }) };
+  if (piece) parts[`elements/${piece}`] = pieceSource(product);
+  const productDir = join(design, product);
+  const mergedFile = join(productDir, 'merged.json');
+  const merged = existsSync(mergedFile) ? readJson(mergedFile) : {};
+  for (const [part, source] of Object.entries(parts)) {
+    mkdirSync(join(productDir, part), { recursive: true });
+    writeFileSync(join(productDir, part, 'direction.component.ts'), source);
+    merged[part] = { hash: 'seed', variant: 'a', decidedBy: 'user', at: '2026-12-08T00:00:00.000Z' };
+  }
+  writeFileSync(mergedFile, JSON.stringify(merged, null, 2));
+};
+
+const failures = [];
+const expect = (ok, message) => {
+  if (!ok) failures.push(message);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${message}`);
+};
+
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const agent = (command, ...args) =>
+  spawnSync(process.execPath, [agentScript, command, '--project', scratch, ...args], { encoding: 'utf8' });
+const sketchDir = ({ product, sketch }) => join(design, product, 'sketches', sketch);
+const appKept = async (page, what) => {
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__studioMarker === 1), `the app does not reload on ${what}`);
+};
+
+const waitFor = async (check, what, timeout = 20000) => {
+  for (const started = Date.now(); Date.now() - started < timeout; await new Promise((r) => setTimeout(r, 100))) {
+    if (await check()) return true;
+  }
+  expect(false, `timed out: ${what}`);
+  throw new Error(`timed out: ${what}`);
+};
+
+const startServer = async () => {
+  const vite = join(workspace, 'node_modules', '.bin', 'vite');
+  const server = spawn(vite, ['--config', config, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+    cwd: workspace,
+    env: { ...process.env, STUDIO_V2_PROJECT: scratch, STUDIO_V2_PORT: String(port), STUDIO_V2_WATCH: 'project' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true,
+  });
+  let log = '';
+  server.stdout.on('data', (chunk) => (log += chunk));
+  server.stderr.on('data', (chunk) => (log += chunk));
+  await waitFor(
+    () => {
+      if (server.exitCode !== null) throw new Error(`server exited:\n${log}`);
+      return fetch(`${base}/`).then(
+        (res) => res.ok,
+        () => false,
+      );
+    },
+    `server on :${port}\n${log}`,
+    60000,
+  );
+  server.on('exit', () => log && !serverStopping && console.log(log));
+  return server;
+};
+
+let serverStopping = false;
+
+const stopServer = async (server) => {
+  serverStopping = true;
+  if (server.exitCode !== null) return;
+  const exited = new Promise((done) => server.once('exit', done));
+  process.kill(-server.pid, 'SIGTERM');
+  const timer = setTimeout(() => process.kill(-server.pid, 'SIGKILL'), 5000);
+  await exited;
+  clearTimeout(timer);
+};
+
+const treeRows = (page) =>
+  page.locator('nav li button').evaluateAll((rows) =>
+    rows.map((row) => ({
+      label: row.getAttribute('aria-label'),
+      depth: Number(row.style.getPropertyValue('--depth')),
+    })),
+  );
+
+const playCase = async (page, { product, card, note, piece }, index) => {
+  const part = `components/${card}`;
+  const sketch = `components-${card}`;
+  const dir = sketchDir({ product, sketch });
+  const mergedFile = join(design, product, 'merged.json');
+  const shot = async (name) => shots && index === 0 && (await page.screenshot({ path: `${shots}-${name}.png` }));
+
+  await page.locator(`nav button[aria-label="${part} · gemergt"]`).click();
+  await page.locator('[data-merged]').waitFor();
+  const box = page.locator('[data-part-note]');
+  await box.getByRole('button', { name: 'Notiz zum Part' }).click();
+  await box.locator('[data-note-field]').fill(note);
+  await box.getByRole('button', { name: 'Notiz speichern' }).click();
+  await waitFor(async () => (await box.locator('[data-note]').count()) === 1, `${product}: the note shows on ${part}`);
+  const notesDir = join(design, product, 'comments');
+  const written = readdirSync(notesDir).map((name) => readJson(join(notesDir, name)));
+  expect(
+    written.some((entry) => entry.part === part && entry.text === note && !entry.sketch),
+    `${product}: step 1 writes the note on the merged part ${part}`,
+  );
+  await shot('part-note');
+  const work = agent('wait', '--once', '--product', product);
+  expect(
+    work.status === 0 &&
+      work.stdout.includes(`Note on the merged part ${product}/${part}`) &&
+      work.stdout.includes(`edit --product ${product} --part ${part}`),
+    `${product}: wait hands the note out with its edit command ${work.stdout.trim()}`,
+  );
+
+  const edited = agent('edit', '--product', product, '--part', part);
+  expect(
+    edited.status === 0 && edited.stdout.includes(JSON.stringify(note)),
+    `${product}: edit opens the change sketch with the note ${edited.stderr.trim()}`,
+  );
+  const json = readJson(join(dir, 'sketch.json'));
+  expect(json.change?.part === part && json.change.notes.length === 1, `${product}: the sketch records the change`);
+  await waitFor(
+    async () => (await box.locator('[data-note]').count()) === 0,
+    `${product}: the note moves to the change`,
+  );
+  await page.locator('[data-open-change]').click();
+  const change = page.locator('[data-change]');
+  await change.waitFor();
+  expect((await change.locator('[data-change-note]').innerText()) === note, `${product}: the change shows the note`);
+  await change.getByRole('button', { name: 'So ausarbeiten' }).click();
+  await waitFor(async () => readJson(join(dir, 'sketch.json')).mode === 'work-out', `${product}: work-out recorded`);
+  const worked = agent('wait', '--once', '--product', product);
+  expect(
+    worked.stdout.includes(`Change ${product}/${sketch} mode work-out`) && worked.stdout.includes(note),
+    `${product}: wait hands out the change with the note ${worked.stdout.trim()}`,
+  );
+  const afterFile = join(dir, 'a', 'direction.component.ts');
+  const selector = /selector: '([^']+)'/u.exec(readFileSync(afterFile, 'utf8'))?.[1];
+  expect(
+    selector === `et-variant-${product}-${sketch}-a`,
+    `${product}: edit gives the copy's board its own selector ${selector}`,
+  );
+  writeFileSync(afterFile, cardSource(product, { piece, after: true, selector }));
+  const before = page.locator('et-direction-cell[data-change-before]');
+  const after = page.locator('et-direction-cell[data-direction="a"]:not([data-change-before])');
+  const addedLook = piece ? '.watch-look' : '.sold-out';
+  await waitFor(
+    async () =>
+      (await after.locator(`[data-direction-root] ${addedLook}`).count()) === 1 &&
+      (await before.locator('[data-direction-root] .card-title').count()) === 1 &&
+      (await before.locator(`[data-direction-root] ${addedLook}`).count()) === 0,
+    `${product}: the cell shows before and after side by side`,
+  );
+  const [beforeBox, afterBox] = [await before.boundingBox(), await after.boundingBox()];
+  expect(
+    !!beforeBox && !!afterBox && beforeBox.x + beforeBox.width <= afterBox.x && Math.abs(beforeBox.y - afterBox.y) < 2,
+    `${product}: step 4 shows before left of after in one row`,
+  );
+  expect(await page.getByRole('button', { name: 'Mergen' }).isDisabled(), `${product}: Mergen waits for ready`);
+  await shot('before-after');
+
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    sketch,
+    '--direction',
+    'a',
+    '--description',
+    'Ä',
+    '--cost',
+    'gering',
+  );
+  const ready = agent('ready', '--product', product, '--sketch', sketch);
+  expect(ready.status === 0, `${product}: ready passes on the change ${ready.stderr.trim()}`);
+  const cases = page.locator('[data-change-ready]');
+  await waitFor(async () => (await cases.locator('[data-change-count]').count()) === 1, `${product}: the cases show`);
+  const changedCases = await cases
+    .locator('[data-change-case]')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-change-case')));
+  expect(
+    changedCases.join() === 'loading=false' &&
+      (await cases.locator('[data-change-equal]').innerText()) === 'Gleich: loading=true',
+    `${product}: step 5 lists only loading=false as changed and confirms loading=true as equal ${changedCases}`,
+  );
+  const pair = cases.locator('[data-change-case="loading=false"] et-direction-cell');
+  expect(
+    (await pair.count()) === 2 && (await pair.nth(1).locator(`[data-direction-root] ${addedLook}`).count()) === 1,
+    `${product}: the changed case shows before and after`,
+  );
+  await shot('ready-cases');
+
+  const merge = page.getByRole('button', { name: 'Mergen' });
+  await waitFor(async () => !(await merge.isDisabled()), `${product}: Mergen opens on ready`);
+  await merge.click();
+  await waitFor(() => !existsSync(dir) && !!readJson(mergedFile)[part]?.changedAt, `${product}: one click merges`);
+  expect(
+    readFileSync(join(design, product, part, 'direction.component.ts'), 'utf8').includes(
+      piece ? 'WatchlistButton' : 'sold-out',
+    ),
+    `${product}: step 6 merges the change into ${part}`,
+  );
+  await waitFor(
+    async () => (await treeRows(page)).some(({ label }) => label === `${part} · geändert`),
+    `${product}: the tree marks ${part} as changed`,
+  );
+  const left = readdirSync(join(design, product, 'sketches')).filter((name) => name === sketch);
+  expect(left.length === 0, `${product}: no open sketch of the change remains`);
+  await shot('tree-after-merge');
+  await appKept(page, `${product} change`);
+};
+
+let server = null;
+let browser = null;
+const consoleLines = [];
+const missingFiles = [];
+const errors = [];
+
+try {
+  mkdirSync(scratch, { recursive: true });
+  cpSync(fixture, scratch, { recursive: true });
+  writeFileSync(join(scratch, 'package.json'), JSON.stringify({ name: 'flow-03-project', private: true }));
+  const sdkDir = join(scratch, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'fesm2022'), { recursive: true });
+  writeFileSync(
+    join(sdkDir, 'package.json'),
+    JSON.stringify({
+      name: '@ethlete/components',
+      version: '0.0.0',
+      exports: {
+        './package.json': './package.json',
+        '.': './src/index.ts',
+        './bracket': './bracket/index.ts',
+        './testing': './testing/index.ts',
+      },
+    }),
+  );
+  for (const entry of ['src', 'bracket', 'testing'])
+    symlinkSync(join(workspace, 'libs/components', entry), join(sdkDir, entry));
+  writeFileSync(
+    join(sdkDir, 'fesm2022', 'ethlete-components.mjs'),
+    'i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", selector: "et-button, button[et-button]" });\n' +
+      'i0.ɵɵngDeclareDirective({ minVersion: "14.0.0", selector: "et-fixture-chip" });\n',
+  );
+  for (const testCase of CASES) seedMerged(testCase);
+  server = await startServer();
+  browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
+  page.on('pageerror', (error) => errors.push(String(error)));
+  page.on('response', (response) => response.status() === 404 && missingFiles.push(`404 ${response.url()}`));
+  page.on(
+    'console',
+    (message) => message.type() !== 'debug' && consoleLines.push(`${message.type()}: ${message.text()}`),
+  );
+  await page.goto(`${base}/`);
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  await page.evaluate(() => (window.__studioMarker = 1));
+
+  for (const [index, testCase] of CASES.entries()) await playCase(page, testCase, index);
+} catch (error) {
+  failures.push(String(error));
+  console.log(`FAIL ${error}`);
+  console.log(`console at the failure:\n${consoleLines.slice(-8).join('\n').slice(0, 1500)}`);
+} finally {
+  await browser?.close();
+  if (server) await stopServer(server);
+  rmSync(scratch, { recursive: true, force: true });
+}
+
+expect(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+console.log(failures.length ? `${failures.length} failure(s)` : 'flow 03 passed');
+process.exit(failures.length ? 1 : 0);
