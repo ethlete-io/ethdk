@@ -40,6 +40,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 - The agent tool is a script path in the SDK checkout (`node /home/tom/dev/ethlete-sdk/apps/studio-v2/agent/sketch-agent.mjs`), written into the consumer's AGENTS.md; it works only on this machine (Tom, 08.12.).
 - Flow 09 step 6: after a merge, the discard reason goes into the part's description (prototype small text).
+- Device simulation for a page (Tom 08.12., later): a real device frame and browser, for example iOS Safari on a
+  foldable phone, outer and inner screen, portrait and landscape.
 - Suspect, not reproduced in 8 cases (s5h, 08.12.): on tomflix-flow the typography cells kept system fonts after an edit to a ready direction until a hard reload. Reopen when Tom sees it again.
 - Product web fonts: the font command and the reload (090c45a3fd) are not checked in Electron yet.
 - Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
@@ -243,6 +245,100 @@ Gaps (doc session, read-only check of HEAD 08.12., not built):
   direction, so it needs its own cell row.
 - tomflix-clean has no merged part that imports another (no `@design/` import), so the test copy needs two user parts
   of rating-badge.
+
+## Flow 07 (Tom 08.12.)
+
+Flow 07 = `plans/studio/b1259/flows/07-button-matrix.html` "Button-Matrix". It applies to every part with many variants
+and states, in every product: a product part (tomflix genre-chip, rating-badge) as much as an SDK part. Nothing in it is
+specific to the button. Example: the SDK part components/button, today a matrix of 65 drawings, checked on a tomflix
+copy that embeds the button (Tom 08.12.). Steps as a state Studio must reach:
+
+1. Tom writes a note on one cell of the part, for example "tonal im Fokus zu schwach" on tonal × focus-visible.
+2. The agent first rebuilds the part after the part's own real inputs: the base form is one input, every other input is
+   a switch for each base form, and the colour comes from the theme. The before and after view shows every old drawing
+   as unchanged.
+3. Round 1 shows three directions on every base form. It shows only what the note touches.
+4. The worked-out direction is one render: the base form, the switches, the theme. Two axes are fanned out, and Tom
+   picks which axis gives the rows and which the columns, also the theme.
+5. Before the merge, Studio shows only what changes, before and after, and each part that embeds this part (Flow 04).
+6. One merge. The part is one render with switches, no longer a matrix of drawings.
+
+Out of scope (Scope gate): the background checker with "Zeigen" from the prototype's step 4.
+
+## Flow 05 (Tom 08.12.)
+
+Flow 05 = `plans/studio/b1259/flows/05-seite-breiten.html` "Seite in Breiten". It applies to every page in every product:
+a page is always drawn in every width of its product, never in one. The widths come from the product (default: phone
+390 × 844, desktop 1440 × 900); a desktop app lists only desktop, a phone app only phone (Tom 08.12.). Example: the tomflix start page. Steps as a state
+Studio must reach:
+
+1. Tom creates a page and writes what it is for.
+2. The agent looks up the product's widths and what already exists.
+3. Round 1 shows three directions, each in every width. A note belongs to one direction × width. A line marks the end of
+   the screen; below it the page scrolls.
+4. In round 2, Tom picks per width, for example desktop j and phone h, with a note. The agent makes one direction of both
+   picks; the page stays one page.
+5. The agent shows the combined direction. Tom works it out, or asks for one more round.
+6. The worked-out direction fans out the widths. "frei" drags the page to any width, and the slider marks each width
+   where the layout changes.
+7. Before the merge, Studio shows the page in every width of the product, in full, with the screen-end line.
+8. One merge. No sketch stays open.
+
+Out of scope (Scope gate): the background checker for the widths in between and its "Zeigen" from the prototype's
+step 6.
+
+## Flow 06 (Tom 08.12.)
+
+Flow 06 = `plans/studio/b1259/flows/06-container-breiten.html` "Container-Breiten". It applies to every part that lives
+in containers of different widths, in every product. Here a width is the container's width, not the window's. Example:
+tomflix film-card in the widths of the parts that embed it. Steps as a state Studio must reach:
+
+1. Tom writes a note on a merged part: how it should look small and large. It starts a change sketch (Flow 03).
+2. The agent looks up the containers the part lives in (Flow 04 users). Their widths become the part's widths, and the
+   switch points become part of the design.
+3. Round 1 shows three directions, each in every container width. Notes and picks work per width, as in Flow 05.
+4. The worked-out direction fans out the containers. "frei" drags the container to any width, and the slider marks the
+   switch points.
+5. Before the merge, Studio shows each embedding before and after, only what changes. One merge.
+
+Out of scope (Scope gate): the background checker and its "Zeigen" from the prototype's step 4.
+
+## Flow 08 (Tom 08.12.)
+
+Flow 08 = `plans/studio/b1259/flows/08-grosse-seite.html` "Große Seite". It applies to every page and every large part
+in every product. Example: a page with many drawings, for example Studio's pages/sketches with 48. Steps as a state
+Studio must reach:
+
+1. Tom writes a note on a large page, for example "Das muss lesbar werden". It starts a change sketch (Flow 03).
+2. The agent sorts every drawing: a case of a sub-part, a switch value of the page, or a combination.
+3. The sub-parts come first: each gets its states from the page and is merged alone, leaves first (Flow 02). The look
+   stays the same; the before and after view shows it.
+4. The page is one drawing with switches. One axis is fanned out, and Tom picks which one.
+5. A new case is a switch value, or it belongs in a sub-part. Studio adds no second drawing to a page.
+6. Before the merge, Studio shows the old drawings and where each one went. One merge.
+
+Part rule (Tom 08.12.): a block of any size becomes its own part when it has a job its name says, or when a second place
+needs it. Without either, it stays inside the whole and is built from real parts. When a second use comes later, the
+agent moves the block out into a part then, and Tom sees both places before and after (Flow 04). The agent never guesses
+a later reuse.
+
+Out of scope (Scope gate): the background checker for the combinations.
+
+## Flow 10 (last flow, Tom 08.12.)
+
+Flow order (Tom 08.12.): 09, 04, 07, 05, 06, 08, 10. Flow 10 is last: its step 3 is a check, and the Scope gate
+allows a new check only after every other flow runs.
+
+Flow 10 = `plans/studio/b1259/flows/10-basis-geaendert.html` "Basis geändert". Example: an open tomflix sketch that uses
+the merged genre-chip is ready, and a Flow 03 change of genre-chip is merged. Steps as a state Studio must reach:
+
+1. An open sketch that uses a merged part is ready. Tom has not merged it.
+2. A change of that part is merged. Each open sketch that uses the part drops from "bereit" to "prüft".
+3. Studio renders every case of these sketches again with the new base and names the changed cases. A sketch with no
+   changed case goes back to "bereit" by itself.
+4. With a changed case, the agent adapts the sketch. Tom sees the cases before and after the adaptation before the
+   sketch is ready again.
+5. The sketch is ready again with the new base. The merge works as always.
 
 ## Look pass (after flow 01, not built now)
 
