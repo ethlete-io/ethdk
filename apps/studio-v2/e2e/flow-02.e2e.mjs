@@ -171,6 +171,7 @@ const workOutSwitches = async (page, { product, child }, index) => {
       .getAttribute('aria-pressed')) === 'true',
     `${product} ${sketch}: each switch starts at the input's default, not at its first value`,
   );
+  // Shell tokens never reach a cell: this asserts isolation, not a look value (Tom 08.12., Q1).
   const sized = await cell
     .locator('[data-direction-root] .sized [et-button]')
     .evaluateAll((buttons) =>
@@ -180,19 +181,6 @@ const workOutSwitches = async (page, { product, child }, index) => {
     sized.length === 5 &&
       new Set(sized.map((look) => look.height)).size === new Set(sized.map((look) => look.size)).size,
     `${product} ${sketch}: every et-button size renders at its own height ${JSON.stringify(sized)}`,
-  );
-  const pressedBackground = await cell
-    .locator('[data-switch="disabled"]')
-    .getByRole('button', { name: 'false' })
-    .evaluate((button) => getComputedStyle(button).backgroundColor);
-  const channels = pressedBackground
-    .match(/[\d.]+/g)
-    .slice(0, 3)
-    .map(Number);
-  const scale = pressedBackground.startsWith('color(') ? 1 : 255;
-  expect(
-    (Math.max(...channels) - Math.min(...channels)) / scale > 0.15,
-    `${product} ${sketch}: the pressed switch value uses the accent, not grey (${pressedBackground})`,
   );
   await cell.locator('[data-switch="variant"]').getByRole('button', { name: 'tonal' }).click();
   await waitFor(async () => (await look.innerText()) === 'tonal an', `${product} ${sketch}: flipping variant`);

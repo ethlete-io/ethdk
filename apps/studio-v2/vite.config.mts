@@ -1,5 +1,6 @@
 import { angular } from '@oxc-angular/vite';
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postcss, { type AtRule, type Root } from 'postcss';
@@ -10,6 +11,12 @@ import { sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
 const projectRoot = resolve(process.env['STUDIO_V2_PROJECT'] ?? workspaceRoot);
+const projectModules = resolve(projectRoot, 'node_modules');
+// Vite resolves ids to real paths, so a copy whose `node_modules` is a symlink serves its SDK from the link target.
+const productSdkRoots = [
+  `${projectRoot}/`,
+  `${existsSync(projectModules) ? realpathSync(projectModules) : projectModules}/`,
+];
 const packageOf = (id: string) => id.split('/').slice(0, 2).join('/');
 const projectOwnsSdk = (name: string) =>
   projectRoot !== resolve(workspaceRoot) && existsSync(resolve(projectRoot, 'node_modules', name, 'package.json'));
@@ -60,7 +67,7 @@ const scopeToCells = (container: Root | AtRule) => {
 };
 // `[data-sk-frame]` is the cell frame in direction-cell.component.ts: renaming it lets the product SDK restyle the shell.
 function isolateProductSdk(code: string, id: string) {
-  if (projectRoot === resolve(workspaceRoot) || !id.startsWith(`${projectRoot}/`)) return null;
+  if (projectRoot === resolve(workspaceRoot) || !productSdkRoots.some((path) => id.startsWith(path))) return null;
 
   let changed = false;
   const scoped = code.replace(/"@layer (?:[^"\\\n]|\\.)*"/gu, (literal) => {
@@ -99,12 +106,13 @@ const sdkAliases = Object.entries(basePaths)
     replacement: resolve(workspaceRoot, target ?? ''),
   }));
 const port = Number(process.env['STUDIO_V2_PORT'] ?? 4510);
+const projectCacheKey = createHash('sha256').update(projectRoot).digest('hex').slice(0, 12);
 const watchesProjectOnly = process.env['STUDIO_V2_WATCH'] === 'project';
 const outsideProject = (path: string) => path.startsWith(workspaceRoot) && !path.startsWith(projectRoot);
 
 export default defineConfig({
   root,
-  cacheDir: `${workspaceRoot}node_modules/.vite/studio-v2-${port}`,
+  cacheDir: `${workspaceRoot}node_modules/.vite/studio-v2-${port}-${projectCacheKey}`,
   plugins: [
     projectSdk(),
     projectAssets(),
