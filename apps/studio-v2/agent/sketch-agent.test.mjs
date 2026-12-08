@@ -1559,3 +1559,36 @@ test('an after direction importing @design-sdk/components/<name> resolves in vit
   const { typeErrorsOf } = await import('../server/sketch-typecheck.mts');
   assert.deepEqual([...typeErrorsOf([after])], []);
 });
+
+test('a merged board that binds component state points to an edit of it, never a sub-sketch', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const part = 'components/genre-chip';
+  const partDir = join(designRoot, product, part);
+  mkdirSync(partDir, { recursive: true });
+  cpSync(
+    fileURLToPath(new URL('../server/__fixtures__/tomflix-genre-chip/direction.component.ts.txt', import.meta.url)),
+    join(partDir, DIRECTION_ENTRY),
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'd' } }));
+
+  const lookup = run(project, 'lookup', '--product', product, 'genre-chip').stdout;
+  assert.match(lookup, /genre-chip: merged components\/genre-chip.* binds component state \(selected\)/u);
+  assert.match(lookup, /edit --product tomflix --part components\/genre-chip and apply the note/u);
+  assert.doesNotMatch(lookup, /create --parent/u);
+
+  const refused = run(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'components',
+    '--name',
+    'genre-chip',
+    '--parent',
+    sketch,
+  );
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /edit --product tomflix --part components\/genre-chip/u);
+  assert.doesNotMatch(refused.stderr, /create --parent a sub-sketch/u);
+});

@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
-import { writeNamedPiece } from '../server/named-piece.mts';
+import { boundStateOf, writeNamedPiece } from '../server/named-piece.mts';
 
 const SELECTOR = /\bselector\s*:\s*(['"`])([^'"`]+)\1/gu;
 
@@ -272,6 +273,8 @@ export const hasSdkComponents = (designRoot) => sdkFesmDirOf(designRoot) !== nul
 export const mergedSourceOf = (entry) =>
   entry?.variant ? ` (from direction ${entry.variant}${entry.round ? `, ${entry.round}` : ''})` : '';
 
+const sketchAgentScript = fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
+
 /** @param {string} name */
 export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '').replace(/_/gu, '-');
 
@@ -279,7 +282,7 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
  * @param {string} designRoot
  * @param {string} product
  * @param {string} name
- * @returns {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[] } | { kind: 'missing'; catalog: SdkExport[] }}
+ * @returns {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[] } | { kind: 'missing'; catalog: SdkExport[] }}
  */
 export const lookupPart = (designRoot, product, name) => {
   const wanted = partNameOf(name);
@@ -298,7 +301,13 @@ export const lookupPart = (designRoot, product, name) => {
     const source = sourceOf(merged.part);
     return pieces.length
       ? { kind: 'merged', part: merged.part, source, pieces }
-      : { kind: 'board', part: merged.part, source };
+      : {
+          kind: 'board',
+          part: merged.part,
+          source,
+          product,
+          state: boundStateOf(readFileSync(merged.file, 'utf8'), merged.part),
+        };
   }
   const sdk = buildsOnSdk(designRoot, product) ? sdkExportsOf(designRoot) : [];
   const hits = sdk.filter(({ selector }) => selectorNamesOf(selector).includes(`et-${wanted}`));
@@ -308,17 +317,23 @@ export const lookupPart = (designRoot, product, name) => {
 };
 
 /**
+ * @param {{ part: string; source: string; product: string; state: string | undefined }} found
+ * @param {string} name
+ */
+export const boardEditLineOf = (found, name) =>
+  `${name}: merged ${found.part}${found.source} ${
+    found.state ? `binds component state (${found.state}), so it has` : 'has'
+  } no piece to import: run node ${sketchAgentScript} edit --product ${found.product} --part ${found.part} ` +
+  'and apply the note "give it inputs for use on <page or parent>"; never a sub-sketch.';
+
+/**
  * @param {ReturnType<typeof lookupPart>} found
  * @param {string} name
  */
 export const lookupLinesOf = (found, name) => {
   if (found.kind === 'merged')
     return [`${name}: merged ${found.part}${found.source}: ${found.pieces.join(' or ')}; do not sub-sketch it`];
-  if (found.kind === 'board')
-    return [
-      `${name}: merged ${found.part}${found.source} as a board only, no piece to import: create --parent a sub-sketch for it; ` +
-        'it starts from the merged part',
-    ];
+  if (found.kind === 'board') return [boardEditLineOf(found, name)];
   if (found.kind === 'theme')
     return [
       `${name}: merged theme part ${found.part}${found.source}: its tokens reach every cell; do not sub-sketch it; ` +
@@ -345,13 +360,20 @@ export const lookupLinesOf = (found, name) => {
 
 /** @param {[string, ReturnType<typeof lookupPart>][]} looked */
 export const lookupNextLineOf = (looked) => {
-  const subSketched = looked.filter(([, found]) => found.kind === 'board' || found.kind === 'missing');
-  const others = subSketched.length < looked.length ? '; import or use the others' : '';
+  const edited = looked.filter(([, found]) => found.kind === 'board');
+  const subSketched = looked.filter(([, found]) => found.kind === 'missing');
   const catalog = looked.some(([, found]) => found.kind === 'missing' && found.catalog.length);
   const chooseSdk = catalog ? 'use an SDK component that fits, or ' : '';
+  const editNames = edited.map(([name]) => name).join(', ');
+  const parts = [
+    ...(subSketched.length
+      ? [`${chooseSdk}create --parent a sub-sketch for ${subSketched.map(([name]) => name).join(', ')}`]
+      : []),
+    ...(edited.length ? [`edit ${editNames} (never a sub-sketch)`] : []),
+  ];
 
-  return subSketched.length
-    ? `Next: ${chooseSdk}create --parent a sub-sketch for ${subSketched.map(([name]) => name).join(', ')}${others}.`
+  return parts.length
+    ? `Next: ${parts.join('; ')}${edited.length + subSketched.length < looked.length ? '; import or use the others' : ''}.`
     : 'Next: import or use each of them; no sub-sketch needed.';
 };
 

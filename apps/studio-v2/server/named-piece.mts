@@ -216,6 +216,29 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
   return source.slice(0, board.index) + piece + source.slice(board.index);
 };
 
+const TEMPLATE_KEYWORDS = new Set(['true', 'false', 'null', 'undefined', 'this', 'typeof']);
+
+/**
+ * Names the component state field that keeps a board-only part from getting a named piece: the first identifier of
+ * the part element's bindings that no `@for` or `@let` of the template declares. Returns undefined when none is found.
+ */
+export const boundStateOf = (source: string, part: string) => {
+  const name = part.split('/').at(-1) ?? part;
+  const template = TEMPLATE.exec(DEFAULT_BOARD.exec(source)?.[0] ?? '')?.[1];
+
+  if (template === undefined) return undefined;
+
+  const declared = new Set(
+    [...template.matchAll(/@for\s*\(\s*([A-Za-z_$][\w$]*)|@let\s+([A-Za-z_$][\w$]*)/gu)].map(
+      (match) => match[1] ?? match[2],
+    ),
+  );
+  const element = [...pieceElementsOf(template, name), ...mainElementOf(template)][0];
+  const identifiers = element ? expressionsOf(element.html).flatMap(identifiersOf) : [];
+
+  return identifiers.find((identifier) => !declared.has(identifier) && !TEMPLATE_KEYWORDS.has(identifier));
+};
+
 /** Writes the named piece of a merged board-only part into its file once. Returns whether it wrote one. */
 export const writeNamedPiece = (product: string, part: MergedPart) => {
   if (part.exports.some(({ isDefault }) => !isDefault)) return false;

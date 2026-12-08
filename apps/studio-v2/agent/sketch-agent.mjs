@@ -54,6 +54,7 @@ import {
   buildsOnSdk,
   hasSdkComponents,
   SDK_BASE,
+  boardEditLineOf,
   lookupLinesOf,
   lookupOutputOf,
   lookupPart,
@@ -235,20 +236,20 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   const merged = mergedNamesOf(designRoot, product).find((entry) => entry.part === target);
   if (merged && (parent === undefined || merged.isTheme))
     throw new Error(`${target} is merged: change it with edit --product ${product} --part ${target}.`);
+  if (parent !== undefined) {
+    const found = lookupPart(designRoot, product, name);
+    if (found.kind === 'board') throw new Error(boardEditLineOf(found, name));
+  }
   const look = parent === undefined ? undefined : parentLookOf(designRoot, product, parent);
   if (parent !== undefined && !look)
     throw new Error(`Parent sketch ${product}/${parent} has no picked direction: Tom picks a parent direction first.`);
 
-  let start = /** @type {{ selector?: string; styles: string; source: string } | null} */ (look);
   if (parent !== undefined) {
     const found = lookupPart(designRoot, product, name);
     if (found.kind === 'merged' || found.kind === 'theme')
       throw new Error(
         `${layer}/${name} is not missing: ${lookupLinesOf(found, name)[0]}. Use it instead of a sub-sketch.`,
       );
-    if (found.kind === 'board' && found.part !== target)
-      throw new Error(`${name} is merged as ${found.part}: pass --layer ${found.part.split('/')[0]}.`);
-    if (found.kind === 'board') start = partLookOf(join(designRoot, product, found.part, DIRECTION_ENTRY));
   }
 
   const keys = (look ? 'a' : (directions ?? 'a,b,c')).split(',');
@@ -284,8 +285,8 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       mkdirSync(dir);
       writeFileSync(
         join(dir, DIRECTION_ENTRY),
-        start
-          ? subSketchDirectionSource(start, product, sketch, key)
+        look
+          ? subSketchDirectionSource(look, product, sketch, key)
           : emptyDirectionSource(directionSelectorOf(product, sketch, key)),
       );
     }
@@ -336,10 +337,8 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   if (look) {
     console.log(
       `Sub-sketch of ${product}/${parent} (${look.target}): direction a starts as ` +
-        (start === look
-          ? `a copy of ${look.isMerged ? `the merged ${look.target} (direction ${look.direction})` : `its picked direction ${look.direction}`}. ` +
-            `Cut a down to ${target} at once (keep the parent's look, drop everything that is not this part) and run describe for a, before Tom sees the mode choice. `
-          : `the merged board of ${target}, so Tom sees the part as merged. `) +
+        `a copy of ${look.isMerged ? `the merged ${look.target} (direction ${look.direction})` : `its picked direction ${look.direction}`}. ` +
+        `Cut a down to ${target} at once (keep the parent's look, drop everything that is not this part) and run describe for a, before Tom sees the mode choice. ` +
         'Then Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c are copies of the cut-down a).',
     );
     console.log("Next: run wait in the background; it prints Tom's choice as work.");
@@ -436,12 +435,6 @@ function printLayer(designRoot, product, layer, openSketches) {
           : 'none'
       }.`,
   );
-}
-
-/** @param {string} file */
-function partLookOf(file) {
-  const source = readFileSync(file, 'utf8');
-  return { source, styles: '', selector: /selector:\s*['"`]([^'"`]+)['"`]/u.exec(source)?.[1] };
 }
 
 /** @param {string} layer @param {boolean} [isSubSketch] */
@@ -723,9 +716,8 @@ function printMergedParts(designRoot, product, ownPart) {
   const boardsOnly = parts.filter(({ part }) => part.exports.every(({ isDefault }) => isDefault));
   for (const { product: name, part } of boardsOnly)
     console.log(
-      `  ${name}/${part.part} has no named piece, nothing to import: from a parent sketch run create --parent ` +
-        `<parent> for it (the sub-sketch starts from it); else run edit --product ${name} --part ${part.part} ` +
-        'and export the piece there; the user merges the edit.',
+      `  ${name}/${part.part} has no named piece, nothing to import: run edit --product ${name} --part ${part.part} ` +
+        'and apply the note "give it inputs for use on <page or parent>"; the user merges the edit; never a sub-sketch.',
     );
   return true;
 }
@@ -877,12 +869,11 @@ function addSketchWork(work, designRoot, name, sketch) {
       .filter(({ part }) => part !== ownPart)
       .flatMap((part) => {
         const pieces = part.exports.filter(({ isDefault }) => !isDefault);
-        const [layer, partName] = part.part.split('/');
         return pieces.length
           ? pieces.map((partExport) => `${part.part} ${partExport.name}: ${importLineOf(part, partExport)}`)
           : [
-              `${part.part}: a board only, no piece to import; if the parent draws it, run create --parent ` +
-                `${sketch} --layer ${layer} --name ${partName}: the sub-sketch starts from it`,
+              `${part.part}: a board only, no piece to import; if the parent draws it, run edit --product ${name} ` +
+                `--part ${part.part} and apply the note "give it inputs for use on ${sketch}"; never a sub-sketch`,
             ];
       });
     if (openChildren.length)
