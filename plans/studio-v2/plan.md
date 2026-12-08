@@ -216,11 +216,10 @@ its sub-sketch "Suchkapsel". Steps as a state Studio must reach:
 
 Starts when Tom confirms Flow 03. Studio v2 has no discard today (see "After the flows").
 
-## Flow 04 (after Flow 09, proposal, waits for Tom)
+## Flow 04 (after Flow 09, Tom 08.12.)
 
-Flow 04 = `plans/studio/b1259/flows/04-geteilter-part.html` "Geteilter Part in mehreren Seiten". Example: a merged
-tomflix component that two or more merged parts use, for example rating-badge in film-card and in a page. The test copy
-must hold such uses. Steps as a state Studio must reach:
+Flow 04 = `plans/studio/b1259/flows/04-geteilter-part.html` "Geteilter Part in mehreren Seiten". Example (Tom 08.12.):
+tomflix rating-badge, used in film-card and in at least one more merged part. The test copy must hold such uses. Steps as a state Studio must reach:
 
 1. Tom opens the merged shared part. The part view shows it first inside each merged part that uses it, not alone. His
    note starts a change.
