@@ -8,6 +8,7 @@ import {
   designRootOf,
   directionKeysOf,
   directionSelectorOf,
+  editSelectorOf,
   emptyDirectionSource,
   isLayoutV2Sketch,
   lastRoundOf,
@@ -335,7 +336,8 @@ function editPart({ designRoot, product, part }) {
 
   cpSync(join(designRoot, product, part), join(sketchDir, 'a'), { recursive: true });
   const entry = join(sketchDir, 'a', DIRECTION_ENTRY);
-  writeText(entry, withBoardSelector(readFileSync(entry, 'utf8'), directionSelectorOf(product, sketch, 'a')));
+  const source = readFileSync(entry, 'utf8');
+  writeText(entry, withBoardSelector(source, editSelectorOf(product, sketch, source)));
   const notes = openPartNotesOf(designRoot, product, part);
   const addressedAt = new Date().toISOString();
   for (const { id, note } of notes)
@@ -343,14 +345,15 @@ function editPart({ designRoot, product, part }) {
       ...note,
       addressed: { by: 'agent', reason: 'edit', addressedAt },
     });
-  writeJson(join(sketchDir, 'sketch.json'), {
+  const json = {
     target: part,
     status: 'in progress',
     createdAt: addressedAt,
     rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
     variantInfo: { a: { round: 'r1', note: '' } },
     change: { part, notes: notes.map(({ id }) => id) },
-  });
+  };
+  writeJson(join(sketchDir, 'sketch.json'), json);
 
   console.log(`Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is a copy of it.`);
   for (const { note } of notes) console.log(`The user's note on ${part}: ${JSON.stringify(note.text)}`);
@@ -359,7 +362,7 @@ function editPart({ designRoot, product, part }) {
   console.log(
     notes.length
       ? `Next: the user chooses in Studio how the change goes on; keep wait running, it hands out the choice.`
-      : `Next: edit a in ${sketchDir}, then run ready --product ${product} --sketch ${sketch}; the user merges it in Studio.`,
+      : `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`,
   );
 }
 
@@ -449,7 +452,7 @@ function openWork({ designRoot, product }) {
               `the user's notes ${asked} (each starts as the merged ${json.change.part}) and run describe for each. `) +
             'Keep every input and switch the part has; add a switch only for a state the change brings. Studio ' +
             'shows the merged part before and the direction after side by side, and on ready lists only the ' +
-            'switch cases whose render changes. Then run ready.',
+            `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}`,
         );
       } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
         const openChildren = openChildrenOf(designRoot, name, sketch);
@@ -479,7 +482,7 @@ function openWork({ designRoot, product }) {
             `Parent ${label} mode work-out: every sub-sketch is merged. Work out the picked direction ${picked} ` +
               `in ${join(dir, picked)}: replace each inline drawing of a merged part by an import of it, ` +
               `declare \`export const switches\` over the part's real inputs (same as a worked sub-sketch; colour ` +
-              `is never a switch), then run ready. Merged parts:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`,
+              `is never a switch). ${readyStepOf(dir, json, name, sketch)} Merged parts:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`,
           );
       } else if (json.mode && json.status !== 'ready') {
         const keys = directionKeysOf(dir, json);
@@ -498,7 +501,8 @@ function openWork({ designRoot, product }) {
                 'the board, and declare them next to the board as ' +
                 "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
                 '(keys are its real inputs; colour is never a switch, it comes from the theme). ' +
-                'Studio shows one switch per key; ready refuses while a combination fails to render. Then run ready.'
+                'Studio shows one switch per key; ready refuses while a combination fails to render. ' +
+                readyStepOf(dir, json, name, sketch)
             : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions ` +
                 `in the parent's look (${board ? `a ${start}; the others start as` : 'each starts as'} a copy of the ` +
                 "parent's pick: cut it down to this part) and run describe for each; then flow 01 rounds as notes arrive.",
@@ -673,17 +677,49 @@ function requireDescriptions(sketchDir, product, sketch) {
   const file = join(sketchDir, 'sketch.json');
   if (!existsSync(file)) return;
 
-  const json = /** @type {SketchJson} */ (readJson(file));
-  const missing = readyKeysOf(sketchDir, json).filter((key) => {
-    const info = json.variantInfo?.[key];
-    return !(info?.description && info.cost);
-  });
+  const missing = undescribedKeysOf(sketchDir, /** @type {SketchJson} */ (readJson(file)));
   if (!missing.length) return;
 
   throw new Error(
-    `Direction ${missing.join(', ')} has no description and cost. Run for each: describe --product ${product} ` +
-      `--sketch ${sketch} --direction <key> --description "<one sentence: the idea>" --cost "<what building it takes>".`,
+    `Direction ${missing.join(', ')} has no description and cost. Run for each: ${describeCommandOf(product, sketch)}.`,
   );
+}
+
+/**
+ * @param {string} sketchDir
+ * @param {SketchJson} json
+ */
+function undescribedKeysOf(sketchDir, json) {
+  return readyKeysOf(sketchDir, json).filter((key) => {
+    const info = json.variantInfo?.[key];
+    return !(info?.description && info.cost);
+  });
+}
+
+/**
+ * @param {string} product
+ * @param {string} sketch
+ */
+function describeCommandOf(product, sketch) {
+  return (
+    `describe --product ${product} --sketch ${sketch} --direction <key> ` +
+    '--description "<one sentence: the idea>" --cost "<what building it takes>"'
+  );
+}
+
+/**
+ * @param {string} sketchDir
+ * @param {SketchJson} json
+ * @param {string} product
+ * @param {string} sketch
+ */
+function readyStepOf(sketchDir, json, product, sketch) {
+  const missing = undescribedKeysOf(sketchDir, json);
+  const ready = `ready --product ${product} --sketch ${sketch}`;
+
+  return missing.length
+    ? `Then run for ${missing.join(', ')}: ${describeCommandOf(product, sketch)}; then run ${ready}.`
+    : `Then run ${ready}.`;
 }
 
 /** @param {ReadyOptions} options */

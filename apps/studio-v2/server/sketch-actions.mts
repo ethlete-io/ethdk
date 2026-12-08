@@ -275,14 +275,25 @@ export const writePartNote = (options: {
   return { ok: true };
 };
 
+const boardSelectorOf = (source: string) => {
+  const board = source.search(/\bexport\s+default\s+class\b/u);
+
+  return board < 0 ? undefined : [...source.slice(0, board).matchAll(/selector:\s*['"`]([^'"`]+)['"`]/gu)].at(-1)?.[1];
+};
+
+/** The board selector of an edit sketch's copy of a merged part, never the merged board's own. */
+export const editSelectorOf = (product: string, sketch: string, mergedSource: string) => {
+  const selector = directionSelectorOf(product, sketch, 'a');
+
+  return selector === boardSelectorOf(mergedSource) ? directionSelectorOf(product, `${sketch}-edit`, 'a') : selector;
+};
+
 /**
  * The board's selector in a part's source renamed to `selector`: the selector of the component that is the default
  * export. Named pieces keep theirs, other parts use them by tag.
  */
 export const withBoardSelector = (source: string, selector: string) => {
-  const board = source.search(/\bexport\s+default\s+class\b/u);
-  const own =
-    board < 0 ? undefined : [...source.slice(0, board).matchAll(/selector:\s*['"`]([^'"`]+)['"`]/gu)].at(-1)?.[1];
+  const own = boardSelectorOf(source);
 
   if (!own) return source;
 

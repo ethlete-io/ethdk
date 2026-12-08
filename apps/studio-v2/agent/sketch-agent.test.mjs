@@ -18,6 +18,7 @@ import {
   startRound,
   writeFileMaking,
   writeNote,
+  writePartNote,
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { tokenProblemsOf } from '../server/sketch-ready.mts';
@@ -662,6 +663,59 @@ test('edit opens a one-direction edit sketch of a merged part; its merge lists t
   assert.doesNotMatch(created, /import FoundationsLogoPart from/u);
   assert.doesNotMatch(created, /has no named piece/u);
   assert.match(succeeds(project, '--help'), /edit --product <p> --part <layer>\/<name>/u);
+});
+
+test('a second edit of a merged part: the copy gets its own selector and the hand-out names the describe ready asks for', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const part = 'components/film-card';
+  const partDir = join(designRoot, product, part);
+  const mergedSelector = 'et-variant-tomflix-components-film-card-a';
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(
+    join(partDir, DIRECTION_ENTRY),
+    `@Component({ selector: '${mergedSelector}', template: '<h3>Film</h3>' })\nexport default class FilmCard {}\n`,
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+  const write = writeFileMaking;
+  assert.deepEqual(writePartNote({ designRoot, product, part, text: 'Der Titel wird fett.', write }), { ok: true });
+
+  const editSketch = 'components-film-card';
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const copy = readFileSync(join(sketchDirOf(designRoot, product, editSketch), 'a', DIRECTION_ENTRY), 'utf8');
+  const copySelector = /selector: '([^']+)'/u.exec(copy)?.[1];
+  assert.notEqual(copySelector, mergedSelector);
+  assert.equal(copySelector, 'et-variant-tomflix-components-film-card-edit-a');
+
+  const identity = { designRoot, product, sketch: editSketch, write };
+  assert.deepEqual(chooseSubSketchMode({ ...identity, mode: 'work-out' }), { ok: true });
+  const handOut = () =>
+    succeeds(project, 'open', '--product', product)
+      .split('\n')
+      .find((line) => line.startsWith(`Change ${product}/${editSketch} mode work-out`));
+  const ready = run(project, 'ready', '--product', product, '--sketch', editSketch);
+  assert.equal(ready.status, 1);
+  assert.match(ready.stderr, /Direction a has no description and cost/u);
+  assert.match(
+    handOut(),
+    /Then run for a: describe --product tomflix --sketch components-film-card --direction <key> .*; then run ready --product tomflix --sketch components-film-card\.$/u,
+  );
+
+  succeeds(
+    project,
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    editSketch,
+    '--direction',
+    'a',
+    '--description',
+    'Fett',
+    '--cost',
+    'Eine Zeile',
+  );
+  assert.match(handOut(), /Then run ready --product tomflix --sketch components-film-card\.$/u);
+  assert.doesNotMatch(handOut(), /describe --product/u);
 });
 
 test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode once', (t) => {
