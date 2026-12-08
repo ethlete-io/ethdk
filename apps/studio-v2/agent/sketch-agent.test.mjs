@@ -959,6 +959,16 @@ test('a note that asks for an SDK change is quoted directly above the hint that 
   assert.ok(!/--component \S+ after edit/u.test(lines[at]), lines[at]);
 });
 
+test('the wait line of a part note names lookup for the SDK control the note names', (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  rmSync(notesDirOf(designRoot, product), { recursive: true, force: true });
+  const text = 'Neben der Wertung fehlt ein Knopf "Bewerten" (SDK-Knopf et-button): gefüllt, und gedrückt.';
+  writePartNote({ designRoot, product, part, text, write: writeFileMaking });
+
+  const out = succeeds(project, 'wait', '--product', product, '--once');
+  assert.ok(new RegExp(`lookup --product ${product} et-button and use the line it prints`, 'u').test(out), out);
+});
+
 test("the describe step names the user's language", (t) => {
   const { project } = copyProject(t);
   succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'hero');

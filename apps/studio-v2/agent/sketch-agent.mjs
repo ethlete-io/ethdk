@@ -90,9 +90,18 @@ const NEW_STATE_SWITCH_TEXT =
 const scriptPath = fileURLToPath(import.meta.url);
 
 /** @param {string} product */
-const newControlTextOf = (product) =>
-  `A control the notes add (a button, an input, a toggle) comes from lookup: run node ${scriptPath} ` +
-  `lookup --product ${product} <name> and use the line it prints, never a plain HTML control.`;
+/**
+ * @param {string} product
+ * @param {string[]} [noteTexts]
+ */
+const newControlTextOf = (product, noteTexts = []) => {
+  const named = [...new Set(noteTexts.flatMap((text) => text.match(/\bet-[a-z][a-z0-9-]*/gu) ?? []))];
+
+  return (
+    `A control the notes add (a button, an input, a toggle) comes from lookup: run node ${scriptPath} ` +
+    `lookup --product ${product} ${named.length ? named.join(' ') : '<name>'} and use the line it prints, never a plain HTML control.`
+  );
+};
 const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 
 const layers = ['foundations', 'components', 'elements', 'pages'];
@@ -789,7 +798,7 @@ function openWork(options) {
         work.set(
           `part note ${name} ${id}`,
           `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}: ` +
-            `run node ${scriptPath} edit --product ${name} --part ${part}` +
+            `run node ${scriptPath} edit --product ${name} --part ${part}. ${newControlTextOf(name, [note.text])}` +
             (sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)])
               ? `.\nAfter edit: ${sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)])}`
               : ''),
@@ -844,7 +853,7 @@ function addSketchWork(work, designRoot, name, sketch) {
         : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
           `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
           `(each starts as the merged ${json.change.part}) and run describe for each. `) +
-        `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name)} ` : ''}${NEW_STATE_SWITCH_TEXT} Studio ` +
+        `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} Studio ` +
         'shows the merged part before and the direction after side by side, and on ready lists only the ' +
         `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
         (json.waitsFor
@@ -966,7 +975,7 @@ function addSketchWork(work, designRoot, name, sketch) {
       .join(', ');
     work.set(
       `note ${label} ${id}`,
-      `Note ${label} ${round} ${id} direction ${direction} folder ${folders} ${JSON.stringify(note.text)}. ${newControlTextOf(name)}`,
+      `Note ${label} ${round} ${id} direction ${direction} folder ${folders} ${JSON.stringify(note.text)}. ${newControlTextOf(name, [note.text])}`,
     );
   }
 }
