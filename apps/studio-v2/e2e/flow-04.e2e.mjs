@@ -13,8 +13,9 @@ import { designRootOf, partHashOf, readJson, sketchDirOf } from '../server/sketc
 const usersFirstCase = 'merged rating-badge opens in its users before the note';
 const sharedChangeCase = 'a shared base-case change offers three directions with one or two users';
 const userGridCase = "a shared part's round shows each direction inside every user";
+const pickCase = 'picking one direction of a shared part works out only that direction';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![usersFirstCase, sharedChangeCase, userGridCase].includes(values.case))
+if (values.case && ![usersFirstCase, sharedChangeCase, userGridCase, pickCase].includes(values.case))
   throw new Error(`Unknown Flow 04 case: ${values.case}`);
 
 let project = '';
@@ -268,6 +269,60 @@ const playUserGrid = (kept) => async (page, base) => {
   }
 };
 
+const playPick = (kept) => async (page, base) => {
+  const dir = sketchDirOf(designRoot, product, sketch);
+  const sketchFile = join(dir, 'sketch.json');
+  const label = `${kept.length} user(s)`;
+  const keysNow = () => Object.keys(readJson(sketchFile).variantInfo).sort();
+
+  await openPart(page, base);
+  await saveNote(page);
+  agent('edit', '--product', product, '--part', part);
+  await page.locator('[data-open-change]').click();
+  await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
+  await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
+  agent('wait', '--once', '--product', product);
+
+  const grid = page.locator('[data-user-round]');
+  const rows = grid.locator('[data-user-row]');
+  await expect(rows).toHaveCount(3);
+  await rows.nth(1).getByRole('button', { name: 'Auswählen' }).click();
+  await expect.poll(() => readJson(sketchFile).direction?.variant, { message: `${label}: b is picked` }).toBe('b');
+  const picked = readJson(sketchFile);
+  assert.equal(picked.mode, 'work-out', `${label}: the pick starts the work-out`);
+  assert.equal(picked.status, 'in progress', `${label}: the pick waits for the worked-out direction`);
+  assert.deepEqual(keysNow(), ['a', 'b', 'c'], `${label}: the pick draws no new directions`);
+
+  await expect(rows, `${label}: only the picked direction stays in the grid`).toHaveCount(1);
+  await expect(rows.first()).toHaveAttribute('data-user-row', 'b');
+  await expect(rows.first().locator('[data-picked]').first()).toHaveText('gewählt');
+  await expect(grid.getByRole('button', { name: 'Auswählen' })).toHaveCount(0);
+  await expect(
+    rows.first().locator('et-direction-cell [data-sk-head-name]'),
+    `${label}: b keeps one column per user`,
+  ).toHaveText(kept);
+  await expect(page.locator('[data-unchosen] summary')).toHaveText('a, c nicht gewählt');
+
+  const work = agent('wait', '--once', '--product', product);
+  const line = work.split('\n').find((entry) => entry.startsWith(`Change ${product}/${sketch} mode work-out`));
+  assert.ok(line, `${label}: wait hands out the work-out ${work}`);
+  assert.ok(line.includes(`work out only direction b in ${join(dir, 'b')}`), `${label}: ${line}`);
+  assert.ok(!line.includes(join(dir, 'a')) && !line.includes(join(dir, 'c')), `${label}: ${line}`);
+
+  const noted = await page.evaluate(
+    (body) => fetch('/api/note', { method: 'POST', body: JSON.stringify(body) }).then((response) => response.ok),
+    { product, sketch, direction: 'b', text: 'Etwas kleiner.' },
+  );
+  assert.ok(noted, `${label}: a note on b`);
+  agent('round', '--product', product, '--sketch', sketch);
+  const next = readJson(sketchFile);
+  assert.deepEqual(keysNow(), ['a', 'b', 'c', 'd'], `${label}: the next round draws only one direction`);
+  assert.deepEqual([next.variantInfo.d.round, next.variantInfo.d.from], ['r2', 'b']);
+  const nextRows = page.locator('[data-round="r2"] [data-user-row]');
+  await expect(nextRows, `${label}: the next round shows d only`).toHaveCount(1);
+  await expect(nextRows.first().locator('et-direction-cell [data-sk-head-name]')).toHaveText(kept);
+};
+
 const runs = [
   ...(!values.case || values.case === usersFirstCase ? [{ name: usersFirstCase, play: playUsersFirst }] : []),
   ...(!values.case || values.case === sharedChangeCase
@@ -287,6 +342,12 @@ const runs = [
     ? [
         { name: `${userGridCase} (two)`, play: playUserGrid(users) },
         { name: `${userGridCase} (one)`, play: playUserGrid([users[0]]), prepare: () => keepOnlyUser(users[0]) },
+      ]
+    : []),
+  ...(!values.case || values.case === pickCase
+    ? [
+        { name: `${pickCase} (two)`, play: playPick(users) },
+        { name: `${pickCase} (one)`, play: playPick([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
 ];

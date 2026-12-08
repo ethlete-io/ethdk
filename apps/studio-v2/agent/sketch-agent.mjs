@@ -962,14 +962,18 @@ function addSketchWork(work, designRoot, name, sketch) {
     const keys = directionKeysOf(dir, json);
     const notes = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
     const asked = json.change.notes.map((id) => JSON.stringify(notes.get(id) ?? '')).join(', ');
+    const picked = json.mode === 'work-out' ? json.direction?.variant : undefined;
     work.set(
-      `mode ${label} ${json.mode}${json.sdkMerged ? ` sdk ${json.sdkMerged.at}` : ''}`,
-      (json.mode === 'work-out'
-        ? `Change ${label} mode work-out: ${asked ? `apply the user's notes ${asked} to` : 'work out'} ` +
-          `direction a in ${join(dir, 'a')} (a starts as the merged ${json.change.part}). `
-        : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
-          `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
-          `(each starts as the merged ${json.change.part}) and run describe for each. `) +
+      `mode ${label} ${json.mode}${picked ? ` ${picked}` : ''}${json.sdkMerged ? ` sdk ${json.sdkMerged.at}` : ''}`,
+      (picked
+        ? `Change ${label} mode work-out: the user picked direction ${picked}: work out only direction ${picked} ` +
+          `in ${join(dir, picked)}${asked ? ` for the user's notes ${asked}` : ''}; draw no other direction. `
+        : json.mode === 'work-out'
+          ? `Change ${label} mode work-out: ${asked ? `apply the user's notes ${asked} to` : 'work out'} ` +
+            `direction a in ${join(dir, 'a')} (a starts as the merged ${json.change.part}). `
+          : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
+            `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
+            `(each starts as the merged ${json.change.part}) and run describe for each. `) +
         `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} Studio ` +
         'shows the merged part before and the direction after side by side, and on ready lists only the ' +
         `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +

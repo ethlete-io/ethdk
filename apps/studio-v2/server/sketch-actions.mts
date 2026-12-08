@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { changeSkipsModeChoice, partImportPathOf } from './merged-parts.mts';
+import { changeSkipsModeChoice, mergedPartUsersOf, partImportPathOf } from './merged-parts.mts';
 import { writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 
@@ -454,13 +454,16 @@ export const startRound = (options: {
 
   if (notes.length === 0) return refuse('Eine neue Runde braucht eine Notiz.');
 
+  const pick = json.change && json.mode === 'work-out' ? json.direction?.variant : undefined;
   const sources = options.from?.length
     ? options.from
-    : roundSourcesOf(
-        json,
-        keys,
-        notes.map(({ note }) => note),
-      );
+    : pick
+      ? [pick]
+      : roundSourcesOf(
+          json,
+          keys,
+          notes.map(({ note }) => note),
+        );
 
   if (sources.some((source) => !keys.includes(source))) return refuse('Diese Richtung gibt es nicht.');
 
@@ -470,7 +473,9 @@ export const startRound = (options: {
   const free = 'abcdefghijklmnopqrstuvwxyz'.split('').filter((key) => !keys.includes(key));
   const lastRoundSize = keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).length;
   const holdsRoundNote = notes.some(({ note }) => Boolean(note.sketch?.round));
-  const count = Math.max(sources.length, lastRoundSize, holdsRoundNote ? minRoundDirections : 0);
+  const count = pick
+    ? sources.length
+    : Math.max(sources.length, lastRoundSize, holdsRoundNote ? minRoundDirections : 0);
 
   if (free.length < count) return refuse('Dieser Sketch hat keinen Platz für weitere Richtungen.');
 
@@ -524,7 +529,10 @@ export const startRound = (options: {
   return { ok: true };
 };
 
-/** Records the direction the user picked; only a direction of the last round can be picked, and nothing merges yet. */
+/**
+ * Records the direction the user picked; only a direction of the last round can be picked, and nothing merges yet. A
+ * pick among the three directions of a change to a part other merged parts use starts the work-out of that direction.
+ */
 export const pickDirection = (options: {
   designRoot: string;
   product: string;
@@ -543,9 +551,15 @@ export const pickDirection = (options: {
   if (roundOf(json, options.direction) !== lastRoundOf(json))
     return refuse('Nur eine Richtung der letzten Runde kann gewählt werden.');
 
+  const direction = { variant: options.direction, decidedAt: new Date().toISOString() };
+  const worksOut =
+    json.change &&
+    json.mode === 'three-directions' &&
+    Boolean(mergedPartUsersOf(options.designRoot, options.product).get(json.change.part)?.length);
+
   options.write(
     file,
-    jsonText({ ...json, direction: { variant: options.direction, decidedAt: new Date().toISOString() } }),
+    jsonText(worksOut ? { ...json, direction, mode: 'work-out', status: 'in progress' } : { ...json, direction }),
   );
 
   return { ok: true };

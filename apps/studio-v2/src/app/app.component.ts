@@ -654,9 +654,14 @@ export class AppComponent {
   }
 
   protected unchosenDirections(sketch: SketchSummary, round: string) {
+    const picked = sketch.directions.find((direction) => direction.key === sketch.picked);
+
+    if (sketch.change && sketch.mode === 'work-out' && picked?.round === round)
+      return sketch.directions
+        .filter((direction) => direction.round === round && direction.key !== picked.key)
+        .map((direction) => direction.key);
     if (!sketch.parent || sketch.mode !== 'work-out' || round !== sketch.rounds[0]?.key) return [];
 
-    const picked = sketch.directions.find((direction) => direction.key === sketch.picked);
     const kept = picked?.round === round ? picked.key : 'a';
 
     return sketch.directions
