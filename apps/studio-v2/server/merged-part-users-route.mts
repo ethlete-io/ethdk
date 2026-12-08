@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite';
-import { mergedPartValueUsersOf } from './merged-part-users.mts';
+import { mergedPartUsersOf } from './merged-parts.mts';
 import { designRootOf } from './sketch-actions.mts';
 
 const isIdentifier = (value: string) => /^[\w.-]+$/u.test(value) && value !== '.' && value !== '..';
@@ -22,7 +22,7 @@ export const mergedPartUsersRoute = (projectRoot: string): Plugin => ({
         return res.end(JSON.stringify({ reason: 'Ungültige Anfrage.' }));
       }
 
-      const users = mergedPartValueUsersOf(designRoot, product).get(part) ?? [];
+      const users = mergedPartUsersOf(designRoot, product).get(part) ?? [];
       res.end(JSON.stringify({ product, part, users }));
     });
   },

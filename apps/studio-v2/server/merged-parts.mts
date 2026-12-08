@@ -117,7 +117,25 @@ export const mergedPartsOf = (designRoot: string, product: string): MergedPart[]
         ],
   );
 
-/** Maps each merged part of a product to the other merged parts that import it through `@design/<layer>/<part>`. */
+const hasValueImport = (clause: ts.ImportClause | undefined) => {
+  if (!clause) return true;
+  if (clause.isTypeOnly) return false;
+
+  const bindings = clause.namedBindings;
+
+  return (
+    !!clause.name ||
+    !bindings ||
+    ts.isNamespaceImport(bindings) ||
+    !bindings.elements.length ||
+    bindings.elements.some((element) => !element.isTypeOnly)
+  );
+};
+
+/**
+ * Maps each merged part of a product to the other merged parts that import a value from it through
+ * `@design/<layer>/<part>`; a type-only import does not make a user.
+ */
 export const mergedPartUsersOf = (designRoot: string, product: string): Map<string, string[]> => {
   const parts = mergedNamesOf(designRoot, product);
   const usersByPart = new Map<string, string[]>(parts.map(({ part }) => [part, []]));
@@ -129,7 +147,12 @@ export const mergedPartUsersOf = (designRoot: string, product: string): Map<stri
     const importedParts = new Set<string>();
 
     for (const statement of source.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      if (
+        !ts.isImportDeclaration(statement) ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        !hasValueImport(statement.importClause)
+      )
+        continue;
 
       const match = PART_IMPORT.exec(statement.moduleSpecifier.text);
 

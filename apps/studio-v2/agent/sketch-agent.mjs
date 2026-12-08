@@ -48,10 +48,10 @@ import {
   hasOnlyBaseCase,
   importLineOf,
   mergedNamesOf,
+  mergedPartUsersOf,
   mergedPartsOf,
   sdkImportLineOf,
 } from '../server/merged-parts.mts';
-import { mergedPartValueUsersOf } from '../server/merged-part-users.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 import {
   buildsOnSdk,
@@ -1450,7 +1450,7 @@ async function main(argv) {
       /** @type {[string, ReturnType<typeof lookupPart>][]} */
       const looked = positionals.map((name) => [name, lookupPart(designRoot, product, name)]);
       const usersByPart = looked.some(([, found]) => 'part' in found)
-        ? mergedPartValueUsersOf(designRoot, product)
+        ? mergedPartUsersOf(designRoot, product)
         : new Map();
       for (const line of lookupOutputOf(looked, usersByPart)) console.log(line);
       break;
