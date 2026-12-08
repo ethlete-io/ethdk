@@ -776,16 +776,32 @@ test('edit, wait and the work-out line name the SDK components of the part and t
     write: writeFileMaking,
   });
   assert.deepEqual(mode, { ok: true });
-  const workOut = succeeds(project, 'open', '--product', product)
-    .split('\n')
-    .find((line) => line.includes('mode work-out'));
-  assert.ok(workOut?.includes('[et-button]') && workOut.includes(sdkChange), workOut);
-  assert.ok(workOut.includes('Work the change in the product at once') && !workOut.includes('waits for'), workOut);
+  const opened = succeeds(project, 'open', '--product', product);
+  const workOut = opened.slice(opened.indexOf('Change '));
+  assert.ok(workOut.includes('[et-button]') && workOut.includes(sdkChange), workOut);
+  assert.ok(workOut.includes('otherwise work the change in the product') && !workOut.includes('waits for'), workOut);
   assert.equal(
     readJson(join(sketchDirOf(designRoot, product, 'components-produktkachel'), 'sketch.json')).waitsFor,
     undefined,
   );
   assert.equal(readDesign(project).sketches.find(({ id }) => id === 'components-produktkachel')?.waitsFor, null);
+});
+
+test('a note that asks for an SDK change is quoted directly above the hint that makes it the pick', (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  rmSync(notesDirOf(designRoot, product), { recursive: true, force: true });
+  const text =
+    'Ändere den Knopf im SDK (et-button): nicht mehr gefüllt, sondern eine Pille mit Umriss; gedrückt mit Stern und Ring.';
+  writePartNote({ designRoot, product, part, text, write: writeFileMaking });
+  const hint =
+    'If this note asks to change [et-button] in the SDK, run sdk-change first; otherwise work the change in the product.';
+
+  const lines = succeeds(project, 'wait', '--product', product, '--once').split('\n');
+  const at = lines.findIndex((line) => line.includes('If this note asks'));
+  assert.ok(at > 0, lines.join('\n'));
+  assert.ok(lines[at - 1]?.includes(JSON.stringify(text)), lines.join('\n'));
+  assert.ok(lines[at]?.includes(hint) && lines[at].includes('sdk-change --product'), lines[at]);
+  assert.ok(!lines.join('\n').includes('only when the user asks'), lines.join('\n'));
 });
 
 test('the work-out and three-directions lines of an edit without a note name no notes', (t) => {

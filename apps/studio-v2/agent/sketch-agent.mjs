@@ -94,7 +94,7 @@ The project defaults to the current directory. A product is a folder under
   ready --product <p> --sketch <id>
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
   edit --product <p> --part <layer>/<name>
-  sdk-change --product <p> --part <layer>/<name> --component <name>   (only when the user asks; needs STUDIO_V2_SDK)
+  sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs STUDIO_V2_SDK)
 
 A part of a sketch that does not exist yet becomes a sub-sketch only when lookup says it is missing:
 look up each part first, reuse a merged part or an @ethlete/components piece by import, and
@@ -120,8 +120,8 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
    the user merges it in Studio. Never edit a merged part's folder directly.
    A note the user writes on a merged part arrives through wait with its edit command;
    after edit, wait hands out how the user wants the change worked.
-   edit and wait name the SDK components the part uses. Work the change in the product at once;
-   only when the user asks to change one of them in the SDK, run sdk-change: it opens a
+   edit and wait name the SDK components the part uses. If the note asks to change one of them in
+   the SDK, run sdk-change first; otherwise work the change in the product. sdk-change opens a
    three-direction sketch of that component in the SDK checkout, and the product change waits for it.
    Import project images and SVGs with import url from '@assets/<file>' (files in
    .ethlete/design/<product>/assets/; also ?raw); never draw a gradient stand-in.
@@ -424,16 +424,19 @@ function printNamedPieceRule(layer, isSubSketch = false) {
  * @param {string} designRoot
  * @param {string} product
  * @param {string} part
+ * @param {string[]} [quotedNotes] the user's notes, quoted directly above the hint
  */
-function sdkChangeHintOf(designRoot, product, part) {
+function sdkChangeHintOf(designRoot, product, part, quotedNotes = []) {
   if (!buildsOnSdk(designRoot, product)) return '';
   const used = sdkComponentsOf(designRoot, product, part);
   if (!used.length) return '';
   const names = used.map(({ name }) => name);
   const listed = used.map(({ selector, className }) => (className ? `${selector} (${className})` : selector));
+  const quote = quotedNotes.length ? `The user's note: ${quotedNotes.join(', ')}\n` : '';
   return (
-    `SDK components in ${product}/${part}: ${listed.join(', ')}. Work the change in the product at once; only ` +
-    `when the user asks to change one of them in the SDK, run node ${scriptPath} sdk-change --product ${product} ` +
+    `${quote}SDK components in ${product}/${part}: ${listed.join(', ')}. ` +
+    `If this note asks to change ${used.map(({ selector }) => selector).join(' or ')} in the SDK, run sdk-change first; ` +
+    `otherwise work the change in the product. node ${scriptPath} sdk-change --product ${product} ` +
     `--part ${part} --component ${names.length === 1 ? names[0] : `<one of ${names.join(', ')}>`}`
   );
 }
@@ -756,7 +759,9 @@ function openWork(options) {
           `part note ${name} ${id}`,
           `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}: ` +
             `run node ${scriptPath} edit --product ${name} --part ${part}` +
-            (sdkChangeHintOf(designRoot, name, part) ? `. ${sdkChangeHintOf(designRoot, name, part)} after edit` : ''),
+            (sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)])
+              ? `.\n${sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)])} after edit`
+              : ''),
         );
 
     for (const sketch of subdirectories(join(designRoot, name, 'sketches')))
@@ -815,8 +820,8 @@ function addSketchWork(work, designRoot, name, sketch) {
           ? ` It waits for the SDK change ${json.waitsFor.product}/${json.waitsFor.sketch}: the user merges it first.`
           : json.sdkMerged
             ? ` ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}: draw the after state with it.`
-            : sdkChangeHintOf(designRoot, name, json.change.part)
-              ? ` ${sdkChangeHintOf(designRoot, name, json.change.part)}.`
+            : sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])
+              ? `\n${sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])}.`
               : ''),
     );
   } else if (json.change && json.sdkMerged && json.status !== 'ready') {
