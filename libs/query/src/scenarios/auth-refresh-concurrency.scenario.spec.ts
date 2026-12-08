@@ -72,6 +72,45 @@ describe('auth refresh with several requests in flight', () => {
     c.destroy();
   });
 
+  it('secure queries started while a refresh is in flight send the new token once its response lands', async () => {
+    const s = scenario();
+    const auth = s.auth();
+
+    s.api.protect('/secure/**');
+    s.api.on('GET', '/secure/:id', ({ params }) => ({ body: { id: params['id'] } }));
+    s.api.once('POST', '/auth/refresh', () => tokenPair(300));
+
+    const getA = createSecureGetQuery(s.clientRef, auth.ref)<Item>('/secure/a');
+    const getB = createSecureGetQuery(s.clientRef, auth.ref)<Item>('/secure/b');
+
+    const c = s.consumer();
+    c.run(() => auth.queries.login.execute({ body: {} }));
+    await s.settle();
+    const tokenAtLogin = auth.accessToken();
+
+    s.run(() => auth.queries.refresh.execute({ body: { token: auth.refreshToken()! } }));
+    s.tick(50);
+
+    const a = c.run(() => getA());
+    const b = c.run(() => getB());
+    s.tick(50);
+    expect(s.api.requestCount('GET', '/secure/a')).toBe(0);
+
+    await settleCascade(s);
+
+    const newToken = auth.accessToken();
+    expect(newToken).not.toBe(tokenAtLogin);
+
+    for (const path of ['/secure/a', '/secure/b']) {
+      const sent = s.api.requests.filter((r) => r.path === path);
+      expect(sent.map((r) => r.headers.get('Authorization'))).toEqual([`Bearer ${newToken}`]);
+    }
+
+    expect(a.response()).toEqual({ id: 'a' });
+    expect(b.response()).toEqual({ id: 'b' });
+    c.destroy();
+  });
+
   it('a refresh that fails while three 401s wait on it runs onRefreshFailure once, logs out once and retries nothing', async () => {
     const s = scenario();
     let failures = 0;

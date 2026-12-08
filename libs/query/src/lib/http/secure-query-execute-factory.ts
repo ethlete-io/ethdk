@@ -280,6 +280,15 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
           return toObservable(query.isAlive, { injector: options.deps.injector }).pipe(
             filter((isAlive) => !isAlive),
             filter(() => !!query.error() || !!query.response()),
+            take(1),
+            // The provider applies a settled auth query's tokens in its own effect, which may run
+            // after this one; without this a query waiting on a refresh sends the token it replaces.
+            switchMap(() =>
+              toObservable(options.authProvider.executionState, { injector: options.deps.injector }).pipe(
+                filter((state) => state?.state !== 'loading'),
+                take(1),
+              ),
+            ),
             map(() => query),
           );
         }),
