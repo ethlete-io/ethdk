@@ -85,6 +85,7 @@ const sameEntries = (a: string[], b: string[]) =>
                   size="sm"
                   variant="outline"
                   color="surface"
+                  pressedColor="brand"
                 >
                   {{ value }}
                 </button>

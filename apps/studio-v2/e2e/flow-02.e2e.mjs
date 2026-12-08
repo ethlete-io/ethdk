@@ -169,6 +169,16 @@ const workOutSwitches = async (page, { product, child }, index) => {
       .getAttribute('aria-pressed')) === 'true',
     `${product} ${sketch}: each switch starts at the input's default, not at its first value`,
   );
+  const pressedBackground = await cell
+    .locator('[data-switch="disabled"]')
+    .getByRole('button', { name: 'false' })
+    .evaluate((button) => getComputedStyle(button).backgroundColor);
+  const channels = pressedBackground.match(/[\d.]+/g).slice(0, 3).map(Number);
+  const scale = pressedBackground.startsWith('color(') ? 1 : 255;
+  expect(
+    (Math.max(...channels) - Math.min(...channels)) / scale > 0.15,
+    `${product} ${sketch}: the pressed switch value uses the accent, not grey (${pressedBackground})`,
+  );
   await cell.locator('[data-switch="variant"]').getByRole('button', { name: 'tonal' }).click();
   await waitFor(async () => (await look.innerText()) === 'tonal an', `${product} ${sketch}: flipping variant`);
   expect(true, `${product} ${sketch}: flipping variant to tonal changes the render`);
