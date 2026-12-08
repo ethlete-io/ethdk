@@ -58,18 +58,28 @@ import { ButtonComponent } from '@ethlete/components';
 export const switches = { variant: ['filled', 'tonal'], disabled: [true, false] } as const;
 
 @Component({
-  selector: 'et-variant-${product}-switch-a',
-  imports: [ButtonComponent],
-  template: '<p class="switch-look">{{ label() }}</p><div class="sized"><button et-button type="button" size="xs">x</button><button et-button type="button" size="sm">x</button><button et-button type="button" size="md">x</button><button et-button type="button" size="lg">x</button><button et-button type="button" size="xl">x</button></div>',
-  styles: \`.switch-look { padding: 12px; } et-variant-${product}-switch-a { display: block; }\`,
+  selector: 'et-${product}-switch',
+  template: '<p class="switch-look">{{ label() }}</p>',
+  styles: \`.switch-look { padding: 12px; }\`,
 })
-export default class DirectionComponent {
+export class SwitchPiece {
   readonly variant = input<'filled' | 'tonal'>('filled');
   readonly disabled = input(false);
   protected label = computed(() => {
     ${broken ? "if (this.variant() === 'tonal' && this.disabled()) throw new Error('tonal kann nicht aus sein');" : ''}
     return \`\${this.variant()} \${this.disabled() ? 'aus' : 'an'}\`;
   });
+}
+
+@Component({
+  selector: 'et-variant-${product}-switch-a',
+  imports: [ButtonComponent, SwitchPiece],
+  template: '<et-${product}-switch [variant]="variant()" [disabled]="disabled()" /><div class="sized"><button et-button type="button" size="xs">x</button><button et-button type="button" size="sm">x</button><button et-button type="button" size="md">x</button><button et-button type="button" size="lg">x</button><button et-button type="button" size="xl">x</button></div>',
+  styles: \`et-variant-${product}-switch-a { display: block; }\`,
+})
+export default class DirectionComponent {
+  readonly variant = input<'filled' | 'tonal'>('filled');
+  readonly disabled = input(false);
 }
 `;
 
@@ -245,11 +255,11 @@ const workOutSwitches = async (page, { product, child }, index) => {
 };
 
 const workedParentDirection = (product, importLine) => {
-  const [, name, path] = /^import (\w+) from '([^']+)'/u.exec(importLine) ?? [];
+  const [, name, path] = /^import \{ (\w+) \} from '([^']+)'/u.exec(importLine) ?? [];
   const selector = /<([\w-]+) \/>/u.exec(importLine)?.[1];
 
   return `import { Component, input } from '@angular/core';
-import ${name} from '${path}';
+import { ${name} } from '${path}';
 
 export const switches = { variant: ['filled', 'tonal'] } as const;
 
@@ -284,14 +294,16 @@ const workOutParent = async (page, { product, parent, children }, index) => {
   if (shots && index === 0) await page.screenshot({ path: `${shots}-parent-work-out.png` });
 
   const work = agent('wait', '--once', '--product', product);
-  const leaf = `  elements/${children[0]} board: `;
-  const importLine = work.stdout
-    .split('\n')
-    .find((line) => line.startsWith(leaf))
-    ?.slice(leaf.length);
+  const leaf = `  elements/${children[0]} `;
+  const offered = work.stdout.split('\n').filter((line) => line.startsWith(leaf));
+  const importLine = offered[0]?.slice(`${leaf}SwitchPiece: `.length);
   expect(
     work.status === 0 && work.stdout.includes(`Parent ${product}/${parentSketch} mode work-out`) && !!importLine,
     `${product}: wait hands out the parent with the import lines of the merged leaves ${work.stdout.trim()}`,
+  );
+  expect(
+    offered.length === 1 && offered[0]?.startsWith(`${leaf}SwitchPiece: import { SwitchPiece }`),
+    `${product}: the parent is offered the leaf's piece, never its board ${offered.join(' | ')}`,
   );
 
   writeFileSync(join(dir, 'a', 'direction.component.ts'), workedParentDirection(product, importLine ?? ''));
@@ -302,6 +314,10 @@ const workOutParent = async (page, { product, parent, children }, index) => {
     `${product}: the worked parent shows its switch`,
   );
   await waitFor(async () => (await look.innerText()) === 'filled an', `${product}: the parent renders the leaf`);
+  expect(
+    (await cell.locator('[data-direction-root] .sized').count()) === 0,
+    `${product}: the worked parent renders the leaf's piece, not the size row of its board`,
+  );
   await cell.locator('[data-switch="variant"]').getByRole('button', { name: 'tonal' }).click();
   await waitFor(async () => (await look.innerText()) === 'tonal an', `${product}: flipping the parent's switch`);
   expect(true, `${product}: flipping the worked parent's switch changes the imported leaf`);

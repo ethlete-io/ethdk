@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { mergedPartsOf } from '../server/merged-parts.mts';
+import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
 
 const SELECTOR = /\bselector\s*:\s*(['"`])([^'"`]+)\1/gu;
 const SDK_TAG = /\bet-[a-z0-9]+(?:-[a-z0-9]+)*/gu;
@@ -51,12 +51,17 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
  * @param {string} designRoot
  * @param {string} product
  * @param {string} name
- * @returns {{ kind: 'merged'; part: string } | { kind: 'sdk'; selector: string } | { kind: 'missing' }}
+ * @returns {{ kind: 'merged'; part: string; pieces: string[] } | { kind: 'board'; part: string } | { kind: 'sdk'; selector: string } | { kind: 'missing' }}
  */
 export const lookupPart = (designRoot, product, name) => {
   const wanted = partNameOf(name);
   const merged = mergedPartsOf(designRoot, product).find(({ part }) => part.split('/')[1] === wanted);
-  if (merged) return { kind: 'merged', part: merged.part };
+  if (merged) {
+    const pieces = merged.exports
+      .filter(({ isDefault }) => !isDefault)
+      .map((partExport) => importLineOf(merged, partExport));
+    return pieces.length ? { kind: 'merged', part: merged.part, pieces } : { kind: 'board', part: merged.part };
+  }
   const selector = sdkSelectorsOf(designRoot).get(wanted);
   return selector ? { kind: 'sdk', selector } : { kind: 'missing' };
 };
@@ -67,7 +72,12 @@ export const lookupPart = (designRoot, product, name) => {
  */
 export const lookupLinesOf = (found, name) => {
   if (found.kind === 'merged')
-    return [`${name}: merged ${found.part}: import it from '@design/${found.part}', do not sub-sketch it`];
+    return [`${name}: merged ${found.part}: ${found.pieces.join(' or ')}; do not sub-sketch it`];
+  if (found.kind === 'board')
+    return [
+      `${name}: merged ${found.part} as a board only, no piece to import: create --parent a sub-sketch for it; ` +
+        'it starts from the merged part',
+    ];
   if (found.kind === 'sdk')
     return [`${name}: sdk, in @ethlete/components as ${found.selector}: use it, do not sub-sketch it`];
   return [`${name}: missing: create --parent a sub-sketch for it`];

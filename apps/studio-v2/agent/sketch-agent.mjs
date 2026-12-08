@@ -169,12 +169,16 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   if (parent !== undefined && !look)
     throw new Error(`Parent sketch ${product}/${parent} has no picked direction: Tom picks a parent direction first.`);
 
+  let start = /** @type {{ selector?: string; styles: string; source: string } | null} */ (look);
   if (parent !== undefined) {
     const found = lookupPart(designRoot, product, name);
-    if (found.kind !== 'missing')
+    if (found.kind === 'merged' || found.kind === 'sdk')
       throw new Error(
         `${layer}/${name} is not missing: ${lookupLinesOf(found, name)[0]}. Use it instead of a sub-sketch.`,
       );
+    if (found.kind === 'board' && found.part !== target)
+      throw new Error(`${name} is merged as ${found.part}: pass --layer ${found.part.split('/')[0]}.`);
+    if (found.kind === 'board') start = partLookOf(join(designRoot, product, found.part, DIRECTION_ENTRY));
   }
 
   const keys = (look ? 'a' : (directions ?? 'a,b,c')).split(',');
@@ -210,8 +214,8 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       mkdirSync(dir);
       writeFileSync(
         join(dir, DIRECTION_ENTRY),
-        look
-          ? subSketchDirectionSource(look, product, sketch, key)
+        start
+          ? subSketchDirectionSource(start, product, sketch, key)
           : emptyDirectionSource(directionSelectorOf(product, sketch, key)),
       );
     }
@@ -230,7 +234,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   }
 
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
-  printNamedPieceRule(layer);
+  printNamedPieceRule(layer, !!look);
   printLayer(designRoot, product, layer, openSketches);
   if (!printMergedParts(designRoot, product, target)) console.log('No merged parts yet: draw from the request alone.');
   console.log(themeLines.length ? `Theme tokens:\n${themeLines.join('\n')}` : 'Theme tokens: none available.');
@@ -293,9 +297,15 @@ function printLayer(designRoot, product, layer, openSketches) {
   );
 }
 
-/** @param {string} layer */
-function printNamedPieceRule(layer) {
-  if (!piecedLayers.includes(layer)) return;
+/** @param {string} file */
+function partLookOf(file) {
+  const source = readFileSync(file, 'utf8');
+  return { source, styles: '', selector: /selector:\s*['"`]([^'"`]+)['"`]/u.exec(source)?.[1] };
+}
+
+/** @param {string} layer @param {boolean} [isSubSketch] */
+function printNamedPieceRule(layer, isSubSketch = false) {
+  if (!isSubSketch && !piecedLayers.includes(layer)) return;
   console.log(
     `Other parts reuse this ${layer} part: export its reusable piece as a named component class beside the board, ` +
       "e.g. for a logo the mark alone: @Component({ selector: 'et-logo-mark', ... }) export class LogoMark {}. " +
@@ -345,19 +355,18 @@ function printMergedParts(designRoot, product, ownPart) {
 
   if (!parts.length) return false;
   console.log(
-    'Merged parts to reuse: import each one where it appears, never copy its markup. A named piece is the reusable ' +
-      'part itself; the board presents the whole part.',
+    'Merged parts to reuse: import the named piece of each one where it appears, never copy its markup. ' +
+      'A board only presents a part and is never imported.',
   );
   for (const { product: name, part } of parts)
-    for (const partExport of part.exports)
-      console.log(
-        `  ${name}/${part.part} ${partExport.isDefault ? 'board' : partExport.name}: ${importLineOf(part, partExport)}`,
-      );
+    for (const partExport of part.exports.filter(({ isDefault }) => !isDefault))
+      console.log(`  ${name}/${part.part} ${partExport.name}: ${importLineOf(part, partExport)}`);
   const boardsOnly = parts.filter(({ part }) => part.exports.every(({ isDefault }) => isDefault));
   for (const { product: name, part } of boardsOnly)
     console.log(
-      `  ${name}/${part.part} has no named piece: to reuse a piece of its board, run edit --product ${name} ` +
-        `--part ${part.part} and export the piece there; the user merges the edit.`,
+      `  ${name}/${part.part} has no named piece, nothing to import: from a parent sketch run create --parent ` +
+        `<parent> for it (the sub-sketch starts from it); else run edit --product ${name} --part ${part.part} ` +
+        'and export the piece there; the user merges the edit.',
     );
   return true;
 }
@@ -393,12 +402,16 @@ function openWork({ designRoot, product }) {
         const ownPart = json.target?.split('@')[0];
         const imports = mergedPartsOf(designRoot, name)
           .filter(({ part }) => part !== ownPart)
-          .flatMap((part) =>
-            part.exports.map(
-              (partExport) =>
-                `${part.part} ${partExport.isDefault ? 'board' : partExport.name}: ${importLineOf(part, partExport)}`,
-            ),
-          );
+          .flatMap((part) => {
+            const pieces = part.exports.filter(({ isDefault }) => !isDefault);
+            const [layer, partName] = part.part.split('/');
+            return pieces.length
+              ? pieces.map((partExport) => `${part.part} ${partExport.name}: ${importLineOf(part, partExport)}`)
+              : [
+                  `${part.part}: a board only, no piece to import; if the parent draws it, run create --parent ` +
+                    `${sketch} --layer ${layer} --name ${partName}: the sub-sketch starts from it`,
+                ];
+          });
         work.set(
           `mode ${label} parent work-out`,
           `Parent ${label} mode work-out: every sub-sketch is merged. Work out the picked direction ${picked} ` +
@@ -412,8 +425,10 @@ function openWork({ designRoot, product }) {
           `mode ${label} ${json.mode}`,
           json.mode === 'work-out'
             ? `Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')} ` +
-                "(it starts as a copy of the parent's pick: cut it down to this part) with every state " +
-                'the part can have as input()s, and declare them next to the component as ' +
+                "(it starts as a copy of the parent's pick: cut it down to this part). Export the part as a named " +
+                'component class, the piece the parent imports; the default export is the board and shows the ' +
+                'piece through its tag. Give the piece every state it can have as input()s, pass them through ' +
+                'the board, and declare them next to the board as ' +
                 "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
                 '(keys are its real inputs; colour is never a switch, it comes from the theme). ' +
                 'Studio shows one switch per key; ready refuses while a combination fails to render. Then run ready.'

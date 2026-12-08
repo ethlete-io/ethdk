@@ -626,7 +626,7 @@ test('edit opens a one-direction edit sketch of a merged part; its merge lists t
   assert.doesNotMatch(boardOnly, /named component class/u);
   assert.match(
     boardOnly,
-    /foundations\/logo has no named piece: to reuse a piece of its board, run edit --product tomflix --part foundations\/logo/u,
+    /foundations\/logo has no named piece, nothing to import: .*run edit --product tomflix --part foundations\/logo/u,
   );
   assert.equal(run(project, 'edit', '--product', product, '--part', 'foundations/colors').status, 1);
 
@@ -659,7 +659,7 @@ test('edit opens a one-direction edit sketch of a merged part; its merge lists t
     created,
     /tomflix\/foundations\/logo LogoMark: import \{ LogoMark \} from '@design\/foundations\/logo'; imports: \[LogoMark\]; <et-logo-mark \/>/u,
   );
-  assert.match(created, /tomflix\/foundations\/logo board: import FoundationsLogoPart from/u);
+  assert.doesNotMatch(created, /import FoundationsLogoPart from/u);
   assert.doesNotMatch(created, /has no named piece/u);
   assert.match(succeeds(project, '--help'), /edit --product <p> --part <layer>\/<name>/u);
 });
@@ -708,4 +708,34 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   const work = succeeds(project, 'open', '--product', product);
   assert.match(work, /tomflix\/elements-play-button mode three-directions: draw a, b, c/u);
   assert.match(work, /tomflix\/elements-watchlist-button mode work-out: work out direction a/u);
+});
+
+test('a parent is never offered a board: a board-only merged part becomes a sub-sketch that starts from it', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const badgeDir = join(designRoot, product, 'components', 'rating-badge');
+  const board =
+    "@Component({ selector: 'et-variant-tomflix-components-rating-badge-a', template: `<span>Auf der Filmkarte</span>` })\n" +
+    'export default class DirectionComponent {}\n';
+  mkdirSync(badgeDir, { recursive: true });
+  writeFileSync(join(badgeDir, DIRECTION_ENTRY), board);
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'components/rating-badge': {} }));
+  const write = writeFileMaking;
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'a', write }), { ok: true });
+
+  const looked = succeeds(project, 'lookup', '--product', product, 'rating-badge');
+  assert.match(looked, /rating-badge: merged components\/rating-badge as a board only, no piece to import/u);
+  assert.doesNotMatch(looked, /@design\/components\/rating-badge/u);
+
+  const parentFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  writeFileSync(parentFile, JSON.stringify({ ...readJson(parentFile), mode: 'work-out' }));
+  const handout = succeeds(project, 'open', '--product', product);
+  assert.doesNotMatch(handout, /import ComponentsRatingBadgePart/u);
+  assert.match(handout, /run create --parent elements-kopfleiste --layer components --name rating-badge/u);
+
+  const create = ['create', '--product', product, '--name', 'rating-badge', '--parent', sketch];
+  assert.match(run(project, ...create, '--layer', 'elements').stderr, /is merged as components\/rating-badge/u);
+  succeeds(project, ...create, '--layer', 'components');
+  const child = sketchDirOf(designRoot, product, 'components-rating-badge');
+  assert.deepEqual(readJson(join(child, 'sketch.json')).parent, { sketch, direction: 'a' });
+  assert.equal(readFileSync(join(child, 'a', DIRECTION_ENTRY), 'utf8'), board);
 });
