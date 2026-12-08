@@ -39,6 +39,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - The round row starts at x=624 while the sticky header starts at x=344: the left inset seems counted twice (s5ab, 08.12.).
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 - The agent tool is a script path in the SDK checkout (`node /home/tom/dev/ethlete-sdk/apps/studio-v2/agent/sketch-agent.mjs`), written into the consumer's AGENTS.md; it works only on this machine (Tom, 08.12.).
+- Flow 09 step 6: after a merge, the discard reason goes into the part's description (prototype small text).
 - Suspect, not reproduced in 8 cases (s5h, 08.12.): on tomflix-flow the typography cells kept system fonts after an edit to a ready direction until a hard reload. Reopen when Tom sees it again.
 - Product web fonts: the font command and the reload (090c45a3fd) are not checked in Electron yet.
 - Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
