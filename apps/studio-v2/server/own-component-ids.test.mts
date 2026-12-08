@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import * as angularCore from '@angular/core';
 import { withOwnComponentIds } from './own-component-ids.mts';
 
 const compiled = readFileSync(
@@ -8,35 +9,60 @@ const compiled = readFileSync(
   'utf8',
 );
 
-const appendedOf = (code: string) => {
-  const own = withOwnComponentIds(code);
+test('marks every component of the compiled typography part before its definition runs', () => {
+  const own = withOwnComponentIds(compiled);
 
-  assert.ok(own !== null && own.startsWith(code));
-
-  return own.slice(code.length);
-};
-
-const evaluate = (appended: string, ids: Record<string, string>) => {
-  const types = Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, { ɵcmp: { id } }]));
-
-  new Function(...Object.keys(types), appended)(...Object.values(types));
-
-  return Object.fromEntries(Object.entries(types).map(([name, type]) => [name, type.ɵcmp.id]));
-};
-
-test('gives the merged typography part and its edit copy different ids for the same piece', () => {
-  const appended = appendedOf(compiled);
-  const ids = { BridgeHeading: 'c4227512554', BridgeLabel: 'c1', DirectionComponent: 'c2' };
-
-  const merged = evaluate(appended, ids);
-  const edit = evaluate(appended, ids);
-
-  assert.deepEqual(Object.keys(merged), ['BridgeHeading', 'BridgeLabel', 'DirectionComponent']);
-  assert.notEqual(merged['BridgeHeading'], edit['BridgeHeading']);
-  assert.notEqual(merged['BridgeLabel'], edit['BridgeLabel']);
-  assert.ok(merged['BridgeHeading']?.startsWith('c4227512554-'));
+  assert.ok(own !== null);
+  assert.equal(
+    own
+      .split('\n')
+      .slice(1)
+      .join('\n')
+      .replaceAll(/^\tstatic \{ Object\.defineProperty.*\n/gmu, ''),
+    compiled,
+  );
+  assert.equal(own.match(/^\tstatic \{ Object\.defineProperty.*\n\tstatic ɵcmp = /gmu)?.length, 3);
 });
 
 test('leaves code without a component alone', () => {
   assert.equal(withOwnComponentIds('export const fontBody = "serif";'), null);
+});
+
+const sdkDirection = `export class SdkButtonDirection {
+	static ɵfac = function SdkButtonDirection_Factory(__ngFactoryType__) {
+		return new (__ngFactoryType__ || SdkButtonDirection)();
+	};
+	static ɵcmp = /*@__PURE__*/ i0.ɵɵdefineComponent({
+		type: SdkButtonDirection,
+		selectors: [["et-variant-sdk-components-button-a"]],
+		decls: 2,
+		vars: 0,
+		consts: [[1, "sdk-look-a"]],
+		template: function SdkButtonDirection_Template(rf, ctx) {},
+		encapsulation: 2
+	});
+}
+`;
+
+const defineOwn = (code: string) => {
+  const own = withOwnComponentIds(code);
+
+  assert.ok(own !== null);
+
+  return new Function('i0', `${own.replace(/^export /gmu, '')}\nreturn SdkButtonDirection;`)(angularCore) as {
+    ɵcmp: { id: string };
+  };
+};
+
+test('the SDK sketch direction and its merged-v2 copy define without an NG0912 collision', (context) => {
+  const warn = context.mock.method(console, 'warn', () => undefined);
+
+  const sketch = defineOwn(sdkDirection);
+  const mergedV2 = defineOwn(sdkDirection);
+
+  assert.deepEqual(
+    warn.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.includes('NG0912')),
+    [],
+  );
+  assert.notEqual(sketch.ɵcmp.id, mergedV2.ɵcmp.id);
 });

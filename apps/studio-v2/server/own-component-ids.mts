@@ -2,23 +2,28 @@ import { sep } from 'node:path';
 import type { Plugin } from 'vite';
 
 const DESIGN_DIR = `${sep}.ethlete${sep}design${sep}`;
-const COMPONENT_TYPE = /ɵɵ(?:ngDeclare|define)Component\(\{[^{}]*?\btype: ([\w$]+)/gu;
+const COMPONENT_DEFINITION = /^([ \t]*)static ɵcmp = /gmu;
 const EVALUATION_COUNT = '__etStudioDesignEvaluations';
+const EVALUATION = 'ɵetStudioDesignEvaluation';
 
 /**
- * Workaround: Angular hashes a component's id without its styles, and its renderer cache is keyed by that id, so a
- * piece with the selector, host and inputs of another got the styles of whichever rendered first (an edit copy beside
- * its merged part, one piece per sketch direction). Each evaluation of a design file gets its own ids.
+ * Workaround: Angular hashes a component's id from its metadata without its styles, warns NG0912 on a repeat, and keys
+ * its renderer cache by that id, so a piece with the selector, host and inputs of another got the styles of whichever
+ * rendered first (an edit copy beside its merged part, an SDK sketch beside its merged-v2 copy). Each evaluation of a
+ * design file puts its own prototype member into the hash before the definition runs.
  */
 export const withOwnComponentIds = (code: string) => {
-  const types = [...code.matchAll(COMPONENT_TYPE)].map(([, type]) => type);
+  if (!code.match(COMPONENT_DEFINITION)) return null;
 
-  if (!types.length) return null;
-
-  return (
-    `${code}\n{ const evaluation = (globalThis.${EVALUATION_COUNT} = (globalThis.${EVALUATION_COUNT} ?? 0) + 1);\n` +
-    `for (const type of [${types.join(', ')}]) type.ɵcmp.id += \`-d\${evaluation}\`; }\n`
+  const counted = `const ${EVALUATION} = (globalThis.${EVALUATION_COUNT} = (globalThis.${EVALUATION_COUNT} ?? 0) + 1);\n`;
+  const marked = code.replace(
+    COMPONENT_DEFINITION,
+    (definition, indent: string) =>
+      `${indent}static { Object.defineProperty(this.prototype, \`ɵetDesign\${${EVALUATION}}\`, { value: true }); }\n` +
+      definition,
   );
+
+  return counted + marked;
 };
 
 export const ownComponentIds = (): Plugin => ({
