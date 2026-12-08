@@ -145,6 +145,21 @@ Doc defaults (Tom may change them):
 - Tom sees: on a fresh tomflix-clean copy, the film card gets the watchlist button through a note on the merged card.
 - Done: shots of the note, of before/after, and of the tree after the merge, on the copy. Starts after S4.
 
+### S6 Flow 03 steps 2-3: a change that touches an SDK component
+
+- Goal: after Tom's note on a merged part, the agent first looks up whether the change touches an SDK component. If it
+  does, an SDK change sketch starts with today's component plus the change, in the look of Tom's note: 3 directions,
+  Tom picks one, flips its states, merges; then the product change of S5 follows with the new SDK state.
+- Part 1, measure only, no source edit (may start while S5 runs): on a fresh tomflix-clean copy and on Farn, find a note
+  case that touches an SDK component (Farn "Produktkachel zeigt ausverkauft" first), what `lookup` and `edit` print for
+  it today, and how the `sdk` product in `.ethlete/design/sdk` can hold the change sketch. Report the case, the gap and a
+  build proposal with its files.
+- Files (part 2): `apps/studio-v2/agent/sketch-agent.mjs`, `apps/studio-v2/server/*`, `apps/studio-v2/src/app/*`,
+  `apps/studio-v2/e2e/flow-03.e2e.mjs`.
+- Tom sees: a note on a merged part opens an SDK change sketch first, then the product change with before/after.
+- Done: shots of the SDK sketch with 3 directions, of the merged SDK change, and of the product before/after, on the
+  copy. Part 2 starts after S5.
+
 ## Look pass (after flow 01, not built now)
 
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
