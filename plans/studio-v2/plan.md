@@ -88,6 +88,7 @@ Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). These gaps stay, each in a
 - F5: after a merge, a sub-part moves to the top level of the tree, not under its parent.
 - D4: a new sub-sketch says "zeichnet a" while a is the parent's copy and the agent waits for Tom.
 - Old Studio data (tomflix-clean film card) uses undefined tokens (`--et-surface-text`, `--et-surface-next-background`, `--et-surface-text-muted`), so its sub-sketch copy needs an agent fix before the first ready; ready could name the old token and its theme replacement (S4, 08.12.).
+- Flow 03 ready view: 12 before/after pairs make about 7700px; "vorher" and the description repeat for every pair (s5real-3, 08.12.).
 - The round row scrolls under the tree panel: a wide direction a sits behind it (`s2final-11`).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
 
