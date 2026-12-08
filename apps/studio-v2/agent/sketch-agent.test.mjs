@@ -421,8 +421,11 @@ test('wait wakes for a new round request without repeating the preexisting note'
   );
 });
 
-test('lookup finds an exported SDK component by name with its class, selector, import and inputs', (t) => {
-  const { project } = copyProject(t);
+test('an SDK hit is an offer the product base switches: lookup and create --parent apply it only with base', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const configFile = join(designRoot, 'config.json');
+  const withBase = JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } });
+  writeFileSync(configFile, withBase);
   const sdkDir = join(project, 'node_modules', '@ethlete', 'components');
   mkdirSync(join(sdkDir, 'types'), { recursive: true });
   writeFileSync(join(sdkDir, 'package.json'), '{ "name": "@ethlete/components", "version": "0.0.0" }');
@@ -459,16 +462,31 @@ test('lookup finds an exported SDK component by name with its class, selector, i
   const lines = stdout.split('\n');
   assert.ok(
     lines.includes(
-      "tooltip: sdk, in @ethlete/components: import { TooltipComponent } from '@ethlete/components'; selector et-tooltip; inputs tooltipId, content: use it, do not sub-sketch it",
+      "tooltip: sdk, in @ethlete/components: import { TooltipComponent } from '@ethlete/components'; selector et-tooltip; inputs tooltipId, content: fits? use it; else sketch the product's own part",
     ),
     stdout,
   );
   assert.ok(
     lines.includes(
-      "tooltip: sdk, in @ethlete/components: import { TooltipDirective } from '@ethlete/components'; selector [etTooltip]: use it, do not sub-sketch it",
+      "tooltip: sdk, in @ethlete/components: import { TooltipDirective } from '@ethlete/components'; selector [etTooltip]: fits? use it; else sketch the product's own part",
     ),
     stdout,
   );
+
+  // Tom 08.12.: an SDK hit is an offer; only the product's base makes it appear, and it never refuses a sub-sketch.
+  rmSync(configFile);
+  const without = run(project, 'lookup', '--product', product, 'tooltip', 'badge').stdout;
+  assert.ok(!without.includes('sdk') && !without.includes('@ethlete/components'), without);
+  assert.match(without, /tooltip: missing: create --parent a sub-sketch for it/u);
+
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write: writeFileMaking }), {
+    ok: true,
+  });
+  const child = (name) => ['create', '--product', product, '--layer', 'elements', '--name', name, '--parent', sketch];
+  writeFileSync(configFile, withBase);
+  assert.equal(run(project, ...child('tooltip')).status, 0);
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'elements/header': {} }));
+  assert.equal(run(project, ...child('header')).status, 1);
 });
 
 test('wait exits 2 on timeout when only preexisting work is open', (t) => {

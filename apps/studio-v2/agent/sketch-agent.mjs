@@ -44,7 +44,9 @@ import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server
 import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 import {
+  buildsOnSdk,
   hasSdkComponents,
+  SDK_BASE,
   lookupLinesOf,
   lookupNextLineOf,
   lookupPart,
@@ -215,7 +217,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   let start = /** @type {{ selector?: string; styles: string; source: string } | null} */ (look);
   if (parent !== undefined) {
     const found = lookupPart(designRoot, product, name);
-    if (found.kind === 'merged' || found.kind === 'theme' || found.kind === 'sdk')
+    if (found.kind === 'merged' || found.kind === 'theme')
       throw new Error(
         `${layer}/${name} is not missing: ${lookupLinesOf(found, name)[0]}. Use it instead of a sub-sketch.`,
       );
@@ -289,7 +291,9 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   if (!look) {
     console.log(
       `Look up each part before you draw it: node ${scriptPath} lookup --product ${product} <part>...; ` +
-        "it searches the merged parts and the project's @ethlete/components: use what it finds, never draw your own.",
+        (buildsOnSdk(designRoot, product)
+          ? "it searches the merged parts and the project's @ethlete/components: use a merged part; an SDK hit is an offer, use it if it fits."
+          : 'it searches the merged parts: use what it finds, never draw your own.'),
     );
     if (layer === 'pages')
       console.log(
@@ -406,20 +410,6 @@ function printNamedPieceRule(layer, isSubSketch = false) {
       "e.g. for a logo the mark alone: @Component({ selector: 'et-logo-mark', ... }) export class LogoMark {}. " +
       'The default export stays the board and shows the piece through its tag; other parts import the piece by name.',
   );
-}
-
-const SDK_BASE = '@ethlete/components';
-
-/**
- * Whether the product builds on the SDK: its `base` in `.ethlete/design/config.json` is `@ethlete/components`.
- * @param {string} designRoot
- * @param {string} product
- */
-function buildsOnSdk(designRoot, product) {
-  const file = join(designRoot, 'config.json');
-  if (!existsSync(file)) return false;
-  const config = /** @type {{ products?: Record<string, { base?: string }> }} */ (readJson(file));
-  return config.products?.[product]?.base === SDK_BASE;
 }
 
 /**
@@ -1153,7 +1143,8 @@ async function main(argv) {
       break;
     case 'lookup': {
       if (!positionals.length) throw new Error('lookup needs at least one part name.');
-      if (!hasSdkComponents(options.designRoot)) console.log('The project has no @ethlete/components installed.');
+      if (buildsOnSdk(options.designRoot, flags.product ?? '') && !hasSdkComponents(options.designRoot))
+        console.log('The project has no @ethlete/components installed.');
       /** @type {[string, ReturnType<typeof lookupPart>][]} */
       const looked = positionals.map((name) => [name, lookupPart(options.designRoot, flags.product ?? '', name)]);
       for (const [name, found] of looked) for (const line of lookupLinesOf(found, name)) console.log(line);

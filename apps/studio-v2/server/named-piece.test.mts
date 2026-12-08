@@ -57,7 +57,11 @@ test('lookup writes the named piece of a merged board-only part once and offers 
   assert.equal(readFileSync(file, 'utf8'), written);
 });
 
-const projectWithSdkComponents = (context: import('node:test').TestContext, extraDeclarations = '') => {
+const projectWithSdkComponents = (
+  context: import('node:test').TestContext,
+  extraDeclarations = '',
+  base: string | null = '@ethlete/components',
+) => {
   const project = mkdtempSync(join(tmpdir(), 'named-piece-sdk-'));
   context.after(() => rmSync(project, { recursive: true, force: true }));
 
@@ -84,8 +88,14 @@ export declare class DividerComponent {
 ${extraDeclarations}`,
   );
 
+  const designRoot = join(project, 'studio', 'design');
+  if (base) {
+    mkdirSync(designRoot, { recursive: true });
+    writeFileSync(join(designRoot, 'config.json'), JSON.stringify({ products: { tomflix: { base } } }));
+  }
+
   return (name: string) => {
-    const found = lookupPart(join(project, 'studio', 'design'), 'tomflix', name);
+    const found = lookupPart(designRoot, 'tomflix', name);
     return [...lookupLinesOf(found, name), lookupNextLineOf([[name, found]])].join('\n') + '\n';
   };
 };
@@ -95,8 +105,21 @@ test('lookup banner includes the SDK purpose from the first sentence of its clas
 
   assert.equal(
     lookup('banner'),
-    "banner: sdk, in @ethlete/components: import { BannerComponent } from '@ethlete/components'; selector et-banner; purpose: A static, dismissible page or section message. Use it, do not sub-sketch it\n" +
+    "banner: sdk, in @ethlete/components: import { BannerComponent } from '@ethlete/components'; selector et-banner; purpose: A static, dismissible page or section message. Fits? Use it; else sketch the product's own part\n" +
       'Next: import or use each of them; no sub-sketch needed.\n',
+  );
+});
+
+test('lookup without the product base lists no SDK hit and no SDK catalog', (context) => {
+  const lookup = projectWithSdkComponents(context, '', null);
+
+  assert.equal(
+    lookup('banner'),
+    'banner: missing: create --parent a sub-sketch for it\nNext: create --parent a sub-sketch for banner.\n',
+  );
+  assert.equal(
+    lookup('tag'),
+    'tag: missing: create --parent a sub-sketch for it\nNext: create --parent a sub-sketch for tag.\n',
   );
 });
 
@@ -115,7 +138,7 @@ export declare class AvatarComponent {
 
   assert.match(
     lookup('avatar'),
-    /purpose: An image, falling back to projected content \(e\.g\. an icon\) when neither is set\. Use it/u,
+    /purpose: An image, falling back to projected content \(e\.g\. an icon\) when neither is set\. Fits\? Use it/u,
   );
 });
 
@@ -134,7 +157,7 @@ export declare class AccordionComponent {
 
   assert.match(
     lookup('accordion'),
-    /purpose: A header driven by AccordionDirective with group controls and AccordionContent\. Use it/u,
+    /purpose: A header driven by AccordionDirective with group controls and AccordionContent\. Fits\? Use it/u,
   );
 });
 

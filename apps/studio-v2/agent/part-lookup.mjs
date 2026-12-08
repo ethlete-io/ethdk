@@ -155,6 +155,22 @@ export const sdkUsageMarkupOf = (source, name) => {
   return element ? element[0].replace(/\s[[(][^\s=>]+="[^"]*"/gu, '').replace(/\{\{[^}]*\}\}/gu, '') : null;
 };
 
+export const SDK_BASE = '@ethlete/components';
+
+/**
+ * Whether the product builds on the SDK: its `base` in `.ethlete/design/config.json` is `@ethlete/components`.
+ * @param {string} designRoot
+ * @param {string} product
+ */
+export const buildsOnSdk = (designRoot, product) => {
+  const file = join(designRoot, 'config.json');
+  if (!existsSync(file)) return false;
+  const config = /** @type {{ products?: Record<string, { base?: string }> }} */ (
+    JSON.parse(readFileSync(file, 'utf8'))
+  );
+  return config.products?.[product]?.base === SDK_BASE;
+};
+
 /** @param {string} designRoot */
 export const hasSdkComponents = (designRoot) => sdkFesmDirOf(designRoot) !== null;
 
@@ -193,7 +209,7 @@ export const lookupPart = (designRoot, product, name) => {
       ? { kind: 'merged', part: merged.part, source, pieces }
       : { kind: 'board', part: merged.part, source };
   }
-  const sdk = sdkExportsOf(designRoot);
+  const sdk = buildsOnSdk(designRoot, product) ? sdkExportsOf(designRoot) : [];
   const hits = sdk.filter(({ selector }) => selectorNamesOf(selector).includes(`et-${wanted}`));
   return hits.length
     ? { kind: 'sdk', hits }
@@ -224,8 +240,8 @@ export const lookupLinesOf = (found, name) => {
         : `selector ${selector}`;
       const inputsLine = inputs.length ? `; inputs ${inputs.join(', ')}` : '';
       const guidance = purpose
-        ? `; purpose: ${purpose.replace(/([^.!?])$/u, '$1.')} Use it, do not sub-sketch it`
-        : ': use it, do not sub-sketch it';
+        ? `; purpose: ${purpose.replace(/([^.!?])$/u, '$1.')} Fits? Use it; else sketch the product's own part`
+        : ": fits? use it; else sketch the product's own part";
       return `${name}: sdk, in @ethlete/components: ${origin}${inputsLine}${guidance}`;
     });
   if (found.catalog.length)
