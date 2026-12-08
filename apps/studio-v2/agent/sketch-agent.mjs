@@ -46,6 +46,7 @@ import {
   hasOnlyBaseCase,
   importLineOf,
   mergedNamesOf,
+  mergedPartUsersOf,
   mergedPartsOf,
   sdkImportLineOf,
 } from '../server/merged-parts.mts';
@@ -1412,11 +1413,15 @@ async function main(argv) {
       break;
     case 'lookup': {
       if (!positionals.length) throw new Error('lookup needs at least one part name.');
-      if (buildsOnSdk(options.designRoot, flags.product ?? '') && !hasSdkComponents(options.designRoot))
+      const { designRoot, product = '' } = options;
+      if (buildsOnSdk(designRoot, product) && !hasSdkComponents(designRoot))
         console.log('The project has no @ethlete/components installed.');
       /** @type {[string, ReturnType<typeof lookupPart>][]} */
-      const looked = positionals.map((name) => [name, lookupPart(options.designRoot, flags.product ?? '', name)]);
-      for (const line of lookupOutputOf(looked)) console.log(line);
+      const looked = positionals.map((name) => [name, lookupPart(designRoot, product, name)]);
+      const usersByPart = looked.some(([, found]) => 'part' in found)
+        ? mergedPartUsersOf(designRoot, product)
+        : new Map();
+      for (const line of lookupOutputOf(looked, usersByPart)) console.log(line);
       break;
     }
     case 'open': {

@@ -380,19 +380,24 @@ export const lookupNextLineOf = (looked) => {
 const LOOKUP_KIND_ORDER = ['merged', 'board', 'theme', 'sdk', 'missing'];
 
 /**
- * The lookup output: one line per name with the product's own hits first, then the `Next:` line, then the SDK hit
- * details and the SDK catalog (once) for the names that found no product part.
+ * The lookup output starts with the product's own hits and their users, then SDK and missing hits. The `Next:` line
+ * precedes the remaining SDK hit details and the SDK catalog.
  * @param {[string, ReturnType<typeof lookupPart>][]} looked
+ * @param {Map<string, string[]>} usersByPart
  */
-export const lookupOutputOf = (looked) => {
+export const lookupOutputOf = (looked, usersByPart) => {
   const ordered = [...looked].sort(
     ([, a], [, b]) => LOOKUP_KIND_ORDER.indexOf(a.kind) - LOOKUP_KIND_ORDER.indexOf(b.kind),
   );
-  const summaries = ordered.map(([name, found]) =>
-    found.kind === 'missing' && found.catalog.length
-      ? `${name}: missing: no SDK name match (SDK catalog below)`
-      : (lookupLinesOf(found, name)[0] ?? ''),
-  );
+  const summaries = ordered.flatMap(([name, found]) => {
+    if (found.kind === 'missing' && found.catalog.length)
+      return [`${name}: missing: no SDK name match (SDK catalog below)`];
+
+    const summary = lookupLinesOf(found, name)[0] ?? '';
+    if (!('part' in found)) return [summary];
+
+    return [summary, `Used by: ${usersByPart.get(found.part)?.join(', ') || 'none'}`];
+  });
   const hitDetails = ordered.flatMap(([name, found]) =>
     found.kind === 'sdk' ? lookupLinesOf(found, name).slice(1) : [],
   );

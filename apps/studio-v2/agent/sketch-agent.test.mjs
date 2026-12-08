@@ -437,7 +437,7 @@ test('wait wakes for a new round request without repeating the preexisting note'
   assert.ok(merged.stdout.split('\n').includes('Merged tomflix/elements-header from direction d (r2)'), merged.stdout);
   assert.match(
     run(project, 'lookup', '--product', product, 'header').stdout,
-    /^header: merged elements\/header \(from direction d, r2\)/mu,
+    /^header: merged elements\/header \(from direction d, r2\).*\nUsed by: none$/mu,
   );
 });
 
