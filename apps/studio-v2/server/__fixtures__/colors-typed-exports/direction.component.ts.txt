@@ -1,0 +1,86 @@
+import { Component } from '@angular/core';
+import type { ColorTheme, SurfaceTheme, ThemeColor, ThemeSwatch } from '@ethlete/core';
+
+type Rgb = `${number} ${number} ${number}`;
+
+const shade = (rgb: Rgb, f: number): ThemeColor =>
+  rgb.split(' ').map((c) => Math.round(f < 1 ? Number(c) * f : Number(c) + (255 - Number(c)) * (f - 1))).join(' ') as ThemeColor;
+
+const swatch = (rgb: Rgb, on: Rgb): ThemeSwatch => ({
+  color: { default: rgb, hover: shade(rgb, 0.88), focus: shade(rgb, 0.88), active: shade(rgb, 0.78), disabled: shade(rgb, 1.55) },
+  onColor: { default: on },
+  inkColor: { default: rgb, hover: shade(rgb, 0.85) },
+});
+
+const light: Rgb = '244 241 234';
+const dark: Rgb = '24 31 48';
+
+export const colorThemes: ColorTheme[] = [
+  { name: 'brand', isDefault: true, primary: swatch('30 45 90', light) },
+  { name: 'accent', primary: swatch('196 32 50', light) },
+  { name: 'suit-red', primary: swatch('196 32 50', light) },
+  { name: 'suit-dark', primary: swatch('24 31 48', light) },
+  { name: 'success', type: 'success', primary: swatch('34 120 70', light) },
+  { name: 'warning', type: 'warning', primary: swatch('214 150 30', dark) },
+  { name: 'error', type: 'error', primary: swatch('186 30 40', light) },
+];
+
+
+export const surfaceThemes: SurfaceTheme[] = [
+  { name: 'base', type: 'light', elevation: 0, isDefault: true,
+    background: '250 248 243', color: dark, colorMuted: '105 109 120', colorSubtle: '151 154 162', border: '220 218 214' },
+  { name: 'raised', type: 'light', elevation: 1,
+    background: '255 255 255', color: dark, colorMuted: '105 109 120', colorSubtle: '151 154 162', border: '225 223 219' },
+  { name: 'inverse', type: 'dark', elevation: 0,
+    background: '24 31 48', color: light, colorMuted: '183 181 176', colorSubtle: '134 133 129', border: '59 65 79' },
+];
+
+const rgb = (c: string) => `rgb(${c})`;
+
+@Component({
+  selector: 'et-variant-tomflix-foundations-colors-a',
+  template: `
+    @for (s of surfaces; track s.name) {
+      <section class="surface" [style.background]="rgb(s.background)" [style.color]="rgb(s.color)" [style.border-color]="rgb(s.border)">
+        <header>
+          <span class="name">{{ s.name }}</span>
+          <span class="muted" [style.color]="rgb(s.colorMuted)">{{ s.type }} · Text gedämpft</span>
+        </header>
+        <div class="chips">
+          @for (t of colors; track t.name) {
+            <div class="chip">
+              <span class="dot" [style.background]="rgb(t.primary.color.default)" [style.color]="rgb(t.primary.onColor.default)">Aa</span>
+              <span class="label" [style.color]="rgb(s.colorMuted)">{{ t.name }}</span>
+            </div>
+          }
+        </div>
+        <div class="suits">
+          <span [style.color]="rgb(suitDark(s))">♠</span><span [style.color]="rgb(suitRed)">♥</span><span [style.color]="rgb(suitRed)">♦</span><span [style.color]="rgb(suitDark(s))">♣</span>
+          <span class="sample">Clubabend am Dienstag, 19 Uhr</span>
+        </div>
+      </section>
+    }
+  `,
+  styles: `
+    :host { display: grid; gap: 1.6rem; padding: 3.2rem; font-family: system-ui, sans-serif; }
+    .surface { border: 1px solid; border-radius: 1.2rem; padding: 2rem 2.4rem; display: grid; gap: 1.6rem; }
+    header { display: flex; align-items: baseline; gap: 1.2rem; }
+    .name { font-family: Georgia, serif; font-size: 2.2rem; font-weight: 600; }
+    .muted { font-size: 1.3rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 1.6rem; }
+    .chip { display: grid; justify-items: center; gap: 0.6rem; }
+    .dot { width: 5.6rem; height: 5.6rem; border-radius: 0.8rem; display: grid; place-items: center; font-family: Georgia, serif; font-size: 1.8rem; font-weight: 600; }
+    .label { font-size: 1.2rem; }
+    .suits { display: flex; align-items: center; gap: 0.8rem; font-size: 3rem; line-height: 1; }
+    .sample { font-size: 1.5rem; margin-left: 1.6rem; }
+  `,
+})
+export default class DirectionComponent {
+  protected readonly surfaces = surfaceThemes;
+  protected readonly colors = colorThemes;
+  protected readonly rgb = rgb;
+  protected readonly suitRed = '196 32 50';
+  protected suitDark(s: SurfaceTheme) {
+    return s.type === 'dark' ? s.color : '24 31 48';
+  }
+}

@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
-const THEMES_EXPORT = /\bexport\s+const\s+themes\b/u;
+const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes|colorThemes)\b/u;
 const PART_ENTRY = 'direction.component.ts';
 
 export const exportsThemes = (source: string) => THEMES_EXPORT.test(source);
@@ -111,11 +111,15 @@ const readThemes = async (entry: string): Promise<Partial<Themes>> => {
   });
 
   return JSON.parse(
-    runInNewContext(`${outputFiles[0]?.text}\nJSON.stringify(themePart.themes)`, undefined, {
-      filename: entry,
-      timeout: 1000,
-      contextCodeGeneration: { strings: false, wasm: false },
-    }) as string,
+    runInNewContext(
+      `${outputFiles[0]?.text}\nJSON.stringify(themePart.themes ?? { surfaceThemes: themePart.surfaceThemes, colorThemes: themePart.colorThemes })`,
+      undefined,
+      {
+        filename: entry,
+        timeout: 1000,
+        contextCodeGeneration: { strings: false, wasm: false },
+      },
+    ) as string,
   ) as Partial<Themes>;
 };
 
