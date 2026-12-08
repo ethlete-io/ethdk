@@ -216,6 +216,22 @@ its sub-sketch "Suchkapsel". Steps as a state Studio must reach:
 
 Starts when Tom confirms Flow 03. Studio v2 has no discard today (see "After the flows").
 
+## Flow 04 (after Flow 09, proposal, waits for Tom)
+
+Flow 04 = `plans/studio/b1259/flows/04-geteilter-part.html` "Geteilter Part in mehreren Seiten". Example: a merged
+tomflix component that two or more merged parts use, for example rating-badge in film-card and in a page. The test copy
+must hold such uses. Steps as a state Studio must reach:
+
+1. Tom opens the merged shared part. The part view shows it first inside each merged part that uses it, not alone. His
+   note starts a change.
+2. The agent looks up where the part is used and what the SDK has. A user part gets no sketch of its own.
+3. Round 1 shows each direction inside every user: one row per direction, one column per user. Tom picks one.
+4. The worked-out direction shows the switches with the use fanned out: each user, then the part alone.
+5. Before the merge, Studio shows every user part before and after the change.
+6. One merge changes the part, and every user part shows the new look. No sketch stays open.
+
+Out of scope (Scope gate): the background checker with "Zeigen" from the prototype's step 4.
+
 ## Look pass (after flow 01, not built now)
 
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
