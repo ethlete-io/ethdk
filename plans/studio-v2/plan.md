@@ -46,7 +46,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Page structure (flow-71 on tomflix pages/home, 08.12.; Tom's goal: the tool makes the agent build the right
   structure without Tom). The merged page had only header, event-card and footer as pieces; text link, tag, hero,
   next-event card, events grid and course CTA were loose markup, with no media queries, no hrefs and uneven spacing.
-  Candidates, all checks or gates, so they wait for the scope gate: (1) `create` on the pages layer asks for a part
+  Candidate (1) runs as text only in s5pages. The rest are checks or gates and wait for the scope gate: (1) `create` on the pages layer asks for a part
   list and a `lookup` per visible block before any markup; (2) ready names styled or repeated blocks that are no piece
   as sub-sketch candidates; (3) pictures at 375, 768 and 1280 px, with overflow named; (4) a state strip for hover and
   focus; (5) `<a>` without href and click targets that are no button or link; (6) a short self-review list at ready.
@@ -163,6 +163,11 @@ Doc defaults (Tom may change them):
   directory. Help text landed in c29e09ef13.
 - s5bc (Tom 08.12., Q2): after "So ausarbeiten" on a sub-sketch, the unpicked b and c hide behind one line "b, c nicht
   gewählt" instead of two "Auswählen" buttons (flow 02).
+- s5pages (Tom 08.12., Q4b: measure before any check): `create` on the pages layer tells the agent to list the visible
+  blocks first, run `lookup` per block, and make each block that is no SDK part its own part. Text only, no check or
+  gate. Done: flow-71 rebuilds tomflix pages/home on a fresh copy; report the loose blocks (baseline 6: text link, tag,
+  hero, next-event card, events grid, course CTA) and a shot. Page-structure candidates (2)-(6) stay parked until
+  every flow runs.
 - s5gate (2c1b98147b) is checked only on the flow-03 fixture: confirm on a real ready edit sketch with a case section.
 
 ### S6 Flow 03 steps 2-3: a change that touches an SDK component
