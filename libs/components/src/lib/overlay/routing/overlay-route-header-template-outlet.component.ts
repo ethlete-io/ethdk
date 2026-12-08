@@ -4,6 +4,9 @@ import { ANIMATED_LIFECYCLE_TOKEN, AnimatedIfDirective, AnimatedLifecycleDirecti
 import { OVERLAY_REF } from '../overlay-ref';
 import { injectOverlayRouter } from './overlay-router';
 
+/**
+ * Renders the header template of the active overlay route.
+ */
 @Component({
   selector: 'et-overlay-route-header-template-outlet',
   template: `

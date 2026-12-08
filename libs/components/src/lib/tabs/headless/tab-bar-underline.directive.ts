@@ -2,6 +2,9 @@ import { Directive, ElementRef, computed, effect, inject, untracked } from '@ang
 import { createFlipAnimation } from '@ethlete/core';
 import { TAB_BAR_TOKEN, TAB_BAR_TRIGGER_TOKEN } from './tab-bar.tokens';
 
+/**
+ * Draws the animated underline that follows the active tab of a `[etTabBar]`.
+ */
 @Directive({
   selector: '[etTabBarUnderline]',
   host: {

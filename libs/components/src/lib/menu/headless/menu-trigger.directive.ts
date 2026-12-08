@@ -5,6 +5,9 @@ import { MenuItemDirective } from './menu-item.directive';
 import { MENU_TRIGGER_ROOT_ALIGNMENT } from './menu-trigger.tokens';
 import { MenuDirective } from './menu.directive';
 
+/**
+ * Opens its `[etMenu]` on click and gives the host the matching ARIA attributes.
+ */
 @Directive({
   selector: '[etMenuTrigger]',
   exportAs: 'etMenuTrigger',

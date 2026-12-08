@@ -9,6 +9,9 @@ export type MenuSurfaceContext = {
   close: (result?: unknown) => void;
 };
 
+/**
+ * Marks the `ng-template` that holds the menu content rendered in the overlay.
+ */
 @Directive({
   selector: 'ng-template[etMenuSurface]',
   exportAs: 'etMenuSurface',

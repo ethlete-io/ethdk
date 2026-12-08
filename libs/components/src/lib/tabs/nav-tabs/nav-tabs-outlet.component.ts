@@ -1,6 +1,9 @@
 import { Component, ViewEncapsulation } from '@angular/core';
 import { NavTabsOutletDirective } from './headless/nav-tabs-outlet.directive';
 
+/**
+ * The area where `et-nav-tabs` renders the page of the active route.
+ */
 @Component({
   selector: 'et-nav-tabs-outlet',
   template: `<ng-content />`,

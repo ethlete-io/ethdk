@@ -8,6 +8,9 @@ import { OVERLAY_REF, OverlayRef } from './overlay-ref';
 
 export const OVERLAY_FOOTER_TOKEN = new InjectionToken<OverlayFooterDirective>('OVERLAY_FOOTER_TOKEN');
 
+/**
+ * Marks the footer of an overlay, for its actions. Use `et-overlay-footer`.
+ */
 @Directive({
   selector: '[etOverlayFooter], et-overlay-footer',
   providers: [

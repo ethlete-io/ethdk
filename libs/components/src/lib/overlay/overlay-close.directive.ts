@@ -4,6 +4,9 @@ import { getClosestOverlay, resolveClosestOverlay } from './get-closest-overlay'
 import { injectOverlayManager } from './overlay-manager';
 import { OVERLAY_REF, OverlayRef } from './overlay-ref';
 
+/**
+ * Makes the host a button that closes its overlay, optionally with a `closeResult`.
+ */
 @Directive({
   selector: '[et-overlay-close], [etOverlayClose]',
   exportAs: 'etOverlayClose',

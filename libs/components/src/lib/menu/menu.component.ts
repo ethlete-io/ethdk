@@ -20,6 +20,10 @@ import { MenuDirective, MenuPanelDirective } from './headless';
 
 const RESIZE_ANIMATION_CLASS = 'et-menu--resizing';
 
+/**
+ * The default menu: an overlay list of actions, checkbox and radio items opened from a trigger.
+ * Use `<et-menu>` with `et-menu-item` children.
+ */
 @Component({
   selector: 'et-menu',
   templateUrl: './menu.component.html',

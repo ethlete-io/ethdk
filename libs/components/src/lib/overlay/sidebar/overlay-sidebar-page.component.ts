@@ -5,6 +5,9 @@ import { OverlayHeaderDirective } from '../overlay-header.directive';
 import { OverlayHeaderTemplateDirective } from '../overlay-header-template.directive';
 import { OverlayMainDirective } from '../overlay-main.directive';
 
+/**
+ * One page of an `et-overlay-sidebar`, with its own header and body templates.
+ */
 @Component({
   selector: 'et-overlay-sidebar-page',
   template: `

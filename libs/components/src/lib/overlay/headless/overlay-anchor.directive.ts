@@ -3,6 +3,9 @@ import { RuntimeError } from '@ethlete/core';
 import { OVERLAY_ERROR_CODES } from '../overlay-errors';
 import { OverlayDirective } from './overlay.directive';
 
+/**
+ * Marks the element an overlay positions itself against when it should not anchor to its trigger.
+ */
 @Directive({
   selector: '[etOverlayAnchor]',
   exportAs: 'etOverlayAnchor',

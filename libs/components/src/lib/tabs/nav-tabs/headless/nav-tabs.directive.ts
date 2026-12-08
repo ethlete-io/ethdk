@@ -6,6 +6,9 @@ import { TabBarDirective } from '../../headless/tab-bar.directive';
 import { injectNavTabsRegistry } from './nav-tabs-registry';
 import { NAV_TABS_TOKEN } from './nav-tabs.tokens';
 
+/**
+ * Headless router-driven tabs: each tab is a route and the active tab follows the URL.
+ */
 @Directive({
   selector: '[etNavTabs]',
   providers: [{ provide: NAV_TABS_TOKEN, useExisting: NavTabsDirective }],

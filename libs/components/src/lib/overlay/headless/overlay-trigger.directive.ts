@@ -3,6 +3,9 @@ import { RuntimeError } from '@ethlete/core';
 import { OVERLAY_ERROR_CODES } from '../overlay-errors';
 import { OverlayDirective } from './overlay.directive';
 
+/**
+ * Opens its `[etOverlay]` on click and gives the host the matching ARIA attributes.
+ */
 @Directive({
   selector: '[etOverlayTrigger]',
   exportAs: 'etOverlayTrigger',

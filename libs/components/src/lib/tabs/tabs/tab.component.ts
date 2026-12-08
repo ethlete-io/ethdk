@@ -14,6 +14,10 @@ import { TAB_ERROR_CODES } from '../tab-errors';
 import { TAB_GROUP_TOKEN } from './headless/tab-group.tokens';
 import { TabLabelDirective } from './tab-label.directive';
 
+/**
+ * One tab of an `et-tab-group`: a `label` and optional `icon` with the panel content projected
+ * inside.
+ */
 @Component({
   selector: 'et-tab',
   template: `

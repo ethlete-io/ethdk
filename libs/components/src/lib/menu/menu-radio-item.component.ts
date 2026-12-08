@@ -3,6 +3,9 @@ import { IconDirective } from '../icon';
 import { SpinnerComponent } from '../loader';
 import { MENU_SELECTION_ITEM_KIND, MenuItemDirective, MenuSelectionItemDirective } from './headless';
 
+/**
+ * A menu item that selects one value of an `et-menu-radio-group`, with an optional icon.
+ */
 @Component({
   selector: 'et-menu-radio-item',
   templateUrl: './menu-selection-item.component.html',

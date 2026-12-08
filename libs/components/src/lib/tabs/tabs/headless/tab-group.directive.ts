@@ -20,6 +20,10 @@ import { TabPanelDirective } from './tab-panel.directive';
 
 const ET_TAB_GROUP_SESSION_MEMORY_PREFIX = 'et-tab-group:';
 
+/**
+ * Headless tab group: holds the selected index, can keep inactive panels alive with
+ * `preserveContent` and can remember the selection under `sessionMemoryKey`.
+ */
 @Directive({
   selector: '[etTabGroup]',
   providers: [{ provide: TAB_GROUP_TOKEN, useExisting: TabGroupDirective }],

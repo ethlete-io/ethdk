@@ -1,6 +1,9 @@
 import { Component, ViewEncapsulation } from '@angular/core';
 import { MenuSelectionGroupDirective } from './headless';
 
+/**
+ * A group of radio items inside an `et-menu` where exactly one can be selected.
+ */
 @Component({
   selector: 'et-menu-radio-group',
   template: `

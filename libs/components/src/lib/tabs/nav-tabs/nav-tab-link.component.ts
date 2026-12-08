@@ -13,6 +13,10 @@ const NAV_TAB_LINK_ACTIVE_OPTIONS: IsActiveMatchOptions = {
   matrixParams: 'ignored',
 };
 
+/**
+ * A tab of `et-nav-tabs` that links to a route. Use it as `a[et-nav-tab-link]` with a
+ * `routerLink`.
+ */
 @Component({
   selector: 'a[et-nav-tab-link]',
   template: `<span class="et-nav-tab-link__content"><ng-content /></span><span etTabBarUnderline></span>`,

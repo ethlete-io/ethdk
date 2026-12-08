@@ -5,6 +5,9 @@ import { OverlayRouterNavigationDirection, injectOverlayRouter } from './overlay
 
 export const OVERLAY_ROUTER_LINK_TOKEN = new InjectionToken<OverlayRouterLinkDirective>('OVERLAY_ROUTER_LINK_TOKEN');
 
+/**
+ * Navigates an overlay router to `path`, like `routerLink` for pages inside an overlay.
+ */
 @Directive({
   selector: '[etOverlayRouterLink]',
   providers: [

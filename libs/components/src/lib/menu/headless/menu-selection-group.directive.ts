@@ -9,6 +9,10 @@ import {
 } from './menu-selection-group.tokens';
 import { controlTouches } from '../../internals/touch-output';
 
+/**
+ * Headless group of selectable menu items that holds a single or multiple `value` and works as a
+ * form control.
+ */
 @Directive({
   selector: '[etMenuSelectionGroup]',
   exportAs: 'etMenuSelectionGroup',

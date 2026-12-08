@@ -23,6 +23,10 @@ export type MenuItemActivationEvent = {
   source: MenuItemActivationSource;
 };
 
+/**
+ * Headless menu item: keyboard navigation, `disabled` and `loading` state, an `activate` output,
+ * and closing the menu on activation unless `closeOnActivate` is off.
+ */
 @Directive({
   selector: '[etMenuItem]',
   exportAs: 'etMenuItem',

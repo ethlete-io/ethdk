@@ -28,6 +28,10 @@ export const OVERLAY_BODY_TOKEN = new InjectionToken<OverlayBodyComponent>('OVER
 
 export type OverlayBodyDividerType = 'static' | 'dynamic' | false;
 
+/**
+ * The scrollable body of an overlay, with optional dividers. Use `et-overlay-body` between header
+ * and footer.
+ */
 @Component({
   selector: '[et-overlay-body], et-overlay-body',
   template: `

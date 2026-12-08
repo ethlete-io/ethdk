@@ -20,6 +20,9 @@ import { TabBarDirective } from '../../headless/tab-bar.directive';
 import { TAB_ERROR_CODES } from '../../tab-errors';
 import { NAV_TABS_TOKEN } from './nav-tabs.tokens';
 
+/**
+ * A tab that is a router link in an `[etNavTabs]` bar and is active when its route is.
+ */
 @Directive({
   selector: '[etNavTabLink]',
 })

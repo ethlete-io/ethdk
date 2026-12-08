@@ -14,6 +14,10 @@ import { TAB_SIZES, TabSize } from '../tab-sizes';
 import { TabGroupDirective } from './headless/tab-group.directive';
 import { TabComponent } from './tab.component';
 
+/**
+ * The default tabs: a tab bar and the panel of the selected `et-tab`. Use `<et-tab-group>` with
+ * `et-tab` children.
+ */
 @Component({
   selector: 'et-tab-group',
   template: `

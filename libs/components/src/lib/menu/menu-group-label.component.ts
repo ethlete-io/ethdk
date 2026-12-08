@@ -2,6 +2,9 @@ import { Component, DestroyRef, ElementRef, ViewEncapsulation, inject } from '@a
 import { createComponentId } from '@ethlete/core';
 import { MENU_SELECTION_GROUP_TOKEN } from './headless';
 
+/**
+ * A non-interactive heading that labels a group of items in an `et-menu`.
+ */
 @Component({
   selector: 'et-menu-group-label',
   template: `<ng-content />`,

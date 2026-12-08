@@ -3,6 +3,9 @@ import { RuntimeError, createComponentId } from '@ethlete/core';
 import { MENU_ERROR_CODES } from '../menu-errors';
 import { MenuDirective } from './menu.directive';
 
+/**
+ * The panel container of a menu that holds its items and handles keyboard navigation.
+ */
 @Directive({
   selector: '[etMenuPanel]',
   exportAs: 'etMenuPanel',

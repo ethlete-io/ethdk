@@ -11,6 +11,9 @@ export const MENU_ITEM_VARIANTS = {
 
 export type MenuItemVariant = (typeof MENU_ITEM_VARIANTS)[keyof typeof MENU_ITEM_VARIANTS];
 
+/**
+ * An action in an `et-menu`, on a `button` or `a` as `et-menu-item`, with an optional variant.
+ */
 @Component({
   selector: 'button[et-menu-item], a[et-menu-item]',
   templateUrl: './menu-item.component.html',

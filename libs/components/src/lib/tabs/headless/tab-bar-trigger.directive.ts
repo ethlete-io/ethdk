@@ -17,6 +17,9 @@ import { TAB_BAR_TOKEN, TAB_BAR_TRIGGER_TOKEN } from './tab-bar.tokens';
 
 let nextTriggerId = 0;
 
+/**
+ * A tab button of a `[etTabBar]` that can be `disabled`, with roving focus and ARIA tab semantics.
+ */
 @Directive({
   selector: '[etTabBarTrigger]',
   providers: [{ provide: TAB_BAR_TRIGGER_TOKEN, useExisting: TabBarTriggerDirective }],

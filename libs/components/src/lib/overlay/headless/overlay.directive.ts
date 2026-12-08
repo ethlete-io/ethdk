@@ -34,6 +34,10 @@ import { OverlayAnchorDirective } from './overlay-anchor.directive';
 import { OverlaySurfaceContext, OverlaySurfaceDirective } from './overlay-surface.directive';
 import { OverlayTriggerDirective } from './overlay-trigger.directive';
 
+/**
+ * Headless overlay: a dialog, popover or sheet chosen by `mode`, with open state, backdrop, focus
+ * handling and close rules. Pair it with a trigger and a surface.
+ */
 @Directive({
   selector: '[etOverlay]',
   exportAs: 'etOverlay',

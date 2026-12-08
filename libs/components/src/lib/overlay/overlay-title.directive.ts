@@ -8,6 +8,9 @@ let uniqueId = 0;
 
 const titleIdsByHost = /* @__PURE__ */ new WeakMap<HTMLElement, string[]>();
 
+/**
+ * Marks the title of an overlay and labels the overlay with it for assistive tech.
+ */
 @Directive({
   selector: '[et-overlay-title], [etOverlayTitle]',
   exportAs: 'etOverlayTitle',

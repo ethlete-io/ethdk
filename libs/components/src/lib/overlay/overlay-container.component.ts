@@ -49,6 +49,10 @@ import { OVERLAY_REF } from './overlay-ref';
 
 const PAINTED_PANE_MAX_DEPTH = 4;
 
+/**
+ * The container the overlay system renders an overlay component into, with its arrow and drag
+ * handle. Not placed in templates by hand.
+ */
 @Component({
   selector: 'et-overlay-container',
   templateUrl: './overlay-container.component.html',

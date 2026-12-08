@@ -5,6 +5,9 @@ import { TAB_GROUP_TOKEN, TAB_PANEL_TOKEN } from './tab-group.tokens';
 
 let nextPanelId = 0;
 
+/**
+ * The panel of a tab group, labelled by its trigger and hidden while inactive.
+ */
 @Directive({
   selector: '[etTabPanel]',
   providers: [{ provide: TAB_PANEL_TOKEN, useExisting: TabPanelDirective }],

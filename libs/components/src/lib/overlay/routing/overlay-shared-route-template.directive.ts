@@ -4,6 +4,9 @@ export const OVERLAY_SHARED_ROUTE_TEMPLATE_TOKEN = new InjectionToken<OverlaySha
   'OVERLAY_SHARED_ROUTE_TEMPLATE_TOKEN',
 );
 
+/**
+ * Marks an `ng-template` as content shared by several overlay routes.
+ */
 @Directive({
   selector: 'ng-template[etOverlaySharedRouteTemplate]',
   providers: [

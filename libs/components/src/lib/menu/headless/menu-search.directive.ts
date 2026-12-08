@@ -20,6 +20,10 @@ import { MenuSearchSpinnerComponent } from '../menu-search-spinner.component';
 import { MenuScrollbarComponent } from '../menu-scrollbar.component';
 import { MenuDirective } from './menu.directive';
 
+/**
+ * Turns an input inside a menu into a search field that filters the items, with `loading` and
+ * `error` states.
+ */
 @Directive({
   selector: 'input[etMenuSearch]',
   exportAs: 'etMenuSearch',

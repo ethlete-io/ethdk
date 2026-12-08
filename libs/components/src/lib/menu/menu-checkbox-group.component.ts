@@ -1,6 +1,9 @@
 import { Component, ViewEncapsulation } from '@angular/core';
 import { MENU_SELECTION_GROUP_MULTIPLE, MenuSelectionGroupDirective } from './headless';
 
+/**
+ * A group of checkbox items inside an `et-menu` that share a multiple-selection value.
+ */
 @Component({
   selector: 'et-menu-checkbox-group',
   template: `

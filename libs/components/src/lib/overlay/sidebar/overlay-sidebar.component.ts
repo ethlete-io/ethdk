@@ -6,6 +6,10 @@ import { OverlayBodyDividerType } from '../overlay-body.component';
 import { OVERLAY_HEADER_TEMPLATE_TOKEN } from '../overlay-header-template.directive';
 import { injectSidebarOverlay } from './sidebar-overlay';
 
+/**
+ * A sidebar layout for an overlay: a navigation list next to the active page. Use
+ * `<et-overlay-sidebar>` with `et-overlay-sidebar-page` children.
+ */
 @Component({
   selector: 'et-overlay-sidebar',
   template: `

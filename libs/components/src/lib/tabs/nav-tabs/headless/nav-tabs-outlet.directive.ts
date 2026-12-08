@@ -6,6 +6,9 @@ import { injectNavTabsRegistry } from './nav-tabs-registry';
 
 let nextOutletId = 0;
 
+/**
+ * The outlet in which the routed page of the active `[etNavTabs]` link renders.
+ */
 @Directive({
   selector: '[etNavTabsOutlet]',
   host: {

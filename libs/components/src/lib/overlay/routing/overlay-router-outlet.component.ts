@@ -36,6 +36,10 @@ export const OVERLAY_ROUTER_OUTLET_TOKEN = new InjectionToken<OverlayRouterOutle
   'OVERLAY_ROUTER_OUTLET_TOKEN',
 );
 
+/**
+ * Renders the routed pages of an overlay with animated transitions between them. Use
+ * `<et-overlay-router-outlet>` in an overlay that has its own routes.
+ */
 @Component({
   selector: 'et-overlay-router-outlet',
   template: `

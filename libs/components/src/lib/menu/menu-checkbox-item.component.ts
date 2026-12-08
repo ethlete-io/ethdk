@@ -3,6 +3,10 @@ import { IconDirective } from '../icon';
 import { SpinnerComponent } from '../loader';
 import { MENU_SELECTION_ITEM_KIND, MenuItemDirective, MenuSelectionItemDirective } from './headless';
 
+/**
+ * A menu item that toggles a checked state, with an optional icon. Use it inside
+ * `et-menu-checkbox-group`.
+ */
 @Component({
   selector: 'et-menu-checkbox-item',
   templateUrl: './menu-selection-item.component.html',

@@ -9,6 +9,10 @@ import { mountTabScaleStyles } from '../tab-scale-styles.component';
 import { TAB_SIZES, TabSize } from '../tab-sizes';
 import { NavTabsDirective } from './headless/nav-tabs.directive';
 
+/**
+ * A tab bar whose tabs are routes, with the routed page rendered below. Use `<et-nav-tabs>` with
+ * `et-nav-tab-link` children.
+ */
 @Component({
   selector: 'et-nav-tabs',
   template: `

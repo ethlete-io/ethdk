@@ -67,6 +67,10 @@ export type MenuShowOptions = {
 
 const MENU_MIN_AVAILABLE_SPACE = 160;
 
+/**
+ * Headless menu: an anchored overlay with `placement`, `offset`, optional arrow and hover open,
+ * plus focus and keyboard handling. Pair it with a trigger and a surface.
+ */
 @Directive({
   selector: '[etMenu]',
   exportAs: 'etMenu',

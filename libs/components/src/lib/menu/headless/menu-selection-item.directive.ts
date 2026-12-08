@@ -22,6 +22,10 @@ import {
 } from './menu-selection-group.tokens';
 import { controlTouches } from '../../internals/touch-output';
 
+/**
+ * Headless selectable item of an `[etMenuSelectionGroup]`: a `value` that can be checked, with an
+ * indeterminate state.
+ */
 @Directive({
   selector: '[etMenuSelectionItem]',
   exportAs: 'etMenuSelectionItem',

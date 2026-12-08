@@ -8,6 +8,9 @@ export const OVERLAY_HEADER_TEMPLATE_TOKEN = new InjectionToken<OverlayHeaderTem
   'OVERLAY_HEADER_TEMPLATE_TOKEN',
 );
 
+/**
+ * Provides a template that replaces the header of an overlay, including on routed pages.
+ */
 @Directive({
   selector: 'ng-template[etOverlayHeaderTemplate]',
   providers: [

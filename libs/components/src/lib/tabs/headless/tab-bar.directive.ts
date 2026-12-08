@@ -30,6 +30,10 @@ import { injectTabsConfig, TAB_UNDERLINE_WIDTHS, TabUnderlineWidth } from '../ta
 
 let nextTabBarId = 0;
 
+/**
+ * Headless tab strip: orientation, alignment, divider and underline, with optional scroll buttons
+ * and masks. Used by the tab group and the nav tabs.
+ */
 @Directive({
   selector: '[etTabBar]',
   providers: [{ provide: TAB_BAR_TOKEN, useExisting: TabBarDirective }],

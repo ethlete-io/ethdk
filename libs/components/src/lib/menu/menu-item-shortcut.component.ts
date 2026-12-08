@@ -1,5 +1,8 @@
 import { Component, ViewEncapsulation } from '@angular/core';
 
+/**
+ * The keyboard shortcut hint shown at the end of an `et-menu` item.
+ */
 @Component({
   selector: 'et-menu-item-shortcut',
   template: `<ng-content />`,

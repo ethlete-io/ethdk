@@ -9,6 +9,9 @@ export type OverlaySurfaceContext = {
   close: (result?: unknown) => void;
 };
 
+/**
+ * Marks the `ng-template` that holds the content an `[etOverlay]` renders.
+ */
 @Directive({
   selector: 'ng-template[etOverlaySurface]',
   exportAs: 'etOverlaySurface',
