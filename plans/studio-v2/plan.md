@@ -167,8 +167,8 @@ Doc defaults (Tom may change them):
   every flow runs.
 - SDK rules (11b18844fa, Tom 08.12.): an SDK hit is an offer; the product's `base` switches every SDK rule off; it
   changes with `et design product set <name> --base`.
-- s5merge (Codex review, Suspect until bitten): Mergen enabled on an unready edit sketch after a pick; Mergen stays
-  disabled after a switch to a second compared sketch; Mergen stays enabled after pick b when only a was compared.
+- s5merge (6d97bc668c) is checked only on the flow-03 fixture: the s6b step 7 run on tomflix shows Mergen disabled on
+  an unready edit sketch after a pick, and enabled only after the picked direction was compared.
 - s5gate (2c1b98147b) is checked only on the flow-03 fixture: confirm on a real ready edit sketch with a case section.
 
 ### S6 Flow 03 steps 2-3: a change that touches an SDK component
