@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { themeCssModuleOf, themeVarsFromCss, themeVarsOf } from './product-theme.mts';
-import { type SketchJson, readJson, settleBaseCaseChange, sketchDirOf } from './sketch-actions.mts';
+import {
+  type SketchJson,
+  chooseSubSketchMode,
+  readJson,
+  settleBaseCaseChange,
+  sketchDirOf,
+  writeFileMaking,
+} from './sketch-actions.mts';
 import { markReady } from './sketch-ready.mts';
 
 const workspaceRoot = join(import.meta.dirname, '..', '..', '..');
@@ -370,6 +377,57 @@ test('settleBaseCaseChange records work-out only for a base-case-only part that 
   writeSketch({ status: 'in progress', change: changeOfPart });
   settle();
   assert.equal(readJson<SketchJson>(file).mode, 'work-out');
+});
+
+test('one merged user keeps a base-case change awaiting a mode', (context) => {
+  const { options, file, writeSketch, writeDirection } = sketchFixture(context);
+  const settle = () => settleBaseCaseChange({ ...options, write: writeFileSync });
+  const writeUser = (source: string) => {
+    const user = join(options.designRoot, 'tomflix', 'components', 'film-card');
+    mkdirSync(user, { recursive: true });
+    writeFileSync(join(user, 'direction.component.ts'), source);
+    writeFileSync(
+      join(options.designRoot, 'tomflix', 'merged.json'),
+      JSON.stringify({ 'components/rating-badge': {}, 'components/film-card': {} }),
+    );
+  };
+  mergePart(options.designRoot, '@Component({ template: `<p></p>` }) export class A {}');
+  writeDirection('a', '@Component({ template: `<p></p>` })');
+
+  writeUser("import { RatingBadge } from '@design/components/rating-badge';");
+  writeSketch({ status: 'in progress', target: 'components/rating-badge', change: changeOfPart });
+  settle();
+  assert.equal(readJson<SketchJson>(file).mode, undefined);
+  const refused = markReady(options);
+  assert.equal(refused.ok, false);
+  assert.match(refused.ok ? '' : refused.reason, /Erst 3 Richtungen/u);
+
+  writeUser("import type { RatingBadge } from '@design/components/rating-badge';");
+  settle();
+  assert.equal(readJson<SketchJson>(file).mode, 'work-out');
+});
+
+test('three directions of a change copy the folder of a and rename only its board', (context) => {
+  const { options, directory, writeSketch, writeDirection } = sketchFixture(context);
+  writeSketch({ status: 'in progress', target: 'components/rating-badge', change: changeOfPart });
+  writeDirection(
+    'a',
+    [
+      "@Component({ selector: 'rating-badge-icon', template: '' }) export class RatingIcon {}",
+      "@Component({ selector: 'et-variant-tomflix-suchleiste-a', templateUrl: './board.html' })",
+      'export default class Board {}',
+    ].join('\n'),
+  );
+  writeFileSync(join(directory, 'a', 'board.html'), '<rating-badge-icon />');
+
+  assert.deepEqual(chooseSubSketchMode({ ...options, mode: 'three-directions', write: writeFileMaking }), { ok: true });
+
+  for (const key of ['b', 'c']) {
+    const source = readFileSync(join(directory, key, 'direction.component.ts'), 'utf8');
+    assert.match(source, /selector: 'rating-badge-icon'/u);
+    assert.match(source, new RegExp(`selector: 'et-variant-tomflix-suchleiste-${key}'`, 'u'));
+    assert.equal(readFileSync(join(directory, key, 'board.html'), 'utf8'), '<rating-badge-icon />');
+  }
 });
 
 test('a change sketch without notes needs no mode to be ready', (context) => {

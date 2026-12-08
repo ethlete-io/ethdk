@@ -45,7 +45,7 @@ import {
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import {
-  hasOnlyBaseCase,
+  changeSkipsModeChoice,
   importLineOf,
   mergedNamesOf,
   mergedPartUsersOf,
@@ -716,9 +716,9 @@ function editPart({ designRoot, product, part }) {
   console.log(
     !notes.length
       ? `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`
-      : hasOnlyBaseCase(designRoot, product, part)
-        ? `Next: ${part} has only its base case, so the user has no way to choose: apply the user's notes ${asked} ` +
-          `to direction a in ${join(sketchDir, 'a')} now. ${newControlTextOf(product)} ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, json, product, sketch)} ` +
+      : changeSkipsModeChoice(designRoot, product, part)
+        ? `Next: ${part} has only its base case and no merged part uses it, so the user has no way to choose: ` +
+          `apply the user's notes ${asked} to direction a in ${join(sketchDir, 'a')} now. ${newControlTextOf(product)} ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, json, product, sketch)} ` +
           'The user merges it in Studio.'
         : `Next: the user chooses in Studio how the change goes on; draw nothing and run no ready yet, keep wait running, it hands out the choice.`,
   );

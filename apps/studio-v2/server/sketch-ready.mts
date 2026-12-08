@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { coloursIn, withoutVarFallbacks } from './colour.mts';
 import { cssBlocksOf, declarationValueOf } from './css-source.mts';
-import { copiedExportsOf, hasOnlyBaseCase, importLineOf, mergedPartsOf } from './merged-parts.mts';
+import { changeSkipsModeChoice, copiedExportsOf, importLineOf, mergedPartsOf } from './merged-parts.mts';
 import { declaredVarsOf, exportsThemes, productThemeEntriesOf, type ThemeVars } from './product-theme.mts';
 import {
   type ActionResult,
@@ -145,7 +145,7 @@ export const markReady = (options: {
   if (
     json.change?.notes.length &&
     !json.mode &&
-    !hasOnlyBaseCase(options.designRoot, options.product, json.change.part)
+    !changeSkipsModeChoice(options.designRoot, options.product, json.change.part)
   ) {
     return {
       ok: false,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,14 +8,16 @@ import { parseArgs } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { mergedPartsOf } from '../server/merged-parts.mts';
-import { designRootOf, readJson, sketchDirOf } from '../server/sketch-actions.mts';
+import { designRootOf, partHashOf, readJson, sketchDirOf } from '../server/sketch-actions.mts';
 
-const caseName = 'merged rating-badge opens in its users before the note';
+const usersFirstCase = 'merged rating-badge opens in its users before the note';
+const sharedChangeCase = 'a shared base-case change offers three directions with one or two users';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && values.case !== caseName) throw new Error(`Unknown Flow 04 case: ${values.case}`);
+if (values.case && ![usersFirstCase, sharedChangeCase].includes(values.case))
+  throw new Error(`Unknown Flow 04 case: ${values.case}`);
 
-const project = mkdtempSync(join(tmpdir(), 'studio-v2-flow04-'));
-const designRoot = designRootOf(project);
+let project = '';
+let designRoot = '';
 const product = 'tomflix';
 const part = 'components/rating-badge';
 const users = ['components/film-card', 'components/hero-banner'];
@@ -59,16 +61,42 @@ export default class RatingBoard {}
   runNode('./flow-04-seed.mjs', [project]);
 };
 
-const playCase = async (page, base) => {
+const badgeSelectorOf = () => {
   const badge = mergedPartsOf(designRoot, product)
     .find((entry) => entry.part === part)
     ?.exports.find((entry) => !entry.isDefault)?.selector;
   assert.ok(badge);
+  return badge;
+};
+
+const sketchesNow = () => {
   const sketches = join(designRoot, product, 'sketches');
-  const existing = existsSync(sketches) ? readdirSync(sketches) : [];
+  return existsSync(sketches) ? readdirSync(sketches) : [];
+};
+
+const openPart = async (page, base) => {
   await page.goto(base);
   await page.locator(`nav button[aria-label^="${part} · "]`).click();
   await page.locator('[data-merged]').waitFor();
+};
+
+const saveNote = async (page) => {
+  const box = page.locator('[data-part-note]');
+  await box.getByRole('button', { name: 'Notiz zum Part' }).click();
+  await box.locator('[data-note-field]').fill(note);
+  await box.getByRole('button', { name: 'Notiz speichern' }).click();
+  await expect(box.locator('[data-note]')).toHaveText(note);
+  const comments = join(designRoot, product, 'comments');
+  const noteFile = readdirSync(comments).find((file) => readJson(join(comments, file)).text === note);
+  assert.ok(noteFile);
+  return noteFile.replace(/\.json$/u, '');
+};
+
+const playUsersFirst = async (page, base) => {
+  const badge = badgeSelectorOf();
+  const sketches = join(designRoot, product, 'sketches');
+  const existing = sketchesNow();
+  await openPart(page, base);
   const previews = page.locator('et-direction-cell');
   const box = page.locator('[data-part-note]');
   await expect(previews.locator('[data-sk-head-name]')).toHaveText(users);
@@ -86,14 +114,7 @@ const playCase = async (page, base) => {
     'both merged user previews come before the note',
   );
 
-  await box.getByRole('button', { name: 'Notiz zum Part' }).click();
-  await box.locator('[data-note-field]').fill(note);
-  await box.getByRole('button', { name: 'Notiz speichern' }).click();
-  await expect(box.locator('[data-note]')).toHaveText(note);
-  const comments = join(designRoot, product, 'comments');
-  const noteFile = readdirSync(comments).find((file) => readJson(join(comments, file)).text === note);
-  assert.ok(noteFile);
-  const noteId = noteFile.replace(/\.json$/u, '');
+  const noteId = await saveNote(page);
   const work = agent('wait', '--once', '--product', product);
   assert.ok(work.includes(`Note on the merged part ${product}/${part} ${noteId} ${JSON.stringify(note)}`), work);
   const lookup = `lookup --product ${product} ${part} et-button`;
@@ -115,28 +136,139 @@ const playCase = async (page, base) => {
   await expect(page.locator('[data-change-note]')).toHaveText(note);
 };
 
-let server;
-let browser;
-try {
-  seed();
-  process.env['STUDIO_V2_PROJECT'] = project;
-  process.env['STUDIO_V2_SDK'] = '';
-  process.env['STUDIO_V2_WATCH'] = 'project';
-  server = await createServer({
+const keepOnlyUser = (user) => {
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const merged = readJson(mergedFile);
+  for (const other of users.filter((entry) => entry !== user)) {
+    delete merged[other];
+    rmSync(join(designRoot, product, other), { recursive: true, force: true });
+  }
+  writeFileSync(mergedFile, JSON.stringify(merged, null, 2));
+};
+
+const addSidecar = () => {
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const merged = readJson(mergedFile);
+  const partDir = join(designRoot, product, part);
+  writeFileSync(join(partDir, 'rating-badge.notes.json'), '{"kept":true}\n');
+  merged[part] = { ...merged[part], hash: partHashOf(partDir) };
+  writeFileSync(mergedFile, JSON.stringify(merged, null, 2));
+};
+
+const startServer = async () => {
+  const started = await createServer({
     configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
     server: { host: '127.0.0.1', port: 0 },
   });
-  await server.listen();
-  const { port } = server.httpServer.address();
-  browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(String(error)));
-  await playCase(page, `http://127.0.0.1:${port}/`);
-  assert.deepEqual(errors, []);
-  console.log(`PASS ${caseName}`);
+  await started.listen();
+  return { started, base: `http://127.0.0.1:${started.httpServer.address().port}/` };
+};
+
+const playSharedChange = (kept) => async (page, base, restart) => {
+  const badge = badgeSelectorOf();
+  const dir = sketchDirOf(designRoot, product, sketch);
+  const sketchFile = join(dir, 'sketch.json');
+  const existing = sketchesNow();
+  const choice = () => page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' });
+  const label = `${kept.length} user(s)`;
+
+  await openPart(page, base);
+  await expect(page.locator('et-direction-cell [data-sk-head-name]')).toHaveText(kept);
+  await saveNote(page);
+  const edited = agent('edit', '--product', product, '--part', part);
+  assert.ok(edited.includes('the user chooses in Studio how the change goes on; draw nothing'), `${label}: ${edited}`);
+  await page.locator('[data-open-change]').click();
+  await expect(page.locator('[data-change-note]')).toHaveText(note);
+  await page.waitForTimeout(2000);
+  await expect(choice(), `${label}: the choice shows after the watcher settled`).toBeVisible();
+  assert.equal(readJson(sketchFile).mode, undefined, `${label}: no mode after the watcher settled`);
+
+  const restarted = await restart();
+  await openPart(page, restarted);
+  await page.locator('[data-open-change]').click();
+  await expect(choice(), `${label}: the choice shows after a restart`).toBeVisible();
+  assert.equal(readJson(sketchFile).mode, undefined, `${label}: no mode after a restart`);
+
+  await choice().click();
+  await expect
+    .poll(() => readJson(sketchFile).mode, { message: `${label}: the mode is recorded` })
+    .toBe('three-directions');
+  const json = readJson(sketchFile);
+  assert.deepEqual(
+    Object.entries(json.variantInfo).map(([key, info]) => [key, info.round]),
+    [
+      ['a', 'r1'],
+      ['b', 'r1'],
+      ['c', 'r1'],
+    ],
+  );
+  const filesOf = (key) => readdirSync(join(dir, key)).sort();
+  for (const key of ['b', 'c']) {
+    assert.deepEqual(filesOf(key), filesOf('a'), `${label}: ${key} holds the files of a`);
+    const entry = readFileSync(join(dir, key, 'direction.component.ts'), 'utf8');
+    assert.match(entry, new RegExp(`selector:\\s*['"\`]${badge}['"\`]`, 'u'), `${label}: ${key} keeps ${badge}`);
+    assert.equal(
+      readFileSync(join(dir, key, 'rating-badge.notes.json'), 'utf8'),
+      readFileSync(join(dir, 'a', 'rating-badge.notes.json'), 'utf8'),
+    );
+  }
+  assert.deepEqual(
+    sketchesNow().filter((entry) => !existing.includes(entry)),
+    [sketch],
+    `${label}: no user part gets a sketch`,
+  );
+  const work = agent('wait', '--once', '--product', product);
+  assert.ok(work.includes(`Change ${product}/${sketch} mode three-directions: draw a, b, c`), `${label}: ${work}`);
+};
+
+const runs = [
+  ...(!values.case || values.case === usersFirstCase ? [{ name: usersFirstCase, play: playUsersFirst }] : []),
+  ...(!values.case || values.case === sharedChangeCase
+    ? [
+        { name: `${sharedChangeCase} (two)`, play: playSharedChange(users), prepare: addSidecar },
+        {
+          name: `${sharedChangeCase} (one)`,
+          play: playSharedChange([users[0]]),
+          prepare: () => {
+            keepOnlyUser(users[0]);
+            addSidecar();
+          },
+        },
+      ]
+    : []),
+];
+
+process.env['STUDIO_V2_SDK'] = '';
+process.env['STUDIO_V2_WATCH'] = 'project';
+const browser = await chromium.launch();
+try {
+  for (const run of runs) {
+    project = mkdtempSync(join(tmpdir(), 'studio-v2-flow04-'));
+    designRoot = designRootOf(project);
+    let server;
+    try {
+      seed();
+      run.prepare?.();
+      process.env['STUDIO_V2_PROJECT'] = project;
+      const first = await startServer();
+      server = first.started;
+      const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(String(error)));
+      await run.play(page, first.base, async () => {
+        await server.close();
+        const next = await startServer();
+        server = next.started;
+        return next.base;
+      });
+      assert.deepEqual(errors, []);
+      await page.close();
+      console.log(`PASS ${run.name}`);
+    } finally {
+      await server?.close();
+      rmSync(project, { recursive: true, force: true });
+    }
+  }
 } finally {
-  await browser?.close();
-  await server?.close();
-  rmSync(project, { recursive: true, force: true });
+  await browser.close();
 }

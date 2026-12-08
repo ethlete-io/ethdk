@@ -169,6 +169,13 @@ export const mergedPartUsersOf = (designRoot: string, product: string): Map<stri
   return usersByPart;
 };
 
+/**
+ * True when a change of the merged part leaves Tom nothing to choose: its base case is its only case and no other
+ * merged part uses it. A part with a user gets the choice of three directions first.
+ */
+export const changeSkipsModeChoice = (designRoot: string, product: string, part: string) =>
+  hasOnlyBaseCase(designRoot, product, part) && !mergedPartUsersOf(designRoot, product).get(part)?.length;
+
 /** The lines that tell an agent how to use a part export: the import, the `imports` entry and the tag. */
 export const importLineOf = (part: MergedPart, { name, isDefault, selector }: PartExport) =>
   `import ${isDefault ? name : `{ ${name} }`} from '${part.importPath}'; imports: [${name}]` +

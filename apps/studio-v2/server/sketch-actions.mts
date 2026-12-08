@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { hasOnlyBaseCase, partImportPathOf } from './merged-parts.mts';
+import { changeSkipsModeChoice, partImportPathOf } from './merged-parts.mts';
 import { writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 
@@ -729,7 +729,10 @@ export const discardSketch = (options: {
   return { ok: true };
 };
 
-/** Records Tom's choice for a sub-sketch: work out direction `a`, or first draw two more directions in the parent's look. */
+/**
+ * Records Tom's choice for a sub-sketch or a change: work out direction `a`, or first draw two more directions, in the
+ * parent's look for a sub-sketch, as a copy of `a`'s folder with its own board selector for a change.
+ */
 export const chooseSubSketchMode = (options: {
   designRoot: string;
   product: string;
@@ -768,11 +771,25 @@ export const chooseSubSketchMode = (options: {
         .slice(0, 2),
     );
 
-    for (const key of added)
-      options.write(
-        join(sketchDir, key, 'direction.component.ts'),
-        subSketchDirectionSource(look, options.product, options.sketch, key),
-      );
+    for (const key of added) {
+      if (json.parent) {
+        options.write(
+          join(sketchDir, key, 'direction.component.ts'),
+          subSketchDirectionSource(look, options.product, options.sketch, key),
+        );
+        continue;
+      }
+
+      for (const source of filesOf(join(sketchDir, 'a'))) {
+        const path = relative(join(sketchDir, 'a'), source);
+        options.write(
+          join(sketchDir, key, path),
+          path === 'direction.component.ts'
+            ? withBoardSelector(look.source, directionSelectorOf(options.product, options.sketch, key))
+            : readFileSync(source),
+        );
+      }
+    }
   }
 
   const round = lastRoundOf(json);
@@ -788,7 +805,7 @@ export const chooseSubSketchMode = (options: {
   return { ok: true };
 };
 
-/** Records 'work-out' for a change of a part whose only case is its base case: there is nothing for Tom to choose. */
+/** Records 'work-out' for a change that leaves Tom nothing to choose: a base-case-only part no merged part uses. */
 export const settleBaseCaseChange = (options: {
   designRoot: string;
   product: string;
@@ -798,7 +815,7 @@ export const settleBaseCaseChange = (options: {
   const json = sketchJsonOf(options.designRoot, options.product, options.sketch)?.json;
 
   if (!json?.change || json.mode || json.waitsFor) return;
-  if (!hasOnlyBaseCase(options.designRoot, options.product, json.change.part)) return;
+  if (!changeSkipsModeChoice(options.designRoot, options.product, json.change.part)) return;
 
   chooseSubSketchMode({ ...options, mode: 'work-out' });
 };
