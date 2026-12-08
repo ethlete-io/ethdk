@@ -35,7 +35,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - F-e: while a board sub-sketch is open, the tree lists its part twice (R3b run, 08.12.).
 - NG0912 warnings: about 256 per Studio v2 page load from the SDK, and 3 for the "nachher" component of a change after ready (s5f14, 08.12.). Suspect: duplicate component ids; no render change seen.
 - The round row starts at x=624 while the sticky header starts at x=344: the left inset seems counted twice (s5ab, 08.12.).
-- A worked parent forwards a child's input as its own switch: film card `size` changes only the play button (Tom, tomflix-r3c, 08.12.). The cell frame draws a square border around the rounded card.
+- Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 
 ## Decided
 
