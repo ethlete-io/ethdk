@@ -191,8 +191,8 @@ Doc defaults (Tom may change them):
 - Known lookup gaps from s5y (1ab40de59a), for part 2: an exact name match only ("tabs" finds nothing), and a
   symlinked `libs/components` without `types/` gives "missing".
 - Lookup matches names, not meaning (flow-71, 08.12.): "banner" gives `et-banner` (a dismissible notice) for a
-  marketing CTA box, and "tag" finds nothing where `et-badge` fits. Lookup should say what each SDK hit is for and know
-  common synonyms (tag -> badge, chip).
+  marketing CTA box, and "tag" finds nothing where `et-badge` fits. Lookup prints each SDK hit's purpose from the
+  component docs; an empty result lists every SDK component with its purpose. No synonym table (Tom 08.12., Q5).
 
 ## Look pass (after flow 01, not built now)
 
