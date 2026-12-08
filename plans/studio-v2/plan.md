@@ -38,6 +38,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 - The agent tool is a script path in the SDK checkout (`node /home/tom/dev/ethlete-sdk/apps/studio-v2/agent/sketch-agent.mjs`), written into the consumer's AGENTS.md; it works only on this machine (Tom, 08.12.).
 - Suspect, not reproduced in 8 cases (s5h, 08.12.): on tomflix-flow the typography cells kept system fonts after an edit to a ready direction until a hard reload. Reopen when Tom sees it again.
+- Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
 - Web fonts need a tool command that fetches an open-licence font (Fontsource) into `<product>/assets/`: on tomflix-flow the agent's own `curl` from cdn.jsdelivr.net was denied by the copy's shared project settings (Tom, 08.12.).
 
 ## Decided
