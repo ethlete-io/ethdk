@@ -399,21 +399,29 @@ const playCase = async (page, { product, parent, children }, index) => {
   await cellA.getByRole('button', { name: 'Auswählen' }).click();
   await cellA.locator('[data-picked]').waitFor();
 
+  const withoutBase = agent('lookup', '--product', product, 'button', 'fixture-chip');
+  expect(
+    withoutBase.status === 0 && !withoutBase.stdout.includes('sdk') && withoutBase.stdout.includes('button: missing'),
+    `${product}: lookup without the @ethlete/components base lists no SDK hit ${withoutBase.stdout}`,
+  );
+  mkdirSync(design, { recursive: true });
+  writeFileSync(
+    join(design, 'config.json'),
+    JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }),
+  );
   const looked = agent('lookup', '--product', product, 'button', ...children);
   expect(
     looked.status === 0 &&
-      /^button: sdk, in @ethlete\/components/mu.test(looked.stdout) &&
+      /^button: sdk, in @ethlete\/components.*[Ff]its\? [Uu]se it; else sketch the product's own part/mu.test(
+        looked.stdout,
+      ) &&
       children.every((child) => looked.stdout.includes(`${child}: missing`)) &&
       agent('lookup', '--product', product, 'fixture-chip').stdout.startsWith(
         'fixture-chip: sdk, in @ethlete/components',
       ),
-    `${product}: lookup reports button as an SDK component and every sub-sketch name as missing ${looked.stdout}`,
+    `${product}: lookup with the base offers button as an SDK component and every sub-sketch name as missing ${looked.stdout}`,
   );
-  const sdkRefused = createChild('button');
-  expect(
-    sdkRefused.status === 1 && sdkRefused.stderr.includes('is not missing: button: sdk'),
-    `${product}: create --parent refuses a name that @ethlete/components has ${sdkRefused.stderr}`,
-  );
+  rmSync(join(design, 'config.json'));
 
   for (const child of children) {
     const created = createChild(child);
