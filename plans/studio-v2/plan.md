@@ -71,6 +71,10 @@ copy. The doc session deletes a step here when it is done and starts the next on
   selector change while the cell is loaded; a deleted helper stays cached; a `?child=` path can leave the folder (local
   dev only); a commented or type-only import resolves; the tag regex also renames attribute values; `export default`
   Board by name; `templateUrl` hosts; an old v1 folder sorts first; a separate SDK checkout as host.
+- Plausible (Codex C1b review, 08.12.): an older child sketch without `createdAt` lets a later edit take its host
+  (sketch-actions.mts ~540).
+- Look (Flow 04 A shot, 09.12.): tree labels are cut off ("components/rating-badge · ge..."); a part with an open sketch
+  shows twice in the tree, once as the sketch and once as merged.
 
 ## Decided
 
