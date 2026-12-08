@@ -1,5 +1,5 @@
 @font-face {
-  font-family: 'Source Sans 3';
+  font-family: 'Studio Sans';
   font-style: normal;
   font-weight: 100 900;
   font-display: block;
@@ -10,7 +10,7 @@
 }
 
 @font-face {
-  font-family: 'Source Code Pro';
+  font-family: 'Studio Code';
   font-style: normal;
   font-weight: 100 900;
   font-display: block;
@@ -31,8 +31,8 @@ body {
 }
 
 :root {
-  --font-ui: 'Source Sans 3', system-ui, sans-serif;
-  --font-code: 'Source Code Pro', ui-monospace, monospace;
+  --font-ui: 'Studio Sans', system-ui, sans-serif;
+  --font-code: 'Studio Code', ui-monospace, monospace;
   --text-xs: 1.1rem;
   --text-xs-line: 1.5rem;
   --text-sm: 1.2rem;
