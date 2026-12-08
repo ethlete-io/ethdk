@@ -294,3 +294,32 @@ test('refuses a direction that copies a named piece of a merged part until it im
 
   assert.deepEqual(markReady(options), { ok: true });
 });
+
+test('refuses a change sketch with notes before Tom chose the mode', (context) => {
+  const { options, file, writeSketch, writeDirection } = sketchFixture(context);
+  writeSketch({
+    status: 'in progress',
+    target: 'components/rating-badge',
+    change: { part: 'components/rating-badge', notes: ['n1'] },
+  });
+  writeDirection('a', '@Component({ template: `<p></p>` })');
+
+  const refused = markReady(options);
+
+  assert.equal(refused.ok, false);
+  assert.match(refused.ok ? '' : refused.reason, /wait/u);
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+
+  writeSketch({ ...readJson<SketchJson>(file), mode: 'work-out' });
+
+  assert.equal(markReady(options).ok, true);
+  assert.equal(readJson<SketchJson>(file).status, 'ready');
+});
+
+test('a change sketch without notes needs no mode to be ready', (context) => {
+  const { options, writeSketch, writeDirection } = sketchFixture(context);
+  writeSketch({ status: 'in progress', change: { part: 'components/rating-badge', notes: [] } });
+  writeDirection('a', '@Component({ template: `<p></p>` })');
+
+  assert.equal(markReady(options).ok, true);
+});

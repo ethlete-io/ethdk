@@ -212,6 +212,26 @@ const playCase = async (page, { product, card, note, piece }, index) => {
   const change = page.locator('[data-change]');
   await change.waitFor();
   expect((await change.locator('[data-change-note]').innerText()) === note, `${product}: the change shows the note`);
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    sketch,
+    '--direction',
+    'a',
+    '--description',
+    'a',
+    '--cost',
+    'gering',
+  );
+  const early = agent('ready', '--product', product, '--sketch', sketch);
+  expect(
+    early.status !== 0 &&
+      early.stderr.includes('wait') &&
+      readJson(join(sketchDir({ product, sketch }), 'sketch.json')).status !== 'ready',
+    `${product}: ready is refused while Tom has not chosen the mode ${early.stderr.trim()}`,
+  );
   await change.getByRole('button', { name: 'So ausarbeiten' }).click();
   await waitFor(async () => readJson(join(dir, 'sketch.json')).mode === 'work-out', `${product}: work-out recorded`);
   const worked = agent('wait', '--once', '--product', product);

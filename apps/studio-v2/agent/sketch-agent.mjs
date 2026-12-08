@@ -653,7 +653,7 @@ function editPart({ designRoot, product, part }) {
   printMergedParts(designRoot, product, part);
   console.log(
     notes.length
-      ? `Next: the user chooses in Studio how the change goes on; keep wait running, it hands out the choice.`
+      ? `Next: the user chooses in Studio how the change goes on; draw nothing and run no ready yet, keep wait running, it hands out the choice.`
       : `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`,
   );
 }

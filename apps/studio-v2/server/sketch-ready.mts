@@ -142,6 +142,15 @@ export const markReady = (options: {
   const reasons: string[] = [];
   const entries = new Map<string, string>();
 
+  if (json.change?.notes.length && !json.mode) {
+    return {
+      ok: false,
+      reason:
+        'Tom wählt erst den Weg (So ausarbeiten oder Erst 3 Richtungen): zeichne noch nichts fertig, ' +
+        'lass wait laufen, es gibt seine Wahl aus.',
+    };
+  }
+
   for (const key of readyKeysOf(sketchDir, json)) {
     const sourceFile = join(sketchDir, key, 'direction.component.ts');
 
