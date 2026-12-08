@@ -523,6 +523,7 @@ async function sdkChange({ designRoot, project, product, part, component }) {
   writeJson(changeFile, { ...change, waitsFor: { product: SDK_PRODUCT, sketch } });
 
   const texts = new Map(notesOf(designRoot, product).map(({ id, note }) => [id, note.text]));
+  const hasNote = change.change.notes.length > 0;
   console.log(
     `Created SDK sketch ${SDK_PRODUCT}/${sketch} for components/${found.name} in ${sketchDir}: a, b and c start as ` +
       `today's ${found.selector}${found.className ? ` (${found.className})` : ''} as ${product}/${part} uses it.`,
@@ -537,8 +538,9 @@ async function sdkChange({ designRoot, project, product, part, component }) {
       : `Theme tokens: ${noThemeHintOf(designRoot, product)}`,
   );
   console.log(
-    `Next: draw a, b and c as clearly different ways to change ${found.selector} for the note, in the look of ` +
-      `${product}; keep its inputs and add an input only for a state the note brings. Then run for each: ` +
+    `Next: draw a, b and c as clearly different ways to change ${found.selector}` +
+      `${hasNote ? ' for the note' : ''}, in the look of ${product}; keep its inputs and add an input only for ` +
+      `a state the ${hasNote ? 'note' : 'change'} brings. Then run for each: ` +
       `${describeCommandOf(SDK_PRODUCT, sketch)}; then run ready --product ${SDK_PRODUCT} --sketch ${sketch}.`,
   );
 }

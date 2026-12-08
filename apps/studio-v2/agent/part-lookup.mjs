@@ -135,20 +135,23 @@ export const sdkComponentsOf = (designRoot, product, part) => {
         })
         .join('\n')
     : '';
-  const used = new Set(
-    [...source.matchAll(ET_NAME)].map(([name]) => name.replace(KEBAB_BOUNDARY, '$1-$2').toLowerCase()),
-  );
+  const written = new Set([...source.matchAll(ET_NAME)].map(([name]) => name));
+  const used = new Set([...written].map((name) => name.replace(KEBAB_BOUNDARY, '$1-$2').toLowerCase()));
+  const isWritten = (/** @type {SdkExport} */ { selector }) =>
+    [...selector.matchAll(/[A-Za-z][\w-]*/gu)].some(([token]) => written.has(token));
   const found = new Map();
   for (const sdkExport of sdkExportsOf(designRoot)) {
     const name = selectorNamesOf(sdkExport.selector).find((entry) => entry.startsWith('et-') && used.has(entry));
-    if (name && !found.has(name)) found.set(name, { ...sdkExport, name: name.slice('et-'.length) });
+    if (name && (!found.has(name) || (isWritten(sdkExport) && !isWritten(found.get(name)))))
+      found.set(name, { ...sdkExport, name: name.slice('et-'.length) });
   }
   return [...found.values()];
 };
 
 /**
- * The first element of the part's markup that carries the SDK selector `et-<name>`, its bindings and interpolations
- * dropped so it renders on its own; null when the part holds none.
+ * The first element of the part's markup that carries the SDK selector `et-<name>`, its bindings dropped and each
+ * interpolation replaced by its first string literal (else its first name) so it renders on its own; null when the part
+ * holds none.
  * @param {string} source
  * @param {string} name
  */
@@ -157,7 +160,14 @@ export const sdkUsageMarkupOf = (source, name) => {
   const element =
     new RegExp(`<(${tag})\\b[^>]*>[\\s\\S]*?</${tag}>`, 'u').exec(source) ??
     new RegExp(`<([a-z][\\w-]*)\\b[^>]*\\s${tag}\\b[^>]*>[\\s\\S]*?</\\1>`, 'u').exec(source);
-  return element ? element[0].replace(/\s[[(][^\s=>]+="[^"]*"/gu, '').replace(/\{\{[^}]*\}\}/gu, '') : null;
+  return element
+    ? element[0]
+        .replace(/\s[[(][^\s=>]+="[^"]*"/gu, '')
+        .replace(
+          /\{\{([^}]*)\}\}/gu,
+          (_, expression) => /(['"])(.*?)\1/u.exec(expression)?.[2] ?? /[A-Za-z_$][\w$]*/u.exec(expression)?.[0] ?? '',
+        )
+    : null;
 };
 
 export const SDK_BASE = '@ethlete/components';

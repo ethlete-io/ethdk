@@ -876,6 +876,56 @@ test('sdk-change opens a three-direction SDK sketch in the SDK root that the pro
   assert.deepEqual(sdkThemes, productThemes);
 });
 
+test('sdk-change on <button et-button> seeds ButtonComponent, its label, and names no note it lacks', (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  const types = join(project, 'node_modules', '@ethlete', 'components', 'types', 'ethlete-components.d.ts');
+  writeFileSync(
+    types,
+    [
+      'export declare class ButtonDirective {',
+      '  static ɵdir: i0.ɵɵDirectiveDeclaration<ButtonDirective, "[etButton]", ["etButton"], {',
+      '    "pressed": {',
+      '      "alias": "pressed";',
+      '    };',
+      '  }, {}, never, never, true, never>;',
+      '}',
+      readFileSync(types, 'utf8'),
+    ].join('\n'),
+  );
+  const entry = join(designRoot, product, part, DIRECTION_ENTRY);
+  writeFileSync(
+    entry,
+    readFileSync(entry, 'utf8').replace(
+      '<button et-button [disabled]="soldOut()">In den Warenkorb</button>',
+      '<button [pressed]="rated()" et-button (click)="rated.set(!rated())">\n' +
+        "        {{ rated() ? '★ Bewerten' : '☆ Bewerten' }}\n      </button>",
+    ),
+  );
+  rmSync(notesDirOf(designRoot, product), { recursive: true, force: true });
+  const sdkRoot = mkdtempSync(join(tmpdir(), 'studio-sdk-root-'));
+  t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
+  mkdirSync(join(sdkRoot, '.ethlete', 'design', 'sdk'), { recursive: true });
+
+  const edited = succeeds(project, 'edit', '--product', product, '--part', part);
+  assert.ok(edited.includes('[et-button] (ButtonComponent)') && !edited.includes('ButtonDirective'), edited);
+
+  const printed = runWith(
+    project,
+    { STUDIO_V2_SDK: sdkRoot },
+    ...['sdk-change', '--product', product, '--part', part, '--component', 'button'],
+  );
+  assert.equal(printed.status, 0, printed.stderr);
+  const source = readFileSync(
+    join(sdkRoot, '.ethlete', 'design', 'sdk', 'sketches', 'components-button', 'a', DIRECTION_ENTRY),
+    'utf8',
+  );
+  assert.match(source, /import \{ ButtonComponent \} from '@ethlete\/components'/u);
+  assert.match(source, /<button et-button>\s*★ Bewerten\s*<\/button>/u);
+  assert.deepEqual(transformAngularFileSync(source, DIRECTION_ENTRY).errors, []);
+  const next = printed.stdout.trimEnd().split('\n').at(-1);
+  assert.ok(next?.includes('ways to change [et-button], in the look of') && !next.includes('note'), next);
+});
+
 test('a product without the SDK base gets no SDK line and no sdk-change', (t) => {
   const { project, part } = seedSdkPart(t, { base: null });
   const sdkRoot = mkdtempSync(join(tmpdir(), 'studio-sdk-root-'));
