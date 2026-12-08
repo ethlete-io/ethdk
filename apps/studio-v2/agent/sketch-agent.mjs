@@ -27,6 +27,7 @@ import {
   withBoardSelector,
   writeFileMaking,
 } from '../server/sketch-actions.mts';
+import { fontFamiliesOf } from '../server/product-fonts.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
@@ -249,7 +250,22 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   printNamedPieceRule(layer, !!look);
   printLayer(designRoot, product, layer, openSketches);
   if (!printMergedParts(designRoot, product, target)) console.log('No merged parts yet: draw from the request alone.');
-  console.log(themeLines.length ? `Theme tokens:\n${themeLines.join('\n')}` : 'Theme tokens: none available.');
+  console.log(
+    themeLines.length
+      ? `Theme tokens:\n${themeLines.join('\n')}`
+      : `Theme tokens: ${noThemeHintOf(designRoot, product)}`,
+  );
+  printWebFonts(designRoot, product);
+  if (!look) {
+    console.log(
+      `Look up each part before you draw it: node ${scriptPath} lookup --product ${product} button input <part>...; ` +
+        'the SDK button and input are et-button and et-input: use them, never draw your own.',
+    );
+    if (layer === 'pages')
+      console.log(
+        'Order: draw whole pages first; header, footer and other parts become sub-sketches after Tom picks a direction.',
+      );
+  }
   console.log(
     'Do not open any other file under .ethlete/design or outside the project: it is older Studio data, not the design.',
   );
@@ -267,6 +283,39 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   console.log(
     `Next: fill ${keys.join('/')} template and styles in ${sketchDir}, run describe for each direction, ` +
       'then run wait in the background.',
+  );
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ */
+function noThemeHintOf(designRoot, product) {
+  const merged = mergedNamesOf(designRoot, product);
+  if (merged.some(({ isTheme }) => isTheme)) return 'none available.';
+  const exportsLine =
+    'export colorThemes: ColorTheme[] and surfaceThemes: SurfaceTheme[] (types from @ethlete/core), ' +
+    'or export const themes = { colorThemes, surfaceThemes }';
+  const colors = 'foundations/colors';
+
+  return merged.some(({ part }) => part === colors)
+    ? `none available. No merged part exports themes: run edit --product ${product} --part ${colors} and ` +
+        `${exportsLine}; Tom merges it, then tokens appear.`
+    : `none available. No merged part exports themes: create ${colors} first and ${exportsLine}; ` +
+        'Tom merges it, then tokens appear.';
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ */
+function printWebFonts(designRoot, product) {
+  const productDir = join(designRoot, product);
+  const families = fontFamiliesOf(productDir);
+  console.log(
+    `Web fonts: ${families.length ? `${families.join(', ')} (use them by family name in font-family)` : 'none'}. ` +
+      `A new font file goes in ${join(productDir, 'assets', 'fonts')}/, named <family>-<weight>-<style>.woff2: ` +
+      'the family comes from the file name.',
   );
 }
 

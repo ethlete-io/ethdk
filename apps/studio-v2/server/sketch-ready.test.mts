@@ -174,7 +174,8 @@ test('refuses an --et-* var while the product has no merged theme, naming the va
     ok: false,
     reason:
       'Richtung a: --et-surface-background-solid in tomflix/sketches/suchleiste/a/direction.component.ts ist im ' +
-      'Theme des Produkts nicht definiert - das Produkt hat noch kein gemergtes Theme (export const themes).',
+      'Theme des Produkts nicht definiert - kein gemergter Teil exportiert Themes (colorThemes: ColorTheme[] und ' +
+      'surfaceThemes: SurfaceTheme[] aus @ethlete/core, oder export const themes).',
   });
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 });

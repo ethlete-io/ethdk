@@ -184,7 +184,10 @@ export const markReady = (options: {
     if (tokens.undefinedVars.length)
       reasons.push(
         `Richtung ${key}: ${tokens.undefinedVars.join(', ')} in ${where} ist im Theme des Produkts nicht definiert` +
-          (productHasTheme ? '.' : ' - das Produkt hat noch kein gemergtes Theme (export const themes).'),
+          (productHasTheme
+            ? '.'
+            : ' - kein gemergter Teil exportiert Themes (colorThemes: ColorTheme[] und surfaceThemes: SurfaceTheme[] ' +
+              'aus @ethlete/core, oder export const themes).'),
       );
     if (tokens.channelVars.length)
       reasons.push(

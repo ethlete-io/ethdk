@@ -205,6 +205,23 @@ test('create and --help point only at merged parts, never at older design materi
   assert.match(created, /No merged parts yet: draw from the request alone\./u);
   for (const older of ['foundations-farben', 'pages-overview', 'exploration'])
     assert.ok(!created.includes(older), older);
+  assert.match(
+    created,
+    /^Theme tokens: none available\. No merged part exports themes: create foundations\/colors first and export colorThemes: ColorTheme\[\] and surfaceThemes: SurfaceTheme\[\] .*Tom merges it, then tokens appear\.$/mu,
+  );
+  assert.match(created, /^Web fonts: none\. A new font file goes in .*\/tomflix\/assets\/fonts\/, named /mu);
+  assert.match(created, /lookup --product tomflix button input <part>\.\.\.; the SDK button and input are et-button/u);
+  assert.doesNotMatch(created, /draw whole pages first/u);
+
+  const fonts = join(designRoot, product, 'assets', 'fonts');
+  mkdirSync(fonts, { recursive: true });
+  for (const file of ['manrope-400-normal.woff2', 'eb-garamond-500-italic.woff2']) writeFileSync(join(fonts, file), '');
+  const page = succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'watchlist');
+  assert.match(page, /^Web fonts: Eb Garamond, Manrope \(use them by family name in font-family\)\./mu);
+  assert.match(
+    page,
+    /^Order: draw whole pages first; header, footer and other parts become sub-sketches after Tom picks a direction\.$/mu,
+  );
 });
 
 test('create publishes three empty directions readable by Studio and compilable by Oxc', (t) => {
