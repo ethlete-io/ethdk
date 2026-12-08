@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { mergedThemesOf, type ThemeExports } from '../src/app/theme-exports.mts';
 
 const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes|colorThemes)\b/u;
 const PART_ENTRY = 'direction.component.ts';
@@ -92,7 +93,7 @@ export const themeVarsOf = async (
   return themeVarsFromCss(themeCss(themes));
 };
 
-const readThemes = async (entry: string): Promise<Partial<Themes>> => {
+export const themeExportsOf = async (entry: string): Promise<ThemeExports> => {
   const source = ts.createSourceFile(entry, readFileSync(entry, 'utf8'), ts.ScriptTarget.Latest, true);
   const themeSource = source.statements
     .filter((statement) => !ts.isClassDeclaration(statement) || !ts.getDecorators(statement)?.length)
@@ -112,7 +113,7 @@ const readThemes = async (entry: string): Promise<Partial<Themes>> => {
 
   return JSON.parse(
     runInNewContext(
-      `${outputFiles[0]?.text}\nJSON.stringify(themePart.themes ?? { surfaceThemes: themePart.surfaceThemes, colorThemes: themePart.colorThemes })`,
+      `${outputFiles[0]?.text}\nJSON.stringify({ themes: themePart.themes, surfaceThemes: themePart.surfaceThemes, colorThemes: themePart.colorThemes })`,
       undefined,
       {
         filename: entry,
@@ -120,7 +121,7 @@ const readThemes = async (entry: string): Promise<Partial<Themes>> => {
         contextCodeGeneration: { strings: false, wasm: false },
       },
     ) as string,
-  ) as Partial<Themes>;
+  ) as ThemeExports;
 };
 
 const interactionRole = 'Interaction (mix only, e.g. color-mix 12-20%)';
@@ -155,10 +156,9 @@ export const productThemeTokenLines = async ({ designRoot, product, themeCssModu
   const entries = productThemeEntriesOf(designRoot, product);
   if (!entries.length || !themeCssModule) return [];
 
-  const parts = await Promise.all(entries.map(readThemes));
-  const themes = {
-    surfaceThemes: parts.flatMap((part) => part.surfaceThemes ?? []),
-    colorThemes: parts.flatMap((part) => part.colorThemes ?? []),
+  const themes = mergedThemesOf(await Promise.all(entries.map(themeExportsOf))) ?? {
+    surfaceThemes: [],
+    colorThemes: [],
   };
   const { defined } = await themeVarsOf(themeCssModule, themes);
   const { channels } = await themeVarsOf(themeCssModule);

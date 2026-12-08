@@ -1,0 +1,57 @@
+import { Component } from '@angular/core';
+import { ProvideColorDirective, ProvideSurfaceDirective } from '@ethlete/core';
+
+@Component({
+  selector: 'et-bridge-logo-mark-d',
+  template: `
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <g etProvideColor="suit-dark" class="ink"><path d="M12 2C9 6 4 9 4 13a4 4 0 0 0 7 2.6L10 21h4l-1-5.4A4 4 0 0 0 20 13c0-4-5-7-8-11z" /><g transform="translate(24 24)"><circle cx="12" cy="7" r="4" /><circle cx="7" cy="13" r="4" /><circle cx="17" cy="13" r="4" /><path d="M11 13h2l1.5 8h-5z" /></g></g>
+      <g etProvideColor="suit-red" class="ink"><path transform="translate(24 0)" d="M12 21C7 17 3 13.5 3 9a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1c0 4.5-4 8-9 12z" /><path transform="translate(0 24)" d="M12 2l7 10-7 10-7-10z" /></g>
+    </svg>
+  `,
+  imports: [ProvideColorDirective],
+  styles: `
+    :host { display: inline-block; width: 4.8rem; height: 4.8rem; }
+    svg { width: 100%; height: 100%; display: block; }
+    .ink { fill: var(--et-theme-color-primary-solid); }
+  `,
+})
+export class BridgeLogoMark {}
+
+@Component({
+  selector: 'et-variant-tomflix-foundations-bridge-logo-d',
+  template: `
+    @for (s of surfaces; track s) {
+      <div class="panel" [etProvideSurface]="s">
+        <div class="logo">
+          <et-bridge-logo-mark-d />
+          <div class="word" etProvideColor="brand">
+            <span class="name">Bridge Club</span>
+            <span class="tag">Bridge spielen</span>
+          </div>
+        </div>
+        <div class="sizes">
+          <et-bridge-logo-mark-d class="s" />
+          <et-bridge-logo-mark-d class="m" />
+          <et-bridge-logo-mark-d class="l" />
+        </div>
+      </div>
+    }
+  `,
+  imports: [BridgeLogoMark, ProvideColorDirective, ProvideSurfaceDirective],
+  styles: `
+    :host { display: grid; gap: 1.6rem; padding: 3.2rem; }
+    .panel { display: grid; gap: 3.2rem; justify-items: start; padding: 3.2rem; border-radius: 1.2rem; background: var(--et-surface-background-solid); color: var(--et-surface-color-solid); border: 1px solid var(--et-surface-border-solid); }
+    .logo { display: flex; align-items: center; gap: 1.6rem; }
+    .word { display: grid; line-height: 1.1; }
+    .name { font-family: Georgia, 'Times New Roman', serif; font-size: 3.2rem; font-weight: 600; color: var(--et-surface-color-solid); }
+    .tag { font-size: 1.3rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--et-surface-color-muted-solid); }
+    .sizes { display: flex; align-items: end; gap: 2.4rem; }
+    .s { width: 2.4rem; height: 2.4rem; }
+    .m { width: 3.6rem; height: 3.6rem; }
+    .l { width: 6.4rem; height: 6.4rem; }
+  `,
+})
+export default class DirectionComponent {
+  protected readonly surfaces = ['base', 'inverse'];
+}

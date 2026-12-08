@@ -2,20 +2,13 @@ import { Injector, StaticProvider, Type } from '@angular/core';
 import { ColorTheme, SurfaceTheme } from '@ethlete/core';
 import { DirectionSwitches } from './direction-switches';
 import { themeCss, ɵProvideColorThemes, ɵProvideSurfaceThemes } from './product-sdk';
+import { cellThemesOf, ThemeExports, ThemeSet } from './theme-exports.mjs';
 
-export type DirectionThemes = { colorThemes?: ColorTheme[]; surfaceThemes?: SurfaceTheme[] };
+export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme>;
 
-export type DirectionModule<T = unknown> = { default: T; themes?: DirectionThemes; switches?: DirectionSwitches };
-
-export const productThemesOf = (parts: DirectionModule[]): DirectionThemes | null => {
-  const themes = parts.flatMap((part) => (part.themes ? [part.themes] : []));
-
-  return themes.length
-    ? {
-        colorThemes: themes.flatMap((theme) => theme.colorThemes ?? []),
-        surfaceThemes: themes.flatMap((theme) => theme.surfaceThemes ?? []),
-      }
-    : null;
+export type DirectionModule<T = unknown> = ThemeExports<ColorTheme, SurfaceTheme> & {
+  default: T;
+  switches?: DirectionSwitches;
 };
 
 export const directionThemeInjector = (themes: DirectionThemes, parent: Injector) => {
@@ -44,7 +37,7 @@ export const loadDirection = (
     >,
     ...params.productThemes.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>),
   ]).then(([module, ...themeParts]) => {
-    const themes = module.themes ?? productThemesOf(themeParts);
+    const themes = cellThemesOf(module, themeParts);
 
     return {
       type: module.default,
