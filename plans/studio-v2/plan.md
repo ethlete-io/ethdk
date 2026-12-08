@@ -239,18 +239,15 @@ tomflix rating-badge, used in film-card and in at least one more merged part. Th
 
 Out of scope (Scope gate): the background checker with "Zeigen" from the prototype's step 4.
 
-Gaps (doc session, read-only check of HEAD 08.12., not built):
-
-- No index of which merged parts use another: the server resolves `@design/<layer>/<part>` only one import at a time
-  (server/merged-parts.mts ~125-135). Steps 1, 2 and 5 need a users-of scan.
-- The agent `lookup` names merged, SDK or missing parts, but not the users of a part (agent/sketch-agent.mjs ~118).
-- A round is one row of cells, one direction per cell. Steps 3 and 5 need a cell that renders a user part with the
-  sketch's direction in place of its `@design/<shared>` import. Flow 09 slice C renders a direction inside its parent;
-  reuse its mechanism where it fits.
-- Switches are the direction's own `export const switches`. The use axis (each user, then alone) does not come from the
-  direction, so it needs its own cell row.
-- tomflix-clean has no merged part that imports another (no `@design/` import), so the test copy needs two user parts
-  of rating-badge.
+Build slices (Codex slice plan 08.12.; users scan and lookup "Used by" done in 9946556982, 86df20b034; seed 7643231dde):
+A the merged part view shows the part inside each user first, then note, wait, lookup, edit. B a shared part's change
+offers 3 directions first. C round grid: one row per direction, one column per user (C1 render). D the pick works out
+only the picked key. E the use axis (each user, then alone) and the child's own switches (C1 review #14). F a
+before/after pair per user in the ready view. G one merge; open users refresh live. Starts after C1b. Doc calls: a user
+is a merged part of the same product that imports the part directly, never a type-only import; indirect users come with
+Flow 10 slice A. One user gets the same 3 directions. A user's real input values stay; a switch changes every instance in
+that cell only. A direction that breaks a user shows the error in that cell, no gate. The pairs show without an extra
+click.
 
 ## Flow 07 (Tom 08.12.)
 
