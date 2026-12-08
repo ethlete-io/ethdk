@@ -20,7 +20,7 @@ flow-02 e2e are green, `nx lint studio-v2` is green, and the doc session has a s
 copy. The doc session deletes a step here when it is done and starts the next one with
 `node tools/scripts/start-step.mjs <id>`, which sends it to the builder without a restart.
 
-### S2b Flow 02 steps 3, 4 and 6: ready and the worked parent on real data
+### S4 Flow 02 steps 3, 4 and 6: ready and the worked parent on real data
 
 The S2 final run on `/home/tom/dev/tomflix-s2final` (08.12., shots `s2final-*`) passed F1, F4, F9, F17-F20. These gaps
 block steps 3, 4 and 6 on real data:
