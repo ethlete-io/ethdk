@@ -15,3 +15,5 @@ export const busyExitOf = (mark: Element) => {
 
   return { loop, exit };
 };
+
+export const busyEnterOf = (mark: Element) => animationsIn(mark).find((animation) => animation.id.endsWith('enter'));
