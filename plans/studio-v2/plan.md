@@ -75,6 +75,9 @@ copy. The doc session deletes a step here when it is done and starts the next on
   (sketch-actions.mts ~540).
 - Look (Flow 04 A shot, 09.12.): tree labels are cut off ("components/rating-badge · ge..."); a part with an open sketch
   shows twice in the tree, once as the sketch and once as merged.
+- Look (Flow 07 A, 09.12.): the old v1 button drawings ignore the surface background, so surface-2 is hard to see in
+  the matrix.
+- Look (Flow 04 C, 09.12.): the user grid repeats the user labels in every direction row; one column header would do.
 
 ## Decided
 
