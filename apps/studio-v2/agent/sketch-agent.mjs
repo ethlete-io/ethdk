@@ -87,6 +87,11 @@ const NEW_STATE_SWITCH_TEXT =
   'switch per key and the after cell starts at the input default. Never draw a toggle control inside the part for it.';
 
 const scriptPath = fileURLToPath(import.meta.url);
+
+/** @param {string} product */
+const newControlTextOf = (product) =>
+  `A control the notes add (a button, an input, a toggle) comes from lookup: run node ${scriptPath} ` +
+  `lookup --product ${product} <name> and use the line it prints, never a plain HTML control.`;
 const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 
 const layers = ['foundations', 'components', 'elements', 'pages'];
@@ -689,7 +694,7 @@ function editPart({ designRoot, product, part }) {
       ? `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`
       : hasOnlyBaseCase(designRoot, product, part)
         ? `Next: ${part} has only its base case, so the user has no way to choose: apply the user's notes ${asked} ` +
-          `to direction a in ${join(sketchDir, 'a')} now. ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, json, product, sketch)} ` +
+          `to direction a in ${join(sketchDir, 'a')} now. ${newControlTextOf(product)} ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, json, product, sketch)} ` +
           'The user merges it in Studio.'
         : `Next: the user chooses in Studio how the change goes on; draw nothing and run no ready yet, keep wait running, it hands out the choice.`,
   );
@@ -847,7 +852,7 @@ function addSketchWork(work, designRoot, name, sketch) {
         : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
           `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
           `(each starts as the merged ${json.change.part}) and run describe for each. `) +
-        `Keep every input and switch the part has. ${NEW_STATE_SWITCH_TEXT} Studio ` +
+        `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name)} ` : ''}${NEW_STATE_SWITCH_TEXT} Studio ` +
         'shows the merged part before and the direction after side by side, and on ready lists only the ' +
         `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
         (json.waitsFor
@@ -970,7 +975,7 @@ function addSketchWork(work, designRoot, name, sketch) {
       .join(', ');
     work.set(
       `note ${label} ${id}`,
-      `Note ${label} ${round} ${id} direction ${direction} folder ${folders} ${JSON.stringify(note.text)}`,
+      `Note ${label} ${round} ${id} direction ${direction} folder ${folders} ${JSON.stringify(note.text)}. ${newControlTextOf(name)}`,
     );
   }
 }

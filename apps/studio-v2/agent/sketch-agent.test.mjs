@@ -358,18 +358,24 @@ test('open lists requests and direction or round notes on single lines and filte
   const lines = output.trimEnd().split('\n');
   assert.equal(lines.length, 6);
   assert.ok(
-    lines.includes(
-      `Note tomflix/${sketch} r1 ${directionNote} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Größere Suche\\nMehr Platz"`,
+    lines.some((line) =>
+      line.startsWith(
+        `Note tomflix/${sketch} r1 ${directionNote} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Größere Suche\\nMehr Platz"`,
+      ),
     ),
   );
   assert.ok(
-    lines.includes(
-      `Note tomflix/${sketch} r1 ${roundNote} direction - folder ${['a', 'b', 'c'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')} "Mehr Abstand"`,
+    lines.some((line) =>
+      line.startsWith(
+        `Note tomflix/${sketch} r1 ${roundNote} direction - folder ${['a', 'b', 'c'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')} "Mehr Abstand"`,
+      ),
     ),
   );
   assert.ok(
-    lines.includes(
-      `Note farn/components-plant-card r1 ${otherNote} direction a folder ${join(designRoot, 'farn', 'sketches', 'components-plant-card', 'a')} "Größeres Bild"`,
+    lines.some((line) =>
+      line.startsWith(
+        `Note farn/components-plant-card r1 ${otherNote} direction a folder ${join(designRoot, 'farn', 'sketches', 'components-plant-card', 'a')} "Größeres Bild"`,
+      ),
     ),
   );
   const request = lines.find((line) => line.startsWith('Round request '));
@@ -391,8 +397,15 @@ test('wait wakes for a note in a newly created comments directory', async (t) =>
   const { status, stdout, stderr } = await closed;
   assert.equal(status, 0, stderr || stdout);
   const expected = `Note tomflix/${sketch} r1 ${id} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Mehr Platz für die Suche"`;
-  assert.ok(stdout.split('\n').includes(expected), stdout);
-  assert.ok(succeeds(project, 'open').split('\n').includes(expected));
+  assert.ok(
+    stdout.split('\n').some((line) => line.startsWith(expected)),
+    stdout,
+  );
+  assert.ok(
+    succeeds(project, 'open')
+      .split('\n')
+      .some((line) => line.startsWith(expected)),
+  );
 });
 
 test('wait wakes for a new round request without repeating the preexisting note', async (t) => {
@@ -1032,6 +1045,17 @@ test('the work-out line of an edit names export const switches for a state the c
     .find((line) => line.includes('mode work-out'));
   assert.ok(workOut?.includes('export const switches'), workOut);
   assert.ok(workOut.includes('Never draw a toggle control inside the part'), workOut);
+});
+
+test('the work-out line of an edit with a note names lookup for a control the note adds', (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const workOutMode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out' };
+  assert.deepEqual(chooseSubSketchMode({ ...workOutMode, write: writeFileMaking }), { ok: true });
+  const workOut = succeeds(project, 'open', '--product', product)
+    .split('\n')
+    .find((line) => line.includes('mode work-out'));
+  assert.match(workOut ?? '', /control the notes add .* lookup --product .* never a plain HTML control/u);
 });
 
 test('the work-out and three-directions lines of an edit without a note name no notes', (t) => {
