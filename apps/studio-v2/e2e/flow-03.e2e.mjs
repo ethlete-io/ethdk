@@ -272,6 +272,11 @@ const playCase = async (page, { product, card, note, piece }, index) => {
     async () => (await treeRows(page)).some(({ label }) => label === `${part} · geändert`),
     `${product}: the tree marks ${part} as changed`,
   );
+  await page.locator('[data-merged]').waitFor();
+  await waitFor(
+    async () => (await page.locator(`et-direction-cell [data-direction-root] ${addedLook}`).count()) === 1,
+    `${product}: step 6 shows the merged change in the part view without a reload`,
+  );
   const left = readdirSync(join(design, product, 'sketches')).filter((name) => name === sketch);
   expect(left.length === 0, `${product}: no open sketch of the change remains`);
   await shot('tree-after-merge');

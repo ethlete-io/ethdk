@@ -31,6 +31,8 @@ export const directionThemeInjector = (themes: DirectionThemes, parent: Injector
 export const directionThemeStyles = (themes: DirectionThemes) =>
   `@scope {\n${themeCss({ surfaceThemes: themes.surfaceThemes ?? [], colorThemes: themes.colorThemes ?? [] }).replaceAll(':root', ':scope')}\n}`;
 
+export const timeOf = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
+
 /** Imports a direction (or merged part) entry with the product's theme parts, outside Vite's HMR graph. */
 export const loadDirection = (
   params: { entry: string; changedAt: number; productThemes: string[] },

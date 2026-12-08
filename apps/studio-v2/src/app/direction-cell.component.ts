@@ -34,7 +34,7 @@ import {
   switchProblemsOf,
   SwitchValues,
 } from './direction-switches';
-import { directionThemeStyles, loadDirection } from './direction-themes';
+import { directionThemeStyles, loadDirection, timeOf } from './direction-themes';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
@@ -244,6 +244,7 @@ export class DirectionCellComponent {
   private changedAt = signal(0);
   private createdAt = Date.now();
   private entry = computed(() => this.direction().entry);
+  private mergedAt = computed(() => timeOf(this.direction().changedAt));
   private productThemes = computed(() => this.direction().themes, { equal: sameEntries });
 
   protected points = computed(() => {
@@ -256,7 +257,7 @@ export class DirectionCellComponent {
   protected component = resource({
     params: () => {
       const entry = this.entry();
-      const changedAt = this.changedAt() || (this.fixedValues() ? this.createdAt : 0);
+      const changedAt = this.changedAt() || this.mergedAt() || (this.fixedValues() ? this.createdAt : 0);
 
       return entry ? { entry, changedAt, productThemes: this.productThemes() } : undefined;
     },

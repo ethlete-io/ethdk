@@ -19,7 +19,7 @@ import { injectRenderer } from '@ethlete/core';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
 import { inputsOnly, switchCombinationsOf, switchLabelOf, SwitchValues } from '../direction-switches';
-import { directionThemeStyles, LoadedDirection, loadDirection } from '../direction-themes';
+import { directionThemeStyles, LoadedDirection, loadDirection, timeOf } from '../direction-themes';
 import { DirectionSummary } from '../sketch.types';
 import { renderFingerprintOf } from './render-fingerprint';
 
@@ -90,12 +90,18 @@ export class ChangeCasesComponent {
       const after = this.after().entry;
 
       return before && after
-        ? { before, after, changedAt: this.changedAt(), productThemes: this.after().themes }
+        ? {
+            before,
+            beforeChangedAt: timeOf(this.before().changedAt),
+            after,
+            changedAt: this.changedAt(),
+            productThemes: this.after().themes,
+          }
         : undefined;
     },
     loader: ({ params }) =>
       Promise.all([
-        loadDirection({ ...params, entry: params.before, changedAt: 0 }, this.parentInjector),
+        loadDirection({ ...params, entry: params.before, changedAt: params.beforeChangedAt }, this.parentInjector),
         loadDirection({ ...params, entry: params.after }, this.parentInjector),
       ]),
   });

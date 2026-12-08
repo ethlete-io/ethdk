@@ -7,6 +7,7 @@ export type DirectionSummary = {
   entry: string | null;
   revision: number;
   themes: string[];
+  changedAt?: string | null;
 };
 
 export type NotePoint = { x: number; y: number };
