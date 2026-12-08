@@ -201,6 +201,20 @@ Doc defaults (Tom may change them):
 - Known lookup gaps from s5y (1ab40de59a), for part 2: an exact name match only ("tabs" finds nothing), and a
   symlinked `libs/components` without `types/` gives "missing".
 
+## Flow 09 (after Flow 03, Tom 08.12.)
+
+Flow 09 = `plans/studio/b1259/flows/09-verwerfen.html` "Keine Richtung passt". Example: tomflix catalog bar waits for
+its sub-sketch "Suchkapsel". Steps as a state Studio must reach:
+
+1. A sub-sketch shows 3 directions in the real parent; Tom's note "alle zu laut" starts round 2.
+2. Round 2 is quieter; Tom sees he wants no capsule at all.
+3. "Verwerfen" asks for the reason; Tom's last note is already filled in.
+4. The parent shows the reason and is drawn without the capsule; the agent proposes how to go on.
+5. The agent proposes a magnifier as an SDK button (from lookup), not a new part.
+6. The parent goes on with the magnifier; the tree no longer lists the capsule.
+
+Starts when Tom confirms Flow 03. Studio v2 has no discard today (see "After the flows").
+
 ## Look pass (after flow 01, not built now)
 
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
