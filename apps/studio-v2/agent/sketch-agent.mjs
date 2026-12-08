@@ -258,8 +258,8 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   printWebFonts(designRoot, product);
   if (!look) {
     console.log(
-      `Look up each part before you draw it: node ${scriptPath} lookup --product ${product} button input <part>...; ` +
-        'the SDK button and input are et-button and et-input: use them, never draw your own.',
+      `Look up each part before you draw it: node ${scriptPath} lookup --product ${product} <part>...; ` +
+        "it searches the merged parts and the project's @ethlete/components: use what it finds, never draw your own.",
     );
     if (layer === 'pages')
       console.log(
@@ -273,9 +273,10 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     console.log(
       `Sub-sketch of ${product}/${parent} (${look.target}): direction a starts as ` +
         (start === look
-          ? `a copy of ${look.isMerged ? `the merged ${look.target} (direction ${look.direction})` : `its picked direction ${look.direction}`}, so Tom sees the parent's look at once. `
+          ? `a copy of ${look.isMerged ? `the merged ${look.target} (direction ${look.direction})` : `its picked direction ${look.direction}`}. ` +
+            `Cut a down to ${target} at once (keep the parent's look, drop everything that is not this part) and run describe for a, before Tom sees the mode choice. `
           : `the merged board of ${target}, so Tom sees the part as merged. `) +
-        'Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c in the same look).',
+        'Then Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c are copies of the cut-down a).',
     );
     console.log("Next: run wait in the background; it prints Tom's choice as work.");
     return;
@@ -547,7 +548,7 @@ function openWork({ designRoot, product }) {
         const board = mergedPartsOf(designRoot, name).some(({ part }) => part === target);
         const start = board
           ? `it starts as the merged board of ${target}: keep its look`
-          : "it starts as a copy of the parent's pick: cut it down to this part";
+          : 'it is already cut down to this part: keep it as is';
         work.set(
           `mode ${label} ${json.mode}`,
           json.mode === 'work-out'
@@ -561,8 +562,8 @@ function openWork({ designRoot, product }) {
                 'Studio shows one switch per key; ready refuses while a combination fails to render. ' +
                 readyStepOf(dir, json, name, sketch)
             : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions ` +
-                `in the parent's look (${board ? `a ${start}; the others start as` : 'each starts as'} a copy of the ` +
-                "parent's pick: cut it down to this part) and run describe for each; then flow 01 rounds as notes arrive.",
+                `in the parent's look (${board ? `a ${start}; the others start as` : 'each starts as'} a copy of a) ` +
+                'and run describe for each; then flow 01 rounds as notes arrive.',
         );
       }
 

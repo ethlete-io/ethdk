@@ -572,11 +572,9 @@ export const chooseSubSketchMode = (options: {
 
   if (mode === 'three-directions') {
     const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
-    const look = json.parent
-      ? parentLookOf(options.designRoot, options.product, json.parent.sketch)
-      : ownLookOf(join(sketchDir, 'a', 'direction.component.ts'));
+    const look = ownLookOf(join(sketchDir, 'a', 'direction.component.ts'));
 
-    if (!look) return refuse('Den Eltern-Sketch gibt es nicht mehr.');
+    if (!look) return refuse('Richtung a gibt es nicht mehr.');
 
     const keys = directionKeysOf(sketchDir, json);
 

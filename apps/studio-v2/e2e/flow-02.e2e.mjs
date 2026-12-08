@@ -406,6 +406,11 @@ const playCase = async (page, { product, parent, children }, index) => {
   for (const child of children) {
     const created = createChild(child);
     expect(created.status === 0, `${product}: the agent creates the sub-sketch elements/${child} ${created.stderr}`);
+    expect(
+      created.stdout.includes(`Cut a down to elements/${child} at once`) &&
+        created.stdout.includes('before Tom sees the mode choice'),
+      `${product}: create --parent tells the agent to cut a down to elements/${child} at once`,
+    );
   }
 
   await waitFor(async () => {
@@ -472,6 +477,7 @@ const playCase = async (page, { product, parent, children }, index) => {
     work.stdout.includes('export const switches'),
     `${product}: wait tells the agent to declare the work-out states as switches`,
   );
+  expect(!work.stdout.includes('cut it down'), `${product}: the mode text no longer asks to cut a down`);
   await workOutSwitches(page, { product, child: children[0] }, index);
 
   const childTargets = children.map((child) => `elements/${child}`);

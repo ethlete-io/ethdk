@@ -392,6 +392,56 @@ test('wait wakes for a new round request without repeating the preexisting note'
   );
 });
 
+test('lookup finds an exported SDK component by name with its class, selector, import and inputs', (t) => {
+  const { project } = copyProject(t);
+  const sdkDir = join(project, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'types'), { recursive: true });
+  writeFileSync(join(sdkDir, 'package.json'), '{ "name": "@ethlete/components", "version": "0.0.0" }');
+  writeFileSync(
+    join(sdkDir, 'types', 'ethlete-components.d.ts'),
+    [
+      'export declare class TooltipComponent {',
+      '  static ɵfac: i0.ɵɵFactoryDeclaration<TooltipComponent, never>;',
+      '  static ɵcmp: i0.ɵɵComponentDeclaration<TooltipComponent, "et-tooltip", never, {',
+      '    "tooltipId": {',
+      '      "alias": "tooltipId";',
+      '      "required": true;',
+      '      "isSignal": true;',
+      '    };',
+      '    "content": {',
+      '      "alias": "content";',
+      '      "required": true;',
+      '      "isSignal": true;',
+      '    };',
+      '  }, {}, never, never, true, [{',
+      '    directive: typeof i1$1.ProvideColorDirective;',
+      '    inputs: {};',
+      '    outputs: {};',
+      '  }]>;',
+      '}',
+      'export declare class TooltipDirective {',
+      '  static ɵdir: i0.ɵɵDirectiveDeclaration<TooltipDirective, "[etTooltip]", ["etTooltip"], {}, {}, never, never, true, never>;',
+      '}',
+      '',
+    ].join('\n'),
+  );
+
+  const { stdout } = run(project, 'lookup', '--product', product, 'tooltip');
+  const lines = stdout.split('\n');
+  assert.ok(
+    lines.includes(
+      "tooltip: sdk, in @ethlete/components: import { TooltipComponent } from '@ethlete/components'; selector et-tooltip; inputs tooltipId, content: use it, do not sub-sketch it",
+    ),
+    stdout,
+  );
+  assert.ok(
+    lines.includes(
+      "tooltip: sdk, in @ethlete/components: import { TooltipDirective } from '@ethlete/components'; selector [etTooltip]: use it, do not sub-sketch it",
+    ),
+    stdout,
+  );
+});
+
 test('wait exits 2 on timeout when only preexisting work is open', (t) => {
   const { project, designRoot } = copyProject(t);
   addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
@@ -558,7 +608,10 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
 
   const write = writeFileMaking;
   assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
-  assert.match(succeeds(project, ...child('play-button')), /Erst 3 Richtungen/u);
+  const handOut = succeeds(project, ...child('play-button'));
+  assert.match(handOut, /Cut a down to elements\/play-button at once/u);
+  assert.match(handOut, /run describe for a, before Tom sees the mode choice/u);
+  assert.match(handOut, /Erst 3 Richtungen/u);
   succeeds(project, ...child('watchlist-button'));
 
   const parentSource = readFileSync(join(sketchDirOf(designRoot, product, sketch), 'b', DIRECTION_ENTRY), 'utf8');
@@ -575,6 +628,9 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   );
   assert.match(entry('elements-play-button', 'a'), /selector: 'et-variant-tomflix-elements-play-button-a'/u);
 
+  const cutA = join(sketchDirOf(designRoot, product, 'elements-play-button'), 'a', DIRECTION_ENTRY);
+  writeFileSync(cutA, `${readFileSync(cutA, 'utf8')}\n// cut down to the play button\n`);
+
   const choose = (name, mode) => chooseSubSketchMode({ designRoot, product, sketch: name, mode, write });
   assert.equal(choose(sketch, 'work-out').ok, false);
   assert.equal(choose('elements-play-button', 'later').ok, false);
@@ -585,10 +641,13 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   assert.deepEqual(Object.keys(json('elements-play-button').variantInfo), ['a', 'b', 'c']);
   assert.match(entry('elements-play-button', 'c'), /selector: 'et-variant-tomflix-elements-play-button-c'/u);
   assert.ok(entry('elements-play-button', 'c').includes(parentStyles.trim().split('\n')[0]));
+  assert.match(entry('elements-play-button', 'b'), /cut down to the play button/u);
+  assert.match(entry('elements-play-button', 'c'), /cut down to the play button/u);
   assert.deepEqual(Object.keys(json('elements-watchlist-button').variantInfo), ['a']);
   assert.deepEqual(transformAngularFileSync(entry('elements-play-button', 'b'), DIRECTION_ENTRY).errors, []);
 
   const work = succeeds(project, 'open', '--product', product);
   assert.match(work, /tomflix\/elements-play-button mode three-directions: draw a, b, c/u);
   assert.match(work, /tomflix\/elements-watchlist-button mode work-out: work out direction a/u);
+  assert.doesNotMatch(work, /cut it down/u);
 });
