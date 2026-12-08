@@ -148,14 +148,12 @@ Doc defaults (Tom may change them):
 - Build order: the product change without an SDK change (steps 1, 4-6) first, then the SDK change (2-3).
 - Tests: the same rule as flow 02, in one `flow-03.e2e.mjs`.
 
-### S5 Flow 03 steps 1 and 4-6: change a merged part
+### S5 follow-ups (S5 itself is done, 08.12.)
 
-- Goal: Tom opens a merged part, writes a note, and the agent opens an edit sketch whose cell shows before and after
-  side by side; "Bereit" lists only the cases that change; one click merges and no open sketch remains.
-- Files: `apps/studio-v2/src/app/*`, `apps/studio-v2/agent/sketch-agent.mjs`, `apps/studio-v2/e2e/flow-03.e2e.mjs`.
-- Tom sees: on a fresh tomflix-clean copy, the film card gets the watchlist button through a note on the merged card.
-- Done: shots of the note, of before/after, and of the tree after the merge, on the copy. Starts after S4.
-- Open S5 slice: the closing run (flow 03 on a fresh tomflix-flow copy, four shots).
+- s5wake: `wait` wakes at once on a sub-sketch mode choice and builds its lines at wake time (flow 02).
+- s5sel: a round copy renames the piece selector in the board template too; `round` and `open` print the folder path
+  (flow 01).
+- s5gate (2c1b98147b) is checked only on the flow-03 fixture: confirm on a real ready edit sketch with a case section.
 
 ### S6 Flow 03 steps 2-3: a change that touches an SDK component
 
