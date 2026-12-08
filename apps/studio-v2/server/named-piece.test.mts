@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lookupLinesOf, lookupPart } from '../agent/part-lookup.mjs';
+import { lookupLinesOf, lookupNextLineOf, lookupPart } from '../agent/part-lookup.mjs';
 import { mergedPartsOf } from './merged-parts.mts';
 import { namedPieceSourceOf } from './named-piece.mts';
 
@@ -85,5 +85,6 @@ test('writes no piece from the tomflix-clean rating-badge board, whose only boun
 
   assert.deepEqual(found, { kind: 'board', part: 'components/rating-badge' });
   assert.match(lookupLinesOf(found, 'rating-badge')[0] ?? '', /as a board only, no piece to import: create --parent/u);
+  assert.equal(lookupNextLineOf([['rating-badge', found]]), 'Next: create --parent a sub-sketch for rating-badge.');
   assert.equal(readFileSync(file, 'utf8'), loopOnly);
 });

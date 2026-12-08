@@ -85,3 +85,13 @@ export const lookupLinesOf = (found, name) => {
     return [`${name}: sdk, in @ethlete/components as ${found.selector}: use it, do not sub-sketch it`];
   return [`${name}: missing: create --parent a sub-sketch for it`];
 };
+
+/** @param {[string, ReturnType<typeof lookupPart>][]} looked */
+export const lookupNextLineOf = (looked) => {
+  const subSketched = looked.filter(([, found]) => found.kind === 'board' || found.kind === 'missing');
+  const others = subSketched.length < looked.length ? '; import or use the others' : '';
+
+  return subSketched.length
+    ? `Next: create --parent a sub-sketch for ${subSketched.map(([name]) => name).join(', ')}${others}.`
+    : 'Next: import or use each of them; no sub-sketch needed.';
+};

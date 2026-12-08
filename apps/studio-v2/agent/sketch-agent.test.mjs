@@ -832,6 +832,8 @@ test('a board-only merged part a piece can be taken from reaches a parent as its
     /components\/rating-badge RatingBadge: import \{ RatingBadge \} from '@design\/components\/rating-badge'; .*<et-tomflix-rating-badge \/>/u,
   );
   assert.doesNotMatch(handout, /--name rating-badge/u);
+  assert.doesNotMatch(handout, /declare `export const switches` over the part's real inputs/u);
+  assert.match(handout, /a part with no state of its own declares no switches/u);
 
   rmSync(dirname(badgeFile), { recursive: true });
   writeFileSync(join(designRoot, product, 'merged.json'), '{}');

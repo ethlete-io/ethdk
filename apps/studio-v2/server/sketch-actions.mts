@@ -1,5 +1,15 @@
-import { createHash, randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, relative } from 'node:path';
 import { partImportPathOf } from './merged-parts.mts';
 import { writeNamedPiece } from './named-piece.mts';
@@ -570,5 +580,12 @@ export const chooseSubSketchMode = (options: {
 
 export const writeFileMaking = (file: string, content: string | Buffer) => {
   mkdirSync(join(file, '..'), { recursive: true });
-  writeFileSync(file, content);
+  const temp = `${file}.${randomUUID()}.tmp`;
+
+  try {
+    writeFileSync(temp, content);
+    renameSync(temp, file);
+  } finally {
+    rmSync(temp, { force: true });
+  }
 };

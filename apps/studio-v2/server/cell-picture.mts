@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { sketchDirOf } from './sketch-actions.mts';
+import { sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
 
 type RunningStudio = { url: string; pid: number };
@@ -25,9 +25,10 @@ const isAlive = (pid: number) => {
 export const recordStudioUrl = (designRoot: string, address: AddressInfo | string | null) => {
   if (!address || typeof address === 'string') return;
   const host = ['::', '0.0.0.0', '::1'].includes(address.address) ? '127.0.0.1' : address.address;
-  const file = studioFileOf(designRoot);
-  mkdirSync(join(file, '..'), { recursive: true });
-  writeFileSync(file, JSON.stringify({ url: `http://${host}:${address.port}`, pid: process.pid }));
+  writeFileMaking(
+    studioFileOf(designRoot),
+    JSON.stringify({ url: `http://${host}:${address.port}`, pid: process.pid }),
+  );
 };
 
 /** Forgets the Studio URL of this design root when it still belongs to this process. */

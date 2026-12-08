@@ -30,7 +30,7 @@ import {
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
-import { hasSdkComponents, lookupLinesOf, lookupPart } from './part-lookup.mjs';
+import { hasSdkComponents, lookupLinesOf, lookupNextLineOf, lookupPart } from './part-lookup.mjs';
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
@@ -482,8 +482,9 @@ function openWork({ designRoot, product }) {
             `mode ${label} parent work-out`,
             `Parent ${label} mode work-out: every sub-sketch is merged. Work out the picked direction ${picked} ` +
               `in ${join(dir, picked)}: replace each inline drawing of a merged part by an import of it, ` +
-              `declare \`export const switches\` over the part's real inputs (same as a worked sub-sketch; colour ` +
-              `is never a switch). ${readyStepOf(dir, json, name, sketch)} Merged parts:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`,
+              'declare `export const switches` only for states the part itself has as inputs, never for a state ' +
+              'of a part it imports (colour is never a switch); a part with no state of its own declares no ' +
+              `switches. ${readyStepOf(dir, json, name, sketch)} Merged parts:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`,
           );
       } else if (json.mode && json.status !== 'ready') {
         const keys = directionKeysOf(dir, json);
@@ -567,9 +568,7 @@ function waitForWork(options) {
         const lines = [...openWork(options)].filter(([id]) => !existing.has(id)).map(([, line]) => line);
         if (lines.length) finish(lines);
       } catch (error) {
-        // The server writes JSON in place. The next filesystem event can see the completed write.
-        if (!(error instanceof SyntaxError) && /** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT')
-          finish([], error);
+        if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish([], error);
       }
     }
   });
@@ -838,10 +837,10 @@ async function main(argv) {
     case 'lookup': {
       if (!positionals.length) throw new Error('lookup needs at least one part name.');
       if (!hasSdkComponents(options.designRoot)) console.log('The project has no @ethlete/components installed.');
-      for (const name of positionals)
-        for (const line of lookupLinesOf(lookupPart(options.designRoot, flags.product ?? '', name), name))
-          console.log(line);
-      console.log('Next: create --parent only for a name that is missing; import the others.');
+      /** @type {[string, ReturnType<typeof lookupPart>][]} */
+      const looked = positionals.map((name) => [name, lookupPart(options.designRoot, flags.product ?? '', name)]);
+      for (const [name, found] of looked) for (const line of lookupLinesOf(found, name)) console.log(line);
+      console.log(lookupNextLineOf(looked));
       break;
     }
     case 'open': {

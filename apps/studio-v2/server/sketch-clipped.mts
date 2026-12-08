@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { sketchDirOf } from './sketch-actions.mts';
+import { join, resolve } from 'node:path';
+import { sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 
 type CellReport = { elements: string[]; sourceMtime: number };
 
@@ -36,9 +36,7 @@ const cellReport = (folder: string) => {
       reports[key] = { elements, sourceMtime: sourceMtimeOf(designRoot, product, sketch, direction) };
     else delete reports[key];
 
-    const file = reportFileOf(designRoot);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(reports));
+    writeFileMaking(reportFileOf(designRoot), JSON.stringify(reports));
   };
 
   const of = (designRoot: string, product: string, sketch: string, direction: string) => {

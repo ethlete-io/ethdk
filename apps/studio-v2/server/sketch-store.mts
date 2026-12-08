@@ -369,7 +369,7 @@ export const sketchStore = (projectRoot: string): Plugin => ({
     let queue = Promise.resolve();
 
     const onFile = (file: string) => {
-      if (!file.startsWith(designRoot)) return;
+      if (!file.startsWith(designRoot) || file.endsWith('.tmp')) return;
       queue = queue.then(() => progress.changed(file).catch(() => undefined)).finally(announce);
     };
 
