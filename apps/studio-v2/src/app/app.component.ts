@@ -184,7 +184,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                   [before]="before"
                   [after]="after"
                   [sketchKey]="sketch.product + '/' + sketch.id"
-                  (settle)="comparedSketch.set($event ? sketch.product + '/' + sketch.id : null)"
+                  (settle)="comparedKey.set($event)"
                 />
               </section>
             }
@@ -305,7 +305,7 @@ export class AppComponent {
   protected design = httpResource<DesignSummary>(() => '/api/design');
   private selectedKey = signal<string | null>(decodeURIComponent(this.location.hash.slice(1)) || null);
   protected refusal = signal<string | null>(null);
-  protected comparedSketch = signal<string | null>(null);
+  protected comparedKey = signal<string | null>(null);
   protected skippedOpen = signal<ReadonlySet<string>>(new Set());
 
   private sketches = computed(() => (this.design.value()?.sketches ?? []).filter((sketch) => !isOldFormat(sketch)));
@@ -429,10 +429,11 @@ export class AppComponent {
       !!this.changeBefore(sketch) &&
       !!this.changeAfter(sketch) &&
       sketch.status === 'ready' &&
-      this.comparedSketch() !== `${sketch.product}/${sketch.id}`;
+      this.comparedKey() !== `${sketch.product}/${sketch.id}:${picked}`;
 
     return (
       !comparing &&
+      (!sketch.change || sketch.status === 'ready') &&
       !this.workingOut(sketch) &&
       !this.openChildren(sketch).length &&
       sketch.directions.some(

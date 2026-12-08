@@ -386,9 +386,21 @@ const playThreeDirections = async (page) => {
     );
     describe(key);
   }
+  const cellOf = (key) =>
+    page.locator(`[data-round] et-direction-cell[data-direction="${key}"]:not([data-change-before])`);
+  const merge = page.getByRole('button', { name: 'Mergen' });
+  const earlyChoose = cellOf('b').getByRole('button', { name: 'Auswählen' });
+  await waitFor(async () => (await earlyChoose.count()) === 1, 'three directions: b offers Auswählen before ready');
+  await earlyChoose.click();
+  await waitFor(
+    async () => (await cellOf('b').locator('[data-picked]').count()) === 1,
+    'three directions: b is picked',
+  );
+  await page.waitForTimeout(500);
+  expect(await merge.isDisabled(), 'three directions: a pick on an unready edit sketch leaves Mergen disabled');
+  if (shots) await page.screenshot({ path: `${shots}-mergen-unready.png` });
   const ready = agent('ready', '--product', product, '--sketch', sketch);
   expect(ready.status === 0, `three directions: ready passes on a, b, c ${ready.stderr.trim()}`);
-  const cellOf = (key) => page.locator(`et-direction-cell[data-direction="${key}"]:not([data-change-before])`);
   await settle(async () => (await stepsOf()) === DONE);
   const readySteps = await stepsOf();
   expect(readySteps === DONE, `three directions: after ready the header says only ${DONE} (${readySteps})`);
@@ -397,22 +409,85 @@ const playThreeDirections = async (page) => {
     async () => (await cellOf('b').locator('[data-direction-root] .sold-out').count()) === 1,
     'three directions: b shows its drawing',
   );
-  const merge = page.getByRole('button', { name: 'Mergen' });
-  expect(await merge.isDisabled(), 'three directions: Mergen waits for a pick');
-  const choose = cellOf('b').getByRole('button', { name: 'Auswählen' });
-  expect((await choose.count()) === 1, 'three directions: each after cell offers Auswählen');
-  if ((await choose.count()) === 0) return;
-  await choose.click();
-  await waitFor(async () => !(await merge.isDisabled()), 'three directions: Mergen opens on the pick');
+  await waitFor(async () => !(await merge.isDisabled()), 'three directions: Mergen opens once b is compared');
+  const slowDirection = (route) => setTimeout(() => route.continue().catch(() => undefined), 3000);
+  await page.route(`**/${product}/sketches/${sketch}/c/direction.component.ts*`, slowDirection);
+  const chooseC = cellOf('c').getByRole('button', { name: 'Auswählen' });
+  expect((await chooseC.count()) === 1, 'three directions: c offers Auswählen after b');
+  await chooseC.click();
+  await page.waitForTimeout(300);
+  expect(await merge.isDisabled(), 'three directions: pick c waits for the comparison of c, not b');
+  await page.unroute(`**/${product}/sketches/${sketch}/c/direction.component.ts*`, slowDirection);
+  await waitFor(async () => !(await merge.isDisabled()), 'three directions: Mergen opens once c is compared');
+  await playSecondCompared(page, merge);
+  await page
+    .locator('nav li button')
+    .nth(await sketchRowOf(page, 'hero-banner'))
+    .click();
+  await page.locator('h2', { hasText: 'hero-banner' }).waitFor();
+  await page.waitForTimeout(800);
+  expect(!(await merge.isDisabled()), 'three directions: switching back to the first compared sketch opens Mergen');
   await merge.click();
   await waitFor(
-    () => !existsSync(dir) && readJson(mergedFile)[part]?.variant === 'b' && !!readJson(mergedFile)[part]?.changedAt,
+    () => !existsSync(dir) && readJson(mergedFile)[part]?.variant === 'c' && !!readJson(mergedFile)[part]?.changedAt,
     'three directions: the pick merges',
   );
   expect(
     readFileSync(join(design, product, part, 'direction.component.ts'), 'utf8').includes('sold-out'),
-    `three directions: the merge takes b into ${part}`,
+    `three directions: the merge takes c into ${part}`,
   );
+};
+
+const sketchRowOf = async (page, name) => {
+  const rows = await treeRows(page);
+  const at = rows.findIndex(
+    ({ label }) => label?.includes(name) && !label.includes('gemergt') && !label.includes('geändert'),
+  );
+  expect(at >= 0, `the tree lists the ${name} sketch ${JSON.stringify(rows)}`);
+
+  return at;
+};
+
+const playSecondCompared = async (page, merge) => {
+  const product = 'tomflix';
+  const part = 'components/film-card';
+  const sketch = 'components-film-card';
+  const edited = agent('edit', '--product', product, '--part', part);
+  expect(edited.status === 0, `second sketch: edit opens ${part} ${edited.stderr.trim()}`);
+  await page.locator(`nav button[aria-label^="${part} "]`).first().click();
+  await page.locator('[data-open-change]').click();
+  await page.locator('[data-change]').getByRole('button', { name: 'So ausarbeiten' }).click();
+  const dir = sketchDir({ product, sketch });
+  await waitFor(async () => readJson(join(dir, 'sketch.json')).mode === 'work-out', 'second sketch: work-out recorded');
+  writeFileSync(
+    join(dir, 'a', 'direction.component.ts'),
+    cardSource(product, { piece: 'watchlist-button', after: true, selector: `et-variant-${product}-${sketch}-a` }),
+  );
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    sketch,
+    '--direction',
+    'a',
+    '--description',
+    'Ä',
+    '--cost',
+    'gering',
+  );
+  const ready = agent('ready', '--product', product, '--sketch', sketch);
+  expect(ready.status === 0, `second sketch: ready passes ${ready.stderr.trim()}`);
+  await page
+    .locator('nav li button')
+    .nth(await sketchRowOf(page, 'film-card'))
+    .click();
+  await waitFor(
+    async () => (await page.locator('[data-change-ready] [data-change-count]').count()) === 1,
+    'second sketch: its cases show',
+  );
+  await page.waitForTimeout(500);
+  expect(!(await merge.isDisabled()), 'second sketch: Mergen opens on the second compared sketch');
 };
 
 const playSubSketchOfMergedPage = async (page) => {

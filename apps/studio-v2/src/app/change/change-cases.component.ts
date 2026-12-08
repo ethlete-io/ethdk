@@ -76,7 +76,7 @@ export class ChangeCasesComponent {
   public before = input.required<DirectionSummary>();
   public after = input.required<DirectionSummary>();
   public sketchKey = input.required<string>();
-  public settle = output<boolean>();
+  public settle = output<string | null>();
 
   private probe = viewChild.required<ElementRef<HTMLElement>>('probe');
   private changedAt = signal(Date.now());
@@ -108,19 +108,25 @@ export class ChangeCasesComponent {
       ]),
   });
 
-  private done = computed(() => this.cases() !== null || this.failure() !== null);
+  private comparison = computed(() => `${this.sketchKey()}:${this.after().key}`);
+  private resolvedFor = signal<string | null>(null);
 
   constructor() {
     onDirectionChange((folder) => {
       if (this.after().entry?.startsWith(`${folder}/`)) this.changedAt.set(Date.now());
     });
 
-    effect(() => this.settle.emit(this.done()));
+    effect(() => this.settle.emit(this.resolvedFor() === this.comparison() ? this.comparison() : null));
 
     effect(() => {
       const probe = this.probe().nativeElement;
 
-      if (this.pair.error()) return untracked(() => this.failure.set(String(this.pair.error())));
+      if (this.pair.error()) {
+        return untracked(() => {
+          this.failure.set(String(this.pair.error()));
+          this.resolvedFor.set(this.comparison());
+        });
+      }
       if (!this.pair.hasValue()) return;
 
       const pair = this.pair.value();
@@ -133,6 +139,8 @@ export class ChangeCasesComponent {
           this.cases.set(null);
           this.failure.set(`Der Vergleich wirft: ${error instanceof Error ? error.message : String(error)}`);
         }
+
+        this.resolvedFor.set(this.comparison());
       });
     });
   }
