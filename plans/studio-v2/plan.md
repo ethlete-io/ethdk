@@ -27,7 +27,6 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente"; suspect: the inner elements of `et-button` count as clipped.
 - `wait` lists the merged parts twice for a worked parent (c65e532416).
 - F5: after a merge, a sub-part moves to the top level of the tree, not under its parent.
-- In progress (builder, 08.12.): 768 NG0912 lines for SDK lib components remain; vite projectSdk gives design files the product's `@ethlete/*` and the shell the workspace copy.
 - tomflix rating-badge large: "/10 · 12.481 Stimmen" is near-invisible on the accent fill (s6f2-5 shot).
 - Change view header starts at x≈624, not at the canvas left: sticky `left-[calc(inset+space-5)]` adds to the 280px container padding (app.component.ts ~85/208).
 - D4: a new sub-sketch says "zeichnet a" while a is the parent's copy and the agent waits for Tom.
