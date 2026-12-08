@@ -29,6 +29,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - F5: after a merge, a sub-part moves to the top level of the tree, not under its parent.
 - In progress (builder, 08.12.): 768 NG0912 lines for SDK lib components remain; vite projectSdk gives design files the product's `@ethlete/*` and the shell the workspace copy.
 - tomflix rating-badge large: "/10 · 12.481 Stimmen" is near-invisible on the accent fill (s6f2-5 shot).
+- Change view header starts at x≈624, not at the canvas left: sticky `left-[calc(inset+space-5)]` adds to the 280px container padding (app.component.ts ~85/208).
 - D4: a new sub-sketch says "zeichnet a" while a is the parent's copy and the agent waits for Tom.
 - Old Studio data (tomflix-clean film card) uses undefined tokens (`--et-surface-text`, `--et-surface-next-background`, `--et-surface-text-muted`), so its sub-sketch copy needs an agent fix before the first ready; ready could name the old token and its theme replacement (S4, 08.12.). The merged rating-badge uses `--et-font-family`, so every edit of it fails ready (s6d, 08.12.).
 - Flow 03 ready view: 12 before/after pairs make about 7700px; "vorher" and the description repeat for every pair (s5real-3, 08.12.).
