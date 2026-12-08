@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
-import { extname, join } from 'node:path';
-import type { Plugin } from 'vite';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { extname, join, sep } from 'node:path';
+import type { Plugin, ViteDevServer } from 'vite';
 
 export type FontFace = { family: string; weight: number; style: 'normal' | 'italic'; format: string };
 
@@ -93,8 +93,101 @@ export const productFontCss = (designRoot: string) =>
     )
     .join('\n');
 
+const FONTSOURCE_API = 'https://api.fontsource.org/v1/fonts';
+const OPEN_LICENCES = /^(OFL|Apache|MIT)/iu;
+
+type FontsourceMeta = {
+  family: string;
+  license: string;
+  subsets: string[];
+  weights: number[];
+  styles: string[];
+  variants: Record<string, Record<string, Record<string, { url: { woff2?: string } }>>>;
+};
+
+type FetchLike = (
+  url: string,
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>;
+
+/**
+ * Downloads the latin woff2 files of an open-licence (OFL, Apache, MIT) Fontsource family into
+ * `<productDir>/assets/fonts/<family>-<weight>-<style>.woff2` and returns the written paths. Throws for a family
+ * Fontsource does not list, a licence that is not open, or a weight/style the family lacks.
+ */
+export const fetchFontsourceFamily = async (options: {
+  productDir: string;
+  family: string;
+  weights?: number[];
+  styles?: string[];
+  fetchFn?: FetchLike;
+}) => {
+  const { productDir, family, weights = [400, 700], styles = ['normal'], fetchFn = fetch as FetchLike } = options;
+  const id = family.trim().toLowerCase().replace(/\s+/gu, '-');
+  const metaResponse = await fetchFn(`${FONTSOURCE_API}/${encodeURIComponent(id)}`);
+
+  if (metaResponse.status === 404) throw new Error(`Fontsource does not list the family "${family}".`);
+  if (!metaResponse.ok) throw new Error(`Fontsource metadata for "${family}" failed with HTTP ${metaResponse.status}.`);
+
+  const meta = (await metaResponse.json()) as FontsourceMeta;
+
+  if (!OPEN_LICENCES.test(meta.license ?? ''))
+    throw new Error(`"${meta.family}" is licensed ${meta.license || 'unknown'}, not OFL, Apache or MIT: not fetched.`);
+
+  const urls = weights.flatMap((weight) =>
+    styles.map((style) => {
+      const url = meta.variants[String(weight)]?.[style]?.['latin']?.url.woff2;
+
+      if (!url)
+        throw new Error(
+          `"${meta.family}" has no latin ${weight} ${style} (weights ${meta.weights.join(', ')}; styles ${meta.styles.join(', ')}).`,
+        );
+
+      return { weight, style, url };
+    }),
+  );
+  const dir = fontsDirOf(productDir);
+  const written: string[] = [];
+
+  mkdirSync(dir, { recursive: true });
+
+  for (const { weight, style, url } of urls) {
+    const response = await fetchFn(url);
+
+    if (!response.ok) throw new Error(`Downloading ${url} failed with HTTP ${response.status}.`);
+
+    const file = join(dir, `${id}-${weight}-${style}.woff2`);
+
+    writeFileSync(file, Buffer.from(await response.arrayBuffer()));
+    written.push(file);
+  }
+
+  return written;
+};
+
+const RELOAD_QUIET_MS = 400;
+
+/**
+ * Reloads the page once after font files in a product's `assets/fonts/` stop changing. A reload sent between two
+ * files of one download is lost while the page is still loading, so the later file would never get an `@font-face`.
+ */
+export const reloadOnFontChange = (server: Pick<ViteDevServer, 'watcher' | 'ws'>, designRoot: string) => {
+  const marker = `${sep}assets${sep}fonts${sep}`;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onChange = (file: string) => {
+    if (!file.startsWith(designRoot) || !file.includes(marker) || !fontFaceOf(file)) return;
+
+    clearTimeout(timer);
+    timer = setTimeout(() => server.ws.send({ type: 'full-reload' }), RELOAD_QUIET_MS);
+  };
+
+  for (const event of ['add', 'change', 'unlink'] as const) server.watcher.on(event, onChange);
+};
+
 export const productFonts = (projectRoot: string): Plugin => ({
   name: 'studio-v2-product-fonts',
+  configureServer(server) {
+    reloadOnFontChange(server, join(projectRoot, '.ethlete', 'design'));
+  },
   transformIndexHtml() {
     const css = productFontCss(join(projectRoot, '.ethlete', 'design'));
 

@@ -39,7 +39,7 @@ import {
   withBoardSelector,
   writeFileMaking,
 } from '../server/sketch-actions.mts';
-import { fontFamiliesOf } from '../server/product-fonts.mts';
+import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
@@ -89,6 +89,7 @@ The project defaults to the current directory. A product is a folder under
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>
   ready --product <p> --sketch <id>
+  font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
   edit --product <p> --part <layer>/<name>
   sdk-change --product <p> --part <layer>/<name> --component <name>   (only when the user asks; needs STUDIO_V2_SDK)
 
@@ -159,6 +160,7 @@ const commandOptions = {
   describe: ['product', 'sketch', 'direction', 'description', 'cost'],
   ready: ['product', 'sketch'],
   edit: ['product', 'part'],
+  font: ['product', 'family', 'weights', 'styles'],
   'sdk-change': ['product', 'part', 'component'],
 };
 
@@ -352,8 +354,8 @@ function printWebFonts(designRoot, product) {
   const families = fontFamiliesOf(productDir);
   console.log(
     `Web fonts: ${families.length ? `${families.join(', ')} (use them by family name in font-family)` : 'none'}. ` +
-      `A new font file goes in ${join(productDir, 'assets', 'fonts')}/, named <family>-<weight>-<style>.woff2: ` +
-      'the family comes from the file name.',
+      `A new font: node ${scriptPath} font --product ${product} --family "<Family>" [--weights 400,700] [--styles normal,italic] ` +
+      'fetches an open-licence (OFL, Apache, MIT) Fontsource font into the product; never download one yourself.',
   );
 }
 
@@ -1122,6 +1124,7 @@ async function main(argv) {
   if (
     command === 'create' ||
     command === 'edit' ||
+    command === 'font' ||
     command === 'sdk-change' ||
     command === 'round' ||
     command === 'addressed' ||
@@ -1196,6 +1199,22 @@ async function main(argv) {
     case 'edit':
       editPart(/** @type {EditOptions} */ (options));
       break;
+    case 'font': {
+      const { family, weights, styles } = /** @type {{ family?: string; weights?: string; styles?: string }} */ (
+        values
+      );
+      if (!family) throw new Error('font needs --family "<Family>".');
+      const productDir = join(options.designRoot, flags.product ?? '');
+      const written = await fetchFontsourceFamily({
+        productDir,
+        family,
+        ...(weights ? { weights: weights.split(',').map(Number) } : {}),
+        ...(styles ? { styles: styles.split(',') } : {}),
+      });
+      for (const file of written) console.log(`Wrote ${file}`);
+      console.log(`Web fonts: ${fontFamiliesOf(productDir).join(', ')} (use them by family name in font-family).`);
+      break;
+    }
     case 'describe':
       await describeDirection(/** @type {DescribeOptions} */ (options));
       break;
