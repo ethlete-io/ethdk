@@ -99,16 +99,20 @@ export default class DirectionComponent {}
 /** The parent's picked direction and its source, the look every direction of a sub-sketch starts from. */
 export const parentLookOf = (designRoot: string, product: string, parent: string) => {
   const found = sketchJsonOf(designRoot, product, parent);
-  const direction = found?.json.direction?.variant;
-  const entry = direction && join(sketchDirOf(designRoot, product, parent), direction, 'direction.component.ts');
+  const merged = found ? null : mergedPartOfSketch(designRoot, product, parent);
+  const direction = found ? found.json.direction?.variant : merged?.variant;
+  const entry = found
+    ? direction && join(sketchDirOf(designRoot, product, parent), direction, 'direction.component.ts')
+    : merged && join(designRoot, product, merged.part, 'direction.component.ts');
 
-  if (!found || !direction || !entry || !existsSync(entry)) return null;
+  if (!direction || !entry || !existsSync(entry)) return null;
 
   const source = readFileSync(entry, 'utf8');
 
   return {
-    target: found.json.target,
+    target: found ? found.json.target : merged?.part,
     direction,
+    isMerged: !found,
     selector: /selector:\s*['"`]([^'"`]+)['"`]/u.exec(source)?.[1],
     styles: /styles:\s*`([^`]*)`/u.exec(source)?.[1] ?? '',
     source,
@@ -213,6 +217,16 @@ const sketchJsonOf = (designRoot: string, product: string, sketch: string) => {
   const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
 
   return existsSync(file) ? { file, json: readJson<SketchJson>(file) } : null;
+};
+
+export const mergedPartOfSketch = (designRoot: string, product: string, sketch: string) => {
+  const file = join(designRoot, product, 'merged.json');
+  if (!existsSync(file)) return null;
+
+  const merged = readJson<Record<string, { variant?: string }>>(file);
+  const part = Object.keys(merged).find((key) => key.replace('/', '-') === sketch);
+
+  return part ? { part, variant: merged[part]?.variant } : null;
 };
 
 const refuse = (reason: string): ActionResult => ({ ok: false, reason });

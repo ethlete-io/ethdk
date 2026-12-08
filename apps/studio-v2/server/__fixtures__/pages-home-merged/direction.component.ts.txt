@@ -1,0 +1,125 @@
+import { Component } from '@angular/core';
+import { ProvideColorDirective, ProvideSurfaceDirective } from '@ethlete/core';
+import { ButtonComponent } from '@ethlete/components';
+import { BridgeLogo, BridgeLogoMark } from '@design/foundations/bridge-logo';
+import { BridgeAccent, BridgeHeading, BridgeLabel, fontBody, fontHeading } from '@design/foundations/typography';
+
+type ClubEvent = { day: string; date: string; time: string; title: string; text: string; tag: string; suit: string; red: boolean };
+
+const events: ClubEvent[] = [
+  { day: 'Di', date: '9. Dez', time: '19:00', title: 'Paarturnier', text: 'Offenes Turnier für alle Mitglieder und Gäste.', tag: 'Turnier', suit: '♠', red: false },
+  { day: 'Do', date: '11. Dez', time: '18:30', title: 'Clubabend', text: 'Freies Spiel an sechs Tischen. Partner gesucht? Wir helfen.', tag: 'Clubabend', suit: '♥', red: true },
+  { day: 'Sa', date: '13. Dez', time: '14:00', title: 'Anfängerkurs, Teil 3', text: 'Reizung mit Oberfarben, mit Übungsspielen.', tag: 'Kurs', suit: '♦', red: true },
+];
+
+@Component({
+  selector: 'et-variant-tomflix-pages-home-l',
+  imports: [ButtonComponent, BridgeLogo, BridgeLogoMark, BridgeAccent, BridgeHeading, BridgeLabel, ProvideColorDirective, ProvideSurfaceDirective],
+  template: `
+    <header class="top">
+      <a class="brand">
+        <et-bridge-logo-mark-d class="mark" />
+        <span class="word" [style.font-family]="fontHeading">Bridge Club Eutin</span>
+      </a>
+      <nav><a>Termine</a><a>Bridge lernen</a><a>Ergebnisse</a><a>Über uns</a><a>Kontakt</a></nav>
+      <button et-button variant="filled" size="sm" etProvideColor="brand">Probeabend</button>
+    </header>
+    <section class="hero wrap">
+      <div class="intro">
+        <et-bridge-label-a>Seit 1980 in Eutin</et-bridge-label-a>
+        <et-bridge-heading-a [level]="1">Bridge spielen, lernen und neue Partner finden</et-bridge-heading-a>
+        <p class="lead muted">Zweimal pro Woche treffen wir uns zum Spielen. Anfänger sind willkommen, einen Partner finden wir für Sie.</p>
+        <div class="actions">
+          <button et-button variant="filled" etProvideColor="brand">Probeabend vereinbaren</button>
+          <button et-button variant="outline" etProvideColor="brand">Alle Termine</button>
+        </div>
+      </div>
+      <aside etProvideSurface="inverse" class="next">
+        <et-bridge-label-a>Nächster Termin</et-bridge-label-a>
+        <et-bridge-accent-a class="big">Di, 9. Dez · 19:00</et-bridge-accent-a>
+        <span>Paarturnier im Clubraum</span>
+        <span class="muted">Musterstraße 12, Eutin</span>
+        <et-bridge-logo-mark-d class="fan" />
+      </aside>
+    </section>
+    <section class="wrap block">
+      <et-bridge-heading-a [level]="2">Die nächsten Termine</et-bridge-heading-a>
+      <div class="cards">
+        @for (e of events; track e.title) {
+          <article etProvideSurface="raised" class="card">
+            <div class="when"><et-bridge-accent-a class="day">{{ e.day }} {{ e.date }}</et-bridge-accent-a><span class="muted">{{ e.time }} Uhr</span></div>
+            <et-bridge-heading-a [level]="3">{{ e.title }}</et-bridge-heading-a>
+            <p class="muted">{{ e.text }}</p>
+            <span class="tag" etProvideColor="brand">{{ e.tag }}</span>
+          </article>
+        }
+      </div>
+    </section>
+    <section class="wrap block learn">
+      <div etProvideSurface="raised" class="learnbox">
+        <et-bridge-label-a>Neu beim Bridge?</et-bridge-label-a>
+        <et-bridge-heading-a [level]="2">In acht Abenden zum ersten Turnier</et-bridge-heading-a>
+        <p class="muted">Unser Anfängerkurs beginnt im Januar. Sie brauchen keine Vorkenntnisse und keinen Partner.</p>
+        <button et-button variant="filled" etProvideColor="suit-red">Zum Kurs anmelden</button>
+      </div>
+    </section>
+    <footer etProvideSurface="inverse" class="foot">
+      <div class="footcols">
+      <div><et-bridge-label-a>Clubraum</et-bridge-label-a><p>Musterstraße 12<br />23701 Eutin</p></div>
+      <div><et-bridge-label-a>Spielzeiten</et-bridge-label-a><p>Dienstag 19:00<br />Donnerstag 18:30</p></div>
+      <div><et-bridge-label-a>Kontakt</et-bridge-label-a><p>info&#64;bridgeclub-eutin.de<br />Impressum · Datenschutz</p></div>
+      </div>
+      <div class="stamp">
+        <span class="rule"></span>
+        <et-bridge-logo-d class="footlogo" />
+        <span class="rule"></span>
+      </div>
+      <p class="copy">© 2026 Bridge Club Eutin e. V.</p>
+    </footer>
+  `,
+  host: { '[style.font-family]': 'fontBody' },
+  styles: `
+    :host { display: block; background: var(--et-surface-background-solid); color: var(--et-surface-color-solid); font-size: 1.6rem; line-height: 1.6; }
+    a { color: inherit; text-decoration: none; cursor: pointer; }
+    p { margin: 0; }
+    .wrap { max-width: 120rem; margin: 0 auto; padding: 0 4rem; }
+    .muted { color: var(--et-surface-color-muted-solid); }
+    .top { display: flex; align-items: center; gap: 3.2rem; max-width: 120rem; margin: 0 auto; padding: 1.6rem 4rem; }
+    .brand { display: flex; align-items: center; gap: 1.2rem; }
+    .mark { width: 6.4rem; }
+    .word { font-size: 2.4rem; font-weight: 600; }
+    nav { display: flex; gap: 2.8rem; margin-left: auto; font-size: 1.5rem; }
+    nav a { color: var(--et-surface-color-muted-solid); }
+    nav a:hover { color: var(--et-surface-color-solid); }
+    .actions { display: flex; gap: 1.2rem; flex-wrap: wrap; }
+    .hero { display: grid; grid-template-columns: 3fr 2fr; gap: 4.8rem; align-items: center; padding-top: 6.4rem; padding-bottom: 6.4rem; }
+    .intro { display: grid; gap: 2rem; justify-items: start; }
+    .lead { font-size: 2rem; max-width: 56rem; }
+    .next { display: grid; gap: 0.6rem; padding: 3.2rem; border-radius: 1.6rem; background: var(--et-surface-background-solid); color: var(--et-surface-color-solid); position: relative; overflow: hidden; }
+    .big { font-size: 4rem; margin: 0.4rem 0; }
+    .fan { position: absolute; right: 2.4rem; bottom: 2.4rem; width: 12rem; opacity: 0.2; }
+    .block { padding-top: 4rem; padding-bottom: 4rem; display: grid; gap: 2.4rem; }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }
+    .card { display: grid; gap: 1rem; align-content: start; padding: 2.4rem; border-radius: 1.2rem; background: var(--et-surface-background-solid); border: 1px solid var(--et-surface-border-solid); position: relative; }
+    .when { display: flex; align-items: baseline; gap: 1rem; }
+    .day { font-size: 2.6rem; color: var(--et-surface-color-solid); }
+    .tag { justify-self: start; font-size: 1.2rem; font-weight: 600; padding: 0.2rem 1rem; border-radius: 99rem; color: var(--et-theme-color-ink-solid); background: color-mix(in srgb, var(--et-theme-color-primary-solid) 12%, transparent); }
+    .suited { padding-right: 5.6rem; }
+    .suit { position: absolute; top: 2rem; right: 2.4rem; font-size: 2.8rem; line-height: 1; color: var(--et-theme-color-primary-solid); }
+    .learn { padding-bottom: 8rem; }
+    .learnbox { display: grid; justify-items: center; gap: 1.2rem; text-align: center; padding: 4.8rem; border-radius: 1.6rem; background: var(--et-surface-background-solid); border: 1px solid var(--et-surface-border-solid); outline: 1px solid var(--et-surface-border-solid); outline-offset: -0.8rem; }
+    .learnbox p { max-width: 52rem; margin-bottom: 1.2rem; }
+    .foot { display: grid; gap: 4rem; padding: 5.6rem max(4rem, calc((100% - 112rem) / 2)); background: var(--et-surface-background-solid); color: var(--et-surface-color-solid); font-size: 1.4rem; }
+    .foot p { margin-top: 0.8rem; color: var(--et-surface-color-muted-solid); }
+    .footcols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3.2rem; text-align: center; }
+    .stamp { display: flex; align-items: center; gap: 3.2rem; }
+    .rule { flex: 1; border-top: 1px solid var(--et-surface-border-solid); }
+    .footlogo { width: 7.2rem; opacity: 0.55; }
+    .foot .copy { margin-top: -2rem; text-align: center; font-size: 1.3rem; }
+  `,
+})
+export default class DirectionComponent {
+  protected readonly events = events;
+  protected readonly fontHeading = fontHeading;
+  protected readonly fontBody = fontBody;
+}

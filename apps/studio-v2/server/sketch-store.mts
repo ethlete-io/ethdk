@@ -9,6 +9,7 @@ import {
   directionKeysOf,
   isLayoutV2Sketch,
   mergeSketch,
+  mergedPartOfSketch,
   type NoteOn,
   notesOf,
   openNotesOf,
@@ -127,7 +128,9 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
 const targetOf = (designRoot: string, product: string, sketch: string) => {
   const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
 
-  return existsSync(file) ? (readJson<SketchJson>(file).target ?? null) : null;
+  return existsSync(file)
+    ? (readJson<SketchJson>(file).target ?? null)
+    : (mergedPartOfSketch(designRoot, product, sketch)?.part ?? null);
 };
 
 const changeOf = (designRoot: string, product: string, change: NonNullable<SketchJson['change']>) => {

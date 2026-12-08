@@ -812,6 +812,43 @@ test('a parent is never offered a board: a board-only merged part becomes a sub-
   assert.doesNotMatch(childWork, /a copy of the parent's pick/u);
 });
 
+test('a sub-sketch of a merged parent page starts from the merged page', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const home = fileURLToPath(
+    new URL('../server/__fixtures__/pages-home-merged/direction.component.ts.txt', import.meta.url),
+  );
+  const homeFile = join(designRoot, product, 'pages', 'home', DIRECTION_ENTRY);
+  mkdirSync(dirname(homeFile), { recursive: true });
+  cpSync(home, homeFile);
+  rmSync(sketchDirOf(designRoot, product, sketch), { recursive: true });
+  writeFileSync(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify({ 'pages/home': { hash: 'd49a772b5beabbcc', variant: 'l', decidedBy: 'user' } }),
+  );
+
+  const created = succeeds(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'elements',
+    '--name',
+    'header',
+    '--parent',
+    'pages-home',
+  );
+  assert.match(created, /direction a starts as a copy of the merged pages\/home \(direction l\)/u);
+  const child = sketchDirOf(designRoot, product, 'elements-header');
+  assert.deepEqual(readJson(join(child, 'sketch.json')).parent, { sketch: 'pages-home', direction: 'l' });
+  assert.equal(
+    readFileSync(join(child, 'a', DIRECTION_ENTRY), 'utf8'),
+    readFileSync(home, 'utf8').replaceAll('et-variant-tomflix-pages-home-l', 'et-variant-tomflix-elements-header-a'),
+  );
+  const summary = readDesign(project).sketches.find(({ id }) => id === 'elements-header');
+  assert.equal(summary?.parent?.target, 'pages/home');
+});
+
 test('a board-only merged part a piece can be taken from reaches a parent as its piece, never as a sub-sketch', (t) => {
   const { project, designRoot } = copyProject(t);
   const board = fileURLToPath(
