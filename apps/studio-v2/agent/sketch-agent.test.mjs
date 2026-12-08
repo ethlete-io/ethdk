@@ -804,6 +804,29 @@ test('a note that asks for an SDK change is quoted directly above the hint that 
   assert.ok(!lines.join('\n').includes('only when the user asks'), lines.join('\n'));
 });
 
+test('edit of a part with only its base case hands out the work at once, with no choice for the user', (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  rmSync(notesDirOf(designRoot, product), { recursive: true, force: true });
+  writePartNote({ designRoot, product, part, text: 'Der Stern soll gelb sein.', write: writeFileMaking });
+
+  const next = succeeds(project, 'edit', '--product', product, '--part', part)
+    .split('\n')
+    .find((line) => line.startsWith('Next: '));
+  assert.ok(!next?.includes('chooses in Studio') && !next?.includes('run no ready yet'), next);
+  assert.ok(next?.includes(`apply the user's notes "Der Stern soll gelb sein." to direction a in `), next);
+  assert.ok(next?.includes(`ready --product ${product} --sketch components-produktkachel`), next);
+
+  const withSwitches = join(designRoot, product, part, DIRECTION_ENTRY);
+  writeFileSync(
+    withSwitches,
+    `${readFileSync(withSwitches, 'utf8')}export const switches = { soldOut: [false, true] };\n`,
+  );
+  rmSync(sketchDirOf(designRoot, product, 'components-produktkachel'), { recursive: true });
+  writePartNote({ designRoot, product, part, text: 'Größer.', write: writeFileMaking });
+  const chosen = succeeds(project, 'edit', '--product', product, '--part', part);
+  assert.ok(chosen.includes('chooses in Studio how the change goes on'), chosen);
+});
+
 test('the work-out and three-directions lines of an edit without a note name no notes', (t) => {
   const { project, designRoot, part } = seedSdkPart(t);
   rmSync(notesDirOf(designRoot, product), { recursive: true, force: true });

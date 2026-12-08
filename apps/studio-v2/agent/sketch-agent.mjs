@@ -42,7 +42,13 @@ import {
 } from '../server/sketch-actions.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
-import { importLineOf, mergedNamesOf, mergedPartsOf, sdkImportLineOf } from '../server/merged-parts.mts';
+import {
+  hasOnlyBaseCase,
+  importLineOf,
+  mergedNamesOf,
+  mergedPartsOf,
+  sdkImportLineOf,
+} from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 import {
   buildsOnSdk,
@@ -654,10 +660,15 @@ function editPart({ designRoot, product, part }) {
   if (sdkHint) console.log(`${sdkHint}.`);
   if (!isTheme) printNamedPieceRule(layer);
   printMergedParts(designRoot, product, part);
+  const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
   console.log(
-    notes.length
-      ? `Next: the user chooses in Studio how the change goes on; draw nothing and run no ready yet, keep wait running, it hands out the choice.`
-      : `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`,
+    !notes.length
+      ? `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`
+      : hasOnlyBaseCase(designRoot, product, part)
+        ? `Next: ${part} has only its base case, so the user has no way to choose: apply the user's notes ${asked} ` +
+          `to direction a in ${join(sketchDir, 'a')} now. ${readyStepOf(sketchDir, json, product, sketch)} ` +
+          'The user merges it in Studio.'
+        : `Next: the user chooses in Studio how the change goes on; draw nothing and run no ready yet, keep wait running, it hands out the choice.`,
   );
 }
 
