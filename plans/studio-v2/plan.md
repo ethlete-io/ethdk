@@ -38,47 +38,6 @@ block steps 3, 4 and 6 on real data:
   shows one play button and one rating badge; "Mergen" opens without a rewrite of b or c.
 - Done: shots of the ready sub-sketch and of the worked parent, on the copy.
 
-## After the flows" below, not to the queue.
-
-- Function first: a look finding goes to "## After the flows", unless it hides a state Tom must see for the step. An e2e asserts no colour or pixel value (Tom 08.12., Q1); it may assert that the shell does not change a cell, for example that the product's button sizes stay distinct (F17).
-- No new check, refusal or gate until every flow runs on tomflix. The only checks are the two in "bereit": lint and the switch combinations.
-- A step counts as done only with a shot from Tom's live Studio v2 on tomflix-clean (or a copy he can open). An e2e fixture shot is not enough.
-- One plan step = one message to the running builder: the step text plus this gate. The builder keeps its session; no restart per step (Tom 07.12.: a restart per task is waste).
-- The doc session checks each step in a real Studio v2 on a tomflix-clean copy and then starts the next step itself. Tom does not approve single steps; he reviews a finished flow (Tom 07.12.).
-
-## Steps
-
-Each step below, together with the Scope gate above, is the whole message that starts the step in the running builder. A step names
-its goal, the files it may touch, what Tom sees in Studio v2, and when it is done. Done always means: the flow-01 and
-flow-02 e2e are green, `nx lint studio-v2` is green, and the doc session has a shot from Studio v2 on a tomflix-clean
-copy. The doc session deletes a step here when it is done and starts the next one with
-`node tools/scripts/start-step.mjs <id>`, which sends it to the builder without a restart.
-
-### S2 Flow 02 steps 3-4: what Tom sees in a sub-sketch
-
-Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). These gaps stay, each in a step this flow names:
-
-- Goal: (F2) a cell that renders the product's SDK never changes the shell: tomflix next.79 puts its button CSS
-  outside `@layer components.sdk`, and every Studio button loses its border, so Tom cannot see the switch value he
-  set. (F1) a new sub-sketch shows the parent's picked direction at once, template and styles, not an empty cell.
-  (F4) each switch starts at the input's default value, not at the first value.
-  (F9) a wide cell never scrolls the page sideways: the header with "Mergen" stays in view (s3-02, 07.12.).
-  (F17) the product's SDK styles in a cell never dedupe against the shell's: today the cell drops tomflix's
-  `et-button-properties-styles` sheet, so an outline `et-button` renders filled with invisible text (outline.md, 07.12.).
-  (F18) the F2 transform also applies when the copy's `node_modules` are symlinks (realpath, not `startsWith`).
-  (F19) the F2 scope holds after a second Vite dependency bundling pass: in the s2c run (07.12.) it lost `@scope` until a
-  restart with `--force`; suspect: the second pass skips the `studio-v2-product-sdk-scope` plugin.
-  (F20) a pressed switch value uses the accent, not grey on grey: grey reads as disabled (s2c-02).
-  F17 also covers `size` and `variant` (every size 28px, tonal filled with invisible text in s2c-03).
-- Files: `apps/studio-v2/vite.config.mts`, `apps/studio-v2/src/app/direction-cell.component.ts`,
-  `apps/studio-v2/src/app/direction-switches.ts`, `apps/studio-v2/src/app/app.component.ts`,
-  `apps/studio-v2/agent/sketch-agent.mjs`,
-  `apps/studio-v2/e2e/flow-02.e2e.mjs`.
-- Tom sees: on a fresh tomflix-clean copy, a play-button sub-sketch whose first look is the parent's button; its
-  switches start at the defaults, and the set value is visible while the cell shows tomflix's `et-button`;
-  an outline `et-button` looks as in tomflix's own app.
-- Done: shots of the first look and of the switches after a flip, on the copy.
-
 ## After the flows
 
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
