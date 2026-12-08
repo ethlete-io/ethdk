@@ -1123,17 +1123,10 @@ async function markSketchReady({ designRoot, project, product, sketch }) {
     return !existsSync(entry) || transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors.length > 0;
   };
   const sketchFile = join(sketchDir, 'sketch.json');
-  if (existsSync(sketchFile))
-    await printCellPictures(
-      designRoot,
-      product,
-      sketch,
-      readyKeysOf(sketchDir, /** @type {SketchJson} */ (readJson(sketchFile))),
-    );
-  const sdkRoot = product === SDK_PRODUCT ? sdkRootOf() : null;
-  const themeVars = await themeVarsOf(
-    sdkRoot ? themeCssModuleOf(sdkRoot, sdkRoot) : themeCssModuleOf(resolve(project ?? process.cwd()), workspaceRoot),
-  );
+  const json = /** @type {SketchJson | null} */ (existsSync(sketchFile) ? readJson(sketchFile) : null);
+  if (json) await printCellPictures(designRoot, product, sketch, readyKeysOf(sketchDir, json));
+  const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
+  const themeVars = await themeVarsOf(themeCssModuleOf(resolve(themeProject), workspaceRoot));
   const result = markReady({
     designRoot,
     product,

@@ -1088,7 +1088,7 @@ test('wait hands out the SDK sketch work of the product and its change once the 
   assert.ok(workOut?.includes('merged-v2 components/button') && !workOut.includes('waits for'), workOut);
 });
 
-test('ready --product sdk checks theme tokens and types against the SDK root and the asking product', (t) => {
+test('ready --product sdk checks theme tokens against the asking product and types against the SDK root', (t) => {
   const sdkRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sdk-root-')));
   t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
   const { project, designRoot, part, sdkDesign } = openSdkChange(t, sdkRoot);
@@ -1104,7 +1104,13 @@ test('ready --product sdk checks theme tokens and types against the SDK root and
   );
   const coreDesign = join(sdkRoot, 'node_modules', '@ethlete', 'core', 'design');
   mkdirSync(coreDesign, { recursive: true });
-  writeFileSync(join(coreDesign, 'theme-css.js'), "export const themeCss = () => ':root { --et-sdk-only: 1px; }';\n");
+  writeFileSync(join(coreDesign, 'theme-css.js'), "export const themeCss = () => ':root { --et-tone-fill: red; }';\n");
+  const productCore = join(project, 'node_modules', '@ethlete', 'core', 'design');
+  mkdirSync(productCore, { recursive: true });
+  writeFileSync(
+    join(productCore, 'theme-css.js'),
+    "export const themeCss = () => ':root { --et-theme-color-primary-solid: red; }';\n",
+  );
   mkdirSync(join(sdkRoot, 'libs', 'components'), { recursive: true });
   writeFileSync(
     join(sdkRoot, 'libs', 'components', 'index.ts'),
@@ -1122,7 +1128,7 @@ test('ready --product sdk checks theme tokens and types against the SDK root and
       .replace('{ ButtonComponent }', '{ ButtonComponent, sdkOnly }')
       .replace(
         ':host { display: block; }',
-        ':host { display: block; gap: var(--et-sdk-only); margin: var(--et-bogus); }',
+        ':host { display: block; color: var(--et-theme-color-primary-solid); margin: var(--et-tone-fill); }',
       )
       .replace('class DirectionComponent {}', 'class DirectionComponent {\n  marker = sdkOnly;\n}'),
   );
@@ -1147,10 +1153,10 @@ test('ready --product sdk checks theme tokens and types against the SDK root and
 
   const refused = ready();
   assert.notEqual(refused.status, 0, refused.stdout);
-  assert.match(refused.stderr, /--et-bogus/u);
-  assert.doesNotMatch(refused.stderr, /--et-sdk-only|Typfehler/u);
+  assert.match(refused.stderr, /--et-tone-fill/u);
+  assert.doesNotMatch(refused.stderr, /--et-theme-color-primary-solid|Typfehler/u);
 
-  writeFileSync(entry, readFileSync(entry, 'utf8').replace(' margin: var(--et-bogus);', ''));
+  writeFileSync(entry, readFileSync(entry, 'utf8').replace(' margin: var(--et-tone-fill);', ''));
   const passed = ready();
   assert.equal(passed.status, 0, passed.stderr);
   assert.equal(readJson(sketchFile).status, 'ready');
