@@ -4,6 +4,7 @@ import { Component, computed, DestroyRef, effect, inject, signal, ViewEncapsulat
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
 import { ChangeCasesComponent } from './change/change-cases.component';
+import { UserRoundGridComponent } from './change/user-round-grid.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteBoxComponent } from './notes/note-box.component';
@@ -232,38 +233,55 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       label="Notiz zur Runde"
                     />
                   </div>
-                  <div class="flex items-start gap-space-2">
-                    @if (before && last) {
-                      <et-direction-cell
-                        [direction]="before"
-                        [sketchKey]="sketch.product + ':' + sketch.change?.part"
-                        data-change-before
-                        label="vorher"
-                      />
-                    }
-                    @let skipped = unchosenDirections(sketch, round.key);
-                    @for (direction of sketch.directions; track direction.key) {
-                      @if (direction.round === round.key && !skipped.includes(direction.key)) {
+                  @let skipped = unchosenDirections(sketch, round.key);
+                  @let inUsers = userRoundDirections(sketch, round.key);
+                  @if (inUsers.length) {
+                    <et-user-round-grid
+                      [directions]="inUsers"
+                      [sketchKey]="sketch.product + '/' + sketch.id"
+                      [notes]="sketch.notes"
+                      [picked]="sketch.picked"
+                      [pickable]="
+                        last &&
+                        sketch.mode === 'three-directions' &&
+                        !(skipped.length && round.key === sketch.rounds[0]?.key)
+                      "
+                      (choose)="pick(sketch, $event)"
+                      (note)="writeNote(sketch, { direction: $event.key, text: $event.note.text })"
+                    />
+                  } @else {
+                    <div class="flex items-start gap-space-2">
+                      @if (before && last) {
                         <et-direction-cell
-                          [direction]="direction"
-                          [label]="before ? 'nachher ' + direction.key : null"
-                          [sketchKey]="sketch.product + '/' + sketch.id"
-                          [pickable]="
-                            last &&
-                            (!sketch.change || sketch.mode === 'three-directions') &&
-                            !(skipped.length && round.key === sketch.rounds[0]?.key)
-                          "
-                          [picked]="sketch.picked === direction.key"
-                          [notes]="directionNotes(sketch, direction.key)"
-                          (choose)="pick(sketch, direction.key)"
-                          (note)="
-                            writeNote(sketch, { direction: direction.key, text: $event.text, point: $event.point })
-                          "
-                          notable
+                          [direction]="before"
+                          [sketchKey]="sketch.product + ':' + sketch.change?.part"
+                          data-change-before
+                          label="vorher"
                         />
                       }
-                    }
-                  </div>
+                      @for (direction of sketch.directions; track direction.key) {
+                        @if (direction.round === round.key && !skipped.includes(direction.key)) {
+                          <et-direction-cell
+                            [direction]="direction"
+                            [label]="before ? 'nachher ' + direction.key : null"
+                            [sketchKey]="sketch.product + '/' + sketch.id"
+                            [pickable]="
+                              last &&
+                              (!sketch.change || sketch.mode === 'three-directions') &&
+                              !(skipped.length && round.key === sketch.rounds[0]?.key)
+                            "
+                            [picked]="sketch.picked === direction.key"
+                            [notes]="directionNotes(sketch, direction.key)"
+                            (choose)="pick(sketch, direction.key)"
+                            (note)="
+                              writeNote(sketch, { direction: direction.key, text: $event.text, point: $event.point })
+                            "
+                            notable
+                          />
+                        }
+                      }
+                    </div>
+                  }
                   @if (skipped.length) {
                     <details
                       #disclosure
@@ -351,6 +369,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
   imports: [
     BUTTON_IMPORTS,
     ChangeCasesComponent,
+    UserRoundGridComponent,
     DirectionCellComponent,
     DiscardDialogComponent,
     NoteBoxComponent,
@@ -677,6 +696,16 @@ export class AppComponent {
 
   protected roundNotes(sketch: SketchSummary, round: string) {
     return sketch.notes.filter((note) => note.round === round);
+  }
+
+  protected userRoundDirections(sketch: SketchSummary, round: string) {
+    const skipped = this.unchosenDirections(sketch, round);
+
+    return sketch.change
+      ? sketch.directions.filter(
+          (direction) => direction.round === round && !skipped.includes(direction.key) && direction.users?.length,
+        )
+      : [];
   }
 
   protected directionNotes(sketch: SketchSummary, direction: string) {

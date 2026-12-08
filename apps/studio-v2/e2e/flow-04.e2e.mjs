@@ -12,8 +12,9 @@ import { designRootOf, partHashOf, readJson, sketchDirOf } from '../server/sketc
 
 const usersFirstCase = 'merged rating-badge opens in its users before the note';
 const sharedChangeCase = 'a shared base-case change offers three directions with one or two users';
+const userGridCase = "a shared part's round shows each direction inside every user";
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![usersFirstCase, sharedChangeCase].includes(values.case))
+if (values.case && ![usersFirstCase, sharedChangeCase, userGridCase].includes(values.case))
   throw new Error(`Unknown Flow 04 case: ${values.case}`);
 
 let project = '';
@@ -221,6 +222,52 @@ const playSharedChange = (kept) => async (page, base, restart) => {
   assert.ok(work.includes(`Change ${product}/${sketch} mode three-directions: draw a, b, c`), `${label}: ${work}`);
 };
 
+const playUserGrid = (kept) => async (page, base) => {
+  const badge = badgeSelectorOf();
+  const dir = sketchDirOf(designRoot, product, sketch);
+  const label = `${kept.length} user(s)`;
+  const error = 'Richtung c bricht';
+
+  await openPart(page, base);
+  await saveNote(page);
+  agent('edit', '--product', product, '--part', part);
+  await page.locator('[data-open-change]').click();
+  await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
+  await expect.poll(() => readJson(join(dir, 'sketch.json')).mode).toBe('three-directions');
+  const broken = join(dir, 'c', 'direction.component.ts');
+  const source = readFileSync(broken, 'utf8');
+  const thrown = source.replace(
+    /export class (\w+) \{/u,
+    `export class $1 { constructor() { throw new Error('${error}'); }`,
+  );
+  assert.notEqual(thrown, source, `${label}: c gets a throwing badge`);
+  writeFileSync(broken, thrown);
+
+  const grid = page.locator('[data-user-round]');
+  const rows = grid.locator('[data-user-row]');
+  await expect(rows, `${label}: one row per direction`).toHaveCount(3);
+  for (const [index, key] of ['a', 'b', 'c'].entries()) {
+    const row = rows.nth(index);
+    await expect(row).toHaveAttribute('data-user-row', key);
+    await expect(row.getByRole('button', { name: 'Auswählen' }), `${label}: ${key} has one pick`).toHaveCount(1);
+    const cells = row.locator('et-direction-cell');
+    await expect(cells.locator('[data-sk-head-name]'), `${label}: ${key} has one column per user`).toHaveText(kept);
+    for (const cell of await cells.all()) {
+      if (key === 'c') await expect(cell.getByRole('alert'), `${label}: c shows its error`).toContainText(error);
+      else await expect(cell.getByRole('alert'), `${label}: ${key} renders`).toHaveCount(0);
+    }
+  }
+  for (const [index, host] of kept.map((user) => (user.endsWith('film-card') ? 'article' : 'section')).entries()) {
+    for (const key of ['a', 'b']) {
+      const cell = rows.nth(['a', 'b'].indexOf(key)).locator('et-direction-cell').nth(index);
+      await expect(
+        cell.locator(`[data-direction-root] ${host} ${badge}`),
+        `${label}: ${key} inside ${host}`,
+      ).toBeVisible();
+    }
+  }
+};
+
 const runs = [
   ...(!values.case || values.case === usersFirstCase ? [{ name: usersFirstCase, play: playUsersFirst }] : []),
   ...(!values.case || values.case === sharedChangeCase
@@ -234,6 +281,12 @@ const runs = [
             addSidecar();
           },
         },
+      ]
+    : []),
+  ...(!values.case || values.case === userGridCase
+    ? [
+        { name: `${userGridCase} (two)`, play: playUserGrid(users) },
+        { name: `${userGridCase} (one)`, play: playUserGrid([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
 ];

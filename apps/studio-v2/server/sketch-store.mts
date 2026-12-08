@@ -41,6 +41,7 @@ import { productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-
 import {
   childQueryOf,
   mergedPartFileOf,
+  mergedPartUsersOf,
   mergedSdkFileOf,
   partImportPathOf,
   sketchPartOf,
@@ -62,6 +63,7 @@ export type DirectionSummary = {
   cost: string | null;
   entry: string | null;
   host?: { entry: string; query: string };
+  users?: { part: string; host: { entry: string; query: string } }[];
   revision: number;
   themes: string[];
 };
@@ -173,6 +175,22 @@ const hostEntryOf = (designRoot: string, product: string, json: SketchJson) => {
   return entry && new RegExp(`\\bfrom\\s*['"]${importPath}['"]`, 'u').test(readFileSync(entry, 'utf8')) ? entry : null;
 };
 
+/** The merged parts that import the changed part, each with the entry that renders a direction inside it. */
+const changeUsersOf = (
+  designRoot: string,
+  product: string,
+  json: SketchJson,
+  usersByPart: () => Map<string, string[]>,
+) => {
+  if (!json.change || json.target !== json.change.part) return [];
+
+  return (usersByPart().get(json.change.part) ?? []).flatMap((part) => {
+    const entry = join(designRoot, product, part, DIRECTION_ENTRY);
+
+    return existsSync(entry) ? [{ part, entry }] : [];
+  });
+};
+
 const changeOf = (designRoot: string, product: string, change: NonNullable<SketchJson['change']>) => {
   const entry = join(designRoot, product, change.part, DIRECTION_ENTRY);
   const texts = new Map(notesOf(designRoot, product).map(({ id, note }) => [id, note.text]));
@@ -196,8 +214,11 @@ const sketchesOf = (
   product: string,
   themesOf: (json: SketchJson) => string[],
   progress?: SketchProgressTracker,
-) =>
-  sketchIdsOf(designRoot, product).map((id): SketchSummary => {
+) => {
+  let usersByPart: Map<string, string[]> | null = null;
+  const usersOf = () => (usersByPart ??= mergedPartUsersOf(designRoot, product));
+
+  return sketchIdsOf(designRoot, product).map((id): SketchSummary => {
     const sketchRoot = sketchDirOf(designRoot, product, id);
     const json = readJson<SketchJson>(join(sketchRoot, 'sketch.json'));
     const state = progress?.stateOf(product, id);
@@ -205,6 +226,7 @@ const sketchesOf = (
     const notes = openNotesOf(designRoot, product, json);
     const themes = themesOf(json);
     const hostEntry = hostEntryOf(designRoot, product, json);
+    const users = changeUsersOf(designRoot, product, json, usersOf);
     const done = json.status === 'ready' || (!json.mode && (state?.isSettled ?? false) && notes.length === 0);
 
     return {
@@ -227,6 +249,14 @@ const sketchesOf = (
           cost: json.variantInfo?.[key]?.cost ?? null,
           entry: existsSync(entry) ? entry : null,
           ...(hostEntry ? { host: { entry: hostEntry, query: childQueryOf(id, key) } } : {}),
+          ...(users.length
+            ? {
+                users: users.map((user) => ({
+                  part: user.part,
+                  host: { entry: user.entry, query: childQueryOf(id, key) },
+                })),
+              }
+            : {}),
           revision: state?.revisionOf(key) ?? 0,
           themes,
         };
@@ -255,6 +285,7 @@ const sketchesOf = (
             : (state?.steps ?? []),
     };
   });
+};
 
 /** With `sdkRoot`, product `sdk` is the v2 sketches of that checkout; its v1 parts and `merged.json` stay unread. */
 export const readDesign = (

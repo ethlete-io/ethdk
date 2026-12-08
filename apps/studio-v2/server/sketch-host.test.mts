@@ -49,3 +49,51 @@ test('a child of a merged parent keeps the merged part as host when an edit sket
     assert.equal(host, merged, `edit imports the child: ${editImportsChild}`);
   }
 });
+
+test('each direction of a change to a shared part names every merged user as its host', () => {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-users-')));
+  const designRoot = designRootOf(project);
+  const badgeImport = "import { Badge } from '@design/components/badge';\n";
+  const sketch = sketchDirOf(designRoot, product, 'components-badge');
+
+  write(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify({
+      'components/badge': { variant: 'a' },
+      'components/card': { variant: 'a' },
+      'components/hero': { variant: 'a' },
+      'components/footer': { variant: 'a' },
+    }),
+  );
+  write(join(designRoot, product, 'components', 'badge', 'direction.component.ts'), emptyDirectionSource('et-badge'));
+  for (const user of ['card', 'hero'])
+    write(
+      join(designRoot, product, 'components', user, 'direction.component.ts'),
+      badgeImport + emptyDirectionSource(`et-${user}`),
+    );
+  write(join(designRoot, product, 'components', 'footer', 'direction.component.ts'), emptyDirectionSource('et-footer'));
+  write(
+    join(sketch, 'sketch.json'),
+    JSON.stringify({ target: 'components/badge', change: { part: 'components/badge', notes: [] } }),
+  );
+  for (const key of ['a', 'b']) write(join(sketch, key, 'direction.component.ts'), emptyDirectionSource('et-badge'));
+
+  const directions = readDesign(project).sketches.find(({ id }) => id === 'components-badge')?.directions ?? [];
+  const users = directions.map(({ key, users: hosts }) => [
+    key,
+    hosts?.map(({ part, host }) => [part, relative(project, host.entry), host.query]),
+  ]);
+  rmSync(project, { recursive: true, force: true });
+
+  assert.deepEqual(
+    users,
+    ['a', 'b'].map((key) => [
+      key,
+      ['card', 'hero'].map((user) => [
+        `components/${user}`,
+        join('.ethlete', 'design', product, 'components', user, 'direction.component.ts'),
+        `child=components-badge%3A${key}&lang.ts`,
+      ]),
+    ]),
+  );
+});
