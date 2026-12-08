@@ -5,6 +5,7 @@ export type DirectionSummary = {
   description: string | null;
   cost: string | null;
   entry: string | null;
+  host?: { entry: string; query: string } | null;
   revision: number;
   themes: string[];
   changedAt?: string | null;

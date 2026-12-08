@@ -27,15 +27,25 @@ export const directionThemeStyles = (themes: DirectionThemes) =>
 
 export const timeOf = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 
-/** Imports a direction (or merged part) entry with the product's theme parts, outside Vite's HMR graph. */
+/**
+ * Imports a direction (or merged part) entry with the product's theme parts, outside Vite's HMR graph. With a `host`,
+ * the host entry is imported instead, its query making its import of the part render this direction.
+ */
 export const loadDirection = (
-  params: { entry: string; changedAt: number; productThemes: string[] },
+  params: {
+    entry: string;
+    host?: { entry: string; query: string } | null;
+    changedAt: number;
+    productThemes: string[];
+  },
   parentInjector: Injector,
 ) => {
-  const version = Math.max(params.changedAt, lastChangeOf(params.entry));
+  const host = params.host ?? null;
+  const version = Math.max(params.changedAt, lastChangeOf(params.entry), host ? lastChangeOf(host.entry) : 0);
+  const query = [...(version ? [`t=${version}`] : []), ...(host ? [host.query] : [])].join('&');
 
   return Promise.all([
-    import(/* @vite-ignore */ `/@fs${params.entry}${version ? `?t=${version}` : ''}`) as Promise<
+    import(/* @vite-ignore */ `/@fs${host?.entry ?? params.entry}${query ? `?${query}` : ''}`) as Promise<
       DirectionModule<Type<unknown>>
     >,
     ...params.productThemes.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>),

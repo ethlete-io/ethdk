@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +38,14 @@ import { writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
-import { mergedPartFileOf, mergedSdkFileOf } from './merged-parts.mts';
+import {
+  childQueryOf,
+  mergedPartFileOf,
+  mergedSdkFileOf,
+  partImportPathOf,
+  sketchPartOf,
+  withSketchPartTags,
+} from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
 import { clippedOf, recordClipped, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
@@ -54,6 +61,7 @@ export type DirectionSummary = {
   description: string | null;
   cost: string | null;
   entry: string | null;
+  host?: { entry: string; query: string };
   revision: number;
   themes: string[];
 };
@@ -147,6 +155,19 @@ const parentOf = (designRoot: string, product: string, child: SketchJson, link: 
   };
 };
 
+const hostEntryOf = (designRoot: string, product: string, json: SketchJson) => {
+  if (!json.parent || !json.target) return null;
+
+  const merged = mergedPartOfSketch(designRoot, product, json.parent.sketch)?.part;
+  const entry = [
+    join(sketchDirOf(designRoot, product, json.parent.sketch), json.parent.direction, DIRECTION_ENTRY),
+    ...(merged ? [join(designRoot, product, merged, DIRECTION_ENTRY)] : []),
+  ].find((file) => existsSync(file));
+  const importPath = partImportPathOf(json.target);
+
+  return entry && new RegExp(`\\bfrom\\s*['"]${importPath}['"]`, 'u').test(readFileSync(entry, 'utf8')) ? entry : null;
+};
+
 const changeOf = (designRoot: string, product: string, change: NonNullable<SketchJson['change']>) => {
   const entry = join(designRoot, product, change.part, DIRECTION_ENTRY);
   const texts = new Map(notesOf(designRoot, product).map(({ id, note }) => [id, note.text]));
@@ -178,6 +199,7 @@ const sketchesOf = (
 
     const notes = openNotesOf(designRoot, product, json);
     const themes = themesOf(json);
+    const hostEntry = hostEntryOf(designRoot, product, json);
     const done = json.status === 'ready' || (!json.mode && (state?.isSettled ?? false) && notes.length === 0);
 
     return {
@@ -199,6 +221,7 @@ const sketchesOf = (
           description: json.variantInfo?.[key]?.description ?? null,
           cost: json.variantInfo?.[key]?.cost ?? null,
           entry: existsSync(entry) ? entry : null,
+          ...(hostEntry ? { host: { entry: hostEntry, query: childQueryOf(id, key) } } : {}),
           revision: state?.revisionOf(key) ?? 0,
           themes,
         };
@@ -356,6 +379,22 @@ export const withoutDesignReloads = (plugins: Plugin[], projectRoot: string, sdk
   return plugins;
 };
 
+/** Runs before the Angular compiler: a host's template must name the board of the sketch direction its import resolves to. */
+export const sketchPartHosts = (projectRoot: string): Plugin => ({
+  name: 'studio-v2-sketch-part-hosts',
+  enforce: 'pre',
+  transform: {
+    order: 'pre',
+    filter: { id: /\.ts(?:\?.*)?$/u, code: '@design/' },
+    handler(code, id) {
+      const designRoot = designRootOf(projectRoot);
+      const changed = id.startsWith(`${designRoot}${sep}`) ? withSketchPartTags(designRoot, code, id) : null;
+
+      return changed === null ? null : { code: changed, map: null };
+    },
+  },
+});
+
 export const sketchStore = (projectRoot: string, sdkRoot: string | null = null): Plugin => ({
   name: 'studio-v2-sketch-store',
   config: (config) => ({
@@ -370,6 +409,10 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
    * The cell of a changed direction re-imports it on the event instead.
    */
   resolveId(id, importer) {
+    const sketchPart = sketchPartOf(designRootOf(projectRoot), id, importer);
+
+    if (sketchPart) return `${sketchPart.file}?v=${Math.trunc(statSync(sketchPart.file).mtimeMs)}&lang.ts`;
+
     return (
       mergedPartFileOf(designRootOf(projectRoot), id, importer) ??
       (sdkRoot ? mergedSdkFileOf(join(designRootOf(sdkRoot), SDK_PRODUCT, SDK_MERGED_DIR), id) : null)

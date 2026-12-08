@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sketchPartPathsOf } from './merged-parts.mts';
 import { assetFileOf } from './project-assets.mts';
 import { designRootOf, SDK_MERGED_DIR, SDK_PRODUCT, sdkRootOf } from './sketch-actions.mts';
 
@@ -88,7 +89,12 @@ const productTypeErrorsOf = (files: string[], productDir: string | null): Map<st
           typeRoots: [join(workspaceRoot, 'node_modules', '@types')],
           paths: {
             ...sdkPaths(pathsRootOf(productDir)),
-            ...(productDir ? { '@design/*': [join(productDir, '*', 'direction.component.ts')] } : {}),
+            ...(productDir
+              ? {
+                  ...sketchPartPathsOf(productDir),
+                  '@design/*': [join(productDir, '*', 'direction.component.ts')],
+                }
+              : {}),
             ...sdkMergedPaths(),
             '*': [join(workspaceRoot, 'node_modules', '*')],
           },

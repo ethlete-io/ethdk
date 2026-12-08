@@ -4,7 +4,16 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { importLineOf, mergedNamesOf, mergedPartFileOf, mergedPartUsersOf, mergedPartsOf } from './merged-parts.mts';
+import {
+  childQueryOf,
+  importLineOf,
+  mergedNamesOf,
+  mergedPartFileOf,
+  mergedPartUsersOf,
+  mergedPartsOf,
+  sketchPartPathsOf,
+  withSketchPartTags,
+} from './merged-parts.mts';
 
 test('resolves @design/<layer>/<part> to the merged part of the importing product', () => {
   const designRoot = '/project/.ethlete/design';
@@ -27,6 +36,57 @@ test('resolves @design/<layer>/<part> to the merged part of the importing produc
   );
   assert.equal(mergedPartFileOf(designRoot, '@design/foundations/logo', '/project/src/main.ts'), null);
   assert.equal(mergedPartFileOf(designRoot, '@ethlete/core', `${designRoot}/tomflix/a.ts`), null);
+});
+
+test('resolves a host import to the sketch direction its child query names, else to the merged part', (context) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-sketch-part-'));
+  context.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const sketches = join(designRoot, 'tomflix', 'sketches');
+  const capsule = (key: string) =>
+    `@Component({ selector: 'et-variant-tomflix-elements-search-capsule-${key}', template: '' })\n` +
+    'export default class DirectionComponent {}\n';
+  const write = (path: string, text: string) => {
+    mkdirSync(join(path, '..'), { recursive: true });
+    writeFileSync(path, text);
+  };
+  write(join(sketches, 'components-catalog-bar', 'sketch.json'), JSON.stringify({ target: 'components/catalog-bar' }));
+  write(
+    join(sketches, 'elements-search-capsule', 'sketch.json'),
+    JSON.stringify({ target: 'elements/search-capsule' }),
+  );
+  for (const key of ['a', 'b'])
+    write(join(sketches, 'elements-search-capsule', key, 'direction.component.ts'), capsule(key));
+  const host = join(sketches, 'components-catalog-bar', 'a', 'direction.component.ts');
+  const childFile = (key: string) => join(sketches, 'elements-search-capsule', key, 'direction.component.ts');
+  const merged = (part: string) => join(designRoot, 'tomflix', part, 'direction.component.ts');
+  const hostOf = (key: string) => `${host}?t=1&${childQueryOf('elements-search-capsule', key)}`;
+
+  assert.equal(mergedPartFileOf(designRoot, '@design/elements/search-capsule', hostOf('b')), childFile('b'));
+  assert.equal(mergedPartFileOf(designRoot, '@design/elements/search-capsule', hostOf('a')), childFile('a'));
+  assert.equal(mergedPartFileOf(designRoot, '@design/foundations/logo', hostOf('b')), merged('foundations/logo'));
+  assert.equal(mergedPartFileOf(designRoot, '@design/elements/search-capsule', host), childFile('a'));
+  assert.deepEqual(sketchPartPathsOf(join(designRoot, 'tomflix')), {
+    '@design/elements/search-capsule': [childFile('a')],
+  });
+
+  const hostSource =
+    "import SearchCapsule from '@design/elements/search-capsule';\n" +
+    "@Component({ selector: 'et-variant-tomflix-catalog-bar-a', imports: [SearchCapsule], " +
+    "template: '<header><et-variant-tomflix-elements-search-capsule-a /></header>' })\n" +
+    'export default class DirectionComponent {}\n';
+  assert.match(
+    withSketchPartTags(designRoot, hostSource, hostOf('b')) ?? '',
+    /<header><et-variant-tomflix-elements-search-capsule-b \/><\/header>/u,
+  );
+  assert.equal(withSketchPartTags(designRoot, hostSource, hostOf('a')), null);
+
+  write(merged('elements/search-capsule'), capsule('a'));
+  assert.equal(
+    mergedPartFileOf(designRoot, '@design/elements/search-capsule', host),
+    merged('elements/search-capsule'),
+  );
+  assert.equal(mergedPartFileOf(designRoot, '@design/elements/search-capsule', hostOf('b')), childFile('b'));
+  assert.deepEqual(sketchPartPathsOf(join(designRoot, 'tomflix')), {});
 });
 
 test('lists the board and each named component of a merged part with its own import line', (context) => {

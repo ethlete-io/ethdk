@@ -9,7 +9,7 @@ import { ownComponentIds } from './server/own-component-ids.mts';
 import { productFonts } from './server/product-fonts.mts';
 import { projectAssets } from './server/project-assets.mts';
 import { sdkRootOf } from './server/sketch-actions.mts';
-import { sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
+import { sketchPartHosts, sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -123,6 +123,7 @@ export default defineConfig({
     projectSdk(),
     projectAssets(),
     productFonts(projectRoot),
+    sketchPartHosts(projectRoot),
     withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot, sdkRootOf()),
     sketchStore(projectRoot, sdkRootOf()),
     ownComponentIds(),

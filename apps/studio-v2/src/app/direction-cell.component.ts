@@ -244,6 +244,9 @@ export class DirectionCellComponent {
   private changedAt = signal(0);
   private createdAt = Date.now();
   private entry = computed(() => this.direction().entry);
+  private host = computed(() => this.direction().host ?? null, {
+    equal: (a, b) => a?.entry === b?.entry && a?.query === b?.query,
+  });
   private mergedAt = computed(() => timeOf(this.direction().changedAt));
   private productThemes = computed(() => this.direction().themes, { equal: sameEntries });
 
@@ -259,7 +262,7 @@ export class DirectionCellComponent {
       const entry = this.entry();
       const changedAt = this.changedAt() || this.mergedAt() || (this.fixedValues() ? this.createdAt : 0);
 
-      return entry ? { entry, changedAt, productThemes: this.productThemes() } : undefined;
+      return entry ? { entry, host: this.host(), changedAt, productThemes: this.productThemes() } : undefined;
     },
     loader: ({ params }) => loadDirection(params, this.parentInjector),
   });
@@ -284,7 +287,8 @@ export class DirectionCellComponent {
 
   constructor() {
     onDirectionChange((folder) => {
-      if (this.entry()?.startsWith(`${folder}/`)) this.changedAt.set(Date.now());
+      if ([this.entry(), this.host()?.entry].some((entry) => entry?.startsWith(`${folder}/`)))
+        this.changedAt.set(Date.now());
     });
 
     effect((onCleanup) => {

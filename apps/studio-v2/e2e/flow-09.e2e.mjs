@@ -48,6 +48,29 @@ const parentDirection = (key) => `import { Component } from '@angular/core';
 export default class DirectionComponent {}
 `;
 
+const childSelector = (key) => `et-variant-${product}-${child}-${key}`;
+
+const hostDirection = () => `import { Component } from '@angular/core';
+import SearchCapsule from '@design/${childTarget}';
+
+@Component({
+  selector: 'et-variant-${product}-catalog-bar-a',
+  imports: [SearchCapsule],
+  template: '<header class="catalog-bar">Katalog <${childSelector('a')}></${childSelector('a')}></header>',
+  styles: \`.catalog-bar { padding: 12px; }\`,
+})
+export default class DirectionComponent {}
+`;
+
+const childDirection = (key) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: '${childSelector(key)}',
+  template: '<span class="search-capsule">Suche ${key}</span>',
+})
+export default class DirectionComponent {}
+`;
+
 const failures = [];
 const expect = (ok, message) => {
   if (!ok) failures.push(message);
@@ -156,6 +179,30 @@ const playFlow = async (page) => {
     async () => (await page.locator('[data-round="r1"] [data-note]').count()) === notes.length,
     `the round shows both notes of ${childTarget}`,
   );
+  for (const key of ['a', 'b']) {
+    mkdirSync(join(sketchDir(child), key), { recursive: true });
+    writeFileSync(join(sketchDir(child), key, 'direction.component.ts'), childDirection(key));
+  }
+  writeFileSync(join(sketchDir(parentSketch), 'a', 'direction.component.ts'), hostDirection());
+  for (const key of ['a', 'b']) {
+    const root = page.locator(`et-direction-cell[data-direction="${key}"] [data-direction-root]`);
+    const other = key === 'a' ? 'b' : 'a';
+    const rendered = () =>
+      Promise.all([
+        root.locator('header.catalog-bar').count(),
+        root.locator(`header.catalog-bar ${childSelector(key)} .search-capsule`).count(),
+        root.locator(childSelector(other)).count(),
+      ]);
+    const found = await waitFor(
+      async () => (await rendered()).join() === '1,1,0',
+      `cell ${key} renders the parent's pick with direction ${key} of ${childTarget} inside`,
+    ).catch(() => false);
+    expect(
+      found,
+      `cell ${key} holds the parent's header and ${childSelector(key)}, not ${childSelector(other)} (${await rendered()})`,
+    );
+  }
+  if (shots) await page.locator('et-direction-cell[data-direction="b"]').screenshot({ path: `${shots}-cell.png` });
   const dialog = page.locator('[data-discard-dialog]');
   expect(!(await dialog.isVisible()), 'the discard dialog stays closed until Tom asks for it');
   await page.locator('[data-discard]').click();

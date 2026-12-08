@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import ts from 'typescript';
 
 const PART_ENTRY = 'direction.component.ts';
@@ -151,16 +151,129 @@ export const importLineOf = (part: MergedPart, { name, isDefault, selector }: Pa
   `import ${isDefault ? name : `{ ${name} }`} from '${part.importPath}'; imports: [${name}]` +
   (selector ? `; <${selector} />` : '');
 
+/** The query a host entry is imported with so its `@design/<layer>/<part>` import renders sketch `sketch` direction `direction`. */
+export const childQueryOf = (sketch: string, direction: string) =>
+  `child=${encodeURIComponent(`${sketch}:${direction}`)}&lang.ts`;
+
+type SketchTarget = { target?: string; direction?: { variant: string } };
+
+export type SketchPart = { sketch: string; direction: string; file: string };
+
+const readSketch = (designRoot: string, product: string, sketch: string) => {
+  const file = join(designRoot, product, 'sketches', sketch, 'sketch.json');
+
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as SketchTarget) : null;
+};
+
+const sketchPartFile = (designRoot: string, product: string, sketch: string, direction: string) => {
+  const file = join(designRoot, product, 'sketches', sketch, direction, PART_ENTRY);
+
+  return existsSync(file) ? { sketch, direction, file } : null;
+};
+
+const openSketchOfPart = (designRoot: string, product: string, part: string) => {
+  const sketches = join(designRoot, product, 'sketches');
+  const ids = existsSync(sketches) ? readdirSync(sketches).sort() : [];
+  const sketch = ids.find((id) => readSketch(designRoot, product, id)?.target === part);
+
+  return sketch
+    ? sketchPartFile(designRoot, product, sketch, readSketch(designRoot, product, sketch)?.direction?.variant ?? 'a')
+    : null;
+};
+
+/** Maps `@design/<layer>/<part>` of each part an open sketch draws and no merge holds yet to the direction it renders. */
+export const sketchPartPathsOf = (productDir: string): Record<string, string[]> => {
+  const sketches = join(productDir, 'sketches');
+  const ids = existsSync(sketches) ? readdirSync(sketches) : [];
+  const parts = new Set(ids.flatMap((id) => readSketch(dirname(productDir), basename(productDir), id)?.target ?? []));
+
+  return Object.fromEntries(
+    [...parts].flatMap((part) => {
+      const found = existsSync(join(productDir, part, PART_ENTRY))
+        ? null
+        : openSketchOfPart(dirname(productDir), basename(productDir), part);
+
+      return found ? [[partImportPathOf(part), [found.file]]] : [];
+    }),
+  );
+};
+
+const productOf = (designRoot: string, importer: string | undefined) => {
+  const path = importer && relative(designRoot, importer.split('?')[0] ?? '');
+
+  return path && !path.startsWith('..') ? (path.split(sep)[0] ?? null) : null;
+};
+
 /**
- * Resolves `@design/<layer>/<part>` imported from a file under `<designRoot>/<product>/` to that product's merged part.
- * Returns null for any other import.
+ * The open sketch direction `@design/<layer>/<part>` resolves to from `importer`: the direction its `child` query names
+ * when that sketch draws the part, else, while the part is not merged, the open sketch of the part at its pick or `a`.
+ */
+export const sketchPartOf = (designRoot: string, id: string, importer: string | undefined): SketchPart | null => {
+  const match = PART_IMPORT.exec(id);
+  const product = productOf(designRoot, importer);
+
+  if (!match || !product) return null;
+
+  const part = `${match[1]}/${match[2]}`;
+  const [sketch, direction] = (new URLSearchParams(importer?.split('?')[1] ?? '').get('child') ?? '').split(':');
+  const named =
+    sketch && direction && readSketch(designRoot, product, sketch)?.target === part
+      ? sketchPartFile(designRoot, product, sketch, direction)
+      : null;
+
+  if (named) return named;
+
+  return existsSync(join(designRoot, product, part, PART_ENTRY)) ? null : openSketchOfPart(designRoot, product, part);
+};
+
+/**
+ * Resolves `@design/<layer>/<part>` imported from a file under `<designRoot>/<product>/` to the open sketch direction
+ * `sketchPartOf` names, else to that product's merged part. Returns null for any other import.
  */
 export const mergedPartFileOf = (designRoot: string, id: string, importer: string | undefined) => {
   const match = PART_IMPORT.exec(id);
-  const path = importer && relative(designRoot, importer.split('?')[0] ?? '');
-  const product = path && !path.startsWith('..') ? path.split(sep)[0] : null;
+  const product = productOf(designRoot, importer);
 
-  return match && product ? join(designRoot, product, match[1] ?? '', match[2] ?? '', PART_ENTRY) : null;
+  if (!match || !product) return null;
+
+  return (
+    sketchPartOf(designRoot, id, importer)?.file ??
+    join(designRoot, product, match[1] ?? '', match[2] ?? '', PART_ENTRY)
+  );
+};
+
+const boardSelectorIn = (file: string) =>
+  exportsOf(readFileSync(file, 'utf8'), 'Board').find(({ isDefault }) => isDefault)?.selector ?? null;
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+
+/**
+ * A host source with the tag of each `@design/<layer>/<part>` that resolves to an open sketch direction renamed to that
+ * direction's board selector: the host may name the board of any direction of the sketch. Null when nothing changes.
+ */
+export const withSketchPartTags = (designRoot: string, code: string, importer: string) => {
+  const product = productOf(designRoot, importer);
+  let changed = code;
+
+  for (const [, id] of code.matchAll(/\bfrom\s*['"](@design\/[\w.-]+\/[\w.-]+)['"]/gu)) {
+    const found = sketchPartOf(designRoot, id ?? '', importer);
+    const own = found && boardSelectorIn(found.file);
+
+    if (!found || !own || !product) continue;
+
+    const sketchDir = join(designRoot, product, 'sketches', found.sketch);
+    const others = readdirSync(sketchDir).flatMap((key) => {
+      const file = join(sketchDir, key, PART_ENTRY);
+      const selector = key !== found.direction && existsSync(file) ? boardSelectorIn(file) : null;
+
+      return selector && selector !== own ? [selector] : [];
+    });
+
+    for (const selector of others)
+      changed = changed.replace(new RegExp(`(?<![\\w-])${escaped(selector)}(?![\\w-])`, 'gu'), own);
+  }
+
+  return changed === code ? null : changed;
 };
 
 /** The import path a product direction uses for the merged SDK change `components/<name>`. */
