@@ -11,6 +11,7 @@ an open point is marked OPEN.
 - A step counts as done only with a shot from Tom's live Studio v2 on tomflix-clean (or a copy he can open). An e2e fixture shot is not enough.
 - One plan step = one message to the running builder: the step text plus this gate. The builder keeps its session; no restart per step (Tom 07.12.: a restart per task is waste).
 - The doc session checks each step in a real Studio v2 on a tomflix-clean copy and then starts the next step itself. Tom does not approve single steps; he reviews a finished flow (Tom 07.12.).
+- Flows run back to back without Tom (Tom 08.12.): when the doc session has verified a flow live and made its replay, it starts the next flow in the order. Tom reviews all finished flows in one pass. A product question no plan line answers parks that step; the builder takes the next step or flow that does not depend on it.
 
 ## Steps
 
@@ -216,7 +217,7 @@ its sub-sketch "Suchkapsel". Steps as a state Studio must reach:
 5. The agent proposes a magnifier as an SDK button (from lookup), not a new part.
 6. The parent goes on with the magnifier; the tree no longer lists the capsule.
 
-Starts when Tom confirms Flow 03. Studio v2 has no discard today (see "After the flows").
+Studio v2 has no discard today (see "After the flows").
 
 ## Flow 04 (after Flow 09, Tom 08.12.)
 
