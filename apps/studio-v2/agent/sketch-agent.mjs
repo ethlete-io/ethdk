@@ -297,7 +297,10 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     );
     if (layer === 'pages')
       console.log(
-        'Order: draw whole pages first; header, footer and other parts become sub-sketches after Tom picks a direction.',
+        'Before any markup, list the visible blocks of the page (for example header, hero, card grid, footer) ' +
+          'and run lookup for each block. ' +
+          `Each block with no merged part${buildsOnSdk(designRoot, product) ? ' and no SDK hit' : ''} is its own part: ` +
+          'draw whole pages first; these blocks become sub-sketches after Tom picks a direction.',
       );
   }
   console.log(
