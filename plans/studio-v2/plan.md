@@ -55,6 +55,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - s5pages r3 (08.12.): the agent skipped the block list, looked up 6 guessed names and named other blocks in
   `ready --blocks`; a gate that refuses blocks never looked up waits for the scope gate. New directions draw plain
   HTML buttons and search, no SDK component. Sub-sketches of a picked page all land on the components layer.
+  The pick hands out a create --parent line for every declared block, also one that only another direction uses
+  (progress-tile); no name rule finds a direction's blocks, so a fix needs `--blocks` per direction (s6s, 08.12.).
 - After "So ausarbeiten" the header shows no agent step until the agent writes (s5w, 83c2b3e6ee, 08.12.).
 - Flow 03 page before/after (s5close, 08.12.): each cell is 1224px wide, so the after cell needs a viewport of about
   2600px; the after frame starts about 45px lower than the before frame; the sticky header covers "Notiz zur Runde".
