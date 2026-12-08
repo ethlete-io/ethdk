@@ -28,14 +28,26 @@ const treeLabelOf = (sketch: SketchSummary, sketches: SketchSummary[]) => {
   return shared.length > 1 ? sketch.id + ' · ' + sketch.target : sketch.target;
 };
 
-const nestedOf = (sketches: SketchSummary[]) => {
+type TreeEntry = { sketch: SketchSummary; depth: number } | { part: PartSummary; depth: number };
+
+const nestedOf = (sketches: SketchSummary[], parts: PartSummary[]): TreeEntry[] => {
   const ids = new Set(sketches.map((sketch) => sketch.id));
-  const childrenOf = (parent: string | null, depth: number): { sketch: SketchSummary; depth: number }[] =>
+  const merged = new Set(parts.map((part) => part.part));
+  const parentKeyOf = ({ parent }: SketchSummary) => {
+    if (!parent) return null;
+    if (ids.has(parent.sketch)) return parent.sketch;
+
+    return parent.target && merged.has(parent.target) ? 'part:' + parent.target : null;
+  };
+  const childrenOf = (parent: string | null, depth: number): TreeEntry[] =>
     sketches
-      .filter((sketch) => (sketch.parent && ids.has(sketch.parent.sketch) ? sketch.parent.sketch : null) === parent)
+      .filter((sketch) => parentKeyOf(sketch) === parent)
       .flatMap((sketch) => [{ sketch, depth }, ...childrenOf(sketch.id, depth + 1)]);
 
-  return childrenOf(null, 0);
+  return [
+    ...childrenOf(null, 0),
+    ...parts.flatMap((part) => [{ part, depth: 0 }, ...childrenOf('part:' + part.part, 1)]),
+  ];
 };
 
 const mergedDirectionOf = (sketch: SketchSummary) =>
@@ -293,22 +305,25 @@ export class AppComponent {
   protected tree = computed<SketchTreeGroup[]>(() =>
     this.products().map((product) => ({
       label: product,
-      items: [
-        ...nestedOf(this.sketches().filter((sketch) => sketch.product === product)).map(({ sketch, depth }) => ({
-          key: keyOf(sketch),
-          label: treeLabelOf(sketch, this.sketches()),
-          status: TREE_STATUS[sketch.status ?? ''],
-          selected: sketch === this.selectedSketch(),
-          depth,
-        })),
-        ...this.parts()
-          .filter((part) => part.product === product)
-          .map((part) => ({
-            key: partKeyOf(part),
-            label: `${part.part} · ${part.changedAt ? 'geändert' : 'gemergt'}`,
-            selected: part === this.selectedPart(),
-          })),
-      ],
+      items: nestedOf(
+        this.sketches().filter((sketch) => sketch.product === product),
+        this.parts().filter((part) => part.product === product),
+      ).map((entry) =>
+        'sketch' in entry
+          ? {
+              key: keyOf(entry.sketch),
+              label: treeLabelOf(entry.sketch, this.sketches()),
+              status: TREE_STATUS[entry.sketch.status ?? ''],
+              selected: entry.sketch === this.selectedSketch(),
+              depth: entry.depth,
+            }
+          : {
+              key: partKeyOf(entry.part),
+              label: `${entry.part.part} · ${entry.part.changedAt ? 'geändert' : 'gemergt'}`,
+              selected: entry.part === this.selectedPart(),
+              depth: entry.depth,
+            },
+      ),
     })),
   );
 

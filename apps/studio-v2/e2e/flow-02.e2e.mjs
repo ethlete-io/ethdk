@@ -536,6 +536,27 @@ const playCase = async (page, { product, parent, children }, index) => {
   );
 
   await workOutParent(page, { product, parent, children }, index);
+
+  const lateChild = `${children[0]}-badge`;
+  const late = createChild(lateChild);
+  expect(
+    late.status === 0,
+    `${product}: create --parent starts elements/${lateChild} on the merged parent ${late.stderr}`,
+  );
+  const mergedRow = `${parentTarget} · gemergt`;
+  await waitFor(
+    async () => (await treeRows(page)).some(({ label }) => label === `elements/${lateChild}`),
+    `${product}: the tree lists elements/${lateChild}`,
+  );
+  const lateRows = await treeRows(page);
+  const mergedAt = lateRows.findIndex(({ label }) => label === mergedRow);
+  const lateAt = lateRows.findIndex(({ label }) => label === `elements/${lateChild}`);
+  expect(
+    mergedAt >= 0 && lateAt === mergedAt + 1 && lateRows[lateAt].depth === lateRows[mergedAt].depth + 1,
+    `${product}: the sub-sketch of the merged parent sits one level under "${mergedRow}" ` +
+      `(${lateRows.map(({ label, depth }) => `${depth}:${label}`).join(', ')})`,
+  );
+  if (shots && index === 0) await page.screenshot({ path: `${shots}-merged-parent-child.png` });
   await appKept(page, `${product} sub-sketches`);
 };
 
