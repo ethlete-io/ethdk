@@ -209,6 +209,7 @@ export const readDesign = (
   projectRoot: string,
   progress?: SketchProgressTracker,
   sdkRoot: string | null = null,
+  sdkProgress: SketchProgressTracker | undefined = progress,
 ): DesignSummary => {
   const designRoot = designRootOf(projectRoot);
   const products = subdirectories(designRoot).filter((product) => !sdkRoot || product !== SDK_PRODUCT);
@@ -217,7 +218,7 @@ export const readDesign = (
         designRootOf(sdkRoot),
         SDK_PRODUCT,
         (json) => (json.sdkFor ? productThemeImportsOf(designRoot, json.sdkFor.product) : []),
-        progress,
+        sdkProgress,
       )
     : [];
 
@@ -307,8 +308,8 @@ const withDesignImporters = (designRoot: string, modules: EnvironmentModuleNode[
  * Keeps @oxc-angular/vite from reloading the page for a design file: it sends `full-reload` for every class-body
  * edit of a component. The sketch store re-creates the one cell instead.
  */
-export const withoutDesignReloads = (plugins: Plugin[], projectRoot: string) => {
-  const designRoot = `${designRootOf(projectRoot)}${sep}`;
+export const withoutDesignReloads = (plugins: Plugin[], projectRoot: string, sdkRoot: string | null = null) => {
+  const designRoots = [projectRoot, ...(sdkRoot ? [sdkRoot] : [])].map((root) => `${designRootOf(root)}${sep}`);
 
   for (const plugin of plugins) {
     const hook = plugin.handleHotUpdate;
@@ -316,7 +317,7 @@ export const withoutDesignReloads = (plugins: Plugin[], projectRoot: string) => 
     if (typeof hook !== 'function') continue;
 
     plugin.handleHotUpdate = function (ctx) {
-      if (!ctx.file.startsWith(designRoot)) return hook.call(this, ctx);
+      if (!designRoots.some((root) => ctx.file.startsWith(root))) return hook.call(this, ctx);
 
       const ws = new Proxy(ctx.server.ws, {
         get: (target, key) => (key === 'send' ? () => undefined : Reflect.get(target, key)),
@@ -349,9 +350,11 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
   hotUpdate: {
     order: 'post',
     handler({ type, file, modules, timestamp }) {
-      const designRoot = designRootOf(projectRoot);
+      const designRoot = [projectRoot, ...(sdkRoot ? [sdkRoot] : [])]
+        .map(designRootOf)
+        .find((root) => file.startsWith(`${root}${sep}`));
 
-      if (!file.startsWith(`${designRoot}${sep}`)) return undefined;
+      if (!designRoot) return undefined;
 
       if (type === 'delete' || this.environment.name !== 'client') return [];
 
@@ -378,7 +381,18 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     writeAgentLine(projectRoot);
     removeOldDesignTools(projectRoot);
     const designRoot = designRootOf(projectRoot);
+    const sdkDesignRoot = sdkRoot ? designRootOf(sdkRoot) : null;
     const progress = sketchProgress({ designRoot, compiles: compilesWith(server) });
+    const sdkProgress = sdkDesignRoot
+      ? sketchProgress({ designRoot: sdkDesignRoot, compiles: compilesWith(server) })
+      : null;
+    const isUnder = (root: string, file: string) => file.startsWith(`${root}${sep}`);
+    const isSdkFile = (file: string) => !!sdkDesignRoot && isUnder(join(sdkDesignRoot, SDK_PRODUCT), file);
+    const isDesignFile = (file: string) => isUnder(designRoot, file) || isSdkFile(file);
+    const progressOfFile = (file: string) => (isSdkFile(file) && sdkProgress) || progress;
+    const isSdk = (product: string) => product === SDK_PRODUCT && !!sdkDesignRoot;
+    const rootOf = (product: string) => (isSdk(product) && sdkDesignRoot) || designRoot;
+    const progressOf = (product: string) => (isSdk(product) && sdkProgress) || progress;
     const listeners = new Set<ServerResponse>();
     let pending: ReturnType<typeof setTimeout> | null = null;
 
@@ -391,34 +405,43 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     };
 
     const write = (file: string, content: string | Buffer) => {
-      progress.own(file, content);
+      progressOfFile(file).own(file, content);
       writeFileMaking(file, content);
     };
 
     for (const product of subdirectories(designRoot))
       for (const id of sketchIdsOf(designRoot, product))
         progress.know(product, id, join(sketchDirOf(designRoot, product, id), 'sketch.json'));
+    if (sdkDesignRoot && sdkProgress)
+      for (const id of sketchIdsOf(sdkDesignRoot, SDK_PRODUCT))
+        sdkProgress.know(SDK_PRODUCT, id, join(sketchDirOf(sdkDesignRoot, SDK_PRODUCT, id), 'sketch.json'));
 
     server.httpServer?.on('listening', () => recordStudioUrl(designRoot, server.httpServer?.address() ?? null));
     server.httpServer?.on('close', () => forgetStudioUrl(designRoot));
 
-    server.watcher.add(designRoot);
-    reportLateWrites(server.watcher, (file) => file.startsWith(`${designRoot}${sep}`));
+    server.watcher.add([designRoot, ...(sdkDesignRoot ? [join(sdkDesignRoot, SDK_PRODUCT)] : [])]);
+    reportLateWrites(server.watcher, isDesignFile);
 
     let queue = Promise.resolve();
 
     const onFile = (file: string) => {
-      if (!file.startsWith(designRoot) || file.endsWith('.tmp')) return;
-      queue = queue.then(() => progress.changed(file).catch(() => undefined)).finally(announce);
+      if (!isDesignFile(file) || file.endsWith('.tmp')) return;
+      queue = queue
+        .then(() =>
+          progressOfFile(file)
+            .changed(file)
+            .catch(() => undefined),
+        )
+        .finally(announce);
     };
 
     server.watcher.on('add', onFile);
     server.watcher.on('change', onFile);
-    server.watcher.on('unlink', (file) => file.startsWith(designRoot) && announce());
-    server.watcher.on('unlinkDir', (dir) => dir.startsWith(designRoot) && announce());
+    server.watcher.on('unlink', (file) => isDesignFile(file) && announce());
+    server.watcher.on('unlinkDir', (dir) => isDesignFile(dir) && announce());
 
     server.middlewares.use('/api/design', (_req, res) =>
-      sendJson(res, 200, readDesign(projectRoot, progress, sdkRoot)),
+      sendJson(res, 200, readDesign(projectRoot, progress, sdkRoot, sdkProgress ?? progress)),
     );
 
     server.middlewares.use('/api/events', (req, res) => {
@@ -467,7 +490,13 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
           if (!product || !sketch || !direction || !isFolderName(product) || !isFolderName(sketch))
             return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
 
-          recordClipped(designRoot, product, sketch, direction, Array.isArray(elements) ? elements.map(String) : []);
+          recordClipped(
+            rootOf(product),
+            product,
+            sketch,
+            direction,
+            Array.isArray(elements) ? elements.map(String) : [],
+          );
           sendJson(res, 200, { ok: true });
         },
         () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
@@ -483,7 +512,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
             return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
 
           recordSwitchFailures(
-            designRoot,
+            rootOf(product),
             product,
             sketch,
             direction,
@@ -499,7 +528,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       const on: NoteOn | null = round ? { round } : direction ? { direction, ...(point ? { point } : {}) } : null;
 
       return on
-        ? writeNote({ designRoot, product, sketch, on, text: text ?? '', write })
+        ? writeNote({ designRoot: rootOf(product), product, sketch, on, text: text ?? '', write })
         : { ok: false, reason: 'Die Notiz braucht eine Runde oder eine Richtung.' };
     });
     server.middlewares.use('/api/part-note', (req, res, next) => {
@@ -518,30 +547,30 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
       );
     });
-    action('/api/round', ({ product, sketch }) => startRound({ designRoot, product, sketch, write }));
+    action('/api/round', ({ product, sketch }) => startRound({ designRoot: rootOf(product), product, sketch, write }));
     action('/api/pick', ({ product, sketch, direction }) =>
-      pickDirection({ designRoot, product, sketch, direction: direction ?? '', write }),
+      pickDirection({ designRoot: rootOf(product), product, sketch, direction: direction ?? '', write }),
     );
     action('/api/sub-sketch-mode', ({ product, sketch, mode }) =>
-      chooseSubSketchMode({ designRoot, product, sketch, mode: mode ?? '', write }),
+      chooseSubSketchMode({ designRoot: rootOf(product), product, sketch, mode: mode ?? '', write }),
     );
     action('/api/merge', ({ product, sketch }) =>
       mergeSketch({
-        designRoot,
+        designRoot: rootOf(product),
         product,
         sketch,
-        isRed: (direction) => progress.stateOf(product, sketch).isRed(direction),
+        isRed: (direction) => progressOf(product).stateOf(product, sketch).isRed(direction),
         write,
       }),
     );
     action('/api/ready', async ({ product, sketch }) =>
       markReady({
-        designRoot,
+        designRoot: rootOf(product),
         product,
         sketch,
-        isRed: (direction) => progress.stateOf(product, sketch).isRed(direction),
-        clippedOf: (direction) => clippedOf(designRoot, product, sketch, direction),
-        switchFailuresOf: (direction) => switchFailuresOf(designRoot, product, sketch, direction),
+        isRed: (direction) => progressOf(product).stateOf(product, sketch).isRed(direction),
+        clippedOf: (direction) => clippedOf(rootOf(product), product, sketch, direction),
+        switchFailuresOf: (direction) => switchFailuresOf(rootOf(product), product, sketch, direction),
         typeErrorsOf,
         themeVars: await themeVars,
         write,

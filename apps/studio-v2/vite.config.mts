@@ -120,7 +120,7 @@ export default defineConfig({
     projectSdk(),
     projectAssets(),
     productFonts(projectRoot),
-    withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot),
+    withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot, sdkRootOf()),
     sketchStore(projectRoot, sdkRootOf()),
     ownComponentIds(),
   ],

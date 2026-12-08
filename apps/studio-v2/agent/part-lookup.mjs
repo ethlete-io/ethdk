@@ -110,13 +110,15 @@ const sdkExportsOf = (/** @type {string} */ designRoot) => {
 const selectorNamesOf = (/** @type {string} */ selector) =>
   [...selector.matchAll(/[A-Za-z][\w-]*/gu)].map(([token]) => token.replace(KEBAB_BOUNDARY, '$1-$2').toLowerCase());
 
+const INLINE_TEMPLATE = /\btemplate\s*:\s*`([^`]*)`/gu;
 const ET_NAME = /(?<=[<\s[])et(?:-[a-z][\w-]*|[A-Z]\w*)/gu;
 
 /** @typedef {SdkExport & { name: string }} SdkComponentUse */
 
 /**
- * The @ethlete/components pieces a merged part uses by tag or attribute in its files, each with its name without
- * `et-` (`button` for `[et-button]`). An import alone does not count: every direction shell imports ButtonComponent.
+ * The @ethlete/components pieces a merged part uses by tag or attribute in its templates (inline or .html), each named
+ * without `et-` (`button` for `[et-button]`). An import alone does not count: every direction shell imports
+ * ButtonComponent.
  * @param {string} designRoot
  * @param {string} product
  * @param {string} part
@@ -126,8 +128,11 @@ export const sdkComponentsOf = (designRoot, product, part) => {
   const dir = join(designRoot, product, part);
   const source = existsSync(dir)
     ? readdirSync(dir)
-        .filter((file) => file.endsWith('.ts'))
-        .map((file) => readFileSync(join(dir, file), 'utf8'))
+        .flatMap((file) => {
+          if (file.endsWith('.html')) return [readFileSync(join(dir, file), 'utf8')];
+          if (!file.endsWith('.ts')) return [];
+          return [...readFileSync(join(dir, file), 'utf8').matchAll(INLINE_TEMPLATE)].map(([, template]) => template);
+        })
         .join('\n')
     : '';
   const used = new Set(

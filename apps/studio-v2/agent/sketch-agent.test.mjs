@@ -868,3 +868,104 @@ test('a product without the SDK base gets no SDK line and no sdk-change', (t) =>
   assert.match(refused.stderr, /"base": "@ethlete\/components"/u);
   assert.ok(!existsSync(join(sdkRoot, '.ethlete', 'design', 'sdk', 'sketches')));
 });
+
+function openSdkChange(t, sdkRoot) {
+  const seeded = seedSdkPart(t);
+  const root = sdkRoot ?? seeded.project;
+  mkdirSync(join(root, '.ethlete', 'design', 'sdk'), { recursive: true });
+  succeeds(seeded.project, 'edit', '--product', product, '--part', seeded.part);
+  const created = runWith(
+    seeded.project,
+    { STUDIO_V2_SDK: root },
+    ...['sdk-change', '--product', product, '--part', seeded.part, '--component', 'button'],
+  );
+  assert.equal(created.status, 0, created.stderr);
+  return { ...seeded, sdkDesign: designRootOf(root) };
+}
+
+test('merging an SDK sketch writes merged-v2, keeps the v1 SDK data and frees the waiting product change', (t) => {
+  const { designRoot, sdkDesign } = openSdkChange(t);
+  const v1Part = join(sdkDesign, 'sdk', 'components', 'button', 'button.ts');
+  const v1Merged = join(sdkDesign, 'sdk', 'merged.json');
+  mkdirSync(join(v1Part, '..'), { recursive: true });
+  writeFileSync(v1Part, 'export const v1 = true;\n');
+  writeFileSync(v1Merged, '{\n  "components/button": { "hash": "v1", "variant": "a" }\n}\n');
+  const identity = { designRoot: sdkDesign, product: 'sdk', sketch: 'components-button', write: writeFileMaking };
+  writeFileSync(
+    join(sketchDirOf(sdkDesign, 'sdk', 'components-button'), 'b', DIRECTION_ENTRY),
+    readFileSync(join(sketchDirOf(sdkDesign, 'sdk', 'components-button'), 'b', DIRECTION_ENTRY), 'utf8').replace(
+      ':host { display: block; }',
+      ':host { display: block; } .sdk-pick-b { color: red; }',
+    ),
+  );
+
+  assert.deepEqual(pickDirection({ ...identity, direction: 'b' }), { ok: true });
+  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
+
+  const mergedPart = join(sdkDesign, 'sdk', 'merged-v2', 'components', 'button', DIRECTION_ENTRY);
+  assert.match(readFileSync(mergedPart, 'utf8'), /sdk-pick-b/u);
+  assert.deepEqual(Object.keys(readJson(join(sdkDesign, 'sdk', 'merged-v2.json'))), ['components/button']);
+  assert.equal(readJson(join(sdkDesign, 'sdk', 'merged-v2.json'))['components/button'].variant, 'b');
+  assert.equal(readFileSync(v1Part, 'utf8'), 'export const v1 = true;\n');
+  assert.equal(readFileSync(v1Merged, 'utf8'), '{\n  "components/button": { "hash": "v1", "variant": "a" }\n}\n');
+  assert.ok(!existsSync(sketchDirOf(sdkDesign, 'sdk', 'components-button')));
+
+  const change = readJson(join(sketchDirOf(designRoot, product, 'components-produktkachel'), 'sketch.json'));
+  assert.equal(change.waitsFor, undefined);
+  assert.equal(change.sdkMerged.sketch, 'components-button');
+  assert.equal(change.sdkMerged.target, 'components/button');
+  assert.ok(!Number.isNaN(Date.parse(change.sdkMerged.at)), change.sdkMerged.at);
+});
+
+test('a pick and a note for product sdk land under the SDK design root, not the consumer root', async (t) => {
+  const sdkRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sdk-root-')));
+  t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
+  const { project, designRoot, sdkDesign } = openSdkChange(t, sdkRoot);
+  const { createServer } = await import('vite');
+  const { sketchStore } = await import('../server/sketch-store.mts');
+  const server = await createServer({
+    configFile: false,
+    logLevel: 'silent',
+    root: project,
+    plugins: [sketchStore(project, sdkRoot)],
+    server: { port: 7431, host: '127.0.0.1' },
+  });
+  t.after(() => server.close());
+  await server.listen();
+  const url = server.resolvedUrls?.local[0];
+  const post = (route, body) =>
+    fetch(new URL(route, url), { method: 'POST', body: JSON.stringify(body) }).then((res) => res.json());
+  const identity = { product: 'sdk', sketch: 'components-button' };
+
+  assert.deepEqual(await post('api/pick', { ...identity, direction: 'b' }), { ok: true });
+  assert.deepEqual(await post('api/note', { ...identity, direction: 'b', text: 'Etwas runder.' }), { ok: true });
+
+  const sketchFile = join(sketchDirOf(sdkDesign, 'sdk', 'components-button'), 'sketch.json');
+  assert.equal(readJson(sketchFile).direction.variant, 'b');
+  assert.deepEqual(
+    notesOf(sdkDesign, 'sdk').map(({ note }) => note.text),
+    ['Etwas runder.'],
+  );
+  assert.ok(!existsSync(join(designRoot, 'sdk')));
+});
+
+test('an et- name in plain TypeScript text is no SDK use: only templates count', async (t) => {
+  const { designRoot, part } = seedSdkPart(t);
+  const { sdkComponentsOf } = await import('./part-lookup.mjs');
+  writeFileSync(
+    join(designRoot, product, part, DIRECTION_ENTRY),
+    [
+      "import { Component } from '@angular/core';",
+      '',
+      'const help = "Use et-button here";',
+      '',
+      "@Component({ selector: 'et-produktkachel', template: `<p>Hello</p>` })",
+      'export default class Produktkachel {',
+      '  help = help;',
+      '}',
+      '',
+    ].join('\n'),
+  );
+
+  assert.deepEqual(sdkComponentsOf(designRoot, product, part), []);
+});

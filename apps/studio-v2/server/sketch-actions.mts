@@ -28,6 +28,7 @@ export type SketchJson = {
   change?: { part: string; notes: string[] };
   sdkFor?: { project: string; product: string; part: string; sketch: string };
   waitsFor?: { product: string; sketch: string };
+  sdkMerged?: { sketch: string; target: string; at: string };
 };
 
 export type SubSketchMode = 'work-out' | 'three-directions';
@@ -57,6 +58,8 @@ const DIRECTION_KEY = /^[a-z]$/u;
 export const designRootOf = (projectRoot: string) => join(projectRoot, '.ethlete', 'design');
 
 export const SDK_PRODUCT = 'sdk';
+
+const SDK_MERGED_DIR = 'merged-v2';
 
 /** The SDK checkout named by `STUDIO_V2_SDK`, whose `.ethlete/design/sdk/sketches` Studio shows as product `sdk`. */
 export const sdkRootOf = (env: Record<string, string | undefined> = process.env) =>
@@ -500,9 +503,25 @@ export const openChildrenOf = (designRoot: string, product: string, sketch: stri
   });
 };
 
+const freeWaitingChange = (
+  sdkFor: NonNullable<SketchJson['sdkFor']>,
+  sdkMerged: NonNullable<SketchJson['sdkMerged']>,
+  write: OwnWrite,
+) => {
+  const change = sketchJsonOf(designRootOf(sdkFor.project), sdkFor.product, sdkFor.sketch);
+
+  if (change?.json.waitsFor?.product !== SDK_PRODUCT || change.json.waitsFor.sketch !== sdkMerged.sketch) return;
+
+  const next: SketchJson = { ...change.json, sdkMerged };
+
+  delete next.waitsFor;
+  write(change.file, jsonText(next));
+};
+
 /**
  * Merges the picked direction: its files become the product's part folder, `merged.json` records the part's hash and
- * the pick, the sketch's open notes count as addressed by the merge, and the sketch folder is deleted.
+ * the pick, the sketch's open notes count as addressed by the merge, and the sketch folder is deleted. An SDK change
+ * sketch goes to `merged-v2/` and `merged-v2.json` instead, and frees the product change that waits for it.
  */
 export const mergeSketch = (options: {
   designRoot: string;
@@ -534,9 +553,10 @@ export const mergeSketch = (options: {
   if (openChildren.length) return refuse(`Erst die Teile mergen: ${openChildren.join(', ')}.`);
 
   const part = target.split('@')[0] ?? target;
-  const partDir = join(options.designRoot, options.product, part);
+  const sdkFor = options.product === SDK_PRODUCT ? json.sdkFor : undefined;
   const productDir = join(options.designRoot, options.product);
-  const mergedFile = join(productDir, 'merged.json');
+  const partDir = join(productDir, ...(sdkFor ? [SDK_MERGED_DIR] : []), part);
+  const mergedFile = join(productDir, sdkFor ? `${SDK_MERGED_DIR}.json` : 'merged.json');
   const merged = existsSync(mergedFile) ? readJson<Record<string, unknown>>(mergedFile) : {};
   const at = new Date().toISOString();
 
@@ -544,7 +564,7 @@ export const mergeSketch = (options: {
   mkdirSync(partDir, { recursive: true });
   cpSync(join(sketchDir, picked), partDir, { recursive: true });
   const partFile = join(partDir, 'direction.component.ts');
-  if (existsSync(partFile) && !exportsThemes(readFileSync(partFile, 'utf8')))
+  if (!sdkFor && existsSync(partFile) && !exportsThemes(readFileSync(partFile, 'utf8')))
     writeNamedPiece(options.product, { part, file: partFile, importPath: partImportPathOf(part), exports: [] });
   options.write(
     mergedFile,
@@ -568,6 +588,8 @@ export const mergeSketch = (options: {
     );
 
   rmSync(sketchDir, { recursive: true, force: true });
+
+  if (sdkFor) freeWaitingChange(sdkFor, { sketch: options.sketch, target: part, at }, options.write);
 
   const parentSketch = json.parent?.sketch;
   const parent = parentSketch ? sketchJsonOf(options.designRoot, options.product, parentSketch) : null;
