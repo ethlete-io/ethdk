@@ -3,7 +3,16 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { emptyDirectionSource, mergedDirectionOf, type SketchJson, writeFileMaking } from './sketch-actions.mts';
+import { readFileSync, writeFileSync } from 'node:fs';
+import {
+  emptyDirectionSource,
+  mergedDirectionOf,
+  readJson,
+  type SketchJson,
+  sketchDirOf,
+  startRound,
+  writeFileMaking,
+} from './sketch-actions.mts';
 
 const drawnSource = (key: string) =>
   emptyDirectionSource(`et-variant-merge-${key}`).replace('template: ``', `template: \`<p>${key}</p>\``);
@@ -67,4 +76,33 @@ test("a worked-out sub-sketch's first round merges a, never the folded b and c",
   const dir = sketchWith(t, json, { a: 'drawn', b: 'drawn', c: 'drawn' });
 
   assert.equal(mergedDirectionOf(dir, json), 'a');
+});
+
+test('a worked-out change round merges the one direction drawn after the round copy, not its unchanged copies', (t) => {
+  const designRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-merged-round-')));
+  t.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const sketchDir = sketchDirOf(designRoot, 'tomflix', 'elements-button');
+  writeFileMaking(
+    join(sketchDir, 'sketch.json'),
+    JSON.stringify(workOutChange({ a: { round: 'r1' } }, [{ key: 'r1' }])),
+  );
+  writeFileMaking(join(sketchDir, 'a', 'direction.component.ts'), drawnSource('a'));
+
+  const round = startRound({
+    designRoot,
+    product: 'tomflix',
+    sketch: 'elements-button',
+    note: 'runder',
+    write: writeFileMaking,
+  });
+  assert.deepEqual(round, { ok: true });
+  const bFile = join(sketchDir, 'b', 'direction.component.ts');
+  writeFileSync(bFile, readFileSync(bFile, 'utf8').replace('<p>a</p>', '<p>b worked out</p>'));
+  const json = readJson<SketchJson>(join(sketchDir, 'sketch.json'));
+
+  assert.deepEqual(
+    Object.keys(json.variantInfo ?? {}).filter((key) => json.variantInfo?.[key]?.round === 'r2'),
+    ['b', 'c', 'd'],
+  );
+  assert.equal(mergedDirectionOf(sketchDir, json), 'b');
 });

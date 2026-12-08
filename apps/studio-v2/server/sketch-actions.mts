@@ -20,7 +20,10 @@ export type SketchJson = {
   status?: string;
   createdAt?: string;
   rounds?: { key: string; title?: string; note?: string }[];
-  variantInfo?: Record<string, { round?: string; note?: string; from?: string; description?: string; cost?: string }>;
+  variantInfo?: Record<
+    string,
+    { round?: string; note?: string; from?: string; copyHash?: string; description?: string; cost?: string }
+  >;
   direction?: { variant: string; decidedAt: string };
   blocks?: string[];
   roundRequest?: { requestedAt: string; comments: string[] };
@@ -374,7 +377,8 @@ const isDrawn = (sketchDir: string, key: string) => {
 
 /**
  * The direction a merge takes: the pick, or the one drawn direction of the newest round of a change or sub-sketch Tom
- * let work out. With no drawn or several drawn directions it is undefined until Tom picks.
+ * let work out. Once a copy of the round differs from what the round wrote, only such changed directions count. With
+ * none or several it is undefined until Tom picks.
  */
 export const mergedDirectionOf = (sketchDir: string, json: SketchJson) => {
   if (json.direction?.variant) return json.direction.variant;
@@ -385,8 +389,10 @@ export const mergedDirectionOf = (sketchDir: string, json: SketchJson) => {
   const drawn = directionKeysOf(sketchDir, json).filter(
     (key) => roundOf(json, key) === last && (!kept || kept.includes(key)) && isDrawn(sketchDir, key),
   );
+  const workedOut = drawn.filter((key) => partHashOf(join(sketchDir, key)) !== json.variantInfo?.[key]?.copyHash);
+  const candidates = workedOut.length ? workedOut : drawn;
 
-  return drawn.length === 1 ? drawn[0] : undefined;
+  return candidates.length === 1 ? candidates[0] : undefined;
 };
 
 /**
@@ -496,7 +502,12 @@ export const startRound = (options: {
     rounds: [...rounds, round],
     variantInfo: {
       ...json.variantInfo,
-      ...Object.fromEntries(added.map(({ source, key }) => [key, { round: round.key, from: source }])),
+      ...Object.fromEntries(
+        added.map(({ source, key }) => [
+          key,
+          { round: round.key, from: source, copyHash: partHashOf(join(sketchDir, key)) },
+        ]),
+      ),
     },
     roundRequest: { requestedAt: new Date().toISOString(), comments: notes.map(({ id }) => id) },
   };
