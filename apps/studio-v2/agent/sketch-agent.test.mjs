@@ -788,6 +788,27 @@ test('edit, wait and the work-out line name the SDK components of the part and t
   assert.equal(readDesign(project).sketches.find(({ id }) => id === 'components-produktkachel')?.waitsFor, null);
 });
 
+test('the work-out and three-directions lines of an edit without a note name no notes', (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  rmSync(notesDirOf(designRoot, product), { recursive: true, force: true });
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const sketchFile = join(sketchDirOf(designRoot, product, 'components-produktkachel'), 'sketch.json');
+  const workOutMode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out' };
+  assert.deepEqual(chooseSubSketchMode({ ...workOutMode, write: writeFileMaking }), { ok: true });
+  const workOut = succeeds(project, 'open', '--product', product)
+    .split('\n')
+    .find((line) => line.includes('mode work-out'));
+  assert.ok(workOut?.includes('mode work-out: work out direction a in '), workOut);
+  assert.ok(!workOut.includes('notes'), workOut);
+
+  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), mode: 'three-directions' }));
+  const three = succeeds(project, 'open', '--product', product)
+    .split('\n')
+    .find((line) => line.includes('mode three-directions'));
+  assert.ok(three?.includes('as clearly different ways to change it (each starts'), three);
+  assert.ok(!three.includes('notes'), three);
+});
+
 test('sdk-change opens a three-direction SDK sketch in the SDK root that the product change waits for', (t) => {
   const { project, designRoot, part } = seedSdkPart(t);
   const theme = join(designRoot, product, 'foundations', 'palette');

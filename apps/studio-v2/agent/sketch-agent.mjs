@@ -717,14 +717,15 @@ function addSketchWork(work, designRoot, name, sketch) {
   if (json.change && json.mode && json.status !== 'ready') {
     const keys = directionKeysOf(dir, json);
     const notes = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
-    const asked = json.change.notes.map((id) => JSON.stringify(notes.get(id) ?? '')).join(', ') || 'none';
+    const asked = json.change.notes.map((id) => JSON.stringify(notes.get(id) ?? '')).join(', ');
     work.set(
       `mode ${label} ${json.mode}${json.sdkMerged ? ` sdk ${json.sdkMerged.at}` : ''}`,
       (json.mode === 'work-out'
-        ? `Change ${label} mode work-out: apply the user's notes ${asked} to direction a in ${join(dir, 'a')} ` +
-          `(a starts as the merged ${json.change.part}). `
-        : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ways to apply ` +
-          `the user's notes ${asked} (each starts as the merged ${json.change.part}) and run describe for each. `) +
+        ? `Change ${label} mode work-out: ${asked ? `apply the user's notes ${asked} to` : 'work out'} ` +
+          `direction a in ${join(dir, 'a')} (a starts as the merged ${json.change.part}). `
+        : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
+          `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
+          `(each starts as the merged ${json.change.part}) and run describe for each. `) +
         'Keep every input and switch the part has; add a switch only for a state the change brings. Studio ' +
         'shows the merged part before and the direction after side by side, and on ready lists only the ' +
         `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
