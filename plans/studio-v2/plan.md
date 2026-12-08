@@ -41,6 +41,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Product web fonts (cea2900f2e): a new file in `<product>/assets/fonts/` shows only after a reload, and Electron is not checked yet (s5h, 08.12.).
 - Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
 - Flow 03 ready view: under the before/after pair, the round block repeats the same pair once more (typography edit, 08.12.).
+- The SDK root comes from an env var only (S6). Studio v1 kept a list of checkouts that Studio adds; Studio v2 needs the
+  same, also in Electron. Carrying an SDK merge into `libs/components` is also open.
 - Web fonts need a tool command that fetches an open-licence font (Fontsource) into `<product>/assets/`: on tomflix-flow the agent's own `curl` from cdn.jsdelivr.net was denied by the copy's shared project settings (Tom, 08.12.).
 - After "So ausarbeiten" the header shows no agent step until the agent writes (s5w, 83c2b3e6ee, 08.12.).
 - Flow 03 page before/after (s5close, 08.12.): each cell is 1224px wide, so the after cell needs a viewport of about
@@ -174,6 +176,12 @@ Doc defaults (Tom may change them):
 - Where the SDK change sketch lives (Tom 08.12., Q3: "like Studio v1"): in the `sdk` product of the SDK repo
   (`.ethlete/design/sdk`), not in the consumer. Studio v1 reached it through `libs/studio/src/lib/design/system/reachable-files.ts`
   (`sdkDesign`); read it there, do not import it. Build proposal: `.claude/handoffs/agent-results/s6m.md`.
+- Part 2 build (doc OK 08.12.): the SDK checkout is a second root named by env `STUDIO_V2_SDK`; the server reads only
+  v2 sketches of its `sdk` product. `edit`, `wait` and the work-out line name the part's SDK components and offer
+  `sdk-change`, which opens `components-<name>` (3 directions) in the SDK root with `sdkFor`; the product change
+  `waitsFor` it, and "So ausarbeiten" stays disabled until then. The SDK merge writes `merged-v2/components/<name>/`
+  and leaves v1 data byte-equal; the after cell imports it, the before cell keeps the installed SDK. Bite: a Farn case
+  in flow-03 with a temp SDK root. Live: tomflix-clean copy + a copy of `.ethlete/design`, never this checkout's data.
 - Known lookup gaps from s5y (1ab40de59a), for part 2: an exact name match only ("tabs" finds nothing), and a
   symlinked `libs/components` without `types/` gives "missing".
 
