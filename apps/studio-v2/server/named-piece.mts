@@ -12,13 +12,9 @@ const INTERPOLATION = /\{\{([\s\S]*?)\}\}/gu;
 const UNSUPPORTED_SYNTAX = /@(?:for|if|switch|defer|let)\b|\s[*#][\w-]+|\$\{/u;
 const STRING_LITERAL = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/gu;
 const IDENTIFIER = /(?<![.\w$])[A-Za-z_$][\w$]*/gu;
-const LOOP_HEADER = /^\s*([A-Za-z_]\w*)\s+of\s+([\s\S]*?)\s*;\s*track\b/u;
-const FIRST_LITERAL = /^\[\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?)\s*[,\]]/u;
 const VOID_ELEMENTS = new Set(['area', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr']);
 const INHERITED_PROPERTY = /^(?:color|font(?:-[\w-]+)?|line-height|letter-spacing|text-transform)$/u;
 const CUSTOM_ELEMENT = /<[a-z]+-[\w-]*|\set-[\w-]+/u;
-
-type Loop = { variable: string; defaultValue: string };
 
 const pascalCaseOf = (name: string) =>
   name
@@ -41,48 +37,6 @@ const closingIndexOf = (text: string, start: number, open: string, close: string
   }
 
   return -1;
-};
-
-/** The `@for` blocks open at `end`, outermost first; null when one cannot be read. */
-const enclosingLoopsOf = (html: string, end: number): Loop[] | null => {
-  const stack: (Loop | 'block' | null)[] = [];
-  let index = 0;
-
-  while (index < end) {
-    if (html.startsWith('{{', index)) {
-      const close = html.indexOf('}}', index);
-      index = close < 0 ? end : close + 2;
-    } else if (html[index] === '<') {
-      const close = closingIndexOf(html, index, '<', '>');
-      index = close < 0 ? end : close + 1;
-    } else if (html[index] === '@') {
-      const keyword = /^@(\w+)(?:\s+if)?\s*/u.exec(html.slice(index));
-      let next = index + (keyword?.[0].length ?? 1);
-      let header: string | null = null;
-
-      if (html[next] === '(') {
-        const close = closingIndexOf(html, next, '(', ')');
-        if (close < 0) return null;
-        header = html.slice(next + 1, close);
-        next = close + 1;
-      }
-      while (/\s/u.test(html[next] ?? '')) next++;
-      if (keyword && html[next] === '{') {
-        if (keyword[1] === 'for') {
-          const loop = header === null ? null : LOOP_HEADER.exec(header);
-          const literal = loop ? FIRST_LITERAL.exec(loop[2] ?? '') : null;
-          stack.push(loop && literal ? { variable: loop[1] ?? '', defaultValue: literal[1] ?? '' } : null);
-        } else stack.push('block');
-        next++;
-      }
-      index = next;
-    } else {
-      if (html[index] === '}') stack.pop();
-      index++;
-    }
-  }
-
-  return stack.some((entry) => entry === null) ? null : stack.filter((entry): entry is Loop => entry !== 'block');
 };
 
 const elementEndOf = (html: string, start: number, tag: string, selfClosing: boolean, openingEnd: number) => {
@@ -126,18 +80,6 @@ const expressionsOf = (html: string) => [
 
 const identifiersOf = (expression: string) =>
   [...expression.replace(STRING_LITERAL, "''").matchAll(IDENTIFIER)].map((match) => match[0]);
-
-const STRING_OR_IDENTIFIER = new RegExp(`${STRING_LITERAL.source}|${IDENTIFIER.source}`, 'gu');
-
-const callingSignals = (expression: string, inputs: Set<string>) =>
-  expression.replace(STRING_OR_IDENTIFIER, (token) => (inputs.has(token) ? `${token}()` : token));
-
-const withInputsCalled = (html: string, inputs: Set<string>) =>
-  html
-    .replace(INTERPOLATION, (_, expression: string) => `{{${callingSignals(expression, inputs)}}}`)
-    .replace(BOUND_ATTRIBUTE, (attribute: string, expression: string) =>
-      attribute.replace(`"${expression}"`, `"${callingSignals(expression, inputs)}"`),
-    );
 
 const dedented = (html: string, column: number) =>
   html
@@ -183,21 +125,11 @@ const pieceStylesOf = (css: string) => {
     .join('\n');
 };
 
-const withInputImported = (source: string) => {
-  const core = /import\s*\{([^}]*)\}\s*from\s*'@angular\/core';/u.exec(source);
-
-  if (!core) return `import { input } from '@angular/core';\n${source}`;
-  if (/\binput\b/u.test(core[1] ?? '')) return source;
-
-  const names = [...(core[1] ?? '').split(',').map((name) => name.trim()), 'input'].filter(Boolean);
-
-  return source.replace(core[0], `import { ${names.join(', ')} } from '@angular/core';`);
-};
-
 /**
  * Adds the named export of a board-only part's own component beside its default-exported board, drawn from the
  * first element of the board whose class names the part. The board itself stays as it is. Returns null when the
- * part already has a named piece, or when its board holds no element the piece can be taken from as it is.
+ * part already has a named piece, or when its board holds no element the piece can be taken from as it is: one
+ * that binds no name, so a board whose part element binds only its own `@for` variable gets none.
  */
 export const namedPieceSourceOf = (source: string, product: string, part: string) => {
   const name = part.split('/').at(-1) ?? part;
@@ -210,18 +142,12 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
   if (new RegExp(`\\b(?:class|const|function)\\s+${className}\\b`, 'u').test(source)) return null;
 
   const element = pieceElementOf(template, name);
-  const loops = element && enclosingLoopsOf(template, element.start);
+  const bindsAName = element && expressionsOf(element.html).some((expression) => identifiersOf(expression).length);
 
-  if (!element || !loops || UNSUPPORTED_SYNTAX.test(element.html)) return null;
+  if (!element || bindsAName || UNSUPPORTED_SYNTAX.test(element.html)) return null;
 
-  const inputs = new Set(loops.map(({ variable }) => variable));
-  const identifiers = expressionsOf(element.html).flatMap(identifiersOf);
-
-  if (identifiers.some((identifier) => !inputs.has(identifier))) return null;
-
-  const used = loops.filter(({ variable }) => identifiers.includes(variable));
   const column = template.slice(0, element.start).split('\n').at(-1)?.length ?? 0;
-  const pieceHtml = dedented(withInputsCalled(element.html, new Set(used.map(({ variable }) => variable))), column);
+  const pieceHtml = dedented(element.html, column);
   const imports = CUSTOM_ELEMENT.test(element.html) ? IMPORTS.exec(decorator)?.[1] : undefined;
   const styles = STYLES.exec(decorator)?.[1];
   const piece = [
@@ -231,15 +157,12 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
     ...(imports ? [`  imports: ${imports},`] : []),
     ...(styles === undefined ? [] : [`  styles: \`\n${pieceStylesOf(styles)}\n  \`,`]),
     '})',
-    `export class ${className} {`,
-    ...used.map(({ variable, defaultValue }) => `  readonly ${variable} = input(${defaultValue});`),
-    '}',
+    `export class ${className} {}`,
     '',
     '',
   ].join('\n');
-  const withPiece = source.slice(0, board.index) + piece + source.slice(board.index);
 
-  return used.length ? withInputImported(withPiece) : withPiece;
+  return source.slice(0, board.index) + piece + source.slice(board.index);
 };
 
 /** Writes the named piece of a merged board-only part into its file once. Returns whether it wrote one. */

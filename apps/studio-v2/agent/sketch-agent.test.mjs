@@ -814,7 +814,9 @@ test('a parent is never offered a board: a board-only merged part becomes a sub-
 
 test('a board-only merged part a piece can be taken from reaches a parent as its piece, never as a sub-sketch', (t) => {
   const { project, designRoot } = copyProject(t);
-  const board = fileURLToPath(new URL('../server/__fixtures__/rating-badge/direction.component.ts', import.meta.url));
+  const board = fileURLToPath(
+    new URL('../server/__fixtures__/rating-badge-static/direction.component.ts', import.meta.url),
+  );
   const badgeFile = join(designRoot, product, 'components', 'rating-badge', DIRECTION_ENTRY);
   mkdirSync(dirname(badgeFile), { recursive: true });
   cpSync(board, badgeFile);
