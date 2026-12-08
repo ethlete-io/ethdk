@@ -231,6 +231,19 @@ tomflix rating-badge, used in film-card and in at least one more merged part. Th
 
 Out of scope (Scope gate): the background checker with "Zeigen" from the prototype's step 4.
 
+Gaps (doc session, read-only check of HEAD 08.12., not built):
+
+- No index of which merged parts use another: the server resolves `@design/<layer>/<part>` only one import at a time
+  (server/merged-parts.mts ~125-135). Steps 1, 2 and 5 need a users-of scan.
+- The agent `lookup` names merged, SDK or missing parts, but not the users of a part (agent/sketch-agent.mjs ~118).
+- A round is one row of cells, one direction per cell. Steps 3 and 5 need a cell that renders a user part with the
+  sketch's direction in place of its `@design/<shared>` import. Flow 09 slice C renders a direction inside its parent;
+  reuse its mechanism where it fits.
+- Switches are the direction's own `export const switches`. The use axis (each user, then alone) does not come from the
+  direction, so it needs its own cell row.
+- tomflix-clean has no merged part that imports another (no `@design/` import), so the test copy needs two user parts
+  of rating-badge.
+
 ## Look pass (after flow 01, not built now)
 
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
