@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postcss, { type AtRule, type Root } from 'postcss';
 import { type Plugin, defineConfig } from 'vite';
+import { mergedPartUsersRoute } from './server/merged-part-users-route.mts';
 import { ownComponentIds } from './server/own-component-ids.mts';
 import { productFonts } from './server/product-fonts.mts';
 import { projectAssets } from './server/project-assets.mts';
@@ -126,6 +127,7 @@ export default defineConfig({
     sketchPartHosts(projectRoot),
     withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot, sdkRootOf()),
     sketchStore(projectRoot, sdkRootOf()),
+    mergedPartUsersRoute(projectRoot),
     ownComponentIds(),
   ],
   resolve: {

@@ -1067,7 +1067,9 @@ test('the wait line of a part note names lookup for the SDK control the note nam
   writePartNote({ designRoot, product, part, text, write: writeFileMaking });
 
   const out = succeeds(project, 'wait', '--product', product, '--once');
-  assert.ok(new RegExp(`lookup --product ${product} et-button and use the line it prints`, 'u').test(out), out);
+  const lookup = `lookup --product ${product} ${part} et-button`;
+  const edit = `edit --product ${product} --part ${part}`;
+  assert.ok(out.includes(lookup) && out.indexOf(lookup) < out.indexOf(edit), out);
 });
 
 test("the describe step names the user's language", (t) => {

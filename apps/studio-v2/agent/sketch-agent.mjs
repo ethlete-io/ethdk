@@ -48,10 +48,10 @@ import {
   hasOnlyBaseCase,
   importLineOf,
   mergedNamesOf,
-  mergedPartUsersOf,
   mergedPartsOf,
   sdkImportLineOf,
 } from '../server/merged-parts.mts';
+import { mergedPartValueUsersOf } from '../server/merged-part-users.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 import {
   buildsOnSdk,
@@ -92,13 +92,15 @@ const NEW_STATE_SWITCH_TEXT =
 
 const scriptPath = fileURLToPath(import.meta.url);
 
-/** @param {string} product */
+/** @param {string[]} texts */
+const namedControlsOf = (texts) => [...new Set(texts.flatMap((text) => text.match(/\bet-[a-z][a-z0-9-]*/gu) ?? []))];
+
 /**
  * @param {string} product
  * @param {string[]} [noteTexts]
  */
 const newControlTextOf = (product, noteTexts = []) => {
-  const named = [...new Set(noteTexts.flatMap((text) => text.match(/\bet-[a-z][a-z0-9-]*/gu) ?? []))];
+  const named = namedControlsOf(noteTexts);
 
   return (
     `A control the notes add (a button, an input, a toggle) comes from lookup: run node ${scriptPath} ` +
@@ -151,8 +153,9 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
    To change a merged part (e.g. to export a piece of its board), run edit: it opens
    an edit sketch with one direction a copied from the part. Edit a, run ready, and
    the user merges it in Studio. Never edit a merged part's folder directly.
-   A note the user writes on a merged part arrives through wait with its edit command;
-   after edit, wait hands out how the user wants the change worked.
+   A note the user writes on a merged part arrives through wait or open. Run its lookup command first
+   to see the merged part's users and any SDK candidates, then run its edit command.
+   After edit, wait hands out how the user wants the change worked.
    edit and wait name the SDK components the part uses. If the note asks to change one of them in
    the SDK, run sdk-change first; otherwise work the change in the product. sdk-change opens a
    three-direction sketch of that component in the SDK checkout, and the product change waits for it.
@@ -812,16 +815,27 @@ function openWork(options) {
   const work = new Map();
 
   for (const name of product ? [product] : subdirectories(designRoot)) {
-    for (const { part } of mergedNamesOf(designRoot, name))
-      for (const { id, note } of openPartNotesOf(designRoot, name, part))
+    for (const { part } of mergedNamesOf(designRoot, name)) {
+      const notes = openPartNotesOf(designRoot, name, part);
+      if (!notes.length) continue;
+
+      const usedControls = buildsOnSdk(designRoot, name)
+        ? sdkComponentsOf(designRoot, name, part).map(({ name: control }) => `et-${control}`)
+        : [];
+
+      for (const { id, note } of notes) {
+        const candidates = [...new Set([...namedControlsOf([note.text]), ...usedControls])];
+        const lookup = [part, ...candidates].join(' ');
+        const sdkHint = sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)]);
         work.set(
           `part note ${name} ${id}`,
           `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}: ` +
-            `run node ${scriptPath} edit --product ${name} --part ${part}. ${newControlTextOf(name, [note.text])}` +
-            (sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)])
-              ? `.\nAfter edit: ${sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)])}`
-              : ''),
+            `first run node ${scriptPath} lookup --product ${name} ${lookup}. ` +
+            `Then run node ${scriptPath} edit --product ${name} --part ${part}.` +
+            (sdkHint ? `\nAfter edit: ${sdkHint}` : ''),
         );
+      }
+    }
 
     for (const sketch of subdirectories(join(designRoot, name, 'sketches')))
       addSketchWork(work, designRoot, name, sketch);
@@ -1436,7 +1450,7 @@ async function main(argv) {
       /** @type {[string, ReturnType<typeof lookupPart>][]} */
       const looked = positionals.map((name) => [name, lookupPart(designRoot, product, name)]);
       const usersByPart = looked.some(([, found]) => 'part' in found)
-        ? mergedPartUsersOf(designRoot, product)
+        ? mergedPartValueUsersOf(designRoot, product)
         : new Map();
       for (const line of lookupOutputOf(looked, usersByPart)) console.log(line);
       break;

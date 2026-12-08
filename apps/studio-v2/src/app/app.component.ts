@@ -69,6 +69,8 @@ type ActionReply = { ok: boolean; reason?: string };
 
 type NoteBody = { text: string; round?: string; direction?: string; point?: NotePoint | null };
 
+type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] };
+
 @Component({
   selector: 'et-studio-v2-root',
   template: `
@@ -291,6 +293,13 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
             <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" data-merged>
               Gemergt aus Richtung {{ part.variant }}
             </p>
+            @if (partUserPreviews().length) {
+              <div class="mb-space-4 flex flex-wrap gap-space-4">
+                @for (user of partUserPreviews(); track user.key) {
+                  <et-direction-cell [direction]="user.direction" [sketchKey]="user.key" [label]="user.label" />
+                }
+              </div>
+            }
             <div class="mb-space-4 flex max-w-120 flex-col gap-space-2" data-part-note>
               @if (changeOf(part); as change) {
                 <button
@@ -308,11 +317,13 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
               }
               <et-note-box [notes]="part.notes" (save)="writePartNote(part, $event)" label="Notiz zum Part" />
             </div>
-            <et-direction-cell
-              [direction]="partDirection()!"
-              [sketchKey]="part.product + ':' + part.part"
-              [label]="part.part"
-            />
+            @if (standalonePartDirection(); as direction) {
+              <et-direction-cell
+                [direction]="direction"
+                [sketchKey]="part.product + ':' + part.part"
+                [label]="part.part"
+              />
+            }
           }
         </div>
       </div>
@@ -360,10 +371,45 @@ export class AppComponent {
 
   protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.selectedKey()) ?? null);
 
-  protected partDirection = computed(() => {
+  private partUsersUrl = computed(() => {
     const part = this.selectedPart();
 
-    return part ? partDirectionOf(part) : null;
+    return part
+      ? `/api/merged-part-users?product=${encodeURIComponent(part.product)}&part=${encodeURIComponent(part.part)}`
+      : undefined;
+  });
+
+  private partUsers = httpResource<PartUsersReply>(() => this.partUsersUrl());
+
+  private selectedPartUsers = computed(() => {
+    const part = this.selectedPart();
+    const reply = this.partUsers.hasValue() ? this.partUsers.value() : null;
+
+    return reply && part && reply.product === part.product && reply.part === part.part ? reply.users : null;
+  });
+
+  protected partUserPreviews = computed(() => {
+    const part = this.selectedPart();
+    const users = this.selectedPartUsers();
+    if (!part || !users?.length) return [];
+
+    const rows = new Map(
+      this.parts()
+        .filter((row) => row.product === part.product)
+        .map((row) => [row.part, row]),
+    );
+
+    return users.flatMap((id) => {
+      const user = rows.get(id);
+
+      return user ? [{ key: partKeyOf(user), label: user.part, direction: partDirectionOf(user) }] : [];
+    });
+  });
+
+  protected standalonePartDirection = computed(() => {
+    const part = this.selectedPart();
+
+    return part && this.selectedPartUsers()?.length === 0 ? partDirectionOf(part) : null;
   });
 
   protected product = computed(() => (this.selectedSketch() ?? this.selectedPart())?.product ?? '');
@@ -404,7 +450,10 @@ export class AppComponent {
 
     const events = new EventSource('/api/events');
 
-    events.onmessage = () => this.design.reload();
+    events.onmessage = () => {
+      this.design.reload();
+      this.partUsers.reload();
+    };
     inject(DestroyRef).onDestroy(() => events.close());
   }
 
