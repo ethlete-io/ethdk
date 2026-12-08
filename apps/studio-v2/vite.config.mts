@@ -8,6 +8,7 @@ import { type Plugin, defineConfig } from 'vite';
 import { ownComponentIds } from './server/own-component-ids.mts';
 import { productFonts } from './server/product-fonts.mts';
 import { projectAssets } from './server/project-assets.mts';
+import { sdkRootOf } from './server/sketch-actions.mts';
 import { sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -120,7 +121,7 @@ export default defineConfig({
     projectAssets(),
     productFonts(projectRoot),
     withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot),
-    sketchStore(projectRoot),
+    sketchStore(projectRoot, sdkRootOf()),
     ownComponentIds(),
   ],
   resolve: {

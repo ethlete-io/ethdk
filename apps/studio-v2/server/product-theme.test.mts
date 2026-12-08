@@ -84,3 +84,42 @@ test('a cell gets a new theme import after a merge rewrites the theme part while
     rmSync(projectRoot, { recursive: true, force: true });
   }
 });
+
+const sdkFixtureOf = (t: { after: (fn: () => void) => void }) => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'product-theme-project-'));
+  const sdkRoot = mkdtempSync(join(tmpdir(), 'product-theme-sdk-'));
+  t.after(() => {
+    rmSync(projectRoot, { recursive: true, force: true });
+    rmSync(sdkRoot, { recursive: true, force: true });
+  });
+  const sdkDesign = join(sdkRoot, '.ethlete', 'design', 'sdk');
+  const direction = join(sdkDesign, 'sketches', 'components-button', 'a');
+  mkdirSync(direction, { recursive: true });
+  writeFileSync(join(direction, 'direction.component.ts'), 'export default class A {}\n');
+  mkdirSync(join(sdkDesign, 'components', 'button'), { recursive: true });
+  writeFileSync(join(sdkDesign, 'components', 'button', 'button.ts'), 'export const v1 = true;\n');
+  writeFileSync(join(sdkDesign, 'merged.json'), JSON.stringify({ 'components/button': { variant: 'a' } }));
+  mkdirSync(join(projectRoot, '.ethlete', 'design', 'tomflix'), { recursive: true });
+
+  return { projectRoot, sdkRoot, sdkSketch: join(sdkDesign, 'sketches', 'components-button', 'sketch.json') };
+};
+
+test('the SDK checkout is a second root: its v2 sketches are product sdk, its v1 parts stay unread', (t) => {
+  const { projectRoot, sdkRoot, sdkSketch } = sdkFixtureOf(t);
+  writeFileSync(sdkSketch, JSON.stringify({ target: 'components/button', status: 'in progress' }));
+
+  const design = readDesign(projectRoot, undefined, sdkRoot);
+
+  assert.deepEqual(
+    design.sketches.map(({ product, id, directions }) => [product, id, directions.map(({ entry }) => entry)]),
+    [
+      [
+        'sdk',
+        'components-button',
+        [join(sdkRoot, '.ethlete', 'design', 'sdk', 'sketches', 'components-button', 'a', 'direction.component.ts')],
+      ],
+    ],
+  );
+  assert.deepEqual(design.parts, []);
+  assert.deepEqual(readDesign(projectRoot).sketches, []);
+});

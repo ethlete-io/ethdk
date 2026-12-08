@@ -10,7 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { partImportPathOf } from './merged-parts.mts';
 import { writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
@@ -26,6 +26,8 @@ export type SketchJson = {
   parent?: { sketch: string; direction: string };
   mode?: SubSketchMode;
   change?: { part: string; notes: string[] };
+  sdkFor?: { project: string; product: string; part: string; sketch: string };
+  waitsFor?: { product: string; sketch: string };
 };
 
 export type SubSketchMode = 'work-out' | 'three-directions';
@@ -53,6 +55,12 @@ export type OwnWrite = (file: string, content: string | Buffer) => void;
 const DIRECTION_KEY = /^[a-z]$/u;
 
 export const designRootOf = (projectRoot: string) => join(projectRoot, '.ethlete', 'design');
+
+export const SDK_PRODUCT = 'sdk';
+
+/** The SDK checkout named by `STUDIO_V2_SDK`, whose `.ethlete/design/sdk/sketches` Studio shows as product `sdk`. */
+export const sdkRootOf = (env: Record<string, string | undefined> = process.env) =>
+  env['STUDIO_V2_SDK'] ? resolve(env['STUDIO_V2_SDK']) : null;
 
 export const sketchDirOf = (designRoot: string, product: string, sketch: string) =>
   join(designRoot, product, 'sketches', sketch);

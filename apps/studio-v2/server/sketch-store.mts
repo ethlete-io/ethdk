@@ -18,6 +18,7 @@ import {
   pickDirection,
   readJson,
   roundOf,
+  SDK_PRODUCT,
   type SketchJson,
   sketchDirOf,
   type SubSketchMode,
@@ -148,60 +149,85 @@ const changeOf = (designRoot: string, product: string, change: NonNullable<Sketc
   };
 };
 
-export const readDesign = (projectRoot: string, progress?: SketchProgressTracker): DesignSummary => {
+const sketchesOf = (
+  designRoot: string,
+  product: string,
+  themesOf: (json: SketchJson) => string[],
+  progress?: SketchProgressTracker,
+) =>
+  sketchIdsOf(designRoot, product).map((id): SketchSummary => {
+    const sketchRoot = sketchDirOf(designRoot, product, id);
+    const json = readJson<SketchJson>(join(sketchRoot, 'sketch.json'));
+    const state = progress?.stateOf(product, id);
+
+    const notes = openNotesOf(designRoot, product, json);
+    const themes = themesOf(json);
+    const done = json.status === 'ready' || ((state?.isSettled ?? false) && notes.length === 0);
+
+    return {
+      product,
+      id,
+      target: json.target ?? null,
+      status: json.status ?? null,
+      rounds: (json.rounds ?? [{ key: roundOf(json, ''), title: null }]).map((round) => ({
+        key: round.key,
+        title: round.title ?? null,
+      })),
+      directions: directionKeysOf(sketchRoot, json).map((key) => {
+        const entry = join(sketchRoot, key, DIRECTION_ENTRY);
+
+        return {
+          key,
+          round: roundOf(json, key),
+          note: json.variantInfo?.[key]?.note ?? null,
+          description: json.variantInfo?.[key]?.description ?? null,
+          cost: json.variantInfo?.[key]?.cost ?? null,
+          entry: existsSync(entry) ? entry : null,
+          revision: state?.revisionOf(key) ?? 0,
+          themes,
+        };
+      }),
+      picked: json.direction?.variant ?? null,
+      parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
+      mode: json.mode ?? null,
+      change: json.change ? changeOf(designRoot, product, json.change) : null,
+      notes: notes.map(({ id: noteId, note }) => ({
+        id: noteId,
+        text: note.text,
+        round: note.sketch?.round ?? null,
+        direction: note.sketch?.round ? null : (note.sketch?.variant ?? null),
+        point: note.point ?? null,
+      })),
+      progress: done ? [...(state?.steps ?? []), DONE_STEP] : (state?.steps ?? []),
+    };
+  });
+
+/** With `sdkRoot`, product `sdk` is the v2 sketches of that checkout; its v1 parts and `merged.json` stay unread. */
+export const readDesign = (
+  projectRoot: string,
+  progress?: SketchProgressTracker,
+  sdkRoot: string | null = null,
+): DesignSummary => {
   const designRoot = designRootOf(projectRoot);
-  const products = subdirectories(designRoot);
+  const products = subdirectories(designRoot).filter((product) => !sdkRoot || product !== SDK_PRODUCT);
+  const sdkSketches = sdkRoot
+    ? sketchesOf(
+        designRootOf(sdkRoot),
+        SDK_PRODUCT,
+        (json) => (json.sdkFor ? productThemeImportsOf(designRoot, json.sdkFor.product) : []),
+        progress,
+      )
+    : [];
 
-  const sketches = products.flatMap((product) =>
-    sketchIdsOf(designRoot, product).map((id): SketchSummary => {
-      const sketchRoot = sketchDirOf(designRoot, product, id);
-      const json = readJson<SketchJson>(join(sketchRoot, 'sketch.json'));
-      const state = progress?.stateOf(product, id);
-
-      const notes = openNotesOf(designRoot, product, json);
-      const themes = productThemeImportsOf(designRoot, product);
-      const done = json.status === 'ready' || ((state?.isSettled ?? false) && notes.length === 0);
-
-      return {
-        product,
-        id,
-        target: json.target ?? null,
-        status: json.status ?? null,
-        rounds: (json.rounds ?? [{ key: roundOf(json, ''), title: null }]).map((round) => ({
-          key: round.key,
-          title: round.title ?? null,
-        })),
-        directions: directionKeysOf(sketchRoot, json).map((key) => {
-          const entry = join(sketchRoot, key, DIRECTION_ENTRY);
-
-          return {
-            key,
-            round: roundOf(json, key),
-            note: json.variantInfo?.[key]?.note ?? null,
-            description: json.variantInfo?.[key]?.description ?? null,
-            cost: json.variantInfo?.[key]?.cost ?? null,
-            entry: existsSync(entry) ? entry : null,
-            revision: state?.revisionOf(key) ?? 0,
-            themes,
-          };
-        }),
-        picked: json.direction?.variant ?? null,
-        parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
-        mode: json.mode ?? null,
-        change: json.change ? changeOf(designRoot, product, json.change) : null,
-        notes: notes.map(({ id: noteId, note }) => ({
-          id: noteId,
-          text: note.text,
-          round: note.sketch?.round ?? null,
-          direction: note.sketch?.round ? null : (note.sketch?.variant ?? null),
-          point: note.point ?? null,
-        })),
-        progress: done ? [...(state?.steps ?? []), DONE_STEP] : (state?.steps ?? []),
-      };
-    }),
-  );
-
-  return { sketches, parts: products.flatMap((product) => partsOf(designRoot, product)) };
+  return {
+    sketches: [
+      ...products.flatMap((product) =>
+        sketchesOf(designRoot, product, () => productThemeImportsOf(designRoot, product), progress),
+      ),
+      ...sdkSketches,
+    ],
+    parts: products.flatMap((product) => partsOf(designRoot, product)),
+  };
 };
 
 type ActionBody = {
@@ -302,10 +328,14 @@ export const withoutDesignReloads = (plugins: Plugin[], projectRoot: string) => 
   return plugins;
 };
 
-export const sketchStore = (projectRoot: string): Plugin => ({
+export const sketchStore = (projectRoot: string, sdkRoot: string | null = null): Plugin => ({
   name: 'studio-v2-sketch-store',
   config: (config) => ({
-    server: { fs: { allow: [searchForWorkspaceRoot(config.root ?? process.cwd()), projectRoot] } },
+    server: {
+      fs: {
+        allow: [searchForWorkspaceRoot(config.root ?? process.cwd()), projectRoot, ...(sdkRoot ? [sdkRoot] : [])],
+      },
+    },
   }),
   /**
    * No design file takes Vite's HMR path: a direction module has no importer, so Vite would reload the page for it.
@@ -385,7 +415,9 @@ export const sketchStore = (projectRoot: string): Plugin => ({
     server.watcher.on('unlink', (file) => file.startsWith(designRoot) && announce());
     server.watcher.on('unlinkDir', (dir) => dir.startsWith(designRoot) && announce());
 
-    server.middlewares.use('/api/design', (_req, res) => sendJson(res, 200, readDesign(projectRoot, progress)));
+    server.middlewares.use('/api/design', (_req, res) =>
+      sendJson(res, 200, readDesign(projectRoot, progress, sdkRoot)),
+    );
 
     server.middlewares.use('/api/events', (req, res) => {
       res.setHeader('content-type', 'text/event-stream');
