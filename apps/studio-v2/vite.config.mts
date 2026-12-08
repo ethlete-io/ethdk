@@ -42,7 +42,7 @@ const projectSdk = (): Plugin => ({
 
     return this.resolve(id, resolve(projectRoot, 'package.json'), { ...options, skipSelf: true });
   },
-  transform: { filter: { id: /\/node_modules\/@ethlete\// }, handler: scopeProductSdkStyles },
+  transform: { filter: { id: /\/node_modules\/@ethlete\// }, handler: isolateProductSdk },
 });
 const unscopableAtRules = new Set(['property', 'keyframes', 'font-face', 'counter-style', 'font-feature-values']);
 const scopeToCells = (container: Root | AtRule) => {
@@ -59,7 +59,7 @@ const scopeToCells = (container: Root | AtRule) => {
   if (scope.nodes?.length) container.append(scope);
 };
 // `[data-sk-frame]` is the cell frame in direction-cell.component.ts: renaming it lets the product SDK restyle the shell.
-function scopeProductSdkStyles(code: string, id: string) {
+function isolateProductSdk(code: string, id: string) {
   if (projectRoot === resolve(workspaceRoot) || !id.startsWith(`${projectRoot}/`)) return null;
 
   let changed = false;
@@ -80,7 +80,17 @@ function scopeProductSdkStyles(code: string, id: string) {
     return JSON.stringify(root.toString());
   });
 
-  return changed ? { code: scoped, map: null } : null;
+  const components = [...code.matchAll(/ɵɵ(?:ngDeclare|define)Component\(\{[^{}]*?\btype: ([\w$]+)/gu)].map(
+    ([, type]) => type,
+  );
+
+  if (!changed && !components.length) return null;
+
+  // Angular derives a component's id from its metadata, so the shell's and the product's copy of one SDK component
+  // share it, and the renderer cache keyed by that id serves the product's component the shell's styles.
+  const ownIds = components.length ? `\nfor (const type of [${components.join(', ')}]) type.ɵcmp.id += '-sk';\n` : '';
+
+  return { code: scoped + ownIds, map: null };
 }
 const sdkAliases = Object.entries(basePaths)
   .filter(([name]) => name.startsWith('@ethlete/') && !projectOwnsSdk(packageOf(name)))
@@ -118,9 +128,9 @@ export default defineConfig({
     rolldownOptions: {
       plugins: [
         {
-          // Vite keys the prebundle cache on this name: bump it when scopeProductSdkStyles changes.
-          name: 'studio-v2-product-sdk-scope@1',
-          transform: { filter: { id: /\/node_modules\/@ethlete\// }, handler: scopeProductSdkStyles },
+          // Vite keys the prebundle cache on this name: bump it when isolateProductSdk changes.
+          name: 'studio-v2-product-sdk-scope@2',
+          transform: { filter: { id: /\/node_modules\/@ethlete\// }, handler: isolateProductSdk },
         },
       ],
     },
