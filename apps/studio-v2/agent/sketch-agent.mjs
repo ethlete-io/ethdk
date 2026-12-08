@@ -62,7 +62,7 @@ The project defaults to the current directory. A product is a folder under
   lookup --product <p> <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch)
   open [--product <p>]
   wait [--product <p>] [--timeout <seconds>] [--once]
-  round --product <p> --sketch <id> [--from a,b]
+  round --product <p> --sketch <id> [--from a,b] [--note "<text>"]   (--note: the round note when none is open)
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>
   ready --product <p> --sketch <id>
@@ -106,6 +106,7 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
    A note that asks for another iteration is answered with the round command that wait
    and open print under it; do not ask the user. The round derives from the directions
    carrying a direction note. For a round note, pass --from with the directions it names.
+   With no open note (the user asked for the round in chat), pass --note with their words.
 4. Fill template and styles in the requested round's direction folders, run describe
    for each new direction, then run addressed --round <r> to acknowledge the request and its notes. For feedback
    handled without a new round, edit the direction and use addressed --note <id>.
@@ -121,7 +122,7 @@ const commandOptions = {
   lookup: ['product'],
   open: ['product'],
   wait: ['product', 'timeout', 'once'],
-  round: ['product', 'sketch', 'from'],
+  round: ['product', 'sketch', 'from', 'note'],
   addressed: ['product', 'sketch', 'note', 'round'],
   describe: ['product', 'sketch', 'direction', 'description', 'cost'],
   ready: ['product', 'sketch'],
@@ -579,13 +580,14 @@ function waitForWork(options) {
   });
 }
 
-/** @param {{ designRoot: string; product: string; sketch: string; from?: string }} options */
-function requestRound({ designRoot, product, sketch, from }) {
+/** @param {{ designRoot: string; product: string; sketch: string; from?: string; note?: string }} options */
+function requestRound({ designRoot, product, sketch, from, note }) {
   const result = startRound({
     designRoot,
     product,
     sketch,
     from: from?.split(',').filter(Boolean),
+    note,
     write: writeFileMaking,
   });
   if (!result.ok) throw new Error(result.reason);

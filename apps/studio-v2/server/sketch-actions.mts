@@ -348,26 +348,39 @@ export const roundSourcesOf = (json: SketchJson, keys: string[], notes: NoteFile
 /**
  * Starts the next round from the sketch's open notes: records them as the round's `roundRequest`, adds the round, and
  * adds as many directions as the last round has (at least one per source), each a copy of a source direction
- * (see `roundSourcesOf`, or `from`), spread over the sources in turn.
+ * (see `roundSourcesOf`, or `from`), spread over the sources in turn. A `note` is first written as a note on the last
+ * round.
  */
 export const startRound = (options: {
   designRoot: string;
   product: string;
   sketch: string;
   from?: string[];
+  note?: string;
   write: OwnWrite;
 }): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
 
   if (!found) return refuse('Diesen Sketch gibt es nicht.');
 
-  const { json, file } = found;
   const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
+  const keys = directionKeysOf(sketchDir, found.json);
+
+  if (options.from?.some((source) => !keys.includes(source))) return refuse('Diese Richtung gibt es nicht.');
+
+  if (options.note !== undefined) {
+    const { designRoot, product, sketch, write } = options;
+    const on = { round: lastRoundOf(found.json) };
+    const written = writeNote({ designRoot, product, sketch, on, text: options.note, write });
+
+    if (!written.ok) return written;
+  }
+
+  const { json, file } = found;
   const notes = openNotesOf(options.designRoot, options.product, json);
 
   if (notes.length === 0) return refuse('Eine neue Runde braucht eine Notiz.');
 
-  const keys = directionKeysOf(sketchDir, json);
   const sources = options.from?.length
     ? options.from
     : roundSourcesOf(

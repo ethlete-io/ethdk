@@ -550,6 +550,18 @@ const checkMergeGuard = async (page, { sketch, why }) => {
   );
 };
 
+const checkRoundNote = async (page) => {
+  const sketch = 'elements-kopfleiste';
+  const text = 'Noch eine Runde auf b, ruhiger.';
+  const round = agent('round', '--product', 'tomflix', '--sketch', sketch, '--from', 'b', '--note', text);
+  expect(round.status === 0, `round --note starts a round without an open note ${round.stderr}`);
+  const target = readJson(join(design, 'tomflix', 'sketches', sketch, 'sketch.json')).target;
+  await page.locator(`nav button[aria-label="${target}"]`).click();
+  await page.locator('[data-round="r2"] et-direction-cell').first().waitFor();
+  await page.locator('[data-round="r1"] [data-note]', { hasText: text }).waitFor();
+  expect(true, 'Studio shows the --note text as the note of round 1');
+};
+
 const checkAgentCreate = async (page) => {
   const created = agent('create', '--product', 'tomflix', '--layer', 'elements', '--name', 'agent-suche');
   expect(created.status === 0, `the agent script creates elements-agent-suche ${created.stderr}`);
@@ -675,6 +687,7 @@ try {
   await checkMergeGuard(page, { sketch: 'components-filmkarte', why: 'a pick of no direction' });
 
   for (const [index, testCase] of CASES.entries()) await playCase(page, testCase, index);
+  await checkRoundNote(page);
 
   const merged = await page
     .locator('nav li button')

@@ -612,6 +612,29 @@ test('a round note names no direction: --from picks the source, and a direction 
   );
 });
 
+test('round --note starts a round with no open note and keeps the text as the round note', (t) => {
+  const { project, designRoot, sketchFile } = copyProject(t);
+  const round = (...extra) => run(project, 'round', '--product', product, '--sketch', sketch, '--from', 'b', ...extra);
+  const refused = round();
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /Eine neue Runde braucht eine Notiz\./u);
+
+  const started = round('--note', 'Noch eine Runde auf b, ruhiger.');
+  assert.equal(started.status, 0, started.stderr);
+  assert.match(started.stdout, /Round r2: d from b, e from b, f from b\n/u);
+  const json = readJson(sketchFile);
+  const [requested] = json.roundRequest.comments;
+  const note = notesOf(designRoot, product).find(({ id }) => id === requested)?.note;
+  assert.equal(note?.text, 'Noch eine Runde auf b, ruhiger.');
+  assert.equal(note?.sketch?.round, 'r1');
+  assert.ok(
+    readDesign(project)
+      .sketches.find((entry) => entry.id === sketch)
+      .notes.some((entry) => entry.round === 'r1'),
+  );
+  assert.match(succeeds(project, '--help'), /round --product <p> --sketch <id> \[--from a,b\] \[--note "<text>"\]/u);
+});
+
 test('edit opens a one-direction edit sketch of a merged part; its merge lists the named piece', (t) => {
   const { project, designRoot } = copyProject(t);
   const partDir = join(designRoot, product, 'foundations', 'logo');
