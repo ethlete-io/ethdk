@@ -321,7 +321,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
           'and run lookup for each block. ' +
           `Each block with no merged part${buildsOnSdk(designRoot, product) ? ' and no SDK hit' : ''} is its own part: ` +
           'draw whole pages first; these blocks become sub-sketches after Tom picks a direction. ' +
-          `Name the blocks at ready: ready --product ${product} --sketch ${sketch} --blocks <layer>/<name>,... ` +
+          `You can name the blocks at ready: ready --product ${product} --sketch ${sketch} --blocks <layer>/<name>,... ` +
           '(every block of the page, also one a merged part or an SDK piece covers); after the pick wait prints the create --parent command of each block still missing.',
       );
   }
@@ -391,6 +391,18 @@ function openSketchesOf(designRoot, product) {
     const target = /** @type {SketchJson} */ (readJson(file)).target?.split('@')[0];
 
     return target ? [{ sketch, target }] : [];
+  });
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} parent
+ */
+function hasSubSketch(designRoot, product, parent) {
+  return subdirectories(join(designRoot, product, 'sketches')).some((sketch) => {
+    const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+    return existsSync(file) && /** @type {SketchJson} */ (readJson(file)).parent?.sketch === parent;
   });
 }
 
@@ -922,6 +934,23 @@ function addSketchWork(work, designRoot, name, sketch) {
     }
   }
 
+  if (
+    json.direction &&
+    json.blocks === undefined &&
+    json.target?.startsWith('pages/') &&
+    !json.parent &&
+    !json.change &&
+    !hasSubSketch(designRoot, name, sketch)
+  ) {
+    const picked = json.direction.variant;
+    work.set(
+      `pick ${label} ${json.direction.decidedAt}`,
+      `Tom picked direction ${picked} of ${label}. Name the loose blocks of direction ${picked} ` +
+        `(${join(dir, picked)}) and run node ${scriptPath} create --product ${name} --parent ${sketch} ` +
+        '--layer <elements|components> --name <block> for each; a block is an element or a component, never a page.',
+    );
+  }
+
   const open = openNotesOf(designRoot, name, json);
   if (open.length && !request) {
     const hint = open.every(({ note }) => note.sketch?.round) ? ' --from <directions the note names>' : '';
@@ -1249,14 +1278,7 @@ function recordBlocks(sketchDir, product, sketch, blocks) {
   const file = join(sketchDir, 'sketch.json');
   if (!existsSync(file)) return;
   const json = /** @type {SketchJson} */ (readJson(file));
-  if (blocks === undefined) {
-    if (json.target?.startsWith('pages/') && !json.parent && !json.change && json.blocks === undefined)
-      throw new Error(
-        `List the visible blocks of the page before ready: ready --product ${product} --sketch ${sketch} ` +
-          '--blocks <layer>/<name>,... (for example elements/header,elements/hero,components/film-card), or --blocks none.',
-      );
-    return;
-  }
+  if (blocks === undefined) return;
   const names = blocks === 'none' ? [] : blocks.split(',');
   for (const block of names) {
     const [layer = '', name = '', ...rest] = block.split('/');

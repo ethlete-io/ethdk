@@ -372,6 +372,33 @@ const workOutParent = async (page, { product, parent, children }, index) => {
   expect(left.length === 0, `${product}: no open sketch of the flow remains after the parent merges ${left}`);
 };
 
+const pickPage = async (page, product) => {
+  const sketch = 'pages-start';
+  expect(
+    agent('create', '--product', product, '--layer', 'pages', '--name', 'start').status === 0,
+    `${product}: the agent creates pages/start`,
+  );
+  for (const key of ['a', 'b'])
+    writeFileSync(
+      join(sketchDir({ product, sketch }), key, 'direction.component.ts'),
+      parentDirection(product, key).replaceAll('-parent-', '-page-'),
+    );
+  await openSketch(page, 'pages/start');
+  const cell = page.locator('et-direction-cell[data-direction="a"]');
+  await cell.getByRole('button', { name: 'Auswählen' }).click();
+  await cell.locator('[data-picked]').waitFor();
+  const open = agent('open', '--product', product).stdout;
+  expect(
+    open.includes(`Tom picked direction a of ${product}/${sketch}. Name the loose blocks of direction a`) &&
+      open.includes(
+        `--parent ${sketch} --layer <elements|components> --name <block> for each; a block is an element or a component, never a page.`,
+      ),
+    `${product}: a pick on a pages sketch hands out the line to name its loose blocks ${open}`,
+  );
+  rmSync(sketchDir({ product, sketch }), { recursive: true, force: true });
+  await page.locator('nav button[aria-label="pages/start"]').waitFor({ state: 'detached' });
+};
+
 const playCase = async (page, { product, parent, children }, index) => {
   const parentSketch = `components-${parent}`;
   const parentTarget = `components/${parent}`;
@@ -398,6 +425,7 @@ const playCase = async (page, { product, parent, children }, index) => {
   const cellA = page.locator('et-direction-cell[data-direction="a"]');
   await cellA.getByRole('button', { name: 'Auswählen' }).click();
   await cellA.locator('[data-picked]').waitFor();
+  if (index === 0) await pickPage(page, product);
 
   const withoutBase = agent('lookup', '--product', product, 'button', 'fixture-chip');
   expect(

@@ -719,7 +719,6 @@ test('a pick on a pages sketch hands out create --parent for each loose block th
       encoding: 'utf8',
       timeout: 60000,
     });
-  assert.match(ready().stderr, /List the visible blocks of the page before ready/u);
   assert.match(ready('--blocks', 'header').stderr, /--blocks needs <layer>\/<name>/u);
   const marked = ready('--blocks', 'elements/hero,elements/header,components/poster-strip');
   assert.equal(marked.status, 0, marked.stderr);
@@ -747,6 +746,47 @@ test('a pick on a pages sketch hands out create --parent for each loose block th
   assert.doesNotMatch(after, /--name hero: it draws/u);
   assert.doesNotMatch(after, /elements\/header has no merged part/u);
   assert.match(after, /--name poster-strip: it draws/u);
+});
+
+test('a pick on a pages sketch without --blocks hands out one line to name the loose blocks', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const home = 'pages-home';
+  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home');
+  for (const key of ['a', 'b', 'c']) {
+    const entry = join(sketchDirOf(designRoot, product, home), key, DIRECTION_ENTRY);
+    writeFileSync(entry, readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``));
+    succeeds(
+      project,
+      'describe',
+      '--product',
+      product,
+      '--sketch',
+      home,
+      '--direction',
+      key,
+      '--description',
+      'Idee',
+      '--cost',
+      'wenig',
+    );
+  }
+  succeeds(project, 'ready', '--product', product, '--sketch', home);
+  assert.deepEqual(pickDirection({ designRoot, product, sketch: home, direction: 'a', write: writeFileMaking }), {
+    ok: true,
+  });
+
+  const lines = succeeds(project, 'open', '--product', product)
+    .split('\n')
+    .filter((line) => line.includes('Name the loose blocks'));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Tom picked direction a of tomflix\/pages-home\. Name the loose blocks of direction a/u);
+  assert.match(
+    lines[0],
+    /create --product tomflix --parent pages-home --layer <elements\|components> --name <block> for each; a block is an element or a component, never a page\./u,
+  );
+
+  succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'hero', '--parent', home);
+  assert.doesNotMatch(succeeds(project, 'open', '--product', product), /Name the loose blocks/u);
 });
 
 test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode once', (t) => {
