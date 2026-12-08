@@ -20,6 +20,40 @@ flow-02 e2e are green, `nx lint studio-v2` is green, and the doc session has a s
 copy. The doc session deletes a step here when it is done and starts the next one with
 `node tools/scripts/start-step.mjs <id>`, which sends it to the builder without a restart.
 
+### S2b Flow 02 steps 3, 4 and 6: ready and the worked parent on real data
+
+The S2 final run on `/home/tom/dev/tomflix-s2final` (08.12., shots `s2final-*`) passed F1, F4, F9, F17-F20. These gaps
+block steps 3, 4 and 6 on real data:
+
+- Goal: (R1) `ready` on the worked parent checks only what Tom merges: today it also refuses the unpicked directions
+  b and c (old tomflix-clean data), so the agent rewrites work Tom did not pick before "Mergen" opens.
+  (R2) a new sub-sketch's copy of the parent's pick passes its first `ready`: today it keeps
+  `encapsulation: ViewEncapsulation.None`, and `ready` refuses it ("teilt Stile mit den anderen Richtungen").
+  (R3) a merged part imported into a parent renders the part, never its board: in `s2final-12` the film card shows
+  rating-badge's showcase ("Auf der Filmkarte", "Auf der Filmseite") and play-button's size row. Suspect: the tool
+  offers the board as the import, and the agent cannot tell (correct by construction, not a text rule).
+- Files: `apps/studio-v2/agent/sketch-agent.mjs`, the ready and import code it calls in `apps/studio-v2`,
+  `apps/studio-v2/e2e/flow-02.e2e.mjs`.
+- Tom sees: on a fresh tomflix-clean copy, the play-button sub-sketch is ready without an agent fix; the worked film card
+  shows one play button and one rating badge; "Mergen" opens without a rewrite of b or c.
+- Done: shots of the ready sub-sketch and of the worked parent, on the copy.
+
+## After the flows" below, not to the queue.
+
+- Function first: a look finding goes to "## After the flows", unless it hides a state Tom must see for the step. An e2e asserts no colour or pixel value (Tom 08.12., Q1); it may assert that the shell does not change a cell, for example that the product's button sizes stay distinct (F17).
+- No new check, refusal or gate until every flow runs on tomflix. The only checks are the two in "bereit": lint and the switch combinations.
+- A step counts as done only with a shot from Tom's live Studio v2 on tomflix-clean (or a copy he can open). An e2e fixture shot is not enough.
+- One plan step = one message to the running builder: the step text plus this gate. The builder keeps its session; no restart per step (Tom 07.12.: a restart per task is waste).
+- The doc session checks each step in a real Studio v2 on a tomflix-clean copy and then starts the next step itself. Tom does not approve single steps; he reviews a finished flow (Tom 07.12.).
+
+## Steps
+
+Each step below, together with the Scope gate above, is the whole message that starts the step in the running builder. A step names
+its goal, the files it may touch, what Tom sees in Studio v2, and when it is done. Done always means: the flow-01 and
+flow-02 e2e are green, `nx lint studio-v2` is green, and the doc session has a shot from Studio v2 on a tomflix-clean
+copy. The doc session deletes a step here when it is done and starts the next one with
+`node tools/scripts/start-step.mjs <id>`, which sends it to the builder without a restart.
+
 ### S2 Flow 02 steps 3-4: what Tom sees in a sub-sketch
 
 Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). These gaps stay, each in a step this flow names:
@@ -53,6 +87,7 @@ Steps 1-5 ran on `/home/tom/dev/tomflix-s2` (07.12.). These gaps stay, each in a
 - `wait` lists the merged parts twice for a worked parent (c65e532416).
 - F5: after a merge, a sub-part moves to the top level of the tree, not under its parent.
 - D4: a new sub-sketch says "zeichnet a" while a is the parent's copy and the agent waits for Tom.
+- The round row scrolls under the tree panel: a wide direction a sits behind it (`s2final-11`).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
 
 ## Decided
