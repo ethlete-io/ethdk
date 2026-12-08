@@ -113,6 +113,14 @@ export const tokenProblemsOf = (source: string, theme: ThemeVars | null) => {
   return { undefinedVars: [...undefinedVars], channelVars: [...channelVars] };
 };
 
+export const readyKeysOf = (sketchDir: string, json: SketchJson) => {
+  const lastRound = lastRoundOf(json);
+  const keys = directionKeysOf(sketchDir, json).filter((key) => roundOf(json, key) === lastRound);
+  const picked = json.direction?.variant;
+
+  return picked && keys.includes(picked) ? [picked] : keys;
+};
+
 export const markReady = (options: {
   designRoot: string;
   product: string;
@@ -130,13 +138,10 @@ export const markReady = (options: {
   if (!existsSync(file)) return { ok: false, reason: 'Diesen Sketch gibt es nicht.' };
 
   const json = readJson<SketchJson>(file);
-  const lastRound = lastRoundOf(json);
   const reasons: string[] = [];
   const entries = new Map<string, string>();
 
-  for (const key of directionKeysOf(sketchDir, json)) {
-    if (roundOf(json, key) !== lastRound) continue;
-
+  for (const key of readyKeysOf(sketchDir, json)) {
     const sourceFile = join(sketchDir, key, 'direction.component.ts');
 
     if (options.isRed(key) || !existsSync(sourceFile)) {

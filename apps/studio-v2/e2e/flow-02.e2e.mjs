@@ -39,12 +39,13 @@ const CASES = [
 
 const LOOK = 'parent-look-marker';
 
-const parentDirection = (product) => `import { Component } from '@angular/core';
+const parentDirection = (product, key) => `import { Component, ViewEncapsulation } from '@angular/core';
 
 @Component({
-  selector: 'et-variant-${product}-parent-a',
+  selector: 'et-variant-${product}-parent-${key}',
   template: '<p class="${LOOK}">Eltern ${product}</p>',
-  styles: \`.${LOOK} { padding: 12px; color: var(--et-surface-text); } et-variant-${product}-parent-a { display: block; }\`,
+  encapsulation: ViewEncapsulation.None,
+  styles: \`.${LOOK} { padding: 12px; } et-variant-${product}-parent-${key} { display: block; }\`,
 })
 export default class DirectionComponent {}
 `;
@@ -154,6 +155,25 @@ const workOutSwitches = async (page, { product, child }, index) => {
   await openSketch(page, `elements/${child}`);
   const cell = page.locator('et-direction-cell[data-direction="a"]');
   const look = cell.locator('[data-direction-root] .switch-look');
+
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    sketch,
+    '--direction',
+    'a',
+    '--description',
+    'Teil',
+    '--cost',
+    'gering',
+  );
+  const first = ready();
+  expect(
+    first.status === 0,
+    `${product} ${sketch}: the copy of the parent's pick passes its first ready ${first.stderr.trim()}`,
+  );
 
   writeFileSync(file, switchDirection(product, false));
   await waitFor(
@@ -307,7 +327,10 @@ const workOutParent = async (page, { product, parent, children }, index) => {
       'gering',
     );
   const ready = agent('ready', '--product', product, '--sketch', parentSketch);
-  expect(ready.status === 0, `${product}: ready passes on the worked parent ${ready.stderr.trim()}`);
+  expect(
+    ready.status === 0,
+    `${product}: ready passes on the worked parent and skips the unpicked b ${ready.stderr.trim()}`,
+  );
   await waitFor(async () => !(await mergeButton().isDisabled()), `${product}: the worked parent's Mergen opens`);
   if (shots && index === 0) await page.screenshot({ path: `${shots}-worked-parent.png` });
   await mergeButton().click();
@@ -331,10 +354,11 @@ const playCase = async (page, { product, parent, children }, index) => {
     agent('create', '--product', product, '--layer', 'components', '--name', parent).status === 0,
     `${product}: the agent creates ${parentTarget}`,
   );
-  writeFileSync(
-    join(sketchDir({ product, sketch: parentSketch }), 'a', 'direction.component.ts'),
-    parentDirection(product),
-  );
+  for (const key of ['a', 'b'])
+    writeFileSync(
+      join(sketchDir({ product, sketch: parentSketch }), key, 'direction.component.ts'),
+      parentDirection(product, key),
+    );
 
   const early = createChild(children[0]);
   expect(

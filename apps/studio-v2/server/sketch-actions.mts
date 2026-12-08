@@ -109,7 +109,27 @@ export const subSketchDirectionSource = (
 ) => {
   const selector = directionSelectorOf(product, sketch, key);
 
-  return look.selector ? look.source.split(look.selector).join(selector) : emptyDirectionSource(selector, look.styles);
+  if (!look.selector) return emptyDirectionSource(selector, look.styles);
+
+  const encapsulation = /^[ \t]*encapsulation\s*:\s*ViewEncapsulation\.(\w+)\s*,?[ \t]*\r?\n/mu.exec(look.source);
+  const shared = !!encapsulation && encapsulation[1] !== 'Emulated';
+  const source = encapsulation ? look.source.replace(encapsulation[0], '') : look.source;
+  const ownSelector = new RegExp(`(?<![\\w-])${look.selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\w-])`, 'gu');
+  const copy = source.replace(ownSelector, (_, at: number) =>
+    shared && !/selector\s*:\s*['"`]$/u.test(source.slice(0, at)) ? ':host' : selector,
+  );
+
+  return /\bViewEncapsulation\b/u.test(copy.replace(/^import[^;]*;/gmu, ''))
+    ? copy
+    : copy.replace(
+        /import\s*\{([^}]*)\}\s*from\s*(['"])@angular\/core\2;/u,
+        (_, names: string, quote: string) =>
+          `import { ${names
+            .split(',')
+            .map((name) => name.trim())
+            .filter((name) => name && name !== 'ViewEncapsulation')
+            .join(', ')} } from ${quote}@angular/core${quote};`,
+      );
 };
 
 export const roundOf = (json: SketchJson, direction: string) =>

@@ -27,7 +27,7 @@ import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server
 import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { hasSdkComponents, lookupLinesOf, lookupPart } from './part-lookup.mjs';
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
-import { markReady } from '../server/sketch-ready.mts';
+import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
@@ -591,10 +591,9 @@ function requireDescriptions(sketchDir, product, sketch) {
   if (!existsSync(file)) return;
 
   const json = /** @type {SketchJson} */ (readJson(file));
-  const round = lastRoundOf(json);
-  const missing = directionKeysOf(sketchDir, json).filter((key) => {
+  const missing = readyKeysOf(sketchDir, json).filter((key) => {
     const info = json.variantInfo?.[key];
-    return roundOf(json, key) === round && !(info?.description && info.cost);
+    return !(info?.description && info.cost);
   });
   if (!missing.length) return;
 
