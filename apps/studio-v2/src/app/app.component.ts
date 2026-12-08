@@ -51,7 +51,7 @@ const nestedOf = (sketches: SketchSummary[], parts: PartSummary[]): TreeEntry[] 
 };
 
 const mergedDirectionOf = (sketch: SketchSummary) =>
-  sketch.picked ?? (sketch.change && sketch.mode === 'work-out' ? 'a' : null);
+  sketch.picked ?? ((sketch.change || sketch.parent) && sketch.mode === 'work-out' ? 'a' : null);
 
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
 
@@ -171,7 +171,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                   }
                 </div>
               }
-              <et-progress-line [steps]="sketch.progress" />
+              <et-progress-line [steps]="progressOf(sketch)" />
               @if (refusal()) {
                 <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
               }
@@ -217,7 +217,11 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                         [direction]="direction"
                         [label]="before ? 'nachher ' + direction.key : null"
                         [sketchKey]="sketch.product + '/' + sketch.id"
-                        [pickable]="last && (!sketch.change || sketch.mode === 'three-directions')"
+                        [pickable]="
+                          last &&
+                          (!sketch.change || sketch.mode === 'three-directions') &&
+                          !(skipped.length && round.key === sketch.rounds[0]?.key)
+                        "
                         [picked]="sketch.picked === direction.key"
                         [notes]="directionNotes(sketch, direction.key)"
                         (choose)="pick(sketch, direction.key)"
@@ -230,6 +234,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                 @if (skipped.length) {
                   <details
                     #disclosure
+                    [open]="skippedOpen().has(sketch.product + '/' + sketch.id + '/' + round.key)"
                     (toggle)="toggleSkipped(sketch.product + '/' + sketch.id + '/' + round.key, disclosure.open)"
                     class="text-ui-sm text-et-surface-text-muted"
                     data-unchosen
@@ -439,11 +444,19 @@ export class AppComponent {
   protected unchosenDirections(sketch: SketchSummary, round: string) {
     if (!sketch.parent || sketch.mode !== 'work-out' || round !== sketch.rounds[0]?.key) return [];
 
-    const kept = sketch.picked ?? 'a';
+    const picked = sketch.directions.find((direction) => direction.key === sketch.picked);
+    const kept = picked?.round === round ? picked.key : 'a';
 
     return sketch.directions
       .filter((direction) => direction.round === round && direction.key !== kept)
       .map((direction) => direction.key);
+  }
+
+  protected progressOf(sketch: SketchSummary) {
+    const first = sketch.rounds[0]?.key;
+    const folded = first ? this.unchosenDirections(sketch, first) : [];
+
+    return sketch.progress.filter((step) => !folded.some((key) => step.endsWith(` ${key}`)));
   }
 
   protected toggleSkipped(key: string, open: boolean) {

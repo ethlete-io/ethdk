@@ -540,12 +540,22 @@ const playCase = async (page, { product, parent, children }, index) => {
         async () => (await page.locator('[data-unchosen]').count()) === 1,
         `${product} ${target}: the unpicked directions fold into one line`,
       );
+      const closedAuswaehlen = await page.getByRole('button', { name: 'Auswählen' }).count();
+      await page.locator('[data-unchosen] summary').click();
+      await waitFor(
+        async () => (await page.locator('[data-unchosen] et-direction-cell').count()) === 2,
+        `${product} ${target}: the disclosure shows b and c`,
+      );
+      const openAuswaehlen = await page.getByRole('button', { name: 'Auswählen' }).count();
+      const header = (await page.locator('[data-progress]').allInnerTexts()).join(' ');
       expect(
         (await page.locator('[data-unchosen] summary').innerText()) === 'b, c nicht gewählt' &&
-          (await page.locator('[data-round="r1"] et-direction-cell').count()) === 1 &&
-          (await page.getByRole('button', { name: 'Auswählen' }).count()) === 1,
-        `${product} ${target}: after So ausarbeiten b and c offer no Auswählen, one line says "b, c nicht gewählt"`,
+          closedAuswaehlen === 0 &&
+          openAuswaehlen === 0 &&
+          !/zeichnet [bc]/.test(header),
+        `${product} ${target}: after So ausarbeiten no Auswählen (closed ${closedAuswaehlen}, open ${openAuswaehlen}), header "${header}" names only a`,
       );
+      await page.locator('[data-unchosen] summary').click();
       if (shots && index === 0) await page.screenshot({ path: `${shots}-unchosen.png` });
     }
   }
@@ -589,8 +599,10 @@ const playCase = async (page, { product, parent, children }, index) => {
     const target = `elements/${child}`;
     await openSketch(page, target);
     const cell = page.locator('et-direction-cell[data-direction="a"]');
-    await cell.getByRole('button', { name: 'Auswählen' }).click();
-    await cell.locator('[data-picked]').waitFor();
+    if (at > 0) {
+      await cell.getByRole('button', { name: 'Auswählen' }).click();
+      await cell.locator('[data-picked]').waitFor();
+    }
     await mergeButton().click();
     await waitFor(
       async () =>

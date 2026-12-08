@@ -335,9 +335,9 @@ export const withBoardSelector = (source: string, selector: string) => {
   );
 };
 
-/** The direction a merge takes: the pick, or the only direction of a change sketch Tom let work out. */
+/** The direction a merge takes: the pick, or the only direction of a change or sub-sketch Tom let work out. */
 export const mergedDirectionOf = (json: SketchJson) =>
-  json.direction?.variant ?? (json.change && json.mode === 'work-out' ? 'a' : undefined);
+  json.direction?.variant ?? ((json.change || json.parent) && json.mode === 'work-out' ? 'a' : undefined);
 
 /**
  * The directions a new round derives from: those carrying a direction or point note; only when no direction does,
