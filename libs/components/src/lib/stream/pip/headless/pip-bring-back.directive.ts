@@ -5,8 +5,8 @@ import { STREAM_SLOT_PLAYER_ID_TOKEN } from '../../stream-manager.types';
 import { animatePulse } from './internals/pip-animation';
 
 /**
- * Makes the host a button that returns a picture-in-picture stream to its slot and pulses the
- * slot.
+ * Apply to a button to return its stream from picture-in-picture to its page slot on click. Call
+ * `pulse()` separately to scroll to and highlight the button.
  */
 @Directive({
   selector: '[etPipBringBack]',

@@ -3,7 +3,7 @@ import { OVERLAY_REF, OverlayRef } from '../../overlay';
 import { ToggletipComponent } from '../toggletip.component';
 
 /**
- * Makes the host a button that closes its toggletip.
+ * Apply to a button to close its toggletip on click.
  */
 @Directive({
   selector: '[etToggletipClose]',

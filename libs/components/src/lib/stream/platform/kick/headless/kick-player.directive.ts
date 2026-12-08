@@ -11,8 +11,7 @@ import { injectStreamLabels } from '../../../stream-labels';
 export const KICK_PLAYER_TOKEN = new InjectionToken<KickPlayerDirective>('KICK_PLAYER_TOKEN');
 
 /**
- * Headless Kick channel player: loads the embed and exposes the playback controls and state
- * through the stream player API.
+ * Loads the Kick iframe and exposes its loading and readiness state and a retry operation.
  */
 @Directive({
   providers: [

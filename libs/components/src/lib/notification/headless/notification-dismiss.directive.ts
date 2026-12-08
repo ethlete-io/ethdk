@@ -4,7 +4,7 @@ import { NOTIFICATION_ERROR_CODES } from '../notification-errors';
 import { NotificationDirective } from './notification.directive';
 
 /**
- * Makes the host a button that dismisses its notification.
+ * Apply to a button to dismiss its notification on click.
  */
 @Directive({
   selector: '[etNotificationDismiss]',

@@ -64,8 +64,8 @@ export const DROPZONE_LAYOUTS = {
 export type DropzoneLayout = (typeof DROPZONE_LAYOUTS)[keyof typeof DROPZONE_LAYOUTS];
 
 /**
- * A file upload area that accepts drops and clicks, validates files and can upload them. Use
- * `<et-dropzone>` inside `et-form-field`.
+ * Accepts files by drop or file picker, validates them and handles uploads. Project `et-label` and
+ * `et-hint` directly into `<et-dropzone>`.
  */
 @Component({
   selector: 'et-dropzone',

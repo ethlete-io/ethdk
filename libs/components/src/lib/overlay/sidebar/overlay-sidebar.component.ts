@@ -7,8 +7,8 @@ import { OVERLAY_HEADER_TEMPLATE_TOKEN } from '../overlay-header-template.direct
 import { injectSidebarOverlay } from './sidebar-overlay';
 
 /**
- * A sidebar layout for an overlay: a navigation list next to the active page. Use
- * `<et-overlay-sidebar>` with `et-overlay-sidebar-page` children.
+ * Displays projected sidebar content beside the overlay router outlet when the pane is wide
+ * enough. Project that content directly into `<et-overlay-sidebar>`.
  */
 @Component({
   selector: 'et-overlay-sidebar',

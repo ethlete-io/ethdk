@@ -3,8 +3,7 @@ import { KickPlayerParamsDirective } from './headless/kick-player-params.directi
 import { KICK_PLAYER_TOKEN, KickPlayerDirective } from './headless/kick-player.directive';
 
 /**
- * The Kick channel player itself, as rendered inside a slot or the picture-in-picture window. Use
- * `<et-kick-player>` with `channel`.
+ * Embeds a Kick stream by `channel` and accepts a `muted` option.
  */
 @Component({
   selector: 'et-kick-player',

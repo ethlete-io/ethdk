@@ -5,7 +5,7 @@ import { MENU_ERROR_CODES } from '../menu-errors';
 import { MenuDirective } from './menu.directive';
 
 /**
- * Opens its `[etMenu]` at the pointer on right click or long press instead of on a button click.
+ * Opens or repositions the root menu at the coordinates of a `contextmenu` event.
  */
 @Directive({
   selector: '[etMenuContextTrigger]',

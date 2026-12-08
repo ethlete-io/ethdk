@@ -6,7 +6,8 @@ import { SelectDirective, SelectListboxDirective, SelectViewportDirective } from
 import { SELECT_SPRING } from './select-spring';
 
 /**
- * The dropdown panel of an `et-select` that lists its options, with search and load more.
+ * Provides a scrollable listbox for projected options and a separate slot for
+ * `[etSelectPanelExtras]`.
  */
 @Component({
   selector: 'et-select-panel',

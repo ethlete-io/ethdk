@@ -3,7 +3,7 @@ import { STREAM_PLAYER_PARAMS_TOKEN, StreamPlayerParams } from '../../../stream-
 import { streamSizeAttribute } from '../../../stream-size';
 
 /**
- * Holds the inputs of a TikTok video player: `videoId`, size and playback options.
+ * Holds the TikTok embed's `videoId`, `width` and `height` inputs.
  */
 @Directive({
   providers: [{ provide: STREAM_PLAYER_PARAMS_TOKEN, useExisting: TikTokPlayerParamsDirective }],

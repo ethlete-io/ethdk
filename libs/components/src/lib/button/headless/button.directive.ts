@@ -29,8 +29,8 @@ export type ButtonLoadingSource = {
 };
 
 /**
- * Headless button behavior: `disabled`, `loading`, `progress` and `pressed` state with the
- * matching ARIA attributes, without any styling.
+ * Manages disabled, loading and pressed states and their ARIA attributes, and exposes progress for
+ * a separate indicator.
  */
 @Directive({
   selector: '[etButton]',

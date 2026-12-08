@@ -5,7 +5,8 @@ import { hitsInteractiveElement } from './interactive-element';
 let uniqueIdCounter = 0;
 
 /**
- * The label of a control inside `et-form-field`, associated with it.
+ * Labels the associated form control and adds a marker when it is required. Clicking the label
+ * activates the control.
  */
 @Component({
   selector: 'et-label',

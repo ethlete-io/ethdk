@@ -4,7 +4,7 @@ import { injectOverlaySurfaceContext } from '../form-field/headless';
 import { injectDateTimeLabels } from '../../forms/date-time/date-time-labels';
 
 /**
- * The calendar panel the date inputs open, usable on its own in a dialog.
+ * Provides a labelled dialog surface for projected date or time picker content.
  */
 @Component({
   selector: 'et-date-picker-panel',

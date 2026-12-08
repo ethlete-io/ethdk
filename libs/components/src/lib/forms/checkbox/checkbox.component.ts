@@ -16,8 +16,8 @@ import { ACCESSIBLE_NAME_INPUTS } from '../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
 /**
- * A checkbox form control with a label and indeterminate state. Use `<et-checkbox>` with `ngModel`
- * or a form control.
+ * Renders checked and indeterminate marks for a checkbox form control. Supply an accessible name
+ * through `aria-label` or an external label referenced by `aria-labelledby`.
  */
 @Component({
   selector: 'et-checkbox',

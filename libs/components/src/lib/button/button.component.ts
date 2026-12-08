@@ -23,8 +23,8 @@ const PRESSED_VARIANT_MAP: Record<ButtonVariant, ButtonVariant> = {
 };
 
 /**
- * The default button: filled, outlined or text variants in several sizes, with loading and pressed
- * states and an optional icon. Put it on a `button` or `a` as `et-button`.
+ * Styles a button or link with `filled`, `outline`, `tonal` or `transparent` variants, loading and
+ * pressed states, and an optional icon. Apply `et-button` to a `button` or `a`.
  */
 @Component({
   selector: '[et-button]',

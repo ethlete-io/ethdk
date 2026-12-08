@@ -5,7 +5,8 @@ import { OVERLAY_REF } from '../overlay-ref';
 import { injectOverlayRouter } from './overlay-router';
 
 /**
- * Renders the header template of the active overlay route.
+ * Displays the active overlay route's header template and animates header changes during
+ * navigation.
  */
 @Component({
   selector: 'et-overlay-route-header-template-outlet',

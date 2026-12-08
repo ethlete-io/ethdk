@@ -10,8 +10,8 @@ import { ACCESSIBLE_NAME_INPUTS } from '../../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../../form-field/headless/field-state-control.directive';
 
 /**
- * A group of `et-radio`s where one value is selected, laid out by `orientation`. Use it inside
- * `et-form-field`.
+ * Lets the user select one value from projected `et-radio` options and lays them out by
+ * `orientation`. Project `et-label` and `et-hint` directly into `<et-radio-group>`.
  */
 @Component({
   selector: 'et-radio-group',

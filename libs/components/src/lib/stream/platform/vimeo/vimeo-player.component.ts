@@ -3,8 +3,7 @@ import { VimeoPlayerParamsDirective } from './headless/vimeo-player-params.direc
 import { VIMEO_PLAYER_TOKEN, VimeoPlayerDirective } from './headless/vimeo-player.directive';
 
 /**
- * The Vimeo video player itself, as rendered inside a slot or the picture-in-picture window. Use
- * `<et-vimeo-player>` with `videoId`.
+ * Embeds a Vimeo video identified by `videoId` with an optional `startTime`.
  */
 @Component({
   selector: 'et-vimeo-player',

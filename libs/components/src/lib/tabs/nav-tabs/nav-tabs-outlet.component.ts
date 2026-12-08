@@ -2,7 +2,7 @@ import { Component, ViewEncapsulation } from '@angular/core';
 import { NavTabsOutletDirective } from './headless/nav-tabs-outlet.directive';
 
 /**
- * The area where `et-nav-tabs` renders the page of the active route.
+ * Wraps a projected router outlet in a tab panel labelled by the active nav tab.
  */
 @Component({
   selector: 'et-nav-tabs-outlet',

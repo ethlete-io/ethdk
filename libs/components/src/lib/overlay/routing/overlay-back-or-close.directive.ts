@@ -9,8 +9,8 @@ export const OVERLAY_BACK_OR_CLOSE_TOKEN = new InjectionToken<OverlayBackOrClose
 );
 
 /**
- * Makes the host a button that goes back one page in an overlay router and closes the overlay on
- * the first page.
+ * Apply to a button that goes back in the overlay router or closes the overlay when there is no
+ * previous history entry.
  */
 @Directive({
   selector: '[etOverlayBackOrClose]',

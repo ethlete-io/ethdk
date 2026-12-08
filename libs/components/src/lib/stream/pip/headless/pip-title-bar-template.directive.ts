@@ -1,7 +1,8 @@
 import { Directive, TemplateRef, inject } from '@angular/core';
 
 /**
- * Provides the title bar template of a picture-in-picture window.
+ * Supplies a custom title bar by applying `etPipTitleBar` to an `ng-template` inside a
+ * picture-in-picture window.
  */
 @Directive({
   selector: 'ng-template[etPipTitleBar]',

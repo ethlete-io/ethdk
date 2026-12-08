@@ -6,7 +6,7 @@ import { OverlayHeaderTemplateDirective } from '../overlay-header-template.direc
 import { OverlayMainDirective } from '../overlay-main.directive';
 
 /**
- * One page of an `et-overlay-sidebar`, with its own header and body templates.
+ * Renders the collapsed sidebar as a routed page with its supplied header and body templates.
  */
 @Component({
   selector: 'et-overlay-sidebar-page',

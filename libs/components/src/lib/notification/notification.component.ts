@@ -29,8 +29,8 @@ import { injectNotificationManagerConfig, resolveNotificationStatusIcon } from '
 import { injectNotificationLabels } from './notification-labels';
 
 /**
- * The default toast shown by the notification manager: an icon, text and optional action that
- * dismisses itself. Open one through the manager, not directly in a template.
+ * Renders a toast with a status icon, message and optional actions. Open it through the
+ * notification manager to configure its auto-dismiss duration.
  */
 @Component({
   selector: 'et-notification',

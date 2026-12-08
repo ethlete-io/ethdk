@@ -2,8 +2,7 @@ import { Component, ViewEncapsulation } from '@angular/core';
 import { SplitButtonDirective } from './headless';
 
 /**
- * A button with a main action and an attached menu trigger for related actions, styled like
- * `et-button`.
+ * Groups and styles a projected main action and a separately wired menu trigger.
  */
 @Component({
   selector: 'et-split-button',

@@ -7,7 +7,8 @@ import { ScrollableDirective } from './scrollable.directive';
 import { ScrollableNavigation } from './scrollable.types';
 
 /**
- * The navigation controls of an `et-scrollable`: its buttons and edge masks together.
+ * Renders navigation dots that indicate the active scrollable child and scroll to the chosen child
+ * on click.
  */
 @Component({
   selector: 'et-scrollable-navigation, [et-scrollable-navigation]',

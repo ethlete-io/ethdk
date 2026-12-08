@@ -3,8 +3,7 @@ import { NotificationRef } from '../notification-ref';
 import { NotificationStackDirective } from './notification-stack.directive';
 
 /**
- * Headless wrapper of one notification in the stack, bound to its `ref`, that handles its enter
- * and leave.
+ * Registers the host element with the notification stack using the ID from its `ref`.
  */
 @Directive({
   selector: '[etNotificationItem]',

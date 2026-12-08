@@ -5,7 +5,7 @@ import { SELECT_ERROR_CODES } from '../select-errors';
 import { SelectDirective } from './select.directive';
 
 /**
- * The element that opens a select and shows its current value.
+ * Connects a host element to the select's opening, keyboard and accessibility behavior.
  */
 @Directive({
   selector: '[etSelectTrigger]',

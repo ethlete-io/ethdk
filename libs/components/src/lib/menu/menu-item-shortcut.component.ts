@@ -1,7 +1,8 @@
 import { Component, ViewEncapsulation } from '@angular/core';
 
 /**
- * The keyboard shortcut hint shown at the end of an `et-menu` item.
+ * Displays a projected keyboard shortcut hint at the end of a menu item and hides it from
+ * assistive technology.
  */
 @Component({
   selector: 'et-menu-item-shortcut',

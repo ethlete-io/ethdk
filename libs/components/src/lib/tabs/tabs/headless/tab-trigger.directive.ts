@@ -1,7 +1,7 @@
 import { Directive, input } from '@angular/core';
 
 /**
- * The button that selects a tab panel of a tab group.
+ * Associates a tab trigger with its panel through `aria-controls`.
  */
 @Directive({
   selector: '[etTabTrigger]',

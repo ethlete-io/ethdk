@@ -10,7 +10,8 @@ import { injectStreamConsentConfig } from './stream-consent-config';
 let nextHeadingId = 0;
 
 /**
- * The consent screen shown in place of a stream player until the user agrees to load it.
+ * Prompts the user to allow third-party stream playback and offers a settings button when the
+ * consent provider supports it.
  */
 @Component({
   selector: 'et-stream-consent',

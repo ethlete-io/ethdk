@@ -5,7 +5,8 @@ import { ACCESSIBLE_NAME_INPUTS } from '../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
 /**
- * A toggle switch form control with a label. Use `<et-switch>` with `ngModel` or a form control.
+ * Renders a track and thumb for a boolean form control. Supply an accessible name through
+ * `aria-label` or an external label referenced by `aria-labelledby`.
  */
 @Component({
   selector: 'et-switch',

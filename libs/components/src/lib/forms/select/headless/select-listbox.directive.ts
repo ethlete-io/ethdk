@@ -5,7 +5,7 @@ import { SELECT_ERROR_CODES } from '../select-errors';
 import { SelectDirective } from './select.directive';
 
 /**
- * The listbox of a select that holds its options and handles their keyboard navigation.
+ * Registers a select's listbox and supplies its accessible name and multiselect state.
  */
 @Directive({
   selector: '[etSelectListbox]',

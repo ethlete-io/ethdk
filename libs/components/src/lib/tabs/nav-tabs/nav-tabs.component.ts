@@ -10,8 +10,8 @@ import { TAB_SIZES, TabSize } from '../tab-sizes';
 import { NavTabsDirective } from './headless/nav-tabs.directive';
 
 /**
- * A tab bar whose tabs are routes, with the routed page rendered below. Use `<et-nav-tabs>` with
- * `et-nav-tab-link` children.
+ * Displays projected route links in a scrollable tab bar and tracks the active route. Place a
+ * router outlet where the routed page should render.
  */
 @Component({
   selector: 'et-nav-tabs',

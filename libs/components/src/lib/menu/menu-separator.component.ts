@@ -1,7 +1,7 @@
 import { Component, ViewEncapsulation } from '@angular/core';
 
 /**
- * A divider line between groups of items in an `et-menu`.
+ * Renders a horizontal divider between menu items with `separator` semantics.
  */
 @Component({
   selector: 'et-menu-separator',

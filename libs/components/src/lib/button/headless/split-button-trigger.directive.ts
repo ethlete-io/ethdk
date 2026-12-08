@@ -5,7 +5,8 @@ import { SPLIT_BUTTON_ERROR_CODES } from './split-button-errors';
 import { SplitButtonDirective } from './split-button.directive';
 
 /**
- * Marks the button of an `[etSplitButton]` that opens its menu of further actions.
+ * Registers the menu trigger with its `[etSplitButton]` and aligns the menu to the trigger's end
+ * edge.
  */
 @Directive({
   selector: '[etSplitButtonTrigger]',

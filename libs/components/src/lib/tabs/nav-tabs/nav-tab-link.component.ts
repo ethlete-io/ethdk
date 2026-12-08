@@ -14,8 +14,8 @@ const NAV_TAB_LINK_ACTIVE_OPTIONS: IsActiveMatchOptions = {
 };
 
 /**
- * A tab of `et-nav-tabs` that links to a route. Use it as `a[et-nav-tab-link]` with a
- * `routerLink`.
+ * Renders a route link as a tab and marks it active when the route matches. Bind the destination
+ * on `a[et-nav-tab-link]`.
  */
 @Component({
   selector: 'a[et-nav-tab-link]',

@@ -12,8 +12,8 @@ import { injectStreamLabels } from '../../../stream-labels';
 export const SOOP_PLAYER_TOKEN = new InjectionToken<SoopPlayerDirective>('SOOP_PLAYER_TOKEN');
 
 /**
- * Headless SOOP stream or video player: loads the embed and exposes the playback controls and
- * state through the stream player API.
+ * Loads a SOOP live or recorded video iframe and exposes its loading and readiness state and a
+ * retry operation.
  */
 @Directive({
   providers: [

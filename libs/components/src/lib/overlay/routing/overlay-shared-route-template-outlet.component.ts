@@ -3,7 +3,7 @@ import { Component, ViewEncapsulation, inject } from '@angular/core';
 import { OVERLAY_ROUTER_OUTLET_TOKEN } from './overlay-router-outlet.component';
 
 /**
- * Renders the shared route template that several overlay routes reuse.
+ * Displays the shared template supplied by the enclosing overlay router outlet.
  */
 @Component({
   selector: 'et-overlay-shared-route-template-outlet',

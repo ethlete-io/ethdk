@@ -31,7 +31,7 @@ import {
 } from './tools/multi-language-rich-text-editor-language.provider';
 
 /**
- * A rich text editor with one tab per language, bound to a value per language. Use
+ * Edits a separate value for each language selected from the toolbar menu. Use
  * `<et-multi-language-rich-text-editor>` inside `et-form-field`.
  */
 @Component({

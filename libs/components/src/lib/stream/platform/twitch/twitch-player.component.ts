@@ -3,8 +3,7 @@ import { TwitchPlayerParamsDirective } from './headless/twitch-player-params.dir
 import { TWITCH_PLAYER_TOKEN, TwitchPlayerDirective } from './headless/twitch-player.directive';
 
 /**
- * The Twitch channel or video player itself, as rendered inside a slot or the picture-in-picture
- * window. Use `<et-twitch-player>` with `src`.
+ * Embeds a Twitch channel or video from `src`, with optional chat and autoplay.
  */
 @Component({
   selector: 'et-twitch-player',

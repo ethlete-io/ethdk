@@ -7,7 +7,7 @@ import { PIP_ENTRY_TOKEN } from './pip-entry.token';
 import { PipWindowComponent } from '../pip-window.component';
 
 /**
- * Makes the host a button that closes a picture-in-picture window or stream.
+ * Apply to a button to exit picture-in-picture for a single entry or the whole window.
  */
 @Directive({
   selector: '[etPipClose]',

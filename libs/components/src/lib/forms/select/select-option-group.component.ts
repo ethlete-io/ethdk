@@ -3,7 +3,8 @@ import { createComponentId } from '@ethlete/core';
 import { SelectOptionGroupDirective } from './headless';
 
 /**
- * A labelled group of options inside an `et-select`.
+ * Groups projected select options under a visible label and uses that label as the group's
+ * accessible name.
  */
 @Component({
   selector: 'et-select-option-group',

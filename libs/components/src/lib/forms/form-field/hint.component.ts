@@ -2,7 +2,7 @@ import { Component, DestroyRef, inject, ViewEncapsulation } from '@angular/core'
 import { FORM_FIELD_TOKEN, HintComponentBase } from './headless';
 
 /**
- * Short helper text for a control inside `et-form-field`.
+ * Supplies help text that a form field can reference in its control's accessible description.
  */
 @Component({
   selector: 'et-hint',

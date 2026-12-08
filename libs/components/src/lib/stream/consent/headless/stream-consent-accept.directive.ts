@@ -2,7 +2,7 @@ import { Directive, inject } from '@angular/core';
 import { STREAM_CONSENT_TOKEN } from './stream-consent.directive';
 
 /**
- * Makes the host a button that grants consent so the stream player behind it can load.
+ * Apply to a button to grant stream consent on click.
  */
 @Directive({
   selector: '[etStreamConsentAccept]',

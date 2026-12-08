@@ -67,8 +67,8 @@ const valuesEqual = (a: unknown, b: unknown) => {
 };
 
 /**
- * Headless file dropzone form control: the selected files as `value`, drag state and validation,
- * without styling.
+ * Handles file selection, drag state and validation, and stores uploaded or existing values in
+ * `value`.
  */
 @Directive({
   selector: '[etDropzone]',

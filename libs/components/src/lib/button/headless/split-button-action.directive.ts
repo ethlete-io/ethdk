@@ -4,7 +4,7 @@ import { SPLIT_BUTTON_ERROR_CODES } from './split-button-errors';
 import { SplitButtonDirective } from './split-button.directive';
 
 /**
- * Marks the main action button of an `[etSplitButton]`.
+ * Registers the projected main action with its `[etSplitButton]`.
  */
 @Directive({
   selector: '[etSplitButtonAction]',

@@ -3,8 +3,7 @@ import { FacebookPlayerParamsDirective } from './headless/facebook-player-params
 import { FACEBOOK_PLAYER_TOKEN, FacebookPlayerDirective } from './headless/facebook-player.directive';
 
 /**
- * The Facebook video player itself, as rendered inside a slot or the picture-in-picture window.
- * Use `<et-facebook-player>` with `videoId`.
+ * Embeds a Facebook video identified by `videoId` and accepts `width` and `height`.
  */
 @Component({
   selector: 'et-facebook-player',

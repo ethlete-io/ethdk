@@ -8,7 +8,8 @@ import { injectSliderLabels } from '../../forms/slider/slider-labels';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
 /**
- * A slider with two thumbs to pick a range. Use `<et-range-slider>` inside `et-form-field`.
+ * Lets the user pick a range with two thumbs and supports custom thumb labels and tick marks.
+ * Project `et-label` and `et-hint` directly into `<et-range-slider>`.
  */
 @Component({
   selector: 'et-range-slider',

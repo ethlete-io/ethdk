@@ -3,7 +3,7 @@ import { createComponentId } from '@ethlete/core';
 import { MENU_SELECTION_GROUP_TOKEN } from './headless';
 
 /**
- * A non-interactive heading that labels a group of items in an `et-menu`.
+ * Renders a menu group heading and registers it as the accessible label of a selection group.
  */
 @Component({
   selector: 'et-menu-group-label',

@@ -9,7 +9,7 @@ import { OVERLAY_REF, OverlayRef } from './overlay-ref';
 export const OVERLAY_HEADER_TOKEN = new InjectionToken<OverlayHeaderDirective>('OVERLAY_HEADER_TOKEN');
 
 /**
- * Marks the header of an overlay, for its title and close button. Use `et-overlay-header`.
+ * Styles the title and controls at the top of an overlay. Place it inside `et-overlay-main`.
  */
 @Directive({
   selector: '[etOverlayHeader], et-overlay-header',

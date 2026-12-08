@@ -11,8 +11,7 @@ import { injectStreamLabels } from '../../../stream-labels';
 export const DAILYMOTION_PLAYER_TOKEN = new InjectionToken<DailymotionPlayerDirective>('DAILYMOTION_PLAYER_TOKEN');
 
 /**
- * Headless Dailymotion video player: loads the embed and exposes the playback controls and state
- * through the stream player API.
+ * Loads the Dailymotion iframe and exposes its loading and readiness state and a retry operation.
  */
 @Directive({
   providers: [

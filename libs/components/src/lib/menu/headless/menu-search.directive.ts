@@ -21,8 +21,7 @@ import { MenuScrollbarComponent } from '../menu-scrollbar.component';
 import { MenuDirective } from './menu.directive';
 
 /**
- * Turns an input inside a menu into a search field that filters the items, with `loading` and
- * `error` states.
+ * Exposes a menu input's `query`, `loading` and `error` state so the caller can filter its items.
  */
 @Directive({
   selector: 'input[etMenuSearch]',

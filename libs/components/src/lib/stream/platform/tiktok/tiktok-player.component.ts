@@ -3,8 +3,7 @@ import { TikTokPlayerParamsDirective } from './headless/tiktok-player-params.dir
 import { TIKTOK_PLAYER_TOKEN, TikTokPlayerDirective } from './headless/tiktok-player.directive';
 
 /**
- * The TikTok video player itself, as rendered inside a slot or the picture-in-picture window. Use
- * `<et-tiktok-player>` with `videoId`.
+ * Embeds a TikTok video identified by `videoId` and accepts `width` and `height`.
  */
 @Component({
   selector: 'et-tiktok-player',

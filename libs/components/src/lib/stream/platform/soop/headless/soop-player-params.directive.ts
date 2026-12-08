@@ -4,8 +4,7 @@ import { STREAM_PLAYER_PARAMS_TOKEN, StreamPlayerParams } from '../../../stream-
 import { streamSizeAttribute } from '../../../stream-size';
 
 /**
- * Holds the inputs of a SOOP stream or video player: `userId` or `videoId`, size and playback
- * options.
+ * Holds the SOOP embed's source (`userId` or `videoId`), `width` and `height`.
  */
 @Directive({
   providers: [{ provide: STREAM_PLAYER_PARAMS_TOKEN, useExisting: SoopPlayerParamsDirective }],

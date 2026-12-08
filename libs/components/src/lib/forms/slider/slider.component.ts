@@ -12,7 +12,8 @@ import { SliderDirective, SliderThumbDirective, SliderThumbLabelContext, SliderT
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
 /**
- * A slider to pick a number on a scale. Use `<et-slider>` inside `et-form-field`.
+ * Lets the user pick a number with one thumb and supports custom thumb labels and tick marks.
+ * Project `et-label` and `et-hint` directly into `<et-slider>`.
  */
 @Component({
   selector: 'et-slider',

@@ -9,7 +9,7 @@ import { OVERLAY_REF, OverlayRef } from './overlay-ref';
 export const OVERLAY_MAIN_TOKEN = new InjectionToken<OverlayMainDirective>('OVERLAY_MAIN_TOKEN');
 
 /**
- * Marks the main region of an overlay. It scrolls by itself when `enabled`. Use `et-overlay-main`.
+ * Makes the host the overlay's scrollable layout region when `enabled` is true.
  */
 @Directive({
   selector: '[etOverlayMain], et-overlay-main',

@@ -36,8 +36,8 @@ const WINDOW_CONTROL_BUTTON_SPINNER_CONFIG: Record<WindowControlButtonSize, { di
   };
 
 /**
- * A minimize, maximize, restore or close button for window chrome. Pick the action with `kind`.
- * Put it on a `button` as `et-window-control-button`.
+ * Styles a button for window chrome with `default` or `close` styling selected by `kind`. Supply
+ * the icon and bind the window action to the button's click.
  */
 @Component({
   selector: '[et-window-control-button]',

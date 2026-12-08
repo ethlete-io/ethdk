@@ -2,7 +2,7 @@ import { computed, Directive, inject } from '@angular/core';
 import { SELECTION_LIST_TOKEN } from './selection-list.tokens';
 
 /**
- * The control element of an option of a selection list, such as its radio or checkbox.
+ * Toggles all options in a selection list and exposes checked or mixed checkbox state.
  */
 @Directive({
   selector: '[etSelectionListControl]',

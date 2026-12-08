@@ -3,8 +3,7 @@ import { DailymotionPlayerParamsDirective } from './headless/dailymotion-player-
 import { DAILYMOTION_PLAYER_TOKEN, DailymotionPlayerDirective } from './headless/dailymotion-player.directive';
 
 /**
- * The Dailymotion video player itself, as rendered inside a slot or the picture-in-picture window.
- * Use `<et-dailymotion-player>` with `videoId`.
+ * Embeds a Dailymotion video identified by `videoId` with an optional `startTime`.
  */
 @Component({
   selector: 'et-dailymotion-player',

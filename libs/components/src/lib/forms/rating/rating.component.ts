@@ -11,7 +11,8 @@ import { ACCESSIBLE_NAME_INPUTS } from '../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
 /**
- * A star rating form control. Use `<et-rating>` inside `et-form-field`.
+ * Displays a rating as stars and can accept half steps through `allowHalf`. Project `et-label` and
+ * `et-hint` directly into `<et-rating>`.
  */
 @Component({
   selector: 'et-rating',

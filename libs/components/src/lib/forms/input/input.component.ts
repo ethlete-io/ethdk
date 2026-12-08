@@ -4,7 +4,8 @@ import { TEXT_FIELD_CONTROL_INPUTS } from '../form-field/headless/text-field-con
 import { InputDirective } from './headless';
 
 /**
- * A text input form control. Use `<et-input>` inside `et-form-field`.
+ * Wraps a native input with configurable type, autocomplete and text alignment. Place `<et-input>`
+ * inside `et-form-field`.
  */
 @Component({
   selector: 'et-input',

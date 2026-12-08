@@ -21,8 +21,8 @@ import { CalendarComparisonBandStylesComponent } from './calendar-comparison-ban
 import { CalendarWeekNumbersStylesComponent } from './calendar-week-numbers-styles.component';
 
 /**
- * A calendar to pick a date, a date range or several dates, with day, month and year views and
- * week numbers. Place `<et-calendar>` and bind `value`, `rangeValue` or `multipleValue`.
+ * Renders day, month and year grids with optional week numbers. Set `mode` to `single`, `range` or
+ * `multiple` and bind `value`, `rangeValue` or `multipleValue`, respectively.
  */
 @Component({
   selector: 'et-calendar',

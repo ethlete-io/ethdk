@@ -21,8 +21,7 @@ import { BracketComponent } from './bracket.component';
 import { injectBracketConfig } from './bracket.config';
 
 /**
- * Loading placeholder for one bracket match cell, shown by `et-bracket` while its source is
- * loading.
+ * Renders the two participant placeholders for a match in `et-bracket-skeleton`.
  */
 @Component({
   selector: 'et-bracket-skeleton-match',
@@ -43,8 +42,7 @@ export class BracketSkeletonMatchComponent<TRoundData = unknown, TMatchData = un
 }
 
 /**
- * Loading placeholder for the final match of a bracket, shown by `et-bracket` while its source is
- * loading.
+ * Renders a title and two participant placeholders for the final match in `et-bracket-skeleton`.
  */
 @Component({
   selector: 'et-bracket-skeleton-final-match',
@@ -66,8 +64,7 @@ export class BracketSkeletonFinalMatchComponent<TRoundData = unknown, TMatchData
 }
 
 /**
- * Loading placeholder for a bracket round header, shown by `et-bracket` while its source is
- * loading.
+ * Reserves space for a round title in `et-bracket-skeleton`.
  */
 @Component({
   selector: 'et-bracket-skeleton-round-header',
@@ -97,8 +94,8 @@ class BracketSkeletonSectionTitleComponent {
 }
 
 /**
- * Loading placeholder for the connector that continues a bracket column, shown by `et-bracket`
- * while its source is loading.
+ * Reserves space in `et-bracket-skeleton` for the indicator that participants advance to the next
+ * stage.
  */
 @Component({
   selector: 'et-bracket-skeleton-continue',

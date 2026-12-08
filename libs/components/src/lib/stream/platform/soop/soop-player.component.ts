@@ -3,8 +3,7 @@ import { SoopPlayerParamsDirective } from './headless/soop-player-params.directi
 import { SOOP_PLAYER_TOKEN, SoopPlayerDirective } from './headless/soop-player.directive';
 
 /**
- * The SOOP stream or video player itself, as rendered inside a slot or the picture-in-picture
- * window. Use `<et-soop-player>` with `userId` or `videoId`.
+ * Embeds a SOOP live stream by `userId` or a recording by `videoId`.
  */
 @Component({
   selector: 'et-soop-player',

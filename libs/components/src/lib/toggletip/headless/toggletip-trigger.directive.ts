@@ -5,7 +5,8 @@ import { TOGGLETIP_ERROR_CODES } from '../toggletip-errors';
 import { ToggletipDirective } from './toggletip.directive';
 
 /**
- * Opens its toggletip on click and gives the host the matching ARIA attributes.
+ * Keeps the button's pressed state in sync with the toggletip and prevents an inactive button from
+ * opening it.
  */
 @Directive({
   selector: '[etToggletipTrigger]',

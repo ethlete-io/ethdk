@@ -11,7 +11,8 @@ const toActionSlot = (value: NotificationActionSlot | ''): NotificationActionSlo
     : NOTIFICATION_ACTION_SLOTS.PRIMARY;
 
 /**
- * Marks the element of a notification that holds its action, such as an undo button.
+ * Runs a notification's primary action when clicked. Set `etNotificationAction` to `secondary` to
+ * run the secondary action.
  */
 @Directive({
   selector: '[etNotificationAction]',

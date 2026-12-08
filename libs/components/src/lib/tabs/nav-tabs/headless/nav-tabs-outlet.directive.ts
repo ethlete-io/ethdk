@@ -7,7 +7,7 @@ import { injectNavTabsRegistry } from './nav-tabs-registry';
 let nextOutletId = 0;
 
 /**
- * The outlet in which the routed page of the active `[etNavTabs]` link renders.
+ * Gives a routed content region `tabpanel` semantics and labels it with the active tab.
  */
 @Directive({
   selector: '[etNavTabsOutlet]',

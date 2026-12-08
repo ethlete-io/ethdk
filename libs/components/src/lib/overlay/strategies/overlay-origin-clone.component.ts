@@ -2,8 +2,7 @@ import { Component, ViewEncapsulation, inject } from '@angular/core';
 import { AnimatedLifecycleDirective } from '@ethlete/core';
 
 /**
- * Renders a clone of the trigger element that an overlay animates from. Used by the overlay
- * strategies, not placed by hand.
+ * Hosts the cloned origin element during a fullscreen overlay transition.
  */
 @Component({
   selector: 'et-overlay-origin-clone',

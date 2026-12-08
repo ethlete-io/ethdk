@@ -1,7 +1,8 @@
 import { Component, ViewEncapsulation } from '@angular/core';
 
 /**
- * The toolbar of an `et-grid-item` that holds its drag handle and actions.
+ * Projects grid-item actions into a toolbar and stops pointer-down events there from starting a
+ * tile drag.
  */
 @Component({
   selector: 'et-grid-item-toolbar, [et-grid-item-toolbar]',
