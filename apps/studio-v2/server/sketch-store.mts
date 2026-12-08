@@ -18,6 +18,7 @@ import {
   pickDirection,
   readJson,
   roundOf,
+  SDK_MERGED_DIR,
   SDK_PRODUCT,
   type SketchJson,
   sketchDirOf,
@@ -33,7 +34,7 @@ import { writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
-import { mergedPartFileOf } from './merged-parts.mts';
+import { mergedPartFileOf, mergedSdkFileOf } from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
 import { clippedOf, recordClipped, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
@@ -345,7 +346,10 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
    * The cell of a changed direction re-imports it on the event instead.
    */
   resolveId(id, importer) {
-    return mergedPartFileOf(designRootOf(projectRoot), id, importer);
+    return (
+      mergedPartFileOf(designRootOf(projectRoot), id, importer) ??
+      (sdkRoot ? mergedSdkFileOf(join(designRootOf(sdkRoot), SDK_PRODUCT, SDK_MERGED_DIR), id) : null)
+    );
   },
   hotUpdate: {
     order: 'post',

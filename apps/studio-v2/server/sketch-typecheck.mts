@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assetFileOf } from './project-assets.mts';
-import { SDK_PRODUCT } from './sketch-actions.mts';
+import { designRootOf, SDK_MERGED_DIR, SDK_PRODUCT, sdkRootOf } from './sketch-actions.mts';
 
 const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const tsgo = join(workspaceRoot, 'node_modules', '.bin', 'tsgo');
@@ -35,6 +35,13 @@ const pathsRootOf = (productDir: string | null) => {
   const sdkRoot = productDir?.endsWith(SDK_DIR) ? productDir.slice(0, -SDK_DIR.length) : null;
 
   return sdkRoot && existsSync(join(sdkRoot, 'tsconfig.base.json')) ? sdkRoot : workspaceRoot;
+};
+
+const sdkMergedPaths = () => {
+  const sdkRoot = sdkRootOf();
+  const mergedDir = sdkRoot && join(designRootOf(sdkRoot), SDK_PRODUCT, SDK_MERGED_DIR);
+
+  return mergedDir ? { '@design-sdk/*': [join(mergedDir, '*', 'direction.component.ts')] } : {};
 };
 
 const productDirOf = (file: string) => {
@@ -82,6 +89,7 @@ const productTypeErrorsOf = (files: string[], productDir: string | null): Map<st
           paths: {
             ...sdkPaths(pathsRootOf(productDir)),
             ...(productDir ? { '@design/*': [join(productDir, '*', 'direction.component.ts')] } : {}),
+            ...sdkMergedPaths(),
             '*': [join(workspaceRoot, 'node_modules', '*')],
           },
         },

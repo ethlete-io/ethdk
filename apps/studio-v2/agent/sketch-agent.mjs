@@ -42,7 +42,7 @@ import {
 } from '../server/sketch-actions.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
-import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
+import { importLineOf, mergedNamesOf, mergedPartsOf, sdkImportLineOf } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 import {
   buildsOnSdk,
@@ -653,10 +653,13 @@ function sdkSketchesFor({ designRoot, product, project }) {
 /** @param {NonNullable<SketchJson['sdkMerged']>} sdkMerged */
 const sdkMergedTextOf = (sdkMerged) => {
   const sdkRoot = sdkRootOf();
-  const file = sdkRoot
-    ? ` in ${join(designRootOf(sdkRoot), SDK_PRODUCT, SDK_MERGED_DIR, sdkMerged.target, DIRECTION_ENTRY)}`
-    : '';
-  return `The SDK change ${SDK_PRODUCT}/${sdkMerged.sketch} is merged as merged-v2 ${sdkMerged.target}${file}`;
+  const file = sdkRoot && join(designRootOf(sdkRoot), SDK_PRODUCT, SDK_MERGED_DIR, sdkMerged.target, DIRECTION_ENTRY);
+  const importLine = file && sdkImportLineOf(file, sdkMerged.target);
+  return (
+    `The SDK change ${SDK_PRODUCT}/${sdkMerged.sketch} is merged as merged-v2 ${sdkMerged.target}` +
+    (file ? ` in ${file}` : '') +
+    (importLine ? `; the after direction uses it with ${importLine}` : '')
+  );
 };
 
 /** @param {WorkOptions} options */

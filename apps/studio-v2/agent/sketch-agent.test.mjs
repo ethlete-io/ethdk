@@ -1084,3 +1084,65 @@ test('ready --product sdk checks theme tokens and types against the SDK root and
   assert.equal(passed.status, 0, passed.stderr);
   assert.equal(readJson(sketchFile).status, 'ready');
 });
+
+function mergeSdkButton(t) {
+  const sdkRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sdk-root-')));
+  t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
+  const opened = openSdkChange(t, sdkRoot);
+  const identity = {
+    designRoot: opened.sdkDesign,
+    product: 'sdk',
+    sketch: 'components-button',
+    write: writeFileMaking,
+  };
+  assert.deepEqual(pickDirection({ ...identity, direction: 'b' }), { ok: true });
+  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
+  return { ...opened, sdkRoot };
+}
+
+test('the sdkMerged line names the @design-sdk import of the merged SDK component', (t) => {
+  const { project, sdkRoot } = mergeSdkButton(t);
+
+  const line = runWith(project, { STUDIO_V2_SDK: sdkRoot }, 'open', '--product', product)
+    .stdout.split('\n')
+    .find((entry) => entry.includes('merged-v2 components/button'));
+
+  assert.ok(line?.includes("import SdkButton from '@design-sdk/components/button'; imports: [SdkButton]"), line);
+});
+
+test('an after direction importing @design-sdk/components/<name> resolves in vite and passes the typecheck', async (t) => {
+  const { project, designRoot, sdkRoot, sdkDesign } = mergeSdkButton(t);
+  const after = join(sketchDirOf(designRoot, product, 'components-produktkachel'), 'a', DIRECTION_ENTRY);
+  writeFileSync(
+    after,
+    readFileSync(after, 'utf8')
+      .replace(
+        "from '@ethlete/components';",
+        "from '@ethlete/components';\nimport SdkButton from '@design-sdk/components/button';",
+      )
+      .replace('imports: [ButtonComponent, InputComponent]', 'imports: [ButtonComponent, InputComponent, SdkButton]')
+      .replace('</article>', '<et-variant-sdk-components-button-b /></article>'),
+  );
+  const env = { STUDIO_V2_PROJECT: project, STUDIO_V2_SDK: sdkRoot, STUDIO_V2_PORT: '7461' };
+  const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved))
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+  });
+  const merged = join(sdkDesign, 'sdk', 'merged-v2', 'components', 'button', DIRECTION_ENTRY);
+
+  const { createServer } = await import('vite');
+  const server = await createServer({
+    configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
+    logLevel: 'silent',
+    server: { port: 7461, host: '127.0.0.1' },
+  });
+  t.after(() => server.close());
+  const resolved = await server.environments.client.pluginContainer.resolveId('@design-sdk/components/button', after);
+  assert.equal(resolved?.id, merged);
+
+  const { typeErrorsOf } = await import('../server/sketch-typecheck.mts');
+  assert.deepEqual([...typeErrorsOf([after])], []);
+});

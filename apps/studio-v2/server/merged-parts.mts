@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 const PART_ENTRY = 'direction.component.ts';
 const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes|colorThemes)\b/u;
 const PART_IMPORT = /^@design\/([\w.-]+)\/([\w.-]+)$/u;
+const SDK_IMPORT = /^@design-sdk\/(components\/[\w.-]+)$/u;
 const SHAPE_DATA = /\s(?:d|points)\s*=\s*"([^"]{24,})"/gu;
 
 export type PartExport = {
@@ -122,6 +123,27 @@ export const mergedPartFileOf = (designRoot: string, id: string, importer: strin
   const product = path && !path.startsWith('..') ? path.split(sep)[0] : null;
 
   return match && product ? join(designRoot, product, match[1] ?? '', match[2] ?? '', PART_ENTRY) : null;
+};
+
+/** The import path a product direction uses for the merged SDK change `components/<name>`. */
+export const sdkImportPathOf = (target: string) => `@design-sdk/${target}`;
+
+/** Resolves `@design-sdk/components/<name>` to the merged SDK change in `mergedDir`; null for any other import. */
+export const mergedSdkFileOf = (mergedDir: string, id: string) => {
+  const target = SDK_IMPORT.exec(id)?.[1];
+
+  return target ? join(mergedDir, target, PART_ENTRY) : null;
+};
+
+/** The import line of the merged SDK change `components/<name>` in `file`, or null while the file is missing. */
+export const sdkImportLineOf = (file: string, target: string) => {
+  if (!existsSync(file)) return null;
+
+  const [partExport] = exportsOf(readFileSync(file, 'utf8'), `Sdk${pascalCaseOf(target.split('/')[1] ?? '')}`);
+
+  return partExport
+    ? importLineOf({ part: target, file, importPath: sdkImportPathOf(target), exports: [partExport] }, partExport)
+    : null;
 };
 
 const importsOf = (source: string, importPath: string) => {
