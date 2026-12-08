@@ -153,6 +153,16 @@ Doc defaults (Tom may change them):
 - Files: `apps/studio-v2/src/app/*`, `apps/studio-v2/agent/sketch-agent.mjs`, `apps/studio-v2/e2e/flow-03.e2e.mjs`.
 - Tom sees: on a fresh tomflix-clean copy, the film card gets the watchlist button through a note on the merged card.
 - Done: shots of the note, of before/after, and of the tree after the merge, on the copy. Starts after S4.
+- Open S5 slices, in this order (each needs a bite and a live shot on a tomflix-flow copy; no new test file):
+  - s5t: in the tree, a sub-sketch of a merged parent nests under its parent row ("pages/home · gemergt"), not at the
+    top level.
+  - s5x: test cleanup. Delete about 10 duplicate or bite-only cases: sketch-agent ready-red (3.45 s), the sketch-ready
+    case from 140, the cases of 4b57f27af2, two of the three parent/sub-sketch cases, 60e12b4f92 (keep it as a flow
+    assertion), the help-text pin, one v2-listing case, 407f96042a, named-piece rating-badge, the agent-line text pin.
+    Merge product-theme and theme-exports tests; fold merged-theme-part.test.mjs into flow-03 step 1; keep
+    sketch-write-race. Report case count and runtime before and after.
+  - s5y: the SDK lookup line searches the real `@ethlete/components` exports, not a fixed "button input" list.
+  - s5v: `create --parent` cuts sub-sketch a down to the part at once (flow 02 step 3, f60ad850d0).
 
 ### S6 Flow 03 steps 2-3: a change that touches an SDK component
 
