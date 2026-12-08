@@ -68,6 +68,11 @@ const scopeToCells = (container: Root | AtRule) => {
 
   if (scope.nodes?.length) container.append(scope);
 };
+/**
+ * Angular derives a component's id from its metadata and prototype members, so the shell's and the product's copy of one
+ * SDK component would share it: NG0912, and the renderer cache serves the product's component the shell's styles.
+ */
+const PRODUCT_SDK_SALT = "Object.defineProperty(this.prototype, 'ɵetProductSdk', { value: true });";
 // `[data-sk-frame]` is the cell frame in direction-cell.component.ts: renaming it lets the product SDK restyle the shell.
 function isolateProductSdk(code: string, id: string) {
   if (projectRoot === resolve(workspaceRoot) || !productSdkRoots.some((path) => id.startsWith(path))) return null;
@@ -90,17 +95,15 @@ function isolateProductSdk(code: string, id: string) {
     return JSON.stringify(root.toString());
   });
 
-  const components = [...code.matchAll(/ɵɵ(?:ngDeclare|define)Component\(\{[^{}]*?\btype: ([\w$]+)/gu)].map(
-    ([, type]) => type,
+  const salted = scoped.replace(
+    /^([ \t]*)(static ɵcmp = |this\.ɵcmp = )/gmu,
+    (_definition, indent: string, member: string) =>
+      member.startsWith('static')
+        ? `${indent}static { ${PRODUCT_SDK_SALT} }\n${indent}${member}`
+        : `${PRODUCT_SDK_SALT}\n${indent}${member}`,
   );
 
-  if (!changed && !components.length) return null;
-
-  // Angular derives a component's id from its metadata, so the shell's and the product's copy of one SDK component
-  // share it, and the renderer cache keyed by that id serves the product's component the shell's styles.
-  const ownIds = components.length ? `\nfor (const type of [${components.join(', ')}]) type.ɵcmp.id += '-sk';\n` : '';
-
-  return { code: scoped + ownIds, map: null };
+  return changed || salted !== scoped ? { code: salted, map: null } : null;
 }
 const sdkAliases = Object.entries(basePaths)
   .filter(([name]) => name.startsWith('@ethlete/') && !projectOwnsSdk(packageOf(name)))
@@ -142,7 +145,7 @@ export default defineConfig({
       plugins: [
         {
           // Vite keys the prebundle cache on this name: bump it when isolateProductSdk changes.
-          name: 'studio-v2-product-sdk-scope@2',
+          name: 'studio-v2-product-sdk-scope@3',
           transform: { filter: { id: /\/node_modules\/@ethlete\// }, handler: isolateProductSdk },
         },
       ],
