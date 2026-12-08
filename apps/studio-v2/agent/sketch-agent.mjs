@@ -77,6 +77,15 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 /** @typedef {{ designRoot: string; project?: string; product: string; sketch: string }} ReadyOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; direction?: string; description?: string; cost?: string }} DescribeOptions */
 
+const SWITCHES_EXPORT_TEXT =
+  "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
+  '(keys are its real inputs; colour is never a switch, it comes from the theme).';
+
+const NEW_STATE_SWITCH_TEXT =
+  'A state the change brings (pressed, rated, on) is an input of the part plus ' +
+  '`export const switches = { rated: [false, true] } as const` (keys are its real inputs); Studio shows one ' +
+  'switch per key and the after cell starts at the input default. Never draw a toggle control inside the part for it.';
+
 const scriptPath = fileURLToPath(import.meta.url);
 const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 
@@ -666,7 +675,7 @@ function editPart({ designRoot, product, part }) {
       ? `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`
       : hasOnlyBaseCase(designRoot, product, part)
         ? `Next: ${part} has only its base case, so the user has no way to choose: apply the user's notes ${asked} ` +
-          `to direction a in ${join(sketchDir, 'a')} now. ${readyStepOf(sketchDir, json, product, sketch)} ` +
+          `to direction a in ${join(sketchDir, 'a')} now. ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, json, product, sketch)} ` +
           'The user merges it in Studio.'
         : `Next: the user chooses in Studio how the change goes on; draw nothing and run no ready yet, keep wait running, it hands out the choice.`,
   );
@@ -824,7 +833,7 @@ function addSketchWork(work, designRoot, name, sketch) {
         : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
           `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
           `(each starts as the merged ${json.change.part}) and run describe for each. `) +
-        'Keep every input and switch the part has; add a switch only for a state the change brings. Studio ' +
+        `Keep every input and switch the part has. ${NEW_STATE_SWITCH_TEXT} Studio ` +
         'shows the merged part before and the direction after side by side, and on ready lists only the ' +
         `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
         (json.waitsFor
@@ -887,8 +896,7 @@ function addSketchWork(work, designRoot, name, sketch) {
             'component class, the piece the parent imports; the default export is the board and shows the ' +
             'piece through its tag. Give the piece every state it can have as input()s, pass them through ' +
             'the board, and declare them next to the board as ' +
-            "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
-            '(keys are its real inputs; colour is never a switch, it comes from the theme). ' +
+            `${SWITCHES_EXPORT_TEXT} ` +
             'Studio shows one switch per key; ready refuses while a combination fails to render. ' +
             readyStepOf(dir, json, name, sketch)
         : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions ` +

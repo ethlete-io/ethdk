@@ -806,6 +806,7 @@ test('edit, wait and the work-out line name the SDK components of the part and t
   assert.ok(waited.includes('[et-button]') && waited.includes(sdkChange), waited);
 
   const edited = succeeds(project, 'edit', '--product', product, '--part', part);
+  assert.ok(edited.includes('export const switches'), edited);
   assert.ok(edited.includes('[et-button]') && edited.includes(sdkChange), edited);
   assert.ok(!edited.includes('et-input'), edited);
 
@@ -885,6 +886,18 @@ test('before the user chose the way of a change, the progress line names the wai
   const mode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out' };
   assert.deepEqual(chooseSubSketchMode({ ...mode, write: writeFileMaking }), { ok: true });
   assert.deepEqual(progressOf(), ['zeichnet a']);
+});
+
+test('the work-out line of an edit names export const switches for a state the change brings', (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const workOutMode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out' };
+  assert.deepEqual(chooseSubSketchMode({ ...workOutMode, write: writeFileMaking }), { ok: true });
+  const workOut = succeeds(project, 'open', '--product', product)
+    .split('\n')
+    .find((line) => line.includes('mode work-out'));
+  assert.ok(workOut?.includes('export const switches'), workOut);
+  assert.ok(workOut.includes('Never draw a toggle control inside the part'), workOut);
 });
 
 test('the work-out and three-directions lines of an edit without a note name no notes', (t) => {
