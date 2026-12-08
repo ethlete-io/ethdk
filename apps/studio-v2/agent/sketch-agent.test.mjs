@@ -718,6 +718,33 @@ test('a second edit of a merged part: the copy gets its own selector and the han
   assert.doesNotMatch(handOut(), /describe --product/u);
 });
 
+test('three directions on a ready edit sketch put it back in progress and wait hands out the mode', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const part = 'foundations/colors';
+  const partDir = join(designRoot, product, part);
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(
+    join(partDir, DIRECTION_ENTRY),
+    "@Component({ selector: 'et-colors', template: '<p>Farben</p>' })\nexport default class Colors {}\n",
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+  const editSketch = 'foundations-colors';
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const sketchFile = join(sketchDirOf(designRoot, product, editSketch), 'sketch.json');
+  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
+
+  const identity = { designRoot, product, sketch: editSketch, write: writeFileMaking };
+  assert.deepEqual(chooseSubSketchMode({ ...identity, mode: 'three-directions' }), { ok: true });
+
+  assert.equal(readJson(sketchFile).status, 'in progress');
+  const summary = readDesign(project).sketches.find((entry) => entry.id === editSketch);
+  assert.ok(!summary.progress.includes('fertig, wartet auf dich'), summary.progress.join());
+  assert.match(
+    succeeds(project, 'open', '--product', product),
+    /Change tomflix\/foundations-colors mode three-directions: draw a, b, c/u,
+  );
+});
+
 test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode once', (t) => {
   const { project, designRoot } = copyProject(t);
   const child = (name) => ['create', '--product', product, '--layer', 'elements', '--name', name, '--parent', sketch];

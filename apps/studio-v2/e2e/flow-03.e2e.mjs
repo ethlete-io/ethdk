@@ -308,6 +308,87 @@ const playCase = async (page, { product, card, note, piece }, index) => {
   await appKept(page, `${product} change`);
 };
 
+const playThreeDirections = async (page) => {
+  const product = 'tomflix';
+  const part = 'components/hero-banner';
+  const sketch = 'components-hero-banner';
+  const dir = sketchDir({ product, sketch });
+  const mergedFile = join(design, product, 'merged.json');
+  const describe = (key) =>
+    agent(
+      'describe',
+      '--product',
+      product,
+      '--sketch',
+      sketch,
+      '--direction',
+      key,
+      '--description',
+      key,
+      '--cost',
+      'gering',
+    );
+  const selectorOf = (key) => `et-variant-${product}-${sketch}-${key}`;
+
+  const edited = agent('edit', '--product', product, '--part', part);
+  expect(edited.status === 0, `three directions: edit opens ${part} ${edited.stderr.trim()}`);
+  describe('a');
+  const firstReady = agent('ready', '--product', product, '--sketch', sketch);
+  expect(firstReady.status === 0, `three directions: the edit sketch is ready ${firstReady.stderr.trim()}`);
+
+  await page.locator(`nav button[aria-label="${part} · gemergt"]`).click();
+  await page.locator('[data-open-change]').click();
+  const change = page.locator('[data-change]');
+  await change.getByRole('button', { name: 'Erst 3 Richtungen' }).click();
+  await waitFor(
+    async () => readJson(join(dir, 'sketch.json')).mode === 'three-directions',
+    'three directions: the mode is recorded',
+  );
+  const work = agent('wait', '--once', '--product', product);
+  expect(
+    work.stdout.includes(`Change ${product}/${sketch} mode three-directions: draw a, b, c`),
+    `three directions: wait hands out the mode ${work.stdout.trim()}`,
+  );
+  await waitFor(
+    async () => (await change.getByRole('button', { name: 'Erst 3 Richtungen' }).count()) === 0,
+    'three directions: the choice leaves the header',
+  );
+  const progress = await page.locator('[data-progress]').innerText();
+  expect(!progress.includes('fertig'), `three directions: the header no longer says done ${progress}`);
+  if (shots) await page.screenshot({ path: `${shots}-three-directions-header.png` });
+
+  for (const key of ['b', 'c']) {
+    writeFileSync(
+      join(dir, key, 'direction.component.ts'),
+      cardSource(product, { after: true, selector: selectorOf(key) }),
+    );
+    describe(key);
+  }
+  const ready = agent('ready', '--product', product, '--sketch', sketch);
+  expect(ready.status === 0, `three directions: ready passes on a, b, c ${ready.stderr.trim()}`);
+  const cellOf = (key) => page.locator(`et-direction-cell[data-direction="${key}"]:not([data-change-before])`);
+  await waitFor(
+    async () => (await cellOf('b').locator('[data-direction-root] .sold-out').count()) === 1,
+    'three directions: b shows its drawing',
+  );
+  const merge = page.getByRole('button', { name: 'Mergen' });
+  expect(await merge.isDisabled(), 'three directions: Mergen waits for a pick');
+  const choose = cellOf('b').getByRole('button', { name: 'Auswählen' });
+  expect((await choose.count()) === 1, 'three directions: each after cell offers Auswählen');
+  if ((await choose.count()) === 0) return;
+  await choose.click();
+  await waitFor(async () => !(await merge.isDisabled()), 'three directions: Mergen opens on the pick');
+  await merge.click();
+  await waitFor(
+    () => !existsSync(dir) && readJson(mergedFile)[part]?.variant === 'b' && !!readJson(mergedFile)[part]?.changedAt,
+    'three directions: the pick merges',
+  );
+  expect(
+    readFileSync(join(design, product, part, 'direction.component.ts'), 'utf8').includes('sold-out'),
+    `three directions: the merge takes b into ${part}`,
+  );
+};
+
 let server = null;
 let browser = null;
 const consoleLines = [];
@@ -341,6 +422,7 @@ try {
       'i0.ɵɵngDeclareDirective({ minVersion: "14.0.0", selector: "et-fixture-chip" });\n',
   );
   for (const testCase of CASES) seedMerged(testCase);
+  seedMerged({ product: 'tomflix', card: 'hero-banner' });
   server = await startServer();
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
@@ -355,6 +437,7 @@ try {
   await page.evaluate(() => (window.__studioMarker = 1));
 
   for (const [index, testCase] of CASES.entries()) await playCase(page, testCase, index);
+  await playThreeDirections(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

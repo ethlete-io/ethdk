@@ -199,7 +199,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                         [direction]="direction"
                         [label]="before ? 'nachher ' + direction.key : null"
                         [sketchKey]="sketch.product + '/' + sketch.id"
-                        [pickable]="last && !sketch.change"
+                        [pickable]="last && (!sketch.change || sketch.mode === 'three-directions')"
                         [picked]="sketch.picked === direction.key"
                         [notes]="directionNotes(sketch, direction.key)"
                         (choose)="pick(sketch, direction.key)"

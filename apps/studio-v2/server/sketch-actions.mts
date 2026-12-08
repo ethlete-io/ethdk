@@ -584,6 +584,7 @@ export const chooseSubSketchMode = (options: {
   const next: SketchJson = {
     ...json,
     mode,
+    status: 'in progress',
     variantInfo: { ...json.variantInfo, ...Object.fromEntries(added.map((key) => [key, { round, note: '' }])) },
   };
 
