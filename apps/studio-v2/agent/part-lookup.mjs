@@ -110,6 +110,51 @@ const sdkExportsOf = (/** @type {string} */ designRoot) => {
 const selectorNamesOf = (/** @type {string} */ selector) =>
   [...selector.matchAll(/[A-Za-z][\w-]*/gu)].map(([token]) => token.replace(KEBAB_BOUNDARY, '$1-$2').toLowerCase());
 
+const ET_NAME = /(?<=[<\s[])et(?:-[a-z][\w-]*|[A-Z]\w*)/gu;
+
+/** @typedef {SdkExport & { name: string }} SdkComponentUse */
+
+/**
+ * The @ethlete/components pieces a merged part uses by tag or attribute in its files, each with its name without
+ * `et-` (`button` for `[et-button]`). An import alone does not count: every direction shell imports ButtonComponent.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} part
+ * @returns {SdkComponentUse[]}
+ */
+export const sdkComponentsOf = (designRoot, product, part) => {
+  const dir = join(designRoot, product, part);
+  const source = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((file) => file.endsWith('.ts'))
+        .map((file) => readFileSync(join(dir, file), 'utf8'))
+        .join('\n')
+    : '';
+  const used = new Set(
+    [...source.matchAll(ET_NAME)].map(([name]) => name.replace(KEBAB_BOUNDARY, '$1-$2').toLowerCase()),
+  );
+  const found = new Map();
+  for (const sdkExport of sdkExportsOf(designRoot)) {
+    const name = selectorNamesOf(sdkExport.selector).find((entry) => entry.startsWith('et-') && used.has(entry));
+    if (name && !found.has(name)) found.set(name, { ...sdkExport, name: name.slice('et-'.length) });
+  }
+  return [...found.values()];
+};
+
+/**
+ * The first element of the part's markup that carries the SDK selector `et-<name>`, its bindings and interpolations
+ * dropped so it renders on its own; null when the part holds none.
+ * @param {string} source
+ * @param {string} name
+ */
+export const sdkUsageMarkupOf = (source, name) => {
+  const tag = `et-${name}`;
+  const element =
+    new RegExp(`<(${tag})\\b[^>]*>[\\s\\S]*?</${tag}>`, 'u').exec(source) ??
+    new RegExp(`<([a-z][\\w-]*)\\b[^>]*\\s${tag}\\b[^>]*>[\\s\\S]*?</\\1>`, 'u').exec(source);
+  return element ? element[0].replace(/\s[[(][^\s=>]+="[^"]*"/gu, '').replace(/\{\{[^}]*\}\}/gu, '') : null;
+};
+
 /** @param {string} designRoot */
 export const hasSdkComponents = (designRoot) => sdkFesmDirOf(designRoot) !== null;
 

@@ -18,6 +18,7 @@ import {
   startRound,
   writeFileMaking,
   writeNote,
+  writePartNote,
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { tokenProblemsOf } from '../server/sketch-ready.mts';
@@ -110,6 +111,17 @@ test('every theme token create lists passes ready, for the workspace and a publi
 
 function run(project, ...args) {
   const result = spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: 'utf8', timeout: 5000 });
+  assert.ifError(result.error);
+  return result;
+}
+
+function runWith(project, env, ...args) {
+  const result = spawnSync(process.execPath, [script, ...args], {
+    cwd: project,
+    encoding: 'utf8',
+    timeout: 5000,
+    env: { ...process.env, ...env },
+  });
   assert.ifError(result.error);
   return result;
 }
@@ -667,4 +679,161 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   assert.match(work, /tomflix\/elements-play-button mode three-directions: draw a, b, c/u);
   assert.match(work, /tomflix\/elements-watchlist-button mode work-out: work out direction a/u);
   assert.doesNotMatch(work, /cut it down/u);
+});
+
+function seedSdkPart(t, { base = '@ethlete/components' } = {}) {
+  const { project, designRoot } = copyProject(t);
+  writeFileSync(join(designRoot, 'config.json'), JSON.stringify({ products: { [product]: base ? { base } : {} } }));
+  const sdkDir = join(project, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'types'), { recursive: true });
+  writeFileSync(join(sdkDir, 'package.json'), '{ "name": "@ethlete/components", "version": "0.0.0" }');
+  writeFileSync(
+    join(sdkDir, 'types', 'ethlete-components.d.ts'),
+    [
+      'export declare class ButtonComponent {',
+      '  static ɵcmp: i0.ɵɵComponentDeclaration<ButtonComponent, "[et-button]", never, {',
+      '    "disabled": {',
+      '      "alias": "disabled";',
+      '    };',
+      '  }, {}, never, never, true, never>;',
+      '}',
+      'export declare class InputComponent {',
+      '  static ɵcmp: i0.ɵɵComponentDeclaration<InputComponent, "et-input", never, {}, {}, never, never, true, never>;',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  const part = 'components/produktkachel';
+  mkdirSync(join(designRoot, product, part), { recursive: true });
+  writeFileSync(
+    join(designRoot, product, part, DIRECTION_ENTRY),
+    [
+      "import { Component, input } from '@angular/core';",
+      "import { ButtonComponent, InputComponent } from '@ethlete/components';",
+      '',
+      '@Component({',
+      "  selector: 'et-produktkachel',",
+      '  template: `<article><h3>Farn</h3><button et-button [disabled]="soldOut()">In den Warenkorb</button></article>`,',
+      '  imports: [ButtonComponent, InputComponent],',
+      '})',
+      'export default class Produktkachel {',
+      '  soldOut = input(false);',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+  writePartNote({
+    designRoot,
+    product,
+    part,
+    text: 'Die Kachel soll zeigen, wenn die Pflanze ausverkauft ist.',
+    write: writeFileMaking,
+  });
+  return { project, designRoot, part };
+}
+
+test('edit, wait and the work-out line name the SDK components of the part and the sdk-change command', (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  const sdkChange = `sdk-change --product ${product} --part ${part} --component button`;
+
+  const waited = run(project, 'wait', '--product', product, '--once').stdout;
+  assert.ok(waited.includes('[et-button]') && waited.includes(sdkChange), waited);
+
+  const edited = succeeds(project, 'edit', '--product', product, '--part', part);
+  assert.ok(edited.includes('[et-button]') && edited.includes(sdkChange), edited);
+  assert.ok(!edited.includes('et-input'), edited);
+
+  const mode = chooseSubSketchMode({
+    designRoot,
+    product,
+    sketch: 'components-produktkachel',
+    mode: 'work-out',
+    write: writeFileMaking,
+  });
+  assert.deepEqual(mode, { ok: true });
+  const workOut = succeeds(project, 'open', '--product', product)
+    .split('\n')
+    .find((line) => line.includes('mode work-out'));
+  assert.ok(workOut?.includes('[et-button]') && workOut.includes(sdkChange), workOut);
+  assert.ok(workOut.includes('Work the change in the product at once') && !workOut.includes('waits for'), workOut);
+  assert.equal(
+    readJson(join(sketchDirOf(designRoot, product, 'components-produktkachel'), 'sketch.json')).waitsFor,
+    undefined,
+  );
+});
+
+test('sdk-change opens a three-direction SDK sketch in the SDK root that the product change waits for', (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  const theme = join(designRoot, product, 'foundations', 'palette');
+  mkdirSync(theme, { recursive: true });
+  cpSync(
+    join(designRoot, product, 'sketches', 'foundations-farben', 'a', DIRECTION_ENTRY),
+    join(theme, DIRECTION_ENTRY),
+  );
+  writeFileSync(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify({ [part]: { variant: 'a' }, 'foundations/palette': { variant: 'a' } }),
+  );
+  const sdkRoot = mkdtempSync(join(tmpdir(), 'studio-sdk-root-'));
+  t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
+  mkdirSync(join(sdkRoot, '.ethlete', 'design', 'sdk'), { recursive: true });
+  const args = ['sdk-change', '--product', product, '--part', part, '--component', 'button'];
+  succeeds(project, 'edit', '--product', product, '--part', part);
+
+  const refused = runWith(project, { STUDIO_V2_SDK: '' }, ...args);
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /STUDIO_V2_SDK/u);
+
+  const printed = runWith(project, { STUDIO_V2_SDK: sdkRoot }, ...args);
+  assert.equal(printed.status, 0, printed.stderr);
+  assert.match(printed.stdout.trimEnd().split('\n').at(-1), /^Next: /u);
+
+  const sdkSketch = join(sdkRoot, '.ethlete', 'design', 'sdk', 'sketches', 'components-button');
+  for (const key of ['a', 'b', 'c']) {
+    const source = readFileSync(join(sdkSketch, key, DIRECTION_ENTRY), 'utf8');
+    assert.match(source, /import \{ ButtonComponent \} from '@ethlete\/components'/u);
+    assert.match(source, /<button et-button>In den Warenkorb<\/button>/u);
+    assert.deepEqual(transformAngularFileSync(source, DIRECTION_ENTRY).errors, []);
+  }
+  assert.deepEqual(readJson(join(sdkSketch, 'sketch.json')).sdkFor, {
+    project,
+    product,
+    part,
+    sketch: 'components-produktkachel',
+  });
+  assert.equal(readJson(join(sdkSketch, 'sketch.json')).target, 'components/button');
+  assert.deepEqual(
+    readJson(join(sketchDirOf(designRoot, product, 'components-produktkachel'), 'sketch.json')).waitsFor,
+    {
+      product: 'sdk',
+      sketch: 'components-button',
+    },
+  );
+
+  const design = readDesign(project, undefined, sdkRoot);
+  const sdkThemes = design.sketches.find((entry) => entry.product === 'sdk')?.directions[0]?.themes;
+  const productThemes = design.sketches.find((entry) => entry.id === 'components-produktkachel')?.directions[0]?.themes;
+  assert.ok(productThemes?.length, 'the asking product has no theme');
+  assert.deepEqual(sdkThemes, productThemes);
+});
+
+test('a product without the SDK base gets no SDK line and no sdk-change', (t) => {
+  const { project, part } = seedSdkPart(t, { base: null });
+  const sdkRoot = mkdtempSync(join(tmpdir(), 'studio-sdk-root-'));
+  t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
+  mkdirSync(join(sdkRoot, '.ethlete', 'design', 'sdk'), { recursive: true });
+
+  const waited = run(project, 'wait', '--product', product, '--once').stdout;
+  const edited = succeeds(project, 'edit', '--product', product, '--part', part);
+  for (const output of [waited, edited]) assert.ok(!/SDK|sdk-change/u.test(output), output);
+
+  const refused = runWith(
+    project,
+    { STUDIO_V2_SDK: sdkRoot },
+    ...['sdk-change', '--product', product, '--part', part, '--component', 'button'],
+  );
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /"base": "@ethlete\/components"/u);
+  assert.ok(!existsSync(join(sdkRoot, '.ethlete', 'design', 'sdk', 'sketches')));
 });

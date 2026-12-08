@@ -30,6 +30,8 @@ import {
   parentLookOf,
   readJson,
   roundOf,
+  SDK_PRODUCT,
+  sdkRootOf,
   sketchDirOf,
   startRound,
   subdirectories,
@@ -41,7 +43,14 @@ import { fontFamiliesOf } from '../server/product-fonts.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
-import { hasSdkComponents, lookupLinesOf, lookupNextLineOf, lookupPart } from './part-lookup.mjs';
+import {
+  hasSdkComponents,
+  lookupLinesOf,
+  lookupNextLineOf,
+  lookupPart,
+  sdkComponentsOf,
+  sdkUsageMarkupOf,
+} from './part-lookup.mjs';
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
@@ -53,6 +62,7 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 /** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; product: string; part?: string }} EditOptions */
+/** @typedef {{ designRoot: string; project?: string; product: string; part?: string; component?: string }} SdkChangeOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; sketch: string }} ReadyOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; direction?: string; description?: string; cost?: string }} DescribeOptions */
 
@@ -78,6 +88,7 @@ The project defaults to the current directory. A product is a folder under
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>
   ready --product <p> --sketch <id>
   edit --product <p> --part <layer>/<name>
+  sdk-change --product <p> --part <layer>/<name> --component <name>   (only when the user asks; needs STUDIO_V2_SDK)
 
 A part of a sketch that does not exist yet becomes a sub-sketch only when lookup says it is missing:
 look up each part first, reuse a merged part or an @ethlete/components piece by import, and
@@ -103,6 +114,9 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
    the user merges it in Studio. Never edit a merged part's folder directly.
    A note the user writes on a merged part arrives through wait with its edit command;
    after edit, wait hands out how the user wants the change worked.
+   edit and wait name the SDK components the part uses. Work the change in the product at once;
+   only when the user asks to change one of them in the SDK, run sdk-change: it opens a
+   three-direction sketch of that component in the SDK checkout, and the product change waits for it.
    Import project images and SVGs with import url from '@assets/<file>' (files in
    .ethlete/design/<product>/assets/; also ?raw); never draw a gradient stand-in.
    Ready refuses an unknown file.
@@ -143,6 +157,7 @@ const commandOptions = {
   describe: ['product', 'sketch', 'direction', 'description', 'cost'],
   ready: ['product', 'sketch'],
   edit: ['product', 'part'],
+  'sdk-change': ['product', 'part', 'component'],
 };
 
 /** @param {string} value */
@@ -393,6 +408,145 @@ function printNamedPieceRule(layer, isSubSketch = false) {
   );
 }
 
+const SDK_BASE = '@ethlete/components';
+
+/**
+ * Whether the product builds on the SDK: its `base` in `.ethlete/design/config.json` is `@ethlete/components`.
+ * @param {string} designRoot
+ * @param {string} product
+ */
+function buildsOnSdk(designRoot, product) {
+  const file = join(designRoot, 'config.json');
+  if (!existsSync(file)) return false;
+  const config = /** @type {{ products?: Record<string, { base?: string }> }} */ (readJson(file));
+  return config.products?.[product]?.base === SDK_BASE;
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} part
+ */
+function sdkChangeHintOf(designRoot, product, part) {
+  if (!buildsOnSdk(designRoot, product)) return '';
+  const used = sdkComponentsOf(designRoot, product, part);
+  if (!used.length) return '';
+  const names = used.map(({ name }) => name);
+  const listed = used.map(({ selector, className }) => (className ? `${selector} (${className})` : selector));
+  return (
+    `SDK components in ${product}/${part}: ${listed.join(', ')}. Work the change in the product at once; only ` +
+    `when the user asks to change one of them in the SDK, run node ${scriptPath} sdk-change --product ${product} ` +
+    `--part ${part} --component ${names.length === 1 ? names[0] : `<one of ${names.join(', ')}>`}`
+  );
+}
+
+/**
+ * @param {string} selector
+ * @param {string | null} className
+ * @param {string} markup
+ */
+const sdkDirectionSource = (selector, className, markup) => `import { Component } from '@angular/core';
+${className ? `import { ${className} } from '@ethlete/components';\n` : ''}
+@Component({
+  selector: '${selector}',
+  template: \`${markup}\`,
+  imports: [${className ?? ''}],
+  styles: \`:host { display: block; }\`,
+})
+export default class DirectionComponent {}
+`;
+
+/** @param {SdkChangeOptions} options */
+async function sdkChange({ designRoot, project, product, part, component }) {
+  if (!buildsOnSdk(designRoot, product))
+    throw new Error(
+      `sdk-change needs "base": "${SDK_BASE}" for ${product} in ${join(designRoot, 'config.json')}: ` +
+        'without it the product does not build on the SDK, so work the change in the product only.',
+    );
+  const sdkRoot = sdkRootOf();
+  if (!sdkRoot)
+    throw new Error(
+      'sdk-change needs STUDIO_V2_SDK, the path of the SDK checkout: start Studio and this tool with it set. ' +
+        'Without it, work the change in the product only.',
+    );
+  const sdkDesign = designRootOf(sdkRoot);
+  if (!existsSync(join(sdkDesign, SDK_PRODUCT)))
+    throw new Error(`STUDIO_V2_SDK=${sdkRoot} has no .ethlete/design/${SDK_PRODUCT}: point it at the SDK checkout.`);
+  if (product === SDK_PRODUCT) throw new Error('--product needs the product whose part uses the SDK component.');
+  const merged = mergedNamesOf(designRoot, product).map((entry) => entry.part);
+  if (!part || !merged.includes(part))
+    throw new Error(`--part needs a merged part of ${product}: ${merged.join(', ') || 'none merged yet'}.`);
+  const used = sdkComponentsOf(designRoot, product, part);
+  const found = used.find(({ name }) => name === component);
+  if (!found)
+    throw new Error(
+      `--component needs an SDK component ${part} uses: ${used.map(({ name }) => name).join(', ') || 'it uses none'}.`,
+    );
+
+  const [layer = '', name = ''] = part.split('/');
+  const changeSketch = `${layer}-${name}`;
+  const changeFile = join(sketchDirOf(designRoot, product, changeSketch), 'sketch.json');
+  const change = /** @type {SketchJson | null} */ (existsSync(changeFile) ? readJson(changeFile) : null);
+  if (!change?.change || change.change.part !== part)
+    throw new Error(
+      `No open change of ${part}: run node ${scriptPath} edit --product ${product} --part ${part} first.`,
+    );
+  if (change.waitsFor)
+    throw new Error(
+      `${product}/${changeSketch} already waits for ${change.waitsFor.product}/${change.waitsFor.sketch}.`,
+    );
+
+  const sketch = `components-${found.name}`;
+  const sketchDir = sketchDirOf(sdkDesign, SDK_PRODUCT, sketch);
+  if (existsSync(sketchDir)) throw new Error(`SDK sketch ${SDK_PRODUCT}/${sketch} already exists: finish it first.`);
+
+  const projectRoot = resolve(project ?? process.cwd());
+  const tag = `et-${found.name}`;
+  const markup =
+    sdkUsageMarkupOf(readFileSync(join(designRoot, product, part, DIRECTION_ENTRY), 'utf8'), found.name) ??
+    (found.selector.trim().startsWith(tag) ? `<${tag}></${tag}>` : `<div ${tag}></div>`);
+  const themeLines = await productThemeTokenLines({
+    designRoot,
+    product,
+    themeCssModule: themeCssModuleOf(projectRoot, workspaceRoot),
+  });
+  const keys = ['a', 'b', 'c'];
+  for (const key of keys)
+    writeFileMaking(
+      join(sketchDir, key, DIRECTION_ENTRY),
+      sdkDirectionSource(directionSelectorOf(SDK_PRODUCT, sketch, key), found.className, markup),
+    );
+  writeJson(join(sketchDir, 'sketch.json'), {
+    target: `components/${found.name}`,
+    status: 'in progress',
+    createdAt: new Date().toISOString(),
+    sdkFor: { project: projectRoot, product, part, sketch: changeSketch },
+    rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
+    variantInfo: Object.fromEntries(keys.map((key) => [key, { round: 'r1', note: '' }])),
+  });
+  writeJson(changeFile, { ...change, waitsFor: { product: SDK_PRODUCT, sketch } });
+
+  const texts = new Map(notesOf(designRoot, product).map(({ id, note }) => [id, note.text]));
+  console.log(
+    `Created SDK sketch ${SDK_PRODUCT}/${sketch} for components/${found.name} in ${sketchDir}: a, b and c start as ` +
+      `today's ${found.selector}${found.className ? ` (${found.className})` : ''} as ${product}/${part} uses it.`,
+  );
+  console.log(`The product change ${product}/${changeSketch} waits for it until the user merges it in Studio.`);
+  for (const id of change.change.notes)
+    console.log(`The user's note on ${part}: ${JSON.stringify(texts.get(id) ?? '')}`);
+  if (found.inputs.length) console.log(`Inputs today: ${found.inputs.join(', ')}.`);
+  console.log(
+    themeLines.length
+      ? `Theme tokens (${product}):\n${themeLines.join('\n')}`
+      : `Theme tokens: ${noThemeHintOf(designRoot, product)}`,
+  );
+  console.log(
+    `Next: draw a, b and c as clearly different ways to change ${found.selector} for the note, in the look of ` +
+      `${product}; keep its inputs and add an input only for a state the note brings. Then run for each: ` +
+      `${describeCommandOf(SDK_PRODUCT, sketch)}; then run ready --product ${SDK_PRODUCT} --sketch ${sketch}.`,
+  );
+}
+
 /** @param {EditOptions} options */
 function editPart({ designRoot, product, part }) {
   const mergedNames = mergedNamesOf(designRoot, product);
@@ -429,6 +583,8 @@ function editPart({ designRoot, product, part }) {
 
   console.log(`Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is a copy of it.`);
   for (const { note } of notes) console.log(`The user's note on ${part}: ${JSON.stringify(note.text)}`);
+  const sdkHint = sdkChangeHintOf(designRoot, product, part);
+  if (sdkHint) console.log(`${sdkHint}.`);
   if (!isTheme) printNamedPieceRule(layer);
   printMergedParts(designRoot, product, part);
   console.log(
@@ -487,7 +643,8 @@ function openWork({ designRoot, product }) {
         work.set(
           `part note ${name} ${id}`,
           `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}: ` +
-            `run node ${scriptPath} edit --product ${name} --part ${part}`,
+            `run node ${scriptPath} edit --product ${name} --part ${part}` +
+            (sdkChangeHintOf(designRoot, name, part) ? `. ${sdkChangeHintOf(designRoot, name, part)} after edit` : ''),
         );
 
     for (const sketch of subdirectories(join(designRoot, name, 'sketches'))) {
@@ -524,7 +681,12 @@ function openWork({ designRoot, product }) {
               `the user's notes ${asked} (each starts as the merged ${json.change.part}) and run describe for each. `) +
             'Keep every input and switch the part has; add a switch only for a state the change brings. Studio ' +
             'shows the merged part before and the direction after side by side, and on ready lists only the ' +
-            `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}`,
+            `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
+            (json.waitsFor
+              ? ` It waits for the SDK change ${json.waitsFor.product}/${json.waitsFor.sketch}: the user merges it first.`
+              : sdkChangeHintOf(designRoot, name, json.change.part)
+                ? ` ${sdkChangeHintOf(designRoot, name, json.change.part)}.`
+                : ''),
         );
       } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
         const openChildren = openChildrenOf(designRoot, name, sketch);
@@ -956,11 +1118,18 @@ async function main(argv) {
   if (flags.product && flags.parent?.startsWith(`${flags.product}/`)) {
     flags.parent = flags.parent.slice(flags.product.length + 1);
   }
-  const options = { ...flags, designRoot: designRootOf(resolve(flags.project ?? process.cwd())) };
+  const sdkRoot = command === 'sdk-change' ? null : sdkRootOf();
+  const options = {
+    ...flags,
+    designRoot: designRootOf(
+      flags.product === SDK_PRODUCT && sdkRoot ? sdkRoot : resolve(flags.project ?? process.cwd()),
+    ),
+  };
 
   if (
     command === 'create' ||
     command === 'edit' ||
+    command === 'sdk-change' ||
     command === 'round' ||
     command === 'addressed' ||
     command === 'ready' ||
@@ -1026,6 +1195,9 @@ async function main(argv) {
       break;
     case 'addressed':
       markAddressed(/** @type {AddressedOptions} */ (options));
+      break;
+    case 'sdk-change':
+      await sdkChange(/** @type {SdkChangeOptions} */ (options));
       break;
     case 'edit':
       editPart(/** @type {EditOptions} */ (options));
