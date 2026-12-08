@@ -6,7 +6,7 @@ an open point is marked OPEN.
 ## Scope gate (read at every session start, also on resume)
 
 - Build only what a flow in this plan names. A finding from an agent run that no flow needs goes to "## After the flows" below, not to the queue.
-- Function first: a look finding goes to "## After the flows", unless it hides a state Tom must see for the step. An e2e asserts no colour or look (Tom 08.12., Q1).
+- Function first: a look finding goes to "## After the flows", unless it hides a state Tom must see for the step. An e2e asserts no colour or pixel value (Tom 08.12., Q1); it may assert that the shell does not change a cell, for example that the product's button sizes stay distinct (F17).
 - No new check, refusal or gate until every flow runs on tomflix. The only checks are the two in "bereit": lint and the switch combinations.
 - A step counts as done only with a shot from Tom's live Studio v2 on tomflix-clean (or a copy he can open). An e2e fixture shot is not enough.
 - One plan step = one message to the running builder: the step text plus this gate. The builder keeps its session; no restart per step (Tom 07.12.: a restart per task is waste).
