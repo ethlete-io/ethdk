@@ -168,6 +168,14 @@ Doc defaults (Tom may change them):
   gate. Done: flow-71 rebuilds tomflix pages/home on a fresh copy; report the loose blocks (baseline 6: text link, tag,
   hero, next-event card, events grid, course CTA) and a shot. Page-structure candidates (2)-(6) stay parked until
   every flow runs.
+- s5sdkopt (Tom 08.12.: a user who does not want to inherit from the SDK must not be nagged): an SDK hit is an
+  offer, never a rule. `lookup` says "fits? use it; else sketch the product's own part"; `create --parent` no longer
+  refuses an SDK name (a merged product part is still refused); the s5pages text says the same. S6: the SDK change
+  sketch opens only when the user picks it; without it the product change runs at once and nothing waits.
+- s5merge (Codex review, Suspect until bitten): Mergen enabled on an unready edit sketch after a pick; Mergen stays
+  disabled after a switch to a second compared sketch; Mergen stays enabled after pick b when only a was compared.
+- s5copy (Codex review, Suspect until bitten): a round copy a->d renames `et-piece-a` in piece.ts but not the tag in
+  the board, and renames the `./et-piece-a.css` import but not the file.
 - s5gate (2c1b98147b) is checked only on the flow-03 fixture: confirm on a real ready edit sketch with a case section.
 
 ### S6 Flow 03 steps 2-3: a change that touches an SDK component
