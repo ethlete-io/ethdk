@@ -34,8 +34,11 @@ const purposeOf = (/** @type {string} */ jsdoc) => {
     .replace(/^[ \t]*\* ?/gmu, '')
     .trim()
     .split(/\n\s*\n|(?:^|\n)@/u, 1);
-  const description = paragraph.replace(/\s+/gu, ' ').trim();
-  return description.match(/^.*?[.!?](?=\s|$)/u)?.[0] ?? description;
+  const description = paragraph
+    .replace(/\s+/gu, ' ')
+    .replace(/\{@link(?:code)?\s+([^\s}]+)(?:\s+([^}]+))?\s*\}/gu, (_, target, label) => label?.trim() || target)
+    .trim();
+  return description.match(/^.*?[.!?](?=\s+\p{Lu})/u)?.[0] ?? description;
 };
 
 /** @param {string} text @param {number} from @returns {string} the balanced `{...}` starting at the first brace after from */

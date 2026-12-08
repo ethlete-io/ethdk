@@ -57,7 +57,7 @@ test('lookup writes the named piece of a merged board-only part once and offers 
   assert.equal(readFileSync(file, 'utf8'), written);
 });
 
-const projectWithSdkComponents = (context: import('node:test').TestContext) => {
+const projectWithSdkComponents = (context: import('node:test').TestContext, extraDeclarations = '') => {
   const project = mkdtempSync(join(tmpdir(), 'named-piece-sdk-'));
   context.after(() => rmSync(project, { recursive: true, force: true }));
 
@@ -81,7 +81,7 @@ export declare class BannerComponent {
 export declare class DividerComponent {
   static ɵcmp: i0.ɵɵComponentDeclaration<DividerComponent, "et-divider", never, {}, {}, never, never, true, never>;
 }
-`,
+${extraDeclarations}`,
   );
 
   return (name: string) => {
@@ -97,6 +97,44 @@ test('lookup banner includes the SDK purpose from the first sentence of its clas
     lookup('banner'),
     "banner: sdk, in @ethlete/components: import { BannerComponent } from '@ethlete/components'; selector et-banner; purpose: A static, dismissible page or section message. Use it, do not sub-sketch it\n" +
       'Next: import or use each of them; no sub-sketch needed.\n',
+  );
+});
+
+test('lookup avatar keeps abbreviations inside the SDK purpose', (context) => {
+  const lookup = projectWithSdkComponents(
+    context,
+    `/**
+ * An image, falling back to projected content (e.g. an icon) when neither is set.
+ * A failed image load falls back the same way.
+ */
+export declare class AvatarComponent {
+  static ɵcmp: i0.ɵɵComponentDeclaration<AvatarComponent, "et-avatar", never, {}, {}, never, never, true, never>;
+}
+`,
+  );
+
+  assert.match(
+    lookup('avatar'),
+    /purpose: An image, falling back to projected content \(e\.g\. an icon\) when neither is set\. Use it/u,
+  );
+});
+
+test('lookup accordion renders inline JSDoc links in the SDK purpose', (context) => {
+  const lookup = projectWithSdkComponents(
+    context,
+    `/**
+ * A header driven by {@link AccordionDirective} with {@link AccordionGroupDirective group controls}
+ * and {@linkcode AccordionContent}.
+ */
+export declare class AccordionComponent {
+  static ɵcmp: i0.ɵɵComponentDeclaration<AccordionComponent, "et-accordion", never, {}, {}, never, never, true, never>;
+}
+`,
+  );
+
+  assert.match(
+    lookup('accordion'),
+    /purpose: A header driven by AccordionDirective with group controls and AccordionContent\. Use it/u,
   );
 });
 
