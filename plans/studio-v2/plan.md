@@ -52,6 +52,9 @@ copy. The doc session deletes a step here when it is done and starts the next on
   list and a `lookup` per visible block before any markup; (2) ready names styled or repeated blocks that are no piece
   as sub-sketch candidates; (3) pictures at 375, 768 and 1280 px, with overflow named; (4) a state strip for hover and
   focus; (5) `<a>` without href and click targets that are no button or link; (6) a short self-review list at ready.
+- s5pages r3 (08.12.): the agent skipped the block list, looked up 6 guessed names and named other blocks in
+  `ready --blocks`; a gate that refuses blocks never looked up waits for the scope gate. New directions draw plain
+  HTML buttons and search, no SDK component. Sub-sketches of a picked page all land on the components layer.
 - After "So ausarbeiten" the header shows no agent step until the agent writes (s5w, 83c2b3e6ee, 08.12.).
 - Flow 03 page before/after (s5close, 08.12.): each cell is 1224px wide, so the after cell needs a viewport of about
   2600px; the after frame starts about 45px lower than the before frame; the sticky header covers "Notiz zur Runde".
