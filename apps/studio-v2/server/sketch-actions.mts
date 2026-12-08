@@ -366,19 +366,27 @@ export const withBoardSelector = (source: string, selector: string) => {
   );
 };
 
-/** The direction a merge takes: the pick, or the newest round's direction of a change or sub-sketch Tom let work out. */
-export const mergedDirectionOf = (json: SketchJson) => {
+const isDrawn = (sketchDir: string, key: string) => {
+  const entry = join(sketchDir, key, 'direction.component.ts');
+
+  return existsSync(entry) && !/\btemplate:\s*``/u.test(readFileSync(entry, 'utf8'));
+};
+
+/**
+ * The direction a merge takes: the pick, or the one drawn direction of the newest round of a change or sub-sketch Tom
+ * let work out. With no drawn or several drawn directions it is undefined until Tom picks.
+ */
+export const mergedDirectionOf = (sketchDir: string, json: SketchJson) => {
   if (json.direction?.variant) return json.direction.variant;
   if (!(json.change || json.parent) || json.mode !== 'work-out') return undefined;
 
   const last = lastRoundOf(json);
-
-  return (
-    Object.keys(json.variantInfo ?? {})
-      .filter((key) => roundOf(json, key) === last)
-      .sort()
-      .at(-1) ?? 'a'
+  const kept = json.parent && last === (json.rounds?.[0]?.key ?? firstRoundKey) ? ['a'] : undefined;
+  const drawn = directionKeysOf(sketchDir, json).filter(
+    (key) => roundOf(json, key) === last && (!kept || kept.includes(key)) && isDrawn(sketchDir, key),
   );
+
+  return drawn.length === 1 ? drawn[0] : undefined;
 };
 
 /**
@@ -578,9 +586,8 @@ export const mergeSketch = (options: {
   if (!found || !target) return refuse('Diesen Sketch gibt es nicht.');
 
   const { json } = found;
-  const picked = mergedDirectionOf(json);
-
   const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
+  const picked = mergedDirectionOf(sketchDir, json);
 
   if (
     !picked ||

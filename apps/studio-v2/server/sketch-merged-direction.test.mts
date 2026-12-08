@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { emptyDirectionSource, mergedDirectionOf, type SketchJson, writeFileMaking } from './sketch-actions.mts';
+
+const drawnSource = (key: string) =>
+  emptyDirectionSource(`et-variant-merge-${key}`).replace('template: ``', `template: \`<p>${key}</p>\``);
+
+const sketchWith = (
+  context: { after: (fn: () => void) => void },
+  json: SketchJson,
+  directions: Record<string, 'drawn' | 'empty'>,
+) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-merged-direction-')));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [key, state] of Object.entries(directions))
+    writeFileMaking(
+      join(dir, key, 'direction.component.ts'),
+      state === 'drawn' ? drawnSource(key) : emptyDirectionSource(`et-variant-merge-${key}`),
+    );
+
+  return dir;
+};
+
+const workOutChange = (variantInfo: SketchJson['variantInfo'], rounds = [{ key: 'r1' }]): SketchJson => ({
+  target: 'elements/button',
+  mode: 'work-out',
+  change: { part: 'elements/button', notes: [] },
+  rounds,
+  variantInfo,
+});
+
+test('a work-out round with three drawn directions and no pick merges nothing', (t) => {
+  const json = workOutChange({ a: { round: 'r1' }, b: { round: 'r2' }, c: { round: 'r2' }, d: { round: 'r2' } }, [
+    { key: 'r1' },
+    { key: 'r2' },
+  ]);
+  const dir = sketchWith(t, json, { a: 'drawn', b: 'drawn', c: 'drawn', d: 'drawn' });
+
+  assert.equal(mergedDirectionOf(dir, json), undefined);
+});
+
+test('a work-out round merges its one drawn direction, also when it is not the first key', (t) => {
+  const json = workOutChange({ a: { round: 'r1' }, b: { round: 'r1' }, c: { round: 'r1' } });
+  const dir = sketchWith(t, json, { a: 'empty', b: 'drawn', c: 'empty' });
+
+  assert.equal(mergedDirectionOf(dir, json), 'b');
+});
+
+test('a work-out round with no drawn direction merges nothing', (t) => {
+  const json = workOutChange({ a: { round: 'r1' }, b: { round: 'r1' }, c: { round: 'r1' } });
+  const dir = sketchWith(t, json, { a: 'empty', b: 'empty', c: 'empty' });
+
+  assert.equal(mergedDirectionOf(dir, json), undefined);
+});
+
+test("a worked-out sub-sketch's first round merges a, never the folded b and c", (t) => {
+  const json: SketchJson = {
+    target: 'elements/play-button',
+    mode: 'work-out',
+    parent: { sketch: 'components-filmdetail-kopf', direction: 'a' },
+    rounds: [{ key: 'r1' }],
+    variantInfo: { a: { round: 'r1' }, b: { round: 'r1' }, c: { round: 'r1' } },
+  };
+  const dir = sketchWith(t, json, { a: 'drawn', b: 'drawn', c: 'drawn' });
+
+  assert.equal(mergedDirectionOf(dir, json), 'a');
+});

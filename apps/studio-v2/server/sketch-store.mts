@@ -227,7 +227,7 @@ const sketchesOf = (
         };
       }),
       picked: json.direction?.variant ?? null,
-      merges: mergedDirectionOf(json) ?? null,
+      merges: mergedDirectionOf(sketchRoot, json) ?? null,
       parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
       mode: json.mode ?? null,
       change: json.change ? changeOf(designRoot, product, json.change) : null,
