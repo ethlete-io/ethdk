@@ -45,6 +45,13 @@ const sdkSelectorsOf = (/** @type {string} */ designRoot) => {
 /** @param {string} designRoot */
 export const hasSdkComponents = (designRoot) => sdkFesmDirOf(designRoot) !== null;
 
+/**
+ * The direction and round a merged part was merged from, as ` (from direction l, r4)`; empty for an older entry.
+ * @param {import('../server/merged-parts.mts').MergedName | undefined} entry
+ */
+export const mergedSourceOf = (entry) =>
+  entry?.variant ? ` (from direction ${entry.variant}${entry.round ? `, ${entry.round}` : ''})` : '';
+
 /** @param {string} name */
 export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '').replace(/_/gu, '-');
 
@@ -52,13 +59,15 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
  * @param {string} designRoot
  * @param {string} product
  * @param {string} name
- * @returns {{ kind: 'merged'; part: string; pieces: string[] } | { kind: 'board'; part: string } | { kind: 'theme'; part: string } | { kind: 'sdk'; selector: string } | { kind: 'missing' }}
+ * @returns {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; selector: string } | { kind: 'missing' }}
  */
 export const lookupPart = (designRoot, product, name) => {
   const wanted = partNameOf(name);
   const isWanted = (/** @type {string} */ part) => part === wanted || part.split('/')[1] === wanted;
-  const theme = mergedNamesOf(designRoot, product).find(({ part, isTheme }) => isTheme && isWanted(part));
-  if (theme) return { kind: 'theme', part: theme.part };
+  const names = mergedNamesOf(designRoot, product);
+  const sourceOf = (/** @type {string} */ part) => mergedSourceOf(names.find((entry) => entry.part === part));
+  const theme = names.find(({ part, isTheme }) => isTheme && isWanted(part));
+  if (theme) return { kind: 'theme', part: theme.part, source: sourceOf(theme.part) };
   const mergedOf = () => mergedPartsOf(designRoot, product).find(({ part }) => isWanted(part));
   const found = mergedOf();
   const merged = found && writeNamedPiece(product, found) ? mergedOf() : found;
@@ -66,7 +75,10 @@ export const lookupPart = (designRoot, product, name) => {
     const pieces = merged.exports
       .filter(({ isDefault }) => !isDefault)
       .map((partExport) => importLineOf(merged, partExport));
-    return pieces.length ? { kind: 'merged', part: merged.part, pieces } : { kind: 'board', part: merged.part };
+    const source = sourceOf(merged.part);
+    return pieces.length
+      ? { kind: 'merged', part: merged.part, source, pieces }
+      : { kind: 'board', part: merged.part, source };
   }
   const selector = sdkSelectorsOf(designRoot).get(wanted);
   return selector ? { kind: 'sdk', selector } : { kind: 'missing' };
@@ -78,15 +90,15 @@ export const lookupPart = (designRoot, product, name) => {
  */
 export const lookupLinesOf = (found, name) => {
   if (found.kind === 'merged')
-    return [`${name}: merged ${found.part}: ${found.pieces.join(' or ')}; do not sub-sketch it`];
+    return [`${name}: merged ${found.part}${found.source}: ${found.pieces.join(' or ')}; do not sub-sketch it`];
   if (found.kind === 'board')
     return [
-      `${name}: merged ${found.part} as a board only, no piece to import: create --parent a sub-sketch for it; ` +
+      `${name}: merged ${found.part}${found.source} as a board only, no piece to import: create --parent a sub-sketch for it; ` +
         'it starts from the merged part',
     ];
   if (found.kind === 'theme')
     return [
-      `${name}: merged theme part ${found.part}: its tokens reach every cell; do not sub-sketch it; ` +
+      `${name}: merged theme part ${found.part}${found.source}: its tokens reach every cell; do not sub-sketch it; ` +
         `change it with edit --part ${found.part}`,
     ];
   if (found.kind === 'sdk')

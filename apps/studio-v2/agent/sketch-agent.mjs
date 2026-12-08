@@ -590,6 +590,23 @@ function openWork({ designRoot, product }) {
 }
 
 /**
+ * One line per merged part of the product (every product without one), keyed by its merge time, so `wait` wakes on
+ * a new merge or a re-merge.
+ * @param {WorkOptions} options
+ */
+function mergesOf({ designRoot, product }) {
+  return new Map(
+    (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
+      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt }) => [
+        `merged ${name} ${part} ${mergedAt ?? ''}`,
+        `Merged ${name}/${part.replace('/', '-')}` +
+          (variant ? ` from direction ${variant}${round ? ` (${round})` : ''}` : ''),
+      ]),
+    ),
+  );
+}
+
+/**
  * @param {WorkOptions & { timeout?: string }} options
  * @returns {Promise<string[]>}
  */
@@ -599,7 +616,8 @@ function waitForWork(options) {
     throw new Error('--timeout needs a positive number of seconds within the timer range.');
   }
 
-  const existing = openWork(options);
+  const workAndMerges = () => new Map([...openWork(options), ...mergesOf(options)]);
+  const existing = workAndMerges();
   return new Promise((resolveWait, reject) => {
     const watcher = watch(options.designRoot, { recursive: true }, check);
     const timer = timeout === undefined ? undefined : setTimeout(() => finish([]), timeout);
@@ -620,7 +638,7 @@ function waitForWork(options) {
 
     function check() {
       try {
-        const lines = [...openWork(options)].filter(([id]) => !existing.has(id)).map(([, line]) => line);
+        const lines = [...workAndMerges()].filter(([id]) => !existing.has(id)).map(([, line]) => line);
         if (lines.length) finish(lines);
       } catch (error) {
         if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish([], error);

@@ -17,7 +17,12 @@ export type MergedName = {
   part: string;
   file: string;
   isTheme: boolean;
+  variant?: string;
+  round?: string;
+  mergedAt?: string;
 };
+
+type MergedEntry = { variant?: string; round?: string; at?: string; changedAt?: string };
 
 export type MergedPart = {
   part: string;
@@ -70,10 +75,20 @@ export const mergedNamesOf = (designRoot: string, product: string): MergedName[]
 
   if (!existsSync(mergedFile)) return [];
 
-  return Object.keys(JSON.parse(readFileSync(mergedFile, 'utf8')) as Record<string, unknown>).map((part) => {
-    const file = join(designRoot, product, part, PART_ENTRY);
+  const merged = JSON.parse(readFileSync(mergedFile, 'utf8')) as Record<string, MergedEntry | string>;
 
-    return { part, file, isTheme: existsSync(file) && exportsThemes(readFileSync(file, 'utf8')) };
+  return Object.entries(merged).map(([part, value]) => {
+    const file = join(designRoot, product, part, PART_ENTRY);
+    const entry = typeof value === 'object' && value ? value : {};
+
+    return {
+      part,
+      file,
+      isTheme: existsSync(file) && exportsThemes(readFileSync(file, 'utf8')),
+      variant: entry.variant,
+      round: entry.round,
+      mergedAt: entry.changedAt ?? entry.at,
+    };
   });
 };
 

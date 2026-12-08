@@ -83,7 +83,7 @@ test('writes no piece from the tomflix-clean rating-badge board, whose only boun
 
   const found = lookupPart(designRoot, 'tomflix', 'rating-badge');
 
-  assert.deepEqual(found, { kind: 'board', part: 'components/rating-badge' });
+  assert.deepEqual(found, { kind: 'board', part: 'components/rating-badge', source: '' });
   assert.match(lookupLinesOf(found, 'rating-badge')[0] ?? '', /as a board only, no piece to import: create --parent/u);
   assert.equal(lookupNextLineOf([['rating-badge', found]]), 'Next: create --parent a sub-sketch for rating-badge.');
   assert.equal(readFileSync(file, 'utf8'), loopOnly);

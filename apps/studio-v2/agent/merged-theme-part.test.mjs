@@ -43,7 +43,7 @@ test('lookup names a merged theme part and points to edit --part', (t) => {
   for (const name of ['foundations/colors', 'colors'])
     assert.ok(
       stdout.includes(
-        `${name}: merged theme part foundations/colors: its tokens reach every cell; do not sub-sketch it; ` +
+        `${name}: merged theme part foundations/colors (from direction a): its tokens reach every cell; do not sub-sketch it; ` +
           'change it with edit --part foundations/colors',
       ),
       stdout,

@@ -411,6 +411,20 @@ test('wait wakes for a new round request without repeating the preexisting note'
     stdout,
   );
   assert.doesNotMatch(stdout, /^Note /mu);
+
+  const merge = backgroundWait(t, project);
+  await merge.watching;
+  const identity = { designRoot, product, sketch, write: writeFileMaking };
+  assert.deepEqual(pickDirection({ ...identity, direction: 'd' }), { ok: true });
+  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
+
+  const merged = await merge.closed;
+  assert.equal(merged.status, 0, merged.stderr || merged.stdout);
+  assert.ok(merged.stdout.split('\n').includes('Merged tomflix/elements-header from direction d (r2)'), merged.stdout);
+  assert.match(
+    run(project, 'lookup', '--product', product, 'header').stdout,
+    /^header: merged elements\/header \(from direction d, r2\)/mu,
+  );
 });
 
 test('wait exits 2 on timeout when only preexisting work is open', (t) => {

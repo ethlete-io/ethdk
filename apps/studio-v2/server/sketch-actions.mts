@@ -522,6 +522,7 @@ export const mergeSketch = (options: {
       [part]: {
         hash: partHashOf(partDir),
         variant: picked,
+        round: roundOf(json, picked),
         decidedBy: 'user',
         at,
         ...(json.change ? { changedAt: at } : {}),
