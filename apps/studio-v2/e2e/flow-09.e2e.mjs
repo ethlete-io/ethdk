@@ -63,13 +63,22 @@ export default class DirectionComponent {}
 `;
 
 const childDirection = (key) => `import { Component } from '@angular/core';
+import { capsuleLabel } from './helper';
 
 @Component({
   selector: '${childSelector(key)}',
-  template: '<span class="search-capsule">Suche ${key}</span>',
+  template: '<span class="search-capsule">{{ label }} ${key}</span>',
 })
-export default class DirectionComponent {}
+export default class DirectionComponent {
+  protected readonly label = capsuleLabel;
+}
 `;
+
+const writeChildDirection = (key) => {
+  mkdirSync(join(sketchDir(child), key), { recursive: true });
+  writeFileSync(join(sketchDir(child), key, 'helper.ts'), "export const capsuleLabel = 'Suche';\n");
+  writeFileSync(join(sketchDir(child), key, 'direction.component.ts'), childDirection(key));
+};
 
 const failures = [];
 const expect = (ok, message) => {
@@ -180,8 +189,7 @@ const playFlow = async (page) => {
     `the round shows both notes of ${childTarget}`,
   );
   for (const key of ['a', 'b']) {
-    mkdirSync(join(sketchDir(child), key), { recursive: true });
-    writeFileSync(join(sketchDir(child), key, 'direction.component.ts'), childDirection(key));
+    writeChildDirection(key);
   }
   writeFileSync(join(sketchDir(parentSketch), 'a', 'direction.component.ts'), hostDirection());
   for (const key of ['a', 'b']) {
@@ -203,6 +211,27 @@ const playFlow = async (page) => {
     );
   }
   if (shots) await page.locator('et-direction-cell[data-direction="b"]').screenshot({ path: `${shots}-cell.png` });
+
+  const hostedB = page.locator(`et-direction-cell[data-direction="b"] [data-direction-root] ${childSelector('b')}`);
+  await hostedB.evaluate((element) => element.setAttribute('data-e2e-mounted', ''));
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    child,
+    '--direction',
+    'b',
+    '--description',
+    'Lupe',
+    '--cost',
+    'klein',
+  );
+  await new Promise((done) => setTimeout(done, 2000));
+  expect(
+    (await hostedB.getAttribute('data-e2e-mounted').catch(() => null)) === '',
+    `a description edit of ${childTarget} keeps the hosted b cell mounted`,
+  );
 
   const parentCellRenders = async (key) => {
     const root = page.locator('et-direction-cell[data-direction="a"] [data-direction-root]');
@@ -283,8 +312,7 @@ const playFlow = async (page) => {
   );
   expect(again.status === 0, `the agent creates ${childTarget} again ${again.stderr}`);
   for (const key of ['a', 'b']) {
-    mkdirSync(join(sketchDir(child), key), { recursive: true });
-    writeFileSync(join(sketchDir(child), key, 'direction.component.ts'), childDirection(key));
+    writeChildDirection(key);
   }
   await waitFor(async () => (await treeLabels(page)).includes(childTarget), `the tree lists ${childTarget} again`);
   await openSketch(page, childTarget);

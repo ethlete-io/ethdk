@@ -365,10 +365,16 @@ const importersOfMovedSketchPart = (designRoot: string, file: string, modules: I
   const sketchDir = dirname(file);
   const importPath = partImportPathOf(target);
 
+  const isDirectionEntry = (path: string | null) =>
+    !!path && dirname(dirname(path)) === sketchDir && basename(path) === DIRECTION_ENTRY;
+
   return [...modules].flatMap((module) =>
-    module.file?.startsWith(`${sketchDir}${sep}`)
+    isDirectionEntry(module.file)
       ? [...module.importers].filter(
-          (importer) => !!importer.id && mergedPartFileOf(designRoot, importPath, importer.id) !== module.file,
+          (importer) =>
+            !!importer.id &&
+            !importer.file?.startsWith(`${sketchDir}${sep}`) &&
+            mergedPartFileOf(designRoot, importPath, importer.id) !== module.file,
         )
       : [],
   );
