@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { productThemeTokenLines, themeCssModuleOf } from './product-theme.mts';
+import { readDesign } from './sketch-store.mts';
 
 test('a merged part with separate SDK-typed colorThemes and surfaceThemes exports gives theme tokens', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'product-theme-'));
@@ -34,5 +35,32 @@ test('a merged part with separate SDK-typed colorThemes and surfaceThemes export
     );
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
+  }
+});
+
+test('a cell gets a new theme import after a merge rewrites the theme part while Studio runs', () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'product-theme-'));
+  try {
+    const part = join(projectRoot, '.ethlete', 'design', 'tomflix', 'foundations', 'colors');
+    const entry = join(part, 'direction.component.ts');
+    mkdirSync(part, { recursive: true });
+    writeFileSync(entry, "export const themes = { surfaceThemes: [{ background: '222 218 206' }] };");
+    utimesSync(entry, new Date('2026-12-08T13:00:00Z'), new Date('2026-12-08T13:00:00Z'));
+    writeFileSync(
+      join(projectRoot, '.ethlete', 'design', 'tomflix', 'merged.json'),
+      JSON.stringify({ 'foundations/colors': { variant: 'a' } }),
+    );
+    const before = readDesign(projectRoot).parts[0]?.themes ?? [];
+
+    writeFileSync(entry, "export const themes = { surfaceThemes: [{ background: '244 245 241' }] };");
+    const after = readDesign(projectRoot).parts[0]?.themes ?? [];
+
+    assert.deepEqual(
+      [...before, ...after].map((themeImport) => themeImport.split('?')[0]),
+      [entry, entry],
+    );
+    assert.notDeepEqual(after, before, 'the merged theme keeps the import of before the merge');
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
   }
 });

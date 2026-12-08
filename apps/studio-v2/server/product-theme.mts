@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
@@ -11,6 +11,13 @@ export { exportsThemes } from './merged-parts.mts';
 
 export const productThemeEntriesOf = (designRoot: string, product: string): string[] =>
   mergedNamesOf(designRoot, product).flatMap(({ file, isTheme }) => (isTheme ? [file] : []));
+
+/**
+ * The theme part files a cell imports, each with its last write as `?t=`: the browser keeps an imported module for
+ * the page's lifetime, so an unchanged URL would keep the theme of before a merge.
+ */
+export const productThemeImportsOf = (designRoot: string, product: string): string[] =>
+  productThemeEntriesOf(designRoot, product).map((file) => `${file}?t=${Math.trunc(statSync(file).mtimeMs)}`);
 
 type Themes = { surfaceThemes: unknown[]; colorThemes: unknown[] };
 type ThemeCss = (themes: Themes) => string;

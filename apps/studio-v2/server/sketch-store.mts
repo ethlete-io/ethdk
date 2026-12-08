@@ -30,7 +30,7 @@ import {
 import { writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
-import { productThemeEntriesOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
+import { productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
 import { mergedPartFileOf } from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
 import { clippedOf, recordClipped, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
@@ -95,7 +95,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
 
   if (!existsSync(file)) return [];
 
-  const themes = productThemeEntriesOf(designRoot, product);
+  const themes = productThemeImportsOf(designRoot, product);
 
   return Object.entries(readJson<Record<string, string | { variant?: string; changedAt?: string }>>(file)).flatMap(
     ([part, value]) => {
@@ -155,7 +155,7 @@ export const readDesign = (projectRoot: string, progress?: SketchProgressTracker
       const state = progress?.stateOf(product, id);
 
       const notes = openNotesOf(designRoot, product, json);
-      const themes = productThemeEntriesOf(designRoot, product);
+      const themes = productThemeImportsOf(designRoot, product);
       const done = json.status === 'ready' || ((state?.isSettled ?? false) && notes.length === 0);
 
       return {
