@@ -130,7 +130,7 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
      node ${scriptPath} wait --product <p>
    In a plain shell, put the whole line in the background (a bare & covers only the last command):
      (node ${scriptPath} wait --product <p>; echo "exit $?") > wait.log 2>&1 &
-   wait --once checks once without blocking (0 with open work, 2 without) for headless runs.
+   wait --once checks once without blocking (0 with open notes or round requests, 2 without) for headless runs.
 3. Re-arm wait in the background after it returns, then run open to catch work
    that arrived between waits. Leave notes open until a round starts or a note is addressed.
    A note that asks for another iteration is answered with the round command that wait
@@ -1165,7 +1165,7 @@ async function main(argv) {
       for (const line of lines) console.log(line);
       if (lines.length) printMergedParts(options.designRoot, options.product);
       if (!lines.length) console.log('No open round requests or notes.');
-      console.log('Next: use the open work above and keep wait running in the background.');
+      console.log('Next: use the open notes or round requests above and keep wait running in the background.');
       break;
     }
     case 'wait': {
