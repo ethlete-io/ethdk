@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { importLineOf, mergedNamesOf, mergedPartFileOf, mergedPartsOf } from './merged-parts.mts';
+import { importLineOf, mergedNamesOf, mergedPartFileOf, mergedPartUsersOf, mergedPartsOf } from './merged-parts.mts';
 
 test('resolves @design/<layer>/<part> to the merged part of the importing product', () => {
   const designRoot = '/project/.ethlete/design';
@@ -76,4 +76,45 @@ test('names a merged theme part as merged but keeps it out of the importable par
     [{ part: 'foundations/colors', isTheme: true }],
   );
   assert.deepEqual(mergedPartsOf(designRoot, 'tomflix'), []);
+});
+
+test('lists each merged part and the other merged parts that import it', (context) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-merged-'));
+  context.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const product = 'tomflix';
+  const productRoot = join(designRoot, product);
+  const entries = {
+    'elements/rating-badge': "import RatingBadge from '@design/elements/rating-badge';",
+    'elements/film-card': [
+      "import RatingBadge from '@design/elements/rating-badge';",
+      "import { RatingIcon } from '@design/elements/rating-badge';",
+      "import Draft from '@design/elements/draft';",
+    ].join('\n'),
+    'views/film-detail': 'import { RatingIcon }\n  from "@design/elements/rating-badge";',
+    'elements/logo': 'export default class Logo {}',
+  };
+
+  for (const [part, source] of Object.entries({
+    ...entries,
+    'elements/draft': "import RatingBadge from '@design/elements/rating-badge';",
+  })) {
+    const partRoot = join(productRoot, part);
+    mkdirSync(partRoot, { recursive: true });
+    writeFileSync(join(partRoot, 'direction.component.ts'), source);
+  }
+
+  writeFileSync(
+    join(productRoot, 'merged.json'),
+    JSON.stringify(Object.fromEntries(Object.keys(entries).map((part) => [part, {}]))),
+  );
+
+  assert.deepEqual(
+    mergedPartUsersOf(designRoot, product),
+    new Map([
+      ['elements/rating-badge', ['elements/film-card', 'views/film-detail']],
+      ['elements/film-card', []],
+      ['views/film-detail', []],
+      ['elements/logo', []],
+    ]),
+  );
 });

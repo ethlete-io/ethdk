@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import ts from 'typescript';
 
 const PART_ENTRY = 'direction.component.ts';
 const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes|colorThemes)\b/u;
@@ -115,6 +116,35 @@ export const mergedPartsOf = (designRoot: string, product: string): MergedPart[]
           },
         ],
   );
+
+/** Maps each merged part of a product to the other merged parts that import it through `@design/<layer>/<part>`. */
+export const mergedPartUsersOf = (designRoot: string, product: string): Map<string, string[]> => {
+  const parts = mergedNamesOf(designRoot, product);
+  const usersByPart = new Map<string, string[]>(parts.map(({ part }) => [part, []]));
+
+  for (const { part, file } of parts) {
+    if (!existsSync(file)) continue;
+
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+    const importedParts = new Set<string>();
+
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+
+      const match = PART_IMPORT.exec(statement.moduleSpecifier.text);
+
+      if (!match) continue;
+
+      const importedPart = `${match[1]}/${match[2]}`;
+
+      if (importedPart !== part) importedParts.add(importedPart);
+    }
+
+    for (const importedPart of importedParts) usersByPart.get(importedPart)?.push(part);
+  }
+
+  return usersByPart;
+};
 
 /** The lines that tell an agent how to use a part export: the import, the `imports` entry and the tag. */
 export const importLineOf = (part: MergedPart, { name, isDefault, selector }: PartExport) =>
