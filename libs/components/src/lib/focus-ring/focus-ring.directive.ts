@@ -2,6 +2,10 @@ import { Directive, booleanAttribute, effect, input, signal } from '@angular/cor
 import { injectStyleManager } from '@ethlete/core';
 import { FocusRingStylesComponent } from './focus-ring-styles.component';
 
+/**
+ * Draws the keyboard focus ring on the host element and removes it for pointer focus. Opt out with
+ * `focusRingDisabled`.
+ */
 @Directive({
   selector: '[etFocusRing]',
   host: {

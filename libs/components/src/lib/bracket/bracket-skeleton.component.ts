@@ -20,6 +20,10 @@ import { BracketLayout } from './bracket-layout';
 import { BracketComponent } from './bracket.component';
 import { injectBracketConfig } from './bracket.config';
 
+/**
+ * Loading placeholder for one bracket match cell, shown by `et-bracket` while its source is
+ * loading.
+ */
 @Component({
   selector: 'et-bracket-skeleton-match',
   template: `
@@ -38,6 +42,10 @@ export class BracketSkeletonMatchComponent<TRoundData = unknown, TMatchData = un
   public bracketRoundSwissGroup = input<BracketRoundSwissGroup<TRoundData, TMatchData> | null>(null);
 }
 
+/**
+ * Loading placeholder for the final match of a bracket, shown by `et-bracket` while its source is
+ * loading.
+ */
 @Component({
   selector: 'et-bracket-skeleton-final-match',
   template: `
@@ -57,6 +65,10 @@ export class BracketSkeletonFinalMatchComponent<TRoundData = unknown, TMatchData
   public bracketRoundSwissGroup = input<BracketRoundSwissGroup<TRoundData, TMatchData> | null>(null);
 }
 
+/**
+ * Loading placeholder for a bracket round header, shown by `et-bracket` while its source is
+ * loading.
+ */
 @Component({
   selector: 'et-bracket-skeleton-round-header',
   template: `<et-skeleton-item class="et-bracket-skeleton-round-title" shape="text" />`,
@@ -84,6 +96,10 @@ class BracketSkeletonSectionTitleComponent {
   public bracketSection = input.required<BracketGridSection>();
 }
 
+/**
+ * Loading placeholder for the connector that continues a bracket column, shown by `et-bracket`
+ * while its source is loading.
+ */
 @Component({
   selector: 'et-bracket-skeleton-continue',
   template: `<et-skeleton-item class="et-bracket-skeleton-continue-bone" shape="rect" />`,

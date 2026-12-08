@@ -13,6 +13,10 @@ import {
 } from './button.types';
 import { ButtonDirective } from './headless';
 
+/**
+ * A low-emphasis button that renders as plain text with an optional icon. Put it on a `button` or
+ * `a` as `et-text-button`.
+ */
 @Component({
   selector: '[et-text-button]',
   template: `

@@ -22,6 +22,10 @@ const PRESSED_VARIANT_MAP: Record<ButtonVariant, ButtonVariant> = {
   transparent: 'tonal',
 };
 
+/**
+ * The default button: filled, outlined or text variants in several sizes, with loading and pressed
+ * states and an optional icon. Put it on a `button` or `a` as `et-button`.
+ */
 @Component({
   selector: '[et-button]',
   template: `

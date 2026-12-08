@@ -3,6 +3,9 @@ import { injectHostElement, RuntimeError } from '@ethlete/core';
 import { SPLIT_BUTTON_ERROR_CODES } from './split-button-errors';
 import { SplitButtonDirective } from './split-button.directive';
 
+/**
+ * Marks the main action button of an `[etSplitButton]`.
+ */
 @Directive({
   selector: '[etSplitButtonAction]',
   exportAs: 'etSplitButtonAction',

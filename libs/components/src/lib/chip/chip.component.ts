@@ -5,6 +5,10 @@ import { ChipDirective, ChipRemoveDirective } from './headless';
 
 const createChipLabelId = /* @__PURE__ */ createIdFactory('et-chip-label');
 
+/**
+ * A compact pill for a tag, filter or selected value, optionally removable. Use `<et-chip>` and
+ * listen to `remove`.
+ */
 @Component({
   selector: 'et-chip',
   templateUrl: './chip.component.html',

@@ -10,6 +10,9 @@ export const INHERIT_COLOR = 'inherit';
  */
 export type ButtonColor = ColorThemeInput | typeof INHERIT_COLOR;
 
+/**
+ * Gives a button a theme `color` and a `pressedColor` for its pressed state.
+ */
 @Directive({
   selector: '[etButtonColor]',
   hostDirectives: [ProvideColorDirective],

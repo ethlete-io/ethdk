@@ -36,6 +36,10 @@ const PRESSED_VARIANT_MAP: Record<ButtonVariant, ButtonVariant> = {
   transparent: 'tonal',
 };
 
+/**
+ * A button that shows only an icon, in the same variants and sizes as `et-button`. Give it an
+ * accessible name via `aria-label`. Put it on a `button` or `a` as `et-icon-button`.
+ */
 @Component({
   selector: '[et-icon-button]',
   template: `

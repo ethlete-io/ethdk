@@ -57,6 +57,10 @@ import {
 } from './bracket-host';
 import { BRACKET_DEFAULTS, BracketRoundHeaderAlign, injectBracketConfig } from './bracket.config';
 
+/**
+ * A tournament bracket: renders rounds, matches and connectors for single or double elimination
+ * and Swiss formats from the `source` you bind, with skeletons while it loads.
+ */
 @Component({
   selector: 'et-bracket',
   templateUrl: './bracket.component.html',

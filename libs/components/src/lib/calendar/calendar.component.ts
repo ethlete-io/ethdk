@@ -20,6 +20,10 @@ import { CalendarCoarseGridStylesComponent } from './calendar-coarse-grid-styles
 import { CalendarComparisonBandStylesComponent } from './calendar-comparison-band-styles.component';
 import { CalendarWeekNumbersStylesComponent } from './calendar-week-numbers-styles.component';
 
+/**
+ * A calendar to pick a date, a date range or several dates, with day, month and year views and
+ * week numbers. Place `<et-calendar>` and bind `value`, `rangeValue` or `multipleValue`.
+ */
 @Component({
   selector: 'et-calendar',
   templateUrl: './calendar.component.html',

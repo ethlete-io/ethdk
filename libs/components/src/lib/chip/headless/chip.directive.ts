@@ -14,6 +14,9 @@ import { CHIP_REMOVE_FOCUS_FALLBACK } from './chip.tokens';
 
 const CHIPS_BY_ELEMENT = /* @__PURE__ */ new WeakMap<Element, ChipDirective>();
 
+/**
+ * Headless chip behavior: `disabled` and `removable` state and a `remove` output, without styling.
+ */
 @Directive({
   selector: '[etChip]',
   exportAs: 'etChip',

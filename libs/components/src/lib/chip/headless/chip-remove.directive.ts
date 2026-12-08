@@ -5,6 +5,9 @@ import { CHIP_REMOVE_TAB_STOP } from './chip.tokens';
 import { ChipDirective } from './chip.directive';
 import { injectChipLabels } from '../../chip/chip-labels';
 
+/**
+ * Turns a button inside an `[etChip]` into its remove control, with an accessible label.
+ */
 @Directive({
   selector: '[etChipRemove]',
   exportAs: 'etChipRemove',

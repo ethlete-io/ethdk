@@ -15,6 +15,10 @@ import {
 } from './button.types';
 import { ButtonDirective } from './headless';
 
+/**
+ * A floating action button that can expand to show its label next to the icon. Put it on a
+ * `button` as `et-fab`.
+ */
 @Component({
   selector: '[et-fab]',
   template: `

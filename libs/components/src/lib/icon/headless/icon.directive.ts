@@ -17,6 +17,10 @@ export const ICON_DIRECTIVE_TOKEN = new InjectionToken<IconDirective>('ET_ICON_D
 
 const SVG_COLOR_ATTRIBUTES = ['fill', 'stroke', 'stop-color', 'stop-opacity'];
 
+/**
+ * Renders a registered icon in the host by name, as `etIcon="et-name"`. Pass `label` to expose it
+ * to screen readers, otherwise it is hidden from them.
+ */
 @Directive({
   selector: '[etIcon]',
   providers: [

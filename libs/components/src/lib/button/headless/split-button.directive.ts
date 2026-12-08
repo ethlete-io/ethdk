@@ -4,6 +4,9 @@ import { SplitButtonActionDirective } from './split-button-action.directive';
 import { SPLIT_BUTTON_ERROR_CODES } from './split-button-errors';
 import { SplitButtonTriggerDirective } from './split-button-trigger.directive';
 
+/**
+ * Headless split button: ties a main action to a trigger that opens a menu of related actions.
+ */
 @Directive({
   selector: '[etSplitButton]',
   exportAs: 'etSplitButton',

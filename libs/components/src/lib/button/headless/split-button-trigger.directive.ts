@@ -4,6 +4,9 @@ import { MENU_TRIGGER_ROOT_ALIGNMENT } from '../../menu/headless/menu-trigger.to
 import { SPLIT_BUTTON_ERROR_CODES } from './split-button-errors';
 import { SplitButtonDirective } from './split-button.directive';
 
+/**
+ * Marks the button of an `[etSplitButton]` that opens its menu of further actions.
+ */
 @Directive({
   selector: '[etSplitButtonTrigger]',
   exportAs: 'etSplitButtonTrigger',
