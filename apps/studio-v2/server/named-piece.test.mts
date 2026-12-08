@@ -199,3 +199,15 @@ test('takes the piece from a later part element when the first one sits in an @f
   assert.match(source ?? '', /export class RatingBadge \{\}/u);
   assert.match(source ?? '', /aria-label="Bewertung 8,2 von 10, 12\.480 Stimmen"/u);
 });
+
+test('takes the first root element of a board with no element of the part class as its piece', () => {
+  const logoBoard = readFileSync(
+    join(import.meta.dirname, '__fixtures__/tomflix-logo/direction.component.ts.txt'),
+    'utf8',
+  );
+  const source = namedPieceSourceOf(logoBoard, 'tomflix', 'foundations/logo');
+
+  assert.match(source ?? '', /selector: 'et-tomflix-logo',/u);
+  assert.match(source ?? '', /export class Logo \{\}/u);
+  assert.match(source ?? '', /<div class="board">/u);
+});

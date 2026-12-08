@@ -1,0 +1,90 @@
+import { Component } from '@angular/core';
+import { ButtonComponent, InputComponent } from '@ethlete/components';
+
+@Component({
+  selector: 'et-variant-tomflix-foundations-logo-d',
+  template: `
+    <div class="board">
+      <section>
+        <p class="label">b mit Eselsohr: die Ecke des T ist umgeknickt</p>
+        <div class="stage"><span class="lockup"><svg role="img" aria-label="Tomflix" width="367.4" height="110" viewBox="0 0 334.0 100"><defs><linearGradient id="d-g1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" class="accent-top" /><stop offset="1" class="accent-bottom" /></linearGradient></defs><g class="t"><path fill="url(#d-g1)" d="M0 0h46l18 18v6H44v76H20V24H0z" /><path class="flap" d="M46 0v18h18z" /><path class="shade" d="M20 24h24v5L20 38z" /></g><g class="word"><path transform="translate(71 0)" fill-rule="evenodd" d="M16 0h8a16 16 0 0 1 16 16v68a16 16 0 0 1-16 16h-8A16 16 0 0 1 0 84V16A16 16 0 0 1 16 0zM16 20v60a4 4 0 0 0 8 0V20a4 4 0 0 0-8 0z" /><path transform="translate(118.0 0)" fill-rule="evenodd" d="M0 0h18l10 40 10-40h18v100H40V42l-8 28h-8l-8-28v58H0z" /><path transform="translate(181.0 0)" fill-rule="evenodd" d="M0 0h36v16H16v26h16v15H16v43H0z" /><path transform="translate(224.0 0)" fill-rule="evenodd" d="M0 0h16v84h18v16H0z" /><path transform="translate(265.0 0)" fill-rule="evenodd" d="M0 0h16v100H0z" /><path transform="translate(288.0 0)" fill-rule="evenodd" d="M0 0h17l6 30 6-30h17L32 50l14 50H29l-6-30-6 30H0l14-50z" /></g></svg></span></div>
+      </section>
+      <section>
+        <p class="label">Kopfleiste</p>
+        <div class="bar">
+          <span class="lockup"><svg role="img" aria-label="Tomflix" width="86.84" height="26" viewBox="0 0 334.0 100"><defs><linearGradient id="d-g2" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" class="accent-top" /><stop offset="1" class="accent-bottom" /></linearGradient></defs><g class="t"><path fill="url(#d-g2)" d="M0 0h46l18 18v6H44v76H20V24H0z" /><path class="flap" d="M46 0v18h18z" /><path class="shade" d="M20 24h24v5L20 38z" /></g><g class="word"><path transform="translate(71 0)" fill-rule="evenodd" d="M16 0h8a16 16 0 0 1 16 16v68a16 16 0 0 1-16 16h-8A16 16 0 0 1 0 84V16A16 16 0 0 1 16 0zM16 20v60a4 4 0 0 0 8 0V20a4 4 0 0 0-8 0z" /><path transform="translate(118.0 0)" fill-rule="evenodd" d="M0 0h18l10 40 10-40h18v100H40V42l-8 28h-8l-8-28v58H0z" /><path transform="translate(181.0 0)" fill-rule="evenodd" d="M0 0h36v16H16v26h16v15H16v43H0z" /><path transform="translate(224.0 0)" fill-rule="evenodd" d="M0 0h16v84h18v16H0z" /><path transform="translate(265.0 0)" fill-rule="evenodd" d="M0 0h16v100H0z" /><path transform="translate(288.0 0)" fill-rule="evenodd" d="M0 0h17l6 30 6-30h17L32 50l14 50H29l-6-30-6 30H0l14-50z" /></g></svg></span>
+          <nav aria-hidden="true"><span>Start</span><span>Sammlung</span><span>Suche</span></nav>
+        </div>
+      </section>
+      <section>
+        <p class="label">App-Symbol und Favicon</p>
+        <div class="sizes"><figure><span class="tile" style="--s:112px"><svg width="64" height="64" viewBox="-18.0 0 100 100" aria-hidden="true"><defs><linearGradient id="d-g3" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" class="accent-top" /><stop offset="1" class="accent-bottom" /></linearGradient></defs><g class="t"><path fill="url(#d-g3)" d="M0 0h46l18 18v6H44v76H20V24H0z" /><path class="flap" d="M46 0v18h18z" /><path class="shade" d="M20 24h24v5L20 38z" /></g></svg></span><figcaption>112 px</figcaption></figure><figure><span class="tile" style="--s:56px"><svg width="32" height="32" viewBox="-18.0 0 100 100" aria-hidden="true"><defs><linearGradient id="d-g4" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" class="accent-top" /><stop offset="1" class="accent-bottom" /></linearGradient></defs><g class="t"><path fill="url(#d-g4)" d="M0 0h46l18 18v6H44v76H20V24H0z" /><path class="flap" d="M46 0v18h18z" /><path class="shade" d="M20 24h24v5L20 38z" /></g></svg></span><figcaption>56 px</figcaption></figure><figure><svg width="32" height="32" viewBox="-18.0 0 100 100" aria-hidden="true"><defs><linearGradient id="d-g5" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" class="accent-top" /><stop offset="1" class="accent-bottom" /></linearGradient></defs><g class="t"><path fill="url(#d-g5)" d="M0 0h46l18 18v6H44v76H20V24H0z" /><path class="flap" d="M46 0v18h18z" /><path class="shade" d="M20 24h24v5L20 38z" /></g></svg><figcaption>32 px</figcaption></figure><figure><svg width="16" height="16" viewBox="-18.0 0 100 100" aria-hidden="true"><defs><linearGradient id="d-g6" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" class="accent-top" /><stop offset="1" class="accent-bottom" /></linearGradient></defs><g class="t"><path fill="url(#d-g6)" d="M0 0h46l18 18v6H44v76H20V24H0z" /><path class="flap" d="M46 0v18h18z" /><path class="shade" d="M20 24h24v5L20 38z" /></g></svg><figcaption>16 px</figcaption></figure></div>
+      </section>
+    </div>
+`,
+  imports: [ButtonComponent, InputComponent],
+  styles: `
+    :host {
+      display: block;
+      padding: 40px;
+      background: var(--et-surface-background-solid);
+      color: var(--et-surface-color-solid);
+    }
+    .board { display: grid; gap: 28px; max-width: 1040px; margin: 0 auto; }
+    .label {
+      margin: 0 0 10px;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: color-mix(in srgb, var(--et-surface-color-solid) 60%, var(--et-surface-background-solid));
+    }
+    .stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 240px;
+      padding: 32px;
+      border-radius: 20px;
+      background: color-mix(in srgb, var(--et-surface-color-solid) 4%, var(--et-surface-background-solid));
+    }
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      height: 64px;
+      padding: 0 24px;
+      border: 1px solid var(--et-surface-border-solid);
+      border-radius: 14px;
+    }
+    .bar nav { display: flex; gap: 24px; font-size: 14px; }
+    .bar nav span { color: color-mix(in srgb, var(--et-surface-color-solid) 60%, var(--et-surface-background-solid)); }
+    .bar nav span:first-child { color: var(--et-surface-color-solid); }
+    .sizes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 32px; }
+    .sizes figure { display: grid; justify-items: center; gap: 10px; margin: 0; }
+    .sizes figcaption { font-size: 12px; color: color-mix(in srgb, var(--et-surface-color-solid) 60%, var(--et-surface-background-solid)); }
+    .lockup { display: inline-flex; align-items: center; }
+    .lockup svg, .tile svg { display: block; }
+    .accent-top { stop-color: var(--et-theme-color-primary-solid); }
+    .accent-bottom, .shade { stop-color: color-mix(in srgb, var(--et-theme-color-primary-solid) 62%, var(--et-surface-background-solid)); }
+    .shade { fill: color-mix(in srgb, var(--et-theme-color-primary-solid) 62%, var(--et-surface-background-solid)); }
+    @media (max-width: 600px) {
+      :host { padding: 20px; }
+      .bar nav { display: none; }
+      .stage { min-height: 180px; padding: 20px; }
+    }
+
+    .word { fill: var(--et-surface-color-solid); }
+    .tile {
+      display: grid;
+      place-items: center;
+      width: var(--s);
+      height: var(--s);
+      border-radius: 22%;
+      background: color-mix(in srgb, var(--et-surface-color-solid) 8%, var(--et-surface-background-solid));
+    }
+
+    .flap { fill: color-mix(in srgb, var(--et-theme-color-primary-solid) 55%, var(--et-surface-color-solid)); }
+`,
+})
+export default class DirectionComponent {}

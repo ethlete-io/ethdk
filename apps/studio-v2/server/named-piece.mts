@@ -74,6 +74,16 @@ const pieceElementsOf = (html: string, name: string) => {
   return found;
 };
 
+const rootElementOf = (html: string) => {
+  const match = new RegExp(OPENING_TAG.source, 'iu').exec(html);
+  if (!match) return [];
+
+  const start = match.index;
+  const end = elementEndOf(html, start, match[1] ?? '', match[3] === '/', start + match[0].length);
+
+  return end >= 0 ? [{ start, html: html.slice(start, end) }] : [];
+};
+
 const expressionsOf = (html: string) => [
   ...[...html.matchAll(INTERPOLATION)].map((match) => match[1] ?? ''),
   ...[...html.matchAll(BOUND_ATTRIBUTE)].map((match) => match[1] ?? ''),
@@ -142,10 +152,9 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
   if (!board || template === undefined || /\bexport\s+class\b/u.test(source)) return null;
   if (new RegExp(`\\b(?:class|const|function)\\s+${className}\\b`, 'u').test(source)) return null;
 
-  const element = pieceElementsOf(template, name).find(
-    ({ html }) =>
-      !expressionsOf(html).some((expression) => identifiersOf(expression).length) && !UNSUPPORTED_SYNTAX.test(html),
-  );
+  const isTakenAsItIs = ({ html }: { html: string }) =>
+    !expressionsOf(html).some((expression) => identifiersOf(expression).length) && !UNSUPPORTED_SYNTAX.test(html);
+  const element = [...pieceElementsOf(template, name), ...rootElementOf(template)].find(isTakenAsItIs);
 
   if (!element) return null;
 
