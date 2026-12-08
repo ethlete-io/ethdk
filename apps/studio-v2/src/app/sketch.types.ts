@@ -34,6 +34,8 @@ export type SketchSummary = {
   change: { part: string; entry: string | null; notes: string[] } | null;
   waitsFor: { product: string; sketch: string } | null;
   notes: NoteSummary[];
+  lastNote: string | null;
+  discarded: { name: string; reason: string }[];
   progress: string[];
 };
 

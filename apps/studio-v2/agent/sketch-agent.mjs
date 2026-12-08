@@ -895,7 +895,7 @@ function addSketchWork(work, designRoot, name, sketch) {
     else
       work.set(
         `mode ${label} parent work-out`,
-        `Parent ${label} mode work-out: every sub-sketch is merged. Work out the picked direction ${picked} ` +
+        `Parent ${label} mode work-out: every sub-sketch is ${json.discarded?.length ? 'merged or discarded' : 'merged'}. Work out the picked direction ${picked} ` +
           `in ${join(dir, picked)}: replace each inline drawing of a merged part by an import of it, ` +
           'declare `export const switches` only for states the part itself has as inputs, never for a state ' +
           'of a part it imports (colour is never a switch); a part with no state of its own declares no ' +
@@ -925,11 +925,21 @@ function addSketchWork(work, designRoot, name, sketch) {
     );
   }
 
+  if (json.status !== 'ready')
+    for (const { name: part, reason, at } of json.discarded ?? [])
+      work.set(
+        `discarded ${label} ${part} ${at}`,
+        `Discarded ${part} of ${label}: ${JSON.stringify(reason)}. Redraw the parent without it; for a replacement ` +
+          `run node ${scriptPath} lookup --product ${name} <name> before you create a new part.`,
+      );
+
   if (json.direction && json.blocks?.length && !json.parent && !json.change) {
     const openTargets = new Set(openSketchesOf(designRoot, name).map(({ target }) => target));
+    const discarded = new Set((json.discarded ?? []).map(({ name: part }) => part));
     for (const block of json.blocks) {
       const [layer, blockName = ''] = block.split('/');
-      if (openTargets.has(block) || lookupPart(designRoot, name, blockName).kind !== 'missing') continue;
+      if (openTargets.has(block) || discarded.has(block) || lookupPart(designRoot, name, blockName).kind !== 'missing')
+        continue;
       work.set(
         `pick ${label} ${json.direction.decidedAt} ${block}`,
         `Tom picked direction ${json.direction.variant} of ${label}: the block ${block} has no merged part` +
@@ -946,7 +956,8 @@ function addSketchWork(work, designRoot, name, sketch) {
     json.target?.startsWith('pages/') &&
     !json.parent &&
     !json.change &&
-    !hasSubSketch(designRoot, name, sketch)
+    !hasSubSketch(designRoot, name, sketch) &&
+    !json.discarded?.length
   ) {
     const picked = json.direction.variant;
     work.set(

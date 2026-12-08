@@ -214,7 +214,7 @@ export const markReady = (options: {
 
   if (reasons.length) return { ok: false, reason: reasons.join('\n') };
 
-  options.write(file, JSON.stringify({ ...json, status: 'ready' }, null, 2) + '\n');
+  options.write(file, JSON.stringify({ ...readJson<SketchJson>(file), status: 'ready' }, null, 2) + '\n');
 
   return { ok: true };
 };

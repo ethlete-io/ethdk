@@ -9,6 +9,7 @@ import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { ProgressLineComponent } from './progress/progress-line.component';
 import { ShellMainComponent } from './shell/shell-main.component';
+import { DiscardDialogComponent } from './sketch/discard-dialog.component';
 import { DesignSummary, DirectionSummary, NotePoint, PartSummary, SketchSummary } from './sketch.types';
 import { SketchTreeComponent, SketchTreeGroup } from './tree/sketch-tree.component';
 import { TreeRowStatus } from './tree/tree-row-item.component';
@@ -98,6 +99,13 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                 <button [disabled]="!mergeable(sketch)" (click)="merge(sketch)" et-button type="button" size="sm">
                   Mergen
                 </button>
+                @if (sketch.parent?.ofOpenSketch) {
+                  <et-discard-dialog
+                    [name]="sketch.target?.split('@')?.[0] ?? sketch.id"
+                    [lastNote]="sketch.lastNote"
+                    (discard)="discard(sketch, $event)"
+                  />
+                }
                 @let children = openChildren(sketch);
                 @if (children.length) {
                   <p class="m-0 text-ui-sm text-et-surface-text-muted" data-open-children>
@@ -135,6 +143,11 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                     </button>
                   }
                 </div>
+              }
+              @for (entry of sketch.discarded; track $index) {
+                <p class="m-0 max-w-120 text-ui-xs text-et-surface-text-muted" data-discarded>
+                  {{ entry.name }} verworfen: {{ entry.reason }}
+                </p>
               }
               @if (sketch.change; as change) {
                 <div class="flex flex-col gap-space-2" data-change>
@@ -310,6 +323,7 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
     BUTTON_IMPORTS,
     ChangeCasesComponent,
     DirectionCellComponent,
+    DiscardDialogComponent,
     NoteBoxComponent,
     ProgressLineComponent,
     ShellMainComponent,
@@ -543,6 +557,17 @@ export class AppComponent {
       url: '/api/merge',
       sketch,
       done: () => this.selectedKey.set(waiting ? keyOf(waiting) : partKeyOf({ product: sketch.product, part })),
+    });
+  }
+
+  protected discard(sketch: SketchSummary, reason: string) {
+    const parent = sketch.parent?.sketch;
+
+    this.act({
+      url: '/api/discard',
+      sketch,
+      body: { reason },
+      done: () => parent && this.selectedKey.set(sketch.product + '/' + parent),
     });
   }
 

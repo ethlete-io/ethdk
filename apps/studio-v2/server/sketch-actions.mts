@@ -30,6 +30,7 @@ export type SketchJson = {
   sdkFor?: { project: string; product: string; part: string; sketch: string };
   waitsFor?: { product: string; sketch: string };
   sdkMerged?: { sketch: string; target: string; at: string };
+  discarded?: { name: string; reason: string; at: string }[];
 };
 
 export type SubSketchMode = 'work-out' | 'three-directions';
@@ -210,14 +211,19 @@ export const notesOf = (designRoot: string, product: string) => {
     : [];
 };
 
+const isNoteOf = (note: NoteFile, json: SketchJson) =>
+  note.sketch?.target === json.target &&
+  (!json.createdAt || !note.sketch?.createdAt || note.sketch.createdAt === json.createdAt);
+
 export const openNotesOf = (designRoot: string, product: string, json: SketchJson) =>
-  notesOf(designRoot, product).filter(
-    ({ note }) =>
-      !note.addressed &&
-      !note.resolved &&
-      note.sketch?.target === json.target &&
-      (!json.createdAt || !note.sketch?.createdAt || note.sketch.createdAt === json.createdAt),
-  );
+  notesOf(designRoot, product).filter(({ note }) => !note.addressed && !note.resolved && isNoteOf(note, json));
+
+/** The text of the newest note written on the sketch, also one a round or merge already addressed. */
+export const lastNoteOf = (designRoot: string, product: string, json: SketchJson) =>
+  notesOf(designRoot, product)
+    .filter(({ note }) => isNoteOf(note, json))
+    .sort((first, second) => first.note.createdAt.localeCompare(second.note.createdAt))
+    .at(-1)?.note.text ?? null;
 
 /** The open notes written on the merged part `part` itself, not on a sketch; each asks for a change of the part. */
 export const openPartNotesOf = (designRoot: string, product: string, part: string) =>
@@ -613,6 +619,58 @@ export const mergeSketch = (options: {
     !openChildrenOf(options.designRoot, options.product, parentSketch).length
   )
     options.write(parent.file, jsonText({ ...parent.json, mode: 'work-out', status: 'in progress' }));
+
+  return { ok: true };
+};
+
+/**
+ * Removes the open sub-sketch `sketch` and records its part name and the user's `reason` in the parent's `discarded`
+ * list; the sketch's open notes count as addressed by the discard. Without open sub-sketches left the parent is
+ * worked out, as after the merge of its last one.
+ */
+export const discardSketch = (options: {
+  designRoot: string;
+  product: string;
+  sketch: string;
+  reason: string;
+  write: OwnWrite;
+}): ActionResult => {
+  const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
+
+  if (!found) return refuse('Diesen Sketch gibt es nicht.');
+
+  const { json } = found;
+  const parentSketch = json.parent?.sketch;
+  const parent = parentSketch ? sketchJsonOf(options.designRoot, options.product, parentSketch) : null;
+
+  if (!parentSketch || !parent || !isChildOfOpenSketch(json, parent.json))
+    return refuse('Nur ein Teil eines offenen Sketches lässt sich verwerfen.');
+
+  const reason = options.reason.trim();
+
+  if (!reason) return refuse('Der Grund fehlt.');
+
+  const openChildren = openChildrenOf(options.designRoot, options.product, options.sketch);
+  if (openChildren.length) return refuse(`Erst die Teile verwerfen oder mergen: ${openChildren.join(', ')}.`);
+
+  const at = new Date().toISOString();
+  const name = json.target?.split('@')[0] ?? options.sketch;
+
+  const discarded = [...(parent.json.discarded ?? []), { name, reason, at }];
+  const othersOpen = openChildrenOf(options.designRoot, options.product, parentSketch).some((child) => child !== name);
+
+  options.write(
+    parent.file,
+    jsonText({ ...parent.json, ...(othersOpen ? {} : { mode: 'work-out' }), status: 'in progress', discarded }),
+  );
+
+  for (const { id, note } of openNotesOf(options.designRoot, options.product, json))
+    options.write(
+      join(notesDirOf(options.designRoot, options.product), `${id}.json`),
+      jsonText({ ...note, addressed: { by: 'user', reason: 'discard', addressedAt: at } }),
+    );
+
+  rmSync(sketchDirOf(options.designRoot, options.product, options.sketch), { recursive: true, force: true });
 
   return { ok: true };
 };

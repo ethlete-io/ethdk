@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   chooseSubSketchMode,
   designRootOf,
+  discardSketch,
   mergeSketch,
   notesDirOf,
   notesOf,
@@ -924,6 +925,37 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   assert.match(work, /tomflix\/elements-play-button mode three-directions: draw a, b, c/u);
   assert.match(work, /tomflix\/elements-watchlist-button mode work-out: work out direction a/u);
   assert.doesNotMatch(work, /cut it down/u);
+});
+
+test('a discarded sub-sketch reaches wait and open as one line to redraw the parent without it', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  const write = writeFileMaking;
+  const child = (name) => ['create', '--product', product, '--layer', 'elements', '--name', name, '--parent', sketch];
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
+  succeeds(project, ...child('search-capsule'));
+  succeeds(project, ...child('play-button'));
+  const discard = (name, reason) => discardSketch({ designRoot, product, sketch: `elements-${name}`, reason, write });
+
+  const waiting = backgroundWait(t, project);
+  await waiting.watching;
+  assert.deepEqual(discard('search-capsule', 'Ich will gar keine Kapsel.'), { ok: true });
+  const woken = await waiting.closed;
+  assert.equal(woken.status, 0, woken.stderr);
+  const line =
+    'Discarded elements/search-capsule of tomflix/elements-kopfleiste: "Ich will gar keine Kapsel.". ' +
+    `Redraw the parent without it; for a replacement run node ${script} lookup --product tomflix <name> ` +
+    'before you create a new part.';
+  assert.ok(woken.stdout.split('\n').includes(line), woken.stdout);
+
+  const once = run(project, 'wait', '--once', '--product', product);
+  assert.equal(once.status, 0, once.stderr);
+  assert.ok(once.stdout.split('\n').includes(line), once.stdout);
+  assert.ok(succeeds(project, 'open', '--product', product).split('\n').includes(line));
+
+  assert.deepEqual(discard('play-button', 'Doch nicht.'), { ok: true });
+  const open = succeeds(project, 'open', '--product', product);
+  assert.match(open, /Discarded elements\/play-button of tomflix\/elements-kopfleiste: "Doch nicht\."/u);
+  assert.match(open, /Parent tomflix\/elements-kopfleiste mode work-out: every sub-sketch is merged or discarded\./u);
 });
 
 function seedSdkPart(t, { base = '@ethlete/components' } = {}) {

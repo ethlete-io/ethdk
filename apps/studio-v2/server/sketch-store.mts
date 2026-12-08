@@ -7,8 +7,10 @@ import {
   chooseSubSketchMode,
   designRootOf,
   directionKeysOf,
+  discardSketch,
   isChildOfOpenSketch,
   isLayoutV2Sketch,
+  lastNoteOf,
   mergeSketch,
   mergedPartOfSketch,
   type NoteOn,
@@ -76,6 +78,8 @@ export type SketchSummary = {
   change: { part: string; entry: string | null; notes: string[] } | null;
   waitsFor: { product: string; sketch: string } | null;
   notes: NoteSummary[];
+  lastNote: string | null;
+  discarded: { name: string; reason: string }[];
   progress: string[];
 };
 export type PartSummary = {
@@ -212,6 +216,8 @@ const sketchesOf = (
         direction: note.sketch?.round ? null : (note.sketch?.variant ?? null),
         point: note.point ?? null,
       })),
+      lastNote: lastNoteOf(designRoot, product, json),
+      discarded: (json.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
       progress: waitsForChoice(json)
         ? [CHOICE_STEP]
         : json.waitsFor && json.status !== 'ready'
@@ -262,6 +268,7 @@ type ActionBody = {
   failures?: string[];
   mode?: string;
   part?: string;
+  reason?: string;
 };
 
 const bodyOf = (req: IncomingMessage) =>
@@ -597,6 +604,15 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         product,
         sketch,
         isRed: (direction) => progressOf(product).stateOf(product, sketch).isRed(direction),
+        write,
+      }),
+    );
+    action('/api/discard', ({ product, sketch, reason }) =>
+      discardSketch({
+        designRoot: rootOf(product),
+        product,
+        sketch,
+        reason: typeof reason === 'string' ? reason : '',
         write,
       }),
     );
