@@ -326,6 +326,14 @@ tomflix film-card in the widths of the parts that embed it. Steps as a state Stu
 
 Out of scope (Scope gate): the background checker and its "Zeigen" from the prototype's step 4.
 
+Build slices (gap check 08.12.): A change note and the users lookup, with two real embeddings. B direction × container
+width cells with notes per cell. C picks per width and work-out of the combined direction. D fanned containers and
+"frei" at a fixed window width. E review of each embedding and one merge; the users update in place. Replay: a tomflix
+copy with film-card used by two merged parts at a narrow and a wide slot. Doc calls: the widths are the named direct
+merged placements, an unknown use is shown as unknown; the "frei" ticks are the Flow 05 measurement on the part's
+container; picks that all agree give that direction, mixed picks one combined direction; "changed" uses each user's real
+inputs and theme, an unsure compare is shown as unknown and never blocks.
+
 ## Flow 08 (Tom 08.12.)
 
 Flow 08 = `plans/studio/b1259/flows/08-grosse-seite.html` "Große Seite". It applies to every page and every large part
@@ -347,6 +355,13 @@ a later reuse.
 
 Out of scope (Scope gate): the background checker for the combinations.
 
+Build slices (gap check 08.12.): A note and the sorted list of every old drawing with its destination. B sub-part work
+under the open change, leaves first. C the old drawings kept as before, pairs per sub-part. D one axis fanned. E a new
+case as a note: a switch value on the page or a case in the sub-part, never a second drawing. F review old drawing →
+destination, one merge. Replay: a tomflix copy with a merged pages/catalog of about six old drawings, phone and desktop.
+Doc calls: the old drawings are the listed drawings of the merged base, never discarded alternatives; width is the
+default fanned axis; an unsorted old drawing shows in the list for the agent and Tom, no new gate.
+
 ## Flow 10 (last flow, Tom 08.12.)
 
 Flow order (Tom 08.12.): 09, 04, 07, 05, 06, 08, 10. Flow 10 is last: its step 3 is a check, and the Scope gate
@@ -362,6 +377,13 @@ the merged genre-chip is ready, and a Flow 03 change of genre-chip is merged. St
 4. With a changed case, the agent adapts the sketch. Tom sees the cases before and after the adaptation before the
    sketch is ready again.
 5. The sketch is ready again with the new base. The merge works as always.
+
+Build slices (gap check 08.12.): A users scan with indirect users. B save the cases of a ready sketch. C merge drops
+users to "prüft" and renders again; an equal sketch goes back by itself. D the agent adapts, before/after per changed
+case. E one "Gesehen, wieder bereit" action, then Mergen. Replay: a tomflix copy, genre-chip with film-card (changed
+case) and pages/catalog (equal). Doc calls: the cases are the ready direction with its inputs, themes and widths; the
+events are Studio merges, also of an indirect base, never package upgrades; a render failure stays unresolved, never
+"bereit".
 
 ## Look pass (after flow 01, not built now)
 
