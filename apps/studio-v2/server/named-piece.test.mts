@@ -29,7 +29,7 @@ test('adds the badge of the rating-badge board as its named piece and keeps the 
   assert.ok(source.includes(board.slice(board.indexOf('@Component('))), 'the board stays unchanged');
   assert.match(source, /selector: 'et-tomflix-rating-badge',/u);
   assert.match(source, /export class RatingBadge \{\}/u);
-  assert.match(source, /<span aria-label="Bewertung 8,2 von 10" class="badge">/u);
+  assert.match(source, /<span class="badge" aria-label="Bewertung 8,2 von 10">/u);
   assert.match(source, /:host \{\n {6}display: contents;\n {6}color: var\(--et-surface-color-solid\);/u);
   assert.doesNotMatch(source.slice(0, source.indexOf('export class')), /Auf der Filmkarte|padding: 3\.2rem/u);
   assert.equal(namedPieceSourceOf(source, 'tomflix', 'components/rating-badge'), null, 'a named piece exists');
