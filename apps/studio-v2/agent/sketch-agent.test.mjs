@@ -1162,6 +1162,30 @@ test('ready --product sdk checks theme tokens against the asking product and typ
   assert.equal(readJson(sketchFile).status, 'ready');
 });
 
+test('describe --product sdk pictures the cell in the Studio that runs for the asking project', async (t) => {
+  const sdkRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sdk-root-')));
+  t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
+  const { project, designRoot } = openSdkChange(t, sdkRoot);
+  const { recordStudioUrl, forgetStudioUrl } = await import('../server/cell-picture.mts');
+  const { createServer } = await import('node:net');
+  const closed = createServer();
+  await new Promise((done) => closed.listen(0, '127.0.0.1', done));
+  const address = closed.address();
+  await new Promise((done) => closed.close(done));
+  recordStudioUrl(designRoot, address);
+  t.after(() => forgetStudioUrl(designRoot));
+
+  const described = runWith(
+    project,
+    { STUDIO_V2_SDK: sdkRoot },
+    ...['describe', '--product', 'sdk', '--sketch', 'components-button', '--direction', 'a'],
+    ...['--description', 'Runder.', '--cost', 'Klein.'],
+  );
+  assert.equal(described.status, 0, described.stderr);
+  assert.doesNotMatch(described.stdout, /does not run/u);
+  assert.match(described.stdout, /No picture of the cell: Studio could not render the cell/u);
+});
+
 function mergeSdkButton(t) {
   const sdkRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sdk-root-')));
   t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));

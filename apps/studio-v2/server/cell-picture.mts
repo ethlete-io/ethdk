@@ -51,7 +51,8 @@ const runningStudioOf = (designRoot: string): RunningStudio | null => {
 type CellPictures = { pictures: Record<string, string>; missing: string | null };
 
 /**
- * Renders each direction's cell in the running Studio for this design root and saves it as a PNG, keyed by direction.
+ * Renders each direction's cell in the running Studio for `studioDesignRoot` (the design root itself, or for an SDK
+ * sketch the design root of the project Studio runs for) and saves it as a PNG, keyed by direction.
  * `missing` says why no picture exists when Studio does not run or cannot render.
  */
 export const cellPicturesOf = async (
@@ -59,8 +60,9 @@ export const cellPicturesOf = async (
   product: string,
   sketch: string,
   directions: string[],
+  studioDesignRoot = designRoot,
 ): Promise<CellPictures> => {
-  const running = runningStudioOf(designRoot);
+  const running = runningStudioOf(studioDesignRoot);
   if (!running) return { pictures: {}, missing: 'Studio v2 does not run for this project' };
 
   const sketchDir = sketchDirOf(designRoot, product, sketch);

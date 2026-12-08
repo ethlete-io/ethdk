@@ -1038,7 +1038,10 @@ async function describeDirection({ designRoot, product, sketch, direction, descr
  * @param {string[]} directions
  */
 async function printCellPictures(designRoot, product, sketch, directions) {
-  const { pictures, missing } = await cellPicturesOf(designRoot, product, sketch, directions);
+  const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  const sdkFor = existsSync(sketchFile) ? /** @type {SketchJson} */ (readJson(sketchFile)).sdkFor : undefined;
+  const studioDesignRoot = sdkFor ? designRootOf(sdkFor.project) : designRoot;
+  const { pictures, missing } = await cellPicturesOf(designRoot, product, sketch, directions, studioDesignRoot);
 
   for (const [direction, file] of Object.entries(pictures))
     console.log(
