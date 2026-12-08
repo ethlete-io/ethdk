@@ -28,7 +28,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - `wait` lists the merged parts twice for a worked parent (c65e532416).
 - F5: after a merge, a sub-part moves to the top level of the tree, not under its parent.
 - D4: a new sub-sketch says "zeichnet a" while a is the parent's copy and the agent waits for Tom.
-- Old Studio data (tomflix-clean film card) uses undefined tokens (`--et-surface-text`, `--et-surface-next-background`, `--et-surface-text-muted`), so its sub-sketch copy needs an agent fix before the first ready; ready could name the old token and its theme replacement (S4, 08.12.).
+- Old Studio data (tomflix-clean film card) uses undefined tokens (`--et-surface-text`, `--et-surface-next-background`, `--et-surface-text-muted`), so its sub-sketch copy needs an agent fix before the first ready; ready could name the old token and its theme replacement (S4, 08.12.). The merged rating-badge uses `--et-font-family`, so every edit of it fails ready (s6d, 08.12.).
 - Flow 03 ready view: 12 before/after pairs make about 7700px; "vorher" and the description repeat for every pair (s5real-3, 08.12.).
 - The round row scrolls under the tree panel: a wide direction a sits behind it (`s2final-11`).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
@@ -167,9 +167,6 @@ Doc defaults (Tom may change them):
   every flow runs.
 - SDK rules (11b18844fa, Tom 08.12.): an SDK hit is an offer; the product's `base` switches every SDK rule off; it
   changes with `et design product set <name> --base`.
-- s5merge (6d97bc668c) is checked only on the flow-03 fixture: the s6b step 7 run on tomflix shows Mergen disabled on
-  an unready edit sketch after a pick, and enabled only after the picked direction was compared.
-- s5gate (2c1b98147b) is checked only on the flow-03 fixture: confirm on a real ready edit sketch with a case section.
 
 ### S6 Flow 03 steps 2-3: a change that touches an SDK component
 
