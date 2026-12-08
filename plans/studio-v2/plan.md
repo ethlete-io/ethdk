@@ -55,6 +55,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Flow 03 page before/after (s5close, 08.12.): each cell is 1224px wide, so the after cell needs a viewport of about
   2600px; the after frame starts about 45px lower than the before frame; the sticky header covers "Notiz zur Runde".
 
+- Suspect (Codex, s5copy, 08.12.): a round copy a->d keeps `<et-piece-a />` and `et-piece-a.css` when a direction has its own piece.ts with a CSS import. Reproduced only on hand-built files; no tomflix-clean or tomflix-flow sketch uses that layout. Reopen when a real sketch does.
+
 ## Decided
 
 - New app in the repo. The old Studio app and `libs/studio` are frozen: no fixes, no features, kept only to look things up.
@@ -174,8 +176,6 @@ Doc defaults (Tom may change them):
   sketch opens only when the user picks it; without it the product change runs at once and nothing waits.
 - s5merge (Codex review, Suspect until bitten): Mergen enabled on an unready edit sketch after a pick; Mergen stays
   disabled after a switch to a second compared sketch; Mergen stays enabled after pick b when only a was compared.
-- s5copy (Codex review, Suspect until bitten): a round copy a->d renames `et-piece-a` in piece.ts but not the tag in
-  the board, and renames the `./et-piece-a.css` import but not the file.
 - s5gate (2c1b98147b) is checked only on the flow-03 fixture: confirm on a real ready edit sketch with a case section.
 
 ### S6 Flow 03 steps 2-3: a change that touches an SDK component
