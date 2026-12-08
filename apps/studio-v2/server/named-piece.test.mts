@@ -188,3 +188,14 @@ export default class DirectionComponent {
 
   assert.equal(namedPieceSourceOf(chips, 'tomflix', 'components/genre-chip'), null);
 });
+
+test('takes the piece from a later part element when the first one sits in an @for', () => {
+  const tomflixBoard = readFileSync(
+    join(import.meta.dirname, '__fixtures__/rating-badge-for-loop/direction.component.ts'),
+    'utf8',
+  );
+  const source = namedPieceSourceOf(tomflixBoard, 'tomflix', 'components/rating-badge');
+
+  assert.match(source ?? '', /export class RatingBadge \{\}/u);
+  assert.match(source ?? '', /aria-label="Bewertung 8,2 von 10, 12\.480 Stimmen"/u);
+});

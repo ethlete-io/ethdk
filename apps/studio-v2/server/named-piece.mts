@@ -55,9 +55,10 @@ const elementEndOf = (html: string, start: number, tag: string, selfClosing: boo
   return -1;
 };
 
-/** The first element whose class names the part: its full name first, then the last word of it. */
-const pieceElementOf = (html: string, name: string) => {
+/** The elements whose class names the part, in template order: its full name first, then the last word of it. */
+const pieceElementsOf = (html: string, name: string) => {
   const candidates = [name, name.split('-').at(-1) ?? name];
+  const found: { start: number; html: string }[] = [];
 
   for (const candidate of candidates)
     for (const match of html.matchAll(OPENING_TAG)) {
@@ -67,10 +68,10 @@ const pieceElementOf = (html: string, name: string) => {
       const start = match.index;
       const end = elementEndOf(html, start, match[1] ?? '', match[3] === '/', start + match[0].length);
 
-      return end < 0 ? null : { start, html: html.slice(start, end) };
+      if (end >= 0) found.push({ start, html: html.slice(start, end) });
     }
 
-  return null;
+  return found;
 };
 
 const expressionsOf = (html: string) => [
@@ -127,7 +128,7 @@ const pieceStylesOf = (css: string) => {
 
 /**
  * Adds the named export of a board-only part's own component beside its default-exported board, drawn from the
- * first element of the board whose class names the part. The board itself stays as it is. Returns null when the
+ * first element of the board whose class names the part and that can be taken as it is. The board itself stays as it is. Returns null when the
  * part already has a named piece, or when its board holds no element the piece can be taken from as it is: one
  * that binds no name, so a board whose part element binds only its own `@for` variable gets none.
  */
@@ -141,10 +142,12 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
   if (!board || template === undefined || /\bexport\s+class\b/u.test(source)) return null;
   if (new RegExp(`\\b(?:class|const|function)\\s+${className}\\b`, 'u').test(source)) return null;
 
-  const element = pieceElementOf(template, name);
-  const bindsAName = element && expressionsOf(element.html).some((expression) => identifiersOf(expression).length);
+  const element = pieceElementsOf(template, name).find(
+    ({ html }) =>
+      !expressionsOf(html).some((expression) => identifiersOf(expression).length) && !UNSUPPORTED_SYNTAX.test(html),
+  );
 
-  if (!element || bindsAName || UNSUPPORTED_SYNTAX.test(element.html)) return null;
+  if (!element) return null;
 
   const column = template.slice(0, element.start).split('\n').at(-1)?.length ?? 0;
   const pieceHtml = dedented(element.html, column);
