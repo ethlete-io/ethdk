@@ -8,6 +8,8 @@ import { DIRECTION_ENTRY } from './sketch-store.mts';
 
 type RunningStudio = { url: string; pid: number };
 
+const MAX_VIEWPORT_HEIGHT = 16000;
+
 const hashOf = (designRoot: string) => createHash('sha1').update(resolve(designRoot)).digest('hex').slice(0, 16);
 
 const studioFileOf = (designRoot: string) => join(tmpdir(), 'studio-v2-servers', `${hashOf(designRoot)}.json`);
@@ -89,6 +91,20 @@ export const cellPicturesOf = async (
       await frame.locator('[data-direction-root] > :not(style), [role="alert"], p').first().waitFor({ timeout: 60000 });
       await page.evaluate('document.fonts.ready');
       await page.waitForTimeout(300);
+      const hidden = await frame.evaluate((element) => {
+        for (let node = element.parentElement; node; node = node.parentElement) {
+          const overflowY = element.ownerDocument.defaultView?.getComputedStyle(node).overflowY;
+          if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
+            return node.scrollHeight - node.clientHeight;
+          }
+        }
+        return 0;
+      });
+      if (hidden > 0) {
+        const { height } = page.viewportSize() ?? { height: 0 };
+        await page.setViewportSize({ width: 2400, height: Math.min(MAX_VIEWPORT_HEIGHT, height + hidden) });
+        await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+      }
       const file = join(folder, `${product}-${sketch}-${direction}.png`);
       await frame.screenshot({ path: file, timeout: 15000 });
       pictures[direction] = file;
