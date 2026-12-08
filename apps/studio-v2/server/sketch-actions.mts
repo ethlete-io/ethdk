@@ -372,7 +372,14 @@ export const withBoardSelector = (source: string, selector: string) => {
 const isDrawn = (sketchDir: string, key: string) => {
   const entry = join(sketchDir, key, 'direction.component.ts');
 
-  return existsSync(entry) && !/\btemplate:\s*``/u.test(readFileSync(entry, 'utf8'));
+  if (!existsSync(entry)) return false;
+
+  const source = readFileSync(entry, 'utf8');
+  const board = source.search(/\bexport\s+default\s+class\b/u);
+  const boardSource = board < 0 ? source : source.slice(Math.max(source.lastIndexOf('@Component', board), 0), board);
+  const template = /\btemplate\s*:\s*(['"`])([\s\S]*?)\1/u.exec(boardSource);
+
+  return !template || (template[2] ?? '').trim() !== '';
 };
 
 /**

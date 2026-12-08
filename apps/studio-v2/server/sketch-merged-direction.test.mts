@@ -106,3 +106,16 @@ test('a worked-out change round merges the one direction drawn after the round c
   );
   assert.equal(mergedDirectionOf(sketchDir, json), 'b');
 });
+
+test("a work-out round judges a direction by its board's template, in any literal form", (t) => {
+  const json = workOutChange({ a: { round: 'r1' }, b: { round: 'r1' }, c: { round: 'r1' } });
+  const dir = sketchWith(t, json, { a: 'empty', b: 'drawn', c: 'empty' });
+  const piece = "@Component({ selector: 'et-merge-piece', template: `` })\nexport class MergePiece {}\n\n";
+  writeFileMaking(join(dir, 'b', 'direction.component.ts'), piece + drawnSource('b'));
+  writeFileMaking(
+    join(dir, 'c', 'direction.component.ts'),
+    emptyDirectionSource('et-variant-merge-c').replace('template: ``', "template: ''"),
+  );
+
+  assert.equal(mergedDirectionOf(dir, json), 'b');
+});
