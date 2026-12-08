@@ -4,18 +4,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { productThemeTokenLines, themeCssModuleOf } from './product-theme.mts';
+import { cellThemesOf } from '../src/app/theme-exports.mts';
+import { productThemeTokenLines, themeCssModuleOf, themeExportsOf } from './product-theme.mts';
 import { readDesign } from './sketch-store.mts';
 
-test('a merged part with separate SDK-typed colorThemes and surfaceThemes exports gives theme tokens', async () => {
+const fixtureOf = (name: string) =>
+  fileURLToPath(new URL(`./__fixtures__/${name}/direction.component.ts.txt`, import.meta.url));
+
+test('a merged part with separate SDK-typed colorThemes and surfaceThemes exports gives theme tokens and cell themes', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'product-theme-'));
   try {
     const part = join(designRoot, 'tomflix', 'foundations', 'colors');
     mkdirSync(part, { recursive: true });
-    cpSync(
-      fileURLToPath(new URL('./__fixtures__/colors-typed-exports/direction.component.ts.txt', import.meta.url)),
-      join(part, 'direction.component.ts'),
-    );
+    cpSync(fixtureOf('colors-typed-exports'), join(part, 'direction.component.ts'));
     writeFileSync(
       join(designRoot, 'tomflix', 'merged.json'),
       JSON.stringify({ 'foundations/colors': { variant: 'a' } }),
@@ -32,6 +33,25 @@ test('a merged part with separate SDK-typed colorThemes and surfaceThemes export
     assert.ok(
       lines.some((line) => line.startsWith('Accent: ')),
       lines.join('\n'),
+    );
+
+    const logo = join(designRoot, 'bridge-logo-d.ts');
+    cpSync(fixtureOf('bridge-logo-d'), logo);
+    const themes = cellThemesOf(await themeExportsOf(logo), [
+      await themeExportsOf(join(part, 'direction.component.ts')),
+    ]) as {
+      colorThemes: { name: string }[];
+      surfaceThemes: { name: string }[];
+    } | null;
+
+    assert.ok(themes, 'the cell gets no themes');
+    assert.ok(
+      themes.colorThemes.some((theme) => theme.name === 'suit-red'),
+      JSON.stringify(themes),
+    );
+    assert.deepEqual(
+      themes.surfaceThemes.map((theme) => theme.name).filter((name) => ['base', 'inverse'].includes(name)),
+      ['base', 'inverse'],
     );
   } finally {
     rmSync(designRoot, { recursive: true, force: true });

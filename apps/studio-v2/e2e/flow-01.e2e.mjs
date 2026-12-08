@@ -340,6 +340,13 @@ const playCase = async (page, testCase, index) => {
   }
 
   const about = (key) => ({ description: `${product} ${key}: eine Zeile zur Idee.`, cost: `${key}: ein Nachmittag` });
+  if (index === 0) {
+    const undescribed = agent('ready', '--product', product, '--sketch', testCase.sketch);
+    expect(
+      undescribed.status === 1 && /^Direction \S.* has no description and cost\./u.test(undescribed.stderr),
+      `${product}: ready refuses directions with no description and cost ${undescribed.stderr}`,
+    );
+  }
   for (const key of testCase.added) {
     const { description, cost } = about(key);
     const describedAt = Date.now();

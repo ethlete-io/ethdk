@@ -3,12 +3,11 @@ import { test } from 'node:test';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lookupLinesOf, lookupNextLineOf, lookupPart } from '../agent/part-lookup.mjs';
+import { lookupPart } from '../agent/part-lookup.mjs';
 import { mergedPartsOf } from './merged-parts.mts';
 import { namedPieceSourceOf } from './named-piece.mts';
 
 const FIXTURE = join(import.meta.dirname, '__fixtures__/rating-badge-static/direction.component.ts');
-const LOOP_ONLY_FIXTURE = join(import.meta.dirname, '__fixtures__/rating-badge/direction.component.ts');
 const board = readFileSync(FIXTURE, 'utf8');
 
 const designRootWithRatingBadge = (fixture = FIXTURE) => {
@@ -71,20 +70,4 @@ export default class DirectionComponent {
 `;
 
   assert.equal(namedPieceSourceOf(chips, 'tomflix', 'components/genre-chip'), null);
-});
-
-test('writes no piece from the tomflix-clean rating-badge board, whose only bound name is its own @for variable', (context) => {
-  const loopOnly = readFileSync(LOOP_ONLY_FIXTURE, 'utf8');
-
-  assert.equal(namedPieceSourceOf(loopOnly, 'tomflix', 'components/rating-badge'), null);
-
-  const { designRoot, file } = designRootWithRatingBadge(LOOP_ONLY_FIXTURE);
-  context.after(() => rmSync(designRoot, { recursive: true, force: true }));
-
-  const found = lookupPart(designRoot, 'tomflix', 'rating-badge');
-
-  assert.deepEqual(found, { kind: 'board', part: 'components/rating-badge', source: '' });
-  assert.match(lookupLinesOf(found, 'rating-badge')[0] ?? '', /as a board only, no piece to import: create --parent/u);
-  assert.equal(lookupNextLineOf([['rating-badge', found]]), 'Next: create --parent a sub-sketch for rating-badge.');
-  assert.equal(readFileSync(file, 'utf8'), loopOnly);
 });

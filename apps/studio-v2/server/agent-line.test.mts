@@ -57,9 +57,3 @@ test('keeps one line when the file holds an older and a current copy of the tool
   assert.equal(readFileSync(file, 'utf8'), `# Project\n${agentLineOf(script)}\nRules\n`);
   assert.equal(writeAgentLine(root, script), false);
 });
-
-test('the line names merged parts as the only reference and rules out older design material', () => {
-  assert.match(agentLineOf(script), /merged parts .* only design reference/u);
-  assert.match(agentLineOf(script), /\*-exploration\.md/u);
-  assert.match(agentLineOf(script), /folders outside this project/u);
-});

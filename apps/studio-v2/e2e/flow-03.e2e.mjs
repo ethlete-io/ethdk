@@ -404,6 +404,102 @@ const playThreeDirections = async (page) => {
   );
 };
 
+const playSubSketchOfMergedPage = () => {
+  const product = 'tomflix';
+  const home = `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-variant-${product}-pages-home-l', template: '<header class="kopf">Kopf</header>' })
+export default class HomePage {}
+`;
+  mkdirSync(join(design, product, 'pages', 'home'), { recursive: true });
+  writeFileSync(join(design, product, 'pages', 'home', 'direction.component.ts'), home);
+  const mergedFile = join(design, product, 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({ ...readJson(mergedFile), 'pages/home': { hash: 'seed', variant: 'l', decidedBy: 'user' } }),
+  );
+
+  const created = agent(
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'elements',
+    '--name',
+    'footer',
+    '--parent',
+    'pages-home',
+  );
+  const child = sketchDir({ product, sketch: 'elements-footer' });
+  expect(
+    created.status === 0 &&
+      created.stdout.includes('direction a starts as a copy of the merged pages/home (direction l)'),
+    `sub-sketch: create starts from the merged page ${created.stdout}${created.stderr}`,
+  );
+  const parent = readJson(join(child, 'sketch.json')).parent;
+  expect(
+    parent?.sketch === 'pages-home' && parent.direction === 'l',
+    `sub-sketch: the parent is the merged page direction l ${JSON.stringify(parent)}`,
+  );
+  expect(
+    readFileSync(join(child, 'a', 'direction.component.ts'), 'utf8') ===
+      home.replaceAll(`et-variant-${product}-pages-home-l`, `et-variant-${product}-elements-footer-a`),
+    'sub-sketch: direction a is the merged page with its own selector',
+  );
+};
+
+const playMergedThemePart = () => {
+  const product = 'tomflix';
+  const part = 'foundations/colors';
+  const partDir = join(design, product, part);
+  rmSync(sketchDir({ product, sketch: 'foundations-farben' }), { recursive: true, force: true });
+  mkdirSync(partDir, { recursive: true });
+  cpSync(
+    join(workspace, 'apps/studio-v2/server/__fixtures__/colors-typed-exports/direction.component.ts.txt'),
+    join(partDir, 'direction.component.ts'),
+  );
+  const mergedFile = join(design, product, 'merged.json');
+  writeFileSync(mergedFile, JSON.stringify({ ...readJson(mergedFile), [part]: { hash: 'seed', variant: 'a' } }));
+
+  const looked = agent('lookup', '--product', product, part, 'colors');
+  const named = (name) =>
+    looked.stdout.includes(
+      `${name}: merged theme part ${part} (from direction a): its tokens reach every cell; do not sub-sketch it; ` +
+        `change it with edit --part ${part}`,
+    );
+  expect(
+    looked.status === 0 && named(part) && named('colors') && !looked.stdout.includes('missing'),
+    `theme part: lookup names it and points to edit --part ${looked.stdout}${looked.stderr}`,
+  );
+
+  for (const extra of [[], ['--parent', 'pages-overview']]) {
+    const refused = agent('create', '--product', product, '--layer', 'foundations', '--name', 'colors', ...extra);
+    expect(
+      refused.status === 1 &&
+        refused.stderr.includes(`${part} is merged: change it with edit --product ${product} --part ${part}`),
+      `theme part: create ${extra.join(' ')} refuses and points to edit --part ${refused.stderr}`,
+    );
+  }
+  const stray = sketchDir({ product, sketch: 'foundations-colors' });
+  expect(!existsSync(stray), 'theme part: the refused create leaves no sketch');
+
+  mkdirSync(join(stray, 'a'), { recursive: true });
+  writeFileSync(join(stray, 'sketch.json'), JSON.stringify({ target: part, status: 'in progress' }));
+  const blocked = agent('edit', '--product', product, '--part', part);
+  expect(
+    blocked.status === 1 && blocked.stderr.includes('foundations-colors already exists'),
+    `theme part: a stray sketch blocks edit ${blocked.stderr}`,
+  );
+  rmSync(stray, { recursive: true, force: true });
+  const edited = agent('edit', '--product', product, '--part', part);
+  expect(
+    edited.status === 0 &&
+      edited.stdout.includes(`Created edit sketch ${product}/foundations-colors for the merged part ${part}`) &&
+      existsSync(join(stray, 'a', 'direction.component.ts')),
+    `theme part: edit --part opens it once the stray sketch is gone ${edited.stderr}`,
+  );
+};
+
 let server = null;
 let browser = null;
 const consoleLines = [];
@@ -453,6 +549,8 @@ try {
 
   for (const [index, testCase] of CASES.entries()) await playCase(page, testCase, index);
   await playThreeDirections(page);
+  playSubSketchOfMergedPage();
+  playMergedThemePart();
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

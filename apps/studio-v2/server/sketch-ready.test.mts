@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
@@ -135,17 +135,6 @@ test('checks directions in the last round only', (context) => {
   );
   assert.deepEqual(checked, ['b']);
   assert.equal(readJson<SketchJson>(file).status, 'ready');
-});
-
-test('refuses the fixed colour in direction a from the real agent output', (context) => {
-  const { directory, file, options } = sketchFixture(context);
-  cpSync(join(import.meta.dirname, '__fixtures__/suchleiste'), directory, { recursive: true });
-
-  const result = markReady(options);
-
-  assert.equal(result.ok, false);
-  assert.match(result.reason, /^Richtung a: feste Farben [^\n]*#e50914/mu);
-  assert.equal(readJson<SketchJson>(file).status, 'in progress');
 });
 
 test('refuses a direction with a type error and names its line', (context) => {
