@@ -155,7 +155,6 @@ Doc defaults (Tom may change them):
 - Done: shots of the note, of before/after, and of the tree after the merge, on the copy. Starts after S4.
 - Open S5 slices, in this order (each needs a bite and a live shot on a tomflix-flow copy; no new test file):
   - s5y: the SDK lookup line searches the real `@ethlete/components` exports, not a fixed "button input" list.
-  - s5v: `create --parent` cuts sub-sketch a down to the part at once (flow 02 step 3, f60ad850d0).
 
 ### S6 Flow 03 steps 2-3: a change that touches an SDK component
 
