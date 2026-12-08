@@ -28,7 +28,7 @@ import {
   writeFileMaking,
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
-import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
+import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 import { hasSdkComponents, lookupLinesOf, lookupNextLineOf, lookupPart } from './part-lookup.mjs';
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
@@ -173,6 +173,9 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   if (parent !== undefined && directions !== undefined)
     throw new Error('A sub-sketch starts with direction a: drop --directions.');
   if (parent !== undefined) requireName('parent', parent);
+  const merged = mergedNamesOf(designRoot, product).find((entry) => entry.part === target);
+  if (merged && (parent === undefined || merged.isTheme))
+    throw new Error(`${target} is merged: change it with edit --product ${product} --part ${target}.`);
   const look = parent === undefined ? undefined : parentLookOf(designRoot, product, parent);
   if (parent !== undefined && !look)
     throw new Error(`Parent sketch ${product}/${parent} has no picked direction: Tom picks a parent direction first.`);
@@ -180,7 +183,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   let start = /** @type {{ selector?: string; styles: string; source: string } | null} */ (look);
   if (parent !== undefined) {
     const found = lookupPart(designRoot, product, name);
-    if (found.kind === 'merged' || found.kind === 'sdk')
+    if (found.kind === 'merged' || found.kind === 'theme' || found.kind === 'sdk')
       throw new Error(
         `${layer}/${name} is not missing: ${lookupLinesOf(found, name)[0]}. Use it instead of a sub-sketch.`,
       );
@@ -289,7 +292,7 @@ function openSketchesOf(designRoot, product) {
  */
 function printLayer(designRoot, product, layer, openSketches) {
   const inLayer = (/** @type {string} */ part) => part.startsWith(`${layer}/`);
-  const parts = mergedPartsOf(designRoot, product)
+  const parts = mergedNamesOf(designRoot, product)
     .map(({ part }) => part)
     .filter(inLayer);
   const open = openSketches.filter(({ target }) => inLayer(target));
@@ -326,7 +329,9 @@ function printNamedPieceRule(layer, isSubSketch = false) {
 
 /** @param {EditOptions} options */
 function editPart({ designRoot, product, part }) {
-  const merged = mergedPartsOf(designRoot, product).map((entry) => entry.part);
+  const mergedNames = mergedNamesOf(designRoot, product);
+  const merged = mergedNames.map((entry) => entry.part);
+  const isTheme = mergedNames.some((entry) => entry.part === part && entry.isTheme);
   if (!part || !merged.includes(part))
     throw new Error(`--part needs a merged part of ${product}: ${merged.join(', ') || 'none merged yet'}.`);
 
@@ -358,7 +363,7 @@ function editPart({ designRoot, product, part }) {
 
   console.log(`Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is a copy of it.`);
   for (const { note } of notes) console.log(`The user's note on ${part}: ${JSON.stringify(note.text)}`);
-  printNamedPieceRule(layer);
+  if (!isTheme) printNamedPieceRule(layer);
   printMergedParts(designRoot, product, part);
   console.log(
     notes.length
@@ -411,7 +416,7 @@ function openWork({ designRoot, product }) {
   const work = new Map();
 
   for (const name of product ? [product] : subdirectories(designRoot)) {
-    for (const { part } of mergedPartsOf(designRoot, name))
+    for (const { part } of mergedNamesOf(designRoot, name))
       for (const { id, note } of openPartNotesOf(designRoot, name, part))
         work.set(
           `part note ${name} ${id}`,

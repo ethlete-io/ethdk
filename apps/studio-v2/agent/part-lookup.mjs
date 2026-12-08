@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { importLineOf, mergedPartsOf } from '../server/merged-parts.mts';
+import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 
 const SELECTOR = /\bselector\s*:\s*(['"`])([^'"`]+)\1/gu;
@@ -52,11 +52,14 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
  * @param {string} designRoot
  * @param {string} product
  * @param {string} name
- * @returns {{ kind: 'merged'; part: string; pieces: string[] } | { kind: 'board'; part: string } | { kind: 'sdk'; selector: string } | { kind: 'missing' }}
+ * @returns {{ kind: 'merged'; part: string; pieces: string[] } | { kind: 'board'; part: string } | { kind: 'theme'; part: string } | { kind: 'sdk'; selector: string } | { kind: 'missing' }}
  */
 export const lookupPart = (designRoot, product, name) => {
   const wanted = partNameOf(name);
-  const mergedOf = () => mergedPartsOf(designRoot, product).find(({ part }) => part.split('/')[1] === wanted);
+  const isWanted = (/** @type {string} */ part) => part === wanted || part.split('/')[1] === wanted;
+  const theme = mergedNamesOf(designRoot, product).find(({ part, isTheme }) => isTheme && isWanted(part));
+  if (theme) return { kind: 'theme', part: theme.part };
+  const mergedOf = () => mergedPartsOf(designRoot, product).find(({ part }) => isWanted(part));
   const found = mergedOf();
   const merged = found && writeNamedPiece(product, found) ? mergedOf() : found;
   if (merged) {
@@ -80,6 +83,11 @@ export const lookupLinesOf = (found, name) => {
     return [
       `${name}: merged ${found.part} as a board only, no piece to import: create --parent a sub-sketch for it; ` +
         'it starts from the merged part',
+    ];
+  if (found.kind === 'theme')
+    return [
+      `${name}: merged theme part ${found.part}: its tokens reach every cell; do not sub-sketch it; ` +
+        `change it with edit --part ${found.part}`,
     ];
   if (found.kind === 'sdk')
     return [`${name}: sdk, in @ethlete/components as ${found.selector}: use it, do not sub-sketch it`];

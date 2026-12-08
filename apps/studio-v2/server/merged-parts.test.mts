@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { importLineOf, mergedPartFileOf, mergedPartsOf } from './merged-parts.mts';
+import { fileURLToPath } from 'node:url';
+import { importLineOf, mergedNamesOf, mergedPartFileOf, mergedPartsOf } from './merged-parts.mts';
 
 test('resolves @design/<layer>/<part> to the merged part of the importing product', () => {
   const designRoot = '/project/.ethlete/design';
@@ -57,4 +58,22 @@ test('lists the board and each named component of a merged part with its own imp
   );
   assert.deepEqual(part.exports[0]?.shapes, ['M0 0h46l18 18v6H44v76H20V24H0z']);
   assert.deepEqual(part.exports[1]?.shapes, []);
+});
+
+test('names a merged theme part as merged but keeps it out of the importable parts', (context) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-merged-'));
+  context.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const colors = join(designRoot, 'tomflix', 'foundations', 'colors');
+  mkdirSync(colors, { recursive: true });
+  cpSync(
+    fileURLToPath(new URL('./__fixtures__/colors-typed-exports/direction.component.ts.txt', import.meta.url)),
+    join(colors, 'direction.component.ts'),
+  );
+  writeFileSync(join(designRoot, 'tomflix', 'merged.json'), JSON.stringify({ 'foundations/colors': {} }));
+
+  assert.deepEqual(
+    mergedNamesOf(designRoot, 'tomflix').map(({ part, isTheme }) => ({ part, isTheme })),
+    [{ part: 'foundations/colors', isTheme: true }],
+  );
+  assert.deepEqual(mergedPartsOf(designRoot, 'tomflix'), []);
 });

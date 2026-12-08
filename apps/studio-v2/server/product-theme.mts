@@ -5,21 +5,12 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { mergedThemesOf, type ThemeExports } from '../src/app/theme-exports.mts';
+import { mergedNamesOf } from './merged-parts.mts';
 
-const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes|colorThemes)\b/u;
-const PART_ENTRY = 'direction.component.ts';
+export { exportsThemes } from './merged-parts.mts';
 
-export const exportsThemes = (source: string) => THEMES_EXPORT.test(source);
-
-export const productThemeEntriesOf = (designRoot: string, product: string): string[] => {
-  const file = join(designRoot, product, 'merged.json');
-
-  if (!existsSync(file)) return [];
-
-  return Object.keys(JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)
-    .map((part) => join(designRoot, product, part, PART_ENTRY))
-    .filter((entry) => existsSync(entry) && exportsThemes(readFileSync(entry, 'utf8')));
-};
+export const productThemeEntriesOf = (designRoot: string, product: string): string[] =>
+  mergedNamesOf(designRoot, product).flatMap(({ file, isTheme }) => (isTheme ? [file] : []));
 
 type Themes = { surfaceThemes: unknown[]; colorThemes: unknown[] };
 type ThemeCss = (themes: Themes) => string;

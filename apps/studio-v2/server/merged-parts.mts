@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { exportsThemes } from './product-theme.mts';
 
 const PART_ENTRY = 'direction.component.ts';
+const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes|colorThemes)\b/u;
 const PART_IMPORT = /^@design\/([\w.-]+)\/([\w.-]+)$/u;
 const SHAPE_DATA = /\s(?:d|points)\s*=\s*"([^"]{24,})"/gu;
 
@@ -11,6 +11,12 @@ export type PartExport = {
   isDefault: boolean;
   selector: string | null;
   shapes: string[];
+};
+
+export type MergedName = {
+  part: string;
+  file: string;
+  isTheme: boolean;
 };
 
 export type MergedPart = {
@@ -56,24 +62,35 @@ const exportsOf = (source: string, defaultName: string): PartExport[] => {
   });
 };
 
-/** Lists the merged parts of a product, except its theme, with the import a direction uses for each. */
-export const mergedPartsOf = (designRoot: string, product: string): MergedPart[] => {
+export const exportsThemes = (source: string) => THEMES_EXPORT.test(source);
+
+/** Lists every merged part of a product, its theme parts included, with the file of each. */
+export const mergedNamesOf = (designRoot: string, product: string): MergedName[] => {
   const mergedFile = join(designRoot, product, 'merged.json');
 
   if (!existsSync(mergedFile)) return [];
 
-  return Object.keys(JSON.parse(readFileSync(mergedFile, 'utf8')) as Record<string, unknown>).flatMap((part) => {
+  return Object.keys(JSON.parse(readFileSync(mergedFile, 'utf8')) as Record<string, unknown>).map((part) => {
     const file = join(designRoot, product, part, PART_ENTRY);
 
-    const source = existsSync(file) ? readFileSync(file, 'utf8') : null;
-
-    if (source === null || exportsThemes(source)) return [];
-
-    return [
-      { part, file, importPath: partImportPathOf(part), exports: exportsOf(source, `${pascalCaseOf(part)}Part`) },
-    ];
+    return { part, file, isTheme: existsSync(file) && exportsThemes(readFileSync(file, 'utf8')) };
   });
 };
+
+/** Lists the merged parts a direction can import, theme parts left out, with the import a direction uses for each. */
+export const mergedPartsOf = (designRoot: string, product: string): MergedPart[] =>
+  mergedNamesOf(designRoot, product).flatMap(({ part, file, isTheme }) =>
+    isTheme || !existsSync(file)
+      ? []
+      : [
+          {
+            part,
+            file,
+            importPath: partImportPathOf(part),
+            exports: exportsOf(readFileSync(file, 'utf8'), `${pascalCaseOf(part)}Part`),
+          },
+        ],
+  );
 
 /** The lines that tell an agent how to use a part export: the import, the `imports` entry and the tag. */
 export const importLineOf = (part: MergedPart, { name, isDefault, selector }: PartExport) =>
