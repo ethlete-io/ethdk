@@ -21,7 +21,8 @@ import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
 import { inputsOnly, switchCombinationsOf, switchLabelOf, SwitchValues } from '../direction-switches';
 import { directionThemeStyles, LoadedDirection, loadDirection, timeOf } from '../direction-themes';
-import { DirectionSummary } from '../sketch.types';
+import { DirectionNote } from '../direction-cell.component';
+import { DirectionSummary, NoteSummary } from '../sketch.types';
 import { renderFingerprintOf } from './render-fingerprint';
 
 type ChangeCase = { label: string; values: SwitchValues; changed: boolean };
@@ -48,7 +49,10 @@ type ChangeCase = { label: string; values: SwitchValues; changed: boolean };
               [direction]="after()"
               [sketchKey]="sketchKey() + ':nachher'"
               [fixedValues]="item.values"
+              [notes]="notes()"
+              (note)="note.emit($event)"
               label="nachher"
+              notable
             />
           </div>
         </div>
@@ -76,7 +80,9 @@ export class ChangeCasesComponent {
   public before = input.required<DirectionSummary>();
   public after = input.required<DirectionSummary>();
   public sketchKey = input.required<string>();
+  public notes = input<NoteSummary[]>([]);
   public settle = output<string | null>();
+  public note = output<DirectionNote>();
 
   private probe = viewChild.required<ElementRef<HTMLElement>>('probe');
   private changedAt = signal(Date.now());

@@ -95,6 +95,11 @@ const agent = (command, ...args) =>
     env: { ...process.env, STUDIO_V2_SDK: sdkRoot },
   });
 const sketchDir = ({ product, sketch }) => join(design, product, 'sketches', sketch);
+const notesOf = (product) => {
+  const dir = join(design, product, 'comments');
+
+  return existsSync(dir) ? readdirSync(dir).map((name) => ({ note: readJson(join(dir, name)) })) : [];
+};
 const appKept = async (page, what) => {
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__studioMarker === 1), `the app does not reload on ${what}`);
@@ -297,6 +302,19 @@ const playCase = async (page, { product, card, note, piece }, index) => {
   expect(
     (await pair.count()) === 2 && (await pair.nth(1).locator(`[data-direction-root] ${addedLook}`).count()) === 1,
     `${product}: the changed case shows before and after`,
+  );
+  expect(
+    (await page.locator('[data-round]').count()) === 0 &&
+      (await page.locator('et-direction-cell[data-change-before]').count()) === 0,
+    `${product}: a ready change shows each pair once, without the round block`,
+  );
+  await pair.nth(1).getByRole('button', { name: 'Notiz zur Richtung' }).click();
+  await pair.nth(1).locator('[data-note-field]').fill('Ready-Notiz');
+  await pair.nth(1).getByRole('button', { name: 'Notiz speichern' }).click();
+  await page.locator('[data-note]', { hasText: 'Ready-Notiz' }).waitFor();
+  expect(
+    notesOf(product).some(({ note }) => note.text === 'Ready-Notiz' && note.sketch?.variant === 'a'),
+    `${product}: the note on the nachher cell is written as a direction note`,
   );
   await shot('ready-cases');
 

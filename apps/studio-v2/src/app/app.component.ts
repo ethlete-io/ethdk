@@ -198,74 +198,83 @@ type NoteBody = { text: string; round?: string; direction?: string; point?: Note
                   [before]="before"
                   [after]="after"
                   [sketchKey]="sketch.product + '/' + sketch.id"
+                  [notes]="directionNotes(sketch, after.key)"
+                  (note)="writeNote(sketch, { direction: after.key, text: $event.text, point: $event.point })"
                   (settle)="comparedKey.set($event)"
                 />
               </section>
             }
             @for (round of sketch.rounds; track round.key; let last = $last) {
-              <section [attr.data-round]="round.key" class="mb-space-5 flex flex-col gap-space-2">
-                <div
-                  class="sticky left-[calc(var(--st-shell-inset-left,0px)+var(--space-5))] flex w-fit max-w-[100cqw] flex-col gap-space-2"
-                >
-                  <h3 class="m-0 text-ui-sm text-et-surface-text-muted">{{ round.title ?? round.key }}</h3>
-                  <et-note-box
-                    [notes]="roundNotes(sketch, round.key)"
-                    (save)="writeNote(sketch, { round: round.key, text: $event })"
-                    class="max-w-120"
-                    label="Notiz zur Runde"
-                  />
-                </div>
-                <div class="flex items-start gap-space-2">
-                  @if (before && last) {
-                    <et-direction-cell
-                      [direction]="before"
-                      [sketchKey]="sketch.product + ':' + sketch.change?.part"
-                      data-change-before
-                      label="vorher"
+              @if (!(last && before && after && sketch.status === 'ready' && sketch.mode !== 'three-directions')) {
+                <section [attr.data-round]="round.key" class="mb-space-5 flex flex-col gap-space-2">
+                  <div
+                    class="sticky left-[calc(var(--st-shell-inset-left,0px)+var(--space-5))] flex w-fit max-w-[100cqw] flex-col gap-space-2"
+                  >
+                    <h3 class="m-0 text-ui-sm text-et-surface-text-muted">{{ round.title ?? round.key }}</h3>
+                    <et-note-box
+                      [notes]="roundNotes(sketch, round.key)"
+                      (save)="writeNote(sketch, { round: round.key, text: $event })"
+                      class="max-w-120"
+                      label="Notiz zur Runde"
                     />
-                  }
-                  @let skipped = unchosenDirections(sketch, round.key);
-                  @for (direction of sketch.directions; track direction.key) {
-                    @if (direction.round === round.key && !skipped.includes(direction.key)) {
+                  </div>
+                  <div class="flex items-start gap-space-2">
+                    @if (before && last) {
                       <et-direction-cell
-                        [direction]="direction"
-                        [label]="before ? 'nachher ' + direction.key : null"
-                        [sketchKey]="sketch.product + '/' + sketch.id"
-                        [pickable]="
-                          last &&
-                          (!sketch.change || sketch.mode === 'three-directions') &&
-                          !(skipped.length && round.key === sketch.rounds[0]?.key)
-                        "
-                        [picked]="sketch.picked === direction.key"
-                        [notes]="directionNotes(sketch, direction.key)"
-                        (choose)="pick(sketch, direction.key)"
-                        (note)="writeNote(sketch, { direction: direction.key, text: $event.text, point: $event.point })"
-                        notable
+                        [direction]="before"
+                        [sketchKey]="sketch.product + ':' + sketch.change?.part"
+                        data-change-before
+                        label="vorher"
                       />
                     }
-                  }
-                </div>
-                @if (skipped.length) {
-                  <details
-                    #disclosure
-                    [open]="skippedOpen().has(sketch.product + '/' + sketch.id + '/' + round.key)"
-                    (toggle)="toggleSkipped(sketch.product + '/' + sketch.id + '/' + round.key, disclosure.open)"
-                    class="text-ui-sm text-et-surface-text-muted"
-                    data-unchosen
-                  >
-                    <summary>{{ skipped.join(', ') }} nicht gewählt</summary>
-                    @if (skippedOpen().has(sketch.product + '/' + sketch.id + '/' + round.key)) {
-                      <div class="flex items-start gap-space-2 pt-space-2">
-                        @for (direction of sketch.directions; track direction.key) {
-                          @if (direction.round === round.key && skipped.includes(direction.key)) {
-                            <et-direction-cell [direction]="direction" [sketchKey]="sketch.product + '/' + sketch.id" />
-                          }
-                        }
-                      </div>
+                    @let skipped = unchosenDirections(sketch, round.key);
+                    @for (direction of sketch.directions; track direction.key) {
+                      @if (direction.round === round.key && !skipped.includes(direction.key)) {
+                        <et-direction-cell
+                          [direction]="direction"
+                          [label]="before ? 'nachher ' + direction.key : null"
+                          [sketchKey]="sketch.product + '/' + sketch.id"
+                          [pickable]="
+                            last &&
+                            (!sketch.change || sketch.mode === 'three-directions') &&
+                            !(skipped.length && round.key === sketch.rounds[0]?.key)
+                          "
+                          [picked]="sketch.picked === direction.key"
+                          [notes]="directionNotes(sketch, direction.key)"
+                          (choose)="pick(sketch, direction.key)"
+                          (note)="
+                            writeNote(sketch, { direction: direction.key, text: $event.text, point: $event.point })
+                          "
+                          notable
+                        />
+                      }
                     }
-                  </details>
-                }
-              </section>
+                  </div>
+                  @if (skipped.length) {
+                    <details
+                      #disclosure
+                      [open]="skippedOpen().has(sketch.product + '/' + sketch.id + '/' + round.key)"
+                      (toggle)="toggleSkipped(sketch.product + '/' + sketch.id + '/' + round.key, disclosure.open)"
+                      class="text-ui-sm text-et-surface-text-muted"
+                      data-unchosen
+                    >
+                      <summary>{{ skipped.join(', ') }} nicht gewählt</summary>
+                      @if (skippedOpen().has(sketch.product + '/' + sketch.id + '/' + round.key)) {
+                        <div class="flex items-start gap-space-2 pt-space-2">
+                          @for (direction of sketch.directions; track direction.key) {
+                            @if (direction.round === round.key && skipped.includes(direction.key)) {
+                              <et-direction-cell
+                                [direction]="direction"
+                                [sketchKey]="sketch.product + '/' + sketch.id"
+                              />
+                            }
+                          }
+                        </div>
+                      }
+                    </details>
+                  }
+                </section>
+              }
             }
           } @else if (selectedPart(); as part) {
             <h2 class="m-0 mb-space-4 font-ui-strong text-ui-lg text-et-surface-text">{{ part.part }}</h2>
