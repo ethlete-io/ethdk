@@ -11,7 +11,7 @@ an open point is marked OPEN.
 - A step counts as done only with a shot from Tom's live Studio v2 on tomflix-clean (or a copy he can open). An e2e fixture shot is not enough.
 - One plan step = one message to the running builder: the step text plus this gate. The builder keeps its session; no restart per step (Tom 07.12.: a restart per task is waste).
 - The doc session checks each step in a real Studio v2 on a tomflix-clean copy and then starts the next step itself. Tom does not approve single steps; he reviews a finished flow (Tom 07.12.).
-- Flows run back to back without Tom (Tom 08.12.): when the doc session has verified a flow live and made its replay, it starts the next flow in the order. Tom reviews all finished flows in one pass. A product question no plan line answers parks that step; the builder takes the next step or flow that does not depend on it.
+- Flows run back to back without Tom (Tom 08.12.): when the doc session has verified a flow live and made its replay, it starts the next flow in the order. Tom reviews all finished flows in one pass. A product question no plan line answers parks that step; the builder takes the next step or flow that does not depend on it. At 95 % of the weekly limit, both sessions finish the running step, write a handoff and go on under `~/.claude-second` (`agent-sessions restart <name> --process --config ~/.claude-second`) up to 95 % there.
 
 ## Steps
 
