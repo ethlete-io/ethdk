@@ -1,6 +1,16 @@
 import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import { randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  watch,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -618,6 +628,58 @@ function mergesOf({ designRoot, product }) {
 }
 
 /**
+ * Workaround: on Linux, Node 24's `fs.watch(dir, { recursive: true })` reports the first atomic rename-over of a
+ * file and none of the later ones (nodejs/node recursive watch gap), so every directory gets its own watcher.
+ * Delete this once Node reports repeated renames of one file.
+ * @param {string} root
+ * @param {() => void} onChange
+ * @param {(error: unknown) => void} onError
+ */
+function watchTree(root, onChange, onError) {
+  /** @type {Map<string, import('node:fs').FSWatcher>} */
+  const watchers = new Map();
+  let closed = false;
+
+  /** @param {string} dir */
+  const add = (dir) => {
+    if (closed || watchers.has(dir)) return;
+    try {
+      const watcher = watch(dir, () => {
+        scan(dir);
+        onChange();
+      });
+      watcher.on('error', (error) => {
+        if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') onError(error);
+        watchers.delete(dir);
+      });
+      watchers.set(dir, watcher);
+    } catch (error) {
+      if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') onError(error);
+      return;
+    }
+    scan(dir);
+  };
+
+  /** @param {string} dir */
+  const scan = (dir) => {
+    try {
+      for (const entry of readdirSync(dir, { withFileTypes: true }))
+        if (entry.isDirectory()) add(join(dir, entry.name));
+    } catch {
+      watchers.delete(dir);
+    }
+  };
+
+  add(root);
+  return {
+    close() {
+      closed = true;
+      for (const watcher of watchers.values()) watcher.close();
+    },
+  };
+}
+
+/**
  * @param {WorkOptions & { timeout?: string }} options
  * @returns {Promise<string[]>}
  */
@@ -630,9 +692,8 @@ function waitForWork(options) {
   const workAndMerges = () => new Map([...openWork(options), ...mergesOf(options)]);
   const existing = workAndMerges();
   return new Promise((resolveWait, reject) => {
-    const watcher = watch(options.designRoot, { recursive: true }, check);
+    const watcher = watchTree(options.designRoot, check, (error) => finish([], error));
     const timer = timeout === undefined ? undefined : setTimeout(() => finish([]), timeout);
-    watcher.on('error', (error) => finish([], error));
     console.log('Waiting for new round requests or notes.');
     check();
 

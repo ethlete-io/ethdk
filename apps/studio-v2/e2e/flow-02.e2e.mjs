@@ -92,6 +92,18 @@ const expect = (ok, message) => {
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const agent = (command, ...args) =>
   spawnSync(process.execPath, [agentScript, command, '--project', scratch, ...args], { encoding: 'utf8' });
+const waitInBackground = (product) => {
+  const waiting = spawn(process.execPath, [agentScript, 'wait', '--project', scratch, '--product', product], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const run = { stdout: '', exited: false, armed: false };
+  waiting.stdout.on('data', (chunk) => {
+    run.stdout += chunk;
+    run.armed ||= run.stdout.includes('Waiting for new');
+  });
+  waiting.on('exit', () => (run.exited = true));
+  return { run, stop: () => waiting.kill() };
+};
 const sketchDir = ({ product, sketch }) => join(design, product, 'sketches', sketch);
 const appKept = async (page, what) => {
   await page.waitForTimeout(1500);
@@ -431,6 +443,22 @@ const playCase = async (page, { product, parent, children }, index) => {
     { child: children[0], button: 'So ausarbeiten', mode: 'work-out', directions: ['a'] },
     { child: children[1], button: 'Erst 3 Richtungen', mode: 'three-directions', directions: ['a', 'b', 'c'] },
   ];
+  const firstWait = waitInBackground(product);
+  await waitFor(() => firstWait.run.armed, `${product}: the first wait runs before the sketches are described`);
+  for (const { child } of modes)
+    agent(
+      'describe',
+      '--product',
+      product,
+      '--sketch',
+      `elements-${child}`,
+      '--direction',
+      'a',
+      '--description',
+      'Teil',
+      '--cost',
+      'gering',
+    );
   for (const { child, button, mode, directions } of modes) {
     const target = `elements/${child}`;
     const dir = sketchDir({ product, sketch: `elements-${child}` });
@@ -447,7 +475,21 @@ const playCase = async (page, { product, parent, children }, index) => {
     );
     if (shots && index === 0 && mode === 'work-out') await page.screenshot({ path: `${shots}-sub-sketch.png` });
 
+    const waiting = child === children[0] ? firstWait : waitInBackground(product);
+    await waitFor(() => waiting.run.armed, `${product} ${target}: wait runs before the click`);
     await link.getByRole('button', { name: button }).click();
+    const clicked = Date.now();
+    const woke = await waitFor(
+      () => waiting.run.exited,
+      `${product} ${target}: a running wait wakes on ${button}`,
+      3000,
+    ).catch(() => false);
+    waiting.stop();
+    expect(
+      woke && waiting.run.stdout.includes(`Sub-sketch ${product}/elements-${child} mode ${mode}`),
+      `${product} ${target}: a running wait wakes within 3 s of ${button} (${Date.now() - clicked} ms) and names ` +
+        `the sketch and mode ${waiting.run.stdout}`,
+    );
     await waitFor(
       async () => (await link.getByRole('button').count()) === 0,
       `${product} ${target}: the mode buttons go away`,
