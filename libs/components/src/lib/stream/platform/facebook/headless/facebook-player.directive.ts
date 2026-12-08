@@ -29,6 +29,10 @@ const FB_READY_TIMEOUT = 15_000;
 
 export const FACEBOOK_PLAYER_TOKEN = new InjectionToken<FacebookPlayerDirective>('FACEBOOK_PLAYER_TOKEN');
 
+/**
+ * Headless Facebook video player: loads the embed and exposes the playback controls and state
+ * through the stream player API.
+ */
 @Directive({
   providers: [
     { provide: FACEBOOK_PLAYER_TOKEN, useExisting: FacebookPlayerDirective },

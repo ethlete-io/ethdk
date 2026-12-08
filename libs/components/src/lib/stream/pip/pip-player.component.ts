@@ -19,6 +19,9 @@ import { animateWithFixedWrapper } from './headless/internals/pip-animation';
 import { PipCellDirective } from './headless/pip-cell.directive';
 import { PIP_ENTRY_TOKEN } from './headless/pip-entry.token';
 
+/**
+ * Renders the stream player of a picture-in-picture `entry` with an optional thumbnail.
+ */
 @Component({
   selector: 'et-pip-player',
   template: `

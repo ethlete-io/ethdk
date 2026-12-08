@@ -5,6 +5,10 @@ import { StreamPipEntry } from '../../stream-manager.types';
 import { PIP_CHROME_REF_TOKEN } from './pip-chrome-ref.token';
 import { PIP_ENTRY_TOKEN } from './pip-entry.token';
 
+/**
+ * Makes the host a button that brings the stream of its picture-in-picture window back to its
+ * place on the page.
+ */
 @Directive({
   selector: '[etPipBack]',
   host: {

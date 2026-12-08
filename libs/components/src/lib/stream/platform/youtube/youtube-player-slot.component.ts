@@ -7,6 +7,10 @@ import {
 import { YoutubePlayerParamsDirective } from './headless/youtube-player-params.directive';
 import { YoutubePlayerComponent } from './youtube-player.component';
 
+/**
+ * Slot that plays a YouTube video in the page layout and can hand it to picture-in-picture. Use
+ * `<et-youtube-player-slot>` with `videoId`.
+ */
 @Component({
   selector: 'et-youtube-player-slot',
   template: '<ng-content />',

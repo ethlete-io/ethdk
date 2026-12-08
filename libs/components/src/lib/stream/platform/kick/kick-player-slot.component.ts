@@ -7,6 +7,10 @@ import {
 import { KickPlayerParamsDirective } from './headless/kick-player-params.directive';
 import { KickPlayerComponent } from './kick-player.component';
 
+/**
+ * Slot that plays a Kick channel in the page layout and can hand it to picture-in-picture. Use
+ * `<et-kick-player-slot>` with `channel`.
+ */
 @Component({
   selector: 'et-kick-player-slot',
   template: '<ng-content />',

@@ -1,6 +1,10 @@
 import { Directive, inject } from '@angular/core';
 import { PIP_CHROME_REF_TOKEN } from './pip-chrome-ref.token';
 
+/**
+ * Makes the host a button that toggles the picture-in-picture chrome between one stream and a
+ * grid.
+ */
 @Directive({
   selector: '[etPipGridToggle]',
   host: {

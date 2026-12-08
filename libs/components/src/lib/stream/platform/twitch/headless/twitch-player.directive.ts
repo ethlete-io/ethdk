@@ -14,6 +14,10 @@ const TWITCH_EMBED_URL = 'https://embed.twitch.tv/embed/v1.js';
 
 export const TWITCH_PLAYER_TOKEN = new InjectionToken<TwitchPlayerDirective>('TWITCH_PLAYER_TOKEN');
 
+/**
+ * Headless Twitch channel or video player: loads the embed and exposes the playback controls and
+ * state through the stream player API.
+ */
 @Directive({
   providers: [
     { provide: TWITCH_PLAYER_TOKEN, useExisting: TwitchPlayerDirective },

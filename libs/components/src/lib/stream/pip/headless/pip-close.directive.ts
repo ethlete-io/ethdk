@@ -6,6 +6,9 @@ import { PIP_CHROME_REF_TOKEN } from './pip-chrome-ref.token';
 import { PIP_ENTRY_TOKEN } from './pip-entry.token';
 import { PipWindowComponent } from '../pip-window.component';
 
+/**
+ * Makes the host a button that closes a picture-in-picture window or stream.
+ */
 @Directive({
   selector: '[etPipClose]',
   host: {

@@ -2,6 +2,10 @@ import { Component, ViewEncapsulation, inject } from '@angular/core';
 import { SoopPlayerParamsDirective } from './headless/soop-player-params.directive';
 import { SOOP_PLAYER_TOKEN, SoopPlayerDirective } from './headless/soop-player.directive';
 
+/**
+ * The SOOP stream or video player itself, as rendered inside a slot or the picture-in-picture
+ * window. Use `<et-soop-player>` with `userId` or `videoId`.
+ */
 @Component({
   selector: 'et-soop-player',
   template: '',

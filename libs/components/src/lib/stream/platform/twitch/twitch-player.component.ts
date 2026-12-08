@@ -2,6 +2,10 @@ import { Component, ViewEncapsulation, inject } from '@angular/core';
 import { TwitchPlayerParamsDirective } from './headless/twitch-player-params.directive';
 import { TWITCH_PLAYER_TOKEN, TwitchPlayerDirective } from './headless/twitch-player.directive';
 
+/**
+ * The Twitch channel or video player itself, as rendered inside a slot or the picture-in-picture
+ * window. Use `<et-twitch-player>` with `src`.
+ */
 @Component({
   selector: 'et-twitch-player',
   template: '',

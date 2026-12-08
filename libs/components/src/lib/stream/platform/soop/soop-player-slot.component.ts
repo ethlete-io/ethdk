@@ -7,6 +7,10 @@ import {
 import { SoopPlayerParamsDirective } from './headless/soop-player-params.directive';
 import { SoopPlayerComponent } from './soop-player.component';
 
+/**
+ * Slot that plays a SOOP stream or video in the page layout and can hand it to picture-in-picture.
+ * Use `<et-soop-player-slot>` with `userId` or `videoId`.
+ */
 @Component({
   selector: 'et-soop-player-slot',
   template: '<ng-content />',

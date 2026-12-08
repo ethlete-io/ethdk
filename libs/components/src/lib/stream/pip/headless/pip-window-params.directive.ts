@@ -2,6 +2,10 @@ import { Directive, inject, signal } from '@angular/core';
 import { STREAM_PIP_TOKEN } from '../../stream-pip.token';
 import { PIP_WINDOW_ASPECT_RATIO_TOKEN } from './pip-window-aspect-ratio.token';
 
+/**
+ * Holds the size limits and collapse settings of a picture-in-picture window, taken from the
+ * stream pip options.
+ */
 @Directive({})
 export class PipWindowParamsDirective {
   public aspectRatio = inject(PIP_WINDOW_ASPECT_RATIO_TOKEN);

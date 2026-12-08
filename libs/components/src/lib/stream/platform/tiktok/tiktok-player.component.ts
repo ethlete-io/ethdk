@@ -2,6 +2,10 @@ import { Component, ViewEncapsulation, inject } from '@angular/core';
 import { TikTokPlayerParamsDirective } from './headless/tiktok-player-params.directive';
 import { TIKTOK_PLAYER_TOKEN, TikTokPlayerDirective } from './headless/tiktok-player.directive';
 
+/**
+ * The TikTok video player itself, as rendered inside a slot or the picture-in-picture window. Use
+ * `<et-tiktok-player>` with `videoId`.
+ */
 @Component({
   selector: 'et-tiktok-player',
   template: '',

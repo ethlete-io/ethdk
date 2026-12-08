@@ -2,6 +2,10 @@ import { Directive, ElementRef, effect, inject, input } from '@angular/core';
 import { PIP_CHROME_REF_TOKEN } from './pip-chrome-ref.token';
 import { PipCellData } from './pip-chrome-state';
 
+/**
+ * One cell of the picture-in-picture grid, positioned from its `cell` data and selectable by click
+ * or keyboard.
+ */
 @Directive({
   selector: '[etPipCell]',
   host: {

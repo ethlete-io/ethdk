@@ -20,6 +20,9 @@ const KEYBOARD_ARROW_DIRECTIONS: Record<string, { x: number; y: number } | undef
   ArrowDown: { x: 0, y: 1 },
 };
 
+/**
+ * A draggable, resizable and collapsible floating window that holds picture-in-picture content.
+ */
 @Component({
   selector: 'et-pip-window',
   templateUrl: './pip-window.component.html',

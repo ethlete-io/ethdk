@@ -3,6 +3,9 @@ import { SpinnerComponent } from '../../loader';
 import { injectStreamLabels } from '../stream-labels';
 import { injectStreamPlayerLoadingConfig } from './stream-player-loading-config';
 
+/**
+ * The default loading view of a stream player: a spinner with a status label.
+ */
 @Component({
   selector: 'et-stream-player-loading',
   template: ` <et-spinner [diameter]="config.spinnerDiameter" [strokeWidth]="config.spinnerStrokeWidth" track /> `,

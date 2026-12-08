@@ -38,6 +38,10 @@ export const STREAM_PLAYER_PARAMS_TOKEN = new InjectionToken<StreamPlayerParams>
 export const STREAM_PLAYER_COMPONENT_TOKEN = new InjectionToken<Type<unknown>>('STREAM_PLAYER_COMPONENT_TOKEN');
 export const STREAM_PLAYER_SLOT_TOKEN = new InjectionToken<StreamPlayerSlotDirective>('STREAM_PLAYER_SLOT_TOKEN');
 
+/**
+ * Headless slot that hosts a stream player: priority, picture-in-picture hand-off and loading
+ * view. Reach the playback controls with `injectStreamPlayerSlot()`.
+ */
 @Directive({
   providers: [
     { provide: STREAM_PLAYER_SLOT_TOKEN, useExisting: StreamPlayerSlotDirective },

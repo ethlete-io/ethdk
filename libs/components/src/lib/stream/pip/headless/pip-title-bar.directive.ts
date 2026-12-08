@@ -1,6 +1,9 @@
 import { Directive, computed, inject } from '@angular/core';
 import { DragHandleDirective, signalHostElementDimensions } from '@ethlete/core';
 
+/**
+ * The draggable title bar of a picture-in-picture window.
+ */
 @Directive({
   selector: '[etPipTitleBar]',
   hostDirectives: [

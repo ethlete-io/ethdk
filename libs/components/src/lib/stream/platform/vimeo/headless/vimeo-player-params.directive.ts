@@ -2,6 +2,9 @@ import { Directive, computed, input, inputBinding, numberAttribute } from '@angu
 import { STREAM_PLAYER_PARAMS_TOKEN, StreamPlayerParams } from '../../../stream-player-slot.directive';
 import { streamSizeAttribute } from '../../../stream-size';
 
+/**
+ * Holds the inputs of a Vimeo video player: `videoId`, size and playback options.
+ */
 @Directive({
   providers: [{ provide: STREAM_PLAYER_PARAMS_TOKEN, useExisting: VimeoPlayerParamsDirective }],
 })

@@ -8,6 +8,10 @@ import { STREAM_SLOT_PLAYER_ID_TOKEN } from '../stream-manager.types';
 import { PipBringBackDirective } from './headless/pip-bring-back.directive';
 import { injectPipSlotPlaceholderConfig } from './pip-slot-placeholder-config';
 
+/**
+ * The placeholder shown in a stream slot while its stream plays in picture-in-picture, with a
+ * button to bring it back.
+ */
 @Component({
   selector: 'et-pip-slot-placeholder',
   template: `

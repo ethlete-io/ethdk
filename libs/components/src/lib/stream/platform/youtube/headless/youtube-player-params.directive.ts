@@ -5,6 +5,9 @@ import { YtPlayerVars } from './youtube-player.types';
 
 const DEFAULT_YOUTUBE_HOST = 'www.youtube.com';
 
+/**
+ * Holds the inputs of a YouTube video player: `videoId`, size and playback options.
+ */
 @Directive({
   providers: [{ provide: STREAM_PLAYER_PARAMS_TOKEN, useExisting: YoutubePlayerParamsDirective }],
 })

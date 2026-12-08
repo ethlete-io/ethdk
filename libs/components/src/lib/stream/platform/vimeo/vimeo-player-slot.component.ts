@@ -7,6 +7,10 @@ import {
 import { VimeoPlayerParamsDirective } from './headless/vimeo-player-params.directive';
 import { VimeoPlayerComponent } from './vimeo-player.component';
 
+/**
+ * Slot that plays a Vimeo video in the page layout and can hand it to picture-in-picture. Use
+ * `<et-vimeo-player-slot>` with `videoId`.
+ */
 @Component({
   selector: 'et-vimeo-player-slot',
   template: '<ng-content />',

@@ -4,6 +4,10 @@ import { injectPipManager } from '../../pip-manager';
 import { STREAM_SLOT_PLAYER_ID_TOKEN } from '../../stream-manager.types';
 import { animatePulse } from './internals/pip-animation';
 
+/**
+ * Makes the host a button that returns a picture-in-picture stream to its slot and pulses the
+ * slot.
+ */
 @Directive({
   selector: '[etPipBringBack]',
   host: {

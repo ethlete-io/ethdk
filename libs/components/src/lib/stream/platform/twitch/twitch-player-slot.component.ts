@@ -7,6 +7,10 @@ import {
 import { TwitchPlayerParamsDirective } from './headless/twitch-player-params.directive';
 import { TwitchPlayerComponent } from './twitch-player.component';
 
+/**
+ * Slot that plays a Twitch channel or video in the page layout and can hand it to
+ * picture-in-picture. Use `<et-twitch-player-slot>` with `src`.
+ */
 @Component({
   selector: 'et-twitch-player-slot',
   template: '<ng-content />',

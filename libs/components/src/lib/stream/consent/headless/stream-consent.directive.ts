@@ -9,6 +9,10 @@ export const STREAM_USER_CONSENT_PROVIDER_TOKEN = new InjectionToken<ConsentHand
 
 export const injectStreamUserConsentProvider = () => inject(STREAM_USER_CONSENT_PROVIDER_TOKEN, { optional: true });
 
+/**
+ * Headless consent gate: holds whether the user agreed to load third-party stream players, via
+ * your consent provider or its own state.
+ */
 @Directive({
   selector: '[etStreamConsent]',
   providers: [{ provide: STREAM_CONSENT_TOKEN, useExisting: StreamConsentDirective }],

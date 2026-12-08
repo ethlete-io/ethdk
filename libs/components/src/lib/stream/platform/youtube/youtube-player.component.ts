@@ -2,6 +2,10 @@ import { Component, ViewEncapsulation, inject } from '@angular/core';
 import { YoutubePlayerParamsDirective } from './headless/youtube-player-params.directive';
 import { YOUTUBE_PLAYER_TOKEN, YoutubePlayerDirective } from './headless/youtube-player.directive';
 
+/**
+ * The YouTube video player itself, as rendered inside a slot or the picture-in-picture window. Use
+ * `<et-youtube-player>` with `videoId`.
+ */
 @Component({
   selector: 'et-youtube-player',
   template: '',

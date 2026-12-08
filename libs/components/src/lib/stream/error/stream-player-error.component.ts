@@ -9,6 +9,9 @@ import { injectStreamPlayerErrorConfig } from './stream-player-error-config';
 
 const COMPACT_CARD_MAX_HEIGHT = 200;
 
+/**
+ * The default error view of a stream player, with the message and a retry button.
+ */
 @Component({
   selector: 'et-stream-player-error',
   template: `

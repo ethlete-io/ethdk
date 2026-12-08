@@ -24,6 +24,10 @@ import { syncPipDarkSurface } from './pip-dark-surface';
 import { PipPlayerComponent } from './pip-player.component';
 import { PipWindowComponent } from './pip-window.component';
 
+/**
+ * The picture-in-picture window around the active streams, with title bar, grid toggle and close
+ * controls.
+ */
 @Component({
   selector: 'et-stream-pip-chrome',
   templateUrl: './pip-chrome.component.html',

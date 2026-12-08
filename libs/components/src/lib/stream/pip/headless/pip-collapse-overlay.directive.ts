@@ -1,6 +1,10 @@
 import { Directive, input } from '@angular/core';
 import { DragHandleDirective } from '@ethlete/core';
 
+/**
+ * The overlay of a collapsed picture-in-picture window that restores it when dragged by its
+ * `dragHandle`.
+ */
 @Directive({
   selector: '[etPipCollapseOverlay]',
   host: {

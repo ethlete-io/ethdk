@@ -14,6 +14,10 @@ const VIMEO_SDK_URL = 'https://player.vimeo.com/api/player.js';
 
 export const VIMEO_PLAYER_TOKEN = new InjectionToken<VimeoPlayerDirective>('VIMEO_PLAYER_TOKEN');
 
+/**
+ * Headless Vimeo video player: loads the embed and exposes the playback controls and state through
+ * the stream player API.
+ */
 @Directive({
   providers: [
     { provide: VIMEO_PLAYER_TOKEN, useExisting: VimeoPlayerDirective },

@@ -15,6 +15,10 @@ const TIKTOK_ORIGIN = 'https://www.tiktok.com';
 
 const TIKTOK_PLAYER_STATE = { INIT: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 } as const;
 
+/**
+ * Headless TikTok video player: loads the embed and exposes the playback controls and state
+ * through the stream player API.
+ */
 @Directive({
   providers: [
     { provide: TIKTOK_PLAYER_TOKEN, useExisting: TikTokPlayerDirective },

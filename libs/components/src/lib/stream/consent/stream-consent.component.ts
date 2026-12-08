@@ -9,6 +9,9 @@ import { injectStreamConsentConfig } from './stream-consent-config';
 
 let nextHeadingId = 0;
 
+/**
+ * The consent screen shown in place of a stream player until the user agrees to load it.
+ */
 @Component({
   selector: 'et-stream-consent',
   template: `

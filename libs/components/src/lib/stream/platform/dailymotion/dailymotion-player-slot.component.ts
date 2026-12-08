@@ -7,6 +7,10 @@ import {
 import { DailymotionPlayerComponent } from './dailymotion-player.component';
 import { DailymotionPlayerParamsDirective } from './headless/dailymotion-player-params.directive';
 
+/**
+ * Slot that plays a Dailymotion video in the page layout and can hand it to picture-in-picture.
+ * Use `<et-dailymotion-player-slot>` with `videoId`.
+ */
 @Component({
   selector: 'et-dailymotion-player-slot',
   template: '<ng-content />',

@@ -27,6 +27,10 @@ const waitForYtReady = (win: YtWindow): Observable<void> => {
   });
 };
 
+/**
+ * Headless YouTube video player: loads the embed and exposes the playback controls and state
+ * through the stream player API.
+ */
 @Directive({
   providers: [
     { provide: YOUTUBE_PLAYER_TOKEN, useExisting: YoutubePlayerDirective },

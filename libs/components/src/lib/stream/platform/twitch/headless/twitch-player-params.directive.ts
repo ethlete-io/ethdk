@@ -7,6 +7,9 @@ const MATCH_VIDEO = /(?:www\.|go\.)?twitch\.tv\/(?:videos?\/)([\d]+)/;
 const MATCH_CHANNEL = /(?:www\.|go\.)?twitch\.tv\/(?!videos?(?:[/?#]|$))([a-zA-Z0-9_]+)/;
 const BARE_CHANNEL = /^[a-zA-Z0-9_]+$/;
 
+/**
+ * Holds the inputs of a Twitch channel or video player: `src`, size and playback options.
+ */
 @Directive({
   providers: [{ provide: STREAM_PLAYER_PARAMS_TOKEN, useExisting: TwitchPlayerParamsDirective }],
 })
