@@ -74,7 +74,7 @@ import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; product: string; part?: string }} EditOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; part?: string; component?: string }} SdkChangeOptions */
-/** @typedef {{ designRoot: string; project?: string; product: string; sketch: string }} ReadyOptions */
+/** @typedef {{ designRoot: string; project?: string; product: string; sketch: string; blocks?: string }} ReadyOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; direction?: string; description?: string; cost?: string }} DescribeOptions */
 
 const SWITCHES_EXPORT_TEXT =
@@ -106,7 +106,7 @@ The project defaults to the current directory. A product is a folder under
   round --product <p> --sketch <id> [--from a,b] [--note "<text>"]   (--note: the round note when none is open)
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>
-  ready --product <p> --sketch <id>
+  ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none]   (a pages sketch: the blocks of the page, see create)
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
   edit --product <p> --part <layer>/<name>
   sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs STUDIO_V2_SDK)
@@ -176,7 +176,7 @@ const commandOptions = {
   round: ['product', 'sketch', 'from', 'note'],
   addressed: ['product', 'sketch', 'note', 'round'],
   describe: ['product', 'sketch', 'direction', 'description', 'cost'],
-  ready: ['product', 'sketch'],
+  ready: ['product', 'sketch', 'blocks'],
   edit: ['product', 'part'],
   font: ['product', 'family', 'weights', 'styles'],
   'sdk-change': ['product', 'part', 'component'],
@@ -320,7 +320,9 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         'Before any markup, list the visible blocks of the page (for example header, hero, card grid, footer) ' +
           'and run lookup for each block. ' +
           `Each block with no merged part${buildsOnSdk(designRoot, product) ? ' and no SDK hit' : ''} is its own part: ` +
-          'draw whole pages first; these blocks become sub-sketches after Tom picks a direction.',
+          'draw whole pages first; these blocks become sub-sketches after Tom picks a direction. ' +
+          `Name the blocks at ready: ready --product ${product} --sketch ${sketch} --blocks <layer>/<name>,... ` +
+          '(every block of the page, also one a merged part or an SDK piece covers); after the pick wait prints the create --parent command of each block still missing.',
       );
   }
   console.log(
@@ -905,6 +907,21 @@ function addSketchWork(work, designRoot, name, sketch) {
     );
   }
 
+  if (json.direction && json.blocks?.length && !json.parent && !json.change) {
+    const openTargets = new Set(openSketchesOf(designRoot, name).map(({ target }) => target));
+    for (const block of json.blocks) {
+      const [layer, blockName = ''] = block.split('/');
+      if (openTargets.has(block) || lookupPart(designRoot, name, blockName).kind !== 'missing') continue;
+      work.set(
+        `pick ${label} ${json.direction.decidedAt} ${block}`,
+        `Tom picked direction ${json.direction.variant} of ${label}: the block ${block} has no merged part` +
+          `${buildsOnSdk(designRoot, name) ? ' and no SDK hit' : ''}. Run node ${scriptPath} create --product ${name} ` +
+          `--parent ${sketch} --layer ${layer} --name ${blockName}: it draws the block from the markup of the picked ` +
+          `direction ${json.direction.variant} (${join(dir, json.direction.variant)}).`,
+      );
+    }
+  }
+
   const open = openNotesOf(designRoot, name, json);
   if (open.length && !request) {
     const hint = open.every(({ note }) => note.sketch?.round) ? ' --from <directions the note names>' : '';
@@ -1220,10 +1237,41 @@ function readyStepOf(sketchDir, json, product, sketch) {
     : `Then run ${ready}.`;
 }
 
+/**
+ * Stores the blocks of a page, the parts Tom's pick turns into sub-sketches. A pages sketch made by create names them
+ * at its first ready; `none` records a page without blocks.
+ * @param {string} sketchDir
+ * @param {string} product
+ * @param {string} sketch
+ * @param {string | undefined} blocks
+ */
+function recordBlocks(sketchDir, product, sketch, blocks) {
+  const file = join(sketchDir, 'sketch.json');
+  if (!existsSync(file)) return;
+  const json = /** @type {SketchJson} */ (readJson(file));
+  if (blocks === undefined) {
+    if (json.target?.startsWith('pages/') && !json.parent && !json.change && json.blocks === undefined)
+      throw new Error(
+        `List the visible blocks of the page before ready: ready --product ${product} --sketch ${sketch} ` +
+          '--blocks <layer>/<name>,... (for example elements/header,elements/hero,components/film-card), or --blocks none.',
+      );
+    return;
+  }
+  const names = blocks === 'none' ? [] : blocks.split(',');
+  for (const block of names) {
+    const [layer = '', name = '', ...rest] = block.split('/');
+    if (!layers.includes(layer) || !name || rest.length || !isFolderName(name))
+      throw new Error(`--blocks needs <layer>/<name> entries separated by commas, or none: got ${block}.`);
+  }
+  if (new Set(names).size !== names.length) throw new Error('--blocks names a block twice.');
+  writeJson(file, { ...json, blocks: names });
+}
+
 /** @param {ReadyOptions} options */
-async function markSketchReady({ designRoot, project, product, sketch }) {
+async function markSketchReady({ designRoot, project, product, sketch, blocks }) {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   requireDescriptions(sketchDir, product, sketch);
+  recordBlocks(sketchDir, product, sketch, blocks);
   const isRed = (/** @type {string} */ direction) => {
     const entry = join(sketchDir, direction, DIRECTION_ENTRY);
 

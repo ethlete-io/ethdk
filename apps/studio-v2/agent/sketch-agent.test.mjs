@@ -691,6 +691,64 @@ test('three directions on a ready edit sketch put it back in progress and wait h
   );
 });
 
+test('a pick on a pages sketch hands out create --parent for each loose block through wait', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const home = 'pages-home';
+  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home');
+  for (const key of ['a', 'b', 'c']) {
+    const entry = join(sketchDirOf(designRoot, product, home), key, DIRECTION_ENTRY);
+    writeFileSync(entry, readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``));
+    succeeds(
+      project,
+      'describe',
+      '--product',
+      product,
+      '--sketch',
+      home,
+      '--direction',
+      key,
+      '--description',
+      'Idee',
+      '--cost',
+      'wenig',
+    );
+  }
+  const ready = (...blocks) =>
+    spawnSync(process.execPath, [script, 'ready', '--product', product, '--sketch', home, ...blocks], {
+      cwd: project,
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+  assert.match(ready().stderr, /List the visible blocks of the page before ready/u);
+  assert.match(ready('--blocks', 'header').stderr, /--blocks needs <layer>\/<name>/u);
+  const marked = ready('--blocks', 'elements/hero,elements/header,components/poster-strip');
+  assert.equal(marked.status, 0, marked.stderr);
+
+  assert.doesNotMatch(succeeds(project, 'open', '--product', product), /create --product tomflix --parent/u);
+  assert.deepEqual(pickDirection({ designRoot, product, sketch: home, direction: 'a', write: writeFileMaking }), {
+    ok: true,
+  });
+  const lines = succeeds(project, 'open', '--product', product)
+    .split('\n')
+    .filter((line) => line.includes('create --product tomflix --parent'));
+  assert.equal(lines.length, 2);
+  assert.match(
+    lines[0],
+    /Tom picked direction a of tomflix\/pages-home: the block elements\/hero has no merged part\./u,
+  );
+  assert.match(
+    lines[0],
+    /create --product tomflix --parent pages-home --layer elements --name hero: it draws the block from the markup of the picked direction a/u,
+  );
+  assert.match(lines[1], /--layer components --name poster-strip:/u);
+
+  succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'hero', '--parent', home);
+  const after = succeeds(project, 'open', '--product', product);
+  assert.doesNotMatch(after, /--name hero: it draws/u);
+  assert.doesNotMatch(after, /elements\/header has no merged part/u);
+  assert.match(after, /--name poster-strip: it draws/u);
+});
+
 test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode once', (t) => {
   const { project, designRoot } = copyProject(t);
   const child = (name) => ['create', '--product', product, '--layer', 'elements', '--name', name, '--parent', sketch];
@@ -886,6 +944,30 @@ test('before the user chose the way of a change, the progress line names the wai
   const mode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out' };
   assert.deepEqual(chooseSubSketchMode({ ...mode, write: writeFileMaking }), { ok: true });
   assert.deepEqual(progressOf(), ['zeichnet a']);
+});
+
+test('a change that waits for its SDK sketch names that wait, not drawing', async (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  const entry = join(designRoot, product, part, DIRECTION_ENTRY);
+  writeFileSync(entry, `${readFileSync(entry, 'utf8')}export const switches = { soldOut: [false, true] };\n`);
+  const sdkRoot = mkdtempSync(join(tmpdir(), 'studio-sdk-root-'));
+  t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
+  mkdirSync(join(sdkRoot, '.ethlete', 'design', 'sdk'), { recursive: true });
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const changed = runWith(
+    project,
+    { STUDIO_V2_SDK: sdkRoot },
+    ...['sdk-change', '--product', product, '--part', part, '--component', 'button'],
+  );
+  assert.equal(changed.status, 0, changed.stderr);
+  const sketchDir = sketchDirOf(designRoot, product, 'components-produktkachel');
+  const tracker = sketchProgress({ designRoot, compiles: async () => true });
+  await tracker.changed(join(sketchDir, 'sketch.json'));
+  await tracker.changed(join(sketchDir, 'a', DIRECTION_ENTRY));
+
+  const change = readDesign(project, tracker).sketches.find(({ id }) => id === 'components-produktkachel');
+  assert.deepEqual(change?.waitsFor, { product: 'sdk', sketch: 'components-button' });
+  assert.deepEqual(change?.progress, ['wartet auf das SDK']);
 });
 
 test('the work-out line of an edit names export const switches for a state the change brings', (t) => {
