@@ -74,12 +74,26 @@ export const sortDrawing = (
 export const sortedDrawingsOf = (drawings: PageDrawing[], sort: DrawingSort): SortedDrawing[] =>
   drawings.map((drawing) => ({ drawing, destination: sort[drawing.id] ?? null }));
 
-const goesToPart = (destination: DrawingDestination | undefined, part: string): boolean =>
-  !!destination &&
-  (destination.kind === 'sub-part'
-    ? destination.part === part
-    : destination.kind === 'combination' && destination.of.some((entry) => goesToPart(entry, part)));
+export type SubPartDrawing = { id: string; width: string | null; inputs: Record<string, unknown> };
 
-/** The states sub-part `part` gets from the page: the drawings sorted to it, alone or in a combination. */
-export const drawingsForSubPart = (drawings: PageDrawing[], sort: DrawingSort, part: string): PageDrawing[] =>
-  drawings.filter(({ id }) => goesToPart(sort[id], part));
+const subPartShareOf = (
+  drawing: PageDrawing,
+  destination: DrawingDestination | undefined,
+  part: string,
+): Record<string, unknown> | null => {
+  if (destination?.kind === 'sub-part') return destination.part === part ? drawing.inputs : null;
+  if (destination?.kind !== 'combination') return null;
+  if (!destination.of.some((entry) => entry.kind === 'sub-part' && entry.part === part)) return null;
+  const pageSwitches = new Set(destination.of.flatMap((entry) => (entry.kind === 'switch' ? [entry.switch] : [])));
+  return Object.fromEntries(Object.entries(drawing.inputs).filter(([name]) => !pageSwitches.has(name)));
+};
+
+/**
+ * The states sub-part `part` gets from the page, in page order: each drawing sorted to it with the inputs it draws.
+ * A combination drawing keeps only the sub-part's share, without the page switches it names.
+ */
+export const drawingsForSubPart = (drawings: PageDrawing[], sort: DrawingSort, part: string): SubPartDrawing[] =>
+  drawings.flatMap((drawing) => {
+    const inputs = subPartShareOf(drawing, sort[drawing.id], part);
+    return inputs ? [{ id: drawing.id, width: drawing.width?.name ?? null, inputs }] : [];
+  });

@@ -87,12 +87,13 @@ test('a bad destination or an unknown drawing is refused and nothing is written'
   assert.equal(existsSync(drawingSortFileOf(sketch)), false);
 });
 
-test('a sub-part gets as its states the drawings sorted to it, also through a combination', async (t) => {
+test('a sub-part gets exactly its drawings with inputs; a combination keeps only the sub-part share', async (t) => {
   const designRoot = tomflixWithCatalog(t);
   const drawings = await catalog(designRoot);
   const sketch = changeSketchOf(designRoot);
   sortDrawing(sketch, drawings, 'filter-phone', { kind: 'sub-part', part: 'elements/filter-bar' });
   sortDrawing(sketch, drawings, 'start-phone', { kind: 'sub-part', part: 'elements/film-row' });
+  sortDrawing(sketch, drawings, 'empty-phone', { kind: 'switch', switch: 'films', value: 0 });
   sortDrawing(sketch, drawings, 'filter-desktop', {
     kind: 'combination',
     of: [
@@ -101,14 +102,21 @@ test('a sub-part gets as its states the drawings sorted to it, also through a co
     ],
   });
 
-  const states = drawingsForSubPart(drawings, readDrawingSort(sketch), 'elements/filter-bar');
-
-  assert.deepEqual(
-    states.map(({ id, inputs, width }) => [id, inputs, width?.name]),
-    [
-      ['filter-phone', { films: 12, filter: true }, 'phone'],
-      ['filter-desktop', { films: 12, filter: true }, 'desktop'],
-    ],
-  );
+  assert.deepEqual(drawingsForSubPart(drawings, readDrawingSort(sketch), 'elements/filter-bar'), [
+    { id: 'filter-phone', width: 'phone', inputs: { films: 12, filter: true } },
+    { id: 'filter-desktop', width: 'desktop', inputs: { films: 12 } },
+  ]);
   assert.deepEqual(drawingsForSubPart(drawings, readDrawingSort(sketch), 'elements/header'), []);
+});
+
+test('an unsorted drawing never lands in a sub-part', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  const drawings = await catalog(designRoot);
+  const sketch = changeSketchOf(designRoot);
+  sortDrawing(sketch, drawings, 'start-phone', { kind: 'sub-part', part: 'elements/film-row' });
+
+  const ids = drawingsForSubPart(drawings, readDrawingSort(sketch), 'elements/film-row').map(({ id }) => id);
+
+  assert.deepEqual(ids, ['start-phone']);
+  assert.equal(ids.includes('start-desktop'), false);
 });
