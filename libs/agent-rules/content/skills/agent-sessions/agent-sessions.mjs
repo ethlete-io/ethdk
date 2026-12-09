@@ -1,4 +1,5 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import {
   appendFileSync,
   existsSync,
@@ -108,7 +109,7 @@ Dispatch: node ${script} dispatch                      (wake the session <agent>
 Protocol: append one JSON object per line; never rewrite or truncate.
 Fields: timestamp (UTC), sender, message. A claim also has paths and expires.
 Pick a sender name no other agent uses. Claim the paths you edit before you edit them.
-A claim is advisory, not a lock: it expires after ${DEFAULT_TTL_HOURS} hours unless --ttl says otherwise.
+A claim is advisory, not a lock: it expires when its recorded owner exits or after ${DEFAULT_TTL_HOURS} hours unless --ttl says otherwise.
 Silence is not approval. Acknowledge handoffs explicitly.
 Watch prints existing messages and then new messages from other senders every second.
 Keep credentials and personal data out of the mailbox. No agent is started automatically.
@@ -839,12 +840,14 @@ const toRepoPath = (path) => relative(root, resolve(path)).split('\\').join('/')
 
 const overlaps = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
-const activeClaims = () => {
+const activeClaims = (history = entries()) => {
   const now = Date.now();
   const claims = [];
-  for (const entry of entries()) {
+  const ended = new Set(history.filter((entry) => entry.type === 'claim-ended').map((entry) => entry.claimId));
+  for (const entry of history) {
     if (entry.type === 'claim') {
-      for (const path of entry.paths) claims.push({ sender: entry.sender, path, expires: entry.expires });
+      if (ended.has(entry.claimId)) continue;
+      for (const path of entry.paths) claims.push({ ...entry, path });
     } else if (entry.type === 'release') {
       for (let index = claims.length - 1; index >= 0; index--) {
         const claim = claims[index];
@@ -853,7 +856,19 @@ const activeClaims = () => {
       }
     }
   }
-  return claims.filter((claim) => Date.parse(claim.expires) > now);
+  const active = claims.filter((claim) => Date.parse(claim.expires) > now);
+  const tracked = new Map(active.filter((claim) => claim.claimId).map((claim) => [claim.claimId, claim]));
+  for (const [claimId, claim] of tracked) {
+    if (!claimOwnerEnded(claim.owner)) continue;
+    ended.add(claimId);
+    append({
+      sender: claim.sender,
+      type: 'claim-ended',
+      claimId,
+      message: `releases ${claim.paths.join(', ')} (owner ended)`,
+    });
+  }
+  return active.filter((claim) => !ended.has(claim.claimId));
 };
 
 const STOP_GRACE_MS = 5000;
@@ -880,6 +895,31 @@ const statFields = (pid) => {
   return stat === null ? null : stat.slice(stat.lastIndexOf(')') + 2).split(' ');
 };
 const procStart = (pid) => Number(statFields(pid)?.[19] ?? NaN);
+const pidNamespace = () => {
+  if (process.platform !== 'linux') return null;
+  try {
+    return readlinkSync('/proc/self/ns/pid');
+  } catch {
+    return null;
+  }
+};
+const claimOwner = () => {
+  const pane = process.env.TMUX_PANE;
+  const pid = Number(
+    process.env.CLAUDE_PID || (pane && tmux('display-message', '-p', '-t', pane, '#{pane_pid}').stdout?.trim()),
+  );
+  if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff || !isAlive(pid)) return undefined;
+  const namespace = pidNamespace();
+  if (process.platform === 'linux' && namespace === null) return undefined;
+  const start = procStart(pid);
+  return { pid, namespace, start: Number.isFinite(start) ? start : null };
+};
+const claimOwnerEnded = ({ pid, namespace, start }) => {
+  if (namespace !== pidNamespace()) return false;
+  if (!isAlive(pid)) return true;
+  const stat = statFields(pid);
+  return stat !== null && (stat[0] === 'Z' || (start !== null && Number(stat[19]) !== start));
+};
 const procParent = (pid) => Number(statFields(pid)?.[1] ?? 0);
 const procCwd = (pid) => {
   try {
@@ -1400,6 +1440,7 @@ if (command === 'stop-own') {
   showInbox(sender, Number(waitSeconds ?? 0));
 } else if (command === 'read') {
   const history = entries();
+  activeClaims(history);
   (all ? history : history.slice(-Number(last ?? DEFAULT_LAST))).forEach(show);
 } else if (command === 'claims') {
   const claims = activeClaims();
@@ -1420,7 +1461,9 @@ if (command === 'stop-own') {
   } else {
     const hours = ttl === undefined ? DEFAULT_TTL_HOURS : Number(ttl);
     const expires = new Date(Date.now() + hours * 3_600_000).toISOString();
-    append({ sender, type: 'claim', paths, expires, message: `claims ${paths.join(', ')}` });
+    const owner = claimOwner();
+    const identity = owner ? { claimId: randomUUID(), owner } : {};
+    append({ sender, type: 'claim', paths, expires, ...identity, message: `claims ${paths.join(', ')}` });
     process.stdout.write(`Claimed ${paths.join(', ')} as ${sender} until ${expires}.\n`);
   }
 } else if (command === 'release' && sender) {

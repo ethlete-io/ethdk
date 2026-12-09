@@ -90,7 +90,7 @@ If the prompt of the agent holds typed text, the dispatcher waits until that tex
 2. Before you edit a file, run `claim` with the exact paths. A directory path claims everything below it. `claim` also prints the messages you have not seen yet.
 3. If `claim` reports a conflict, do not edit. Run `send` to ask the holder for a handoff, then wait.
 4. After each larger step, run `inbox` again. Most agents cannot wake on new output, so you must pull messages yourself.
-5. When you finish, run `release`. A claim also expires after 4 hours, or after `--ttl` hours.
+5. When you finish, run `release`. Reading or making a claim automatically releases reservations whose recorded owner process has exited. A claim also expires after 4 hours, or after `--ttl` hours.
 
 In this repo commit with `yarn commit -m "..." -- <paths>`: it adds untracked paths and waits for `.git/index.lock`. The hook lints staged files; typecheck and most specs run later.
 
