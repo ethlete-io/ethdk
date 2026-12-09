@@ -501,3 +501,5 @@ genre-strip a. Prompts per flow:
 7. Press “Auswählen” on one direction, then “Mergen”; the part shows in the tree as merged.
 
 - A wide direction cell runs past the board's right edge with no scroll hint: the catalog-bar search field is cut (b1298a-green, 09.12.).
+- Agent CLI wishes (Fable scan 09.12.): a `status`/`open --all` list of every open sketch with round, directions and state; `describe` for several directions in one call; `addressed` for a part note that needs no change (a question).
+- Agent CLI small (same scan): CLI errors English, server refusals German; first typography `create` prints the full output three times; `ready --blocks` stored for non-page sketches without a word; `open` ends with "use the open notes above" after "No open round requests or notes.".
