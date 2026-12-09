@@ -85,6 +85,11 @@ test('a rebuild pair that differs only in edge anti-aliasing compares unchanged'
   }
 });
 
+test('a round focus ring whose curve moved by a fraction of a pixel compares unchanged', () => {
+  for (const name of ['icon-filled-focus-visible', 'icon-tonal-focus-visible'])
+    assert.equal(samePixels(rebuildShot(`${name}-before`), rebuildShot(`${name}-after`)), true, name);
+});
+
 test('a whole edge shifted by one pixel compares changed', () => {
   const before = rebuildShot('transparent-focus-visible-before');
   const widened: Pixels = { ...before, data: new Uint8Array(before.data) };

@@ -79,7 +79,7 @@ export const pixelsOfPng = (png: Buffer): Pixels => {
   return { width, height, data };
 };
 
-const ANTI_ALIASED_PIXELS = 16;
+const ANTI_ALIASED_SHARE = 0.04;
 
 const changeAt = (before: Pixels, after: Pixels, at: number) => {
   let change = 0;
@@ -109,13 +109,14 @@ const contrastAround = ({ width, height, data }: Pixels, x: number, y: number) =
 };
 
 /**
- * Whether two pictures have the same size and every pixel within `tolerance` per channel, except at most a few
- * anti-aliased ones: a pixel whose 3x3 neighbourhood in either picture spans at least twice its change, so it lies on
+ * Whether two pictures have the same size and every pixel within `tolerance` per channel, except anti-aliased ones up
+ * to 4 % of the picture: a pixel whose 3x3 neighbourhood in either picture spans at least twice its change, so it lies on
  * an edge and only its blend moved. A shifted hard edge changes by its full contrast and never counts as anti-aliased.
  */
 export const samePixels = (before: Pixels, after: Pixels, tolerance = 2) => {
   if (before.width !== after.width || before.height !== after.height) return false;
 
+  const antiAliasedCap = Math.floor(before.width * before.height * ANTI_ALIASED_SHARE);
   let antiAliased = 0;
 
   for (let y = 0; y < before.height; y++)
@@ -124,7 +125,7 @@ export const samePixels = (before: Pixels, after: Pixels, tolerance = 2) => {
 
       if (change <= tolerance) continue;
       if (Math.max(contrastAround(before, x, y), contrastAround(after, x, y)) < 2 * change) return false;
-      if (++antiAliased > ANTI_ALIASED_PIXELS) return false;
+      if (++antiAliased > antiAliasedCap) return false;
     }
 
   return true;
