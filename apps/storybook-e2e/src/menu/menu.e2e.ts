@@ -63,6 +63,43 @@ async function waitForMenuOpen(page: Page): Promise<void> {
   await expect(page.locator('.et-overlay--menu.et-animation-enter-done').first()).toBeVisible();
 }
 
+test.describe('menu / spacing and radius tokens', () => {
+  test.beforeEach(async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+    await root.getByRole('button', { name: 'File' }).click();
+  });
+
+  test('the menu keeps its default item padding and panel radius with the tokens unset', async ({ page }) => {
+    const item = page.getByRole('menuitem', { name: 'New file' });
+    const panel = page.getByRole('menu');
+
+    await expect(item).toHaveCSS('padding-inline', '10px');
+    await expect(panel).toHaveCSS('border-radius', '10px');
+  });
+
+  test('item padding follows the product spacing base', async ({ page }) => {
+    const item = page.getByRole('menuitem', { name: 'New file' });
+    await page.evaluate(() => document.documentElement.style.setProperty('--et-spacing', '0.8rem'));
+
+    await expect(item).toHaveCSS('padding-inline', '20px');
+
+    await item.evaluate((el) => el.style.setProperty('--et-menu-item-padding-inline', '7px'));
+
+    await expect(item).toHaveCSS('padding-inline', '7px');
+  });
+
+  test('the panel follows the product xl radius', async ({ page }) => {
+    const panel = page.getByRole('menu');
+    await page.evaluate(() => document.documentElement.style.setProperty('--et-radius-xl', '18px'));
+
+    await expect(panel).toHaveCSS('border-radius', '18px');
+
+    await panel.evaluate((el) => el.style.setProperty('--et-menu-border-radius', '7px'));
+
+    await expect(panel).toHaveCSS('border-radius', '7px');
+  });
+});
+
 test.describe('menu / focus', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: click and outside-click behavior');
 

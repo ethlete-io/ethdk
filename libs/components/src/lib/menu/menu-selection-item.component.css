@@ -21,7 +21,7 @@
       content: '';
       inline-size: 6px;
       block-size: 6px;
-      border-radius: 50%;
+      border-radius: var(--et-radius-full, 50%);
       background: currentColor;
       opacity: 0;
       transform: scale(0.5);

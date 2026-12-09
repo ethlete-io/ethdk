@@ -27,11 +27,13 @@ describe('overlay panel tokens', () => {
     },
   );
 
-  it('draws the menu panel corners from --et-menu-border-radius', () => {
+  it('draws the menu panel corners from --et-menu-border-radius, else from the product radius scale', () => {
     const menuCss = readFileSync(libRoot + 'menu/menu.component.css', 'utf8');
 
-    expect(menuCss).toMatch(/@property --et-menu-border-radius \{[^}]*initial-value: 10px;/);
-    expect(menuCss).toMatch(/\.et-menu \{[^}]*border-radius: var\(--et-menu-border-radius\);/);
+    expect(menuCss).not.toContain('@property --et-menu-border-radius');
+    expect(menuCss).toMatch(
+      /\.et-menu \{[^}]*border-radius: var\(--et-menu-border-radius, var\(--et-radius-xl, 10px\)\);/,
+    );
   });
 
   it('leaves --et-menu-item-font-weight unregistered, so an unset token keeps the inherited weight', () => {

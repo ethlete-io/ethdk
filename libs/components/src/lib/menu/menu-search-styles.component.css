@@ -10,14 +10,17 @@
       position: relative;
 
       &:has(.et-menu-search-spinner) input[etmenusearch] {
-        padding-inline-end: calc(var(--et-menu-item-padding-inline) + 22px);
+        padding-inline-end: calc(
+          var(--et-menu-item-padding-inline, calc(var(--et-spacing, 0.4rem) * 2.5)) + 16px + var(--et-spacing, 0.4rem) *
+            1.5
+        );
       }
     }
 
     .et-menu-search-spinner {
       position: absolute;
       inset-block-start: 50%;
-      inset-inline-end: 10px;
+      inset-inline-end: calc(var(--et-spacing, 0.4rem) * 2.5);
       translate: 0 -50%;
       color: var(--_et-menu-muted-color);
 
@@ -38,7 +41,7 @@
     }
 
     .et-menu-search-error {
-      margin: 6px 2px 0;
+      margin: calc(var(--et-spacing, 0.4rem) * 1.5) calc(var(--et-spacing, 0.4rem) * 0.5) 0;
       font-size: 12px;
       /* the element carries the error color theme via etProvideColor */
       color: var(--et-tone-text, rgb(248 113 113));
@@ -47,8 +50,8 @@
     input[etmenusearch] {
       inline-size: 100%;
       block-size: var(--et-menu-search-height);
-      padding-inline: var(--et-menu-item-padding-inline);
-      border-radius: var(--et-menu-item-border-radius);
+      padding-inline: var(--et-menu-item-padding-inline, calc(var(--et-spacing, 0.4rem) * 2.5));
+      border-radius: var(--et-menu-item-border-radius, var(--et-radius-md, 6px));
       border: 1px solid var(--_et-menu-border);
       background: color-mix(in srgb, var(--et-surface-tint, var(--et-surface-text, rgb(255 255 255))) 6%, transparent);
       color: inherit;

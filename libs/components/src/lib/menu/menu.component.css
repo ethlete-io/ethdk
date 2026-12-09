@@ -11,46 +11,10 @@
     initial-value: 40vh;
   }
 
-  @property --et-menu-padding-block {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 6px;
-  }
-
-  @property --et-menu-padding-inline {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 6px;
-  }
-
-  @property --et-menu-border-radius {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 10px;
-  }
-
   @property --et-menu-item-height {
     syntax: '<length>';
     inherits: true;
     initial-value: 36px;
-  }
-
-  @property --et-menu-item-padding-inline {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 10px;
-  }
-
-  @property --et-menu-item-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 10px;
-  }
-
-  @property --et-menu-item-border-radius {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 6px;
   }
 
   @property --et-menu-item-font-size {
@@ -69,12 +33,6 @@
     syntax: '<length>';
     inherits: true;
     initial-value: 12px;
-  }
-
-  @property --et-menu-separator-margin-block {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 6px;
   }
 
   @property --et-menu-group-label-font-size {
@@ -151,7 +109,7 @@
     /* an anchored pane does not clip, so dropping the pane's own cap here lets a menu taller than
        the room next to the trigger hang out of the pane and past the viewport edge */
     max-block-size: min(var(--et-menu-max-height), var(--et-overlay-max-height, 100vh));
-    border-radius: var(--et-menu-border-radius);
+    border-radius: var(--et-menu-border-radius, var(--et-radius-xl, 10px));
     border: 1px solid var(--_et-menu-border);
     background: var(--_et-menu-background);
     color: var(--_et-menu-color);
@@ -174,7 +132,8 @@
 
     .et-menu-header {
       flex: none;
-      padding: var(--et-menu-padding-block) var(--et-menu-padding-inline) 0;
+      padding: var(--et-menu-padding-block, calc(var(--et-spacing, 0.4rem) * 1.5))
+        var(--et-menu-padding-inline, calc(var(--et-spacing, 0.4rem) * 1.5)) 0;
 
       contain: inline-size;
 
@@ -193,13 +152,13 @@
       flex-direction: column;
       flex: 1;
       min-block-size: 0;
-      margin-block: var(--et-menu-padding-block);
+      margin-block: var(--et-menu-padding-block, calc(var(--et-spacing, 0.4rem) * 1.5));
     }
 
     .et-menu-body {
       flex: 1;
       min-block-size: 0;
-      padding-inline: var(--et-menu-padding-inline);
+      padding-inline: var(--et-menu-padding-inline, calc(var(--et-spacing, 0.4rem) * 1.5));
       overflow-y: auto;
       overscroll-behavior: contain;
 
@@ -233,12 +192,12 @@
     .et-menu-item {
       display: flex;
       align-items: center;
-      gap: var(--et-menu-item-gap);
+      gap: var(--et-menu-item-gap, calc(var(--et-spacing, 0.4rem) * 2.5));
       inline-size: 100%;
       min-block-size: var(--et-menu-item-height);
-      padding-inline: var(--et-menu-item-padding-inline);
+      padding-inline: var(--et-menu-item-padding-inline, calc(var(--et-spacing, 0.4rem) * 2.5));
       border: none;
-      border-radius: var(--et-menu-item-border-radius);
+      border-radius: var(--et-menu-item-border-radius, var(--et-radius-md, 6px));
       background: transparent;
       color: inherit;
       font: inherit;

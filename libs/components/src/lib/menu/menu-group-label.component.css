@@ -1,8 +1,8 @@
 @layer components.sdk {
   .et-menu-group-label {
     display: block;
-    padding-block: 6px 4px;
-    padding-inline: var(--et-menu-item-padding-inline, 10px);
+    padding-block: calc(var(--et-spacing, 0.4rem) * 1.5) calc(var(--et-spacing, 0.4rem) * 1);
+    padding-inline: var(--et-menu-item-padding-inline, calc(var(--et-spacing, 0.4rem) * 2.5));
     color: var(--_et-menu-muted-color, var(--et-surface-text-muted, rgb(255 255 255 / 0.55)));
     font-size: var(--et-menu-group-label-font-size, 12px);
     font-weight: 600;

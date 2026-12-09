@@ -539,14 +539,14 @@ A product sets its corner radius scale once, and every SDK component that reads 
 step itself: while a step is unset, each component keeps its own radius, so nothing changes until the product sets
 one. A component's own token (such as `--et-button-border-radius`) still overrides the step for that component.
 
-| Token              | Read by                                                                       |
-| ------------------ | ----------------------------------------------------------------------------- |
-| `--et-radius-xs`   | `xs` surface and split buttons (`0.3rem` unset), the text button focus corner |
-| `--et-radius-sm`   | `sm` and `md` surface and split buttons (`0.4rem` unset)                      |
-| `--et-radius-md`   | `lg` surface and split buttons (`0.6rem` unset)                               |
-| `--et-radius-lg`   | `xl` surface and split buttons (`0.8rem` unset)                               |
-| `--et-radius-xl`   | -                                                                             |
-| `--et-radius-full` | Icon buttons, the FAB and the text button's pill shape (`9999px` unset)       |
+| Token              | Read by                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `--et-radius-xs`   | `xs` surface and split buttons (`0.3rem` unset), the text button focus corner                                |
+| `--et-radius-sm`   | `sm` and `md` surface and split buttons (`0.4rem` unset)                                                     |
+| `--et-radius-md`   | `lg` surface and split buttons (`0.6rem` unset), menu items and search fields (`6px` unset)                  |
+| `--et-radius-lg`   | `xl` surface and split buttons (`0.8rem` unset)                                                              |
+| `--et-radius-xl`   | Menu panels (`10px` unset)                                                                                   |
+| `--et-radius-full` | Icon buttons, the FAB and the text button's pill shape (`9999px` unset), menu radio indicators (`50%` unset) |
 
 ```css
 :root {
@@ -570,6 +570,10 @@ the default spacing. At `0.8rem`, an `md` surface button's padding doubles from 
 ```
 
 Set a component token such as `--et-button-padding` on the button to override the scaled value.
+
+Menus use the same base for panel and item padding, item gaps, group labels, separators, and search spacing.
+Set the scale on `:root` so detached menu overlays inherit it. Menu tokens such as
+`--et-menu-item-padding-inline` and `--et-menu-border-radius` take precedence.
 
 ## Migrating
 
