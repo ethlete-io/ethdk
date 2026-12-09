@@ -212,6 +212,10 @@ const parentOf = (designRoot: string, product: string, child: SketchJson, link: 
   };
 };
 
+const showsAPage = (designRoot: string, product: string, json: SketchJson) =>
+  !!json.target?.startsWith('pages/') ||
+  !!(json.parent && parentOf(designRoot, product, json, json.parent).target?.startsWith('pages/'));
+
 const hostEntryOf = (designRoot: string, product: string, json: SketchJson) => {
   const host = parentHostOf(designRoot, product, json);
 
@@ -376,7 +380,7 @@ const sketchesOf = (
           themes,
         };
       }),
-      widths: json.target?.startsWith('pages/') ? productWidthsOf(designRoot, product) : [],
+      widths: showsAPage(designRoot, product, json) ? productWidthsOf(designRoot, product) : [],
       containers: json.change?.containers ?? [],
       picked: json.direction?.variant ?? null,
       picks: roundPicksOf(json),

@@ -48,6 +48,33 @@ test('a page sketch lists both widths of a product with two presets; a component
   assert.deepEqual(summaryOf(project, 'elements-kopfleiste')?.widths, []);
 });
 
+test('a sub-sketch of a page lists the widths of the product, since its cell shows the page', (context) => {
+  const { project, designRoot } = projectWith(context, 'pages-start', {
+    target: 'pages/start',
+    status: 'ready',
+    rounds: [{ key: 'r1' }],
+    variantInfo: { a: { round: 'r1' } },
+  });
+  const dir = sketchDirOf(designRoot, product, 'components-post-card');
+  writeFileMaking(
+    join(dir, 'sketch.json'),
+    JSON.stringify({
+      target: 'components/post-card',
+      status: 'in progress',
+      parent: { sketch: 'pages-start', direction: 'a' },
+      rounds: [{ key: 'r1' }],
+      variantInfo: { a: { round: 'r1' } },
+    }),
+  );
+  writeFileMaking(join(dir, 'a', 'direction.component.ts'), emptyDirectionSource('et-variant-components-post-card-a'));
+
+  assert.deepEqual(
+    summaryOf(project, 'components-post-card')?.widths.map(({ width }) => width),
+    summaryOf(project, 'pages-start')?.widths.map(({ width }) => width),
+  );
+  assert.ok((summaryOf(project, 'components-post-card')?.widths.length ?? 0) > 1);
+});
+
 test('a change sketch lists the container width of each user, unknown as null', (context) => {
   const containers = [
     { user: 'components/film-rail', width: 320 },
