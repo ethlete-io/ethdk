@@ -28,7 +28,13 @@ const pieceOf = (part) => {
 const badge = pieceOf('components/rating-badge');
 const genreChip = pieceOf('components/genre-chip');
 
-const source = `import { Component, computed, input } from '@angular/core';
+const genreChips = genreChip.inputs?.some(({ name }) => name === 'genre')
+  ? `@for (genre of genres; track genre.name) {
+            <${genreChip.selector} [genre]="genre" [(selected)]="selectedGenre" />
+          }`
+  : `<${genreChip.selector} />`;
+
+const source = `import { Component, computed, input, signal } from '@angular/core';
 import { ButtonComponent } from '@ethlete/components';
 import { ${badge.name} } from '${badge.importPath}';
 import { ${genreChip.name} } from '${genreChip.importPath}';
@@ -44,8 +50,8 @@ import { ${genreChip.name} } from '${genreChip.importPath}';
     <section class="catalog-filter-bar" [class.catalog-filter-bar--open]="filter()">
       <button type="button" class="catalog-filter-toggle">Filter{{ filter() ? ' schließen' : '' }}</button>
       @if (filter()) {
-        <div class="catalog-filter-panel">
-          <${genreChip.selector} />
+        <div class="catalog-filter-panel" role="radiogroup" aria-label="Genre">
+          ${genreChips}
         </div>
       }
     </section>
@@ -119,6 +125,9 @@ import { ${genreChip.name} } from '${genreChip.importPath}';
     }
 
     .catalog-filter-panel {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
       margin-top: 12px;
     }
 
@@ -178,6 +187,13 @@ export default class CatalogPage {
   readonly films = input(4);
   readonly filter = input(false);
 
+  protected readonly genres = [
+    { name: 'Alle', count: 42 },
+    { name: 'Drama', count: 9 },
+    { name: 'Komödie', count: 4 },
+    { name: 'Thriller', count: 6 },
+  ];
+  protected readonly selectedGenre = signal('Alle');
   protected readonly placeholders = [1, 2, 3];
   private readonly titles = ['Die Nacht der Sterne', 'Nordlicht', 'Das letzte Ufer', 'Stadt aus Glas', 'Funkstille'];
   protected readonly shown = computed(() =>

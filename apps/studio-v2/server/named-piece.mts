@@ -262,6 +262,137 @@ const enclosingElementsOf = (html: string, position: number) => {
   }));
 };
 
+const FOR_HEADER = /@for\s*\(\s*([A-Za-z_$][\w$]*)\s+of\s+([^;)]+)/gu;
+const SIGNAL_FIELD =
+  /^(?:(?:public|protected|private|readonly)\s+)*[A-Za-z_$][\w$]*\s*=\s*signal(<[^>]*>)?\(([\s\S]*)\)$/u;
+const ANGULAR_CORE_IMPORT = /import\s*\{([^}]*)\}\s*from\s*'@angular\/core';/u;
+const EXPRESSION_TOKEN = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|(?<![.\w$])[A-Za-z_$][\w$]*/gu;
+
+/** The item variables of the `@for` blocks enclosing `position`, with the expression each iterates. */
+const enclosingLoopsOf = (html: string, position: number) => {
+  const loops = new Map<string, string>();
+
+  for (const match of html.matchAll(FOR_HEADER)) {
+    if (match.index >= position) break;
+    const headerEnd = closingIndexOf(html, match.index + match[0].indexOf('('), '(', ')');
+    const blockOpen = headerEnd < 0 ? -1 : html.indexOf('{', headerEnd);
+    if (blockOpen >= 0 && closingIndexOf(html, blockOpen, '{', '}') > position)
+      loops.set(match[1] ?? '', (match[2] ?? '').trim());
+  }
+
+  return loops;
+};
+
+const topLevelItemsOf = (text: string) => {
+  const items: string[] = [];
+  let depth = 0;
+  let start = 0;
+
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+
+    if (char === "'" || char === '"') {
+      for (index++; index < text.length && text[index] !== char; index++) if (text[index] === '\\') index++;
+    } else if (char === '(' || char === '[' || char === '{') depth++;
+    else if (char === ')' || char === ']' || char === '}') depth--;
+    else if (char === ',' && depth === 0) {
+      items.push(text.slice(start, index));
+      start = index + 1;
+    }
+  }
+
+  return [...items, text.slice(start)].map((item) => item.trim()).filter(Boolean);
+};
+
+const literalTypeOf = (value: string): string | null => {
+  if (/^(?:'[^']*'|"[^"]*")$/u.test(value)) return 'string';
+  if (/^-?\d[\d_.]*$/u.test(value)) return 'number';
+  if (/^(?:true|false)$/u.test(value)) return 'boolean';
+  if (!value.startsWith('{') || closingIndexOf(value, 0, '{', '}') !== value.length - 1) return null;
+
+  const members = topLevelItemsOf(value.slice(1, -1)).map((member) => {
+    const [, key, memberValue] = /^([A-Za-z_$][\w$]*)\s*:\s*([\s\S]+)$/u.exec(member) ?? [];
+    const type = memberValue === undefined ? null : literalTypeOf(memberValue.trim());
+    return key && type ? `${key}: ${type}` : null;
+  });
+
+  return members.length && members.every(Boolean) ? `{ ${members.join('; ')} }` : null;
+};
+
+/** The type of one item of the array literal a board field holds, or null when its first item is no plain literal. */
+const itemTypeOf = (statement: string | undefined) => {
+  const value = statement?.slice(FIELD.exec(statement)?.[0].length ?? statement.length).trim() ?? '';
+  if (!value.startsWith('[') || closingIndexOf(value, 0, '[', ']') !== value.length - 1) return null;
+
+  const first = topLevelItemsOf(value.slice(1, -1))[0];
+  return first === undefined ? null : literalTypeOf(first);
+};
+
+const withCalledNames = (html: string, names: Set<string>) => {
+  const called = (expression: string) =>
+    expression.replace(EXPRESSION_TOKEN, (token) => (names.has(token) ? `${token}()` : token));
+
+  return html
+    .replace(INTERPOLATION, (_, expression: string) => `{{${called(expression)}}}`)
+    .replace(
+      BOUND_ATTRIBUTE,
+      (whole, expression: string) => `${whole.slice(0, whole.length - expression.length - 1)}${called(expression)}"`,
+    );
+};
+
+/**
+ * A part element as a piece whose free names become its inputs: an enclosing `@for` item over an array field with
+ * plain literal items becomes a required input, a `signal` field of the board a `model`. Null when a name fits neither.
+ */
+const pieceWithInputsOf = (
+  template: string,
+  element: { start: number; html: string },
+  fields: Map<string, string> | null,
+) => {
+  if (!fields || UNSUPPORTED_SYNTAX.test(element.html)) return null;
+
+  const loops = enclosingLoopsOf(template, element.start);
+  const items = new Set<string>();
+  const declarations: string[] = [];
+  const models: string[] = [];
+
+  for (const name of freeNamesOf(element.html)) {
+    const iterated = loops.get(name);
+    const type = iterated === undefined ? null : itemTypeOf(fields.get(iterated));
+    const state = SIGNAL_FIELD.exec(fields.get(name) ?? '');
+
+    if (type) {
+      items.add(name);
+      declarations.push(`readonly ${name} = input.required<${type}>()`);
+    } else if (iterated === undefined && state && !state[0].includes('this.')) {
+      models.push(`readonly ${name} = model${state[1] ?? ''}(${state[2]})`);
+    } else return null;
+  }
+
+  if (!items.size) return null;
+
+  return {
+    html: withCalledNames(element.html, items),
+    fields: [...declarations, ...models],
+    coreNames: models.length ? ['input', 'model'] : ['input'],
+  };
+};
+
+const withAngularCoreNames = (source: string, names: string[]) => {
+  const match = ANGULAR_CORE_IMPORT.exec(source);
+  if (!match) return null;
+
+  const imported = new Set(
+    (match[1] ?? '')
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean),
+  );
+  const all = [...new Set([...imported, ...names])].sort((a, b) => a.localeCompare(b));
+
+  return source.replace(ANGULAR_CORE_IMPORT, `import { ${all.join(', ')} } from '@angular/core';`);
+};
+
 const dedented = (html: string, column: number) =>
   html
     .split('\n')
@@ -309,8 +440,9 @@ const pieceStylesOf = (css: string) => {
 /**
  * Adds the named export of a board-only part's own component beside its default-exported board, drawn from the
  * first element of the board whose class names the part and that can be taken as it is: one that binds no name.
- * Without one, it takes the first part element or enclosing element whose names are all its own `@for`/`@let`
- * variables or fields of the board, and copies those fields into the piece. The board itself stays as it is.
+ * Without one, it takes a part element whose names are an enclosing `@for` item and signal fields of the board as
+ * inputs; failing that, the first part element or enclosing element whose names are all its own `@for`/`@let`
+ * variables or fields of the board, with those fields copied into the piece. The board itself stays as it is.
  * Returns null when the part already has a named piece or no element qualifies.
  */
 export const namedPieceSourceOf = (source: string, product: string, part: string) => {
@@ -333,20 +465,29 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
       ? fieldsForNames(fields, freeNamesOf(html))
       : null;
   const asItIs = [...partElements, ...mainElements].find(isTakenAsItIs);
-  const withFields = asItIs
+  const withInputs = asItIs
     ? undefined
-    : [
-        ...partElements.flatMap((element) => [element, ...enclosingElementsOf(template, element.start)]),
-        ...mainElements,
-      ]
-        .map((element) => ({ element, fields: fieldsOf(element) }))
-        .find((candidate) => candidate.fields !== null);
-  const element = asItIs ?? withFields?.element;
+    : partElements
+        .map((element) => ({ element, piece: pieceWithInputsOf(template, element, fields) }))
+        .find((candidate) => candidate.piece !== null);
+  const withFields =
+    asItIs || withInputs
+      ? undefined
+      : [
+          ...partElements.flatMap((element) => [element, ...enclosingElementsOf(template, element.start)]),
+          ...mainElements,
+        ]
+          .map((element) => ({ element, fields: fieldsOf(element) }))
+          .find((candidate) => candidate.fields !== null);
+  const element = asItIs ?? withInputs?.element ?? withFields?.element;
+  const head = withInputs ? withAngularCoreNames(source, withInputs.piece?.coreNames ?? []) : source;
 
-  if (!element) return null;
+  if (!element || head === null) return null;
 
   const column = template.slice(0, element.start).split('\n').at(-1)?.length ?? 0;
-  const pieceHtml = dedented(element.html, column);
+  const pieceHtml = dedented(withInputs?.piece?.html ?? element.html, column);
+  const pieceFields = withInputs?.piece?.fields ?? withFields?.fields ?? [];
+  const boardAt = board.index + head.length - source.length;
   const imports = CUSTOM_ELEMENT.test(element.html) ? IMPORTS.exec(decorator)?.[1] : undefined;
   const styles = STYLES.exec(decorator)?.[1];
   const piece = [
@@ -356,14 +497,14 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
     ...(imports ? [`  imports: ${imports},`] : []),
     ...(styles === undefined ? [] : [`  styles: \`\n${pieceStylesOf(styles)}\n  \`,`]),
     '})',
-    ...(withFields?.fields?.length
-      ? [`export class ${className} {`, ...withFields.fields.map((field) => `  ${field};`), '}']
+    ...(pieceFields.length
+      ? [`export class ${className} {`, ...pieceFields.map((field) => `  ${field};`), '}']
       : [`export class ${className} {}`]),
     '',
     '',
   ].join('\n');
 
-  return source.slice(0, board.index) + piece + source.slice(board.index);
+  return head.slice(0, boardAt) + piece + head.slice(boardAt);
 };
 
 /**

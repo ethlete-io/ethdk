@@ -9,11 +9,14 @@ const PART_IMPORT = /^@design\/([\w.-]+)\/([\w.-]+)$/u;
 const SDK_IMPORT = /^@design-sdk\/(components\/[\w.-]+)$/u;
 const SHAPE_DATA = /\s(?:d|points)\s*=\s*"([^"]{24,})"/gu;
 
+export type PieceInput = { name: string; isModel: boolean; isRequired: boolean; type: string };
+
 export type PartExport = {
   name: string;
   isDefault: boolean;
   selector: string | null;
   shapes: string[];
+  inputs?: PieceInput[];
 };
 
 export type MergedName = {
@@ -36,6 +39,37 @@ export type MergedPart = {
 
 const EXPORTED_CLASS = /\bexport\s+(default\s+)?class\s+(\w+)/gu;
 const SELECTOR = /\bselector\s*:\s*['"`]([^'"`]+)['"`]/u;
+const INPUT_FIELD = /\breadonly\s+([A-Za-z_$][\w$]*)\s*=\s*(input|model)(\.required)?\s*(?:<([^>]*)>)?\(([^)]*)\)/gu;
+
+const classBodyAt = (source: string, from: number) => {
+  const open = source.indexOf('{', from);
+  let depth = 0;
+
+  for (let index = open; open >= 0 && index < source.length; index++) {
+    if (source[index] === '{') depth++;
+    else if (source[index] === '}' && --depth === 0) return source.slice(open + 1, index);
+  }
+
+  return '';
+};
+
+const literalTypeOf = (value: string) =>
+  /^(?:'[^']*'|"[^"]*")$/u.test(value)
+    ? 'string'
+    : /^-?\d/u.test(value)
+      ? 'number'
+      : /^(?:true|false)$/u.test(value)
+        ? 'boolean'
+        : 'unknown';
+
+/** The signal inputs and models a piece class body declares, with the type each one takes. */
+const inputsOf = (body: string): PieceInput[] =>
+  [...body.matchAll(INPUT_FIELD)].map(([, name = '', kind, required, generic, initial = '']) => ({
+    name,
+    isModel: kind === 'model',
+    isRequired: Boolean(required),
+    type: generic?.trim() || literalTypeOf(initial.trim()),
+  }));
 
 const pascalCaseOf = (part: string) =>
   part
@@ -65,6 +99,7 @@ const exportsOf = (source: string, defaultName: string): PartExport[] => {
         isDefault,
         selector,
         shapes: [...segment.matchAll(SHAPE_DATA)].map((shape) => shape[1] ?? ''),
+        ...(isDefault ? {} : { inputs: inputsOf(classBodyAt(source, start)) }),
       },
     ];
   });
@@ -200,9 +235,14 @@ export const importedPieceOf = (file: string, part: string) => {
 };
 
 /** The lines that tell an agent how to use a part export: the import, the `imports` entry and the tag. */
-export const importLineOf = (part: MergedPart, { name, isDefault, selector }: PartExport) =>
+export const importLineOf = (part: MergedPart, { name, isDefault, selector, inputs = [] }: PartExport) =>
   `import ${isDefault ? name : `{ ${name} }`} from '${part.importPath}'; imports: [${name}]` +
-  (selector ? `; <${selector} />` : '');
+  (selector
+    ? `; <${selector}${inputs.map((input) => (input.isModel ? ` [(${input.name})]="..."` : ` [${input.name}]="..."`)).join('')} />`
+    : '') +
+  (inputs.length
+    ? `; inputs ${inputs.map((input) => `${input.name}: ${input.type}${input.isRequired ? ' (required)' : ''}${input.isModel ? ' (two-way)' : ''}`).join(', ')}`
+    : '');
 
 /** The query a host entry is imported with so its `@design/<layer>/<part>` import renders sketch `sketch` direction `direction`. */
 export const childQueryOf = (sketch: string, direction: string) =>

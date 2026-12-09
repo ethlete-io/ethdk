@@ -230,22 +230,47 @@ export default class CardBoard {
   assert.equal(namedPieceSourceOf(cardBoard, 'tomflix', 'components/film-card'), null);
 });
 
-test('takes the chip row of the merged tomflix genre-chip board with the members it binds', () => {
+test('takes one chip of the merged tomflix genre-chip board, its loop item and state as inputs', () => {
   const genreChipBoard = readFileSync(
     join(import.meta.dirname, '__fixtures__/tomflix-genre-chip/direction.component.ts.txt'),
     'utf8',
   );
   const source = namedPieceSourceOf(genreChipBoard, 'tomflix', 'components/genre-chip') ?? '';
-  const piece = source.slice(0, source.indexOf('export class GenreChip'));
+  const piece = source.slice(source.indexOf('@Component('), source.indexOf('export class GenreChip'));
 
+  assert.match(source, /^import \{ Component, input, model, signal \} from '@angular\/core';/u);
   assert.match(piece, /selector: 'et-tomflix-genre-chip',/u);
-  assert.match(piece, /<div class="row" role="radiogroup" aria-label="Genre">\n {6}@for \(genre of genres; track/u);
+  assert.match(piece, /template: `\n {4}<button\n {6}class="chip"/u);
+  assert.match(piece, /\[attr\.aria-checked\]="genre\(\)\.name === selected\(\)"/u);
+  assert.match(piece, /\(click\)="selected\.set\(genre\(\)\.name\)"/u);
+  assert.match(piece, /<span class="label">\{\{ genre\(\)\.name \}\}<\/span>/u);
+  assert.doesNotMatch(piece, /@for|class="row"|padding: 24px/u);
   assert.match(
     source,
-    /export class GenreChip \{\n {2}protected readonly genres = \[\n {4}\{ name: 'Alle', count: 42 \},/u,
+    /export class GenreChip \{\n {2}readonly genre = input\.required<\{ name: string; count: number \}>\(\);\n {2}readonly selected = model\('Alle'\);\n\}\n\n@Component/u,
   );
-  assert.match(source, /\n {2}protected readonly selected = signal\('Alle'\);\n\}\n\n@Component/u);
-  assert.doesNotMatch(piece, /padding: 24px/u);
   assert.ok(source.endsWith(genreChipBoard.slice(genreChipBoard.indexOf('@Component('))), 'the board stays unchanged');
   assert.equal(namedPieceSourceOf(source, 'tomflix', 'components/genre-chip'), null, 'a named piece exists');
+});
+
+test('lookup offers the genre chip piece with the bindings a loop on the user needs', (context) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'named-piece-'));
+  const partDir = join(designRoot, 'tomflix', 'components', 'genre-chip');
+  context.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  mkdirSync(partDir, { recursive: true });
+  cpSync(
+    join(import.meta.dirname, '__fixtures__/tomflix-genre-chip/direction.component.ts.txt'),
+    join(partDir, 'direction.component.ts'),
+  );
+  writeFileSync(join(designRoot, 'tomflix', 'merged.json'), JSON.stringify({ 'components/genre-chip': {} }));
+
+  const found = lookupPart(designRoot, 'tomflix', 'genre-chip');
+
+  assert.equal(found.kind, 'merged');
+  assert.equal(
+    found.kind === 'merged' && found.pieces[0],
+    "import { GenreChip } from '@design/components/genre-chip'; imports: [GenreChip]; " +
+      '<et-tomflix-genre-chip [genre]="..." [(selected)]="..." />; ' +
+      'inputs genre: { name: string; count: number } (required), selected: string (two-way)',
+  );
 });
