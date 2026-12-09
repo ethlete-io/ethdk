@@ -656,6 +656,17 @@ const checkThemeColour = async (page) => {
     background = await header.evaluate((element) => getComputedStyle(element).backgroundColor);
   }
   expect(background === productSurface, `a sketch cell renders the merged product theme: ${background}`);
+
+  const fonts = await page.evaluate(() => {
+    const host = document.querySelector('et-direction-cell[data-direction="a"] et-variant-kopfleiste-a');
+    const style = getComputedStyle(host);
+    return {
+      cell: `${style.fontFamily} | --et-font-family: ${style.getPropertyValue('--et-font-family')}`,
+      shell: getComputedStyle(document.querySelector('h2')).fontFamily,
+    };
+  });
+  expect(!fonts.cell.includes('Studio Sans'), `a product cell gets no Studio UI font: ${fonts.cell}`);
+  expect(fonts.shell.includes('Studio Sans'), `the Studio shell keeps its UI font: ${fonts.shell}`);
 };
 
 const checkUnrenderableCell = async (page) => {
