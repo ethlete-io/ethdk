@@ -82,7 +82,7 @@ export const containerWidthsOf = async (
       widths.set(
         user,
         await frame.evaluate((element, childSelector) => {
-          const root = element.querySelector<HTMLElement>('[data-direction-root]');
+          const root = element.querySelector<Element & { style: { width: string } }>('[data-direction-root]');
           const view = element.ownerDocument.defaultView;
           if (!root || !view) return null;
 
