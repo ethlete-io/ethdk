@@ -1,6 +1,6 @@
 # Process
 
-How the doc session and the builder work. A process change edits this page.
+How the doc session and the builder work. A process change edits this page; a new rule deletes an old one, and the page stays at about 40 lines, and the role skills (about 30 lines each) hold only what is not here.
 
 ## Roles
 
@@ -21,7 +21,7 @@ How the doc session and the builder work. A process change edits this page.
 
 ## Proof
 
-- A fix counts only with a test that fails without it on the reported real case, and a shot of that case. Without both, the report says "not verified" and the commit is not a `fix`. No watering can in Studio v2 (Tom 07.12., Q8: one flow-01 e2e, unit tests only for real logic; 15:09: "Test-Wildwuchs ... auf gar keinen Fall wiederholen"). Derived from it: that test is committed only as an assertion in its step of the flow-01 e2e or as a unit test of real logic; otherwise the bite stays a log in the report.
+- A fix counts only with a test that fails without it on the reported real case, and a shot of that case. Without both, the report says "not verified" and the commit is not a `fix`. No watering can in Studio v2 (Tom 07.12.): that test is committed only as an assertion in its step of the flow-01 e2e or as a unit test of real logic; otherwise the bite stays a log in the report.
 - A finding says "Suspect:" until a bite or a measurement proves the cause, then "Cause:".
 - Design work happens in its sketch from the first stroke, never in a scratch folder. Shots are proof for the doc session only: the human looks in Studio. The doc session names a part, state or sketch to the human only after it has judged a shot of it for slop itself; a "ready for the human" report without a shot is not passed on. What Studio cannot show is a Studio defect and gets a row.
 - No smoke run, e2e or Studio check in pre-commit or pre-push. A slice that changes a Studio v2 view runs the flow-01 e2e (in the background) and `nx lint studio-v2`; the full suite stays in CI. The checks are only the ones in plans/studio-v2/plan.md.
@@ -30,7 +30,7 @@ How the doc session and the builder work. A process change edits this page.
 
 - Fix the cause. A new check, gate, hook, cache or lock is never the default fix. Two failed repairs: revert to the last good state.
 - Red CI is first, before every other row.
-- A model call inside a Studio or design command needs the human's explicit OK; a confirmed diagnosis does not approve the mechanism a row names (Tom 09.12.). Every safeguard must hold for a Studio user with no doc session or builder.
+- A model call inside a Studio or design command needs the human's explicit OK; a confirmed diagnosis does not approve the mechanism a row names (Tom 09.12.).
 - Perf work is hill climbing: measure a baseline, change one thing, measure again, keep it only if it is faster, repeat until no step helps. The report lists each step with its time.
 - Automatic work never waits on a manual approval. If a permission check denies a step, nobody routes around it: the row parks with the denial text, and the doc session plans a tool change.
 - A workflow tweak for Claude sessions (status line, hook, panel, command) ships as a mod in `libs/agent-rules/content/mods`, never only as a script under `~/.claude*`.
@@ -46,12 +46,8 @@ How the doc session and the builder work. A process change edits this page.
 
 ## Decisions
 
-- A new check exists only if all hold (Tom 09.12.): (1) it holds for every product and Studio user, with no doc session or builder; (2) it catches a defect class the user sees or that breaks the app, not one past slip; (3) construction cannot prevent it instead; (4) it is deterministic, needs no model call and is fast from its first version: checks run in parallel, hot ones in Rust/Wasm where sensible, Electron's native and worker options are fair game, no pile of JS passes; (5) it has almost no false hits and names the place and the fix; (6) it replaces or merges an overlapping rule. Anything else is a tool hint that blocks nothing.
+- A new check or safeguard exists only if all hold (Tom 09.12.): (1) it holds for every product and Studio user, with no doc session or builder; (2) it catches a defect class the user sees or that breaks the app, not one past slip; (3) construction cannot prevent it instead; (4) it is deterministic, needs no model call and is fast from its first version: checks run in parallel, hot ones in Rust/Wasm where sensible, Electron's native and worker options are fair game, no pile of JS passes; (5) it has almost no false hits and names the place and the fix; (6) it replaces or merges an overlapping rule. Anything else is a tool hint that blocks nothing.
 - A decision of the human becomes a test with a one-sentence comment, or a tool (a live check, or a generator for the base of a sketch). No ADRs.
 - Before a goal, a question or a brief, search the commits (`git log --grep`), the tests and this page, and name the earlier decisions on the topic in it; a repeated question or a goal against a past decision is a defect. Every question has a recommendation.
 - An SDK request from a consumer needs a case the human confirmed (screen and reason). An agent fix in a consumer is no reason for SDK API. An SDK API stays only if a plain CSS rule in the consumer cannot do the same.
 - An agent merges only a fix sketch (a defect in an existing part, after the doc session's ok on a shot of the merged state). Every other sketch, a spacing or colour edit too, is readied by the builder and merged by the human in Studio.
-
-## Rules about rules
-
-- A new rule on this page deletes an old one. The page stays at about 40 lines; the role skills hold only what is not here, about 30 lines each.
