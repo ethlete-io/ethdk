@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/htt
 import { Component, computed, DestroyRef, effect, inject, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
+import { createActionGate } from './action-gate.mjs';
 import { AxisGridComponent } from './axis-grid.component';
 import { AxisPick } from './axis-rows.mjs';
 import { CaseKeeperComponent } from './change/case-keeper.component';
@@ -696,6 +697,8 @@ export class AppComponent {
   private partCatalogue = httpResource<PartCatalogueReply>(() => '/api/part-catalogue');
   protected design = httpResource<StudioDesign>(() => '/api/design');
   private selectedKey = signal<string | null>(decodeURIComponent(this.location.hash.slice(1)) || null);
+  private readonly gate = createActionGate();
+
   protected refusal = signal<string | null>(null);
   protected comparedKey = signal<string | null>(null);
   protected skippedOpen = signal<ReadonlySet<string>>(new Set());
@@ -1253,8 +1256,7 @@ export class AppComponent {
     const selectedAtStart = this.selectedKey();
 
     this.refusal.set(null);
-    this.http
-      .post<ActionReply>(url, { product: sketch.product, sketch: sketch.id, ...body })
+    this.gate(() => this.http.post<ActionReply>(url, { product: sketch.product, sketch: sketch.id, ...body }))
       .pipe(
         tap(() => {
           if (this.selectedKey() === selectedAtStart) done?.();
