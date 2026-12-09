@@ -2,7 +2,12 @@ import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { DirectionSummary } from '../sketch.types';
 
-export type UserChangePair = { part: string; before: DirectionSummary | null; after: DirectionSummary };
+export type UserChangePair = {
+  part: string;
+  width: number | null;
+  before: DirectionSummary | null;
+  after: DirectionSummary;
+};
 
 /** One column per merged user: the user as merged above, the user with the changed part inside below. */
 @Component({
@@ -14,13 +19,19 @@ export type UserChangePair = { part: string; before: DirectionSummary | null; af
           <h3 class="m-0 text-ui-sm text-et-surface-text">{{ pair.part }}</h3>
           <div data-pair-before>
             @if (pair.before; as before) {
-              <et-direction-cell [direction]="before" [sketchKey]="product() + ':' + pair.part" label="vorher" />
+              <et-direction-cell
+                [direction]="before"
+                [sketchKey]="product() + ':' + pair.part"
+                [frameWidth]="pair.width"
+                label="vorher"
+              />
             }
           </div>
           <div data-pair-after>
             <et-direction-cell
               [direction]="pair.after"
               [sketchKey]="sketchKey()"
+              [frameWidth]="pair.width"
               [label]="pair.after.host ? 'nachher' : 'nachher · Teil'"
             />
           </div>

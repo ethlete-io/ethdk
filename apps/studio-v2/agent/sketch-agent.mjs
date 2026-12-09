@@ -111,7 +111,9 @@ const PIECE_IMPORT_TEXT =
   'a board only presents a part and is never imported.';
 
 const CONTAINER_QUERY_TEXT =
-  'Studio draws each direction at each width: use @container queries in the part, never @media and never an input or switch for width differences.';
+  'Studio draws each direction at each width: use @container queries in the part, never @media and never an input or switch for width differences. ' +
+  'The part is its own container: `:host { display: block; container-type: inline-size; }` (never `display: contents`), ' +
+  'and the @container rules style the elements inside the host, so each user gives the width of the slot it puts the part in.';
 
 const NEW_STATE_SWITCH_TEXT =
   'A non-width state the change brings (pressed, rated, on) is an input of the part plus ' +

@@ -150,7 +150,7 @@ const playGrid = async (page, base, project, designRoot) => {
     }
 
   const railB = grid.locator('[data-grid-row="b"] et-direction-cell[data-width="320px"]');
-  await railB.getByRole('button', { name: 'Notiz zur Richtung' }).click();
+  await railB.getByRole('button', { name: 'Notiz zur Zelle' }).click();
   await railB.locator('[data-note-field]').fill(note);
   await railB.getByRole('button', { name: 'Notiz speichern' }).click();
   await expect(railB.locator('[data-note]'), 'the note shows in (b, 320 px)').toHaveText(note);

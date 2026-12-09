@@ -108,7 +108,7 @@ const playGrid = async (page, base, designRoot) => {
     }
 
   const phoneB = grid.locator('[data-grid-row="b"] et-direction-cell[data-width="phone"]');
-  await phoneB.getByRole('button', { name: 'Notiz zur Richtung' }).click();
+  await phoneB.getByRole('button', { name: 'Notiz zur Zelle' }).click();
   await phoneB.locator('[data-note-field]').fill(note);
   await phoneB.getByRole('button', { name: 'Notiz speichern' }).click();
   await expect(phoneB.locator('[data-note]'), 'the note shows in (b, phone)').toHaveText(note);

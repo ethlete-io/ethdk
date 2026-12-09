@@ -1040,6 +1040,7 @@ export class AppComponent {
 
       return {
         part,
+        width: sketch.containers.find((container) => container.user === part)?.width ?? null,
         before: user ? partDirectionOf(user) : null,
         after: { ...after, host, description: null, cost: null },
       };
