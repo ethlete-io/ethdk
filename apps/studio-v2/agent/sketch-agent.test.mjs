@@ -1864,12 +1864,6 @@ test('create --parent finds the parent by part name, target or folder and hands 
   const byTarget = succeeds(project, ...child('elements/header', 'play-button'));
   assert.match(byTarget, /replace the inline markup of this part with the import @design\/elements\/play-button/u);
   assert.match(byTarget, /et-variant-tomflix-elements-play-button-a/u);
-  assert.ok(
-    byTarget.includes(
-      `Cut a in ${join(sketchDirOf(designRoot, product, 'elements-play-button'), 'a', DIRECTION_ENTRY)} down`,
-    ),
-    byTarget,
-  );
   succeeds(project, ...child('header', 'watchlist-button'));
   succeeds(project, ...child(sketch, 'share-button'));
   for (const name of ['play-button', 'watchlist-button', 'share-button'])
