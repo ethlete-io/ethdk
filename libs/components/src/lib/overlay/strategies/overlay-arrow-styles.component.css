@@ -55,7 +55,7 @@
       inline-size: var(--_et-overlay-arrow-size);
       block-size: var(--_et-overlay-arrow-size);
       box-sizing: border-box;
-      border-radius: 2px;
+      border-radius: var(--et-radius-xs, 2px);
       border: 0 solid var(--_et-overlay-arrow-border-color);
       /* Never paint this box through its parent's own `background-color` plus a `visibility`
        inversion: WebKit drops a visible `::before` whose parent is both `visibility: hidden`

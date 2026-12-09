@@ -1,11 +1,11 @@
 @layer components.sdk {
   .et-overlay {
-    --et-overlay-padding-inline: 16px;
-    --et-overlay-padding-block: 16px;
+    --et-overlay-padding-inline: calc(var(--et-spacing, 0.4rem) * 4);
+    --et-overlay-padding-block: calc(var(--et-spacing, 0.4rem) * 4);
 
-    --et-overlay-header-padding-block-end: 16px;
+    --et-overlay-header-padding-block-end: calc(var(--et-spacing, 0.4rem) * 4);
     --et-overlay-body-padding-block: 0;
-    --et-overlay-footer-padding-block-start: 16px;
+    --et-overlay-footer-padding-block-start: calc(var(--et-spacing, 0.4rem) * 4);
 
     --et-overlay-body-divider-color: var(--et-surface-border, #565656);
 
@@ -20,7 +20,7 @@
     --et-overlay-surface-color: var(--et-surface-text, rgb(244 244 245));
     --et-overlay-surface-border-color: var(--et-surface-border, rgb(255 255 255 / 0.1));
     --et-overlay-surface-border-width: 0.1rem;
-    --_et-overlay-radius: var(--et-overlay-radius, 1.6rem);
+    --_et-overlay-radius: var(--et-overlay-radius, var(--et-radius-xl, 1.6rem));
 
     position: relative;
     display: grid;
@@ -83,7 +83,7 @@
 
     /* Anchored popover sits tight against its trigger, so a slightly smaller radius reads better. */
     &.et-overlay--anchored-dialog {
-      --_et-overlay-radius: var(--et-overlay-radius, 1.2rem);
+      --_et-overlay-radius: var(--et-overlay-radius, var(--et-radius-xl, 1.2rem));
     }
 
     /* Sheets are docked to one viewport edge: border everything but the docked edge and round only

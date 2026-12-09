@@ -548,6 +548,10 @@ one. A component's own token (such as `--et-button-border-radius`) still overrid
 | `--et-radius-xl`   | Menu panels (`10px` unset)                                                                                   |
 | `--et-radius-full` | Icon buttons, the FAB and the text button's pill shape (`9999px` unset), menu radio indicators (`50%` unset) |
 
+Dialogs, sheets, tooltips, and toggletips read `--et-radius-xl`. The arrow reads `--et-radius-xs` and the
+sheet handle reads `--et-radius-sm`. Set the scale on `:root` so detached overlays inherit it.
+`--et-overlay-radius` and `--et-floating-tip-radius` take precedence for their respective panes.
+
 ```css
 :root {
   --et-radius-sm: 0.6rem;
@@ -574,6 +578,10 @@ Set a component token such as `--et-button-padding` on the button to override th
 Menus use the same base for panel and item padding, item gaps, group labels, separators, and search spacing.
 Set the scale on `:root` so detached menu overlays inherit it. Menu tokens such as
 `--et-menu-item-padding-inline` and `--et-menu-border-radius` take precedence.
+
+Overlays use the same base for pane content and sidebar padding, alert-dialog gaps, and sheet handle margins.
+Set `--et-spacing` on `:root` for detached overlays. Component tokens such as `--et-overlay-padding-inline`
+on the pane and `--et-alert-dialog-actions-gap` on the alert dialog take precedence.
 
 ## Migrating
 
