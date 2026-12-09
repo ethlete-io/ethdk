@@ -64,7 +64,10 @@ test('the adapt text of a checking sketch names the merged change, its note and 
   const designRoot = tomflixWithGenreChipUsers(t);
   const chipFile = join(designRoot, 'tomflix', 'components/genre-chip', 'direction.component.ts');
   const changeDir = join(designRoot, 'tomflix', 'sketches', 'components-genre-chip.change');
+  const board = (key: string) => `\nexport const board = 'et-variant-tomflix-components-genre-chip-${key}';\n`;
   const chip = readFileSync(chipFile, 'utf8');
+
+  writeFileSync(chipFile, chip + board('d'));
 
   mkdirSync(join(changeDir, 'a'), { recursive: true });
   mkdirSync(join(designRoot, 'tomflix', 'comments'), { recursive: true });
@@ -89,7 +92,7 @@ test('the adapt text of a checking sketch names the merged change, its note and 
   );
 
   const pending = beforeMergeOf(designRoot, 'tomflix', 'components-genre-chip.change');
-  writeFileSync(chipFile, chip.replace('padding: 4px 6px;', 'padding: 6px 10px;'));
+  writeFileSync(chipFile, chip.replace('padding: 4px 6px;', 'padding: 6px 10px;') + board('a'));
   markUsersChecking(designRoot, 'tomflix', 'components/genre-chip', writeFileSync, pending);
 
   const sketchDir = join(designRoot, 'tomflix', 'sketches', 'pages-watchlist');
@@ -98,6 +101,7 @@ test('the adapt text of a checking sketch names the merged change, its note and 
   assert.match(text, /Mehr Innenabstand im Chip/u);
   assert.match(text, /Chip braucht mehr Luft/u);
   assert.doesNotMatch(text, /alten Chip-Sketches/u);
+  assert.doesNotMatch(text, /genre-chip-[ad]'/u);
   assert.match(text, /-\s+padding: 4px 6px;/u);
   assert.match(text, /\+\s+padding: 6px 10px;/u);
 });

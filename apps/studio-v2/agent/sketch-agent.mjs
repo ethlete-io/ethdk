@@ -1223,7 +1223,7 @@ function adaptTextOf(label, dir, json) {
   const part = json.checkingFor?.part;
   const change = mergedChangeTextOf(dir, json);
   return (
-    `Base changed ${label}: ${part ? `the user merged a change of ${part}, which` : 'a merged part it'} uses; ` +
+    `Base changed ${label}: ${part ? `the user merged a change of ${part}, which this sketch uses` : 'a merged part this sketch uses changed'}; ` +
     `Studio rendered it again: ${cases}.${change ? `\n${change}\n` : ' '}Adapt direction ${key} in ${join(dir, key)} ` +
     `only where this change requires it, so these cases keep the look the user made ready, on the new base; touch no ` +
     `look the change does not touch. ${join(dir, `${key}.before`)} keeps the direction as it was ` +

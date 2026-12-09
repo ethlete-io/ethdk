@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -55,7 +55,7 @@ export const beforeMergeOf = (designRoot: string, product: string, sketch: strin
     .filter(
       ({ id, note }) =>
         noteIds.has(id) ||
-        (!!json.createdAt && note.sketch?.target === json.target && note.sketch.createdAt === json.createdAt),
+        (!!json.createdAt && note.sketch?.target === json.target && note.sketch?.createdAt === json.createdAt),
     )
     .map(({ note }) => note.text)
     .filter(Boolean);
@@ -78,10 +78,20 @@ export const beforeMergeOf = (designRoot: string, product: string, sketch: strin
   };
 };
 
+const VARIANT_SELECTOR = /(['"]et-variant-[\w-]+)-[a-z]+(['"])/gu;
+
+const withoutVariantKeys = (dir: string) => {
+  for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.ts'))) {
+    const file = join(dir, name);
+    writeFileSync(file, readFileSync(file, 'utf8').replace(VARIANT_SELECTOR, '$1$2'));
+  }
+};
+
 const partDiffOf = ({ partDir, before }: PendingMerge) => {
   const root = join(before, '..');
 
   cpSync(partDir, join(root, 'after'), { recursive: true });
+  for (const side of ['before', 'after']) withoutVariantKeys(join(root, side));
 
   const diff = spawnSync('git', ['diff', '--no-index', '--no-color', '--no-prefix', 'before', 'after'], {
     cwd: root,
