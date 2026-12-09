@@ -169,11 +169,18 @@ const playReview = async (page, base, designRoot) => {
   await page.goto(base);
   await page.locator('nav button[aria-label="pages/start"]').click();
   const review = page.locator('[data-page-review]');
-  await expect(review.locator('[data-grid-col]'), 'every product width, no frei').toHaveText([
+  await expect(review.locator('[data-grid-col]'), 'every product width and the frei column').toHaveText([
     'phone 390 x 844',
     'desktop 1440 x 900',
+    'frei',
   ]);
   await expect(review.locator('[data-grid-row]'), 'only the worked direction').toHaveCount(1);
+  const free = review.locator('[data-grid-row="b"] [data-free-width]');
+  await expect(free, 'the worked direction has a frei cell').toHaveCount(1);
+  await expect(
+    free.locator('[data-et-slider-mark-value]'),
+    'the review frei slider marks the measured tick',
+  ).toHaveAttribute('data-et-slider-mark-value', '800', { timeout: 120000 });
   await expect(page.locator('[data-round="r1"]'), 'the worked round shows as the review').toHaveCount(0);
 
   for (const [name, { width, height }] of Object.entries(widths)) {

@@ -115,7 +115,7 @@ const addressOf = (product: string, target: LayoutTicksTarget) =>
       }
     : {
         hash: `${product}/${target.sketch}`,
-        frame: `section[data-round] et-direction-cell[data-direction="${target.direction}"]:not([data-change-before]) [data-sk-frame]`,
+        frame: `:is(section[data-round], section[data-page-review]) et-direction-cell[data-direction="${target.direction}"]:not([data-change-before]) [data-sk-frame]`,
         pick: 'last' as const,
       };
 

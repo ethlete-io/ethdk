@@ -316,6 +316,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   [sketchKey]="sketch.product + '/' + sketch.id"
                   [notes]="sketch.notes"
                   [picked]="review.key"
+                  [freeDirection]="review.key"
                   (note)="
                     writeNote(sketch, {
                       direction: $event.key,
@@ -925,7 +926,7 @@ export class AppComponent {
   }
 
   protected reviewColumnsOf(sketch: SketchSummary) {
-    return widthColumnsOf(sketch.widths);
+    return [...widthColumnsOf(sketch.widths), FREE_COLUMN];
   }
 
   protected roundDirections(sketch: SketchSummary, round: string) {
