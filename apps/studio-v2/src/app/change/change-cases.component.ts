@@ -40,28 +40,45 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
       <p class="m-0 text-ui-sm text-et-surface-text" data-change-count>
         Geändert: {{ changed().length }} {{ changed().length === 1 ? 'Fall' : 'Fälle' }}
       </p>
-      @for (item of changed(); track item.key) {
-        <div [attr.data-change-case]="item.label" class="flex flex-col gap-space-2">
-          <p class="m-0 text-ui-xs text-et-surface-text-muted">{{ item.label }}</p>
-          <div class="flex items-start gap-space-2">
-            <et-direction-cell
-              [direction]="before()"
-              [sketchKey]="sketchKey() + ':vorher'"
-              [fixedValues]="item.values"
-              [frameWidth]="item.width"
-              label="vorher"
-            />
-            <et-direction-cell
-              [direction]="after()"
-              [sketchKey]="sketchKey() + ':nachher'"
-              [fixedValues]="item.values"
-              [frameWidth]="item.width"
-              [notes]="notes()"
-              (note)="note.emit($event)"
-              label="nachher"
-              notable
-            />
-          </div>
+      @for (group of changed(); track group.key) {
+        <div [attr.data-change-case]="group.key" class="flex flex-col gap-space-2">
+          <p class="m-0 text-ui-xs text-et-surface-text-muted">{{ group.key }}</p>
+          @if (after().description || after().cost) {
+            <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted">
+              @if (after().description; as description) {
+                <p class="m-0" data-direction-description>{{ description }}</p>
+              }
+              @if (after().cost; as cost) {
+                <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
+              }
+            </div>
+          }
+          @for (item of group.items; track item.key; let first = $first) {
+            <div [attr.data-change-width]="item.width" class="flex flex-col gap-space-1">
+              @if (item.width !== null) {
+                <p class="m-0 text-ui-xs text-et-surface-text-muted">{{ item.label }}</p>
+              }
+              <div class="flex items-start gap-space-2">
+                <et-direction-cell
+                  [direction]="cellBefore()"
+                  [sketchKey]="sketchKey() + ':vorher'"
+                  [fixedValues]="item.values"
+                  [frameWidth]="item.width"
+                  label="vorher"
+                />
+                <et-direction-cell
+                  [direction]="cellAfter()"
+                  [sketchKey]="sketchKey() + ':nachher'"
+                  [fixedValues]="item.values"
+                  [frameWidth]="item.width"
+                  [notes]="notes()"
+                  [notable]="first"
+                  (note)="note.emit($event)"
+                  label="nachher"
+                />
+              </div>
+            </div>
+          }
         </div>
       }
       <p class="m-0 text-ui-sm text-et-surface-text-muted" data-change-equal>
@@ -102,8 +119,21 @@ export class ChangeCasesComponent {
 
   protected cases = signal<ChangeCase[] | null>(null);
   protected failure = signal<string | null>(null);
-  protected changed = computed(() => (this.cases() ?? []).filter((item) => item.changed));
-  protected equal = computed(() => (this.cases() ?? []).filter((item) => !item.changed).map((item) => item.label));
+  protected cellBefore = computed(() => ({ ...this.before(), description: null, cost: null }));
+  protected cellAfter = computed(() => ({ ...this.after(), description: null, cost: null }));
+  private groups = computed(() => {
+    const groups = new Map<string, ChangeCase[]>();
+
+    for (const item of this.cases() ?? []) groups.set(item.group, [...(groups.get(item.group) ?? []), item]);
+
+    return [...groups].map(([key, items]) => ({ key, items, changed: items.some((item) => item.changed) }));
+  });
+  protected changed = computed(() => this.groups().filter((group) => group.changed));
+  protected equal = computed(() =>
+    this.groups()
+      .filter((group) => !group.changed)
+      .map((group) => group.key),
+  );
 
   private pair = resource({
     params: () => {

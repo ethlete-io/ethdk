@@ -6,7 +6,13 @@ export type ChangeCaseDrawing = {
   width: { name: string; width: number } | null;
 };
 export type ChangeCaseDrawings = { source: string | null; drawings: readonly ChangeCaseDrawing[] };
-export type ChangeCaseEntry = { key: string; label: string; values: ChangeCaseValues; width: number | null };
+export type ChangeCaseEntry = {
+  key: string;
+  group: string;
+  label: string;
+  values: ChangeCaseValues;
+  width: number | null;
+};
 
 const valuesLabelOf = (values: ChangeCaseValues) =>
   Object.entries(values)
@@ -26,6 +32,7 @@ export const changeCaseListOf = (
   listed && (listed.source === 'cases' || listed.source === 'legacy-board') && listed.drawings.length
     ? listed.drawings.map(({ id, label, inputs, width }) => ({
         key: id,
+        group: label,
         label,
         values: inputs,
         width: width?.width ?? null,
@@ -36,9 +43,10 @@ export const changeCaseListOf = (
         return widths.length
           ? [...new Set(widths)].map((width) => ({
               key: `${label}@${width}`,
-              label: `${label} · ${width}px`,
+              group: label,
+              label: `${width}px`,
               values,
               width,
             }))
-          : [{ key: label, label, values, width: null }];
+          : [{ key: label, group: label, label, values, width: null }];
       });

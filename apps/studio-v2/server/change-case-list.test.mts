@@ -37,14 +37,14 @@ test('a part change without a case inventory compares each switch combination', 
   );
 });
 
-test('a part change whose users draw it in containers compares each combination at each container width', () => {
+test('a part change whose users draw it in containers compares one case per combination, at each container width', () => {
   const cases = changeCaseListOf([{}], null, [320, 960, 320]);
 
   assert.deepEqual(
-    cases.map(({ label, width }) => [label, width]),
+    cases.map(({ group, label, width }) => [group, label, width]),
     [
-      ['Grundfall · 320px', 320],
-      ['Grundfall · 960px', 960],
+      ['Grundfall', '320px', 320],
+      ['Grundfall', '960px', 960],
     ],
   );
 });
