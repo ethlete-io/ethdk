@@ -668,6 +668,22 @@ const playCase = async (page, { product, parent, children }, index) => {
     if (at > 0) {
       await cell.getByRole('button', { name: 'Auswählen' }).click();
       await cell.locator('[data-picked]').waitFor();
+      const sketch = `elements-${child}`;
+      agent(
+        'describe',
+        '--product',
+        product,
+        '--sketch',
+        sketch,
+        '--direction',
+        'a',
+        '--description',
+        'Teil',
+        '--cost',
+        'gering',
+      );
+      const readied = agent('ready', '--product', product, '--sketch', sketch);
+      expect(readied.status === 0, `${product} ${target}: ready passes before the merge ${readied.stderr.trim()}`);
     }
     await mergeButton().click();
     await waitFor(
