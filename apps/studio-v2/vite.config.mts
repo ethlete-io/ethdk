@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postcss, { type AtRule, type Root } from 'postcss';
 import { type Plugin, defineConfig } from 'vite';
+import { drawingSortRoute } from './server/drawing-sort-route.mts';
 import { mergedPartUsersRoute } from './server/merged-part-users-route.mts';
 import { partCasesRoute } from './server/part-cases-route.mts';
 import { ownComponentIds } from './server/own-component-ids.mts';
@@ -135,6 +136,7 @@ export default defineConfig({
     withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot, sdkRootOf()),
     sketchStore(projectRoot, sdkRootOf()),
     mergedPartUsersRoute(projectRoot),
+    drawingSortRoute(projectRoot),
     partCasesRoute({ project: projectRoot, sdk: sdkRootOf() }),
     ownComponentIds(),
   ],

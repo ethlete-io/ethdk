@@ -1,0 +1,75 @@
+import { httpResource } from '@angular/common/http';
+import { Component, computed, input, ViewEncapsulation } from '@angular/core';
+import { onDirectionChange } from '../direction-changes';
+
+type SingleDestination = { kind: 'sub-part'; part: string } | { kind: 'switch'; switch: string; value: unknown };
+type DrawingDestination = SingleDestination | { kind: 'combination'; of: SingleDestination[] };
+type DrawingSortRow = {
+  drawing: { id: string; label: string; width: { name: string; width: number } | null };
+  destination: DrawingDestination | null;
+};
+type DrawingSortReply = { product: string; sketch: string; part: string | null; rows: DrawingSortRow[] };
+
+/** Lists every old drawing of a page change with the sub-part or switch it was sorted to, or as not sorted yet. */
+@Component({
+  selector: 'et-drawing-sort-list',
+  template: `
+    @if (rows(); as all) {
+      @if (all.length) {
+        <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
+          @for (row of all; track row.drawing.id) {
+            <li
+              [attr.data-drawing-sort]="row.drawing.id"
+              [attr.data-unsorted]="row.destination ? null : ''"
+              class="flex items-baseline gap-space-2 text-ui-sm"
+            >
+              <span class="text-et-surface-text">{{ row.drawing.label }}</span>
+              @if (row.drawing.width; as width) {
+                <span class="text-ui-xs text-et-surface-text-muted">{{ width.name }} · {{ width.width }} px</span>
+              }
+              <span [class]="row.destination ? 'text-et-surface-text' : 'text-et-surface-text-muted italic'">
+                {{ row.text }}
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    } @else if (reply.error()) {
+      <p class="m-0 text-ui-sm text-et-surface-text-muted" role="alert">Die alten Zeichnungen fehlen.</p>
+    }
+  `,
+  encapsulation: ViewEncapsulation.None,
+  host: { class: 'flex flex-col gap-space-2', 'data-drawing-sort-list': '' },
+})
+export class DrawingSortListComponent {
+  public product = input.required<string>();
+  public sketch = input.required<string>();
+
+  public reply = httpResource<DrawingSortReply>(
+    () => `/api/drawing-sort?product=${encodeURIComponent(this.product())}&sketch=${encodeURIComponent(this.sketch())}`,
+  );
+
+  protected rows = computed(() => {
+    const reply = this.reply.hasValue() ? this.reply.value() : null;
+
+    return reply && reply.product === this.product() && reply.sketch === this.sketch()
+      ? reply.rows.map((row) => ({ ...row, text: destinationTextOf(row.destination) }))
+      : null;
+  });
+
+  constructor() {
+    onDirectionChange(() => this.reply.reload());
+  }
+}
+
+const singleTextOf = (destination: SingleDestination) =>
+  destination.kind === 'sub-part'
+    ? `Teil ${destination.part}`
+    : `Schalter ${destination.switch} = ${typeof destination.value === 'string' ? destination.value : JSON.stringify(destination.value)}`;
+
+const destinationTextOf = (destination: DrawingDestination | null) =>
+  !destination
+    ? 'nicht einsortiert'
+    : destination.kind === 'combination'
+      ? destination.of.map(singleTextOf).join(' + ')
+      : singleTextOf(destination);

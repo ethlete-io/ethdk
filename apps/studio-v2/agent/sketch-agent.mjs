@@ -55,6 +55,9 @@ import {
   sdkImportLineOf,
 } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
+import { DESTINATION_USAGE, destinationTextOf, parseDestination } from '../server/drawing-destination.mts';
+import { readDrawingSort, sortDrawing } from '../server/drawing-sort.mts';
+import { pageDrawingsOf } from '../server/page-drawings.mts';
 import { caseContextOf, caseTextOf, isSameProject, sdkCaseNotesFor } from '../server/part-cases.mts';
 import {
   beginRebuild,
@@ -91,6 +94,7 @@ import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.m
 /** @typedef {{ designRoot: string; product: string; part?: string }} EditOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; part?: string; component?: string }} SdkChangeOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; sketch: string; blocks?: string }} ReadyOptions */
+/** @typedef {{ designRoot: string; product: string; sketch: string; drawing?: string; to?: string }} SortOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; direction?: string; description?: string; cost?: string }} DescribeOptions */
 
 const DESCRIPTION_MAX = 200;
@@ -167,6 +171,7 @@ The project defaults to the current directory. A product is a folder under
   ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none]   (a pages sketch: the blocks of the page, see create)
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
   edit --product <p> --part <layer>/<name>
+  sort --product <p> --sketch <id> --drawing <id> --to <destination>   (an old drawing of a page change; --to ${DESTINATION_USAGE})
   sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs STUDIO_V2_SDK)
   rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
   rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
@@ -240,6 +245,7 @@ const commandOptions = {
   describe: ['product', 'sketch', 'direction', 'description', 'cost'],
   ready: ['product', 'sketch', 'blocks'],
   edit: ['product', 'part'],
+  sort: ['product', 'sketch', 'drawing', 'to'],
   font: ['product', 'family', 'weights', 'styles'],
   'sdk-change': ['product', 'part', 'component'],
   rebuild: ['product', 'part', 'note', 'publish'],
@@ -767,6 +773,8 @@ async function editPart({ designRoot, product, part }) {
   if (!isTheme) printNamedPieceRule(layer);
   printMergedParts(designRoot, product, part);
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
+  const sortStep = await sortStepOf(designRoot, product, sketch, json);
+  if (sortStep) console.log(sortStep);
   console.log(
     !notes.length
       ? `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`
@@ -1449,6 +1457,70 @@ function requestRound({ designRoot, product, sketch, from, note }) {
 }
 
 /**
+ * The step that asks to sort each old drawing of the page change `sketch` that has no destination yet; '' when the
+ * sketch changes no page with drawings or every drawing is sorted. The sort never blocks ready.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} sketch
+ * @param {SketchJson} json
+ */
+async function sortStepOf(designRoot, product, sketch, json) {
+  const part = json.change?.part;
+  if (!part?.startsWith('pages/')) return '';
+  const listed = await pageDrawingsOf(designRoot, product, part);
+  const sort = readDrawingSort(sketchDirOf(designRoot, product, sketch));
+  const unsorted = (listed?.drawings ?? []).filter(({ id }) => !sort[id]);
+  if (!unsorted.length) return '';
+  return (
+    `Sort the old drawings of ${product}/${sketch} (${part}): run node ${scriptPath} sort --product ${product} ` +
+    `--sketch ${sketch} --drawing <id> --to <${DESTINATION_USAGE}> for each, the sub-part or page switch that now ` +
+    `draws it. Unsorted: ${unsorted.map(({ id, label }) => (label === id ? id : `${id} (${label})`)).join(', ')}.`
+  );
+}
+
+/** @param {WorkOptions} options */
+async function sortLinesOf({ designRoot, product }) {
+  const steps = await Promise.all(
+    (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
+      sketchFoldersOf(designRoot, name).map((sketch) =>
+        sortStepOf(
+          designRoot,
+          name,
+          sketch,
+          readJson(join(sketchDirOf(designRoot, name, sketch), 'sketch.json')),
+        ).catch(
+          (/** @type {Error} */ error) => `The old drawings of ${name}/${sketch} cannot be listed: ${error.message}`,
+        ),
+      ),
+    ),
+  );
+  return steps.filter(Boolean);
+}
+
+/** @param {SortOptions} options */
+async function sortDrawingCommand({ designRoot, product, sketch, drawing, to }) {
+  if (!drawing) throw new Error('--drawing needs the id of an old drawing of the page.');
+  if (to === undefined) throw new Error(`--to needs a destination: ${DESTINATION_USAGE}.`);
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const file = join(sketchDir, 'sketch.json');
+  const part = existsSync(file) ? /** @type {SketchJson} */ (readJson(file)).change?.part : undefined;
+  if (!part) throw new Error(`Sketch ${product}/${sketch} changes no merged part: sort works on a page change.`);
+  const listed = await pageDrawingsOf(designRoot, product, part);
+  if (!listed) throw new Error(`The merged ${part} has no drawings to sort.`);
+
+  const destination = parseDestination(to);
+  const sort = sortDrawing(sketchDir, listed.drawings, drawing, destination);
+  const unsorted = listed.drawings.filter(({ id }) => !sort[id]).map(({ id }) => id);
+  console.log(`Sorted ${product}/${sketch} ${drawing} → ${destinationTextOf(destination)}.`);
+  console.log(unsorted.length ? `Still unsorted: ${unsorted.join(', ')}.` : `Every drawing of ${part} is sorted.`);
+  console.log(
+    unsorted.length
+      ? 'Next: sort the next drawing.'
+      : `Next: ${readyStepOf(sketchDir, readJson(file), product, sketch)}`,
+  );
+}
+
+/**
  * The sub-sketch line that keeps direction a's named piece in every direction, read from a's file; null without one.
  * @param {string} sketchDir
  */
@@ -1718,6 +1790,7 @@ async function main(argv) {
     command === 'addressed' ||
     command === 'ready' ||
     command === 'describe' ||
+    command === 'sort' ||
     command === 'rebuild' ||
     command === 'rebuild-round' ||
     flags.product !== undefined
@@ -1730,8 +1803,7 @@ async function main(argv) {
       `No product ${flags.product} in ${options.designRoot}. Products: ${products.join(', ') || 'none'}. Pass one with --product.`,
     );
   }
-  if (command === 'round' || command === 'addressed' || command === 'ready' || command === 'describe')
-    requireName('sketch', flags.sketch);
+  if (['round', 'addressed', 'ready', 'describe', 'sort'].includes(command)) requireName('sketch', flags.sketch);
 
   switch (command) {
     case 'create':
@@ -1752,6 +1824,7 @@ async function main(argv) {
     }
     case 'open': {
       for (const line of briefLinesOf(options)) console.log(line);
+      for (const line of await sortLinesOf(options)) console.log(line);
       const lines = [...openWork(options).values()];
       for (const line of lines) console.log(line);
       if (lines.length) printMergedParts(options.designRoot, options.product);
@@ -1762,6 +1835,7 @@ async function main(argv) {
     case 'wait': {
       if (flags.once) {
         for (const line of briefLinesOf(options)) console.log(line);
+        for (const line of await sortLinesOf(options)) console.log(line);
         const lines = [...openWork(options).values()];
         for (const line of lines) console.log(line);
         if (lines.length) printMergedParts(options.designRoot, options.product);
@@ -1774,6 +1848,7 @@ async function main(argv) {
       }
       const lines = await waitForWork(options);
       for (const line of briefLinesOf(options)) console.log(line);
+      for (const line of await sortLinesOf(options)) console.log(line);
       for (const line of lines) console.log(line);
       if (lines.length) printMergedParts(options.designRoot, options.product);
       if (!lines.length) {
@@ -1816,6 +1891,9 @@ async function main(argv) {
       break;
     case 'ready':
       await markSketchReady(/** @type {ReadyOptions} */ (options));
+      break;
+    case 'sort':
+      await sortDrawingCommand(/** @type {SortOptions} */ (options));
       break;
     case 'rebuild':
       await rebuildPart(/** @type {Parameters<typeof rebuildPart>[0]} */ (options));
