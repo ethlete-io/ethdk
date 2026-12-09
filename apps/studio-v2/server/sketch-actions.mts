@@ -145,12 +145,15 @@ export const parentFolderOf = (designRoot: string, product: string, parent: stri
   );
 };
 
-/** The parent's picked direction and its source, the look every direction of a sub-sketch starts from. */
+/**
+ * The parent's picked direction and its source, the look every direction of a sub-sketch starts from. A change or
+ * sub-sketch Tom let work out without a pick gives its one worked-out direction.
+ */
 export const parentLookOf = (designRoot: string, product: string, parentName: string) => {
   const parent = parentFolderOf(designRoot, product, parentName) ?? parentName;
   const found = sketchJsonOf(designRoot, product, parent);
   const merged = found ? null : mergedPartOfSketch(designRoot, product, parent);
-  const direction = found ? found.json.direction?.variant : merged?.variant;
+  const direction = found ? mergedDirectionOf(sketchDirOf(designRoot, product, parent), found.json) : merged?.variant;
   const entry = found
     ? direction && join(sketchDirOf(designRoot, product, parent), direction, 'direction.component.ts')
     : merged && join(designRoot, product, merged.part, 'direction.component.ts');

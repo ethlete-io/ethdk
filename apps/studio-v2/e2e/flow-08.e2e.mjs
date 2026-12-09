@@ -232,11 +232,23 @@ try {
     await checkModeChoiceOpen(`http://127.0.0.1:${port}/#${product}/${pageSketch}`);
     const workOut = await asTom('/api/sub-sketch-mode', { sketch: pageSketch, mode: 'work-out' });
     assert.ok(workOut.ok, `Tom works the page change out: ${JSON.stringify(workOut)}`);
-    const picked = await asTom('/api/pick', { sketch: pageSketch, direction: 'a' });
-    assert.ok(picked.ok, `Tom picks direction a of the page change: ${JSON.stringify(picked)}`);
     await checkDrawingSortList(`http://127.0.0.1:${port}/#${product}/${pageSketch}`);
 
-    agent('create', '--product', product, '--layer', 'components', '--name', 'filter-bar', '--parent', pageSketch);
+    agent(
+      'sort',
+      '--product',
+      product,
+      '--sketch',
+      pageSketch,
+      '--drawing',
+      'filter-open-phone',
+      '--to',
+      `sub-part ${leaf}`,
+    );
+    const create = `create --product ${product} --parent ${pageSketch} --layer components --name filter-bar`;
+    const leafWork = agent('wait', '--once', '--product', product);
+    assert.ok(leafWork.includes(create), `wait names the create --parent of the sorted ${leaf}: ${leafWork}`);
+    agent(...create.split(' '));
     assert.equal(readJson(sketchFile(leafSketch)).parent?.sketch, pageSketch);
 
     const refused = await asTom('/api/merge', { sketch: pageSketch });

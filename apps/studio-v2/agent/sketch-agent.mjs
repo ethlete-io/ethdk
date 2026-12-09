@@ -23,6 +23,7 @@ import {
   emptyDirectionSource,
   isLayoutV2Sketch,
   lastRoundOf,
+  mergedDirectionOf,
   notesDirOf,
   notesOf,
   openChildrenOf,
@@ -57,7 +58,7 @@ import {
 } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 import { DESTINATION_USAGE, destinationTextOf, parseDestination } from '../server/drawing-destination.mts';
-import { readDrawingSort, sortDrawing } from '../server/drawing-sort.mts';
+import { readDrawingSort, sortDrawing, subPartsOf, withSwitchesExport } from '../server/drawing-sort.mts';
 import { pageDrawingsOf } from '../server/page-drawings.mts';
 import { caseContextOf, caseTextOf, isSameProject, sdkCaseNotesFor } from '../server/part-cases.mts';
 import {
@@ -343,6 +344,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     );
 
   const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const pageSwitches = look ? await subPartSwitchesOf(designRoot, product, look.folder, target) : null;
   const themeLines = await productThemeTokenLines({
     designRoot,
     product,
@@ -363,9 +365,11 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       mkdirSync(dir);
       writeFileSync(
         join(dir, DIRECTION_ENTRY),
-        look
-          ? subSketchDirectionSource(look, product, sketch, key)
-          : emptyDirectionSource(directionSelectorOf(product, sketch, key)),
+        !look
+          ? emptyDirectionSource(directionSelectorOf(product, sketch, key))
+          : pageSwitches
+            ? withSwitchesExport(subSketchDirectionSource(look, product, sketch, key), pageSwitches)
+            : subSketchDirectionSource(look, product, sketch, key),
       );
     }
 
@@ -428,6 +432,11 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         `${PIECE_IMPORT_TEXT} The host then renders the child; every direction of the child keeps the piece's ` +
         'class name and tag. Without that import the cell shows the child alone.',
     );
+    if (pageSwitches)
+      console.log(
+        `The page's drawings sorted to ${target} give a its switches ${JSON.stringify(pageSwitches)}: ` +
+          'keep each as an input of the piece, renamed to its real name when the cut-down part calls it differently.',
+      );
     console.log("Next: run wait in the background; it prints Tom's choice as work.");
     return;
   }
@@ -1188,13 +1197,24 @@ function addSketchWork(work, designRoot, name, sketch) {
     );
   }
 
-  if (json.change && json.mode && json.status !== 'ready') {
+  const subParts =
+    json.change && json.mode && json.status !== 'ready' ? subPartStepOf(designRoot, name, sketch, json) : null;
+  for (const [key, text] of subParts?.creates ?? []) work.set(key, text);
+  if (subParts?.waits.length) {
+    work.set(
+      `mode ${label} change waits ${subParts.waits.join(' ')}`,
+      `Change ${label} mode ${json.mode} waits for its open sub-sketches ${subParts.waits.join(', ')}: the user merges ` +
+        'each in Studio, alone, before the page is worked out. Draw nothing in the page until then.',
+    );
+  } else if (json.change && json.mode && json.status !== 'ready') {
     const keys = directionKeysOf(dir, json);
     const notes = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
     const asked = json.change.notes.map((id) => JSON.stringify(notes.get(id) ?? '')).join(', ');
     const picked = json.mode === 'work-out' ? json.direction?.variant : undefined;
+    const importsMerged = subParts?.merged.length && !subParts.creates.length ? subParts.merged : [];
     work.set(
-      `mode ${label} ${json.mode}${picked ? ` ${picked}` : ''}${json.sdkMerged ? ` sdk ${json.sdkMerged.at}` : ''}`,
+      `mode ${label} ${json.mode}${picked ? ` ${picked}` : ''}${json.sdkMerged ? ` sdk ${json.sdkMerged.at}` : ''}` +
+        (importsMerged.length ? ` sub-parts ${importsMerged.join(' ')}` : ''),
       (picked
         ? `Change ${label} mode work-out: the user picked direction ${picked}: work out only direction ${picked} ` +
           `in ${join(dir, picked)}${asked ? ` for the user's notes ${asked}` : ''}; draw no other direction. `
@@ -1215,7 +1235,8 @@ function addSketchWork(work, designRoot, name, sketch) {
             ? ` ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}: draw the after state with it.`
             : sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])
               ? `\n${sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])}.`
-              : ''),
+              : '') +
+        (importsMerged.length ? `\n${subPartImportsTextOf(designRoot, name, importsMerged)}` : ''),
     );
   } else if (json.change && json.sdkMerged && json.status !== 'ready') {
     work.set(
@@ -1528,6 +1549,82 @@ async function sortStepOf(designRoot, product, sketch, json) {
     `Sort the old drawings of ${product}/${sketch} (${part}): run node ${scriptPath} sort --product ${product} ` +
     `--sketch ${sketch} --drawing <id> --to <${DESTINATION_USAGE}> for each, the sub-part or page switch that now ` +
     `draws it. Unsorted: ${unsorted.map(({ id, label }) => (label === id ? id : `${id} (${label})`)).join(', ')}.`
+  );
+}
+
+/**
+ * The switch values the page change `parent` sorted to sub-part `target`; null when the parent is no page change or
+ * sorted no drawing with inputs to it.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} parent
+ * @param {string} target
+ */
+async function subPartSwitchesOf(designRoot, product, parent, target) {
+  const dir = sketchDirOf(designRoot, product, parent);
+  const file = join(dir, 'sketch.json');
+  const part = existsSync(file) ? /** @type {SketchJson} */ (readJson(file)).change?.part : undefined;
+  if (!part?.startsWith('pages/')) return null;
+  const sort = readDrawingSort(dir);
+  if (!Object.keys(sort).length) return null;
+  const listed = await pageDrawingsOf(designRoot, product, part);
+  const found = subPartsOf(sort, listed?.drawings ?? []).find((subPart) => subPart.part === target);
+  return found && Object.keys(found.switches).length ? found.switches : null;
+}
+
+/**
+ * The leaves-first step of page change `sketch` once its drawings name sub-parts: a create --parent per sub-part
+ * without an open or merged child, a wait while children are open, and the import step once every one is merged.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} sketch
+ * @param {SketchJson} json
+ * @returns {{ creates: [string, string][]; waits: string[]; merged: string[] } | null}
+ */
+function subPartStepOf(designRoot, product, sketch, json) {
+  const dir = sketchDirOf(designRoot, product, sketch);
+  const parts = subPartsOf(readDrawingSort(dir)).map(({ part }) => part);
+  if (!json.change?.part.startsWith('pages/') || !parts.length) return null;
+  const waits = openChildrenOf(designRoot, product, sketch);
+  const mergedParts = new Set(mergedNamesOf(designRoot, product).map(({ part }) => part));
+  const openTargets = new Set(openSketchesOf(designRoot, product).map(({ target }) => target));
+  const direction = mergedDirectionOf(dir, json);
+  const label = `${product}/${sketch}`;
+  /** @type {[string, string][]} */
+  const creates = parts
+    .filter((part) => !mergedParts.has(part) && !openTargets.has(part))
+    .map((part) => {
+      const [layer = '', name = ''] = part.split('/');
+      return [
+        `sub-part ${label} ${part}${direction ? ` ${direction}` : ''}`,
+        direction
+          ? `Sub-part ${part} of ${label}: the sort sends drawings to it and it has no sketch. Run node ${scriptPath} ` +
+            `create --product ${product} --parent ${sketch} --layer ${layer} --name ${name}: it starts as a copy of ` +
+            `direction ${direction} (${join(dir, direction)}) with the switch values of its drawings. Sub-parts merge ` +
+            'first, each alone, leaves first; the page waits for them.'
+          : `Sub-part ${part} of ${label}: the sort sends drawings to it and it has no sketch. Create it with ` +
+            `create --parent ${sketch} once the page change has one direction: the user picks one first.`,
+      ];
+    });
+  return { creates, waits, merged: parts.filter((part) => mergedParts.has(part)) };
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string[]} parts
+ */
+function subPartImportsTextOf(designRoot, product, parts) {
+  const imports = piecedPartsOf(designRoot, product)
+    .filter(({ part }) => parts.includes(part))
+    .flatMap((part) =>
+      part.exports
+        .filter(({ isDefault }) => !isDefault)
+        .map((partExport) => `${part.part} ${partExport.name}: ${importLineOf(part, partExport)}`),
+    );
+  return (
+    `Every sub-part of the sort is merged (${parts.join(', ')}): replace each inline drawing of one by an import of ` +
+    `it, the page passes the switch values as inputs. Imports:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`
   );
 }
 

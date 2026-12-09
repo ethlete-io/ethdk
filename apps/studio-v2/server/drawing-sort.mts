@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript';
 import type { PageDrawing } from './page-drawings.mts';
 
 export type SubPartDestination = { kind: 'sub-part'; part: string };
@@ -97,3 +98,46 @@ export const drawingsForSubPart = (drawings: PageDrawing[], sort: DrawingSort, p
     const inputs = subPartShareOf(drawing, sort[drawing.id], part);
     return inputs ? [{ id: drawing.id, width: drawing.width?.name ?? null, inputs }] : [];
   });
+
+export type SubPart = { part: string; switches: Record<string, unknown[]> };
+
+const subPartNamesOf = (destination: DrawingDestination): string[] =>
+  destination.kind === 'sub-part'
+    ? [destination.part]
+    : destination.kind === 'combination'
+      ? destination.of.flatMap((entry) => (entry.kind === 'sub-part' ? [entry.part] : []))
+      : [];
+
+const distinctOf = (values: unknown[]) =>
+  values.filter((value, at) => values.findIndex((other) => JSON.stringify(other) === JSON.stringify(value)) === at);
+
+/**
+ * Every sub-part the sort names, combination members included, in first-named order. Each carries the switch values
+ * its drawings on the page draw (from `drawings`): one key per input with its distinct values in page order.
+ */
+export const subPartsOf = (sort: DrawingSort, drawings: PageDrawing[] = []): SubPart[] =>
+  [...new Set(Object.values(sort).flatMap(subPartNamesOf))].map((part) => {
+    const shares = drawingsForSubPart(drawings, sort, part).map(({ inputs }) => inputs);
+    const keys = [...new Set(shares.flatMap((inputs) => Object.keys(inputs)))];
+    return {
+      part,
+      switches: Object.fromEntries(
+        keys.map((key) => [key, distinctOf(shares.flatMap((inputs) => (key in inputs ? [inputs[key]] : [])))]),
+      ),
+    };
+  });
+
+/** `source` with its `export const switches` literal set to `switches`, appended when it declares none. */
+export const withSwitchesExport = (source: string, switches: Record<string, unknown[]>): string => {
+  const literal = `export const switches = ${JSON.stringify(switches)} as const;`;
+  const file = ts.createSourceFile('direction.component.ts', source, ts.ScriptTarget.Latest, true);
+  const existing = file.statements.find(
+    (statement) =>
+      ts.isVariableStatement(statement) &&
+      statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword) &&
+      statement.declarationList.declarations.some(({ name }) => ts.isIdentifier(name) && name.text === 'switches'),
+  );
+  return existing
+    ? `${source.slice(0, existing.getStart())}${literal}${source.slice(existing.getEnd())}`
+    : `${source.trimEnd()}\n\n${literal}\n`;
+};

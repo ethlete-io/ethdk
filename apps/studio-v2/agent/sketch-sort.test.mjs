@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -134,4 +134,30 @@ test('ready succeeds while drawings are unsorted: the sort is no ready gate', (t
   );
 
   succeeds(project, 'ready', '--product', product, '--sketch', sketch);
+});
+
+test('a worked-out page change creates each sorted sub-part with --parent, then waits for it', (t) => {
+  const { project, sketchDir } = catalogProject(t);
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const file = join(sketchDir, 'sketch.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), mode: 'work-out' }));
+  for (const id of ['filter-phone', 'filter-desktop'])
+    assert.equal(sort(project, id, 'sub-part components/filter-bar').status, 0);
+
+  const create = `create --product ${product} --parent ${sketch} --layer components --name filter-bar`;
+  assert.ok(run(project, 'wait', '--product', product, '--once').stdout.includes(create));
+
+  succeeds(project, ...create.split(' '));
+  const child = readFileSync(
+    join(sketchDirOf(designRootOf(project), product, 'components-filter-bar'), 'a', DIRECTION_ENTRY),
+    'utf8',
+  );
+  assert.ok(child.includes('export const switches = {"films":[12],"filter":[true]} as const;'), child);
+
+  const waiting = run(project, 'wait', '--product', product, '--once').stdout;
+  assert.ok(
+    waiting.includes(`Change ${product}/${sketch} mode work-out waits for its open sub-sketches components/filter-bar`),
+    waiting,
+  );
+  assert.ok(!waiting.includes(create), waiting);
 });
