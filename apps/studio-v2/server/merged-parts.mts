@@ -218,6 +218,40 @@ export const mergedPartUsersOf = (designRoot: string, product: string): Map<stri
 };
 
 /**
+ * The parent of each merged part: its stored `parent`, else its one user from `usersByPart`. A part with several users
+ * or none, or whose derived parent would lead back to itself, has none.
+ */
+export const partParentsOf = (
+  stored: Map<string, string | null>,
+  usersByPart: Map<string, string[]>,
+): Map<string, string | null> => {
+  const parents = new Map(
+    [...stored].map(([part, parent]) => {
+      const users = usersByPart.get(part) ?? [];
+
+      return [part, parent ?? (users.length === 1 ? (users[0] ?? null) : null)] as const;
+    }),
+  );
+  const leadsBackTo = (part: string) => {
+    const seen = new Set<string>();
+
+    for (let at = parents.get(part); at; at = parents.get(at)) {
+      if (at === part) return true;
+      if (seen.has(at)) return false;
+      seen.add(at);
+    }
+
+    return false;
+  };
+
+  for (const [part, parent] of parents) {
+    if (parent && stored.get(part) === null && leadsBackTo(part)) parents.set(part, null);
+  }
+
+  return parents;
+};
+
+/**
  * True when a change of the merged part leaves Tom nothing to choose: its base case is its only case and no other
  * merged part uses it. A part with a user gets the choice of three directions first.
  */

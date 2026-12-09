@@ -13,6 +13,7 @@ import {
   mergedPartFileOf,
   mergedPartUsersOf,
   mergedPartsOf,
+  partParentsOf,
   sketchPartPathsOf,
   withSketchPartTags,
 } from './merged-parts.mts';
@@ -261,4 +262,46 @@ test('resolves an unpicked sketch without a to its first drawn direction, at run
   assert.deepEqual(sketchPartPathsOf(join(designRoot, 'tomflix')), {
     '@design/elements/search-capsule': [childFile('b')],
   });
+});
+
+test('an old sub-part without a stored parent gets its one user as parent', () => {
+  const parents = partParentsOf(
+    new Map([
+      ['pages/overview', null],
+      ['elements/card', null],
+      ['elements/button', null],
+      ['elements/badge', 'elements/card'],
+      ['elements/lonely', null],
+    ]),
+    new Map([
+      ['pages/overview', []],
+      ['elements/card', ['pages/overview']],
+      ['elements/button', ['pages/overview', 'elements/card']],
+      ['elements/badge', ['pages/overview']],
+      ['elements/lonely', []],
+    ]),
+  );
+
+  assert.deepEqual(Object.fromEntries(parents), {
+    'pages/overview': null,
+    'elements/card': 'pages/overview',
+    'elements/button': null,
+    'elements/badge': 'elements/card',
+    'elements/lonely': null,
+  });
+});
+
+test('a derived parent that leads back to the part is dropped', () => {
+  const parents = partParentsOf(
+    new Map([
+      ['elements/a', null],
+      ['elements/b', 'elements/a'],
+    ]),
+    new Map([
+      ['elements/a', ['elements/b']],
+      ['elements/b', ['elements/a']],
+    ]),
+  );
+
+  assert.deepEqual(Object.fromEntries(parents), { 'elements/a': null, 'elements/b': 'elements/a' });
 });

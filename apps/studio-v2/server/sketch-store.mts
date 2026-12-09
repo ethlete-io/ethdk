@@ -53,6 +53,7 @@ import {
   mergedPartFileOf,
   importedPieceOf,
   mergedPartUsersOf,
+  partParentsOf,
   mergedSdkFileOf,
   partImportPathOf,
   sdkImportPathOf,
@@ -150,8 +151,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
   if (!existsSync(file)) return [];
 
   const themes = productThemeImportsOf(designRoot, product);
-
-  return Object.entries(
+  const merged = Object.entries(
     readJson<
       Record<
         string,
@@ -164,7 +164,13 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
           }
       >
     >(file),
-  ).flatMap(([part, value]) => {
+  );
+  const parents = partParentsOf(
+    new Map(merged.map(([part, value]) => [part, typeof value === 'string' ? null : (value.parent ?? null)])),
+    mergedPartUsersOf(designRoot, product),
+  );
+
+  return merged.flatMap(([part, value]) => {
     const entry = join(designRoot, product, part, DIRECTION_ENTRY);
     const notes = openPartNotesOf(designRoot, product, part).map(({ id, note }) => ({
       id,
@@ -187,7 +193,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
             changedAt: typeof value === 'string' ? null : (value.changedAt ?? null),
             discarded:
               typeof value === 'string' ? [] : (value.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
-            parent: typeof value === 'string' ? null : (value.parent ?? null),
+            parent: parents.get(part) ?? null,
           },
         ]
       : [];
