@@ -16,12 +16,15 @@ const valueTextOf = (value: unknown) => {
   return text.length > 40 || text.includes('\n') ? '…' : text;
 };
 
-/** One row per base form of a scoped round, at the interaction the scope touches, in the theme of the form's case. */
-export const scopeRowsOf = ({ forms, touches }: SketchScope): ScopeRow[] => {
-  const interaction =
-    touches.find((touch) => touch.startsWith(INTERACTION_TOUCH))?.slice(INTERACTION_TOUCH.length) ?? null;
+/** The interaction state a scope's note touches, null when it touches none. */
+export const scopeInteractionOf = ({ touches }: SketchScope) =>
+  touches.find((touch) => touch.startsWith(INTERACTION_TOUCH))?.slice(INTERACTION_TOUCH.length) ?? null;
 
-  return forms.map(({ inputs, theme }, index) => {
+/** One row per base form of a scoped round, at the interaction the scope touches, in the theme of the form's case. */
+export const scopeRowsOf = (scope: SketchScope): ScopeRow[] => {
+  const interaction = scopeInteractionOf(scope);
+
+  return scope.forms.map(({ inputs, theme }, index) => {
     const entries = Object.entries(inputs);
 
     return {

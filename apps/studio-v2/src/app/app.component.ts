@@ -3,6 +3,8 @@ import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/htt
 import { Component, computed, DestroyRef, effect, inject, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
+import { AxisGridComponent } from './axis-grid.component';
+import { AxisPick } from './axis-rows.mjs';
 import { ChangeCasesComponent } from './change/change-cases.component';
 import { DrawingSortListComponent } from './change/drawing-sort-list.component';
 import { UserChangePairsComponent } from './change/user-change-pairs.component';
@@ -281,7 +283,17 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   </div>
                   @let skipped = unchosenDirections(sketch, round.key);
                   @let grid = roundGridOf(sketch, round.key);
-                  @if (sketch.scope; as scope) {
+                  @if (sketch.scope && sketch.mode === 'work-out') {
+                    @for (direction of keptDirections(sketch, round.key); track direction.key) {
+                      <et-axis-grid
+                        [direction]="direction"
+                        [sketchKey]="sketch.product + '/' + sketch.id"
+                        [scope]="sketch.scope"
+                        [axes]="sketch.axes"
+                        (axesChange)="pickAxes(sketch, $event)"
+                      />
+                    }
+                  } @else if (sketch.scope; as scope) {
                     <et-scope-grid
                       [scope]="scope"
                       [directions]="roundDirections(sketch, round.key)"
@@ -445,6 +457,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
     PartMatrixComponent,
     ProgressLineComponent,
     ScopeGridComponent,
+    AxisGridComponent,
     ShellMainComponent,
     SketchTreeComponent,
     StudioLogoComponent,
@@ -804,11 +817,18 @@ export class AppComponent {
     return [...sketch.addressedNotes, ...sketch.notes].filter((note) => note.round === round);
   }
 
-  protected roundGridOf(sketch: SketchSummary, round: string) {
+  protected keptDirections(sketch: SketchSummary, round: string) {
     const skipped = this.unchosenDirections(sketch, round);
-    const directions = sketch.directions.filter(
-      (direction) => direction.round === round && !skipped.includes(direction.key),
-    );
+
+    return sketch.directions.filter((direction) => direction.round === round && !skipped.includes(direction.key));
+  }
+
+  protected pickAxes(sketch: SketchSummary, axes: AxisPick | null) {
+    if (axes) this.act({ url: '/api/axes', sketch, body: axes });
+  }
+
+  protected roundGridOf(sketch: SketchSummary, round: string) {
+    const directions = this.keptDirections(sketch, round);
     const users = sketch.change ? directions.find((direction) => direction.users?.length)?.users : undefined;
 
     if (users)

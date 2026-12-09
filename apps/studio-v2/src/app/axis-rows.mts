@@ -26,6 +26,8 @@ export type AxisCell = {
 export type AxisGrid = { rows: AxisGridRow[]; columns: AxisGridColumn[]; cells: AxisCell[]; problem: string | null };
 
 const valueLabelOf = (value: unknown) => {
+  if (value === undefined) return 'unbekannt';
+
   const text = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 
   return text.length > 40 || text.includes('\n') ? '…' : text;
@@ -44,21 +46,56 @@ const themeValuesOf = (themes: ThemeSet<{ name: string }, { name: string }> | nu
   })),
 ];
 
-/** Every input of the part's `switches` and, when the product has themes, the theme, as axes for rows or columns. */
+const formValuesOf = (forms: SwitchValues[], skipped: string[]) => {
+  const values = new Map<string, unknown[]>();
+
+  for (const form of forms)
+    for (const [key, value] of Object.entries(form)) {
+      if (skipped.includes(key)) continue;
+
+      const known = values.get(key) ?? [];
+
+      if (!known.some((seen) => JSON.stringify(seen) === JSON.stringify(value))) values.set(key, [...known, value]);
+    }
+
+  return [...values].filter(([, known]) => known.length > 1);
+};
+
+/**
+ * Every input of the part's `switches`, every input whose value differs between the base `forms`, and, when the
+ * product has themes, the theme, as axes for rows or columns.
+ */
 export const axisChoicesOf = (
   switches: DirectionSwitches | null,
   themes: ThemeSet<{ name: string }, { name: string }> | null,
+  forms: SwitchValues[] = [],
 ): AxisChoice[] => {
   const themeValues = themeValuesOf(themes);
+  const switchEntries = Object.entries(switches ?? {});
 
   return [
-    ...Object.entries(switches ?? {}).map(([key, values]) => ({
+    ...[
+      ...switchEntries,
+      ...formValuesOf(
+        forms,
+        switchEntries.map(([key]) => key),
+      ),
+    ].map(([key, values]) => ({
       key,
       label: key,
       values: values.map((value) => ({ label: valueLabelOf(value), values: { [key]: value }, theme: null })),
     })),
     ...(themeValues.length ? [{ key: THEME_AXIS, label: 'Thema', values: themeValues }] : []),
   ];
+};
+
+/** The axes a grid starts with before Tom picks: the first input as rows, the theme (else the next input) as columns. */
+export const defaultAxesOf = (choices: AxisChoice[]): AxisPick | null => {
+  const inputs = choices.filter(({ key }) => key !== THEME_AXIS);
+  const rows = inputs[0];
+  const columns = choices.find(({ key }) => key === THEME_AXIS) ?? inputs[1];
+
+  return rows && columns ? { rows: rows.key, columns: columns.key } : null;
 };
 
 const refused = (problem: string): AxisGrid => ({ rows: [], columns: [], cells: [], problem });

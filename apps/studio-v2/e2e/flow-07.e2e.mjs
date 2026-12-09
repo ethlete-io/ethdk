@@ -11,8 +11,9 @@ import { designRootOf, readJson, subdirectories } from '../server/sketch-actions
 
 const noteCase = 'cell note keeps case and theme';
 const rebuildCase = 'all legacy pairs appear before round 1';
+const axisCase = 'axis pick swaps rows and columns';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![noteCase, rebuildCase].includes(values.case))
+if (values.case && ![noteCase, rebuildCase, axisCase].includes(values.case))
   throw new Error(`Unknown Flow 07 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 
@@ -39,6 +40,34 @@ const legacyCases = variants.flatMap((variant) =>
     }),
   ),
 );
+
+const colors = 'foundations/colors';
+const rgb = '0 0 0';
+const swatch = { color: { default: rgb }, onColor: { default: rgb } };
+const themePart = `export const surfaceThemes = ${JSON.stringify([
+  {
+    name: surface,
+    type: 'dark',
+    elevation: 0,
+    isDefault: true,
+    background: rgb,
+    color: rgb,
+    colorMuted: rgb,
+    colorSubtle: rgb,
+    border: rgb,
+    tint: rgb,
+  },
+])};
+export const colorThemes = ${JSON.stringify([
+  {
+    name: 'error',
+    isDefault: true,
+    primary: { ...swatch, inkColor: { default: rgb } },
+    secondary: swatch,
+    tertiary: swatch,
+  },
+])};
+`;
 
 const write = (dir, file, value) => {
   mkdirSync(dir, { recursive: true });
@@ -74,7 +103,8 @@ const seed = () => {
   write(design, 'config.json', {
     products: { [product]: { base: '@ethlete/components', themes: { surface: [surface], color: ['error'] } } },
   });
-  write(local, 'merged.json', { [chip]: { variant: 'a' } });
+  write(local, 'merged.json', { [chip]: { variant: 'a' }, [colors]: { variant: 'a' } });
+  write(join(local, colors), 'direction.component.ts', themePart);
   write(external, 'merged-v2.json', { [button]: { variant: 'a' }, [toggle]: { variant: 'a' } });
   seedBoard(local, chip, 'comedy-focus', 'comedy-rest');
   seedBoard(join(external, 'merged-v2'), button, 'tonal-focus-visible', 'tonal-rest');
@@ -117,9 +147,15 @@ const playCase = async (page, base, { owner, part, caseId, note }) => {
   assert.deepEqual(subdirectories(sketches), before);
 };
 
-const playRebuild = async (page, base) => {
+let published;
+const publishRebuild = async (page, base) => {
+  published ??= await publishToggleRebuild(page, base);
+
+  return published;
+};
+
+const publishToggleRebuild = async (page, base) => {
   const dir = join(designRootOf(sdk), 'sdk');
-  const sketches = subdirectories(join(dir, 'sketches'));
   const noteText = 'tonal im Fokus zu schwach';
   await page.goto(base);
   const saved = await page.evaluate(
@@ -156,7 +192,7 @@ export default class ToggleRebuild { readonly variant = input('filled'); readonl
     ]),
   );
   write(root, 'map.json', map);
-  const published = await runAgent(
+  const publishOutput = await runAgent(
     'rebuild',
     '--product',
     'sdk',
@@ -167,7 +203,14 @@ export default class ToggleRebuild { readonly variant = input('filled'); readonl
     '--publish',
     join(root, 'map.json'),
   );
-  assert.match(published, /Published revision 1/u, published);
+  assert.match(publishOutput, /Published revision 1/u, publishOutput);
+
+  return { dir, note, changed, danger };
+};
+
+const playRebuild = async (page, base) => {
+  const sketches = subdirectories(join(designRootOf(sdk), 'sdk', 'sketches'));
+  const { dir, changed, danger } = await publishRebuild(page, base);
 
   await page.goto(`${base}?consumer=${product}`);
   await page.locator(`nav button[aria-label^="${toggle} · "]`).click();
@@ -202,6 +245,32 @@ export default class ToggleRebuild { readonly variant = input('filled'); readonl
   await expect(ghost).toHaveAttribute('data-verdict', 'unknown');
   await expect(ghost.locator('[data-rebuild-problem]')).toHaveCount(1);
   await expect(pairs).toHaveCount(legacyCases.length + 1);
+};
+
+const playAxes = async (page, base) => {
+  const { dir, note } = await publishRebuild(page, base);
+  await runAgent('rebuild-round', '--product', 'sdk', '--part', toggle, '--note', note);
+  const sketch = 'components-toggle';
+  await page.goto(`${base}?consumer=${product}#sdk/${sketch}`);
+  await page.locator('[data-scope-grid] [data-grid-col="b"]').getByRole('button', { name: 'Auswählen' }).click();
+  const grid = page.locator('[data-axis-grid]');
+  await expect(grid).toHaveCount(1);
+  const heads = grid.locator('[data-axis-row]');
+  const variantRows = ['filled', 'tonal', 'outline', 'text', 'danger'];
+  const themeRows = [surface, 'error'];
+  await expect(heads).toHaveText(variantRows);
+  await expect(grid.locator('[data-grid-col]')).toHaveCount(themeRows.length);
+
+  await grid.locator('[data-axis-select="rows"]').click();
+  await page.getByRole('option', { name: 'Thema' }).click();
+  await expect(heads).toHaveText(themeRows);
+  await expect(grid.locator('[data-grid-col]')).toHaveCount(variantRows.length);
+  await expect
+    .poll(() => readJson(join(dir, 'sketches', sketch, 'sketch.json')).axes)
+    .toEqual({ rows: '@theme', columns: 'variant' });
+  await page.reload();
+  await expect(heads).toHaveText(themeRows);
+  await expect(grid.locator('et-direction-cell')).toHaveCount(themeRows.length * variantRows.length);
 };
 
 let server;
@@ -239,6 +308,10 @@ try {
   if (runs(rebuildCase)) {
     await playRebuild(page, base);
     console.log(`PASS ${rebuildCase}`);
+  }
+  if (runs(axisCase)) {
+    await playAxes(page, base);
+    console.log(`PASS ${axisCase}`);
   }
   assert.deepEqual(errors, []);
 } finally {

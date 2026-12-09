@@ -20,6 +20,7 @@ import {
   openNotesOf,
   openPartNotesOf,
   parentHostOf,
+  pickAxes,
   pickDirection,
   readJson,
   roundOf,
@@ -98,6 +99,7 @@ export type SketchSummary = {
   widthPicks: Record<string, string>;
   merges: string | null;
   scope: SketchScope | null;
+  axes: NonNullable<SketchJson['axes']> | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
   change: { part: string; entry: string | null; notes: string[] } | null;
@@ -288,6 +290,7 @@ const sketchesOf = (
       widthPicks: json.widthPicks ?? {},
       merges: mergedDirectionOf(sketchRoot, json) ?? null,
       scope: json.scope ?? null,
+      axes: json.axes ?? null,
       parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
       mode: json.mode ?? null,
       change: json.change ? changeOf(designRoot, product, json.change) : null,
@@ -354,6 +357,8 @@ type ActionBody = {
   mode?: string;
   part?: string;
   reason?: string;
+  rows?: string;
+  columns?: string;
 };
 
 const bodyOf = (req: IncomingMessage) =>
@@ -746,6 +751,9 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         ...(width ? { width } : {}),
         write,
       }),
+    );
+    action('/api/axes', ({ product, sketch, rows, columns }) =>
+      pickAxes({ designRoot: rootOf(product), product, sketch, rows: rows ?? '', columns: columns ?? '', write }),
     );
     action('/api/sub-sketch-mode', ({ product, sketch, mode }) =>
       chooseSubSketchMode({ designRoot: rootOf(product), product, sketch, mode: mode ?? '', write }),

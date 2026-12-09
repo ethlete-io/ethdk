@@ -1,3 +1,5 @@
+import { AxisPick } from './axis-rows.mjs';
+
 export type DirectionSummary = {
   key: string;
   round: string | null;
@@ -52,6 +54,8 @@ export type SketchSummary = {
   widthPicks: Record<string, string>;
   merges: string | null;
   scope: SketchScope | null;
+  /** The input or theme on the rows and on the columns of a scoped work-out grid; null before Tom picks. */
+  axes: AxisPick | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: 'work-out' | 'three-directions' | null;
   change: { part: string; entry: string | null; notes: string[] } | null;

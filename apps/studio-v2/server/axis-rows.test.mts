@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { axisChoicesOf, axisGridOf, THEME_AXIS } from '../src/app/axis-rows.mts';
+import { axisChoicesOf, axisGridOf, defaultAxesOf, THEME_AXIS } from '../src/app/axis-rows.mts';
 
 const switches = { variant: ['filled', 'outline', 'ghost'], size: ['sm', 'md'] };
 const themes = { surfaceThemes: [{ name: 'dark' }], colorThemes: [{ name: 'error' }] };
@@ -82,4 +82,33 @@ test('an input with N values gives N rows', () => {
     grid.columns.map(({ width }) => width),
     [null, null],
   );
+});
+
+test('an input whose value differs between the base forms is an axis when the part has no switch for it', () => {
+  const forms = [
+    { variant: 'tonal', label: 'Save' },
+    { variant: 'filled', label: 'Save', size: 'sm' },
+    { variant: 'filled', label: 'Save', size: 'lg', pressed: undefined },
+  ];
+  const fromForms = axisChoicesOf({ size: ['md'] }, null, forms);
+
+  assert.deepEqual(
+    fromForms.map(({ key, values }) => [key, values.map(({ label }) => label)]),
+    [
+      ['size', ['md']],
+      ['variant', ['tonal', 'filled']],
+    ],
+  );
+  assert.deepEqual(
+    axisChoicesOf({ pressed: [undefined, true] }, null)[0]?.values.map(({ label }) => label),
+    ['unbekannt', 'true'],
+  );
+});
+
+test('a grid starts with the first input as rows and the theme as columns, without themes the next input', () => {
+  const forms = [{ label: 'One' }, { label: 'Two' }];
+
+  assert.deepEqual(defaultAxesOf(axisChoicesOf(switches, themes, forms)), { rows: 'variant', columns: THEME_AXIS });
+  assert.deepEqual(defaultAxesOf(axisChoicesOf(switches, null)), { rows: 'variant', columns: 'size' });
+  assert.equal(defaultAxesOf(axisChoicesOf(null, themes)), null);
 });

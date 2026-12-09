@@ -1,11 +1,11 @@
-import { Component, computed, input, model, ViewEncapsulation } from '@angular/core';
+import { Component, computed, inject, Injector, input, model, resource, ViewEncapsulation } from '@angular/core';
 import { FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
-import { axisChoicesOf, axisGridOf, AxisPick } from './axis-rows.mjs';
+import { axisChoicesOf, axisGridOf, AxisPick, defaultAxesOf } from './axis-rows.mjs';
 import { DirectionCellComponent } from './direction-cell.component';
-import { DirectionSwitches } from './direction-switches';
-import { DirectionThemes } from './direction-themes';
+import { loadDirection } from './direction-themes';
 import { GridCellDirective, GridRowHeadDirective, RoundGridComponent } from './round-grid.component';
-import { DirectionSummary } from './sketch.types';
+import { scopeInteractionOf } from './scope-rows.mjs';
+import { DirectionSummary, SketchScope } from './sketch.types';
 
 /** A direction in a grid whose rows and columns are any input of the part or the theme, picked in two selects. */
 @Component({
@@ -30,12 +30,16 @@ import { DirectionSummary } from './sketch.types';
           </div>
         }
       </div>
-      @if (grid().problem; as problem) {
+      @if (loaded.error(); as error) {
+        <p class="text-ui-sm text-et-surface-text-muted" data-axis-problem>{{ error }}</p>
+      } @else if (!loaded.hasValue()) {
+        <p class="text-ui-sm text-et-surface-text-muted" data-axis-loading>Lädt…</p>
+      } @else if (grid().problem; as problem) {
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-problem>{{ problem }}</p>
       } @else {
         <et-round-grid [rows]="grid().rows" [columns]="grid().columns">
           <ng-template let-row etGridRowHead>
-            <span class="p-space-3 font-ui-medium text-ui-xs text-et-surface-text">{{ row.label }}</span>
+            <span class="p-space-3 font-ui-medium text-ui-xs text-et-surface-text" data-axis-row>{{ row.label }}</span>
           </ng-template>
           <ng-template let-row let-column="column" etGridCell>
             @let cell = cellOf(row.key, column.key);
@@ -65,25 +69,43 @@ import { DirectionSummary } from './sketch.types';
   ],
 })
 export class AxisGridComponent {
+  private parentInjector = inject(Injector);
   public direction = input.required<DirectionSummary>();
   public sketchKey = input.required<string>();
-  public switches = input<DirectionSwitches | null>(null);
-  public themes = input<DirectionThemes | null>(null);
-  public interaction = input<string | null>(null);
-  /** The picked axes; null starts with the first two choices. */
+  /** The rebuild scope: its interaction for every cell, and each input whose value differs between its base forms. */
+  public scope = input<SketchScope | null>(null);
+
+  /** The picked axes; null starts with the first input as rows and the theme as columns. */
   public axes = model<AxisPick | null>(null);
 
   protected readonly SIDES = [
     { key: 'rows', label: 'Zeilen' },
     { key: 'columns', label: 'Spalten' },
   ] as const;
+  protected loaded = resource({
+    params: () => {
+      const { entry, host, themes } = this.direction();
 
-  protected choices = computed(() => axisChoicesOf(this.switches(), this.themes()));
-  protected pick = computed<AxisPick | null>(() => {
-    const [first, second] = this.choices();
-
-    return this.axes() ?? (first && second ? { rows: first.key, columns: second.key } : null);
+      return entry ? { entry, host: host ?? null, changedAt: 0, productThemes: themes } : undefined;
+    },
+    loader: ({ params }) => loadDirection(params, this.parentInjector),
   });
+
+  protected interaction = computed(() => {
+    const scope = this.scope();
+
+    return scope ? scopeInteractionOf(scope) : null;
+  });
+  protected choices = computed(() => {
+    const loaded = this.loaded.hasValue() ? this.loaded.value() : null;
+
+    return axisChoicesOf(
+      loaded?.switches ?? null,
+      loaded?.themes ?? null,
+      this.scope()?.forms.map(({ inputs }) => inputs),
+    );
+  });
+  protected pick = computed<AxisPick | null>(() => this.axes() ?? defaultAxesOf(this.choices()));
   protected grid = computed(() => {
     const pick = this.pick();
 
@@ -104,6 +126,8 @@ export class AxisGridComponent {
 
     if (typeof value !== 'string' || !pick) return;
 
-    this.axes.set({ ...pick, [side]: value });
+    const other = side === 'rows' ? 'columns' : 'rows';
+
+    this.axes.set(pick[other] === value ? { rows: pick.columns, columns: pick.rows } : { ...pick, [side]: value });
   }
 }

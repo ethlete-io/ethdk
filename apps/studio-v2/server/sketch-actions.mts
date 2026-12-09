@@ -39,6 +39,8 @@ export type SketchJson = {
   mode?: SubSketchMode;
   change?: { part: string; notes: string[]; containers?: { user: string; width: number | null }[] };
   scope?: SketchScope;
+  /** The two inputs a scoped work-out lays its cases out on; `@theme` names the theme axis. */
+  axes?: { rows: string; columns: string };
   sdkFor?: { project: string; product: string; part: string; sketch?: string };
   waitsFor?: { product: string; sketch: string };
   sdkMerged?: { sketch: string; target: string; at: string };
@@ -574,7 +576,8 @@ export const startRound = (options: {
 
 /**
  * Records the direction the user picked; only a direction of the last round can be picked, and nothing merges yet. A
- * pick among the three directions of a change to a part other merged parts use starts the work-out of that direction.
+ * pick among the three directions of a scoped change, or of a change to a part other merged parts use, starts the
+ * work-out of that direction.
  * With `width`, a page in several widths records the direction for that width alone, from any round, in place of a
  * whole pick; the next round combines the picks of every width into one direction.
  */
@@ -621,12 +624,35 @@ export const pickDirection = (options: {
   const worksOut =
     json.change &&
     json.mode === 'three-directions' &&
-    Boolean(mergedPartUsersOf(options.designRoot, options.product).get(json.change.part)?.length);
+    (Boolean(json.scope) ||
+      Boolean(mergedPartUsersOf(options.designRoot, options.product).get(json.change.part)?.length));
 
   options.write(
     file,
     jsonText(worksOut ? { ...whole, direction, mode: 'work-out', status: 'in progress' } : { ...whole, direction }),
   );
+
+  return { ok: true };
+};
+
+/** Records the two axes a scoped work-out lays its cases out on, one as rows and one as columns. */
+export const pickAxes = (options: {
+  designRoot: string;
+  product: string;
+  sketch: string;
+  rows: string;
+  columns: string;
+  write: OwnWrite;
+}): ActionResult => {
+  const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
+
+  if (!found) return refuse('Diesen Sketch gibt es nicht.');
+  if (!found.json.scope || found.json.mode !== 'work-out')
+    return refuse('Achsen wählt nur ein ausgearbeiteter Umfang.');
+  if (!options.rows || !options.columns || options.rows === options.columns)
+    return refuse('Zeilen und Spalten brauchen zwei verschiedene Achsen.');
+
+  options.write(found.file, jsonText({ ...found.json, axes: { rows: options.rows, columns: options.columns } }));
 
   return { ok: true };
 };
