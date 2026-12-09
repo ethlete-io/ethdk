@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { addressedNoteLabel } from '../src/app/notes/addressed-note-label.mts';
 import {
   designRootOf,
   notesDirOf,
@@ -118,4 +119,37 @@ test('a direction note the agent addressed without a round stays listed at its d
     summary?.addressedNotes.map(({ text, direction, addressed }) => [text, direction, addressed]),
     [['in selected ist hover und active kaum zu sehen', 'a', { by: 'agent', reason: 'note' }]],
   );
+  assert.deepEqual(summary?.addressedNotes.map(addressedNoteLabel), ['erledigt, a geändert']);
+});
+
+test('the foundations/colors note asking for more variants names the round it opened', (context) => {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-note-round-')));
+  context.after(() => rmSync(project, { recursive: true, force: true }));
+  const designRoot = designRootOf(project);
+  const product = 'saitenatelier';
+  const sketch = 'foundations-colors';
+  const dir = sketchDirOf(designRoot, product, sketch);
+
+  write(
+    join(dir, 'sketch.json'),
+    JSON.stringify({
+      target: 'foundations/colors',
+      rounds: [{ key: 'r1' }, { key: 'r2' }],
+      variantInfo: { a: { round: 'r1' }, b: { round: 'r2' }, c: { round: 'r2' }, d: { round: 'r2' } },
+    }),
+  );
+  write(join(dir, 'a', 'direction.component.ts'), emptyDirectionSource('et-variant-foundations-colors-a'));
+  write(
+    join(notesDirOf(designRoot, product), '20261209T204056Z-note.json'),
+    JSON.stringify({
+      part: 'foundations/colors',
+      sketch: { target: 'foundations/colors', variant: 'a', whole: true },
+      text: 'bitte mehr varianten',
+      createdAt: '2026-12-09T20:40:56.000Z',
+      addressed: { by: 'agent', reason: 'round', round: 'r2', addressedAt: '2026-12-09T20:41:00.000Z' },
+    }),
+  );
+
+  const summary = readDesign(project).sketches.find(({ id }) => id === sketch);
+  assert.deepEqual(summary?.addressedNotes.map(addressedNoteLabel), ['neue Runde r2: b, c, d']);
 });

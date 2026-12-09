@@ -45,7 +45,7 @@ import {
   type ActionResult,
   mergedDirectionOf,
 } from './sketch-actions.mts';
-import type { SketchScope } from '../src/app/sketch.types.ts';
+import type { NoteSummary, SketchScope } from '../src/app/sketch.types.ts';
 import { agentScriptOf, toolIsInside, writeAgentLauncher, writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
@@ -93,15 +93,7 @@ export type DirectionSummary = {
   themes: string[];
   scale: Record<string, string>;
 };
-export type NoteSummary = {
-  id: string;
-  text: string;
-  round: string | null;
-  direction: string | null;
-  point: { x: number; y: number } | null;
-  width: string | null;
-  addressed: { by: 'user' | 'agent'; reason: string } | null;
-};
+export type { NoteSummary };
 export type SketchSummary = {
   product: string;
   id: string;
@@ -373,6 +365,7 @@ const sketchesOf = (
       (json.status === 'ready' && !state?.drawsAfterReady) ||
       (!json.mode && (state?.isSettled ?? false) && notes.length === 0);
     const merges = mergedDirectionOf(sketchRoot, json) ?? null;
+    const directionKeys = directionKeysOf(sketchRoot, json);
 
     return {
       product,
@@ -383,7 +376,7 @@ const sketchesOf = (
         key: round.key,
         title: round.title ?? null,
       })),
-      directions: directionKeysOf(sketchRoot, json).map((key) => {
+      directions: directionKeys.map((key) => {
         const entry = join(sketchRoot, key, DIRECTION_ENTRY);
 
         return {
@@ -430,7 +423,18 @@ const sketchesOf = (
       waitsFor: json.waitsFor ?? null,
       awaits: awaitedOf(designRoot, product, id, json),
       notes: notes.map(summaryOfNote),
-      addressedNotes: addressedNotesOf(designRoot, product, json).map(summaryOfNote),
+      addressedNotes: addressedNotesOf(designRoot, product, json).map((entry) => {
+        const summary = summaryOfNote(entry);
+        const round = entry.note.addressed?.round;
+        if (summary.addressed?.reason === 'round' && round) {
+          summary.addressed.openedRound = {
+            key: round,
+            directions: directionKeys.filter((key) => roundOf(json, key) === round),
+          };
+        }
+
+        return summary;
+      }),
       lastNote: lastNoteOf(designRoot, product, json),
       discarded: (json.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
       progress: waitsForChoice(json)

@@ -1,21 +1,20 @@
-import { booleanAttribute, Component, input, model, output, ViewEncapsulation } from '@angular/core';
+import { booleanAttribute, Component, computed, input, model, output, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { NoteSummary } from '../sketch.types';
+import { addressedNoteLabel } from './addressed-note-label.mjs';
 
 /** The notes of a round or direction, addressed ones marked, and a field to write one more. */
 @Component({
   selector: 'et-note-box',
   template: `
-    @for (note of notes(); track note.id) {
+    @for (note of labelledNotes(); track note.id) {
       <p class="m-0 text-ui-sm text-et-surface-text" data-note>
         @if (note.point) {
           <span class="text-et-surface-text-muted">{{ pointLabel() }}: </span>
         }
         {{ note.text }}
-        @if (note.addressed) {
-          <span class="text-et-surface-text-muted" data-note-addressed>
-            – erledigt{{ note.direction ? ', ' + note.direction + ' geändert' : '' }}
-          </span>
+        @if (note.addressedLabel) {
+          <span class="text-et-surface-text-muted" data-note-addressed>– {{ note.addressedLabel }}</span>
         }
       </p>
     }
@@ -70,6 +69,10 @@ export class NoteBoxComponent {
   public save = output<string>();
   public start = output();
   public dismiss = output();
+
+  protected labelledNotes = computed(() =>
+    this.notes().map((note) => ({ ...note, addressedLabel: addressedNoteLabel(note) })),
+  );
 
   protected submit() {
     this.save.emit(this.draft().trim());
