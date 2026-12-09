@@ -1,6 +1,5 @@
-import { inject, InjectionToken, StaticProvider } from '@angular/core';
+import { inject, InjectionToken } from '@angular/core';
 import { SIGNAL } from '@angular/core/primitives/signals';
-import { SwitchValues } from './direction-switches';
 
 type InputNode = { applyValueToInputSignal: (node: InputNode, value: unknown) => void };
 
@@ -11,6 +10,8 @@ type ComponentDef = {
   factory: ((type?: unknown) => object) | null;
   setInput: ((...args: SetInputArgs) => void) | null;
 };
+
+type SwitchValues = Record<string, unknown>;
 
 type DefinedComponent = { ɵcmp?: ComponentDef; ɵfac?: (type?: unknown) => object };
 
@@ -33,6 +34,9 @@ const inputNodeOf = (instance: object, privateName: string) =>
   ((instance as Record<string, Record<symbol, InputNode> | undefined>)[privateName]?.[SIGNAL] ??
     null) as InputNode | null;
 
+// Workaround: Angular 22.2 has no public API to override an input a host template binds, so this patches the
+// component def's factory and setInput and writes signal inputs through SIGNAL. server/hosted-switches.test.mts fails
+// when an Angular update breaks it.
 const bind = (def: ComponentDef, factory: (type?: unknown) => object) => {
   const setInput = def.setInput;
 
@@ -86,6 +90,4 @@ export const bindSwitchValues = (types: unknown[]) => {
   }
 };
 
-export const switchValueProviders = (values: SwitchValues): StaticProvider[] => [
-  { provide: SWITCH_VALUES, useValue: values },
-];
+export const switchValueProviders = (values: SwitchValues) => [{ provide: SWITCH_VALUES, useValue: values }];
