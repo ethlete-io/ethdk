@@ -22,7 +22,7 @@ export const launcherSourceOf = (script: string, sdkRoot: string | undefined) =>
     "import { fileURLToPath } from 'node:url';",
     '',
     'process.env.STUDIO_V2_AGENT ??= fileURLToPath(import.meta.url);',
-    ...(sdkRoot ? [`process.env.STUDIO_V2_SDK ??= ${JSON.stringify(sdkRoot)};`] : []),
+    `process.env.STUDIO_V2_SDK ??= ${JSON.stringify(sdkRoot ?? '')};`,
     `await import(${JSON.stringify(pathToFileURL(script).href)});`,
     '',
   ].join('\n');

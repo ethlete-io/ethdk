@@ -65,11 +65,9 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Flow 09 run (f9w, 09.12.): the agent CLI fails from a direction folder ("No product tomflix in <dir>/.ethlete/design"), only the project root works; the merged logo has no size input, so ready refused the header as cut off and the agent used `zoom: 0.17`; the agent's editor says "Cannot find module '@design/foundations/logo'" while Studio renders it; after the discard, the unpicked directions b and c still show the capsule.
 - fd1 run (09.12.): after a failed vite dependency scan, every direction cell rendered empty, with no message in the cell. Tom would see blank cells and no reason.
 - Flow 04 live run (f4live, 09.12.): the round-1 agent wrote /tmp/rb_gen.py outside .ethlete/design; in step 5 the board ("Auf der Filmkarte" small pills) shows a different badge than the users render.
-- Product web fonts: the font command and the reload (090c45a3fd) are not checked in Electron yet.
 - Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
 - Flow 03 ready view: under the before/after pair, the round block repeats the same pair once more (typography edit, 08.12.).
-- The SDK root comes from an env var only (S6). Studio v1 kept a list of checkouts that Studio adds; Studio v2 needs the
-  same, also in Electron. Carrying an SDK merge into `libs/components` is also open.
+- Carrying an SDK merge into `libs/components` is open.
 - Page structure (flow-71 on tomflix pages/home, 08.12.; Tom's goal: the tool makes the agent build the right
   structure without Tom). The merged page had only header, event-card and footer as pieces; text link, tag, hero,
   next-event card, events grid and course CTA were loose markup, with no media queries, no hrefs and uneven spacing.

@@ -25,6 +25,7 @@ import { ProgressLineComponent } from './progress/progress-line.component';
 import { ScopeGridComponent } from './scope-grid.component';
 import { ShellMainComponent } from './shell/shell-main.component';
 import { DiscardDialogComponent } from './sketch/discard-dialog.component';
+import { SdkCheckoutsComponent } from './sdk/sdk-checkouts.component';
 import { DesignSummary, DirectionSummary, NotePoint, PartSummary, SketchSummary } from './sketch.types';
 import { SketchTreeComponent, SketchTreeGroup } from './tree/sketch-tree.component';
 import { TreeRowStatus } from './tree/tree-row-item.component';
@@ -145,6 +146,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
   template: `
     <et-shell-main [product]="product()" [products]="products()" (productChange)="pickProduct($event)">
       <et-studio-logo [busy]="design.isLoading()" shellMainStudio />
+      <et-sdk-checkouts shellMainRailEnd />
       <et-sketch-tree [groups]="tree()" (activate)="select($event)" shellMainSide />
       <div
         class="@container box-border size-full overflow-auto p-space-5 pl-[calc(var(--st-shell-inset-left,0px)+var(--space-5))]"
@@ -633,6 +635,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
     DirectionGridComponent,
     DirectionCellComponent,
     DiscardDialogComponent,
+    SdkCheckoutsComponent,
     NoteBoxComponent,
     PartMatrixComponent,
     ProgressLineComponent,

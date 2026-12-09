@@ -49,6 +49,7 @@ const HOVER_PRESS_RAISED =
             </button>
           </div>
         }
+        <ng-content select="[shellMainRailEnd]" />
       </div>
 
       <div class="relative min-w-0">

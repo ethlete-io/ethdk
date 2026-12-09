@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { constants } from 'node:os';
@@ -19,6 +19,7 @@ if (
 
 const workspaceRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const viteChildPath = fileURLToPath(new URL('./vite-child.mjs', import.meta.url));
+const preloadPath = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 const stopping = new AbortController();
 let vite;
 let viteExited;
@@ -95,7 +96,7 @@ async function waitForViteListen({ stdout, url, signal }) {
 async function openWindow(url) {
   const origin = new URL(url).origin;
   studioWindow = new BrowserWindow({
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: preloadPath },
   });
 
   const openExternal = (destination) => {
@@ -121,6 +122,13 @@ async function openWindow(url) {
   });
   await studioWindow.loadURL(url);
 }
+
+ipcMain.handle('studio-v2:pick-folder', async (event) => {
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  const picked = await dialog.showOpenDialog(owner, { properties: ['openDirectory'], title: 'SDK-Checkout wählen' });
+
+  return picked.canceled ? null : (picked.filePaths[0] ?? null);
+});
 
 app.on('before-quit', (event) => {
   event.preventDefault();

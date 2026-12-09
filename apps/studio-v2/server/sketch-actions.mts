@@ -10,7 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import {
   changeSkipsModeChoice,
   type DiscardedPart,
@@ -91,9 +91,7 @@ export const SDK_PRODUCT = 'sdk';
 
 export const SDK_MERGED_DIR = 'merged-v2';
 
-/** The SDK checkout named by `STUDIO_V2_SDK`, whose `.ethlete/design/sdk/sketches` Studio shows as product `sdk`. */
-export const sdkRootOf = (env: Record<string, string | undefined> = process.env) =>
-  env['STUDIO_V2_SDK'] ? resolve(env['STUDIO_V2_SDK']) : null;
+export { sdkRootOf } from './sdk-checkouts.mts';
 
 export const sketchDirOf = (designRoot: string, product: string, sketch: string) =>
   join(designRoot, product, 'sketches', sketch);

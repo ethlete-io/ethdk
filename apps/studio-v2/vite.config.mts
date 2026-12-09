@@ -12,6 +12,7 @@ import { partCasesRoute } from './server/part-cases-route.mts';
 import { ownComponentIds } from './server/own-component-ids.mts';
 import { productFonts } from './server/product-fonts.mts';
 import { projectAssets } from './server/project-assets.mts';
+import { sdkCheckoutsRoute } from './server/sdk-checkouts-route.mts';
 import { sdkRootOf } from './server/sketch-actions.mts';
 import { sketchPartHosts, sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
 import { resolvesProductSdk, type SdkScope } from './src/app/sdk-scope.mts';
@@ -121,7 +122,8 @@ const sdkAliases = Object.entries(basePaths)
 const port = Number(process.env['STUDIO_V2_PORT'] ?? 4510);
 const projectCacheKey = createHash('sha256').update(projectRoot).digest('hex').slice(0, 12);
 const watchesProjectOnly = process.env['STUDIO_V2_WATCH'] === 'project';
-const watchedRoots = [projectRoot, sdkRootOf()].filter((path): path is string => path !== null);
+const sdkRoot = sdkRootOf();
+const watchedRoots = [projectRoot, sdkRoot].filter((path): path is string => path !== null);
 const outsideProject = (path: string) =>
   path.startsWith(workspaceRoot) && !watchedRoots.some((watched) => path.startsWith(watched));
 // Vite full-reloads the page on any changed tsconfig.json; the server rewrites this editor-only one on every sketch change.
@@ -135,12 +137,13 @@ export default defineConfig({
     projectSdk(),
     projectAssets(),
     productFonts(projectRoot),
-    sketchPartHosts(projectRoot),
-    withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot, sdkRootOf()),
-    sketchStore(projectRoot, sdkRootOf()),
+    sketchPartHosts(projectRoot, sdkRoot),
+    withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot, sdkRoot),
+    sketchStore(projectRoot, sdkRoot),
+    sdkCheckoutsRoute(projectRoot, sdkRoot),
     mergedPartUsersRoute(projectRoot),
     drawingSortRoute(projectRoot),
-    partCasesRoute({ project: projectRoot, sdk: sdkRootOf() }),
+    partCasesRoute({ project: projectRoot, sdk: sdkRoot }),
     ownComponentIds(),
   ],
   resolve: {

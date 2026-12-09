@@ -185,7 +185,7 @@ The project defaults to the current directory. A product is a folder under
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
   edit --product <p> --part <layer>/<name>
   sort --product <p> --sketch <id> --drawing <id> --to <destination>   (an old drawing of a page change; --to ${DESTINATION_USAGE})
-  sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs STUDIO_V2_SDK)
+  sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs an SDK checkout picked in Studio)
   rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
   rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
 
@@ -709,12 +709,12 @@ async function sdkChange({ designRoot, project, product, part, component }) {
   const sdkRoot = sdkRootOf();
   if (!sdkRoot)
     throw new Error(
-      'sdk-change needs STUDIO_V2_SDK, the path of the SDK checkout: start Studio and this tool with it set. ' +
+      'sdk-change needs an SDK checkout: the user picks one in Studio under "SDK-Checkouts". ' +
         'Without it, work the change in the product only.',
     );
   const sdkDesign = designRootOf(sdkRoot);
   if (!existsSync(join(sdkDesign, SDK_PRODUCT)))
-    throw new Error(`STUDIO_V2_SDK=${sdkRoot} has no .ethlete/design/${SDK_PRODUCT}: point it at the SDK checkout.`);
+    throw new Error(`The SDK checkout ${sdkRoot} has no .ethlete/design/${SDK_PRODUCT}: pick another one in Studio.`);
   if (product === SDK_PRODUCT) throw new Error('--product needs the product whose part uses the SDK component.');
   const merged = mergedNamesOf(designRoot, product).map((entry) => entry.part);
   if (!part || !merged.includes(part))
