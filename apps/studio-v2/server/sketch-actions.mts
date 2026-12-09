@@ -1147,6 +1147,7 @@ export const chooseSubSketchMode = (options: {
 
   const chosen: SketchJson = { ...json };
   delete chosen.wayOpen;
+  const staysReady = !!json.parent && json.status === 'ready' && !json.mode && mode === 'work-out';
 
   if (reopens && mode === 'work-out') {
     options.write(file, jsonText(chosen));
@@ -1210,7 +1211,7 @@ export const chooseSubSketchMode = (options: {
     ...chosen,
     mode,
     ...(options.byAgent && mode === 'work-out' && json.change ? { wayOpen: true as const } : {}),
-    status: 'in progress',
+    status: staysReady ? 'ready' : 'in progress',
     variantInfo: { ...json.variantInfo, ...Object.fromEntries(added.map((key) => [key, { round, note: '' }])) },
   };
 

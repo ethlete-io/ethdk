@@ -669,3 +669,21 @@ test('a page asks for its block list and then looks up each listed block, withou
   });
   assert.equal(readJson<SketchJson>(file).status, 'ready');
 });
+
+test('choosing the way of a ready sub-sketch with a keeps it ready', (context) => {
+  const { options, file, writeSketch, writeDirection } = sketchFixture(context);
+  writeSketch({
+    status: 'ready',
+    target: 'components/rating-badge',
+    parent: { sketch: 'seite', direction: 'a' },
+    variantInfo: { a: { round: 'r1' } },
+  });
+  writeDirection(
+    'a',
+    "@Component({ selector: 'et-variant-tomflix-suchleiste-a', template: '' }) export default class {}",
+  );
+
+  assert.deepEqual(chooseSubSketchMode({ ...options, mode: 'work-out', write: writeFileMaking }), { ok: true });
+  assert.equal(readJson<SketchJson>(file).status, 'ready');
+  assert.equal(readJson<SketchJson>(file).mode, 'work-out');
+});
