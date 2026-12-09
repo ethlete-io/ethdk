@@ -1,6 +1,7 @@
 import { Component, computed, inject, Injector, input, model, resource, ViewEncapsulation } from '@angular/core';
 import { FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
-import { axisChoicesOf, axisGridOf, AxisPick, defaultAxesOf } from './axis-rows.mjs';
+import { axisPickAfter, axisSelectsOf } from './axis-pick.mjs';
+import { axisChoicesOf, axisGridOf, AxisPick, AxisWidth, defaultAxesOf } from './axis-rows.mjs';
 import { DirectionCellComponent } from './direction-cell.component';
 import { loadDirection } from './direction-themes';
 import { GridCellDirective, GridRowHeadDirective, RoundGridComponent } from './round-grid.component';
@@ -13,7 +14,7 @@ import { DirectionSummary, SketchScope } from './sketch.types';
   template: `
     <div class="flex flex-col gap-space-4" data-axis-grid>
       <div class="flex flex-wrap gap-space-3">
-        @for (side of SIDES; track side.key) {
+        @for (side of selects(); track side.key) {
           <div class="w-60">
             <et-form-field size="sm">
               <et-select
@@ -49,6 +50,7 @@ import { DirectionSummary, SketchScope } from './sketch.types';
                 [sketchKey]="sketchKey()"
                 [fixedValues]="cell.fixedValues"
                 [fixedTheme]="cell.fixedTheme"
+                [frameWidth]="cell.fixedWidth"
                 [fixedInteraction]="interaction()"
                 class="[&_[data-direction-root]>:not(style)]:block [&_[data-direction-root]>:not(style)]:bg-[var(--et-surface-background-solid,var(--et-surface-background))] [&_[data-direction-root]>:not(style)]:p-space-3"
                 headless
@@ -76,13 +78,12 @@ export class AxisGridComponent {
   /** The rebuild scope: its interaction for every cell, and each input whose value differs between its base forms. */
   public scope = input<SketchScope | null>(null);
 
-  /** The picked axes; null starts with the first input as rows and the theme as columns. */
+  /** The product widths of a page work-out; two or more make the width an axis. */
+  public widths = input<AxisWidth[]>([]);
+
+  /** The picked axes; null starts with the width alone, else the first input as rows and the theme as columns. */
   public axes = model<AxisPick | null>(null);
 
-  protected readonly SIDES = [
-    { key: 'rows', label: 'Zeilen' },
-    { key: 'columns', label: 'Spalten' },
-  ] as const;
   protected loaded = resource({
     params: () => {
       const { entry, host, themes } = this.direction();
@@ -104,9 +105,11 @@ export class AxisGridComponent {
       loaded?.switches ?? null,
       loaded?.themes ?? null,
       this.scope()?.forms.map(({ inputs }) => inputs),
+      this.widths(),
     );
   });
   protected pick = computed<AxisPick | null>(() => this.axes() ?? defaultAxesOf(this.choices()));
+  protected selects = computed(() => axisSelectsOf(this.pick()));
   protected grid = computed(() => {
     const pick = this.pick();
 
@@ -127,10 +130,6 @@ export class AxisGridComponent {
 
     if (typeof value !== 'string' || !pick) return;
 
-    const other = side === 'rows' ? 'columns' : 'rows';
-
-    this.axes.set(
-      pick.columns && pick[other] === value ? { rows: pick.columns, columns: pick.rows } : { ...pick, [side]: value },
-    );
+    this.axes.set(axisPickAfter(pick, side, value));
   }
 }

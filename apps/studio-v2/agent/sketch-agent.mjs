@@ -1219,9 +1219,11 @@ async function addSketchWork(work, designRoot, name, sketch) {
     const asked = json.change.notes.map((id) => JSON.stringify(notes.get(id) ?? '')).join(', ');
     const picked = json.mode === 'work-out' ? json.direction?.variant : undefined;
     const importsMerged = subParts?.merged.length && !subParts.creates.length ? subParts.merged : [];
+    const pageAxes = json.mode === 'work-out' ? pageAxesTextOf(json) : '';
     work.set(
       `mode ${label} ${json.mode}${picked ? ` ${picked}` : ''}${json.sdkMerged ? ` sdk ${json.sdkMerged.at}` : ''}` +
-        (importsMerged.length ? ` sub-parts ${importsMerged.join(' ')}` : ''),
+        (importsMerged.length ? ` sub-parts ${importsMerged.join(' ')}` : '') +
+        (pageAxes && json.axes ? ` axes ${json.axes.rows} ${json.axes.columns ?? ''}`.trimEnd() : ''),
       (picked
         ? `Change ${label} mode work-out: the user picked direction ${picked}: work out only direction ${picked} ` +
           `in ${join(dir, picked)}${asked ? ` for the user's notes ${asked}` : ''}; draw no other direction. `
@@ -1234,7 +1236,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
               `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
               `(each starts as the merged ${json.change.part}) and run describe for each. `) +
         `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} ` +
-        `${newCaseHome ? `${newCaseHome} ` : ''}Studio ` +
+        `${newCaseHome ? `${newCaseHome} ` : ''}${pageAxes ? `${pageAxes} ` : ''}Studio ` +
         'shows the merged part before and the direction after side by side, and on ready lists only the ' +
         `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
         (json.waitsFor
@@ -1615,6 +1617,27 @@ function pageSwitchesOf(dir, json, sort) {
   const entry = join(dir, json.direction?.variant ?? 'a', DIRECTION_ENTRY);
   for (const [key, values] of Object.entries(declaredSwitchesOf(entry) ?? {})) add(key, values);
   return switches;
+}
+
+/**
+ * What the agent draws for the axes Studio fans a page change work-out out along: the user's pick, else the product
+ * width. Empty for a change of no page.
+ * @param {SketchJson} json
+ */
+function pageAxesTextOf(json) {
+  if (!json.change?.part.startsWith('pages/')) return '';
+  const axes = [json.axes?.rows ?? '@width', json.axes?.columns].filter(Boolean);
+  const names = axes.map((axis) =>
+    axis === '@width' ? 'the product width' : axis === '@theme' ? 'the theme' : `the switch ${axis}`,
+  );
+  const draws = axes.map((axis) =>
+    axis === '@width'
+      ? 'one cell per product width, so draw the page for every width with container queries'
+      : axis === '@theme'
+        ? 'draw every value in every product theme'
+        : `keep ${axis} in export const switches with every value it takes`,
+  );
+  return `Studio fans the page out along ${names.join(' and ')}: ${draws.join(', and ')}.`;
 }
 
 /**
