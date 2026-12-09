@@ -41,7 +41,7 @@ import {
   sketchDirOf,
   startRound,
   subdirectories,
-  subSketchDirectionSource,
+  subSketchPieceSource,
   withBoardSelector,
   writeFileMaking,
 } from '../server/sketch-actions.mts';
@@ -390,8 +390,8 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         !look
           ? emptyDirectionSource(directionSelectorOf(product, sketch, key))
           : pageSwitches
-            ? withSwitchesExport(subSketchDirectionSource(look, product, sketch, key), pageSwitches)
-            : subSketchDirectionSource(look, product, sketch, key),
+            ? withSwitchesExport(subSketchPieceSource(look, product, sketch, key, target), pageSwitches)
+            : subSketchPieceSource(look, product, sketch, key, target),
       );
     }
 
@@ -450,10 +450,16 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         `Cut a in ${join(sketchDir, 'a', DIRECTION_ENTRY)} down to ${target} at once (keep the parent's look, drop everything that is not this part) and run describe for a, before Tom sees the mode choice. ` +
         'Then Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c are copies of the cut-down a).',
     );
+    const piece = pieceOfDirection(sketchDir, 'a');
     console.log(
-      `In the parent's picked direction replace the inline markup of this part with @design/${layer}/${name}: ` +
-        `${PIECE_IMPORT_TEXT} The host then renders the child; every direction of the child keeps the piece's ` +
-        'class name and tag. Without that import the cell shows the child alone.',
+      piece
+        ? `In the parent's picked direction replace the inline markup of this part with the piece: add ` +
+            `\`import { ${piece.name} } from '@design/${layer}/${name}';\`, put ${piece.name} in its imports and ` +
+            `<${piece.selector} /> where the markup was. The host then renders the child; a already exports ` +
+            `${piece.name} with that tag, and every direction keeps both. Without that import the cell shows the child alone.`
+        : `In the parent's picked direction replace the inline markup of this part with @design/${layer}/${name}: ` +
+            `${PIECE_IMPORT_TEXT} The host then renders the child; every direction of the child keeps the piece's ` +
+            'class name and tag. Without that import the cell shows the child alone.',
     );
     if (pageSwitches)
       console.log(
@@ -1192,12 +1198,16 @@ async function openWork(options) {
  * @param {string} label
  * @param {string} target
  * @param {{ entry: string; importPath: string }} host
+ * @param {{ name: string; selector: string | null } | null} piece
  */
-function hostSwapTextOf(label, target, { entry, importPath }) {
+function hostSwapTextOf(label, target, { entry, importPath }, piece) {
   return (
     `Sub-sketch ${label}: its parent draws it inline. In ${entry} replace the inline markup of ${target} with ` +
-    `'${importPath}': ${PIECE_IMPORT_TEXT} Draw nothing else in the sub-sketch before that: wait hands out its ` +
-    'work once the parent imports it.'
+    `'${importPath}': ${PIECE_IMPORT_TEXT}` +
+    (piece?.selector
+      ? ` Here: \`import { ${piece.name} } from '${importPath}';\`, ${piece.name} in its imports, <${piece.selector} />.`
+      : '') +
+    ' Draw nothing else in the sub-sketch before that: wait hands out its work once the parent imports it.'
   );
 }
 
@@ -1276,7 +1286,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
   const containerText = changeContainerTextOf(json.change?.containers);
   const host = parentHostOf(designRoot, name, json);
   if (host && !host.importsChild) {
-    work.set(`host ${label} ${host.entry}`, hostSwapTextOf(label, json.target ?? '', host));
+    work.set(`host ${label} ${host.entry}`, hostSwapTextOf(label, json.target ?? '', host, pieceOfDirection(dir, 'a')));
     return;
   }
   const adaptText = adaptTextOf(label, dir, json);
@@ -1899,13 +1909,18 @@ async function sortDrawingCommand({ designRoot, product, sketch, drawing, to }) 
   );
 }
 
+/** @param {string} sketchDir @param {string} key */
+function pieceOfDirection(sketchDir, key) {
+  const file = join(sketchDir, key, DIRECTION_ENTRY);
+  return existsSync(file) ? namedPieceIn(file) : null;
+}
+
 /**
  * The sub-sketch line that keeps direction a's named piece in every direction, read from a's file; null without one.
  * @param {string} sketchDir
  */
 function keptPieceLineOf(sketchDir) {
-  const file = join(sketchDir, 'a', DIRECTION_ENTRY);
-  const piece = existsSync(file) ? namedPieceIn(file) : null;
+  const piece = pieceOfDirection(sketchDir, 'a');
   return piece
     ? `keep \`export class ${piece.name}\` and its selector ${piece.selector} in every direction: the parent imports them`
     : null;

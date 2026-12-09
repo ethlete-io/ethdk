@@ -20,7 +20,7 @@ import {
   partUserUpdatesOf,
   sdkImportPathOf,
 } from './merged-parts.mts';
-import { writeNamedPiece } from './named-piece.mts';
+import { pascalCaseOf, writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 import { productWidthsOf } from './product-widths.mts';
 import type { SketchScope } from '../src/app/sketch.types.ts';
@@ -223,6 +223,46 @@ export const subSketchDirectionSource = (
             .filter((name) => name && name !== 'ViewEncapsulation')
             .join(', ')} } from ${quote}@angular/core${quote};`,
       );
+};
+
+/** The tag of the named piece a sub-sketch of `part` exports, the same in every direction and after the merge. */
+export const pieceSelectorOf = (product: string, part: string) =>
+  `et-${product}-${basename(part)}`.replace(/[^a-z0-9-]/giu, '-').toLowerCase();
+
+export const pieceClassOf = (part: string) => pascalCaseOf(basename(part));
+
+/**
+ * A sub-sketch direction of `part`: the parent's look as the named piece the parent imports, shown by the board.
+ * A look that already exports a named class stays as `subSketchDirectionSource` gives it.
+ */
+export const subSketchPieceSource = (
+  look: { selector?: string; styles: string; source: string },
+  product: string,
+  sketch: string,
+  key: string,
+  part: string,
+) => {
+  const source = subSketchDirectionSource(look, product, sketch, key);
+  const board = directionSelectorOf(product, sketch, key);
+  const ownClass = /\bexport\s+default\s+class\s+[A-Za-z_$][\w$]*/u;
+
+  if (/\bexport\s+class\b/u.test(source) || !ownClass.test(source)) return source;
+
+  const selector = pieceSelectorOf(product, part);
+  const name = pieceClassOf(part);
+  const piece = source
+    .replace(new RegExp(`(?<![\\w-])${board}(?![\\w-])`, 'gu'), selector)
+    .replace(ownClass, `export class ${name}`);
+
+  return `${piece.trimEnd()}
+
+@Component({
+  selector: '${board}',
+  template: \`<${selector} />\`,
+  imports: [${name}],
+})
+export default class DirectionComponent {}
+`;
 };
 
 export const roundOf = (json: SketchJson, direction: string) =>
@@ -1062,7 +1102,9 @@ export const chooseSubSketchMode = (options: {
       if (json.parent) {
         options.write(
           join(sketchDir, key, 'direction.component.ts'),
-          subSketchDirectionSource(look, options.product, options.sketch, key),
+          /\bexport\s+class\b/u.test(look.source)
+            ? withBoardSelector(look.source, directionSelectorOf(options.product, options.sketch, key))
+            : subSketchDirectionSource(look, options.product, options.sketch, key),
         );
         continue;
       }

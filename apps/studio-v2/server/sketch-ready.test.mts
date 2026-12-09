@@ -531,3 +531,28 @@ test("a sub-sketch copy judges only the token lines it changed against its paren
       'Theme des Produkts nicht definiert.',
   });
 });
+
+test('a sub-sketch whose piece needs an input no switch sets is refused', (context) => {
+  const { options, writeSketch, writeDirection } = sketchFixture(context);
+  const piece = (inputs: string) =>
+    `import { Component, input } from '@angular/core';\n\n@Component({ selector: 'et-tomflix-suchleiste', template: '' })\n` +
+    `export class Suchleiste {\n  ${inputs}\n}\n\n` +
+    "@Component({ selector: 'et-variant-tomflix-suchleiste-a', template: '<et-tomflix-suchleiste />', imports: [Suchleiste] })\n" +
+    'export default class DirectionComponent {}\n';
+  const subSketch: SketchJson = {
+    status: 'in progress',
+    target: 'elements/suchleiste',
+    parent: { sketch: 'pages-start', direction: 'a' },
+  };
+  writeSketch(subSketch);
+  writeDirection('a', piece('public readonly query = input.required<string>();'));
+
+  const refused = markReady(options);
+  assert.equal(refused.ok, false);
+  assert.match('reason' in refused ? refused.reason : '', /Suchleiste braucht query, kein Schalter setzt es/u);
+
+  writeSketch(subSketch);
+  writeDirection('a', piece("public readonly query = input('');"));
+
+  assert.equal(markReady(options).ok, true);
+});

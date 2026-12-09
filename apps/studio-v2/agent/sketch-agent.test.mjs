@@ -990,9 +990,19 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   assert.deepEqual(Object.keys(json('elements-play-button').variantInfo), ['a']);
   assert.equal(
     entry('elements-play-button', 'a'),
-    parentSource.replaceAll('et-variant-kopfleiste-b', 'et-variant-tomflix-elements-play-button-a'),
+    `${parentSource
+      .replaceAll('et-variant-kopfleiste-b', 'et-tomflix-play-button')
+      .replace('export default class KopfleisteBComponent', 'export class PlayButton')
+      .trimEnd()}
+
+@Component({
+  selector: 'et-variant-tomflix-elements-play-button-a',
+  template: \`<et-tomflix-play-button />\`,
+  imports: [PlayButton],
+})
+export default class DirectionComponent {}
+`,
   );
-  assert.match(entry('elements-play-button', 'a'), /selector: 'et-variant-tomflix-elements-play-button-a'/u);
 
   const cutA = join(sketchDirOf(designRoot, product, 'elements-play-button'), 'a', DIRECTION_ENTRY);
   writeFileSync(cutA, `${readFileSync(cutA, 'utf8')}\n// cut down to the play button\n`);
@@ -1006,6 +1016,10 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
 
   assert.deepEqual(Object.keys(json('elements-play-button').variantInfo), ['a', 'b', 'c']);
   assert.match(entry('elements-play-button', 'c'), /selector: 'et-variant-tomflix-elements-play-button-c'/u);
+  assert.match(
+    entry('elements-play-button', 'c'),
+    /selector: 'et-tomflix-play-button'[\s\S]*export class PlayButton \{\}[\s\S]*imports: \[PlayButton\]/u,
+  );
   assert.ok(entry('elements-play-button', 'c').includes(parentStyles.trim().split('\n')[0]));
   assert.match(entry('elements-play-button', 'b'), /cut down to the play button/u);
   assert.match(entry('elements-play-button', 'c'), /cut down to the play button/u);
@@ -1038,6 +1052,13 @@ test('wait hands out the parent import swap first and the sub-sketch work once t
       `Sub-sketch tomflix/elements-play-button: its parent draws it inline. In ${parentEntry} replace the inline ` +
         "markup of elements/play-button with '@design/elements/play-button': import its named piece by name and " +
         'use the tag of that piece',
+    ),
+    inline.stdout,
+  );
+  assert.ok(
+    inline.stdout.includes(
+      "Here: `import { PlayButton } from '@design/elements/play-button';`, PlayButton in its imports, " +
+        '<et-tomflix-play-button />.',
     ),
     inline.stdout,
   );
@@ -2153,8 +2174,13 @@ test('create --parent finds the parent by part name, target or folder and hands 
   assert.doesNotMatch(missing.stderr, /picks a parent direction/u);
 
   const byTarget = succeeds(project, ...child('elements/header', 'play-button'));
-  const pieceImport = 'import its named piece by name and use the tag of that piece, never copy its markup; ';
-  assert.ok(byTarget.includes(`this part with @design/elements/play-button: ${pieceImport}`), byTarget);
+  assert.ok(
+    byTarget.includes(
+      "add `import { PlayButton } from '@design/elements/play-button';`, put PlayButton in its imports and " +
+        '<et-tomflix-play-button /> where the markup was.',
+    ),
+    byTarget,
+  );
   assert.doesNotMatch(byTarget, /<et-variant-tomflix-elements-play-button-a|child's selector/u);
   assert.ok(
     byTarget.includes(

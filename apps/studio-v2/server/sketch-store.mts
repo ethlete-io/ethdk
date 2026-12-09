@@ -53,6 +53,7 @@ import {
   mergedPartFileOf,
   importedPieceOf,
   mergedPartUsersOf,
+  namedPieceIn,
   partParentsOf,
   mergedSdkFileOf,
   partImportPathOf,
@@ -368,7 +369,9 @@ const sketchesOf = (
                 })),
                 piece,
               }
-            : {}),
+            : json.parent && existsSync(entry)
+              ? { piece: namedPieceIn(entry)?.name ?? null }
+              : {}),
           revision: state?.revisionOf(key) ?? 0,
           themes,
         };

@@ -27,7 +27,7 @@ const VOID_ELEMENTS = new Set(['area', 'br', 'col', 'embed', 'hr', 'img', 'input
 const INHERITED_PROPERTY = /^(?:color|font(?:-[\w-]+)?|line-height|letter-spacing|text-transform)$/u;
 const CUSTOM_ELEMENT = /<[a-z]+-[\w-]*|\set-[\w-]+/u;
 
-const pascalCaseOf = (name: string) =>
+export const pascalCaseOf = (name: string) =>
   name
     .split(/[^a-z0-9]+/iu)
     .filter(Boolean)

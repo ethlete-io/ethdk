@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf, usedPieceOf } from './merged-parts.mts';
+import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf, namedPieceIn, usedPieceOf } from './merged-parts.mts';
 import { switchesOfSource } from './page-drawings.mts';
 import { exportsThemes, productThemeEntriesOf, type ThemeVars } from './product-theme.mts';
 import { type DirectionFacts, runReadyChecks } from './ready-checks.mts';
@@ -132,7 +132,9 @@ export const markReady = (options: {
   const piece =
     json.change && json.target === json.change.part
       ? usedPieceOf(options.designRoot, options.product, json.change.part)
-      : null;
+      : json.parent && existsSync(join(sketchDir, 'a', 'direction.component.ts'))
+        ? (namedPieceIn(join(sketchDir, 'a', 'direction.component.ts'))?.name ?? null)
+        : null;
   const findings = runReadyChecks(directions, { mergedParts: parts, productHasTheme, piece });
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 
