@@ -943,8 +943,10 @@ test('a discarded sub-sketch reaches wait and open as one line to redraw the par
   assert.equal(woken.status, 0, woken.stderr);
   const line =
     'Discarded elements/search-capsule of tomflix/elements-kopfleiste: "Ich will gar keine Kapsel.". ' +
-    `Redraw the parent without it; for a replacement run node ${script} lookup --product tomflix <name> ` +
-    'before you create a new part.';
+    `Its job stays: before you draw anything in its place, run node ${script} lookup --product tomflix ` +
+    'icon-button button and propose the SDK control it prints that does that job, an icon button with an icon ' +
+    'when lookup offers one, never a new part, a text link or plain text. Then redraw the parent without it, ' +
+    'that control in its place.';
   assert.ok(woken.stdout.split('\n').includes(line), woken.stdout);
 
   const once = run(project, 'wait', '--once', '--product', product);
@@ -956,6 +958,36 @@ test('a discarded sub-sketch reaches wait and open as one line to redraw the par
   const open = succeeds(project, 'open', '--product', product);
   assert.match(open, /Discarded elements\/play-button of tomflix\/elements-kopfleiste: "Doch nicht\."/u);
   assert.match(open, /Parent tomflix\/elements-kopfleiste mode work-out: every sub-sketch is merged or discarded\./u);
+});
+
+test("a discard sends the agent to lookup for an SDK control that does the part's job before it draws", (t) => {
+  const { project, designRoot } = copyProject(t);
+  const write = writeFileMaking;
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
+  succeeds(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'elements',
+    '--name',
+    'search-capsule',
+    '--parent',
+    sketch,
+  );
+  const reason = 'Ich will gar keine Kapsel.';
+  assert.deepEqual(discardSketch({ designRoot, product, sketch: 'elements-search-capsule', reason, write }), {
+    ok: true,
+  });
+
+  const once = run(project, 'wait', '--once', '--product', product);
+  const line = once.stdout.split('\n').find((text) => text.startsWith('Discarded elements/search-capsule')) ?? '';
+  const lookup = line.indexOf(`lookup --product ${product} icon-button button`);
+  assert.ok(lookup > -1 && lookup < line.indexOf('redraw'), line);
+  assert.match(line, /before you draw anything in its place/u);
+  assert.match(line, /propose the SDK control it prints that does that job/u);
+  assert.doesNotMatch(line, /before you create a new part/u);
 });
 
 function seedSdkPart(t, { base = '@ethlete/components' } = {}) {

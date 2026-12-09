@@ -1066,8 +1066,10 @@ function addSketchWork(work, designRoot, name, sketch) {
     for (const { name: part, reason, at } of json.discarded ?? [])
       work.set(
         `discarded ${label} ${part} ${at}`,
-        `Discarded ${part} of ${label}: ${JSON.stringify(reason)}. Redraw the parent without it; for a replacement ` +
-          `run node ${scriptPath} lookup --product ${name} <name> before you create a new part.`,
+        `Discarded ${part} of ${label}: ${JSON.stringify(reason)}. Its job stays: before you draw anything in ` +
+          `its place, run node ${scriptPath} lookup --product ${name} icon-button button and propose the SDK ` +
+          'control it prints that does that job, an icon button with an icon when lookup offers one, never a new ' +
+          'part, a text link or plain text. Then redraw the parent without it, that control in its place.',
       );
 
   if (json.direction && json.blocks?.length && !json.parent && !json.change) {
