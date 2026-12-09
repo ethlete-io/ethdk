@@ -126,9 +126,16 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
     },
 
     async changed(file: string) {
-      if (!existsSync(file)) return;
-
       const [product, area, id, inner, ...rest] = relative(options.designRoot, file).split(sep);
+
+      if (!existsSync(file)) {
+        if (product && area === 'sketches' && id && !inner) {
+          sketches.delete(`${product}/${id}`);
+          targets.delete(`${product}/${id}`);
+        }
+
+        return;
+      }
 
       if (!product || !area || !id) return;
 
@@ -190,10 +197,12 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         return;
       }
 
-      if (!DIRECTION_KEY.test(inner) || rest.length === 0 || isOwn(file)) return;
+      if (!DIRECTION_KEY.test(inner) || rest.length === 0) return;
 
-      push(progress, `zeichnet ${inner}`, inner);
-      if (progress.isReady) progress.drawsAfterReady = true;
+      if (!isOwn(file)) {
+        push(progress, `zeichnet ${inner}`, inner);
+        if (progress.isReady) progress.drawsAfterReady = true;
+      }
 
       const entry = join(options.designRoot, product, area, id, inner, 'direction.component.ts');
       const compiles = existsSync(entry) ? await options.compiles(entry) : true;

@@ -177,3 +177,53 @@ test('a sketch.json write after a direction drawn past ready keeps "zeichnet c" 
     rmSync(projectRoot, { recursive: true, force: true });
   }
 });
+
+test('a direction the tool copies is red when it does not compile', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'components-card');
+  const entry = join(sketchDir, 'd', 'direction.component.ts');
+  const content = 'export default class D { broken: number = "a"; }';
+  const progress = sketchProgress({ designRoot, compiles: (file) => Promise.resolve(file !== entry) });
+
+  try {
+    mkdirSync(join(sketchDir, 'd'), { recursive: true });
+    progress.own(entry, content);
+    writeFileSync(entry, content);
+    await progress.changed(entry);
+
+    assert.equal(progress.stateOf('saitenatelier', 'components-card').isRed('d'), true);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
+});
+
+test('a new sketch with the id of a removed one starts without its steps and red directions', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'components-card');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const entry = join(sketchDir, 'c', 'direction.component.ts');
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(false) });
+  const stateOf = () => progress.stateOf('saitenatelier', 'components-card');
+
+  try {
+    mkdirSync(join(sketchDir, 'c'), { recursive: true });
+    writeFileSync(entry, 'export default class C { broken: number = "a"; }');
+    await progress.changed(entry);
+    assert.equal(stateOf().isRed('c'), true);
+
+    rmSync(sketchDir, { recursive: true, force: true });
+    await progress.changed(sketchDir);
+
+    const content = JSON.stringify({ status: 'in progress', target: 'components/card', variantInfo: {} });
+
+    mkdirSync(sketchDir, { recursive: true });
+    progress.own(sketchFile, content);
+    writeFileSync(sketchFile, content);
+    await progress.changed(sketchFile);
+
+    assert.equal(stateOf().isRed('c'), false);
+    assert.deepEqual(stateOf().steps, []);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
+});

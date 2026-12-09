@@ -835,7 +835,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     server.watcher.on('add', onFile);
     server.watcher.on('change', onFile);
     server.watcher.on('unlink', (file) => isDesignFile(file) && announce());
-    server.watcher.on('unlinkDir', (dir) => isDesignFile(dir) && announce());
+    server.watcher.on('unlinkDir', onFile);
 
     server.middlewares.use('/api/design', (_req, res) =>
       sendJson(res, 200, readDesign(projectRoot, progress, sdkRoot, sdkProgress ?? progress)),
