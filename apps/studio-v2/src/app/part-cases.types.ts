@@ -13,6 +13,16 @@ export type PartCase = {
 };
 export type PartCaseNote = { id: string; theme: PartTheme; note: NoteSummary };
 export type PartCaseDrawing = { body: string; styles: string };
+export type RebuildTarget = { inputs: SwitchValues; interaction: string; theme: PartTheme };
+export type RebuildVerdict = 'unchanged' | 'changed' | 'unknown';
+export type RebuildVerdictEntry = { verdict: RebuildVerdict; reason: string | null };
+export type RebuildPair = {
+  id: string;
+  before: RebuildTarget | null;
+  after: RebuildTarget | null;
+  problems: string[];
+} & RebuildVerdictEntry;
+export type RebuildView = { note: string; revision: number; after: string; pairs: RebuildPair[] };
 export type PartCasesReply = {
   product: string;
   part: string;
@@ -22,6 +32,7 @@ export type PartCasesReply = {
   themeEntries: string[];
   notes: PartCaseNote[];
   drawings?: Record<string, PartCaseDrawing>;
+  rebuild?: RebuildView | null;
 };
 export type PartCatalogueReply = { consumers: string[]; parts: PartSummary[] };
 export type PartCaseNoteBody = {

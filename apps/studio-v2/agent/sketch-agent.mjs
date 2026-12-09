@@ -54,7 +54,7 @@ import {
 } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 import { caseContextOf, caseTextOf, sdkCaseNotesFor } from '../server/part-cases.mts';
-import { beginRebuild, publishRebuild, rebuildStateOf } from '../server/part-rebuild.mts';
+import { beginRebuild, publishRebuild, rebuildStateOf, writeRebuildVerdicts } from '../server/part-rebuild.mts';
 import {
   buildsOnSdk,
   hasSdkComponents,
@@ -71,7 +71,7 @@ import {
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
-import { cellPicturesOf } from '../server/cell-picture.mts';
+import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
@@ -837,7 +837,7 @@ function rebuildStepOf(designRoot, owner, part, note) {
 }
 
 /** @param {{ designRoot: string; product: string; part?: string; note?: string; publish?: string }} options */
-function rebuildPart({ designRoot, product, part, note, publish }) {
+async function rebuildPart({ designRoot, product, part, note, publish }) {
   if (!part || !/^[\w.-]+\/[\w.-]+$/u.test(part)) throw new Error('--part needs <layer>/<name>.');
   requireName('note', note);
   const id = /** @type {string} */ (note);
@@ -851,10 +851,27 @@ function rebuildPart({ designRoot, product, part, note, publish }) {
         `The rebuild map has ${result.problems.length} problem(s): fix them and run ${command} --publish ${publish} again.`,
       );
     }
+    const { revision, cases, consumer } = result.rebuild;
     console.log(
-      `Published revision ${result.rebuild.revision} of the rebuild of ${product}/${part} in ${result.file}: ` +
-        `${result.rebuild.cases.length} old cases mapped.`,
+      `Published revision ${revision} of the rebuild of ${product}/${part} in ${result.file}: ` +
+        `${cases.length} old cases mapped.`,
     );
+    const verdicts = await rebuildVerdictsOf(
+      designRootOf(consumer.project),
+      { owner: product, part, consumer: consumer.product },
+      revision,
+      cases.map(({ id }) => id),
+    );
+    if (writeRebuildVerdicts(designRoot, product, id, revision, verdicts)) {
+      const entries = Object.values(verdicts);
+      const count = (/** @type {string} */ verdict) => entries.filter((entry) => entry.verdict === verdict).length;
+      const reasons = [...new Set(entries.flatMap(({ reason }) => (reason ? [reason] : [])))];
+      console.log(
+        `Studio compared every pair: ${count('unchanged')} unchanged, ${count('changed')} changed, ` +
+          `${count('unknown')} unknown${reasons.length ? ` (${reasons.slice(0, 3).join('; ')})` : ''}. ` +
+          'Tom sees them before round 1; no verdict blocks a step.',
+      );
+    }
     console.log('Next: keep wait running in the background.');
     return;
   }
@@ -1609,7 +1626,7 @@ async function main(argv) {
       await markSketchReady(/** @type {ReadyOptions} */ (options));
       break;
     case 'rebuild':
-      rebuildPart(/** @type {Parameters<typeof rebuildPart>[0]} */ (options));
+      await rebuildPart(/** @type {Parameters<typeof rebuildPart>[0]} */ (options));
       break;
   }
 }

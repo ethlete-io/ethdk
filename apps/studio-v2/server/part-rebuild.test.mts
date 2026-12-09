@@ -6,7 +6,15 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { rebuildDirOf, writeCaseNote } from './part-cases.mts';
-import { beginRebuild, inputNamesOf, publishRebuild, readPublishedRebuild, rebuildStateOf } from './part-rebuild.mts';
+import {
+  beginRebuild,
+  inputNamesOf,
+  publishRebuild,
+  readPublishedRebuild,
+  rebuildStateOf,
+  rebuildViewOf,
+  writeRebuildVerdicts,
+} from './part-rebuild.mts';
 import { designRootOf } from './sketch-actions.mts';
 
 const agent = join(dirname(fileURLToPath(import.meta.url)), '..', 'agent', 'sketch-agent.mjs');
@@ -143,6 +151,45 @@ test('publish maps every old case to new inputs and theme in an immutable revisi
   assert.equal(rebuildStateOf(sdkDesign, 'sdk', note).kind, 'published');
   assert.equal(readPublishedRebuild(sdkDesign, 'sdk', note)?.revision, 2);
   assert.equal(readFileSync(join(dir, 'revisions', '1', 'after', 'direction.component.ts'), 'utf8'), afterSource);
+});
+
+test('the pair view keeps the verdicts of the published revision only and shows each problem on its row', (t) => {
+  const { project, sdk, sdkDesign, note, write } = fixture(t);
+  const draft = beginRebuild(sdk, sdkDesign, 'sdk', part, note);
+  write(draft.after, afterSource);
+  write(draft.map, fullMap);
+  const consumer = { project, product: 'example' };
+  const viewOf = () => rebuildViewOf(sdkDesign, 'sdk', part, [note], consumer, cases);
+  assert.ok(publishRebuild(sdkDesign, 'sdk', part, note, draft.map).ok);
+  assert.deepEqual(
+    viewOf()?.pairs.map(({ verdict }) => verdict),
+    ['unknown', 'unknown', 'unknown'],
+  );
+
+  const changed = { verdict: 'changed' as const, reason: null };
+  assert.ok(writeRebuildVerdicts(sdkDesign, 'sdk', note, 1, { 'filled-rest': changed }));
+  assert.equal(viewOf()?.pairs[0]?.verdict, 'changed');
+  assert.ok(publishRebuild(sdkDesign, 'sdk', part, note, draft.map).ok);
+  assert.equal(writeRebuildVerdicts(sdkDesign, 'sdk', note, 1, { 'filled-rest': changed }), false);
+  assert.equal(viewOf()?.revision, 2);
+  assert.equal(viewOf()?.pairs[0]?.verdict, 'unknown');
+
+  write(
+    join(rebuildDirOf(sdkDesign, 'sdk', note), 'revisions', '2', 'after', 'direction.component.ts'),
+    afterSource.replace('loading = input', 'busy = input'),
+  );
+  const added = { ...base, id: 'ghost-rest', inputs: { variant: 'ghost' } };
+  const view = rebuildViewOf(sdkDesign, 'sdk', part, [note], consumer, [...cases, added]);
+  assert.deepEqual(
+    view?.pairs.map(({ id, verdict, problems, after }) => [id, verdict, problems.length, !!after]),
+    [
+      ['filled-rest', 'unknown', 1, true],
+      ['danger-rest', 'unknown', 1, true],
+      ['tonal-focus', 'unknown', 1, true],
+      ['ghost-rest', 'unknown', 1, false],
+    ],
+  );
+  assert.equal(rebuildViewOf(sdkDesign, 'sdk', part, [note], { project, product: 'other' }, cases), null);
 });
 
 test('wait points a cell note to the rebuild, then to its draft, then to the published revision', (t) => {

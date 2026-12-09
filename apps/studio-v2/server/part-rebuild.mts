@@ -1,6 +1,13 @@
 import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import type { PartCase, PartTheme, PartThemeChoices } from '../src/app/part-cases.types.ts';
+import { dirname, join, resolve } from 'node:path';
+import type {
+  PartCase,
+  PartTheme,
+  PartThemeChoices,
+  RebuildPair,
+  RebuildVerdictEntry,
+  RebuildView,
+} from '../src/app/part-cases.types.ts';
 import {
   caseContextOf,
   partCaseSourceOf,
@@ -31,8 +38,12 @@ export type RebuildState =
   | { kind: 'published'; dir: string; file: string; revision: number };
 type MapEntry = { inputs?: unknown; interaction?: unknown; theme?: unknown };
 
+type VerdictFile = { revision: number; verdicts: Record<string, RebuildVerdictEntry> };
+
 const MAP = 'map.json';
 const REBUILD = 'rebuild.json';
+const VERDICTS = 'verdicts.json';
+const NOT_COMPARED: RebuildVerdictEntry = { verdict: 'unknown', reason: 'Noch nicht verglichen.' };
 
 export const rebuildStateOf = (designRoot: string, owner: string, note: string): RebuildState => {
   const dir = rebuildDirOf(designRoot, owner, note);
@@ -208,4 +219,82 @@ export const publishRebuild = (
   writeFileMaking(join(dir, REBUILD), `${JSON.stringify(rebuild, null, 2)}\n`);
 
   return { ok: true as const, file: join(dir, REBUILD), rebuild };
+};
+
+const verdictsFileOf = (dir: string, revision: number) => join(dir, 'revisions', String(revision), VERDICTS);
+
+/** Saves the verdicts of one published revision; returns false when a newer revision replaced it meanwhile. */
+export const writeRebuildVerdicts = (
+  designRoot: string,
+  owner: string,
+  note: string,
+  revision: number,
+  verdicts: Record<string, RebuildVerdictEntry>,
+) => {
+  if (readPublishedRebuild(designRoot, owner, note)?.revision !== revision) return false;
+
+  const file: VerdictFile = { revision, verdicts };
+  writeFileMaking(
+    verdictsFileOf(rebuildDirOf(designRoot, owner, note), revision),
+    `${JSON.stringify(file, null, 2)}\n`,
+  );
+
+  return true;
+};
+
+const verdictsOf = (dir: string, revision: number) => {
+  const file = verdictsFileOf(dir, revision);
+  const saved = existsSync(file) ? readJson<VerdictFile>(file) : null;
+
+  return saved?.revision === revision ? saved.verdicts : {};
+};
+
+/**
+ * The newest published rebuild of `part` among the open `notes` for this consumer, one pair per old case, plus a row
+ * for each current case the rebuild does not map.
+ */
+export const rebuildViewOf = (
+  designRoot: string,
+  owner: string,
+  part: string,
+  notes: string[],
+  consumer: { project: string; product: string },
+  cases: PartCase[],
+): RebuildView | null => {
+  const rebuild = notes
+    .map((note) => readPublishedRebuild(designRoot, owner, note))
+    .filter(
+      (found): found is PublishedRebuild =>
+        found?.part === part &&
+        found.consumer.project === resolve(consumer.project) &&
+        found.consumer.product === consumer.product,
+    )
+    .sort((first, second) => second.publishedAt.localeCompare(first.publishedAt))[0];
+  if (!rebuild) return null;
+
+  const dir = rebuildDirOf(designRoot, owner, rebuild.note);
+  const after = join(dir, rebuild.after);
+  const inputs = new Set(existsSync(after) ? inputNamesOf(readFileSync(after, 'utf8')) : []);
+  const verdicts = verdictsOf(dir, rebuild.revision);
+  const mapped = new Set(rebuild.cases.map(({ id }) => id));
+  const pairs = rebuild.cases.map(({ id, before, after: target }): RebuildPair => {
+    const problems = Object.keys(target.inputs)
+      .filter((key) => !inputs.has(key))
+      .map((key) => `Die Eingabe ${key} gibt es im neuen Board nicht.`);
+    const verdict = verdicts[id] ?? NOT_COMPARED;
+
+    return { id, before, after: target, problems, ...(problems.length ? { ...verdict, verdict: 'unknown' } : verdict) };
+  });
+  const unmapped = cases
+    .filter(({ id }) => !mapped.has(id))
+    .map(({ id, inputs: values, interaction, theme }): RebuildPair => ({
+      id,
+      before: { inputs: values, interaction, theme },
+      after: null,
+      problems: ['Der Neuaufbau ordnet diesen Fall nicht zu.'],
+      verdict: 'unknown',
+      reason: null,
+    }));
+
+  return { note: rebuild.note, revision: rebuild.revision, after, pairs: [...pairs, ...unmapped] };
 };

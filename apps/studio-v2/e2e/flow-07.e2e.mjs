@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { designRootOf, readJson, subdirectories } from '../server/sketch-actions.mts';
 
-const caseName = 'cell note keeps case and theme';
+const noteCase = 'cell note keeps case and theme';
+const rebuildCase = 'all legacy pairs appear before round 1';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && values.case !== caseName) throw new Error(`Unknown Flow 07 case: ${values.case}`);
+if (values.case && ![noteCase, rebuildCase].includes(values.case))
+  throw new Error(`Unknown Flow 07 case: ${values.case}`);
+const runs = (name) => !values.case || values.case === name;
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v2-flow07-'));
 const project = join(root, 'consumer');
@@ -21,6 +24,21 @@ const surface = 'dark-elevated';
 const theme = { surface, color: null };
 const button = 'components/button';
 const chip = 'components/genre-chip';
+const toggle = 'components/toggle';
+const agent = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url));
+const variants = ['filled', 'tonal', 'outline', 'text', 'danger'];
+const states = ['rest', 'hover', 'focus-visible', 'active', 'disabled', 'loading', 'pressed'];
+const sizes = ['sm', 'md'];
+const legacyCases = variants.flatMap((variant) =>
+  states.flatMap((state) =>
+    sizes.flatMap((size) => {
+      const id = `${variant}-${state}-${size}`;
+      if (state === 'pressed' && size === 'sm') return [];
+
+      return [{ id, row: variant, column: `${state} ${size}`, inputs: { label: id }, interaction: 'rest', theme }];
+    }),
+  ),
+);
 
 const write = (dir, file, value) => {
   mkdirSync(dir, { recursive: true });
@@ -54,20 +72,21 @@ const seed = () => {
   const local = join(design, product);
   const external = join(designRootOf(sdk), 'sdk');
   write(design, 'config.json', {
-    products: { [product]: { base: '@ethlete/components', themes: { surface: [surface] } } },
+    products: { [product]: { base: '@ethlete/components', themes: { surface: [surface], color: ['error'] } } },
   });
   write(local, 'merged.json', { [chip]: { variant: 'a' } });
-  write(external, 'merged-v2.json', { [button]: { variant: 'a' } });
+  write(external, 'merged-v2.json', { [button]: { variant: 'a' }, [toggle]: { variant: 'a' } });
   seedBoard(local, chip, 'comedy-focus', 'comedy-rest');
   seedBoard(join(external, 'merged-v2'), button, 'tonal-focus-visible', 'tonal-rest');
+  seedBoard(join(external, 'merged-v2'), toggle, 'unused', 'unused-rest');
+  write(join(external, 'merged-v2', toggle), 'cases.json', legacyCases);
 };
 
 const wait = (consumer = product, from = project) =>
-  execFileSync(
-    process.execPath,
-    [fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url)), 'wait', '--once', '--product', consumer],
-    { cwd: from, encoding: 'utf8' },
-  );
+  execFileSync(process.execPath, [agent, 'wait', '--once', '--product', consumer], { cwd: from, encoding: 'utf8' });
+
+const runAgent = async (...args) =>
+  (await promisify(execFile)(process.execPath, [agent, ...args], { cwd: project, encoding: 'utf8' })).stdout;
 
 const playCase = async (page, base, { owner, part, caseId, note }) => {
   const dir = join(designRootOf(owner === 'sdk' ? sdk : project), owner);
@@ -98,6 +117,93 @@ const playCase = async (page, base, { owner, part, caseId, note }) => {
   assert.deepEqual(subdirectories(sketches), before);
 };
 
+const playRebuild = async (page, base) => {
+  const dir = join(designRootOf(sdk), 'sdk');
+  const sketches = subdirectories(join(dir, 'sketches'));
+  const noteText = 'tonal im Fokus zu schwach';
+  await page.goto(base);
+  const saved = await page.evaluate(
+    (body) =>
+      fetch('/api/part-case-note', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }).then((reply) => reply.json()),
+    { product: 'sdk', part: toggle, consumer: product, caseId: 'tonal-focus-visible-md', theme, text: noteText },
+  );
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  const note = saved.id;
+  await runAgent('rebuild', '--product', 'sdk', '--part', toggle, '--note', note);
+  const draft = join(dir, 'rebuilds', note);
+  write(
+    join(draft, 'after'),
+    'direction.component.ts',
+    `import { Component, input } from '@angular/core';
+@Component({ selector: 'et-toggle-rebuild', template: '<span>{{ label() }}</span>' })
+export default class ToggleRebuild { readonly variant = input('filled'); readonly label = input('Default'); }
+`,
+  );
+  const changed = 'tonal-rest-md';
+  const danger = 'danger-rest-md';
+  const map = Object.fromEntries(
+    legacyCases.map(({ id, row, inputs, interaction }) => [
+      id,
+      {
+        inputs: { variant: row, label: id === changed ? 'tonal, neu gebaut' : inputs.label },
+        interaction,
+        theme: id === danger ? { surface, color: 'error' } : theme,
+      },
+    ]),
+  );
+  write(root, 'map.json', map);
+  const published = await runAgent(
+    'rebuild',
+    '--product',
+    'sdk',
+    '--part',
+    toggle,
+    '--note',
+    note,
+    '--publish',
+    join(root, 'map.json'),
+  );
+  assert.match(published, /Published revision 1/u, published);
+
+  await page.goto(`${base}?consumer=${product}`);
+  await page.locator(`nav button[aria-label^="${toggle} · "]`).click();
+  const pairs = page.locator('[data-rebuild-case]');
+  await expect(pairs).toHaveCount(legacyCases.length);
+  const ids = await pairs.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-rebuild-case')));
+  assert.deepEqual(
+    ids,
+    legacyCases.map(({ id }) => id),
+  );
+  for (const { id } of legacyCases) {
+    const row = page.locator(`[data-rebuild-case="${id}"]`);
+    await expect(row.locator('[data-direction-root] span')).toHaveCount(2);
+    await expect(row).toHaveAttribute('data-verdict', /^(unchanged|changed|unknown)$/u);
+  }
+  await expect(page.locator(`[data-rebuild-case="${changed}"]`)).toHaveAttribute('data-verdict', 'changed');
+  await expect(page.locator('[data-rebuild-case="tonal-focus-visible-md"]')).toHaveAttribute(
+    'data-verdict',
+    'unchanged',
+  );
+  const dangerRow = page.locator(`[data-rebuild-case="${danger}"]`);
+  await expect(dangerRow.locator('[data-rebuild-side="after"] [data-rebuild-theme]')).toContainText('error');
+  await expect(dangerRow.locator('[data-rebuild-side="after"] [data-rebuild-inputs]')).toContainText('variant: danger');
+  await expect(page.locator('[data-round]')).toHaveCount(0);
+  assert.deepEqual(subdirectories(join(dir, 'sketches')), sketches);
+
+  write(join(dir, 'merged-v2', toggle), 'cases.json', [
+    ...legacyCases,
+    { id: 'ghost-rest', row: 'ghost', column: 'rest md', inputs: { label: 'ghost' }, interaction: 'rest', theme },
+  ]);
+  const ghost = page.locator('[data-rebuild-case="ghost-rest"]');
+  await expect(ghost).toHaveAttribute('data-verdict', 'unknown');
+  await expect(ghost.locator('[data-rebuild-problem]')).toHaveCount(1);
+  await expect(pairs).toHaveCount(legacyCases.length + 1);
+};
+
 let server;
 let browser;
 try {
@@ -115,20 +221,26 @@ try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
-  await playCase(page, base, {
-    owner: 'sdk',
-    part: button,
-    caseId: 'tonal-focus-visible',
-    note: 'tonal im Fokus zu schwach',
-  });
-  await playCase(page, base, {
-    owner: product,
-    part: chip,
-    caseId: 'comedy-focus',
-    note: 'Genre im Fokus deutlicher zeigen',
-  });
+  if (runs(noteCase)) {
+    await playCase(page, base, {
+      owner: 'sdk',
+      part: button,
+      caseId: 'tonal-focus-visible',
+      note: 'tonal im Fokus zu schwach',
+    });
+    await playCase(page, base, {
+      owner: product,
+      part: chip,
+      caseId: 'comedy-focus',
+      note: 'Genre im Fokus deutlicher zeigen',
+    });
+    console.log(`PASS ${noteCase}`);
+  }
+  if (runs(rebuildCase)) {
+    await playRebuild(page, base);
+    console.log(`PASS ${rebuildCase}`);
+  }
   assert.deepEqual(errors, []);
-  console.log(`PASS ${caseName}`);
 } finally {
   await browser?.close();
   await server?.close();

@@ -1,6 +1,7 @@
 import { Component, computed, input, output, ViewEncapsulation } from '@angular/core';
 import { DirectionCellComponent, DirectionNote } from './direction-cell.component';
 import { PartCasesReply, PartTheme, samePartTheme } from './part-cases.types';
+import { RebuildPairsComponent } from './rebuild-pairs.component';
 import { DirectionSummary } from './sketch.types';
 
 const THEME_KINDS = [
@@ -13,6 +14,7 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
 @Component({
   selector: 'et-part-matrix',
   template: `
+    <et-rebuild-pairs [matrix]="matrix()" [direction]="direction()" />
     <div class="mb-space-3 flex gap-space-3">
       @for (kind of THEME_KINDS; track kind.key) {
         @if (matrix().themes[kind.key].length) {
@@ -75,7 +77,7 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
     </table>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [DirectionCellComponent],
+  imports: [DirectionCellComponent, RebuildPairsComponent],
   host: { class: 'mb-space-4 block' },
 })
 export class PartMatrixComponent {

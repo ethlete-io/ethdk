@@ -15,6 +15,7 @@ import {
   registeredThemesOf,
   writeCaseNote,
 } from './part-cases.mts';
+import { rebuildViewOf } from './part-rebuild.mts';
 
 type LegacyDrawingBoard = LegacyBoard & {
   render: (inputs: Record<string, unknown>) => PartCaseDrawing | Promise<PartCaseDrawing>;
@@ -84,8 +85,24 @@ export const partCasesRoute = (roots: PartRoots): Plugin => ({
           );
         const { themes, themeEntries } = source;
         const notes = partCaseNotesOf(source.designRoot, address, roots.project);
+        const rebuild = rebuildViewOf(
+          source.designRoot,
+          address.product,
+          address.part,
+          notes.map(({ note }) => note.id),
+          { project: roots.project, product: address.consumer },
+          cases,
+        );
 
-        sendJson(res, 200, { ...address, cases, themes, themeEntries, notes, ...(drawings ? { drawings } : {}) });
+        sendJson(res, 200, {
+          ...address,
+          cases,
+          themes,
+          themeEntries,
+          notes,
+          rebuild,
+          ...(drawings ? { drawings } : {}),
+        });
       })().catch(next);
     });
 
