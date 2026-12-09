@@ -108,6 +108,12 @@ const playGrid = async (page, base, designRoot) => {
     }
 
   const phoneB = grid.locator('[data-grid-row="b"] et-direction-cell[data-width="phone"]');
+  // Tom 09.12.: a width cell's pick names its width.
+  await expect(phoneB.getByRole('button', { name: 'Für 390 wählen' }), 'the (b, phone) pick names 390').toHaveCount(1);
+  await expect(
+    grid.locator('[data-grid-row="b"]').getByRole('button', { name: 'Auswählen' }),
+    'only the row head of b reads Auswählen',
+  ).toHaveCount(1);
   await phoneB.getByRole('button', { name: 'Notiz zur Zelle' }).click();
   await phoneB.locator('[data-note-field]').fill(note);
   await phoneB.getByRole('button', { name: 'Notiz speichern' }).click();

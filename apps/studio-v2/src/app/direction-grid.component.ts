@@ -98,6 +98,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
             [frameHeight]="column.height ?? null"
             [picked]="picked() === row.key || widthPicks()[column.key] === row.key"
             [pickable]="widthPickable()"
+            [pickLabel]="column.width === null ? 'Auswählen' : 'Für ' + column.width + ' wählen'"
             [notes]="notesOf(row.key, column.key)"
             [noteLabel]="column.width === null ? 'Notiz zur Richtung' : 'Notiz zur Zelle'"
             [attr.data-width]="column.key"
