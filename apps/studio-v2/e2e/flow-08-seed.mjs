@@ -73,7 +73,7 @@ import { ${genreChip.name} } from '${genreChip.importPath}';
             <article class="catalog-film-row">
               <span class="catalog-poster"></span>
               <h2 class="catalog-film-title">{{ film }}</h2>
-              <${badge.selector} />
+              <span class="catalog-film-badge"><${badge.selector} /></span>
             </article>
           } @empty {
             <p class="catalog-message">Keine Filme gefunden.</p>
@@ -139,8 +139,9 @@ import { ${genreChip.name} } from '${genreChip.importPath}';
 
     .catalog-film-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 16px;
+      gap: 8px 16px;
       min-height: 64px;
       padding: 8px;
       border-radius: 8px;
@@ -159,9 +160,13 @@ import { ${genreChip.name} } from '${genreChip.importPath}';
     }
 
     .catalog-film-title {
-      flex: 1;
+      flex: 1 1 160px;
       margin: 0;
       font-size: 16px;
+    }
+
+    .catalog-film-badge {
+      flex-shrink: 0;
     }
 
     .catalog-message {

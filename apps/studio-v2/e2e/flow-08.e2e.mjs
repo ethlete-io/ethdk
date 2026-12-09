@@ -37,9 +37,34 @@ export class ${name} {}
 export default class ${name}Board {}
 `;
 
+const ratingBadge = `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-test-rating',
+  template: \`
+    <span class="badge">
+      <span class="star">★</span>
+      <span class="value">8,2</span>
+      <span class="max">/ 10</span>
+      <span class="count">12.480 Stimmen</span>
+    </span>
+  \`,
+  styles: \`
+    :host { display: contents; }
+    .badge { display: inline-flex; align-items: baseline; gap: 0.6rem; padding: 0.8rem 1.6rem; font-size: 1.8rem; line-height: 2.4rem; }
+    .max, .count { font-size: 1.3rem; }
+    .count { margin-left: 0.6rem; padding-left: 1rem; border-left: 1px solid; }
+  \`,
+})
+export class RatingBadge {}
+
+@Component({ selector: 'et-test-rating-board', imports: [RatingBadge], template: '<et-test-rating />' })
+export default class RatingBadgeBoard {}
+`;
+
 const seed = (project, designRoot) => {
   const pieces = {
-    'components/rating-badge': pieceBoard('et-test-rating', 'RatingBadge', '<span>8,5</span>'),
+    'components/rating-badge': ratingBadge,
     'components/genre-chip': pieceBoard('et-test-genre-chip', 'GenreChip', '<span>Drama</span>'),
   };
   for (const [part, source] of Object.entries(pieces)) {
@@ -118,6 +143,30 @@ const playMatrixWidths = async (base) => {
         assert.equal(Math.round(box?.width ?? 0), width, `${id}: the ${column} cell is ${width} px wide`);
         const line = await frame.locator('[data-screen-end]').evaluate((element) => element.offsetTop);
         assert.ok(Math.abs(line - height) <= 1, `${id}: the screen end sits at ${height}, got ${line}`);
+        if (column !== 'phone' || id === 'empty-phone') continue;
+        const badgeLines = await frame.locator('[data-direction-root] .badge').evaluateAll((badges) =>
+          badges.map((badge) => {
+            const texts = document.createTreeWalker(badge, NodeFilter.SHOW_TEXT);
+            const rects = [];
+            while (texts.nextNode()) {
+              const range = document.createRange();
+              range.selectNodeContents(texts.currentNode);
+              rects.push(...[...range.getClientRects()].filter(({ height }) => height > 0));
+            }
+            rects.sort((a, b) => a.top - b.top);
+            let lines = 0;
+            let bottom = -Infinity;
+            for (const rect of rects) {
+              if (rect.top >= bottom - 1) lines += 1;
+              bottom = Math.max(bottom, rect.bottom);
+            }
+            return lines;
+          }),
+        );
+        assert.ok(
+          badgeLines.length > 0 && badgeLines.every((lines) => lines === 1),
+          `${id}: every rating badge stays on one line, got ${JSON.stringify(badgeLines)}`,
+        );
       }
     }
     assert.deepEqual(errors, []);
