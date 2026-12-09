@@ -11,28 +11,36 @@ import { DirectionSummary, SketchScope } from './sketch.types';
     <div [style.grid-template-columns]="template()" class="grid items-start gap-space-2" data-scope-grid>
       <span></span>
       @for (direction of directions(); track direction.key) {
-        <div [attr.data-grid-col]="direction.key" class="flex items-center gap-space-2 px-space-3">
-          <span class="font-ui-medium text-ui-xs text-et-surface-text">Richtung {{ direction.key }}</span>
-          @if (picked() === direction.key) {
-            <span class="text-ui-xs text-et-surface-text-muted" data-picked>gewählt</span>
-          } @else if (pickable() && direction.entry) {
-            <button
-              (click)="choose.emit(direction.key)"
-              et-button
-              type="button"
-              size="sm"
-              variant="outline"
-              color="surface"
-            >
-              Auswählen
-            </button>
+        <div [attr.data-grid-col]="direction.key" class="flex max-w-64 flex-col gap-space-1 px-space-3">
+          <div class="flex items-center gap-space-2">
+            <span class="font-ui-medium text-ui-xs text-et-surface-text">Richtung {{ direction.key }}</span>
+            @if (picked() === direction.key) {
+              <span class="text-ui-xs text-et-surface-text-muted" data-picked>gewählt</span>
+            } @else if (pickable() && direction.entry) {
+              <button
+                (click)="choose.emit(direction.key)"
+                et-button
+                type="button"
+                size="sm"
+                variant="outline"
+                color="surface"
+              >
+                Auswählen
+              </button>
+            }
+          </div>
+          @if (direction.description; as description) {
+            <p class="m-0 text-ui-xs text-et-surface-text-muted" data-direction-description>{{ description }}</p>
+          }
+          @if (direction.cost; as cost) {
+            <p class="m-0 text-ui-xs text-et-surface-text-muted" data-direction-cost>Aufwand: {{ cost }}</p>
           }
         </div>
       }
       @for (row of rows(); track row.key) {
         <div [attr.data-scope-form]="row.key" class="col-span-full grid grid-cols-subgrid items-start">
           <span class="p-space-3 font-ui-medium text-ui-xs text-et-surface-text">{{ row.label }}</span>
-          @for (direction of directions(); track direction.key) {
+          @for (direction of cellDirections(); track direction.key) {
             <et-direction-cell
               [direction]="direction"
               [sketchKey]="sketchKey()"
@@ -58,6 +66,9 @@ export class ScopeGridComponent {
   public pickable = input(false);
   public choose = output<string>();
 
+  protected cellDirections = computed(() =>
+    this.directions().map((direction) => ({ ...direction, description: null, cost: null })),
+  );
   protected rows = computed(() => scopeRowsOf(this.scope()));
   protected template = computed(() => `max-content repeat(${Math.max(1, this.directions().length)}, max-content)`);
 }

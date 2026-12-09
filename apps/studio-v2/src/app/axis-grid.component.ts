@@ -38,6 +38,17 @@ import { DirectionSummary, SketchScope } from './sketch.types';
       } @else if (grid().problem; as problem) {
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-problem>{{ problem }}</p>
       } @else {
+        @let summary = direction();
+        @if (summary.description || summary.cost) {
+          <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted">
+            @if (summary.description; as description) {
+              <p class="m-0" data-direction-description>{{ description }}</p>
+            }
+            @if (summary.cost; as cost) {
+              <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
+            }
+          </div>
+        }
         <et-round-grid [rows]="grid().rows" [columns]="grid().columns">
           <ng-template let-row etGridRowHead>
             <span class="p-space-3 font-ui-medium text-ui-xs text-et-surface-text" data-axis-row>{{ row.label }}</span>
@@ -46,7 +57,7 @@ import { DirectionSummary, SketchScope } from './sketch.types';
             @let cell = cellOf(row.key, column.key);
             @if (cell) {
               <et-direction-cell
-                [direction]="direction()"
+                [direction]="cellDirection()"
                 [sketchKey]="sketchKey()"
                 [fixedValues]="cell.fixedValues"
                 [fixedTheme]="cell.fixedTheme"
@@ -83,6 +94,8 @@ export class AxisGridComponent {
 
   /** The picked axes; null starts with the width alone, else the first input as rows and the theme as columns. */
   public axes = model<AxisPick | null>(null);
+
+  protected cellDirection = computed(() => ({ ...this.direction(), description: null, cost: null }));
 
   private source = computed(
     () => {

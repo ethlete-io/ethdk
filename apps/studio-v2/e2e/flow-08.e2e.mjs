@@ -221,6 +221,8 @@ const checkFanCells = async (fan) => {
   await expect
     .poll(() => frames.evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().width))))
     .toEqual([presets.phone.width, presets.desktop.width]);
+  await expect(fan.locator('[data-direction-description]')).toHaveText('Die Seite in jeder Breite');
+  await expect(fan.locator('[data-direction-cost]')).toHaveText('Aufwand: Gering');
 };
 
 const playFan = async (url) => {
@@ -252,11 +254,6 @@ const playFan = async (url) => {
     await select.click();
     await tab.getByRole('option', { name: 'Breite' }).click();
     assert.equal((await back).postDataJSON().rows, '@width');
-    agent(
-      'describe',
-      ...['--product', product, '--sketch', pageSketch, '--direction', 'a'],
-      ...['--description', 'Die Seite in jeder Breite', '--cost', 'Gering'],
-    );
     agent('ready', '--product', product, '--sketch', pageSketch);
     await tab.reload();
     const readyFan = tab.locator('[data-change-ready] [data-ready-fan]');
@@ -352,6 +349,11 @@ try {
     appendFileSync(
       join(designRoot, product, 'sketches', pageSketch, 'a', 'direction.component.ts'),
       `\nexport const switches = { state: ${JSON.stringify(pageStates)} } as const;\n`,
+    );
+    agent(
+      'describe',
+      ...['--product', product, '--sketch', pageSketch, '--direction', 'a'],
+      ...['--description', 'Die Seite in jeder Breite', '--cost', 'Gering'],
     );
     await playFan(`http://127.0.0.1:${port}/#${product}/${pageSketch}`);
   }
