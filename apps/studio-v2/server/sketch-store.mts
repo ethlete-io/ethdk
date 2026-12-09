@@ -1005,7 +1005,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
 
       if (result.ok && part) {
         try {
-          markUsersChecking(designRoot, product, part, write, pending);
+          markUsersChecking(designRoot, product, part, write, pending, json?.parent?.sketch);
         } catch (error) {
           const hints = [`Merge geschrieben. Prüfen der nutzenden Skizzen fehlgeschlagen: ${String(error)}`];
 

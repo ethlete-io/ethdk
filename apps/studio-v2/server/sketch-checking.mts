@@ -168,7 +168,7 @@ export const mergedChangeTextOf = (sketchDir: string, json: SketchJson) => {
  * Sets every ready open sketch of `product` that uses merged `mergedPart`, directly or through other merged parts,
  * to status 'checking', records the part in `checkingFor` and keeps a copy of its merging direction as the before of
  * the adaptation. A sketch already checking adds the part to `checkingFor.also` and keeps its before on the oldest
- * base. Returns the ids of the sketches it changed.
+ * base. Skips the sketch `except`. Returns the ids of the sketches it changed.
  */
 export const markUsersChecking = (
   designRoot: string,
@@ -176,6 +176,7 @@ export const markUsersChecking = (
   mergedPart: string,
   write: (file: string, content: string) => void = writeFileSync,
   pending?: PendingMerge | null,
+  except?: string,
 ) => {
   const diff = pending ? partDiffOf(pending) : '';
   const oldBase = pending
@@ -188,6 +189,8 @@ export const markUsersChecking = (
     : null;
 
   const changed = sketchUsersOf(designRoot, product, mergedPart).flatMap(({ sketch }) => {
+    if (sketch === except) return [];
+
     const sketchDir = sketchDirOf(designRoot, product, sketch);
     const file = join(sketchDir, 'sketch.json');
     const json = readJson<SketchJson>(file);

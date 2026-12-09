@@ -208,7 +208,7 @@ test('after a discard lookup offers no sub-sketch, and the merge keeps the reaso
   );
 });
 
-const mergeLastChild = (designRoot: string, importsChild: boolean) => {
+const readyLastChild = (designRoot: string, importsChild: boolean) => {
   const parentFile = join(sketchDirOf(designRoot, product, parent), 'sketch.json');
   write(parentFile, JSON.stringify({ ...readJson<SketchJson>(parentFile), status: 'ready' }));
   write(
@@ -227,6 +227,12 @@ const mergeLastChild = (designRoot: string, importsChild: boolean) => {
     }),
   );
 
+  return child;
+};
+
+const mergeLastChild = (designRoot: string, importsChild: boolean) => {
+  const child = readyLastChild(designRoot, importsChild);
+
   assert.deepEqual(mergeSketch({ designRoot, product, sketch: child, isRed: () => false, write }), { ok: true });
 
   return parentJson(designRoot);
@@ -244,4 +250,34 @@ test('merging the last sub-sketch works the page out when its picked direction d
   const { designRoot } = projectWithSubSketches(context, 'search-capsule');
 
   assert.equal(mergeLastChild(designRoot, false).status, 'in progress');
+});
+
+test('POST /api/merge of the last sub-sketch keeps a ready page ready that imports the part', async (context) => {
+  const { project, designRoot } = projectWithSubSketches(context, 'search-capsule');
+  const child = readyLastChild(designRoot, true);
+
+  const server = await createServer({
+    root: project,
+    configFile: false,
+    logLevel: 'silent',
+    server: { middlewareMode: true, watch: null },
+    appType: 'custom',
+    plugins: [sketchStore(project)],
+  });
+  context.after(() => server.close());
+
+  const http = createHttpServer(server.middlewares);
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+  context.after(() => http.close());
+  const { port } = http.address() as AddressInfo;
+
+  const response = await fetch(`http://127.0.0.1:${port}/api/merge`, {
+    method: 'POST',
+    body: JSON.stringify({ product, sketch: child }),
+  });
+
+  assert.equal(response.status, 200, await response.text());
+  const json = parentJson(designRoot);
+  assert.equal(json.status, 'ready');
+  assert.equal(json.checkingFor, undefined);
 });
