@@ -1,6 +1,17 @@
-import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type ActionResult, mergedDirectionOf, readJson, sketchDirOf, type SketchJson } from './sketch-actions.mts';
+import {
+  type ActionResult,
+  mergedDirectionOf,
+  notesOf,
+  readJson,
+  SDK_MERGED_DIR,
+  SDK_PRODUCT,
+  sketchDirOf,
+  type SketchJson,
+} from './sketch-actions.mts';
 import { sketchUsersOf } from './sketch-users.mts';
 
 /** The folder that keeps the merging direction of a checking sketch as it was when its base changed. */
@@ -14,6 +25,92 @@ const keepBefore = (sketchDir: string, direction: string | undefined) => {
   cpSync(join(sketchDir, direction), before, { recursive: true });
 };
 
+/** The file in a checking sketch that holds the merged part's code diff, old to new. */
+export const BASE_DIFF_FILE = 'base.diff';
+
+const MAX_INLINE_DIFF = 6000;
+
+export type MergedChange = { sketch: string; description?: string; notes: string[] };
+
+export type PendingMerge = { change: MergedChange; partDir: string; before: string };
+
+/**
+ * Captures, before `sketch` is merged, what the change is (its direction's description and its notes) and a copy of
+ * the part the merge replaces. Pass it to `markUsersChecking` after the merge.
+ */
+export const beforeMergeOf = (designRoot: string, product: string, sketch: string): PendingMerge | null => {
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const file = join(sketchDir, 'sketch.json');
+
+  if (!existsSync(file)) return null;
+
+  const json = readJson<SketchJson>(file);
+  const part = json.target?.split('@')[0];
+
+  if (!part) return null;
+
+  const direction = mergedDirectionOf(sketchDir, json);
+  const noteIds = new Set(json.change?.notes ?? []);
+  const notes = notesOf(designRoot, product)
+    .filter(({ id, note }) => noteIds.has(id) || note.sketch?.target === json.target)
+    .map(({ note }) => note.text)
+    .filter(Boolean);
+  const partDir = join(designRoot, product, ...(product === SDK_PRODUCT && json.sdkFor ? [SDK_MERGED_DIR] : []), part);
+  const before = join(mkdtempSync(join(tmpdir(), 'studio-merge-')), 'before');
+
+  mkdirSync(before);
+  if (existsSync(partDir)) cpSync(partDir, before, { recursive: true });
+
+  return {
+    change: {
+      sketch,
+      ...(direction && json.variantInfo?.[direction]?.description
+        ? { description: json.variantInfo[direction].description }
+        : {}),
+      notes,
+    },
+    partDir,
+    before,
+  };
+};
+
+const partDiffOf = ({ partDir, before }: PendingMerge) => {
+  const root = join(before, '..');
+
+  cpSync(partDir, join(root, 'after'), { recursive: true });
+
+  const diff = spawnSync('git', ['diff', '--no-index', '--no-color', '--no-prefix', 'before', 'after'], {
+    cwd: root,
+    encoding: 'utf8',
+  }).stdout;
+
+  rmSync(root, { recursive: true, force: true });
+
+  return diff;
+};
+
+/**
+ * The lines of the adapt work item that name what the merge changed: the change's description and notes, and the
+ * part's diff, inline when short, else the path of the diff file.
+ */
+export const mergedChangeTextOf = (sketchDir: string, json: SketchJson) => {
+  const change = json.checkingFor?.change;
+  const diffFile = join(sketchDir, BASE_DIFF_FILE);
+  const diff = existsSync(diffFile) ? readFileSync(diffFile, 'utf8') : '';
+
+  return [
+    ...(change?.description ? [`The merged change: ${change.description}`] : []),
+    ...(change?.notes.length
+      ? [`The user asked for it: ${change.notes.map((text) => JSON.stringify(text)).join('; ')}`]
+      : []),
+    ...(diff.length > MAX_INLINE_DIFF
+      ? [`The part's code diff, old to new, is in ${diffFile}: read it first.`]
+      : diff
+        ? [`The part's code diff, old to new:\n${diff.trimEnd()}`]
+        : []),
+  ].join('\n');
+};
+
 /**
  * Sets every ready open sketch of `product` that uses merged `mergedPart`, directly or through other merged parts,
  * to status 'checking', records the part in `checkingFor` and keeps a copy of its merging direction as the before of
@@ -24,8 +121,11 @@ export const markUsersChecking = (
   product: string,
   mergedPart: string,
   write: (file: string, content: string) => void = writeFileSync,
-) =>
-  sketchUsersOf(designRoot, product, mergedPart).flatMap(({ sketch }) => {
+  pending?: PendingMerge | null,
+) => {
+  const diff = pending ? partDiffOf(pending) : '';
+
+  return sketchUsersOf(designRoot, product, mergedPart).flatMap(({ sketch }) => {
     const sketchDir = sketchDirOf(designRoot, product, sketch);
     const file = join(sketchDir, 'sketch.json');
     const json = readJson<SketchJson>(file);
@@ -33,6 +133,7 @@ export const markUsersChecking = (
     if (json.status !== 'ready') return [];
 
     keepBefore(sketchDir, mergedDirectionOf(sketchDir, json) ?? undefined);
+    if (diff) write(join(sketchDir, BASE_DIFF_FILE), diff);
 
     write(
       file,
@@ -41,7 +142,11 @@ export const markUsersChecking = (
           ...json,
           recheck: undefined,
           status: 'checking',
-          checkingFor: { part: mergedPart, at: new Date().toISOString() },
+          checkingFor: {
+            part: mergedPart,
+            at: new Date().toISOString(),
+            ...(pending ? { change: pending.change } : {}),
+          },
         },
         null,
         2,
@@ -50,6 +155,7 @@ export const markUsersChecking = (
 
     return [sketch];
   });
+};
 
 /**
  * Takes the user's "Gesehen, wieder bereit" on a checking sketch an agent adapted: the sketch is ready again and drops
@@ -73,6 +179,7 @@ export const markAdaptationSeen = (
 
   const direction = mergedDirectionOf(sketchDir, json);
   if (direction) rmSync(join(sketchDir, beforeFolderOf(direction)), { recursive: true, force: true });
+  rmSync(join(sketchDir, BASE_DIFF_FILE), { force: true });
 
   write(file, JSON.stringify({ ...json, status: 'ready', recheck: undefined, checkingFor: undefined }, null, 2) + '\n');
 

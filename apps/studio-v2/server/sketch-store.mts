@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, rmSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,7 +65,7 @@ import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 import { type CaseFingerprints, takeSketchCases } from './sketch-recheck.mts';
-import { beforeFolderOf, markAdaptationSeen, markUsersChecking } from './sketch-checking.mts';
+import { beforeFolderOf, beforeMergeOf, markAdaptationSeen, markUsersChecking } from './sketch-checking.mts';
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
@@ -897,6 +897,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       const designRoot = rootOf(product);
       const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
       const part = existsSync(sketchFile) ? readJson<SketchJson>(sketchFile).target?.split('@')[0] : undefined;
+      const pending = part ? beforeMergeOf(designRoot, product, sketch) : null;
       const result = mergeSketch({
         designRoot,
         product,
@@ -905,7 +906,8 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         write,
       });
 
-      if (result.ok && part) markUsersChecking(designRoot, product, part, write);
+      if (result.ok && part) markUsersChecking(designRoot, product, part, write, pending);
+      else if (pending) rmSync(join(pending.before, '..'), { recursive: true, force: true });
 
       return result;
     });

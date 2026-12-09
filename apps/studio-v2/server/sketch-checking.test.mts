@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tomflixWithGenreChipUsers } from './__fixtures__/tomflix-genre-chip-users.mts';
-import { markAdaptationSeen, markUsersChecking } from './sketch-checking.mts';
+import { beforeMergeOf, markAdaptationSeen, markUsersChecking, mergedChangeTextOf } from './sketch-checking.mts';
 
 const sketchJsonOf = (designRoot: string, sketch: string) =>
   readFileSync(join(designRoot, 'tomflix', 'sketches', sketch, 'sketch.json'), 'utf8');
@@ -58,4 +58,37 @@ test('seeing an adapted sketch makes it ready again without its recheck and its 
   assert.equal(seen.recheck, undefined);
   assert.equal(seen.checkingFor, undefined);
   assert.equal(existsSync(join(sketchDir, 'b.before')), false);
+});
+
+test('the adapt text of a checking sketch names the merged change, its note and the part diff', (t) => {
+  const designRoot = tomflixWithGenreChipUsers(t);
+  const chipFile = join(designRoot, 'tomflix', 'components/genre-chip', 'direction.component.ts');
+  const changeDir = join(designRoot, 'tomflix', 'sketches', 'components-genre-chip.change');
+  const chip = readFileSync(chipFile, 'utf8');
+
+  mkdirSync(join(changeDir, 'a'), { recursive: true });
+  mkdirSync(join(designRoot, 'tomflix', 'comments'), { recursive: true });
+  writeFileSync(join(changeDir, 'a', 'direction.component.ts'), chip);
+  writeFileSync(join(designRoot, 'tomflix', 'comments', 'n1.json'), JSON.stringify({ text: 'Chip braucht mehr Luft' }));
+  writeFileSync(
+    join(changeDir, 'sketch.json'),
+    JSON.stringify({
+      target: 'components/genre-chip',
+      direction: { variant: 'a', decidedAt: 'x' },
+      variantInfo: { a: { description: 'Mehr Innenabstand im Chip' } },
+      change: { part: 'components/genre-chip', notes: ['n1'] },
+    }),
+  );
+
+  const pending = beforeMergeOf(designRoot, 'tomflix', 'components-genre-chip.change');
+  writeFileSync(chipFile, chip.replace('padding: 4px 6px;', 'padding: 6px 10px;'));
+  markUsersChecking(designRoot, 'tomflix', 'components/genre-chip', writeFileSync, pending);
+
+  const sketchDir = join(designRoot, 'tomflix', 'sketches', 'pages-watchlist');
+  const text = mergedChangeTextOf(sketchDir, JSON.parse(sketchJsonOf(designRoot, 'pages-watchlist')));
+
+  assert.match(text, /Mehr Innenabstand im Chip/u);
+  assert.match(text, /Chip braucht mehr Luft/u);
+  assert.match(text, /-\s+padding: 4px 6px;/u);
+  assert.match(text, /\+\s+padding: 6px 10px;/u);
 });

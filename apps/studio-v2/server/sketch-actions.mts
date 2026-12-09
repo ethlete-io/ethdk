@@ -28,7 +28,7 @@ export type SketchJson = {
   target?: string;
   status?: string;
   recheck?: Recheck;
-  checkingFor?: { part: string; at: string };
+  checkingFor?: { part: string; at: string; change?: { sketch: string; description?: string; notes: string[] } };
   createdAt?: string;
   brief?: string;
   /** `widths`: the picks per width a combined round made its one direction from. */

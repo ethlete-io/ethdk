@@ -82,6 +82,7 @@ import {
   sdkUsageTagOf,
 } from './part-lookup.mjs';
 import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
+import { mergedChangeTextOf } from '../server/sketch-checking.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
@@ -1220,10 +1221,12 @@ function adaptTextOf(label, dir, json) {
     ...(recheck.unresolved.length ? [`cases that no longer render ${recheck.unresolved.join(', ')}`] : []),
   ].join('; ');
   const part = json.checkingFor?.part;
+  const change = mergedChangeTextOf(dir, json);
   return (
     `Base changed ${label}: ${part ? `the user merged a change of ${part}, which` : 'a merged part it'} uses; ` +
-    `Studio rendered it again: ${cases}. Adapt direction ${key} in ${join(dir, key)} so these cases keep the look the ` +
-    `user made ready, on the new base; change nothing else. ${join(dir, `${key}.before`)} keeps the direction as it was ` +
+    `Studio rendered it again: ${cases}.${change ? `\n${change}\n` : ' '}Adapt direction ${key} in ${join(dir, key)} ` +
+    `only where this change requires it, so these cases keep the look the user made ready, on the new base; touch no ` +
+    `look the change does not touch. ${join(dir, `${key}.before`)} keeps the direction as it was ` +
     `(do not edit it): the user sees before and after per changed case. Then run ready --product ${label.split('/')[0]} ` +
     `--sketch ${label.split('/').slice(1).join('/')}.`
   );
