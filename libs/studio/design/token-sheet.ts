@@ -39,7 +39,7 @@ const fillTokenValues = (root: HTMLElement, pixels: boolean) => {
   for (const cell of sheet.querySelectorAll<HTMLElement>('[data-token]')) {
     const value = style.getPropertyValue(`--${cell.dataset['token']}`).trim();
     let suffix = '';
-    if (pixels && probe && /^[\d.]+rem$/u.test(value)) {
+    if (pixels && probe && /^(?:[\d.]+rem|calc\(.*\))$/u.test(value)) {
       probe.style.width = value;
       suffix = ` · ${Math.round(probe.getBoundingClientRect().width * 10) / 10}px`;
     }
@@ -49,7 +49,7 @@ const fillTokenValues = (root: HTMLElement, pixels: boolean) => {
 
 /**
  * Draws a foundation sheet: a sample panel, then one row per custom property declared in `css` (narrowed by `only`)
- * with its value as the drawing resolves it, in px too for rem values when `pixels` is set.
+ * with its value as the drawing resolves it, in px too for rem and calc() values when `pixels` is set.
  * `scope` adds classes to the sheet root, so tokens scoped to a theme class resolve; `note` is markup under the title.
  */
 export const tokenSheet = ({
