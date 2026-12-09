@@ -2,8 +2,10 @@ import { definePart, html, tokenSheet } from '@design-system';
 import tokens from './spacing.css?inline';
 
 const sampleOf = (name: string) => {
-  if (name.startsWith('space-')) return html`<span class="sp-bar" style="width: var(--${name})"></span>`;
-  if (name.startsWith('radius-')) return html`<span class="sp-radius" style="border-radius: var(--${name})"></span>`;
+  if (name.startsWith('space-') || name === 'et-spacing')
+    return html`<span class="sp-bar" style="width: var(--${name})"></span>`;
+  if (name.startsWith('radius-') || name.startsWith('et-radius-'))
+    return html`<span class="sp-radius" style="border-radius: var(--${name})"></span>`;
 
   return html`<span class="sp-height" style="height: var(--${name})">${name}</span>`;
 };

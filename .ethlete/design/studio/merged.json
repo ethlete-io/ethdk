@@ -179,7 +179,13 @@
     "at": "2026-12-01T12:56:25.505Z"
   },
   "foundations/motion": "ac83e57ab4b998f1",
-  "foundations/spacing": "e22f8ddd6616fbd8",
+  "foundations/spacing": {
+    "hash": "74c2b1d0191f6eae",
+    "variant": "a",
+    "decidedBy": "plan: Tom 09.12. chat: doc merges foundations-spacing (demo product)",
+    "at": "2026-12-09T12:06:31.942Z",
+    "note": "merged without a pick: allowed by Tom 09.12. chat: doc merges foundations-spacing (demo product) - merged: SDK-Tokens --et-spacing und --et-radius-* fuer Studio, Werte unveraendert"
+  },
   "foundations/type": {
     "hash": "96b1748d07645f90",
     "variant": "b",
