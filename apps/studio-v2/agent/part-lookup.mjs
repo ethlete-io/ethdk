@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
+import { discardedPartsOf, importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { boundStateOf, writeNamedPiece } from '../server/named-piece.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
 
@@ -327,7 +327,7 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
 
 /** @typedef {{ name: string; constant: string | null }} SdkIcon */
 
-/** @typedef {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[] } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[] }} FoundPart */
+/** @typedef {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[] } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[] } | { kind: 'discarded'; target: string; from: string; reason: string; catalog: SdkExport[]; icons: SdkIcon[] }} FoundPart */
 
 /**
  * @param {string} designRoot
@@ -389,9 +389,12 @@ const findPart = (designRoot, product, name) => {
   const sdk = onSdk ? sdkExportsOf(designRoot) : [];
   const icons = onSdk ? sdkIconsOf(designRoot) : [];
   const hits = sdk.filter(({ selector }) => selectorNamesOf(selector).includes(`et-${wanted}`));
-  return hits.length
-    ? { kind: 'sdk', hits, icons }
-    : { kind: 'missing', catalog: sdk.filter(({ isDirective }) => !isDirective), icons };
+  if (hits.length) return { kind: 'sdk', hits, icons };
+  const catalog = sdk.filter(({ isDirective }) => !isDirective);
+  const discarded = discardedPartsOf(designRoot, product).find(({ name: target }) => isWanted(target));
+  return discarded
+    ? { kind: 'discarded', target: discarded.name, from: discarded.from, reason: discarded.reason, catalog, icons }
+    : { kind: 'missing', catalog, icons };
 };
 
 /**
@@ -459,6 +462,11 @@ export const lookupLinesOf = (found, name) => {
         : ": fits? use it; else sketch the product's own part";
       return `${name}: sdk, in @ethlete/components: ${origin}${inputsLine}${guidance}`;
     });
+  if (found.kind === 'discarded')
+    return [
+      `${name}: discarded ${found.target} in ${found.from}: ${JSON.stringify(found.reason)}; never sub-sketch it ` +
+        'again: propose an SDK control for its job, or go on without it',
+    ];
   if (found.catalog.length)
     return [`${name}: missing: no SDK name match. Review @ethlete/components:`, ...found.catalog.map(catalogLineOf)];
   return [`${name}: missing: create --parent a sub-sketch for it`];
@@ -468,6 +476,7 @@ export const lookupLinesOf = (found, name) => {
 export const lookupNextLineOf = (looked) => {
   const edited = looked.filter(([, found]) => found.kind === 'board');
   const subSketched = looked.filter(([, found]) => found.kind === 'missing');
+  const discarded = looked.filter(([, found]) => found.kind === 'discarded');
   const catalog = looked.some(([, found]) => found.kind === 'missing' && found.catalog.length);
   const chooseSdk = catalog ? 'use an SDK component that fits, or ' : '';
   const editNames = edited.map(([name]) => name).join(', ');
@@ -476,14 +485,17 @@ export const lookupNextLineOf = (looked) => {
       ? [`${chooseSdk}create --parent a sub-sketch for ${subSketched.map(([name]) => name).join(', ')}`]
       : []),
     ...(edited.length ? [`edit ${editNames} (never a sub-sketch)`] : []),
+    ...(discarded.length
+      ? [`no sub-sketch for ${discarded.map(([name]) => name).join(', ')}: propose the SDK control or go on without it`]
+      : []),
   ];
 
   return parts.length
-    ? `Next: ${parts.join('; ')}${edited.length + subSketched.length < looked.length ? '; import or use the others' : ''}.`
+    ? `Next: ${parts.join('; ')}${edited.length + subSketched.length + discarded.length < looked.length ? '; import or use the others' : ''}.`
     : 'Next: import or use each of them; no sub-sketch needed.';
 };
 
-const LOOKUP_KIND_ORDER = ['merged', 'board', 'theme', 'sdk', 'missing'];
+const LOOKUP_KIND_ORDER = ['merged', 'board', 'theme', 'sdk', 'missing', 'discarded'];
 
 /**
  * The lookup output starts with the product's own hits and their users, then SDK and missing hits. The `Next:` line
@@ -507,10 +519,12 @@ export const lookupOutputOf = (looked, usersByPart) => {
   const hitDetails = ordered.flatMap(([name, found]) =>
     found.kind === 'sdk' ? lookupLinesOf(found, name).slice(1) : [],
   );
-  const catalog = ordered.find(([, found]) => found.kind === 'missing' && found.catalog.length)?.[1];
+  const catalog = ordered.find(
+    ([, found]) => (found.kind === 'missing' || found.kind === 'discarded') && found.catalog.length,
+  )?.[1];
   const catalogLines =
-    catalog?.kind === 'missing' ? ['Review @ethlete/components:', ...catalog.catalog.map(catalogLineOf)] : [];
+    catalog && 'catalog' in catalog ? ['Review @ethlete/components:', ...catalog.catalog.map(catalogLineOf)] : [];
   const listed = ordered.flatMap(([, found]) => (found.kind === 'sdk' ? found.hits : []));
-  const iconLine = iconSlotLineOf(ordered, [...listed, ...(catalog?.kind === 'missing' ? catalog.catalog : [])]);
+  const iconLine = iconSlotLineOf(ordered, [...listed, ...(catalog && 'catalog' in catalog ? catalog.catalog : [])]);
   return [...summaries, lookupNextLineOf(looked), ...hitDetails, ...catalogLines, ...iconLine];
 };

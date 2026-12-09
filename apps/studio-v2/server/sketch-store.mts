@@ -131,6 +131,7 @@ export type PartSummary = {
   themes: string[];
   notes: NoteSummary[];
   changedAt: string | null;
+  discarded: { name: string; reason: string }[];
 };
 export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };
 
@@ -149,33 +150,37 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
 
   const themes = productThemeImportsOf(designRoot, product);
 
-  return Object.entries(readJson<Record<string, string | { variant?: string; changedAt?: string }>>(file)).flatMap(
-    ([part, value]) => {
-      const entry = join(designRoot, product, part, DIRECTION_ENTRY);
-      const notes = openPartNotesOf(designRoot, product, part).map(({ id, note }) => ({
-        id,
-        text: note.text,
-        round: null,
-        direction: null,
-        point: null,
-        width: null,
-      }));
+  return Object.entries(
+    readJson<
+      Record<string, string | { variant?: string; changedAt?: string; discarded?: { name: string; reason: string }[] }>
+    >(file),
+  ).flatMap(([part, value]) => {
+    const entry = join(designRoot, product, part, DIRECTION_ENTRY);
+    const notes = openPartNotesOf(designRoot, product, part).map(({ id, note }) => ({
+      id,
+      text: note.text,
+      round: null,
+      direction: null,
+      point: null,
+      width: null,
+    }));
 
-      return existsSync(entry)
-        ? [
-            {
-              product,
-              part,
-              variant: typeof value === 'string' ? null : (value.variant ?? null),
-              entry,
-              themes,
-              notes,
-              changedAt: typeof value === 'string' ? null : (value.changedAt ?? null),
-            },
-          ]
-        : [];
-    },
-  );
+    return existsSync(entry)
+      ? [
+          {
+            product,
+            part,
+            variant: typeof value === 'string' ? null : (value.variant ?? null),
+            entry,
+            themes,
+            notes,
+            changedAt: typeof value === 'string' ? null : (value.changedAt ?? null),
+            discarded:
+              typeof value === 'string' ? [] : (value.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
+          },
+        ]
+      : [];
+  });
 };
 
 const parentOf = (designRoot: string, product: string, child: SketchJson, link: NonNullable<SketchJson['parent']>) => {

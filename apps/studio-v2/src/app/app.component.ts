@@ -511,6 +511,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
             <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" data-merged>
               Gemergt aus Richtung {{ part.variant }}
             </p>
+            @for (entry of part.discarded; track $index) {
+              <p class="m-0 mb-space-4 max-w-120 text-ui-xs text-et-surface-text-muted" data-discarded>
+                {{ entry.name }} verworfen: {{ entry.reason }}
+              </p>
+            }
             @if (partUserPreviews().length) {
               <div class="mb-space-4 flex flex-wrap gap-space-4">
                 @for (user of partUserPreviews(); track user.key) {

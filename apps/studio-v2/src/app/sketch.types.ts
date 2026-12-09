@@ -79,6 +79,7 @@ export type PartSummary = {
   themes: string[];
   notes: NoteSummary[];
   changedAt: string | null;
+  discarded: { name: string; reason: string }[];
 };
 
 export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };

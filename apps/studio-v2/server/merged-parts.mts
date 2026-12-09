@@ -28,7 +28,15 @@ export type MergedName = {
   mergedAt?: string;
 };
 
-type MergedEntry = { variant?: string; round?: string; at?: string; changedAt?: string };
+export type DiscardedPart = { name: string; reason: string };
+
+type MergedEntry = {
+  variant?: string;
+  round?: string;
+  at?: string;
+  changedAt?: string;
+  discarded?: DiscardedPart[];
+};
 
 export type MergedPart = {
   part: string;
@@ -253,7 +261,7 @@ export const importLineOf = (part: MergedPart, { name, isDefault, selector, inpu
 export const childQueryOf = (sketch: string, direction: string) =>
   `child=${encodeURIComponent(`${sketch}:${direction}`)}&lang.ts`;
 
-type SketchTarget = { target?: string; direction?: { variant: string } };
+type SketchTarget = { target?: string; direction?: { variant: string }; discarded?: DiscardedPart[] };
 
 export type SketchPart = { sketch: string; direction: string; file: string };
 
@@ -261,6 +269,27 @@ const readSketch = (designRoot: string, product: string, sketch: string) => {
   const file = join(designRoot, product, 'sketches', sketch, 'sketch.json');
 
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as SketchTarget) : null;
+};
+
+/** Every sub-part discarded in the product, with the open sketch or merged part it was discarded from. */
+export const discardedPartsOf = (designRoot: string, product: string): (DiscardedPart & { from: string })[] => {
+  const sketches = join(designRoot, product, 'sketches');
+  const open = (existsSync(sketches) ? readdirSync(sketches).sort() : []).flatMap((id) => {
+    const json = readSketch(designRoot, product, id);
+
+    return (json?.discarded ?? []).map(({ name, reason }) => ({ name, reason, from: json?.target ?? id }));
+  });
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const merged = existsSync(mergedFile)
+    ? (JSON.parse(readFileSync(mergedFile, 'utf8')) as Record<string, MergedEntry | string>)
+    : {};
+  const ofMerged = Object.entries(merged).flatMap(([part, entry]) =>
+    typeof entry === 'object' && entry
+      ? (entry.discarded ?? []).map(({ name, reason }) => ({ name, reason, from: part }))
+      : [],
+  );
+
+  return [...open, ...ofMerged];
 };
 
 const sketchPartFile = (designRoot: string, product: string, sketch: string, direction: string) => {

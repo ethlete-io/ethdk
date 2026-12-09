@@ -13,6 +13,7 @@ import {
 import { basename, join, relative, resolve } from 'node:path';
 import {
   changeSkipsModeChoice,
+  type DiscardedPart,
   mergedPartUsersOf,
   mergedUserUpdatesOf,
   partImportPathOf,
@@ -815,6 +816,11 @@ export const mergeSketch = (options: {
   const mergedFile = join(productDir, sdkFor ? `${SDK_MERGED_DIR}.json` : 'merged.json');
   const merged = existsSync(mergedFile) ? readJson<Record<string, unknown>>(mergedFile) : {};
   const at = new Date().toISOString();
+  const previous = merged[part] as { discarded?: DiscardedPart[] } | string | undefined;
+  const discarded = [
+    ...(typeof previous === 'object' ? (previous.discarded ?? []) : []),
+    ...(json.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
+  ];
   const pickedDir = join(sketchDir, picked);
   const partFile = join(partDir, 'direction.component.ts');
   const userUpdates = json.scope
@@ -855,6 +861,7 @@ export const mergeSketch = (options: {
         decidedBy: 'user',
         at,
         ...(json.change ? { changedAt: at } : {}),
+        ...(discarded.length ? { discarded } : {}),
       },
     }),
   );

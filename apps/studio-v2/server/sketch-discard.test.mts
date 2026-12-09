@@ -11,6 +11,7 @@ import {
   designRootOf,
   discardSketch,
   emptyDirectionSource,
+  mergeSketch,
   notesDirOf,
   notesOf,
   pickDirection,
@@ -20,6 +21,7 @@ import {
   writeFileMaking,
   writeNote,
 } from './sketch-actions.mts';
+import { lookupLinesOf, lookupOutputOf, lookupPart } from '../agent/part-lookup.mjs';
 import { markReady } from './sketch-ready.mts';
 import { readDesign, sketchStore } from './sketch-store.mts';
 
@@ -179,4 +181,25 @@ test('a ready that runs while the user discards keeps the discard on the parent'
 
   assert.deepEqual(result, { ok: true });
   assert.equal(parentJson(designRoot).discarded?.[0]?.reason, 'keine Kapsel');
+});
+
+test('after a discard lookup offers no sub-sketch, and the merge keeps the reason on the part', (context) => {
+  const { project, designRoot } = projectWithSubSketches(context, 'search-capsule');
+  discardSketch({ designRoot, product, sketch: 'elements-search-capsule', reason: 'keine Kapsel', write });
+
+  const [line] = lookupOutputOf([['search-capsule', lookupPart(designRoot, product, 'search-capsule')]], new Map());
+  assert.match(line ?? '', /^search-capsule: discarded elements\/search-capsule in elements\/header: "keine Kapsel"/u);
+  assert.doesNotMatch(
+    lookupOutputOf([['search-capsule', lookupPart(designRoot, product, 'search-capsule')]], new Map()).join('\n'),
+    /create --parent/u,
+  );
+
+  assert.deepEqual(mergeSketch({ designRoot, product, sketch: parent, isRed: () => false, write }), { ok: true });
+
+  const part = readDesign(project).parts.find((entry) => entry.part === 'elements/header');
+  assert.deepEqual(part?.discarded, [{ name: 'elements/search-capsule', reason: 'keine Kapsel' }]);
+  assert.match(
+    lookupLinesOf(lookupPart(designRoot, product, 'search-capsule'), 'search-capsule')[0] ?? '',
+    /in elements\/header: "keine Kapsel"/u,
+  );
 });
