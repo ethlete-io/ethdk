@@ -14,7 +14,7 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
 import { NoteSummary } from '../sketch.types';
 import { addressedNoteLabel } from './addressed-note-label.mjs';
 import { NoteOutcome } from './note-outcome';
-import { settleNote } from './note-settle.mjs';
+import { settleEffects, settleNote } from './note-settle.mjs';
 
 /** The notes of a round or direction, addressed ones marked, and a field to write one more. */
 @Component({
@@ -103,8 +103,11 @@ export class NoteBoxComponent {
 
       this.sentAfter = null;
 
-      if (settled.state === 'saved') this.reset();
-      else this.failure.set(settled.reason);
+      const effects = settleEffects(settled);
+
+      if (effects.resetField) this.reset();
+      if (effects.releaseOwner) this.dismiss.emit();
+      if (settled.state === 'refused') this.failure.set(settled.reason);
     });
   }
 

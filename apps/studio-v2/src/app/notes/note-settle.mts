@@ -9,3 +9,9 @@ export const settleNote = (
 
   return latest.reason === null ? { state: 'saved' } : { state: 'refused', reason: latest.reason };
 };
+
+/** A saved note empties its box and tells the owner to drop its marked point; a refused one keeps both. */
+export const settleEffects = (settled: NoteSettle) => ({
+  resetField: settled.state === 'saved',
+  releaseOwner: settled.state === 'saved',
+});

@@ -698,7 +698,6 @@ export class DirectionCellComponent {
 
   protected saveNote(text: string) {
     this.note.emit({ text, point: this.point() });
-    this.stopPlacing();
   }
 
   protected flip(key: string, value: unknown) {
