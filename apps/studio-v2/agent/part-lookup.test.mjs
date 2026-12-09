@@ -68,3 +68,28 @@ test('lookup of a job word with no SDK name match says how the icon button takes
     /provideIcons\(\{ name: '<name>', data: '<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="100%" height="100%"/u,
   );
 });
+
+test('lookup of a page names the widths of its product', (t) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-part-lookup-'));
+  t.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const lookedUp = () =>
+    lookupOutputOf([['pages/overview', lookupPart(designRoot, 'app-a', 'pages/overview')]], new Map());
+
+  assert.deepEqual(lookedUp().slice(0, 2), [
+    'pages/overview: missing: create --parent a sub-sketch for it',
+    'pages/overview widths: phone 390 x 844, desktop 1440 x 900; draw every direction in each of them',
+  ]);
+
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { 'app-a': { presets: { desktop: { width: 1440, height: 900 } } } } }),
+  );
+  assert.equal(lookedUp()[1], 'pages/overview widths: desktop 1440 x 900; draw every direction in each of them');
+
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { 'app-a': { presets: { desktop: {} } } } }),
+  );
+  assert.match(lookedUp()[1] ?? '', /^pages\/overview widths: .*presets\.desktop .*needs a positive integer width/u);
+  assert.equal(lookupOutputOf([['rating', lookupPart(designRoot, 'app-a', 'rating')]], new Map()).length, 2);
+});

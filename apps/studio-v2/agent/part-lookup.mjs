@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { boundStateOf, writeNamedPiece } from '../server/named-piece.mts';
+import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
 
 const SELECTOR = /\bselector\s*:\s*(['"`])([^'"`]+)\1/gu;
 
@@ -326,13 +327,40 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
 
 /** @typedef {{ name: string; constant: string | null }} SdkIcon */
 
+/** @typedef {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[] } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[] }} FoundPart */
+
 /**
  * @param {string} designRoot
  * @param {string} product
  * @param {string} name
- * @returns {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[] } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[] }}
+ * @returns {FoundPart & { widthsLine?: string }}
  */
 export const lookupPart = (designRoot, product, name) => {
+  const found = findPart(designRoot, product, name);
+  const part = 'part' in found ? found.part : partNameOf(name);
+  return part.startsWith('pages/') ? { ...found, widthsLine: pageWidthsLineOf(designRoot, product, part) } : found;
+};
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} part
+ */
+const pageWidthsLineOf = (designRoot, product, part) => {
+  try {
+    return `${part} widths: ${productWidthsLineOf(productWidthsOf(designRoot, product))}; draw every direction in each of them`;
+  } catch (error) {
+    return `${part} widths: ${error instanceof Error ? error.message : String(error)}`;
+  }
+};
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} name
+ * @returns {FoundPart}
+ */
+const findPart = (designRoot, product, name) => {
   const wanted = partNameOf(name);
   const isWanted = (/** @type {string} */ part) => part === wanted || part.split('/')[1] === wanted;
   const names = mergedNamesOf(designRoot, product);
@@ -468,13 +496,13 @@ export const lookupOutputOf = (looked, usersByPart) => {
     ([, a], [, b]) => LOOKUP_KIND_ORDER.indexOf(a.kind) - LOOKUP_KIND_ORDER.indexOf(b.kind),
   );
   const summaries = ordered.flatMap(([name, found]) => {
-    if (found.kind === 'missing' && found.catalog.length)
-      return [`${name}: missing: no SDK name match (SDK catalog below)`];
+    const summary =
+      found.kind === 'missing' && found.catalog.length
+        ? `${name}: missing: no SDK name match (SDK catalog below)`
+        : (lookupLinesOf(found, name)[0] ?? '');
+    const usedBy = 'part' in found ? [`Used by: ${usersByPart.get(found.part)?.join(', ') || 'none'}`] : [];
 
-    const summary = lookupLinesOf(found, name)[0] ?? '';
-    if (!('part' in found)) return [summary];
-
-    return [summary, `Used by: ${usersByPart.get(found.part)?.join(', ') || 'none'}`];
+    return [summary, ...usedBy, ...(found.widthsLine ? [found.widthsLine] : [])];
   });
   const hitDetails = ordered.flatMap(([name, found]) =>
     found.kind === 'sdk' ? lookupLinesOf(found, name).slice(1) : [],
