@@ -388,7 +388,7 @@ const workOutParent = async (page, { product, parent, children }, index) => {
 const pickPage = async (page, product) => {
   const sketch = 'pages-start';
   expect(
-    agent('create', '--product', product, '--layer', 'pages', '--name', 'start').status === 0,
+    agent('create', '--product', product, '--layer', 'pages', '--name', 'start', '--brief', 'Startseite').status === 0,
     `${product}: the agent creates pages/start`,
   );
   for (const key of ['a', 'b'])

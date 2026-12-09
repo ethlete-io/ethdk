@@ -74,10 +74,11 @@ import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
+import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {{ designRoot: string; product?: string; project?: string }} WorkOptions */
-/** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string }} CreateOptions */
+/** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string; brief?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; product: string; part?: string }} EditOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; part?: string; component?: string }} SdkChangeOptions */
@@ -140,7 +141,8 @@ Layers: ${layers.join(', ')}.
 The project defaults to the current directory. A product is a folder under
 <project>/.ethlete/design; a wrong --product lists the existing ones.
 
-  create --product <p> --layer <layer> --name <name> [--directions a,b,c]
+  create --product <p> --layer <layer> --name <name> [--directions a,b,c] [--brief "<what it is for>"]
+         (--brief is required for a page: what the user wants the page for, in their words)
   create --product <p> --layer <layer> --name <name> --parent <sketch>   (a sub-sketch for a missing part)
   lookup --product <p> <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch)
   open [--product <p>]
@@ -214,7 +216,7 @@ Next: run create with --layer and --name for the part the user requested.`;
 
 /** @type {Record<string, string[]>} */
 const commandOptions = {
-  create: ['product', 'layer', 'name', 'directions', 'parent'],
+  create: ['product', 'layer', 'name', 'directions', 'parent', 'brief'],
   lookup: ['product'],
   open: ['product'],
   wait: ['product', 'timeout', 'once'],
@@ -262,13 +264,18 @@ function writeText(file, content) {
 }
 
 /** @param {CreateOptions} options */
-async function createSketch({ designRoot, project, product, layer, name, directions, parent }) {
+async function createSketch({ designRoot, project, product, layer, name, directions, parent, brief }) {
   if (!layer || !layers.includes(layer)) throw new Error(`--layer needs one of ${layers.join(', ')}.`);
   if (!name || !/^[a-z0-9]+(-[a-z0-9]+)*$/u.test(name))
     throw new Error('--name needs a kebab-case name such as header.');
 
   const sketch = `${layer}-${name}`;
   const target = `${layer}/${name}`;
+
+  if (layer === 'pages' && parent === undefined && !brief?.trim())
+    throw new Error('A page needs --brief "<what the user wants the page for, in their words>".');
+  const briefText = brief === undefined ? undefined : describedText('brief', brief, 400);
+  const widths = layer === 'pages' ? productWidthsOf(designRoot, product) : undefined;
 
   if (parent !== undefined && directions !== undefined)
     throw new Error('A sub-sketch starts with direction a: drop --directions.');
@@ -345,6 +352,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       target,
       status: 'in progress',
       createdAt: new Date().toISOString(),
+      ...(briefText ? { brief: briefText } : {}),
       ...(look ? { parent: { sketch: look.folder, direction: look.direction } } : {}),
       rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
       variantInfo: Object.fromEntries(keys.map((key) => [key, { round: 'r1', note: '' }])),
@@ -355,6 +363,8 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   }
 
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
+  if (briefText) console.log(`Brief: ${JSON.stringify(briefText)}`);
+  if (widths) console.log(`Widths: ${productWidthsLineOf(widths)}; draw every direction in each of them.`);
   printNamedPieceRule(layer, !!look);
   printLayer(designRoot, product, layer, openSketches);
   if (!printMergedParts(designRoot, product, target)) console.log('No merged parts yet: draw from the request alone.');
@@ -941,6 +951,22 @@ async function rebuildPart({ designRoot, product, part, note, publish }) {
       '({ surface, color }, null = default). Keep every old case; a split into a new part waits.',
   );
   console.log(`Next: run ${command} --publish ${draft.map}.`);
+}
+
+/** @param {WorkOptions} options */
+function briefLinesOf({ designRoot, product }) {
+  return (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
+    subdirectories(join(designRoot, name, 'sketches')).flatMap((sketch) => {
+      const file = join(sketchDirOf(designRoot, name, sketch), 'sketch.json');
+      if (!existsSync(file)) return [];
+      const { brief, target } = /** @type {SketchJson} */ (readJson(file));
+      if (!brief) return [];
+      const widths = target?.startsWith('pages/')
+        ? `; widths ${productWidthsLineOf(productWidthsOf(designRoot, name))}, draw every direction in each of them`
+        : '';
+      return [`Brief of ${name}/${sketch} (${target}) ${JSON.stringify(brief)}${widths}.`];
+    }),
+  );
 }
 
 /** @param {WorkOptions} options */
@@ -1636,6 +1662,7 @@ async function main(argv) {
       break;
     }
     case 'open': {
+      for (const line of briefLinesOf(options)) console.log(line);
       const lines = [...openWork(options).values()];
       for (const line of lines) console.log(line);
       if (lines.length) printMergedParts(options.designRoot, options.product);
@@ -1645,6 +1672,7 @@ async function main(argv) {
     }
     case 'wait': {
       if (flags.once) {
+        for (const line of briefLinesOf(options)) console.log(line);
         const lines = [...openWork(options).values()];
         for (const line of lines) console.log(line);
         if (lines.length) printMergedParts(options.designRoot, options.product);
@@ -1656,6 +1684,7 @@ async function main(argv) {
         break;
       }
       const lines = await waitForWork(options);
+      for (const line of briefLinesOf(options)) console.log(line);
       for (const line of lines) console.log(line);
       if (lines.length) printMergedParts(options.designRoot, options.product);
       if (!lines.length) {

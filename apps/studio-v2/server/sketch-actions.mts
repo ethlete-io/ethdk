@@ -19,6 +19,7 @@ export type SketchJson = {
   target?: string;
   status?: string;
   createdAt?: string;
+  brief?: string;
   rounds?: { key: string; title?: string; note?: string }[];
   variantInfo?: Record<
     string,

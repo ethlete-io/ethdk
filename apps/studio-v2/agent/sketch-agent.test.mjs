@@ -791,10 +791,41 @@ test('a worked-out change merges the direction of its newest round', (t) => {
   assert.equal(readJson(join(designRoot, product, 'merged.json'))[part].variant, 'b');
 });
 
+test('a page is created with a brief; open and wait print it with the product widths', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const refused = run(project, 'create', '--product', product, '--layer', 'pages', '--name', 'start');
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /A page needs --brief/u);
+  assert.ok(!existsSync(sketchDirOf(designRoot, product, 'pages-start')));
+
+  const brief = 'Die Startseite: was läuft gerade, weiterschauen, neue Filme';
+  const created = succeeds(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'pages',
+    '--name',
+    'start',
+    '--brief',
+    brief,
+  );
+  assert.match(created, new RegExp(`Brief: "${brief}"`, 'u'));
+  assert.match(created, /Widths: phone 390 x 844, desktop 1440 x 900; draw every direction in each of them\./u);
+  assert.equal(readJson(join(sketchDirOf(designRoot, product, 'pages-start'), 'sketch.json')).brief, brief);
+
+  const line = `Brief of ${product}/pages-start (pages/start) "${brief}"; widths phone 390 x 844, desktop 1440 x 900`;
+  assert.ok(succeeds(project, 'open', '--product', product).includes(line));
+  const once = run(project, 'wait', '--product', product, '--once');
+  assert.equal(once.status, 2, once.stderr);
+  assert.ok(once.stdout.includes(line));
+});
+
 test('a pick on a pages sketch hands out create --parent for each loose block through wait', (t) => {
   const { project, designRoot } = copyProject(t);
   const home = 'pages-home';
-  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home');
+  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home', '--brief', 'Startseite');
   for (const key of ['a', 'b', 'c']) {
     const entry = join(sketchDirOf(designRoot, product, home), key, DIRECTION_ENTRY);
     writeFileSync(entry, readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``));
@@ -851,7 +882,7 @@ test('a pick on a pages sketch hands out create --parent for each loose block th
 test('a pick on a pages sketch without --blocks hands out one line to name the loose blocks', (t) => {
   const { project, designRoot } = copyProject(t);
   const home = 'pages-home';
-  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home');
+  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home', '--brief', 'Startseite');
   for (const key of ['a', 'b', 'c']) {
     const entry = join(sketchDirOf(designRoot, product, home), key, DIRECTION_ENTRY);
     writeFileSync(entry, readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``));
