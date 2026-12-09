@@ -215,7 +215,12 @@ const sameEntries = (a: string[], b: string[]) =>
               @if (renderError(); as error) {
                 <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
               }
-              <div #themeScope [attr.data-et-force]="fixedInteraction()" data-direction-root></div>
+              <div
+                #themeScope
+                [attr.data-et-force]="fixedInteraction()"
+                class="min-h-[inherit] bg-[var(--et-surface-background-solid,var(--et-surface-background))]"
+                data-direction-root
+              ></div>
             } @else if (component.isLoading()) {
               <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" data-cell-loading>Lädt …</p>
             }
