@@ -6,6 +6,7 @@ Copy each line into every subagent brief.
 - A refused gate is a finding: stop and report it, never call its internals to pass it.
 - Never run a user-only design command (`sketch reopen`, `reject`, `merge`, `discard`, a pick) to get past a block: report the block.
 - Before your commit, run `npx vitest related --run <changed files>` in each touched vitest project dir, and `node --test <related specs>` for `tools/**`.
+- After your commit, run the changed scripts and specs from a clean export of the commit (`git archive <hash>`), not from the working tree: a commit of only your hunks can split one.
 - A live measurement uses `yarn scratch:checkout <dir>`, never a `node_modules` link.
 - A defect fix needs a test red without it on the reported real case (another fixture does not count) and a shot of that case after it. Without both: report "not fixed, Suspect", no `fix` commit.
 - A change to a Studio view runs that view's e2e cases with `--case` (about 5 min max, in the background) and `yarn studio:classes:check` (0 findings) before you report done. The full suite stays in CI.
