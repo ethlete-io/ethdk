@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 
-type CellReport<T> = { elements: T[]; sourceMtime: number };
+type CellReport<T> = { elements: T[]; sourceMtime: number; recordedAt?: number };
 
 export type LayoutEntry = { kind: 'cut' | 'ellipsis' | 'spill'; label: string };
 
@@ -38,7 +38,11 @@ const cellReport = <T,>(folder: string) => {
     const key = keyOf(product, sketch, direction);
 
     if (elements.length)
-      reports[key] = { elements, sourceMtime: sourceMtimeOf(designRoot, product, sketch, directionOf(direction)) };
+      reports[key] = {
+        elements,
+        sourceMtime: sourceMtimeOf(designRoot, product, sketch, directionOf(direction)),
+        recordedAt: Date.now(),
+      };
     else delete reports[key];
     if (key !== keyOf(product, sketch, directionOf(direction)))
       delete reports[keyOf(product, sketch, directionOf(direction))];
@@ -46,12 +50,16 @@ const cellReport = <T,>(folder: string) => {
     writeFileMaking(reportFileOf(designRoot), JSON.stringify(reports));
   };
 
-  const of = (designRoot: string, product: string, sketch: string, direction: string): T[] => {
+  const of = (designRoot: string, product: string, sketch: string, direction: string, since = 0): T[] => {
     const key = keyOf(product, sketch, direction);
     const sourceMtime = sourceMtimeOf(designRoot, product, sketch, direction);
 
     return Object.entries(reportsOf(designRoot)).flatMap(([cell, report]) =>
-      (cell === key || cell.startsWith(`${key}@`)) && report.sourceMtime === sourceMtime ? report.elements : [],
+      (cell === key || cell.startsWith(`${key}@`)) &&
+      report.sourceMtime === sourceMtime &&
+      (report.recordedAt ?? 0) >= since
+        ? report.elements
+        : [],
     );
   };
 
@@ -64,7 +72,10 @@ const switchFailures = cellReport<string>('studio-v2-switches');
 /** Keeps the layout breaks the live cell reports, in a file the agent script of the same project reads. */
 export const recordLayout = layout.record;
 
-/** The layout breaks the live cell last reported, empty when the direction file changed since that report. */
+/**
+ * The layout breaks the live cells last reported, empty when the direction file changed since that report. With
+ * `since`, only reports recorded from then on count: a cell that no longer renders never clears its own report.
+ */
 export const layoutOf = layout.of;
 
 /** Keeps the switch combinations the live cell could not render, in a file the agent script reads. */

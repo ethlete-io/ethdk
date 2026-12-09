@@ -2128,6 +2128,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
   };
   const sketchFile = join(sketchDir, 'sketch.json');
   const json = /** @type {SketchJson | null} */ (existsSync(sketchFile) ? readJson(sketchFile) : null);
+  const picturedAt = Date.now();
   if (json) await printCellPictures(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true });
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(themeProject), workspaceRoot));
@@ -2136,7 +2137,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
     product,
     sketch,
     isRed,
-    layoutOf: (/** @type {string} */ direction) => layoutOf(designRoot, product, sketch, direction),
+    layoutOf: (/** @type {string} */ direction) => layoutOf(designRoot, product, sketch, direction, picturedAt),
     switchFailuresOf: (/** @type {string} */ direction) => switchFailuresOf(designRoot, product, sketch, direction),
     typeErrorsOf,
     templateErrorsOf,

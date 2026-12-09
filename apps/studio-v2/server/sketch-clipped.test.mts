@@ -34,3 +34,12 @@ test('an empty report of the desktop cell keeps the cut the phone cell reported'
 
   assert.deepEqual(layoutOf(designRoot, 'blog', 'components-post-card', 'a'), CUT);
 });
+
+test('a report recorded before ready pictured the sketch does not count, so a cell that no longer renders is dropped', (t) => {
+  const designRoot = designRootOf(t);
+  recordLayout(designRoot, 'blog', 'components-post-card', 'a@w0', CUT);
+  const picturedAt = Date.now() + 1;
+
+  assert.deepEqual(layoutOf(designRoot, 'blog', 'components-post-card', 'a', picturedAt), []);
+  assert.deepEqual(layoutOf(designRoot, 'blog', 'components-post-card', 'a'), CUT);
+});
