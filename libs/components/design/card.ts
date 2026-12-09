@@ -32,9 +32,9 @@ export const cardStyles = /* @__PURE__ */ [
   `@layer components.sdk {
   .et-card-mock-media {
     display: block;
-    inline-size: calc(100% + 2 * var(--et-card-padding));
+    inline-size: calc(100% + 2 * var(--et-card-padding, calc(var(--et-spacing, 0.4rem) * 4)));
     block-size: auto;
-    margin: calc(-1 * var(--et-card-padding)) calc(-1 * var(--et-card-padding)) 0;
+    margin: calc(-1 * var(--et-card-padding, calc(var(--et-spacing, 0.4rem) * 4))) calc(-1 * var(--et-card-padding, calc(var(--et-spacing, 0.4rem) * 4))) 0;
     border-start-start-radius: inherit;
     border-start-end-radius: inherit;
   }

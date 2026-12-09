@@ -556,6 +556,8 @@ Form-field frames (including inputs, textareas, and select triggers) use `sm` or
 Checkboxes use `sm`, radio indicators and switch tracks and thumbs use `full`, and selection cards use `xl`.
 Component tokens such as `--et-form-field-control-border-radius` take precedence.
 
+Chips and badges use `full` (`999px` unset), and cards use `lg` (`8px` unset).
+
 ```css
 :root {
   --et-radius-sm: 0.6rem;
@@ -590,6 +592,8 @@ on the pane and `--et-alert-dialog-actions-gap` on the alert dialog take precede
 Forms use the same base for form-field, input, textarea, and select-trigger padding and gaps, and for spacing
 around checkboxes, radios, and switches. Set a component token such as `--et-form-field-control-padding-inline`
 on the field to override the scaled value.
+
+Chips, badges, and cards scale their padding and gaps. Component tokens such as `--et-card-padding` take precedence.
 
 ## Migrating
 

@@ -65,10 +65,7 @@ function readMetrics(badge: Locator): Promise<BadgeMetrics> {
       borderRadius: style.borderRadius,
       height: el.getBoundingClientRect().height,
       tokens: {
-        gap: token('--et-badge-gap'),
-        paddingInline: token('--et-badge-padding-inline'),
         minBlockSize: token('--et-badge-min-block-size'),
-        borderRadius: token('--et-badge-border-radius'),
         fontSize: token('--et-badge-font-size'),
         fontWeight: token('--et-badge-font-weight'),
       },
@@ -146,20 +143,19 @@ test.describe('badge / structure', () => {
     await expect(badge).toHaveAttribute('data-icon-alignment', 'start');
   });
 
-  test('md resolves every documented token to its default, and the badge is that tall', async ({ page }) => {
+  test('md uses the default spacing, radius and typography', async ({ page }) => {
     const root = await openStory(page, DEFAULT_STORY_ID);
     const metrics = await readMetrics(root.locator(BADGE).first());
 
     expect(metrics.tokens).toEqual({
-      gap: '4px',
-      paddingInline: '8px',
       minBlockSize: '20px',
-      borderRadius: '999px',
       fontSize: '11px',
       fontWeight: '600',
     });
 
     expect(metrics.height).toBe(20);
+    expect(metrics.paddingInline).toBe('8px');
+    expect(metrics.gap).toBe('4px');
     expect(metrics.fontSize).toBe('11px');
     expect(metrics.fontWeight).toBe('600');
     expect(metrics.borderRadius).toBe('999px');

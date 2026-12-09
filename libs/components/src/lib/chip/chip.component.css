@@ -1,26 +1,8 @@
 @layer components.sdk {
-  @property --et-chip-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 4px;
-  }
-
-  @property --et-chip-padding-inline {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 10px;
-  }
-
   @property --et-chip-min-block-size {
     syntax: '<length>';
     inherits: true;
     initial-value: 24px;
-  }
-
-  @property --et-chip-border-radius {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 999px;
   }
 
   @property --et-chip-font-size {
@@ -42,12 +24,14 @@
   }
 
   .et-chip {
+    --_et-chip-padding-inline: var(--et-chip-padding-inline, calc(var(--et-spacing, 0.4rem) * 2.5));
+
     display: inline-flex;
     align-items: center;
-    gap: var(--et-chip-gap);
-    padding-inline: var(--et-chip-padding-inline);
+    gap: var(--et-chip-gap, calc(var(--et-spacing, 0.4rem) * 1));
+    padding-inline: var(--_et-chip-padding-inline);
     min-block-size: var(--et-chip-min-block-size);
-    border-radius: var(--et-chip-border-radius);
+    border-radius: var(--et-chip-border-radius, var(--et-radius-full, 999px));
     font-size: var(--et-chip-font-size);
     line-height: 1.4;
     max-inline-size: 100%;
@@ -105,7 +89,7 @@
     }
 
     &:where([data-removable]) {
-      padding-inline-end: calc(var(--et-chip-padding-inline) / 2);
+      padding-inline-end: calc(var(--_et-chip-padding-inline) / 2);
     }
 
     .et-chip-label {
@@ -124,7 +108,7 @@
       flex: none;
       inline-size: var(--et-chip-remove-size);
       block-size: var(--et-chip-remove-size);
-      border-radius: 50%;
+      border-radius: var(--et-radius-full, 50%);
       border: none;
       padding: 0;
       margin: 0;

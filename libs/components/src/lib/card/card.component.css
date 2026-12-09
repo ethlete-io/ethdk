@@ -1,28 +1,10 @@
 @layer components.sdk {
-  @property --et-card-padding {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 16px;
-  }
-
-  @property --et-card-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 12px;
-  }
-
-  @property --et-card-border-radius {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 8px;
-  }
-
   .et-card {
     display: flex;
     flex-direction: column;
-    gap: var(--et-card-gap);
-    padding: var(--et-card-padding);
-    border-radius: var(--et-card-border-radius);
+    gap: var(--et-card-gap, calc(var(--et-spacing, 0.4rem) * 3));
+    padding: var(--et-card-padding, calc(var(--et-spacing, 0.4rem) * 4));
+    border-radius: var(--et-card-border-radius, var(--et-radius-lg, 8px));
     box-sizing: border-box;
     background: var(--et-surface-background, Canvas);
     color: var(--et-surface-text, currentColor);
