@@ -122,6 +122,8 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Flow 09 f9r2 O3 (09.12.): the harness refuses chained or `sed` agent commands; the agent's working directory drifts.
 - B1307 (09.12.): a part with no case widths and no users (tomflix hero-banner) gets an "unbekannt" column; measure it
   at the product widths instead.
+- B1303 (09.12.): the rail shows the product avatar "Sd" right above the "SDK" checkouts button; two near-identical
+  labels side by side.
 
 ## Decided
 
