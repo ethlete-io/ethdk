@@ -279,14 +279,19 @@ const playCase = async (page, { product, card, note, piece }, index) => {
   );
   await before.evaluate((cell) => (cell.style.minWidth = '1200px'));
   await page.waitForTimeout(100);
-  const [wideHeader, wideBefore] = [
+  const [wideHeader, roundLabel, roundEdge] = [
     await page.locator('header.sticky').first().boundingBox(),
-    await before.boundingBox(),
+    await page.locator('[data-round] h3').first().boundingBox(),
+    await page.locator('[data-round]').first().boundingBox(),
   ];
   await before.evaluate((cell) => (cell.style.minWidth = ''));
   expect(
-    !!wideHeader && !!wideBefore && Math.abs(wideHeader.x - wideBefore.x) <= 2,
-    `${product}: the sketch header starts at the cells' left edge (header ${wideHeader?.x}, cell ${wideBefore?.x})`,
+    !!wideHeader &&
+      !!roundLabel &&
+      !!roundEdge &&
+      Math.abs(wideHeader.x - roundLabel.x) <= 2 &&
+      Math.abs(roundLabel.x - roundEdge.x) <= 2,
+    `${product}: the sketch header starts at the grid edge with the round label (header ${wideHeader?.x}, round ${roundLabel?.x}, grid ${roundEdge?.x})`,
   );
   expect(await page.getByRole('button', { name: 'Mergen' }).isDisabled(), `${product}: Mergen waits for ready`);
   expect(
