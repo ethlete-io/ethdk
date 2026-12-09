@@ -110,6 +110,21 @@ const newControlTextOf = (product, noteTexts = []) => {
     `lookup --product ${product} ${named.length ? named.join(' ') : '<name>'} and use the line it prints, never a plain HTML control.`
   );
 };
+/**
+ * @param {string} product
+ * @param {string} sketch
+ * @param {string} id
+ * @param {boolean} picked
+ */
+const ownPartTextOf = (product, sketch, id, picked) =>
+  picked
+    ? 'A note that asks for a part of its own (a piece to reuse) is a sub-sketch, not a round: run node ' +
+      `${scriptPath} lookup --product ${product} <part name>; when it prints missing, run node ${scriptPath} create ` +
+      `--product ${product} --parent ${sketch} --layer <elements|components> --name <part name> before any round, ` +
+      'because a round clears the pick create --parent starts from. If the note asks for nothing else, run ' +
+      `addressed --product ${product} --sketch ${sketch} --note ${id} instead of the round.`
+    : 'A note that asks for a part of its own (a piece to reuse) becomes a sub-sketch only after the user picks a ' +
+      'direction, because create --parent starts from the pick: start no round for it and tell the user to pick.';
 const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 
 const layers = ['foundations', 'components', 'elements', 'pages'];
@@ -761,8 +776,9 @@ function printMergedParts(designRoot, product, ownPart) {
   );
   for (const { product: name, part } of boardsOnly)
     console.log(
-      `  ${name}/${part.part} has no named piece, nothing to import: run edit --product ${name} --part ${part.part} ` +
-        'and apply the note "give it inputs for use on <page or parent>"; the user merges the edit; never a sub-sketch.',
+      `  ${name}/${part.part} has no named piece, nothing to import: only when a user note asks to reuse it, run ` +
+        `edit --product ${name} --part ${part.part} and apply the note "give it inputs for use on <page or parent>"; ` +
+        'the user merges the edit; never a sub-sketch.',
     );
   return true;
 }
@@ -1073,8 +1089,8 @@ function addSketchWork(work, designRoot, name, sketch) {
         return pieces.length
           ? pieces.map((partExport) => `${part.part} ${partExport.name}: ${importLineOf(part, partExport)}`)
           : [
-              `${part.part}: a board only, no piece to import; if the parent draws it, run edit --product ${name} ` +
-                `--part ${part.part} and apply the note "give it inputs for use on ${sketch}"; never a sub-sketch`,
+              `${part.part}: a board only, no piece to import; if the parent draws it, keep that drawing and ` +
+                'open no edit of it: only a user note asks for one; never a sub-sketch',
             ];
       });
     if (openChildren.length)
@@ -1181,7 +1197,8 @@ function addSketchWork(work, designRoot, name, sketch) {
       .join(', ');
     work.set(
       `note ${label} ${id}`,
-      `Note ${label} ${round} ${id} direction ${direction} folder ${folders} ${JSON.stringify(note.text)}. ${newControlTextOf(name, [note.text])}`,
+      `Note ${label} ${round} ${id} direction ${direction} folder ${folders} ${JSON.stringify(note.text)}. ` +
+        `${newControlTextOf(name, [note.text])} ${ownPartTextOf(name, sketch, id, Boolean(json.direction))}`,
     );
   }
 }

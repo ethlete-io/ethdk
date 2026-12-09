@@ -1838,6 +1838,83 @@ test('a merged board that binds component state points to an edit of it, never a
   assert.doesNotMatch(refused.stderr, /create --parent a sub-sketch/u);
 });
 
+test('a note that asks for a part of its own hands out create --parent before any round', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const text = 'Die Suchkapsel bitte als eigenes Teil ausarbeiten, das wir überall wiederverwenden.';
+  const noteLine = (id) =>
+    succeeds(project, 'wait', '--once', '--product', product)
+      .split('\n')
+      .find((line) => line.startsWith(`Note ${product}/${sketch} r1 ${id} `)) ?? '';
+
+  const unpicked = noteLine(addNote(designRoot, { direction: 'a' }, text));
+  assert.match(unpicked, /becomes a sub-sketch only after the user picks a direction/u);
+  assert.doesNotMatch(unpicked, /create --product/u);
+
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write: writeFileMaking }), {
+    ok: true,
+  });
+  const id = addNote(designRoot, { direction: 'b' }, text);
+  const line = noteLine(id);
+  const create = `create --product ${product} --parent ${sketch} --layer <elements|components> --name <part name>`;
+  assert.ok(line.includes(`lookup --product ${product} <part name>; when it prints missing`), line);
+  assert.ok(line.includes(`${create} before any round`), line);
+  assert.ok(line.includes(`addressed --product ${product} --sketch ${sketch} --note ${id} instead of the round`), line);
+
+  succeeds(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'elements',
+    '--name',
+    'search-capsule',
+    '--parent',
+    sketch,
+  );
+});
+
+test('the parent work-out after a discard invites no edit of a board-only part it draws', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const part = 'components/genre-chip';
+  mkdirSync(join(designRoot, product, part), { recursive: true });
+  cpSync(
+    fileURLToPath(new URL('../server/__fixtures__/tomflix-genre-chip/direction.component.ts.txt', import.meta.url)),
+    join(designRoot, product, part, DIRECTION_ENTRY),
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'd' } }));
+  const write = writeFileMaking;
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
+  succeeds(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'elements',
+    '--name',
+    'search-capsule',
+    '--parent',
+    sketch,
+  );
+  const reason = 'Ich will gar keine Kapsel, nur eine Lupe.';
+  assert.deepEqual(discardSketch({ designRoot, product, sketch: 'elements-search-capsule', reason, write }), {
+    ok: true,
+  });
+
+  const lines = succeeds(project, 'wait', '--once', '--product', product).split('\n');
+  assert.ok(
+    lines.includes(
+      `  ${part}: a board only, no piece to import; if the parent draws it, keep that drawing and open no edit of ` +
+        'it: only a user note asks for one; never a sub-sketch',
+    ),
+    lines.join('\n'),
+  );
+  const editLines = lines.filter((line) => line.includes(`edit --product ${product} --part ${part}`));
+  assert.ok(editLines.length, lines.join('\n'));
+  for (const line of editLines) assert.match(line, /only when a user note asks to reuse it, run edit/u);
+});
+
 test('create --parent finds the parent by part name, target or folder and hands out the import', (t) => {
   const { project, designRoot } = copyProject(t);
   const child = (parent, name) => [
