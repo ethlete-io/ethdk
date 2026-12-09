@@ -55,6 +55,8 @@ export type SketchSummary = {
   /** The one direction of the last round once it combined the picks per width and is drawn. */
   combined: string | null;
   merges: string | null;
+  /** A checking sketch an agent adapted to its changed base: the changed case ids and the entry of the direction before. */
+  adapted: { changed: string[]; before: string } | null;
   scope: SketchScope | null;
   /** The input or theme on the rows and on the columns of a scoped work-out grid; null before Tom picks. */
   axes: AxisPick | null;

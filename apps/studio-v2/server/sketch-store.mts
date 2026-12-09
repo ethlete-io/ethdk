@@ -65,7 +65,7 @@ import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 import { type CaseFingerprints, takeSketchCases } from './sketch-recheck.mts';
-import { markUsersChecking } from './sketch-checking.mts';
+import { beforeFolderOf, markUsersChecking } from './sketch-checking.mts';
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
@@ -111,6 +111,7 @@ export type SketchSummary = {
   merges: string | null;
   scope: SketchScope | null;
   rebuildUsers?: { part: string; before: DirectionSummary; after: DirectionSummary }[];
+  adapted: { changed: string[]; before: string } | null;
   axes: NonNullable<SketchJson['axes']> | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
@@ -282,6 +283,14 @@ const rebuildPairsOf = (designRoot: string, product: string, sketch: string, jso
   });
 };
 
+const adaptedOf = (sketchRoot: string, json: SketchJson, merges: string | null) => {
+  if (json.status !== 'checking' || !json.recheck?.adaptedAt || !merges) return null;
+
+  const before = join(sketchRoot, beforeFolderOf(merges), DIRECTION_ENTRY);
+
+  return existsSync(before) ? { changed: json.recheck.changed, before } : null;
+};
+
 const waitsForChoice = (json: SketchJson) =>
   !!json.change?.notes.length && !json.mode && !json.waitsFor && json.status !== 'ready';
 
@@ -306,6 +315,7 @@ const sketchesOf = (
     const users = changeUsersOf(designRoot, product, json, usersOf);
     const piece = json.change && users.length ? pieceOf(users, json.change.part) : null;
     const done = json.status === 'ready' || (!json.mode && (state?.isSettled ?? false) && notes.length === 0);
+    const merges = mergedDirectionOf(sketchRoot, json) ?? null;
 
     return {
       product,
@@ -347,7 +357,8 @@ const sketchesOf = (
       picks: roundPicksOf(json),
       widthPicks: json.widthPicks ?? {},
       combined: json.roundRequest ? null : (lastCombinedDirectionOf(json) ?? null),
-      merges: mergedDirectionOf(sketchRoot, json) ?? null,
+      merges,
+      adapted: adaptedOf(sketchRoot, json, merges),
       scope: json.scope ?? null,
       ...(rebuildUsers.length ? { rebuildUsers } : {}),
       axes: json.axes ?? null,

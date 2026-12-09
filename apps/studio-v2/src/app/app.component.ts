@@ -335,6 +335,19 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 }
               </section>
             }
+            @let adapted = adaptedPairOf(sketch);
+            @if (adapted) {
+              <section class="mb-space-5 flex flex-col gap-space-2" data-adapted>
+                <h3 class="m-0 text-ui-sm text-et-surface-text-muted">Basis geändert: vorher / nachher</h3>
+                <et-change-cases
+                  [before]="adapted.before"
+                  [after]="adapted.after"
+                  [sketchKey]="sketch.product + '/' + sketch.id"
+                  [drawings]="sketch.change ? drawingSort()?.drawings() : null"
+                  [widths]="containerWidthsOf(sketch)"
+                />
+              </section>
+            }
             @let review = pageReviewOf(sketch);
             @if (review) {
               <section class="mb-space-5 flex flex-col gap-space-2" data-page-review>
@@ -839,6 +852,14 @@ export class AppComponent {
 
   protected changeAfter(sketch: SketchSummary) {
     return sketch.directions.find((direction) => direction.key === sketch.merges) ?? null;
+  }
+
+  protected adaptedPairOf(sketch: SketchSummary) {
+    const after = sketch.adapted && this.changeAfter(sketch);
+
+    return sketch.adapted && after
+      ? { before: { ...after, key: 'vorher', entry: sketch.adapted.before, host: null, users: undefined }, after }
+      : null;
   }
 
   protected writeCaseNote(
