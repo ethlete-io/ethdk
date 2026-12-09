@@ -90,6 +90,7 @@ export const loadDirection = (
       themes,
       switches: own.switches ?? null,
       switchTypes: switchTypes as Type<unknown>[] | null,
+      ownType: own.default as Type<unknown>,
       injector: themes ? directionThemeInjector(themes, parentInjector) : parentInjector,
     };
   });

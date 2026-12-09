@@ -28,6 +28,7 @@ import {
   openNotesOf,
   openPartNotesOf,
   parentFolderOf,
+  parentHostOf,
   parentLookOf,
   sketchFoldersOf,
   readJson,
@@ -950,6 +951,21 @@ function openWork(options) {
 
 /**
  * @param {Map<string, string>} work
+/**
+ * @param {string} label
+ * @param {string} target
+ * @param {{ entry: string; importPath: string }} host
+ * @param {string} selector
+ */
+function hostSwapTextOf(label, target, { entry, importPath }, selector) {
+  const className = (target.split('/').pop() ?? '').replace(/(?:^|-)([a-z0-9])/gu, (_, char) => char.toUpperCase());
+  return (
+    `Sub-sketch ${label}: its parent draws it inline. In ${entry} replace the inline markup of ${target} with ` +
+    `<${selector} /> and import it: import ${className} from '${importPath}', added to imports. ` +
+    'Draw nothing in the sub-sketch before that: wait hands out its work once the parent imports it.'
+  );
+}
+
  * @param {string} designRoot
  * @param {string} name
  * @param {string} sketch
@@ -963,6 +979,14 @@ function addSketchWork(work, designRoot, name, sketch) {
   const label = `${name}/${sketch}`;
   const request = json.roundRequest;
   if (request) {
+  const host = parentHostOf(designRoot, name, json);
+  if (host && !host.importsChild) {
+    work.set(
+      `host ${label} ${host.entry}`,
+      hostSwapTextOf(label, json.target ?? '', host, directionSelectorOf(name, sketch, 'a')),
+    );
+    return;
+  }
     const round = lastRoundOf(json);
     const directions = directionKeysOf(dir, json)
       .filter((key) => roundOf(json, key) === round)

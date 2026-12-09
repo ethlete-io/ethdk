@@ -261,7 +261,7 @@ export class DirectionCellComponent {
   private createdAt = Date.now();
   private entry = computed(() => this.direction().entry);
   private host = computed(() => this.direction().host ?? null, {
-    equal: (a, b) => a?.entry === b?.entry && a?.query === b?.query,
+    equal: (a, b) => a?.entry === b?.entry && a?.query === b?.query && a?.parent === b?.parent,
   });
   private mergedAt = computed(() => timeOf(this.direction().changedAt));
   private productThemes = computed(() => this.direction().themes, { equal: sameEntries });
@@ -315,6 +315,8 @@ export class DirectionCellComponent {
       if (loaded?.switchTypes && fixed) return fixedValues;
       if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
       if (loaded && fixed) return inputsOnly(loaded.type, fixedValues);
+      if (loaded?.switchTypes && this.host()?.parent)
+        return startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded, loaded.ownType));
 
       return loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {};
     },
@@ -391,7 +393,7 @@ export class DirectionCellComponent {
         const failures = loaded.switches ? this.switchFailuresOf(loaded, loaded.switches) : [];
 
         this.switchFailures.set(failures);
-        if (this.host() || (!failures.length && !this.reportedSwitchFailures)) return;
+        if ((this.host() && !this.host()?.parent) || (!failures.length && !this.reportedSwitchFailures)) return;
 
         this.reportedSwitchFailures = failures.length > 0;
         void fetch('/api/switches', {
@@ -487,12 +489,12 @@ export class DirectionCellComponent {
     });
   }
 
-  private inputDefaultsOf(loaded: LoadedDirection) {
+  private inputDefaultsOf(loaded: LoadedDirection, type = loaded.type) {
     try {
-      const ref = this.instantiate(loaded, {});
+      const ref = this.instantiate({ ...loaded, type }, {});
 
       try {
-        return inputValuesOf(loaded.type, ref.instance);
+        return inputValuesOf(type, ref.instance);
       } finally {
         ref.destroy();
       }

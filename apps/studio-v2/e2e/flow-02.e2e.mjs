@@ -50,9 +50,22 @@ const parentDirection = (product, key) => `import { Component, ViewEncapsulation
 export default class DirectionComponent {}
 `;
 
+const hostingParentDirection = (product, children) => `import { Component, ViewEncapsulation } from '@angular/core';
+${children.map((child, index) => `import Child${index} from '@design/elements/${child}';`).join('\n')}
+
+@Component({
+  selector: 'et-variant-${product}-parent-a',
+  imports: [${children.map((_, index) => `Child${index}`).join(', ')}],
+  template: '<p class="${LOOK}">Eltern ${product} ${children.map((child) => `<et-variant-${product}-elements-${child}-a />`).join(' ')}</p>',
+  encapsulation: ViewEncapsulation.None,
+  styles: \`.${LOOK} { padding: 12px; } et-variant-${product}-parent-a { display: block; }\`,
+})
+export default class DirectionComponent {}
+`;
+
 const BROKEN = 'variant=tonal, disabled=true';
 
-const switchDirection = (product, broken) => `import { Component, computed, input } from '@angular/core';
+const switchDirection = (product, child, broken) => `import { Component, computed, input } from '@angular/core';
 import { ButtonComponent } from '@ethlete/components';
 
 export const switches = { variant: ['filled', 'tonal'], disabled: [true, false] } as const;
@@ -72,10 +85,10 @@ export class SwitchPiece {
 }
 
 @Component({
-  selector: 'et-variant-${product}-switch-a',
+  selector: 'et-variant-${product}-elements-${child}-a',
   imports: [ButtonComponent, SwitchPiece],
   template: '<et-${product}-switch [variant]="variant()" [disabled]="disabled()" /><div class="sized"><button et-button type="button" size="xs">x</button><button et-button type="button" size="sm">x</button><button et-button type="button" size="md">x</button><button et-button type="button" size="lg">x</button><button et-button type="button" size="xl">x</button></div>',
-  styles: \`et-variant-${product}-switch-a { display: block; }\`,
+  styles: \`et-variant-${product}-elements-${child}-a { display: block; }\`,
 })
 export default class DirectionComponent {
   readonly variant = input<'filled' | 'tonal'>('filled');
@@ -197,7 +210,7 @@ const workOutSwitches = async (page, { product, child }, index) => {
     `${product} ${sketch}: the copy of the parent's pick passes its first ready ${first.stderr.trim()}`,
   );
 
-  writeFileSync(file, switchDirection(product, false));
+  writeFileSync(file, switchDirection(product, child, false));
   await waitFor(
     async () =>
       (await cell.locator('[data-switch="variant"] button').count()) === 2 &&
@@ -243,7 +256,7 @@ const workOutSwitches = async (page, { product, child }, index) => {
     'gering',
   );
   const brokenReport = reported();
-  writeFileSync(file, switchDirection(product, true));
+  writeFileSync(file, switchDirection(product, child, true));
   await brokenReport;
   await waitFor(
     async () => (await cell.locator('[data-switch-failures]').count()) === 1,
@@ -256,7 +269,7 @@ const workOutSwitches = async (page, { product, child }, index) => {
   );
 
   const fixedReport = reported();
-  writeFileSync(file, switchDirection(product, false));
+  writeFileSync(file, switchDirection(product, child, false));
   await fixedReport;
   await waitFor(
     async () => (await cell.locator('[data-switch-failures]').count()) === 0,
@@ -460,6 +473,10 @@ const playCase = async (page, { product, parent, children }, index) => {
       `${product}: create --parent tells the agent to cut a down to elements/${child} at once`,
     );
   }
+  writeFileSync(
+    join(sketchDir({ product, sketch: parentSketch }), 'a', 'direction.component.ts'),
+    hostingParentDirection(product, children),
+  );
 
   await waitFor(async () => {
     const labels = (await treeRows(page)).map(({ label }) => label);

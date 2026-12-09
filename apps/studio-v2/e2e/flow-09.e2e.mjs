@@ -192,7 +192,19 @@ const playFlow = async (page) => {
   for (const key of ['a', 'b']) {
     writeChildDirection(key);
   }
+  const swap = `Sub-sketch ${product}/${child}: its parent draws it inline. In ${join(sketchDir(parentSketch), 'a', 'direction.component.ts')}`;
+  const childWork = `Note ${product}/${child} `;
+  const inline = agent('wait', '--once', '--product', product).stdout;
+  expect(
+    inline.includes(swap) && !inline.includes(childWork),
+    `while the parent's pick draws ${childTarget} inline, wait hands out the import swap and none of its notes ${inline}`,
+  );
   writeFileSync(join(sketchDir(parentSketch), 'a', 'direction.component.ts'), hostDirection());
+  const hosted = agent('wait', '--once', '--product', product).stdout;
+  expect(
+    !hosted.includes(swap) && hosted.includes(childWork),
+    `once the parent imports ${childTarget}, wait hands out its notes ${hosted}`,
+  );
   for (const key of ['a', 'b']) {
     const root = page.locator(`et-direction-cell[data-direction="${key}"] [data-direction-root]`);
     const other = key === 'a' ? 'b' : 'a';
@@ -319,8 +331,8 @@ const playFlow = async (page) => {
     work.status === 0 &&
       !!discardedLine &&
       discardedLine.includes(JSON.stringify(openNote)) &&
-      discardedLine.includes('Redraw the parent without it') &&
-      discardedLine.includes(`lookup --product ${product} <name> before you create a new part.`),
+      discardedLine.includes('If the reason drops the job, redraw the parent without it.') &&
+      discardedLine.includes(`lookup --product ${product} <job words>`),
     `wait --once prints the discarded line ${discardedLine ?? work.stdout}`,
   );
 

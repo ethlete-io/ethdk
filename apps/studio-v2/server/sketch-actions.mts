@@ -583,6 +583,34 @@ export const pickDirection = (options: {
 export const isChildOfOpenSketch = (child: Pick<SketchJson, 'createdAt'>, parent: Pick<SketchJson, 'createdAt'>) =>
   !child.createdAt || !parent.createdAt || child.createdAt >= parent.createdAt;
 
+/**
+ * The parent entry a sub-sketch's cells render in: the open parent's picked direction first, else the merged parent
+ * part. `importsChild` is false while that entry draws the child inline instead of importing it.
+ */
+export const parentHostOf = (designRoot: string, product: string, json: SketchJson) => {
+  if (!json.parent || !json.target) return null;
+
+  const parentDir = sketchDirOf(designRoot, product, json.parent.sketch);
+  const parentFile = join(parentDir, 'sketch.json');
+  const openParent = existsSync(parentFile) ? readJson<SketchJson>(parentFile) : null;
+  const merged = mergedPartOfSketch(designRoot, product, json.parent.sketch)?.part;
+  const entry = [
+    ...(openParent && isChildOfOpenSketch(json, openParent)
+      ? [join(parentDir, json.parent.direction, 'direction.component.ts')]
+      : []),
+    ...(merged ? [join(designRoot, product, merged, 'direction.component.ts')] : []),
+  ].find((file) => existsSync(file));
+  const importPath = partImportPathOf(json.target);
+
+  return entry
+    ? {
+        entry,
+        importPath,
+        importsChild: new RegExp(`\\bfrom\\s*['"]${importPath}['"]`, 'u').test(readFileSync(entry, 'utf8')),
+      }
+    : null;
+};
+
 /** The targets of the sub-sketches of `sketch` that are not merged yet; a merge removes the sketch folder. */
 export const openChildrenOf = (designRoot: string, product: string, sketch: string) => {
   const parent = sketchJsonOf(designRoot, product, sketch)?.json;

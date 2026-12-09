@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,7 @@ import {
   notesOf,
   openNotesOf,
   openPartNotesOf,
+  parentHostOf,
   pickDirection,
   readJson,
   roundOf,
@@ -163,21 +164,9 @@ const parentOf = (designRoot: string, product: string, child: SketchJson, link: 
 };
 
 const hostEntryOf = (designRoot: string, product: string, json: SketchJson) => {
-  if (!json.parent || !json.target) return null;
+  const host = parentHostOf(designRoot, product, json);
 
-  const parentDir = sketchDirOf(designRoot, product, json.parent.sketch);
-  const parentFile = join(parentDir, 'sketch.json');
-  const openParent = existsSync(parentFile) ? readJson<SketchJson>(parentFile) : null;
-  const merged = mergedPartOfSketch(designRoot, product, json.parent.sketch)?.part;
-  const entry = [
-    ...(openParent && isChildOfOpenSketch(json, openParent)
-      ? [join(parentDir, json.parent.direction, DIRECTION_ENTRY)]
-      : []),
-    ...(merged ? [join(designRoot, product, merged, DIRECTION_ENTRY)] : []),
-  ].find((file) => existsSync(file));
-  const importPath = partImportPathOf(json.target);
-
-  return entry && new RegExp(`\\bfrom\\s*['"]${importPath}['"]`, 'u').test(readFileSync(entry, 'utf8')) ? entry : null;
+  return host?.importsChild ? host.entry : null;
 };
 
 /** The merged parts that import the changed part, each with the entry that renders a direction inside it. */
@@ -258,7 +247,7 @@ const sketchesOf = (
           description: json.variantInfo?.[key]?.description ?? null,
           cost: json.variantInfo?.[key]?.cost ?? null,
           entry: existsSync(entry) ? entry : null,
-          ...(hostEntry ? { host: { entry: hostEntry, query: childQueryOf(id, key) } } : {}),
+          ...(hostEntry ? { host: { entry: hostEntry, query: childQueryOf(id, key), parent: true } } : {}),
           ...(users.length
             ? {
                 users: users.map((user) => ({

@@ -6,7 +6,7 @@ export type DirectionSummary = {
   description: string | null;
   cost: string | null;
   entry: string | null;
-  host?: { entry: string; query: string } | null;
+  host?: { entry: string; query: string; parent?: boolean } | null;
   users?: { part: string; host: { entry: string; query: string } }[];
   piece?: string | null;
   revision: number;

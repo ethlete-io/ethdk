@@ -110,6 +110,12 @@ test('every theme token create lists passes ready, for the workspace and a publi
   }
 });
 
+function importChildrenInParent(designRoot, direction, children) {
+  const file = join(sketchDirOf(designRoot, product, sketch), direction, DIRECTION_ENTRY);
+  const imports = children.map((child, index) => `import Child${index} from '@design/elements/${child}';\n`).join('');
+  writeFileSync(file, imports + readFileSync(file, 'utf8'));
+}
+
 function run(project, ...args) {
   const result = spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: 'utf8', timeout: 5000 });
   assert.ifError(result.error);
@@ -922,10 +928,41 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   assert.deepEqual(Object.keys(json('elements-watchlist-button').variantInfo), ['a']);
   assert.deepEqual(transformAngularFileSync(entry('elements-play-button', 'b'), DIRECTION_ENTRY).errors, []);
 
+  importChildrenInParent(designRoot, 'b', ['play-button', 'watchlist-button']);
   const work = succeeds(project, 'open', '--product', product);
   assert.match(work, /tomflix\/elements-play-button mode three-directions: draw a, b, c/u);
   assert.match(work, /tomflix\/elements-watchlist-button mode work-out: work out direction a/u);
   assert.doesNotMatch(work, /cut it down/u);
+});
+
+test('wait hands out the parent import swap first and the sub-sketch work once the parent imports it', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const write = writeFileMaking;
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
+  succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'play-button', '--parent', sketch);
+  assert.deepEqual(
+    chooseSubSketchMode({ designRoot, product, sketch: 'elements-play-button', mode: 'three-directions', write }),
+    { ok: true },
+  );
+  const parentEntry = join(sketchDirOf(designRoot, product, sketch), 'b', DIRECTION_ENTRY);
+  const draw = /tomflix\/elements-play-button mode three-directions: draw a, b, c/u;
+
+  const inline = run(project, 'wait', '--once', '--product', product);
+  assert.equal(inline.status, 0, inline.stderr);
+  assert.ok(
+    inline.stdout.includes(
+      `Sub-sketch tomflix/elements-play-button: its parent draws it inline. In ${parentEntry} replace the inline ` +
+        'markup of elements/play-button with <et-variant-tomflix-elements-play-button-a /> and import it: ' +
+        "import PlayButton from '@design/elements/play-button', added to imports.",
+    ),
+    inline.stdout,
+  );
+  assert.doesNotMatch(inline.stdout, draw);
+
+  importChildrenInParent(designRoot, 'b', ['play-button']);
+  const hosted = run(project, 'wait', '--once', '--product', product);
+  assert.match(hosted.stdout, draw);
+  assert.doesNotMatch(hosted.stdout, /its parent draws it inline/u);
 });
 
 test('a discarded sub-sketch reaches wait and open as one line to redraw the parent without it', async (t) => {
