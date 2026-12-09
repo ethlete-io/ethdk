@@ -10,6 +10,7 @@ type SketchProgress = {
   revisions: Map<string, number>;
   settled: boolean;
   directions: Set<string>;
+  mode: SketchJson['mode'];
 };
 
 export const DONE_STEP = 'fertig, wartet auf dich';
@@ -22,7 +23,8 @@ const hashOf = (content: string | Buffer) => createHash('sha256').update(content
 /**
  * Derives the agent's plain progress steps from changes in the design folder: a file written in a direction draws it,
  * a direction that does not compile is being fixed, a note the agent addressed is read, a new round key starts a round,
- * a direction the tool hands out without a new round is being drawn, and a ready sketch starts its steps over.
+ * a direction the tool hands out without a new round is being drawn, and a ready sketch or a chosen mode starts its
+ * steps over.
  */
 export const sketchProgress = (options: { designRoot: string; compiles: (file: string) => Promise<boolean> }) => {
   const sketches = new Map<string, SketchProgress>();
@@ -41,6 +43,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         revisions: new Map(),
         settled: false,
         directions: new Set(),
+        mode: undefined,
       };
       sketches.set(key, progress);
     }
@@ -83,6 +86,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
       progress.rounds = json.rounds?.length ?? 1;
       progress.directions = directionsIn(json);
+      progress.mode = json.mode;
       targets.set(key, json.target);
     },
 
@@ -136,6 +140,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
         targets.set(key, json.target);
 
+        if (known && json.mode !== progress.mode) progress.steps = [];
         if (json.status === 'ready') progress.steps = [];
         else if (known && rounds > progress.rounds) push(progress, `startet Runde ${rounds}`);
         else if (known && own)
@@ -144,6 +149,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
         progress.rounds = rounds;
         progress.directions = directions;
+        progress.mode = json.mode;
 
         return;
       }
