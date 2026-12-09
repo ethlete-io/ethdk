@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { elementCopiesOf, unusedRestylesOf } from './element-copies.mts';
+import { elementCopiesOf, sharedControlStylesOf, unusedRestylesOf } from './element-copies.mts';
 
 const componentOf = (template: string, styles: string) =>
   `@Component({ selector: 'et-x', template: \`${template}\`, styles: \`${styles}\` })\nexport class X {}\n`;
@@ -75,5 +75,21 @@ test('a part with a single- or double-quoted template still shows its copies', (
       { element: 'elements/label', part: 'components/card', selector: '.caps' },
       { element: 'elements/label', part: 'components/hero', selector: '.caps' },
     ],
+  );
+});
+
+test('a control restyle two parts use with the same declarations is one shared style; an unused or differing one is not', () => {
+  const fineLink = '<a et-button class="fine" href="#">Book</a>';
+  assert.deepEqual(
+    sharedControlStylesOf([
+      { part: 'components/hero', source: componentOf(fineLink, FINE) },
+      {
+        part: 'components/card',
+        source: componentOf(fineLink, FINE.replace('border-radius: 0;', 'border-radius:0 ;')),
+      },
+      { part: 'components/gallery', source: componentOf('<a et-button href="#">More</a>', FINE) },
+      { part: 'components/faq', source: componentOf(fineLink, FINE.replace('0;', '1rem;')) },
+    ]),
+    [{ selector: '[et-button].fine', parts: ['components/hero', 'components/card'] }],
   );
 });

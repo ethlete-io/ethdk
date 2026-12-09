@@ -121,6 +121,7 @@ test('the use-element change replaces the copy in every part with one merge', (t
   const created = run('use-element', '--product', 'app-a', '--element', 'elements/label');
   assert.equal(created.status, 0, created.stderr);
   const json = readyChange(product, 'uses-label', useLabel);
+  assert.equal(json.change.title, 'Label statt Kopien');
   assert.deepEqual(
     json.change.parts.map(({ part }) => part),
     ['components/card', 'components/hero'],
@@ -179,6 +180,7 @@ test('drop-restyles removes the unused [et-button].fine rules and their states',
   const dir = join(product, 'sketches', 'drop-restyles');
   const json = JSON.parse(readFileSync(join(dir, 'sketch.json'), 'utf8'));
   assert.deepEqual(json.change.parts, [{ part: 'components/hero', direction: 'a' }]);
+  assert.equal(json.change.title, 'Ungenutzte Button-Stile entfernen');
   const source = readFileSync(join(dir, 'a', 'direction.component.ts'), 'utf8');
   assert.doesNotMatch(source, /\.fine/u);
   assert.match(source, /\.caps \{/u);
@@ -191,4 +193,61 @@ test('a part held by an open change stays out of the next change', (t) => {
   const dropped = run('drop-restyles', '--product', 'app-a');
   assert.notEqual(dropped.status, 0);
   assert.match(dropped.stderr, /Finish the open sketch of components\/hero first/u);
+});
+
+test('share-style moves a button restyle that two parts share into one new element with one merge', (t) => {
+  const { designRoot, product, run } = seedCopies(t);
+  const fine = '[et-button].fine { border-radius: 0; } [et-button].fine:hover { opacity: 0.8; }';
+  for (const [part, text] of [
+    ['components/card', 'Card'],
+    ['components/hero', 'Hero'],
+  ])
+    writeFileSync(
+      join(product, part, 'direction.component.ts'),
+      partSource(
+        `et-app-a-${part.split('/')[1]}-board`,
+        `<section><a et-button class="fine">${text}</a></section>`,
+        fine,
+      ),
+    );
+  const open = run('open', '--product', 'app-a');
+  assert.match(open.stdout, /share-style --product app-a --selector '\[et-button\]\.fine'/u);
+
+  const created = run('share-style', '--product', 'app-a', '--selector', '[et-button].fine');
+  assert.equal(created.status, 0, created.stderr);
+  const dir = join(product, 'sketches', 'shares-fine-button');
+  const json = JSON.parse(readFileSync(join(dir, 'sketch.json'), 'utf8'));
+  assert.equal(json.change.title, 'Button-Stil .fine in einem Element');
+  assert.deepEqual(json.change.parts, [
+    { part: 'components/card', direction: 'a' },
+    { part: 'components/hero', direction: 'b' },
+    { part: 'elements/fine-button', direction: 'c', created: true },
+  ]);
+  assert.match(readFileSync(join(dir, 'c', 'direction.component.ts'), 'utf8'), /\[et-button\]\.fine:hover/u);
+
+  readyChange(product, 'shares-fine-button', (source) =>
+    source.includes('et-button].fine')
+      ? source.replace(
+          'export default class',
+          '@Component({ selector: \'et-app-a-fine-button\', template: `<a et-button class="fine"><ng-content /></a>`, ' +
+            'styles: `[et-button].fine { border-radius: 0; }` })\nexport class FineButton {}\nexport default class',
+        )
+      : source.replace(/<a et-button class="fine">(\w+)<\/a>/u, '<et-app-a-fine-button>$1</et-app-a-fine-button>'),
+  );
+  const result = mergeSketch({
+    designRoot,
+    product: 'app-a',
+    sketch: 'shares-fine-button',
+    isRed: () => false,
+    write: writeFileMaking,
+  });
+  assert.deepEqual(result, { ok: true });
+  for (const part of ['components/card', 'components/hero'])
+    assert.doesNotMatch(readFileSync(join(product, part, 'direction.component.ts'), 'utf8'), /\.fine/u, part);
+  const element = readFileSync(join(product, 'elements/fine-button/direction.component.ts'), 'utf8');
+  assert.match(element, /selector: 'et-app-a-fine-button-board'/u);
+  assert.match(element, /\[et-button\]\.fine/u);
+  const merged = JSON.parse(readFileSync(join(product, 'merged.json'), 'utf8'));
+  assert.equal(merged['elements/fine-button'].variant, 'c');
+  assert.ok(!existsSync(dir));
 });

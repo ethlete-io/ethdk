@@ -507,6 +507,9 @@ export default class LabelBoard {}
   write(sketchDir, 'sketch.json', { ...json, status: 'ready' });
 
   await page.goto(`${base}?surface=${surface}#${product}/uses-label`);
+  await expect(page.locator('[data-sketch-title]')).toHaveText('Label statt Kopien');
+  await expect(page.getByText('changes/uses-label')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Neue Runde' })).toHaveCount(0);
   const pairs = page.locator('[data-user-pair]');
   await expect(pairs).toHaveCount(2);
   for (const [part, text] of [
@@ -514,9 +517,23 @@ export default class LabelBoard {}
     ['components/hero', 'Hero kicker'],
   ]) {
     const pair = page.locator(`[data-user-pair="${part}"]`);
-    await expect(pair.locator('[data-pair-before] [data-direction-root] p.caps')).toHaveText(text);
-    await expect(pair.locator(`[data-pair-after] [data-direction-root] et-${product}-label`)).toHaveText(text);
+    await expect(pair.getByRole('heading', { name: part })).toBeVisible();
+    const before = pair.locator('[data-pair-before]');
+    const after = pair.locator('[data-pair-after]');
+    await expect(before.locator('[data-direction-root] p.caps')).toHaveText(text);
+    await expect(after.locator(`[data-direction-root] et-${product}-label`)).toHaveText(text);
+    await expect(after).toContainText('nachher');
+    await expect(after).not.toContainText('Teil');
+    const [beforeBox, afterBox] = [await before.boundingBox(), await after.boundingBox()];
+    assert.ok(afterBox.x >= beforeBox.x + beforeBox.width, `${part}: after sits beside before`);
+    assert.ok(afterBox.y < beforeBox.y + beforeBox.height, `${part}: after shares the row of before`);
   }
+  const first = await pairs.first().boundingBox();
+  const viewport = page.viewportSize();
+  assert.ok(
+    first.x + first.width <= viewport.width && first.y + first.height <= viewport.height,
+    'first pair fits the screen',
+  );
   if (process.env['STUDIO_V2_FLOW07_SHOT']) await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SHOT'] });
   await page.getByRole('button', { name: 'Mergen' }).click();
   await expect.poll(() => existsSync(sketchDir)).toBe(false);

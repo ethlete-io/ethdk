@@ -47,7 +47,13 @@ import {
   withBoardSelector,
   writeFileMaking,
 } from '../server/sketch-actions.mts';
-import { elementCopiesOf, unusedRestylesOf, withoutRestyles } from '../server/element-copies.mts';
+import {
+  elementCopiesOf,
+  restyleRulesOf,
+  sharedControlStylesOf,
+  unusedRestylesOf,
+  withoutRestyles,
+} from '../server/element-copies.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import { recordReportedMerges, reportedMergesOf } from '../server/reported-merges.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
@@ -207,6 +213,7 @@ The project defaults to the current directory. A product is a folder under
   sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs an SDK checkout picked in Studio)
   use-element --product <p> --element elements/<name>   (one change of every merged part that copies the element)
   drop-restyles --product <p>   (one change that removes every unused control restyle)
+  share-style --product <p> [--selector '[et-button].x']   (one change that moves a control restyle of several parts into one element)
   rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
   rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
 
@@ -296,6 +303,7 @@ const commandOptions = {
   'sdk-change': ['product', 'part', 'component'],
   'use-element': ['product', 'element'],
   'drop-restyles': ['product'],
+  'share-style': ['product', 'selector'],
   rebuild: ['product', 'part', 'note', 'publish'],
   'rebuild-round': ['product', 'part', 'note'],
 };
@@ -683,6 +691,7 @@ function copyLinesOf(designRoot, product) {
   for (const { element, part, selector } of elementCopiesOf(parts))
     copiesByElement.set(element, [...(copiesByElement.get(element) ?? []), `${part} (${selector})`]);
   const unused = unusedRestylesOf(parts);
+  const shared = sharedControlStylesOf(parts);
 
   return [
     ...[...copiesByElement].map(
@@ -697,6 +706,11 @@ function copyLinesOf(designRoot, product) {
             `Next: node ${scriptPath} drop-restyles --product ${product}.`,
         ]
       : []),
+    ...shared.map(
+      ({ selector, parts: users }) =>
+        `${selector} styles the control the same way in ${users.join(', ')}: one product-wide style in every part ` +
+        `(a hint, nothing blocks on it). Next: node ${scriptPath} share-style --product ${product} --selector '${selector}'.`,
+    ),
   ];
 }
 
@@ -934,9 +948,9 @@ async function sdkChange({ designRoot, project, product, part, component }) {
 /**
  * Creates a change of several merged parts in one sketch: direction a, b, ... is a copy of each part, and one merge
  * writes them all.
- * @param {{ designRoot: string; product: string; sketch: string; parts: string[]; transform?: (part: string, source: string) => string }} options
+ * @param {{ designRoot: string; product: string; sketch: string; title: string; parts: string[]; transform?: (part: string, source: string) => string; created?: { part: string; styles: string } }} options
  */
-function createPartsChange({ designRoot, product, sketch, parts, transform }) {
+function createPartsChange({ designRoot, product, sketch, title, parts, transform, created }) {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   if (existsSync(sketchDir)) throw new Error(`Sketch ${product}/${sketch} already exists: finish it first.`);
   const changedPartsOf = (/** @type {string} */ open) => {
@@ -952,6 +966,7 @@ function createPartsChange({ designRoot, product, sketch, parts, transform }) {
   if (open.length)
     console.log(`Left out, each has an open sketch: ${open.join(', ')}. Finish it, then run this command again.`);
 
+  /** @type {{ part: string; direction: string; created?: boolean }[]} */
   const changed = free.map((part, index) => ({ part, direction: String.fromCharCode(97 + index) }));
   for (const { part, direction } of changed) {
     cpSync(join(designRoot, product, part), join(sketchDir, direction), { recursive: true });
@@ -959,6 +974,15 @@ function createPartsChange({ designRoot, product, sketch, parts, transform }) {
     const source = readFileSync(entry, 'utf8');
     const selector = directionSelectorOf(product, sketch, direction);
     writeText(entry, withBoardSelector(transform ? transform(part, source) : source, selector));
+  }
+  if (created) {
+    const direction = String.fromCharCode(97 + changed.length);
+    mkdirSync(join(sketchDir, direction), { recursive: true });
+    writeText(
+      join(sketchDir, direction, DIRECTION_ENTRY),
+      emptyDirectionSource(directionSelectorOf(product, sketch, direction), created.styles),
+    );
+    changed.push({ part: created.part, direction, created: true });
   }
   const target = `changes/${sketch}`;
   writeJson(join(sketchDir, 'sketch.json'), {
@@ -968,11 +992,22 @@ function createPartsChange({ designRoot, product, sketch, parts, transform }) {
     rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
     variantInfo: Object.fromEntries(changed.map(({ direction }) => [direction, { round: 'r1', note: '' }])),
     mode: 'work-out',
-    change: { part: target, notes: [], parts: changed },
+    change: { part: target, title, notes: [], parts: changed },
   });
 
   return { sketchDir, changed };
 }
+
+/** @param {string} name */
+const titleCaseOf = (name) =>
+  name
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+
+const controlOf = (/** @type {string} */ selector) => /^\[(?:et-)?([\w-]+)\]/u.exec(selector)?.[1] ?? 'control';
+
+const controlNameOf = (/** @type {string} */ selector) => titleCaseOf(controlOf(selector));
 
 /** @param {{ designRoot: string; product: string; element?: string }} options */
 function useElement({ designRoot, product, element = '' }) {
@@ -987,11 +1022,13 @@ function useElement({ designRoot, product, element = '' }) {
       `No merged part of ${product} copies ${element || '--element'}. Elements with copies: ${elements.join(', ') || 'none'}.`,
     );
   }
-  const sketch = `uses-${element.split('/')[1] ?? element}`;
+  const name = element.split('/')[1] ?? element;
+  const sketch = `uses-${name}`;
   const { sketchDir, changed } = createPartsChange({
     designRoot,
     product,
     sketch,
+    title: `${titleCaseOf(name)} statt Kopien`,
     parts: [...new Set(copies.map(({ part }) => part))],
   });
   const piece = namedPieceIn(join(designRoot, product, element, DIRECTION_ENTRY));
@@ -1022,10 +1059,15 @@ function dropRestyles({ designRoot, product }) {
   const selectorsOf = (/** @type {string} */ part) =>
     unused.filter((entry) => entry.part === part).map(({ selector }) => selector);
   const sketch = 'drop-restyles';
+  const controls = [...new Set(unused.map(({ selector }) => controlNameOf(selector)))];
   const { sketchDir, changed } = createPartsChange({
     designRoot,
     product,
     sketch,
+    title:
+      controls.length === 1
+        ? `Ungenutzte ${controls[0]}-Stile entfernen`
+        : `Ungenutzte Stile von ${controls.join(', ')} entfernen`,
     parts: [...new Set(unused.map(({ part }) => part))],
     transform: (part, source) => withoutRestyles(source, selectorsOf(part)),
   });
@@ -1043,6 +1085,46 @@ function dropRestyles({ designRoot, product }) {
   console.log(
     `Next: run ${describeCommandOf(product, sketch)} for each, then ready --product ${product} --sketch ${sketch}. ` +
       'The user merges all parts at once in Studio.',
+  );
+}
+
+/** @param {{ designRoot: string; product: string; selector?: string }} options */
+function shareStyle({ designRoot, product, selector }) {
+  const parts = mergedPartsOf(designRoot, product).map(({ part, file }) => ({
+    part,
+    source: readFileSync(file, 'utf8'),
+  }));
+  const styles = sharedControlStylesOf(parts);
+  const style = selector ? styles.find((entry) => entry.selector === selector) : styles.length === 1 ? styles[0] : null;
+  if (!style)
+    throw new Error(
+      `${selector ? `No two merged parts of ${product} share ${selector}.` : 'Name the style with --selector.'} ` +
+        `Shared control restyles: ${styles.map((entry) => `'${entry.selector}' (${entry.parts.join(', ')})`).join(', ') || 'none'}.`,
+    );
+  const className = style.selector.split('.')[1] ?? '';
+  const element = `elements/${className}-${controlOf(style.selector)}`;
+  if (existsSync(join(designRoot, product, element))) throw new Error(`${element} already exists: pick another name.`);
+  const source = parts.find(({ part }) => part === style.parts[0])?.source ?? '';
+  const sketch = `shares-${element.split('/')[1]}`;
+  const { sketchDir, changed } = createPartsChange({
+    designRoot,
+    product,
+    sketch,
+    title: `${controlNameOf(style.selector)}-Stil .${className} in einem Element`,
+    parts: style.parts,
+    transform: (_, partSource) => withoutRestyles(partSource, [style.selector]),
+    created: { part: element, styles: restyleRulesOf(source, style.selector).join('\n') },
+  });
+  const made = changed.find((entry) => entry.created);
+
+  console.log(`Created change ${product}/${sketch}: ${style.selector} moves out of every part into ${element}.`);
+  for (const { part, direction } of changed)
+    console.log(`  ${direction}: ${part}${part === element ? ', new, holds the rule' : `, drops ${style.selector}`}`);
+  console.log(
+    `Next: in ${made ? join(sketchDir, made.direction) : sketchDir}, export ${element} as a component that renders the ` +
+      `styled control and takes what its users pass (text, link, variant); in each other direction use it in place of ` +
+      `the control with class ${className}. Then run ${describeCommandOf(product, sketch)} for each, and ` +
+      `ready --product ${product} --sketch ${sketch}. The user merges all parts at once in Studio.`,
   );
 }
 
@@ -2559,6 +2641,7 @@ async function main(argv) {
     command === 'sdk-change' ||
     command === 'use-element' ||
     command === 'drop-restyles' ||
+    command === 'share-style' ||
     command === 'round' ||
     command === 'addressed' ||
     command === 'ready' ||
@@ -2662,6 +2745,9 @@ async function main(argv) {
       break;
     case 'drop-restyles':
       dropRestyles(/** @type {{ designRoot: string; product: string }} */ (options));
+      break;
+    case 'share-style':
+      shareStyle(/** @type {{ designRoot: string; product: string; selector?: string }} */ (options));
       break;
     case 'font': {
       const { family, weights, styles } = /** @type {{ family?: string; weights?: string; styles?: string }} */ (

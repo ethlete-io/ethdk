@@ -101,7 +101,47 @@ export const unusedRestylesOf = (parts: readonly PartSource[]): UnusedRestyle[] 
       .map(({ selector }) => ({ part, selector }));
   });
 
+export type SharedControlStyle = { selector: string; parts: string[] };
+
+/**
+ * Lists `[attr].x` restyles of a control, such as `[et-button].fine`, that two or more merged parts use with the same
+ * declarations: one product-wide style of the control, held in every part instead of one.
+ */
+export const sharedControlStylesOf = (parts: readonly PartSource[]): SharedControlStyle[] => {
+  const byStyle = new Map<string, SharedControlStyle>();
+  for (const { part, source } of parts) {
+    if (part.startsWith('elements/') || part.startsWith('foundations/')) continue;
+    const used = usedClassesOf(source);
+    for (const { selector, className, declarations } of rulesOf(source)) {
+      if (!selector.startsWith('[') || !used.has(className) || !declarations.size) continue;
+      const key = `${selector}{${[...declarations]
+        .map((entry) => entry.join(':'))
+        .sort()
+        .join(';')}}`;
+      const shared = byStyle.get(key) ?? { selector, parts: [] };
+      byStyle.set(key, { ...shared, parts: [...shared.parts, part] });
+    }
+  }
+  return [...byStyle.values()].filter(({ parts: users }) => users.length >= 2);
+};
+
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+
+/** The rules of `selector` in the source, its state variants such as `:hover` included, each with only those selectors. */
+export const restyleRulesOf = (source: string, selector: string) => {
+  const own = new RegExp(`^${escaped(selector)}(?![\\w-])`, 'u');
+
+  return cssOf(source).flatMap((css) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].flatMap(([, list = '', body = '']) => {
+      const kept = list
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter((entry) => own.test(entry));
+
+      return kept.length ? [`${kept.join(', ')} {${body}}`] : [];
+    }),
+  );
+};
 
 /**
  * The source with every rule of `selectors` removed, including their state variants such as `[et-button].fine:hover`.

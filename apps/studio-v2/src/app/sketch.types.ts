@@ -74,6 +74,7 @@ export type SketchSummary = {
   wayOpen: boolean;
   change: {
     part: string;
+    title: string | null;
     entry: string | null;
     notes: string[];
     parts: { part: string; direction: string }[];

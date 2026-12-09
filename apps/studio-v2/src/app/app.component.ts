@@ -44,6 +44,7 @@ const isOldFormat = (sketch: SketchSummary) =>
   sketch.directions.length > 0 && sketch.directions.every((direction) => !direction.entry);
 
 const treeLabelOf = (sketch: SketchSummary, sketches: SketchSummary[]) => {
+  if (sketch.change?.title) return sketch.change.title;
   if (!sketch.target) return sketch.id;
 
   const shared = sketches.filter((other) => other.product === sketch.product && other.target === sketch.target);
@@ -162,23 +163,27 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
               class="sticky -top-space-5 left-0 z-1 -mt-space-5 mb-space-4 flex w-[100cqw] flex-col gap-space-2 bg-et-surface-background pt-space-5 pb-space-2"
             >
               <div class="flex items-center gap-space-3">
-                <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ sketch.target ?? sketch.id }}</h2>
+                <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text" data-sketch-title>
+                  {{ sketch.change?.title ?? sketch.target ?? sketch.id }}
+                </h2>
                 @let widthPicks = widthPicksOf(sketch);
-                <button
-                  [disabled]="
-                    sketch.roundOpen ||
-                    !sketch.notes.length ||
-                    (widthPicks.length > 0 && !widthPicks.every((entry) => entry.key))
-                  "
-                  (click)="startRound(sketch)"
-                  et-button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  color="surface"
-                >
-                  {{ widthPicks.length ? 'Aus den Wahlen eine Richtung' : 'Neue Runde' }}
-                </button>
+                @if (!sketch.change?.parts.length) {
+                  <button
+                    [disabled]="
+                      sketch.roundOpen ||
+                      !sketch.notes.length ||
+                      (widthPicks.length > 0 && !widthPicks.every((entry) => entry.key))
+                    "
+                    (click)="startRound(sketch)"
+                    et-button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    color="surface"
+                  >
+                    {{ widthPicks.length ? 'Aus den Wahlen eine Richtung' : 'Neue Runde' }}
+                  </button>
+                }
                 @if (widthPicks.length) {
                   <p class="m-0 text-ui-sm text-et-surface-text-muted" data-width-picks>
                     Wahl je Breite:
@@ -270,7 +275,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
               }
               @if (sketch.change; as change) {
                 <div class="flex flex-col gap-space-2" data-change>
-                  <p class="m-0 text-ui-sm text-et-surface-text-muted">Änderung von {{ change.part }}</p>
+                  @if (!change.title) {
+                    <p class="m-0 text-ui-sm text-et-surface-text-muted">Änderung von {{ change.part }}</p>
+                  }
                   @for (text of change.notes; track $index) {
                     <p class="m-0 max-w-120 text-ui-sm text-et-surface-text" data-change-note>{{ text }}</p>
                   }
@@ -505,7 +512,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                         @if (direction.round === round.key && !skipped.includes(direction.key)) {
                           <et-direction-cell
                             [direction]="direction"
-                            [label]="before ? 'nachher ' + direction.key : null"
+                            [label]="before ? 'nachher ' + direction.key : changedPartOf(sketch, direction.key)"
                             [sketchKey]="sketch.product + '/' + sketch.id"
                             [pickable]="
                               last &&
@@ -1267,12 +1274,16 @@ export class AppComponent {
     return sketch.containers.flatMap(({ width }) => (width === null ? [] : [width]));
   }
 
+  protected changedPartOf(sketch: SketchSummary, key: string) {
+    return sketch.change?.parts.find(({ direction }) => direction === key)?.part ?? null;
+  }
+
   private changedPartPairs(sketch: SketchSummary): UserChangePair[] {
     return (sketch.change?.parts ?? []).flatMap(({ part, direction }) => {
       const after = sketch.directions.find((entry) => entry.key === direction && entry.entry);
       const merged = this.parts().find((entry) => entry.product === sketch.product && entry.part === part);
 
-      return after ? [{ part, before: merged ? partDirectionOf(merged) : null, after }] : [];
+      return after ? [{ part, before: merged ? partDirectionOf(merged) : null, after, ownPart: true }] : [];
     });
   }
 

@@ -119,6 +119,7 @@ export type SketchSummary = {
   wayOpen: boolean;
   change: {
     part: string;
+    title: string | null;
     entry: string | null;
     notes: string[];
     parts: { part: string; direction: string }[];
@@ -281,6 +282,7 @@ const changeOf = (designRoot: string, product: string, change: NonNullable<Sketc
 
   return {
     part: change.part,
+    title: change.title ?? null,
     entry: existsSync(entry) ? entry : null,
     notes: change.notes.flatMap((id) => texts.get(id) ?? []),
     parts: change.parts ?? [],

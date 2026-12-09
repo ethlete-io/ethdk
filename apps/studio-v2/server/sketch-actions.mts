@@ -55,6 +55,7 @@ export type SketchJson = {
   wayOpen?: true;
   change?: {
     part: string;
+    title?: string;
     notes: string[];
     containers?: { user: string; width: number | null }[];
     /** A change of several merged parts at once: each part's after is the direction folder named beside it. */
@@ -69,7 +70,7 @@ export type SketchJson = {
   discarded?: { name: string; reason: string; at: string }[];
 };
 
-export type ChangedPart = { part: string; direction: string };
+export type ChangedPart = { part: string; direction: string; created?: boolean };
 
 export type SubSketchMode = 'work-out' | 'three-directions';
 
@@ -924,12 +925,13 @@ const partsWritesOf = (options: MergeOptions, json: SketchJson, parts: ChangedPa
   const merged = readJson<Record<string, unknown>>(join(productDir, 'merged.json'));
   const keys = directionKeysOf(sketchDir, json);
 
-  return parts.map(({ part, direction }): PartsWrite => {
+  return parts.map(({ part, direction, created }): PartsWrite => {
     const from = join(sketchDir, direction);
     const to = join(productDir, part);
 
     if (!keys.includes(direction)) throw new Error(`Richtung ${direction} für ${part} fehlt.`);
-    if (!Object.hasOwn(merged, part)) throw new Error(`${part} ist nicht mehr gemergt.`);
+    if (created && existsSync(to)) throw new Error(`${part} gibt es schon.`);
+    if (!created && !Object.hasOwn(merged, part)) throw new Error(`${part} ist nicht mehr gemergt.`);
     readFileSync(join(from, 'direction.component.ts'), 'utf8');
 
     return {
@@ -937,7 +939,9 @@ const partsWritesOf = (options: MergeOptions, json: SketchJson, parts: ChangedPa
       direction,
       from,
       to,
-      board: boardSelectorOf(readFileSync(join(to, 'direction.component.ts'), 'utf8')),
+      board: created
+        ? `${pieceSelectorOf(options.product, part)}-board`
+        : boardSelectorOf(readFileSync(join(to, 'direction.component.ts'), 'utf8')),
     };
   });
 };
