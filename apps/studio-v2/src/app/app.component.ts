@@ -280,8 +280,8 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       </a>
                     </p>
                   }
-                  @if (!sketch.mode) {
-                    <div class="flex items-center gap-space-3">
+                  @if (!sketch.mode || sketch.wayOpen) {
+                    <div class="flex items-center gap-space-3" data-change-way>
                       <button
                         [disabled]="!!sketch.waitsFor"
                         (click)="chooseMode(sketch, 'work-out')"

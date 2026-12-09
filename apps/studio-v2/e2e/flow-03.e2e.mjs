@@ -2,10 +2,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { isPortTaken } from '../electron/server-ready.mjs';
+import { writePartNote } from '../server/sketch-actions.mts';
 
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
 const fixture = fileURLToPath(new URL('./fixture-project', import.meta.url));
@@ -89,6 +90,24 @@ const expect = (ok, message) => {
 };
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const seedPartNote = (product, part, text) =>
+  writePartNote({
+    designRoot: design,
+    product,
+    part,
+    text,
+    write: (file, content) => {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, content);
+    },
+  });
+const expectNoModeChoice = async (change, label) => {
+  await change.waitFor();
+  expect(
+    (await change.getByRole('button', { name: /^(So ausarbeiten|Erst 3 Richtungen)$/u }).count()) === 0,
+    `${label}: the change offers no mode choice`,
+  );
+};
 const agent = (command, ...args) =>
   spawnSync(process.execPath, [agentScript, command, '--project', scratch, ...args], {
     encoding: 'utf8',
@@ -217,28 +236,8 @@ const playCase = async (page, { product, card, note, piece }, index) => {
   const change = page.locator('[data-change]');
   await change.waitFor();
   expect((await change.locator('[data-change-note]').innerText()) === note, `${product}: the change shows the note`);
-  agent(
-    'describe',
-    '--product',
-    product,
-    '--sketch',
-    sketch,
-    '--direction',
-    'a',
-    '--description',
-    'a',
-    '--cost',
-    'gering',
-  );
-  const early = agent('ready', '--product', product, '--sketch', sketch);
-  expect(
-    early.status !== 0 &&
-      early.stderr.includes('wait') &&
-      readJson(join(sketchDir({ product, sketch }), 'sketch.json')).status !== 'ready',
-    `${product}: ready is refused while Tom has not chosen the mode ${early.stderr.trim()}`,
-  );
-  await change.getByRole('button', { name: 'So ausarbeiten' }).click();
-  await waitFor(async () => readJson(join(dir, 'sketch.json')).mode === 'work-out', `${product}: work-out recorded`);
+  await expectNoModeChoice(change, product);
+  expect(readJson(join(dir, 'sketch.json')).mode === 'work-out', `${product}: work-out recorded`);
   const worked = agent('wait', '--once', '--product', product);
   expect(
     worked.stdout.includes(`Change ${product}/${sketch} mode work-out`) && worked.stdout.includes(note),
@@ -439,36 +438,28 @@ const playThreeDirections = async (page) => {
     );
   const selectorOf = (key) => `et-variant-${product}-${sketch}-${key}`;
 
-  const edited = agent('edit', '--product', product, '--part', part);
+  seedPartNote(product, part, 'Der Banner soll zeigen, wenn der Film nicht verfügbar ist.');
+  const edited = agent('edit', '--product', product, '--part', part, '--way', 'directions');
   expect(edited.status === 0, `three directions: edit opens ${part} ${edited.stderr.trim()}`);
-  describe('a');
-  const firstReady = agent('ready', '--product', product, '--sketch', sketch);
-  expect(firstReady.status === 0, `three directions: the edit sketch is ready ${firstReady.stderr.trim()}`);
 
   await page.locator(`nav button[aria-label="${part} · gemergt"]`).click();
   await page.locator('[data-open-change]').click();
   const change = page.locator('[data-change]');
-  await change.getByRole('button', { name: 'Erst 3 Richtungen' }).click();
-  await waitFor(
-    async () => readJson(join(dir, 'sketch.json')).mode === 'three-directions',
-    'three directions: the mode is recorded',
-  );
+  await expectNoModeChoice(change, 'three directions');
+  expect(readJson(join(dir, 'sketch.json')).mode === 'three-directions', 'three directions: the mode is recorded');
   const work = agent('wait', '--once', '--product', product);
   expect(
     work.stdout.includes(`Change ${product}/${sketch} mode three-directions: draw a, b, c`),
     `three directions: wait hands out the mode ${work.stdout.trim()}`,
   );
-  await waitFor(
-    async () => (await change.getByRole('button', { name: 'Erst 3 Richtungen' }).count()) === 0,
-    'three directions: the choice leaves the header',
-  );
   const stepsOf = async () => (await page.locator('[data-progress] li').allInnerTexts()).join(' | ');
-  const drawing = 'zeichnet b | zeichnet c';
+  const drawing = 'zeichnet a | zeichnet b | zeichnet c';
   await settle(async () => (await stepsOf()) === drawing);
   const progress = await stepsOf();
-  expect(progress === drawing, `three directions: right after the click the header says ${drawing} (${progress})`);
+  expect(progress === drawing, `three directions: the change header says ${drawing} (${progress})`);
   if (shots) await page.screenshot({ path: `${shots}-three-directions-header.png` });
 
+  describe('a');
   for (const key of ['b', 'c']) {
     writeFileSync(
       join(dir, key, 'direction.component.ts'),
@@ -553,13 +544,14 @@ const playSecondCompared = async (page, merge) => {
   const product = 'tomflix';
   const part = 'components/film-card';
   const sketch = 'components-film-card';
+  seedPartNote(product, part, 'Die Karte soll den Merkliste-Knopf zeigen.');
   const edited = agent('edit', '--product', product, '--part', part);
   expect(edited.status === 0, `second sketch: edit opens ${part} ${edited.stderr.trim()}`);
   await page.locator(`nav button[aria-label^="${part} "]`).first().click();
   await page.locator('[data-open-change]').click();
-  await page.locator('[data-change]').getByRole('button', { name: 'So ausarbeiten' }).click();
+  await expectNoModeChoice(page.locator('[data-change]'), 'second sketch');
   const dir = sketchDir({ product, sketch });
-  await waitFor(async () => readJson(join(dir, 'sketch.json')).mode === 'work-out', 'second sketch: work-out recorded');
+  expect(readJson(join(dir, 'sketch.json')).mode === 'work-out', 'second sketch: work-out recorded');
   writeFileSync(
     join(dir, 'a', 'direction.component.ts'),
     cardSource(product, { piece: 'watchlist-button', after: true, selector: `et-variant-${product}-${sketch}-a` }),
@@ -666,10 +658,10 @@ export default class DirectionComponent {}
   const edited = agent('edit', '--product', product, '--part', 'pages/home');
   expect(edited.status === 0, `sub-sketch: edit opens pages/home ${edited.stderr.trim()}`);
   await page.locator('[data-open-change]').click();
-  await page.locator('[data-change]').getByRole('button', { name: 'So ausarbeiten' }).click();
+  await expectNoModeChoice(page.locator('[data-change]'), 'sub-sketch');
   const edit = 'pages-home';
-  await waitFor(
-    () => readJson(join(sketchDir({ product, sketch: edit }), 'sketch.json')).mode === 'work-out',
+  expect(
+    readJson(join(sketchDir({ product, sketch: edit }), 'sketch.json')).mode === 'work-out',
     'sub-sketch: the edit sketch is worked out',
   );
   agent(
@@ -780,6 +772,7 @@ const playSdkChange = async (page) => {
   const v1Before = v1SdkFiles();
   const sdkChange = `sdk-change --product ${product} --part ${part} --component button`;
 
+  seedPartNote(product, part, 'Der Warenkorb braucht den neuen SDK-Knopf.');
   const edited = agent('edit', '--product', product, '--part', part);
   expect(
     edited.status === 0 && edited.stdout.includes('[et-button]') && edited.stdout.includes(sdkChange),
@@ -799,9 +792,17 @@ const playSdkChange = async (page) => {
   const waits = change.locator('[data-waits-for]');
   await waitFor(async () => (await waits.count()) === 1, 'sdk: the change shows Erst SDK');
   const waitsText = (await waits.innerText()).replace(/\s+/gu, ' ').trim();
-  const workOut = change.getByRole('button', { name: 'So ausarbeiten' });
   expect(waitsText === 'Erst SDK: et-button', `sdk: the change says Erst SDK: et-button (${waitsText})`);
-  expect(await workOut.isDisabled(), 'sdk: So ausarbeiten waits for the SDK change');
+  await expectNoModeChoice(change, 'sdk');
+  expect(readJson(join(dir, 'sketch.json')).mode === 'work-out', 'sdk: work-out recorded before the SDK merge');
+  const waiting = agent('wait', '--once', '--product', product);
+  const waitingLine = waiting.stdout
+    .split('\n')
+    .find((entry) => entry.includes(`Change ${product}/${sketch} mode work-out`));
+  expect(
+    waiting.status === 0 && !!waitingLine?.includes(`It waits for the SDK change sdk/${sdkSketch}`),
+    `sdk: wait names the SDK change ${waiting.stdout.trim()}`,
+  );
   if (shots) await page.screenshot({ path: `${shots}-sdk-waits.png` });
 
   await waits.locator('[data-waits-for-link]').click();
@@ -859,9 +860,6 @@ const playSdkChange = async (page) => {
   await page.locator(`nav button[aria-label^="${part} "]`).first().click();
   await page.locator('[data-open-change]').click();
   await waitFor(async () => (await change.locator('[data-waits-for]').count()) === 0, 'sdk: Erst SDK leaves');
-  await waitFor(async () => !(await workOut.isDisabled()), 'sdk: So ausarbeiten opens after the SDK merge');
-  await workOut.click();
-  await waitFor(async () => readJson(join(dir, 'sketch.json')).mode === 'work-out', 'sdk: work-out recorded');
   const worked = agent('wait', '--once', '--product', product);
   const line = worked.stdout.split('\n').find((entry) => entry.includes(`Change ${product}/${sketch} mode work-out`));
   const used =

@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
+  chooseSubSketchMode,
   combinesWidths,
   designRootOf,
   directionKeysOf,
@@ -94,7 +95,7 @@ import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.m
 /** @typedef {{ designRoot: string; product?: string; project?: string }} WorkOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string; brief?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
-/** @typedef {{ designRoot: string; product: string; part?: string }} EditOptions */
+/** @typedef {{ designRoot: string; product: string; part?: string; way?: string }} EditOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; part?: string; component?: string }} SdkChangeOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; sketch: string; blocks?: string }} ReadyOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; drawing?: string; to?: string }} SortOptions */
@@ -184,7 +185,7 @@ The project defaults to the current directory. A product is a folder under
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>
   ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none]   (a pages sketch: the blocks of the page, see create)
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
-  edit --product <p> --part <layer>/<name>
+  edit --product <p> --part <layer>/<name> [--way fix|directions]   (fix: a clear note, applied to a; directions: draw a, b, c)
   sort --product <p> --sketch <id> --drawing <id> --to <destination>   (an old drawing of a page change; --to ${DESTINATION_USAGE})
   sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs an SDK checkout picked in Studio)
   rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
@@ -263,7 +264,7 @@ const commandOptions = {
   addressed: ['product', 'sketch', 'note', 'round'],
   describe: ['product', 'sketch', 'direction', 'description', 'cost'],
   ready: ['product', 'sketch', 'blocks'],
-  edit: ['product', 'part'],
+  edit: ['product', 'part', 'way'],
   sort: ['product', 'sketch', 'drawing', 'to'],
   font: ['product', 'family', 'weights', 'styles'],
   'sdk-change': ['product', 'part', 'component'],
@@ -805,7 +806,8 @@ async function sdkChange({ designRoot, project, product, part, component }) {
 }
 
 /** @param {EditOptions} options */
-async function editPart({ designRoot, product, part }) {
+async function editPart({ designRoot, product, part, way = 'fix' }) {
+  if (way !== 'fix' && way !== 'directions') throw new Error('--way takes fix or directions.');
   const mergedNames = mergedNamesOf(designRoot, product);
   const merged = mergedNames.map((entry) => entry.part);
   const isTheme = mergedNames.some((entry) => entry.part === part && entry.isTheme);
@@ -851,14 +853,31 @@ async function editPart({ designRoot, product, part }) {
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
   const sortStep = await sortStepOf(designRoot, product, sketch, json);
   if (sortStep) console.log(sortStep);
+  const directions = notes.length > 0 && way === 'directions' && !changeSkipsModeChoice(designRoot, product, part);
+  if (notes.length && !readJson(join(sketchDir, 'sketch.json')).mode) {
+    const chosen = chooseSubSketchMode({
+      designRoot,
+      product,
+      sketch,
+      mode: directions ? 'three-directions' : 'work-out',
+      write: writeFileMaking,
+      byAgent: true,
+    });
+    if (!chosen.ok) throw new Error(chosen.reason);
+  }
+  const chosenJson = /** @type {SketchJson} */ (readJson(join(sketchDir, 'sketch.json')));
+  const keys = directionKeysOf(sketchDir, chosenJson);
   console.log(
     !notes.length
       ? `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`
-      : changeSkipsModeChoice(designRoot, product, part)
-        ? `Next: ${part} has only its base case and no merged part uses it, so the user has no way to choose: ` +
-          `apply the user's notes ${asked} to direction a in ${join(sketchDir, 'a')} now. ${newControlTextOf(product)} ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, json, product, sketch)} ` +
-          'The user merges it in Studio.'
-        : `Next: the user chooses in Studio how the change goes on; draw nothing and run no ready yet, keep wait running, it hands out the choice.`,
+      : directions
+        ? `Next: draw ${keys.join(', ')} in ${sketchDir} as clearly different ways to apply the user's notes ${asked} ` +
+          `(each starts as the merged ${part}); run ${describeCommandOf(product, sketch)} for each. ` +
+          `${newControlTextOf(product)} ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, chosenJson, product, sketch)} ` +
+          'The user picks one in Studio.'
+        : `Next: apply the user's notes ${asked} to direction a in ${join(sketchDir, 'a')} now. ` +
+          `${newControlTextOf(product)} ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, chosenJson, product, sketch)} ` +
+          'The user merges it in Studio.',
   );
 }
 
@@ -1170,7 +1189,8 @@ async function openWork(options) {
           `part note ${name} ${id}`,
           `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}: ` +
             `first run node ${scriptPath} lookup --product ${name} ${lookup}. ` +
-            `Then run node ${scriptPath} edit --product ${name} --part ${part}.` +
+            `Then run node ${scriptPath} edit --product ${name} --part ${part} --way fix when the note says ` +
+            'clearly what to change, or --way directions when it leaves the way open.' +
             (sdkHint ? `\nAfter edit: ${sdkHint}` : ''),
         );
       }

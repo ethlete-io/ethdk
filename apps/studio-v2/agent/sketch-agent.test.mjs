@@ -1301,14 +1301,6 @@ test('edit, wait and the work-out line name the SDK components of the part and t
   assert.ok(edited.includes('[et-button]') && edited.includes(sdkChange), edited);
   assert.ok(!edited.includes('et-input'), edited);
 
-  const mode = chooseSubSketchMode({
-    designRoot,
-    product,
-    sketch: 'components-produktkachel',
-    mode: 'work-out',
-    write: writeFileMaking,
-  });
-  assert.deepEqual(mode, { ok: true });
   const opened = succeeds(project, 'open', '--product', product);
   const workOut = opened.slice(opened.indexOf('Change '));
   assert.ok(workOut.includes('[et-button]') && workOut.includes(sdkChange), workOut);
@@ -1424,27 +1416,81 @@ test('edit of a part with only its base case hands out the work at once, with no
   );
   rmSync(sketchDirOf(designRoot, product, 'components-produktkachel'), { recursive: true });
   writePartNote({ designRoot, product, part, text: 'Größer.', write: writeFileMaking });
-  const chosen = succeeds(project, 'edit', '--product', product, '--part', part);
-  assert.ok(chosen.includes('chooses in Studio how the change goes on'), chosen);
+  const fixed = succeeds(project, 'edit', '--product', product, '--part', part);
+  assert.ok(fixed.includes(`apply the user's notes "Größer." to direction a in `), fixed);
+  assert.equal(
+    readJson(join(sketchDirOf(designRoot, product, 'components-produktkachel'), 'sketch.json')).mode,
+    'work-out',
+  );
 });
 
-test('before the user chose the way of a change, the progress line names the wait, not drawing', async (t) => {
+test('a fix the agent chose keeps both ways open once a is drawn, never before', async (t) => {
   const { project, designRoot, part } = seedSdkPart(t);
   const entry = join(designRoot, product, part, DIRECTION_ENTRY);
   writeFileSync(entry, `${readFileSync(entry, 'utf8')}export const switches = { soldOut: [false, true] };\n`);
+  writePartNote({ designRoot, product, part, text: 'Größer.', write: writeFileMaking });
   succeeds(project, 'edit', '--product', product, '--part', part);
+  const sketch = 'components-produktkachel';
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const summary = () => readDesign(project).sketches.find(({ id }) => id === sketch);
+  const choose = (mode) => chooseSubSketchMode({ designRoot, product, sketch, mode, write: writeFileMaking });
+
+  assert.equal(summary()?.wayOpen, false);
+  assert.equal(choose('three-directions').ok, false);
+
+  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
+  assert.equal(summary()?.wayOpen, true);
+  assert.deepEqual(choose('three-directions'), { ok: true });
+
+  const switched = readJson(sketchFile);
+  assert.equal(switched.mode, 'three-directions');
+  assert.equal(switched.status, 'in progress');
+  assert.equal(switched.wayOpen, undefined);
+  assert.ok(existsSync(join(sketchDir, 'c', DIRECTION_ENTRY)));
+  assert.equal(summary()?.wayOpen, false);
+  assert.ok(succeeds(project, 'open', '--product', product).includes('mode three-directions'));
+});
+
+test('keeping the fix the agent drew closes the way and leaves a ready', (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  writePartNote({ designRoot, product, part, text: 'Größer.', write: writeFileMaking });
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const sketch = 'components-produktkachel';
+  const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
+
+  assert.deepEqual(chooseSubSketchMode({ designRoot, product, sketch, mode: 'work-out', write: writeFileMaking }), {
+    ok: true,
+  });
+  const kept = readJson(sketchFile);
+  assert.equal(kept.status, 'ready');
+  assert.equal(kept.mode, 'work-out');
+  assert.equal(kept.wayOpen, undefined);
+});
+
+// B1328: blog elements-tag waited for a choice Tom never wanted to make; the agent now picks the way on edit.
+test('edit --way directions draws b and c beside a, and the change never waits for a choice', async (t) => {
+  const { project, designRoot, part } = seedSdkPart(t);
+  const entry = join(designRoot, product, part, DIRECTION_ENTRY);
+  writeFileSync(entry, `${readFileSync(entry, 'utf8')}export const switches = { soldOut: [false, true] };\n`);
+  writePartNote({ designRoot, product, part, text: 'Größer.', write: writeFileMaking });
+  const output = succeeds(project, 'edit', '--product', product, '--part', part, '--way', 'directions');
   const sketchDir = sketchDirOf(designRoot, product, 'components-produktkachel');
+
+  assert.ok(output.includes('Next: draw a, b, c in '), output);
+  assert.ok(!output.includes('chooses in Studio'), output);
+  assert.equal(readJson(join(sketchDir, 'sketch.json')).mode, 'three-directions');
+  assert.ok(existsSync(join(sketchDir, 'c', DIRECTION_ENTRY)));
+
   const tracker = sketchProgress({ designRoot, compiles: async () => true });
   await tracker.changed(join(sketchDir, 'sketch.json'));
-  await tracker.changed(join(sketchDir, 'a', DIRECTION_ENTRY));
-  const progressOf = () =>
-    readDesign(project, tracker).sketches.find(({ id }) => id === 'components-produktkachel')?.progress;
-
-  assert.deepEqual(progressOf(), ['wartet auf deine Wahl']);
-
-  const mode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out' };
-  assert.deepEqual(chooseSubSketchMode({ ...mode, write: writeFileMaking }), { ok: true });
-  assert.deepEqual(progressOf(), ['zeichnet a']);
+  const progress = readDesign(project, tracker).sketches.find(({ id }) => id === 'components-produktkachel')?.progress;
+  assert.ok(!progress?.includes('wartet auf deine Wahl'), String(progress));
+  assert.match(
+    run(project, 'edit', '--product', product, '--part', part, '--way', 'later').stderr,
+    /--way takes fix or directions/u,
+  );
 });
 
 test('a change that waits for its SDK sketch names that wait, not drawing', async (t) => {
@@ -1472,10 +1518,8 @@ test('a change that waits for its SDK sketch names that wait, not drawing', asyn
 });
 
 test('the work-out line of an edit names export const switches for a state the change brings', (t) => {
-  const { project, designRoot, part } = seedSdkPart(t);
+  const { project, part } = seedSdkPart(t);
   succeeds(project, 'edit', '--product', product, '--part', part);
-  const workOutMode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out' };
-  assert.deepEqual(chooseSubSketchMode({ ...workOutMode, write: writeFileMaking }), { ok: true });
   const workOut = succeeds(project, 'open', '--product', product)
     .split('\n')
     .find((line) => line.includes('mode work-out'));
@@ -1484,10 +1528,8 @@ test('the work-out line of an edit names export const switches for a state the c
 });
 
 test('the work-out line of an edit with a note names lookup for a control the note adds', (t) => {
-  const { project, designRoot, part } = seedSdkPart(t);
+  const { project, part } = seedSdkPart(t);
   succeeds(project, 'edit', '--product', product, '--part', part);
-  const workOutMode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out' };
-  assert.deepEqual(chooseSubSketchMode({ ...workOutMode, write: writeFileMaking }), { ok: true });
   const workOut = succeeds(project, 'open', '--product', product)
     .split('\n')
     .find((line) => line.includes('mode work-out'));
@@ -1568,14 +1610,10 @@ test('sdk-change opens a three-direction SDK sketch in the SDK root that the pro
     product: 'sdk',
     sketch: 'components-button',
   });
-  const workOut = chooseSubSketchMode({
-    designRoot,
-    product,
-    sketch: 'components-produktkachel',
-    mode: 'work-out',
-    write: writeFileMaking,
-  });
-  assert.deepEqual(workOut, { ok: false, reason: 'Erst die SDK-Änderung components-button mergen.' });
+  const workOut = runWith(project, { STUDIO_V2_SDK: sdkRoot }, 'open', '--product', product)
+    .stdout.split('\n')
+    .find((entry) => entry.includes('mode work-out'));
+  assert.ok(workOut?.includes('It waits for the SDK change sdk/components-button'), workOut);
   const sdkThemes = design.sketches.find((entry) => entry.product === 'sdk')?.directions[0]?.themes;
   const productThemes = design.sketches.find((entry) => entry.id === 'components-produktkachel')?.directions[0]?.themes;
   assert.ok(productThemes?.length, 'the asking product has no theme');
@@ -1785,7 +1823,7 @@ test('an et- name in plain TypeScript text is no SDK use: only templates count',
 });
 
 test('wait hands out the SDK sketch work of the product and its change once the SDK change is merged', async (t) => {
-  const { project, designRoot, sdkDesign } = openSdkChange(t);
+  const { project, sdkDesign } = openSdkChange(t);
   const env = { STUDIO_V2_SDK: project };
   const sdkSketch = { product: 'sdk', sketch: 'components-button' };
   const id = addNote(sdkDesign, { direction: 'b' }, 'Etwas runder.', sdkSketch);
@@ -1817,8 +1855,6 @@ test('wait hands out the SDK sketch work of the product and its change once the 
   assert.equal(again.status, 2, again.stderr || again.stdout);
   assert.ok(!again.stdout.includes('merged-v2'), again.stdout);
 
-  const mode = { designRoot, product, sketch: 'components-produktkachel', mode: 'work-out', write: writeFileMaking };
-  assert.deepEqual(chooseSubSketchMode(mode), { ok: true });
   const workOut = runWith(project, env, 'open', '--product', product)
     .stdout.split('\n')
     .find((entry) => entry.includes('mode work-out'));

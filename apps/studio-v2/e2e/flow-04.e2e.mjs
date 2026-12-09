@@ -45,7 +45,7 @@ const note = 'Die Wertung soll neben dem Filmtitel stehen. SDK-Kandidat: et-butt
 const sketch = 'components-rating-badge';
 const source = process.env['STUDIO_V2_FLOW04_SOURCE'];
 
-const userColumn = (user) => new RegExp(`^${user} (unknown|\\d+ px)$`, 'u');
+const userColumn = (user) => new RegExp(`^${user} (unbekannt|\\d+ px)$`, 'u');
 
 const runNode = (script, args, cwd = project) =>
   execFileSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], { cwd, encoding: 'utf8' });
@@ -198,18 +198,19 @@ const playSharedChange = (kept) => async (page, base, restart) => {
   await expect(page.locator('et-direction-cell [data-sk-head-name]')).toHaveText(kept);
   await saveNote(page);
   const edited = agent('edit', '--product', product, '--part', part);
-  assert.ok(edited.includes('the user chooses in Studio how the change goes on; draw nothing'), `${label}: ${edited}`);
+  assert.ok(edited.includes(`apply the user's notes ${JSON.stringify(note)} to direction a`), `${label}: ${edited}`);
   await page.locator('[data-open-change]').click();
   await expect(page.locator('[data-change-note]')).toHaveText(note);
   await page.waitForTimeout(2000);
-  await expect(choice(), `${label}: the choice shows after the watcher settled`).toBeVisible();
-  assert.equal(readJson(sketchFile).mode, undefined, `${label}: no mode after the watcher settled`);
+  await expect(choice(), `${label}: no choice while the agent draws a`).toHaveCount(0);
+  assert.equal(readJson(sketchFile).mode, 'work-out', `${label}: edit chose the fix`);
 
+  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }, null, 2));
   const restarted = await restart();
   await openPart(page, restarted);
   await page.locator('[data-open-change]').click();
-  await expect(choice(), `${label}: the choice shows after a restart`).toBeVisible();
-  assert.equal(readJson(sketchFile).mode, undefined, `${label}: no mode after a restart`);
+  await expect(choice(), `${label}: the choice shows once a is drawn`).toBeVisible();
+  await expect(page.locator('[data-change-way]').getByRole('button', { name: 'So ausarbeiten' })).toBeVisible();
 
   await choice().click();
   await expect
@@ -251,9 +252,7 @@ const playUserGrid = (kept) => async (page, base) => {
 
   await openPart(page, base);
   await saveNote(page);
-  agent('edit', '--product', product, '--part', part);
-  await page.locator('[data-open-change]').click();
-  await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
+  agent('edit', '--product', product, '--part', part, '--way', 'directions');
   await expect.poll(() => readJson(join(dir, 'sketch.json')).mode).toBe('three-directions');
   const broken = join(dir, 'c', 'direction.component.ts');
   const source = readFileSync(broken, 'utf8');
@@ -263,6 +262,7 @@ const playUserGrid = (kept) => async (page, base) => {
   );
   assert.notEqual(thrown, source, `${label}: c gets a throwing badge`);
   writeFileSync(broken, thrown);
+  await page.locator('[data-open-change]').click();
 
   const grid = page.locator('[data-round-grid]');
   const rows = grid.locator('[data-grid-row]');
@@ -297,9 +297,8 @@ const playPick = (kept) => async (page, base) => {
 
   await openPart(page, base);
   await saveNote(page);
-  agent('edit', '--product', product, '--part', part);
+  agent('edit', '--product', product, '--part', part, '--way', 'directions');
   await page.locator('[data-open-change]').click();
-  await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
   await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
   agent('wait', '--once', '--product', product);
 
@@ -372,9 +371,8 @@ const workOutSizedB = async (page, base, kept) => {
 
   await openPart(page, base);
   await saveNote(page);
-  agent('edit', '--product', product, '--part', part);
+  agent('edit', '--product', product, '--part', part, '--way', 'directions');
   await page.locator('[data-open-change]').click();
-  await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
   await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
   agent('wait', '--once', '--product', product);
   const rows = page.locator('[data-round-grid] [data-grid-row]');
@@ -458,9 +456,8 @@ const readySizedB = async (page, base) => {
 
   await openPart(page, base);
   await saveNote(page);
-  agent('edit', '--product', product, '--part', part);
+  agent('edit', '--product', product, '--part', part, '--way', 'directions');
   await page.locator('[data-open-change]').click();
-  await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
   await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
   agent('wait', '--once', '--product', product);
   const rows = page.locator('[data-round-grid] [data-grid-row]');

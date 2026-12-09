@@ -142,6 +142,11 @@ const playGrid = async (page, base, project, designRoot) => {
   await page.goto(base);
   await page.locator(`nav button[aria-label^="${part} · "]`).click();
   await page.locator('[data-merged]').waitFor();
+  const partNote = page.locator('[data-part-note]');
+  await partNote.getByRole('button', { name: 'Notiz zum Part' }).click();
+  await partNote.locator('[data-note-field]').fill('Die Karte soll sich an die verfügbare Breite anpassen.');
+  await partNote.getByRole('button', { name: 'Notiz speichern' }).click();
+  await expect(partNote.locator('[data-note]')).toHaveCount(1);
 
   const { stdout: edited } = await promisify(execFile)(
     process.execPath,
@@ -152,6 +157,8 @@ const playGrid = async (page, base, project, designRoot) => {
       product,
       '--part',
       part,
+      '--way',
+      'directions',
     ],
     { cwd: project, encoding: 'utf8' },
   );
@@ -164,7 +171,9 @@ const playGrid = async (page, base, project, designRoot) => {
   );
 
   await page.locator('[data-open-change]').click();
-  await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
+  const change = page.locator('[data-change]');
+  await expect(change).toBeVisible();
+  await expect(change.getByRole('button', { name: /^(So ausarbeiten|Erst 3 Richtungen)$/u })).toHaveCount(0);
   await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
 
   const grid = page.locator('[data-round-grid]');

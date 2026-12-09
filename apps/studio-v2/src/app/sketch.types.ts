@@ -64,6 +64,7 @@ export type SketchSummary = {
   axes: AxisPick | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: 'work-out' | 'three-directions' | null;
+  wayOpen: boolean;
   change: { part: string; entry: string | null; notes: string[] } | null;
   waitsFor: { product: string; sketch: string } | null;
   notes: NoteSummary[];

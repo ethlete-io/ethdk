@@ -6,6 +6,7 @@ import { searchForWorkspaceRoot, type EnvironmentModuleNode, type Plugin, type V
 import {
   addressedRoundNotesOf,
   chooseSubSketchMode,
+  wayOpenOf,
   designRootOf,
   directionKeysOf,
   discardSketch,
@@ -118,6 +119,7 @@ export type SketchSummary = {
   axes: NonNullable<SketchJson['axes']> | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
+  wayOpen: boolean;
   change: { part: string; entry: string | null; notes: string[] } | null;
   waitsFor: { product: string; sketch: string } | null;
   notes: NoteSummary[];
@@ -397,6 +399,7 @@ const sketchesOf = (
       axes: json.axes ?? null,
       parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
       mode: json.mode ?? null,
+      wayOpen: wayOpenOf(json),
       change: json.change ? changeOf(designRoot, product, json.change) : null,
       waitsFor: json.waitsFor ?? null,
       notes: notes.map(summaryOfNote),

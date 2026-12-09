@@ -49,6 +49,8 @@ export type SketchJson = {
   roundRequest?: { requestedAt: string; comments: string[]; widths?: Record<string, string> };
   parent?: { sketch: string; direction: string };
   mode?: SubSketchMode;
+  /** Set when `edit` chose work-out itself: once a is ready, Tom may still keep it or ask for three directions. */
+  wayOpen?: true;
   change?: { part: string; notes: string[]; containers?: { user: string; width: number | null }[] };
   scope?: SketchScope;
   /** The two inputs a scoped work-out lays its cases out on; `@theme` names the theme axis. */
@@ -1055,6 +1057,7 @@ export const chooseSubSketchMode = (options: {
   sketch: string;
   mode: string;
   write: OwnWrite;
+  byAgent?: boolean;
 }): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
 
@@ -1065,11 +1068,22 @@ export const chooseSubSketchMode = (options: {
   const combined = combinesWidths(json) ? lastCombinedDirectionOf(json) : undefined;
 
   if (!json.parent && !json.change && !combined) return refuse('Dieser Sketch ist kein Teil und keine Änderung.');
-  if (json.mode) return refuse('Der Weg für diesen Sketch ist schon gewählt.');
+  const reopens = wayOpenOf(json);
+
+  if (json.mode && !reopens) return refuse('Der Weg für diesen Sketch ist schon gewählt.');
 
   const mode = SUB_SKETCH_MODES.find((known) => known === options.mode);
 
   if (!mode) return refuse('Diesen Weg gibt es nicht.');
+
+  const chosen: SketchJson = { ...json };
+  delete chosen.wayOpen;
+
+  if (reopens && mode === 'work-out') {
+    options.write(file, jsonText(chosen));
+
+    return { ok: true };
+  }
 
   if (combined) {
     if (mode !== 'work-out')
@@ -1124,8 +1138,9 @@ export const chooseSubSketchMode = (options: {
 
   const round = lastRoundOf(json);
   const next: SketchJson = {
-    ...json,
+    ...chosen,
     mode,
+    ...(options.byAgent && mode === 'work-out' && json.change ? { wayOpen: true as const } : {}),
     status: 'in progress',
     variantInfo: { ...json.variantInfo, ...Object.fromEntries(added.map((key) => [key, { round, note: '' }])) },
   };
@@ -1134,6 +1149,9 @@ export const chooseSubSketchMode = (options: {
 
   return { ok: true };
 };
+
+/** Whether Tom may still pick the way of a change whose work-out `edit` chose and whose a is drawn. */
+export const wayOpenOf = (json: SketchJson) => !!json.wayOpen && json.mode === 'work-out' && json.status === 'ready';
 
 /** Records 'work-out' for a change that leaves Tom nothing to choose: a base-case-only part no merged part uses. */
 export const settleBaseCaseChange = (options: {
