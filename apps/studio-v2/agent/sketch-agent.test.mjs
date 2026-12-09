@@ -1,6 +1,7 @@
 import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import {
   cpSync,
   existsSync,
@@ -749,6 +750,24 @@ test('wait exits 2 on timeout when only preexisting work is open', (t) => {
   assert.equal(status, 2, stderr);
   assert.match(stdout, /Timed out waiting for new work.\n(.*a hint, nothing blocks on it.*\n)*Next: /u);
   assert.doesNotMatch(stdout, /^(Round request|Note) /mu);
+});
+
+test('wait and ready end with their own status when the reader of their output closed the pipe', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
+  for (const args of [
+    ['wait', '--timeout', '0.1', '--product', product],
+    ['ready', '--product', product, '--sketch', sketch],
+  ]) {
+    const piped = run(project, ...args);
+    const child = spawn(process.execPath, [script, ...args], { cwd: project, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.destroy();
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', (data) => (stderr += data));
+    const [status] = await once(child, 'close');
+    assert.doesNotMatch(stderr, /EPIPE|Unhandled/u, args[0]);
+    assert.equal(status, piped.status, `${args[0]}: ${stderr}`);
+  }
 });
 
 test('addressed marks a note, then acknowledges the requested round and its notes', async (t) => {
