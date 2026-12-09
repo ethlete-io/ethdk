@@ -359,6 +359,59 @@ const boardSelectorIn = (file: string) =>
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
+type MergedUserPlacement = {
+  designRoot: string;
+  product: string;
+  importPath: string;
+  before: string;
+  after: string;
+};
+
+/** Updates the tag of an imported board in the Studio parts that place it. */
+export const mergedUserUpdatesOf = ({ designRoot, product, importPath, before, after }: MergedUserPlacement) => {
+  const openingTag = new RegExp(`<${escaped(before)}(?=[\\s/>])`, 'u');
+  const tag = new RegExp(`(</?)${escaped(before)}(?=[\\s/>])`, 'gu');
+
+  return mergedNamesOf(designRoot, product).flatMap(({ file }) => {
+    if (!existsSync(file)) return [];
+
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+    const importsBoard = source.statements.some((statement) => {
+      if (
+        !ts.isImportDeclaration(statement) ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        statement.moduleSpecifier.text !== importPath ||
+        statement.importClause?.isTypeOnly
+      )
+        return false;
+
+      const { name, namedBindings } = statement.importClause ?? {};
+
+      return (
+        !!name ||
+        (!!namedBindings &&
+          ts.isNamedImports(namedBindings) &&
+          namedBindings.elements.some((entry) => !entry.isTypeOnly && entry.propertyName?.text === 'default'))
+      );
+    });
+    if (!importsBoard) return [];
+
+    const dir = dirname(file);
+    const files = readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      if (!entry.isFile() || !/\.(?:ts|html)$/u.test(entry.name)) return [];
+
+      const path = join(dir, entry.name);
+
+      return [{ path, text: path === file ? source.text : readFileSync(path, 'utf8') }];
+    });
+    return files.flatMap(({ path, text }) => {
+      if (!openingTag.test(text)) return [];
+
+      return [{ path, text: text.replace(tag, `$1${after}`) }];
+    });
+  });
+};
+
 /**
  * A host source with the tag of each `@design/<layer>/<part>` that resolves to an open sketch direction renamed to that
  * direction's board selector: the host may name the board of any direction of the sketch. Null when nothing changes.

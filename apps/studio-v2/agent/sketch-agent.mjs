@@ -233,6 +233,8 @@ list or search .ethlete/design yourself: create, edit, open and wait print what 
 5. When every direction of the last round is done, run ready. It refuses a direction
    without description and cost, one that does not compile, has a type error, hardcoded colours, an --et-* var the product's
    theme does not define or a copy of a merged part's markup: fix it and run ready again.
+   For a scoped rebuild, work out one render with its real inputs and switches. The user's merge replaces
+   the old case matrix and the rebuild, and updates the placements that import the board in Studio.
 
 Next: run create with --layer and --name for the part the user requested.`;
 

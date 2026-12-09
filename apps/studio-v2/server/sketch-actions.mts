@@ -10,8 +10,14 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
-import { changeSkipsModeChoice, mergedPartUsersOf, partImportPathOf } from './merged-parts.mts';
+import { basename, join, relative, resolve } from 'node:path';
+import {
+  changeSkipsModeChoice,
+  mergedPartUsersOf,
+  mergedUserUpdatesOf,
+  partImportPathOf,
+  sdkImportPathOf,
+} from './merged-parts.mts';
 import { writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 import { productWidthsOf } from './product-widths.mts';
@@ -726,11 +732,44 @@ const freeWaitingChange = (
   write(change.file, jsonText(next));
 };
 
-/**
- * Merges the picked direction: its files become the product's part folder, `merged.json` records the part's hash and
- * the pick, the sketch's open notes count as addressed by the merge, and the sketch folder is deleted. An SDK change
- * sketch goes to `merged-v2/` and `merged-v2.json` instead, and frees the product change that waits for it.
- */
+type ScopedMerge = {
+  designRoot: string;
+  product: string;
+  part: string;
+  previousEntry: string;
+  pickedEntry: string;
+  scope: SketchScope;
+  isSdk: boolean;
+};
+
+const scopedMergeUserUpdates = ({
+  designRoot,
+  product,
+  part,
+  previousEntry,
+  pickedEntry,
+  scope,
+  isSdk,
+}: ScopedMerge) => {
+  if (!existsSync(pickedEntry)) return [];
+
+  const previous = existsSync(previousEntry) ? boardSelectorOf(readFileSync(previousEntry, 'utf8')) : undefined;
+  const before = previous ?? `et-${basename(part)}`;
+  const after = boardSelectorOf(readFileSync(pickedEntry, 'utf8'));
+  if (!after || after === before) return [];
+
+  const consumer = scope.consumer;
+
+  return mergedUserUpdatesOf({
+    designRoot: isSdk && consumer ? designRootOf(consumer.project) : designRoot,
+    product: isSdk && consumer ? consumer.product : product,
+    importPath: isSdk ? sdkImportPathOf(part) : partImportPathOf(part),
+    before,
+    after,
+  });
+};
+
+/** Merges the picked direction into the part. A scoped rebuild replaces the matrix and updates its Studio placements. */
 export const mergeSketch = (options: {
   designRoot: string;
   product: string;
@@ -766,17 +805,34 @@ export const mergeSketch = (options: {
   const mergedFile = join(productDir, sdkFor ? `${SDK_MERGED_DIR}.json` : 'merged.json');
   const merged = existsSync(mergedFile) ? readJson<Record<string, unknown>>(mergedFile) : {};
   const at = new Date().toISOString();
+  const pickedDir = join(sketchDir, picked);
+  const partFile = join(partDir, 'direction.component.ts');
+  const userUpdates = json.scope
+    ? scopedMergeUserUpdates({
+        designRoot: options.designRoot,
+        product: options.product,
+        part,
+        previousEntry: partFile,
+        pickedEntry: join(pickedDir, 'direction.component.ts'),
+        scope: json.scope,
+        isSdk: !!sdkFor,
+      })
+    : [];
+
+  for (const { path, text } of userUpdates) options.write(path, text);
 
   rmSync(partDir, { recursive: true, force: true });
   mkdirSync(partDir, { recursive: true });
-  cpSync(join(sketchDir, picked), partDir, { recursive: true });
-  const partFile = join(partDir, 'direction.component.ts');
+  cpSync(pickedDir, partDir, {
+    recursive: true,
+    filter: (file) => !json.scope || !['cases.json', 'drawings.json'].includes(relative(pickedDir, file)),
+  });
   if (json.parent && !sdkFor && existsSync(partFile))
     writeFileSync(
       partFile,
       withBoardSelector(readFileSync(partFile, 'utf8'), directionSelectorOf(options.product, options.sketch, 'a')),
     );
-  if (!sdkFor && existsSync(partFile) && !exportsThemes(readFileSync(partFile, 'utf8')))
+  if (!json.scope && !sdkFor && existsSync(partFile) && !exportsThemes(readFileSync(partFile, 'utf8')))
     writeNamedPiece(options.product, { part, file: partFile, importPath: partImportPathOf(part), exports: [] });
   options.write(
     mergedFile,
@@ -792,6 +848,22 @@ export const mergeSketch = (options: {
       },
     }),
   );
+
+  if (json.scope) {
+    if (sdkFor) {
+      const legacyFile = join(productDir, 'merged.json');
+      if (existsSync(legacyFile)) {
+        const legacy = readJson<Record<string, unknown>>(legacyFile);
+        if (Object.hasOwn(legacy, part)) {
+          delete legacy[part];
+          options.write(legacyFile, jsonText(legacy));
+        }
+      }
+      rmSync(join(productDir, part), { recursive: true, force: true });
+    }
+    if (/^[\w-]+$/u.test(json.scope.note))
+      rmSync(join(productDir, 'rebuilds', json.scope.note), { recursive: true, force: true });
+  }
 
   for (const { id, note } of openNotesOf(options.designRoot, options.product, json))
     options.write(
