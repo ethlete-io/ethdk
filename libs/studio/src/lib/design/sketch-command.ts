@@ -1856,6 +1856,13 @@ const readyRefusalOf = async (
       `${unsorted.join('\n')}\n${sketch.target} migrates a page with more than one drawing - sort every drawing before ready`,
     );
 
+  await timedPhase('class-facts', () =>
+    prefetchSketchClassFactsOf([
+      product,
+      ...sketch.variants.map((variant) => overlaySketch({ product, sketch, variant })),
+    ]),
+  );
+
   const found = variantProblemsOf({ product, sketch, unowned });
 
   found.forEach((entry) => noteProblemsBefore({ target: context.target, ...entry }));
