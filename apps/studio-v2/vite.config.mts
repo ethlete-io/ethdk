@@ -121,7 +121,9 @@ const sdkAliases = Object.entries(basePaths)
 const port = Number(process.env['STUDIO_V2_PORT'] ?? 4510);
 const projectCacheKey = createHash('sha256').update(projectRoot).digest('hex').slice(0, 12);
 const watchesProjectOnly = process.env['STUDIO_V2_WATCH'] === 'project';
-const outsideProject = (path: string) => path.startsWith(workspaceRoot) && !path.startsWith(projectRoot);
+const watchedRoots = [projectRoot, sdkRootOf()].filter((path): path is string => path !== null);
+const outsideProject = (path: string) =>
+  path.startsWith(workspaceRoot) && !watchedRoots.some((watched) => path.startsWith(watched));
 
 export default defineConfig({
   root,
