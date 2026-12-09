@@ -1,5 +1,11 @@
 # @ethlete/core
 
+## 5.0.0-next.91
+
+### Patch Changes
+
+- `signalElementDimensions` no longer forces a layout per instance: it measures lazily on create and reads all elements in one shared `ResizeObserver` batch.
+
 ## 5.0.0-next.90
 
 ### Minor Changes

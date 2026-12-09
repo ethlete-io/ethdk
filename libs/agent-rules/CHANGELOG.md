@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.65
+
+### Patch Changes
+
+- Agent sessions automatically releases path reservations when their recorded owner process exits.
+
 ## 0.1.0-next.64
 
 ### Patch Changes

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0-next.127
+
+### Minor Changes
+
+- Buttons read their corner radius from the product radius scale (`--et-radius-xs` to `--et-radius-full`) and keep their own radius while a step is unset.
+- Chips, badges, and cards follow the product’s spacing and corner radius tokens and still accept component overrides.
+- Scale form control spacing and corner radii with the product's `--et-spacing` and `--et-radius-*` tokens. Existing defaults and component-level overrides still apply.
+- Menus follow the product spacing and corner radius tokens while honoring menu-specific overrides.
+- Overlays follow the product spacing and corner radius scales, with component tokens taking precedence.
+- Scale button padding and gaps across a product with the `--et-spacing` token.
+
+### Patch Changes
+
+- A disabled `et-button` with `variant="filled"` now looks disabled, like the outline, tonal and transparent variants.
+- Every exported component and directive now has a class JSDoc that names its purpose.
+- A pressed `et-button` with `variant="filled"` now keeps its pressed outline or tonal look while the pointer is held down, instead of turning fully filled with unreadable text.
+- Priority pictures avoid an extra image request before the browser applies the configured sizes.
+
 ## 1.0.0-next.126
 
 ### Minor Changes
