@@ -370,7 +370,6 @@ export class DirectionCellComponent {
   protected readonly CROP_MARGIN = CROP_MARGIN;
   private stageWidth = signal<number | null>(null);
   private cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart()) : null));
-  protected cropPending = computed(() => this.crop() && !this.cropBox());
   protected cropView = computed(() => {
     const box = this.cropBox();
     if (!box) return null;
@@ -393,7 +392,6 @@ export class DirectionCellComponent {
   });
   private mergedAt = computed(() => timeOf(this.direction().changedAt));
   private productThemes = computed(() => this.direction().themes, { equal: sameEntries });
-
   protected points = computed(() => {
     const placed = this.point();
     const saved = this.notes().flatMap((note) => (note.point ? [note.point] : []));
@@ -402,6 +400,7 @@ export class DirectionCellComponent {
   });
 
   protected renderable = computed(() => !!this.entry() || !!this.drawing());
+
   protected usesProductSdk = computed(() => {
     const entry = this.entry() ?? this.drawing()?.entry;
     const { workspaceRoot, projectRoot } = STUDIO_V2_SDK_SCOPE;
@@ -414,7 +413,6 @@ export class DirectionCellComponent {
     params: () => (this.drawing() ? this.productThemes() : undefined),
     loader: ({ params }) => loadPartThemes(params),
   });
-
   protected component = resource({
     params: () => {
       const entry = this.entry();
@@ -444,6 +442,8 @@ export class DirectionCellComponent {
       ? `Import ${missing.join(', ')} fehlt - der Agent zeichnet neu.`
       : String(error);
   });
+
+  protected cropPending = computed(() => this.crop() && !this.cropBox() && !this.loadError() && !this.renderError());
 
   private loaded = computed(() => (this.component.hasValue() ? this.component.value() : null));
   private switches = computed(() => this.loaded()?.switches ?? null);
