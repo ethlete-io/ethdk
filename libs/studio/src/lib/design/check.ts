@@ -23,6 +23,7 @@ import { liveUncoveredOf, uncoveredFindingLineOf } from './system/live-uncovered
 import { appComponentsOf } from './system/slot-hosts';
 import { appCanonicalClassesOf, fixAppCanonicalClassesOf, fixCanonicalClassesOf } from './system/rules/canonical-class';
 import { callTopLevelAwaitsOf } from './system/rules/top-level-await';
+import { isStudioV2Product, productDirOf } from './system/product';
 import { partKeyOf, resolveProduct } from './system/resolve-product';
 import { typecheckVariant } from './system/sketch/check-sketches';
 import { listSketches, Sketch } from './system/sketch/sketch';
@@ -781,6 +782,14 @@ const checkWithStatus = async (options: {
     }
 
     return code;
+  }
+
+  const v2Product = products?.find((product) => isStudioV2Product(productDirOf({ target, product })));
+
+  if (v2Product) {
+    console.error(`${v2Product} is a Studio v2 product: checks run in Studio.`);
+
+    return 2;
   }
 
   if (products) {

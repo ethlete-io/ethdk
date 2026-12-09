@@ -39,6 +39,12 @@ export const partFilesOf = (dir: string) => {
   return { parts, problems };
 };
 
+/** Whether a product folder holds a Studio v2 part (`<layer>/<name>/direction.component.ts`). */
+export const isStudioV2Product = (dir: string) =>
+  LAYERS.some((layer) =>
+    foldersOf(resolve(dir, layer)).some((name) => existsSync(resolve(dir, layer, name, 'direction.component.ts'))),
+  );
+
 export const fixturesOf = (dir: string) => {
   const file = resolve(dir, 'fixtures.ts');
 
