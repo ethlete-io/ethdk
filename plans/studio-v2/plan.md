@@ -45,6 +45,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - The page agent's editor shows "Cannot find module" for the three `@design/*` imports; ready does not complain (f5dv, 09.12.; maybe the same cause as the missing `@design-system` path in sketch-typecheck.mts, f7c4).
 - At 1600 px the wide "nachher" board of a page change sits mid-canvas, and the case and sort rows sit left of the header (f8replay-step4-ready, 09.12.).
 - A board frame stays empty for about 1.2 s until its dynamic import loads; a loading line while `component.isLoading()` would show the state (f8e, 09.12.).
+- Flow 05 E (f5e, 09.12.): "Noch eine Runde" stays disabled with no hint that it needs a note first.
+- Flow 05 E (f5ev, 09.12.): nothing scrolls to the active round; round 2 d of pages/start sits about 7900 px down.
 - Rebuild round grid: each direction's text and "Aufwand" repeat in every scope row; once per column would do (f7c4 shot, 09.12.).
 - Device simulation for a page (Tom 08.12., later): a real device frame and browser, for example iOS Safari on a
   foldable phone, outer and inner screen, portrait and landscape.
