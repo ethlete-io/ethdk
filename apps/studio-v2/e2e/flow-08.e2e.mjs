@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { pageDrawingsOf } from '../server/page-drawings.mts';
 import { designRootOf, readJson } from '../server/sketch-actions.mts';
 
 const leavesFirstCase = 'a sub-sketch under the open page change merges first, alone';
@@ -264,6 +265,16 @@ try {
     assert.ok(leafMerged.ok, `${leaf} merges alone while the page change is open: ${JSON.stringify(leafMerged)}`);
     assert.ok(readJson(join(designRoot, product, 'merged.json'))[leaf], `${leaf} is in merged.json`);
     assert.ok(existsSync(sketchFile(pageSketch)), 'the page change is still open after the leaf merge');
+
+    const drawingCount = async () => (await pageDrawingsOf(designRoot, product, page))?.drawings.length;
+    const drawingsBefore = await drawingCount();
+    const newCase = await asTom('/api/note', { sketch: pageSketch, direction: 'a', text: 'Zustand leer neu' });
+    assert.ok(newCase.ok, `Tom's new-case note on the page change: ${JSON.stringify(newCase)}`);
+    const caseWork = agent('wait', '--once', '--product', product);
+    const caseLine = caseWork.split('\n').find((line) => line.includes('"Zustand leer neu"')) ?? '';
+    assert.ok(caseLine.includes('films is a page switch (0): add the value there'), caseWork);
+    assert.ok(caseLine.includes('Never add a second drawing of the page'), caseLine);
+    assert.equal(await drawingCount(), drawingsBefore, 'the new case adds no drawing to the page');
 
     const after = await asTom('/api/merge', { sketch: pageSketch });
     assert.ok(

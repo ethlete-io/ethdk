@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { drawingSortFileOf, readDrawingSort } from '../server/drawing-sort.mts';
-import { designRootOf, sketchDirOf } from '../server/sketch-actions.mts';
+import { designRootOf, sketchDirOf, writeFileMaking, writeNote } from '../server/sketch-actions.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
 const fixture = new URL('../e2e/fixture-project/', import.meta.url);
@@ -160,4 +160,29 @@ test('a worked-out page change creates each sorted sub-part with --parent, then 
     waiting,
   );
   assert.ok(!waiting.includes(create), waiting);
+});
+
+test('a page change text names the switch value or the sub-part and forbids a second drawing', (t) => {
+  const { project, sketchDir } = catalogProject(t);
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const file = join(sketchDir, 'sketch.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), mode: 'work-out' }));
+  assert.equal(sort(project, 'empty-phone', 'switch films=0').status, 0);
+  assert.equal(sort(project, 'filter-phone', 'sub-part components/filter-bar').status, 0);
+  const noted = writeNote({
+    designRoot: designRootOf(project),
+    product,
+    sketch,
+    on: { direction: 'a' },
+    text: 'Zustand leer neu',
+    write: writeFileMaking,
+  });
+  assert.ok(noted.ok, JSON.stringify(noted));
+
+  const work = run(project, 'wait', '--product', product, '--once').stdout;
+  const line = work.split('\n').find((entry) => entry.startsWith(`Note ${product}/${sketch} `)) ?? '';
+  assert.ok(line.includes('"Zustand leer neu"'), work);
+  assert.ok(line.includes('films is a page switch (0): add the value there'), line);
+  assert.ok(line.includes('filter is drawn by the sub-part components/filter-bar'), line);
+  assert.ok(line.includes('Never add a second drawing of the page'), line);
 });

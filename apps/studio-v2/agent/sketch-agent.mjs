@@ -59,7 +59,7 @@ import {
 import { writeNamedPiece } from '../server/named-piece.mts';
 import { DESTINATION_USAGE, destinationTextOf, parseDestination } from '../server/drawing-destination.mts';
 import { readDrawingSort, sortDrawing, subPartsOf, withSwitchesExport } from '../server/drawing-sort.mts';
-import { pageDrawingsOf } from '../server/page-drawings.mts';
+import { newCaseHomeOf, pageDrawingsOf, switchesOfSource } from '../server/page-drawings.mts';
 import { caseContextOf, caseTextOf, isSameProject, sdkCaseNotesFor } from '../server/part-cases.mts';
 import {
   beginRebuild,
@@ -1066,8 +1066,11 @@ function briefLinesOf({ designRoot, product }) {
   );
 }
 
-/** @param {WorkOptions} options */
-function openWork(options) {
+/**
+ * @param {WorkOptions} options
+ * @returns {Promise<Map<string, string>>}
+ */
+async function openWork(options) {
   const { designRoot, product } = options;
   const work = new Map();
 
@@ -1103,11 +1106,11 @@ function openWork(options) {
     }
 
     for (const sketch of subdirectories(join(designRoot, name, 'sketches')))
-      addSketchWork(work, designRoot, name, sketch);
+      await addSketchWork(work, designRoot, name, sketch);
   }
 
   const sdk = sdkSketchesFor(options);
-  for (const sketch of sdk?.sketches ?? []) addSketchWork(work, sdk?.sdkDesign ?? '', SDK_PRODUCT, sketch);
+  for (const sketch of sdk?.sketches ?? []) await addSketchWork(work, sdk?.sdkDesign ?? '', SDK_PRODUCT, sketch);
   const consumes = (/** @type {string} */ name) => (product ? name === product : existsSync(join(designRoot, name)));
   for (const { id, note, consumer } of sdk
     ? sdkCaseNotesFor(sdk.sdkDesign, options.project ?? process.cwd(), consumes)
@@ -1171,7 +1174,7 @@ function combinedWorkOutTextOf(label, round, dir, json) {
  * @param {string} name
  * @param {string} sketch
  */
-function addSketchWork(work, designRoot, name, sketch) {
+async function addSketchWork(work, designRoot, name, sketch) {
   const dir = sketchDirOf(designRoot, name, sketch);
   const file = join(dir, 'sketch.json');
   if (!existsSync(file) || !isLayoutV2Sketch(dir)) return;
@@ -1201,6 +1204,7 @@ function addSketchWork(work, designRoot, name, sketch) {
 
   const subParts =
     json.change && json.mode && json.status !== 'ready' ? subPartStepOf(designRoot, name, sketch, json) : null;
+  const newCaseHome = await newCaseHomeTextOf(designRoot, name, sketch, json);
   for (const [key, text] of subParts?.creates ?? []) work.set(key, text);
   if (subParts?.waits.length) {
     work.set(
@@ -1229,7 +1233,8 @@ function addSketchWork(work, designRoot, name, sketch) {
             : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
               `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
               `(each starts as the merged ${json.change.part}) and run describe for each. `) +
-        `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} Studio ` +
+        `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} ` +
+        `${newCaseHome ? `${newCaseHome} ` : ''}Studio ` +
         'shows the merged part before and the direction after side by side, and on ready lists only the ' +
         `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
         (json.waitsFor
@@ -1384,7 +1389,8 @@ function addSketchWork(work, designRoot, name, sketch) {
     work.set(
       `note ${label} ${id}`,
       `Note ${label} ${round} ${id} direction ${direction}${width} folder ${folders} ${JSON.stringify(note.text)}. ` +
-        `${newControlTextOf(name, [note.text])} ${ownPartTextOf(name, sketch, id, Boolean(json.direction))}`,
+        `${newControlTextOf(name, [note.text])} ${ownPartTextOf(name, sketch, id, Boolean(json.direction))}` +
+        (newCaseHome ? ` ${newCaseHome}` : ''),
     );
   }
 }
@@ -1468,15 +1474,18 @@ function watchTree(root, onChange, onError) {
  * @param {WorkOptions & { timeout?: string }} options
  * @returns {Promise<string[]>}
  */
-function waitForWork(options) {
+async function waitForWork(options) {
   const timeout = options.timeout === undefined ? undefined : Number(options.timeout) * 1000;
   if (timeout !== undefined && !(timeout >= 1 && timeout <= 2_147_483_647)) {
     throw new Error('--timeout needs a positive number of seconds within the timer range.');
   }
 
-  const workAndMerges = () => new Map([...openWork(options), ...mergesOf(options)]);
-  const existing = workAndMerges();
+  const workAndMerges = async () => new Map([...(await openWork(options)), ...mergesOf(options)]);
+  const existing = await workAndMerges();
   return new Promise((resolveWait, reject) => {
+    let done = false;
+    let checking = false;
+    let checkAgain = false;
     const sdkRoot = sdkRootOf();
     const sdkDesign = sdkRoot && options.product !== SDK_PRODUCT ? join(designRootOf(sdkRoot), SDK_PRODUCT) : null;
     const watchers = [
@@ -1492,6 +1501,7 @@ function waitForWork(options) {
      * @param {unknown} [error]
      */
     function finish(lines, error) {
+      done = true;
       clearTimeout(timer);
       for (const watcher of watchers) watcher.close();
       if (error) reject(error);
@@ -1499,12 +1509,28 @@ function waitForWork(options) {
     }
 
     function check() {
-      try {
-        const lines = [...workAndMerges()].filter(([id]) => !existing.has(id)).map(([, line]) => line);
-        if (lines.length) finish(lines);
-      } catch (error) {
-        if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish([], error);
+      if (done) return;
+      if (checking) {
+        checkAgain = true;
+        return;
       }
+      checking = true;
+      workAndMerges()
+        .then(
+          (work) => {
+            const lines = [...work].filter(([id]) => !existing.has(id)).map(([, line]) => line);
+            if (lines.length) finish(lines);
+          },
+          (error) => {
+            if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish([], error);
+          },
+        )
+        .finally(() => {
+          checking = false;
+          if (!checkAgain) return;
+          checkAgain = false;
+          check();
+        });
     }
   });
 }
@@ -1552,6 +1578,84 @@ async function sortStepOf(designRoot, product, sketch, json) {
     `Sort the old drawings of ${product}/${sketch} (${part}): run node ${scriptPath} sort --product ${product} ` +
     `--sketch ${sketch} --drawing <id> --to <${DESTINATION_USAGE}> for each, the sub-part or page switch that now ` +
     `draws it. Unsorted: ${unsorted.map(({ id, label }) => (label === id ? id : `${id} (${label})`)).join(', ')}.`
+  );
+}
+
+/**
+ * The `switches` export of the direction entry `entry`; null while it declares none or holds no plain literal yet.
+ * @param {string} entry
+ */
+function declaredSwitchesOf(entry) {
+  if (!existsSync(entry)) return null;
+  try {
+    return switchesOfSource(readFileSync(entry, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The switch values page change `sketch` owns: each switch destination of its sort and the `switches` of the direction
+ * being worked out.
+ * @param {string} dir
+ * @param {SketchJson} json
+ * @param {import('../server/drawing-sort.mts').DrawingSort} sort
+ * @returns {Record<string, unknown[]>}
+ */
+function pageSwitchesOf(dir, json, sort) {
+  /** @type {Record<string, unknown[]>} */
+  const switches = {};
+  const add = (/** @type {string} */ key, /** @type {unknown[]} */ values) => {
+    const known = switches[key] ?? [];
+    switches[key] = [...known, ...values.filter((value) => !known.some((other) => Object.is(other, value)))];
+  };
+  for (const destination of Object.values(sort))
+    for (const entry of destination.kind === 'combination' ? destination.of : [destination])
+      if (entry.kind === 'switch') add(entry.switch, [entry.value]);
+  const entry = join(dir, json.direction?.variant ?? 'a', DIRECTION_ENTRY);
+  for (const [key, values] of Object.entries(declaredSwitchesOf(entry) ?? {})) add(key, values);
+  return switches;
+}
+
+/**
+ * Where a new case of page change `sketch` goes: a value of a page switch or a case of the sub-part that draws it,
+ * never a second drawing of the page. Empty for a change of no page.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} sketch
+ * @param {SketchJson} json
+ */
+async function newCaseHomeTextOf(designRoot, product, sketch, json) {
+  const part = json.change?.part;
+  if (!part?.startsWith('pages/')) return '';
+  const dir = sketchDirOf(designRoot, product, sketch);
+  const sort = readDrawingSort(dir);
+  const switches = pageSwitchesOf(dir, json, sort);
+  const listed = await pageDrawingsOf(designRoot, product, part);
+  const subParts = subPartsOf(sort, listed?.drawings ?? []).map(({ part: subPart, switches: drawn }) => ({
+    part: subPart,
+    cases: Object.keys(drawn),
+  }));
+  const merged = new Set(mergedNamesOf(designRoot, product).map((entry) => entry.part));
+  const caseKeys = [...new Set([...Object.keys(switches), ...subParts.flatMap(({ cases }) => cases)])];
+  const homes = caseKeys.flatMap((caseKey) => {
+    const home = newCaseHomeOf(switches, subParts, caseKey);
+    if (home === 'page-switch')
+      return [
+        `${caseKey} is a page switch (${switches[caseKey]?.map((value) => JSON.stringify(value)).join(', ')}): add the value there`,
+      ];
+    if (home === 'none') return [];
+    const subPart = home.slice('sub-part:'.length);
+    return [
+      `${caseKey} is drawn by the sub-part ${subPart}: add the case there with ` +
+        (merged.has(subPart)
+          ? `node ${scriptPath} edit --product ${product} --part ${subPart}`
+          : `a note on its open sub-sketch`),
+    ];
+  });
+  return (
+    `A new case of ${part} is a switch value of the page when the page owns the state, else a case of the sub-part ` +
+    `that draws it${homes.length ? ` (${homes.join('; ')})` : ''}. Never add a second drawing of the page for it.`
   );
 }
 
@@ -1978,7 +2082,7 @@ async function main(argv) {
     case 'open': {
       for (const line of briefLinesOf(options)) console.log(line);
       for (const line of await sortLinesOf(options)) console.log(line);
-      const lines = [...openWork(options).values()];
+      const lines = [...(await openWork(options)).values()];
       for (const line of lines) console.log(line);
       if (lines.length) printMergedParts(options.designRoot, options.product);
       if (!lines.length) console.log('No open round requests or notes.');
@@ -1989,7 +2093,7 @@ async function main(argv) {
       if (flags.once) {
         for (const line of briefLinesOf(options)) console.log(line);
         for (const line of await sortLinesOf(options)) console.log(line);
-        const lines = [...openWork(options).values()];
+        const lines = [...(await openWork(options)).values()];
         for (const line of lines) console.log(line);
         if (lines.length) printMergedParts(options.designRoot, options.product);
         if (!lines.length) {
