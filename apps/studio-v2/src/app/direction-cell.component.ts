@@ -164,6 +164,8 @@ const sameEntries = (a: string[], b: string[]) =>
           <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
         }
         <div #themeScope [attr.data-et-force]="fixedInteraction()" data-direction-root></div>
+      } @else if (component.isLoading()) {
+        <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" data-cell-loading>Lädt …</p>
       }
       @for (point of points(); track $index) {
         <span

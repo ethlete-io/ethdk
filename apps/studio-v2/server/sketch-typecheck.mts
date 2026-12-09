@@ -45,6 +45,54 @@ const sdkMergedPaths = () => {
   return mergedDir ? { '@design-sdk/*': [join(mergedDir, '*', 'direction.component.ts')] } : {};
 };
 
+const ASSET_TYPES = fileURLToPath(new URL('./design-assets.d.ts', import.meta.url));
+
+const STUDIO_TSCONFIG = join(workspaceRoot, 'apps', 'studio-v2', 'tsconfig.json');
+
+const pathsOf = (productDir: string | null) => ({
+  ...sdkPaths(pathsRootOf(productDir)),
+  ...(productDir
+    ? {
+        ...sketchPartPathsOf(productDir),
+        '@design/*': [join(productDir, '*', 'direction.component.ts')],
+      }
+    : {}),
+  ...sdkMergedPaths(),
+  '@design-system': [join(workspaceRoot, 'libs', 'studio', 'design', 'define-part.ts')],
+  '*': [join(workspaceRoot, 'node_modules', '*')],
+});
+
+/**
+ * Writes `<productDir>/tsconfig.json` for the editor with the paths the `ready` typecheck uses, so an editor resolves
+ * the `@design/*` imports of every direction. Writes only when the content changed; returns whether it wrote.
+ */
+export const writeEditorTsconfig = (productDir: string) => {
+  const path = join(productDir, 'tsconfig.json');
+  const text = `${JSON.stringify(
+    {
+      extends: STUDIO_TSCONFIG,
+      compilerOptions: {
+        noEmit: true,
+        rootDir: '/',
+        baseUrl: null,
+        types: [],
+        typeRoots: [join(workspaceRoot, 'node_modules', '@types')],
+        paths: pathsOf(productDir),
+      },
+      files: [ASSET_TYPES],
+      include: ['**/*.ts'],
+      references: [],
+    },
+    null,
+    2,
+  )}\n`;
+
+  if (existsSync(path) && readFileSync(path, 'utf8') === text) return false;
+  writeFileSync(path, text);
+
+  return true;
+};
+
 const productDirOf = (file: string) => {
   const at = file.lastIndexOf(DESIGN_DIR);
   const product = at === -1 ? undefined : file.slice(at + DESIGN_DIR.length).split(sep)[0];
@@ -71,36 +119,19 @@ const productTypeErrorsOf = (files: string[], productDir: string | null): Map<st
 
   try {
     const config = join(dir, 'tsconfig.json');
-    const assetTypes = join(dir, 'assets.d.ts');
-    writeFileSync(
-      assetTypes,
-      "declare module '@assets/*?raw' { const text: string; export default text; }\n" +
-        "declare module '@assets/*' { const url: string; export default url; }\n",
-    );
     writeFileSync(
       config,
       JSON.stringify({
-        extends: join(workspaceRoot, 'apps', 'studio-v2', 'tsconfig.json'),
+        extends: STUDIO_TSCONFIG,
         compilerOptions: {
           noEmit: true,
           rootDir: '/',
           baseUrl: null,
           types: [],
           typeRoots: [join(workspaceRoot, 'node_modules', '@types')],
-          paths: {
-            ...sdkPaths(pathsRootOf(productDir)),
-            ...(productDir
-              ? {
-                  ...sketchPartPathsOf(productDir),
-                  '@design/*': [join(productDir, '*', 'direction.component.ts')],
-                }
-              : {}),
-            ...sdkMergedPaths(),
-            '@design-system': [join(workspaceRoot, 'libs', 'studio', 'design', 'define-part.ts')],
-            '*': [join(workspaceRoot, 'node_modules', '*')],
-          },
+          paths: pathsOf(productDir),
         },
-        files: [...files, assetTypes],
+        files: [...files, ASSET_TYPES],
         include: [],
         references: [],
       }),

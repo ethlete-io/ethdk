@@ -43,7 +43,7 @@ import {
   mergedDirectionOf,
 } from './sketch-actions.mts';
 import type { SketchScope } from '../src/app/sketch.types.ts';
-import { writeAgentLauncher, writeAgentLine } from './agent-line.mts';
+import { agentScriptOf, toolIsInside, writeAgentLauncher, writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
@@ -62,7 +62,7 @@ import {
 import { reportLateWrites } from './late-writes.mts';
 import { clippedOf, recordClipped, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
-import { typeErrorsOf } from './sketch-typecheck.mts';
+import { typeErrorsOf, writeEditorTsconfig } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 import { type CaseFingerprints, takeSketchCases } from './sketch-recheck.mts';
 import { beforeFolderOf, beforeMergeOf, markAdaptationSeen, markUsersChecking } from './sketch-checking.mts';
@@ -690,10 +690,25 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     const listeners = new Set<ServerResponse>();
     let pending: ReturnType<typeof setTimeout> | null = null;
 
+    // The old Studio writes the same tsconfig.json files in the checkout that holds this tool.
+    const productDirs = () =>
+      toolIsInside(projectRoot, agentScriptOf())
+        ? []
+        : subdirectories(designRoot)
+            .map((product) => join(designRoot, product))
+            .filter((dir) => existsSync(join(dir, 'sketches')) || existsSync(join(dir, 'merged.json')));
+    const isEditorTsconfig = (file: string) => productDirs().some((dir) => file === join(dir, 'tsconfig.json'));
+    const writeEditorTsconfigs = () => {
+      for (const dir of productDirs()) writeEditorTsconfig(dir);
+    };
+
+    writeEditorTsconfigs();
+
     const announce = () => {
       if (pending) clearTimeout(pending);
       pending = setTimeout(() => {
         pending = null;
+        writeEditorTsconfigs();
         for (const res of listeners) res.write('data: changed\n\n');
       }, 50);
     };
@@ -734,7 +749,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     let queue = Promise.resolve();
 
     const onFile = (file: string) => {
-      if (!isDesignFile(file) || file.endsWith('.tmp')) return;
+      if (!isDesignFile(file) || file.endsWith('.tmp') || isEditorTsconfig(file)) return;
       settleChangeOf(file);
       queue = queue
         .then(() =>
