@@ -2,7 +2,7 @@ import { TOOLTIP_IMPORTS } from '@ethlete/components';
 import { Component, computed, ElementRef, inject, input, output, ViewEncapsulation } from '@angular/core';
 import { injectSemanticColorTheme, ProvideColorDirective } from '@ethlete/core';
 
-export type TreeRowStatus = 'in-progress' | 'ready';
+export type TreeRowStatus = 'in-progress' | 'ready' | 'checking';
 
 export type TreeRow = {
   label: string;
@@ -23,6 +23,7 @@ export type TreeRow = {
 const STATUS_TITLE: Partial<Record<TreeRowStatus, string>> = {
   'in-progress': 'Sketch in Arbeit',
   ready: 'Entwurf fertig',
+  checking: 'prüft',
 };
 
 const openCommentsLabel = (count: number) => (count === 1 ? '1 offener Kommentar' : count + ' offene Kommentare');
@@ -37,6 +38,7 @@ const LAYER_ICON: Record<string, string> = {
 const STATUS_CLASS: Record<TreeRowStatus, string> = {
   'in-progress': 'text-et-surface-text-muted',
   ready: 'text-et-tone-fill',
+  checking: 'text-et-surface-text-muted',
 };
 
 const ROW_CLASS =
@@ -142,7 +144,9 @@ const SELECTED_CLASS =
           stroke-linejoin="round"
           aria-hidden="true"
         >
-          @if (row.status !== 'in-progress') {
+          @if (row.status === 'checking') {
+            <path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v2.5h-2.5" />
+          } @else if (row.status === 'ready') {
             <path d="m3.5 8.5 3 3 6-7" />
           } @else {
             <path d="M10.5 3 13 5.5 6 12.5H3.5V10z" />

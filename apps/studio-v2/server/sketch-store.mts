@@ -65,6 +65,7 @@ import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 import { type CaseFingerprints, takeSketchCases } from './sketch-recheck.mts';
+import { markUsersChecking } from './sketch-checking.mts';
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
@@ -881,15 +882,22 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     action('/api/sub-sketch-mode', ({ product, sketch, mode }) =>
       chooseSubSketchMode({ designRoot: rootOf(product), product, sketch, mode: mode ?? '', write }),
     );
-    action('/api/merge', ({ product, sketch }) =>
-      mergeSketch({
-        designRoot: rootOf(product),
+    action('/api/merge', ({ product, sketch }) => {
+      const designRoot = rootOf(product);
+      const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+      const part = existsSync(sketchFile) ? readJson<SketchJson>(sketchFile).target?.split('@')[0] : undefined;
+      const result = mergeSketch({
+        designRoot,
         product,
         sketch,
         isRed: (direction) => progressOf(product).stateOf(product, sketch).isRed(direction),
         write,
-      }),
-    );
+      });
+
+      if (result.ok && part) markUsersChecking(designRoot, product, part, write);
+
+      return result;
+    });
     action('/api/discard', ({ product, sketch, reason }) =>
       discardSketch({
         designRoot: rootOf(product),

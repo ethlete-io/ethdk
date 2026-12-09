@@ -29,7 +29,11 @@ import { DesignSummary, DirectionSummary, NotePoint, PartSummary, SketchSummary 
 import { SketchTreeComponent, SketchTreeGroup } from './tree/sketch-tree.component';
 import { TreeRowStatus } from './tree/tree-row-item.component';
 
-const TREE_STATUS: Partial<Record<string, TreeRowStatus>> = { 'in progress': 'in-progress', ready: 'ready' };
+const TREE_STATUS: Partial<Record<string, TreeRowStatus>> = {
+  'in progress': 'in-progress',
+  ready: 'ready',
+  checking: 'checking',
+};
 
 const keyOf = (sketch: SketchSummary) => sketch.product + '/' + sketch.id;
 
@@ -555,6 +559,15 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
           }
         </div>
       </div>
+      @for (checking of backgroundChecks(); track checking.key) {
+        <et-case-keeper
+          [product]="checking.sketch.product"
+          [sketch]="checking.sketch.id"
+          [status]="checking.kept.status"
+          [direction]="checking.kept.direction"
+          [widths]="checking.kept.widths"
+        />
+      }
     </et-shell-main>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -613,6 +626,16 @@ export class AppComponent {
     if (key === null) return sketches[0] ?? null;
 
     return sketches.find((sketch) => keyOf(sketch) === key) ?? null;
+  });
+
+  protected backgroundChecks = computed(() => {
+    const selected = this.selectedSketch();
+
+    return this.sketches().flatMap((sketch) => {
+      const kept = sketch !== selected && sketch.status === 'checking' ? this.caseKeeperOf(sketch) : null;
+
+      return kept ? [{ key: keyOf(sketch), sketch, kept }] : [];
+    });
   });
 
   protected readyUserPairs = computed(() => {
