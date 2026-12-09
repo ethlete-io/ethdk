@@ -28,7 +28,7 @@ const DECLARATION =
 const EXPORTED_CLASS = /(?:^\/\*\*((?:[^*]|\*(?!\/))*)\*\/\s*)?^export declare class (\w+)/gmu;
 const KEBAB_BOUNDARY = /([a-z0-9])([A-Z])/gu;
 
-/** @typedef {{ className: string | null; selector: string; inputs: string[]; purpose: string; isDirective: boolean | null }} SdkExport */
+/** @typedef {{ className: string | null; selector: string; inputs: string[]; purpose: string; isDirective: boolean | null; content: string[] }} SdkExport */
 
 const purposeOf = (/** @type {string} */ jsdoc) => {
   const [paragraph = ''] = jsdoc
@@ -53,6 +53,15 @@ const braceBlockOf = (text, from) => {
   return '';
 };
 
+/** @param {string} dts @param {number} from the end of a component declaration's inputs @returns {string[]} */
+const contentSelectorsAfter = (dts, from) => {
+  const outputsBlock = braceBlockOf(dts, from);
+  const rest = /^, (?:never|\[(?:"[^"]*"|[^\]"])*\]), (never|\[(?:"[^"]*"|[^\]"])*\])/u.exec(
+    dts.slice(dts.indexOf('{', from) + outputsBlock.length),
+  )?.[1];
+  return rest && rest !== 'never' ? /** @type {string[]} */ (JSON.parse(rest)) : [];
+};
+
 /** @param {string} dts @returns {SdkExport[]} */
 const exportsOfDeclarations = (dts) => {
   const purposes = new Map(
@@ -63,10 +72,17 @@ const exportsOfDeclarations = (dts) => {
     const [whole, kind, className = '', selector = ''] = match;
     const purpose = purposes.get(className);
     if (purpose === undefined) continue;
-    const inputs = [...braceBlockOf(dts, match.index + whole.length).matchAll(/"alias": "(\w+)"/gu)].map(
-      ([, alias = '']) => alias,
-    );
-    found.push({ className, selector, inputs, purpose, isDirective: kind === 'dir' });
+    const inputsFrom = match.index + whole.length;
+    const inputsBlock = braceBlockOf(dts, inputsFrom);
+    const inputs = [...inputsBlock.matchAll(/"alias": "(\w+)"/gu)].map(([, alias = '']) => alias);
+    found.push({
+      className,
+      selector,
+      inputs,
+      purpose,
+      isDirective: kind === 'dir',
+      content: kind === 'cmp' ? contentSelectorsAfter(dts, dts.indexOf('{', inputsFrom) + inputsBlock.length) : [],
+    });
   }
   return found;
 };
@@ -90,7 +106,7 @@ const sdkExportsFromBundle = (designRoot) => {
   const found = [];
   for (const file of dir ? readdirSync(dir).filter((entry) => entry.endsWith('.mjs')) : [])
     for (const [, , selector = ''] of readFileSync(join(dir ?? '', file), 'utf8').matchAll(SELECTOR))
-      found.push({ className: null, selector, inputs: [], purpose: '', isDirective: null });
+      found.push({ className: null, selector, inputs: [], purpose: '', isDirective: null, content: [] });
   return found;
 };
 
@@ -105,6 +121,36 @@ const sdkExportsOf = (/** @type {string} */ designRoot) => {
   const found = fromTypes.length ? fromTypes : sdkExportsFromBundle(designRoot);
   sdkExportsByProject.set(designRoot, found);
   return found;
+};
+
+/** @param {string} designRoot @returns {string} */
+const sdkTypesOf = (designRoot) => {
+  try {
+    const manifest = createRequire(join(projectRootOf(designRoot), 'package.json')).resolve(
+      '@ethlete/components/package.json',
+    );
+    const types = join(dirname(manifest), 'types', 'ethlete-components.d.ts');
+    return existsSync(types) ? readFileSync(types, 'utf8') : '';
+  } catch {
+    return '';
+  }
+};
+
+const iconConstOf = (/** @type {string} */ name) =>
+  `${name.replace(/^et-/u, '').replace(/-/gu, '_').toUpperCase()}_ICON`;
+
+/**
+ * The built-in icon names the project's installed @ethlete/components ships, each with the constant that registers it.
+ * @param {string} designRoot
+ * @returns {{ name: string; constant: string | null }[]}
+ */
+const sdkIconsOf = (designRoot) => {
+  const dts = sdkTypesOf(designRoot);
+  const names = /ET_BUILT_IN_ICON_NAMES: readonly \[([^\]]*)\]/u.exec(dts)?.[1] ?? '';
+  return [...names.matchAll(/"([^"]+)"/gu)].map(([, name = '']) => ({
+    name,
+    constant: dts.includes(`export declare const ${iconConstOf(name)}: IconDefinition`) ? iconConstOf(name) : null,
+  }));
 };
 
 /** The kebab-case names a selector answers to: `et-button` for `[et-button]`, `et-tooltip` for `[etTooltip]`. */
@@ -278,11 +324,13 @@ const sketchAgentScript = fileURLToPath(new URL('./sketch-agent.mjs', import.met
 /** @param {string} name */
 export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '').replace(/_/gu, '-');
 
+/** @typedef {{ name: string; constant: string | null }} SdkIcon */
+
 /**
  * @param {string} designRoot
  * @param {string} product
  * @param {string} name
- * @returns {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[] } | { kind: 'missing'; catalog: SdkExport[] }}
+ * @returns {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[] } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[] }}
  */
 export const lookupPart = (designRoot, product, name) => {
   const wanted = partNameOf(name);
@@ -309,11 +357,13 @@ export const lookupPart = (designRoot, product, name) => {
           state: boundStateOf(readFileSync(merged.file, 'utf8'), merged.part),
         };
   }
-  const sdk = buildsOnSdk(designRoot, product) ? sdkExportsOf(designRoot) : [];
+  const onSdk = buildsOnSdk(designRoot, product);
+  const sdk = onSdk ? sdkExportsOf(designRoot) : [];
+  const icons = onSdk ? sdkIconsOf(designRoot) : [];
   const hits = sdk.filter(({ selector }) => selectorNamesOf(selector).includes(`et-${wanted}`));
   return hits.length
-    ? { kind: 'sdk', hits }
-    : { kind: 'missing', catalog: sdk.filter(({ isDirective }) => !isDirective) };
+    ? { kind: 'sdk', hits, icons }
+    : { kind: 'missing', catalog: sdk.filter(({ isDirective }) => !isDirective), icons };
 };
 
 /**
@@ -325,6 +375,37 @@ export const boardEditLineOf = (found, name) =>
     found.state ? `binds component state (${found.state}), so it has` : 'has'
   } no piece to import: run node ${sketchAgentScript} edit --product ${found.product} --part ${found.part} ` +
   'and apply the note "give it inputs for use on <page or parent>"; never a sub-sketch.';
+
+/** @param {string[]} content */
+const contentNoteOf = (content) =>
+  content.length && !content.includes('*') ? `; content: only ${content.join(', ')}; any other child is dropped` : '';
+
+/** @param {SdkExport} sdkExport */
+const catalogLineOf = ({ selector, purpose, content }) => {
+  const note = contentNoteOf(content).slice(2);
+  const about = purpose && note ? `${purpose} C${note.slice(1)}` : purpose || note;
+  return `  ${selector}${about ? `: ${about}` : ''}`;
+};
+
+/**
+ * How an `[etIcon]` content slot of a listed SDK component takes its icon; empty when no listed one has such a slot.
+ * @param {[string, ReturnType<typeof lookupPart>][]} looked
+ * @param {SdkExport[]} listed
+ */
+const iconSlotLineOf = (looked, listed) => {
+  if (!listed.some(({ content }) => content.includes('[etIcon]'))) return [];
+  const icons = looked.flatMap(([, found]) => ('icons' in found ? found.icons : []));
+  const example = icons.find(({ constant }) => constant);
+  const shipped = example?.constant
+    ? `<i etIcon="${example.name}"></i> with provideIcons(${example.constant}) from @ethlete/components in the ` +
+      `component's providers and IconDirective in its imports; the SDK ships ${[...new Set(icons.map(({ name }) => name))].join(', ')} ` +
+      `(each as <NAME>_ICON). Any other icon: `
+    : 'IconDirective in the imports, the icon registered in the providers with ';
+  return [
+    `Icons for an [etIcon] slot: ${shipped}provideIcons({ name: '<name>', data: '<svg xmlns="http://www.w3.org/2000/svg" ` +
+      `width="100%" height="100%" viewBox="…">…</svg>' }) and <i etIcon="<name>"></i>; its colours currentColor.`,
+  ];
+};
 
 /**
  * @param {ReturnType<typeof lookupPart>} found
@@ -340,21 +421,18 @@ export const lookupLinesOf = (found, name) => {
         `change it with edit --part ${found.part}`,
     ];
   if (found.kind === 'sdk')
-    return found.hits.map(({ className, selector, inputs, purpose }) => {
+    return found.hits.map(({ className, selector, inputs, purpose, content }) => {
       const origin = className
         ? `import { ${className} } from '@ethlete/components'; selector ${selector}`
         : `selector ${selector}`;
-      const inputsLine = inputs.length ? `; inputs ${inputs.join(', ')}` : '';
+      const inputsLine = `${inputs.length ? `; inputs ${inputs.join(', ')}` : ''}${contentNoteOf(content)}`;
       const guidance = purpose
         ? `; purpose: ${purpose.replace(/([^.!?])$/u, '$1.')} Fits? Use it; else sketch the product's own part`
         : ": fits? use it; else sketch the product's own part";
       return `${name}: sdk, in @ethlete/components: ${origin}${inputsLine}${guidance}`;
     });
   if (found.catalog.length)
-    return [
-      `${name}: missing: no SDK name match. Review @ethlete/components:`,
-      ...found.catalog.map(({ selector, purpose }) => `  ${selector}${purpose ? `: ${purpose}` : ''}`),
-    ];
+    return [`${name}: missing: no SDK name match. Review @ethlete/components:`, ...found.catalog.map(catalogLineOf)];
   return [`${name}: missing: create --parent a sub-sketch for it`];
 };
 
@@ -403,11 +481,8 @@ export const lookupOutputOf = (looked, usersByPart) => {
   );
   const catalog = ordered.find(([, found]) => found.kind === 'missing' && found.catalog.length)?.[1];
   const catalogLines =
-    catalog?.kind === 'missing'
-      ? [
-          'Review @ethlete/components:',
-          ...catalog.catalog.map(({ selector, purpose }) => `  ${selector}${purpose ? `: ${purpose}` : ''}`),
-        ]
-      : [];
-  return [...summaries, lookupNextLineOf(looked), ...hitDetails, ...catalogLines];
+    catalog?.kind === 'missing' ? ['Review @ethlete/components:', ...catalog.catalog.map(catalogLineOf)] : [];
+  const listed = ordered.flatMap(([, found]) => (found.kind === 'sdk' ? found.hits : []));
+  const iconLine = iconSlotLineOf(ordered, [...listed, ...(catalog?.kind === 'missing' ? catalog.catalog : [])]);
+  return [...summaries, lookupNextLineOf(looked), ...hitDetails, ...catalogLines, ...iconLine];
 };

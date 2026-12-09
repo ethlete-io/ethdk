@@ -901,7 +901,10 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   const write = writeFileMaking;
   assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
   const handOut = succeeds(project, ...child('play-button'));
-  assert.match(handOut, /Cut a down to elements\/play-button at once/u);
+  assert.match(
+    handOut,
+    /Cut a in \S+\/elements-play-button\/a\/direction\.component\.ts down to elements\/play-button at once/u,
+  );
   assert.match(handOut, /run describe for a, before Tom sees the mode choice/u);
   assert.match(handOut, /Erst 3 Richtungen/u);
   succeeds(project, ...child('watchlist-button'));
@@ -1864,6 +1867,12 @@ test('create --parent finds the parent by part name, target or folder and hands 
   const byTarget = succeeds(project, ...child('elements/header', 'play-button'));
   assert.match(byTarget, /replace the inline markup of this part with the import @design\/elements\/play-button/u);
   assert.match(byTarget, /et-variant-tomflix-elements-play-button-a/u);
+  assert.ok(
+    byTarget.includes(
+      `Cut a in ${join(sketchDirOf(designRoot, product, 'elements-play-button'), 'a', DIRECTION_ENTRY)} down`,
+    ),
+    byTarget,
+  );
   succeeds(project, ...child('header', 'watchlist-button'));
   succeeds(project, ...child(sketch, 'share-button'));
   for (const name of ['play-button', 'watchlist-button', 'share-button'])

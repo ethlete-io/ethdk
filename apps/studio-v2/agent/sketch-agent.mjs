@@ -369,7 +369,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     console.log(
       `Sub-sketch of ${product}/${parent} (${look.target}): direction a starts as ` +
         `a copy of ${look.isMerged ? `the merged ${look.target} (direction ${look.direction})` : `its picked direction ${look.direction}`}. ` +
-        `Cut a down to ${target} at once (keep the parent's look, drop everything that is not this part) and run describe for a, before Tom sees the mode choice. ` +
+        `Cut a in ${join(sketchDir, 'a', DIRECTION_ENTRY)} down to ${target} at once (keep the parent's look, drop everything that is not this part) and run describe for a, before Tom sees the mode choice. ` +
         'Then Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c are copies of the cut-down a).',
     );
     console.log(

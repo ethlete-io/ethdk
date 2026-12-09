@@ -1,0 +1,165 @@
+export declare class IconButtonComponent {
+  protected buttonDir: ButtonDirective;
+  variant: import("@angular/core").InputSignal<ButtonVariant>;
+  size: import("@angular/core").InputSignal<ButtonSize>;
+  canAnimate: {
+    state: import("@angular/core").Signal<boolean>;
+  };
+  spinnerConfig: import("@angular/core").Signal<{
+    diameter: number;
+    strokeWidth: number;
+  }>;
+  pressedVariant: import("@angular/core").Signal<string | null>;
+  static ɵfac: i0.ɵɵFactoryDeclaration<IconButtonComponent, never>;
+  static ɵcmp: i0.ɵɵComponentDeclaration<IconButtonComponent, "[et-icon-button]", never, {
+    "variant": {
+      "alias": "variant";
+      "required": false;
+      "isSignal": true;
+    };
+    "size": {
+      "alias": "size";
+      "required": false;
+      "isSignal": true;
+    };
+  }, {}, never, ["[etIcon]"], true, [{
+    directive: typeof ButtonDirective;
+    inputs: {
+      "disabled": "disabled";
+      "loading": "loading";
+      "progress": "progress";
+      "type": "type";
+      "pressed": "pressed";
+      "emitAriaPressed": "emitAriaPressed";
+    };
+    outputs: {};
+  }, {
+    directive: typeof ButtonStylesDirective;
+    inputs: {};
+    outputs: {};
+  }, {
+    directive: typeof i1$1.ColorInteractiveDirective;
+    inputs: {};
+    outputs: {};
+  }, {
+    directive: typeof FocusRingDirective;
+    inputs: {};
+    outputs: {};
+  }, {
+    directive: typeof ButtonColorDirective;
+    inputs: {
+      "color": "color";
+      "pressedColor": "pressedColor";
+    };
+    outputs: {};
+  }]>;
+}
+export declare const ALIGN_LEFT_ICON: IconDefinition;
+export declare const ALIGN_CENTER_ICON: IconDefinition;
+export declare const ALIGN_RIGHT_ICON: IconDefinition;
+export declare const ALIGN_JUSTIFY_ICON: IconDefinition;
+export declare const ARROW_OUT_UP_RIGHT_ICON: IconDefinition;
+export declare const ARROW_RIGHT_ICON: IconDefinition;
+export declare const ARROW_UP_ICON: IconDefinition;
+export declare const ARROWS_LEFT_RIGHT_ICON: IconDefinition;
+export declare const BOLD_ICON: IconDefinition;
+export declare const CALENDAR_ICON: IconDefinition;
+export declare const CHECK_ICON: IconDefinition;
+export declare const CHEVRON_ICON: IconDefinition;
+export declare const CIRCLE_CHECK_ICON: IconDefinition;
+export declare const CIRCLE_INFO_ICON: IconDefinition;
+export declare const CLIPBOARD_CHECK_ICON: IconDefinition;
+export declare const CLOCK_ICON: IconDefinition;
+export declare const CODE_BLOCK_ICON: IconDefinition;
+export declare const CODE_ICON: IconDefinition;
+export declare const ELLIPSIS_ICON: IconDefinition;
+export declare const ELLIPSIS_VERTICAL_ICON: IconDefinition;
+export declare const EYE_ICON: IconDefinition;
+export declare const EYE_SLASH_ICON: IconDefinition;
+export declare const EYEDROPPER_ICON: IconDefinition;
+export declare const FILE_ICON: IconDefinition;
+export declare const FILTER_ICON: IconDefinition;
+export declare const FLOPPY_DISK_ICON: IconDefinition;
+export declare const FOCUS_FRAME_ICON: IconDefinition;
+export declare const GRID_2X2_ICON: IconDefinition;
+export declare const HEADING_1_ICON: IconDefinition;
+export declare const HEADING_2_ICON: IconDefinition;
+export declare const HEADING_3_ICON: IconDefinition;
+export declare const IMAGE_ICON: IconDefinition;
+export declare const ITALIC_ICON: IconDefinition;
+export declare const LINK_ICON: IconDefinition;
+export declare const LIST_BULLETED_ICON: IconDefinition;
+export declare const LIST_NUMBERED_ICON: IconDefinition;
+export declare const LOCATION_ICON: IconDefinition;
+export declare const LOCK_ICON: IconDefinition;
+export declare const MINUS_ICON: IconDefinition;
+export declare const PARAGRAPH_ICON: IconDefinition;
+export declare const PAUSE_ICON: IconDefinition;
+export declare const PENCIL_ICON: IconDefinition;
+export declare const PLAY_ICON: IconDefinition;
+export declare const PLUS_ICON: IconDefinition;
+export declare const QUOTE_ICON: IconDefinition;
+export declare const ROTATE_RIGHT_ICON: IconDefinition;
+export declare const STAR_ICON: IconDefinition;
+export declare const STRIKETHROUGH_ICON: IconDefinition;
+export declare const TABLE_ICON: IconDefinition;
+export declare const THUMBTACK_ICON: IconDefinition;
+export declare const TIMES_ICON: IconDefinition;
+export declare const TRASH_ICON: IconDefinition;
+export declare const TRIANGLE_EXCLAMATION_ICON: IconDefinition;
+export declare const TROPHY_ICON: IconDefinition;
+export declare const UNDERLINE_ICON: IconDefinition;
+export declare const UNDO_ICON: IconDefinition;
+export declare const REDO_ICON: IconDefinition;
+export declare const UPLOAD_ICON: IconDefinition;
+export declare const ET_BUILT_IN_ICON_NAMES: readonly ["et-align-center", "et-align-justify", "et-align-left", "et-align-right", "et-arrow-out-up-right", "et-arrow-right", "et-arrow-up", "et-arrows-left-right", "et-bold", "et-calendar", "et-check", "et-chevron", "et-circle-check", "et-circle-info", "et-clipboard-check", "et-clock", "et-code", "et-code-block", "et-ellipsis", "et-ellipsis-vertical", "et-eye", "et-eye-slash", "et-eyedropper", "et-file", "et-filter", "et-floppy-disk", "et-focus-frame", "et-grid-2x2", "et-heading-1", "et-heading-2", "et-heading-3", "et-image", "et-italic", "et-link", "et-list-bulleted", "et-list-numbered", "et-location", "et-lock", "et-minus", "et-paragraph", "et-pause", "et-pencil", "et-play", "et-plus", "et-quote", "et-redo", "et-rotate-right", "et-star", "et-strikethrough", "et-table", "et-thumbtack", "et-times", "et-trash", "et-triangle-exclamation", "et-trophy", "et-underline", "et-undo", "et-upload"];
+export declare class IconDirective {
+  private icons;
+  private iconOverrides;
+  private sanitizer;
+  private reportError;
+  iconNameToUse: InputSignal<RegisteredIconName>;
+  variant: InputSignal<RegisteredIconVariant | undefined>;
+  allowHardcodedColor: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+  /**
+   * Give the icon an accessible name, for the case where it **is** the content rather than decoration:
+   * a status glyph alone in a table cell, a lone icon button's only child, a checkmark that is the
+   * whole answer.
+   *
+   * Without it the icon is `aria-hidden` - the right default, since an icon normally sits beside the
+   * text it illustrates and repeating it is noise. With it the host becomes `role="img"` with this as
+   * its `aria-label`, so the meaning survives for a screen reader.
+   *
+   * Name what the icon **means**, not what it depicts: `'Verified'`, not `'checkmark'`.
+   */
+  label: InputSignal<string | null>;
+  private registry;
+  private resolvedIcon;
+  iconSrc: import("@angular/core").Signal<import("@angular/platform-browser").SafeHtml | null>;
+  hostClasses: import("@angular/core").Signal<string>;
+  constructor();
+  private svgError;
+  static ɵfac: i0.ɵɵFactoryDeclaration<IconDirective, never>;
+  static ɵdir: i0.ɵɵDirectiveDeclaration<IconDirective, "[etIcon]", never, {
+    "iconNameToUse": {
+      "alias": "etIcon";
+      "required": true;
+      "isSignal": true;
+    };
+    "variant": {
+      "alias": "variant";
+      "required": false;
+      "isSignal": true;
+    };
+    "allowHardcodedColor": {
+      "alias": "allowHardcodedColor";
+      "required": false;
+      "isSignal": true;
+    };
+    "label": {
+      "alias": "label";
+      "required": false;
+      "isSignal": true;
+    };
+  }, {}, never, never, true, never>;
+}
