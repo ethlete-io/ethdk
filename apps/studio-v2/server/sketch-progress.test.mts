@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { currentStepsOf } from '../src/app/progress/current-steps.mts';
-import { sketchProgress } from './sketch-progress.mts';
+import { DONE_STEP, sketchProgress } from './sketch-progress.mts';
+import { readDesign } from './sketch-store.mts';
 
 test('directions drawn at the same time stay in the order a, b, c and are all current', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
@@ -102,5 +103,37 @@ test('a change that chooses three directions names a, b and c as drawn, the kept
     ]);
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
+  }
+});
+
+test('a direction written after ready shows the agent working again, not waiting', async () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const designRoot = join(projectRoot, '.ethlete', 'design');
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const progressOf = () =>
+    readDesign(projectRoot, progress).sketches.find(({ id }) => id === 'foundations-colors')?.progress;
+  const sketch = (status: string) =>
+    JSON.stringify({ status, target: 'foundations/colors', variantInfo: { a: {}, b: {}, c: {} } });
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+
+  try {
+    for (const key of ['a', 'c']) mkdirSync(join(sketchDir, key), { recursive: true });
+    writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class A {}');
+    writeFileSync(sketchFile, sketch('in progress'));
+    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    writeFileSync(sketchFile, sketch('ready'));
+    await progress.changed(sketchFile);
+    assert.deepEqual(progressOf(), [DONE_STEP]);
+
+    writeFileSync(join(sketchDir, 'c', 'direction.component.ts'), 'export default class C {}');
+    await progress.changed(join(sketchDir, 'c', 'direction.component.ts'));
+    assert.deepEqual(progressOf(), ['zeichnet c']);
+
+    writeFileSync(sketchFile, sketch('ready'));
+    await progress.changed(sketchFile);
+    assert.deepEqual(progressOf(), [DONE_STEP]);
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
   }
 });

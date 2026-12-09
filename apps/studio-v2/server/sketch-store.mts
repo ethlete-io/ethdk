@@ -358,7 +358,9 @@ const sketchesOf = (
     const hostEntry = hostEntryOf(designRoot, product, json);
     const users = changeUsersOf(designRoot, product, json, usersOf);
     const piece = json.change && users.length ? pieceOf(users, json.change.part) : null;
-    const done = json.status === 'ready' || (!json.mode && (state?.isSettled ?? false) && notes.length === 0);
+    const done =
+      (json.status === 'ready' && !state?.drawsAfterReady) ||
+      (!json.mode && (state?.isSettled ?? false) && notes.length === 0);
     const merges = mergedDirectionOf(sketchRoot, json) ?? null;
 
     return {

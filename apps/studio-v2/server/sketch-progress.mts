@@ -12,6 +12,8 @@ type SketchProgress = {
   settled: boolean;
   directions: Set<string>;
   mode: SketchJson['mode'];
+  isReady: boolean;
+  drawsAfterReady: boolean;
 };
 
 export const DONE_STEP = 'fertig, wartet auf dich';
@@ -45,6 +47,8 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         settled: false,
         directions: new Set(),
         mode: undefined,
+        isReady: false,
+        drawsAfterReady: false,
       };
       sketches.set(key, progress);
     }
@@ -89,6 +93,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       progress.rounds = json.rounds?.length ?? 1;
       progress.directions = directionsIn(json);
       progress.mode = json.mode;
+      progress.isReady = json.status === 'ready';
       targets.set(key, json.target);
     },
 
@@ -143,8 +148,10 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         targets.set(key, json.target);
 
         if (known && json.parent && json.mode !== progress.mode) progress.steps = [];
-        if (json.status === 'ready') progress.steps = [];
-        else if (known && rounds > progress.rounds) push(progress, `startet Runde ${rounds}`);
+        if (json.status === 'ready') {
+          progress.steps = [];
+          progress.drawsAfterReady = false;
+        } else if (known && rounds > progress.rounds) push(progress, `startet Runde ${rounds}`);
         else if (known && own)
           for (const direction of directions)
             if (!progress.directions.has(direction)) push(progress, `zeichnet ${direction}`, direction);
@@ -152,6 +159,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         progress.rounds = rounds;
         progress.directions = directions;
         progress.mode = json.mode;
+        progress.isReady = json.status === 'ready';
 
         return;
       }
@@ -159,6 +167,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       if (!DIRECTION_KEY.test(inner) || rest.length === 0 || isOwn(file)) return;
 
       push(progress, `zeichnet ${inner}`, inner);
+      if (progress.isReady) progress.drawsAfterReady = true;
 
       const entry = join(options.designRoot, product, area, id, inner, 'direction.component.ts');
       const compiles = existsSync(entry) ? await options.compiles(entry) : true;
@@ -178,6 +187,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       return {
         steps: progress?.steps ?? [],
         isSettled: progress?.settled ?? false,
+        drawsAfterReady: progress?.drawsAfterReady ?? false,
         isRed: (direction: string) => progress?.red.has(direction) ?? false,
         revisionOf: (direction: string) => progress?.revisions.get(direction) ?? 0,
       };
