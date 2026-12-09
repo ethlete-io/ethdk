@@ -203,7 +203,9 @@ export const cellPicturesOf = async (
 
       await page.evaluate('document.fonts.ready');
       await page.waitForTimeout(300);
-      const hidden = await frame.evaluate((element) => {
+      const crop = cell.locator('[data-part-crop]');
+      const shown = (await crop.count()) ? crop.first() : frame;
+      const hidden = await shown.evaluate((element) => {
         for (let node = element.parentElement; node; node = node.parentElement) {
           const overflowY = element.ownerDocument.defaultView?.getComputedStyle(node).overflowY;
           if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
@@ -218,7 +220,7 @@ export const cellPicturesOf = async (
         await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       }
       const file = join(folder, `${product}-${sketch}-${direction}${width ? `-${width.name}` : ''}.png`);
-      await frame.screenshot({ path: file, timeout: 15000 });
+      await shown.screenshot({ path: file, timeout: 15000 });
       pictures.push({ direction, width, file, overflow: width ? await overflowOf(frame) : [] });
     }
   } catch (error) {
