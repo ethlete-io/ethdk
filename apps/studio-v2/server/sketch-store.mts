@@ -4,6 +4,7 @@ import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { searchForWorkspaceRoot, type EnvironmentModuleNode, type Plugin, type ViteDevServer } from 'vite';
 import {
+  addressedRoundNotesOf,
   chooseSubSketchMode,
   designRootOf,
   directionKeysOf,
@@ -13,6 +14,7 @@ import {
   lastNoteOf,
   mergeSketch,
   mergedPartOfSketch,
+  type NoteFile,
   type NoteOn,
   notesOf,
   openNotesOf,
@@ -94,6 +96,7 @@ export type SketchSummary = {
   change: { part: string; entry: string | null; notes: string[] } | null;
   waitsFor: { product: string; sketch: string } | null;
   notes: NoteSummary[];
+  addressedNotes: NoteSummary[];
   lastNote: string | null;
   discarded: { name: string; reason: string }[];
   progress: string[];
@@ -185,6 +188,14 @@ const changeUsersOf = (
   });
 };
 
+const summaryOfNote = ({ id, note }: { id: string; note: NoteFile }): NoteSummary => ({
+  id,
+  text: note.text,
+  round: note.sketch?.round ?? null,
+  direction: note.sketch?.round ? null : (note.sketch?.variant ?? null),
+  point: note.point ?? null,
+});
+
 const pieceOf = (users: { entry: string }[], part: string) =>
   users.reduce<string | null>((found, user) => found ?? importedPieceOf(user.entry, part), null);
 
@@ -268,13 +279,8 @@ const sketchesOf = (
       mode: json.mode ?? null,
       change: json.change ? changeOf(designRoot, product, json.change) : null,
       waitsFor: json.waitsFor ?? null,
-      notes: notes.map(({ id: noteId, note }) => ({
-        id: noteId,
-        text: note.text,
-        round: note.sketch?.round ?? null,
-        direction: note.sketch?.round ? null : (note.sketch?.variant ?? null),
-        point: note.point ?? null,
-      })),
+      notes: notes.map(summaryOfNote),
+      addressedNotes: addressedRoundNotesOf(designRoot, product, json).map(summaryOfNote),
       lastNote: lastNoteOf(designRoot, product, json),
       discarded: (json.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
       progress: waitsForChoice(json)
@@ -471,9 +477,11 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
    * No design file takes Vite's HMR path: a direction module has no importer, so Vite would reload the page for it.
    * The cell of a changed direction re-imports it on the event instead.
    */
-  resolveId(id, importer) {
+  resolveId(id, importer, options) {
     const sketchPart = sketchPartOf(designRootOf(projectRoot), id, importer);
 
+    // The dependency scan cannot load an id with a query; a failed scan reloads every open cell mid-import.
+    if (sketchPart && options?.scan) return sketchPart.file;
     if (sketchPart) return `${sketchPart.file}?v=${Math.trunc(statSync(sketchPart.file).mtimeMs)}&lang.ts`;
 
     return (
@@ -490,17 +498,24 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
 
       if (!designRoot) return undefined;
 
-      if (type === 'delete' || this.environment.name !== 'client') return [];
+      if (this.environment.name !== 'client') return [];
 
+      const deleted = type === 'delete';
       const changed = withDesignImporters(designRoot, [
         ...modules,
         ...(this.environment.moduleGraph.getModulesByFile(file) ?? []),
-        ...importersOfMovedSketchPart(designRoot, file, this.environment.moduleGraph.idToModuleMap.values()),
+        ...(deleted
+          ? []
+          : importersOfMovedSketchPart(designRoot, file, this.environment.moduleGraph.idToModuleMap.values())),
       ]);
+      const deletedFolder = deleted ? directionFolderOf(designRoot, file) : null;
+      // A deleted direction gets no event: its cell would fetch it again and get a 404. Its importers re-import.
       const folders = new Set(
-        [file, ...changed.map((module) => module.file ?? '')].flatMap(
-          (path) => directionFolderOf(designRoot, path) ?? [],
-        ),
+        [...(deleted ? [] : [file]), ...changed.map((module) => module.file ?? '')].flatMap((path) => {
+          const folder = directionFolderOf(designRoot, path);
+
+          return folder && folder !== deletedFolder && (!deleted || existsSync(path)) ? [folder] : [];
+        }),
       );
 
       if (!folders.size) return [];

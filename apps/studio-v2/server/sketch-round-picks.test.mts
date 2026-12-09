@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   designRootOf,
+  notesDirOf,
+  notesOf,
   emptyDirectionSource,
   readJson,
   roundPicksOf,
@@ -14,6 +16,7 @@ import {
   startRound,
   writeFileMaking,
 } from './sketch-actions.mts';
+import { readDesign } from './sketch-store.mts';
 
 const fixture = fileURLToPath(new URL('../e2e/fixture-project/', import.meta.url));
 const product = 'tomflix';
@@ -71,4 +74,24 @@ test('a round without a pick records none', (context) => {
   assert.deepEqual(startRound({ designRoot, product, sketch, note: 'alle zu laut', write }), { ok: true });
 
   assert.deepEqual(roundPicksOf(readJson<SketchJson>(file)), {});
+});
+
+test('after a new round, round 1 still lists its addressed note and the open notes stay empty', (context) => {
+  const { designRoot } = pickedSketch(context);
+  const project = join(designRoot, '..', '..');
+
+  assert.deepEqual(startRound({ designRoot, product, sketch, note: 'alle zu laut', write }), { ok: true });
+
+  const [{ id, note }] = notesOf(designRoot, product) as [ReturnType<typeof notesOf>[number]];
+  write(
+    join(notesDirOf(designRoot, product), `${id}.json`),
+    JSON.stringify({ ...note, addressed: { by: 'agent', reason: 'round', addressedAt: note.createdAt } }),
+  );
+
+  const summary = readDesign(project).sketches.find(({ id }) => id === sketch);
+  assert.deepEqual(summary?.notes, []);
+  assert.deepEqual(
+    summary?.addressedNotes.map(({ text, round }) => [text, round]),
+    [['alle zu laut', 'r1']],
+  );
 });

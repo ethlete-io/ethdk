@@ -757,7 +757,7 @@ export class AppComponent {
   }
 
   protected roundNotes(sketch: SketchSummary, round: string) {
-    return sketch.notes.filter((note) => note.round === round);
+    return [...sketch.addressedNotes, ...sketch.notes].filter((note) => note.round === round);
   }
 
   protected userRoundDirections(sketch: SketchSummary, round: string) {
