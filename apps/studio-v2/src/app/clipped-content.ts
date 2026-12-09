@@ -1,4 +1,5 @@
 import { CutEdge, cutEdgesOf } from './cut-edge.mjs';
+import { isCroppedByFrame } from './image-crop.mjs';
 import { frameScaleOf } from './own-part';
 
 export type LayoutKind = 'cut' | 'ellipsis' | 'spill';
@@ -61,7 +62,8 @@ const clipCuttingOf = (element: Element, { root, scale }: { root: HTMLElement; s
   for (let parent = element.parentElement; parent && parent !== root; parent = parent.parentElement) {
     const parentBox = parent.getBoundingClientRect();
 
-    if (clipsOverflow(parent) && isCut(box, parentBox)) return { box, clip: parentBox };
+    if (clipsOverflow(parent) && isCut(box, parentBox) && !isCroppedByFrame(element, parent))
+      return { box, clip: parentBox };
   }
 
   return null;
