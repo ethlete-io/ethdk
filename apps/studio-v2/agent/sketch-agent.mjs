@@ -485,6 +485,18 @@ function noThemeHintOf(designRoot, product) {
         'Tom merges it, then tokens appear.';
 }
 
+/**
+ * The nearest folder at or above `start` that holds `.ethlete/design`, so the CLI also runs from a direction folder;
+ * `start` itself when none does.
+ * @param {string} start
+ */
+function projectRootAbove(start) {
+  for (let dir = resolve(start); ; dir = dirname(dir)) {
+    if (existsSync(designRootOf(dir))) return dir;
+    if (dirname(dir) === dir) return resolve(start);
+  }
+}
+
 const TYPOGRAPHY = 'foundations/typography';
 
 /** @param {string} part */
@@ -2131,6 +2143,7 @@ async function main(argv) {
   });
   const flags =
     /** @type {{ project?: string; product?: string; sketch?: string; parent?: string; once?: boolean }} */ (values);
+  flags.project ??= projectRootAbove(process.cwd());
   if (flags.product && flags.sketch?.startsWith(`${flags.product}/`)) {
     flags.sketch = flags.sketch.slice(flags.product.length + 1);
   }

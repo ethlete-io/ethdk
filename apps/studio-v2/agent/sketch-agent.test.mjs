@@ -356,6 +356,17 @@ test('edit explains how the product overrides the SDK spacing and radius default
   assert.match(output, /SDK defaults.*override/u);
 });
 
+test('the CLI finds the project from a direction folder of a sketch', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const directionDir = join(designRoot, product, 'sketches', sketch, 'a');
+  assert.ok(existsSync(directionDir), directionDir);
+
+  const { status, stderr } = run(directionDir, 'wait', '--once', '--product', product);
+  assert.doesNotMatch(stderr, /No product/u);
+  assert.ok(status === 0 || status === 2, stderr);
+  assert.equal(run(project, 'wait', '--once', '--product', product).status, status);
+});
+
 test('create refuses --sketch, --target, an unknown layer and a bad name', (t) => {
   const { project } = copyProject(t);
   const base = ['create', '--product', product];
