@@ -68,6 +68,8 @@ export type SketchSummary = {
   wayOpen: boolean;
   change: { part: string; entry: string | null; notes: string[] } | null;
   waitsFor: { product: string; sketch: string } | null;
+  /** Why Mergen waits for the agent: the sub-sketches a picked page still needs. */
+  awaits: string | null;
   notes: NoteSummary[];
   addressedNotes: NoteSummary[];
   lastNote: string | null;

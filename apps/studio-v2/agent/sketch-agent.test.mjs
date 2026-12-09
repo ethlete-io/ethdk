@@ -1025,7 +1025,8 @@ export default class DirectionComponent {}
   assert.equal(choose('elements-play-button', 'work-out').ok, false);
   assert.deepEqual(choose('elements-watchlist-button', 'work-out'), { ok: true });
 
-  assert.deepEqual(Object.keys(json('elements-play-button').variantInfo), ['a', 'b', 'c']);
+  // Tom 09.12.: three new directions b, c, d; a stays as the parent's version to compare against.
+  assert.deepEqual(Object.keys(json('elements-play-button').variantInfo), ['a', 'b', 'c', 'd']);
   assert.match(entry('elements-play-button', 'c'), /selector: 'et-variant-tomflix-elements-play-button-c'/u);
   assert.match(
     entry('elements-play-button', 'c'),
@@ -1034,12 +1035,14 @@ export default class DirectionComponent {}
   assert.ok(entry('elements-play-button', 'c').includes(parentStyles.trim().split('\n')[0]));
   assert.match(entry('elements-play-button', 'b'), /cut down to the play button/u);
   assert.match(entry('elements-play-button', 'c'), /cut down to the play button/u);
+  assert.match(entry('elements-play-button', 'd'), /selector: 'et-variant-tomflix-elements-play-button-d'/u);
   assert.deepEqual(Object.keys(json('elements-watchlist-button').variantInfo), ['a']);
   assert.deepEqual(transformAngularFileSync(entry('elements-play-button', 'b'), DIRECTION_ENTRY).errors, []);
 
   importChildrenInParent(designRoot, 'b', ['play-button', 'watchlist-button']);
   const work = succeeds(project, 'open', '--product', product);
-  assert.match(work, /tomflix\/elements-play-button mode three-directions: draw a, b, c/u);
+  assert.match(work, /tomflix\/elements-play-button mode three-directions: draw b, c, d as clearly/u);
+  assert.match(work, /leave a as it is/u);
   assert.match(work, /tomflix\/elements-watchlist-button mode work-out: work out direction a/u);
   assert.doesNotMatch(work, /cut it down/u);
 });
@@ -1054,7 +1057,7 @@ test('wait hands out the parent import swap first and the sub-sketch work once t
     { ok: true },
   );
   const parentEntry = join(sketchDirOf(designRoot, product, sketch), 'b', DIRECTION_ENTRY);
-  const draw = /tomflix\/elements-play-button mode three-directions: draw a, b, c/u;
+  const draw = /tomflix\/elements-play-button mode three-directions: draw b, c, d as clearly/u;
 
   const inline = run(project, 'wait', '--once', '--product', product);
   assert.equal(inline.status, 0, inline.stderr);
@@ -1202,8 +1205,8 @@ test('the three-directions line of a sub-sketch names the sketch folder', (t) =>
   const work = succeeds(project, 'open', '--product', product);
   assert.ok(
     work.includes(
-      'Sub-sketch tomflix/elements-play-button mode three-directions: draw a, b, c as clearly different ' +
-        `directions, each in its folder in ${folder}, `,
+      'Sub-sketch tomflix/elements-play-button mode three-directions: draw b, c, d as clearly ' +
+        `different directions, each in its folder in ${folder}, `,
     ),
     work,
   );

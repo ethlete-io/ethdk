@@ -193,7 +193,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   />
                 }
                 @let children = openChildren(sketch);
-                @if (children.length) {
+                @if (sketch.awaits) {
+                  <p class="m-0 text-ui-sm text-et-surface-text-muted" data-awaits>{{ sketch.awaits }}</p>
+                } @else if (children.length) {
                   <p class="m-0 text-ui-sm text-et-surface-text-muted" data-open-children>
                     Erst die Teile mergen: {{ children.join(', ') }}
                   </p>
@@ -1021,6 +1023,7 @@ export class AppComponent {
       !comparing &&
       (!sketch.change || sketch.status === 'ready') &&
       !this.workingOut(sketch) &&
+      !sketch.awaits &&
       !this.openChildren(sketch).length &&
       sketch.directions.some(
         (direction) => direction.key === picked && direction.round === lastRound && direction.entry,

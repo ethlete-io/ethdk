@@ -23,6 +23,7 @@ import {
 import { pascalCaseOf, writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 import { productWidthsOf } from './product-widths.mts';
+import { lookupPart } from '../agent/part-lookup.mjs';
 import type { SketchScope } from '../src/app/sketch.types.ts';
 import type { Recheck } from './sketch-recheck.mts';
 
@@ -776,6 +777,54 @@ export const openChildrenOf = (designRoot: string, product: string, sketch: stri
   });
 };
 
+/** What a picked page still waits for before it merges: a sub-sketch per block, or the names of its blocks. */
+export type AwaitedBlocks = { blocks: string[] } | { unnamed: true };
+
+const sketchesWithJsonOf = (designRoot: string, product: string) =>
+  subdirectories(join(designRoot, product, 'sketches')).flatMap((sketch) => {
+    const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+
+    return existsSync(file) ? [{ sketch, json: readJson<SketchJson>(file) }] : [];
+  });
+
+/**
+ * The blocks of the picked page `sketch` the agent still has to turn into sub-sketches: no open sketch draws them, none
+ * was discarded, and no merged part or SDK control has their name. `unnamed` when the page names no blocks and has no
+ * sub-sketch yet. `null` once nothing is awaited.
+ */
+export const awaitedBlocksOf = (
+  designRoot: string,
+  product: string,
+  sketch: string,
+  json: SketchJson,
+): AwaitedBlocks | null => {
+  if (!json.direction || json.parent || json.change || !json.target?.startsWith('pages/')) return null;
+
+  const others = sketchesWithJsonOf(designRoot, product);
+
+  if (json.blocks === undefined)
+    return others.some(({ json: other }) => other.parent?.sketch === sketch) || json.discarded?.length
+      ? null
+      : { unnamed: true };
+
+  const openTargets = new Set(others.map(({ json: other }) => other.target?.split('@')[0]));
+  const discarded = new Set((json.discarded ?? []).map(({ name }) => name));
+  const blocks = json.blocks.filter(
+    (block) =>
+      !openTargets.has(block) &&
+      !discarded.has(block) &&
+      lookupPart(designRoot, product, block.split('/')[1] ?? '').kind === 'missing',
+  );
+
+  return blocks.length ? { blocks } : null;
+};
+
+/** The line Studio and a refused merge show while a picked page waits for its sub-sketches. */
+export const awaitedBlocksText = (awaited: AwaitedBlocks) =>
+  'blocks' in awaited
+    ? `Wartet auf Unterskizzen: ${awaited.blocks.join(', ')}`
+    : 'Wartet auf Unterskizzen: der Agent benennt die Blöcke der Seite';
+
 const freeWaitingChange = (
   sdkFor: NonNullable<SketchJson['sdkFor']>,
   sdkMerged: NonNullable<SketchJson['sdkMerged']>,
@@ -858,6 +907,9 @@ export const mergeSketch = (options: {
 
   const openChildren = openChildrenOf(options.designRoot, options.product, options.sketch);
   if (openChildren.length) return refuse(`Erst die Teile mergen: ${openChildren.join(', ')}.`);
+
+  const awaited = awaitedBlocksOf(options.designRoot, options.product, options.sketch, json);
+  if (awaited) return refuse(`${awaitedBlocksText(awaited)}.`);
 
   const part = target.split('@')[0] ?? target;
   const sdkFor = options.product === SDK_PRODUCT ? json.sdkFor : undefined;
@@ -1045,8 +1097,9 @@ export const lastCombinedDirectionOf = (json: SketchJson) => {
 };
 
 /**
- * Records Tom's choice for a sub-sketch or a change: work out direction `a`, or first draw two more directions, in the
- * parent's look for a sub-sketch, as a copy of `a`'s folder with its own board selector for a change. A page whose last
+ * Records Tom's choice for a sub-sketch or a change: work out direction `a`, or first draw more directions: three in the
+ * parent's look for a sub-sketch, whose `a` stays as the parent's version to compare against, two as a copy of `a`'s
+ * folder with its own board selector for a change. A page whose last
  * round combined its picks per width takes only work-out, of that round's one direction.
  */
 export const chooseSubSketchMode = (options: {
@@ -1108,7 +1161,7 @@ export const chooseSubSketchMode = (options: {
       ...'abcdefghijklmnopqrstuvwxyz'
         .split('')
         .filter((key) => !keys.includes(key))
-        .slice(0, 2),
+        .slice(0, json.parent ? 3 : 2),
     );
 
     for (const key of added) {

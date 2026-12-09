@@ -10,6 +10,8 @@ import {
   designRootOf,
   directionKeysOf,
   discardSketch,
+  awaitedBlocksOf,
+  awaitedBlocksText,
   isChildOfOpenSketch,
   isLayoutV2Sketch,
   lastCombinedDirectionOf,
@@ -123,6 +125,7 @@ export type SketchSummary = {
   wayOpen: boolean;
   change: { part: string; entry: string | null; notes: string[] } | null;
   waitsFor: { product: string; sketch: string } | null;
+  awaits: string | null;
   notes: NoteSummary[];
   addressedNotes: NoteSummary[];
   lastNote: string | null;
@@ -217,6 +220,12 @@ const parentOf = (designRoot: string, product: string, child: SketchJson, link: 
     target: parent ? (parent.target ?? null) : (mergedPartOfSketch(designRoot, product, link.sketch)?.part ?? null),
     ofOpenSketch: !!parent && isChildOfOpenSketch(child, parent),
   };
+};
+
+const awaitedOf = (designRoot: string, product: string, id: string, json: SketchJson) => {
+  const awaited = awaitedBlocksOf(designRoot, product, id, json);
+
+  return awaited ? awaitedBlocksText(awaited) : null;
 };
 
 const showsAPage = (designRoot: string, product: string, json: SketchJson) =>
@@ -405,6 +414,7 @@ const sketchesOf = (
       wayOpen: wayOpenOf(json),
       change: json.change ? changeOf(designRoot, product, json.change) : null,
       waitsFor: json.waitsFor ?? null,
+      awaits: awaitedOf(designRoot, product, id, json),
       notes: notes.map(summaryOfNote),
       addressedNotes: addressedNotesOf(designRoot, product, json).map(summaryOfNote),
       lastNote: lastNoteOf(designRoot, product, json),

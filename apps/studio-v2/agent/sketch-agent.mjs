@@ -27,6 +27,7 @@ import {
   mergedDirectionOf,
   notesDirOf,
   notesOf,
+  awaitedBlocksOf,
   openChildrenOf,
   openNotesOf,
   openPartNotesOf,
@@ -450,7 +451,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       `Sub-sketch of ${product}/${parent} (${look.target}): direction a starts as ` +
         `a copy of ${look.isMerged ? `the merged ${look.target} (direction ${look.direction})` : `its picked direction ${look.direction}`}. ` +
         `Cut a in ${join(sketchDir, 'a', DIRECTION_ENTRY)} down to ${target} at once (keep the parent's look, drop everything that is not this part) and run describe for a, before Tom sees the mode choice. ` +
-        'Then Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c are copies of the cut-down a).',
+        'Then Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b, c and d start as copies of the cut-down a, and a stays as the parent version to compare against).',
     );
     const piece = pieceOfDirection(sketchDir, 'a');
     console.log(
@@ -559,18 +560,6 @@ function openSketchesOf(designRoot, product) {
     const target = /** @type {SketchJson} */ (readJson(file)).target?.split('@')[0];
 
     return target ? [{ sketch, target }] : [];
-  });
-}
-
-/**
- * @param {string} designRoot
- * @param {string} product
- * @param {string} parent
- */
-function hasSubSketch(designRoot, product, parent) {
-  return subdirectories(join(designRoot, product, 'sketches')).some((sketch) => {
-    const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
-    return existsSync(file) && /** @type {SketchJson} */ (readJson(file)).parent?.sketch === parent;
   });
 }
 
@@ -1439,8 +1428,9 @@ async function addSketchWork(work, designRoot, name, sketch) {
             `${SWITCHES_EXPORT_TEXT} ` +
             'Studio shows one switch per key; ready refuses while a combination fails to render. ' +
             readyStepOf(dir, json, name, sketch)
-        : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions, ` +
-            `each in its folder in ${dir}, in the parent's look (${board ? `a ${start}; the others start as` : 'each starts as'} a copy of a)` +
+        : `Sub-sketch ${label} mode three-directions: draw ${keys.filter((key) => key !== 'a').join(', ')} as clearly ` +
+            `different directions, each in its folder in ${dir}, in the parent's look (each starts as a copy of a; ` +
+            `leave a as it is, the parent's version to compare against: ${start})` +
             `${keep ? `; ${keep};` : ''} ` +
             'and run describe for each; then flow 01 rounds as notes arrive.',
     );
@@ -1463,13 +1453,10 @@ async function addSketchWork(work, designRoot, name, sketch) {
           `picked direction ${picked} as it is.`,
       );
 
-  if (json.direction && json.blocks?.length && !json.parent && !json.change) {
-    const openTargets = new Set(openSketchesOf(designRoot, name).map(({ target }) => target));
-    const discarded = new Set((json.discarded ?? []).map(({ name: part }) => part));
-    for (const block of json.blocks) {
+  const awaited = awaitedBlocksOf(designRoot, name, sketch, json);
+  if (json.direction && awaited && 'blocks' in awaited)
+    for (const block of awaited.blocks) {
       const [layer, blockName = ''] = block.split('/');
-      if (openTargets.has(block) || discarded.has(block) || lookupPart(designRoot, name, blockName).kind !== 'missing')
-        continue;
       work.set(
         `pick ${label} ${json.direction.decidedAt} ${block}`,
         `Tom picked direction ${json.direction.variant} of ${label}: the block ${block} has no merged part` +
@@ -1478,17 +1465,8 @@ async function addSketchWork(work, designRoot, name, sketch) {
           `direction ${json.direction.variant} (${join(dir, json.direction.variant)}).`,
       );
     }
-  }
 
-  if (
-    json.direction &&
-    json.blocks === undefined &&
-    json.target?.startsWith('pages/') &&
-    !json.parent &&
-    !json.change &&
-    !hasSubSketch(designRoot, name, sketch) &&
-    !json.discarded?.length
-  ) {
+  if (json.direction && awaited && 'unnamed' in awaited) {
     const picked = json.direction.variant;
     work.set(
       `pick ${label} ${json.direction.decidedAt}`,

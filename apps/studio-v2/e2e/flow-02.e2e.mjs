@@ -507,7 +507,7 @@ const playCase = async (page, { product, parent, children }, index) => {
 
   const modes = [
     { child: children[0], button: 'So ausarbeiten', mode: 'work-out', directions: ['a'] },
-    { child: children[1], button: 'Erst 3 Richtungen', mode: 'three-directions', directions: ['a', 'b', 'c'] },
+    { child: children[1], button: 'Erst 3 Richtungen', mode: 'three-directions', directions: ['a', 'b', 'c', 'd'] },
   ];
   const firstWait = waitInBackground(product);
   await waitFor(() => firstWait.run.armed, `${product}: the first wait runs before the sketches are described`);
