@@ -102,6 +102,7 @@ import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.m
 
 const DESCRIPTION_MAX = 200;
 const COST_MAX = 100;
+const DESCRIBE_PICTURE_WAIT = 10000;
 
 const SWITCHES_EXPORT_TEXT =
   "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
@@ -1989,7 +1990,7 @@ async function describeDirection({ designRoot, product, sketch, direction, descr
   });
 
   console.log(`Described ${label} ${direction}.`);
-  await printCellPictures(designRoot, product, sketch, [direction]);
+  await printCellPictures(designRoot, product, sketch, [direction], { wait: DESCRIBE_PICTURE_WAIT });
   console.log('Next: describe the other directions of the round, or run wait or ready.');
 }
 
@@ -1998,14 +1999,22 @@ async function describeDirection({ designRoot, product, sketch, direction, descr
  * @param {string} product
  * @param {string} sketch
  * @param {string[]} directions
- * @param {{ everyWidth?: boolean }} [options]
+ * @param {{ everyWidth?: boolean, wait?: number }} [options]
  */
-async function printCellPictures(designRoot, product, sketch, directions, { everyWidth = false } = {}) {
+async function printCellPictures(designRoot, product, sketch, directions, { everyWidth = false, wait } = {}) {
   const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
   const json = existsSync(sketchFile) ? /** @type {SketchJson} */ (readJson(sketchFile)) : undefined;
   const studioDesignRoot = json?.sdkFor ? designRootOf(json.sdkFor.project) : designRoot;
   const widths = everyWidth && json?.target?.startsWith('pages/') ? productWidthsOf(designRoot, product) : [];
-  const { pictures, missing } = await cellPicturesOf(designRoot, product, sketch, directions, studioDesignRoot, widths);
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    product,
+    sketch,
+    directions,
+    studioDesignRoot,
+    widths,
+    wait,
+  );
 
   for (const { direction, width, file, overflow } of pictures) {
     const cell = width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction;

@@ -64,7 +64,7 @@ type CellPictures = { pictures: CellPicture[]; missing: string | null };
  * A ready sketch hides its last round, so the worked direction is found in the page review or as the "nachher" cell
  * of the change cases. Never search the whole page: user pairs carry `data-direction` keys too.
  */
-const directionCellOf = async (page: Page, direction: string, width: ProductWidth | null) => {
+const directionCellOf = async (page: Page, direction: string, width: ProductWidth | null, wait: number) => {
   const key = `[data-direction="${direction}"]${width ? `[data-width="${width.name}"]` : ''}`;
   const round = page.locator(`section[data-round] et-direction-cell${key}:not([data-change-before])`);
   const elsewhere = [
@@ -75,7 +75,7 @@ const directionCellOf = async (page: Page, direction: string, width: ProductWidt
   await elsewhere
     .reduce((any, place) => any.or(place), round.or(folded))
     .first()
-    .waitFor({ timeout: 60000 })
+    .waitFor({ timeout: wait })
     .catch(() => undefined);
   if (!(await round.count())) for (const place of elsewhere) if (await place.count()) return place.first();
   return round.last();
@@ -120,7 +120,8 @@ const overflowOf = (frame: Locator) =>
  * Renders each direction's cell in the running Studio for `studioDesignRoot` (the design root itself, or for an SDK
  * sketch the design root of the project Studio runs for) and saves it as a PNG. With `widths` (a pages sketch) it
  * pictures the direction's cell of each width and names the outermost elements wider than that frame.
- * `missing` says why no picture exists when Studio does not run or cannot render.
+ * `missing` says why no picture exists when Studio does not run or cannot render. `wait` bounds the milliseconds one
+ * cell may take to show.
  */
 export const cellPicturesOf = async (
   designRoot: string,
@@ -129,6 +130,7 @@ export const cellPicturesOf = async (
   directions: string[],
   studioDesignRoot = designRoot,
   widths: ProductWidth[] = [],
+  wait = 60000,
 ): Promise<CellPictures> => {
   const running = runningStudioOf(studioDesignRoot);
   if (!running) return { pictures: [], missing: 'Studio v2 does not run for this project' };
@@ -165,7 +167,8 @@ export const cellPicturesOf = async (
     mkdirSync(folder, { recursive: true });
 
     for (const { direction, width } of cells) {
-      const cell = await directionCellOf(page, direction, width);
+      const deadline = Date.now() + wait;
+      const cell = await directionCellOf(page, direction, width, wait);
       const frame = cell.locator('[data-sk-frame]');
       const rendered = frame.locator('[data-direction-root] > :not(style), [role="alert"], p').first();
       const folded = page.locator('section[data-round] details[data-unchosen]:not([open]) > summary').filter({
@@ -177,7 +180,13 @@ export const cellPicturesOf = async (
       const unavailable =
         existsSync(entry) && readFileSync(entry, 'utf8') === emptyDirectionSource(selector) ? folded.or(blank) : folded;
 
-      await rendered.or(unavailable).first().waitFor({ timeout: 60000 });
+      await rendered
+        .or(unavailable)
+        .first()
+        .waitFor({ timeout: Math.max(1, deadline - Date.now()) })
+        .catch(() => {
+          throw new Error(`the cell of direction ${direction} did not show within ${wait / 1000} s`);
+        });
       if (!(await rendered.isVisible())) throw new Error(`Direction ${direction} has no visible drawing`);
 
       await page.evaluate('document.fonts.ready');
