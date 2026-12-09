@@ -19,6 +19,7 @@ import {
   type RebuildInventory,
 } from './part-cases.mts';
 import {
+  designRootOf,
   directionSelectorOf,
   emptyDirectionSource,
   notesDirOf,
@@ -26,6 +27,7 @@ import {
   readJson,
   type SketchJson,
   sketchDirOf,
+  subdirectories,
   withBoardSelector,
   writeFileMaking,
 } from './sketch-actions.mts';
@@ -334,11 +336,15 @@ export const baseFormsOf = (cases: RebuildCase[]): BaseForm[] => {
   return [...forms.values()];
 };
 
-/** Round 1 on a published rebuild; a theme field the rebuild maps for the noted case wins over the note's. */
+/**
+ * Round 1 on a published rebuild, drawn in the consumer's Studio; a theme field the rebuild maps for the noted case wins
+ * over the note's.
+ */
 export const rebuildRoundSketchOf = (
   rebuild: PublishedRebuild,
   noted: { id: string; theme: PartTheme },
   now: Date,
+  changeSketch: string | null = null,
 ): SketchJson => {
   const after = rebuild.cases.find(({ id }) => id === noted.id)?.after;
   if (!after) throw new Error(`The rebuild of ${rebuild.part} maps no case ${noted.id}: publish a map with it.`);
@@ -360,6 +366,7 @@ export const rebuildRoundSketchOf = (
     rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
     variantInfo: Object.fromEntries(ROUND_DIRECTIONS.map((key) => [key, { round: 'r1', note: '' }])),
     mode: 'three-directions',
+    sdkFor: { ...rebuild.consumer, part: rebuild.part, ...(changeSketch ? { sketch: changeSketch } : {}) },
     change: { part: rebuild.part, notes: [rebuild.note] },
     scope: {
       note: rebuild.note,
@@ -376,7 +383,40 @@ export const rebuildRoundSketchOf = (
   };
 };
 
-/** Starts round 1 on the published rebuild of the open cell note `note`, and addresses the note. */
+const drawsTag = (dir: string, tag: string) => {
+  const used = new RegExp(`[<\\s]${tag}(?=[\\s=>/])`, 'u');
+
+  return (
+    existsSync(dir) &&
+    readdirSync(dir).some((file) => /\.(?:ts|html)$/u.test(file) && used.test(readFileSync(join(dir, file), 'utf8')))
+  );
+};
+
+/** The consumer's open change sketch whose part draws the SDK part, the change round 1 holds until its merge. */
+const consumerChangeOf = (consumer: PublishedRebuild['consumer'], part: string) => {
+  const designRoot = designRootOf(consumer.project);
+  const tag = `et-${part.split('/')[1]}`;
+
+  return (
+    subdirectories(join(designRoot, consumer.product, 'sketches'))
+      .sort()
+      .map((sketch) => ({ sketch, file: join(sketchDirOf(designRoot, consumer.product, sketch), 'sketch.json') }))
+      .filter(({ file }) => existsSync(file))
+      .map((found) => ({ ...found, json: readJson<SketchJson>(found.file) }))
+      .find(
+        ({ json }) =>
+          !!json.change &&
+          !json.waitsFor &&
+          json.status !== 'ready' &&
+          drawsTag(join(designRoot, consumer.product, json.change.part), tag),
+      ) ?? null
+  );
+};
+
+/**
+ * Starts round 1 on the published rebuild of the open cell note `note`, addresses the note, and holds the consumer's
+ * open change that draws the part until the round is merged.
+ */
 export const startRebuildRound = (designRoot: string, owner: string, part: string, note: string, now = new Date()) => {
   const { note: found, context } = caseNoteOf(designRoot, owner, part, note);
   const rebuild = readPublishedRebuild(designRoot, owner, note);
@@ -386,7 +426,8 @@ export const startRebuildRound = (designRoot: string, owner: string, part: strin
   const sketchDir = sketchDirOf(designRoot, owner, sketch);
   if (existsSync(sketchDir)) throw new Error(`Sketch ${owner}/${sketch} already exists: finish it first.`);
 
-  const json = rebuildRoundSketchOf(rebuild, context, now);
+  const change = consumerChangeOf(rebuild.consumer, part);
+  const json = rebuildRoundSketchOf(rebuild, context, now, change?.sketch ?? null);
   const afterDir = dirname(join(rebuildDirOf(designRoot, owner, note), rebuild.after));
   for (const key of ROUND_DIRECTIONS) {
     cpSync(afterDir, join(sketchDir, key), { recursive: true });
@@ -394,6 +435,11 @@ export const startRebuildRound = (designRoot: string, owner: string, part: strin
     writeFileMaking(entry, withBoardSelector(readFileSync(entry, 'utf8'), directionSelectorOf(owner, sketch, key)));
   }
   writeFileMaking(join(sketchDir, 'sketch.json'), `${JSON.stringify(json, null, 2)}\n`);
+  if (change)
+    writeFileMaking(
+      change.file,
+      `${JSON.stringify({ ...change.json, waitsFor: { product: owner, sketch } }, null, 2)}\n`,
+    );
   const addressed = { by: 'agent', reason: 'rebuild-round', addressedAt: now.toISOString() };
   writeFileMaking(
     join(notesDirOf(designRoot, owner), `${note}.json`),

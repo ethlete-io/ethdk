@@ -1000,11 +1000,7 @@ function startRound1({ designRoot, product, part, note }) {
   console.log(
     `Base forms (${scope.forms.length}), each distinct set of inputs and theme the rebuild maps an old case to:`,
   );
-  for (const { inputs, caseId, theme } of scope.forms)
-    console.log(
-      `- ${JSON.stringify(inputs)} in surface ${theme.surface ?? 'default'}, color ${theme.color ?? 'default'} ` +
-        `(case ${caseId})`,
-    );
+  for (const line of baseFormLinesOf(scope)) console.log(line);
   console.log(
     `Scope: case ${scope.caseId} in theme surface ${surface ?? 'default'}, color ${color ?? 'default'}; ` +
       `the note touches ${scope.touches.join(', ')}.`,
@@ -1015,6 +1011,32 @@ function startRound1({ designRoot, product, part, note }) {
       `Then run for each: ${describeCommandOf(product, sketch)}; then run ready --product ${product} --sketch ${sketch}.`,
   );
 }
+
+/** @param {import('../server/sketch-actions.mts').SketchJson['scope']} scope */
+const baseFormLinesOf = (scope) =>
+  (scope?.forms ?? []).map(
+    ({ inputs, caseId, theme }) =>
+      `- ${JSON.stringify(inputs)} in surface ${theme.surface ?? 'default'}, color ${theme.color ?? 'default'} ` +
+      `(case ${caseId})`,
+  );
+
+/**
+ * @param {string} label
+ * @param {string[]} keys
+ * @param {string} asked
+ * @param {string} part
+ * @param {NonNullable<SketchJson['scope']>} scope
+ */
+const roundScopeTextOf = (label, keys, asked, part, scope) => {
+  const state = scope.touches.find((touch) => touch.startsWith('interaction:'))?.slice('interaction:'.length) ?? 'rest';
+
+  return (
+    `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ways to apply the user's ` +
+    `notes ${asked} to every base form at the state ${state} (each starts as the after board of the rebuild of ` +
+    `${part}) and run describe for each. Base forms (${scope.forms.length}):\n${baseFormLinesOf(scope).join('\n')}\n` +
+    `Draw each base form in the theme of its own case, not in the theme of the noted case ${scope.caseId}. `
+  );
+};
 
 /** @param {WorkOptions} options */
 function briefLinesOf({ designRoot, product }) {
@@ -1164,9 +1186,11 @@ function addSketchWork(work, designRoot, name, sketch) {
         : json.mode === 'work-out'
           ? `Change ${label} mode work-out: ${asked ? `apply the user's notes ${asked} to` : 'work out'} ` +
             `direction a in ${join(dir, 'a')} (a starts as the merged ${json.change.part}). `
-          : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
-            `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
-            `(each starts as the merged ${json.change.part}) and run describe for each. `) +
+          : json.scope
+            ? roundScopeTextOf(label, keys, asked, json.change.part, json.scope)
+            : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
+              `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
+              `(each starts as the merged ${json.change.part}) and run describe for each. `) +
         `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} Studio ` +
         'shows the merged part before and the direction after side by side, and on ready lists only the ' +
         `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +

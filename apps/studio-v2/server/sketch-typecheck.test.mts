@@ -38,3 +38,12 @@ test('an @assets import of a missing file is refused', (context) => {
 
   assert.match(typeErrorsOf([direction]).get(direction) ?? '', /@assets\/gone\.webp/u);
 });
+
+test('an @design-system import type-checks as Studio resolves it', (context) => {
+  const { direction } = productFixture(
+    context,
+    "import { forceInteraction } from '@design-system';\nexport const force: unknown = forceInteraction;\n",
+  );
+
+  assert.deepEqual([...typeErrorsOf([direction])], []);
+});

@@ -39,7 +39,7 @@ export type SketchJson = {
   mode?: SubSketchMode;
   change?: { part: string; notes: string[]; containers?: { user: string; width: number | null }[] };
   scope?: SketchScope;
-  sdkFor?: { project: string; product: string; part: string; sketch: string };
+  sdkFor?: { project: string; product: string; part: string; sketch?: string };
   waitsFor?: { product: string; sketch: string };
   sdkMerged?: { sketch: string; target: string; at: string };
   discarded?: { name: string; reason: string; at: string }[];
@@ -684,6 +684,8 @@ const freeWaitingChange = (
   sdkMerged: NonNullable<SketchJson['sdkMerged']>,
   write: OwnWrite,
 ) => {
+  if (!sdkFor.sketch) return;
+
   const change = sketchJsonOf(designRootOf(sdkFor.project), sdkFor.product, sdkFor.sketch);
 
   if (change?.json.waitsFor?.product !== SDK_PRODUCT || change.json.waitsFor.sketch !== sdkMerged.sketch) return;

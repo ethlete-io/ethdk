@@ -96,6 +96,7 @@ const productTypeErrorsOf = (files: string[], productDir: string | null): Map<st
                 }
               : {}),
             ...sdkMergedPaths(),
+            '@design-system': [join(workspaceRoot, 'libs', 'studio', 'design', 'define-part.ts')],
             '*': [join(workspaceRoot, 'node_modules', '*')],
           },
         },
