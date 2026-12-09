@@ -89,6 +89,7 @@ import { mergedChangeTextOf } from '../server/sketch-checking.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { templateErrorsOf, typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
+import { contactSheetsOf } from '../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 import { containerWidthsOf } from '../server/container-widths.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
@@ -2144,6 +2145,30 @@ async function printCellPictures(designRoot, product, sketch, directions, { ever
       console.log(`Overflow in cell ${cell}: ${overflow.join('; ')}, wider than the ${width.width}px frame.`);
   }
   if (missing) console.log(`No picture of the cell: ${missing}.`);
+
+  return pictures;
+}
+
+/**
+ * @param {string} product
+ * @param {string} sketch
+ * @param {import('../server/cell-picture.mts').CellPicture[]} pictures
+ */
+async function contactSheetLinesOf(product, sketch, pictures) {
+  const first = pictures[0];
+  if (!first) return [];
+  const labelled = pictures.map(({ direction, width, file }) => ({
+    label: width ? `${direction} ${width.name} ${width.width}` : direction,
+    file,
+  }));
+  try {
+    const sheets = await contactSheetsOf(labelled, join(dirname(first.file), `${product}-${sketch}`));
+    return sheets.map(
+      ({ file, labels }, index) => `Contact sheet ${index + 1} of ${sheets.length} (${labels.join(', ')}): ${file}`,
+    );
+  } catch (error) {
+    return [`No contact sheet: ${error instanceof Error ? error.message.split('\n')[0] : error}.`];
+  }
 }
 
 /**
@@ -2248,7 +2273,9 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
   const sketchFile = join(sketchDir, 'sketch.json');
   const json = /** @type {SketchJson | null} */ (existsSync(sketchFile) ? readJson(sketchFile) : null);
   const picturedAt = Date.now();
-  if (json) await printCellPictures(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true });
+  const pictures = json
+    ? await printCellPictures(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true })
+    : [];
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(themeProject), workspaceRoot));
   const result = markReady({
@@ -2269,6 +2296,12 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
 
   console.log(`Marked ${product}/${sketch} ready.`);
   for (const hint of result.hints) console.log(`Hinweis: ${hint}`);
+  const sheets = await contactSheetLinesOf(product, sketch, pictures);
+  for (const line of sheets) console.log(line);
+  if (sheets.length)
+    console.log(
+      'Open every contact sheet above and check each cell on it before you tell the user the sketch is ready.',
+    );
   console.log('Next: keep wait running in the background for notes on the ready sketch.');
 }
 
