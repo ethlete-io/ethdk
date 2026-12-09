@@ -197,6 +197,9 @@ Your only design input is the user's request and the merged parts this tool prin
 Never open other design material: no *-exploration.md, no other file or sketch folder
 under .ethlete/design (older Studio data), no folder outside the project. Do not
 list or search .ethlete/design yourself: create, edit, open and wait print what you need.
+Write files only in the direction folders this tool prints (and the wait log of step 2):
+no helper scripts or scratch files anywhere else, not in /tmp either; edit the direction
+files directly.
 
 1. Run create, then fill only template and styles in each direction.component.ts.
    Use the product's theme tokens listed by role in the create output.
