@@ -23,18 +23,12 @@ type DrawingSortReply = {
         <p class="m-0 text-ui-sm text-et-surface-text" data-drawing-merge-headline>
           {{ total.headline }}
         </p>
-        <p
-          [class]="total.unsorted.length ? 'text-et-surface-text-muted' : 'text-et-surface-text'"
-          class="m-0 text-ui-sm"
-          data-drawing-merge-verdict
-        >
-          @if (total.unsorted.length) {
-            Ohne Ziel: {{ total.unsorted.length }} von {{ total.drawings }} Zeichnungen, unten markiert.
-          } @else {
+        @if (!total.unsorted.length) {
+          <p class="m-0 text-ui-sm text-et-surface-text" data-drawing-merge-verdict>
             Jede der {{ total.drawings }} alten Zeichnungen hat ihr Ziel: ein Schalterwert oder ein Zustand im
             Unterteil.
-          }
-        </p>
+          </p>
+        }
       }
       @if (all.length) {
         <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
