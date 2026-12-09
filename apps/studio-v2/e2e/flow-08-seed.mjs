@@ -29,12 +29,13 @@ const badge = pieceOf('components/rating-badge');
 const genreChip = pieceOf('components/genre-chip');
 
 const source = `import { Component, computed, input } from '@angular/core';
+import { ButtonComponent } from '@ethlete/components';
 import { ${badge.name} } from '${badge.importPath}';
 import { ${genreChip.name} } from '${genreChip.importPath}';
 
 @Component({
   selector: 'et-variant-${product}-pages-catalog-a',
-  imports: [${badge.name}, ${genreChip.name}],
+  imports: [ButtonComponent, ${badge.name}, ${genreChip.name}],
   template: \`
     <header class="catalog-header">
       <span class="catalog-logo">Tomflix</span>
@@ -56,7 +57,10 @@ import { ${genreChip.name} } from '${genreChip.importPath}';
           }
         }
         @case ('error') {
-          <p class="catalog-message">Die Filme konnten nicht geladen werden. <button type="button">Erneut</button></p>
+          <div class="catalog-message catalog-message--error">
+            <p>Die Filme konnten nicht geladen werden.</p>
+            <button et-button type="button" size="sm">Erneut</button>
+          </div>
         }
         @default {
           @for (film of shown(); track film) {
@@ -79,12 +83,14 @@ import { ${genreChip.name} } from '${genreChip.importPath}';
       background: var(--et-surface-background-solid);
       color: var(--et-surface-color-solid);
       font: 14px/1.4 system-ui, sans-serif;
+      --catalog-header-gap: 24px;
     }
 
     .catalog-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: var(--catalog-header-gap);
       padding: 16px 24px;
       border-bottom: 1px solid var(--et-surface-border-solid);
     }
@@ -152,6 +158,18 @@ import { ${genreChip.name} } from '${genreChip.importPath}';
     .catalog-message {
       padding: 32px 0;
       text-align: center;
+    }
+
+    .catalog-message--error {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .catalog-message--error p {
+      margin: 0;
     }
   \`,
 })
