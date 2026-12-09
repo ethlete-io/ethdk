@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
+  combinesWidths,
   designRootOf,
   directionKeysOf,
   directionSelectorOf,
@@ -1141,6 +1142,19 @@ function combineTextOf(label, round, dir, json, widths) {
 }
 
 /**
+ * @param {string} label
+ * @param {string} round
+ * @param {string} dir
+ * @param {SketchJson} json
+ */
+function combinedWorkOutTextOf(label, round, dir, json) {
+  const key = json.direction?.variant;
+  const from = key ? json.variantInfo?.[key]?.from : undefined;
+  if (!combinesWidths(json) || json.mode !== 'work-out' || !key || !from || roundOf(json, key) !== round) return '';
+  return ` Work out ${label} ${round}: draw only direction ${key}, a copy of the combined ${from}; draw no other direction.`;
+}
+
+/**
  * @param {Map<string, string>} work
  * @param {string} designRoot
  * @param {string} name
@@ -1169,7 +1183,8 @@ function addSketchWork(work, designRoot, name, sketch) {
     work.set(
       `round ${label} ${round} ${request.requestedAt}`,
       `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}` +
-        combineTextOf(label, round, dir, json, request.widths),
+        combineTextOf(label, round, dir, json, request.widths) +
+        combinedWorkOutTextOf(label, round, dir, json),
     );
   }
 
@@ -1207,6 +1222,14 @@ function addSketchWork(work, designRoot, name, sketch) {
       `sdk merged ${label} ${json.sdkMerged.at}`,
       `Change ${label}: ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}. The user now ` +
         'chooses in Studio how the change goes on; keep wait running, it hands out the choice.',
+    );
+  } else if (json.mode === 'work-out' && combinesWidths(json) && json.status !== 'ready') {
+    const picked = json.direction?.variant ?? 'a';
+    work.set(
+      `mode ${label} combined work-out ${picked}`,
+      `Page ${label} mode work-out: work out only the combined direction ${picked} in ${join(dir, picked)}, ` +
+        'one page for every width with container queries; draw no other direction. ' +
+        readyStepOf(dir, json, name, sketch),
     );
   } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
     const openChildren = openChildrenOf(designRoot, name, sketch);

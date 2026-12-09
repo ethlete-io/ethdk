@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  chooseSubSketchMode,
   designRootOf,
   emptyDirectionSource,
   pickDirection,
@@ -93,4 +94,25 @@ test('a whole pick replaces the picks per width, and one width keeps the single 
       reason: 'Nur eine Seite in mehreren Breiten wird je Breite gewählt.',
     },
   );
+});
+
+test('a combined page round accepts mode work-out', (context) => {
+  const { designRoot, file } = pageSketch(context);
+  const choose = (mode: string) => chooseSubSketchMode({ designRoot, product, sketch, mode, write });
+
+  assert.deepEqual(choose('work-out'), { ok: false, reason: 'Dieser Sketch ist kein Teil und keine Änderung.' });
+  assert.deepEqual(pick(designRoot, 'j', 'desktop'), { ok: true });
+  assert.deepEqual(pick(designRoot, 'h', 'phone'), { ok: true });
+  assert.deepEqual(startRound({ designRoot, product, sketch, note: 'Plakat im Hochformat', write }), { ok: true });
+  write(file, JSON.stringify({ ...readJson<SketchJson>(file), roundRequest: undefined }));
+  assert.deepEqual(choose('three-directions'), {
+    ok: false,
+    reason: 'Eine kombinierte Runde wird ausgearbeitet, oder eine Notiz startet noch eine Runde.',
+  });
+  assert.deepEqual(choose('work-out'), { ok: true });
+
+  const json = readJson<SketchJson>(file);
+  assert.equal(json.mode, 'work-out');
+  assert.equal(json.direction?.variant, 'a');
+  assert.deepEqual(choose('work-out'), { ok: false, reason: 'Der Weg für diesen Sketch ist schon gewählt.' });
 });

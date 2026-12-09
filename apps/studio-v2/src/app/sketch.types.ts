@@ -52,6 +52,8 @@ export type SketchSummary = {
   picks: Record<string, string>;
   /** The direction picked per product width of a page, keyed by width name. */
   widthPicks: Record<string, string>;
+  /** The one direction of the last round once it combined the picks per width and is drawn. */
+  combined: string | null;
   merges: string | null;
   scope: SketchScope | null;
   /** The input or theme on the rows and on the columns of a scoped work-out grid; null before Tom picks. */

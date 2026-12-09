@@ -11,6 +11,7 @@ import {
   discardSketch,
   isChildOfOpenSketch,
   isLayoutV2Sketch,
+  lastCombinedDirectionOf,
   lastNoteOf,
   mergeSketch,
   mergedPartOfSketch,
@@ -97,6 +98,7 @@ export type SketchSummary = {
   picked: string | null;
   picks: Record<string, string>;
   widthPicks: Record<string, string>;
+  combined: string | null;
   merges: string | null;
   scope: SketchScope | null;
   axes: NonNullable<SketchJson['axes']> | null;
@@ -288,6 +290,7 @@ const sketchesOf = (
       picked: json.direction?.variant ?? null,
       picks: roundPicksOf(json),
       widthPicks: json.widthPicks ?? {},
+      combined: json.roundRequest ? null : (lastCombinedDirectionOf(json) ?? null),
       merges: mergedDirectionOf(sketchRoot, json) ?? null,
       scope: json.scope ?? null,
       axes: json.axes ?? null,

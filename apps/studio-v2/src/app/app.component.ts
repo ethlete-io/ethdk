@@ -154,6 +154,32 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   </p>
                 }
               </div>
+              @if (sketch.combined && !sketch.mode) {
+                <div class="flex items-center gap-space-3" data-combined>
+                  <p class="m-0 text-ui-sm text-et-surface-text-muted">Kombiniert in {{ sketch.combined }}</p>
+                  <button
+                    (click)="chooseMode(sketch, 'work-out')"
+                    et-button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    color="surface"
+                  >
+                    So ausarbeiten
+                  </button>
+                  <button
+                    [disabled]="!sketch.notes.length"
+                    (click)="startRound(sketch)"
+                    et-button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    color="surface"
+                  >
+                    Noch eine Runde
+                  </button>
+                </div>
+              }
               @if (sketch.parent; as parent) {
                 <div class="flex items-center gap-space-3" data-parent>
                   <p class="m-0 text-ui-sm text-et-surface-text-muted">Teil von {{ parent.target ?? parent.sketch }}</p>

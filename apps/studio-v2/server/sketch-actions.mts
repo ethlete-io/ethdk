@@ -22,7 +22,8 @@ export type SketchJson = {
   status?: string;
   createdAt?: string;
   brief?: string;
-  rounds?: { key: string; title?: string; note?: string }[];
+  /** `widths`: the picks per width a combined round made its one direction from. */
+  rounds?: { key: string; title?: string; note?: string; widths?: Record<string, string> }[];
   variantInfo?: Record<
     string,
     { round?: string; note?: string; from?: string; copyHash?: string; description?: string; cost?: string }
@@ -492,7 +493,7 @@ export const startRound = (options: {
     (wide, entry) => (!wide || entry.width > wide.width ? entry : wide),
     undefined,
   );
-  const pick = json.change && json.mode === 'work-out' ? json.direction?.variant : undefined;
+  const pick = (json.change || combinesWidths(json)) && json.mode === 'work-out' ? json.direction?.variant : undefined;
   const sources = widest
     ? [widths[widest.name] as string]
     : options.from?.length
@@ -509,7 +510,7 @@ export const startRound = (options: {
 
   const rounds = json.rounds?.length ? json.rounds : [{ key: firstRoundKey, title: 'Runde 1', note: '' }];
   const number = rounds.length + 1;
-  const round = { key: `r${number}`, title: `Runde ${number}`, note: '' };
+  const round = { key: `r${number}`, title: `Runde ${number}`, note: '', ...(widest ? { widths } : {}) };
   const free = 'abcdefghijklmnopqrstuvwxyz'.split('').filter((key) => !keys.includes(key));
   const lastRoundSize = keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).length;
   const holdsRoundNote = notes.some(({ note }) => Boolean(note.sketch?.round));
@@ -865,9 +866,24 @@ export const discardSketch = (options: {
   return { ok: true };
 };
 
+/** A page sketch that combined its picks per width in one of its rounds. */
+export const combinesWidths = (json: SketchJson) =>
+  !json.parent && !json.change && Boolean(json.rounds?.some((round) => round.widths));
+
+/** The one direction of the last round, when that round combined the picks per width. */
+export const lastCombinedDirectionOf = (json: SketchJson) => {
+  const last = json.rounds?.at(-1);
+  const keys = Object.entries(json.variantInfo ?? {})
+    .filter(([, info]) => info.round === last?.key)
+    .map(([key]) => key);
+
+  return last?.widths && keys.length === 1 ? keys[0] : undefined;
+};
+
 /**
  * Records Tom's choice for a sub-sketch or a change: work out direction `a`, or first draw two more directions, in the
- * parent's look for a sub-sketch, as a copy of `a`'s folder with its own board selector for a change.
+ * parent's look for a sub-sketch, as a copy of `a`'s folder with its own board selector for a change. A page whose last
+ * round combined its picks per width takes only work-out, of that round's one direction.
  */
 export const chooseSubSketchMode = (options: {
   designRoot: string;
@@ -882,12 +898,24 @@ export const chooseSubSketchMode = (options: {
 
   const { json, file } = found;
 
-  if (!json.parent && !json.change) return refuse('Dieser Sketch ist kein Teil und keine Änderung.');
+  const combined = combinesWidths(json) ? lastCombinedDirectionOf(json) : undefined;
+
+  if (!json.parent && !json.change && !combined) return refuse('Dieser Sketch ist kein Teil und keine Änderung.');
   if (json.mode) return refuse('Der Weg für diesen Sketch ist schon gewählt.');
 
   const mode = SUB_SKETCH_MODES.find((known) => known === options.mode);
 
   if (!mode) return refuse('Diesen Weg gibt es nicht.');
+
+  if (combined) {
+    if (mode !== 'work-out')
+      return refuse('Eine kombinierte Runde wird ausgearbeitet, oder eine Notiz startet noch eine Runde.');
+
+    const direction = { variant: combined, decidedAt: new Date().toISOString() };
+    options.write(file, jsonText({ ...json, mode, direction, status: 'in progress' }));
+
+    return { ok: true };
+  }
   if (mode === 'work-out' && json.waitsFor) return refuse(`Erst die SDK-Änderung ${json.waitsFor.sketch} mergen.`);
 
   const added: string[] = [];
