@@ -81,7 +81,7 @@ import {
   sdkUsageMarkupOf,
   sdkUsageTagOf,
 } from './part-lookup.mjs';
-import { clippedOf, switchFailuresOf } from '../server/sketch-clipped.mts';
+import { layoutOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { mergedChangeTextOf } from '../server/sketch-checking.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
@@ -2106,7 +2106,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
     product,
     sketch,
     isRed,
-    clippedOf: (/** @type {string} */ direction) => clippedOf(designRoot, product, sketch, direction),
+    layoutOf: (/** @type {string} */ direction) => layoutOf(designRoot, product, sketch, direction),
     switchFailuresOf: (/** @type {string} */ direction) => switchFailuresOf(designRoot, product, sketch, direction),
     typeErrorsOf,
     themeVars,
@@ -2116,6 +2116,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
   if (!result.ok) throw new Error(result.reason);
 
   console.log(`Marked ${product}/${sketch} ready.`);
+  for (const hint of result.hints) console.log(`Hinweis: ${hint}`);
   console.log('Next: keep wait running in the background for notes on the ready sketch.');
 }
 

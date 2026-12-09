@@ -30,7 +30,7 @@ const sketchFixture = (context: TestContext) => {
     product,
     sketch,
     isRed: () => false,
-    clippedOf: () => [],
+    layoutOf: () => [],
     switchFailuresOf: () => [],
     typeErrorsOf: () => new Map<string, string>(),
     themeVars: noThemeVars,
@@ -99,7 +99,7 @@ test('allows a colour inside a var fallback', (context) => {
   const { options, writeDirection } = sketchFixture(context);
   writeDirection('a', '@Component({ styles: `.icon { fill: var(--x, #fff); }` })');
 
-  assert.deepEqual(markReady(options), { ok: true });
+  assert.deepEqual(markReady(options), { ok: true, hints: [] });
 });
 
 test('writes ready with the action JSON formatting when the CSS uses tokens', (context) => {
@@ -108,7 +108,7 @@ test('writes ready with the action JSON formatting when the CSS uses tokens', (c
   writeSketch(json);
   writeDirection('a', '@Component({ styles: `.icon { fill: var(--x); color: rgb(var(--rgb) / 0.5); }` })');
 
-  assert.deepEqual(markReady(options), { ok: true });
+  assert.deepEqual(markReady(options), { ok: true, hints: [] });
   assert.equal(readFileSync(file, 'utf8'), JSON.stringify({ ...json, status: 'ready' }, null, 2) + '\n');
 });
 
@@ -138,7 +138,7 @@ test('checks directions in the last round only', (context) => {
         return direction === 'a';
       },
     }),
-    { ok: true },
+    { ok: true, hints: [] },
   );
   assert.deepEqual(checked, ['b']);
   assert.equal(readJson<SketchJson>(file).status, 'ready');
@@ -196,7 +196,7 @@ test('checks --et-* vars against the theme CSS of the SDK the cells render with'
 
   writeDirection('b', '@Component({ styles: `.chip { background: var(--et-tone-fill); }` })');
 
-  assert.deepEqual(markReady({ ...options, themeVars }), { ok: true });
+  assert.deepEqual(markReady({ ...options, themeVars }), { ok: true, hints: [] });
   assert.equal(readJson<SketchJson>(file).status, 'ready');
 });
 
@@ -252,7 +252,7 @@ test('refuses a direction that copies a merged part instead of importing it', (c
 
   writeSketch({ status: 'in progress', target: 'foundations/logo' });
 
-  assert.deepEqual(markReady(options), { ok: true });
+  assert.deepEqual(markReady(options), { ok: true, hints: [] });
 });
 
 test('refuses a direction that copies a named piece of a merged part until it imports that piece', (context) => {
@@ -299,7 +299,7 @@ test('refuses a direction that copies a named piece of a merged part until it im
       `@Component({ template: \`<path d="${mark}" /><path d="${board}" />\` })`,
   );
 
-  assert.deepEqual(markReady(options), { ok: true });
+  assert.deepEqual(markReady(options), { ok: true, hints: [] });
 });
 
 test('refuses a change sketch with notes before Tom chose the mode', (context) => {
@@ -479,7 +479,7 @@ test('a direction judges only the token lines it changed against the merged part
   writeSketch({ status: 'in progress', target: 'components/rating-badge' });
   writeDirection('b', badge('b', '      gap: 0.4rem;\n'));
 
-  assert.deepEqual(markReady({ ...options, themeVars }), { ok: true });
+  assert.deepEqual(markReady({ ...options, themeVars }), { ok: true, hints: [] });
 
   writeSketch({ status: 'in progress', target: 'components/rating-badge' });
   writeDirection('b', badge('b', '      letter-spacing: var(--et-font-family-tracking);\n'));
@@ -518,7 +518,7 @@ test("a sub-sketch copy judges only the token lines it changed against its paren
   writeSketch(subSketch);
   writeDirection('a', card('et-variant-tomflix-suchleiste-a', '      gap: 0.8rem;\n'));
 
-  assert.deepEqual(markReady({ ...options, themeVars }), { ok: true });
+  assert.deepEqual(markReady({ ...options, themeVars }), { ok: true, hints: [] });
 
   writeSketch(subSketch);
   writeDirection('a', card('et-variant-tomflix-suchleiste-a', '      border-color: var(--et-surface-text-subtle);\n'));

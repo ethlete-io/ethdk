@@ -8,7 +8,7 @@ const directionOf = (key: string, overrides: Partial<DirectionFacts> = {}): Dire
   source: '',
   css: [],
   typeError: undefined,
-  clipped: [],
+  layout: [],
   switchFailures: [],
   tokens: { undefinedVars: [], channelVars: [] },
   ...overrides,
@@ -17,17 +17,45 @@ const directionOf = (key: string, overrides: Partial<DirectionFacts> = {}): Dire
 test('the runner lists each direction with its checks in order', () => {
   const reasons = runReadyChecks(
     [
-      directionOf('a', { clipped: ['Titel'], typeError: 'TS2322', css: [':host { color: #ff0000; }'] }),
+      directionOf('a', {
+        layout: [{ kind: 'cut', label: 'Titel' }],
+        typeError: 'TS2322',
+        css: [':host { color: #ff0000; }'],
+      }),
       directionOf('b', { tokens: { undefinedVars: [], channelVars: ['--et-surface-background'] } }),
     ],
     { mergedParts: [], productHasTheme: true },
   );
 
-  assert.deepEqual(reasons, [
-    'Richtung a: Typfehler TS2322',
-    'Richtung a: im Studio abgeschnitten: Titel - gib dem Inhalt Platz.',
-    'Richtung a: feste Farben #ff0000 - nimm Theme-Tokens.',
-    'Richtung b: --et-surface-background in sketch/b/direction.component.ts sind Farbkanäle - nur in rgb(var(...)).',
+  assert.deepEqual(
+    reasons.map(({ message }) => message),
+    [
+      'Richtung a: Typfehler TS2322',
+      'Richtung a: im Studio abgeschnitten: Titel - gib dem Inhalt Platz.',
+      'Richtung a: feste Farben #ff0000 - nimm Theme-Tokens.',
+      'Richtung b: --et-surface-background in sketch/b/direction.component.ts sind Farbkanäle - nur in rgb(var(...)).',
+    ],
+  );
+});
+
+test('a cut element blocks while shortened or spilling text only hints', () => {
+  const findings = runReadyChecks(
+    [
+      directionOf('a', {
+        layout: [
+          { kind: 'cut', label: 'p "Unten"' },
+          { kind: 'ellipsis', label: 'span "Ein sehr langer Titel"' },
+          { kind: 'spill', label: 'p "Beschreibung"' },
+        ],
+      }),
+    ],
+    { mergedParts: [], productHasTheme: true },
+  );
+
+  assert.deepEqual(findings, [
+    { message: 'Richtung a: im Studio abgeschnitten: p "Unten" - gib dem Inhalt Platz.', severity: 'block' },
+    { message: 'Richtung a: mit … gekürzt: span "Ein sehr langer Titel"', severity: 'hint' },
+    { message: 'Richtung a: Text läuft über die eigene Box: p "Beschreibung"', severity: 'hint' },
   ]);
 });
 

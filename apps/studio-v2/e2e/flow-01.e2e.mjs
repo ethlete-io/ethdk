@@ -430,6 +430,25 @@ export default class ClippedComponent {}
       clippedReady.status === 1 && clippedReady.stderr.includes('Richtung e: im Studio abgeschnitten: p "Unten"'),
       `${product}: ready refuses a direction the cell shows clipped ${clippedReady.stderr}`,
     );
+    writeFileSync(
+      join(dir, 'e', 'direction.component.ts'),
+      `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-shortened-e',
+  template: '<p class="title">Ein sehr langer Titel, der nicht in die Zeile passt</p>',
+  styles: ':host { display: block; width: 120px; font: 14px sans-serif; } .title { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+})
+export default class ShortenedComponent {}
+`,
+    );
+    const hint = cellE.locator('[data-direction-layout-hint="ellipsis"]');
+    await hint.waitFor();
+    expect(
+      (await hint.innerText()) === 'Mit … gekürzt: 1 Element' && (await clippedNotice(cellE).count()) === 0,
+      `${product}: a cell with text shortened by an ellipsis shows a hint, not the clipped notice`,
+    );
+    if (shots) await cellE.screenshot({ path: `${shots}-layout-hint.png` });
     writeFileSync(join(dir, 'e', 'direction.component.ts'), drawnDirection(product, 'e', 40));
     await cellE.getByText(`Runde 2 ${product} e`).waitFor();
     await clippedNotice(cellE).waitFor({ state: 'detached' });

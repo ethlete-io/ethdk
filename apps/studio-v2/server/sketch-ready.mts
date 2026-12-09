@@ -3,8 +3,8 @@ import { join, relative } from 'node:path';
 import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf } from './merged-parts.mts';
 import { exportsThemes, productThemeEntriesOf, type ThemeVars } from './product-theme.mts';
 import { type DirectionFacts, runReadyChecks } from './ready-checks.mts';
+import type { LayoutEntry } from './sketch-clipped.mts';
 import {
-  type ActionResult,
   type OwnWrite,
   type SketchJson,
   designRootOf,
@@ -43,17 +43,20 @@ export const readyKeysOf = (sketchDir: string, json: SketchJson) => {
   return picked && keys.includes(picked) ? [picked] : keys;
 };
 
+/** A ready refusal, or the hints the ready pass found without blocking. */
+export type ReadyResult = { ok: true; hints: string[] } | { ok: false; reason: string };
+
 export const markReady = (options: {
   designRoot: string;
   product: string;
   sketch: string;
   isRed: (direction: string) => boolean;
-  clippedOf: (direction: string) => string[];
+  layoutOf: (direction: string) => LayoutEntry[];
   switchFailuresOf: (direction: string) => string[];
   typeErrorsOf: (files: string[]) => Map<string, string>;
   themeVars: ThemeVars;
   write: OwnWrite;
-}): ActionResult => {
+}): ReadyResult => {
   const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
   const file = join(sketchDir, 'sketch.json');
 
@@ -104,7 +107,7 @@ export const markReady = (options: {
       source,
       css,
       typeError: typeErrors.get(sourceFile),
-      clipped: options.clippedOf(key),
+      layout: options.layoutOf(key),
       switchFailures: options.switchFailuresOf(key),
       tokens: tokenProblemsInCss(
         css,
@@ -113,9 +116,10 @@ export const markReady = (options: {
       ),
     };
   });
-  const reasons = runReadyChecks(directions, { mergedParts: parts, productHasTheme });
+  const findings = runReadyChecks(directions, { mergedParts: parts, productHasTheme });
+  const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 
-  if (reasons.length) return { ok: false, reason: reasons.join('\n') };
+  if (blocks.length) return { ok: false, reason: blocks.join('\n') };
 
   const current = readJson<SketchJson>(file);
   const marked =
@@ -125,5 +129,5 @@ export const markReady = (options: {
 
   options.write(file, JSON.stringify(marked, null, 2) + '\n');
 
-  return { ok: true };
+  return { ok: true, hints: findings.map(({ message }) => message) };
 };

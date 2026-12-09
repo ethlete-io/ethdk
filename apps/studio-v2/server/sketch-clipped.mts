@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 
-type CellReport = { elements: string[]; sourceMtime: number };
+type CellReport<T> = { elements: T[]; sourceMtime: number };
+
+export type LayoutEntry = { kind: 'cut' | 'ellipsis' | 'spill'; label: string };
 
 const keyOf = (product: string, sketch: string, direction: string) => `${product}/${sketch}/${direction}`;
 
@@ -14,11 +16,11 @@ const sourceMtimeOf = (designRoot: string, product: string, sketch: string, dire
   return existsSync(source) ? statSync(source).mtimeMs : -1;
 };
 
-const cellReport = (folder: string) => {
+const cellReport = <T,>(folder: string) => {
   const reportFileOf = (designRoot: string) =>
     join(tmpdir(), folder, `${createHash('sha1').update(resolve(designRoot)).digest('hex').slice(0, 16)}.json`);
 
-  const reportsOf = (designRoot: string): Record<string, CellReport> => {
+  const reportsOf = (designRoot: string): Record<string, CellReport<T>> => {
     const file = reportFileOf(designRoot);
 
     try {
@@ -28,7 +30,7 @@ const cellReport = (folder: string) => {
     }
   };
 
-  const record = (designRoot: string, product: string, sketch: string, direction: string, elements: string[]) => {
+  const record = (designRoot: string, product: string, sketch: string, direction: string, elements: T[]) => {
     const reports = reportsOf(designRoot);
     const key = keyOf(product, sketch, direction);
 
@@ -39,7 +41,7 @@ const cellReport = (folder: string) => {
     writeFileMaking(reportFileOf(designRoot), JSON.stringify(reports));
   };
 
-  const of = (designRoot: string, product: string, sketch: string, direction: string) => {
+  const of = (designRoot: string, product: string, sketch: string, direction: string): T[] => {
     const report = reportsOf(designRoot)[keyOf(product, sketch, direction)];
 
     return report && report.sourceMtime === sourceMtimeOf(designRoot, product, sketch, direction)
@@ -50,17 +52,29 @@ const cellReport = (folder: string) => {
   return { record, of };
 };
 
-const clipped = cellReport('studio-v2-clipped');
-const switchFailures = cellReport('studio-v2-switches');
+const layout = cellReport<LayoutEntry>('studio-v2-layout');
+const switchFailures = cellReport<string>('studio-v2-switches');
 
-/** Keeps the cut-off elements the live cell reports, in a file the agent script of the same project reads. */
-export const recordClipped = clipped.record;
+/** Keeps the layout breaks the live cell reports, in a file the agent script of the same project reads. */
+export const recordLayout = layout.record;
 
-/** The elements the live cell last reported as cut off, empty when the direction file changed since that report. */
-export const clippedOf = clipped.of;
+/** The layout breaks the live cell last reported, empty when the direction file changed since that report. */
+export const layoutOf = layout.of;
 
 /** Keeps the switch combinations the live cell could not render, in a file the agent script reads. */
 export const recordSwitchFailures = switchFailures.record;
 
 /** The switch combinations the live cell last failed to render, empty when the direction file changed since. */
 export const switchFailuresOf = switchFailures.of;
+
+const LAYOUT_KINDS = new Set<unknown>(['cut', 'ellipsis', 'spill']);
+
+/** The layout entries of a request body, dropping anything that is not `{ kind, label }`. */
+export const layoutEntriesOf = (value: unknown): LayoutEntry[] =>
+  Array.isArray(value)
+    ? value.flatMap((entry) =>
+        entry && LAYOUT_KINDS.has(entry.kind) && typeof entry.label === 'string'
+          ? [{ kind: entry.kind, label: entry.label }]
+          : [],
+      )
+    : [];

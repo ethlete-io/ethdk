@@ -22,7 +22,7 @@ import {
 } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
-import { ClippedElement, clippedElementsOf } from './clipped-content';
+import { LayoutFact, layoutFactsOf, LayoutKind } from './clipped-content';
 import { onDirectionChange } from './direction-changes';
 import { forceRenderedStyles, forceStyleElements } from './forced-styles';
 import {
@@ -55,6 +55,12 @@ export type DirectionNote = { text: string; point: NotePoint | null };
 
 const FAILED_IMPORT =
   /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/u;
+
+const LAYOUT_TITLES: readonly (readonly [LayoutKind, string])[] = [
+  ['cut', 'Abgeschnitten'],
+  ['ellipsis', 'Mit … gekürzt'],
+  ['spill', 'Text läuft über'],
+];
 
 const sameEntries = (a: string[], b: string[]) =>
   a.length === b.length && a.every((entry, index) => entry === b[index]);
@@ -123,7 +129,7 @@ const sameEntries = (a: string[], b: string[]) =>
           }
         </ul>
       }
-      @if (direction().description || direction().cost || clipped().length) {
+      @if (direction().description || direction().cost || layout().length) {
         <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
           @if (direction().description; as description) {
             <p class="m-0" data-direction-description>{{ description }}</p>
@@ -131,14 +137,15 @@ const sameEntries = (a: string[], b: string[]) =>
           @if (direction().cost; as cost) {
             <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
           }
-          @if (clipped().length) {
+          @for (group of layoutGroups(); track group.kind) {
             <p
-              (mouseenter)="showClipped.set(true)"
-              (mouseleave)="showClipped.set(false)"
+              [attr.data-direction-clipped]="group.kind === 'cut' ? '' : null"
+              [attr.data-direction-layout-hint]="group.kind === 'cut' ? null : group.kind"
+              (mouseenter)="outlined.set(group.kind)"
+              (mouseleave)="outlined.set(null)"
               class="m-0 w-fit"
-              data-direction-clipped
             >
-              Abgeschnitten: {{ clipped().length }} {{ clipped().length === 1 ? 'Element' : 'Elemente' }}
+              {{ group.title }}: {{ group.count }} {{ group.count === 1 ? 'Element' : 'Elemente' }}
             </p>
           }
         </div>
@@ -175,8 +182,8 @@ const sameEntries = (a: string[], b: string[]) =>
           data-note-point
         ></span>
       }
-      @if (showClipped()) {
-        @for (item of clipped(); track $index) {
+      @if (outlined(); as kind) {
+        @for (item of layoutOf(kind); track $index) {
           <span
             [style.left.px]="item.x"
             [style.top.px]="item.y"
@@ -282,10 +289,16 @@ export class DirectionCellComponent {
   protected noteOpen = signal(false);
   protected point = signal<NotePoint | null>(null);
   protected renderError = signal<string | null>(null);
-  protected clipped = signal<ClippedElement[]>([]);
-  protected showClipped = signal(false);
+  protected layout = signal<LayoutFact[]>([]);
+  protected outlined = signal<LayoutKind | null>(null);
+  protected layoutOf = (kind: LayoutKind) => this.layout().filter((fact) => fact.kind === kind);
+  protected layoutGroups = computed(() =>
+    LAYOUT_TITLES.map(([kind, title]) => ({ kind, title, count: this.layoutOf(kind).length })).filter(
+      ({ count }) => count > 0,
+    ),
+  );
   protected switchFailures = signal<string[]>([]);
-  private reportedClipped = false;
+  private reportedLayout = false;
   private reportedSwitchFailures = false;
   private changedAt = signal(0);
   private createdAt = Date.now();
@@ -412,29 +425,29 @@ export class DirectionCellComponent {
       const scope = this.themeScope()?.nativeElement;
       const frame = this.frame()?.nativeElement;
 
-      if (!scope || !frame || !this.component.hasValue()) return untracked(() => this.clipped.set([]));
+      if (!scope || !frame || !this.component.hasValue()) return untracked(() => this.layout.set([]));
 
       this.scopeResizes();
       this.scopeMutations();
 
-      const request = requestAnimationFrame(() => this.clipped.set(clippedElementsOf(scope, frame)));
+      const request = requestAnimationFrame(() => this.layout.set(layoutFactsOf(scope, frame)));
 
       onCleanup(() => cancelAnimationFrame(request));
     });
 
     effect(() => {
       const [product, sketch] = this.sketchKey().split('/');
-      const elements = this.clipped().map(({ label }) => label);
+      const elements = this.layout().map(({ kind, label }) => ({ kind, label }));
 
       if (!sketch) return;
 
       untracked(() => {
         const key = this.direction().key;
 
-        if (!elements.length && !this.reportedClipped) return;
+        if (!elements.length && !this.reportedLayout) return;
 
-        this.reportedClipped = elements.length > 0;
-        void fetch('/api/clipped', {
+        this.reportedLayout = elements.length > 0;
+        void fetch('/api/layout', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ product, sketch, direction: key, elements }),

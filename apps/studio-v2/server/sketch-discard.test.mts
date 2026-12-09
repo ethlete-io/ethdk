@@ -169,7 +169,7 @@ test('a ready that runs while the user discards keeps the discard on the parent'
     product,
     sketch: parent,
     isRed: () => false,
-    clippedOf: () => [],
+    layoutOf: () => [],
     switchFailuresOf: () => [],
     typeErrorsOf: () => {
       discardSketch({ designRoot, product, sketch: 'elements-search-capsule', reason: 'keine Kapsel', write });
@@ -179,7 +179,7 @@ test('a ready that runs while the user discards keeps the discard on the parent'
     write,
   });
 
-  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(result, { ok: true, hints: [] });
   assert.equal(parentJson(designRoot).discarded?.[0]?.reason, 'keine Kapsel');
 });
 

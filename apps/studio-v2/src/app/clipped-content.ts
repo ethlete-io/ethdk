@@ -1,4 +1,6 @@
-export type ClippedElement = { label: string; x: number; y: number; width: number; height: number };
+export type LayoutKind = 'cut' | 'ellipsis' | 'spill';
+
+export type LayoutFact = { kind: LayoutKind; label: string; x: number; y: number; width: number; height: number };
 
 const TOLERANCE = 1;
 
@@ -14,20 +16,44 @@ const clipsOverflow = (element: Element) => {
   return [overflowX, overflowY].some((value) => value === 'hidden' || value === 'clip');
 };
 
+const overflowsItself = (element: Element, style: CSSStyleDeclaration) =>
+  element.clientWidth > 0 &&
+  (element.scrollWidth > element.clientWidth + TOLERANCE ||
+    element.scrollHeight > element.clientHeight + parseFloat(style.fontSize) / 2);
+
 const labelOf = (element: Element) => {
   const text = (element.textContent ?? '').trim().replace(/\s+/g, ' ');
 
   return text ? `${element.localName} "${text.slice(0, 40)}"` : element.localName;
 };
 
+const kindOf = (element: Element, root: HTMLElement): LayoutKind | null => {
+  const box = element.getBoundingClientRect();
+
+  if (isCut(box, root.getBoundingClientRect())) return 'cut';
+
+  for (let parent = element.parentElement; parent && parent !== root; parent = parent.parentElement)
+    if (clipsOverflow(parent) && isCut(box, parent.getBoundingClientRect())) return 'cut';
+
+  if (!element.textContent?.trim()) return null;
+
+  const style = getComputedStyle(element);
+
+  if (!overflowsItself(element, style)) return null;
+
+  if (style.textOverflow === 'ellipsis') return 'ellipsis';
+
+  return style.overflowX === 'visible' && style.overflowY === 'visible' ? 'spill' : null;
+};
+
 /**
- * The leaf elements of a drawing whose box reaches past the direction root or past an ancestor of the drawing
- * that clips its overflow. Positions are relative to `frame`.
+ * The leaf elements of a drawing whose layout breaks: `cut` reaches past the direction root or past a clipping
+ * ancestor, `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box.
+ * Positions are relative to `frame`.
  */
-export const clippedElementsOf = (root: HTMLElement, frame: HTMLElement): ClippedElement[] => {
-  const rootBox = root.getBoundingClientRect();
+export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact[] => {
   const frameBox = frame.getBoundingClientRect();
-  const found: ClippedElement[] = [];
+  const found: LayoutFact[] = [];
 
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
@@ -40,13 +66,11 @@ export const clippedElementsOf = (root: HTMLElement, frame: HTMLElement): Clippe
 
     if (!box.width || !box.height) continue;
 
-    let cut = isCut(box, rootBox);
+    const kind = kindOf(element, root);
 
-    for (let parent = element.parentElement; !cut && parent && parent !== root; parent = parent.parentElement)
-      cut = clipsOverflow(parent) && isCut(box, parent.getBoundingClientRect());
-
-    if (cut)
+    if (kind)
       found.push({
+        kind,
         label: labelOf(element),
         x: box.left - frameBox.left,
         y: box.top - frameBox.top,

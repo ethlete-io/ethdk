@@ -61,7 +61,7 @@ import {
   withSketchPartTags,
 } from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
-import { clippedOf, recordClipped, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
+import { layoutEntriesOf, layoutOf, recordLayout, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf, writeEditorTsconfig } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
@@ -833,7 +833,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
           );
       });
 
-    server.middlewares.use('/api/clipped', (req, res, next) => {
+    server.middlewares.use('/api/layout', (req, res, next) => {
       if (req.method !== 'POST') return next();
 
       bodyOf(req).then(
@@ -841,13 +841,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
           if (!product || !sketch || !direction || !isFolderName(product) || !isFolderName(sketch))
             return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
 
-          recordClipped(
-            rootOf(product),
-            product,
-            sketch,
-            direction,
-            Array.isArray(elements) ? elements.map(String) : [],
-          );
+          recordLayout(rootOf(product), product, sketch, direction, layoutEntriesOf(elements));
           sendJson(res, 200, { ok: true });
         },
         () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
@@ -971,7 +965,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         product,
         sketch,
         isRed: (direction) => progressOf(product).stateOf(product, sketch).isRed(direction),
-        clippedOf: (direction) => clippedOf(rootOf(product), product, sketch, direction),
+        layoutOf: (direction) => layoutOf(rootOf(product), product, sketch, direction),
         switchFailuresOf: (direction) => switchFailuresOf(rootOf(product), product, sketch, direction),
         typeErrorsOf,
         themeVars: await themeVars,

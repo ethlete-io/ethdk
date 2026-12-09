@@ -1,4 +1,5 @@
 import { copiedExportsOf, importLineOf, type MergedPart } from './merged-parts.mts';
+import type { LayoutEntry } from './sketch-clipped.mts';
 import { hardCodedColoursInCss, sharedStylesInSource, type tokenProblemsInCss } from './source-css.mts';
 
 export type DirectionFacts = {
@@ -7,7 +8,7 @@ export type DirectionFacts = {
   source: string;
   css: string[];
   typeError: string | undefined;
-  clipped: string[];
+  layout: LayoutEntry[];
   switchFailures: string[];
   tokens: ReturnType<typeof tokenProblemsInCss>;
 };
@@ -17,10 +18,20 @@ export type PassFacts = {
   productHasTheme: boolean;
 };
 
+export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
+
 export type ReadyCheck = {
   id: string;
-  run: (direction: DirectionFacts, pass: PassFacts) => string[];
+  run: (direction: DirectionFacts, pass: PassFacts) => (string | ReadyFinding)[];
 };
+
+const LAYOUT_HINTS = {
+  ellipsis: 'mit … gekürzt',
+  spill: 'Text läuft über die eigene Box',
+} as const;
+
+const labelsOf = (layout: LayoutEntry[], kind: LayoutEntry['kind']) =>
+  layout.filter((entry) => entry.kind === kind).map(({ label }) => label);
 
 export const READY_CHECKS: readonly ReadyCheck[] = [
   {
@@ -28,9 +39,22 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     run: ({ key, typeError }) => (typeError ? [`Richtung ${key}: Typfehler ${typeError}`] : []),
   },
   {
-    id: 'clipped',
-    run: ({ key, clipped }) =>
-      clipped.length ? [`Richtung ${key}: im Studio abgeschnitten: ${clipped.join(', ')} - gib dem Inhalt Platz.`] : [],
+    id: 'layout',
+    run: ({ key, layout }) => {
+      const cut = labelsOf(layout, 'cut');
+      const hints = (['ellipsis', 'spill'] as const).flatMap((kind) => {
+        const labels = labelsOf(layout, kind);
+
+        return labels.length
+          ? [{ message: `Richtung ${key}: ${LAYOUT_HINTS[kind]}: ${labels.join(', ')}`, severity: 'hint' as const }]
+          : [];
+      });
+
+      return [
+        ...(cut.length ? [`Richtung ${key}: im Studio abgeschnitten: ${cut.join(', ')} - gib dem Inhalt Platz.`] : []),
+        ...hints,
+      ];
+    },
   },
   {
     id: 'switch-failure',
@@ -91,4 +115,11 @@ export const runReadyChecks = (
   directions: readonly DirectionFacts[],
   pass: PassFacts,
   checks: readonly ReadyCheck[] = READY_CHECKS,
-) => directions.flatMap((direction) => checks.flatMap((check) => check.run(direction, pass)));
+): ReadyFinding[] =>
+  directions.flatMap((direction) =>
+    checks.flatMap((check) =>
+      check
+        .run(direction, pass)
+        .map((finding) => (typeof finding === 'string' ? { message: finding, severity: 'block' as const } : finding)),
+    ),
+  );

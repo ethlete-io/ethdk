@@ -363,12 +363,12 @@ test('round 1 drafts its directions without the shared styles of an SDK board wi
     product: 'sdk',
     sketch: 'components-example',
     isRed: () => false,
-    clippedOf: () => [],
+    layoutOf: () => [],
     switchFailuresOf: () => [],
     typeErrorsOf: () => new Map<string, string>(),
     themeVars: { defined: new Set<string>(), channels: new Set<string>() },
     write: (file, text) => write(file, text),
   });
 
-  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(result, { ok: true, hints: [] });
 });
