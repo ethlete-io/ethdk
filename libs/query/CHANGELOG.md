@@ -1,5 +1,11 @@
 # @ethlete/query
 
+## 6.0.0-next.66
+
+### Patch Changes
+
+- A secure query that waits on a running token refresh now sends the refreshed token, not the one it replaces.
+
 ## 6.0.0-next.65
 
 ### Patch Changes
