@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,14 +14,15 @@ const rebuildCase = 'all legacy pairs appear before round 1';
 const axisCase = 'axis pick swaps rows and columns';
 const usersCase = 'scoped rebuild shows its changed users before and after';
 const packageUserCase = 'package-import user shows the rebuild inside its host';
+const partsCase = 'element copy change shows each part before and after and merges all';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase].includes(values.case))
+if (values.case && ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase].includes(values.case))
   throw new Error(`Unknown Flow 07 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 
 // Each rebuild case consumes the open rebuild note, so a case only passes on a fresh SDK root of its own.
 if (!values.case) {
-  for (const name of [noteCase, rebuildCase, axisCase, usersCase, packageUserCase])
+  for (const name of [noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase])
     execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--case', name], { stdio: 'inherit' });
   process.exit(0);
 }
@@ -462,6 +463,70 @@ export default class WatchActionFixture {}
   if (process.env['STUDIO_V2_FLOW07_SHOT']) await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SHOT'] });
 };
 
+const playChangedParts = async (page, base) => {
+  const local = join(designRootOf(project), product);
+  const caps = '.caps { font-size: 1.2rem; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; }';
+  const board = (name, text) => `import { Component } from '@angular/core';
+@Component({ selector: 'et-${product}-${name}-board', template: \`<article><p class="caps">${text}</p></article>\`, styles: \`${caps}\` })
+export default class Board {}
+`;
+  write(
+    join(local, 'elements/label'),
+    'direction.component.ts',
+    `import { Component } from '@angular/core';
+@Component({ selector: 'et-${product}-label', template: \`<span class="label"><ng-content /></span>\`, styles: \`.label { display: inline-flex; font-size: 1.2rem; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; }\` })
+export class Label {}
+@Component({ selector: 'et-${product}-label-board', imports: [Label], template: '<et-${product}-label>Label</et-${product}-label>' })
+export default class LabelBoard {}
+`,
+  );
+  write(join(local, 'components/card'), 'direction.component.ts', board('card', 'Card kicker'));
+  write(join(local, 'components/hero'), 'direction.component.ts', board('hero', 'Hero kicker'));
+  const entry = { variant: 'a', round: 'r1', decidedBy: 'user', at: '2026-12-09T21:00:00.000Z' };
+  write(local, 'merged.json', {
+    ...readJson(join(local, 'merged.json')),
+    'elements/label': entry,
+    'components/card': entry,
+    'components/hero': entry,
+  });
+
+  await runAgent('use-element', '--product', product, '--element', 'elements/label');
+  const sketchDir = join(local, 'sketches', 'uses-label');
+  const json = readJson(join(sketchDir, 'sketch.json'));
+  for (const { direction } of json.change.parts) {
+    const file = join(sketchDir, direction, 'direction.component.ts');
+    const source = readFileSync(file, 'utf8')
+      .replace(
+        "import { Component } from '@angular/core';",
+        "import { Component } from '@angular/core';\nimport { Label } from '@design/elements/label';",
+      )
+      .replace('styles: `' + caps + '`', 'imports: [Label]')
+      .replace(/<p class="caps">([\w ]+)<\/p>/u, `<et-${product}-label>$1</et-${product}-label>`);
+    writeFileSync(file, source);
+  }
+  write(sketchDir, 'sketch.json', { ...json, status: 'ready' });
+
+  await page.goto(`${base}?surface=${surface}#${product}/uses-label`);
+  const pairs = page.locator('[data-user-pair]');
+  await expect(pairs).toHaveCount(2);
+  for (const [part, text] of [
+    ['components/card', 'Card kicker'],
+    ['components/hero', 'Hero kicker'],
+  ]) {
+    const pair = page.locator(`[data-user-pair="${part}"]`);
+    await expect(pair.locator('[data-pair-before] [data-direction-root] p.caps')).toHaveText(text);
+    await expect(pair.locator(`[data-pair-after] [data-direction-root] et-${product}-label`)).toHaveText(text);
+  }
+  if (process.env['STUDIO_V2_FLOW07_SHOT']) await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SHOT'] });
+  await page.getByRole('button', { name: 'Mergen' }).click();
+  await expect.poll(() => existsSync(sketchDir)).toBe(false);
+  for (const part of ['components/card', 'components/hero'])
+    assert.match(
+      readFileSync(join(local, part, 'direction.component.ts'), 'utf8'),
+      new RegExp(`<et-${product}-label>`, 'u'),
+    );
+};
+
 let server;
 let browser;
 try {
@@ -522,6 +587,10 @@ document.head.append(style);
   if (runs(packageUserCase)) {
     await playPackageUser(page, base);
     console.log(`PASS ${packageUserCase}`);
+  }
+  if (runs(partsCase)) {
+    await playChangedParts(page, base);
+    console.log(`PASS ${partsCase}`);
   }
   assert.deepEqual(errors, []);
 } finally {
