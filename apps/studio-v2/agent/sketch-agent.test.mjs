@@ -213,6 +213,14 @@ test('Studio lists only sketches in the v2 layout', (t) => {
   assert.ok(!ids.includes('pages-overview'));
 });
 
+test('--help names the describe character limit next to describe', (t) => {
+  const { project } = copyProject(t);
+  const line = succeeds(project, '--help')
+    .split('\n')
+    .find((l) => l.trimStart().startsWith('describe --product'));
+  assert.match(line ?? '', /200/u);
+});
+
 test('--help describes the complete agent loop', (t) => {
   const { project } = copyProject(t);
   const output = succeeds(project, '--help');

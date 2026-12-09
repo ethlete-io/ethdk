@@ -197,7 +197,7 @@ The project defaults to the current directory. A product is a folder under
   round --product <p> --sketch <id> [--from a,b] [--note "<text>"] [--directions]
         (--note: the round note when none is open; --directions: a worked-out sketch gets three directions to pick)
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
-  describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>
+  describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>   (--description: at most ${DESCRIPTION_MAX} characters)
   ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none]   (a pages sketch: the blocks of the page, see create)
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
   edit --product <p> --part <layer>/<name> [--way fix|directions]   (fix: a clear note, applied to a; directions: draw a, b, c)
