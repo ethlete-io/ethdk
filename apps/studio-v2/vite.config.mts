@@ -64,7 +64,7 @@ const projectSdk = (): Plugin => ({
 });
 const unscopableAtRules = new Set(['property', 'keyframes', 'font-face', 'counter-style', 'font-feature-values']);
 const scopeToCells = (container: Root | AtRule) => {
-  const scope = postcss.atRule({ name: 'scope', params: '([data-sk-frame])' });
+  const scope = postcss.atRule({ name: 'scope', params: '([data-sk-frame][data-sk-sdk="product"])' });
 
   for (const node of [...(container.nodes ?? [])]) {
     if (node.type === 'atrule' && node.name === 'layer') {
@@ -81,7 +81,6 @@ const scopeToCells = (container: Root | AtRule) => {
  * SDK component would share it: NG0912, and the renderer cache serves the product's component the shell's styles.
  */
 const PRODUCT_SDK_SALT = "Object.defineProperty(this.prototype, 'ɵetProductSdk', { value: true });";
-// `[data-sk-frame]` is the cell frame in direction-cell.component.ts: renaming it lets the product SDK restyle the shell.
 function isolateProductSdk(code: string, id: string) {
   if (projectRoot === resolve(workspaceRoot) || !productSdkRoots.some((path) => id.startsWith(path))) return null;
 
@@ -162,7 +161,7 @@ export default defineConfig({
       plugins: [
         {
           // Vite keys the prebundle cache on this name: bump it when isolateProductSdk changes.
-          name: 'studio-v2-product-sdk-scope@3',
+          name: 'studio-v2-product-sdk-scope@4',
           transform: { filter: { id: /\/node_modules\/@ethlete\// }, handler: isolateProductSdk },
         },
       ],

@@ -46,7 +46,10 @@ import {
 import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
+import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
+
+declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 
 export type DirectionNote = { text: string; point: NotePoint | null };
 
@@ -143,6 +146,7 @@ const sameEntries = (a: string[], b: string[]) =>
     </div>
     <div
       #frame
+      [attr.data-sk-sdk]="usesProductSdk() ? 'product' : null"
       [attr.data-sk-sketch]="sketchKey()"
       [class.w-fit]="frameWidth() === null"
       [style.container-type]="frameWidth() === null ? null : 'inline-size'"
@@ -298,6 +302,12 @@ export class DirectionCellComponent {
   });
 
   protected renderable = computed(() => !!this.entry() || !!this.drawing());
+  protected usesProductSdk = computed(() => {
+    const entry = this.entry() ?? this.drawing()?.entry;
+    const { workspaceRoot, projectRoot } = STUDIO_V2_SDK_SCOPE;
+
+    return !!entry && workspaceRoot !== `${projectRoot}/` && resolvesProductSdk(entry, STUDIO_V2_SDK_SCOPE);
+  });
   // The theme rules sit in an implicit @scope, which matches only descendants of the scope root.
   private themeClasses = computed(() => partThemeClasses(this.fixedTheme()));
   private drawingThemes = resource({

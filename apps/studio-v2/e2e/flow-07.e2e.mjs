@@ -21,7 +21,7 @@ const runs = (name) => !values.case || values.case === name;
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v2-flow07-'));
 const project = join(root, 'consumer');
-const sdk = join(root, 'sdk');
+const sdk = mkdtempSync(fileURLToPath(new URL('../../../.studio-v2-flow07-sdk-', import.meta.url)));
 const product = 'tomflix';
 const surface = 'dark-elevated';
 const raised = 'dark-raised';
@@ -365,7 +365,12 @@ const playPackageUser = async (page, base) => {
     'tonal-rest': { inputs: { variant: 'tonal', label: 'neu gebaut' }, interaction: 'rest', theme },
   };
   const after = `import { Component, input } from '@angular/core';
-@Component({ selector: 'et-button-rebuild', template: '<span data-rebuilt>{{ variant() }} {{ label() }}</span>' })
+import { ButtonComponent } from '@ethlete/components';
+@Component({
+  selector: 'et-button-rebuild',
+  imports: [ButtonComponent],
+  template: '<button et-button type="button" variant="tonal" data-rebuilt>{{ variant() }} {{ label() }}</button>',
+})
 export default class ButtonRebuild { readonly variant = input('filled'); readonly label = input('Default'); }
 `;
   const { dir, note } = await publishPartRebuild(page, base, {
@@ -380,6 +385,7 @@ export default class ButtonRebuild { readonly variant = input('filled'); readonl
     'direction.component.ts',
     `import { Component } from '@angular/core';
 import { ButtonComponent } from '@ethlete/components';
+import '@ethlete/legacy-button-fixture';
 @Component({
   selector: 'et-watch-action-fixture',
   imports: [ButtonComponent],
@@ -396,23 +402,56 @@ export default class WatchActionFixture {}
   await page.goto(`${base}?consumer=${product}#sdk/${sketch}`);
   const pair = page.locator(`[data-user-pair="${host}"]`);
   await expect(pair).toHaveCount(1);
-  await expect(pair.locator('[data-pair-before] [data-direction-root] article button[et-button]')).toHaveText(
-    'Film ansehen',
-  );
+  const before = pair.locator('[data-pair-before] [data-direction-root] article button[et-button]');
+  await expect(before).toHaveText('Film ansehen');
+  await expect(before).toHaveCSS('background-color', 'rgb(20, 100, 120)');
   const afterHost = pair.locator('[data-pair-after] [data-direction-root] article');
-  await expect(afterHost.locator('et-button-rebuild [data-rebuilt]')).toHaveText('tonal Film ansehen');
-  await expect(afterHost.locator('button[et-button]')).toHaveCount(0);
+  const hosted = afterHost.locator('et-button-rebuild [data-rebuilt]');
+  await expect(hosted).toHaveText('tonal Film ansehen');
+  await expect(afterHost.locator(':scope > button[et-button]')).toHaveCount(0);
+
+  const grid = page.locator('[data-scope-grid] [data-rebuilt]').first();
+  await expect(grid).toBeVisible();
+  const backgroundOf = (button) =>
+    button.evaluate((element) => {
+      const color = getComputedStyle(element).backgroundColor;
+      const context = document.createElement('canvas').getContext('2d');
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+
+      return { color, alpha: context.getImageData(0, 0, 1, 1).data[3] };
+    });
+  const backgrounds = {
+    round: await backgroundOf(grid),
+    hosted: await backgroundOf(hosted),
+  };
+  console.log('Rebuilt button backgrounds', backgrounds);
+  assert.ok(backgrounds.round.alpha > 0 && backgrounds.hosted.alpha > 0);
+  if (process.env['STUDIO_V2_FLOW07_SHOT']) await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SHOT'] });
 };
 
 let server;
 let browser;
 try {
   seed();
+  if (runs(packageUserCase)) {
+    const legacy = join(project, 'node_modules', '@ethlete', 'legacy-button-fixture');
+    write(legacy, 'package.json', { name: '@ethlete/legacy-button-fixture', exports: './index.mjs' });
+    write(
+      legacy,
+      'index.mjs',
+      `const style = document.createElement('style');
+style.textContent = "@layer components { article > .et-button { --et-theme-color-primary-rgb: 20 100 120; } .et-button { --_et-button-background: rgb(var(--et-theme-color-primary-rgb)); } }";
+document.head.append(style);
+`,
+    );
+  }
   process.env['STUDIO_V2_PROJECT'] = project;
   process.env['STUDIO_V2_SDK'] = sdk;
   process.env['STUDIO_V2_WATCH'] = 'project';
   server = await createServer({
     configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
+    cacheDir: join(root, 'vite'),
     server: { host: '127.0.0.1', port: 0 },
   });
   await server.listen();
@@ -457,4 +496,5 @@ try {
   await browser?.close();
   await server?.close();
   rmSync(root, { recursive: true, force: true });
+  rmSync(sdk, { recursive: true, force: true });
 }
