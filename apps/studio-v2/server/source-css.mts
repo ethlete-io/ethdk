@@ -21,12 +21,26 @@ const inlineCssOf = (template: string): string[] => {
   return css;
 };
 
-export const cssOf = (source: string): string[] => {
-  const tokens = [
+const sourceTokensOf = (source: string) =>
+  [
     ...source.matchAll(
       /(\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)|`((?:\\[\s\S]|[^`\\])*)`|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[\w$]+|\S/gu,
     ),
   ].filter((token) => token[1] === undefined);
+
+/** The inline `template` literals of a component source. */
+export const templatesOf = (source: string): string[] => {
+  const tokens = sourceTokensOf(source);
+
+  return tokens.flatMap((token, index) =>
+    token[0] === 'template' && tokens[index + 1]?.[0] === ':' && tokens[index + 2]?.[2] !== undefined
+      ? [tokens[index + 2]?.[2] ?? '']
+      : [],
+  );
+};
+
+export const cssOf = (source: string): string[] => {
+  const tokens = sourceTokensOf(source);
   const css: string[] = [];
 
   for (let index = 0; index < tokens.length; index++) {

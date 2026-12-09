@@ -115,11 +115,13 @@ test('lookup without the product base lists no SDK hit and no SDK catalog', (con
 
   assert.equal(
     lookup('banner'),
-    'banner: missing: create --parent a sub-sketch for it\nNext: create --parent a sub-sketch for banner.\n',
+    'banner: missing: create --parent a sub-sketch for it\nNext: create --parent a sub-sketch for banner' +
+      ' and import its piece; never draw it inline in a part (a page draws it in place and names it in ready --blocks).\n',
   );
   assert.equal(
     lookup('tag'),
-    'tag: missing: create --parent a sub-sketch for it\nNext: create --parent a sub-sketch for tag.\n',
+    'tag: missing: create --parent a sub-sketch for it\nNext: create --parent a sub-sketch for tag' +
+      ' and import its piece; never draw it inline in a part (a page draws it in place and names it in ready --blocks).\n',
   );
 });
 
@@ -170,7 +172,8 @@ test('lookup tag lists the full SDK catalog with the purposes available in the p
       '  et-badge: A small, non-interactive pill for a status word or a count.\n' +
       '  et-banner: A static, dismissible page or section message.\n' +
       '  et-divider\n' +
-      'Next: use an SDK component that fits, or create --parent a sub-sketch for tag.\n',
+      'Next: use an SDK component that fits, or create --parent a sub-sketch for tag' +
+      ' and import its piece; never draw it inline in a part (a page draws it in place and names it in ready --blocks).\n',
   );
 });
 

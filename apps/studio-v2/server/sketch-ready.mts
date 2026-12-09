@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { lookupLinesOf, lookupPart } from '../agent/part-lookup.mjs';
 import { join, relative } from 'node:path';
 import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf, namedPieceIn, usedPieceOf } from './merged-parts.mts';
 import { switchesOfSource } from './page-drawings.mts';
 import { exportsThemes, productThemeEntriesOf, type ThemeVars } from './product-theme.mts';
-import { type DirectionFacts, runReadyChecks } from './ready-checks.mts';
+import { type DirectionFacts, type ReadyFinding, runReadyChecks } from './ready-checks.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import {
   type OwnWrite,
@@ -50,6 +51,30 @@ export const readyKeysOf = (sketchDir: string, json: SketchJson) => {
   const picked = json.direction?.variant;
 
   return picked && keys.includes(picked) ? [picked] : keys;
+};
+
+const blockHintsOf = (designRoot: string, product: string, json: SketchJson): ReadyFinding[] => {
+  if (!json.target?.startsWith('pages/') || json.parent || json.change) return [];
+  if (json.blocks === undefined)
+    return [
+      {
+        message:
+          'Die Seite hat keine Blockliste: nenne jeden sichtbaren Block mit ready --blocks <layer>/<name>,... ' +
+          '(oder none) und schlag jeden mit lookup nach.',
+        severity: 'hint',
+      },
+    ];
+
+  return json.blocks.map((block) => {
+    const name = block.split('/')[1] ?? block;
+    const found = lookupPart(designRoot, product, name);
+    const line =
+      found.kind === 'missing' && found.catalog.length
+        ? `${block}: missing: no SDK name match (lookup ${name} lists the SDK catalog)`
+        : (lookupLinesOf(found, block)[0] ?? block);
+
+    return { message: `Block ${line}`, severity: 'hint' };
+  });
 };
 
 /** A ready refusal, or the hints the ready pass found without blocking. */
@@ -135,7 +160,20 @@ export const markReady = (options: {
       : json.parent && existsSync(join(sketchDir, 'a', 'direction.component.ts'))
         ? (namedPieceIn(join(sketchDir, 'a', 'direction.component.ts'))?.name ?? null)
         : null;
-  const findings = runReadyChecks(directions, { mergedParts: parts, productHasTheme, piece });
+  const [layer = '', ownName = ''] = (ownPart ?? '').split('/');
+  const blockNames = (json.blocks ?? []).map((block) => block.split('/')[1] ?? block);
+  const subSketch =
+    layer === 'pages' || layer === 'components'
+      ? {
+          sketch: options.sketch,
+          isPage: layer === 'pages',
+          known: new Set([ownName, ...blockNames, ...parts.map(({ part }) => part.split('/')[1] ?? part)]),
+        }
+      : null;
+  const findings = [
+    ...runReadyChecks(directions, { mergedParts: parts, productHasTheme, piece, subSketch }),
+    ...blockHintsOf(options.designRoot, options.product, json),
+  ];
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 
   if (blocks.length) return { ok: false, reason: blocks.join('\n') };

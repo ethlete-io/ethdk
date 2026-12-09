@@ -1,6 +1,7 @@
 import { copiedExportsOf, importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import { hardCodedColoursInCss, sharedStylesInSource, type tokenProblemsInCss } from './source-css.mts';
+import { subSketchCandidatesOf } from './sub-sketch-candidates.mts';
 
 export type DirectionFacts = {
   key: string;
@@ -19,6 +20,7 @@ export type PassFacts = {
   mergedParts: MergedPart[];
   productHasTheme: boolean;
   piece: string | null;
+  subSketch: { sketch: string; isPage: boolean; known: ReadonlySet<string> } | null;
 };
 
 export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
@@ -91,6 +93,22 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
           ]
         : [];
     },
+  },
+  {
+    id: 'sub-sketch-candidate',
+    run: ({ key, source }, { subSketch }) =>
+      subSketch
+        ? subSketchCandidatesOf(source, subSketch.known).map(({ name, count, inLoop }) => ({
+            message:
+              `Richtung ${key}: .${name} wiederholt sich (${inLoop ? '@for' : `${count}×`}) und ist kein Stück - ` +
+              'Kandidat für eine Unterskizze: ' +
+              (subSketch.isPage
+                ? `nimm <elements|components>/${name} in ready --blocks auf.`
+                : `create --parent ${subSketch.sketch} --layer <elements|components> --name ${name}, ` +
+                  'dann importiere sein Stück.'),
+            severity: 'hint' as const,
+          }))
+        : [],
   },
   {
     id: 'shared-styles',

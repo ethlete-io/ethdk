@@ -556,3 +556,24 @@ test('a sub-sketch whose piece needs an input no switch sets is refused', (conte
 
   assert.equal(markReady(options).ok, true);
 });
+
+test('a page asks for its block list and then looks up each listed block, without blocking ready', (context) => {
+  const { options, file, writeSketch, writeDirection } = sketchFixture(context);
+  writeDirection('a', '@Component({ template: `<main></main>` })');
+
+  writeSketch({ status: 'in progress', target: 'pages/start' });
+  assert.deepEqual(markReady(options), {
+    ok: true,
+    hints: [
+      'Die Seite hat keine Blockliste: nenne jeden sichtbaren Block mit ready --blocks <layer>/<name>,... ' +
+        '(oder none) und schlag jeden mit lookup nach.',
+    ],
+  });
+
+  writeSketch({ status: 'in progress', target: 'pages/start', blocks: ['components/hero'] });
+  assert.deepEqual(markReady(options), {
+    ok: true,
+    hints: ['Block components/hero: missing: create --parent a sub-sketch for it'],
+  });
+  assert.equal(readJson<SketchJson>(file).status, 'ready');
+});

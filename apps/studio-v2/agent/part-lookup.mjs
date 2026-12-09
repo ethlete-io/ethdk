@@ -482,7 +482,10 @@ export const lookupNextLineOf = (looked) => {
   const editNames = edited.map(([name]) => name).join(', ');
   const parts = [
     ...(subSketched.length
-      ? [`${chooseSdk}create --parent a sub-sketch for ${subSketched.map(([name]) => name).join(', ')}`]
+      ? [
+          `${chooseSdk}create --parent a sub-sketch for ${subSketched.map(([name]) => name).join(', ')} and import ` +
+            'its piece; never draw it inline in a part (a page draws it in place and names it in ready --blocks)',
+        ]
       : []),
     ...(edited.length ? [`edit ${editNames} (never a sub-sketch)`] : []),
     ...(discarded.length

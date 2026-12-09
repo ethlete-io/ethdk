@@ -26,7 +26,7 @@ test('the runner lists each direction with its checks in order', () => {
       }),
       directionOf('b', { tokens: { undefinedVars: [], channelVars: ['--et-surface-background'] } }),
     ],
-    { mergedParts: [], productHasTheme: true, piece: null },
+    { mergedParts: [], productHasTheme: true, piece: null, subSketch: null },
   );
 
   assert.deepEqual(
@@ -51,7 +51,7 @@ test('a cut element blocks while shortened or spilling text only hints', () => {
         ],
       }),
     ],
-    { mergedParts: [], productHasTheme: true, piece: null },
+    { mergedParts: [], productHasTheme: true, piece: null, subSketch: null },
   );
 
   assert.deepEqual(findings, [
@@ -71,7 +71,12 @@ test('a required input of the rendered piece that no switch sets blocks ready, n
     '}',
   ].join('\n');
   const findingsOf = (switchKeys: string[], piece: string | null) =>
-    runReadyChecks([directionOf('a', { source, switchKeys })], { mergedParts: [], productHasTheme: true, piece });
+    runReadyChecks([directionOf('a', { source, switchKeys })], {
+      mergedParts: [],
+      productHasTheme: true,
+      piece,
+      subSketch: null,
+    });
 
   assert.deepEqual(findingsOf(['year'], 'PosterCard'), [
     {
@@ -86,14 +91,17 @@ test('a required input of the rendered piece that no switch sets blocks ready, n
 });
 
 test('a clean direction passes every check', () => {
-  assert.deepEqual(runReadyChecks([directionOf('a')], { mergedParts: [], productHasTheme: true, piece: null }), []);
+  assert.deepEqual(
+    runReadyChecks([directionOf('a')], { mergedParts: [], productHasTheme: true, piece: null, subSketch: null }),
+    [],
+  );
 });
 
 test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 10);
+  assert.equal(ids.length, 11);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -103,8 +111,46 @@ test('an et-input bound to a date type names the lookup for a date field', () =>
         templateErrors: [`in Zeile 10: Type '"date"' is not assignable to type 'InputType'.`],
       }),
     ],
-    { mergedParts: [], productHasTheme: true, piece: null },
+    { mergedParts: [], productHasTheme: true, piece: null, subSketch: null },
   );
 
   assert.match(finding?.message ?? '', /et-input nimmt nur Texttypen .* lookup date/u);
+});
+
+test('a repeated plain block that is no piece is a sub-sketch candidate hint', () => {
+  const source = [
+    '@Component({',
+    "  selector: 'et-direction',",
+    '  template: `',
+    '    <header class="top"><h1>Start</h1><nav>x</nav></header>',
+    '    @for (film of films; track film.id) {',
+    '      <article class="film-tile"><img alt="" /><h2>{{ film.title }}</h2></article>',
+    '    }',
+    '    <div class="stat"><b>1</b><span>a</span></div>',
+    '    <div class="stat"><b>2</b><span>b</span></div>',
+    '    <div class="note"><b>3</b></div>',
+    '    <section class="rail"><et-header /><et-footer /></section>',
+    '  `,',
+    '})',
+    'export default class Direction {}',
+  ].join('\n');
+  const messagesOf = (subSketch: { sketch: string; isPage: boolean; known: ReadonlySet<string> } | null) =>
+    runReadyChecks([directionOf('a', { source })], {
+      mergedParts: [],
+      productHasTheme: true,
+      piece: null,
+      subSketch,
+    }).map(({ message, severity }) => `${severity}: ${message}`);
+
+  assert.deepEqual(messagesOf({ sketch: 'pages-start', isPage: true, known: new Set(['stat']) }), [
+    'hint: Richtung a: .film-tile wiederholt sich (@for) und ist kein Stück - Kandidat für eine Unterskizze: ' +
+      'nimm <elements|components>/film-tile in ready --blocks auf.',
+  ]);
+  assert.deepEqual(messagesOf({ sketch: 'components-hero', isPage: false, known: new Set() }), [
+    'hint: Richtung a: .film-tile wiederholt sich (@for) und ist kein Stück - Kandidat für eine Unterskizze: ' +
+      'create --parent components-hero --layer <elements|components> --name film-tile, dann importiere sein Stück.',
+    'hint: Richtung a: .stat wiederholt sich (2×) und ist kein Stück - Kandidat für eine Unterskizze: ' +
+      'create --parent components-hero --layer <elements|components> --name stat, dann importiere sein Stück.',
+  ]);
+  assert.deepEqual(messagesOf(null), []);
 });
