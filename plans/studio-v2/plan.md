@@ -31,9 +31,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - Studio reads the URL hash only at load, so a pasted link or back/forward in an open tab does not switch the view (found via flow-07 playAxes, 09.12.).
 - An edit sketch of a part without cases.json lists its synthetic "base" drawing as "nicht einsortiert"; builder suggests it sorts itself to "Grundfall" (f8r5-02).
-- The user before/after pairs of a change take only the first container width of a user, though a user now gives one width per own width (b1302, 09.12.).
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente"; suspect: the inner elements of `et-button` count as clipped.
-- `wait` lists the merged parts twice for a worked parent (c65e532416).
 - tomflix rating-badge large: "/10 · 12.481 Stimmen" is near-invisible on the accent fill (s6f2-5 shot).
 - Change view header starts at x≈624, not at the canvas left: sticky `left-[calc(inset+space-5)]` adds to the 280px container padding (app.component.ts ~85/208).
 - D4: a new sub-sketch says "zeichnet a" while a is the parent's copy and the agent waits for Tom.
@@ -41,7 +39,6 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Flow 03 ready view: 12 before/after pairs make about 7700px; "vorher" and the description repeat for every pair (s5real-3, 08.12.).
 - The round row scrolls under the tree panel: a wide direction a sits behind it (`s2final-11`).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
-- F-e: while a board sub-sketch is open, the tree lists its part twice (R3b run, 08.12.).
 - NG0912 warnings: harmless, intended. The SDK ones come from @ethlete/core loaded once in the shell and once in the product prebundle. After b16abe35e3 a tomflix-flow load shows 6: 5 SDK style components and 1 DirectionComponent of the foundations-colors edit (a); no render change seen (ng0912, 08.12.).
 - The round row starts at x=624 while the sticky header starts at x=344: the left inset seems counted twice (s5ab, 08.12.).
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
@@ -64,6 +61,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Flow 04 "allein" (f4e2, 09.12.): a piece with a required input that no switch sets shows an error in the alone cell.
 - Flow 09 run (f9w, 09.12.): the agent CLI fails from a direction folder ("No product tomflix in <dir>/.ethlete/design"), only the project root works; the merged logo has no size input, so ready refused the header as cut off and the agent used `zoom: 0.17`; the agent's editor says "Cannot find module '@design/foundations/logo'" while Studio renders it; after the discard, the unpicked directions b and c still show the capsule.
 - fd1 run (09.12.): after a failed vite dependency scan, every direction cell rendered empty, with no message in the cell. Tom would see blank cells and no reason.
+- B1308 pair view (09.12.): the pairs share subgrid rows across all users, so a film-card row is as tall as the tallest cell of any user (pages/catalog 1376px) and leaves about 350px of empty canvas.
 - Flow 04 live run (f4live, 09.12.): the round-1 agent wrote /tmp/rb_gen.py outside .ethlete/design; in step 5 the board ("Auf der Filmkarte" small pills) shows a different badge than the users render.
 - Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
 - Flow 03 ready view: under the before/after pair, the round block repeats the same pair once more (typography edit, 08.12.).

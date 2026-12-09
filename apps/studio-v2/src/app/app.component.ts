@@ -1162,7 +1162,7 @@ export class AppComponent {
 
       return {
         part,
-        width: sketch.containers.find((container) => container.user === part)?.width ?? null,
+        widths: sketch.containers.filter((container) => container.user === part).map(({ width }) => width),
         before: user ? partDirectionOf(user) : null,
         after: { ...after, host, description: null, cost: null },
       };

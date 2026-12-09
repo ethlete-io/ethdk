@@ -4,12 +4,12 @@ import { DirectionSummary } from '../sketch.types';
 
 export type UserChangePair = {
   part: string;
-  width: number | null;
+  widths?: (number | null)[];
   before: DirectionSummary | null;
   after: DirectionSummary;
 };
 
-/** One column per merged user: the user as merged above, the user with the changed part inside below. */
+/** One column per merged user: the user as merged above, the user with the changed part inside below, each at every container width of that user. */
 @Component({
   selector: 'et-user-change-pairs',
   template: `
@@ -17,23 +17,29 @@ export type UserChangePair = {
       @for (pair of pairs(); track pair.part) {
         <div [attr.data-user-pair]="pair.part" class="row-span-3 grid grid-rows-subgrid items-start">
           <h3 class="m-0 text-ui-sm text-et-surface-text">{{ pair.part }}</h3>
-          <div data-pair-before>
+          <div class="flex items-start gap-space-2" data-pair-before>
             @if (pair.before; as before) {
-              <et-direction-cell
-                [direction]="before"
-                [sketchKey]="product() + ':' + pair.part"
-                [frameWidth]="pair.width"
-                label="vorher"
-              />
+              @for (width of widthsOf(pair); track $index) {
+                <et-direction-cell
+                  [direction]="before"
+                  [sketchKey]="product() + ':' + pair.part"
+                  [frameWidth]="width"
+                  [label]="labelOf('vorher', width)"
+                  [attr.data-pair-width]="width"
+                />
+              }
             }
           </div>
-          <div data-pair-after>
-            <et-direction-cell
-              [direction]="pair.after"
-              [sketchKey]="sketchKey()"
-              [frameWidth]="pair.width"
-              [label]="pair.after.host ? 'nachher' : 'nachher · Teil'"
-            />
+          <div class="flex items-start gap-space-2" data-pair-after>
+            @for (width of widthsOf(pair); track $index) {
+              <et-direction-cell
+                [direction]="pair.after"
+                [sketchKey]="sketchKey()"
+                [frameWidth]="width"
+                [label]="labelOf(pair.after.host ? 'nachher' : 'nachher · Teil', width)"
+                [attr.data-pair-width]="width"
+              />
+            }
           </div>
         </div>
       }
@@ -48,4 +54,12 @@ export class UserChangePairsComponent {
   public sketchKey = input.required<string>();
 
   protected columns = computed(() => `repeat(${Math.max(1, this.pairs().length)}, max-content)`);
+
+  protected widthsOf(pair: UserChangePair) {
+    return pair.widths?.length ? pair.widths : [null];
+  }
+
+  protected labelOf(label: string, width: number | null) {
+    return width === null ? label : `${label} · ${width}px`;
+  }
 }
