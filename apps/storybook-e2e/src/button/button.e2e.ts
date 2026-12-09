@@ -124,6 +124,36 @@ test('filled icon buttons have a round shape and inset themed edge', async ({ pa
   await expect.poll(shadow).toContain('rgba(0, 0, 0, 0)');
 });
 
+test.describe('button / radius tokens', () => {
+  const radiusOf = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
+  const setRadius = (root: Locator, name: string, value: string) =>
+    root.evaluate((el, token) => (el as HTMLElement).style.setProperty(token.name, token.value), { name, value });
+
+  test('a button keeps its own radius while the product sets no radius scale', async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+
+    expect(await radiusOf(root.locator('button[et-button][data-size="md"]').first())).toBe('4px');
+  });
+
+  test('a button follows the product radius scale', async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+    const button = root.locator('button[et-button][data-size="md"]').first();
+
+    await setRadius(root, '--et-radius-sm', '11px');
+
+    await expect.poll(() => radiusOf(button)).toBe('11px');
+  });
+
+  test('an icon button follows the product full radius', async ({ page }) => {
+    const root = await openStory(page, ICON_STORY_ID);
+    const button = root.locator('button[et-icon-button]').first();
+
+    await setRadius(root, '--et-radius-full', '3px');
+
+    await expect.poll(() => radiusOf(button)).toBe('3px');
+  });
+});
+
 async function backgroundOf(locator: Locator): Promise<string> {
   return locator.evaluate((el) => getComputedStyle(el).backgroundColor);
 }

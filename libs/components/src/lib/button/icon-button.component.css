@@ -14,7 +14,7 @@
   .et-icon-button {
     --_et-icon-button-size: var(--et-icon-button-size);
     --_et-icon-button-icon-size: var(--et-icon-button-icon-size);
-    --_et-icon-button-border-radius: var(--et-icon-button-border-radius, 9999px);
+    --_et-icon-button-border-radius: var(--et-icon-button-border-radius, var(--et-radius-full, 9999px));
 
     display: inline-flex;
     position: relative;

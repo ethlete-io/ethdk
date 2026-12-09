@@ -43,7 +43,7 @@
     background: color-mix(in srgb, var(--et-tone-fill) calc(var(--_et-tone-fill-opacity, 1) * 100%), transparent);
     color: var(--et-tone-on-fill);
     border: none;
-    border-radius: 9999px;
+    border-radius: var(--et-radius-full, 9999px);
     padding: 0;
     overflow: hidden;
     height: var(--et-fab-size);

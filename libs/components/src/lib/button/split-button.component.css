@@ -40,20 +40,20 @@
       /* icon buttons are fully round and don't carry the per-size radius scale —
        mirror the surface button's values so both segments share the outer radius */
       &:where([data-size='xs']) {
-        --et-button-border-radius: 0.3rem;
+        --et-button-border-radius: var(--et-radius-xs, 0.3rem);
       }
 
       &:where([data-size='sm']),
       &:where([data-size='md']) {
-        --et-button-border-radius: 0.4rem;
+        --et-button-border-radius: var(--et-radius-sm, 0.4rem);
       }
 
       &:where([data-size='lg']) {
-        --et-button-border-radius: 0.6rem;
+        --et-button-border-radius: var(--et-radius-md, 0.6rem);
       }
 
       &:where([data-size='xl']) {
-        --et-button-border-radius: 0.8rem;
+        --et-button-border-radius: var(--et-radius-lg, 0.8rem);
       }
     }
 

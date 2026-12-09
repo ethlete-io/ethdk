@@ -56,7 +56,7 @@
     &:where([data-size='xs']) {
       --et-button-padding: 0.2rem 0.8rem;
       --et-button-font-size: 1.2rem;
-      --et-button-border-radius: 0.3rem;
+      --et-button-border-radius: var(--et-radius-xs, 0.3rem);
       --et-button-gap: 0.4rem;
       --et-focus-ring-offset: 1px;
     }
@@ -64,28 +64,28 @@
     &:where([data-size='sm']) {
       --et-button-padding: 0.4rem 1.2rem;
       --et-button-font-size: 1.4rem;
-      --et-button-border-radius: 0.4rem;
+      --et-button-border-radius: var(--et-radius-sm, 0.4rem);
       --et-button-gap: 0.5rem;
     }
 
     &:where([data-size='md']) {
       --et-button-padding: 0.8rem 1.6rem;
       --et-button-font-size: 1.4rem;
-      --et-button-border-radius: 0.4rem;
+      --et-button-border-radius: var(--et-radius-sm, 0.4rem);
       --et-button-gap: 0.6rem;
     }
 
     &:where([data-size='lg']) {
       --et-button-padding: 1rem 2rem;
       --et-button-font-size: 1.6rem;
-      --et-button-border-radius: 0.6rem;
+      --et-button-border-radius: var(--et-radius-md, 0.6rem);
       --et-button-gap: 0.7rem;
     }
 
     &:where([data-size='xl']) {
       --et-button-padding: 1.4rem 2.8rem;
       --et-button-font-size: 1.8rem;
-      --et-button-border-radius: 0.8rem;
+      --et-button-border-radius: var(--et-radius-lg, 0.8rem);
       --et-button-gap: 0.8rem;
     }
 

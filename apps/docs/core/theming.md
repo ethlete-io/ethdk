@@ -533,6 +533,28 @@ They are ready colors, so apply an alpha with `color-mix()`. They are not genera
 }
 ```
 
+### Corner radius
+
+A product sets its corner radius scale once, and every SDK component that reads a step follows. The SDK sets no
+step itself: while a step is unset, each component keeps its own radius, so nothing changes until the product sets
+one. A component's own token (such as `--et-button-border-radius`) still overrides the step for that component.
+
+| Token              | Read by                                                                       |
+| ------------------ | ----------------------------------------------------------------------------- |
+| `--et-radius-xs`   | `xs` surface and split buttons (`0.3rem` unset), the text button focus corner |
+| `--et-radius-sm`   | `sm` and `md` surface and split buttons (`0.4rem` unset)                      |
+| `--et-radius-md`   | `lg` surface and split buttons (`0.6rem` unset)                               |
+| `--et-radius-lg`   | `xl` surface and split buttons (`0.8rem` unset)                               |
+| `--et-radius-xl`   | -                                                                             |
+| `--et-radius-full` | Icon buttons, the FAB and the text button's pill shape (`9999px` unset)       |
+
+```css
+:root {
+  --et-radius-sm: 0.6rem;
+  --et-radius-full: 0.8rem;
+}
+```
+
 ## Migrating
 
 `et update` runs the required theming migrations for you; regenerate the theme CSS afterwards. A run scoped with
