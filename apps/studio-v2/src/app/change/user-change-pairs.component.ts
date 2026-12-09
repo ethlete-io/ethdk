@@ -18,7 +18,11 @@ export type UserChangePair = { part: string; before: DirectionSummary | null; af
             }
           </div>
           <div data-pair-after>
-            <et-direction-cell [direction]="pair.after" [sketchKey]="sketchKey()" label="nachher" />
+            <et-direction-cell
+              [direction]="pair.after"
+              [sketchKey]="sketchKey()"
+              [label]="pair.after.host ? 'nachher' : 'nachher · Teil'"
+            />
           </div>
         </div>
       }

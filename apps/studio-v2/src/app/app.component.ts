@@ -7,7 +7,7 @@ import { AxisGridComponent } from './axis-grid.component';
 import { AxisPick } from './axis-rows.mjs';
 import { ChangeCasesComponent } from './change/change-cases.component';
 import { DrawingSortListComponent } from './change/drawing-sort-list.component';
-import { UserChangePairsComponent } from './change/user-change-pairs.component';
+import { UserChangePair, UserChangePairsComponent } from './change/user-change-pairs.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import {
   ALONE_COLUMN,
@@ -96,6 +96,10 @@ const partDirectionOf = (part: PartSummary): DirectionSummary => ({
 });
 
 type ActionReply = { ok: boolean; reason?: string };
+
+type StudioDesign = Omit<DesignSummary, 'sketches'> & { sketches: StudioSketch[] };
+
+type StudioSketch = SketchSummary & { rebuildUsers?: UserChangePair[] };
 
 type NoteBody = { text: string; round?: string; direction?: string; point?: NotePoint | null; width?: string | null };
 
@@ -277,25 +281,27 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
             }
             @let before = changeBefore(sketch);
             @let after = changeAfter(sketch);
-            @if (before && after && sketch.status === 'ready') {
+            @let pairs = readyUserPairs();
+            @if (sketch.status === 'ready' && (pairs.length || (before && after))) {
               <section class="mb-space-5 flex flex-col gap-space-5" data-change-ready>
-                @let pairs = userChangePairs(sketch, after);
                 @if (pairs.length) {
                   <et-user-change-pairs
                     [pairs]="pairs"
-                    [product]="sketch.product"
+                    [product]="sketch.scope?.consumer?.product ?? sketch.product"
                     [sketchKey]="sketch.product + '/' + sketch.id"
                   />
                 }
-                <et-change-cases
-                  [before]="before"
-                  [after]="after"
-                  [sketchKey]="sketch.product + '/' + sketch.id"
-                  [notes]="directionNotes(sketch, after.key)"
-                  [drawings]="drawingSort()?.drawings()"
-                  (note)="writeNote(sketch, { direction: after.key, text: $event.text, point: $event.point })"
-                  (settle)="comparedKey.set($event)"
-                />
+                @if (before && after) {
+                  <et-change-cases
+                    [before]="before"
+                    [after]="after"
+                    [sketchKey]="sketch.product + '/' + sketch.id"
+                    [notes]="directionNotes(sketch, after.key)"
+                    [drawings]="drawingSort()?.drawings()"
+                    (note)="writeNote(sketch, { direction: after.key, text: $event.text, point: $event.point })"
+                    (settle)="comparedKey.set($event)"
+                  />
+                }
               </section>
             }
             @for (round of sketch.rounds; track round.key; let last = $last) {
@@ -509,7 +515,7 @@ export class AppComponent {
     color: this.initialQuery.has('color') ? this.initialQuery.get('color') || null : undefined,
   });
   private partCatalogue = httpResource<PartCatalogueReply>(() => '/api/part-catalogue');
-  protected design = httpResource<DesignSummary>(() => '/api/design');
+  protected design = httpResource<StudioDesign>(() => '/api/design');
   private selectedKey = signal<string | null>(decodeURIComponent(this.location.hash.slice(1)) || null);
   protected refusal = signal<string | null>(null);
   protected comparedKey = signal<string | null>(null);
@@ -532,6 +538,16 @@ export class AppComponent {
     if (key === null) return sketches[0] ?? null;
 
     return sketches.find((sketch) => keyOf(sketch) === key) ?? null;
+  });
+
+  protected readyUserPairs = computed(() => {
+    const sketch = this.selectedSketch();
+    if (sketch?.status !== 'ready') return [];
+    if (sketch.scope) return sketch.rebuildUsers ?? [];
+
+    const after = this.changeAfter(sketch);
+
+    return after && this.changeBefore(sketch) ? this.userChangePairs(sketch, after) : [];
   });
 
   protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.selectedKey()) ?? null);
@@ -719,18 +735,6 @@ export class AppComponent {
       this.parts().find((entry) => entry.product === sketch.product && entry.part === sketch.change?.part);
 
     return part ? partDirectionOf(part) : null;
-  }
-
-  protected userChangePairs(sketch: SketchSummary, after: DirectionSummary) {
-    return (after.users ?? []).map(({ part, host }) => {
-      const user = this.parts().find((entry) => entry.product === sketch.product && entry.part === part);
-
-      return {
-        part,
-        before: user ? partDirectionOf(user) : null,
-        after: { ...after, host, description: null, cost: null },
-      };
-    });
   }
 
   protected changeAfter(sketch: SketchSummary) {
@@ -942,6 +946,18 @@ export class AppComponent {
       sketch,
       body: { reason },
       done: () => parent && this.selectedKey.set(sketch.product + '/' + parent),
+    });
+  }
+
+  private userChangePairs(sketch: SketchSummary, after: DirectionSummary): UserChangePair[] {
+    return (after.users ?? []).map(({ part, host }) => {
+      const user = this.parts().find((entry) => entry.product === sketch.product && entry.part === part);
+
+      return {
+        part,
+        before: user ? partDirectionOf(user) : null,
+        after: { ...after, host, description: null, cost: null },
+      };
     });
   }
 

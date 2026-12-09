@@ -20,6 +20,7 @@ import {
   notesOf,
   openNotesOf,
   openPartNotesOf,
+  ownLookOf,
   parentHostOf,
   pickAxes,
   pickDirection,
@@ -29,6 +30,7 @@ import {
   settleBaseCaseChange,
   SDK_MERGED_DIR,
   SDK_PRODUCT,
+  sdkRootOf,
   type SketchJson,
   sketchDirOf,
   type SubSketchMode,
@@ -53,6 +55,7 @@ import {
   mergedPartUsersOf,
   mergedSdkFileOf,
   partImportPathOf,
+  sdkImportPathOf,
   sketchPartOf,
   withSketchPartTags,
 } from './merged-parts.mts';
@@ -63,6 +66,7 @@ import { typeErrorsOf } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
+import { rebuildUsersOf } from './sketch-users.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
 
@@ -102,6 +106,7 @@ export type SketchSummary = {
   combined: string | null;
   merges: string | null;
   scope: SketchScope | null;
+  rebuildUsers?: { part: string; before: DirectionSummary; after: DirectionSummary }[];
   axes: NonNullable<SketchJson['axes']> | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
@@ -228,6 +233,34 @@ const CHOICE_STEP = 'wartet auf deine Wahl';
 
 const SDK_STEP = 'wartet auf das SDK';
 
+const importsRebuiltPart = (source: string, imported: string) =>
+  source.includes(`'${imported}'`) || source.includes(`"${imported}"`);
+
+const rebuildPairsOf = (designRoot: string, product: string, sketch: string, json: SketchJson, themes: string[]) => {
+  const { scope, target } = json;
+
+  if (!scope?.consumer || !target || json.status !== 'ready') return [];
+
+  const imported = sdkImportPathOf(target);
+
+  return rebuildUsersOf(designRoot, product, sketch).map(({ part, entry, afterEntry, revision }) => {
+    const before = { key: part, round: null, note: null, description: null, cost: null, entry, revision: 0, themes };
+    const query = new URLSearchParams({ rebuildPreview: `${product}/${sketch}`, revision: String(revision) });
+    const hosted = importsRebuiltPart(ownLookOf(entry)?.source ?? '', imported);
+
+    return {
+      part,
+      before,
+      after: {
+        ...before,
+        entry: afterEntry,
+        revision,
+        ...(hosted ? { host: { entry, query: `${query}&lang.ts` } } : {}),
+      },
+    };
+  });
+};
+
 const waitsForChoice = (json: SketchJson) =>
   !!json.change?.notes.length && !json.mode && !json.waitsFor && json.status !== 'ready';
 
@@ -247,6 +280,7 @@ const sketchesOf = (
 
     const notes = openNotesOf(designRoot, product, json);
     const themes = themesOf(json);
+    const rebuildUsers = rebuildPairsOf(designRoot, product, id, json, themes);
     const hostEntry = hostEntryOf(designRoot, product, json);
     const users = changeUsersOf(designRoot, product, json, usersOf);
     const piece = json.change && users.length ? pieceOf(users, json.change.part) : null;
@@ -294,6 +328,7 @@ const sketchesOf = (
       combined: json.roundRequest ? null : (lastCombinedDirectionOf(json) ?? null),
       merges: mergedDirectionOf(sketchRoot, json) ?? null,
       scope: json.scope ?? null,
+      ...(rebuildUsers.length ? { rebuildUsers } : {}),
       axes: json.axes ?? null,
       parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
       mode: json.mode ?? null,
@@ -473,19 +508,52 @@ export const withoutDesignReloads = (plugins: Plugin[], projectRoot: string, sdk
   return plugins;
 };
 
+const rebuildPreviewOf = (projectRoot: string, sdkRoot: string | null, importer: string | undefined) => {
+  const [entry, query] = importer?.split('?') ?? [];
+  if (!entry || !query) return null;
+
+  const params = new URLSearchParams(query);
+  const [product, sketch] = (params.get('rebuildPreview') ?? '').split('/');
+  if (!product || !sketch || !isFolderName(product) || !isFolderName(sketch)) return null;
+
+  const designRoot = designRootOf(product === SDK_PRODUCT && sdkRoot ? sdkRoot : projectRoot);
+  const user = rebuildUsersOf(designRoot, product, sketch).find(
+    (user) => user.entry === entry && String(user.revision) === params.get('revision'),
+  );
+  if (!user) return null;
+
+  const target = readJson<SketchJson>(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')).target;
+
+  return target ? { target, afterEntry: user.afterEntry } : null;
+};
+
 /** Runs before the Angular compiler: a host's template must name the board of the sketch direction its import resolves to. */
-export const sketchPartHosts = (projectRoot: string): Plugin => ({
+export const sketchPartHosts = (projectRoot: string, sdkRoot = sdkRootOf()): Plugin => ({
   name: 'studio-v2-sketch-part-hosts',
   enforce: 'pre',
   transform: {
     order: 'pre',
-    filter: { id: /\.ts(?:\?.*)?$/u, code: '@design/' },
+    filter: { id: /\.ts(?:\?.*)?$/u, code: /@design(?:-sdk)?\//u },
     handler(code, id) {
       const designRoot = designRootOf(projectRoot);
       if (!id.startsWith(`${designRoot}${sep}`)) return null;
 
       const tagged = withSketchPartTags(designRoot, code, id);
       const child = hostedChildExportOf(designRoot, code, id);
+      const rebuild = rebuildPreviewOf(projectRoot, sdkRoot, id);
+
+      if (rebuild && importsRebuiltPart(code, sdkImportPathOf(rebuild.target))) {
+        const tag = `et-${rebuild.target.split('/')[1]}`;
+        const selector = ownLookOf(rebuild.afterEntry)?.selector;
+        const host = tagged ?? code;
+        const preview = selector
+          ? host.replace(/(<\/?)([\w.-]+)(?=[\s/>])/gu, (match, opening: string, name: string) =>
+              name === tag ? `${opening}${selector}` : match,
+            )
+          : host;
+
+        return { code: `${preview}\nexport * as ɵhostedChild from '${sdkImportPathOf(rebuild.target)}';\n`, map: null };
+      }
 
       return tagged === null && child === null ? null : { code: `${tagged ?? code}${child ?? ''}`, map: null };
     },
@@ -506,6 +574,10 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
    * The cell of a changed direction re-imports it on the event instead.
    */
   resolveId(id, importer, options) {
+    if (id.startsWith('@design-sdk/')) {
+      const rebuild = rebuildPreviewOf(projectRoot, sdkRoot, importer);
+      if (rebuild && id === sdkImportPathOf(rebuild.target)) return rebuild.afterEntry;
+    }
     const sketchPart = sketchPartOf(designRootOf(projectRoot), id, importer);
 
     // The dependency scan cannot load an id with a query; a failed scan reloads every open cell mid-import.

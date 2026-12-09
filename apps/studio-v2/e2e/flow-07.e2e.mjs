@@ -12,8 +12,9 @@ import { designRootOf, readJson, subdirectories } from '../server/sketch-actions
 const noteCase = 'cell note keeps case and theme';
 const rebuildCase = 'all legacy pairs appear before round 1';
 const axisCase = 'axis pick swaps rows and columns';
+const usersCase = 'scoped rebuild shows its changed users before and after';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![noteCase, rebuildCase, axisCase].includes(values.case))
+if (values.case && ![noteCase, rebuildCase, axisCase, usersCase].includes(values.case))
   throw new Error(`Unknown Flow 07 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 
@@ -300,6 +301,54 @@ const playAxes = async (page, base) => {
   await expect(grid.locator('et-direction-cell')).toHaveCount(themeRows.length * variantRows.length);
 };
 
+const playRebuildUsers = async (page, base) => {
+  const { dir, note } = await publishRebuild(page, base);
+  const sketch = 'components-toggle';
+  const host = 'components/controls';
+  const unrelated = 'components/other';
+  const consumer = join(designRootOf(project), product);
+  write(consumer, 'merged.json', { ...readJson(join(consumer, 'merged.json')), [host]: {}, [unrelated]: {} });
+  write(
+    join(dir, 'merged-v2', toggle),
+    'direction.component.ts',
+    `import { Component, input } from '@angular/core';
+@Component({ selector: 'et-toggle', template: '<span>Legacy {{ label() }}</span>' })
+export default class LegacyToggle { readonly label = input('Default'); }
+`,
+  );
+  write(
+    join(consumer, host),
+    'direction.component.ts',
+    `import { Component } from '@angular/core';
+import Toggle from '@design-sdk/components/toggle';
+@Component({ selector: 'et-controls-fixture', imports: [Toggle], template: '<article><et-toggle label="Watchlist" /></article>' })
+export default class ControlsFixture {}
+`,
+  );
+  seedBoard(consumer, unrelated, 'unused-focus', 'unused-rest');
+
+  await runAgent('rebuild-round', '--product', 'sdk', '--part', toggle, '--note', note);
+  const sketchDir = join(dir, 'sketches', sketch);
+  write(sketchDir, 'sketch.json', { ...readJson(join(sketchDir, 'sketch.json')), status: 'ready' });
+
+  await page.goto(`${base}?consumer=${product}#sdk/${sketch}`);
+  const pairs = page.locator('[data-user-pair]');
+  await expect(pairs).toHaveCount(1);
+  await expect(pairs).toHaveAttribute('data-user-pair', host);
+  await expect(pairs.locator('[data-pair-before] [data-direction-root] article span')).toHaveText('Legacy Watchlist');
+  await expect(pairs.locator('[data-pair-after] [data-direction-root] article et-toggle-rebuild span')).toHaveText(
+    'Watchlist',
+  );
+
+  write(join(dir, 'rebuilds', note, 'revisions', '1'), 'verdicts.json', {
+    revision: 1,
+    verdicts: Object.fromEntries(legacyCases.map(({ id }) => [id, { verdict: 'unchanged', reason: null }])),
+  });
+  await page.reload();
+  await expect(page.locator('[data-scope]')).toBeVisible();
+  await expect(pairs).toHaveCount(0);
+};
+
 let server;
 let browser;
 try {
@@ -339,6 +388,10 @@ try {
   if (runs(axisCase)) {
     await playAxes(page, base);
     console.log(`PASS ${axisCase}`);
+  }
+  if (runs(usersCase)) {
+    await playRebuildUsers(page, base);
+    console.log(`PASS ${usersCase}`);
   }
   assert.deepEqual(errors, []);
 } finally {
