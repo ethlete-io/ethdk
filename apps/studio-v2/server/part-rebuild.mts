@@ -263,6 +263,21 @@ const verdictsOf = (dir: string, revision: number) => {
   return saved?.revision === revision ? saved.verdicts : {};
 };
 
+/** The after board of the published revision of `note`, and whether any of its cases is not verdicted unchanged. */
+export const rebuiltAfterOf = (designRoot: string, owner: string, note: string) => {
+  const rebuild = readPublishedRebuild(designRoot, owner, note);
+  if (!rebuild) return null;
+
+  const dir = rebuildDirOf(designRoot, owner, note);
+  const verdicts = verdictsOf(dir, rebuild.revision);
+
+  return {
+    revision: rebuild.revision,
+    entry: join(dir, rebuild.after),
+    changes: rebuild.cases.some(({ id }) => (verdicts[id] ?? NOT_COMPARED).verdict !== 'unchanged'),
+  };
+};
+
 /**
  * The newest published rebuild of `part` among the open `notes` for this consumer, one pair per old case, plus a row
  * for each current case the rebuild does not map.
@@ -383,7 +398,7 @@ export const rebuildRoundSketchOf = (
   };
 };
 
-const drawsTag = (dir: string, tag: string) => {
+export const drawsTag = (dir: string, tag: string) => {
   const used = new RegExp(`[<\\s]${tag}(?=[\\s=>/])`, 'u');
 
   return (

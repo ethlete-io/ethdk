@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import ts from 'typescript';
-import { mergedPartUsersOf } from './merged-parts.mts';
-import { lastRoundOf, readJson, roundOf, sketchDirOf, type SketchJson } from './sketch-actions.mts';
+import { mergedNamesOf, mergedPartUsersOf } from './merged-parts.mts';
+import { drawsTag, rebuiltAfterOf } from './part-rebuild.mts';
+import { designRootOf, lastRoundOf, readJson, roundOf, sketchDirOf, type SketchJson } from './sketch-actions.mts';
 import { readyKeysOf } from './sketch-ready.mts';
 
 const PART_IMPORT = /^@design\/([\w.-]+)\/([\w.-]+)$/u;
@@ -106,4 +107,31 @@ export const sketchUsersOf = (designRoot: string, product: string, part: string)
 
       return uses.length ? [{ sketch, uses }] : [];
     });
+};
+
+export type RebuildUser = { part: string; entry: string; afterEntry: string; revision: number };
+
+/**
+ * The consumer's merged parts that draw the part a scoped rebuild sketch rebuilds, each with the entry as merged and
+ * the after board of the rebuild's published revision; none when no case of the rebuild changes.
+ */
+export const rebuildUsersOf = (designRoot: string, product: string, sketch: string): RebuildUser[] => {
+  const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  const json = existsSync(file) ? readJson<SketchJson>(file) : null;
+  const { scope } = json ?? {};
+
+  if (!json || !scope?.consumer) return [];
+
+  const after = rebuiltAfterOf(designRoot, product, scope.note);
+
+  if (!after?.changes) return [];
+
+  const consumerRoot = designRootOf(scope.consumer.project);
+  const tag = `et-${(json.target ?? '').split('/')[1]}`;
+
+  return mergedNamesOf(consumerRoot, scope.consumer.product).flatMap(({ part, file: entry }) =>
+    existsSync(entry) && drawsTag(dirname(entry), tag)
+      ? [{ part, entry, afterEntry: after.entry, revision: after.revision }]
+      : [],
+  );
 };
