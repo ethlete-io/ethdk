@@ -13,7 +13,7 @@ const NONE: SdkCheckouts = { checkouts: [], picks: {} };
 
 const STUDIO_WORKSPACE = fileURLToPath(new URL('../../..', import.meta.url));
 
-const configDirOf = (env: Env, platform: NodeJS.Platform) => {
+export const configDirOf = (env: Env = process.env, platform: NodeJS.Platform = process.platform) => {
   if (env['STUDIO_V2_CONFIG_DIR']) return resolve(env['STUDIO_V2_CONFIG_DIR']);
   if (platform === 'win32' && env['APPDATA']) return join(env['APPDATA'], 'ethlete-studio-v2');
   if (platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'ethlete-studio-v2');

@@ -48,6 +48,7 @@ import {
   writeFileMaking,
 } from '../server/sketch-actions.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
+import { recordReportedMerges, reportedMergesOf } from '../server/reported-merges.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import {
   changeSkipsModeChoice,
@@ -1520,6 +1521,25 @@ function mergesOf({ designRoot, product }) {
   );
 }
 
+/** @param {WorkOptions} options */
+const allMergeIdsOf = (options) => new Set(mergesOf({ ...options, product: undefined }).keys());
+
+/**
+ * The merge lines of the product no earlier `wait` or `open` printed, marked as told.
+ * @param {WorkOptions} options
+ */
+function unreportedMergeLinesOf(options) {
+  const all = allMergeIdsOf(options);
+  const reported = reportedMergesOf(options.designRoot, all);
+  const fresh = [...mergesOf(options)].filter(([id]) => !reported.has(id));
+  recordReportedMerges(
+    options.designRoot,
+    fresh.map(([id]) => id),
+    all,
+  );
+  return fresh.map(([, line]) => line);
+}
+
 /**
  * Workaround: on Linux, Node 24's `fs.watch(dir, { recursive: true })` reports the first atomic rename-over of a
  * file and none of the later ones (nodejs/node recursive watch gap), so every directory gets its own watcher.
@@ -1588,8 +1608,10 @@ async function waitForWork(options) {
     throw new Error('--timeout needs a positive number of seconds within the timer range.');
   }
 
-  const workAndMerges = async () => new Map([...(await openWork(options)), ...mergesOf(options)]);
-  const existing = await workAndMerges();
+  const reported = reportedMergesOf(options.designRoot, allMergeIdsOf(options));
+  const workAndMerges = async () =>
+    new Map([...(await openWork(options)), ...[...mergesOf(options)].filter(([id]) => !reported.has(id))]);
+  const existing = await openWork(options);
   return new Promise((resolveWait, reject) => {
     let done = false;
     let checking = false;
@@ -1626,8 +1648,14 @@ async function waitForWork(options) {
       workAndMerges()
         .then(
           (work) => {
-            const lines = [...work].filter(([id]) => !existing.has(id)).map(([, line]) => line);
-            if (lines.length) finish(lines);
+            const fresh = [...work].filter(([id]) => !existing.has(id));
+            if (!fresh.length) return;
+            recordReportedMerges(
+              options.designRoot,
+              fresh.map(([id]) => id),
+              allMergeIdsOf(options),
+            );
+            finish(fresh.map(([, line]) => line));
           },
           (error) => {
             if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish([], error);
@@ -2242,7 +2270,7 @@ async function main(argv) {
     case 'open': {
       for (const line of briefLinesOf(options)) console.log(line);
       for (const line of await sortLinesOf(options)) console.log(line);
-      const lines = [...(await openWork(options)).values()];
+      const lines = [...(await openWork(options)).values(), ...unreportedMergeLinesOf(options)];
       for (const line of lines) console.log(line);
       if (lines.length) printMergedParts(options.designRoot, options.product);
       if (!lines.length) console.log('No open round requests or notes.');
@@ -2253,7 +2281,7 @@ async function main(argv) {
       if (flags.once) {
         for (const line of briefLinesOf(options)) console.log(line);
         for (const line of await sortLinesOf(options)) console.log(line);
-        const lines = [...(await openWork(options)).values()];
+        const lines = [...(await openWork(options)).values(), ...unreportedMergeLinesOf(options)];
         for (const line of lines) console.log(line);
         if (lines.length) printMergedParts(options.designRoot, options.product);
         if (!lines.length) {

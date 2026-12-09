@@ -36,6 +36,8 @@ import { tokenProblemsOf } from '../server/sketch-ready.mts';
 import { sketchProgress } from '../server/sketch-progress.mts';
 import { DIRECTION_ENTRY, readDesign } from '../server/sketch-store.mts';
 
+process.env.STUDIO_V2_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'studio-sketch-agent-config-'));
+
 const fixture = new URL('../e2e/fixture-project/', import.meta.url);
 const script = fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
 const product = 'tomflix';
@@ -509,6 +511,35 @@ test('wait wakes for a new round request without repeating the preexisting note'
     run(project, 'lookup', '--product', product, 'header').stdout,
     /^header: merged elements\/header \(from direction d, r2\).*\nUsed by: none$/mu,
   );
+});
+
+test('a merge while no wait runs is printed by the next wait, and only once', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  succeeds(project, 'open', '--product', product);
+  const identity = { designRoot, product, sketch, write: writeFileMaking };
+  assert.deepEqual(pickDirection({ ...identity, direction: 'a' }), { ok: true });
+  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
+  const mergedLine = 'Merged tomflix/elements-header from direction a (r1)';
+
+  const { closed } = backgroundWait(t, project);
+  const first = await closed;
+  assert.equal(first.status, 0, first.stderr || first.stdout);
+  assert.ok(first.stdout.split('\n').includes(mergedLine), first.stdout);
+
+  const again = run(project, 'wait', '--once', '--product', product);
+  assert.ok(!again.stdout.includes(mergedLine), again.stdout);
+});
+
+test('wait --once prints a merge no earlier wait or open printed', (t) => {
+  const { project, designRoot } = copyProject(t);
+  succeeds(project, 'open', '--product', product);
+  const identity = { designRoot, product, sketch, write: writeFileMaking };
+  assert.deepEqual(pickDirection({ ...identity, direction: 'a' }), { ok: true });
+  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
+  const mergedLine = 'Merged tomflix/elements-header from direction a (r1)';
+
+  assert.ok(run(project, 'wait', '--once', '--product', product).stdout.split('\n').includes(mergedLine));
+  assert.ok(!succeeds(project, 'open', '--product', product).includes(mergedLine));
 });
 
 test('an SDK hit is an offer the product base switches: lookup and create --parent apply it only with base', (t) => {
