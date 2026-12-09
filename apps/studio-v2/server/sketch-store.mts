@@ -625,7 +625,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
 
     // The dependency scan cannot load an id with a query; a failed scan reloads every open cell mid-import.
     if (sketchPart && (options as { scan?: boolean } | undefined)?.scan) return sketchPart.file;
-    if (sketchPart) return `${sketchPart.file}?v=${Math.trunc(statSync(sketchPart.file).mtimeMs)}&lang.ts`;
+    if (sketchPart) return `${sketchPart.file}?studio-v=${Math.trunc(statSync(sketchPart.file).mtimeMs)}&lang.ts`;
 
     return (
       mergedPartFileOf(designRootOf(projectRoot), id, importer) ??

@@ -132,7 +132,7 @@ test("the dependency scan reads a parent's unmerged child as a plain file, witho
   rmSync(project, { recursive: true, force: true });
 
   assert.equal(scanned, childEntry);
-  assert.match(served ?? '', /\?v=\d+&lang\.ts$/u);
+  assert.match(served ?? '', /\?studio-v=\d+&lang\.ts$/u);
 });
 
 test('a package placement of the part renders the after board in place with its text as label', () => {
