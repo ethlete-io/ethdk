@@ -88,9 +88,14 @@ type Node = {
   localName: string;
   classList: Iterable<string>;
   children: Iterable<Node>;
+  offsetWidth?: number;
   getBoundingClientRect: () => Box;
   querySelector: (selector: string) => Node | null;
-  ownerDocument: { defaultView: { getComputedStyle: (node: Node) => { overflowX: string } } | null };
+  ownerDocument: {
+    defaultView: {
+      getComputedStyle: (node: Node) => { overflowX: string; transform: string; rotate: string; scale: string };
+    } | null;
+  };
 };
 
 const overflowOf = (frame: Locator) =>
@@ -100,16 +105,22 @@ const overflowOf = (frame: Locator) =>
     const view = frameNode.ownerDocument.defaultView;
     if (!root || !view) return [];
     const bounds = frameNode.getBoundingClientRect();
+    const scale = frameNode.offsetWidth ? bounds.width / frameNode.offsetWidth : 1;
     const named: string[] = [];
     const walk = (node: Node) => {
       for (const child of node.children) {
         if (named.length >= most) return;
-        const box = child.getBoundingClientRect();
+        const style = view.getComputedStyle(child);
+        const drawn = child.getBoundingClientRect();
+        const own = style.transform !== 'none' || style.rotate !== 'none' || style.scale !== 'none';
+        const width = own && child.offsetWidth !== undefined ? child.offsetWidth * scale : drawn.width;
+        const left = drawn.left + (drawn.width - width) / 2;
+        const box = { left, right: left + width, width };
         if (box.width > 0 && (box.right > bounds.right + 0.5 || box.left < bounds.left - 0.5))
           named.push(
             `${[child.localName, ...[...child.classList].slice(0, 2)].join('.')} is ${Math.round(box.width)}px wide`,
           );
-        else if (view.getComputedStyle(child).overflowX === 'visible') walk(child);
+        else if (style.overflowX === 'visible') walk(child);
       }
     };
     walk(root);

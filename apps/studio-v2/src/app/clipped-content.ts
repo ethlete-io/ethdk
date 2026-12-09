@@ -12,6 +12,20 @@ const isCut = (box: DOMRect, by: DOMRect) =>
   box.right > by.right + TOLERANCE ||
   box.bottom > by.bottom + TOLERANCE;
 
+const transformsItself = (style: CSSStyleDeclaration) =>
+  style.transform !== 'none' || style.rotate !== 'none' || style.scale !== 'none';
+
+const layoutBoxOf = (element: Element, scale: number) => {
+  const box = element.getBoundingClientRect();
+
+  if (!(element instanceof HTMLElement) || !transformsItself(getComputedStyle(element))) return box;
+
+  const width = element.offsetWidth * scale;
+  const height = element.offsetHeight * scale;
+
+  return new DOMRect(box.left + (box.width - width) / 2, box.top + (box.height - height) / 2, width, height);
+};
+
 const clipsOverflow = (element: Element) => {
   const { overflowX, overflowY } = getComputedStyle(element);
 
@@ -29,8 +43,8 @@ const labelOf = (element: Element) => {
   return text ? `${element.localName} "${text.slice(0, 40)}"` : element.localName;
 };
 
-const kindOf = (element: Element, root: HTMLElement): LayoutKind | null => {
-  const box = element.getBoundingClientRect();
+const kindOf = (element: Element, { root, scale }: { root: HTMLElement; scale: number }): LayoutKind | null => {
+  const box = layoutBoxOf(element, scale);
 
   if (isCut(box, root.getBoundingClientRect())) return 'cut';
 
@@ -50,8 +64,8 @@ const kindOf = (element: Element, root: HTMLElement): LayoutKind | null => {
 
 /**
  * The leaf elements of a drawing whose layout breaks: `cut` reaches past the direction root or past a clipping
- * ancestor, `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box.
- * Positions are relative to `frame`.
+ * ancestor, `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box. An element
+ * that rotates or scales itself counts with its layout box, so a rotated corner is not `cut`. Positions are relative to `frame`.
  */
 export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact[] => {
   const frameBox = frame.getBoundingClientRect();
@@ -69,7 +83,7 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
 
     if (!box.width || !box.height) continue;
 
-    const kind = kindOf(element, root);
+    const kind = kindOf(element, { root, scale });
 
     if (kind)
       found.push({
