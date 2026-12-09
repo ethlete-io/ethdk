@@ -213,7 +213,8 @@ Your only design input is the user's request and the merged parts this tool prin
 Never open other design material: no *-exploration.md, no other file or sketch folder
 under .ethlete/design (older Studio data), no folder outside the project. Do not
 list or search .ethlete/design yourself: create, edit, open and wait print what you need.
-Write files only in the direction folders this tool prints (and the wait log of step 2):
+Write files only in the direction folders this tool prints and the product's assets folder
+(and the wait log of step 2):
 no helper scripts or scratch files anywhere else, not in /tmp either; edit the direction
 files directly.
 
@@ -238,6 +239,8 @@ files directly.
    three-direction sketch of that component in the SDK checkout, and the product change waits for it.
    Import project images and SVGs with import url from '@assets/<file>' (files in
    .ethlete/design/<product>/assets/; also ?raw); never draw a gradient stand-in.
+   When the user names an existing website, download its logo and photos into that
+   assets folder yourself before drawing; ask the user only for what you cannot fetch.
    Ready refuses an unknown file.
    Then run describe for each direction: --description is one sentence on the idea of
    the direction, --cost says briefly what building it would take, both in the language

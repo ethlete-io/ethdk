@@ -226,6 +226,14 @@ test('--help describes the complete agent loop', (t) => {
   assert.match(output.split('\n').slice(0, 5).join('\n'), /create --product \S+ --layer \S+ --name \S+/u);
 });
 
+test("--help has the agent fetch a named website's logo and photos into assets itself", (t) => {
+  const { project } = copyProject(t);
+  const output = succeeds(project, '--help');
+  assert.match(output, /existing website.*download its logo and photos/su);
+  assert.match(output, /Write files only in the direction folders.*and the product's assets folder/su);
+  assert.match(output, /ask the user only for what you cannot fetch/su);
+});
+
 test('create publishes three empty directions readable by Studio and compilable by Oxc', (t) => {
   const { project, designRoot } = copyProject(t);
   const id = 'elements-agent-demo';
