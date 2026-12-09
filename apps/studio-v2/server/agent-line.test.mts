@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
@@ -72,6 +72,6 @@ test('runs the tool through the launcher of a project that holds no path of the 
   });
 
   assert.equal(status, 0, stderr);
-  assert.match(stdout, new RegExp(`node ${join(root, AGENT_LAUNCHER)} wait --product <p>`, 'u'));
+  assert.match(stdout, new RegExp(`node ${join(realpathSync(root), AGENT_LAUNCHER)} wait --product <p>`, 'u'));
   assert.doesNotMatch(stdout, new RegExp(agentScriptOf(), 'u'));
 });
