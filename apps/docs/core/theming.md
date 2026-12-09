@@ -552,6 +552,10 @@ Dialogs, sheets, tooltips, and toggletips read `--et-radius-xl`. The arrow reads
 sheet handle reads `--et-radius-sm`. Set the scale on `:root` so detached overlays inherit it.
 `--et-overlay-radius` and `--et-floating-tip-radius` take precedence for their respective panes.
 
+Form-field frames (including inputs, textareas, and select triggers) use `sm` or `md` by size.
+Checkboxes use `sm`, radio indicators and switch tracks and thumbs use `full`, and selection cards use `xl`.
+Component tokens such as `--et-form-field-control-border-radius` take precedence.
+
 ```css
 :root {
   --et-radius-sm: 0.6rem;
@@ -582,6 +586,10 @@ Set the scale on `:root` so detached menu overlays inherit it. Menu tokens such 
 Overlays use the same base for pane content and sidebar padding, alert-dialog gaps, and sheet handle margins.
 Set `--et-spacing` on `:root` for detached overlays. Component tokens such as `--et-overlay-padding-inline`
 on the pane and `--et-alert-dialog-actions-gap` on the alert dialog take precedence.
+
+Forms use the same base for form-field, input, textarea, and select-trigger padding and gaps, and for spacing
+around checkboxes, radios, and switches. Set a component token such as `--et-form-field-control-padding-inline`
+on the field to override the scaled value.
 
 ## Migrating
 

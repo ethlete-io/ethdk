@@ -23,20 +23,6 @@
     initial-value: 12px;
   }
 
-  @property --et-radio-group-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 10px;
-  }
-
-  /* Horizontal only: options sitting side by side need more air between them than stacked ones, where
-     the gap is only separating lines of text. */
-  @property --et-radio-group-column-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 20px;
-  }
-
   @property --et-radio-group-label-font-size {
     syntax: '<length>';
     inherits: true;
@@ -46,7 +32,7 @@
   et-radio-group {
     display: flex;
     flex-direction: column;
-    gap: var(--et-radio-group-gap);
+    gap: var(--et-radio-group-gap, var(--_et-radio-group-gap, calc(var(--et-spacing, 0.4rem) * 2.5)));
     color: var(--et-surface-text, currentColor);
 
     --et-form-support-duration: var(--et-radio-group-support-duration);
@@ -79,12 +65,12 @@
 
     &:where([data-size='sm']) {
       --et-radio-group-label-font-size: 12px;
-      --et-radio-group-gap: 8px;
+      --_et-radio-group-gap: calc(var(--et-spacing, 0.4rem) * 2);
 
       et-radio {
         --et-radio-size: 16px;
         --et-radio-dot-size: 8px;
-        --et-radio-gap: 8px;
+        --_et-radio-gap: calc(var(--et-spacing, 0.4rem) * 2);
       }
 
       .et-radio-label {
@@ -95,12 +81,12 @@
 
     &:where([data-size='lg']) {
       --et-radio-group-label-font-size: 14px;
-      --et-radio-group-gap: 12px;
+      --_et-radio-group-gap: calc(var(--et-spacing, 0.4rem) * 3);
 
       et-radio {
         --et-radio-size: 24px;
         --et-radio-dot-size: 12px;
-        --et-radio-gap: 12px;
+        --_et-radio-gap: calc(var(--et-spacing, 0.4rem) * 3);
       }
 
       .et-radio-label {
@@ -123,7 +109,7 @@
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: var(--et-radio-group-column-gap);
+    column-gap: var(--et-radio-group-column-gap, calc(var(--et-spacing, 0.4rem) * 5));
   }
 
   et-radio-group:where([data-orientation='horizontal']) > et-label,

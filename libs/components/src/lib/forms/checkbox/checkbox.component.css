@@ -5,12 +5,6 @@
     initial-value: 20px;
   }
 
-  @property --et-checkbox-border-radius {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 4px;
-  }
-
   @property --et-checkbox-border-width {
     syntax: '<length>';
     inherits: true;
@@ -39,7 +33,7 @@
     &[data-readonly] {
       cursor: default;
     }
-    border-radius: var(--et-checkbox-border-radius);
+    border-radius: var(--et-checkbox-border-radius, var(--et-radius-sm, 4px));
     /* Transitions live under `&[data-can-animate]` (added after first render) so nothing animates
        on mount — otherwise `outline-color` transitions from its resolved value and the focus ring
        flashes briefly on first paint. */
@@ -59,7 +53,7 @@
       height: var(--et-checkbox-size);
       border: var(--et-checkbox-border-width) solid
         color-mix(in oklab, var(--et-surface-text, currentColor) 43%, var(--et-surface-background, transparent));
-      border-radius: var(--et-checkbox-border-radius);
+      border-radius: var(--et-checkbox-border-radius, var(--et-radius-sm, 4px));
     }
 
     /* hover-capable pointers only — on touch, :hover sticks after a tap.

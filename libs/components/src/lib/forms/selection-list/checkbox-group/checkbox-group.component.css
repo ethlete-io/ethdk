@@ -23,20 +23,6 @@
     initial-value: 12px;
   }
 
-  @property --et-checkbox-group-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 10px;
-  }
-
-  /* Horizontal only: options sitting side by side need more air between them than stacked ones, where
-     the gap is only separating lines of text. */
-  @property --et-checkbox-group-column-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 20px;
-  }
-
   @property --et-checkbox-group-label-font-size {
     syntax: '<length>';
     inherits: true;
@@ -46,7 +32,7 @@
   et-checkbox-group {
     display: flex;
     flex-direction: column;
-    gap: var(--et-checkbox-group-gap);
+    gap: var(--et-checkbox-group-gap, var(--_et-checkbox-group-gap, calc(var(--et-spacing, 0.4rem) * 2.5)));
     color: var(--et-surface-text, currentColor);
 
     --et-form-support-duration: var(--et-checkbox-group-support-duration);
@@ -79,11 +65,11 @@
 
     &:where([data-size='sm']) {
       --et-checkbox-group-label-font-size: 12px;
-      --et-checkbox-group-gap: 8px;
+      --_et-checkbox-group-gap: calc(var(--et-spacing, 0.4rem) * 2);
 
       et-checkbox-option {
         --et-checkbox-option-size: 16px;
-        --et-checkbox-option-gap: 8px;
+        --_et-checkbox-option-gap: calc(var(--et-spacing, 0.4rem) * 2);
       }
 
       .et-checkbox-option-label {
@@ -99,11 +85,11 @@
 
     &:where([data-size='lg']) {
       --et-checkbox-group-label-font-size: 14px;
-      --et-checkbox-group-gap: 12px;
+      --_et-checkbox-group-gap: calc(var(--et-spacing, 0.4rem) * 3);
 
       et-checkbox-option {
         --et-checkbox-option-size: 24px;
-        --et-checkbox-option-gap: 12px;
+        --_et-checkbox-option-gap: calc(var(--et-spacing, 0.4rem) * 3);
       }
 
       .et-checkbox-option-label {
@@ -131,7 +117,7 @@
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: var(--et-checkbox-group-column-gap);
+    column-gap: var(--et-checkbox-group-column-gap, calc(var(--et-spacing, 0.4rem) * 5));
   }
 
   et-checkbox-group:where([data-orientation='horizontal']) > et-label,

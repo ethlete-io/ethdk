@@ -44,8 +44,8 @@ describe('ChoiceFieldComponent styles', () => {
   });
 
   it('indents the support text past the leading control, and not on a card', () => {
-    expect(choiceFieldCss).toContain(
-      'padding-inline-start: calc(var(--et-choice-field-gap) + var(--et-checkbox-size, 20px))',
+    expect(choiceFieldCss.replace(/\s+/g, '')).toContain(
+      'padding-inline-start:calc(var(--et-choice-field-gap,calc(var(--et-spacing,0.4rem)*2))+var(--et-checkbox-size,20px));',
     );
     const cardBlock = choiceFieldCss.slice(choiceFieldCss.indexOf("&:where([data-variant='card'])"));
 

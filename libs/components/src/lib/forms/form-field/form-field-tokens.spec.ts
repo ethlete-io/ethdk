@@ -26,8 +26,10 @@ describe('form-field tokens', () => {
   });
 
   it('drives the supporting inset of errors, warnings, description, hint and the static label from one token', () => {
-    expect(css).toMatch(
-      /--_et-form-field-supporting-inset:\s*var\(\s*--et-form-field-supporting-inset,\s*calc\(var\(--et-form-field-control-padding-inline\) \+ var\(--et-form-field-control-border-width\)\)/,
+    expect(css.replace(/\s+/g, '')).toContain(
+      '--_et-form-field-supporting-inset:var(--et-form-field-supporting-inset,' +
+        'calc(var(--et-form-field-control-padding-inline,calc(var(--et-spacing,0.4rem)*3))+' +
+        'var(--et-form-field-control-border-width)));',
     );
     expect(insetRules(css)).toEqual(
       expect.arrayContaining(['.et-form-field-errors', '.et-form-field-warnings', '> et-description']),
@@ -63,7 +65,7 @@ describe('form-field tokens', () => {
     const registered = [...css.matchAll(/@property\s+(--et-[\w-]+)/g)].map(([, name]) => name);
 
     expect(
-      registered.filter((name) => /-(color|letter-spacing|font-weight|focus-ring-width)/.test(name ?? '')),
+      registered.filter((name) => /-(color|letter-spacing|font-weight|focus-ring-width|gap|padding)/.test(name ?? '')),
     ).toEqual([]);
   });
 });

@@ -7,7 +7,7 @@
     &[data-appearance='box']:not([data-label-mode='floating-inside']) {
       --_et-form-field-textarea-font-size: var(--et-form-field-control-font-size);
       --_et-form-field-textarea-padding-block: max(
-        var(--et-form-field-control-padding-block),
+        var(--et-form-field-control-padding-block, calc(var(--et-spacing, 0.4rem) * 2)),
         (
             var(--et-form-field-control-min-height) - var(--_et-form-field-textarea-font-size) *
               var(--et-form-field-control-line-height) - 2 * var(--et-form-field-control-border-width)
@@ -32,7 +32,7 @@
         padding-inline-end: 0;
 
         .et-textarea-native {
-          padding-inline-end: var(--et-form-field-control-padding-inline);
+          padding-inline-end: var(--et-form-field-control-padding-inline, calc(var(--et-spacing, 0.4rem) * 3));
         }
       }
 
@@ -88,7 +88,7 @@
 
     &[data-label-mode='inline'] .et-form-field-label-area--inline {
       align-items: flex-start;
-      padding-block-start: var(--et-form-field-control-padding-block);
+      padding-block-start: var(--et-form-field-control-padding-block, calc(var(--et-spacing, 0.4rem) * 2));
     }
   }
 }

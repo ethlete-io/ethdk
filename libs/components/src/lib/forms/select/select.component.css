@@ -1,12 +1,12 @@
 @layer components.sdk {
   et-select {
-    --_et-select-trigger-busy-fade: 24px;
+    --_et-select-trigger-busy-fade: calc(var(--et-spacing, 0.4rem) * 6);
     --_et-select-trigger-busy-cover: 16px;
     --_et-select-trigger-busy-mask-direction: to right;
 
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: calc(var(--et-spacing, 0.4rem) * 1.5);
     flex: 1;
     min-inline-size: 0;
     color: inherit;
@@ -14,7 +14,7 @@
     .et-select-trigger {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: calc(var(--et-spacing, 0.4rem) * 1.5);
       flex: 1;
       outline: none;
       color: inherit;
@@ -41,7 +41,7 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 6px;
+        gap: calc(var(--et-spacing, 0.4rem) * 1.5);
         flex: 1;
         min-inline-size: 0;
 

@@ -2,7 +2,10 @@
   .et-form-field-support-counter {
     flex: none;
     margin-inline-start: auto;
-    padding-inline-end: calc(var(--et-form-field-control-padding-inline) + var(--et-form-field-control-border-width));
+    padding-inline-end: calc(
+      var(--et-form-field-control-padding-inline, calc(var(--et-spacing, 0.4rem) * 3)) +
+        var(--et-form-field-control-border-width)
+    );
 
     &[hidden] {
       display: none;

@@ -29,16 +29,10 @@
     initial-value: 0.5;
   }
 
-  @property --et-radio-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 10px;
-  }
-
   et-radio {
     display: flex;
     align-items: flex-start;
-    gap: var(--et-radio-gap);
+    gap: var(--et-radio-gap, var(--_et-radio-gap, calc(var(--et-spacing, 0.4rem) * 2.5)));
     cursor: pointer;
 
     &[data-readonly] {
@@ -53,7 +47,7 @@
       flex-shrink: 0;
       inline-size: var(--et-radio-size);
       block-size: var(--et-radio-size);
-      border-radius: 50%;
+      border-radius: var(--et-radius-full, 50%);
       border: var(--et-radio-border-width) solid
         var(
           --_et-control-border,
@@ -67,7 +61,7 @@
         content: '';
         inline-size: var(--et-radio-dot-size);
         block-size: var(--et-radio-dot-size);
-        border-radius: 50%;
+        border-radius: var(--et-radius-full, 50%);
         background-color: var(--et-tone-fill, currentColor);
         transform: scale(0);
       }
@@ -76,7 +70,7 @@
     .et-radio-content {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: calc(var(--et-spacing, 0.4rem) * 0.5);
       min-inline-size: 0;
     }
 

@@ -2,7 +2,7 @@
   .et-checkbox-group-select-all {
     display: flex;
     align-items: center;
-    gap: var(--et-checkbox-option-gap, 10px);
+    gap: var(--et-checkbox-option-gap, calc(var(--et-spacing, 0.4rem) * 2.5));
     cursor: pointer;
     -webkit-user-select: none;
     user-select: none;
@@ -17,7 +17,7 @@
     block-size: var(--et-checkbox-option-size, 20px);
     border: var(--et-checkbox-option-border-width, 2px) solid
       color-mix(in oklab, var(--et-surface-text, currentColor) 43%, var(--et-surface-background, transparent));
-    border-radius: var(--et-checkbox-option-border-radius, 4px);
+    border-radius: var(--et-checkbox-option-border-radius, var(--et-radius-sm, 4px));
     transition:
       border-color var(--et-checkbox-option-transition-duration, 150ms) ease,
       background-color var(--et-checkbox-option-transition-duration, 150ms) ease,
@@ -39,7 +39,7 @@
   .et-checkbox-group-select-all-dash {
     inline-size: 10px;
     block-size: 2px;
-    border-radius: 1px;
+    border-radius: var(--et-radius-xs, 1px);
     background-color: var(--et-tone-on-fill, white);
   }
 

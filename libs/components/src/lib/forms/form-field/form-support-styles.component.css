@@ -55,8 +55,8 @@
   .et-form-support-warnings {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding-block-start: 4px;
+    gap: calc(var(--et-spacing, 0.4rem) * 0.5);
+    padding-block-start: calc(var(--et-spacing, 0.4rem) * 1);
     color: var(--et-tone-text, currentColor);
   }
 
@@ -69,7 +69,7 @@
   }
 
   .et-form-support-hint {
-    padding-block-start: 4px;
+    padding-block-start: calc(var(--et-spacing, 0.4rem) * 1);
     font-size: var(--et-form-support-hint-font-size);
     color: var(--et-surface-text-muted, currentColor);
 

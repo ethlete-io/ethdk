@@ -57,7 +57,7 @@
       position: relative;
       width: var(--et-switch-track-width);
       height: var(--et-switch-track-height);
-      border-radius: calc(var(--et-switch-track-height) / 2);
+      border-radius: var(--et-radius-full, calc(var(--et-switch-track-height) / 2));
       background-color: color-mix(
         in srgb,
         var(--et-surface-tint, var(--et-surface-text, currentColor)) 38%,
@@ -124,7 +124,7 @@
       inset-inline-start: calc((var(--et-switch-track-height) - var(--et-switch-thumb-size) + 4px) / 2);
       width: calc(var(--et-switch-thumb-size) - 4px);
       height: calc(var(--et-switch-thumb-size) - 4px);
-      border-radius: calc(var(--et-switch-thumb-size) / 2);
+      border-radius: var(--et-radius-full, calc(var(--et-switch-thumb-size) / 2));
       background-color: var(--et-surface-text-muted, currentColor);
     }
 

@@ -20,12 +20,12 @@
     &[data-label-mode='inline'] .et-form-field-label-area--inline {
       align-items: flex-start;
       margin-block: 0;
-      padding-block-start: var(--et-form-field-control-padding-block);
-      padding-inline-start: var(--et-form-field-control-padding-inline);
+      padding-block-start: var(--et-form-field-control-padding-block, calc(var(--et-spacing, 0.4rem) * 2));
+      padding-inline-start: var(--et-form-field-control-padding-inline, calc(var(--et-spacing, 0.4rem) * 3));
     }
 
     &[data-appearance='box'][data-label-mode='inline'] .et-form-field-label-area--inline {
-      margin-inline-end: calc(var(--et-form-field-control-affix-gap) * -1);
+      margin-inline-end: calc(var(--et-form-field-control-affix-gap, calc(var(--et-spacing, 0.4rem) * 2)) * -1);
     }
   }
 }

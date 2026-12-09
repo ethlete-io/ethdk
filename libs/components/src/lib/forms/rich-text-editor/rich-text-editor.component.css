@@ -36,7 +36,10 @@
       align-items: center;
       gap: var(--et-rich-text-editor-toolbar-gap);
       padding: var(--et-rich-text-editor-toolbar-padding);
-      padding-inline: calc(var(--et-form-field-control-padding-inline) - var(--et-rich-text-editor-toolbar-padding));
+      padding-inline: calc(
+        var(--et-form-field-control-padding-inline, calc(var(--et-spacing, 0.4rem) * 3)) -
+          var(--et-rich-text-editor-toolbar-padding)
+      );
       border-block-end: var(--et-form-field-control-border-width, 1px) solid
         color-mix(in srgb, currentColor 12%, transparent);
 
@@ -158,8 +161,8 @@
       display: block;
       flex: 1;
       min-inline-size: 0;
-      padding-block: var(--et-form-field-control-padding-block);
-      padding-inline: var(--et-form-field-control-padding-inline);
+      padding-block: var(--et-form-field-control-padding-block, calc(var(--et-spacing, 0.4rem) * 2));
+      padding-inline: var(--et-form-field-control-padding-inline, calc(var(--et-spacing, 0.4rem) * 3));
       min-block-size: var(--et-rich-text-editor-min-height);
       outline: none;
       color: inherit;

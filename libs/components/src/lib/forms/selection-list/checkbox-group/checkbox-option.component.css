@@ -11,12 +11,6 @@
     initial-value: 2px;
   }
 
-  @property --et-checkbox-option-border-radius {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 4px;
-  }
-
   @property --et-checkbox-option-transition-duration {
     syntax: '<time>';
     inherits: true;
@@ -29,16 +23,10 @@
     initial-value: 0.5;
   }
 
-  @property --et-checkbox-option-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 10px;
-  }
-
   et-checkbox-option {
     display: flex;
     align-items: flex-start;
-    gap: var(--et-checkbox-option-gap);
+    gap: var(--et-checkbox-option-gap, var(--_et-checkbox-option-gap, calc(var(--et-spacing, 0.4rem) * 2.5)));
     cursor: pointer;
 
     &[data-readonly] {
@@ -53,7 +41,7 @@
       flex-shrink: 0;
       inline-size: var(--et-checkbox-option-size);
       block-size: var(--et-checkbox-option-size);
-      border-radius: var(--et-checkbox-option-border-radius);
+      border-radius: var(--et-checkbox-option-border-radius, var(--et-radius-sm, 4px));
       border: var(--et-checkbox-option-border-width) solid
         var(
           --_et-control-border,
@@ -79,7 +67,7 @@
     .et-checkbox-option-content {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: calc(var(--et-spacing, 0.4rem) * 0.5);
       min-inline-size: 0;
     }
 

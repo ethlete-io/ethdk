@@ -1,6 +1,6 @@
 @layer components.sdk {
   et-form-field {
-    --_et-form-field-suffix-fade: 24px;
+    --_et-form-field-suffix-fade: calc(var(--et-spacing, 0.4rem) * 6);
 
     .et-form-field-busy-spinner {
       flex: none;
@@ -26,11 +26,13 @@
        control has to read it too, and the frame is what both of them inherit from. */
     .et-form-field-control-frame:has(> .et-form-field-suffix > :is(.et-input-clear, .et-form-field-busy-spinner)) {
       --_et-form-field-suffix-overlap: calc(
-        var(--et-form-field-affix-icon-size) + var(--et-form-field-control-affix-gap)
+        var(--et-form-field-affix-icon-size) +
+          var(--et-form-field-control-affix-gap, calc(var(--et-spacing, 0.4rem) * 2))
       );
 
       --_et-form-field-suffix-cover: calc(
-        var(--_et-form-field-suffix-overlap) - var(--et-form-field-control-affix-gap)
+        var(--_et-form-field-suffix-overlap) -
+          var(--et-form-field-control-affix-gap, calc(var(--et-spacing, 0.4rem) * 2))
       );
 
       --_et-form-field-suffix-mask-direction: to right;
@@ -63,7 +65,11 @@
         > .et-form-field-suffix > .et-form-field-busy-spinner
       ) {
       --_et-form-field-suffix-overlap: calc(
-        2 * (var(--et-form-field-affix-icon-size) + var(--et-form-field-control-affix-gap))
+        2 *
+          (
+            var(--et-form-field-affix-icon-size) +
+              var(--et-form-field-control-affix-gap, calc(var(--et-spacing, 0.4rem) * 2))
+          )
       );
     }
 

@@ -1,16 +1,4 @@
 @layer components.sdk {
-  @property --et-selection-card-padding {
-    syntax: '*';
-    inherits: true;
-    initial-value: 16px;
-  }
-
-  @property --et-selection-card-border-radius {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 10px;
-  }
-
   @property --et-selection-card-border-width {
     syntax: '<length>';
     inherits: true;
@@ -41,8 +29,8 @@
   .et-selection-card {
     justify-content: space-between;
     align-items: center;
-    padding: var(--et-selection-card-padding);
-    border-radius: var(--et-selection-card-border-radius);
+    padding: var(--et-selection-card-padding, calc(var(--et-spacing, 0.4rem) * 4));
+    border-radius: var(--et-selection-card-border-radius, var(--et-radius-xl, 10px));
     background-color: var(--et-surface-background, transparent);
     border: var(--et-selection-card-border-width) solid
       color-mix(in oklab, var(--et-surface-text, currentColor) 43%, var(--et-surface-background, transparent));

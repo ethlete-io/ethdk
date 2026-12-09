@@ -6,28 +6,10 @@
     --et-form-field-value-active-color: var(--et-surface-text, currentColor);
   }
 
-  @property --et-form-field-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 4px;
-  }
-
   @property --et-form-field-control-border-width {
     syntax: '<length>';
     inherits: true;
     initial-value: 1px;
-  }
-
-  @property --et-form-field-control-padding-block {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 8px;
-  }
-
-  @property --et-form-field-control-padding-inline {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 12px;
   }
 
   @property --et-form-field-control-font-size {
@@ -40,12 +22,6 @@
     syntax: '<number>';
     inherits: true;
     initial-value: 1.5;
-  }
-
-  @property --et-form-field-control-affix-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 8px;
   }
 
   @property --et-form-field-affix-icon-size {
@@ -70,12 +46,6 @@
     syntax: '<length>';
     inherits: true;
     initial-value: 14px;
-  }
-
-  @property --et-form-field-label-gap {
-    syntax: '<length>';
-    inherits: true;
-    initial-value: 12px;
   }
 
   @property --et-form-field-error-font-size {
@@ -105,21 +75,25 @@
   et-form-field {
     --_et-form-field-control-background: transparent;
     --_et-form-field-control-focus-ring: color-mix(in srgb, var(--et-tone-fill) 18%, transparent);
+    --_et-form-field-prefix-gap: var(--et-form-field-control-affix-gap, calc(var(--et-spacing, 0.4rem) * 2));
     --_et-form-field-floating-label-scale: 0.75;
     --_et-form-field-supporting-inset: var(
       --et-form-field-supporting-inset,
-      calc(var(--et-form-field-control-padding-inline) + var(--et-form-field-control-border-width))
+      calc(
+        var(--et-form-field-control-padding-inline, calc(var(--et-spacing, 0.4rem) * 3)) +
+          var(--et-form-field-control-border-width)
+      )
     );
 
     display: flex;
     flex-direction: column;
-    gap: var(--et-form-field-gap);
+    gap: var(--et-form-field-gap, calc(var(--et-spacing, 0.4rem) * 1));
     color: var(--et-surface-text, currentColor);
 
     .et-form-field-shell {
       display: flex;
       flex-direction: column;
-      gap: var(--et-form-field-gap);
+      gap: var(--et-form-field-gap, calc(var(--et-spacing, 0.4rem) * 1));
       min-inline-size: 0;
       overflow: visible;
     }
@@ -149,7 +123,7 @@
     &:where([data-label-position='start']) {
       display: grid;
       grid-template-columns: var(--et-form-field-label-column, auto) var(--et-form-field-control-column, minmax(0, 1fr));
-      column-gap: var(--et-form-field-label-gap);
+      column-gap: var(--et-form-field-label-gap, calc(var(--et-spacing, 0.4rem) * 3));
       align-items: center;
 
       .et-form-field-shell {
@@ -199,13 +173,16 @@
       display: flex;
       align-items: center;
       box-sizing: border-box;
-      gap: var(--et-form-field-control-affix-gap);
+      gap: var(--et-form-field-control-affix-gap, calc(var(--et-spacing, 0.4rem) * 2));
       min-inline-size: 0;
       min-block-size: var(--et-form-field-control-min-height);
-      padding-block: var(--et-form-field-control-padding-block);
-      padding-inline: var(--et-form-field-control-padding-inline);
+      padding-block: var(--et-form-field-control-padding-block, calc(var(--et-spacing, 0.4rem) * 2));
+      padding-inline: var(--et-form-field-control-padding-inline, calc(var(--et-spacing, 0.4rem) * 3));
       border: var(--et-form-field-control-border-width) solid var(--et-surface-border, currentColor);
-      border-radius: var(--et-form-field-control-border-radius, var(--_et-form-field-control-border-radius, 4px));
+      border-radius: var(
+        --et-form-field-control-border-radius,
+        var(--_et-form-field-control-border-radius, var(--et-radius-sm, 4px))
+      );
       background: var(--_et-form-field-control-background);
       font-size: var(--et-form-field-control-font-size);
       line-height: var(--et-form-field-control-line-height);
@@ -222,7 +199,7 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      gap: var(--et-form-field-control-affix-gap);
+      gap: var(--et-form-field-control-affix-gap, calc(var(--et-spacing, 0.4rem) * 2));
       color: var(--et-surface-text-muted, currentColor);
       pointer-events: none;
       transition: color 150ms ease;
@@ -303,7 +280,7 @@
     .et-form-field-support-row {
       display: flex;
       align-items: flex-start;
-      gap: var(--et-form-field-support-gap, 0.8rem);
+      gap: var(--et-form-field-support-gap, calc(var(--et-spacing, 0.4rem) * 2));
     }
 
     .et-form-field-support-stack {
@@ -332,7 +309,7 @@
     .et-form-field-errors {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: calc(var(--et-spacing, 0.4rem) * 0.5);
       font-size: var(--et-form-field-error-font-size);
       color: var(--et-tone-text);
       padding-inline-start: var(--_et-form-field-supporting-inset);
@@ -341,7 +318,7 @@
     .et-form-field-warnings {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: calc(var(--et-spacing, 0.4rem) * 0.5);
       font-size: var(--et-form-field-warning-font-size);
       color: var(--et-tone-text);
       padding-inline-start: var(--_et-form-field-supporting-inset);
