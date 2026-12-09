@@ -66,12 +66,20 @@ const scrollerOf = (element: HTMLElement) => {
 };
 
 /** The px from `cell`'s content start to the end of `scroller`'s content box, whatever is scrolled. */
-const widthLeftIn = (scroller: HTMLElement, cell: HTMLElement) => {
+const widthLeftIn = ({
+  scroller,
+  cell,
+  start = cell,
+}: {
+  scroller: HTMLElement;
+  cell: HTMLElement;
+  start?: HTMLElement;
+}) => {
   const scrollerStyle = getComputedStyle(scroller);
   const cellStyle = getComputedStyle(cell);
   const contentEnd = scroller.clientWidth - parseFloat(scrollerStyle.paddingRight);
   const cellStart =
-    cell.getBoundingClientRect().left -
+    start.getBoundingClientRect().left -
     scroller.getBoundingClientRect().left -
     scroller.clientLeft +
     scroller.scrollLeft +
@@ -180,27 +188,27 @@ const sameEntries = (a: string[], b: string[]) =>
       }
     </div>
     <div
-      [class.overflow-clip]="cropPending()"
+      [class.overflow-clip]="cropPending() || (fitToRow() && (scaledView()?.scale ?? 1) < 1)"
       [style.visibility]="cropPending() ? 'hidden' : null"
-      [style.width.px]="cropView()?.outerWidth"
-      [style.height.px]="cropPending() ? 0 : cropView()?.outerHeight"
+      [style.width.px]="scaledView()?.outerWidth"
+      [style.height.px]="cropPending() ? 0 : scaledView()?.outerHeight"
       class="self-start"
     >
       <div
-        [style.padding.px]="cropView() ? CROP_MARGIN : null"
-        [style.scale]="cropView()?.scale"
-        [class.origin-top-left]="cropView()"
+        [style.padding.px]="cropBox() ? CROP_MARGIN : null"
+        [style.scale]="scaledView()?.scale"
+        [class.origin-top-left]="scaledView()"
         class="w-max"
       >
         <div
-          [class.overflow-clip]="cropView()"
-          [style.width.px]="cropView()?.box?.width"
-          [style.height.px]="cropView()?.box?.height"
-          [attr.data-part-crop]="cropView() ? '' : null"
+          [class.overflow-clip]="cropBox()"
+          [style.width.px]="cropBox()?.width"
+          [style.height.px]="cropBox()?.height"
+          [attr.data-part-crop]="cropBox() ? '' : null"
         >
           <div
             #frame
-            [style.translate]="cropView() ? -cropView()!.box.left + 'px ' + -cropView()!.box.top + 'px' : null"
+            [style.translate]="cropBox() ? -cropBox()!.left + 'px ' + -cropBox()!.top + 'px' : null"
             [attr.data-sk-sdk]="usesProductSdk() ? 'product' : null"
             [attr.data-sk-sketch]="sketchKey()"
             [class.w-fit]="frameWidth() === null"
@@ -348,6 +356,7 @@ export class DirectionCellComponent {
   public piece = input<string | null>(null);
   /** Draws the direction in a container this wide, for its `@container` rules; null fits the frame to the drawing. */
   public frameWidth = input<number | null>(null);
+  public fitToRow = input(false, { transform: booleanAttribute });
   /** The screen height of the width: the frame is at least this tall and a dashed line marks the screen end. */
   public frameHeight = input<number | null>(null);
   public headless = input(false, { transform: booleanAttribute });
@@ -394,16 +403,19 @@ export class DirectionCellComponent {
   protected readonly CROP_MARGIN = CROP_MARGIN;
   protected readonly CUT_EDGE_WIDTH = CUT_EDGE_WIDTH;
   private stageWidth = signal<number | null>(null);
-  private cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart()) : null));
-  protected cropView = computed(() => {
+  private measuredFrameSize = signal<ResizeObserverSize | null>(null);
+  protected cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart()) : null));
+  protected scaledView = computed(() => {
     const box = this.cropBox();
-    if (!box) return null;
+    const frame = this.measuredFrameSize();
+    const width = box ? box.width + 2 * CROP_MARGIN : frame?.inlineSize;
+    const height = box ? box.height + 2 * CROP_MARGIN : frame?.blockSize;
+    if (!width || height === undefined) return null;
 
-    const width = box.width + 2 * CROP_MARGIN;
-    const height = box.height + 2 * CROP_MARGIN;
     const scale = Math.min(1, (this.stageWidth() ?? width) / width);
+    if (!box && (!this.fitToRow() || scale === 1)) return null;
 
-    return { box, scale, outerWidth: width * scale, outerHeight: height * scale };
+    return { scale, outerWidth: width * scale, outerHeight: height * scale };
   });
   protected switchFailures = signal<string[]>([]);
   private measuredLayout = signal(false);
@@ -538,13 +550,20 @@ export class DirectionCellComponent {
     effect((onCleanup) => {
       const host = this.elementRef.nativeElement;
       const scroller = scrollerOf(host);
-      if (!this.crop() || !scroller || !host.parentElement) return;
+      const row = host.parentElement;
+      const fitToRow = this.fitToRow();
+      if ((!this.crop() && !fitToRow) || !scroller || !row) return;
 
-      const fit = () => this.stageWidth.set(widthLeftIn(scroller, host));
-      // eslint-disable-next-line ethlete/no-native-observers -- one observer per cropped cell, on its scroller and row only
-      const observer = new ResizeObserver(fit);
+      const frame = fitToRow ? this.frame()?.nativeElement : undefined;
+      // eslint-disable-next-line ethlete/no-native-observers -- a single observer measures both the stage and the unscaled frame
+      const observer = new ResizeObserver((entries) => {
+        this.stageWidth.set(Math.max(0, widthLeftIn({ scroller, cell: host, start: fitToRow ? row : host })));
+        const frameSize = entries.find(({ target }) => target === frame)?.borderBoxSize[0];
+        if (frameSize) this.measuredFrameSize.set(frameSize);
+      });
       observer.observe(scroller);
-      observer.observe(host.parentElement);
+      observer.observe(row);
+      if (frame) observer.observe(frame);
       onCleanup(() => observer.disconnect());
     });
 

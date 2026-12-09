@@ -529,7 +529,18 @@ export default class LabelBoard {}
       await expect(after).not.toContainText('Teil');
       for (const cell of [before, after]) {
         const root = cell.locator('[data-direction-root] > :not(style)');
-        expect((await root.boundingBox()).width, `${part} ${width}: drawn at the product width`).toBe(width);
+        expect(await root.evaluate((el) => el.offsetWidth), `${part} ${width}: drawn at the product width`).toBe(width);
+        if (width === 1440) {
+          await expect
+            .poll(
+              async () => {
+                const { x, width: visibleWidth } = await cell.locator('[data-sk-frame]').boundingBox();
+                return x + visibleWidth;
+              },
+              { message: `${part} ${width}: the full frame fits in the viewport` },
+            )
+            .toBeLessThanOrEqual(page.viewportSize().width);
+        }
         await expect(cell.locator('[data-direction-clipped]')).toHaveCount(0);
         await expect(cell.locator('[data-clipped-outline]')).toHaveCount(0);
       }
@@ -551,6 +562,14 @@ export default class LabelBoard {}
     }
   }
   const card = page.locator('[data-user-pair="components/card"]');
+  await expect
+    .poll(() =>
+      card.evaluate((el) => {
+        const stage = el.closest('.overflow-auto');
+        return stage.scrollWidth - stage.clientWidth;
+      }),
+    )
+    .toBe(0);
   await card.locator('[data-switch="wide"]').getByRole('button', { name: 'true' }).click();
   await expect(card.locator('[data-pair-before] [data-wide]')).toHaveCount(2);
   await expect(card.locator('[data-pair-after] [data-wide]')).toHaveCount(2);
@@ -591,7 +610,8 @@ document.head.append(style);
   await server.listen();
   const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
   browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
+  const viewport = runs(partsCase) ? { width: 1600, height: 1000 } : { width: 1400, height: 900 };
+  const page = await browser.newPage({ viewport, locale: 'de-DE' });
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   if (runs(noteCase)) {

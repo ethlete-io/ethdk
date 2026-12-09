@@ -498,7 +498,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                         })
                       "
                     />
-                  } @else {
+                  } @else if (!(sketch.status === 'ready' && sketch.change?.parts.length && pairs.length)) {
                     <div class="flex items-start gap-space-2">
                       @if (before && last) {
                         <et-direction-cell

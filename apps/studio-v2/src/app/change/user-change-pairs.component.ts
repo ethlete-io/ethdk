@@ -79,6 +79,7 @@ const NO_PICKS: SwitchValues = {};
                     [sharedValues]="picksOf(pair.part)"
                     [attr.data-pair-width]="width"
                     (switchesShown)="show(pair.part, { before: $event })"
+                    fitToRow
                     data-pair-before
                   />
                 }
@@ -90,6 +91,7 @@ const NO_PICKS: SwitchValues = {};
                   [sharedValues]="picksOf(pair.part)"
                   [attr.data-pair-width]="width"
                   (switchesShown)="show(pair.part, { after: $event })"
+                  fitToRow
                   data-pair-after
                 />
               </div>
