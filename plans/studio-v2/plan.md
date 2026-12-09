@@ -44,6 +44,10 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Device simulation for a page (Tom 08.12., later): a real device frame and browser, for example iOS Safari on a
   foldable phone, outer and inner screen, portrait and landscape.
 - Suspect, not reproduced in 8 cases (s5h, 08.12.): on tomflix-flow the typography cells kept system fonts after an edit to a ready direction until a hard reload. Reopen when Tom sees it again.
+- Flow 07 B2 pair view (f7b2, 09.12.): the vorher and nachher columns do not line up; each picture repeats the same case caption under vorher and nachher; `rebuild --publish` captures 65 pairs in about 3 min in the foreground; recordStudioUrl now writes localhost for a ::1 server, with no bite.
+- Headless runs (f9v, 09.12.): a live agent ran a blocking `wait` after `wait --once` and stalled the run 27 min. CLI help and the agent prompt could say `wait --once` for headless runs; for now each run brief says it.
+- Flow 04 "allein" (f4e2, 09.12.): a piece with a required input that no switch sets shows an error in the alone cell.
+- Flow 09 run (f9w, 09.12.): the agent CLI fails from a direction folder ("No product tomflix in <dir>/.ethlete/design"), only the project root works; the merged logo has no size input, so ready refused the header as cut off and the agent used `zoom: 0.17`; the agent's editor says "Cannot find module '@design/foundations/logo'" while Studio renders it; after the discard, the unpicked directions b and c still show the capsule.
 - Product web fonts: the font command and the reload (090c45a3fd) are not checked in Electron yet.
 - Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
 - Flow 03 ready view: under the before/after pair, the round block repeats the same pair once more (typography edit, 08.12.).
