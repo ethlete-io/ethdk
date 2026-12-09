@@ -18,6 +18,7 @@ const workOutCase = 'the worked-out direction shows each user then the part alon
 const readyPairsCase = 'the ready view shows every user before and after the change';
 const alonePieceCase = 'allein renders the imported piece with the switches';
 const mergeCase = 'one merge refreshes every open user view';
+const reloadCase = 'a design reload keeps every cell of an open part view';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
@@ -30,6 +31,7 @@ if (
     alonePieceCase,
     readyPairsCase,
     mergeCase,
+    reloadCase,
   ].includes(values.case)
 )
   throw new Error(`Unknown Flow 04 case: ${values.case}`);
@@ -566,6 +568,39 @@ const playMergeRefresh = (kept) => async (page, base) => {
   for (const view of new Set(views.map((entry) => entry.view))) await view.close();
 };
 
+const playReloadKeepsCells = (kept) => async (page, base) => {
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const cells = 'et-direction-cell, et-part-matrix';
+  for (const opened of [kept[0], part]) {
+    const label = `${kept.length} user(s), ${opened}`;
+    await page.goto(base);
+    await page.locator(`nav button[aria-label^="${opened} · "]`).click();
+    await expect(page.locator(`${cells} >> nth=0`), `${label}: opens with its cells`).toBeVisible();
+    await page.waitForTimeout(500);
+    const shown = await page.locator(cells).count();
+    await page.evaluate((selector) => {
+      const counts = [];
+      const log = () => counts.push(document.querySelectorAll(selector).length);
+      new MutationObserver(log).observe(document.body, { childList: true, subtree: true });
+      const frame = () => {
+        log();
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+      Object.assign(window, { ɵcellCounts: counts });
+    }, cells);
+    const reloaded = page.waitForResponse((response) => response.url().includes('/api/part-cases'));
+    writeFileSync(mergedFile, readFileSync(mergedFile, 'utf8'));
+    await reloaded;
+    await page.waitForTimeout(1000);
+    const counts = await page.evaluate(() => window.ɵcellCounts);
+    console.log(`${label}: ${shown} cells, during the reload ${[...new Set(counts)].join(' -> ')}`);
+    assert.equal(Math.min(...counts), shown, `${label}: the reload keeps all ${shown} cells`);
+    if (process.env['STUDIO_V2_FLOW04_SHOT'] && opened === kept[0])
+      await page.screenshot({ path: process.env['STUDIO_V2_FLOW04_SHOT'] });
+  }
+};
+
 const runs = [
   ...(!values.case || values.case === usersFirstCase ? [{ name: usersFirstCase, play: playUsersFirst }] : []),
   ...(!values.case || values.case === sharedChangeCase
@@ -617,6 +652,7 @@ const runs = [
         { name: `${mergeCase} (one)`, play: playMergeRefresh([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
+  ...(!values.case || values.case === reloadCase ? [{ name: reloadCase, play: playReloadKeepsCells(users) }] : []),
 ];
 
 process.env['STUDIO_V2_SDK'] = '';

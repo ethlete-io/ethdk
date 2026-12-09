@@ -447,7 +447,7 @@ export class AppComponent {
 
   protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.selectedKey()) ?? null);
 
-  private partCases = httpResource<PartCasesReply | null>(() => {
+  private partCasesUrl = computed(() => {
     const part = this.selectedPart();
     if (!part) return undefined;
 
@@ -464,13 +464,22 @@ export class AppComponent {
     return `/api/part-cases?${query}`;
   });
 
+  private partCases = httpResource<PartCasesReply | null>(() => this.partCasesUrl());
+
+  private selectedPartCases = computed(() => {
+    const part = this.selectedPart();
+    const data = this.partCases.hasValue() ? this.partCases.value() : undefined;
+
+    return data === null || (part && data && data.product === part.product && data.part === part.part)
+      ? data
+      : undefined;
+  });
+
   protected matrix = computed(() => {
     const part = this.selectedPart();
-    const data = this.partCases.hasValue() ? this.partCases.value() : null;
+    const data = this.selectedPartCases();
 
-    return part && data?.cases.length && data.product === part.product && data.part === part.part
-      ? { data, direction: partDirectionOf(part) }
-      : null;
+    return part && data?.cases.length ? { data, direction: partDirectionOf(part) } : null;
   });
 
   protected partNotes = computed(() => {
@@ -520,7 +529,9 @@ export class AppComponent {
   protected standalonePartDirection = computed(() => {
     const part = this.selectedPart();
 
-    return part && !this.partCases.isLoading() && !this.matrix() && this.selectedPartUsers()?.length === 0
+    const casesKnown = this.selectedPartCases() !== undefined || this.partCases.status() === 'error';
+
+    return part && casesKnown && !this.matrix() && this.selectedPartUsers()?.length === 0
       ? partDirectionOf(part)
       : null;
   });
