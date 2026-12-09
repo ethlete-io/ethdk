@@ -136,7 +136,7 @@ export type PartSummary = {
   discarded: { name: string; reason: string }[];
   parent: string | null;
 };
-export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };
+export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };
 
 const sketchIdsOf = (designRoot: string, product: string) => {
   const sketchesRoot = join(designRoot, product, 'sketches');
@@ -433,7 +433,13 @@ export const readDesign = (
       )
     : [];
 
+  const configFile = join(designRoot, 'config.json');
+  const configured = existsSync(configFile)
+    ? Object.keys(readJson<{ products?: Record<string, unknown> }>(configFile).products ?? {})
+    : [];
+
   return {
+    products: [...new Set([...products, ...configured])].filter((product) => !sdkRoot || product !== SDK_PRODUCT),
     sketches: [
       ...products.flatMap((product) =>
         sketchesOf(designRoot, product, () => productThemeImportsOf(designRoot, product), progress),

@@ -123,3 +123,13 @@ test('the SDK checkout is a second root: its v2 sketches are product sdk, its v1
   assert.deepEqual(design.parts, []);
   assert.deepEqual(readDesign(projectRoot).sketches, []);
 });
+
+test('a product named only in config.json is listed without a sketch or part', (t) => {
+  const { projectRoot, sdkRoot } = sdkFixtureOf(t);
+  writeFileSync(
+    join(projectRoot, '.ethlete', 'design', 'config.json'),
+    JSON.stringify({ products: { blog: { base: '@ethlete/components' } } }),
+  );
+
+  assert.deepEqual(readDesign(projectRoot, undefined, sdkRoot).products, ['tomflix', 'blog']);
+});

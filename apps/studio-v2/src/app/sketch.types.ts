@@ -83,4 +83,4 @@ export type PartSummary = {
   parent: string | null;
 };
 
-export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };
+export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };

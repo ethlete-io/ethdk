@@ -133,6 +133,8 @@ const partDirectionOf = (part: PartSummary): DirectionSummary => ({
 
 type ActionReply = { ok: boolean; reason?: string };
 
+const EMPTY_PRODUCT_KEY = 'empty:';
+
 type StudioDesign = Omit<DesignSummary, 'sketches'> & { sketches: StudioSketch[] };
 
 type StudioSketch = SketchSummary & { rebuildUsers?: UserChangePair[] };
@@ -611,6 +613,14 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 />
               }
             }
+          } @else if (emptyProduct(); as product) {
+            <section class="flex max-w-2xl flex-col gap-space-2" data-empty-product>
+              <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ product }} hat noch nichts</h2>
+              <p class="m-0 text-ui-sm text-et-surface-text-muted">
+                Erster Schritt: Sag dem Design-Agenten im Terminal, was du für {{ product }} bauen willst. Er beginnt
+                mit der Typografie (foundations/typography); die Skizze erscheint dann hier links.
+              </p>
+            </section>
           }
         </div>
       </div>
@@ -672,7 +682,10 @@ export class AppComponent {
   private consumers = computed(() => this.partCatalogue.value()?.consumers ?? []);
 
   protected products = computed(() => [
-    ...new Set([...this.sketches(), ...this.parts()].map((entry) => entry.product)),
+    ...new Set([
+      ...(this.design.value()?.products ?? []),
+      ...[...this.sketches(), ...this.parts()].map((entry) => entry.product),
+    ]),
   ]);
 
   public selectedSketch = computed(() => {
@@ -705,6 +718,13 @@ export class AppComponent {
   });
 
   protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.selectedKey()) ?? null);
+
+  protected emptyProduct = computed(() => {
+    if (this.selectedSketch() || this.selectedPart()) return null;
+    const key = this.selectedKey();
+
+    return key?.startsWith(EMPTY_PRODUCT_KEY) ? key.slice(EMPTY_PRODUCT_KEY.length) : (this.products()[0] ?? null);
+  });
 
   private partCasesUrl = computed(() => {
     const part = this.selectedPart();
@@ -797,7 +817,9 @@ export class AppComponent {
 
   protected standalonePartWidths = computed(() => widthColumnsOf(this.selectedPartCases()?.widths ?? []));
 
-  protected product = computed(() => (this.selectedSketch() ?? this.selectedPart())?.product ?? '');
+  protected product = computed(
+    () => (this.selectedSketch() ?? this.selectedPart())?.product ?? this.emptyProduct() ?? '',
+  );
 
   protected tree = computed<SketchTreeGroup[]>(() =>
     this.products().map((product) => {
@@ -882,8 +904,7 @@ export class AppComponent {
       this.sketches().find((sketch) => sketch.product === product) ??
       this.parts().find((part) => part.product === product);
 
-    if (!first) return;
-    this.select('id' in first ? keyOf(first) : partKeyOf(first));
+    this.select(first ? ('id' in first ? keyOf(first) : partKeyOf(first)) : `${EMPTY_PRODUCT_KEY}${product}`);
   }
 
   protected changeOf(part: PartSummary) {
