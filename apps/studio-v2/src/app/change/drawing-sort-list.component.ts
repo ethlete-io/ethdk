@@ -46,7 +46,7 @@ type DrawingSortReply = {
             >
               <span class="text-et-surface-text">{{ row.drawing.label }}</span>
               @if (row.drawing.width; as width) {
-                <span class="text-ui-xs text-et-surface-text-muted">{{ width.name }} · {{ width.width }} px</span>
+                <span class="text-ui-xs text-et-surface-text-muted">{{ width.width }} px</span>
               }
               <span [class]="row.destination ? 'text-et-surface-text' : 'text-et-surface-text-muted italic'">
                 {{ row.text }}

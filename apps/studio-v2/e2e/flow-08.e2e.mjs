@@ -209,6 +209,7 @@ const checkDrawingSortList = async (url) => {
     const sorted = tab.locator('[data-drawing-sort="empty-phone"]');
     await sorted.filter({ hasText: 'Schalter films = 0' }).waitFor();
     assert.equal(await sorted.getAttribute('data-unsorted'), null, 'the sorted drawing is no longer unsorted');
+    assert.equal((await sorted.innerText()).match(/phone|390/g)?.join(' '), 'phone 390', 'a row names its width once');
     assert.equal(await tab.locator('[data-drawing-sort][data-unsorted]').count(), 5);
   } finally {
     await browser.close();
