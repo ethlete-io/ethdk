@@ -98,3 +98,24 @@ export const unusedRestylesOf = (parts: readonly PartSource[]): UnusedRestyle[] 
       .filter(({ selector, className }) => selector.startsWith('[') && !used.has(className))
       .map(({ selector }) => ({ part, selector }));
   });
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+
+/**
+ * The source with every rule of `selectors` removed, including their state variants such as `[et-button].fine:hover`.
+ * A rule that keeps other selectors keeps its body.
+ */
+export const withoutRestyles = (source: string, selectors: readonly string[]) => {
+  const dropped = new RegExp(`^(?:${selectors.map(escaped).join('|')})(?![\\w-])`, 'u');
+
+  return cssOf(source).reduce((result, css) => {
+    const cleaned = css.replace(/(\s*)([^{}]+)\{([^{}]*)\}/gu, (rule, space: string, list: string, body: string) => {
+      const kept = list.split(',').filter((selector) => !dropped.test(selector.trim()));
+      if (kept.length === list.split(',').length) return rule;
+
+      return kept.length ? `${space}${kept.map((selector) => selector.trim()).join(', ')} {${body}}` : '';
+    });
+
+    return cleaned === css ? result : result.replace(css, cleaned);
+  }, source);
+};

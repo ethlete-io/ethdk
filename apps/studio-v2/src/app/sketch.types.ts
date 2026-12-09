@@ -72,7 +72,12 @@ export type SketchSummary = {
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: 'work-out' | 'three-directions' | null;
   wayOpen: boolean;
-  change: { part: string; entry: string | null; notes: string[] } | null;
+  change: {
+    part: string;
+    entry: string | null;
+    notes: string[];
+    parts: { part: string; direction: string }[];
+  } | null;
   waitsFor: { product: string; sketch: string } | null;
   /** Why Mergen waits for the agent: the sub-sketches a picked page still needs. */
   awaits: string | null;

@@ -53,7 +53,13 @@ export type SketchJson = {
   mode?: SubSketchMode;
   /** Set when `edit` chose work-out itself: once a is ready, Tom may still keep it or ask for three directions. */
   wayOpen?: true;
-  change?: { part: string; notes: string[]; containers?: { user: string; width: number | null }[] };
+  change?: {
+    part: string;
+    notes: string[];
+    containers?: { user: string; width: number | null }[];
+    /** A change of several merged parts at once: each part's after is the direction folder named beside it. */
+    parts?: ChangedPart[];
+  };
   scope?: SketchScope;
   /** The two inputs a scoped work-out lays its cases out on; `@theme` names the theme axis. */
   axes?: { rows: string; columns?: string };
@@ -62,6 +68,8 @@ export type SketchJson = {
   sdkMerged?: { sketch: string; target: string; at: string };
   discarded?: { name: string; reason: string; at: string }[];
 };
+
+export type ChangedPart = { part: string; direction: string };
 
 export type SubSketchMode = 'work-out' | 'three-directions';
 
@@ -898,17 +906,109 @@ const scopedMergeUserUpdates = ({
 };
 
 /** Merges the picked direction into the part. A scoped rebuild replaces the matrix and updates its Studio placements. */
-export const mergeSketch = (options: {
+type MergeOptions = {
   designRoot: string;
   product: string;
   sketch: string;
   isRed: (direction: string) => boolean;
   write: OwnWrite;
-}): ActionResult => {
+};
+
+type PartsWrite = { part: string; direction: string; from: string; to: string; board: string | undefined };
+
+const partsWritesOf = (options: MergeOptions, json: SketchJson, parts: ChangedPart[]) => {
+  const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
+  const productDir = join(options.designRoot, options.product);
+  const merged = readJson<Record<string, unknown>>(join(productDir, 'merged.json'));
+  const keys = directionKeysOf(sketchDir, json);
+
+  return parts.map(({ part, direction }): PartsWrite => {
+    const from = join(sketchDir, direction);
+    const to = join(productDir, part);
+
+    if (!keys.includes(direction)) throw new Error(`Richtung ${direction} für ${part} fehlt.`);
+    if (!Object.hasOwn(merged, part)) throw new Error(`${part} ist nicht mehr gemergt.`);
+    readFileSync(join(from, 'direction.component.ts'), 'utf8');
+
+    return {
+      part,
+      direction,
+      from,
+      to,
+      board: boardSelectorOf(readFileSync(join(to, 'direction.component.ts'), 'utf8')),
+    };
+  });
+};
+
+/** Merges a change of several parts: every part takes its direction, or, when one cannot be read, none does. */
+const mergeChangedParts = (options: MergeOptions, json: SketchJson, parts: ChangedPart[]): ActionResult => {
+  if (json.status !== 'ready') return refuse('Erst mergen, wenn der Sketch ready ist.');
+
+  const red = parts.find(({ direction }) => options.isRed(direction));
+  if (red) return refuse(`Richtung ${red.direction} (${red.part}) lässt sich nicht übersetzen.`);
+
+  let writes: PartsWrite[];
+  try {
+    writes = partsWritesOf(options, json, parts);
+  } catch (error) {
+    return refuse(`Nichts gemergt: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  const productDir = join(options.designRoot, options.product);
+  const mergedFile = join(productDir, 'merged.json');
+  const merged = readJson<Record<string, unknown>>(mergedFile);
+  const notes = openNotesOf(options.designRoot, options.product, json);
+  const at = new Date().toISOString();
+
+  for (const { part, from, to, board } of writes) {
+    rmSync(to, { recursive: true, force: true });
+    mkdirSync(to, { recursive: true });
+    cpSync(from, to, { recursive: true });
+    const file = join(to, 'direction.component.ts');
+    if (board) writeFileSync(file, withBoardSelector(readFileSync(file, 'utf8'), board));
+    if (!exportsThemes(readFileSync(file, 'utf8')))
+      writeNamedPiece(options.product, { part, file, importPath: partImportPathOf(part), exports: [] });
+  }
+  options.write(
+    mergedFile,
+    jsonText({
+      ...merged,
+      ...Object.fromEntries(
+        writes.map(({ part, direction, to }) => {
+          const previous = merged[part];
+
+          return [
+            part,
+            {
+              ...(typeof previous === 'object' ? previous : {}),
+              hash: partHashOf(to),
+              variant: direction,
+              round: roundOf(json, direction),
+              decidedBy: 'user',
+              at,
+              changedAt: at,
+            },
+          ];
+        }),
+      ),
+    }),
+  );
+  for (const { id, note } of notes)
+    options.write(
+      join(notesDirOf(options.designRoot, options.product), `${id}.json`),
+      jsonText({ ...note, addressed: { by: 'user', reason: 'merge', addressedAt: at } }),
+    );
+  rmSync(sketchDirOf(options.designRoot, options.product, options.sketch), { recursive: true, force: true });
+
+  return { ok: true };
+};
+
+export const mergeSketch = (options: MergeOptions): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
   const target = found?.json.target;
 
   if (!found || !target) return refuse('Diesen Sketch gibt es nicht.');
+  if (found.json.change?.parts?.length) return mergeChangedParts(options, found.json, found.json.change.parts);
 
   const { json } = found;
   const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);

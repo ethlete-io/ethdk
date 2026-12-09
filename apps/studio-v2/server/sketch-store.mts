@@ -117,7 +117,12 @@ export type SketchSummary = {
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
   wayOpen: boolean;
-  change: { part: string; entry: string | null; notes: string[] } | null;
+  change: {
+    part: string;
+    entry: string | null;
+    notes: string[];
+    parts: { part: string; direction: string }[];
+  } | null;
   waitsFor: { product: string; sketch: string } | null;
   awaits: string | null;
   notes: NoteSummary[];
@@ -278,6 +283,7 @@ const changeOf = (designRoot: string, product: string, change: NonNullable<Sketc
     part: change.part,
     entry: existsSync(entry) ? entry : null,
     notes: change.notes.flatMap((id) => texts.get(id) ?? []),
+    parts: change.parts ?? [],
   };
 };
 
@@ -985,7 +991,9 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     action('/api/merge', ({ product, sketch }) => {
       const designRoot = rootOf(product);
       const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
-      const part = existsSync(sketchFile) ? readJson<SketchJson>(sketchFile).target?.split('@')[0] : undefined;
+      const json = existsSync(sketchFile) ? readJson<SketchJson>(sketchFile) : undefined;
+      const changedParts = json?.change?.parts?.map((entry) => entry.part) ?? [];
+      const part = changedParts.length ? undefined : json?.target?.split('@')[0];
       const pending = part ? beforeMergeOf(designRoot, product, sketch) : null;
       const result = mergeSketch({
         designRoot,
@@ -1010,6 +1018,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
           return { ok: true, hints };
         }
       } else if (pending) rmSync(join(pending.before, '..'), { recursive: true, force: true });
+      if (result.ok) for (const changed of changedParts) markUsersChecking(designRoot, product, changed, write);
 
       return result;
     });
