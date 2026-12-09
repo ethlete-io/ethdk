@@ -301,6 +301,17 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                     (note)="writeNote(sketch, { direction: after.key, text: $event.text, point: $event.point })"
                     (settle)="comparedKey.set($event)"
                   />
+                  @let readyFan = axisFanOf(sketch);
+                  @if (readyFan && !readyFan.scope) {
+                    <et-axis-grid
+                      [direction]="after"
+                      [sketchKey]="sketch.product + '/' + sketch.id"
+                      [widths]="readyFan.widths"
+                      [axes]="sketch.axes"
+                      (axesChange)="pickAxes(sketch, $event)"
+                      data-ready-fan
+                    />
+                  }
                 }
               </section>
             }
@@ -350,12 +361,14 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   </div>
                   @let skipped = unchosenDirections(sketch, round.key);
                   @let grid = roundGridOf(sketch, round.key);
-                  @if (sketch.scope && sketch.mode === 'work-out') {
+                  @let fan = axisFanOf(sketch);
+                  @if (fan) {
                     @for (direction of keptDirections(sketch, round.key); track direction.key) {
                       <et-axis-grid
                         [direction]="direction"
                         [sketchKey]="sketch.product + '/' + sketch.id"
-                        [scope]="sketch.scope"
+                        [scope]="fan.scope"
+                        [widths]="fan.widths"
                         [axes]="sketch.axes"
                         (axesChange)="pickAxes(sketch, $event)"
                       />
@@ -893,7 +906,16 @@ export class AppComponent {
     if (axes) this.act({ url: '/api/axes', sketch, body: axes });
   }
 
+  protected axisFanOf(sketch: SketchSummary) {
+    if (sketch.mode !== 'work-out') return null;
+    if (sketch.scope) return { scope: sketch.scope, widths: [] };
+
+    return sketch.change && sketch.widths.length > 1 ? { scope: null, widths: sketch.widths } : null;
+  }
+
   protected roundGridOf(sketch: SketchSummary, round: string) {
+    if (this.axisFanOf(sketch)) return null;
+
     const directions = this.keptDirections(sketch, round);
     const users = sketch.change ? directions.find((direction) => direction.users?.length)?.users : undefined;
 

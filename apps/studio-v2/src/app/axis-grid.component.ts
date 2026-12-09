@@ -84,12 +84,17 @@ export class AxisGridComponent {
   /** The picked axes; null starts with the width alone, else the first input as rows and the theme as columns. */
   public axes = model<AxisPick | null>(null);
 
-  protected loaded = resource({
-    params: () => {
+  private source = computed(
+    () => {
       const { entry, host, themes } = this.direction();
 
       return entry ? { entry, host: host ?? null, changedAt: 0, productThemes: themes } : undefined;
     },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+
+  protected loaded = resource({
+    params: () => this.source(),
     loader: ({ params }) => loadDirection(params, this.parentInjector),
   });
 

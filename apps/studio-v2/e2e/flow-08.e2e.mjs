@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { pageDrawingsOf } from '../server/page-drawings.mts';
 import { designRootOf, readJson } from '../server/sketch-actions.mts';
 
 const leavesFirstCase = 'a sub-sketch under the open page change merges first, alone';
 const matrixWidthsCase = 'the merged page matrix draws each column in its product width';
+const fanCase = 'a page change work-out fans one axis, the product width by default';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![leavesFirstCase, matrixWidthsCase].includes(values.case))
+if (values.case && ![leavesFirstCase, matrixWidthsCase, fanCase].includes(values.case))
   throw new Error(`Unknown Flow 08 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 const presets = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
@@ -25,6 +26,7 @@ const matrixCells = {
 const product = 'tomflix';
 const page = 'pages/catalog';
 const pageSketch = 'pages-catalog';
+const pageStates = ['start', 'empty', 'error'];
 const leaf = 'components/filter-bar';
 const leafSketch = 'components-filter-bar';
 const childRefusal = 'Erst die Teile mergen';
@@ -213,6 +215,61 @@ const checkDrawingSortList = async (url) => {
   }
 };
 
+const checkFanCells = async (fan) => {
+  const frames = fan.locator('[data-sk-frame]');
+  await frames.nth(1).locator('[data-direction-root]').waitFor();
+  await expect
+    .poll(() => frames.evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().width))))
+    .toEqual([presets.phone.width, presets.desktop.width]);
+};
+
+const playFan = async (url) => {
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 2000, height: 1200 }, locale: 'de-DE' });
+    const errors = [];
+    tab.on('pageerror', (error) => errors.push(String(error)));
+    await tab.goto(url);
+    const fan = tab.locator('[data-axis-grid]');
+    await expect(fan).toHaveCount(1);
+    const select = fan.locator('[data-axis-select="rows"]');
+    await expect(select).toHaveText('Breite', { useInnerText: true });
+    await expect(fan.locator('[data-axis-row]')).toHaveCount(1);
+    await expect(fan.locator('[data-axis-select="columns"]')).toHaveCount(0);
+    await expect(fan.locator('[data-grid-col]')).toHaveText(Object.keys(presets));
+    await checkFanCells(fan);
+
+    const posted = tab.waitForRequest((request) => request.url().endsWith('/api/axes'));
+    await select.click();
+    await tab.getByRole('option', { name: 'state' }).click();
+    const body = (await posted).postDataJSON();
+    assert.equal(body.rows, 'state', `another axis: ${JSON.stringify(body)}`);
+    assert.equal(body.columns, undefined, 'one axis, no columns');
+    await expect(fan.locator('[data-grid-col]')).toHaveText(pageStates);
+    await expect.poll(() => readJson(sketchFile(pageSketch)).axes).toEqual({ rows: body.rows });
+
+    const back = tab.waitForRequest((request) => request.url().endsWith('/api/axes'));
+    await select.click();
+    await tab.getByRole('option', { name: 'Breite' }).click();
+    assert.equal((await back).postDataJSON().rows, '@width');
+    agent(
+      'describe',
+      ...['--product', product, '--sketch', pageSketch, '--direction', 'a'],
+      ...['--description', 'Die Seite in jeder Breite', '--cost', 'Gering'],
+    );
+    agent('ready', '--product', product, '--sketch', pageSketch);
+    await tab.reload();
+    const readyFan = tab.locator('[data-change-ready] [data-ready-fan]');
+    await readyFan.waitFor();
+    await checkFanCells(readyFan);
+    await expect(tab.locator('[data-axis-grid]')).toHaveCount(1);
+    assert.deepEqual(errors, []);
+    console.log(`PASS ${fanCase}`);
+  } finally {
+    await browser.close();
+  }
+};
+
 let server;
 try {
   seed(project, designRoot);
@@ -282,6 +339,21 @@ try {
       `after the leaf merge the page no longer waits for a part: ${JSON.stringify(after)}`,
     );
     console.log(`PASS ${leavesFirstCase}`);
+  }
+  if (runs(fanCase)) {
+    if (!existsSync(sketchFile(pageSketch))) {
+      const noted = await asTom('/api/part-note', { part: page, text: 'Die Seite in jeder Breite prüfen' });
+      assert.ok(noted.ok, `Tom's note on ${page}: ${JSON.stringify(noted)}`);
+      agent('wait', '--once', '--product', product);
+      agent('edit', '--product', product, '--part', page);
+      const workOut = await asTom('/api/sub-sketch-mode', { sketch: pageSketch, mode: 'work-out' });
+      assert.ok(workOut.ok, `Tom works the page change out: ${JSON.stringify(workOut)}`);
+    }
+    appendFileSync(
+      join(designRoot, product, 'sketches', pageSketch, 'a', 'direction.component.ts'),
+      `\nexport const switches = { state: ${JSON.stringify(pageStates)} } as const;\n`,
+    );
+    await playFan(`http://127.0.0.1:${port}/#${product}/${pageSketch}`);
   }
 } finally {
   await server?.close();
