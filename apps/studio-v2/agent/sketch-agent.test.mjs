@@ -269,6 +269,7 @@ test('create publishes three empty directions readable by Studio and compilable 
       from: null,
       revision: 0,
       themes: [],
+      scale: {},
     })),
   );
 
@@ -421,7 +422,7 @@ test('edit explains how the product overrides the SDK spacing and radius default
   const output = succeeds(project, 'edit', '--product', product, '--part', part);
   assert.match(output, /--et-spacing.*multiple/u);
   for (const step of ['xs', 'sm', 'md', 'lg', 'xl', 'full']) assert.ok(output.includes(`--et-radius-${step}`));
-  assert.match(output, /SDK defaults.*override/u);
+  assert.match(output, /Studio hands them to every cell. SDK defaults apply until then/u);
 });
 
 test('the CLI finds the project from a direction folder of a sketch', (t) => {
