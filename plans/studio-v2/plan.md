@@ -23,6 +23,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 
 ## After the flows
 
+- Foundations (Tom 09.12.): on create, a product sets typography (family = a web font, plus a size and weight scale), spacing and radius, the same way it sets colors. With the SDK as base, the product inherits colors and surfaces (SDK theming; the product registers its themes), elevation, icons and the focus ring; inherited values are defaults, never fixed, and the product may override any one of them (own theme, radius, icon). Motion (duration, easing) comes last. The logo is always product-owned. SDK side: B1293.
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - F15 long merged names are cut in the tree.
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente"; suspect: the inner elements of `et-button` count as clipped.
@@ -46,6 +47,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - At 1600 px the wide "nachher" board of a page change sits mid-canvas, and the case and sort rows sit left of the header (f8replay-step4-ready, 09.12.).
 - A board frame stays empty for about 1.2 s until its dynamic import loads; a loading line while `component.isLoading()` would show the state (f8e, 09.12.).
 - Flow 05 E (f5e, 09.12.): "Noch eine Runde" stays disabled with no hint that it needs a note first.
+- Flow 07 F (f7fr, 09.12.): after a merge, user code names the merged part by its sketch selector (`et-variant-sdk-components-button-b`), not by a stable part tag.
+- Flow 05 G (f5gf, 09.12.): `cell-picture.mts:98` looks up a direction only in `section[data-round]`, so a cell picture of the worked direction in the ready review finds nothing.
 - Flow 05 E (f5ev, 09.12.): nothing scrolls to the active round; round 2 d of pages/start sits about 7900 px down.
 - Rebuild round grid: each direction's text and "Aufwand" repeat in every scope row; once per column would do (f7c4 shot, 09.12.).
 - Device simulation for a page (Tom 08.12., later): a real device frame and browser, for example iOS Safari on a
