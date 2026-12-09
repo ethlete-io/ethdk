@@ -349,6 +349,12 @@ try {
 
     const leafMode = await asTom('/api/sub-sketch-mode', { sketch: leafSketch, mode: 'work-out' });
     assert.ok(leafMode.ok, `Tom works ${leaf} out: ${JSON.stringify(leafMode)}`);
+    agent(
+      'describe',
+      ...['--product', product, '--sketch', leafSketch, '--direction', 'a'],
+      ...['--description', 'Die Filterleiste allein', '--cost', 'Gering'],
+    );
+    agent('ready', '--product', product, '--sketch', leafSketch);
     const leafMerged = await asTom('/api/merge', { sketch: leafSketch });
     assert.ok(leafMerged.ok, `${leaf} merges alone while the page change is open: ${JSON.stringify(leafMerged)}`);
     assert.ok(readJson(join(designRoot, product, 'merged.json'))[leaf], `${leaf} is in merged.json`);

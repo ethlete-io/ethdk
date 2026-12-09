@@ -1028,7 +1028,7 @@ export class AppComponent {
 
     return (
       !comparing &&
-      (!sketch.change || sketch.status === 'ready') &&
+      sketch.status === 'ready' &&
       !this.workingOut(sketch) &&
       !sketch.awaits &&
       !this.openChildren(sketch).length &&

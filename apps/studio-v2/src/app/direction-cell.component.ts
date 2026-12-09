@@ -109,7 +109,7 @@ const sameEntries = (a: string[], b: string[]) =>
           <span class="text-ui-xs text-et-surface-text-muted" data-picked>gewählt</span>
         } @else if (pickable() && direction().entry) {
           <button (click)="choose.emit()" et-button type="button" size="sm" variant="outline" color="surface">
-            {{ pickLabel() }}
+            Auswählen
           </button>
         }
         @if (notable() && renderable() && !noteOpen()) {
@@ -333,7 +333,6 @@ export class DirectionCellComponent {
   public label = input<string | null>(null);
   public pickable = input(false);
   public picked = input(false);
-  public pickLabel = input('Auswählen');
   public notable = input(false, { transform: booleanAttribute });
   public notes = input<NoteSummary[]>([]);
   /** Renders this one switch case, without switches; values the component has no input for are left out. */

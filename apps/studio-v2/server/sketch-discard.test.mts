@@ -195,6 +195,8 @@ test('after a discard lookup offers no sub-sketch, and the merge keeps the reaso
     /create --parent/u,
   );
 
+  const parentFile = join(sketchDirOf(designRoot, product, parent), 'sketch.json');
+  write(parentFile, JSON.stringify({ ...readJson<SketchJson>(parentFile), status: 'ready' }));
   assert.deepEqual(mergeSketch({ designRoot, product, sketch: parent, isRed: () => false, write }), { ok: true });
 
   const part = readDesign(project).parts.find((entry) => entry.part === 'elements/header');

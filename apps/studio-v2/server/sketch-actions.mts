@@ -919,6 +919,7 @@ export const mergeSketch = (options: {
 
   const awaited = awaitedBlocksOf(options.designRoot, options.product, options.sketch, json);
   if (awaited) return refuse(`${awaitedBlocksText(awaited)}.`);
+  if (json.status !== 'ready') return refuse('Erst mergen, wenn der Sketch ready ist.');
 
   const part = target.split('@')[0] ?? target;
   const sdkFor = options.product === SDK_PRODUCT ? json.sdkFor : undefined;

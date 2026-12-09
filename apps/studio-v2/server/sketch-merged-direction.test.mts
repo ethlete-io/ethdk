@@ -250,6 +250,7 @@ export default class Host {}
       createdAt: '2',
       parent: { sketch: 'components-catalog-bar', direction: 'a' },
       mode: 'work-out',
+      status: 'ready',
       rounds: [{ key: 'r1' }],
       direction: { variant: 'a', decidedAt: '2026-12-09' },
     } satisfies SketchJson),
@@ -283,4 +284,36 @@ export default class Host {}
   assert.doesNotMatch(merged, /et-variant-/u);
   assert.equal(readFileSync(join(parentDir, 'a', 'direction.component.ts'), 'utf8'), hostOf(fixed));
   assert.equal(readFileSync(user, 'utf8'), hostOf(fixed));
+});
+
+test('a new part still in progress refuses the merge though a direction is picked', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-merge-not-ready-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const designRoot = designRootOf(root);
+  const sketchDir = sketchDirOf(designRoot, 'tomflix', 'elements-play-button');
+  writeFileMaking(
+    join(sketchDir, 'sketch.json'),
+    JSON.stringify({
+      target: 'elements/play-button',
+      createdAt: '1',
+      status: 'in progress',
+      rounds: [{ key: 'r1' }],
+      variantInfo: { a: { round: 'r1' }, b: { round: 'r1' }, c: { round: 'r1' } },
+      direction: { variant: 'b', decidedAt: '2026-12-09' },
+    } satisfies SketchJson),
+  );
+  for (const key of ['a', 'b', 'c']) writeFileMaking(join(sketchDir, key, 'direction.component.ts'), drawnSource(key));
+
+  // Tom 09.12.: every part merges only once it is ready; picking stays allowed before.
+  assert.deepEqual(
+    mergeSketch({
+      designRoot,
+      product: 'tomflix',
+      sketch: 'elements-play-button',
+      isRed: () => false,
+      write: writeFileMaking,
+    }),
+    { ok: false, reason: 'Erst mergen, wenn der Sketch ready ist.' },
+  );
+  assert.equal(existsSync(join(designRoot, 'tomflix', 'elements', 'play-button')), false);
 });

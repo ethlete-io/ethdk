@@ -54,6 +54,11 @@ function copyProject(t) {
   return { project, designRoot, sketchFile };
 }
 
+const markReady = ({ designRoot, product, sketch }) => {
+  const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), status: 'ready' }));
+};
+
 test('theme token guidance groups the colors emitted by the merged theme', async (t) => {
   const { project, designRoot } = copyProject(t);
   const theme = join(designRoot, product, 'foundations', 'palette');
@@ -594,6 +599,7 @@ test('wait wakes for a new round request without repeating the preexisting note'
   await merge.watching;
   const identity = { designRoot, product, sketch, write: writeFileMaking };
   assert.deepEqual(pickDirection({ ...identity, direction: 'd' }), { ok: true });
+  markReady(identity);
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
 
   const merged = await merge.closed;
@@ -610,6 +616,7 @@ test('a merge while no wait runs is printed by the next wait, and only once', as
   succeeds(project, 'open', '--product', product);
   const identity = { designRoot, product, sketch, write: writeFileMaking };
   assert.deepEqual(pickDirection({ ...identity, direction: 'a' }), { ok: true });
+  markReady(identity);
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
   const mergedLine = 'Merged tomflix/elements-header from direction a (r1)';
 
@@ -627,6 +634,7 @@ test('wait --once prints a merge no earlier wait or open printed', (t) => {
   succeeds(project, 'open', '--product', product);
   const identity = { designRoot, product, sketch, write: writeFileMaking };
   assert.deepEqual(pickDirection({ ...identity, direction: 'a' }), { ok: true });
+  markReady(identity);
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
   const mergedLine = 'Merged tomflix/elements-header from direction a (r1)';
 
@@ -1866,6 +1874,7 @@ test('merging an SDK sketch writes merged-v2, keeps the v1 SDK data and frees th
   );
 
   assert.deepEqual(pickDirection({ ...identity, direction: 'b' }), { ok: true });
+  markReady(identity);
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
 
   const mergedPart = join(sdkDesign, 'sdk', 'merged-v2', 'components', 'button', DIRECTION_ENTRY);
@@ -1983,6 +1992,7 @@ test('wait hands out the SDK sketch work of the product and its change once the 
   await waiting.watching;
   const identity = { designRoot: sdkDesign, ...sdkSketch, write: writeFileMaking };
   assert.deepEqual(pickDirection({ ...identity, direction: 'b' }), { ok: true });
+  markReady(identity);
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
 
   const merged = join(sdkDesign, 'sdk', 'merged-v2', 'components', 'button', DIRECTION_ENTRY);
@@ -2128,6 +2138,7 @@ function mergeSdkButton(t) {
     write: writeFileMaking,
   };
   assert.deepEqual(pickDirection({ ...identity, direction: 'b' }), { ok: true });
+  markReady(identity);
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
   return { ...opened, sdkRoot };
 }
@@ -2169,6 +2180,7 @@ test('a pressed et-button: the SDK seed is the usable component and the sdkMerge
 
   const identity = { designRoot: sdkDesign, product: 'sdk', sketch: 'components-button', write: writeFileMaking };
   assert.deepEqual(pickDirection({ ...identity, direction: 'b' }), { ok: true });
+  markReady(identity);
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
   const line = runWith(project, { STUDIO_V2_SDK: sdkRoot }, 'open', '--product', product)
     .stdout.split('\n')
