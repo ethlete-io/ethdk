@@ -55,3 +55,43 @@ test('a contact sheet shows each picture at its place with its label', async (t)
   const png = readFileSync(sheets[0]?.file ?? '');
   assert.ok(png.readUInt32BE(16) >= 800 && png.readUInt32BE(20) >= 300);
 });
+
+test('each cell of a contact sheet shows its own picture, sampled one pixel per cell', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'contact-sheet-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const colours = { red: [255, 0, 0], blue: [0, 0, 255], lime: [0, 255, 0] };
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
+  for (const colour of Object.keys(colours)) {
+    await page.setContent(`<body style="margin:0;background:${colour}"></body>`);
+    await page.screenshot({ path: join(folder, `${colour}.png`) });
+  }
+
+  const sheets = await contactSheetsOf(
+    Object.keys(colours).map((colour) => ({ label: colour, file: join(folder, `${colour}.png`) })),
+    join(folder, 'blog-hero'),
+  );
+  const [layout] = sheetLayoutsOf(Object.keys(colours).map((label) => ({ label, width: 400, height: 300 })));
+  const points = (layout?.items ?? []).map((item) => ({
+    x: Math.round(item.x + item.width / 2),
+    y: Math.round(item.y + item.height),
+  }));
+  const url = `data:image/png;base64,${readFileSync(sheets[0]?.file ?? '').toString('base64')}`;
+  await page.setContent(`<body><script type="module">
+    const image = new Image();
+    image.src = ${JSON.stringify(url)};
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const points = ${JSON.stringify(points)};
+    document.body.dataset.sampled = JSON.stringify(points.map(({ x, y }) => [...context.getImageData(x, y, 1, 1).data].slice(0, 3)));
+  </script></body>`);
+  const sampled = await page.locator('body[data-sampled]').getAttribute('data-sampled');
+
+  assert.equal(sheets.length, 1);
+  assert.deepEqual(JSON.parse(sampled ?? '[]'), Object.values(colours));
+});

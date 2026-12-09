@@ -111,7 +111,9 @@ test('writes ready with the action JSON formatting when the CSS uses tokens', (c
   writeDirection('a', '@Component({ styles: `.icon { fill: var(--x); color: rgb(var(--rgb) / 0.5); }` })');
 
   assert.deepEqual(markReady(options), { ok: true, hints: [] });
-  assert.equal(readFileSync(file, 'utf8'), JSON.stringify({ ...json, status: 'ready' }, null, 2) + '\n');
+  const { readyAt } = JSON.parse(readFileSync(file, 'utf8'));
+  assert.ok(Number.isFinite(Date.parse(readyAt)));
+  assert.equal(readFileSync(file, 'utf8'), JSON.stringify({ ...json, status: 'ready', readyAt }, null, 2) + '\n');
 });
 
 test('refuses a red direction', (context) => {

@@ -225,6 +225,11 @@ const checkFanCells = async (fan) => {
   await expect
     .poll(() => frames.evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().width))))
     .toEqual([presets.phone.width, presets.desktop.width]);
+  assert.deepEqual(
+    await fan.locator('et-direction-cell').evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-width'))),
+    Object.keys(presets),
+    'each width cell carries its width name for the ready pictures',
+  );
   await expect(fan.locator('[data-direction-description]')).toHaveText('Die Seite in jeder Breite');
   await expect(fan.locator('[data-direction-cost]')).toHaveText('Aufwand: Gering');
 };

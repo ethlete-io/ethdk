@@ -224,7 +224,7 @@ export const markReady = (options: {
   const marked =
     current.status === 'checking' && current.recheck
       ? { ...current, recheck: { ...current.recheck, adaptedAt: new Date().toISOString() } }
-      : { ...current, status: 'ready' };
+      : { ...current, status: 'ready', readyAt: new Date().toISOString() };
 
   options.write(file, JSON.stringify(marked, null, 2) + '\n');
 

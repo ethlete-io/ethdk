@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -113,8 +113,8 @@ test('a direction written after ready shows the agent working again, not waiting
   const sketchFile = join(sketchDir, 'sketch.json');
   const progressOf = () =>
     readDesign(projectRoot, progress).sketches.find(({ id }) => id === 'foundations-colors')?.progress;
-  const sketch = (status: string) =>
-    JSON.stringify({ status, target: 'foundations/colors', variantInfo: { a: {}, b: {}, c: {} } });
+  const sketch = (status: string, readyAt?: string) =>
+    JSON.stringify({ status, readyAt, target: 'foundations/colors', variantInfo: { a: {}, b: {}, c: {} } });
   const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
 
   try {
@@ -122,7 +122,7 @@ test('a direction written after ready shows the agent working again, not waiting
     writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class A {}');
     writeFileSync(sketchFile, sketch('in progress'));
     progress.know('saitenatelier', 'foundations-colors', sketchFile);
-    writeFileSync(sketchFile, sketch('ready'));
+    writeFileSync(sketchFile, sketch('ready', '2026-12-09T10:00:00.000Z'));
     await progress.changed(sketchFile);
     assert.deepEqual(progressOf(), [DONE_STEP]);
 
@@ -130,9 +130,49 @@ test('a direction written after ready shows the agent working again, not waiting
     await progress.changed(join(sketchDir, 'c', 'direction.component.ts'));
     assert.deepEqual(progressOf(), ['zeichnet c']);
 
-    writeFileSync(sketchFile, sketch('ready'));
+    writeFileSync(sketchFile, sketch('ready', '2026-12-09T11:00:00.000Z'));
     await progress.changed(sketchFile);
     assert.deepEqual(progressOf(), [DONE_STEP]);
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test('a sketch.json write after a direction drawn past ready keeps "zeichnet c" until ready runs again', async () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const designRoot = join(projectRoot, '.ethlete', 'design');
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const readyAt = new Date(Date.now() - 60_000).toISOString();
+  const sketch = (description: string) =>
+    JSON.stringify({
+      status: 'ready',
+      readyAt,
+      target: 'foundations/colors',
+      variantInfo: { a: {}, b: {}, c: { description } },
+    });
+  const progressIn = (tracker: ReturnType<typeof sketchProgress>) =>
+    readDesign(projectRoot, tracker).sketches.find(({ id }) => id === 'foundations-colors')?.progress;
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+
+  try {
+    for (const key of ['a', 'c']) mkdirSync(join(sketchDir, key), { recursive: true });
+    const older = new Date(Date.now() - 120_000);
+    writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class A {}');
+    utimesSync(join(sketchDir, 'a', 'direction.component.ts'), older, older);
+    writeFileSync(sketchFile, sketch('Kühl'));
+    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    assert.deepEqual(progressIn(progress), [DONE_STEP]);
+
+    writeFileSync(join(sketchDir, 'c', 'direction.component.ts'), 'export default class C {}');
+    await progress.changed(join(sketchDir, 'c', 'direction.component.ts'));
+    writeFileSync(sketchFile, sketch('Warm'));
+    await progress.changed(sketchFile);
+    assert.deepEqual(progressIn(progress), ['zeichnet c']);
+
+    const restarted = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+    restarted.know('saitenatelier', 'foundations-colors', sketchFile);
+    assert.deepEqual(progressIn(restarted), ['zeichnet c']);
   } finally {
     rmSync(projectRoot, { recursive: true, force: true });
   }

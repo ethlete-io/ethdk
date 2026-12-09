@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { currentStepsOf } from '../src/app/progress/current-steps.mts';
 import { readJson, type NoteFile, type SketchJson } from './sketch-actions.mts';
+
+type StampedSketchJson = SketchJson & { readyAt?: string };
 
 type SketchProgress = {
   steps: string[];
@@ -13,6 +15,7 @@ type SketchProgress = {
   directions: Set<string>;
   mode: SketchJson['mode'];
   isReady: boolean;
+  readyAt: string | undefined;
   drawsAfterReady: boolean;
 };
 
@@ -48,6 +51,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         directions: new Set(),
         mode: undefined,
         isReady: false,
+        readyAt: undefined,
         drawsAfterReady: false,
       };
       sketches.set(key, progress);
@@ -72,6 +76,13 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
   const sketchOfTarget = (product: string, target: string | undefined) =>
     [...targets].find(([key, known]) => key.startsWith(`${product}/`) && known === target)?.[0];
 
+  const changedSince = (dir: string, since: number): boolean =>
+    readdirSync(dir, { withFileTypes: true }).some((entry) => {
+      const path = join(dir, entry.name);
+
+      return entry.isDirectory() ? changedSince(path, since) : statSync(path).mtimeMs > since;
+    });
+
   const isOwn = (file: string) => {
     const expected = ownWrites.get(file);
 
@@ -86,7 +97,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
     /** Records the sketches present at start, so only later rounds count as started. */
     know(product: string, id: string, file: string) {
       const key = `${product}/${id}`;
-      const json = readJson<SketchJson>(file);
+      const json = readJson<StampedSketchJson>(file);
 
       const progress = progressOf(key);
 
@@ -94,7 +105,19 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       progress.directions = directionsIn(json);
       progress.mode = json.mode;
       progress.isReady = json.status === 'ready';
+      progress.readyAt = json.readyAt;
       targets.set(key, json.target);
+
+      if (!progress.isReady || !json.readyAt) return;
+
+      const since = Date.parse(json.readyAt);
+      const sketchDir = join(file, '..');
+
+      for (const direction of [...progress.directions].sort())
+        if (existsSync(join(sketchDir, direction)) && changedSince(join(sketchDir, direction), since)) {
+          push(progress, `zeichnet ${direction}`, direction);
+          progress.drawsAfterReady = true;
+        }
     },
 
     /** Marks a write as the tool's own, so it draws no step. */
@@ -140,7 +163,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
       if (inner === 'sketch.json' && rest.length === 0) {
         const own = isOwn(file);
-        const json = readJson<SketchJson>(file);
+        const json = readJson<StampedSketchJson>(file);
         const rounds = json.rounds?.length ?? 1;
         const directions = directionsIn(json);
         const known = progress.rounds > 0;
@@ -149,8 +172,10 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
         if (known && json.parent && json.mode !== progress.mode) progress.steps = [];
         if (json.status === 'ready') {
-          progress.steps = [];
-          progress.drawsAfterReady = false;
+          if (!progress.isReady || json.readyAt !== progress.readyAt) {
+            progress.steps = [];
+            progress.drawsAfterReady = false;
+          }
         } else if (known && rounds > progress.rounds) push(progress, `startet Runde ${rounds}`);
         else if (known && own)
           for (const direction of directions)
@@ -160,6 +185,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         progress.directions = directions;
         progress.mode = json.mode;
         progress.isReady = json.status === 'ready';
+        progress.readyAt = json.readyAt;
 
         return;
       }
