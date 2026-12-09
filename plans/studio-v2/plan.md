@@ -189,7 +189,7 @@ a new part whose parts are all missing. Steps as a state Studio must reach:
 
 1. The agent creates the parent and draws 3 clearly different directions. Tom picks one; nothing merges.
 2. The agent looks up each part in the merged parts and `@ethlete/components` first; only a missing part gets a sub-sketch.
-3. Each sub-sketch starts with the look of the parent's picked direction. Tom chooses per sub-sketch "So ausarbeiten" or "Erst 3 Richtungen" (then flow 01 rounds inside it).
+3. Each sub-sketch starts with the look of the parent's picked direction. Tom chooses per sub-sketch "So ausarbeiten" or "Erst 3 Richtungen": three new directions b, c, d beside a, which stays as the page's look for comparison (Tom 09.12.), then flow 01 rounds inside it.
 4. "Ausarbeiten" = every state the part can have, as switches over its real inputs (worked view, flow-spec "Worked view").
 5. Sub-sketches merge leaves-first, one click each. Only then does the agent work out the parent.
 6. Tom sees the worked parent once and flips switches himself; one click merges it. No open sketch remains.
