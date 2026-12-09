@@ -46,6 +46,7 @@ import {
 import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
+import { dimPathOf, ownPartBoxesOf, OwnPartBox } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
@@ -194,6 +195,21 @@ const sameEntries = (a: string[], b: string[]) =>
           ></span>
         }
       }
+      @if (ownPart().length) {
+        <svg class="pointer-events-none absolute inset-0 size-full" aria-hidden="true" data-own-part-dim>
+          <path [attr.d]="ownPartDim()" class="fill-et-surface-background opacity-70" fill-rule="evenodd" />
+        </svg>
+        @for (box of ownPart(); track $index) {
+          <span
+            [style.left.px]="box.x"
+            [style.top.px]="box.y"
+            [style.width.px]="box.width"
+            [style.height.px]="box.height"
+            class="pointer-events-none absolute shadow-[0_0_0_2px_var(--et-tone-fill)]"
+            data-own-part
+          ></span>
+        }
+      }
       @if (frameHeight(); as height) {
         <span
           [style.top.px]="height"
@@ -297,6 +313,8 @@ export class DirectionCellComponent {
       ({ count }) => count > 0,
     ),
   );
+  protected ownPart = signal<OwnPartBox[]>([]);
+  protected ownPartDim = computed(() => dimPathOf(this.ownPart()));
   protected switchFailures = signal<string[]>([]);
   private reportedLayout = false;
   private reportedSwitchFailures = false;
@@ -431,6 +449,21 @@ export class DirectionCellComponent {
       this.scopeMutations();
 
       const request = requestAnimationFrame(() => this.layout.set(layoutFactsOf(scope, frame)));
+
+      onCleanup(() => cancelAnimationFrame(request));
+    });
+
+    effect((onCleanup) => {
+      const scope = this.themeScope()?.nativeElement;
+      const frame = this.frame()?.nativeElement;
+      const types = this.host()?.parent ? this.loaded()?.switchTypes : null;
+
+      if (!scope || !frame || !types?.length) return untracked(() => this.ownPart.set([]));
+
+      this.scopeResizes();
+      this.scopeMutations();
+
+      const request = requestAnimationFrame(() => this.ownPart.set(ownPartBoxesOf({ root: scope, frame }, types)));
 
       onCleanup(() => cancelAnimationFrame(request));
     });

@@ -223,6 +223,23 @@ const playFlow = async (page) => {
       `cell ${key} holds the parent's header and ${childSelector(key)}, not ${childSelector(other)} (${await rendered()})`,
     );
   }
+  const ownPartOutlined = await waitFor(
+    async () => {
+      const cell = page.locator('et-direction-cell[data-direction="b"]');
+      if ((await cell.locator('[data-own-part-dim]').count()) !== 1) return false;
+      const outlines = await cell
+        .locator('[data-own-part]')
+        .evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect().toJSON()));
+      const part = await cell.locator(`[data-direction-root] ${childSelector('b')}`).boundingBox();
+      return (
+        outlines.length === 1 &&
+        !!part &&
+        ['x', 'y', 'width', 'height'].every((side) => Math.abs(outlines[0][side] - part[side]) < 1)
+      );
+    },
+    `cell b outlines ${childSelector('b')} in the parent and dims the rest`,
+  ).catch(() => false);
+  expect(ownPartOutlined, `cell b outlines its own part ${childSelector('b')} in the parent and dims the rest`);
   if (shots) await page.locator('et-direction-cell[data-direction="b"]').screenshot({ path: `${shots}-cell.png` });
 
   const hostedB = page.locator(`et-direction-cell[data-direction="b"] [data-direction-root] ${childSelector('b')}`);
