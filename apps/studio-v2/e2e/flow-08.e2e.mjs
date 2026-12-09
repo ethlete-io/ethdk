@@ -145,6 +145,11 @@ const playMatrixWidths = async (base) => {
     await desktop.locator('[data-direction-root] main').waitFor();
     assert.equal(Math.round((await desktop.boundingBox())?.width ?? 0), presets.desktop.width);
     assert.equal(
+      (await start.getByRole('cell').nth(1).locator('[data-sk-head-name]').textContent())?.trim(),
+      'start',
+      'the desktop cell names the state, not the phone case it reuses',
+    );
+    assert.equal(
       await desktop.locator('[data-direction-root] main').textContent(),
       await phone.locator('[data-direction-root] main').textContent(),
     );

@@ -59,6 +59,7 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
                     <et-direction-cell
                       [attr.data-part-case]="view.caseId"
                       [direction]="view.direction"
+                      [label]="view.label"
                       [drawing]="view.drawing"
                       [fixedValues]="view.inputs"
                       [fixedTheme]="view.theme"
@@ -129,8 +130,8 @@ export class PartMatrixComponent {
     return [...rows].map(([label, row]) => ({
       label,
       cells: this.columns().map((column) => {
-        const cell =
-          row.get(column.key) ?? (!drawings && column.width !== null ? row.values().next().value : undefined);
+        const own = row.get(column.key);
+        const cell = own ?? (!drawings && column.width !== null ? row.values().next().value : undefined);
         if (!cell) return { column, preview: null };
 
         const theme = {
@@ -141,6 +142,7 @@ export class PartMatrixComponent {
         const preview = {
           key: JSON.stringify([cell.id, theme]),
           caseId: cell.id,
+          label: own ? null : label,
           theme,
           inputs: cell.inputs,
           interaction: cell.interaction,
