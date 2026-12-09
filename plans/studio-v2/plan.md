@@ -29,6 +29,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - blog run (Tom 09.12., watch, may still come): after two pages and eight merged parts there is no spacing foundation and no logo (only foundations/typography and colors), and no interactive element has hover, active or focus states. Against the Foundations line above: create does not yet ask for spacing or a logo. Check again at the end of the blog run.
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - F15 long merged names are cut in the tree.
+- A sketch whose cells use a part with an open edit sketch does not say so (Tom 09.12., saitenatelier pages-preise: the site-header fix waited unmerged in components-site-header, "mega hidden"). The page cell should name the pending sketch of its child part and link to it. UI topic for later, after the flows.
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente". Suspect, not reproduced on tomflix-review (09.12.): on tomflix-s2c the et-button contents sit inside the root.
 - tomflix rating-badge large: "/10 · 12.481 Stimmen" is near-invisible on the accent fill (s6f2-5 shot).
