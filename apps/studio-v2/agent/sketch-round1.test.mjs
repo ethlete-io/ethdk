@@ -56,6 +56,7 @@ test('round 1 on a published rebuild has three directions and the scope of the n
         theme: { surface: 'raised', color: null },
         forms,
         touches: ['interaction:focus-visible', 'surface:raised'],
+        consumer: { project: '/consumer', product: 'example' },
       },
     },
   );

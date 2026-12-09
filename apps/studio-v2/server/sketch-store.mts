@@ -320,7 +320,12 @@ export const readDesign = (
     ? sketchesOf(
         designRootOf(sdkRoot),
         SDK_PRODUCT,
-        (json) => (json.sdkFor ? productThemeImportsOf(designRoot, json.sdkFor.product) : []),
+        (json) => {
+          if (json.sdkFor) return productThemeImportsOf(designRoot, json.sdkFor.product);
+          const consumer = json.scope?.consumer;
+
+          return consumer ? productThemeImportsOf(designRootOf(consumer.project), consumer.product) : [];
+        },
         sdkProgress,
       )
     : [];

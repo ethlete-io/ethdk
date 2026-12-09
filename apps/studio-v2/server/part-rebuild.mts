@@ -371,6 +371,7 @@ export const rebuildRoundSketchOf = (
         ),
       ),
       touches,
+      consumer: rebuild.consumer,
     },
   };
 };
