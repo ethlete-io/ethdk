@@ -6,12 +6,19 @@ import type { ThemeSet } from './theme-exports.mts';
 /** The key of the theme axis; `@` keeps it apart from every input name. */
 export const THEME_AXIS = '@theme';
 
-export type AxisValue = { label: string; values: SwitchValues; theme: PartTheme | null };
+/** The key of the product width axis of a page work-out. */
+export const WIDTH_AXIS = '@width';
+
+export type AxisWidth = { name: string; width: number; height: number };
+
+/** `frame` is the product width a value of the width axis draws its cell in. */
+export type AxisValue = { label: string; values: SwitchValues; theme: PartTheme | null; frame?: AxisWidth };
 
 /** `baseForms`: how many base forms set the input when it comes from them, 0 for a switch or the theme. */
 export type AxisChoice = { key: string; label: string; values: AxisValue[]; baseForms: number };
 
-export type AxisPick = { rows: string; columns: string };
+/** Without `columns`, the `rows` axis fans out in one row. */
+export type AxisPick = { rows: string; columns?: string };
 
 export type AxisGridRow = GridRow & AxisValue;
 
@@ -22,6 +29,7 @@ export type AxisCell = {
   column: AxisGridColumn;
   fixedValues: SwitchValues;
   fixedTheme: PartTheme | null;
+  fixedWidth: number | null;
 };
 
 export type AxisGrid = { rows: AxisGridRow[]; columns: AxisGridColumn[]; cells: AxisCell[]; problem: string | null };
@@ -72,14 +80,22 @@ const valuesChoiceOf = (key: string, values: readonly unknown[], baseForms: numb
   baseForms,
 });
 
+const widthChoiceOf = (widths: AxisWidth[]): AxisChoice => ({
+  key: WIDTH_AXIS,
+  label: 'Breite',
+  values: widths.map((frame) => ({ label: frame.name, values: {}, theme: null, frame })),
+  baseForms: 0,
+});
+
 /**
- * Every input of the part's `switches`, every input whose value differs between the base `forms`, and, when the
- * product has themes, the theme, as axes for rows or columns.
+ * Every input of the part's `switches`, every input whose value differs between the base `forms`, when the
+ * product has themes, the theme, and with two or more page `widths`, the width, as axes for rows or columns.
  */
 export const axisChoicesOf = (
   switches: DirectionSwitches | null,
   themes: ThemeSet<{ name: string }, { name: string }> | null,
   forms: SwitchValues[] = [],
+  widths: AxisWidth[] = [],
 ): AxisChoice[] => {
   const themeValues = themeValuesOf(themes);
   const switchEntries = Object.entries(switches ?? {});
@@ -91,6 +107,7 @@ export const axisChoicesOf = (
       switchEntries.map(([key]) => key),
     ).map(([key, { known, forms: count }]) => valuesChoiceOf(key, known, count)),
     ...(themeValues.length ? [{ key: THEME_AXIS, label: 'Thema', values: themeValues, baseForms: 0 }] : []),
+    ...(widths.length > 1 ? [widthChoiceOf(widths)] : []),
   ];
 };
 
@@ -108,12 +125,14 @@ const baseFormInputOf = (inputs: AxisChoice[]) =>
     );
 
 /**
- * The axes a grid starts with before Tom picks: the base form input as rows, the theme (else the next input) as
- * columns. The base form input is the input that differs between the base forms which most forms set, with the fewest
- * values on a tie; without one, the first input.
+ * The axes a grid starts with before Tom picks: the width alone when the choices hold it, else the base form input as
+ * rows and the theme (else the next input) as columns. The base form input is the input that differs between the base
+ * forms which most forms set, with the fewest values on a tie; without one, the first input.
  */
 export const defaultAxesOf = (choices: AxisChoice[]): AxisPick | null => {
-  const inputs = choices.filter(({ key }) => key !== THEME_AXIS);
+  if (choices.some(({ key }) => key === WIDTH_AXIS)) return { rows: WIDTH_AXIS };
+
+  const inputs = choices.filter(({ key }) => key !== THEME_AXIS && key !== WIDTH_AXIS);
   const rows = baseFormInputOf(inputs) ?? inputs[0];
   const columns = choices.find(({ key }) => key === THEME_AXIS) ?? inputs.find((choice) => choice !== rows);
 
@@ -122,17 +141,23 @@ export const defaultAxesOf = (choices: AxisChoice[]): AxisPick | null => {
 
 const refused = (problem: string): AxisGrid => ({ rows: [], columns: [], cells: [], problem });
 
-/** The grid of a row axis and a column axis: one cell per pair, its fixedValues and theme from both. */
+const singleRow: AxisGridRow = { key: '0', label: '', values: {}, theme: null };
+
+/**
+ * The grid of a row axis and a column axis: one cell per pair, its fixedValues, theme and width from both. Without
+ * `columns`, the `rows` axis becomes the columns of a single row.
+ */
 export const axisGridOf = (choices: AxisChoice[], { rows, columns }: AxisPick): AxisGrid => {
   if (rows === columns) return refused('Zeilen und Spalten brauchen verschiedene Achsen.');
 
-  const rowAxis = choices.find(({ key }) => key === rows);
-  const columnAxis = choices.find(({ key }) => key === columns);
-  const missing = rowAxis ? (columnAxis ? null : columns) : rows;
+  const axisOf = (axis: string) => choices.find(({ key }) => key === axis);
+  const rowAxis = columns === undefined ? null : axisOf(rows);
+  const columnAxis = axisOf(columns ?? rows);
+  const missing = rowAxis === undefined ? rows : columnAxis ? null : (columns ?? rows);
 
-  if (!rowAxis || !columnAxis) return refused(`Die Achse ${missing} gibt es in diesem Teil nicht.`);
+  if (missing || !columnAxis) return refused(`Die Achse ${missing} gibt es in diesem Teil nicht.`);
 
-  const gridRows = rowAxis.values.map((value, index) => ({ key: String(index), ...value }));
+  const gridRows = rowAxis ? rowAxis.values.map((value, index) => ({ key: String(index), ...value })) : [singleRow];
   const gridColumns = columnAxis.values.map((value, index) => ({ key: String(index), width: null, ...value }));
 
   return {
@@ -144,6 +169,7 @@ export const axisGridOf = (choices: AxisChoice[], { rows, columns }: AxisPick): 
         column,
         fixedValues: { ...row.values, ...column.values },
         fixedTheme: row.theme ?? column.theme,
+        fixedWidth: (column.frame ?? row.frame)?.width ?? null,
       })),
     ),
     problem: null,

@@ -47,7 +47,7 @@ export type SketchJson = {
   change?: { part: string; notes: string[]; containers?: { user: string; width: number | null }[] };
   scope?: SketchScope;
   /** The two inputs a scoped work-out lays its cases out on; `@theme` names the theme axis. */
-  axes?: { rows: string; columns: string };
+  axes?: { rows: string; columns?: string };
   sdkFor?: { project: string; product: string; part: string; sketch?: string };
   waitsFor?: { product: string; sketch: string };
   sdkMerged?: { sketch: string; target: string; at: string };
@@ -645,24 +645,31 @@ export const pickDirection = (options: {
   return { ok: true };
 };
 
-/** Records the two axes a scoped work-out lays its cases out on, one as rows and one as columns. */
+/**
+ * Records the axes a scoped or page change work-out lays its cases out on: rows and columns, or with an empty
+ * `columns` one axis in a single row.
+ */
 export const pickAxes = (options: {
   designRoot: string;
   product: string;
   sketch: string;
   rows: string;
-  columns: string;
+  columns?: string;
   write: OwnWrite;
 }): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
 
   if (!found) return refuse('Diesen Sketch gibt es nicht.');
-  if (!found.json.scope || found.json.mode !== 'work-out')
-    return refuse('Achsen wählt nur ein ausgearbeiteter Umfang.');
-  if (!options.rows || !options.columns || options.rows === options.columns)
-    return refuse('Zeilen und Spalten brauchen zwei verschiedene Achsen.');
+  const pageChange = Boolean(found.json.change && found.json.target?.startsWith('pages/'));
 
-  options.write(found.file, jsonText({ ...found.json, axes: { rows: options.rows, columns: options.columns } }));
+  if ((!found.json.scope && !pageChange) || found.json.mode !== 'work-out')
+    return refuse('Achsen wählt nur ein ausgearbeiteter Umfang oder eine ausgearbeitete Seite.');
+  if (!options.rows) return refuse('Es fehlt die Achse.');
+  if (options.rows === options.columns) return refuse('Zeilen und Spalten brauchen zwei verschiedene Achsen.');
+
+  const axes = options.columns ? { rows: options.rows, columns: options.columns } : { rows: options.rows };
+
+  options.write(found.file, jsonText({ ...found.json, axes }));
 
   return { ok: true };
 };

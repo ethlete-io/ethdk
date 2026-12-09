@@ -85,3 +85,17 @@ test('axes are refused before the work-out and for the same axis twice', (contex
   assert.equal(pickAxes({ designRoot, product, sketch, rows: 'variant', columns: 'variant', write }).ok, false);
   assert.equal(readJson<SketchJson>(file).axes, undefined);
 });
+
+test('a page change in work-out accepts one axis', (context) => {
+  const { designRoot, file } = scopedRound(context, {
+    target: 'pages/home',
+    change: { part: 'pages/home', notes: ['N1'] },
+    scope: undefined,
+    mode: 'work-out',
+    direction: { variant: 'a', decidedAt: '2026-12-09T00:00:00.000Z' },
+  });
+
+  assert.deepEqual(pickAxes({ designRoot, product, sketch, rows: '@width', columns: '', write }), { ok: true });
+  assert.deepEqual(readJson<SketchJson>(file).axes, { rows: '@width' });
+  assert.equal(pickAxes({ designRoot, product, sketch, rows: '', columns: '', write }).ok, false);
+});

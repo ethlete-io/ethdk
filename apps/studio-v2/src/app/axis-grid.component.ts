@@ -129,6 +129,8 @@ export class AxisGridComponent {
 
     const other = side === 'rows' ? 'columns' : 'rows';
 
-    this.axes.set(pick[other] === value ? { rows: pick.columns, columns: pick.rows } : { ...pick, [side]: value });
+    this.axes.set(
+      pick.columns && pick[other] === value ? { rows: pick.columns, columns: pick.rows } : { ...pick, [side]: value },
+    );
   }
 }

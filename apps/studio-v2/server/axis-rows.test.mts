@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { axisChoicesOf, axisGridOf, defaultAxesOf, THEME_AXIS } from '../src/app/axis-rows.mts';
+import { axisChoicesOf, axisGridOf, defaultAxesOf, THEME_AXIS, WIDTH_AXIS } from '../src/app/axis-rows.mts';
 
 const switches = { variant: ['filled', 'outline', 'ghost'], size: ['sm', 'md'] };
 const themes = { surfaceThemes: [{ name: 'dark' }], colorThemes: [{ name: 'error' }] };
@@ -40,6 +40,7 @@ test('an input as rows and the theme as columns yields one cell per pair with bo
       column: grid.columns[1],
       fixedValues: { variant: 'outline' },
       fixedTheme: { surface: null, color: 'error' },
+      fixedWidth: null,
     },
   );
 });
@@ -130,4 +131,42 @@ test('the base forms of the button take variant as rows, not the label each form
   ];
 
   assert.deepEqual(defaultAxesOf(axisChoicesOf(null, themes, forms)), { rows: 'variant', columns: THEME_AXIS });
+});
+
+test('width is the default single axis: N widths -> N cells with fixedWidth, no row axis', () => {
+  const widths = [
+    { name: 'phone', width: 390, height: 844 },
+    { name: 'desktop', width: 1440, height: 900 },
+  ];
+  const pageChoices = axisChoicesOf({ films: ['few', 'many'] }, themes, [], widths);
+  const axes = defaultAxesOf(pageChoices);
+
+  assert.deepEqual(axes, { rows: WIDTH_AXIS });
+  const grid = axisGridOf(pageChoices, axes ?? { rows: '' });
+
+  assert.equal(grid.problem, null);
+  assert.equal(grid.rows.length, 1);
+  assert.deepEqual(grid.rows[0]?.values, {});
+  assert.deepEqual(
+    grid.cells.map(({ column, fixedWidth, fixedValues }) => [column.label, fixedWidth, fixedValues]),
+    [
+      ['phone', 390, {}],
+      ['desktop', 1440, {}],
+    ],
+  );
+  assert.deepEqual(
+    axisGridOf(pageChoices, { rows: 'films' }).cells.map(({ fixedValues, fixedWidth }) => [fixedValues, fixedWidth]),
+    [
+      [{ films: 'few' }, null],
+      [{ films: 'many' }, null],
+    ],
+  );
+  assert.deepEqual(
+    axisGridOf(pageChoices, { rows: 'films', columns: WIDTH_AXIS }).cells.map(({ fixedWidth }) => fixedWidth),
+    [390, 1440, 390, 1440],
+  );
+  assert.equal(
+    axisChoicesOf(null, null, [], widths.slice(0, 1)).some(({ key }) => key === WIDTH_AXIS),
+    false,
+  );
 });
