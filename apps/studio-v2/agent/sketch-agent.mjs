@@ -2210,10 +2210,15 @@ async function main(argv) {
     requireName('product', flags.product);
   }
   if (flags.product && !existsSync(join(options.designRoot, flags.product))) {
-    const products = subdirectories(options.designRoot);
-    throw new Error(
-      `No product ${flags.product} in ${options.designRoot}. Products: ${products.join(', ') || 'none'}. Pass one with --product.`,
-    );
+    const configFile = join(options.designRoot, 'config.json');
+    const configured = existsSync(configFile)
+      ? Object.keys(JSON.parse(readFileSync(configFile, 'utf8')).products ?? {})
+      : [];
+    const products = [...new Set([...subdirectories(options.designRoot), ...configured])];
+    if (!products.includes(flags.product))
+      throw new Error(
+        `No product ${flags.product} in ${options.designRoot}. Products: ${products.join(', ') || 'none'}. Pass one with --product.`,
+      );
   }
   if (['round', 'addressed', 'ready', 'describe', 'sort'].includes(command)) requireName('sketch', flags.sketch);
 

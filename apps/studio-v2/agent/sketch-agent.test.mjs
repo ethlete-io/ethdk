@@ -367,6 +367,17 @@ test('the CLI finds the project from a direction folder of a sketch', (t) => {
   assert.equal(run(project, 'wait', '--once', '--product', product).status, status);
 });
 
+test('create starts the first sketch of a product that config.json names but that has no folder yet', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const configFile = join(designRoot, 'config.json');
+  const config = existsSync(configFile) ? JSON.parse(readFileSync(configFile, 'utf8')) : {};
+  writeFileSync(configFile, JSON.stringify({ ...config, products: { ...config.products, notes: {} } }));
+
+  succeeds(project, 'create', '--product', 'notes', '--layer', 'foundations', '--name', 'typography');
+  assert.ok(existsSync(join(sketchDirOf(designRoot, 'notes', 'foundations-typography'), 'sketch.json')));
+  assert.match(run(project, 'create', '--product', 'nobody').stderr, /No product nobody/u);
+});
+
 test('create refuses --sketch, --target, an unknown layer and a bad name', (t) => {
   const { project } = copyProject(t);
   const base = ['create', '--product', product];
