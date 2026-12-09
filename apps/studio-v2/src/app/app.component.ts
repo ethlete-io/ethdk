@@ -723,7 +723,12 @@ export class AppComponent {
     if (this.selectedSketch() || this.selectedPart()) return null;
     const key = this.selectedKey();
 
-    return key?.startsWith(EMPTY_PRODUCT_KEY) ? key.slice(EMPTY_PRODUCT_KEY.length) : (this.products()[0] ?? null);
+    const product = key?.startsWith(EMPTY_PRODUCT_KEY) ? key.slice(EMPTY_PRODUCT_KEY.length) : this.products()[0];
+    const hasWork =
+      this.sketches().some((sketch) => sketch.product === product) ||
+      this.parts().some((part) => part.product === product);
+
+    return product && !hasWork ? product : null;
   });
 
   private partCasesUrl = computed(() => {
