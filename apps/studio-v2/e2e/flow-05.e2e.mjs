@@ -50,7 +50,7 @@ const seedPage = (designRoot, product, workedOut, ready) => {
       status: ready ? 'ready' : 'in progress',
       rounds: [{ key: 'r1', title: 'Runde 1' }],
       variantInfo: { a: { round: 'r1' }, b: { round: 'r1' }, c: { round: 'r1' } },
-      ...(workedOut ? { mode: 'work-out', direction: { variant: 'b' } } : {}),
+      ...(workedOut ? { mode: 'work-out', direction: { variant: 'b' }, blocks: [] } : {}),
       ...(ready ? { widthPicks: { phone: 'b', desktop: 'b' } } : {}),
     }),
   );

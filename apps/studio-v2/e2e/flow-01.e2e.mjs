@@ -528,6 +528,20 @@ export default class UnloadableComponent {}
   const casesFile = join(dir, 'case-fingerprints.json');
   if (testCase.readyRefusal) {
     expect(!existsSync(casesFile), `${product}: an in-progress sketch has no case fingerprints`);
+    // B1375: merge needs ready (Tom 09.12.).
+    expect(
+      await page.getByRole('button', { name: 'Mergen' }).isDisabled(),
+      `${product}: Mergen is disabled while ready is refused`,
+    );
+    for (const key of testCase.added.filter((added) => added !== 'd')) {
+      const file = join(dir, key, 'direction.component.ts');
+      writeFileSync(file, readFileSync(file, 'utf8').replace(/#[0-9a-f]{6}\b/gu, 'var(--et-surface-background)'));
+    }
+    const rereadied = agent('ready', '--product', product, '--sketch', testCase.sketch);
+    expect(
+      rereadied.status === 0 && readJson(join(dir, 'sketch.json')).status === 'ready',
+      `${product}: ready passes once the directions use theme tokens ${rereadied.stderr}`,
+    );
   } else {
     await waitFor(
       () => existsSync(casesFile),
