@@ -1,7 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { lookupLinesOf, lookupPart } from '../agent/part-lookup.mjs';
 import { join, relative } from 'node:path';
-import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf, namedPieceIn, usedPieceOf } from './merged-parts.mts';
+import {
+  changeSkipsModeChoice,
+  mergedNamesOf,
+  mergedPartsOf,
+  namedPieceIn,
+  openEditSketchOf,
+  usedPieceOf,
+} from './merged-parts.mts';
 import { switchesOfSource } from './page-drawings.mts';
 import {
   SDK_SCALE_VARS,
@@ -23,6 +30,7 @@ import {
   roundOf,
   sketchDirOf,
 } from './sketch-actions.mts';
+import { valueImportedPartsOf } from './sketch-users.mts';
 import { cssLinesOf, cssOf, tokenProblemsInCss } from './source-css.mts';
 
 export const tokenProblemsOf = (
@@ -243,7 +251,25 @@ export const markReady = (options: {
   ];
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 
-  if (blocks.length) return { ok: false, reason: blocks.join('\n') };
+  if (blocks.length) {
+    const waiting = directions
+      .filter(({ typeError, templateErrors }) => typeError || templateErrors.length)
+      .flatMap(({ key, where }) =>
+        valueImportedPartsOf(join(options.designRoot, where)).flatMap((part) => {
+          const open = part === ownPart ? null : openEditSketchOf(options.designRoot, options.product, part);
+
+          return open ? [{ key, part, open }] : [];
+        }),
+      )
+      .map(
+        ({ key, part, open }) =>
+          `Richtung ${key}: ${part} hat eine offene Änderung (Skizze ${open}), die noch nicht gemergt ist: ` +
+          `braucht die Richtung sie, wartet diese Skizze auf den Merge von ${part}. Lass sie unfertig, ` +
+          `sag dem Nutzer, dass er ${open} in Studio mergt; wait meldet den Merge, dann ready erneut.`,
+      );
+
+    return { ok: false, reason: [...blocks, ...waiting].join('\n') };
+  }
 
   const current = readJson<SketchJson>(file);
 

@@ -197,6 +197,33 @@ test('refuses a direction with a type error and names its line', (context) => {
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 });
 
+test('says a type error waits for the merge of an imported part with an open edit sketch', (context) => {
+  const { directory, designRoot, product, options, writeDirection } = sketchFixture(context);
+  const header = join(designRoot, product, 'components', 'site-header');
+  mkdirSync(header, { recursive: true });
+  writeFileSync(join(header, 'direction.component.ts'), 'export class DirectionComponent {}');
+  const editDirectory = sketchDirOf(designRoot, product, 'components-site-header');
+  mkdirSync(editDirectory, { recursive: true });
+  writeFileSync(
+    join(editDirectory, 'sketch.json'),
+    JSON.stringify({ status: 'in progress', target: 'components/site-header' }),
+  );
+  writeDirection(
+    'a',
+    "import { SiteHeader } from '@design/components/site-header';\n@Component({ styles: `.a { color: var(--x); }` })",
+  );
+  const typeErrorsOf = () =>
+    new Map([[join(directory, 'a', 'direction.component.ts'), 'in Zeile 3: Type \'"keine"\' is not assignable.']]);
+  const result = markReady({ ...options, typeErrorsOf });
+
+  assert.equal(result.ok, false);
+  assert.match(result.ok ? '' : result.reason, /Typfehler in Zeile 3/);
+  assert.match(
+    result.ok ? '' : result.reason,
+    /Richtung a: components\/site-header hat eine offene Änderung \(Skizze components-site-header\).*wartet diese Skizze auf den Merge von components\/site-header/,
+  );
+});
+
 test('accepts --et-spacing and --et-radius-* that a merged foundations part declares on its :host', (context) => {
   const { options, designRoot, product, writeDirection, mergeThemePart } = sketchFixture(context);
   mergeThemePart();

@@ -27,7 +27,7 @@ const isValueImport = (clause: ts.ImportClause | undefined) => {
   );
 };
 
-const valueImportedPartsOf = (file: string) => {
+export const valueImportedPartsOf = (file: string) => {
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
 
   return source.statements.flatMap((statement) => {

@@ -363,6 +363,19 @@ const openSketchOfPart = (designRoot: string, product: string, part: string) => 
   return drawn[0] ? sketchPartFile(designRoot, product, sketch, drawn[0]) : null;
 };
 
+/** The id of an open sketch that edits a part whose merged file exists, or null. */
+export const openEditSketchOf = (designRoot: string, product: string, part: string) => {
+  const sketches = join(designRoot, product, 'sketches');
+
+  if (!existsSync(join(designRoot, product, part, PART_ENTRY)) || !existsSync(sketches)) return null;
+
+  return (
+    readdirSync(sketches)
+      .sort()
+      .find((id) => readSketch(designRoot, product, id)?.target === part) ?? null
+  );
+};
+
 /** Maps `@design/<layer>/<part>` of each part an open sketch draws and no merge holds yet to the direction it renders. */
 export const sketchPartPathsOf = (productDir: string): Record<string, string[]> => {
   const sketches = join(productDir, 'sketches');
