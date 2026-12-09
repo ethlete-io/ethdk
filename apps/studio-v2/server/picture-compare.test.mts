@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
-import { pixelsOfPng, samePixels } from './picture-compare.mts';
+import { type Pixels, pixelsOfPng, samePixels } from './picture-compare.mts';
 
 const chunk = (type: string, body: Buffer) => {
   const length = Buffer.alloc(4);
@@ -69,4 +70,31 @@ test('a visible colour step or another size compares changed', () => {
   assert.equal(samePixels(base, { ...base, data: new Uint8Array([102, 98, 100, 255]) }), true);
   assert.equal(samePixels(base, { ...base, data: new Uint8Array([110, 100, 100, 255]) }), false);
   assert.equal(samePixels(base, { width: 2, height: 1, data: new Uint8Array(8) }), false);
+});
+
+const rebuildShot = (name: string) =>
+  pixelsOfPng(readFileSync(new URL(`./__fixtures__/rebuild-anti-aliasing/${name}.png`, import.meta.url)));
+
+test('a rebuild pair that differs only in edge anti-aliasing compares unchanged', () => {
+  for (const name of ['transparent-focus-visible', 'icon-transparent-hover']) {
+    const before = rebuildShot(`${name}-before`);
+    const after = rebuildShot(`${name}-after`);
+
+    assert.equal(samePixels(before, before), true);
+    assert.equal(samePixels(before, after), true, name);
+  }
+});
+
+test('a whole edge shifted by one pixel compares changed', () => {
+  const before = rebuildShot('transparent-focus-visible-before');
+  const widened: Pixels = { ...before, data: new Uint8Array(before.data) };
+  const middle = Math.floor(before.width / 2);
+
+  for (let y = 0; y < before.height; y++)
+    for (let x = before.width - 1; x > middle; x--) {
+      const from = (y * before.width + x - 1) * 4;
+      widened.data.set(before.data.subarray(from, from + 4), (y * before.width + x) * 4);
+    }
+
+  assert.equal(samePixels(before, widened), false);
 });

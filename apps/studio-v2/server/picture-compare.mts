@@ -79,8 +79,53 @@ export const pixelsOfPng = (png: Buffer): Pixels => {
   return { width, height, data };
 };
 
-/** Whether two pictures have the same size and every channel of every pixel within `tolerance` of the other. */
-export const samePixels = (before: Pixels, after: Pixels, tolerance = 2) =>
-  before.width === after.width &&
-  before.height === after.height &&
-  before.data.every((value, at) => Math.abs(value - (after.data[at] ?? -256)) <= tolerance);
+const ANTI_ALIASED_PIXELS = 16;
+
+const changeAt = (before: Pixels, after: Pixels, at: number) => {
+  let change = 0;
+  for (let channel = 0; channel < 4; channel++)
+    change = Math.max(change, Math.abs((before.data[at + channel] ?? 0) - (after.data[at + channel] ?? 0)));
+
+  return change;
+};
+
+const contrastAround = ({ width, height, data }: Pixels, x: number, y: number) => {
+  let contrast = 0;
+
+  for (let channel = 0; channel < 4; channel++) {
+    let low = 255;
+    let high = 0;
+
+    for (let row = Math.max(y - 1, 0); row <= Math.min(y + 1, height - 1); row++)
+      for (let column = Math.max(x - 1, 0); column <= Math.min(x + 1, width - 1); column++) {
+        const value = data[(row * width + column) * 4 + channel] ?? 0;
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+      }
+    contrast = Math.max(contrast, high - low);
+  }
+
+  return contrast;
+};
+
+/**
+ * Whether two pictures have the same size and every pixel within `tolerance` per channel, except at most a few
+ * anti-aliased ones: a pixel whose 3x3 neighbourhood in either picture spans at least twice its change, so it lies on
+ * an edge and only its blend moved. A shifted hard edge changes by its full contrast and never counts as anti-aliased.
+ */
+export const samePixels = (before: Pixels, after: Pixels, tolerance = 2) => {
+  if (before.width !== after.width || before.height !== after.height) return false;
+
+  let antiAliased = 0;
+
+  for (let y = 0; y < before.height; y++)
+    for (let x = 0; x < before.width; x++) {
+      const change = changeAt(before, after, (y * before.width + x) * 4);
+
+      if (change <= tolerance) continue;
+      if (Math.max(contrastAround(before, x, y), contrastAround(after, x, y)) < 2 * change) return false;
+      if (++antiAliased > ANTI_ALIASED_PIXELS) return false;
+    }
+
+  return true;
+};
