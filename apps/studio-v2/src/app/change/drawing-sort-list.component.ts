@@ -19,6 +19,23 @@ type DrawingSortReply = {
   selector: 'et-drawing-sort-list',
   template: `
     @if (rows(); as all) {
+      @if (merging() && summary(); as total) {
+        <p class="m-0 text-ui-sm text-et-surface-text" data-drawing-merge-headline>
+          {{ total.headline }}
+        </p>
+        <p
+          [class]="total.unsorted.length ? 'text-et-surface-text-muted' : 'text-et-surface-text'"
+          class="m-0 text-ui-sm"
+          data-drawing-merge-verdict
+        >
+          @if (total.unsorted.length) {
+            Ohne Ziel: {{ total.unsorted.join(' · ') }}
+          } @else {
+            Jede der {{ total.drawings }} alten Zeichnungen hat ihr Ziel: ein Schalterwert oder ein Zustand im
+            Unterteil.
+          }
+        </p>
+      }
       @if (all.length) {
         <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
           @for (row of all; track row.drawing.id) {
@@ -48,6 +65,7 @@ type DrawingSortReply = {
 export class DrawingSortListComponent {
   public product = input.required<string>();
   public sketch = input.required<string>();
+  public merging = input(false);
 
   public reply = httpResource<DrawingSortReply>(
     () => `/api/drawing-sort?product=${encodeURIComponent(this.product())}&sketch=${encodeURIComponent(this.sketch())}`,
@@ -62,6 +80,23 @@ export class DrawingSortListComponent {
   protected rows = computed(
     () => this.current()?.rows.map((row) => ({ ...row, text: destinationTextOf(row.destination) })) ?? null,
   );
+
+  protected summary = computed(() => {
+    const rows = this.current()?.rows;
+    if (!rows?.length) return null;
+    const singles = rows.flatMap(({ destination }) =>
+      !destination ? [] : destination.kind === 'combination' ? destination.of : [destination],
+    );
+
+    const switches = new Set(singles.flatMap((single) => (single.kind === 'switch' ? [single.switch] : []))).size;
+    const today = `Heute ${rows.length} ${rows.length === 1 ? 'Zeichnung' : 'Zeichnungen'}`;
+
+    return {
+      drawings: rows.length,
+      headline: `${today} · Neu 1 Zeichnung${switches ? `, ${switches} Schalter` : ''}`,
+      unsorted: rows.filter(({ destination }) => !destination).map(({ drawing }) => drawing.label),
+    };
+  });
 
   /** The drawings of the change once the reply is in (none when it failed), undefined while it loads. */
   public drawings = computed((): ChangeCaseDrawings | undefined => {

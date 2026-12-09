@@ -225,6 +225,30 @@ const checkFanCells = async (fan) => {
   await expect(fan.locator('[data-direction-cost]')).toHaveText('Aufwand: Gering');
 };
 
+const destinationOf = (drawing) => {
+  const state = pageStates.find((name) => drawing.startsWith(`${name}-`));
+  return state ? `switch state=${state}` : `sub-part ${leaf}`;
+};
+
+const checkMergeReview = async (tab) => {
+  const headline = tab.locator('[data-drawing-merge-headline]');
+  const verdict = tab.locator('[data-drawing-merge-verdict]');
+  await expect(headline).toHaveText(/^\s*Heute 6 Zeichnungen · Neu 1 Zeichnung/);
+  const unsorted = await tab
+    .locator('[data-drawing-sort][data-unsorted]')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-drawing-sort')));
+  if (unsorted.length) await expect(verdict).toHaveText(/^\s*Ohne Ziel: /);
+  for (const drawing of unsorted) {
+    agent('sort', '--product', product, '--sketch', pageSketch, '--drawing', drawing, '--to', destinationOf(drawing));
+  }
+  await expect(verdict).toHaveText(
+    'Jede der 6 alten Zeichnungen hat ihr Ziel: ein Schalterwert oder ein Zustand im Unterteil.',
+    { timeout: 30_000 },
+  );
+  await expect(headline).toHaveText(/, [1-9]\d* Schalter\s*$/);
+  await expect(tab.locator('[data-change-ready] [data-change-count]')).toHaveCount(1);
+};
+
 const playFan = async (url) => {
   const browser = await chromium.launch();
   try {
@@ -260,6 +284,7 @@ const playFan = async (url) => {
     await readyFan.waitFor();
     await checkFanCells(readyFan);
     await expect(tab.locator('[data-axis-grid]')).toHaveCount(1);
+    await checkMergeReview(tab);
     assert.deepEqual(errors, []);
     console.log(`PASS ${fanCase}`);
   } finally {

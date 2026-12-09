@@ -277,7 +277,12 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
               }
             </header>
             @if (sketch.change) {
-              <et-drawing-sort-list [product]="sketch.product" [sketch]="sketch.id" class="mb-space-5" />
+              <et-drawing-sort-list
+                [product]="sketch.product"
+                [sketch]="sketch.id"
+                [merging]="sketch.status === 'ready'"
+                class="mb-space-5"
+              />
             }
             @let before = changeBefore(sketch);
             @let after = changeAfter(sketch);
