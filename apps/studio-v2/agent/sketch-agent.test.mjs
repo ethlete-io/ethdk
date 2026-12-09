@@ -1135,6 +1135,34 @@ test('the three-directions line of a sub-sketch names the sketch folder', (t) =>
   );
 });
 
+test("a sub-sketch's three-directions and round lines name a's piece class and selector to keep", (t) => {
+  const { project, designRoot } = copyProject(t);
+  const write = writeFileMaking;
+  const child = 'elements-play-button';
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
+  succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'play-button', '--parent', sketch);
+  assert.deepEqual(chooseSubSketchMode({ designRoot, product, sketch: child, mode: 'three-directions', write }), {
+    ok: true,
+  });
+  importChildrenInParent(designRoot, 'b', ['play-button']);
+  const folder = sketchDirOf(designRoot, product, child);
+  writeFileSync(
+    join(folder, 'a', DIRECTION_ENTRY),
+    "import { Component } from '@angular/core';\n\n" +
+      "@Component({ selector: 'et-tomflix-play-knob', template: '<button>Play</button>' })\n" +
+      'export class PlayKnob {}\n\n' +
+      "@Component({ selector: 'et-tomflix-play-knob-board', imports: [PlayKnob], template: '<et-tomflix-play-knob />' })\n" +
+      'export default class Board {}\n',
+  );
+  const keep =
+    'keep `export class PlayKnob` and its selector et-tomflix-play-knob in every direction: the parent imports them';
+  assert.ok(succeeds(project, 'open', '--product', product).includes(keep), keep);
+
+  addNote(designRoot, { round: 'r1' }, 'alle zu laut', { product, sketch: child });
+  const round = succeeds(project, 'round', '--product', product, '--sketch', child, '--from', 'a');
+  assert.ok(round.includes(`Next: fill the new directions; ${keep}; run for each: `), round);
+});
+
 function seedSdkPart(t, { base = '@ethlete/components' } = {}) {
   const { project, designRoot } = copyProject(t);
   writeFileSync(join(designRoot, 'config.json'), JSON.stringify({ products: { [product]: base ? { base } : {} } }));

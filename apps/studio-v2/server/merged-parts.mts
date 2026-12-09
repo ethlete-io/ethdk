@@ -305,6 +305,10 @@ export const mergedPartFileOf = (designRoot: string, id: string, importer: strin
   );
 };
 
+/** The first named piece (an exported class with a selector, not the board) a direction file exports; null without one. */
+export const namedPieceIn = (file: string) =>
+  exportsOf(readFileSync(file, 'utf8'), 'Board').find(({ isDefault }) => !isDefault) ?? null;
+
 const boardSelectorIn = (file: string) =>
   exportsOf(readFileSync(file, 'utf8'), 'Board').find(({ isDefault }) => isDefault)?.selector ?? null;
 

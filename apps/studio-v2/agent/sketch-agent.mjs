@@ -51,6 +51,7 @@ import {
   mergedNamesOf,
   mergedPartUsersOf,
   mergedPartsOf,
+  namedPieceIn,
   sdkImportLineOf,
 } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
@@ -1150,6 +1151,7 @@ function addSketchWork(work, designRoot, name, sketch) {
     const start = board
       ? `it starts as the merged board of ${target}: keep its look`
       : 'it is already cut down to this part: keep it as is';
+    const keep = keptPieceLineOf(dir);
     work.set(
       `mode ${label} ${json.mode}`,
       json.mode === 'work-out'
@@ -1162,7 +1164,8 @@ function addSketchWork(work, designRoot, name, sketch) {
             'Studio shows one switch per key; ready refuses while a combination fails to render. ' +
             readyStepOf(dir, json, name, sketch)
         : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions, ` +
-            `each in its folder in ${dir}, in the parent's look (${board ? `a ${start}; the others start as` : 'each starts as'} a copy of a) ` +
+            `each in its folder in ${dir}, in the parent's look (${board ? `a ${start}; the others start as` : 'each starts as'} a copy of a)` +
+            `${keep ? `; ${keep};` : ''} ` +
             'and run describe for each; then flow 01 rounds as notes arrive.',
     );
   }
@@ -1381,11 +1384,24 @@ function requestRound({ designRoot, product, sketch, from, note }) {
   const round = lastRoundOf(json);
   const added = Object.entries(json.variantInfo ?? {}).filter(([, info]) => info.round === round);
   const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const keep = json.parent ? keptPieceLineOf(sketchDir) : null;
   console.log(`Round ${round}: ${added.map(([key, info]) => `${key} from ${info.from}`).join(', ')}`);
   for (const [key] of added) console.log(`Direction ${key} folder ${join(sketchDir, key)}`);
   console.log(
-    `Next: fill the new directions; run for each: ${describeCommandOf(product, sketch)}; then run addressed --product ${product} --sketch ${sketch} --round ${round}.`,
+    `Next: fill the new directions; ${keep ? `${keep}; ` : ''}run for each: ${describeCommandOf(product, sketch)}; then run addressed --product ${product} --sketch ${sketch} --round ${round}.`,
   );
+}
+
+/**
+ * The sub-sketch line that keeps direction a's named piece in every direction, read from a's file; null without one.
+ * @param {string} sketchDir
+ */
+function keptPieceLineOf(sketchDir) {
+  const file = join(sketchDir, 'a', DIRECTION_ENTRY);
+  const piece = existsSync(file) ? namedPieceIn(file) : null;
+  return piece
+    ? `keep \`export class ${piece.name}\` and its selector ${piece.selector} in every direction: the parent imports them`
+    : null;
 }
 
 /** @param {AddressedOptions} options */
