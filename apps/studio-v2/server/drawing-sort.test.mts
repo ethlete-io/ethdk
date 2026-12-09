@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import {
+  drawingsForSubPart,
+  drawingSortFileOf,
+  readDrawingSort,
+  sortDrawing,
+  sortedDrawingsOf,
+} from './drawing-sort.mts';
+import { pageDrawingsOf } from './page-drawings.mts';
+import { tomflixWithCatalog } from './__fixtures__/tomflix-catalog.mts';
+
+const catalog = async (designRoot: string) => {
+  const listed = await pageDrawingsOf(designRoot, 'tomflix', 'pages/catalog');
+  assert.ok(listed);
+  return listed.drawings;
+};
+const changeSketchOf = (designRoot: string) => join(designRoot, 'tomflix', 'sketches', 'pages-catalog');
+
+test('every drawing of the page starts unsorted and is listed', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  const drawings = await catalog(designRoot);
+
+  const listed = sortedDrawingsOf(drawings, readDrawingSort(changeSketchOf(designRoot)));
+
+  assert.equal(listed.length, 6);
+  assert.ok(listed.every(({ destination }) => destination === null));
+  assert.equal(existsSync(drawingSortFileOf(changeSketchOf(designRoot))), false);
+});
+
+test('a sorted drawing keeps its destination next to the change sketch; the rest stay unsorted', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  const drawings = await catalog(designRoot);
+  const sketch = changeSketchOf(designRoot);
+
+  sortDrawing(sketch, drawings, 'filter-phone', { kind: 'sub-part', part: 'elements/filter-bar' });
+  sortDrawing(sketch, drawings, 'empty-phone', { kind: 'switch', switch: 'films', value: 0 });
+  sortDrawing(sketch, drawings, 'filter-desktop', {
+    kind: 'combination',
+    of: [
+      { kind: 'sub-part', part: 'elements/filter-bar' },
+      { kind: 'switch', switch: 'filter', value: true },
+    ],
+  });
+
+  const listed = sortedDrawingsOf(drawings, readDrawingSort(sketch));
+  assert.deepEqual(
+    listed.map(({ drawing, destination }) => [drawing.id, destination?.kind ?? 'unsorted']),
+    [
+      ['start-phone', 'unsorted'],
+      ['start-desktop', 'unsorted'],
+      ['empty-phone', 'switch'],
+      ['empty-desktop', 'unsorted'],
+      ['filter-phone', 'sub-part'],
+      ['filter-desktop', 'combination'],
+    ],
+  );
+
+  sortDrawing(sketch, drawings, 'empty-phone', null);
+  assert.equal(readDrawingSort(sketch)['empty-phone'], undefined);
+});
+
+test('a bad destination or an unknown drawing is refused and nothing is written', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  const drawings = await catalog(designRoot);
+  const sketch = changeSketchOf(designRoot);
+
+  assert.throws(
+    () => sortDrawing(sketch, drawings, 'start-phone', { kind: 'switch', switch: 'colour', value: 'red' }),
+    /switch colour is no input of the page \(inputs: films, filter\)/u,
+  );
+  assert.throws(
+    () => sortDrawing(sketch, drawings, 'start-phone', { kind: 'sub-part', part: 'filter-bar' }),
+    /not a part name/u,
+  );
+  assert.throws(
+    () =>
+      sortDrawing(sketch, drawings, 'start-phone', { kind: 'combination', of: [{ kind: 'sub-part', part: 'a/b' }] }),
+    /at least two/u,
+  );
+  assert.throws(
+    () => sortDrawing(sketch, drawings, 'loading-phone', { kind: 'sub-part', part: 'elements/film-row' }),
+    /no drawing loading-phone/u,
+  );
+  assert.equal(existsSync(drawingSortFileOf(sketch)), false);
+});
+
+test('a sub-part gets as its states the drawings sorted to it, also through a combination', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  const drawings = await catalog(designRoot);
+  const sketch = changeSketchOf(designRoot);
+  sortDrawing(sketch, drawings, 'filter-phone', { kind: 'sub-part', part: 'elements/filter-bar' });
+  sortDrawing(sketch, drawings, 'start-phone', { kind: 'sub-part', part: 'elements/film-row' });
+  sortDrawing(sketch, drawings, 'filter-desktop', {
+    kind: 'combination',
+    of: [
+      { kind: 'switch', switch: 'filter', value: true },
+      { kind: 'sub-part', part: 'elements/filter-bar' },
+    ],
+  });
+
+  const states = drawingsForSubPart(drawings, readDrawingSort(sketch), 'elements/filter-bar');
+
+  assert.deepEqual(
+    states.map(({ id, inputs, width }) => [id, inputs, width?.name]),
+    [
+      ['filter-phone', { films: 12, filter: true }, 'phone'],
+      ['filter-desktop', { films: 12, filter: true }, 'desktop'],
+    ],
+  );
+  assert.deepEqual(drawingsForSubPart(drawings, readDrawingSort(sketch), 'elements/header'), []);
+});
