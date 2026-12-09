@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,9 +12,10 @@ import { designRootOf, notesOf, partHashOf, readJson, sketchDirOf } from '../ser
 
 const widthsCase = 'each user of a merged part gives the width of the container it lives in';
 const gridCase = 'an edited shared part draws each direction in every container width, a note keeps its width';
+const unsizedCase = 'a user that sets no width gives an unknown container width';
+const cases = [widthsCase, gridCase, unsizedCase];
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![widthsCase, gridCase].includes(values.case))
-  throw new Error(`Unknown Flow 06 case: ${values.case}`);
+if (values.case && !cases.includes(values.case)) throw new Error(`Unknown Flow 06 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 
 const product = 'tomflix';
@@ -77,6 +78,37 @@ export default class HostBoard {
   writeFileSync(join(sdk, 'fesm2022', 'ethlete-components.mjs'), '');
 };
 
+const seedUnsizedUsers = (designRoot, project) => {
+  const badge = join(designRoot, product, 'components/rating-badge');
+  mkdirSync(badge, { recursive: true });
+  writeFileSync(
+    join(badge, 'direction.component.ts'),
+    `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-test-rating', template: '<span>8,5</span>' })
+export class RatingBadge {}
+
+@Component({ selector: 'et-test-rating-board', imports: [RatingBadge], template: '<et-test-rating />' })
+export default class RatingBoard {}
+`,
+  );
+  writeFileSync(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify({ 'components/rating-badge': { variant: 'a' } }),
+  );
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }),
+  );
+  const sdk = join(project, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdk, 'fesm2022'), { recursive: true });
+  writeFileSync(join(sdk, 'package.json'), '{}');
+  writeFileSync(join(sdk, 'fesm2022', 'ethlete-components.mjs'), '');
+  execFileSync(process.execPath, [fileURLToPath(new URL('./flow-04-seed.mjs', import.meta.url)), project], {
+    cwd: project,
+  });
+};
+
 const playGrid = async (page, base, project, designRoot) => {
   await page.goto(base);
   await page.locator(`nav button[aria-label^="${part} · "]`).click();
@@ -130,12 +162,13 @@ process.env['STUDIO_V2_SDK'] = '';
 process.env['STUDIO_V2_WATCH'] = 'project';
 const browser = runs(gridCase) ? await chromium.launch() : null;
 try {
-  for (const name of [widthsCase, gridCase].filter(runs)) {
+  for (const name of cases.filter(runs)) {
     const project = mkdtempSync(join(tmpdir(), 'studio-v2-flow06-'));
     const designRoot = designRootOf(project);
     let server;
     try {
-      seed(designRoot, project);
+      if (name === unsizedCase) seedUnsizedUsers(designRoot, project);
+      else seed(designRoot, project);
       process.env['STUDIO_V2_PROJECT'] = project;
       server = await createServer({
         configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
@@ -145,6 +178,11 @@ try {
 
       if (name === widthsCase)
         assert.deepEqual(byUser(await containerWidthsOf(designRoot, product, part)), expectedWidths);
+      else if (name === unsizedCase)
+        assert.deepEqual(byUser(await containerWidthsOf(designRoot, product, 'components/rating-badge')), [
+          { user: 'components/film-card', width: null },
+          { user: 'components/hero-banner', width: null },
+        ]);
       else {
         const page = await browser.newPage({ viewport: { width: 2400, height: 1200 }, locale: 'de-DE' });
         const errors = [];

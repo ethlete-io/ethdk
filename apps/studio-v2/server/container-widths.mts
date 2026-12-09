@@ -41,7 +41,8 @@ const childSelectorsOf = (designRoot: string, product: string, part: string, use
 /**
  * Measures the width of the container `part` lives in inside each merged part that uses it, in the running Studio
  * for `designRoot`: the content width of the nearest block box around the embedded part. A width is null when
- * Studio does not run, the user does not render the part, or the render fails.
+ * Studio does not run, the user does not render the part, the render fails, or the container follows the width of
+ * Studio's preview cell because the user sets none.
  */
 export const containerWidthsOf = async (
   designRoot: string,
@@ -81,22 +82,32 @@ export const containerWidthsOf = async (
       widths.set(
         user,
         await frame.evaluate((element, childSelector) => {
-          const root = element.querySelector('[data-direction-root]');
+          const root = element.querySelector<HTMLElement>('[data-direction-root]');
           const view = element.ownerDocument.defaultView;
           if (!root || !view) return null;
 
-          for (
-            let node = root.querySelector(childSelector)?.parentElement;
-            node && node !== root;
-            node = node.parentElement
-          ) {
-            const style = view.getComputedStyle(node);
-            if (style.display === 'inline' || style.display === 'contents') continue;
+          const containerWidth = () => {
+            for (
+              let node = root.querySelector(childSelector)?.parentElement;
+              node && node !== root;
+              node = node.parentElement
+            ) {
+              const style = view.getComputedStyle(node);
+              if (style.display === 'inline' || style.display === 'contents') continue;
 
-            return Math.round(node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
-          }
+              return Math.round(node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+            }
 
-          return null;
+            return null;
+          };
+
+          const width = containerWidth();
+          const rootWidth = root.style.width;
+          root.style.width = `${root.clientWidth + 397}px`;
+          const widerWidth = containerWidth();
+          root.style.width = rootWidth;
+
+          return width === widerWidth ? width : null;
         }, selector),
       );
     }
