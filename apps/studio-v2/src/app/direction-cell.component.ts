@@ -23,6 +23,7 @@ import {
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { LayoutFact, layoutFactsOf, LayoutKind } from './clipped-content';
+import { layoutReportOf } from './layout-report.mjs';
 import { onDirectionChange } from './direction-changes';
 import { forceRenderedStyles, forceStyleElements } from './forced-styles';
 import {
@@ -566,15 +567,18 @@ export class DirectionCellComponent {
     });
 
     effect(() => {
-      const [product, sketch] = this.sketchKey().split('/');
       const elements = this.layout().map(({ kind, label }) => ({ kind, label }));
-      const cell = `w${this.frameWidth() ?? 0}`;
+      const sketchKey = this.sketchKey();
+      const frameWidth = this.frameWidth();
 
-      if (!sketch || !this.measuredLayout()) return;
+      if (!this.measuredLayout()) return;
 
       untracked(() => {
-        const key = this.direction().key;
-        const report = JSON.stringify({ product, sketch, direction: key, cell, elements });
+        const layoutReport = layoutReportOf({ sketchKey, direction: this.direction().key, frameWidth, elements });
+
+        if (!layoutReport) return;
+
+        const report = JSON.stringify(layoutReport);
 
         if (report === this.reportedLayout) return;
 
