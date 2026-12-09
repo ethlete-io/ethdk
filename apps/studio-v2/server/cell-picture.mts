@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import type { Locator, Page } from 'playwright';
 import type { RebuildVerdictEntry } from '../src/app/part-cases.types.ts';
 import { type Pixels, pixelsOfPng, samePixels } from './picture-compare.mts';
+import type { ProductWidth } from './product-widths.mts';
 import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
 
@@ -56,14 +57,15 @@ const runningStudioOf = (designRoot: string): RunningStudio | null => {
   }
 };
 
-type CellPictures = { pictures: Record<string, string>; missing: string | null };
+export type CellPicture = { direction: string; width: ProductWidth | null; file: string; overflow: string[] };
+type CellPictures = { pictures: CellPicture[]; missing: string | null };
 
 /**
  * A ready sketch hides its last round, so the worked direction is found in the page review or as the "nachher" cell
  * of the change cases. Never search the whole page: user pairs carry `data-direction` keys too.
  */
-const directionCellOf = async (page: Page, direction: string) => {
-  const key = `[data-direction="${direction}"]`;
+const directionCellOf = async (page: Page, direction: string, width: ProductWidth | null) => {
+  const key = `[data-direction="${direction}"]${width ? `[data-width="${width.name}"]` : ''}`;
   const round = page.locator(`section[data-round] et-direction-cell${key}:not([data-change-before])`);
   const elsewhere = [
     page.locator(`section[data-page-review] et-direction-grid et-direction-cell${key}`),
@@ -79,9 +81,45 @@ const directionCellOf = async (page: Page, direction: string) => {
   return round.last();
 };
 
+const OVERFLOW_NAMES = 3;
+
+type Box = { left: number; right: number; width: number };
+type Node = {
+  localName: string;
+  classList: Iterable<string>;
+  children: Iterable<Node>;
+  getBoundingClientRect: () => Box;
+  querySelector: (selector: string) => Node | null;
+  ownerDocument: { defaultView: { getComputedStyle: (node: Node) => { overflowX: string } } | null };
+};
+
+const overflowOf = (frame: Locator) =>
+  frame.evaluate((element, most) => {
+    const frameNode = element as unknown as Node;
+    const root = frameNode.querySelector('[data-direction-root]');
+    const view = frameNode.ownerDocument.defaultView;
+    if (!root || !view) return [];
+    const bounds = frameNode.getBoundingClientRect();
+    const named: string[] = [];
+    const walk = (node: Node) => {
+      for (const child of node.children) {
+        if (named.length >= most) return;
+        const box = child.getBoundingClientRect();
+        if (box.width > 0 && (box.right > bounds.right + 0.5 || box.left < bounds.left - 0.5))
+          named.push(
+            `${[child.localName, ...[...child.classList].slice(0, 2)].join('.')} is ${Math.round(box.width)}px wide`,
+          );
+        else if (view.getComputedStyle(child).overflowX === 'visible') walk(child);
+      }
+    };
+    walk(root);
+    return named;
+  }, OVERFLOW_NAMES);
+
 /**
  * Renders each direction's cell in the running Studio for `studioDesignRoot` (the design root itself, or for an SDK
- * sketch the design root of the project Studio runs for) and saves it as a PNG, keyed by direction.
+ * sketch the design root of the project Studio runs for) and saves it as a PNG. With `widths` (a pages sketch) it
+ * pictures the direction's cell of each width and names the outermost elements wider than that frame.
  * `missing` says why no picture exists when Studio does not run or cannot render.
  */
 export const cellPicturesOf = async (
@@ -90,16 +128,17 @@ export const cellPicturesOf = async (
   sketch: string,
   directions: string[],
   studioDesignRoot = designRoot,
+  widths: ProductWidth[] = [],
 ): Promise<CellPictures> => {
   const running = runningStudioOf(studioDesignRoot);
-  if (!running) return { pictures: {}, missing: 'Studio v2 does not run for this project' };
+  if (!running) return { pictures: [], missing: 'Studio v2 does not run for this project' };
 
   const silent = await fetch(running.url, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(
     () => null,
     (error: unknown) => (error instanceof Error ? (error.cause instanceof Error ? error.cause : error).message : error),
   );
   if (silent) {
-    return { pictures: {}, missing: `Studio could not render the cell (${running.url} does not answer: ${silent})` };
+    return { pictures: [], missing: `Studio could not render the cell (${running.url} does not answer: ${silent})` };
   }
 
   const sketchDir = sketchDirOf(designRoot, product, sketch);
@@ -114,7 +153,10 @@ export const cellPicturesOf = async (
 
   const { chromium } = await import('playwright');
   const browser = await chromium.launch();
-  const pictures: Record<string, string> = {};
+  const pictures: CellPicture[] = [];
+  const cells = directions.flatMap((direction): { direction: string; width: ProductWidth | null }[] =>
+    widths.length ? widths.map((width) => ({ direction, width })) : [{ direction, width: null }],
+  );
 
   try {
     const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
@@ -122,8 +164,8 @@ export const cellPicturesOf = async (
     const folder = join(tmpdir(), 'studio-v2-pictures', hashOf(designRoot));
     mkdirSync(folder, { recursive: true });
 
-    for (const direction of directions) {
-      const cell = await directionCellOf(page, direction);
+    for (const { direction, width } of cells) {
+      const cell = await directionCellOf(page, direction, width);
       const frame = cell.locator('[data-sk-frame]');
       const rendered = frame.locator('[data-direction-root] > :not(style), [role="alert"], p').first();
       const folded = page.locator('section[data-round] details[data-unchosen]:not([open]) > summary').filter({
@@ -154,9 +196,9 @@ export const cellPicturesOf = async (
         await page.setViewportSize({ width: 2400, height: Math.min(MAX_VIEWPORT_HEIGHT, height + hidden) });
         await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       }
-      const file = join(folder, `${product}-${sketch}-${direction}.png`);
+      const file = join(folder, `${product}-${sketch}-${direction}${width ? `-${width.name}` : ''}.png`);
       await frame.screenshot({ path: file, timeout: 15000 });
-      pictures[direction] = file;
+      pictures.push({ direction, width, file, overflow: width ? await overflowOf(frame) : [] });
     }
   } catch (error) {
     return {

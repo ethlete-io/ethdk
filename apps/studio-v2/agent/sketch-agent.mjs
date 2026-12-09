@@ -1983,17 +1983,23 @@ async function describeDirection({ designRoot, product, sketch, direction, descr
  * @param {string} product
  * @param {string} sketch
  * @param {string[]} directions
+ * @param {{ everyWidth?: boolean }} [options]
  */
-async function printCellPictures(designRoot, product, sketch, directions) {
+async function printCellPictures(designRoot, product, sketch, directions, { everyWidth = false } = {}) {
   const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
-  const sdkFor = existsSync(sketchFile) ? /** @type {SketchJson} */ (readJson(sketchFile)).sdkFor : undefined;
-  const studioDesignRoot = sdkFor ? designRootOf(sdkFor.project) : designRoot;
-  const { pictures, missing } = await cellPicturesOf(designRoot, product, sketch, directions, studioDesignRoot);
+  const json = existsSync(sketchFile) ? /** @type {SketchJson} */ (readJson(sketchFile)) : undefined;
+  const studioDesignRoot = json?.sdkFor ? designRootOf(json.sdkFor.project) : designRoot;
+  const widths = everyWidth && json?.target?.startsWith('pages/') ? productWidthsOf(designRoot, product) : [];
+  const { pictures, missing } = await cellPicturesOf(designRoot, product, sketch, directions, studioDesignRoot, widths);
 
-  for (const [direction, file] of Object.entries(pictures))
+  for (const { direction, width, file, overflow } of pictures) {
+    const cell = width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction;
     console.log(
-      `Picture of cell ${direction} as Studio renders it now: ${file}. Open it and check it shows your description.`,
+      `Picture of cell ${cell} as Studio renders it now: ${file}. Open it and check it shows your description.`,
     );
+    if (width && overflow.length)
+      console.log(`Overflow in cell ${cell}: ${overflow.join('; ')}, wider than the ${width.width}px frame.`);
+  }
   if (missing) console.log(`No picture of the cell: ${missing}.`);
 }
 
@@ -2098,7 +2104,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
   };
   const sketchFile = join(sketchDir, 'sketch.json');
   const json = /** @type {SketchJson | null} */ (existsSync(sketchFile) ? readJson(sketchFile) : null);
-  if (json) await printCellPictures(designRoot, product, sketch, readyKeysOf(sketchDir, json));
+  if (json) await printCellPictures(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true });
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(themeProject), workspaceRoot));
   const result = markReady({
