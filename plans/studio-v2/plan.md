@@ -86,6 +86,12 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Look (Flow 04 C, 09.12.): the user grid repeats the user labels in every direction row; one column header would do.
 - Look (Flow 04 D, 09.12.): each user cell shows "gewählt" twice.
 - Suspect flake (Flow 04 D, 09.12.): flow-03 failed once with ENOENT on a `.tmp` file and passed on the rerun.
+- Look (Flow 09 F5, 09.12.): a cell whose import fails shows a generic "Failed to fetch dynamically imported module"
+  and does not name the missing `@design/...` part.
+- Flow 09 rerun F1 (09.12.): lookup said the capsule is missing and named "SDK component or create --parent", but the
+  agent drew it inline; only Tom's parent note made it a sub-sketch. A stronger lookup line waits.
+- Refused gate (Flow 09 rerun F2, 09.12.): ready refuses while the picked direction's description is older than a
+  discard. Waits for the scope gate; the text fix ships instead.
 
 ## Decided
 
