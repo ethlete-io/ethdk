@@ -84,7 +84,7 @@ import {
 import { layoutOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { mergedChangeTextOf } from '../server/sketch-checking.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
-import { typeErrorsOf } from '../server/sketch-typecheck.mts';
+import { templateErrorsOf, typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 import { containerWidthsOf } from '../server/container-widths.mts';
@@ -2109,6 +2109,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
     layoutOf: (/** @type {string} */ direction) => layoutOf(designRoot, product, sketch, direction),
     switchFailuresOf: (/** @type {string} */ direction) => switchFailuresOf(designRoot, product, sketch, direction),
     typeErrorsOf,
+    templateErrorsOf,
     themeVars,
     write: writeText,
   });

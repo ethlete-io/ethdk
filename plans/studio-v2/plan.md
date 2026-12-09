@@ -112,8 +112,6 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
   width); the per-width one could read "Notiz zu <width>".
 - Flow 07 f7b4 D1 (09.12.): a rebuild of an SDK part maps the SDK colour `danger` to the product theme `error`;
   offering the old part's own colour themes in the rebuild is a feature no flow names.
-- New check (Flow 09 ffc, 09.12.): `ready` does not type-check how a piece's inputs are used; strings passed to a
-  `{name, count}` input left the chips empty and ready passed. Waits for the scope gate.
 - Look (Flow 08 f8mx, 09.12.): tomflix components/rating-badge wraps inside itself when its row squeezes it
   ("8,2 / 10" on two lines); a change needs a sketch.
 - Flow 09 f9fb O5 (09.12., Suspect): `addressed --round 2` said "No open round request" while `wait --once` still

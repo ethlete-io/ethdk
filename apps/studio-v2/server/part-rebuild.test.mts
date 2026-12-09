@@ -366,6 +366,7 @@ test('round 1 drafts its directions without the shared styles of an SDK board wi
     layoutOf: () => [],
     switchFailuresOf: () => [],
     typeErrorsOf: () => new Map<string, string>(),
+    templateErrorsOf: () => new Map<string, string[]>(),
     themeVars: { defined: new Set<string>(), channels: new Set<string>() },
     write: (file, text) => write(file, text),
   });

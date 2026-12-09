@@ -8,6 +8,7 @@ export type DirectionFacts = {
   source: string;
   css: string[];
   typeError: string | undefined;
+  templateErrors: string[];
   layout: LayoutEntry[];
   switchFailures: string[];
   tokens: ReturnType<typeof tokenProblemsInCss>;
@@ -37,6 +38,13 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   {
     id: 'type-error',
     run: ({ key, typeError }) => (typeError ? [`Richtung ${key}: Typfehler ${typeError}`] : []),
+  },
+  {
+    id: 'input-binding',
+    run: ({ key, templateErrors }) =>
+      templateErrors.map(
+        (error) => `Richtung ${key}: Vorlage ${error} - binde jeden Eingang im Typ, den das Stück erwartet.`,
+      ),
   },
   {
     id: 'layout',

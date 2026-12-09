@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { assetFileOf } from './project-assets.mts';
-import { typeErrorsOf } from './sketch-typecheck.mts';
+import { templateErrorsOf, typeErrorsOf } from './sketch-typecheck.mts';
 
 const productFixture = (context: import('node:test').TestContext, source: string) => {
   const root = mkdtempSync(join(tmpdir(), 'studio-v2-assets-'));
@@ -46,4 +46,39 @@ test('an @design-system import type-checks as Studio resolves it', (context) => 
   );
 
   assert.deepEqual([...typeErrorsOf([direction])], []);
+});
+
+const chipStrip = (genres: string) => `import { Component, input } from '@angular/core';
+
+@Component({ selector: 'et-app-genre-chip', template: \`<span>{{ genre().name }} {{ genre().count }}</span>\` })
+export class GenreChip {
+  readonly genre = input.required<{ name: string; count: number }>();
+}
+
+@Component({
+  selector: 'et-variant-app-card-a',
+  template: \`
+    @for (genre of genres; track $index) {
+      <et-app-genre-chip [genre]="genre" />
+    }
+  \`,
+  imports: [GenreChip],
+})
+export default class DirectionComponent {
+  protected readonly genres = ${genres};
+}
+`;
+
+test('a string bound into an object input of an embedded piece is a template error (Flow 09 ffc)', (context) => {
+  const { direction } = productFixture(context, chipStrip("['Drama', 'Krimi']"));
+
+  assert.deepEqual(templateErrorsOf([direction]).get(direction), [
+    "in Zeile 12: Type 'string' is not assignable to type '{ name: string; count: number; }'.",
+  ]);
+});
+
+test('the same piece bound with its input type has no template error', (context) => {
+  const { direction } = productFixture(context, chipStrip("[{ name: 'Drama', count: 42 }]"));
+
+  assert.deepEqual([...templateErrorsOf([direction])], []);
 });

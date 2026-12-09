@@ -1,8 +1,10 @@
+import { type AngularCompilerOptions, NgtscProgram, OptimizeFor } from '@angular/compiler-cli';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { sketchPartPathsOf } from './merged-parts.mts';
 import { assetFileOf } from './project-assets.mts';
 import { designRootOf, SDK_MERGED_DIR, SDK_PRODUCT, sdkRootOf } from './sketch-actions.mts';
@@ -100,14 +102,154 @@ const productDirOf = (file: string) => {
   return product ? file.slice(0, at + DESIGN_DIR.length) + product : null;
 };
 
-/** Type-checks direction files with tsgo and returns the first type error of each file that has one. */
-export const typeErrorsOf = (files: string[]): Map<string, string> => {
+const groupedByProduct = (files: string[]) => {
   const byProduct = new Map<string | null, string[]>();
 
   for (const file of files) byProduct.set(productDirOf(file), [...(byProduct.get(productDirOf(file)) ?? []), file]);
 
-  return new Map([...byProduct].flatMap(([productDir, group]) => [...productTypeErrorsOf(group, productDir)]));
+  return byProduct;
 };
+
+const STUDIO_ANGULAR_OPTIONS = (
+  JSON.parse(readFileSync(STUDIO_TSCONFIG, 'utf8')) as { angularCompilerOptions: AngularCompilerOptions }
+).angularCompilerOptions;
+
+type WarmProgram = { options: AngularCompilerOptions; host: ts.CompilerHost; program?: NgtscProgram };
+
+const warmPrograms = new Map<string | null, WarmProgram>();
+
+const cachingHostOf = (options: ts.CompilerOptions) => {
+  const host = ts.createCompilerHost(options);
+  const parsed = new Map<string, { mtime: number; file: ts.SourceFile | undefined }>();
+  const getSourceFile = host.getSourceFile.bind(host);
+
+  host.getSourceFile = (fileName, language, onError, shouldCreate) => {
+    const mtime = existsSync(fileName) ? statSync(fileName).mtimeMs : -1;
+    const known = parsed.get(fileName);
+
+    if (known && known.mtime === mtime && !shouldCreate) return known.file;
+
+    const file = getSourceFile(fileName, language, onError, shouldCreate);
+
+    parsed.set(fileName, { mtime, file });
+
+    return file;
+  };
+
+  return host;
+};
+
+const warmProgramOf = (productDir: string | null): WarmProgram => {
+  const known = warmPrograms.get(productDir);
+
+  if (known) return known;
+
+  const dir = mkdtempSync(join(tmpdir(), 'studio-v2-templates-'));
+
+  try {
+    const config = join(dir, 'tsconfig.json');
+    writeFileSync(
+      config,
+      JSON.stringify({
+        extends: STUDIO_TSCONFIG,
+        compilerOptions: {
+          noEmit: true,
+          rootDir: '/',
+          baseUrl: null,
+          types: [],
+          skipLibCheck: true,
+          typeRoots: [join(workspaceRoot, 'node_modules', '@types')],
+          paths: pathsOf(productDir),
+        },
+        files: [ASSET_TYPES],
+        include: [],
+        references: [],
+      }),
+    );
+
+    const parsed = ts.getParsedCommandLineOfConfigFile(
+      config,
+      {},
+      {
+        ...ts.sys,
+        onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
+          throw new Error(`Template check config: ${messageOf(diagnostic)}`);
+        },
+      },
+    );
+
+    if (!parsed) throw new Error(`Template check config ${config} did not parse.`);
+
+    const options = { ...parsed.options, ...STUDIO_ANGULAR_OPTIONS };
+    const warm = { options, host: cachingHostOf(options) };
+
+    warmPrograms.set(productDir, warm);
+
+    return warm;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+const messageOf = (diagnostic: ts.Diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ');
+
+const TEMPLATE_START = /\btemplate\s*:\s*`/gu;
+
+const templateRangesOf = (text: string) =>
+  [...text.matchAll(TEMPLATE_START)].flatMap((start) => {
+    const from = start.index + start[0].length;
+    const end = text.indexOf('`', from);
+
+    return end === -1 ? [] : [{ from, end }];
+  });
+
+const productTemplateErrorsOf = (files: string[], productDir: string | null) => {
+  const warm = warmProgramOf(productDir);
+  const program = new NgtscProgram([...files, ASSET_TYPES], warm.options, warm.host, warm.program);
+
+  warm.program = program;
+
+  return new Map(
+    files.flatMap((file) => {
+      const source = program.getTsProgram().getSourceFile(file);
+      const ranges = source ? templateRangesOf(source.text) : [];
+
+      if (!source || !ranges.length) return [];
+
+      const diagnostics: readonly ts.Diagnostic[] = program.compiler.getDiagnosticsForFile(
+        source,
+        OptimizeFor.SingleFile,
+      );
+      const errors = diagnostics
+        .filter(
+          ({ start, category }) =>
+            category === ts.DiagnosticCategory.Error &&
+            start !== undefined &&
+            ranges.some(({ from, end }) => start >= from && start < end),
+        )
+        .map(
+          (diagnostic) =>
+            `in Zeile ${source.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line + 1}: ${messageOf(diagnostic)}`,
+        );
+
+      return errors.length ? [[file, errors] as const] : [];
+    }),
+  );
+};
+
+/**
+ * Type-checks the inline templates of direction files the way Angular's strict template check does (the values bound
+ * into each embedded piece's inputs included) and returns each file's template errors. The program stays warm per
+ * product, so a later call re-checks only what changed.
+ */
+export const templateErrorsOf = (files: string[]): Map<string, string[]> =>
+  new Map(
+    [...groupedByProduct(files)].flatMap(([productDir, group]) => [...productTemplateErrorsOf(group, productDir)]),
+  );
+
+/** Type-checks direction files with tsgo and returns the first type error of each file that has one. */
+export const typeErrorsOf = (files: string[]): Map<string, string> =>
+  new Map([...groupedByProduct(files)].flatMap(([productDir, group]) => [...productTypeErrorsOf(group, productDir)]));
 
 const productTypeErrorsOf = (files: string[], productDir: string | null): Map<string, string> => {
   const errors = new Map<string, string>();

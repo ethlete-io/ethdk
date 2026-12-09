@@ -175,6 +175,7 @@ test('a ready that runs while the user discards keeps the discard on the parent'
       discardSketch({ designRoot, product, sketch: 'elements-search-capsule', reason: 'keine Kapsel', write });
       return new Map<string, string>();
     },
+    templateErrorsOf: () => new Map<string, string[]>(),
     themeVars: { defined: new Set<string>(), channels: new Set<string>() },
     write,
   });
