@@ -35,7 +35,7 @@ export const drawingSortReplyOf = async (
     sketch,
     part,
     source: listed?.source ?? null,
-    rows: listed ? sortedDrawingsOf(listed.drawings, readDrawingSort(sketchDir)) : [],
+    rows: listed ? sortedDrawingsOf(listed.drawings, readDrawingSort(sketchDir), listed.source) : [],
   };
 };
 

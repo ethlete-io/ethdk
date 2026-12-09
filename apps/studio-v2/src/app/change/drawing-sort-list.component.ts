@@ -4,7 +4,7 @@ import { onDirectionChange } from '../direction-changes';
 import { ChangeCaseDrawings } from './change-case-list.mjs';
 
 type SingleDestination = { kind: 'sub-part'; part: string } | { kind: 'switch'; switch: string; value: unknown };
-type DrawingDestination = SingleDestination | { kind: 'combination'; of: SingleDestination[] };
+type DrawingDestination = SingleDestination | { kind: 'combination'; of: SingleDestination[] } | { kind: 'base' };
 type DrawingSortRow = { drawing: ChangeCaseDrawings['drawings'][number]; destination: DrawingDestination | null };
 type DrawingSortReply = {
   product: string;
@@ -79,7 +79,11 @@ export class DrawingSortListComponent {
     const rows = this.current()?.rows;
     if (!rows?.length) return null;
     const singles = rows.flatMap(({ destination }) =>
-      !destination ? [] : destination.kind === 'combination' ? destination.of : [destination],
+      !destination || destination.kind === 'base'
+        ? []
+        : destination.kind === 'combination'
+          ? destination.of
+          : [destination],
     );
 
     const switches = new Set(singles.flatMap((single) => (single.kind === 'switch' ? [single.switch] : []))).size;
@@ -113,6 +117,8 @@ const singleTextOf = (destination: SingleDestination) =>
 const destinationTextOf = (destination: DrawingDestination | null) =>
   !destination
     ? 'nicht einsortiert'
-    : destination.kind === 'combination'
-      ? destination.of.map(singleTextOf).join(' + ')
-      : singleTextOf(destination);
+    : destination.kind === 'base'
+      ? 'Grundfall'
+      : destination.kind === 'combination'
+        ? destination.of.map(singleTextOf).join(' + ')
+        : singleTextOf(destination);

@@ -1,14 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
-import type { PageDrawing } from './page-drawings.mts';
+import type { PageDrawing, PageDrawingsSource } from './page-drawings.mts';
 
 export type SubPartDestination = { kind: 'sub-part'; part: string };
 export type SwitchDestination = { kind: 'switch'; switch: string; value: unknown };
 export type CombinationDestination = { kind: 'combination'; of: (SubPartDestination | SwitchDestination)[] };
 export type DrawingDestination = SubPartDestination | SwitchDestination | CombinationDestination;
 export type DrawingSort = Record<string, DrawingDestination>;
-export type SortedDrawing = { drawing: PageDrawing; destination: DrawingDestination | null };
+export type BaseDestination = { kind: 'base' };
+export type SortedDrawing = { drawing: PageDrawing; destination: DrawingDestination | BaseDestination | null };
 
 export const DRAWING_SORT = 'drawings.json';
 
@@ -71,9 +72,19 @@ export const sortDrawing = (
   return sort;
 };
 
-/** Every drawing of the page in page order with its destination; an unsorted drawing has destination null. */
-export const sortedDrawingsOf = (drawings: PageDrawing[], sort: DrawingSort): SortedDrawing[] =>
-  drawings.map((drawing) => ({ drawing, destination: sort[drawing.id] ?? null }));
+/**
+ * Every drawing of the page in page order with its destination; an unsorted drawing has destination null. The one
+ * drawing of a page without switches or cases (`source` `base`) is the base case unless it was sorted elsewhere.
+ */
+export const sortedDrawingsOf = (
+  drawings: PageDrawing[],
+  sort: DrawingSort,
+  source?: PageDrawingsSource,
+): SortedDrawing[] =>
+  drawings.map((drawing) => ({
+    drawing,
+    destination: sort[drawing.id] ?? (source === 'base' ? { kind: 'base' } : null),
+  }));
 
 export type SubPartDrawing = { id: string; width: string | null; inputs: Record<string, unknown> };
 

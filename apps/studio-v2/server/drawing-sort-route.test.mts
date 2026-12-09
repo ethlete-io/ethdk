@@ -43,6 +43,24 @@ test('an unsorted drawing has destination null; a sorted one has its destination
   );
 });
 
+test('the one base drawing of a page without switches or cases is the base case', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  mkdirSync(join(designRoot, 'tomflix', 'pages', 'catalog'), { recursive: true });
+  writeFileSync(
+    join(designRoot, 'tomflix', 'pages', 'catalog', 'direction.component.ts'),
+    `export default class CatalogPage {}\n`,
+  );
+  withChange(designRoot);
+
+  const reply = await drawingSortReplyOf(designRoot, 'tomflix', sketch);
+
+  assert.equal(reply.source, 'base');
+  assert.deepEqual(
+    reply.rows.map(({ drawing, destination }) => [drawing.id, destination]),
+    [['base', { kind: 'base' }]],
+  );
+});
+
 test('a sketch that changes no merged part has no rows', async (t) => {
   const designRoot = tomflixWithCatalog(t);
 
