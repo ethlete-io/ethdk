@@ -319,3 +319,40 @@ test('a new part still in progress refuses the merge though a direction is picke
   );
   assert.equal(existsSync(join(designRoot, 'tomflix', 'elements', 'play-button')), false);
 });
+
+test('an SDK merge whose waiting consumer change cannot be read changes nothing', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-v2-merge-atomic-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const designRoot = designRootOf(join(root, 'sdk'));
+  const consumer = { project: join(root, 'consumer'), product: 'tomflix' };
+  const part = 'components/button';
+  const sketch = 'components-button';
+  const sketchDir = sketchDirOf(designRoot, 'sdk', sketch);
+  const mergedDir = join(designRoot, 'sdk', 'merged-v2');
+  const previous = drawnSource('previous').replace('et-variant-merge-previous', 'et-button');
+
+  writeFileMaking(join(mergedDir, part, 'direction.component.ts'), previous);
+  writeFileMaking(join(designRoot, 'sdk', 'merged-v2.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+  writeFileMaking(
+    join(sketchDirOf(designRootOf(consumer.project), consumer.product, 'components-card'), 'sketch.json'),
+    '{"target":"components/card","waitsFor":',
+  );
+  writeFileMaking(
+    join(sketchDir, 'sketch.json'),
+    JSON.stringify({
+      ...workOutChange({ b: { round: 'r1' } }),
+      target: part,
+      change: { part, notes: [] },
+      status: 'ready',
+      direction: { variant: 'b', decidedAt: '2026-12-09' },
+      sdkFor: { ...consumer, part, sketch: 'components-card' },
+    } satisfies SketchJson),
+  );
+  writeFileMaking(join(sketchDir, 'b', 'direction.component.ts'), drawnSource('b'));
+
+  assert.throws(() => mergeSketch({ designRoot, product: 'sdk', sketch, isRed: () => false, write: writeFileMaking }));
+
+  assert.equal(existsSync(join(sketchDir, 'sketch.json')), true);
+  assert.equal(readFileSync(join(mergedDir, part, 'direction.component.ts'), 'utf8'), previous);
+  assert.deepEqual(readJson(join(designRoot, 'sdk', 'merged-v2.json')), { [part]: { variant: 'a' } });
+});

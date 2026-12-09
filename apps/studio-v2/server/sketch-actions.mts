@@ -839,21 +839,21 @@ export const awaitedBlocksText = (awaited: AwaitedBlocks) =>
     ? `Wartet auf Unterskizzen: ${awaited.blocks.join(', ')}`
     : 'Wartet auf Unterskizzen: der Agent benennt die Blöcke der Seite';
 
-const freeWaitingChange = (
+const freedWaitingChangeOf = (
   sdkFor: NonNullable<SketchJson['sdkFor']>,
   sdkMerged: NonNullable<SketchJson['sdkMerged']>,
-  write: OwnWrite,
 ) => {
-  if (!sdkFor.sketch) return;
+  if (!sdkFor.sketch) return null;
 
   const change = sketchJsonOf(designRootOf(sdkFor.project), sdkFor.product, sdkFor.sketch);
 
-  if (change?.json.waitsFor?.product !== SDK_PRODUCT || change.json.waitsFor.sketch !== sdkMerged.sketch) return;
+  if (change?.json.waitsFor?.product !== SDK_PRODUCT || change.json.waitsFor.sketch !== sdkMerged.sketch) return null;
 
   const next: SketchJson = { ...change.json, sdkMerged };
 
   delete next.waitsFor;
-  write(change.file, jsonText(next));
+
+  return { path: change.file, text: jsonText(next) };
 };
 
 type ScopedMerge = {
@@ -977,6 +977,9 @@ export const mergeSketch = (options: {
             })
           : [];
 
+  const freedChange = sdkFor ? freedWaitingChangeOf(sdkFor, { sketch: options.sketch, target: part, at }) : null;
+  const notes = openNotesOf(options.designRoot, options.product, json);
+
   for (const { path, text } of userUpdates) options.write(path, text);
 
   rmSync(partDir, { recursive: true, force: true });
@@ -1021,7 +1024,7 @@ export const mergeSketch = (options: {
       rmSync(join(productDir, 'rebuilds', json.scope.note), { recursive: true, force: true });
   }
 
-  for (const { id, note } of openNotesOf(options.designRoot, options.product, json))
+  for (const { id, note } of notes)
     options.write(
       join(notesDirOf(options.designRoot, options.product), `${id}.json`),
       jsonText({ ...note, addressed: { by: 'user', reason: 'merge', addressedAt: at } }),
@@ -1029,7 +1032,7 @@ export const mergeSketch = (options: {
 
   rmSync(sketchDir, { recursive: true, force: true });
 
-  if (sdkFor) freeWaitingChange(sdkFor, { sketch: options.sketch, target: part, at }, options.write);
+  if (freedChange) options.write(freedChange.path, freedChange.text);
 
   const parentSketch = json.parent?.sketch;
   const parent = parentSketch ? sketchJsonOf(options.designRoot, options.product, parentSketch) : null;
