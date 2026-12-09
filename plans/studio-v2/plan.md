@@ -212,7 +212,7 @@ Flow 03 = `plans/studio/b1259/flows/03-part-aendern.html`: Tom changes a merged 
 2. The agent looks up first whether the change touches an SDK component.
 3. If it does, an SDK change sketch starts with today's component plus the change, in the look of Tom's note: 3
    directions, Tom picks one, flips its states, merges.
-4. Then the change of the product part: the agent draws Tom's note into a at once, with no pick first, so before and
+4. Then the change of the product part: the agent reads Tom's note and draws at once, with no pick first: a clear fix goes into a, an undecided note gets several directions beside a (Tom 09.12.), so before and
    after differ from the start (Tom 09.12.); "So ausarbeiten" / "Erst 3 Richtungen" come after it, never as a required click before.
    If the part has only its base case, there is nothing to work out: Studio skips "So ausarbeiten" and shows
    before/after with "Mergen" at once (Tom 08.12., typography edit).
