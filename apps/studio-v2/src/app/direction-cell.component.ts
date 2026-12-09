@@ -13,6 +13,7 @@ import {
   input,
   linkedSignal,
   output,
+  RendererFactory2,
   resource,
   signal,
   untracked,
@@ -23,6 +24,7 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementDimensions, signalElementMutations } from '@ethlete/core';
 import { ClippedElement, clippedElementsOf } from './clipped-content';
 import { onDirectionChange } from './direction-changes';
+import { forceRenderedStyles, forceStyleElements } from './forced-styles';
 import {
   DirectionSwitches,
   inputsOnly,
@@ -329,6 +331,8 @@ export class DirectionCellComponent {
   );
 
   constructor() {
+    forceRenderedStyles(inject(RendererFactory2));
+
     onDirectionChange((folder) => {
       if ([this.entry(), this.host()?.entry].some((entry) => entry?.startsWith(`${folder}/`)))
         this.changedAt.set(Date.now());
@@ -536,6 +540,7 @@ export class DirectionCellComponent {
         throw error;
       }
 
+      if (this.fixedInteraction()) forceStyleElements(ref.location.nativeElement);
       this.appRef.attachView(ref.hostView);
 
       return ref;

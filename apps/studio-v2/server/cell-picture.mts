@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
 import type { RebuildVerdictEntry } from '../src/app/part-cases.types.ts';
+import { type Pixels, pixelsOfPng, samePixels } from './picture-compare.mts';
 import { sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
 
@@ -140,49 +141,117 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message.
 const unknownFor = (ids: string[], reason: string) =>
   Object.fromEntries(ids.map((id): [string, RebuildVerdictEntry] => [id, { verdict: 'unknown', reason }]));
 
+const UNFORCED = 'Zustand im Nachher nicht erzwingbar';
+
+const frameOf = async (
+  row: Locator,
+  side: (typeof SIDES)[number],
+): Promise<{ frame: Locator } | { reason: string }> => {
+  const frame = row.locator(`[data-rebuild-side="${side.key}"] [data-sk-frame]`);
+  if (
+    !(await frame.waitFor({ timeout: 30000 }).then(
+      () => true,
+      () => false,
+    ))
+  )
+    return { reason: `Kein Render ${side.label}.` };
+
+  await frame.locator('[data-direction-root] > :not(style), :scope > p').first().waitFor({ timeout: 30000 });
+  const failure = frame.locator(':scope > p');
+  if (await failure.count())
+    return { reason: `Render ${side.label} fehlgeschlagen: ${(await failure.first().textContent())?.trim() ?? ''}` };
+
+  await frame.scrollIntoViewIfNeeded();
+  return (await frame.boundingBox()) ? { frame } : { reason: `Render ${side.label} ist nicht sichtbar.` };
+};
+
+type StyleRule = { constructor: { name: string }; selectorText?: string; cssRules?: Iterable<StyleRule> };
+
+const forcedOf = (frame: Locator) =>
+  frame.evaluate((element) => {
+    const root = element.querySelector('[data-direction-root]');
+    const interaction = root?.getAttribute('data-et-force');
+    if (!root || !interaction || interaction === 'rest') return true;
+
+    const marker = `data-et-force~="${interaction}"`;
+    const selectors: string[] = [];
+    const collect = (rules: Iterable<StyleRule>, inFrame: boolean) => {
+      for (const rule of rules) {
+        if (rule.constructor.name === 'CSSScopeRule' && !inFrame) continue;
+        if (rule.selectorText?.includes(marker)) selectors.push(rule.selectorText);
+        if (rule.cssRules) collect(rule.cssRules, inFrame);
+      }
+    };
+    for (const sheet of element.ownerDocument.styleSheets as Iterable<{
+      cssRules: Iterable<StyleRule>;
+      ownerNode: Parameters<typeof element.contains>[0];
+    }>) {
+      try {
+        collect(sheet.cssRules, !!sheet.ownerNode && element.contains(sheet.ownerNode));
+      } catch {
+        continue;
+      }
+    }
+
+    return selectors.some((selector) => {
+      try {
+        return root.querySelector(selector) !== null;
+      } catch {
+        return false;
+      }
+    });
+  });
+
 const pairVerdictOf = async (page: Page, id: string): Promise<RebuildVerdictEntry> => {
   const row = page.locator(`[data-rebuild-case="${id.replaceAll('"', '\\"')}"]`);
-  const shots: Buffer[] = [];
+  const frames: Locator[] = [];
 
   for (const side of SIDES) {
-    const frame = row.locator(`[data-rebuild-side="${side.key}"] [data-sk-frame]`);
-    if (
-      !(await frame.waitFor({ timeout: 30000 }).then(
-        () => true,
-        () => false,
-      ))
-    )
-      return { verdict: 'unknown', reason: `Kein Render ${side.label}.` };
-
-    await frame.locator('[data-direction-root] > :not(style), :scope > p').first().waitFor({ timeout: 30000 });
-    const failure = frame.locator(':scope > p');
-    if (await failure.count())
-      return {
-        verdict: 'unknown',
-        reason: `Render ${side.label} fehlgeschlagen: ${(await failure.first().textContent())?.trim() ?? ''}`,
-      };
-
-    await frame.scrollIntoViewIfNeeded();
-    const box = await frame.boundingBox();
-    if (!box) return { verdict: 'unknown', reason: `Render ${side.label} ist nicht sichtbar.` };
-    const scroll = await page.evaluate<{ x: number; y: number }>('({ x: scrollX, y: scrollY })');
-    shots.push(
-      await page.screenshot({
-        clip: {
-          x: box.x + scroll.x - FOCUS_ROOM,
-          y: box.y + scroll.y - FOCUS_ROOM,
-          width: box.width + 2 * FOCUS_ROOM,
-          height: box.height + 2 * FOCUS_ROOM,
-        },
-        animations: 'disabled',
-        caret: 'hide',
-      }),
-    );
+    const found = await frameOf(row, side);
+    if (!('frame' in found)) return { verdict: 'unknown', reason: found.reason };
+    frames.push(found.frame);
   }
 
-  const [before, after] = shots;
+  const [before, after] = frames;
+  if (!before || !after) return { verdict: 'unknown', reason: 'Kein Render.' };
+  if (!(await forcedOf(after))) return { verdict: 'unknown', reason: UNFORCED };
 
-  return before && after?.equals(before)
+  const boxes = await Promise.all(frames.map((frame) => frame.boundingBox()));
+  const width = Math.ceil(Math.max(...boxes.map((box) => box?.width ?? 0)));
+  const height = Math.ceil(Math.max(...boxes.map((box) => box?.height ?? 0)));
+  for (const frame of frames)
+    await frame.evaluate(
+      (element, size) => {
+        element.style.boxSizing = 'border-box';
+        element.style.width = `${size.width}px`;
+        element.style.height = `${size.height}px`;
+      },
+      { width, height },
+    );
+  await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+
+  const pictures: Pixels[] = [];
+  for (const frame of frames) {
+    await frame.scrollIntoViewIfNeeded();
+    const box = await frame.boundingBox();
+    if (!box) return { verdict: 'unknown', reason: 'Render ist nicht sichtbar.' };
+    const scroll = await page.evaluate<{ x: number; y: number }>('({ x: scrollX, y: scrollY })');
+    const png = await page.screenshot({
+      clip: {
+        x: Math.round(box.x + scroll.x) - FOCUS_ROOM,
+        y: Math.round(box.y + scroll.y) - FOCUS_ROOM,
+        width: width + 2 * FOCUS_ROOM,
+        height: height + 2 * FOCUS_ROOM,
+      },
+      animations: 'disabled',
+      caret: 'hide',
+    });
+    pictures.push(pixelsOfPng(png));
+  }
+
+  const [beforePixels, afterPixels] = pictures;
+
+  return beforePixels && afterPixels && samePixels(beforePixels, afterPixels)
     ? { verdict: 'unchanged', reason: null }
     : { verdict: 'changed', reason: null };
 };
@@ -210,15 +279,27 @@ export const rebuildVerdictsOf = async (
     const query = new URLSearchParams({ consumer: address.consumer });
     await page.goto(`${running.url}/?${query}#${encodeURIComponent(`${address.owner}:${address.part}`)}`);
     await page.locator(`[data-rebuild-pairs][data-revision="${revision}"]`).waitFor({ timeout: 60000 });
+    await page
+      .waitForFunction(
+        `document.querySelectorAll('[data-rebuild-side] [data-sk-frame]').length >= ${ids.length * 2}`,
+        undefined,
+        {
+          timeout: 120000,
+        },
+      )
+      .catch(() => undefined);
     await page.evaluate('document.fonts.ready');
 
-    for (const id of ids)
-      verdicts[id] = await pairVerdictOf(page, id)
+    const verdictOf = (id: string) =>
+      pairVerdictOf(page, id)
         .catch(() => pairVerdictOf(page, id))
         .catch((error: unknown) => ({
           verdict: 'unknown' as const,
           reason: `Vergleich fehlgeschlagen (${firstLineOf(error)})`,
         }));
+
+    for (const id of ids) verdicts[id] = await verdictOf(id);
+    for (const id of ids) if (verdicts[id]?.reason?.startsWith('Kein Render')) verdicts[id] = await verdictOf(id);
   } catch (error) {
     return { ...unknownFor(ids, `Studio konnte den Neuaufbau nicht zeigen (${firstLineOf(error)})`), ...verdicts };
   } finally {

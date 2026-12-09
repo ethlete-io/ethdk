@@ -931,6 +931,8 @@ async function rebuildPart({ designRoot, product, part, note, publish }) {
   console.log(
     `Draw the after board in ${draft.after}: the base form is one input(), every other real input is a switch ` +
       'for each base form (export const switches), and the colour comes from the theme, never from an input. ' +
+      "An interaction() input gets each case's interaction: force it with forceInteraction(markup, interaction) " +
+      'from @design-system, or Studio cannot compare that case. ' +
       `Themes: surface ${draft.inventory.themes.surface.join(', ') || 'none'}; color ${draft.inventory.themes.color.join(', ') || 'none'}.`,
   );
   console.log(

@@ -1,9 +1,10 @@
 import { watchWorkerHeap } from './heap-watch';
+import { createHash } from 'crypto';
 import { statSync } from 'fs';
 import { IncomingMessage, ServerResponse } from 'http';
 import { resolve } from 'path';
 import { Worker } from 'worker_threads';
-import { forceInteractions, knownForcedOf } from './force-interactions';
+import { forceInteractions } from './force-interactions';
 import { DesignConfig } from './design-config';
 import { packageFileOf } from './package-root';
 import { FieldSpec } from './render-fields';
@@ -227,6 +228,22 @@ export const renderMiddleware =
       });
   };
 
+const KNOWN_FORCED_HELD = 4096;
+
+const knownForced = new Map<string, string>();
+
+/** The key a frame asks `GET /__design/force` with: the hex SHA-1 of the stylesheet's UTF-8 bytes. */
+const forceKeyOf = (css: string) => createHash('sha1').update(css).digest('hex');
+
+const forcedKnown = (css: string) => {
+  const rewritten = forceInteractions(css);
+
+  if (knownForced.size >= KNOWN_FORCED_HELD) knownForced.clear();
+  knownForced.set(forceKeyOf(css), rewritten);
+
+  return rewritten;
+};
+
 /**
  * Answers `POST /__design/force` with the posted CSS, rewritten so a frame can force its interactions, and
  * `GET /__design/force?key=<forceKeyOf>` with a rewrite it still holds, else a 404.
@@ -235,7 +252,7 @@ export const forceMiddleware = (request: IncomingMessage, response: ServerRespon
   const key = request.method === 'GET' ? new URL(request.url ?? '', 'http://localhost').searchParams.get('key') : null;
 
   if (key !== null) {
-    const known = knownForcedOf(key);
+    const known = knownForced.get(key);
 
     response.statusCode = known === undefined ? 404 : 200;
     response.setHeader('content-type', 'text/css; charset=utf-8');
@@ -254,7 +271,7 @@ export const forceMiddleware = (request: IncomingMessage, response: ServerRespon
   void readBody(request).then(
     (css) => {
       response.setHeader('content-type', 'text/css; charset=utf-8');
-      response.end(forceInteractions(css));
+      response.end(forcedKnown(css));
     },
     () => {
       response.statusCode = 400;
