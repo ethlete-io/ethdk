@@ -202,6 +202,19 @@ const playReview = async (page, base, designRoot) => {
   assert.deepEqual(readdirSync(join(designRoot, 'tomflix', 'sketches')), [], 'no sketch of any kind stays open');
   const merged = JSON.parse(readFileSync(join(designRoot, 'tomflix', 'merged.json'), 'utf8'));
   assert.equal(merged['pages/start']?.variant, 'b', 'the worked direction is the merged page');
+
+  await page.getByRole('button', { name: 'pages/start · gemergt', exact: true }).click();
+  const cells = page.locator('et-direction-cell[data-width]');
+  await expect(cells, 'the merged page has one cell per product width').toHaveCount(Object.keys(widths).length);
+  for (const [name, { width, height }] of Object.entries(widths)) {
+    const cell = page.locator(`et-direction-cell[data-width="${name}"]`);
+    await expect(cell, `the merged page has one ${name} cell`).toHaveCount(1);
+    const frame = cell.locator('[data-sk-frame]');
+    await frame.locator('main').waitFor();
+    assert.equal((await frame.boundingBox())?.width, width, `${name}: the merged frame is ${width} px wide`);
+    const line = await frame.locator('[data-screen-end]').evaluate((element) => element.offsetTop);
+    assert.ok(Math.abs(line - height) <= 1, `${name}: the merged screen end sits at ${height}, got ${line}`);
+  }
 };
 
 const runs = [

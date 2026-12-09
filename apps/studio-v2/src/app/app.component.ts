@@ -514,11 +514,27 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
               </div>
             }
             @if (standalonePartDirection(); as direction) {
-              <et-direction-cell
-                [direction]="direction"
-                [sketchKey]="part.product + ':' + part.part"
-                [label]="part.part"
-              />
+              @let columns = standalonePartWidths();
+              @if (columns.length) {
+                <div class="flex flex-wrap items-start gap-space-4">
+                  @for (column of columns; track column.key) {
+                    <et-direction-cell
+                      [attr.data-width]="column.key"
+                      [direction]="direction"
+                      [sketchKey]="part.product + ':' + part.part"
+                      [label]="column.label"
+                      [frameWidth]="column.width"
+                      [frameHeight]="column.height ?? null"
+                    />
+                  }
+                </div>
+              } @else {
+                <et-direction-cell
+                  [direction]="direction"
+                  [sketchKey]="part.product + ':' + part.part"
+                  [label]="part.part"
+                />
+              }
             }
           }
         </div>
@@ -682,6 +698,8 @@ export class AppComponent {
       ? partDirectionOf(part)
       : null;
   });
+
+  protected standalonePartWidths = computed(() => widthColumnsOf(this.selectedPartCases()?.widths ?? []));
 
   protected product = computed(() => (this.selectedSketch() ?? this.selectedPart())?.product ?? '');
 
