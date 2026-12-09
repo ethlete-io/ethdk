@@ -17,6 +17,7 @@ import {
   writeRebuildVerdicts,
 } from './part-rebuild.mts';
 import { designRootOf } from './sketch-actions.mts';
+import { markReady } from './sketch-ready.mts';
 
 const agent = join(dirname(fileURLToPath(import.meta.url)), '..', 'agent', 'sketch-agent.mjs');
 const part = 'components/example';
@@ -271,7 +272,7 @@ test('a base form is a distinct pair of mapped inputs and theme, in case order, 
   );
 });
 
-const publishedFixture = (t: { after: (fn: () => void) => void }) => {
+const publishedFixture = (t: { after: (fn: () => void) => void }, after = afterSource) => {
   const found = fixture(t);
   const run = (cwd: string, ...args: string[]) =>
     spawnSync(process.execPath, [agent, ...args], {
@@ -282,7 +283,7 @@ const publishedFixture = (t: { after: (fn: () => void) => void }) => {
     });
   assert.equal(run(found.project, 'rebuild', '--product', 'sdk', '--part', part, '--note', found.note).status, 0);
   const dir = rebuildDirOf(found.sdkDesign, 'sdk', found.note);
-  found.write(join(dir, 'after', 'direction.component.ts'), afterSource);
+  found.write(join(dir, 'after', 'direction.component.ts'), after);
   found.write(join(dir, 'map.json'), fullMap);
   const published = run(
     found.project,
@@ -348,4 +349,26 @@ test('the wait task of round 1 names each base form in its own theme and the not
     /- \{"variant":"tonal","loading":false\} in surface default, color default \(case tonal-focus\)/u,
   );
   assert.match(wait.stdout, /Draw each base form in the theme of its own case/u);
+});
+
+test('round 1 drafts its directions without the shared styles of an SDK board with ViewEncapsulation.None', (t) => {
+  const sharedAfter = afterSource
+    .replace('{ Component, input }', '{ Component, input, ViewEncapsulation }')
+    .replace("template: '' }", "template: '',\n  encapsulation: ViewEncapsulation.None,\n}");
+  const { project, sdkDesign, note, write, run } = publishedFixture(t, sharedAfter);
+  assert.equal(run(project, 'rebuild-round', '--product', 'sdk', '--part', part, '--note', note).status, 0);
+
+  const result = markReady({
+    designRoot: sdkDesign,
+    product: 'sdk',
+    sketch: 'components-example',
+    isRed: () => false,
+    clippedOf: () => [],
+    switchFailuresOf: () => [],
+    typeErrorsOf: () => new Map<string, string>(),
+    themeVars: { defined: new Set<string>(), channels: new Set<string>() },
+    write: (file, text) => write(file, text),
+  });
+
+  assert.deepEqual(result, { ok: true });
 });

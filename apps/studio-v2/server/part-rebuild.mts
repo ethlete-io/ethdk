@@ -20,15 +20,15 @@ import {
 } from './part-cases.mts';
 import {
   designRootOf,
-  directionSelectorOf,
   emptyDirectionSource,
   notesDirOf,
   notesOf,
+  ownLookOf,
   readJson,
   type SketchJson,
   sketchDirOf,
   subdirectories,
-  withBoardSelector,
+  subSketchDirectionSource,
   writeFileMaking,
 } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
@@ -432,7 +432,8 @@ export const startRebuildRound = (designRoot: string, owner: string, part: strin
   for (const key of ROUND_DIRECTIONS) {
     cpSync(afterDir, join(sketchDir, key), { recursive: true });
     const entry = join(sketchDir, key, DIRECTION_ENTRY);
-    writeFileMaking(entry, withBoardSelector(readFileSync(entry, 'utf8'), directionSelectorOf(owner, sketch, key)));
+    const look = ownLookOf(entry);
+    if (look) writeFileMaking(entry, subSketchDirectionSource(look, owner, sketch, key));
   }
   writeFileMaking(join(sketchDir, 'sketch.json'), `${JSON.stringify(json, null, 2)}\n`);
   if (change)

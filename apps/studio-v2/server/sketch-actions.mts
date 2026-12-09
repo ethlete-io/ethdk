@@ -167,7 +167,7 @@ export const parentLookOf = (designRoot: string, product: string, parentName: st
   };
 };
 
-const ownLookOf = (entry: string) => {
+export const ownLookOf = (entry: string) => {
   if (!existsSync(entry)) return null;
 
   const source = readFileSync(entry, 'utf8');
