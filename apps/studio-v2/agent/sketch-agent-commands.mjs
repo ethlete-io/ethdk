@@ -47,6 +47,7 @@ import {
   withBoardSelector,
   writeFileMaking,
 } from '../server/sketch-actions.mts';
+import { elementCopiesOf, unusedRestylesOf } from '../server/element-copies.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import { recordReportedMerges, reportedMergesOf } from '../server/reported-merges.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
@@ -617,8 +618,9 @@ function openSketchesOf(designRoot, product) {
 }
 
 /**
- * What each product still lacks: foundations every product sets, and merged parts with a click target but no
- * :hover or :focus-visible. A hint only: nothing waits for it.
+ * What each product still lacks: foundations every product sets, merged parts with a click target but no
+ * :hover or :focus-visible, merged parts that copy a merged element's look, and unused control restyles.
+ * A hint only: nothing waits for it.
  * @param {{ designRoot: string; product?: string }} options
  */
 function missingLinesOf({ designRoot, product }) {
@@ -638,6 +640,7 @@ function missingLinesOf({ designRoot, product }) {
     });
 
     return [
+      ...copyLinesOf(designRoot, name),
       ...(foundations.length
         ? [
             `Still missing in ${name} (a hint, nothing blocks on it): ${foundations.join(', ')}. Next: ` +
@@ -659,6 +662,38 @@ function missingLinesOf({ designRoot, product }) {
         : []),
     ];
   });
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ */
+function copyLinesOf(designRoot, product) {
+  const parts = mergedPartsOf(designRoot, product).map(({ part, file }) => ({
+    part,
+    source: readFileSync(file, 'utf8'),
+  }));
+  /** @type {Map<string, string[]>} */
+  const copiesByElement = new Map();
+  for (const { element, part, selector } of elementCopiesOf(parts))
+    copiesByElement.set(element, [...(copiesByElement.get(element) ?? []), `${part} (${selector})`]);
+  const unused = unusedRestylesOf(parts);
+
+  return [
+    ...[...copiesByElement].map(
+      ([element, copies]) =>
+        `Merged parts of ${product} that still copy ${element} instead of using it (a hint, nothing blocks on it): ` +
+        `${copies.join(', ')}. Next: node ${scriptPath} edit --product ${product} --part <part> for each, ` +
+        `and use ${element} in place of the copied rule.`,
+    ),
+    ...(unused.length
+      ? [
+          `Unused control restyles in ${product}, no template of the part uses the class (a hint, nothing blocks on it): ` +
+            `${unused.map(({ part, selector }) => `${part} (${selector})`).join(', ')}. ` +
+            'Next: drop the rule when you next edit the part.',
+        ]
+      : []),
+  ];
 }
 
 /**

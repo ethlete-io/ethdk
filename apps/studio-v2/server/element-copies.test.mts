@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { elementCopiesOf, unusedRestylesOf } from './element-copies.mts';
+
+const componentOf = (template: string, styles: string) =>
+  `@Component({ selector: 'et-x', template: \`${template}\`, styles: \`${styles}\` })\nexport class X {}\n`;
+
+const LABEL = componentOf(
+  '<span class="label"><ng-content /></span>',
+  ".label { display: inline-flex; align-items: center; gap: 1.2rem; font-family: 'Inter', sans-serif; " +
+    'font-size: 1.15rem; line-height: 1.6rem; font-weight: 500; letter-spacing: 0.24em; text-transform: uppercase; ' +
+    'color: var(--et-theme-color-ink-solid); }',
+);
+const CAPS =
+  '.caps { font-size: 1.15rem; line-height: 1.6rem; font-weight: 500; letter-spacing: 0.24em; text-transform: uppercase; }';
+const FINE = '[et-button].fine { border-radius: 0; font-size: 1.15rem; text-transform: uppercase; }';
+
+test('a used class with every look declaration of an element, without its layout and inherited ones, is a copy', () => {
+  assert.deepEqual(
+    elementCopiesOf([
+      { part: 'elements/label', source: LABEL },
+      { part: 'components/card', source: componentOf('<p class="caps sub">Kicker</p>', `${CAPS} .sub { margin: 0; }`) },
+      { part: 'components/hero', source: componentOf('<p class="caps">Kicker</p>', CAPS) },
+    ]),
+    [
+      { element: 'elements/label', part: 'components/card', selector: '.caps' },
+      { element: 'elements/label', part: 'components/hero', selector: '.caps' },
+    ],
+  );
+});
+
+test('sharing only margin and font-size, a differing value, or an unused class is no copy', () => {
+  assert.deepEqual(
+    elementCopiesOf([
+      { part: 'elements/label', source: LABEL },
+      {
+        part: 'components/card',
+        source: componentOf('<p class="lead">Text</p>', '.lead { margin: 0; font-size: 1.15rem; }'),
+      },
+      {
+        part: 'components/faq',
+        source: componentOf(
+          '<p class="caps">Q</p>',
+          CAPS.replace('}', ' color: var(--et-theme-color-accent-solid); }'),
+        ),
+      },
+      { part: 'components/gallery', source: componentOf('<p class="title">T</p>', CAPS) },
+    ]),
+    [],
+  );
+});
+
+test('a control restyle whose class no template of the part uses is unused', () => {
+  assert.deepEqual(
+    unusedRestylesOf([
+      { part: 'components/hero', source: componentOf('<a et-button class="fine" href="#">Book</a>', FINE) },
+      { part: 'components/gallery', source: componentOf('<a et-button href="#">More</a>', FINE) },
+      { part: 'components/faq', source: componentOf('<a et-button [class]="kind()">More</a>', FINE) },
+    ]),
+    [{ part: 'components/gallery', selector: '[et-button].fine' }],
+  );
+});
