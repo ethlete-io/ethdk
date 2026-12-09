@@ -124,6 +124,8 @@ const watchesProjectOnly = process.env['STUDIO_V2_WATCH'] === 'project';
 const watchedRoots = [projectRoot, sdkRootOf()].filter((path): path is string => path !== null);
 const outsideProject = (path: string) =>
   path.startsWith(workspaceRoot) && !watchedRoots.some((watched) => path.startsWith(watched));
+// Vite full-reloads the page on any changed tsconfig.json; the server rewrites this editor-only one on every sketch change.
+const isEditorTsconfig = (path: string) => /\/\.ethlete\/design\/[^/]+\/tsconfig\.json$/u.test(path);
 
 export default defineConfig({
   root,
@@ -174,7 +176,7 @@ export default defineConfig({
     port,
     strictPort: true,
     hmr: { overlay: false },
-    watch: watchesProjectOnly ? { ignored: [outsideProject] } : undefined,
+    watch: { ignored: watchesProjectOnly ? [isEditorTsconfig, outsideProject] : [isEditorTsconfig] },
   },
   build: { outDir: `${workspaceRoot}dist/apps/studio-v2`, emptyOutDir: true },
 });
