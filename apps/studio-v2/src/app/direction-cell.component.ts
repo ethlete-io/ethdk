@@ -502,6 +502,15 @@ export class DirectionCellComponent {
       onCleanup(() => created?.destroy());
     });
 
+    effect((onCleanup) => {
+      const scope = this.themeScope()?.nativeElement;
+      const scale = Object.entries(this.direction().scale ?? {});
+      if (!scope) return;
+
+      for (const [name, value] of scale) this.renderer.setCssProperty(scope, name, value);
+      onCleanup(() => scale.forEach(([name]) => this.renderer.setCssProperty(scope, name, null)));
+    });
+
     effect(() => {
       const width = this.crop() ? Math.max(0, ...this.ownPart().map((box) => box.width)) : 0;
       if (width) untracked(() => this.slotWidth.emit(Math.round(width)));

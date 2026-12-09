@@ -695,11 +695,20 @@ const checkThemeColour = async (page) => {
   const themePart = join(design, 'tomflix', 'foundations', 'palette');
   mkdirSync(themePart, { recursive: true });
   cpSync(entry, join(themePart, 'direction.component.ts'));
+  const spacingPart = join(design, 'tomflix', 'foundations', 'spacing');
+  mkdirSync(spacingPart, { recursive: true });
+  writeFileSync(
+    join(spacingPart, 'direction.component.ts'),
+    "import { Component } from '@angular/core';\n\n" +
+      "@Component({ selector: 'et-spacing-scale', template: '', styles: `:host { --et-spacing: 0.6rem; }` })\n" +
+      'export default class SpacingScaleComponent {}\n',
+  );
   writeFileSync(
     join(design, 'tomflix', 'merged.json'),
     JSON.stringify({
       'foundations/typography': { variant: 'a', decidedBy: 'user', at: '2026-12-07T08:00:00.000Z' },
       'foundations/palette': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+      'foundations/spacing': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
     }),
   );
   await page.locator('nav button[aria-label="elements/header"]').click();
@@ -713,6 +722,14 @@ const checkThemeColour = async (page) => {
     background = await header.evaluate((element) => getComputedStyle(element).backgroundColor);
   }
   expect(background === productSurface, `a sketch cell renders the merged product theme: ${background}`);
+
+  const cellRoot = page.locator('et-direction-cell[data-direction="a"] [data-direction-root]');
+  let spacing = '';
+  for (let tries = 0; tries < 100 && spacing !== '0.6rem'; tries++) {
+    if (tries) await page.waitForTimeout(100);
+    spacing = await cellRoot.evaluate((element) => getComputedStyle(element).getPropertyValue('--et-spacing').trim());
+  }
+  expect(spacing === '0.6rem', `a sketch cell gets the merged --et-spacing: ${spacing}`);
 
   const fonts = await page.evaluate(() => {
     const host = document.querySelector('et-direction-cell[data-direction="a"] et-variant-kopfleiste-a');

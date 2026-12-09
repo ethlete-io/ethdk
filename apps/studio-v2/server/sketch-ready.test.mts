@@ -57,7 +57,7 @@ const sketchFixture = (context: TestContext) => {
     writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'foundations/colors': { variant: 'a' } }));
   };
 
-  return { directory, file, options, writeSketch, writeDirection, mergeThemePart };
+  return { directory, file, options, designRoot, product, writeSketch, writeDirection, mergeThemePart };
 };
 
 test('refuses fixed colours in CSS declarations and lists each affected direction', (context) => {
@@ -195,6 +195,37 @@ test('refuses a direction with a type error and names its line', (context) => {
   });
   assert.deepEqual(checked, [['a', 'b'].map((key) => join(directory, key, 'direction.component.ts'))]);
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
+test('accepts --et-spacing and --et-radius-* that a merged foundations part declares on its :host', (context) => {
+  const { options, designRoot, product, writeDirection, mergeThemePart } = sketchFixture(context);
+  mergeThemePart();
+  const spacing = join(designRoot, product, 'foundations', 'spacing');
+  mkdirSync(spacing, { recursive: true });
+  writeFileSync(
+    join(spacing, 'direction.component.ts'),
+    '@Component({ styles: `:host { --et-spacing: 0.6rem; --et-radius-sm: 1rem; }` })',
+  );
+  writeFileSync(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify({ 'foundations/colors': { variant: 'a' }, 'foundations/spacing': { variant: 'a' } }),
+  );
+  writeDirection(
+    'a',
+    '@Component({ styles: `.cta { gap: calc(var(--et-spacing) * 2); border-radius: var(--et-radius-sm); }` })',
+  );
+
+  assert.deepEqual(markReady(options), { ok: true, hints: [] });
+});
+
+test('accepts the SDK scale names while no merged part declares a scale, also without a theme', (context) => {
+  const { options, writeDirection } = sketchFixture(context);
+  writeDirection(
+    'a',
+    '@Component({ styles: `.cta { padding: var(--et-spacing); border-radius: var(--et-radius-full); }` })',
+  );
+
+  assert.deepEqual(markReady(options), { ok: true, hints: [] });
 });
 
 test('refuses an --et-* var while the product has no merged theme, naming the var and the file', (context) => {

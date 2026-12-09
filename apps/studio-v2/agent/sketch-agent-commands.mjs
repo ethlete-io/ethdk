@@ -567,7 +567,7 @@ function printSpacingAndRadiusHint(part) {
   console.log(
     'Set the product’s --et-spacing as one base length and express each spacing value as a multiple of it. ' +
       'Set the corner radius steps --et-radius-xs, --et-radius-sm, --et-radius-md, --et-radius-lg, --et-radius-xl and --et-radius-full. ' +
-      'SDK defaults are inherited until the product overrides them on its root so SDK components, including overlays, follow the product scale.',
+      'Declare them on :host of this part; Studio hands them to every cell. SDK defaults apply until then.',
   );
 }
 

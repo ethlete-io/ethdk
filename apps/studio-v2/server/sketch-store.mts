@@ -49,7 +49,7 @@ import type { SketchScope } from '../src/app/sketch.types.ts';
 import { agentScriptOf, toolIsInside, writeAgentLauncher, writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
-import { productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
+import { productScaleVarsOf, productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
 import {
   childQueryOf,
   hostedChildExportOf,
@@ -91,6 +91,7 @@ export type DirectionSummary = {
   piece?: string | null;
   revision: number;
   themes: string[];
+  scale: Record<string, string>;
 };
 export type NoteSummary = {
   id: string;
@@ -138,6 +139,7 @@ export type PartSummary = {
   variant: string | null;
   entry: string;
   themes: string[];
+  scale: Record<string, string>;
   notes: NoteSummary[];
   changedAt: string | null;
   discarded: { name: string; reason: string }[];
@@ -145,6 +147,13 @@ export type PartSummary = {
   widths: ProductWidth[];
 };
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };
+
+type CellLook = { themes: string[]; scale: Record<string, string> };
+
+const cellLookOf = (designRoot: string, product: string): CellLook => ({
+  themes: productThemeImportsOf(designRoot, product),
+  scale: productScaleVarsOf(designRoot, product),
+});
 
 const sketchIdsOf = (designRoot: string, product: string) => {
   const sketchesRoot = join(designRoot, product, 'sketches');
@@ -159,7 +168,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
 
   if (!existsSync(file)) return [];
 
-  const themes = productThemeImportsOf(designRoot, product);
+  const { themes, scale } = cellLookOf(designRoot, product);
   const merged = Object.entries(
     readJson<
       Record<
@@ -199,6 +208,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
             variant: typeof value === 'string' ? null : (value.variant ?? null),
             entry,
             themes,
+            scale,
             notes,
             changedAt: typeof value === 'string' ? null : (value.changedAt ?? null),
             discarded:
@@ -304,13 +314,13 @@ const rendersRebuildInPlace = (source: string, target: string, afterEntry: strin
   return importsRebuiltPart(source, sdkImportPathOf(target)) || (!!rebuild && !!packageRebuildHostOf(source, rebuild));
 };
 
-const rebuildPairsOf = (designRoot: string, product: string, sketch: string, json: SketchJson, themes: string[]) => {
+const rebuildPairsOf = (designRoot: string, product: string, sketch: string, json: SketchJson, look: CellLook) => {
   const { scope, target } = json;
 
   if (!scope?.consumer || !target || json.status !== 'ready') return [];
 
   return rebuildUsersOf(designRoot, product, sketch).map(({ part, entry, afterEntry, revision }) => {
-    const before = { key: part, round: null, note: null, description: null, cost: null, entry, revision: 0, themes };
+    const before = { key: part, round: null, note: null, description: null, cost: null, entry, revision: 0, ...look };
     const query = new URLSearchParams({ rebuildPreview: `${product}/${sketch}`, revision: String(revision) });
     const hosted = rendersRebuildInPlace(ownLookOf(entry)?.source ?? '', target, afterEntry);
 
@@ -341,7 +351,7 @@ const waitsForChoice = (json: SketchJson) =>
 const sketchesOf = (
   designRoot: string,
   product: string,
-  themesOf: (json: SketchJson) => string[],
+  lookOf: (json: SketchJson) => CellLook,
   progress?: SketchProgressTracker,
 ) => {
   let usersByPart: Map<string, string[]> | null = null;
@@ -353,8 +363,8 @@ const sketchesOf = (
     const state = progress?.stateOf(product, id);
 
     const notes = openNotesOf(designRoot, product, json);
-    const themes = themesOf(json);
-    const rebuildUsers = rebuildPairsOf(designRoot, product, id, json, themes);
+    const look = lookOf(json);
+    const rebuildUsers = rebuildPairsOf(designRoot, product, id, json, look);
     const hostEntry = hostEntryOf(designRoot, product, json);
     const users = changeUsersOf(designRoot, product, json, usersOf);
     const piece = json.change && users.length ? pieceOf(users, json.change.part) : null;
@@ -396,7 +406,7 @@ const sketchesOf = (
               ? { piece: namedPieceIn(entry)?.name ?? null }
               : {}),
           revision: state?.revisionOf(key) ?? 0,
-          themes,
+          ...look,
         };
       }),
       widths: showsAPage(designRoot, product, json) ? productWidthsOf(designRoot, product) : [],
@@ -446,10 +456,10 @@ export const readDesign = (
         designRootOf(sdkRoot),
         SDK_PRODUCT,
         (json) => {
-          if (json.sdkFor) return productThemeImportsOf(designRoot, json.sdkFor.product);
+          if (json.sdkFor) return cellLookOf(designRoot, json.sdkFor.product);
           const consumer = json.scope?.consumer;
 
-          return consumer ? productThemeImportsOf(designRootOf(consumer.project), consumer.product) : [];
+          return consumer ? cellLookOf(designRootOf(consumer.project), consumer.product) : { themes: [], scale: {} };
         },
         sdkProgress,
       )
@@ -464,7 +474,7 @@ export const readDesign = (
     products: [...new Set([...products, ...configured])].filter((product) => !sdkRoot || product !== SDK_PRODUCT),
     sketches: [
       ...products.flatMap((product) =>
-        sketchesOf(designRoot, product, () => productThemeImportsOf(designRoot, product), progress),
+        sketchesOf(designRoot, product, () => cellLookOf(designRoot, product), progress),
       ),
       ...sdkSketches,
     ],

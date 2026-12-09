@@ -13,6 +13,7 @@ export type DirectionSummary = {
   piece?: string | null;
   revision: number;
   themes: string[];
+  scale?: Record<string, string>;
   changedAt?: string | null;
 };
 
@@ -83,6 +84,7 @@ export type PartSummary = {
   variant: string | null;
   entry: string;
   themes: string[];
+  scale?: Record<string, string>;
   notes: NoteSummary[];
   changedAt: string | null;
   discarded: { name: string; reason: string }[];

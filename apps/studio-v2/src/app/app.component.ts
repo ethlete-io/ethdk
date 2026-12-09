@@ -128,6 +128,7 @@ const partDirectionOf = (part: PartSummary): DirectionSummary => ({
   entry: part.entry,
   revision: 0,
   themes: part.themes,
+  scale: part.scale,
   changedAt: part.changedAt,
 });
 

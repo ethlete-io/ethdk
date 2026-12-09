@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { mergedThemesOf, type ThemeExports } from '../src/app/theme-exports.mts';
 import { mergedNamesOf } from './merged-parts.mts';
+import { cssOf } from './source-css.mts';
 
 export { exportsThemes } from './merged-parts.mts';
 
@@ -60,6 +61,22 @@ const declarationsOf = (css: string) =>
   new Map([...css.matchAll(/(--[\w-]+)\s*:\s*([^;{}]*)/gu)].map(([, name = '', value = '']) => [name, value.trim()]));
 
 export const declaredVarsOf = (css: string) => new Set(declarationsOf(css).keys());
+
+const SCALE_VAR = /^--et-(?:spacing|radius-[a-z0-9]+)$/u;
+
+export const SDK_SCALE_VARS = [
+  '--et-spacing',
+  ...['xs', 'sm', 'md', 'lg', 'xl', 'full'].map((step) => `--et-radius-${step}`),
+];
+
+/** The `--et-spacing` and `--et-radius-*` values the merged foundations parts declare; a later part wins. */
+export const productScaleVarsOf = (designRoot: string, product: string): Record<string, string> =>
+  Object.fromEntries(
+    mergedNamesOf(designRoot, product)
+      .filter(({ part, file }) => part.startsWith('foundations/') && existsSync(file))
+      .flatMap(({ file }) => [...declarationsOf(cssOf(readFileSync(file, 'utf8')).join('\n'))])
+      .filter(([name]) => SCALE_VAR.test(name)),
+  );
 
 export type ThemeVars = { defined: ReadonlySet<string>; channels: ReadonlySet<string> };
 
@@ -164,10 +181,18 @@ export const productThemeTokenLines = async ({ designRoot, product, themeCssModu
     ? [...surfaceTokensByRole, ['Accent', accentTokens]]
     : surfaceTokensByRole;
 
-  return roles.flatMap(([role, tokens]) => {
-    const available = tokens.filter((token) => defined.has(token) && !channels.has(token));
-    if (available.length) return [`${role}: ${available.join(', ')}`];
+  const scale = Object.entries(productScaleVarsOf(designRoot, product));
+  const spacing = scale.find(([name]) => name === '--et-spacing');
+  const radius = scale.filter(([name]) => name !== '--et-spacing');
 
-    return role === interactionRole ? [`${role}: none defined`] : [];
-  });
+  return [
+    ...roles.flatMap(([role, tokens]) => {
+      const available = tokens.filter((token) => defined.has(token) && !channels.has(token));
+      if (available.length) return [`${role}: ${available.join(', ')}`];
+
+      return role === interactionRole ? [`${role}: none defined`] : [];
+    }),
+    ...(spacing ? [`Spacing: --et-spacing = ${spacing[1]} (use calc(var(--et-spacing) * n))`] : []),
+    ...(radius.length ? [`Radius: ${radius.map(([name, value]) => `${name} = ${value}`).join(', ')}`] : []),
+  ];
 };

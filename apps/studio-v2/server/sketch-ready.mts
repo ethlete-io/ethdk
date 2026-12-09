@@ -3,7 +3,13 @@ import { lookupLinesOf, lookupPart } from '../agent/part-lookup.mjs';
 import { join, relative } from 'node:path';
 import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf, namedPieceIn, usedPieceOf } from './merged-parts.mts';
 import { switchesOfSource } from './page-drawings.mts';
-import { exportsThemes, productThemeEntriesOf, type ThemeVars } from './product-theme.mts';
+import {
+  SDK_SCALE_VARS,
+  exportsThemes,
+  productScaleVarsOf,
+  productThemeEntriesOf,
+  type ThemeVars,
+} from './product-theme.mts';
 import { type DirectionFacts, type ReadyFinding, runReadyChecks } from './ready-checks.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import {
@@ -171,6 +177,11 @@ export const markReady = (options: {
     ? { designRoot: designRootOf(json.sdkFor.project), product: json.sdkFor.product }
     : options;
   const productHasTheme = productThemeEntriesOf(themeOwner.designRoot, themeOwner.product).length > 0;
+  const scaleVars = [...SDK_SCALE_VARS, ...Object.keys(productScaleVarsOf(themeOwner.designRoot, themeOwner.product))];
+  const withScale = (theme: ThemeVars | null): ThemeVars => ({
+    defined: new Set([...(theme?.defined ?? []), ...scaleVars]),
+    channels: theme?.channels ?? new Set(),
+  });
   const ownPart = json.target?.split('@')[0];
   const parts = mergedPartsOf(options.designRoot, options.product).filter(({ part }) => part !== ownPart);
   const unchangedLines = new Set(baseSourcesOf(options.designRoot, options.product, json).flatMap(cssLinesOf));
@@ -191,7 +202,7 @@ export const markReady = (options: {
       switchKeys: switchKeysOf(source),
       tokens: tokenProblemsInCss(
         css,
-        productHasTheme || exportsThemes(source) ? options.themeVars : null,
+        withScale(productHasTheme || exportsThemes(source) ? options.themeVars : null),
         unchangedLines,
       ),
     };

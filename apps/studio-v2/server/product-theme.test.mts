@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { cellThemesOf } from '../src/app/theme-exports.mts';
-import { productThemeTokenLines, themeCssModuleOf, themeExportsOf } from './product-theme.mts';
+import { productScaleVarsOf, productThemeTokenLines, themeCssModuleOf, themeExportsOf } from './product-theme.mts';
 import { readDesign } from './sketch-store.mts';
 
 const fixtureOf = (name: string) =>
@@ -132,4 +132,26 @@ test('a product named only in config.json is listed without a sketch or part', (
   );
 
   assert.deepEqual(readDesign(projectRoot, undefined, sdkRoot).products, ['tomflix', 'blog']);
+});
+
+test('productScaleVarsOf returns the spacing and radius values the merged foundations parts declare', (t) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'product-scale-'));
+  t.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const writePart = (part: string, css: string) => {
+    mkdirSync(join(designRoot, 'tomflix', part), { recursive: true });
+    writeFileSync(join(designRoot, 'tomflix', part, 'direction.component.ts'), `@Component({ styles: \`${css}\` })`);
+  };
+  writePart('foundations/spacing', ':host { --et-spacing: 0.6rem; --s: 0.6rem; }');
+  writePart('foundations/radius', ':host { --et-radius-sm: 1rem; --et-radius-full: 999px; --et-radius-sm-x: 2px; }');
+  writePart('components/cta', ':host { --et-spacing: 2rem; }');
+  writeFileSync(
+    join(designRoot, 'tomflix', 'merged.json'),
+    JSON.stringify({ 'foundations/spacing': {}, 'foundations/radius': {}, 'components/cta': {} }),
+  );
+
+  assert.deepEqual(productScaleVarsOf(designRoot, 'tomflix'), {
+    '--et-spacing': '0.6rem',
+    '--et-radius-sm': '1rem',
+    '--et-radius-full': '999px',
+  });
 });
