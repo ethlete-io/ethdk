@@ -59,6 +59,27 @@ const runningStudioOf = (designRoot: string): RunningStudio | null => {
 type CellPictures = { pictures: Record<string, string>; missing: string | null };
 
 /**
+ * A ready sketch hides its last round, so the worked direction is found in the page review or as the "nachher" cell
+ * of the change cases. Never search the whole page: user pairs carry `data-direction` keys too.
+ */
+const directionCellOf = async (page: Page, direction: string) => {
+  const key = `[data-direction="${direction}"]`;
+  const round = page.locator(`section[data-round] et-direction-cell${key}:not([data-change-before])`);
+  const elsewhere = [
+    page.locator(`section[data-page-review] et-direction-grid et-direction-cell${key}`),
+    page.locator(`section[data-change-ready] et-change-cases et-direction-cell:nth-of-type(2)${key}`),
+  ];
+  const folded = page.locator('section[data-round] details[data-unchosen]:not([open]) > summary');
+  await elsewhere
+    .reduce((any, place) => any.or(place), round.or(folded))
+    .first()
+    .waitFor({ timeout: 60000 })
+    .catch(() => undefined);
+  if (!(await round.count())) for (const place of elsewhere) if (await place.count()) return place.first();
+  return round.last();
+};
+
+/**
  * Renders each direction's cell in the running Studio for `studioDesignRoot` (the design root itself, or for an SDK
  * sketch the design root of the project Studio runs for) and saves it as a PNG, keyed by direction.
  * `missing` says why no picture exists when Studio does not run or cannot render.
@@ -94,9 +115,7 @@ export const cellPicturesOf = async (
     mkdirSync(folder, { recursive: true });
 
     for (const direction of directions) {
-      const cell = page
-        .locator(`section[data-round] et-direction-cell[data-direction="${direction}"]:not([data-change-before])`)
-        .last();
+      const cell = await directionCellOf(page, direction);
       const frame = cell.locator('[data-sk-frame]');
       const rendered = frame.locator('[data-direction-root] > :not(style), [role="alert"], p').first();
       const folded = page.locator('section[data-round] details[data-unchosen]:not([open]) > summary').filter({
