@@ -46,7 +46,7 @@ Measured 09.12. on a copy of tomflix-review (54 resolved parts, CLI build of tom
 
 Static rules run in `design check` and `sketch check`; render rules need the harness and a browser. Times are the
 static rule on tomflix, cold / warm. "port" = moves into the v2 base system as a plugin; "hint" = tool hint that
-blocks nothing; "out" = deleted with v1; "construction" = the v2 generator or types make it impossible.
+blocks nothing; "out" = not run on v2 products, kept in v1 as a source for later ports (Tom 09.12.); "construction" = the v2 generator or types make it impossible.
 
 ### Product and file layout (v1 layout only)
 
@@ -135,7 +135,7 @@ with Zone.js at build time. So: hint, not port.
 
 Counts: v2 checks 11 (9 stay, 2 become construction). v1 ids 142: about 12 port (as 7 plugins; CLASS-UNDEFINED
 only after its fix, render ports start as hints until measured), about 12 merge into v2 rows, about 11 become hints,
-the rest go with v1.
+the rest stay in v1, unported for now.
 
 ## Proposal: one base system, rules as plugins
 
@@ -159,11 +159,16 @@ tsgo typecheck. Nothing shares facts between v1 and v2.
 4. **One severity**: a plugin either blocks `ready` (points 1-6 all y) or is a hint shown in Studio. No baselines,
    no skips, no "was there before".
 5. **Order of the build** (after Tom's OK): runner + facts with the 9 staying v2 checks moved in (no behaviour
-   change, e2e flows stay green), then the merged layout plugin, then the ported v1 rules one per slice, then
-   delete the v1 rules marked out together with v1 `design check` for v2 products.
+   change, e2e flows stay green), then the merged layout plugin, then the ported v1 rules one per slice. No v1 rule
+   is deleted: Tom (09.12.) keeps them as a source for later ports, for example contrast.
 
 ## Open points for the doc session
 
 - v1 `design check` on a v2 product reports false PART blockers. Recommend: it refuses v2 products with one line
   ("Studio v2 product: checks run in Studio") until the base system lands, instead of 27 false blockers.
 - IMPLEMENTS-* / VIEW-COVERAGE need the app link of a product; recommend a row of its own after the base system.
+
+## Tom's OK (09.12.)
+
+Approved as proposed, with one change: the v1 rules are not deleted. They stay in libs/studio, are not run
+on v2 products, and are ported over time when a v2 case needs them (contrast first in mind).
