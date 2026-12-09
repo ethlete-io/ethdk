@@ -44,7 +44,7 @@ const valueImportedPartsOf = (file: string) => {
   });
 };
 
-const transitiveUsersOf = (designRoot: string, product: string, part: string) => {
+export const transitiveUsersOf = (designRoot: string, product: string, part: string) => {
   const usersByPart = mergedPartUsersOf(designRoot, product);
   const found = new Set<string>();
   const queue = [...(usersByPart.get(part) ?? [])];

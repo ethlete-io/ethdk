@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import {
   type ActionResult,
   mergedDirectionOf,
@@ -12,17 +12,51 @@ import {
   sketchDirOf,
   type SketchJson,
 } from './sketch-actions.mts';
-import { sketchUsersOf } from './sketch-users.mts';
+import { sketchUsersOf, transitiveUsersOf } from './sketch-users.mts';
 
 /** The folder that keeps the merging direction of a checking sketch as it was when its base changed. */
 export const beforeFolderOf = (direction: string) => `${direction}.before`;
 
-const keepBefore = (sketchDir: string, direction: string | undefined) => {
+const DESIGN_IMPORT = /(['"])@design\/([\w-]+\/[\w-]+)\1/gu;
+
+const tsFilesOf = (dir: string) =>
+  readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.ts'))
+    .map((name) => join(dir, name));
+
+/** The old base of a before: the merged part as it was and the merged parts using it, imported relatively. */
+type OldBase = { productDir: string; part: string; oldPart: string; users: ReadonlySet<string> };
+
+const keepOldBase = (before: string, { productDir, part, oldPart, users }: OldBase) => {
+  const base = join(before, 'base');
+
+  cpSync(oldPart, join(base, part), { recursive: true });
+  for (const user of users)
+    if (existsSync(join(productDir, user))) cpSync(join(productDir, user), join(base, user), { recursive: true });
+
+  const parts = new Set([part, ...users]);
+
+  for (const file of tsFilesOf(before)) {
+    const source = readFileSync(file, 'utf8');
+    const rewritten = source.replace(DESIGN_IMPORT, (whole, quote: string, name: string) => {
+      if (!parts.has(name)) return whole;
+
+      const path = relative(dirname(file), join(base, name, 'direction.component'));
+
+      return `${quote}${path.startsWith('.') ? path : `./${path}`}${quote}`;
+    });
+
+    if (rewritten !== source) writeFileSync(file, rewritten);
+  }
+};
+
+const keepBefore = (sketchDir: string, direction: string | undefined, oldBase: OldBase | null) => {
   if (!direction || !existsSync(join(sketchDir, direction))) return;
 
   const before = join(sketchDir, beforeFolderOf(direction));
   rmSync(before, { recursive: true, force: true });
   cpSync(join(sketchDir, direction), before, { recursive: true });
+  if (oldBase) keepOldBase(before, oldBase);
 };
 
 /** The file in a checking sketch that holds the merged part's code diff, old to new. */
@@ -90,17 +124,14 @@ const withoutVariantKeys = (dir: string) => {
 const partDiffOf = ({ partDir, before }: PendingMerge) => {
   const root = join(before, '..');
 
-  cpSync(partDir, join(root, 'after'), { recursive: true });
-  for (const side of ['before', 'after']) withoutVariantKeys(join(root, side));
+  cpSync(before, join(root, 'old'), { recursive: true });
+  cpSync(partDir, join(root, 'new'), { recursive: true });
+  for (const side of ['old', 'new']) withoutVariantKeys(join(root, side));
 
-  const diff = spawnSync('git', ['diff', '--no-index', '--no-color', '--no-prefix', 'before', 'after'], {
+  return spawnSync('git', ['diff', '--no-index', '--no-color', '--no-prefix', 'old', 'new'], {
     cwd: root,
     encoding: 'utf8',
   }).stdout;
-
-  rmSync(root, { recursive: true, force: true });
-
-  return diff;
 };
 
 /**
@@ -138,15 +169,23 @@ export const markUsersChecking = (
   pending?: PendingMerge | null,
 ) => {
   const diff = pending ? partDiffOf(pending) : '';
+  const oldBase = pending
+    ? {
+        productDir: join(pending.partDir, ...mergedPart.split('/').map(() => '..')),
+        part: mergedPart,
+        oldPart: pending.before,
+        users: transitiveUsersOf(designRoot, product, mergedPart),
+      }
+    : null;
 
-  return sketchUsersOf(designRoot, product, mergedPart).flatMap(({ sketch }) => {
+  const changed = sketchUsersOf(designRoot, product, mergedPart).flatMap(({ sketch }) => {
     const sketchDir = sketchDirOf(designRoot, product, sketch);
     const file = join(sketchDir, 'sketch.json');
     const json = readJson<SketchJson>(file);
 
     if (json.status !== 'ready') return [];
 
-    keepBefore(sketchDir, mergedDirectionOf(sketchDir, json) ?? undefined);
+    keepBefore(sketchDir, mergedDirectionOf(sketchDir, json) ?? undefined, oldBase);
     if (diff) write(join(sketchDir, BASE_DIFF_FILE), diff);
 
     write(
@@ -169,6 +208,10 @@ export const markUsersChecking = (
 
     return [sketch];
   });
+
+  if (pending) rmSync(join(pending.before, '..'), { recursive: true, force: true });
+
+  return changed;
 };
 
 /**
