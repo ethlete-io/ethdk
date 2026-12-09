@@ -453,6 +453,7 @@ type ActionBody = {
   point?: { x: number; y: number };
   width?: string;
   elements?: string[];
+  cell?: string;
   failures?: string[];
   fingerprints?: unknown;
   mode?: string;
@@ -844,11 +845,12 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       if (req.method !== 'POST') return next();
 
       bodyOf(req).then(
-        ({ product, sketch, direction, elements }) => {
+        ({ product, sketch, direction, cell, elements }) => {
           if (!product || !sketch || !direction || !isFolderName(product) || !isFolderName(sketch))
             return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
 
-          recordLayout(rootOf(product), product, sketch, direction, layoutEntriesOf(elements));
+          const at = typeof cell === 'string' && isFolderName(cell) ? `${direction}@${cell}` : direction;
+          recordLayout(rootOf(product), product, sketch, at, layoutEntriesOf(elements));
           sendJson(res, 200, { ok: true });
         },
         () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),

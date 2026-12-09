@@ -316,7 +316,8 @@ export class DirectionCellComponent {
   protected ownPart = signal<OwnPartBox[]>([]);
   protected ownPartDim = computed(() => dimPathOf(this.ownPart()));
   protected switchFailures = signal<string[]>([]);
-  private reportedLayout = false;
+  private measuredLayout = signal(false);
+  private reportedLayout: string | null = null;
   private reportedSwitchFailures = false;
   private changedAt = signal(0);
   private createdAt = Date.now();
@@ -443,12 +444,19 @@ export class DirectionCellComponent {
       const scope = this.themeScope()?.nativeElement;
       const frame = this.frame()?.nativeElement;
 
-      if (!scope || !frame || !this.component.hasValue()) return untracked(() => this.layout.set([]));
+      if (!scope || !frame || !this.component.hasValue())
+        return untracked(() => {
+          this.layout.set([]);
+          this.measuredLayout.set(false);
+        });
 
       this.scopeResizes();
       this.scopeMutations();
 
-      const request = requestAnimationFrame(() => this.layout.set(layoutFactsOf(scope, frame)));
+      const request = requestAnimationFrame(() => {
+        this.layout.set(layoutFactsOf(scope, frame));
+        this.measuredLayout.set(true);
+      });
 
       onCleanup(() => cancelAnimationFrame(request));
     });
@@ -471,19 +479,21 @@ export class DirectionCellComponent {
     effect(() => {
       const [product, sketch] = this.sketchKey().split('/');
       const elements = this.layout().map(({ kind, label }) => ({ kind, label }));
+      const cell = `w${this.frameWidth() ?? 0}`;
 
-      if (!sketch) return;
+      if (!sketch || !this.measuredLayout()) return;
 
       untracked(() => {
         const key = this.direction().key;
+        const report = JSON.stringify({ product, sketch, direction: key, cell, elements });
 
-        if (!elements.length && !this.reportedLayout) return;
+        if (report === this.reportedLayout) return;
 
-        this.reportedLayout = elements.length > 0;
+        this.reportedLayout = report;
         void fetch('/api/layout', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ product, sketch, direction: key, elements }),
+          body: report,
         }).catch(() => undefined);
       });
     });

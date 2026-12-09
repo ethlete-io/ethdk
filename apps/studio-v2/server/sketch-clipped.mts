@@ -16,6 +16,9 @@ const sourceMtimeOf = (designRoot: string, product: string, sketch: string, dire
   return existsSync(source) ? statSync(source).mtimeMs : -1;
 };
 
+const directionOf = (directionAtCell: string) => directionAtCell.split('@')[0] ?? directionAtCell;
+
+/** `record` takes `direction` or `direction@cell`; `of` joins the reports of every cell of the direction. */
 const cellReport = <T,>(folder: string) => {
   const reportFileOf = (designRoot: string) =>
     join(tmpdir(), folder, `${createHash('sha1').update(resolve(designRoot)).digest('hex').slice(0, 16)}.json`);
@@ -35,18 +38,21 @@ const cellReport = <T,>(folder: string) => {
     const key = keyOf(product, sketch, direction);
 
     if (elements.length)
-      reports[key] = { elements, sourceMtime: sourceMtimeOf(designRoot, product, sketch, direction) };
+      reports[key] = { elements, sourceMtime: sourceMtimeOf(designRoot, product, sketch, directionOf(direction)) };
     else delete reports[key];
+    if (key !== keyOf(product, sketch, directionOf(direction)))
+      delete reports[keyOf(product, sketch, directionOf(direction))];
 
     writeFileMaking(reportFileOf(designRoot), JSON.stringify(reports));
   };
 
   const of = (designRoot: string, product: string, sketch: string, direction: string): T[] => {
-    const report = reportsOf(designRoot)[keyOf(product, sketch, direction)];
+    const key = keyOf(product, sketch, direction);
+    const sourceMtime = sourceMtimeOf(designRoot, product, sketch, direction);
 
-    return report && report.sourceMtime === sourceMtimeOf(designRoot, product, sketch, direction)
-      ? report.elements
-      : [];
+    return Object.entries(reportsOf(designRoot)).flatMap(([cell, report]) =>
+      (cell === key || cell.startsWith(`${key}@`)) && report.sourceMtime === sourceMtime ? report.elements : [],
+    );
   };
 
   return { record, of };
