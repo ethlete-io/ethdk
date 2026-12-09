@@ -1,5 +1,11 @@
 # @ethlete/cdk
 
+## 5.0.0-next.73
+
+### Patch Changes
+
+- Priority pictures avoid an extra image request before the browser applies the configured sizes.
+
 ## 5.0.0-next.72
 
 ### Patch Changes

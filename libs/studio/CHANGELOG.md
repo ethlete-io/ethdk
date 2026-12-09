@@ -1,5 +1,16 @@
 # @ethlete/studio
 
+## 0.1.0-next.19
+
+### Patch Changes
+
+- `forceInteractions` no longer imports `node:crypto`, so a browser module can force interaction styles with it.
+- `product new` writes the default page widths (phone 390 x 844, desktop 1440 x 900) from one shared list that Studio v2 reads too.
+- `design sketch ready` no longer starts the `claude -p` fresh reviewer; a `freshReview` already stored in `sketch.json` still parses.
+- `sketch ready` fills the Tailwind class facts of every variant in one run before its gates, not one run per variant.
+- The token sheet also shows a `calc()` length in px, so a spacing scale built on one base reads like the other rows.
+- `design check --product <p>` refuses a Studio v2 product with one line ("checks run in Studio") instead of reporting its parts as broken v1 parts.
+
 ## 0.1.0-next.18
 
 ### Minor Changes
