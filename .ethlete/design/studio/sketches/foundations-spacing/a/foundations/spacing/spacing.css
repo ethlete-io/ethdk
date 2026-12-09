@@ -1,0 +1,23 @@
+:root {
+  --et-spacing: 0.4rem;
+  --space-1: calc(var(--et-spacing) * 1);
+  --space-2: calc(var(--et-spacing) * 2);
+  --space-3: calc(var(--et-spacing) * 3);
+  --space-4: calc(var(--et-spacing) * 4);
+  --space-5: calc(var(--et-spacing) * 5);
+  --space-6: calc(var(--et-spacing) * 6);
+  --space-7: calc(var(--et-spacing) * 8);
+  --radius-control-sm: 0.4rem;
+  --radius-control-md: 0.6rem;
+  --radius-control-lg: 1rem;
+  --radius-pill: 999px;
+  --et-radius-xs: 0.3rem;
+  --et-radius-sm: var(--radius-control-sm);
+  --et-radius-md: var(--radius-control-md);
+  --et-radius-lg: 0.8rem;
+  --et-radius-xl: var(--radius-control-lg);
+  --et-radius-full: var(--radius-pill);
+  --control-sm: 2.4rem;
+  --control-md: 2.8rem;
+  --row: 2.4rem;
+}
