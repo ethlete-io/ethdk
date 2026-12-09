@@ -299,7 +299,6 @@ export const rebuildVerdictsOf = async (
         }));
 
     for (const id of ids) verdicts[id] = await verdictOf(id);
-    for (const id of ids) if (verdicts[id]?.reason?.startsWith('Kein Render')) verdicts[id] = await verdictOf(id);
   } catch (error) {
     return { ...unknownFor(ids, `Studio konnte den Neuaufbau nicht zeigen (${firstLineOf(error)})`), ...verdicts };
   } finally {

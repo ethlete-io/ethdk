@@ -21,7 +21,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
-import { injectRenderer, signalElementDimensions, signalElementMutations } from '@ethlete/core';
+import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { ClippedElement, clippedElementsOf } from './clipped-content';
 import { onDirectionChange } from './direction-changes';
 import { forceRenderedStyles, forceStyleElements } from './forced-styles';
@@ -264,7 +264,7 @@ export class DirectionCellComponent {
 
   private themeScope = viewChild<ElementRef<HTMLElement>>('themeScope');
   private frame = viewChild<ElementRef<HTMLElement>>('frame');
-  private scopeSize = signalElementDimensions(this.themeScope);
+  private scopeResizes = signal(0);
   private scopeMutations = signalElementMutations(this.themeScope, {
     subtree: true,
     childList: true,
@@ -388,11 +388,21 @@ export class DirectionCellComponent {
 
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
+      if (!scope) return;
+
+      // eslint-disable-next-line ethlete/no-native-observers -- signalElementDimensions reads clientWidth per cell, which forces a full layout each and froze a 130-cell grid for ~77 s
+      const observer = new ResizeObserver(() => this.scopeResizes.update((count) => count + 1));
+      observer.observe(scope);
+      onCleanup(() => observer.disconnect());
+    });
+
+    effect((onCleanup) => {
+      const scope = this.themeScope()?.nativeElement;
       const frame = this.frame()?.nativeElement;
 
       if (!scope || !frame || !this.component.hasValue()) return untracked(() => this.clipped.set([]));
 
-      this.scopeSize();
+      this.scopeResizes();
       this.scopeMutations();
 
       const request = requestAnimationFrame(() => this.clipped.set(clippedElementsOf(scope, frame)));
