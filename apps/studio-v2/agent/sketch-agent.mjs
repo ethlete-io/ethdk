@@ -418,6 +418,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       ? `Theme tokens:\n${themeLines.join('\n')}`
       : `Theme tokens: ${noThemeHintOf(designRoot, product)}`,
   );
+  printSpacingAndRadiusHint(target);
   printWebFonts(designRoot, product);
   if (!look) {
     console.log(
@@ -485,6 +486,17 @@ function noThemeHintOf(designRoot, product) {
 }
 
 const TYPOGRAPHY = 'foundations/typography';
+
+/** @param {string} part */
+function printSpacingAndRadiusHint(part) {
+  if (part !== 'foundations/spacing' && part !== 'foundations/radius') return;
+
+  console.log(
+    'Set the product’s --et-spacing as one base length and express each spacing value as a multiple of it. ' +
+      'Set the corner radius steps --et-radius-xs, --et-radius-sm, --et-radius-md, --et-radius-lg, --et-radius-xl and --et-radius-full. ' +
+      'SDK defaults are inherited until the product overrides them on its root so SDK components, including overlays, follow the product scale.',
+  );
+}
 
 /**
  * @param {string} designRoot
@@ -811,6 +823,7 @@ async function editPart({ designRoot, product, part }) {
   if (containerText) console.log(containerText);
   const sdkHint = sdkChangeHintOf(designRoot, product, part);
   if (sdkHint) console.log(`${sdkHint}.`);
+  printSpacingAndRadiusHint(part);
   if (!isTheme) printNamedPieceRule(layer);
   printMergedParts(designRoot, product, part);
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');

@@ -333,11 +333,27 @@ test('create refuses a non-foundations part until the product has a merged or op
   succeeds(project, ...create);
 });
 
-test('create derives the folder and target from layer and name', (t) => {
+test('create derives the spacing foundation target and explains the SDK spacing and radius tokens', (t) => {
   const { project } = copyProject(t);
-  succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'spacing');
+  const output = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'spacing');
   const created = readDesign(project).sketches.find((summary) => summary.id === 'foundations-spacing');
   assert.equal(created.target, 'foundations/spacing');
+  assert.match(output, /--et-spacing.*multiple/u);
+  for (const step of ['xs', 'sm', 'md', 'lg', 'xl', 'full']) assert.ok(output.includes(`--et-radius-${step}`));
+});
+
+test('edit explains how the product overrides the SDK spacing and radius defaults', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const part = 'foundations/spacing';
+  const partDir = join(designRoot, product, part);
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(join(partDir, DIRECTION_ENTRY), 'export default class Spacing {}\n');
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+
+  const output = succeeds(project, 'edit', '--product', product, '--part', part);
+  assert.match(output, /--et-spacing.*multiple/u);
+  for (const step of ['xs', 'sm', 'md', 'lg', 'xl', 'full']) assert.ok(output.includes(`--et-radius-${step}`));
+  assert.match(output, /SDK defaults.*override/u);
 });
 
 test('create refuses --sketch, --target, an unknown layer and a bad name', (t) => {
