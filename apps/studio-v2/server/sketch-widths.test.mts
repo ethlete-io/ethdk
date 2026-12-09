@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { designRootOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
-import { readDesign } from './sketch-store.mts';
+import { DIRECTION_ENTRY, readDesign } from './sketch-store.mts';
 
 const fixture = fileURLToPath(new URL('../e2e/fixture-project/', import.meta.url));
 const product = 'tomflix';
@@ -73,6 +73,29 @@ test('a sub-sketch of a page lists the widths of the product, since its cell sho
     summaryOf(project, 'pages-start')?.widths.map(({ width }) => width),
   );
   assert.ok((summaryOf(project, 'components-post-card')?.widths.length ?? 0) > 1);
+});
+
+test('a merged page lists the widths of the product, a merged component none', (context) => {
+  const { project, designRoot } = projectWith(context, 'pages-start', {
+    target: 'pages/start',
+    status: 'ready',
+    rounds: [{ key: 'r1' }],
+    variantInfo: { a: { round: 'r1' } },
+  });
+  for (const part of ['pages/start', 'components/teaser'])
+    writeFileMaking(join(designRoot, product, part, DIRECTION_ENTRY), emptyDirectionSource('et-merged'));
+  writeFileSync(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify({ 'pages/start': { variant: 'a' }, 'components/teaser': { variant: 'a' } }),
+  );
+  const parts = readDesign(project).parts.filter((entry) => entry.product === product);
+
+  assert.deepEqual(
+    parts.find(({ part }) => part === 'pages/start')?.widths.map(({ width }) => width),
+    summaryOf(project, 'pages-start')?.widths.map(({ width }) => width),
+  );
+  assert.ok((parts.find(({ part }) => part === 'pages/start')?.widths.length ?? 0) > 1);
+  assert.deepEqual(parts.find(({ part }) => part === 'components/teaser')?.widths, []);
 });
 
 test('a change sketch lists the container width of each user, unknown as null', (context) => {

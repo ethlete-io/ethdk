@@ -135,6 +135,7 @@ export type PartSummary = {
   changedAt: string | null;
   discarded: { name: string; reason: string }[];
   parent: string | null;
+  widths: ProductWidth[];
 };
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };
 
@@ -195,6 +196,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
             discarded:
               typeof value === 'string' ? [] : (value.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
             parent: parents.get(part) ?? null,
+            widths: part.startsWith('pages/') ? productWidthsOf(designRoot, product) : [],
           },
         ]
       : [];

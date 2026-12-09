@@ -81,6 +81,7 @@ export type PartSummary = {
   changedAt: string | null;
   discarded: { name: string; reason: string }[];
   parent: string | null;
+  widths: SketchSummary['widths'];
 };
 
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };

@@ -707,6 +707,54 @@ const checkThemeColour = async (page) => {
   expect(fonts.shell.includes('Studio Sans'), `the Studio shell keeps its UI font: ${fonts.shell}`);
 };
 
+const checkPageUserWidths = async (page) => {
+  const sources = {
+    'components/teaser': `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-merged-teaser', template: '<p>Ein Teaser mit einem Satz, der breit laufen darf.</p>' })
+export class TeaserComponent {}
+
+@Component({ selector: 'et-merged-teaser-board', template: '<et-merged-teaser />', imports: [TeaserComponent] })
+export default class TeaserBoardComponent {}
+`,
+    'pages/start': `import { Component } from '@angular/core';
+import { TeaserComponent } from '@design/components/teaser';
+
+@Component({ selector: 'et-merged-start', template: '<main><et-merged-teaser /></main>', imports: [TeaserComponent] })
+export default class StartComponent {}
+`,
+  };
+  for (const [part, source] of Object.entries(sources)) {
+    mkdirSync(join(design, 'tomflix', part), { recursive: true });
+    writeFileSync(join(design, 'tomflix', part, 'direction.component.ts'), source);
+  }
+  const mergedFile = join(design, 'tomflix', 'merged.json');
+  const at = new Date().toISOString();
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...readJson(mergedFile),
+      'components/teaser': { variant: 'a', decidedBy: 'user', at },
+      'pages/start': { variant: 'a', decidedBy: 'user', at },
+    }),
+  );
+
+  await page.locator('nav button[aria-label="components/teaser · gemergt"]').click();
+  const users = page.locator('et-direction-cell[data-part-user]');
+  await waitFor(async () => (await users.count()) >= 2, 'the page user renders once per product width');
+  await users.locator('main').first().waitFor();
+  const frames = await users.evaluateAll((cells) =>
+    cells.map((cell) => ({
+      named: Number(/(\d+) x \d+/u.exec(cell.textContent ?? '')?.[1]),
+      drawn: cell.querySelector('[data-sk-frame]').getBoundingClientRect().width,
+    })),
+  );
+  expect(
+    frames.every(({ named, drawn }) => named > 0 && Math.round(drawn) === named),
+    `a merged part shows its page user at each product width: ${JSON.stringify(frames)}`,
+  );
+};
+
 const checkUnrenderableCell = async (page) => {
   const cell = page.locator('et-direction-cell[data-direction="d"]');
 
@@ -777,6 +825,7 @@ try {
   if (shots) await page.locator('nav').screenshot({ path: `${shots}-tree.png` });
   await checkAgentCreate(page);
   await checkThemeColour(page);
+  await checkPageUserWidths(page);
   await checkUnrenderableCell(page);
   await checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' });
   if (shots) await page.screenshot({ path: `${shots}-merge.png` });

@@ -553,7 +553,24 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
             @if (partUserPreviews().length) {
               <div class="mb-space-4 flex flex-wrap gap-space-4">
                 @for (user of partUserPreviews(); track user.key) {
-                  <et-direction-cell [direction]="user.direction" [sketchKey]="user.key" [label]="user.label" />
+                  @for (column of user.columns; track column.key) {
+                    <et-direction-cell
+                      [attr.data-width]="column.key"
+                      [direction]="user.direction"
+                      [sketchKey]="user.key"
+                      [label]="user.label + ' ' + column.label"
+                      [frameWidth]="column.width"
+                      [frameHeight]="column.height ?? null"
+                      data-part-user
+                    />
+                  } @empty {
+                    <et-direction-cell
+                      [direction]="user.direction"
+                      [sketchKey]="user.key"
+                      [label]="user.label"
+                      data-part-user
+                    />
+                  }
                 }
               </div>
             }
@@ -806,7 +823,16 @@ export class AppComponent {
     return users.flatMap((id) => {
       const user = rows.get(id);
 
-      return user ? [{ key: partKeyOf(user), label: user.part, direction: partDirectionOf(user) }] : [];
+      return user
+        ? [
+            {
+              key: partKeyOf(user),
+              label: user.part,
+              direction: partDirectionOf(user),
+              columns: widthColumnsOf(user.widths),
+            },
+          ]
+        : [];
     });
   });
 
@@ -820,7 +846,7 @@ export class AppComponent {
       : null;
   });
 
-  protected standalonePartWidths = computed(() => widthColumnsOf(this.selectedPartCases()?.widths ?? []));
+  protected standalonePartWidths = computed(() => widthColumnsOf(this.selectedPart()?.widths ?? []));
 
   protected product = computed(
     () => (this.selectedSketch() ?? this.selectedPart())?.product ?? this.emptyProduct() ?? '',
