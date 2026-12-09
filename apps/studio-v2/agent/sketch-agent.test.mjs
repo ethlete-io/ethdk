@@ -1503,7 +1503,7 @@ test('sdk-change opens a three-direction SDK sketch in the SDK root that the pro
 
   const refused = runWith(project, { STUDIO_V2_SDK: '' }, ...args);
   assert.notEqual(refused.status, 0);
-  assert.match(refused.stderr, /STUDIO_V2_SDK/u);
+  assert.match(refused.stderr, /needs an SDK checkout/u);
 
   const printed = runWith(project, { STUDIO_V2_SDK: sdkRoot }, ...args);
   assert.equal(printed.status, 0, printed.stderr);
