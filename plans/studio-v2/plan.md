@@ -434,6 +434,27 @@ case) and pages/catalog (equal). Doc calls: the cases are the ready direction wi
 events are Studio merges, also of an indirect base, never package upgrades; a render failure stays unresolved, never
 "bereit".
 
+## Tom review pass (prepared 09.12., after Flow 10 step 5)
+
+Per the Scope gate Tom reviews every finished flow in one pass, in Studio v2 on a tomflix copy he can open. The builder
+prepares that copy so each flow's state is reachable without a scripted mid-state; the doc session lists per flow what to
+open and what Tom should see.
+
+| Flow                 | What Tom checks                                                                                                         | Caveat                      |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| 01 Neuer Part        | already confirmed 07.12.                                                                                                | -                           |
+| 02 Teile fehlen      | a new part whose parts all miss: sub-sketches first, then the parent                                                    | -                           |
+| 03 Part ändern       | a change of a merged part as a one-variant sketch, also one touching an SDK component                                   | confirmed 08.12.            |
+| 09 Verwerfen         | no direction fits: discard, the waiting parent goes on                                                                  | -                           |
+| 04 Geteilter Part    | rating-badge change shows every merged user                                                                             | verified on seed users only |
+| 07 Button-Matrix     | a part with many variants and states as one matrix                                                                      | -                           |
+| 05 Seite in Breiten  | a page drawn in every product width                                                                                     | -                           |
+| 06 Container-Breiten | a part in containers of different widths, case view at two widths                                                       | -                           |
+| 08 Große Seite       | a page with many drawings stays usable                                                                                  | -                           |
+| 10 Basis geändert    | a merged genre-chip change drops genre-strip to "prüft", before/after per changed case, "Gesehen, wieder bereit", merge | -                           |
+
+Also open for Tom: case label shown once (cdd3bcb25b) has no live shot yet; it rides on this pass.
+
 ## Look pass (after flow 01, not built now)
 
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
