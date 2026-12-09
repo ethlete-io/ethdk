@@ -3,7 +3,40 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { currentStepsOf } from '../src/app/progress/current-steps.mts';
 import { sketchProgress } from './sketch-progress.mts';
+
+test('directions drawn at the same time stay in the order a, b, c and are all current', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchFile = join(sketchDir, 'sketch.json');
+
+  try {
+    for (const key of ['a', 'b', 'c']) mkdirSync(join(sketchDir, key), { recursive: true });
+    writeFileSync(sketchFile, JSON.stringify({ status: 'in progress', variantInfo: { a: {}, b: {}, c: {} } }));
+    const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+
+    for (const key of ['a', 'b', 'c', 'b', 'c', 'a']) {
+      const entry = join(sketchDir, key, 'direction.component.ts');
+      writeFileSync(entry, `export default class ${key.toUpperCase()} {}`);
+      await progress.changed(entry);
+    }
+
+    const { steps } = progress.stateOf('saitenatelier', 'foundations-colors');
+    assert.deepEqual(steps, ['zeichnet a', 'zeichnet b', 'zeichnet c']);
+    assert.deepEqual(currentStepsOf(steps), { earlier: [], current: steps });
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
+});
+
+test('only the latest step is current when it differs from the steps before it', () => {
+  assert.deepEqual(currentStepsOf(['startet Runde 2', 'zeichnet a', 'zeichnet b', 'fixt Fehler in c']), {
+    earlier: ['startet Runde 2', 'zeichnet a', 'zeichnet b'],
+    current: ['fixt Fehler in c'],
+  });
+});
 
 test('after "Erst 3 Richtungen" a sub-sketch names only the new directions as drawn, not the kept a', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));

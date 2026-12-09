@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { currentStepsOf } from '../src/app/progress/current-steps.mts';
 import { readJson, type NoteFile, type SketchJson } from './sketch-actions.mts';
 
 type SketchProgress = {
@@ -53,8 +54,9 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
   const push = (progress: SketchProgress, step: string, direction?: string) => {
     const kept = progress.steps.filter((known) => known !== step && (!direction || !known.endsWith(` ${direction}`)));
+    const { earlier, current } = currentStepsOf([...kept, step]);
 
-    progress.steps = [...kept, step].slice(-MAX_STEPS);
+    progress.steps = [...earlier, ...(direction ? [...current].sort() : current)].slice(-MAX_STEPS);
     progress.settled = false;
   };
 

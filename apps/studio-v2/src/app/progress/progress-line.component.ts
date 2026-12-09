@@ -1,15 +1,23 @@
 import { Component, computed, input, ViewEncapsulation } from '@angular/core';
+import { currentStepsOf } from './current-steps.mjs';
 
-/** The agent's progress on a sketch as plain steps, the latest one last and emphasised. */
+/** The agent's progress on a sketch as plain steps, the current ones last and emphasised. */
 @Component({
   selector: 'et-progress-line',
   template: `
     @if (steps().length) {
       <ol class="m-0 flex list-none flex-wrap items-center gap-space-2 p-0 text-ui-sm" aria-label="Fortschritt">
-        @for (step of earlier(); track $index) {
+        @for (step of split().earlier; track $index) {
           <li class="text-et-surface-text-muted after:ms-space-2 after:content-['·']">{{ step }}</li>
         }
-        <li class="font-ui-medium text-et-surface-text" aria-current="step">{{ steps().at(-1) }}</li>
+        @for (step of split().current; track $index; let last = $last) {
+          <li
+            [attr.aria-current]="last ? 'step' : null"
+            class="font-ui-medium text-et-surface-text not-last:after:ms-space-2 not-last:after:content-['·']"
+          >
+            {{ step }}
+          </li>
+        }
       </ol>
     }
   `,
@@ -19,5 +27,5 @@ import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 export class ProgressLineComponent {
   public steps = input<string[]>([]);
 
-  protected earlier = computed(() => this.steps().slice(0, -1));
+  protected split = computed(() => currentStepsOf(this.steps()));
 }
