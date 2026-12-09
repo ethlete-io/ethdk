@@ -338,7 +338,12 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
             @let adapted = adaptedPairOf(sketch);
             @if (adapted) {
               <section class="mb-space-5 flex flex-col gap-space-2" data-adapted>
-                <h3 class="m-0 text-ui-sm text-et-surface-text-muted">Basis geändert: vorher / nachher</h3>
+                <div class="flex items-center gap-space-3">
+                  <h3 class="m-0 text-ui-sm text-et-surface-text-muted">Basis geändert: vorher / nachher</h3>
+                  <button (click)="markAdaptationSeen(sketch)" et-button type="button" size="sm" data-adaptation-seen>
+                    Gesehen, wieder bereit
+                  </button>
+                </div>
                 <et-change-cases
                   [before]="adapted.before"
                   [after]="adapted.after"
@@ -1085,6 +1090,10 @@ export class AppComponent {
       sketch,
       done: () => this.selectedKey.set(waiting ? keyOf(waiting) : partKeyOf({ product: sketch.product, part })),
     });
+  }
+
+  protected markAdaptationSeen(sketch: SketchSummary) {
+    this.act({ url: '/api/adaptation-seen', sketch });
   }
 
   protected discard(sketch: SketchSummary, reason: string) {

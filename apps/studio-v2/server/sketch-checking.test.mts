@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tomflixWithGenreChipUsers } from './__fixtures__/tomflix-genre-chip-users.mts';
-import { markUsersChecking } from './sketch-checking.mts';
+import { markAdaptationSeen, markUsersChecking } from './sketch-checking.mts';
 
 const sketchJsonOf = (designRoot: string, sketch: string) =>
   readFileSync(join(designRoot, 'tomflix', 'sketches', sketch, 'sketch.json'), 'utf8');
@@ -38,4 +38,24 @@ test('sketches that do not use the merged part or are not ready stay untouched',
     untouched.map((sketch) => sketchJsonOf(designRoot, sketch)),
     before,
   );
+});
+
+test('seeing an adapted sketch makes it ready again without its recheck and its kept before', (t) => {
+  const designRoot = tomflixWithGenreChipUsers(t);
+  const sketchDir = join(designRoot, 'tomflix', 'sketches', 'pages-watchlist');
+
+  markUsersChecking(designRoot, 'tomflix', 'components/genre-chip');
+  assert.equal(markAdaptationSeen(designRoot, 'tomflix', 'pages-watchlist').ok, false);
+
+  const checking = JSON.parse(sketchJsonOf(designRoot, 'pages-watchlist'));
+  const recheck = { changed: ['Grundfall'], unresolved: [], checkedAt: 'x', adaptedAt: 'y' };
+  writeFileSync(join(sketchDir, 'sketch.json'), JSON.stringify({ ...checking, recheck }));
+
+  assert.deepEqual(markAdaptationSeen(designRoot, 'tomflix', 'pages-watchlist'), { ok: true });
+
+  const seen = JSON.parse(sketchJsonOf(designRoot, 'pages-watchlist'));
+  assert.equal(seen.status, 'ready');
+  assert.equal(seen.recheck, undefined);
+  assert.equal(seen.checkingFor, undefined);
+  assert.equal(existsSync(join(sketchDir, 'b.before')), false);
 });

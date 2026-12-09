@@ -1,6 +1,6 @@
 import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { mergedDirectionOf, readJson, sketchDirOf, type SketchJson } from './sketch-actions.mts';
+import { type ActionResult, mergedDirectionOf, readJson, sketchDirOf, type SketchJson } from './sketch-actions.mts';
 import { sketchUsersOf } from './sketch-users.mts';
 
 /** The folder that keeps the merging direction of a checking sketch as it was when its base changed. */
@@ -50,3 +50,31 @@ export const markUsersChecking = (
 
     return [sketch];
   });
+
+/**
+ * Takes the user's "Gesehen, wieder bereit" on a checking sketch an agent adapted: the sketch is ready again and drops
+ * its recheck and its kept before; Studio saves the new case fingerprints as its base on the next render.
+ */
+export const markAdaptationSeen = (
+  designRoot: string,
+  product: string,
+  sketch: string,
+  write: (file: string, content: string) => void = writeFileSync,
+): ActionResult => {
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const file = join(sketchDir, 'sketch.json');
+
+  if (!existsSync(file)) return { ok: false, reason: 'Kein Sketch.' };
+
+  const json = readJson<SketchJson>(file);
+
+  if (json.status !== 'checking' || !json.recheck?.adaptedAt)
+    return { ok: false, reason: 'Der Agent hat den Sketch noch nicht angepasst.' };
+
+  const direction = mergedDirectionOf(sketchDir, json);
+  if (direction) rmSync(join(sketchDir, beforeFolderOf(direction)), { recursive: true, force: true });
+
+  write(file, JSON.stringify({ ...json, status: 'ready', recheck: undefined, checkingFor: undefined }, null, 2) + '\n');
+
+  return { ok: true };
+};

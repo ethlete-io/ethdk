@@ -65,7 +65,7 @@ import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 import { type CaseFingerprints, takeSketchCases } from './sketch-recheck.mts';
-import { beforeFolderOf, markUsersChecking } from './sketch-checking.mts';
+import { beforeFolderOf, markAdaptationSeen, markUsersChecking } from './sketch-checking.mts';
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
@@ -909,6 +909,9 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
 
       return result;
     });
+    action('/api/adaptation-seen', ({ product, sketch }) =>
+      markAdaptationSeen(rootOf(product), product, sketch, write),
+    );
     action('/api/discard', ({ product, sketch, reason }) =>
       discardSketch({
         designRoot: rootOf(product),
