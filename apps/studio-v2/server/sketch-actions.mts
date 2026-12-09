@@ -513,7 +513,8 @@ const minRoundDirections = 3;
  * Starts the next round from the sketch's open notes: records them as the round's `roundRequest`, adds the round, and
  * adds as many directions as the last round has (at least one per source, at least three when a round note is open), each a copy of a source direction
  * (see `roundSourcesOf`, or `from`), spread over the sources in turn. A `note` is first written as a note on the last
- * round.
+ * round. With `directions`, a worked-out sketch gets at least three directions and goes back to three-directions, so
+ * Tom picks again.
  */
 export const startRound = (options: {
   designRoot: string;
@@ -521,6 +522,7 @@ export const startRound = (options: {
   sketch: string;
   from?: string[];
   note?: string;
+  directions?: boolean;
   write: OwnWrite;
 }): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
@@ -577,8 +579,11 @@ export const startRound = (options: {
   const free = 'abcdefghijklmnopqrstuvwxyz'.split('').filter((key) => !keys.includes(key));
   const lastRoundSize = keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).length;
   const holdsRoundNote = notes.some(({ note }) => Boolean(note.sketch?.round));
-  const count =
-    pick || widest ? sources.length : Math.max(sources.length, lastRoundSize, holdsRoundNote ? minRoundDirections : 0);
+  const count = options.directions
+    ? Math.max(sources.length, minRoundDirections)
+    : pick || widest
+      ? sources.length
+      : Math.max(sources.length, lastRoundSize, holdsRoundNote ? minRoundDirections : 0);
 
   if (free.length < count) return refuse('Dieser Sketch hat keinen Platz für weitere Richtungen.');
 
@@ -611,9 +616,12 @@ export const startRound = (options: {
   }
 
   const picks = roundPicksOf(json);
+  const reopensDirections = options.directions && json.mode === 'work-out';
   const next: SketchJson = {
     ...json,
-    direction: pick && json.direction ? { ...json.direction, variant: added[0]?.key ?? pick } : undefined,
+    ...(reopensDirections ? { mode: 'three-directions' as const, wayOpen: undefined } : {}),
+    direction:
+      pick && json.direction && !reopensDirections ? { ...json.direction, variant: added[0]?.key ?? pick } : undefined,
     ...(Object.keys(picks).length ? { picks } : {}),
     status: 'in progress',
     rounds: [...rounds, round],

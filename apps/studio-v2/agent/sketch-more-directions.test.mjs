@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  designRootOf,
+  readJson,
+  sketchDirOf,
+  writeFileMaking,
+  writeNote,
+  writePartNote,
+} from '../server/sketch-actions.mts';
+import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
+
+process.env.STUDIO_V2_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'studio-more-directions-config-'));
+
+const fixture = new URL('../e2e/fixture-project/', import.meta.url);
+const script = fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
+const product = 'tomflix';
+const part = 'foundations/colors';
+const sketch = 'foundations-colors';
+
+function colorsProject(t) {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-more-directions-')));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  cpSync(fixture, project, { recursive: true });
+  const designRoot = designRootOf(project);
+  const partDir = join(designRoot, product, part);
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(
+    join(partDir, DIRECTION_ENTRY),
+    "@Component({ selector: 'et-colors', template: '<p>Farben</p>' })\nexport default class Colors {}\n",
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+  assert.deepEqual(writePartNote({ designRoot, product, part, text: 'dunkler', write: writeFileMaking }), { ok: true });
+  return { project, designRoot, sketchFile: join(sketchDirOf(designRoot, product, sketch), 'sketch.json') };
+}
+
+function succeeds(project, ...args) {
+  const result = spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: 'utf8', timeout: 30000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+
+function workedOutWithMoreVariantsNote(t) {
+  const setup = colorsProject(t);
+  succeeds(setup.project, 'edit', '--product', product, '--part', part);
+  writeFileSync(setup.sketchFile, JSON.stringify({ ...readJson(setup.sketchFile), status: 'ready' }));
+  assert.deepEqual(
+    writeNote({
+      designRoot: setup.designRoot,
+      product,
+      sketch,
+      on: { direction: 'a' },
+      text: 'finde ich unschön so mit dem dunkel blau. bitte mehr varianten',
+      write: writeFileMaking,
+    }),
+    { ok: true },
+  );
+  return setup;
+}
+
+test('edit --way directions draws three directions even for a base-case part no other part uses', (t) => {
+  const { project, sketchFile } = colorsProject(t);
+
+  const output = succeeds(project, 'edit', '--product', product, '--part', part, '--way', 'directions');
+
+  assert.equal(readJson(sketchFile).mode, 'three-directions');
+  assert.match(output, /Next: draw a, b, c /u);
+});
+
+test('a whole-sketch note on a worked-out change lists the round and the round with more directions', (t) => {
+  const { project } = workedOutWithMoreVariantsNote(t);
+
+  const open = succeeds(project, 'open', '--product', product);
+
+  assert.match(open, new RegExp(`round --product ${product} --sketch ${sketch}\\b(?! --directions)`, 'u'));
+  assert.match(open, new RegExp(`round --product ${product} --sketch ${sketch} --directions`, 'u'));
+});
+
+test('round --directions turns the noted direction into b, c, d for the user to pick from', (t) => {
+  const { project, sketchFile } = workedOutWithMoreVariantsNote(t);
+
+  const output = succeeds(project, 'round', '--product', product, '--sketch', sketch, '--directions');
+
+  assert.match(output, /Round r2: b from a, c from a, d from a\n/u);
+  const json = readJson(sketchFile);
+  assert.equal(json.mode, 'three-directions');
+  assert.equal(json.wayOpen, undefined);
+  assert.equal(json.direction, undefined);
+  assert.match(
+    succeeds(project, 'open', '--product', product),
+    new RegExp(`Change ${product}/${sketch} mode three-directions: draw b, c, d as`, 'u'),
+  );
+});
+
+test('round without --directions keeps a worked-out change in one direction', (t) => {
+  const { project, sketchFile } = workedOutWithMoreVariantsNote(t);
+
+  const output = succeeds(project, 'round', '--product', product, '--sketch', sketch);
+
+  assert.match(output, /Round r2: b from a\n/u);
+  assert.equal(readJson(sketchFile).mode, 'work-out');
+});

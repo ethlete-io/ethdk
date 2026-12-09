@@ -51,7 +51,6 @@ import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.m
 import { recordReportedMerges, reportedMergesOf } from '../server/reported-merges.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import {
-  changeSkipsModeChoice,
   importLineOf,
   mergedNamesOf,
   mergedPartUsersOf,
@@ -195,7 +194,8 @@ The project defaults to the current directory. A product is a folder under
   lookup --product <p> <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch)
   open [--product <p>]
   wait [--product <p>] [--timeout <seconds>] [--once]
-  round --product <p> --sketch <id> [--from a,b] [--note "<text>"]   (--note: the round note when none is open)
+  round --product <p> --sketch <id> [--from a,b] [--note "<text>"] [--directions]
+        (--note: the round note when none is open; --directions: a worked-out sketch gets three directions to pick)
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>
   ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none]   (a pages sketch: the blocks of the page, see create)
@@ -260,6 +260,8 @@ files directly.
    A note that asks for another iteration is answered with the round command that wait
    and open print under it; do not ask the user. The round derives from the directions
    carrying a direction note. For a round note, pass --from with the directions it names.
+   When a whole-sketch note on a worked-out sketch asks for more variants, wait and open print
+   round with --directions: it makes three directions to pick from, never options in one direction.
    With no open note (the user asked for the round in chat), pass --note with their words.
 4. Fill template and styles in the requested round's direction folders, run describe
    for each new direction, then run addressed --round <r> to acknowledge the request and its notes. For feedback
@@ -278,7 +280,7 @@ const commandOptions = {
   lookup: ['product'],
   open: ['product'],
   wait: ['product', 'timeout', 'once'],
-  round: ['product', 'sketch', 'from', 'note'],
+  round: ['product', 'sketch', 'from', 'note', 'directions'],
   addressed: ['product', 'sketch', 'note', 'round'],
   describe: ['product', 'sketch', 'direction', 'description', 'cost'],
   ready: ['product', 'sketch', 'blocks'],
@@ -934,7 +936,7 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
   const sortStep = await sortStepOf(designRoot, product, sketch, json);
   if (sortStep) console.log(sortStep);
-  const directions = notes.length > 0 && way === 'directions' && !changeSkipsModeChoice(designRoot, product, part);
+  const directions = notes.length > 0 && way === 'directions';
   if (notes.length && !readJson(join(sketchDir, 'sketch.json')).mode) {
     const chosen = chooseSubSketchMode({
       designRoot,
@@ -1441,7 +1443,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
               `direction a in ${join(dir, 'a')} (a starts as the merged ${json.change.part}). `
             : json.scope
               ? roundScopeTextOf(label, keys, asked, json.change.part, json.scope)
-              : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
+              : `Change ${label} mode three-directions: draw ${keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).join(', ')} as clearly different ` +
                 `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
                 `(each starts as the merged ${json.change.part}) and run describe for each. `) +
         (containerText ? `${containerText} ` : '') +
@@ -1575,9 +1577,15 @@ async function addSketchWork(work, designRoot, name, sketch) {
   const open = openNotesOf(designRoot, name, json);
   if (open.length && !request) {
     const hint = open.every(({ note }) => note.sketch?.round) ? ' --from <directions the note names>' : '';
+    const command = `node ${scriptPath} round --product ${name} --sketch ${sketch}${hint}`;
+    const moreDirections =
+      json.mode === 'work-out' && open.some(({ note }) => note.sketch?.whole)
+        ? `; when the note asks for more variants or options, run ${command} --directions instead: it draws ` +
+          'three directions for the user to pick from, never several options in one direction'
+        : '';
     work.set(
       `start ${label} ${open.map(({ id }) => id).join(' ')}`,
-      `Start round ${label}: node ${scriptPath} round --product ${name} --sketch ${sketch}${hint}`,
+      `Start round ${label}: ${command}${moreDirections}`,
     );
   }
 
@@ -1766,14 +1774,15 @@ async function waitForWork(options) {
   });
 }
 
-/** @param {{ designRoot: string; product: string; sketch: string; from?: string; note?: string }} options */
-function requestRound({ designRoot, product, sketch, from, note }) {
+/** @param {{ designRoot: string; product: string; sketch: string; from?: string; note?: string; directions?: boolean }} options */
+function requestRound({ designRoot, product, sketch, from, note, directions }) {
   const result = startRound({
     designRoot,
     product,
     sketch,
     from: from?.split(',').filter(Boolean),
     note,
+    directions,
     write: writeFileMaking,
   });
   if (!result.ok) throw new Error(result.reason);
@@ -2295,10 +2304,12 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   requireDescriptions(sketchDir, product, sketch);
   recordBlocks(sketchDir, product, sketch, blocks);
-  const isRed = (/** @type {string} */ direction) => {
+  const compileErrorOf = (/** @type {string} */ direction) => {
     const entry = join(sketchDir, direction, DIRECTION_ENTRY);
 
-    return !existsSync(entry) || transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors.length > 0;
+    if (!existsSync(entry)) return null;
+
+    return transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors[0]?.message ?? null;
   };
   const sketchFile = join(sketchDir, 'sketch.json');
   const json = /** @type {SketchJson | null} */ (existsSync(sketchFile) ? readJson(sketchFile) : null);
@@ -2312,7 +2323,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
     designRoot,
     product,
     sketch,
-    isRed,
+    compileErrorOf,
     layoutOf: (/** @type {string} */ direction) => layoutOf(designRoot, product, sketch, direction, picturedAt),
     switchFailuresOf: (/** @type {string} */ direction) =>
       switchFailuresOf(designRoot, product, sketch, direction, picturedAt),
@@ -2356,7 +2367,7 @@ async function main(argv) {
     options: Object.fromEntries(
       ['project', ...(commandOptions[command] ?? [])].map((name) => [
         name,
-        { type: name === 'once' ? 'boolean' : 'string' },
+        { type: name === 'once' || (command === 'round' && name === 'directions') ? 'boolean' : 'string' },
       ]),
     ),
   });
