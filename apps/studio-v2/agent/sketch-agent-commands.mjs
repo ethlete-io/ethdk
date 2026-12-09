@@ -306,6 +306,20 @@ function writeJson(file, value) {
 }
 
 /**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} configFile
+ */
+function createProduct(designRoot, product, configFile) {
+  mkdirSync(join(designRoot, product), { recursive: true });
+  if (existsSync(configFile)) {
+    const config = JSON.parse(readFileSync(configFile, 'utf8'));
+    writeJson(configFile, { ...config, products: { ...config.products, [product]: {} } });
+  }
+  console.log(`Created product ${product}.`);
+}
+
+/**
  * @param {string} file
  * @param {string | Buffer} content
  */
@@ -2318,10 +2332,13 @@ async function main(argv) {
       ? Object.keys(JSON.parse(readFileSync(configFile, 'utf8')).products ?? {})
       : [];
     const products = [...new Set([...subdirectories(options.designRoot), ...configured])];
-    if (!products.includes(flags.product))
-      throw new Error(
-        `No product ${flags.product} in ${options.designRoot}. Products: ${products.join(', ') || 'none'}. Pass one with --product.`,
-      );
+    if (!products.includes(flags.product)) {
+      if (command !== 'create')
+        throw new Error(
+          `No product ${flags.product} in ${options.designRoot}. Products: ${products.join(', ') || 'none'}. Start a new one with create --product ${flags.product}.`,
+        );
+      createProduct(options.designRoot, flags.product, configFile);
+    }
   }
   if (['round', 'addressed', 'ready', 'describe', 'sort'].includes(command)) requireName('sketch', flags.sketch);
 

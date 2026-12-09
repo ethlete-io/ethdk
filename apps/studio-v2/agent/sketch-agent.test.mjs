@@ -434,7 +434,25 @@ test('create starts the first sketch of a product that config.json names but tha
 
   succeeds(project, 'create', '--product', 'notes', '--layer', 'foundations', '--name', 'typography');
   assert.ok(existsSync(join(sketchDirOf(designRoot, 'notes', 'foundations-typography'), 'sketch.json')));
-  assert.match(run(project, 'create', '--product', 'nobody').stderr, /No product nobody/u);
+});
+
+test('create makes an unknown product itself, other commands name create for it', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const configFile = join(designRoot, 'config.json');
+  writeFileSync(configFile, JSON.stringify({ products: {} }));
+
+  const wait = run(project, 'wait', '--once', '--product', 'atelier');
+  assert.equal(wait.status, 1);
+  assert.match(wait.stderr, /create --product atelier/u);
+
+  const output = succeeds(project, 'create', '--product', 'atelier', '--layer', 'foundations', '--name', 'typography');
+  assert.match(output, /Created product atelier/u);
+  assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')).products.atelier, {});
+  assert.ok(existsSync(join(sketchDirOf(designRoot, 'atelier', 'foundations-typography'), 'sketch.json')));
+  assert.doesNotMatch(
+    succeeds(project, 'create', '--product', 'atelier', '--layer', 'foundations', '--name', 'colors'),
+    /Created product/u,
+  );
 });
 
 test('create refuses --sketch, --target, an unknown layer and a bad name', (t) => {
