@@ -415,7 +415,7 @@ const pickPage = async (page, product) => {
   await rowHead.locator('[data-picked]').waitFor();
   const open = agent('open', '--product', product).stdout;
   expect(
-    open.includes(`Tom picked direction a of ${product}/${sketch}. Name the loose blocks of direction a`) &&
+    open.includes(`The user picked direction a of ${product}/${sketch}. Name the loose blocks of direction a`) &&
       open.includes(
         `--parent ${sketch} --layer <elements|components> --name <block> for each; a block is an element or a component, never a page.`,
       ),
@@ -443,7 +443,7 @@ const playCase = async (page, { product, parent, children }, index) => {
 
   const early = createChild(children[0]);
   expect(
-    early.status === 1 && early.stderr.includes('Tom picks a parent direction first.'),
+    early.status === 1 && early.stderr.includes('the user picks a parent direction first.'),
     `${product}: a sub-sketch before the pick is refused ${early.stderr}`,
   );
 
@@ -482,7 +482,7 @@ const playCase = async (page, { product, parent, children }, index) => {
     expect(created.status === 0, `${product}: the agent creates the sub-sketch elements/${child} ${created.stderr}`);
     expect(
       created.stdout.includes(`down to elements/${child} at once`) &&
-        created.stdout.includes('before Tom sees the mode choice'),
+        created.stdout.includes('before the user sees the mode choice'),
       `${product}: create --parent tells the agent to cut a down to elements/${child} at once`,
     );
   }

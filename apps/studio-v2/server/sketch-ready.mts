@@ -159,8 +159,8 @@ export const markReady = (options: {
     return {
       ok: false,
       reason:
-        'Tom wählt erst den Weg (So ausarbeiten oder Erst 3 Richtungen): zeichne noch nichts fertig, ' +
-        'lass wait laufen, es gibt seine Wahl aus.',
+        'Der Nutzer wählt erst den Weg (So ausarbeiten oder Erst 3 Richtungen): zeichne noch nichts fertig, ' +
+        'lass wait laufen, es gibt die Wahl des Nutzers aus.',
     };
   }
 

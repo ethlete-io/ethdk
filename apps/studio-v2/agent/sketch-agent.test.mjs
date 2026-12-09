@@ -1064,7 +1064,7 @@ test('a pick on a pages sketch hands out create --parent for each loose block th
   assert.equal(lines.length, 2);
   assert.match(
     lines[0],
-    /Tom picked direction a of tomflix\/pages-home: the block elements\/hero has no merged part\./u,
+    /The user picked direction a of tomflix\/pages-home: the block elements\/hero has no merged part\./u,
   );
   assert.match(
     lines[0],
@@ -1077,6 +1077,46 @@ test('a pick on a pages sketch hands out create --parent for each loose block th
   assert.doesNotMatch(after, /--name hero: it draws/u);
   assert.doesNotMatch(after, /elements\/header has no merged part/u);
   assert.match(after, /--name poster-strip: it draws/u);
+});
+
+test('the tool output never names the user "Tom"', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const home = 'pages-home';
+  const outputs = [succeeds(project, '--help')];
+  outputs.push(
+    succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home', '--brief', 'Startseite'),
+  );
+  for (const key of ['a', 'b', 'c']) {
+    const entry = join(sketchDirOf(designRoot, product, home), key, DIRECTION_ENTRY);
+    writeFileSync(entry, readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``));
+    succeeds(
+      project,
+      'describe',
+      '--product',
+      product,
+      '--sketch',
+      home,
+      '--direction',
+      key,
+      '--description',
+      'Idee',
+      '--cost',
+      'wenig',
+    );
+  }
+  const marked = spawnSync(
+    process.execPath,
+    [script, 'ready', '--product', product, '--sketch', home, '--blocks', 'elements/hero'],
+    { cwd: project, encoding: 'utf8', timeout: 60000 },
+  );
+  assert.equal(marked.status, 0, marked.stderr);
+  outputs.push(marked.stdout);
+  pickDirection({ designRoot, product, sketch: home, direction: 'a', write: writeFileMaking });
+  outputs.push(succeeds(project, 'open', '--product', product));
+  outputs.push(
+    succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'hero', '--parent', home),
+  );
+  for (const output of outputs) assert.doesNotMatch(output, /\bTom\b/u);
 });
 
 test('a pick on a pages sketch without --blocks hands out one line to name the loose blocks', (t) => {
@@ -1110,7 +1150,7 @@ test('a pick on a pages sketch without --blocks hands out one line to name the l
     .split('\n')
     .filter((line) => line.includes('Name the loose blocks'));
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /Tom picked direction a of tomflix\/pages-home\. Name the loose blocks of direction a/u);
+  assert.match(lines[0], /The user picked direction a of tomflix\/pages-home\. Name the loose blocks of direction a/u);
   assert.match(
     lines[0],
     /create --product tomflix --parent pages-home --layer <elements\|components> --name <block> for each; a block is an element or a component, never a page\./u,
@@ -1125,7 +1165,7 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   const child = (name) => ['create', '--product', product, '--layer', 'elements', '--name', name, '--parent', sketch];
   const unpicked = run(project, ...child('play-button'));
   assert.equal(unpicked.status, 1);
-  assert.match(unpicked.stderr, /Tom picks a parent direction first/u);
+  assert.match(unpicked.stderr, /the user picks a parent direction first/u);
   assert.equal(run(project, ...child('play-button').slice(0, -1), 'elements-missing').status, 1);
   assert.equal(run(project, ...child('play-button'), '--directions', 'a,b').status, 1);
 
@@ -1136,7 +1176,7 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
     handOut,
     /Cut a in \S+\/elements-play-button\/a\/direction\.component\.ts down to elements\/play-button at once/u,
   );
-  assert.match(handOut, /run describe for a, before Tom sees the mode choice/u);
+  assert.match(handOut, /run describe for a, before the user sees the mode choice/u);
   assert.match(handOut, /Erst 3 Richtungen/u);
   succeeds(project, ...child('watchlist-button'));
 
@@ -1253,7 +1293,7 @@ test('a discarded sub-sketch reaches wait and open as one line to redraw the par
     "If the reason keeps the part's job, name that job in a few words (for example: search), run node " +
     `${script} lookup --product tomflix <job words> and propose the SDK control it finds; never a new part, a ` +
     'text link or plain text. If the reason drops the job, propose the parent without it. Before you draw, put ' +
-    'the proposal where Tom sees it in Studio: run this one command on its own, never chained with another ' +
+    'the proposal where the user sees it in Studio: run this one command on its own, never chained with another ' +
     `command: node ${script} describe --product tomflix --sketch ${sketch} --direction b --description "<the ` +
     'proposal, at most 200 characters>" --cost "<what building it takes, at most 100 characters>", both in the ' +
     "user's language. Then redraw the parent as proposed: change only what the discard touches and keep the rest " +

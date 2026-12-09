@@ -373,7 +373,9 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         `No sketch ${product}/${parent}: --parent takes a part name, its target or a sketch folder. ` +
           `Sketch folders: ${sketchFoldersOf(designRoot, product).join(', ') || 'none'}.`,
       );
-    throw new Error(`Parent sketch ${product}/${parent} has no picked direction: Tom picks a parent direction first.`);
+    throw new Error(
+      `Parent sketch ${product}/${parent} has no picked direction: the user picks a parent direction first.`,
+    );
   }
 
   if (parent !== undefined) {
@@ -472,7 +474,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         'Before any markup, list the visible blocks of the page (for example header, hero, card grid, footer) ' +
           'and run lookup for each block. ' +
           `Each block with no merged part${buildsOnSdk(designRoot, product) ? ' and no SDK hit' : ''} is its own part: ` +
-          'draw whole pages first; these blocks become sub-sketches after Tom picks a direction. ' +
+          'draw whole pages first; these blocks become sub-sketches after the user picks a direction. ' +
           `You can name the blocks at ready: ready --product ${product} --sketch ${sketch} --blocks <layer>/<name>,... ` +
           '(every block of the page, also one a merged part or an SDK piece covers); after the pick wait prints the create --parent command of each block still missing.',
       );
@@ -489,8 +491,8 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     console.log(
       `Sub-sketch of ${product}/${parent} (${look.target}): direction a starts as ` +
         `a copy of ${look.isMerged ? `the merged ${look.target} (direction ${look.direction})` : `its picked direction ${look.direction}`}. ` +
-        `Cut a in ${join(sketchDir, 'a', DIRECTION_ENTRY)} down to ${target} at once (keep the parent's look, drop everything that is not this part) and run describe for a, before Tom sees the mode choice. ` +
-        'Then Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b, c and d start as copies of the cut-down a, and a stays as the parent version to compare against).',
+        `Cut a in ${join(sketchDir, 'a', DIRECTION_ENTRY)} down to ${target} at once (keep the parent's look, drop everything that is not this part) and run describe for a, before the user sees the mode choice. ` +
+        'Then the user chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b, c and d start as copies of the cut-down a, and a stays as the parent version to compare against).',
     );
     const piece = pieceOfDirection(sketchDir, 'a');
     console.log(
@@ -508,7 +510,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         `The page's drawings sorted to ${target} give a its switches ${JSON.stringify(pageSwitches)}: ` +
           'keep each as an input of the piece, renamed to its real name when the cut-down part calls it differently.',
       );
-    console.log("Next: run wait in the background; it prints Tom's choice as work.");
+    console.log("Next: run wait in the background; it prints the user's choice as work.");
     return;
   }
   console.log(
@@ -541,9 +543,9 @@ function noThemeHintOf(designRoot, product) {
 
   return merged.some(({ part }) => part === colors)
     ? `none available. No merged part exports themes: run edit --product ${product} --part ${colors} and ` +
-        `${exportsLine}; Tom merges it, then tokens appear.`
+        `${exportsLine}; the user merges it, then tokens appear.`
     : `none available. No merged part exports themes: create ${colors} first and ${exportsLine}; ` +
-        'Tom merges it, then tokens appear.';
+        'the user merges it, then tokens appear.';
 }
 
 /**
@@ -1140,7 +1142,7 @@ async function rebuildPart({ designRoot, product, part, note, publish }) {
       console.log(
         `Studio compared every pair: ${count('unchanged')} unchanged, ${count('changed')} changed, ` +
           `${count('unknown')} unknown${reasons.length ? ` (${reasons.slice(0, 3).join('; ')})` : ''}. ` +
-          'Tom sees them before round 1; no verdict blocks a step.',
+          'The user sees them before round 1; no verdict blocks a step.',
       );
     }
     console.log('Next: keep wait running in the background.');
@@ -1547,7 +1549,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
         `Discarded ${part} of ${label}: ${JSON.stringify(reason)}. If the reason keeps the part's job, name that ` +
           `job in a few words (for example: search), run node ${scriptPath} lookup --product ${name} <job words> ` +
           'and propose the SDK control it finds; never a new part, a text link or plain text. If the reason drops ' +
-          'the job, propose the parent without it. Before you draw, put the proposal where Tom sees it in Studio: ' +
+          'the job, propose the parent without it. Before you draw, put the proposal where the user sees it in Studio: ' +
           'run this one command on its own, never chained with another command: ' +
           `node ${scriptPath} describe --product ${name} --sketch ${sketch} --direction ${picked} ` +
           `--description "<the proposal, at most ${DESCRIPTION_MAX} characters>" ` +
@@ -1562,7 +1564,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
       const [layer, blockName = ''] = block.split('/');
       work.set(
         `pick ${label} ${json.direction.decidedAt} ${block}`,
-        `Tom picked direction ${json.direction.variant} of ${label}: the block ${block} has no merged part` +
+        `The user picked direction ${json.direction.variant} of ${label}: the block ${block} has no merged part` +
           `${buildsOnSdk(designRoot, name) ? ' and no SDK hit' : ''}. Run node ${scriptPath} create --product ${name} ` +
           `--parent ${sketch} --layer ${layer} --name ${blockName}: it draws the block from the markup of the picked ` +
           `direction ${json.direction.variant} (${join(dir, json.direction.variant)}).`,
@@ -1573,7 +1575,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
     const picked = json.direction.variant;
     work.set(
       `pick ${label} ${json.direction.decidedAt}`,
-      `Tom picked direction ${picked} of ${label}. Name the loose blocks of direction ${picked} ` +
+      `The user picked direction ${picked} of ${label}. Name the loose blocks of direction ${picked} ` +
         `(${join(dir, picked)}) and run node ${scriptPath} create --product ${name} --parent ${sketch} ` +
         '--layer <elements|components> --name <block> for each; a block is an element or a component, never a page.',
     );
@@ -2282,7 +2284,7 @@ function stillOpenLinesOf(work, shown = []) {
 }
 
 /**
- * Stores the blocks of a page, the parts Tom's pick turns into sub-sketches. A pages sketch made by create names them
+ * Stores the blocks of a page, the parts the user's pick turns into sub-sketches. A pages sketch made by create names them
  * at its first ready; `none` records a page without blocks.
  * @param {string} sketchDir
  * @param {string} product
