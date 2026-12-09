@@ -122,6 +122,8 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Flow 09 f9fb O5 (09.12., Suspect): `addressed --round 2` said "No open round request" while `wait --once` still
   listed round 2.
 - Flow 09 f9r2 O3 (09.12.): the harness refuses chained or `sed` agent commands; the agent's working directory drifts.
+- B1307 (09.12.): a part with no case widths and no users (tomflix hero-banner) gets an "unbekannt" column; measure it
+  at the product widths instead.
 
 ## Decided
 
