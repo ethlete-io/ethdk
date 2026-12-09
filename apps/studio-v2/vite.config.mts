@@ -1,4 +1,5 @@
 import { angular } from '@oxc-angular/vite';
+import tailwindcss from '@tailwindcss/postcss';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -133,6 +134,7 @@ const isEditorTsconfig = (path: string) => /\/\.ethlete\/design\/[^/]+\/tsconfig
 export default defineConfig({
   root,
   define: { STUDIO_V2_SDK_SCOPE: JSON.stringify(sdkScope) },
+  css: { postcss: { plugins: [tailwindcss()] } },
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v2-${port}-${projectCacheKey}`,
   plugins: [
     projectSdk(),
