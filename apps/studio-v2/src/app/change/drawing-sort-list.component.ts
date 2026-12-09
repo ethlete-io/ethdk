@@ -4,7 +4,8 @@ import { onDirectionChange } from '../direction-changes';
 import { ChangeCaseDrawings } from './change-case-list.mjs';
 
 type SingleDestination = { kind: 'sub-part'; part: string } | { kind: 'switch'; switch: string; value: unknown };
-type DrawingDestination = SingleDestination | { kind: 'combination'; of: SingleDestination[] } | { kind: 'base' };
+type DrawingDestination =
+  SingleDestination | { kind: 'combination'; of: SingleDestination[] } | { kind: 'base' } | { kind: 'own' };
 type DrawingSortRow = { drawing: ChangeCaseDrawings['drawings'][number]; destination: DrawingDestination | null };
 type DrawingSortReply = {
   product: string;
@@ -71,15 +72,20 @@ export class DrawingSortListComponent {
     return reply && reply.product === this.product() && reply.sketch === this.sketch() ? reply : null;
   });
 
-  protected rows = computed(
-    () => this.current()?.rows.map((row) => ({ ...row, text: destinationTextOf(row.destination) })) ?? null,
-  );
+  protected rows = computed(() => {
+    const rows = this.current()?.rows;
+    if (!rows?.some(({ destination }) => destination?.kind !== 'own')) return rows ? [] : null;
+
+    return rows
+      .filter(({ destination }) => destination?.kind !== 'own')
+      .map((row) => ({ ...row, text: destinationTextOf(row.destination) }));
+  });
 
   protected summary = computed(() => {
     const rows = this.current()?.rows;
-    if (!rows?.length) return null;
+    if (!rows?.some(({ destination }) => destination?.kind !== 'own')) return null;
     const singles = rows.flatMap(({ destination }) =>
-      !destination || destination.kind === 'base'
+      !destination || destination.kind === 'base' || destination.kind === 'own'
         ? []
         : destination.kind === 'combination'
           ? destination.of
@@ -119,6 +125,8 @@ const destinationTextOf = (destination: DrawingDestination | null) =>
     ? 'nicht einsortiert'
     : destination.kind === 'base'
       ? 'Grundfall'
-      : destination.kind === 'combination'
-        ? destination.of.map(singleTextOf).join(' + ')
-        : singleTextOf(destination);
+      : destination.kind === 'own'
+        ? 'eigener Schalterwert'
+        : destination.kind === 'combination'
+          ? destination.of.map(singleTextOf).join(' + ')
+          : singleTextOf(destination);

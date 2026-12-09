@@ -9,7 +9,11 @@ export type CombinationDestination = { kind: 'combination'; of: (SubPartDestinat
 export type DrawingDestination = SubPartDestination | SwitchDestination | CombinationDestination;
 export type DrawingSort = Record<string, DrawingDestination>;
 export type BaseDestination = { kind: 'base' };
-export type SortedDrawing = { drawing: PageDrawing; destination: DrawingDestination | BaseDestination | null };
+export type OwnDestination = { kind: 'own' };
+export type SortedDrawing = {
+  drawing: PageDrawing;
+  destination: DrawingDestination | BaseDestination | OwnDestination | null;
+};
 
 export const DRAWING_SORT = 'drawings.json';
 
@@ -75,15 +79,17 @@ export const sortDrawing = (
 /**
  * Every drawing of the page in page order with its destination; an unsorted drawing has destination null. The one
  * drawing of a page without switches or cases (`source` `base`) is the base case unless it was sorted elsewhere.
+ * A drawing `isOwn` says the merged direction still explains is its own destination.
  */
 export const sortedDrawingsOf = (
   drawings: PageDrawing[],
   sort: DrawingSort,
   source?: PageDrawingsSource,
+  isOwn?: (drawing: PageDrawing) => boolean,
 ): SortedDrawing[] =>
   drawings.map((drawing) => ({
     drawing,
-    destination: sort[drawing.id] ?? (source === 'base' ? { kind: 'base' } : null),
+    destination: sort[drawing.id] ?? (source === 'base' ? { kind: 'base' } : isOwn?.(drawing) ? { kind: 'own' } : null),
   }));
 
 export type SubPartDrawing = { id: string; width: string | null; inputs: Record<string, unknown> };

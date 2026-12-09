@@ -72,3 +72,94 @@ test('a sketch that changes no merged part has no rows', async (t) => {
     rows: [],
   });
 });
+
+const withSwitchesPage = (designRoot: string, partSwitches: string, direction: string) => {
+  const partDir = join(designRoot, 'tomflix', 'pages', 'catalog');
+  writeFileSync(join(partDir, 'direction.component.ts'), `export const switches = ${partSwitches} as const;\n`);
+  const sketchDir = join(designRoot, 'tomflix', 'sketches', sketch);
+  mkdirSync(join(sketchDir, 'a'), { recursive: true });
+  writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), `export const switches = ${direction} as const;\n`);
+  writeFileSync(
+    join(sketchDir, 'sketch.json'),
+    JSON.stringify({
+      target: 'pages/catalog',
+      status: 'in progress',
+      change: { part: 'pages/catalog', notes: [] },
+      direction: { variant: 'a' },
+    }),
+  );
+};
+
+test('a switch combination the merged direction still explains is its own destination', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  withSwitchesPage(designRoot, '{ a: [1, 2] }', '{ a: [1, 2] }');
+
+  const reply = await drawingSortReplyOf(designRoot, 'tomflix', sketch);
+
+  assert.equal(reply.source, 'switches');
+  assert.deepEqual(
+    reply.rows.map(({ drawing, destination }) => [drawing.id, destination]),
+    [
+      ['a=1', { kind: 'own' }],
+      ['a=2', { kind: 'own' }],
+    ],
+  );
+});
+
+test('only the combination whose switch value fell away stays unsorted', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  withSwitchesPage(designRoot, '{ a: [1, 2] }', '{ a: [1] }');
+
+  const reply = await drawingSortReplyOf(designRoot, 'tomflix', sketch);
+
+  assert.deepEqual(
+    reply.rows.map(({ drawing, destination }) => [drawing.id, destination]),
+    [
+      ['a=1', { kind: 'own' }],
+      ['a=2', null],
+    ],
+  );
+});
+
+test('a case whose id the merged direction lists in its cases.json is its own destination', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  const partDir = join(designRoot, 'tomflix', 'pages', 'catalog');
+  writeFileSync(join(partDir, 'direction.component.ts'), 'export default class CatalogPage {}\n');
+  writeFileSync(
+    join(partDir, 'cases.json'),
+    JSON.stringify([
+      { id: 'one', row: 'r', column: 'rest', interaction: 'rest', theme: { surface: null, color: null }, inputs: {} },
+      { id: 'two', row: 'r', column: 'rest', interaction: 'rest', theme: { surface: null, color: null }, inputs: {} },
+    ]),
+  );
+  withChange(designRoot);
+  const sketchDir = join(designRoot, 'tomflix', 'sketches', sketch);
+  mkdirSync(join(sketchDir, 'a'), { recursive: true });
+  writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class CatalogPage {}\n');
+  writeFileSync(
+    join(sketchDir, 'a', 'cases.json'),
+    JSON.stringify([
+      { id: 'one', row: 'r', column: 'rest', interaction: 'rest', theme: { surface: null, color: null }, inputs: {} },
+    ]),
+  );
+  writeFileSync(
+    join(sketchDir, 'sketch.json'),
+    JSON.stringify({
+      target: 'pages/catalog',
+      status: 'in progress',
+      change: { part: 'pages/catalog', notes: [] },
+      direction: { variant: 'a' },
+    }),
+  );
+
+  const reply = await drawingSortReplyOf(designRoot, 'tomflix', sketch);
+
+  assert.equal(reply.source, 'cases');
+  assert.deepEqual(
+    reply.rows.map(({ drawing, destination }) => [drawing.id, destination]),
+    [
+      ['one', { kind: 'own' }],
+      ['two', null],
+    ],
+  );
+});

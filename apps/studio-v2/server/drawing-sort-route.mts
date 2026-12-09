@@ -1,9 +1,16 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
 import { readDrawingSort, type SortedDrawing, sortedDrawingsOf } from './drawing-sort.mts';
-import { type BoardLoader, pageDrawingsOf, type PageDrawingsSource } from './page-drawings.mts';
-import { designRootOf, readJson, type SketchJson, sketchDirOf } from './sketch-actions.mts';
+import {
+  type BoardLoader,
+  type PageDrawing,
+  pageDrawingsOf,
+  type PageDrawingsSource,
+  switchesOfSource,
+} from './page-drawings.mts';
+import { designRootOf, mergedDirectionOf, readJson, type SketchJson, sketchDirOf } from './sketch-actions.mts';
+import { DIRECTION_ENTRY } from './sketch-store.mts';
 
 export type DrawingSortReply = {
   product: string;
@@ -15,9 +22,37 @@ export type DrawingSortReply = {
 
 const isFolderName = (name: string) => /^[\w.-]+$/u.test(name) && !/^\.\.?$/u.test(name);
 
+const ownTestOf = (
+  sketchDir: string,
+  json: SketchJson,
+  source: PageDrawingsSource,
+): ((drawing: PageDrawing) => boolean) | undefined => {
+  const direction = mergedDirectionOf(sketchDir, json);
+  const directionDir = direction ? join(sketchDir, direction) : null;
+  if (!directionDir) return undefined;
+
+  if (source === 'cases') {
+    const inventory = join(directionDir, 'cases.json');
+    if (!existsSync(inventory)) return undefined;
+    const ids = new Set(readJson<{ id?: string }[]>(inventory).map(({ id }) => id));
+    return ({ id }) => ids.has(id);
+  }
+
+  const entry = join(directionDir, DIRECTION_ENTRY);
+  if (source !== 'switches' || !existsSync(entry)) return undefined;
+  const switches = switchesOfSource(readFileSync(entry, 'utf8'));
+  if (!switches) return undefined;
+  return ({ inputs }) =>
+    Object.entries(inputs).every(
+      ([key, value]) =>
+        Object.hasOwn(switches, key) && switches[key]?.some((own) => JSON.stringify(own) === JSON.stringify(value)),
+    );
+};
+
 /**
- * Every drawing of the merged part that change sketch `sketch` changes, with its destination (null when unsorted).
- * No rows when the sketch is no change of a merged part with drawings.
+ * Every drawing of the merged part that change sketch `sketch` changes, with its destination (null when unsorted,
+ * `own` when the merged direction still explains it). No rows when the sketch is no change of a merged part with
+ * drawings.
  */
 export const drawingSortReplyOf = async (
   designRoot: string,
@@ -27,7 +62,8 @@ export const drawingSortReplyOf = async (
 ): Promise<DrawingSortReply> => {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   const file = join(sketchDir, 'sketch.json');
-  const part = existsSync(file) ? (readJson<SketchJson>(file).change?.part ?? null) : null;
+  const json = existsSync(file) ? readJson<SketchJson>(file) : null;
+  const part = json?.change?.part ?? null;
   const listed = part ? await pageDrawingsOf(designRoot, product, part, loadBoard) : null;
 
   return {
@@ -35,7 +71,15 @@ export const drawingSortReplyOf = async (
     sketch,
     part,
     source: listed?.source ?? null,
-    rows: listed ? sortedDrawingsOf(listed.drawings, readDrawingSort(sketchDir), listed.source) : [],
+    rows:
+      listed && json
+        ? sortedDrawingsOf(
+            listed.drawings,
+            readDrawingSort(sketchDir),
+            listed.source,
+            ownTestOf(sketchDir, json, listed.source),
+          )
+        : [],
   };
 };
 
