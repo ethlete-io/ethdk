@@ -555,6 +555,22 @@ one. A component's own token (such as `--et-button-border-radius`) still overrid
 }
 ```
 
+### Spacing
+
+Set `--et-spacing` on `:root` for the whole product or on a container for its descendants. The button
+family uses this base for surface and split button padding and gaps, text button gaps, and the FAB's
+expanded label spacing. The default base is `0.4rem` (4px with a 10px root font size), which preserves
+the default spacing. At `0.8rem`, an `md` surface button's padding doubles from `0.8rem 1.6rem` to
+`1.6rem 3.2rem`.
+
+```css
+:root {
+  --et-spacing: 0.8rem;
+}
+```
+
+Set a component token such as `--et-button-padding` on the button to override the scaled value.
+
 ## Migrating
 
 `et update` runs the required theming migrations for you; regenerate the theme CSS afterwards. A run scoped with

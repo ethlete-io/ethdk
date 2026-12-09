@@ -34,27 +34,27 @@
 
     &:where([data-size='xs']) {
       --et-button-font-size: 1.2rem;
-      --et-button-gap: 0.4rem;
+      --et-button-gap: calc(var(--et-spacing, 0.4rem) * 1);
     }
 
     &:where([data-size='sm']) {
       --et-button-font-size: 1.4rem;
-      --et-button-gap: 0.5rem;
+      --et-button-gap: calc(var(--et-spacing, 0.4rem) * 1.25);
     }
 
     &:where([data-size='md']) {
       --et-button-font-size: 1.4rem;
-      --et-button-gap: 0.6rem;
+      --et-button-gap: calc(var(--et-spacing, 0.4rem) * 1.5);
     }
 
     &:where([data-size='lg']) {
       --et-button-font-size: 1.6rem;
-      --et-button-gap: 0.7rem;
+      --et-button-gap: calc(var(--et-spacing, 0.4rem) * 1.75);
     }
 
     &:where([data-size='xl']) {
       --et-button-font-size: 1.8rem;
-      --et-button-gap: 0.8rem;
+      --et-button-gap: calc(var(--et-spacing, 0.4rem) * 2);
     }
 
     @media (hover: hover) {

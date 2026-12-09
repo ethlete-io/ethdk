@@ -154,6 +154,30 @@ test.describe('button / radius tokens', () => {
   });
 });
 
+test.describe('button / spacing token', () => {
+  const paddingOf = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).padding);
+
+  test('a medium button keeps its default padding while the spacing token is unset', async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+    const button = root.locator('button[et-button][data-size="md"]').first();
+
+    expect(await paddingOf(button)).toBe('8px 16px');
+  });
+
+  test('a medium button doubles its padding when the spacing token doubles', async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+    const button = root.locator('button[et-button][data-size="md"]').first();
+
+    await root.evaluate((el) => el.style.setProperty('--et-spacing', '0.8rem'));
+
+    await expect.poll(() => paddingOf(button)).toBe('16px 32px');
+
+    await button.evaluate((el) => el.style.setProperty('--et-button-padding', '5px 10px'));
+
+    await expect.poll(() => paddingOf(button)).toBe('5px 10px');
+  });
+});
+
 async function backgroundOf(locator: Locator): Promise<string> {
   return locator.evaluate((el) => getComputedStyle(el).backgroundColor);
 }

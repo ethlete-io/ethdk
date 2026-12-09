@@ -54,39 +54,39 @@
     }
 
     &:where([data-size='xs']) {
-      --et-button-padding: 0.2rem 0.8rem;
+      --et-button-padding: calc(var(--et-spacing, 0.4rem) * 0.5) calc(var(--et-spacing, 0.4rem) * 2);
       --et-button-font-size: 1.2rem;
       --et-button-border-radius: var(--et-radius-xs, 0.3rem);
-      --et-button-gap: 0.4rem;
+      --et-button-gap: calc(var(--et-spacing, 0.4rem) * 1);
       --et-focus-ring-offset: 1px;
     }
 
     &:where([data-size='sm']) {
-      --et-button-padding: 0.4rem 1.2rem;
+      --et-button-padding: calc(var(--et-spacing, 0.4rem) * 1) calc(var(--et-spacing, 0.4rem) * 3);
       --et-button-font-size: 1.4rem;
       --et-button-border-radius: var(--et-radius-sm, 0.4rem);
-      --et-button-gap: 0.5rem;
+      --et-button-gap: calc(var(--et-spacing, 0.4rem) * 1.25);
     }
 
     &:where([data-size='md']) {
-      --et-button-padding: 0.8rem 1.6rem;
+      --et-button-padding: calc(var(--et-spacing, 0.4rem) * 2) calc(var(--et-spacing, 0.4rem) * 4);
       --et-button-font-size: 1.4rem;
       --et-button-border-radius: var(--et-radius-sm, 0.4rem);
-      --et-button-gap: 0.6rem;
+      --et-button-gap: calc(var(--et-spacing, 0.4rem) * 1.5);
     }
 
     &:where([data-size='lg']) {
-      --et-button-padding: 1rem 2rem;
+      --et-button-padding: calc(var(--et-spacing, 0.4rem) * 2.5) calc(var(--et-spacing, 0.4rem) * 5);
       --et-button-font-size: 1.6rem;
       --et-button-border-radius: var(--et-radius-md, 0.6rem);
-      --et-button-gap: 0.7rem;
+      --et-button-gap: calc(var(--et-spacing, 0.4rem) * 1.75);
     }
 
     &:where([data-size='xl']) {
-      --et-button-padding: 1.4rem 2.8rem;
+      --et-button-padding: calc(var(--et-spacing, 0.4rem) * 3.5) calc(var(--et-spacing, 0.4rem) * 7);
       --et-button-font-size: 1.8rem;
       --et-button-border-radius: var(--et-radius-lg, 0.8rem);
-      --et-button-gap: 0.8rem;
+      --et-button-gap: calc(var(--et-spacing, 0.4rem) * 2);
     }
 
     &:where([disabled]),

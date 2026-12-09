@@ -106,35 +106,35 @@
       --et-fab-size: 2.4rem;
       --et-fab-label-font-size: 1.2rem;
       --et-fab-icon-size: 1.4rem;
-      --et-fab-contents-gap: 0.5rem;
+      --et-fab-contents-gap: calc(var(--et-spacing, 0.4rem) * 1.25);
     }
 
     &:where([data-size='sm']) {
       --et-fab-size: 3.1rem;
       --et-fab-label-font-size: 1.2rem;
       --et-fab-icon-size: 1.8rem;
-      --et-fab-contents-gap: 0.6rem;
+      --et-fab-contents-gap: calc(var(--et-spacing, 0.4rem) * 1.5);
     }
 
     &:where([data-size='md']) {
       --et-fab-size: 3.9rem;
       --et-fab-label-font-size: 1.3rem;
       --et-fab-icon-size: 2rem;
-      --et-fab-contents-gap: 0.8rem;
+      --et-fab-contents-gap: calc(var(--et-spacing, 0.4rem) * 2);
     }
 
     &:where([data-size='lg']) {
       --et-fab-size: 4.6rem;
       --et-fab-label-font-size: 1.4rem;
       --et-fab-icon-size: 2.4rem;
-      --et-fab-contents-gap: 1rem;
+      --et-fab-contents-gap: calc(var(--et-spacing, 0.4rem) * 2.5);
     }
 
     &:where([data-size='xl']) {
       --et-fab-size: 5.7rem;
       --et-fab-label-font-size: 1.6rem;
       --et-fab-icon-size: 2.8rem;
-      --et-fab-contents-gap: 1.2rem;
+      --et-fab-contents-gap: calc(var(--et-spacing, 0.4rem) * 3);
     }
 
     @media (hover: hover) {
