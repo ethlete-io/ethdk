@@ -299,10 +299,11 @@ const playCase = async (page, { product, card, note, piece }, index) => {
     `${product}: step 5 lists only loading=false as changed and confirms loading=true as equal ${changedCases}`,
   );
   const pair = cases.locator('[data-change-case="loading=false"] et-direction-cell');
-  expect(
-    (await pair.count()) === 2 && (await pair.nth(1).locator(`[data-direction-root] ${addedLook}`).count()) === 1,
-    `${product}: the changed case shows before and after`,
-  );
+  const pairShows = async () =>
+    (await pair.count()) === 2 && (await pair.nth(1).locator(`[data-direction-root] ${addedLook}`).count()) === 1;
+  for (const started = Date.now(); Date.now() - started < 10000 && !(await pairShows());)
+    await page.waitForTimeout(100);
+  expect(await pairShows(), `${product}: the changed case shows before and after`);
   expect(
     (await page.locator('[data-round]').count()) === 0 &&
       (await page.locator('et-direction-cell[data-change-before]').count()) === 0,
