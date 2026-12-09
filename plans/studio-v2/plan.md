@@ -78,6 +78,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Look (Flow 07 A, 09.12.): the old v1 button drawings ignore the surface background, so surface-2 is hard to see in
   the matrix.
 - Look (Flow 04 C, 09.12.): the user grid repeats the user labels in every direction row; one column header would do.
+- Look (Flow 04 D, 09.12.): each user cell shows "gewählt" twice.
+- Suspect flake (Flow 04 D, 09.12.): flow-03 failed once with ENOENT on a `.tmp` file and passed on the rerun.
 
 ## Decided
 
