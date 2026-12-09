@@ -503,3 +503,4 @@ genre-strip a. Prompts per flow:
 5. Watch Claude pick up both through `wait` and edit the direction as the progress line moves.
 6. Watch Claude run `ready`; the sketch gets the ready check in the tree.
 7. Press “Auswählen” on one direction, then “Mergen”; the part shows in the tree as merged.
+- A wide direction cell runs past the board's right edge with no scroll hint: the catalog-bar search field is cut (b1298a-green, 09.12.).
