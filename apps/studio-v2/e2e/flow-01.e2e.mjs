@@ -759,7 +759,7 @@ export default class StartComponent {}
   const frames = await users.evaluateAll((cells) =>
     cells.map((cell) => ({
       named: Number(/(\d+) x \d+/u.exec(cell.textContent ?? '')?.[1]),
-      drawn: cell.querySelector('[data-sk-frame]').getBoundingClientRect().width,
+      drawn: cell.querySelector('[data-sk-frame]').offsetWidth,
     })),
   );
   expect(
