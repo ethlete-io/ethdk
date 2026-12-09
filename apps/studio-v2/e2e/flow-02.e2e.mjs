@@ -281,7 +281,7 @@ const workOutSwitches = async (page, { product, child }, index) => {
 
 const workedParentDirection = (product, importLine) => {
   const [, name, path] = /^import \{ (\w+) \} from '([^']+)'/u.exec(importLine) ?? [];
-  const selector = /<([\w-]+) \/>/u.exec(importLine)?.[1];
+  const selector = /<([\w-]+)[\s/]/u.exec(importLine)?.[1];
 
   return `import { Component, input } from '@angular/core';
 import { ${name} } from '${path}';
