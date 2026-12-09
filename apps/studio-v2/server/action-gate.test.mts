@@ -4,7 +4,7 @@ import { Subject } from 'rxjs';
 import { createActionGate } from '../src/app/action-gate.mts';
 
 test('a second request while the first awaits its reply is not sent', () => {
-  const gate = createActionGate();
+  const { run: gate } = createActionGate();
   const reply = new Subject<string>();
   let posts = 0;
   const post = () => {
@@ -26,7 +26,7 @@ test('a second request while the first awaits its reply is not sent', () => {
 });
 
 test('a failed request frees the gate', () => {
-  const gate = createActionGate();
+  const { run: gate } = createActionGate();
   const reply = new Subject<string>();
   let posts = 0;
   const post = () => {

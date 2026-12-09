@@ -4,11 +4,14 @@ import { EMPTY, finalize, type Observable } from 'rxjs';
 export const createActionGate = () => {
   let running = false;
 
-  return <T,>(request: () => Observable<T>): Observable<T> => {
-    if (running) return EMPTY;
+  return {
+    running: () => running,
+    run: <T,>(request: () => Observable<T>): Observable<T> => {
+      if (running) return EMPTY;
 
-    running = true;
+      running = true;
 
-    return request().pipe(finalize(() => (running = false)));
+      return request().pipe(finalize(() => (running = false)));
+    },
   };
 };

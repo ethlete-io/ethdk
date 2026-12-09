@@ -19,6 +19,7 @@ import {
   widthColumnsOf,
 } from './direction-grid.component';
 import { StudioLogoComponent } from './logo/studio-logo.component';
+import { NoteOutcome } from './notes/note-outcome';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { PartCaseNoteBody, PartCasesReply, PartCatalogueReply, PartTheme } from './part-cases.types';
 import { PartMatrixComponent } from './part-matrix.component';
@@ -685,6 +686,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
 })
 export class AppComponent {
   private http = inject(HttpClient);
+  private noteOutcome = inject(NoteOutcome);
 
   private location = inject(PlatformLocation);
   protected drawingSort = viewChild(DrawingSortListComponent);
@@ -994,11 +996,15 @@ export class AppComponent {
       .post<ActionReply>('/api/part-case-note', { product, part, consumer, ...note })
       .pipe(
         tap(() => {
+          this.noteOutcome.report(null);
           this.partCases.reload();
           this.design.reload();
         }),
         catchError((error: HttpErrorResponse) => {
-          this.refusal.set((error.error as ActionReply | null)?.reason ?? 'Die Notiz ist fehlgeschlagen.');
+          const reason = (error.error as ActionReply | null)?.reason ?? 'Die Notiz ist fehlgeschlagen.';
+
+          this.refusal.set(reason);
+          this.noteOutcome.report(reason);
 
           return EMPTY;
         }),
@@ -1011,9 +1017,15 @@ export class AppComponent {
     this.http
       .post<ActionReply>('/api/part-note', { product: part.product, part: part.part, text })
       .pipe(
-        tap(() => this.design.reload()),
+        tap(() => {
+          this.noteOutcome.report(null);
+          this.design.reload();
+        }),
         catchError((error: HttpErrorResponse) => {
-          this.refusal.set((error.error as ActionReply | null)?.reason ?? 'Die Notiz ist fehlgeschlagen.');
+          const reason = (error.error as ActionReply | null)?.reason ?? 'Die Notiz ist fehlgeschlagen.';
+
+          this.refusal.set(reason);
+          this.noteOutcome.report(reason);
 
           return EMPTY;
         }),
@@ -1255,15 +1267,26 @@ export class AppComponent {
 
     const selectedAtStart = this.selectedKey();
 
+    if (this.gate.running()) {
+      this.noteOutcome.report('Eine andere Aktion läuft noch.');
+
+      return;
+    }
+
     this.refusal.set(null);
-    this.gate(() => this.http.post<ActionReply>(url, { product: sketch.product, sketch: sketch.id, ...body }))
+    this.gate
+      .run(() => this.http.post<ActionReply>(url, { product: sketch.product, sketch: sketch.id, ...body }))
       .pipe(
         tap(() => {
           if (this.selectedKey() === selectedAtStart) done?.();
+          this.noteOutcome.report(null);
           this.design.reload();
         }),
         catchError((error: HttpErrorResponse) => {
-          this.refusal.set((error.error as ActionReply | null)?.reason ?? 'Die Aktion ist fehlgeschlagen.');
+          const reason = (error.error as ActionReply | null)?.reason ?? 'Die Aktion ist fehlgeschlagen.';
+
+          this.refusal.set(reason);
+          this.noteOutcome.report(reason);
 
           return EMPTY;
         }),
