@@ -1,0 +1,97 @@
+import * as i0 from '@angular/core';
+export declare const BUTTON_SIZES: {
+  readonly XS: "xs";
+  readonly SM: "sm";
+  readonly MD: "md";
+  readonly LG: "lg";
+  readonly XL: "xl";
+};
+export type ButtonSize = (typeof BUTTON_SIZES)[keyof typeof BUTTON_SIZES];
+export declare const BUTTON_ICON_ALIGNMENTS: {
+  readonly START: "start";
+  readonly END: "end";
+};
+export type ButtonIconAlignment = (typeof BUTTON_ICON_ALIGNMENTS)[keyof typeof BUTTON_ICON_ALIGNMENTS];
+export declare const BUTTON_VARIANTS: {
+  readonly FILLED: "filled";
+  readonly OUTLINE: "outline";
+  readonly TONAL: "tonal";
+  readonly TRANSPARENT: "transparent";
+};
+export type ButtonVariant = (typeof BUTTON_VARIANTS)[keyof typeof BUTTON_VARIANTS];
+export declare class ButtonComponent {
+  protected buttonDir: ButtonDirective;
+  variant: import("@angular/core").InputSignal<ButtonVariant>;
+  size: import("@angular/core").InputSignal<ButtonSize>;
+  iconAlignment: import("@angular/core").InputSignal<ButtonIconAlignment>;
+  /** Lets the projected contents fill the space beside the icon, e.g. to push a trailing element to the far edge. */
+  stretchContents: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+  /** The variant the button shows while `pressed`. Defaults to the flavor's fixed swap (e.g. `outline` -> `filled`). */
+  pressedVariant: import("@angular/core").InputSignal<ButtonVariant | undefined>;
+  canAnimate: {
+    state: import("@angular/core").Signal<boolean>;
+  };
+  spinnerConfig: import("@angular/core").Signal<{
+    diameter: number;
+    strokeWidth: number;
+  }>;
+  protected activePressedVariant: import("@angular/core").Signal<ButtonVariant | null>;
+  static ɵfac: i0.ɵɵFactoryDeclaration<ButtonComponent, never>;
+  static ɵcmp: i0.ɵɵComponentDeclaration<ButtonComponent, "[et-button]", never, {
+    "variant": {
+      "alias": "variant";
+      "required": false;
+      "isSignal": true;
+    };
+    "size": {
+      "alias": "size";
+      "required": false;
+      "isSignal": true;
+    };
+    "iconAlignment": {
+      "alias": "iconAlignment";
+      "required": false;
+      "isSignal": true;
+    };
+    "stretchContents": {
+      "alias": "stretchContents";
+      "required": false;
+      "isSignal": true;
+    };
+    "pressedVariant": {
+      "alias": "pressedVariant";
+      "required": false;
+      "isSignal": true;
+    };
+  }, {}, never, ["*", "[etIcon]"], true, [{
+    directive: typeof ButtonDirective;
+    inputs: {
+      "disabled": "disabled";
+      "loading": "loading";
+      "progress": "progress";
+      "type": "type";
+      "pressed": "pressed";
+      "emitAriaPressed": "emitAriaPressed";
+    };
+    outputs: {};
+  }, {
+    directive: typeof ButtonStylesDirective;
+    inputs: {};
+    outputs: {};
+  }, {
+    directive: typeof i1$1.ColorInteractiveDirective;
+    inputs: {};
+    outputs: {};
+  }, {
+    directive: typeof FocusRingDirective;
+    inputs: {};
+    outputs: {};
+  }, {
+    directive: typeof ButtonColorDirective;
+    inputs: {
+      "color": "color";
+      "pressedColor": "pressedColor";
+    };
+    outputs: {};
+  }]>;
+}

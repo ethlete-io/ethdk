@@ -63,6 +63,49 @@ const contentSelectorsAfter = (dts, from) => {
   return rest && rest !== 'never' ? /** @type {string[]} */ (JSON.parse(rest)) : [];
 };
 
+/** @param {string} dts @param {string} type a type name or a union of them @returns {string[] | null} its literal values, or null when it has other members */
+const literalValuesOf = (dts, type, depth = 0) => {
+  if (depth > 3) return null;
+  const values = [];
+  for (const member of type.split(' | ').map((part) => part.trim())) {
+    if (member === 'undefined' || member === 'null') continue;
+    if (/^(?:"[^"]*"|'[^']*')$/u.test(member)) {
+      values.push(`'${member.slice(1, -1)}'`);
+      continue;
+    }
+    if (!/^\w+$/u.test(member)) return null;
+    const alias = new RegExp(`^export type ${member} = (.+);$`, 'mu').exec(dts)?.[1];
+    if (!alias) return null;
+    const object = /^\(typeof (\w+)\)\[keyof typeof \1\]$/u.exec(alias)?.[1];
+    if (!object) {
+      const nested = literalValuesOf(dts, alias, depth + 1);
+      if (!nested) return null;
+      values.push(...nested);
+      continue;
+    }
+    const block = new RegExp(`^export declare const ${object}: \\{\\n((?:  .*\\n)+?)\\};`, 'mu').exec(dts)?.[1];
+    const members = [...(block ?? '').matchAll(/readonly \w+: ("[^"]*");/gu)].map(
+      ([, value = '']) => `'${value.slice(1, -1)}'`,
+    );
+    if (!members.length) return null;
+    values.push(...members);
+  }
+  return values.length ? values : null;
+};
+
+/** @param {string} dts @param {string} className @param {string} input @returns {string} the input with its allowed values when its type is a literal union */
+const inputWithValuesOf = (dts, className, input) => {
+  const start = dts.indexOf(`export declare class ${className} {`);
+  if (start === -1) return input;
+  const body = dts.slice(start, dts.indexOf('static ɵfac', start));
+  const type = new RegExp(
+    `^  ${input}: import\\("@angular/core"\\)\\.InputSignal(?:WithTransform)?<(.+?)(?:, [^|]*)?>;$`,
+    'mu',
+  ).exec(body)?.[1];
+  const values = type ? literalValuesOf(dts, type) : null;
+  return values ? `${input}: ${values.join(' | ')}` : input;
+};
+
 /** @param {string} dts @returns {SdkExport[]} */
 const exportsOfDeclarations = (dts) => {
   const purposes = new Map(
@@ -75,7 +118,9 @@ const exportsOfDeclarations = (dts) => {
     if (purpose === undefined) continue;
     const inputsFrom = match.index + whole.length;
     const inputsBlock = braceBlockOf(dts, inputsFrom);
-    const inputs = [...inputsBlock.matchAll(/"alias": "(\w+)"/gu)].map(([, alias = '']) => alias);
+    const inputs = [...inputsBlock.matchAll(/"alias": "(\w+)"/gu)].map(([, alias = '']) =>
+      inputWithValuesOf(dts, className, alias),
+    );
     found.push({
       className,
       selector,

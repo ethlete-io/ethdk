@@ -69,6 +69,30 @@ test('lookup of a job word with no SDK name match says how the icon button takes
   );
 });
 
+test('lookup of an SDK component lists each input with its allowed values', (t) => {
+  const project = mkdtempSync(join(tmpdir(), 'studio-part-lookup-inputs-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const designRoot = join(project, '.ethlete', 'design');
+  mkdirSync(designRoot, { recursive: true });
+  writeFileSync(join(project, 'package.json'), '{ "name": "app" }');
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { tomflix: { base: '@ethlete/components' } } }),
+  );
+  const sdkDir = join(project, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'types'), { recursive: true });
+  writeFileSync(join(sdkDir, 'package.json'), '{ "name": "@ethlete/components", "version": "1.0.0-next.80" }');
+  copyFileSync(
+    fileURLToPath(new URL('./fixtures/components-next-button.d.ts.txt', import.meta.url)),
+    join(sdkDir, 'types', 'ethlete-components.d.ts'),
+  );
+
+  const output = lookupOutputOf([['button', lookupPart(designRoot, 'tomflix', 'button')]], new Map()).join('\n');
+
+  assert.match(output, /variant: 'filled' \| 'outline' \| 'tonal' \| 'transparent'/u);
+  assert.match(output, /size: 'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'/u);
+});
+
 test('lookup of a page names the widths of its product', (t) => {
   const designRoot = mkdtempSync(join(tmpdir(), 'studio-part-lookup-'));
   t.after(() => rmSync(designRoot, { recursive: true, force: true }));
