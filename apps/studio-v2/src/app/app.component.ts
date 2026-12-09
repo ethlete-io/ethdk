@@ -134,7 +134,7 @@ const partDirectionOf = (part: PartSummary): DirectionSummary => ({
   changedAt: part.changedAt,
 });
 
-type ActionReply = { ok: boolean; reason?: string };
+type ActionReply = { ok: boolean; reason?: string; hints?: string[] };
 
 const EMPTY_PRODUCT_KEY = 'empty:';
 
@@ -321,6 +321,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
               @if (refusal()) {
                 <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
               }
+              @if (actionHint()) {
+                <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-action-hint>
+                  {{ actionHint() }}
+                </p>
+              }
             </header>
             @if (caseKeeperOf(sketch); as kept) {
               <et-case-keeper
@@ -467,7 +472,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       [notes]="sketchNotes(sketch)"
                       [picked]="sketch.picks[round.key] ?? null"
                       [widthPicks]="sketch.widthPicks"
-                      [widthPickable]="!sketch.change"
+                      [widthPickable]="!sketch.change && !!sketch.target?.startsWith('pages/')"
                       [freeDirection]="grid.free"
                       [productWidths]="sketch.productWidths"
                       [pickable]="
@@ -587,6 +592,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 {{ refusal() }}
               </p>
             }
+            @if (actionHint()) {
+              <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" role="status" data-action-hint>
+                {{ actionHint() }}
+              </p>
+            }
             @if (matrix(); as view) {
               <et-part-matrix
                 [matrix]="view.data"
@@ -700,6 +710,7 @@ export class AppComponent {
   private readonly gate = createActionGate();
 
   protected refusal = signal<string | null>(null);
+  protected actionHint = signal<string | null>(null);
   protected comparedKey = signal<string | null>(null);
   protected skippedOpen = signal<ReadonlySet<string>>(new Set());
   protected openRoundNotes = signal<Readonly<Record<string, string>>>({});
@@ -739,6 +750,7 @@ export class AppComponent {
     const sketch = this.selectedSketch();
     if (sketch?.status !== 'ready') return [];
     if (sketch.scope) return sketch.rebuildUsers ?? [];
+    if (sketch.change?.parts.length) return this.changedPartPairs(sketch);
 
     const after = this.changeAfter(sketch);
 
@@ -943,6 +955,7 @@ export class AppComponent {
 
   protected select(key: string) {
     this.refusal.set(null);
+    this.actionHint.set(null);
     const product =
       this.sketches().find((sketch) => keyOf(sketch) === key)?.product ??
       this.parts().find((part) => partKeyOf(part) === key)?.product;
@@ -1032,6 +1045,13 @@ export class AppComponent {
   }
 
   protected mergeable(sketch: SketchSummary) {
+    if (sketch.change?.parts.length)
+      return (
+        sketch.status === 'ready' &&
+        !sketch.awaits &&
+        this.changedPartPairs(sketch).length === sketch.change.parts.length
+      );
+
     const lastRound = sketch.rounds.at(-1)?.key;
     const picked = sketch.merges;
 
@@ -1216,7 +1236,7 @@ export class AppComponent {
   }
 
   protected merge(sketch: SketchSummary) {
-    const part = (sketch.target ?? '').split('@')[0] ?? '';
+    const part = sketch.change?.parts[0]?.part ?? (sketch.target ?? '').split('@')[0] ?? '';
     const waiting = this.sketches().find(
       (entry) => entry.waitsFor?.product === sketch.product && entry.waitsFor.sketch === sketch.id,
     );
@@ -1247,6 +1267,15 @@ export class AppComponent {
     return sketch.containers.flatMap(({ width }) => (width === null ? [] : [width]));
   }
 
+  private changedPartPairs(sketch: SketchSummary): UserChangePair[] {
+    return (sketch.change?.parts ?? []).flatMap(({ part, direction }) => {
+      const after = sketch.directions.find((entry) => entry.key === direction && entry.entry);
+      const merged = this.parts().find((entry) => entry.product === sketch.product && entry.part === part);
+
+      return after ? [{ part, before: merged ? partDirectionOf(merged) : null, after }] : [];
+    });
+  }
+
   private userChangePairs(sketch: SketchSummary, after: DirectionSummary): UserChangePair[] {
     return (after.users ?? []).map(({ part, host }) => {
       const user = this.parts().find((entry) => entry.product === sketch.product && entry.part === part);
@@ -1272,10 +1301,12 @@ export class AppComponent {
     }
 
     this.refusal.set(null);
+    this.actionHint.set(null);
     this.gate
       .run(() => this.http.post<ActionReply>(url, { product: sketch.product, sketch: sketch.id, ...body }))
       .pipe(
-        tap(() => {
+        tap((reply) => {
+          if (reply.hints?.length) this.actionHint.set(reply.hints.join(' '));
           if (this.selectedKey() === selectedAtStart) done?.();
           this.noteOutcome.report(null);
           this.design.reload();

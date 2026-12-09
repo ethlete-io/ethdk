@@ -265,6 +265,18 @@ const playCase = async (page, { product, card, note, piece }, index) => {
     !!beforeBox && !!afterBox && beforeBox.x + beforeBox.width <= afterBox.x && Math.abs(beforeBox.y - afterBox.y) < 2,
     `${product}: step 4 shows before left of after in one row`,
   );
+  const switchTops = await Promise.all(
+    [before, after].map((cell) =>
+      cell
+        .locator('[data-switches]')
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().top),
+    ),
+  );
+  expect(
+    Math.abs(switchTops[0] - switchTops[1]) <= 1,
+    `${product}: step 4 lines the switch rows of vorher and nachher up (${switchTops.join(' vs ')})`,
+  );
   await before.evaluate((cell) => (cell.style.minWidth = '1200px'));
   await page.waitForTimeout(100);
   const [wideHeader, wideBefore] = [
@@ -649,6 +661,21 @@ export default class DirectionComponent {}
     'sub-sketch: direction a is the merged page as the named piece Footer, shown by its board',
   );
 
+  await waitFor(
+    async () => (await treeRows(page)).some(({ label }) => label === 'elements/footer'),
+    'sub-sketch: listed',
+  );
+  await page.locator('nav button[aria-label="elements/footer"]').click();
+  const widthCells = page.getByRole('button', { name: 'Notiz zur Zelle' });
+  await widthCells.first().waitFor();
+  const widthPicks = await page.getByRole('button', { name: /^Für \d+ wählen$/u }).count();
+  expect(
+    (await widthCells.count()) === 2 && widthPicks === 0,
+    `sub-sketch of a page: ${await widthCells.count()} width cells, none offers a width pick (${widthPicks} found)`,
+  );
+  if (process.env['STUDIO_V2_E2E_SHOTS'])
+    await page.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-sub-sketch-of-page.png` });
+
   const underPart = async () => {
     const rows = await treeRows(page);
     const at = rows.findIndex(({ label }) => label?.startsWith('pages/home · '));
@@ -700,11 +727,27 @@ export default class DirectionComponent {}
   const mergeable = !(await merge.isDisabled());
   expect(mergeable, 'sub-sketch: Mergen of the edit sketch does not wait for the older sub-sketch');
   if (!mergeable) return;
+  const checkingHint = 'Merge geschrieben. Prüfen der nutzenden Skizzen fehlgeschlagen: Error: boom';
+  await page.route('**/api/merge', async (route) => {
+    const real = await route.fetch();
+    await route.fulfill({ response: real, json: { ...(await real.json()), hints: [checkingHint] } });
+  });
   await merge.click();
   await waitFor(
     async () => !existsSync(sketchDir({ product, sketch: edit })) || (await page.locator('[data-refusal]').count()) > 0,
     'sub-sketch: Mergen answers',
   );
+  await waitFor(
+    async () => (await page.locator('[data-action-hint]').count()) > 0,
+    'sub-sketch: a merge reply with a hint shows it',
+  );
+  expect(
+    (await page.locator('[data-action-hint]').first().innerText()).includes(checkingHint),
+    'sub-sketch: the hint of the merge reply reads as sent',
+  );
+  if (process.env['STUDIO_V2_E2E_SHOTS'])
+    await page.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-merge-hint.png` });
+  await page.unroute('**/api/merge');
   expect(
     !existsSync(sketchDir({ product, sketch: edit })) && existsSync(child),
     'sub-sketch: the edit sketch merges and the older sub-sketch stays open',
