@@ -17,7 +17,7 @@ import {
 import { switchCombinationsOf } from '../direction-switches';
 import { loadDirection, timeOf } from '../direction-themes';
 import { DirectionSummary } from '../sketch.types';
-import { injectCaseFingerprint } from './case-fingerprint';
+import { CaseRender, injectCaseFingerprint, injectCaseFingerprints } from './case-fingerprint';
 import { changeCaseListOf } from './change-case-list.mjs';
 
 /**
@@ -34,6 +34,7 @@ export class CaseKeeperComponent {
   private http = inject(HttpClient);
   private parentInjector = inject(Injector);
   private fingerprintOf = injectCaseFingerprint();
+  private fingerprintsOf = injectCaseFingerprints();
 
   public product = input.required<string>();
   public sketch = input.required<string>();
@@ -64,18 +65,17 @@ export class CaseKeeperComponent {
 
     const loaded = failed ? null : this.loaded.value();
 
-    return untracked(() =>
-      Object.fromEntries(
-        changeCaseListOf(switchCombinationsOf(loaded?.switches ?? {}), null, widths).map(({ key, values, width }) => {
-          if (!loaded) return [key, null];
-          try {
-            return [key, this.fingerprintOf({ probe, loaded, values, width })];
-          } catch {
-            return [key, null];
-          }
-        }),
-      ),
-    );
+    return untracked(() => {
+      const items = changeCaseListOf(switchCombinationsOf(loaded?.switches ?? {}), null, widths);
+      if (!loaded) return Object.fromEntries(items.map(({ key }) => [key, null]));
+
+      const renders = items.map(({ values, width }) => ({ probe, loaded, values, width }));
+      const prints = this.batchPrints(renders);
+
+      return Object.fromEntries(
+        renders.map((render, index) => [items[index]?.key, prints ? prints[index] : this.singlePrint(render)]),
+      );
+    });
   });
 
   constructor() {
@@ -91,5 +91,21 @@ export class CaseKeeperComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+  }
+
+  private batchPrints(renders: CaseRender[]) {
+    try {
+      return this.fingerprintsOf(renders);
+    } catch {
+      return null;
+    }
+  }
+
+  private singlePrint(render: CaseRender) {
+    try {
+      return this.fingerprintOf(render);
+    } catch {
+      return null;
+    }
   }
 }

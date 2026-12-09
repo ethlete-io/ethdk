@@ -1,4 +1,4 @@
-import { createComponent, CSP_NONCE, EnvironmentInjector, inject } from '@angular/core';
+import { ComponentRef, createComponent, CSP_NONCE, EnvironmentInjector, inject } from '@angular/core';
 import { injectRenderer } from '@ethlete/core';
 import { inputsOnly, SwitchValues } from '../direction-switches';
 import { LoadedDirection } from '../direction-themes';
@@ -6,13 +6,19 @@ import { renderFingerprintOf } from './render-fingerprint';
 
 export type CaseRender = { probe: HTMLElement; loaded: LoadedDirection; values: SwitchValues; width: number | null };
 
-/** Returns a function that renders one case of a loaded direction off screen under `probe` and fingerprints it. */
-export const injectCaseFingerprint = () => {
+type MountedCase = { ref: ComponentRef<unknown>; probe: HTMLElement; scope: HTMLElement };
+
+const injectCaseMount = () => {
   const environmentInjector = inject(EnvironmentInjector);
   const renderer = injectRenderer();
   const nonce = inject(CSP_NONCE, { optional: true });
 
-  return ({ probe, loaded, values, width }: CaseRender) => {
+  const unmount = ({ ref, probe, scope }: MountedCase) => {
+    ref.destroy();
+    renderer.removeChild(probe, scope);
+  };
+
+  const mount = ({ probe, loaded, values, width }: CaseRender): MountedCase => {
     const scope = renderer.createElement('div');
 
     if (width !== null) renderer.setStyle(scope, { width: `${width}px`, containerType: 'inline-size' });
@@ -26,17 +32,58 @@ export const injectCaseFingerprint = () => {
     }
     renderer.appendChild(probe, scope);
 
-    const ref = createComponent(loaded.type, { environmentInjector, elementInjector: loaded.injector });
+    const mounted = {
+      ref: createComponent(loaded.type, { environmentInjector, elementInjector: loaded.injector }),
+      probe,
+      scope,
+    };
 
     try {
-      for (const [key, value] of Object.entries(inputsOnly(loaded.type, values))) ref.setInput(key, value);
-      renderer.appendChild(scope, ref.location.nativeElement);
-      ref.changeDetectorRef.detectChanges();
+      for (const [key, value] of Object.entries(inputsOnly(loaded.type, values))) mounted.ref.setInput(key, value);
+      renderer.appendChild(scope, mounted.ref.location.nativeElement);
+      mounted.ref.changeDetectorRef.detectChanges();
+    } catch (error) {
+      unmount(mounted);
+      throw error;
+    }
 
-      return renderFingerprintOf(ref.location.nativeElement);
+    return mounted;
+  };
+
+  return { mount, unmount };
+};
+
+/** Returns a function that renders one case of a loaded direction off screen under `probe` and fingerprints it. */
+export const injectCaseFingerprint = () => {
+  const { mount, unmount } = injectCaseMount();
+
+  return (render: CaseRender) => {
+    const mounted = mount(render);
+
+    try {
+      return renderFingerprintOf(mounted.ref.location.nativeElement);
     } finally {
-      ref.destroy();
-      renderer.removeChild(probe, scope);
+      unmount(mounted);
+    }
+  };
+};
+
+/**
+ * Returns a function that fingerprints many cases at once: it renders every case before it reads any style, so the
+ * page recalculates its styles once instead of once per case.
+ */
+export const injectCaseFingerprints = () => {
+  const { mount, unmount } = injectCaseMount();
+
+  return (renders: readonly CaseRender[]) => {
+    const mounted: MountedCase[] = [];
+
+    try {
+      for (const render of renders) mounted.push(mount(render));
+
+      return mounted.map(({ ref }) => renderFingerprintOf(ref.location.nativeElement));
+    } finally {
+      mounted.forEach(unmount);
     }
   };
 };

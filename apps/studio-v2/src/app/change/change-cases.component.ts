@@ -11,8 +11,10 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
+import { signalElementIntersection } from '@ethlete/core';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
 import { switchCombinationsOf } from '../direction-switches';
@@ -20,7 +22,7 @@ import { LoadedDirection, loadDirection, timeOf } from '../direction-themes';
 import { DirectionNote } from '../direction-cell.component';
 import { DirectionSummary, NoteSummary } from '../sketch.types';
 import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf } from './change-case-list.mjs';
-import { injectCaseFingerprint } from './case-fingerprint';
+import { injectCaseFingerprints } from './case-fingerprint';
 
 type ChangeCase = ChangeCaseEntry & { changed: boolean };
 
@@ -54,24 +56,31 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
               @if (item.width !== null) {
                 <p class="m-0 text-ui-xs text-et-surface-text-muted">{{ item.label }}</p>
               }
-              <div class="flex items-start gap-space-2">
-                <et-direction-cell
-                  [direction]="cellBefore()"
-                  [sketchKey]="sketchKey() + ':vorher'"
-                  [fixedValues]="item.values"
-                  [frameWidth]="item.width"
-                  label="vorher"
-                />
-                <et-direction-cell
-                  [direction]="cellAfter()"
-                  [sketchKey]="sketchKey() + ':nachher'"
-                  [fixedValues]="item.values"
-                  [frameWidth]="item.width"
-                  [notes]="notes()"
-                  [notable]="first"
-                  (note)="note.emit($event)"
-                  label="nachher"
-                />
+              <div
+                #slot
+                [attr.data-change-slot]="item.key"
+                [style.min-height.rem]="mounted().has(item.key) ? null : 16"
+                class="flex items-start gap-space-2"
+              >
+                @if (mounted().has(item.key)) {
+                  <et-direction-cell
+                    [direction]="cellBefore()"
+                    [sketchKey]="sketchKey() + ':vorher'"
+                    [fixedValues]="item.values"
+                    [frameWidth]="item.width"
+                    label="vorher"
+                  />
+                  <et-direction-cell
+                    [direction]="cellAfter()"
+                    [sketchKey]="sketchKey() + ':nachher'"
+                    [fixedValues]="item.values"
+                    [frameWidth]="item.width"
+                    [notes]="notes()"
+                    [notable]="first"
+                    (note)="note.emit($event)"
+                    label="nachher"
+                  />
+                }
               </div>
             </div>
           }
@@ -93,7 +102,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
 })
 export class ChangeCasesComponent {
   private parentInjector = inject(Injector);
-  private fingerprintOf = injectCaseFingerprint();
+  private fingerprintsOf = injectCaseFingerprints();
 
   public before = input.required<DirectionSummary>();
   public after = input.required<DirectionSummary>();
@@ -105,6 +114,14 @@ export class ChangeCasesComponent {
   public settle = output<string | null>();
   public note = output<DirectionNote>();
   private probe = viewChild.required<ElementRef<HTMLElement>>('probe');
+  private slots = viewChildren<ElementRef<HTMLElement>>('slot');
+  private slotIntersections = signalElementIntersection(this.slots);
+  private visibleSlots = computed(() =>
+    this.slotIntersections()
+      .filter((entry) => entry.isIntersecting)
+      .map((entry) => entry.target.getAttribute('data-change-slot')),
+  );
+  protected mounted = signal<ReadonlySet<string>>(new Set());
 
   private widthList = computed(() => this.widths(), {
     equal: (a, b) => a.length === b.length && a.every((width, index) => width === b[index]),
@@ -153,10 +170,21 @@ export class ChangeCasesComponent {
 
   private comparison = computed(() => `${this.sketchKey()}:${this.after().key}`);
   private resolvedFor = signal<string | null>(null);
+  private comparedFor: unknown[] | null = null;
 
   constructor() {
     onDirectionChange((folder) => {
       if (this.after().entry?.startsWith(`${folder}/`)) this.changedAt.set(Date.now());
+    });
+
+    effect((onCleanup) => {
+      const mounted = this.mounted();
+      const next = this.visibleSlots().find((key) => key !== null && !mounted.has(key));
+      if (!next) return;
+
+      const request = requestAnimationFrame(() => this.mounted.set(new Set([...mounted, next])));
+
+      onCleanup(() => cancelAnimationFrame(request));
     });
 
     effect(() => this.settle.emit(this.resolvedFor() === this.comparison() ? this.comparison() : null));
@@ -165,6 +193,8 @@ export class ChangeCasesComponent {
       const probe = this.probe().nativeElement;
 
       if (this.pair.error()) {
+        this.comparedFor = null;
+
         return untracked(() => {
           this.failure.set(String(this.pair.error()));
           this.resolvedFor.set(this.comparison());
@@ -175,6 +205,15 @@ export class ChangeCasesComponent {
       if (!this.pair.hasValue() || drawings === undefined) return;
 
       const pair = this.pair.value();
+      const comparedFor = [
+        this.comparison(),
+        ...pair.flatMap(({ type, themeStyles }) => [type, themeStyles]),
+        JSON.stringify(drawings),
+        widths.join(),
+      ];
+
+      if (this.comparedFor?.every((part, index) => part === comparedFor[index])) return;
+      this.comparedFor = comparedFor;
 
       untracked(() => {
         try {
@@ -201,11 +240,14 @@ export class ChangeCasesComponent {
     drawings: ChangeCaseDrawings | null;
     widths: readonly number[];
   }): ChangeCase[] {
-    return changeCaseListOf(switchCombinationsOf(after.switches ?? {}), drawings, widths).map((item) => ({
-      ...item,
-      changed:
-        this.fingerprintOf({ probe, loaded: before, values: item.values, width: item.width }) !==
-        this.fingerprintOf({ probe, loaded: after, values: item.values, width: item.width }),
-    }));
+    const items = changeCaseListOf(switchCombinationsOf(after.switches ?? {}), drawings, widths);
+    const prints = this.fingerprintsOf(
+      items.flatMap(({ values, width }) => [
+        { probe, loaded: before, values, width },
+        { probe, loaded: after, values, width },
+      ]),
+    );
+
+    return items.map((item, index) => ({ ...item, changed: prints[2 * index] !== prints[2 * index + 1] }));
   }
 }
