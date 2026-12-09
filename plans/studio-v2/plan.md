@@ -48,6 +48,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Headless runs (f9v, 09.12.): a live agent ran a blocking `wait` after `wait --once` and stalled the run 27 min. CLI help and the agent prompt could say `wait --once` for headless runs; for now each run brief says it.
 - Flow 04 "allein" (f4e2, 09.12.): a piece with a required input that no switch sets shows an error in the alone cell.
 - Flow 09 run (f9w, 09.12.): the agent CLI fails from a direction folder ("No product tomflix in <dir>/.ethlete/design"), only the project root works; the merged logo has no size input, so ready refused the header as cut off and the agent used `zoom: 0.17`; the agent's editor says "Cannot find module '@design/foundations/logo'" while Studio renders it; after the discard, the unpicked directions b and c still show the capsule.
+- fd1 run (09.12.): after a failed vite dependency scan, every direction cell rendered empty, with no message in the cell. Tom would see blank cells and no reason.
+- Flow 04 live run (f4live, 09.12.): the round-1 agent wrote /tmp/rb_gen.py outside .ethlete/design; in step 5 the board ("Auf der Filmkarte" small pills) shows a different badge than the users render.
 - Product web fonts: the font command and the reload (090c45a3fd) are not checked in Electron yet.
 - Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
 - Flow 03 ready view: under the before/after pair, the round block repeats the same pair once more (typography edit, 08.12.).
