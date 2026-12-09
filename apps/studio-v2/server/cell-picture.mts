@@ -30,16 +30,17 @@ const isAlive = (pid: number) => {
 /** Records the URL of the Studio server that shows this design root, so the agent script can picture its cells. */
 export const recordStudioUrl = (designRoot: string, address: AddressInfo | string | null) => {
   if (!address || typeof address === 'string') return;
-  const host =
-    address.address === '::1'
-      ? 'localhost'
-      : ['::', '0.0.0.0'].includes(address.address)
-        ? '127.0.0.1'
-        : address.address;
-  writeFileMaking(
-    studioFileOf(designRoot),
-    JSON.stringify({ url: `http://${host}:${address.port}`, pid: process.pid }),
-  );
+  writeFileMaking(studioFileOf(designRoot), JSON.stringify({ url: studioUrlOf(address), pid: process.pid }));
+};
+
+/** The URL Node's fetch and Chromium both reach a server listening on `address` at. */
+export const studioUrlOf = (address: AddressInfo) => {
+  const host = ['::', '0.0.0.0'].includes(address.address)
+    ? '127.0.0.1'
+    : address.family === 'IPv6'
+      ? `[${address.address}]`
+      : address.address;
+  return `http://${host}:${address.port}`;
 };
 
 /** Forgets the Studio URL of this design root when it still belongs to this process. */
