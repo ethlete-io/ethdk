@@ -26,13 +26,15 @@ const pieceOf = (part) => {
 };
 
 const badge = pieceOf('components/rating-badge');
+const genreChip = pieceOf('components/genre-chip');
 
 const source = `import { Component, computed, input } from '@angular/core';
 import { ${badge.name} } from '${badge.importPath}';
+import { ${genreChip.name} } from '${genreChip.importPath}';
 
 @Component({
   selector: 'et-variant-${product}-pages-catalog-a',
-  imports: [${badge.name}],
+  imports: [${badge.name}, ${genreChip.name}],
   template: \`
     <header class="catalog-header">
       <span class="catalog-logo">Tomflix</span>
@@ -42,9 +44,7 @@ import { ${badge.name} } from '${badge.importPath}';
       <button type="button" class="catalog-filter-toggle">Filter{{ filter() ? ' schließen' : '' }}</button>
       @if (filter()) {
         <div class="catalog-filter-panel">
-          @for (genre of genres; track genre) {
-            <button type="button" class="catalog-genre">{{ genre }}</button>
-          }
+          <${genreChip.selector} />
         </div>
       }
     </section>
@@ -113,19 +113,7 @@ import { ${badge.name} } from '${badge.importPath}';
     }
 
     .catalog-filter-panel {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
       margin-top: 12px;
-    }
-
-    .catalog-genre {
-      padding: 6px 12px;
-      border: 0;
-      border-radius: 999px;
-      background: color-mix(in srgb, var(--et-surface-color-solid) 8%, var(--et-surface-background-solid));
-      color: inherit;
-      font: inherit;
     }
 
     .catalog-list {
@@ -172,7 +160,6 @@ export default class CatalogPage {
   readonly films = input(4);
   readonly filter = input(false);
 
-  protected readonly genres = ['Drama', 'Komödie', 'Thriller', 'Doku'];
   protected readonly placeholders = [1, 2, 3];
   private readonly titles = ['Die Nacht der Sterne', 'Nordlicht', 'Das letzte Ufer', 'Stadt aus Glas', 'Funkstille'];
   protected readonly shown = computed(() =>
