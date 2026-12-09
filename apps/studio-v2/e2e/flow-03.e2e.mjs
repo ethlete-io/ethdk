@@ -265,6 +265,17 @@ const playCase = async (page, { product, card, note, piece }, index) => {
     !!beforeBox && !!afterBox && beforeBox.x + beforeBox.width <= afterBox.x && Math.abs(beforeBox.y - afterBox.y) < 2,
     `${product}: step 4 shows before left of after in one row`,
   );
+  await before.evaluate((cell) => (cell.style.minWidth = '1200px'));
+  await page.waitForTimeout(100);
+  const [wideHeader, wideBefore] = [
+    await page.locator('header.sticky').first().boundingBox(),
+    await before.boundingBox(),
+  ];
+  await before.evaluate((cell) => (cell.style.minWidth = ''));
+  expect(
+    !!wideHeader && !!wideBefore && Math.abs(wideHeader.x - wideBefore.x) <= 2,
+    `${product}: the sketch header starts at the cells' left edge (header ${wideHeader?.x}, cell ${wideBefore?.x})`,
+  );
   expect(await page.getByRole('button', { name: 'Mergen' }).isDisabled(), `${product}: Mergen waits for ready`);
   expect(
     (await after.getByRole('button', { name: 'Auswählen' }).count()) === 0,

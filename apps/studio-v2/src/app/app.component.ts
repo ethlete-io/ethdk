@@ -159,7 +159,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
         <div class="w-max min-w-full">
           @if (selectedSketch(); as sketch) {
             <header
-              class="sticky -top-space-5 left-[calc(var(--st-shell-inset-left,0px)+var(--space-5))] z-1 -mt-space-5 mb-space-4 flex w-[100cqw] flex-col gap-space-2 bg-et-surface-background pt-space-5 pb-space-2"
+              class="sticky -top-space-5 left-0 z-1 -mt-space-5 mb-space-4 flex w-[100cqw] flex-col gap-space-2 bg-et-surface-background pt-space-5 pb-space-2"
             >
               <div class="flex items-center gap-space-3">
                 <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ sketch.target ?? sketch.id }}</h2>
@@ -426,9 +426,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 )
               ) {
                 <section [attr.data-round]="round.key" class="mb-space-5 flex flex-col gap-space-2">
-                  <div
-                    class="sticky left-[calc(var(--st-shell-inset-left,0px)+var(--space-5))] flex w-fit max-w-[100cqw] flex-col gap-space-2"
-                  >
+                  <div class="sticky left-0 flex w-fit max-w-[100cqw] flex-col gap-space-2">
                     <h3 class="m-0 text-ui-sm text-et-surface-text-muted">{{ round.title ?? round.key }}</h3>
                     <et-note-box
                       [notes]="roundNotes(sketch, round.key)"
