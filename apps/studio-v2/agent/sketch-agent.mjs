@@ -88,6 +88,10 @@ const SWITCHES_EXPORT_TEXT =
   "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
   '(keys are its real inputs; colour is never a switch, it comes from the theme).';
 
+const PIECE_IMPORT_TEXT =
+  'import its named piece by name and use the tag of that piece, never copy its markup; ' +
+  'a board only presents a part and is never imported.';
+
 const NEW_STATE_SWITCH_TEXT =
   'A state the change brings (pressed, rated, on) is an input of the part plus ' +
   '`export const switches = { rated: [false, true] } as const` (keys are its real inputs); Studio shows one ' +
@@ -388,9 +392,9 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         'Then Tom chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b and c are copies of the cut-down a).',
     );
     console.log(
-      `In the parent's picked direction replace the inline markup of this part with the import @design/${layer}/${name} ` +
-        `and the child's selector (${directionSelectorOf(product, sketch, 'a')}), so the host renders the child. ` +
-        'Without that import the cell shows the child alone.',
+      `In the parent's picked direction replace the inline markup of this part with @design/${layer}/${name}: ` +
+        `${PIECE_IMPORT_TEXT} The host then renders the child; every direction of the child keeps the piece's ` +
+        'class name and tag. Without that import the cell shows the child alone.',
     );
     console.log("Next: run wait in the background; it prints Tom's choice as work.");
     return;
@@ -757,10 +761,7 @@ function printMergedParts(designRoot, product, ownPart) {
   );
 
   if (!parts.length) return false;
-  console.log(
-    'Merged parts to reuse: import the named piece of each one where it appears, never copy its markup. ' +
-      'A board only presents a part and is never imported.',
-  );
+  console.log(`Merged parts to reuse, where each one appears: ${PIECE_IMPORT_TEXT}`);
   for (const { product: name, part } of parts)
     for (const partExport of part.exports.filter(({ isDefault }) => !isDefault))
       console.log(`  ${name}/${part.part} ${partExport.name}: ${importLineOf(part, partExport)}`);
@@ -1001,14 +1002,12 @@ function openWork(options) {
  * @param {string} label
  * @param {string} target
  * @param {{ entry: string; importPath: string }} host
- * @param {string} selector
  */
-function hostSwapTextOf(label, target, { entry, importPath }, selector) {
-  const className = (target.split('/').pop() ?? '').replace(/(?:^|-)([a-z0-9])/gu, (_, char) => char.toUpperCase());
+function hostSwapTextOf(label, target, { entry, importPath }) {
   return (
     `Sub-sketch ${label}: its parent draws it inline. In ${entry} replace the inline markup of ${target} with ` +
-    `<${selector} /> and import it: import ${className} from '${importPath}', added to imports. ` +
-    'Draw nothing in the sub-sketch before that: wait hands out its work once the parent imports it.'
+    `'${importPath}': ${PIECE_IMPORT_TEXT} Draw nothing else in the sub-sketch before that: wait hands out its ` +
+    'work once the parent imports it.'
   );
 }
 
@@ -1027,10 +1026,7 @@ function addSketchWork(work, designRoot, name, sketch) {
   const label = `${name}/${sketch}`;
   const host = parentHostOf(designRoot, name, json);
   if (host && !host.importsChild) {
-    work.set(
-      `host ${label} ${host.entry}`,
-      hostSwapTextOf(label, json.target ?? '', host, directionSelectorOf(name, sketch, 'a')),
-    );
+    work.set(`host ${label} ${host.entry}`, hostSwapTextOf(label, json.target ?? '', host));
     return;
   }
   const request = json.roundRequest;

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { designRootOf, emptyDirectionSource, sketchDirOf, writeFileMaking as write } from './sketch-actions.mts';
-import { readDesign } from './sketch-store.mts';
+import { readDesign, sketchStore } from './sketch-store.mts';
 
 const product = 'tomflix';
 const capsuleImport = "import SearchCapsule from '@design/elements/search-capsule';\n";
@@ -96,4 +96,40 @@ test('each direction of a change to a shared part names every merged user as its
       ]),
     ]),
   );
+});
+
+test("the dependency scan reads a parent's unmerged child as a plain file, without the cache query", () => {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-scan-')));
+  const designRoot = designRootOf(project);
+  const parent = sketchDirOf(designRoot, product, 'components-catalog-bar');
+  const child = sketchDirOf(designRoot, product, 'components-search-capsule');
+  const parentEntry = join(parent, 'a', 'direction.component.ts');
+  const childEntry = join(child, 'a', 'direction.component.ts');
+
+  write(join(parent, 'sketch.json'), JSON.stringify({ target: 'components/catalog-bar', direction: { variant: 'a' } }));
+  write(
+    parentEntry,
+    "import { SearchCapsule } from '@design/components/search-capsule';\n" +
+      emptyDirectionSource('et-variant-tomflix-components-catalog-bar-a'),
+  );
+  write(
+    join(child, 'sketch.json'),
+    JSON.stringify({
+      target: 'components/search-capsule',
+      parent: { sketch: 'components-catalog-bar', direction: 'a' },
+    }),
+  );
+  write(childEntry, emptyDirectionSource('et-variant-tomflix-components-search-capsule-a'));
+
+  const resolveId = sketchStore(project).resolveId as (
+    id: string,
+    importer: string,
+    options: { scan?: boolean },
+  ) => string | null;
+  const scanned = resolveId('@design/components/search-capsule', parentEntry, { scan: true });
+  const served = resolveId('@design/components/search-capsule', parentEntry, {});
+  rmSync(project, { recursive: true, force: true });
+
+  assert.equal(scanned, childEntry);
+  assert.match(served ?? '', /\?v=\d+&lang\.ts$/u);
 });

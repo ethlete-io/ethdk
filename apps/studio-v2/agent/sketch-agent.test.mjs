@@ -965,8 +965,8 @@ test('wait hands out the parent import swap first and the sub-sketch work once t
   assert.ok(
     inline.stdout.includes(
       `Sub-sketch tomflix/elements-play-button: its parent draws it inline. In ${parentEntry} replace the inline ` +
-        'markup of elements/play-button with <et-variant-tomflix-elements-play-button-a /> and import it: ' +
-        "import PlayButton from '@design/elements/play-button', added to imports.",
+        "markup of elements/play-button with '@design/elements/play-button': import its named piece by name and " +
+        'use the tag of that piece',
     ),
     inline.stdout,
   );
@@ -1945,8 +1945,9 @@ test('create --parent finds the parent by part name, target or folder and hands 
   assert.doesNotMatch(missing.stderr, /picks a parent direction/u);
 
   const byTarget = succeeds(project, ...child('elements/header', 'play-button'));
-  assert.match(byTarget, /replace the inline markup of this part with the import @design\/elements\/play-button/u);
-  assert.match(byTarget, /et-variant-tomflix-elements-play-button-a/u);
+  const pieceImport = 'import its named piece by name and use the tag of that piece, never copy its markup; ';
+  assert.ok(byTarget.includes(`this part with @design/elements/play-button: ${pieceImport}`), byTarget);
+  assert.doesNotMatch(byTarget, /<et-variant-tomflix-elements-play-button-a|child's selector/u);
   assert.ok(
     byTarget.includes(
       `Cut a in ${join(sketchDirOf(designRoot, product, 'elements-play-button'), 'a', DIRECTION_ENTRY)} down`,
