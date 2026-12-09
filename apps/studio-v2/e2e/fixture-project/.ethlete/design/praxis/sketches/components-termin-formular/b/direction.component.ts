@@ -8,7 +8,7 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
     <div class="grid">
       <et-form-field>
         <et-label>Wunschdatum</et-label>
-        <et-input type="date" />
+        <et-input placeholder="TT.MM.JJJJ" />
       </et-form-field>
       <et-form-field>
         <et-label>Vor- und Nachname</et-label>
@@ -16,7 +16,7 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
       </et-form-field>
       <et-form-field>
         <et-label>Uhrzeit</et-label>
-        <et-input type="time" />
+        <et-input placeholder="HH:MM" />
       </et-form-field>
       <et-form-field>
         <et-label>Versichertennummer</et-label>

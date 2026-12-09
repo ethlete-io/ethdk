@@ -95,3 +95,16 @@ test('every ready check has its own id', () => {
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(ids.length, 10);
 });
+
+test('an et-input bound to a date type names the lookup for a date field', () => {
+  const [finding] = runReadyChecks(
+    [
+      directionOf('e', {
+        templateErrors: [`in Zeile 10: Type '"date"' is not assignable to type 'InputType'.`],
+      }),
+    ],
+    { mergedParts: [], productHasTheme: true, piece: null },
+  );
+
+  assert.match(finding?.message ?? '', /et-input nimmt nur Texttypen .* lookup date/u);
+});

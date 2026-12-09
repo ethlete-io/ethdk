@@ -45,7 +45,12 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     id: 'input-binding',
     run: ({ key, templateErrors }) =>
       templateErrors.map(
-        (error) => `Richtung ${key}: Vorlage ${error} - binde jeden Eingang im Typ, den das Stück erwartet.`,
+        (error) =>
+          `Richtung ${key}: Vorlage ${error} - binde jeden Eingang im Typ, den das Stück erwartet.` +
+          (/\bInputType\b/u.test(error)
+            ? ' et-input nimmt nur Texttypen (text, email, password, tel, url, search): für Datum, Uhrzeit oder ' +
+              'Zahl such mit lookup das passende Feld (z. B. lookup date, lookup time) und nimm dessen Komponente.'
+            : ''),
       ),
   },
   {

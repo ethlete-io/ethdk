@@ -7,7 +7,7 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
     <h3>Termin vereinbaren</h3>
     <et-form-field>
       <et-label>Wunschdatum</et-label>
-      <et-input type="date" />
+      <et-input placeholder="TT.MM.JJJJ" />
     </et-form-field>
     <div class="slots" role="group" aria-label="Uhrzeit">
       <button et-button type="button" variant="outline" size="sm">08:30</button>
