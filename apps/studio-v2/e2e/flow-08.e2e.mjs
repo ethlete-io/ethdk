@@ -176,6 +176,25 @@ const playMatrixWidths = async (base) => {
   }
 };
 
+const checkDrawingSortList = async (url) => {
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1600, height: 1000 }, locale: 'de-DE' });
+    await tab.goto(url);
+    const rows = tab.locator('[data-drawing-sort-list] [data-drawing-sort]');
+    await rows.nth(5).waitFor();
+    assert.equal(await rows.count(), 6, 'the change section lists the six old drawings');
+    assert.equal(await tab.locator('[data-drawing-sort][data-unsorted]', { hasText: 'nicht einsortiert' }).count(), 6);
+    agent('sort', '--product', product, '--sketch', pageSketch, '--drawing', 'empty-phone', '--to', 'switch films=0');
+    const sorted = tab.locator('[data-drawing-sort="empty-phone"]');
+    await sorted.filter({ hasText: 'Schalter films = 0' }).waitFor();
+    assert.equal(await sorted.getAttribute('data-unsorted'), null, 'the sorted drawing is no longer unsorted');
+    assert.equal(await tab.locator('[data-drawing-sort][data-unsorted]').count(), 5);
+  } finally {
+    await browser.close();
+  }
+};
+
 let server;
 try {
   seed(project, designRoot);
@@ -197,6 +216,7 @@ try {
     assert.ok(workOut.ok, `Tom works the page change out: ${JSON.stringify(workOut)}`);
     const picked = await asTom('/api/pick', { sketch: pageSketch, direction: 'a' });
     assert.ok(picked.ok, `Tom picks direction a of the page change: ${JSON.stringify(picked)}`);
+    await checkDrawingSortList(`http://127.0.0.1:${port}/#${product}/${pageSketch}`);
 
     agent('create', '--product', product, '--layer', 'components', '--name', 'filter-bar', '--parent', pageSketch);
     assert.equal(readJson(sketchFile(leafSketch)).parent?.sketch, pageSketch);

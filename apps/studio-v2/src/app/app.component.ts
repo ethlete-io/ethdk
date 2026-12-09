@@ -1,9 +1,10 @@
 import { PlatformLocation } from '@angular/common';
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
-import { Component, computed, DestroyRef, effect, inject, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
 import { ChangeCasesComponent } from './change/change-cases.component';
+import { DrawingSortListComponent } from './change/drawing-sort-list.component';
 import { UserChangePairsComponent } from './change/user-change-pairs.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { ALONE_COLUMN, containerColumnsOf, DirectionGridComponent, widthColumnsOf } from './direction-grid.component';
@@ -235,6 +236,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
               }
             </header>
+            @if (sketch.change) {
+              <et-drawing-sort-list [product]="sketch.product" [sketch]="sketch.id" class="mb-space-5" />
+            }
             @let before = changeBefore(sketch);
             @let after = changeAfter(sketch);
             @if (before && after && sketch.status === 'ready') {
@@ -429,6 +433,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
   imports: [
     BUTTON_IMPORTS,
     ChangeCasesComponent,
+    DrawingSortListComponent,
     UserChangePairsComponent,
     DirectionGridComponent,
     DirectionCellComponent,
@@ -447,6 +452,7 @@ export class AppComponent {
   private http = inject(HttpClient);
 
   private location = inject(PlatformLocation);
+  private drawingSort = viewChild(DrawingSortListComponent);
   private initialQuery = new URLSearchParams(this.location.search);
   private sdkConsumer = signal(this.initialQuery.get('consumer'));
   protected matrixTheme = signal<Partial<PartTheme>>({
@@ -625,6 +631,7 @@ export class AppComponent {
       this.partUsers.reload();
       this.partCatalogue.reload();
       this.partCases.reload();
+      this.drawingSort()?.reply.reload();
     };
     inject(DestroyRef).onDestroy(() => events.close());
   }
