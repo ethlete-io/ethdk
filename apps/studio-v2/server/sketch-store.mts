@@ -38,6 +38,7 @@ import {
   type ActionResult,
   mergedDirectionOf,
 } from './sketch-actions.mts';
+import type { SketchScope } from '../src/app/sketch.types.ts';
 import { writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
@@ -95,6 +96,7 @@ export type SketchSummary = {
   picked: string | null;
   picks: Record<string, string>;
   merges: string | null;
+  scope: SketchScope | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
   change: { part: string; entry: string | null; notes: string[] } | null;
@@ -283,6 +285,7 @@ const sketchesOf = (
       picked: json.direction?.variant ?? null,
       picks: roundPicksOf(json),
       merges: mergedDirectionOf(sketchRoot, json) ?? null,
+      scope: json.scope ?? null,
       parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
       mode: json.mode ?? null,
       change: json.change ? changeOf(designRoot, product, json.change) : null,

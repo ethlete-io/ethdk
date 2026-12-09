@@ -16,6 +16,15 @@ export type DirectionSummary = {
 
 export type NotePoint = { x: number; y: number };
 
+/** What round 1 on a rebuilt part draws: every base form at the noted case's interaction and theme. */
+export type SketchScope = {
+  note: string;
+  caseId: string;
+  theme: { surface: string | null; color: string | null };
+  forms: { inputs: Record<string, unknown> }[];
+  touches: string[];
+};
+
 export type NoteSummary = {
   id: string;
   text: string;
@@ -39,6 +48,7 @@ export type SketchSummary = {
   picked: string | null;
   picks: Record<string, string>;
   merges: string | null;
+  scope: SketchScope | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: 'work-out' | 'three-directions' | null;
   change: { part: string; entry: string | null; notes: string[] } | null;

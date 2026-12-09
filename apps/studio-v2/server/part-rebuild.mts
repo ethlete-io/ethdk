@@ -18,7 +18,17 @@ import {
   rebuildDirOf,
   type RebuildInventory,
 } from './part-cases.mts';
-import { emptyDirectionSource, notesOf, readJson, writeFileMaking } from './sketch-actions.mts';
+import {
+  directionSelectorOf,
+  emptyDirectionSource,
+  notesDirOf,
+  notesOf,
+  readJson,
+  type SketchJson,
+  sketchDirOf,
+  withBoardSelector,
+  writeFileMaking,
+} from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
 
 export type RebuildTarget = { inputs: Record<string, unknown>; interaction: string; theme: PartTheme };
@@ -33,6 +43,7 @@ export type PublishedRebuild = {
   after: string;
   cases: RebuildCase[];
 };
+export type BaseForm = { inputs: Record<string, unknown> };
 export type RebuildState =
   | { kind: 'none'; dir: string }
   | { kind: 'draft'; dir: string; map: string }
@@ -298,4 +309,82 @@ export const rebuildViewOf = (
     }));
 
   return { note: rebuild.note, revision: rebuild.revision, after, pairs: [...pairs, ...unmapped] };
+};
+
+const ROUND_DIRECTIONS = ['a', 'b', 'c'];
+
+const formKeyOf = (inputs: Record<string, unknown>) =>
+  JSON.stringify(
+    Object.keys(inputs)
+      .sort()
+      .map((key) => [key, inputs[key]]),
+  );
+
+/** The base forms round 1 draws: each distinct set of after-board inputs the rebuild maps an old case to. */
+export const baseFormsOf = (cases: RebuildCase[]): BaseForm[] => {
+  const forms = new Map<string, BaseForm>();
+  for (const { after } of cases) {
+    const key = formKeyOf(after.inputs);
+    if (!forms.has(key)) forms.set(key, { inputs: after.inputs });
+  }
+
+  return [...forms.values()];
+};
+
+/** Round 1 on a published rebuild; a theme field the rebuild maps for the noted case wins over the note's. */
+export const rebuildRoundSketchOf = (
+  rebuild: PublishedRebuild,
+  noted: { id: string; theme: PartTheme },
+  now: Date,
+): SketchJson => {
+  const after = rebuild.cases.find(({ id }) => id === noted.id)?.after;
+  if (!after) throw new Error(`The rebuild of ${rebuild.part} maps no case ${noted.id}: publish a map with it.`);
+
+  const theme = {
+    surface: after.theme.surface ?? noted.theme.surface,
+    color: after.theme.color ?? noted.theme.color,
+  };
+  const touches = [
+    `interaction:${after.interaction}`,
+    ...(theme.surface ? [`surface:${theme.surface}`] : []),
+    ...(theme.color ? [`color:${theme.color}`] : []),
+  ];
+
+  return {
+    target: rebuild.part,
+    status: 'in progress',
+    createdAt: now.toISOString(),
+    rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
+    variantInfo: Object.fromEntries(ROUND_DIRECTIONS.map((key) => [key, { round: 'r1', note: '' }])),
+    mode: 'three-directions',
+    change: { part: rebuild.part, notes: [rebuild.note] },
+    scope: { note: rebuild.note, caseId: noted.id, theme, forms: baseFormsOf(rebuild.cases), touches },
+  };
+};
+
+/** Starts round 1 on the published rebuild of the open cell note `note`, and addresses the note. */
+export const startRebuildRound = (designRoot: string, owner: string, part: string, note: string, now = new Date()) => {
+  const { note: found, context } = caseNoteOf(designRoot, owner, part, note);
+  const rebuild = readPublishedRebuild(designRoot, owner, note);
+  if (!rebuild) throw new Error(`No published rebuild for ${note}: publish its map with rebuild --publish first.`);
+
+  const sketch = part.replace('/', '-');
+  const sketchDir = sketchDirOf(designRoot, owner, sketch);
+  if (existsSync(sketchDir)) throw new Error(`Sketch ${owner}/${sketch} already exists: finish it first.`);
+
+  const json = rebuildRoundSketchOf(rebuild, context, now);
+  const afterDir = dirname(join(rebuildDirOf(designRoot, owner, note), rebuild.after));
+  for (const key of ROUND_DIRECTIONS) {
+    cpSync(afterDir, join(sketchDir, key), { recursive: true });
+    const entry = join(sketchDir, key, DIRECTION_ENTRY);
+    writeFileMaking(entry, withBoardSelector(readFileSync(entry, 'utf8'), directionSelectorOf(owner, sketch, key)));
+  }
+  writeFileMaking(join(sketchDir, 'sketch.json'), `${JSON.stringify(json, null, 2)}\n`);
+  const addressed = { by: 'agent', reason: 'rebuild-round', addressedAt: now.toISOString() };
+  writeFileMaking(
+    join(notesDirOf(designRoot, owner), `${note}.json`),
+    `${JSON.stringify({ ...found, addressed }, null, 2)}\n`,
+  );
+
+  return { sketch, sketchDir, json, revision: rebuild.revision, text: found.text };
 };

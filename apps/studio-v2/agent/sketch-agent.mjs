@@ -56,7 +56,13 @@ import {
 } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 import { caseContextOf, caseTextOf, isSameProject, sdkCaseNotesFor } from '../server/part-cases.mts';
-import { beginRebuild, publishRebuild, rebuildStateOf, writeRebuildVerdicts } from '../server/part-rebuild.mts';
+import {
+  beginRebuild,
+  publishRebuild,
+  rebuildStateOf,
+  startRebuildRound,
+  writeRebuildVerdicts,
+} from '../server/part-rebuild.mts';
 import {
   buildsOnSdk,
   hasSdkComponents,
@@ -163,6 +169,7 @@ The project defaults to the current directory. A product is a folder under
   edit --product <p> --part <layer>/<name>
   sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs STUDIO_V2_SDK)
   rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
+  rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
 
 A part of a sketch that does not exist yet becomes a sub-sketch only when lookup says it is missing:
 look up each part first, reuse a merged part or an @ethlete/components piece by import, and
@@ -236,6 +243,7 @@ const commandOptions = {
   font: ['product', 'family', 'weights', 'styles'],
   'sdk-change': ['product', 'part', 'component'],
   rebuild: ['product', 'part', 'note', 'publish'],
+  'rebuild-round': ['product', 'part', 'note'],
 };
 
 /** @param {string} value */
@@ -895,7 +903,7 @@ function rebuildStepOf(designRoot, owner, part, note) {
   if (state.kind === 'published')
     return (
       `Its rebuild is published as revision ${state.revision} (${state.file}). ` +
-      'Round 1 on the rebuild has no command yet: leave the note open and keep wait running.'
+      `Start round 1 on it: run node ${scriptPath} rebuild-round --product ${owner} --part ${part} --note ${note}.`
     );
   if (state.kind === 'draft')
     return (
@@ -963,6 +971,35 @@ async function rebuildPart({ designRoot, product, part, note, publish }) {
       '({ surface, color }, null = default). Keep every old case; a split into a new part waits.',
   );
   console.log(`Next: run ${command} --publish ${draft.map}.`);
+}
+
+/** @param {{ designRoot: string; product: string; part?: string; note?: string }} options */
+function startRound1({ designRoot, product, part, note }) {
+  if (!part || !/^[\w.-]+\/[\w.-]+$/u.test(part)) throw new Error('--part needs <layer>/<name>.');
+  requireName('note', note);
+  const { sketch, sketchDir, json, revision, text } = startRebuildRound(
+    designRoot,
+    product,
+    part,
+    /** @type {string} */ (note),
+  );
+  const scope = /** @type {NonNullable<SketchJson['scope']>} */ (json.scope);
+  const { surface, color } = scope.theme;
+  console.log(
+    `Created round 1 ${product}/${sketch} on revision ${revision} of the rebuild of ${part}: ` +
+      `directions a, b and c in ${sketchDir} start as its after board.`,
+  );
+  console.log(`Base forms (${scope.forms.length}), each distinct set of inputs the rebuild maps an old case to:`);
+  for (const { inputs } of scope.forms) console.log(`- ${JSON.stringify(inputs)}`);
+  console.log(
+    `Scope: case ${scope.caseId} in theme surface ${surface ?? 'default'}, color ${color ?? 'default'}; ` +
+      `the note touches ${scope.touches.join(', ')}.`,
+  );
+  console.log(
+    `Next: draw a, b and c as clearly different ways to apply the note ${JSON.stringify(text)} to every base form ` +
+      'at that state; keep every input and switch of the after board. ' +
+      `Then run for each: ${describeCommandOf(product, sketch)}; then run ready --product ${product} --sketch ${sketch}.`,
+  );
 }
 
 /** @param {WorkOptions} options */
@@ -1663,6 +1700,7 @@ async function main(argv) {
     command === 'ready' ||
     command === 'describe' ||
     command === 'rebuild' ||
+    command === 'rebuild-round' ||
     flags.product !== undefined
   ) {
     requireName('product', flags.product);
@@ -1762,6 +1800,9 @@ async function main(argv) {
       break;
     case 'rebuild':
       await rebuildPart(/** @type {Parameters<typeof rebuildPart>[0]} */ (options));
+      break;
+    case 'rebuild-round':
+      startRound1(/** @type {Parameters<typeof startRound1>[0]} */ (options));
       break;
   }
 }

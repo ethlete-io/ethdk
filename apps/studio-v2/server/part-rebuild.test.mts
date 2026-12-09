@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { rebuildDirOf, writeCaseNote } from './part-cases.mts';
 import {
+  baseFormsOf,
   beginRebuild,
   inputNamesOf,
   publishRebuild,
@@ -237,4 +238,27 @@ test('wait points a cell note to the rebuild, then to its draft, then to the pub
   assert.equal(published.status, 0, published.stderr);
   assert.match(published.stdout, /Published revision 1 .* 3 old cases mapped/u);
   assert.match(wait().stdout, /Its rebuild is published as revision 1 /u);
+});
+
+test('the base forms of a rebuild are its distinct mapped inputs, in case order, whatever the key order', () => {
+  const target = (inputs: Record<string, unknown>, color: string | null = null) => ({
+    inputs,
+    interaction: 'rest',
+    theme: { surface: null, color },
+  });
+  const rebuilt = (id: string, inputs: Record<string, unknown>, color: string | null = null) => ({
+    id,
+    before: target({}),
+    after: target(inputs, color),
+  });
+
+  assert.deepEqual(
+    baseFormsOf([
+      rebuilt('filled-rest', { variant: 'filled', loading: false }),
+      rebuilt('danger-rest', { variant: 'filled', loading: false }, 'error'),
+      rebuilt('tonal-focus', { variant: 'tonal', loading: false }),
+      rebuilt('tonal-rest', { loading: false, variant: 'tonal' }),
+    ]),
+    [{ inputs: { variant: 'filled', loading: false } }, { inputs: { variant: 'tonal', loading: false } }],
+  );
 });

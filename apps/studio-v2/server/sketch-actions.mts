@@ -14,6 +14,7 @@ import { join, relative, resolve } from 'node:path';
 import { changeSkipsModeChoice, mergedPartUsersOf, partImportPathOf } from './merged-parts.mts';
 import { writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
+import type { SketchScope } from '../src/app/sketch.types.ts';
 
 export type SketchJson = {
   target?: string;
@@ -33,6 +34,7 @@ export type SketchJson = {
   parent?: { sketch: string; direction: string };
   mode?: SubSketchMode;
   change?: { part: string; notes: string[]; containers?: { user: string; width: number | null }[] };
+  scope?: SketchScope;
   sdkFor?: { project: string; product: string; part: string; sketch: string };
   waitsFor?: { product: string; sketch: string };
   sdkMerged?: { sketch: string; target: string; at: string };
