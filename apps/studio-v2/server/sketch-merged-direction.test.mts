@@ -122,7 +122,7 @@ test("a work-out round judges a direction by its board's template, in any litera
   assert.equal(mergedDirectionOf(dir, json), 'b');
 });
 
-test('after the merge the part is one render with switches and a user shows it', (t) => {
+test('a scoped SDK merge updates board users and preserves package users byte for byte', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'studio-v2-scoped-merge-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const designRoot = designRootOf(join(root, 'sdk'));
@@ -139,6 +139,7 @@ test('after the merge the part is one render with switches and a user shows it',
   const hostDir = join(consumerRoot, 'tomflix', 'components', 'movie');
   const host = join(hostDir, 'direction.component.ts');
   const secondHost = join(consumerRoot, 'tomflix', 'components', 'poster');
+  const packageHost = join(consumerRoot, 'tomflix', 'components', 'package-user', 'direction.component.ts');
   const unrelated = join(consumerRoot, 'tomflix', 'components', 'other', 'direction.component.ts');
   const hostSource = `import Button from '${sdkImport}';
 @Component({ selector: 'et-movie', imports: [Button], template: '<article><et-button variant="tonal" /></article>' })
@@ -156,9 +157,17 @@ export default class Movie {}`;
   writeFileMaking(join(mergedDir, part, 'cases.json'), '[{"id":"tonal-focus-visible"}]');
   writeFileMaking(
     join(consumerRoot, 'tomflix', 'merged.json'),
-    '{"components/movie":{},"components/poster":{},"components/other":{}}',
+    '{"components/movie":{},"components/poster":{},"components/package-user":{},"components/other":{}}',
   );
   writeFileMaking(host, hostSource);
+  writeFileMaking(
+    packageHost,
+    hostSource.replace(
+      `import Button from '${sdkImport}';`,
+      "import { ButtonComponent as Button } from '@ethlete/components';",
+    ),
+  );
+  const packageSource = readFileSync(packageHost);
   const secondTemplate = '<section><et-button variant="filled"></et-button></section>';
   writeFileMaking(join(secondHost, 'poster.html'), secondTemplate);
   writeFileMaking(
@@ -210,6 +219,8 @@ export default class PlayButton { readonly variant = input('filled'); }
   const entry = mergedSdkFileOf(mergedDir, sdkImport);
   assert.ok(entry);
   assert.equal(readFileSync(entry, 'utf8'), workedOut);
+  // An SDK part merge updates board users immediately and leaves package users unchanged until the SDK publishes.
+  assert.deepEqual(readFileSync(packageHost), packageSource);
   assert.equal(readFileSync(host, 'utf8'), hostSource.replace('<et-button ', '<et-variant-merge-b '));
   assert.equal(
     readFileSync(join(secondHost, 'poster.html'), 'utf8'),
