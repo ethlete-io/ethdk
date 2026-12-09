@@ -19,6 +19,13 @@ if (values.case && ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase
   throw new Error(`Unknown Flow 07 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 
+// Each rebuild case consumes the open rebuild note, so a case only passes on a fresh SDK root of its own.
+if (!values.case) {
+  for (const name of [noteCase, rebuildCase, axisCase, usersCase, packageUserCase])
+    execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--case', name], { stdio: 'inherit' });
+  process.exit(0);
+}
+
 const root = mkdtempSync(join(tmpdir(), 'studio-v2-flow07-'));
 const project = join(root, 'consumer');
 const sdk = mkdtempSync(fileURLToPath(new URL('../../../.studio-v2-flow07-sdk-', import.meta.url)));
