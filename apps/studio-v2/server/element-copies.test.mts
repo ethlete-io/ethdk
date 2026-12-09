@@ -29,6 +29,36 @@ test('a used class with every look declaration of an element, without its layout
   );
 });
 
+test('a class on a container or a link is no copy of a text element (saitenatelier site-header and site-footer)', () => {
+  const header = componentOf(
+    `<header class="top">
+      <nav class="caps" aria-label="Hauptnavigation">
+        @for (item of items; track item.key) {
+          <a href="#" [class.current]="current() === item.key">{{ item.label }}</a>
+        }
+      </nav>
+      <a class="caps phone" href="#" [attr.data-et-force]="interaction()">0177 1727220</a>
+    </header>`,
+    `${CAPS} .top { display: flex; }`,
+  );
+  const footer = componentOf(
+    `<footer class="footer caps">
+      <a href="#" [attr.data-et-force]="interaction()">Instagram</a><a href="#" [attr.data-et-force]="interaction()">Impressum</a>
+    </footer>`,
+    CAPS,
+  );
+
+  assert.deepEqual(
+    elementCopiesOf([
+      { part: 'elements/label', source: LABEL },
+      { part: 'components/site-header', source: header },
+      { part: 'components/site-footer', source: footer },
+      { part: 'components/faq', source: componentOf('<p class="caps label">Gut zu wissen</p>', CAPS) },
+    ]),
+    [{ element: 'elements/label', part: 'components/faq', selector: '.caps' }],
+  );
+});
+
 test('sharing only margin and font-size, a differing value, or an unused class is no copy', () => {
   assert.deepEqual(
     elementCopiesOf([

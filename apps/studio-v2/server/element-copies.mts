@@ -39,6 +39,21 @@ const usedClassesOf = (source: string) =>
     ]),
   );
 
+const INTERACTIVE_TAG = /^(?:a|button|input|select|textarea|label|summary)$/iu;
+
+const textClassesOf = (source: string) =>
+  new Set(
+    templatesOf(source).flatMap((template) =>
+      [...template.matchAll(/<([\w-]+)\b([^>]*)>[^<]*<\/\1>/gu)]
+        .filter(([, tag = '']) => !INTERACTIVE_TAG.test(tag))
+        .flatMap(([, , attributes = '']) =>
+          [...attributes.matchAll(/(?:^|\s)class\s*=\s*(?:"([^"]*)"|'([^']*)')/gu)].flatMap(([, double, single]) =>
+            (double ?? single ?? '').split(/\s+/u),
+          ),
+        ),
+    ),
+  );
+
 const rulesOf = (source: string) => {
   const rules = new Map<string, Rule>();
   for (const css of cssOf(source))
@@ -69,12 +84,12 @@ const copiesLook = (copy: Rule, element: Rule) => {
 
 /**
  * Lists the rules in merged parts that still carry a merged element's look: the copy holds every declaration of an
- * element rule except layout and inherited ones, and conflicts with none.
+ * element rule except layout and inherited ones, conflicts with none, and sits on a text-only, non-interactive element.
  */
 export const elementCopiesOf = (parts: readonly PartSource[]): ElementCopy[] => {
   const usedRules = new Map(
     parts.map(({ part, source }) => {
-      const used = usedClassesOf(source);
+      const used = part.startsWith('elements/') ? usedClassesOf(source) : textClassesOf(source);
       return [part, rulesOf(source).filter(({ className }) => used.has(className))];
     }),
   );
