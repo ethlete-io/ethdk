@@ -207,3 +207,41 @@ test('after a discard lookup offers no sub-sketch, and the merge keeps the reaso
     /in elements\/header: "keine Kapsel"/u,
   );
 });
+
+const mergeLastChild = (designRoot: string, importsChild: boolean) => {
+  const parentFile = join(sketchDirOf(designRoot, product, parent), 'sketch.json');
+  write(parentFile, JSON.stringify({ ...readJson<SketchJson>(parentFile), status: 'ready' }));
+  write(
+    join(sketchDirOf(designRoot, product, parent), 'b', 'direction.component.ts'),
+    importsChild
+      ? "import { SearchCapsule } from '@design/elements/search-capsule';\n@Component({ selector: 'et-variant-b', template: '' }) export default class {}"
+      : "@Component({ selector: 'et-variant-b', template: '' }) export default class {}",
+  );
+  const child = 'elements-search-capsule';
+  write(
+    join(sketchDirOf(designRoot, product, child), 'sketch.json'),
+    JSON.stringify({
+      ...readJson<SketchJson>(join(sketchDirOf(designRoot, product, child), 'sketch.json')),
+      status: 'ready',
+      direction: { variant: 'a' },
+    }),
+  );
+
+  assert.deepEqual(mergeSketch({ designRoot, product, sketch: child, isRed: () => false, write }), { ok: true });
+
+  return parentJson(designRoot);
+};
+
+test('merging the last sub-sketch keeps a ready page ready when its picked direction imports the part', (context) => {
+  const { designRoot } = projectWithSubSketches(context, 'search-capsule');
+  const json = mergeLastChild(designRoot, true);
+
+  assert.equal(json.status, 'ready');
+  assert.equal(json.mode, 'work-out');
+});
+
+test('merging the last sub-sketch works the page out when its picked direction does not import the part', (context) => {
+  const { designRoot } = projectWithSubSketches(context, 'search-capsule');
+
+  assert.equal(mergeLastChild(designRoot, false).status, 'in progress');
+});

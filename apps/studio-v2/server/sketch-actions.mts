@@ -1042,10 +1042,48 @@ export const mergeSketch = (options: {
     parent &&
     isChildOfOpenSketch(json, parent.json) &&
     !openChildrenOf(options.designRoot, options.product, parentSketch).length
-  )
-    options.write(parent.file, jsonText({ ...parent.json, mode: 'work-out', status: 'in progress' }));
+  ) {
+    const keepsReady =
+      parent.json.status === 'ready' &&
+      parentImportsMergedChildren({ ...options, parentSketch, parentJson: parent.json, mergedFile });
+
+    options.write(
+      parent.file,
+      jsonText({ ...parent.json, mode: 'work-out', status: keepsReady ? 'ready' : 'in progress' }),
+    );
+  }
 
   return { ok: true };
+};
+
+const parentImportsMergedChildren = (options: {
+  designRoot: string;
+  product: string;
+  parentSketch: string;
+  parentJson: SketchJson;
+  mergedFile: string;
+}) => {
+  const picked = mergedDirectionOf(
+    sketchDirOf(options.designRoot, options.product, options.parentSketch),
+    options.parentJson,
+  );
+  const entry =
+    picked &&
+    join(sketchDirOf(options.designRoot, options.product, options.parentSketch), picked, 'direction.component.ts');
+  const parentPart = options.parentJson.target?.split('@')[0];
+
+  if (!entry || !parentPart || !existsSync(entry)) return false;
+
+  const source = readFileSync(entry, 'utf8');
+  const merged = readJson<Record<string, { parent?: string } | string>>(options.mergedFile);
+  const children = Object.entries(merged).filter(
+    ([, value]) => typeof value === 'object' && value.parent === parentPart,
+  );
+
+  return (
+    children.length > 0 &&
+    children.every(([part]) => new RegExp(`\\bfrom\\s*['"]${partImportPathOf(part)}['"]`, 'u').test(source))
+  );
 };
 
 /**
