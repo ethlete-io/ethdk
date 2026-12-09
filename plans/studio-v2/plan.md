@@ -28,14 +28,12 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Foundations (Tom 09.12.): on create, a product sets typography (family = a web font, plus a size and weight scale), spacing and radius, the same way it sets colors. With the SDK as base, the product inherits colors and surfaces (SDK theming; the product registers its themes), elevation, icons and the focus ring; inherited values are defaults, never fixed, and the product may override any one of them (own theme, radius, icon). Motion (duration, easing) comes last. The logo is always product-owned. SDK side: B1293. Like Tailwind 4 (Tom 09.12.): spacing is one base `--et-spacing` that every value multiplies; radius is named steps.
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - F15 long merged names are cut in the tree.
-- After a merge the merged part's tree label reads "· geän…" while the other merged parts read "gemergt" (f10c-03, 09.12.).
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - Studio reads the URL hash only at load, so a pasted link or back/forward in an open tab does not switch the view (found via flow-07 playAxes, 09.12.).
 - containerWidthsOf measures a user in the 529px preview cell in one frame, not at the user's case widths: a @media/@container switch above ~926px would be missed (09.12., rating-badge 237px). It also takes a content-sized wrapper (`.catalog-film-badge`, flex-shrink:0) as the container, so a bigger badge is drawn wrapped at 237px, which never happens in the real catalog (f8r5-05).
 - An edit sketch of a part without cases.json lists its synthetic "base" drawing as "nicht einsortiert"; builder suggests it sorts itself to "Grundfall" (f8r5-02).
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente"; suspect: the inner elements of `et-button` count as clipped.
 - `wait` lists the merged parts twice for a worked parent (c65e532416).
-- F5: after a merge, a sub-part moves to the top level of the tree, not under its parent.
 - tomflix rating-badge large: "/10 · 12.481 Stimmen" is near-invisible on the accent fill (s6f2-5 shot).
 - Change view header starts at x≈624, not at the canvas left: sticky `left-[calc(inset+space-5)]` adds to the 280px container padding (app.component.ts ~85/208).
 - D4: a new sub-sketch says "zeichnet a" while a is the parent's copy and the agent waits for Tom.
@@ -96,8 +94,6 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
   Board by name; `templateUrl` hosts; an old v1 folder sorts first; a separate SDK checkout as host.
 - Plausible (Codex C1b review, 08.12.): an older child sketch without `createdAt` lets a later edit take its host
   (sketch-actions.mts ~540).
-- Look (Flow 04 A shot, 09.12.): tree labels are cut off ("components/rating-badge · ge..."); a part with an open sketch
-  shows twice in the tree, once as the sketch and once as merged.
 - Look (Flow 07 A, 09.12.): the old v1 button drawings ignore the surface background, so surface-2 is hard to see in
   the matrix.
 - Look (Flow 04 C, 09.12.): the user grid repeats the user labels in every direction row; one column header would do.

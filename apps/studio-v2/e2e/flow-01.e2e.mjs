@@ -537,6 +537,10 @@ const checkTree = async (page) => {
     }),
   );
   expect(new Set(visible).size === visible.length, `tree rows read distinct on screen: ${visible.join(' | ')}`);
+  expect(
+    labels.every((label, at) => !label?.endsWith(' · gemergt') || visible[at]?.endsWith('gemergt')),
+    `a merged row shows "gemergt" uncut: ${visible.join(' | ')}`,
+  );
 
   const rows = page.locator('nav li button');
   const covered = [];

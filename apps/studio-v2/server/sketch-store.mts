@@ -132,6 +132,7 @@ export type PartSummary = {
   notes: NoteSummary[];
   changedAt: string | null;
   discarded: { name: string; reason: string }[];
+  parent: string | null;
 };
 export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };
 
@@ -152,7 +153,16 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
 
   return Object.entries(
     readJson<
-      Record<string, string | { variant?: string; changedAt?: string; discarded?: { name: string; reason: string }[] }>
+      Record<
+        string,
+        | string
+        | {
+            variant?: string;
+            changedAt?: string;
+            discarded?: { name: string; reason: string }[];
+            parent?: string;
+          }
+      >
     >(file),
   ).flatMap(([part, value]) => {
     const entry = join(designRoot, product, part, DIRECTION_ENTRY);
@@ -177,6 +187,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
             changedAt: typeof value === 'string' ? null : (value.changedAt ?? null),
             discarded:
               typeof value === 'string' ? [] : (value.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
+            parent: typeof value === 'string' ? null : (value.parent ?? null),
           },
         ]
       : [];

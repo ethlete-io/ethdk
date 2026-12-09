@@ -402,8 +402,8 @@ const playCase = async (page, { product, card, note, piece }, index) => {
     `${product}: step 6 merges the change into ${part}`,
   );
   await waitFor(
-    async () => (await treeRows(page)).some(({ label }) => label === `${part} · geändert`),
-    `${product}: the tree marks ${part} as changed`,
+    async () => (await treeRows(page)).some(({ label }) => label === `${part} · gemergt`),
+    `${product}: the tree lists ${part} as merged`,
   );
   await page.locator('[data-merged]').waitFor();
   await waitFor(
@@ -509,10 +509,7 @@ const playThreeDirections = async (page) => {
   await page.unroute(`**/${product}/sketches/${sketch}/c/direction.component.ts*`, slowDirection);
   await waitFor(async () => !(await merge.isDisabled()), 'three directions: Mergen opens once c is compared');
   await playSecondCompared(page, merge);
-  await page
-    .locator('nav li button')
-    .nth(await sketchRowOf(page, 'hero-banner'))
-    .click();
+  await openChangeOf(page, 'components/hero-banner');
   await page.locator('h2', { hasText: 'hero-banner' }).waitFor();
   await page.waitForTimeout(800);
   expect(!(await merge.isDisabled()), 'three directions: switching back to the first compared sketch opens Mergen');
@@ -541,14 +538,14 @@ const playThreeDirections = async (page) => {
   rmSync(dir, { recursive: true, force: true });
 };
 
-const sketchRowOf = async (page, name) => {
-  const rows = await treeRows(page);
-  const at = rows.findIndex(
-    ({ label }) => label?.includes(name) && !label.includes('gemergt') && !label.includes('geändert'),
+const openChangeOf = async (page, part) => {
+  const rows = (await treeRows(page)).filter(({ label }) => label?.startsWith(`${part} `) || label === part);
+  expect(
+    rows.length === 1 && rows[0].label === `${part} · gemergt`,
+    `a part with an open edit sketch has one tree row ${JSON.stringify(rows)}`,
   );
-  expect(at >= 0, `the tree lists the ${name} sketch ${JSON.stringify(rows)}`);
-
-  return at;
+  await page.locator(`nav button[aria-label="${part} · gemergt"]`).click();
+  await page.locator('[data-open-change]').click();
 };
 
 const playSecondCompared = async (page, merge) => {
@@ -581,10 +578,7 @@ const playSecondCompared = async (page, merge) => {
   );
   const ready = agent('ready', '--product', product, '--sketch', sketch);
   expect(ready.status === 0, `second sketch: ready passes ${ready.stderr.trim()}`);
-  await page
-    .locator('nav li button')
-    .nth(await sketchRowOf(page, 'film-card'))
-    .click();
+  await openChangeOf(page, 'components/film-card');
   await waitFor(
     async () => (await page.locator('[data-change-ready] [data-change-count]').count()) === 1,
     'second sketch: its cases show',

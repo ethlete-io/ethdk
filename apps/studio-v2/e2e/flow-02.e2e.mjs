@@ -169,6 +169,19 @@ const stopServer = async (server) => {
   clearTimeout(timer);
 };
 
+const isUnder = (rows, label, parentLabel) => {
+  const parentAt = rows.findIndex((row) => row.label === parentLabel);
+  const at = rows.findIndex((row) => row.label === label);
+  const between = rows.slice(parentAt + 1, at);
+
+  return (
+    parentAt >= 0 &&
+    at > parentAt &&
+    rows[at].depth === rows[parentAt].depth + 1 &&
+    between.every((row) => row.depth > rows[parentAt].depth)
+  );
+};
+
 const treeRows = (page) =>
   page.locator('nav li button').evaluateAll((rows) =>
     rows.map((row) => ({
@@ -665,6 +678,10 @@ const playCase = async (page, { product, parent, children }, index) => {
       `${product} ${target}: one click merges the sub-sketch`,
     );
     expect(true, `${product} ${target}: one click merges the sub-sketch`);
+    await waitFor(
+      async () => isUnder(await treeRows(page), `${target} · gemergt`, parentTarget),
+      `${product} ${target}: the merged sub-part stays under its open parent`,
+    );
     if (at === children.length - 1) break;
     await openSketch(page, parentTarget);
     expect(
@@ -708,6 +725,11 @@ const playCase = async (page, { product, parent, children }, index) => {
   expect(
     mergedAt >= 0 && lateAt === mergedAt + 1 && lateRows[lateAt].depth === lateRows[mergedAt].depth + 1,
     `${product}: the sub-sketch of the merged parent sits one level under "${mergedRow}" ` +
+      `(${lateRows.map(({ label, depth }) => `${depth}:${label}`).join(', ')})`,
+  );
+  expect(
+    childTargets.every((target) => isUnder(lateRows, `${target} · gemergt`, mergedRow)),
+    `${product}: the merged sub-parts sit under "${mergedRow}" ` +
       `(${lateRows.map(({ label, depth }) => `${depth}:${label}`).join(', ')})`,
   );
   if (shots && index === 0) await page.screenshot({ path: `${shots}-merged-parent-child.png` });

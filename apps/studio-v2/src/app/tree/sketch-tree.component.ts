@@ -4,6 +4,7 @@ import { TreeRowItemComponent, TreeRowStatus } from './tree-row-item.component';
 export type SketchTreeItem = {
   key: string;
   label: string;
+  tag?: string;
   status?: TreeRowStatus;
   selected?: boolean;
   depth?: number;
@@ -32,8 +33,10 @@ export type SketchTreeGroup = { label: string; items: SketchTreeItem[] };
                   kind: 'leaf',
                   selected: item.selected,
                   status: item.status,
+                  layer: item.tag,
+                  hint: item.tag ? item.label + ' · ' + item.tag : undefined,
                 }"
-                [attr.aria-label]="item.label"
+                [attr.aria-label]="item.tag ? item.label + ' · ' + item.tag : item.label"
                 [attr.data-product]="group.label"
                 (rowPress)="activate.emit(item.key)"
                 class="w-full text-left"

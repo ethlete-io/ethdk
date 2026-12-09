@@ -316,6 +316,12 @@ export const mergedPartOfSketch = (designRoot: string, product: string, sketch: 
   return part ? { part, variant: merged[part]?.variant } : null;
 };
 
+const parentPartOf = (designRoot: string, product: string, sketch: string) => {
+  const open = sketchJsonOf(designRoot, product, sketch)?.json.target?.split('@')[0];
+
+  return open ?? mergedPartOfSketch(designRoot, product, sketch)?.part;
+};
+
 const refuse = (reason: string): ActionResult => ({ ok: false, reason });
 
 /** Writes a note on a round, a whole direction, or one point of a direction, as a file of the product's `comments` folder. */
@@ -821,7 +827,12 @@ export const mergeSketch = (options: {
   const mergedFile = join(productDir, sdkFor ? `${SDK_MERGED_DIR}.json` : 'merged.json');
   const merged = existsSync(mergedFile) ? readJson<Record<string, unknown>>(mergedFile) : {};
   const at = new Date().toISOString();
-  const previous = merged[part] as { discarded?: DiscardedPart[] } | string | undefined;
+  const previous = merged[part] as { discarded?: DiscardedPart[]; parent?: string } | string | undefined;
+  const parentPart = json.parent
+    ? parentPartOf(options.designRoot, options.product, json.parent.sketch)
+    : typeof previous === 'object'
+      ? previous.parent
+      : undefined;
   const discarded = [
     ...(typeof previous === 'object' ? (previous.discarded ?? []) : []),
     ...(json.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
@@ -883,6 +894,7 @@ export const mergeSketch = (options: {
         at,
         ...(json.change ? { changedAt: at } : {}),
         ...(discarded.length ? { discarded } : {}),
+        ...(parentPart ? { parent: parentPart } : {}),
       },
     }),
   );

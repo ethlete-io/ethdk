@@ -80,6 +80,7 @@ export type PartSummary = {
   notes: NoteSummary[];
   changedAt: string | null;
   discarded: { name: string; reason: string }[];
+  parent: string | null;
 };
 
 export type DesignSummary = { sketches: SketchSummary[]; parts: PartSummary[] };
