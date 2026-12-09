@@ -1,7 +1,17 @@
 import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -1577,6 +1587,19 @@ test('wait hands out the SDK sketch work of the product and its change once the 
   assert.ok(workOut?.includes('merged-v2 components/button') && !workOut.includes('waits for'), workOut);
 });
 
+test('wait hands out an SDK sketch note when the project path is stored through a symlink', (t) => {
+  const { project, sdkDesign } = openSdkChange(t);
+  const env = { STUDIO_V2_SDK: project };
+  const id = addNote(sdkDesign, { direction: 'b' }, 'Etwas runder.', { product: 'sdk', sketch: 'components-button' });
+  const file = join(sdkDesign, 'sdk', 'sketches', 'components-button', 'sketch.json');
+  const link = project + '-link';
+  symlinkSync(project, link);
+  t.after(() => rmSync(link, { force: true }));
+  writeFileSync(file, JSON.stringify({ ...readJson(file), sdkFor: { ...readJson(file).sdkFor, project: link } }));
+  const waited = runWith(project, env, 'wait', '--product', product, '--once').stdout;
+  assert.ok(waited.includes(`Note sdk/components-button r1 ${id} direction b`), waited);
+});
+
 test('ready --product sdk checks theme tokens against the asking product and types against the SDK root', (t) => {
   const sdkRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sdk-root-')));
   t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
@@ -1841,6 +1864,12 @@ test('create --parent finds the parent by part name, target or folder and hands 
   const byTarget = succeeds(project, ...child('elements/header', 'play-button'));
   assert.match(byTarget, /replace the inline markup of this part with the import @design\/elements\/play-button/u);
   assert.match(byTarget, /et-variant-tomflix-elements-play-button-a/u);
+  assert.ok(
+    byTarget.includes(
+      `Cut a in ${join(sketchDirOf(designRoot, product, 'elements-play-button'), 'a', DIRECTION_ENTRY)} down`,
+    ),
+    byTarget,
+  );
   succeeds(project, ...child('header', 'watchlist-button'));
   succeeds(project, ...child(sketch, 'share-button'));
   for (const name of ['play-button', 'watchlist-button', 'share-button'])

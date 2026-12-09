@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -151,6 +151,20 @@ test('publish maps every old case to new inputs and theme in an immutable revisi
   assert.equal(rebuildStateOf(sdkDesign, 'sdk', note).kind, 'published');
   assert.equal(readPublishedRebuild(sdkDesign, 'sdk', note)?.revision, 2);
   assert.equal(readFileSync(join(dir, 'revisions', '1', 'after', 'direction.component.ts'), 'utf8'), afterSource);
+});
+
+test('the pair view finds a rebuild published for the project through a symlinked path', (t) => {
+  const { project, sdk, sdkDesign, note, write } = fixture(t);
+  const draft = beginRebuild(sdk, sdkDesign, 'sdk', part, note);
+  write(draft.after, afterSource);
+  write(draft.map, fullMap);
+  assert.ok(publishRebuild(sdkDesign, 'sdk', part, note, draft.map).ok);
+  const link = project + '-link';
+  symlinkSync(project, link);
+  const revisionOf = (path: string) =>
+    rebuildViewOf(sdkDesign, 'sdk', part, [note], { project: path, product: 'example' }, cases)?.revision;
+  assert.equal(revisionOf(project), 1);
+  assert.equal(revisionOf(link), 1);
 });
 
 test('the pair view keeps the verdicts of the published revision only and shows each problem on its row', (t) => {

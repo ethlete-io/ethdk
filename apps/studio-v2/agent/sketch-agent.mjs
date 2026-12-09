@@ -54,7 +54,7 @@ import {
   sdkImportLineOf,
 } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
-import { caseContextOf, caseTextOf, sdkCaseNotesFor } from '../server/part-cases.mts';
+import { caseContextOf, caseTextOf, isSameProject, sdkCaseNotesFor } from '../server/part-cases.mts';
 import { beginRebuild, publishRebuild, rebuildStateOf, writeRebuildVerdicts } from '../server/part-rebuild.mts';
 import {
   buildsOnSdk,
@@ -811,7 +811,7 @@ function sdkSketchesFor({ designRoot, product, project }) {
     const sdkFor = existsSync(file) ? /** @type {SketchJson} */ (readJson(file)).sdkFor : undefined;
     return (
       !!sdkFor &&
-      resolve(sdkFor.project) === projectRoot &&
+      isSameProject(sdkFor.project, projectRoot) &&
       (product ? sdkFor.product === product : existsSync(join(designRoot, sdkFor.product)))
     );
   });

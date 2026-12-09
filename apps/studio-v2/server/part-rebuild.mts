@@ -1,5 +1,5 @@
 import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import type {
   PartCase,
   PartTheme,
@@ -10,6 +10,7 @@ import type {
 } from '../src/app/part-cases.types.ts';
 import {
   caseContextOf,
+  isSameProject,
   partCaseSourceOf,
   type PartRoots,
   readPartCases,
@@ -266,7 +267,7 @@ export const rebuildViewOf = (
     .filter(
       (found): found is PublishedRebuild =>
         found?.part === part &&
-        found.consumer.project === resolve(consumer.project) &&
+        isSameProject(found.consumer.project, consumer.project) &&
         found.consumer.product === consumer.product,
     )
     .sort((first, second) => second.publishedAt.localeCompare(first.publishedAt))[0];

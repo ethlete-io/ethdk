@@ -198,7 +198,7 @@ export const legacyCasesOf = ({ states, grid }: LegacyBoard): PartCase[] => {
 
 const realProjectOf = (project: string) => (existsSync(project) ? realpathSync(project) : resolve(project));
 
-const isSameProject = (a: string, b: string) => realProjectOf(a) === realProjectOf(b);
+export const isSameProject = (a: string, b: string) => realProjectOf(a) === realProjectOf(b);
 
 export const partCaseNotesOf = (designRoot: string, address: PartAddress, project: string) =>
   openPartNotesOf(designRoot, address.product, address.part).flatMap(({ id, note }) => {
