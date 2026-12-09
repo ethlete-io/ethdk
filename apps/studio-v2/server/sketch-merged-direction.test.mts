@@ -122,7 +122,7 @@ test("a work-out round judges a direction by its board's template, in any litera
   assert.equal(mergedDirectionOf(dir, json), 'b');
 });
 
-test('a scoped SDK merge updates board users and preserves package users byte for byte', (t) => {
+test('a scoped SDK merge keeps the board tag, so board and package users stay byte for byte', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'studio-v2-scoped-merge-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const designRoot = designRootOf(join(root, 'sdk'));
@@ -218,13 +218,69 @@ export default class PlayButton { readonly variant = input('filled'); }
   assert.deepEqual(readJson(join(designRoot, 'sdk', 'merged.json')), { 'components/card': {} });
   const entry = mergedSdkFileOf(mergedDir, sdkImport);
   assert.ok(entry);
-  assert.equal(readFileSync(entry, 'utf8'), workedOut);
-  // An SDK part merge updates board users immediately and leaves package users unchanged until the SDK publishes.
+  assert.equal(readFileSync(entry, 'utf8'), workedOut.replace('et-variant-merge-b', 'et-button'));
   assert.deepEqual(readFileSync(packageHost), packageSource);
-  assert.equal(readFileSync(host, 'utf8'), hostSource.replace('<et-button ', '<et-variant-merge-b '));
-  assert.equal(
-    readFileSync(join(secondHost, 'poster.html'), 'utf8'),
-    secondTemplate.replaceAll('et-button', 'et-variant-merge-b'),
-  );
+  assert.equal(readFileSync(host, 'utf8'), hostSource);
+  assert.equal(readFileSync(join(secondHost, 'poster.html'), 'utf8'), secondTemplate);
   assert.equal(readFileSync(unrelated, 'utf8'), unrelatedSource);
+});
+
+test("a merged part's board gets the fixed part tag, and the open parent and merged users name it", (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-part-tag-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const designRoot = designRootOf(root);
+  const parentDir = sketchDirOf(designRoot, 'tomflix', 'components-catalog-bar');
+  const childDir = sketchDirOf(designRoot, 'tomflix', 'elements-search-capsule');
+  const user = join(designRoot, 'tomflix', 'pages', 'home', 'direction.component.ts');
+  const hostOf = (tag: string) => `import { Component } from '@angular/core';
+import SearchCapsule from '@design/elements/search-capsule';
+@Component({ selector: 'et-host', imports: [SearchCapsule], template: '<header><${tag}></${tag}></header>' })
+export default class Host {}
+`;
+  const childTag = 'et-variant-tomflix-elements-search-capsule-a';
+
+  writeFileMaking(join(parentDir, 'sketch.json'), JSON.stringify({ target: 'components/catalog-bar', createdAt: '1' }));
+  writeFileMaking(join(parentDir, 'a', 'direction.component.ts'), hostOf(childTag));
+  writeFileMaking(join(designRoot, 'tomflix', 'merged.json'), '{"pages/home":{}}');
+  writeFileMaking(user, hostOf('et-variant-tomflix-elements-search-capsule-b'));
+  writeFileMaking(
+    join(childDir, 'sketch.json'),
+    JSON.stringify({
+      target: 'elements/search-capsule',
+      createdAt: '2',
+      parent: { sketch: 'components-catalog-bar', direction: 'a' },
+      mode: 'work-out',
+      rounds: [{ key: 'r1' }],
+      direction: { variant: 'a', decidedAt: '2026-12-09' },
+    } satisfies SketchJson),
+  );
+  for (const key of ['a', 'b'])
+    writeFileMaking(
+      join(childDir, key, 'direction.component.ts'),
+      emptyDirectionSource(`et-variant-tomflix-elements-search-capsule-${key}`).replace(
+        'template: ``',
+        'template: `<span>Suche</span>`',
+      ),
+    );
+
+  assert.deepEqual(
+    mergeSketch({
+      designRoot,
+      product: 'tomflix',
+      sketch: 'elements-search-capsule',
+      isRed: () => false,
+      write: writeFileMaking,
+    }),
+    { ok: true },
+  );
+
+  const fixed = 'et-tomflix-search-capsule-board';
+  const merged = readFileSync(
+    join(designRoot, 'tomflix', 'elements', 'search-capsule', 'direction.component.ts'),
+    'utf8',
+  );
+  assert.match(merged, new RegExp(`selector: '${fixed}'`, 'u'));
+  assert.doesNotMatch(merged, /et-variant-/u);
+  assert.equal(readFileSync(join(parentDir, 'a', 'direction.component.ts'), 'utf8'), hostOf(fixed));
+  assert.equal(readFileSync(user, 'utf8'), hostOf(fixed));
 });

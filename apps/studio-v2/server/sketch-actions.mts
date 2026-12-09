@@ -17,6 +17,7 @@ import {
   mergedPartUsersOf,
   mergedUserUpdatesOf,
   partImportPathOf,
+  partUserUpdatesOf,
   sdkImportPathOf,
 } from './merged-parts.mts';
 import { writeNamedPiece } from './named-piece.mts';
@@ -123,6 +124,10 @@ const firstRoundKey = 'r1';
 
 export const directionSelectorOf = (product: string, sketch: string, key: string) =>
   `et-variant-${product}-${sketch}-${key}`.replace(/[^a-z0-9-]/giu, '-').toLowerCase();
+
+/** The tag a merged part's board keeps across merges, so user code never names a sketch selector. */
+export const partBoardSelectorOf = (product: string, part: string) =>
+  `et-${product}-${basename(part)}-board`.replace(/[^a-z0-9-]/giu, '-').toLowerCase();
 
 export const emptyDirectionSource = (selector: string, styles = '') => `import { Component } from '@angular/core';
 import { ButtonComponent, InputComponent } from '@ethlete/components';
@@ -823,17 +828,37 @@ export const mergeSketch = (options: {
   ];
   const pickedDir = join(sketchDir, picked);
   const partFile = join(partDir, 'direction.component.ts');
-  const userUpdates = json.scope
-    ? scopedMergeUserUpdates({
-        designRoot: options.designRoot,
-        product: options.product,
-        part,
-        previousEntry: partFile,
-        pickedEntry: join(pickedDir, 'direction.component.ts'),
-        scope: json.scope,
-        isSdk: !!sdkFor,
-      })
-    : [];
+  const previousBoard = existsSync(partFile) ? boardSelectorOf(readFileSync(partFile, 'utf8')) : undefined;
+  const board = previousBoard ?? (sdkFor ? undefined : partBoardSelectorOf(options.product, part));
+  const sketchBoards = directionKeysOf(sketchDir, json).flatMap((key) => {
+    const file = join(sketchDir, key, 'direction.component.ts');
+    const selector = existsSync(file) ? boardSelectorOf(readFileSync(file, 'utf8')) : undefined;
+
+    return selector ? [selector] : [];
+  });
+  const userUpdates =
+    sdkFor && board
+      ? []
+      : board
+        ? partUserUpdatesOf({
+            designRoot: options.designRoot,
+            product: options.product,
+            importPath: partImportPathOf(part),
+            befores: sketchBoards,
+            after: board,
+            skipSketch: options.sketch,
+          })
+        : json.scope
+          ? scopedMergeUserUpdates({
+              designRoot: options.designRoot,
+              product: options.product,
+              part,
+              previousEntry: partFile,
+              pickedEntry: join(pickedDir, 'direction.component.ts'),
+              scope: json.scope,
+              isSdk: !!sdkFor,
+            })
+          : [];
 
   for (const { path, text } of userUpdates) options.write(path, text);
 
@@ -843,11 +868,7 @@ export const mergeSketch = (options: {
     recursive: true,
     filter: (file) => !json.scope || !['cases.json', 'drawings.json'].includes(relative(pickedDir, file)),
   });
-  if (json.parent && !sdkFor && existsSync(partFile))
-    writeFileSync(
-      partFile,
-      withBoardSelector(readFileSync(partFile, 'utf8'), directionSelectorOf(options.product, options.sketch, 'a')),
-    );
+  if (board && existsSync(partFile)) writeFileSync(partFile, withBoardSelector(readFileSync(partFile, 'utf8'), board));
   if (!json.scope && !sdkFor && existsSync(partFile) && !exportsThemes(readFileSync(partFile, 'utf8')))
     writeNamedPiece(options.product, { part, file: partFile, importPath: partImportPathOf(part), exports: [] });
   options.write(

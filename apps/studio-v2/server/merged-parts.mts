@@ -442,6 +442,59 @@ export const mergedUserUpdatesOf = ({ designRoot, product, importPath, before, a
 };
 
 /**
+ * Renames the tags `befores` of the board `importPath` to `after` in every merged part and open sketch direction that
+ * imports it. `skipSketch` is the sketch being merged.
+ */
+export const partUserUpdatesOf = (options: {
+  designRoot: string;
+  product: string;
+  importPath: string;
+  befores: string[];
+  after: string;
+  skipSketch: string;
+}) => {
+  const { designRoot, product, importPath, after } = options;
+  const befores = options.befores.filter((before) => before !== after);
+  if (!befores.length) return [];
+
+  const tags = new RegExp(`(</?)(?:${befores.map(escaped).join('|')})(?=[\\s/>])`, 'gu');
+  const mergedPaths = new Set(
+    befores.flatMap((before) =>
+      mergedUserUpdatesOf({ designRoot, product, importPath, before, after }).map(({ path }) => path),
+    ),
+  );
+  const imports = new RegExp(`\\bfrom\\s*['"]${escaped(importPath)}['"]`, 'u');
+  const sketchesDir = join(designRoot, product, 'sketches');
+  const directionDirs = existsSync(sketchesDir)
+    ? readdirSync(sketchesDir, { withFileTypes: true }).flatMap((sketch) =>
+        sketch.isDirectory() && sketch.name !== options.skipSketch
+          ? readdirSync(join(sketchesDir, sketch.name), { withFileTypes: true }).flatMap((direction) =>
+              direction.isDirectory() ? [join(sketchesDir, sketch.name, direction.name)] : [],
+            )
+          : [],
+      )
+    : [];
+  const sketchUpdates = directionDirs.flatMap((dir) => {
+    const files = readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isFile() && /\.(?:ts|html)$/u.test(entry.name) ? [join(dir, entry.name)] : [],
+    );
+    if (!files.some((path) => imports.test(readFileSync(path, 'utf8')))) return [];
+
+    return files.flatMap((path) => {
+      const text = readFileSync(path, 'utf8');
+      const changed = text.replace(tags, `$1${after}`);
+
+      return changed === text ? [] : [{ path, text: changed }];
+    });
+  });
+
+  return [
+    ...[...mergedPaths].map((path) => ({ path, text: readFileSync(path, 'utf8').replace(tags, `$1${after}`) })),
+    ...sketchUpdates,
+  ];
+};
+
+/**
  * A host source with the tag of each `@design/<layer>/<part>` that resolves to an open sketch direction renamed to that
  * direction's board selector: the host may name the board of any direction of the sketch. Null when nothing changes.
  */

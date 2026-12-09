@@ -404,11 +404,12 @@ const playFlow = async (page) => {
   await waitFor(() => !existsSync(sketchDir(child)), `the merge removes ${child}`);
   await openSketch(page, parentTarget);
   const mergedRoot = page.locator('et-direction-cell[data-direction="a"] [data-direction-root]');
-  const mounted = () => mergedRoot.locator(`header.catalog-bar ${childSelector('a')} .search-capsule`).innerText();
+  const fixedTag = `et-${product}-${childTarget.split('/').at(-1)}-board`;
+  const mounted = () => mergedRoot.locator(`header.catalog-bar ${fixedTag} .search-capsule`).innerText();
   const merged = await waitFor(async () => (await mounted().catch(() => '')) === 'Suche b', 'merged b mounts').catch(
     () => false,
   );
-  expect(merged, `the parent's cell a mounts the merged b of ${childTarget} under the tag it uses`);
+  expect(merged, `the parent's cell a mounts the merged b of ${childTarget} under the fixed part tag ${fixedTag}`);
   if (shots) await page.locator('et-direction-cell[data-direction="a"]').screenshot({ path: `${shots}-merged.png` });
 };
 

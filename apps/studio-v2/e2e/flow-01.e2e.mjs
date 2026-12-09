@@ -487,8 +487,10 @@ export default class ClippedComponent {}
   const merged = readJson(join(design, product, 'merged.json'))[target];
   const partFile = join(design, product, target, 'direction.component.ts');
   expect(
-    existsSync(partFile) && readFileSync(partFile, 'utf8') === drawnDirection(product),
-    `${product}: part folder holds direction d`,
+    existsSync(partFile) &&
+      readFileSync(partFile, 'utf8') ===
+        drawnDirection(product).replace('et-variant-round-two-d', `et-${product}-${target.split('/').at(-1)}-board`),
+    `${product}: part folder holds direction d under the fixed part tag`,
   );
   expect(
     merged?.variant === 'd' && merged.decidedBy === 'user' && /^[0-9a-f]{16}$/u.test(merged.hash) && Boolean(merged.at),
