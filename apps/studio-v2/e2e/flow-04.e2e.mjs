@@ -317,9 +317,10 @@ const playPick = (kept) => async (page, base) => {
   await expect(rows.first()).toHaveAttribute('data-grid-row', 'b');
   await expect(rows.first().locator('[data-picked]').first()).toHaveText('gewählt');
   await expect(grid.getByRole('button', { name: 'Auswählen' })).toHaveCount(0);
-  await expect(grid.locator('[data-grid-col]'), `${label}: b keeps one column per user`).toHaveText(
-    kept.map(userColumn),
-  );
+  await expect(
+    grid.locator('[data-grid-col]'),
+    `${label}: b keeps one column per user, then the part alone`,
+  ).toHaveText([...kept.map(userColumn), 'allein']);
   await expect(page.locator('[data-unchosen] summary')).toHaveText('a, c nicht gewählt');
 
   const work = agent('wait', '--once', '--product', product);
@@ -339,7 +340,7 @@ const playPick = (kept) => async (page, base) => {
   assert.deepEqual([next.variantInfo.d.round, next.variantInfo.d.from], ['r2', 'b']);
   const nextRows = page.locator('[data-round="r2"] [data-grid-row]');
   await expect(nextRows, `${label}: the next round shows d only`).toHaveCount(1);
-  await expect(page.locator('[data-round="r2"] [data-grid-col]')).toHaveText(kept.map(userColumn));
+  await expect(page.locator('[data-round="r2"] [data-grid-col]')).toHaveText([...kept.map(userColumn), 'allein']);
   assert.equal(next.direction?.variant, 'd', `${label}: the work-out round keeps the pick on its copy`);
   await expect(page.locator('[data-round="r1"] [data-grid-row]'), `${label}: round 1 stays folded`).toHaveCount(1);
   await expect(page.locator('[data-round="r1"] [data-unchosen] summary')).toHaveText('a, c nicht gewählt');
