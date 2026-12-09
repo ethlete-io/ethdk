@@ -22,6 +22,7 @@ const project = join(root, 'consumer');
 const sdk = join(root, 'sdk');
 const product = 'tomflix';
 const surface = 'dark-elevated';
+const raised = 'dark-raised';
 const theme = { surface, color: null };
 const button = 'components/button';
 const chip = 'components/genre-chip';
@@ -51,6 +52,17 @@ const themePart = `export const surfaceThemes = ${JSON.stringify([
     elevation: 0,
     isDefault: true,
     background: rgb,
+    color: rgb,
+    colorMuted: rgb,
+    colorSubtle: rgb,
+    border: rgb,
+    tint: rgb,
+  },
+  {
+    name: raised,
+    type: 'dark',
+    elevation: 1,
+    background: '40 40 40',
     color: rgb,
     colorMuted: rgb,
     colorSubtle: rgb,
@@ -101,7 +113,7 @@ const seed = () => {
   const local = join(design, product);
   const external = join(designRootOf(sdk), 'sdk');
   write(design, 'config.json', {
-    products: { [product]: { base: '@ethlete/components', themes: { surface: [surface], color: ['error'] } } },
+    products: { [product]: { base: '@ethlete/components', themes: { surface: [surface, raised], color: ['error'] } } },
   });
   write(local, 'merged.json', { [chip]: { variant: 'a' }, [colors]: { variant: 'a' } });
   write(join(local, colors), 'direction.component.ts', themePart);
@@ -257,7 +269,7 @@ const playAxes = async (page, base) => {
   await expect(grid).toHaveCount(1);
   const heads = grid.locator('[data-axis-row]');
   const variantRows = ['filled', 'tonal', 'outline', 'text', 'danger'];
-  const themeRows = [surface, 'error'];
+  const themeRows = [surface, raised, 'error'];
   await expect(heads).toHaveText(variantRows);
   await expect(grid.locator('[data-grid-col]')).toHaveCount(themeRows.length);
 
@@ -265,6 +277,21 @@ const playAxes = async (page, base) => {
   await page.getByRole('option', { name: 'Thema' }).click();
   await expect(heads).toHaveText(themeRows);
   await expect(grid.locator('[data-grid-col]')).toHaveCount(variantRows.length);
+  const cellBackgrounds = () =>
+    grid.locator('[data-direction-root]').evaluateAll((roots) =>
+      roots.map((root) => {
+        const painted = root.querySelector(':scope > :not(style)');
+
+        return painted ? getComputedStyle(painted).backgroundColor : null;
+      }),
+    );
+  await expect
+    .poll(async () => {
+      const backgrounds = await cellBackgrounds();
+
+      return [0, 1].map((row) => backgrounds[row * variantRows.length]);
+    })
+    .toEqual(['rgb(0, 0, 0)', 'rgb(40, 40, 40)']);
   await expect
     .poll(() => readJson(join(dir, 'sketches', sketch, 'sketch.json')).axes)
     .toEqual({ rows: '@theme', columns: 'variant' });

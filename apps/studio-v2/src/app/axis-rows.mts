@@ -8,7 +8,8 @@ export const THEME_AXIS = '@theme';
 
 export type AxisValue = { label: string; values: SwitchValues; theme: PartTheme | null };
 
-export type AxisChoice = { key: string; label: string; values: AxisValue[] };
+/** `baseForms`: how many base forms set the input when it comes from them, 0 for a switch or the theme. */
+export type AxisChoice = { key: string; label: string; values: AxisValue[]; baseForms: number };
 
 export type AxisPick = { rows: string; columns: string };
 
@@ -47,19 +48,29 @@ const themeValuesOf = (themes: ThemeSet<{ name: string }, { name: string }> | nu
 ];
 
 const formValuesOf = (forms: SwitchValues[], skipped: string[]) => {
-  const values = new Map<string, unknown[]>();
+  const values = new Map<string, { known: unknown[]; forms: number }>();
 
   for (const form of forms)
     for (const [key, value] of Object.entries(form)) {
       if (skipped.includes(key)) continue;
 
-      const known = values.get(key) ?? [];
+      const seen = values.get(key) ?? { known: [], forms: 0 };
+      const known = seen.known.some((other) => JSON.stringify(other) === JSON.stringify(value))
+        ? seen.known
+        : [...seen.known, value];
 
-      if (!known.some((seen) => JSON.stringify(seen) === JSON.stringify(value))) values.set(key, [...known, value]);
+      values.set(key, { known, forms: seen.forms + 1 });
     }
 
-  return [...values].filter(([, known]) => known.length > 1);
+  return [...values].filter(([, { known }]) => known.length > 1);
 };
+
+const valuesChoiceOf = (key: string, values: readonly unknown[], baseForms: number): AxisChoice => ({
+  key,
+  label: key,
+  values: values.map((value) => ({ label: valueLabelOf(value), values: { [key]: value }, theme: null })),
+  baseForms,
+});
 
 /**
  * Every input of the part's `switches`, every input whose value differs between the base `forms`, and, when the
@@ -74,26 +85,37 @@ export const axisChoicesOf = (
   const switchEntries = Object.entries(switches ?? {});
 
   return [
-    ...[
-      ...switchEntries,
-      ...formValuesOf(
-        forms,
-        switchEntries.map(([key]) => key),
-      ),
-    ].map(([key, values]) => ({
-      key,
-      label: key,
-      values: values.map((value) => ({ label: valueLabelOf(value), values: { [key]: value }, theme: null })),
-    })),
-    ...(themeValues.length ? [{ key: THEME_AXIS, label: 'Thema', values: themeValues }] : []),
+    ...switchEntries.map(([key, values]) => valuesChoiceOf(key, values, 0)),
+    ...formValuesOf(
+      forms,
+      switchEntries.map(([key]) => key),
+    ).map(([key, { known, forms: count }]) => valuesChoiceOf(key, known, count)),
+    ...(themeValues.length ? [{ key: THEME_AXIS, label: 'Thema', values: themeValues, baseForms: 0 }] : []),
   ];
 };
 
-/** The axes a grid starts with before Tom picks: the first input as rows, the theme (else the next input) as columns. */
+const baseFormInputOf = (inputs: AxisChoice[]) =>
+  inputs
+    .filter(({ baseForms }) => baseForms > 0)
+    .reduce<AxisChoice | undefined>(
+      (best, choice) =>
+        !best ||
+        choice.baseForms > best.baseForms ||
+        (choice.baseForms === best.baseForms && choice.values.length < best.values.length)
+          ? choice
+          : best,
+      undefined,
+    );
+
+/**
+ * The axes a grid starts with before Tom picks: the base form input as rows, the theme (else the next input) as
+ * columns. The base form input is the input that differs between the base forms which most forms set, with the fewest
+ * values on a tie; without one, the first input.
+ */
 export const defaultAxesOf = (choices: AxisChoice[]): AxisPick | null => {
   const inputs = choices.filter(({ key }) => key !== THEME_AXIS);
-  const rows = inputs[0];
-  const columns = choices.find(({ key }) => key === THEME_AXIS) ?? inputs[1];
+  const rows = baseFormInputOf(inputs) ?? inputs[0];
+  const columns = choices.find(({ key }) => key === THEME_AXIS) ?? inputs.find((choice) => choice !== rows);
 
   return rows && columns ? { rows: rows.key, columns: columns.key } : null;
 };

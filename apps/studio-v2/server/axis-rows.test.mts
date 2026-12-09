@@ -105,10 +105,29 @@ test('an input whose value differs between the base forms is an axis when the pa
   );
 });
 
-test('a grid starts with the first input as rows and the theme as columns, without themes the next input', () => {
+test('a grid starts with the base form input as rows and the theme as columns, without themes the next input', () => {
   const forms = [{ label: 'One' }, { label: 'Two' }];
 
-  assert.deepEqual(defaultAxesOf(axisChoicesOf(switches, themes, forms)), { rows: 'variant', columns: THEME_AXIS });
+  assert.deepEqual(defaultAxesOf(axisChoicesOf(switches, themes, forms)), { rows: 'label', columns: THEME_AXIS });
+  assert.deepEqual(defaultAxesOf(axisChoicesOf(switches, null, forms)), { rows: 'label', columns: 'variant' });
   assert.deepEqual(defaultAxesOf(axisChoicesOf(switches, null)), { rows: 'variant', columns: 'size' });
   assert.equal(defaultAxesOf(axisChoicesOf(null, themes)), null);
+});
+
+test('the base forms of the button take variant as rows, not the label each form sets on its own', () => {
+  const forms = [
+    { label: 'Save', variant: 'filled' },
+    { label: 'Cancel', variant: 'outline' },
+    { label: 'Filter', variant: 'tonal' },
+    { label: 'More', variant: 'transparent' },
+    { label: 'Grid', variant: 'outline', pressed: true },
+    { label: 'Delete', variant: 'filled', color: 'danger' },
+    { label: 'Save', variant: 'filled', size: 'sm' },
+    { label: 'Add', variant: 'filled', size: 'md' },
+    { label: 'Add', variant: 'filled', size: 'lg' },
+    { iconOnly: true, ariaLabel: 'Add', variant: 'filled' },
+    { iconOnly: true, ariaLabel: 'Add', variant: 'tonal' },
+  ];
+
+  assert.deepEqual(defaultAxesOf(axisChoicesOf(null, themes, forms)), { rows: 'variant', columns: THEME_AXIS });
 });
