@@ -1,5 +1,6 @@
 import { copiedExportsOf, importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
+import { repeatedPiecesOf } from './repeated-pieces.mts';
 import { hardCodedColoursInCss, sharedStylesInSource, type tokenProblemsInCss } from './source-css.mts';
 import { subSketchCandidatesOf } from './sub-sketch-candidates.mts';
 
@@ -109,6 +110,16 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
             severity: 'hint' as const,
           }))
         : [],
+  },
+  {
+    id: 'repeated-piece',
+    run: ({ key, source }, { mergedParts }) =>
+      repeatedPiecesOf(source, mergedParts).map(({ name, part }) => ({
+        message:
+          `Richtung ${key}: .${name} ist gestaltet wie in ${part} - dasselbe Stück in zwei Teilen ist ein Kandidat ` +
+          `für ein eigenes Teil (elements/${name}): zeichne es einmal und importiere es in beiden.`,
+        severity: 'hint' as const,
+      })),
   },
   {
     id: 'shared-styles',

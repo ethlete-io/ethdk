@@ -1,6 +1,6 @@
 type CssBlocks = { selectors: string[]; declarations: string[] };
 
-const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+export const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 
 export const cssBlocksOf = (css: string): CssBlocks => {
   const selectors: string[] = [];
