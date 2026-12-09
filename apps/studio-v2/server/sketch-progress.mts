@@ -23,8 +23,8 @@ const hashOf = (content: string | Buffer) => createHash('sha256').update(content
 /**
  * Derives the agent's plain progress steps from changes in the design folder: a file written in a direction draws it,
  * a direction that does not compile is being fixed, a note the agent addressed is read, a new round key starts a round,
- * a direction the tool hands out without a new round is being drawn, and a ready sketch or a chosen mode starts its
- * steps over.
+ * a direction the tool hands out without a new round is being drawn, and a ready sketch or a sub-sketch's chosen mode starts
+ * its steps over.
  */
 export const sketchProgress = (options: { designRoot: string; compiles: (file: string) => Promise<boolean> }) => {
   const sketches = new Map<string, SketchProgress>();
@@ -140,7 +140,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
         targets.set(key, json.target);
 
-        if (known && json.mode !== progress.mode) progress.steps = [];
+        if (known && json.parent && json.mode !== progress.mode) progress.steps = [];
         if (json.status === 'ready') progress.steps = [];
         else if (known && rounds > progress.rounds) push(progress, `startet Runde ${rounds}`);
         else if (known && own)
