@@ -342,6 +342,11 @@ const playFlow = async (page) => {
     `right after the discard the parent's cell a no longer draws ${childTarget} and shows its missing import ` +
       `(${await discardedRender()})`,
   );
+  const missing = (await parentCell.locator('[role="alert"]').innerText()).trim();
+  expect(
+    !/TypeError|dynamically imported/u.test(missing) && missing.includes(childTarget),
+    `the parent's cell a names the missing ${childTarget} in plain words, not the browser's error (${missing})`,
+  );
   if (shots) await page.screenshot({ path: `${shots}-parent.png` });
 
   const work = agent('wait', '--once', '--product', product);

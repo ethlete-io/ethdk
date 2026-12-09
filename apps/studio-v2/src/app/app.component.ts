@@ -306,6 +306,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                             "
                             [picked]="sketch.picks[round.key] === direction.key"
                             [notes]="directionNotes(sketch, direction.key)"
+                            [discarded]="sketch.discarded"
                             (choose)="pick(sketch, direction.key)"
                             (note)="
                               writeNote(sketch, { direction: direction.key, text: $event.text, point: $event.point })

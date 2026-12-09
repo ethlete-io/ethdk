@@ -50,6 +50,9 @@ import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
 export type DirectionNote = { text: string; point: NotePoint | null };
 
+const FAILED_IMPORT =
+  /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/u;
+
 const sameEntries = (a: string[], b: string[]) =>
   a.length === b.length && a.every((entry, index) => entry === b[index]);
 
@@ -150,8 +153,8 @@ const sameEntries = (a: string[], b: string[]) =>
     >
       @if (!renderable()) {
         <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
-      } @else if (component.error()) {
-        <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ component.error() }}</p>
+      } @else if (loadError(); as error) {
+        <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
       } @else if (component.hasValue() || drawing()) {
         @if (renderError(); as error) {
           <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
@@ -254,6 +257,7 @@ export class DirectionCellComponent {
   /** The screen height of the width: the frame is at least this tall and a dashed line marks the screen end. */
   public frameHeight = input<number | null>(null);
   public headless = input(false, { transform: booleanAttribute });
+  public discarded = input<{ name: string }[]>([]);
 
   public choose = output();
   public note = output<DirectionNote>();
@@ -318,6 +322,17 @@ export class DirectionCellComponent {
         : undefined;
     },
     loader: ({ params }) => loadDirection(params, this.parentInjector),
+  });
+
+  protected loadError = computed(() => {
+    const error = this.component.error();
+    const missing = this.discarded().map(({ name }) => name);
+
+    if (!error) return null;
+
+    return missing.length && FAILED_IMPORT.test(String(error))
+      ? `Import ${missing.join(', ')} fehlt - der Agent zeichnet neu.`
+      : String(error);
   });
 
   private loaded = computed(() => (this.component.hasValue() ? this.component.value() : null));
