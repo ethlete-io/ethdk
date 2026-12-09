@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { designRootOf, emptyDirectionSource, sketchDirOf, writeFileMaking as write } from './sketch-actions.mts';
+import { packageRebuildHostOf } from './sketch-host.mts';
 import { readDesign, sketchStore } from './sketch-store.mts';
 
 const product = 'tomflix';
@@ -132,4 +133,33 @@ test("the dependency scan reads a parent's unmerged child as a plain file, witho
 
   assert.equal(scanned, childEntry);
   assert.match(served ?? '', /\?v=\d+&lang\.ts$/u);
+});
+
+test('a package placement of the part renders the after board in place with its text as label', () => {
+  const host = `import { Component } from '@angular/core';
+import { ButtonComponent } from '@ethlete/components';
+@Component({
+  imports: [ButtonComponent],
+  template: \`<p><button et-button type="button" variant="tonal" [size]="size" [class.wide]="wide">Film ansehen</button></p>\`,
+})
+export default class Host {}
+`;
+  const rebuild = {
+    tag: 'et-button',
+    selector: 'et-button-rebuild',
+    inputs: ['variant', 'label'],
+    imported: '@design-sdk/components/button',
+  };
+  const placed = packageRebuildHostOf(host, rebuild) ?? '';
+
+  assert.match(placed, /^import ɵRebuiltPart from '@design-sdk\/components\/button';/u);
+  assert.match(placed, /imports: \[ɵRebuiltPart, ButtonComponent\]/u);
+  assert.ok(
+    placed.includes(
+      '<p><et-button-rebuild type="button" variant="tonal" [class.wide]="wide" label="Film ansehen"></et-button-rebuild></p>',
+    ),
+    placed,
+  );
+  assert.match(placed, /export \* as ɵhostedChild from '@design-sdk\/components\/button';\n$/u);
+  assert.equal(packageRebuildHostOf(host.replace('et-button ', ''), rebuild), null);
 });

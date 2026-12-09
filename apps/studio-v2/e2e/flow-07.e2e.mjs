@@ -13,8 +13,9 @@ const noteCase = 'cell note keeps case and theme';
 const rebuildCase = 'all legacy pairs appear before round 1';
 const axisCase = 'axis pick swaps rows and columns';
 const usersCase = 'scoped rebuild shows its changed users before and after';
+const packageUserCase = 'package-import user shows the rebuild inside its host';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![noteCase, rebuildCase, axisCase, usersCase].includes(values.case))
+if (values.case && ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase].includes(values.case))
   throw new Error(`Unknown Flow 07 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 
@@ -167,7 +168,7 @@ const publishRebuild = async (page, base) => {
   return published;
 };
 
-const publishToggleRebuild = async (page, base) => {
+const publishPartRebuild = async (page, base, { part, caseId, after, map }) => {
   const dir = join(designRootOf(sdk), 'sdk');
   const noteText = 'tonal im Fokus zu schwach';
   await page.goto(base);
@@ -178,20 +179,30 @@ const publishToggleRebuild = async (page, base) => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }).then((reply) => reply.json()),
-    { product: 'sdk', part: toggle, consumer: product, caseId: 'tonal-focus-visible-md', theme, text: noteText },
+    { product: 'sdk', part, consumer: product, caseId, theme, text: noteText },
   );
   assert.equal(saved.ok, true, JSON.stringify(saved));
   const note = saved.id;
-  await runAgent('rebuild', '--product', 'sdk', '--part', toggle, '--note', note);
-  const draft = join(dir, 'rebuilds', note);
-  write(
-    join(draft, 'after'),
-    'direction.component.ts',
-    `import { Component, input } from '@angular/core';
-@Component({ selector: 'et-toggle-rebuild', template: '<span>{{ label() }}</span>' })
-export default class ToggleRebuild { readonly variant = input('filled'); readonly label = input('Default'); }
-`,
+  await runAgent('rebuild', '--product', 'sdk', '--part', part, '--note', note);
+  write(join(dir, 'rebuilds', note, 'after'), 'direction.component.ts', after);
+  write(root, 'map.json', map);
+  const publishOutput = await runAgent(
+    'rebuild',
+    '--product',
+    'sdk',
+    '--part',
+    part,
+    '--note',
+    note,
+    '--publish',
+    join(root, 'map.json'),
   );
+  assert.match(publishOutput, /Published revision 1/u, publishOutput);
+
+  return { dir, note };
+};
+
+const publishToggleRebuild = async (page, base) => {
   const changed = 'tonal-rest-md';
   const danger = 'danger-rest-md';
   const map = Object.fromEntries(
@@ -204,21 +215,13 @@ export default class ToggleRebuild { readonly variant = input('filled'); readonl
       },
     ]),
   );
-  write(root, 'map.json', map);
-  const publishOutput = await runAgent(
-    'rebuild',
-    '--product',
-    'sdk',
-    '--part',
-    toggle,
-    '--note',
-    note,
-    '--publish',
-    join(root, 'map.json'),
-  );
-  assert.match(publishOutput, /Published revision 1/u, publishOutput);
+  const after = `import { Component, input } from '@angular/core';
+@Component({ selector: 'et-toggle-rebuild', template: '<span>{{ label() }}</span>' })
+export default class ToggleRebuild { readonly variant = input('filled'); readonly label = input('Default'); }
+`;
+  const rebuild = await publishPartRebuild(page, base, { part: toggle, caseId: 'tonal-focus-visible-md', after, map });
 
-  return { dir, note, changed, danger };
+  return { ...rebuild, changed, danger };
 };
 
 const playRebuild = async (page, base) => {
@@ -349,6 +352,58 @@ export default class ControlsFixture {}
   await expect(pairs).toHaveCount(0);
 };
 
+const playPackageUser = async (page, base) => {
+  const sketch = 'components-button';
+  const host = 'components/watch-action';
+  const consumer = join(designRootOf(project), product);
+  const map = {
+    'tonal-focus-visible': {
+      inputs: { variant: 'tonal', label: 'Focused example' },
+      interaction: 'focus-visible',
+      theme,
+    },
+    'tonal-rest': { inputs: { variant: 'tonal', label: 'neu gebaut' }, interaction: 'rest', theme },
+  };
+  const after = `import { Component, input } from '@angular/core';
+@Component({ selector: 'et-button-rebuild', template: '<span data-rebuilt>{{ variant() }} {{ label() }}</span>' })
+export default class ButtonRebuild { readonly variant = input('filled'); readonly label = input('Default'); }
+`;
+  const { dir, note } = await publishPartRebuild(page, base, {
+    part: button,
+    caseId: 'tonal-focus-visible',
+    after,
+    map,
+  });
+  write(consumer, 'merged.json', { ...readJson(join(consumer, 'merged.json')), [host]: {} });
+  write(
+    join(consumer, host),
+    'direction.component.ts',
+    `import { Component } from '@angular/core';
+import { ButtonComponent } from '@ethlete/components';
+@Component({
+  selector: 'et-watch-action-fixture',
+  imports: [ButtonComponent],
+  template: '<article><button et-button type="button" variant="tonal">Film ansehen</button></article>',
+})
+export default class WatchActionFixture {}
+`,
+  );
+
+  await runAgent('rebuild-round', '--product', 'sdk', '--part', button, '--note', note);
+  const sketchDir = join(dir, 'sketches', sketch);
+  write(sketchDir, 'sketch.json', { ...readJson(join(sketchDir, 'sketch.json')), status: 'ready' });
+
+  await page.goto(`${base}?consumer=${product}#sdk/${sketch}`);
+  const pair = page.locator(`[data-user-pair="${host}"]`);
+  await expect(pair).toHaveCount(1);
+  await expect(pair.locator('[data-pair-before] [data-direction-root] article button[et-button]')).toHaveText(
+    'Film ansehen',
+  );
+  const afterHost = pair.locator('[data-pair-after] [data-direction-root] article');
+  await expect(afterHost.locator('et-button-rebuild [data-rebuilt]')).toHaveText('tonal Film ansehen');
+  await expect(afterHost.locator('button[et-button]')).toHaveCount(0);
+};
+
 let server;
 let browser;
 try {
@@ -392,6 +447,10 @@ try {
   if (runs(usersCase)) {
     await playRebuildUsers(page, base);
     console.log(`PASS ${usersCase}`);
+  }
+  if (runs(packageUserCase)) {
+    await playPackageUser(page, base);
+    console.log(`PASS ${packageUserCase}`);
   }
   assert.deepEqual(errors, []);
 } finally {

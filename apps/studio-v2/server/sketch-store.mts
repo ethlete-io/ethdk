@@ -67,6 +67,8 @@ import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
+import { packageRebuildHostOf, type PackageRebuild } from './sketch-host.mts';
+import { inputNamesOf } from './part-rebuild.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
 
@@ -236,17 +238,34 @@ const SDK_STEP = 'wartet auf das SDK';
 const importsRebuiltPart = (source: string, imported: string) =>
   source.includes(`'${imported}'`) || source.includes(`"${imported}"`);
 
+const packageRebuildOf = (target: string, afterEntry: string): PackageRebuild | null => {
+  const look = ownLookOf(afterEntry);
+
+  return look?.selector
+    ? {
+        tag: `et-${target.split('/')[1]}`,
+        selector: look.selector,
+        inputs: inputNamesOf(look.source),
+        imported: sdkImportPathOf(target),
+      }
+    : null;
+};
+
+const rendersRebuildInPlace = (source: string, target: string, afterEntry: string) => {
+  const rebuild = packageRebuildOf(target, afterEntry);
+
+  return importsRebuiltPart(source, sdkImportPathOf(target)) || (!!rebuild && !!packageRebuildHostOf(source, rebuild));
+};
+
 const rebuildPairsOf = (designRoot: string, product: string, sketch: string, json: SketchJson, themes: string[]) => {
   const { scope, target } = json;
 
   if (!scope?.consumer || !target || json.status !== 'ready') return [];
 
-  const imported = sdkImportPathOf(target);
-
   return rebuildUsersOf(designRoot, product, sketch).map(({ part, entry, afterEntry, revision }) => {
     const before = { key: part, round: null, note: null, description: null, cost: null, entry, revision: 0, themes };
     const query = new URLSearchParams({ rebuildPreview: `${product}/${sketch}`, revision: String(revision) });
-    const hosted = importsRebuiltPart(ownLookOf(entry)?.source ?? '', imported);
+    const hosted = rendersRebuildInPlace(ownLookOf(entry)?.source ?? '', target, afterEntry);
 
     return {
       part,
@@ -533,7 +552,7 @@ export const sketchPartHosts = (projectRoot: string, sdkRoot = sdkRootOf()): Plu
   enforce: 'pre',
   transform: {
     order: 'pre',
-    filter: { id: /\.ts(?:\?.*)?$/u, code: /@design(?:-sdk)?\//u },
+    filter: { id: /\.ts(?:\?.*)?$/u, code: /@design(?:-sdk)?\/|\bet-/u },
     handler(code, id) {
       const designRoot = designRootOf(projectRoot);
       if (!id.startsWith(`${designRoot}${sep}`)) return null;
@@ -554,6 +573,10 @@ export const sketchPartHosts = (projectRoot: string, sdkRoot = sdkRootOf()): Plu
 
         return { code: `${preview}\nexport * as ɵhostedChild from '${sdkImportPathOf(rebuild.target)}';\n`, map: null };
       }
+
+      const packaged = rebuild && packageRebuildOf(rebuild.target, rebuild.afterEntry);
+      const placed = packaged && packageRebuildHostOf(tagged ?? code, packaged);
+      if (placed) return { code: placed, map: null };
 
       return tagged === null && child === null ? null : { code: `${tagged ?? code}${child ?? ''}`, map: null };
     },
