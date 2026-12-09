@@ -335,6 +335,63 @@ test('create refuses a non-foundations part until the product has a merged or op
   succeeds(project, ...create);
 });
 
+// Tom 09.12. (B1323): a new product sets spacing and radius with its typography.
+test('create of the first typography of a product also creates spacing and radius', (t) => {
+  const { project, designRoot } = copyProject(t);
+  rmSync(join(designRoot, product, 'merged.json'));
+
+  const output = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'typography');
+  assert.match(output, /creating foundations\/spacing too/u);
+  for (const name of ['typography', 'spacing', 'radius'])
+    assert.ok(existsSync(join(sketchDirOf(designRoot, product, `foundations-${name}`), 'sketch.json')), name);
+
+  const again = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'elevation');
+  assert.doesNotMatch(again, /creating/u);
+});
+
+// Tom 09.12. (B1323): wait and open name what the product still lacks, as a hint only.
+test('wait --once names missing foundations and merged click targets without states, and still returns 2', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const merged = JSON.parse(readFileSync(join(designRoot, product, 'merged.json'), 'utf8'));
+  const part = (name, styles) => {
+    const dir = join(designRoot, product, 'components', name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, DIRECTION_ENTRY),
+      `@Component({ selector: 'et-${name}', template: '<a href="/">x</a>', styles: \`${styles}\` })\nexport default class X {}\n`,
+    );
+    merged[`components/${name}`] = { variant: 'a' };
+  };
+  part('nav-link', 'a { color: red; }');
+  part('stated-link', 'a:hover { color: red; } a:focus-visible { outline: 1px solid; }');
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify(merged));
+
+  const none = run(project, 'wait', '--once', '--product', product);
+  assert.equal(none.status, 2, none.stderr);
+  assert.match(
+    none.stdout,
+    /Still missing in tomflix \(a hint, nothing blocks on it\): foundations\/spacing, foundations\/radius, foundations\/logo\. Next: .*create --product tomflix --layer foundations --name spacing/u,
+  );
+  assert.match(none.stdout, /no :hover or :focus-visible \(a hint, nothing blocks on it\): components\/nav-link\. /u);
+  assert.doesNotMatch(none.stdout, /stated-link/u);
+  assert.match(succeeds(project, 'open', '--product', product), /Still missing in tomflix/u);
+
+  succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'spacing');
+  assert.match(
+    run(project, 'wait', '--once', '--product', product).stdout,
+    /Still missing in tomflix .*: foundations\/radius, foundations\/logo\./u,
+  );
+});
+
+test('create of the first page names what the product still lacks', (t) => {
+  const { project, designRoot } = copyProject(t);
+  rmSync(sketchDirOf(designRoot, product, 'pages-overview'), { recursive: true });
+  const first = succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'start');
+  assert.match(first, /Still missing in tomflix/u);
+  const second = succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'about');
+  assert.doesNotMatch(second, /Still missing in tomflix/u);
+});
+
 test('create derives the spacing foundation target and explains the SDK spacing and radius tokens', (t) => {
   const { project } = copyProject(t);
   const output = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'spacing');
@@ -428,7 +485,10 @@ test('open lists requests and direction or round notes on single lines and filte
   requestRound(designRoot);
 
   const output = succeeds(project, 'open');
-  const lines = output.trimEnd().split('\n');
+  const lines = output
+    .trimEnd()
+    .split('\n')
+    .filter((line) => !line.includes('(a hint, nothing blocks on it)'));
   assert.equal(lines.length, 6, output);
   assert.ok(
     lines.some((line) =>
@@ -657,7 +717,7 @@ test('wait exits 2 on timeout when only preexisting work is open', (t) => {
   requestRound(designRoot);
   const { status, stdout, stderr } = run(project, 'wait', '--timeout', '0.1');
   assert.equal(status, 2, stderr);
-  assert.match(stdout, /Timed out waiting for new work.\nNext: /u);
+  assert.match(stdout, /Timed out waiting for new work.\n(.*a hint, nothing blocks on it.*\n)*Next: /u);
   assert.doesNotMatch(stdout, /^(Round request|Note) /mu);
 });
 
@@ -1075,6 +1135,7 @@ export default class DirectionComponent {}
   assert.match(work, /tomflix\/elements-play-button mode three-directions: draw b, c, d as clearly/u);
   assert.match(work, /leave a as it is/u);
   assert.match(work, /tomflix\/elements-watchlist-button mode work-out: work out direction a/u);
+  assert.match(work, /watchlist-button mode work-out:.*:hover, :focus-visible and :active.*data-et-force/u);
   assert.doesNotMatch(work, /cut it down/u);
 });
 

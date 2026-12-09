@@ -125,6 +125,16 @@ const NEW_STATE_SWITCH_TEXT =
   '`export const switches = { rated: [false, true] } as const` (keys are its real inputs); Studio shows one ' +
   'switch per key and the after cell starts at the input default. Never draw a toggle control inside the part for it.';
 
+const INTERACTION_STATES_TEXT =
+  'Every click target (a, button, routerLink, (click)) gets :hover, :focus-visible and :active styles. ' +
+  "To show them in Studio, give the part `interaction = input<'rest' | 'hover' | 'focus-visible' | 'active'>('rest')`, " +
+  'bind `[attr.data-et-force]="interaction()"` on the click target and add ' +
+  "`interaction: ['rest', 'hover', 'focus-visible', 'active']` to its switches: Studio forces each state on it.";
+
+const FOUNDATIONS_EVERY_PRODUCT_SETS = ['foundations/spacing', 'foundations/radius', 'foundations/logo'];
+
+const CLICK_TARGET = /<a[\s>]|<button[\s>]|routerLink|\(click\)=/u;
+
 const scriptPath = process.env['STUDIO_V2_AGENT'] ?? fileURLToPath(import.meta.url);
 
 /** @param {NonNullable<SketchJson['change']>['containers']} containers */
@@ -443,6 +453,11 @@ async function createSketch({ designRoot, project, product, layer, name, directi
           `You can name the blocks at ready: ready --product ${product} --sketch ${sketch} --blocks <layer>/<name>,... ` +
           '(every block of the page, also one a merged part or an SDK piece covers); after the pick wait prints the create --parent command of each block still missing.',
       );
+    const isFirstPage =
+      layer === 'pages' &&
+      !openSketches.some(({ target: open }) => open.startsWith('pages/')) &&
+      !mergedNamesOf(designRoot, product).some(({ part }) => part.startsWith('pages/'));
+    if (isFirstPage) for (const line of missingLinesOf({ designRoot, product })) console.log(line);
   }
   console.log(
     'Do not open any other file under .ethlete/design or outside the project: it is older Studio data, not the design.',
@@ -477,6 +492,16 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     `Next: fill ${keys.join('/')} template and styles in ${sketchDir}, run describe for each direction, ` +
       'then run wait in the background.',
   );
+  if (target !== TYPOGRAPHY || hasTypography(designRoot, product, openSketches)) return;
+
+  const settled = new Set([
+    ...mergedNamesOf(designRoot, product).map(({ part }) => part),
+    ...openSketches.map(({ target: open }) => open),
+  ]);
+  for (const part of ['foundations/spacing', 'foundations/radius'].filter((part) => !settled.has(part))) {
+    console.log(`A new product sets spacing and radius with its typography: creating ${part} too.`);
+    await createSketch({ designRoot, project, product, layer, name: part.split('/')[1], directions });
+  }
 }
 
 /**
@@ -561,6 +586,51 @@ function openSketchesOf(designRoot, product) {
     const target = /** @type {SketchJson} */ (readJson(file)).target?.split('@')[0];
 
     return target ? [{ sketch, target }] : [];
+  });
+}
+
+/**
+ * What each product still lacks: foundations every product sets, and merged parts with a click target but no
+ * :hover or :focus-visible. A hint only: nothing waits for it.
+ * @param {{ designRoot: string; product?: string }} options
+ */
+function missingLinesOf({ designRoot, product }) {
+  return (product ? [product] : subdirectories(designRoot)).flatMap((name) => {
+    const merged = mergedNamesOf(designRoot, name);
+    const open = openSketchesOf(designRoot, name);
+    if (name === SDK_PRODUCT || (!merged.length && !open.length)) return [];
+
+    const settled = new Set([...merged.map(({ part }) => part), ...open.map(({ target }) => target)]);
+    const foundations = FOUNDATIONS_EVERY_PRODUCT_SETS.filter((part) => !settled.has(part));
+    const stateless = merged.flatMap(({ part, file, isTheme }) => {
+      if (isTheme || !existsSync(file)) return [];
+      const source = readFileSync(file, 'utf8');
+      return CLICK_TARGET.test(source) && !(source.includes(':hover') && source.includes(':focus-visible'))
+        ? [part]
+        : [];
+    });
+
+    return [
+      ...(foundations.length
+        ? [
+            `Still missing in ${name} (a hint, nothing blocks on it): ${foundations.join(', ')}. Next: ` +
+              foundations
+                .map(
+                  (part) =>
+                    `node ${scriptPath} create --product ${name} --layer foundations --name ${part.split('/')[1]}`,
+                )
+                .join('; ') +
+              '.',
+          ]
+        : []),
+      ...(stateless.length
+        ? [
+            `Parts of ${name} with a click target but no :hover or :focus-visible (a hint, nothing blocks on it): ` +
+              `${stateless.join(', ')}. Next: node ${scriptPath} edit --product ${name} --part <part> for each. ` +
+              INTERACTION_STATES_TEXT,
+          ]
+        : []),
+    ];
   });
 }
 
@@ -1354,6 +1424,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
               `(each starts as the merged ${json.change.part}) and run describe for each. `) +
         (containerText ? `${containerText} ` : '') +
         `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} ` +
+        `${json.mode === 'work-out' ? `${INTERACTION_STATES_TEXT} ` : ''}` +
         `${newCaseHome ? `${newCaseHome} ` : ''}${pageAxes ? `${pageAxes} ` : ''}Studio ` +
         'shows the merged part before and the direction after side by side, and on ready lists only the ' +
         `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
@@ -1378,6 +1449,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
       `mode ${label} combined work-out ${picked}`,
       `Page ${label} mode work-out: work out only the combined direction ${picked} in ${join(dir, picked)}, ` +
         'one page for every width with container queries; draw no other direction. ' +
+        `${INTERACTION_STATES_TEXT} ` +
         readyStepOf(dir, json, name, sketch),
     );
   } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
@@ -1408,7 +1480,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
           `in ${join(dir, picked)}: replace each inline drawing of a merged part by an import of it, ` +
           'declare `export const switches` only for states the part itself has as inputs, never for a state ' +
           'of a part it imports (colour is never a switch); a part with no state of its own declares no ' +
-          `switches. ${readyStepOf(dir, json, name, sketch)} Merged parts:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`,
+          `switches. ${INTERACTION_STATES_TEXT} ${readyStepOf(dir, json, name, sketch)} Merged parts:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`,
       );
   } else if (json.mode && json.status !== 'ready') {
     const keys = directionKeysOf(dir, json);
@@ -1428,6 +1500,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
             'the board, and declare them next to the board as ' +
             `${SWITCHES_EXPORT_TEXT} ` +
             'Studio shows one switch per key; ready refuses while a combination fails to render. ' +
+            `${INTERACTION_STATES_TEXT} ` +
             readyStepOf(dir, json, name, sketch)
         : `Sub-sketch ${label} mode three-directions: draw ${keys.filter((key) => key !== 'a').join(', ')} as clearly ` +
             `different directions, each in its folder in ${dir}, in the parent's look (each starts as a copy of a; ` +
@@ -2274,6 +2347,7 @@ async function main(argv) {
       for (const line of lines) console.log(line);
       if (lines.length) printMergedParts(options.designRoot, options.product);
       if (!lines.length) console.log('No open round requests or notes.');
+      for (const line of missingLinesOf(options)) console.log(line);
       console.log('Next: use the open notes or round requests above and keep wait running in the background.');
       break;
     }
@@ -2288,6 +2362,7 @@ async function main(argv) {
           console.log('No open round requests or notes.');
           process.exitCode = 2;
         }
+        for (const line of missingLinesOf(options)) console.log(line);
         console.log('Next: run wait --once again later, or run wait in the background.');
         break;
       }
@@ -2300,6 +2375,7 @@ async function main(argv) {
         console.log('Timed out waiting for new work.');
         process.exitCode = 2;
       }
+      for (const line of missingLinesOf(options)) console.log(line);
       console.log('Next: re-arm wait in the background, then run open for pending work.');
       break;
     }
