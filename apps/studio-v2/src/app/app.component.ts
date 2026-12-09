@@ -258,6 +258,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   [after]="after"
                   [sketchKey]="sketch.product + '/' + sketch.id"
                   [notes]="directionNotes(sketch, after.key)"
+                  [drawings]="drawingSort()?.drawings()"
                   (note)="writeNote(sketch, { direction: after.key, text: $event.text, point: $event.point })"
                   (settle)="comparedKey.set($event)"
                 />
@@ -454,7 +455,7 @@ export class AppComponent {
   private http = inject(HttpClient);
 
   private location = inject(PlatformLocation);
-  private drawingSort = viewChild(DrawingSortListComponent);
+  protected drawingSort = viewChild(DrawingSortListComponent);
   private initialQuery = new URLSearchParams(this.location.search);
   private sdkConsumer = signal(this.initialQuery.get('consumer'));
   protected matrixTheme = signal<Partial<PartTheme>>({

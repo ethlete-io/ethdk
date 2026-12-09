@@ -19,15 +19,20 @@ import {
 import { injectRenderer } from '@ethlete/core';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
-import { inputsOnly, switchCombinationsOf, switchLabelOf, SwitchValues } from '../direction-switches';
+import { inputsOnly, switchCombinationsOf, SwitchValues } from '../direction-switches';
 import { LoadedDirection, loadDirection, timeOf } from '../direction-themes';
 import { DirectionNote } from '../direction-cell.component';
 import { DirectionSummary, NoteSummary } from '../sketch.types';
+import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf } from './change-case-list.mjs';
 import { renderFingerprintOf } from './render-fingerprint';
 
-type ChangeCase = { label: string; values: SwitchValues; changed: boolean };
+type ChangeCase = ChangeCaseEntry & { changed: boolean };
 
-/** Renders every switch case of a change before and after, and shows only the cases whose render differs. */
+/**
+ * Renders every case of a change before and after, and shows only the cases whose render differs. The cases are the
+ * page's old `drawings` when it has a case inventory, else the switch combinations of the changed direction. While
+ * `drawings` is undefined (still loading) it compares nothing.
+ */
 @Component({
   selector: 'et-change-cases',
   template: `
@@ -35,7 +40,7 @@ type ChangeCase = { label: string; values: SwitchValues; changed: boolean };
       <p class="m-0 text-ui-sm text-et-surface-text" data-change-count>
         Geändert: {{ changed().length }} {{ changed().length === 1 ? 'Fall' : 'Fälle' }}
       </p>
-      @for (item of changed(); track item.label) {
+      @for (item of changed(); track item.key) {
         <div [attr.data-change-case]="item.label" class="flex flex-col gap-space-2">
           <p class="m-0 text-ui-xs text-et-surface-text-muted">{{ item.label }}</p>
           <div class="flex items-start gap-space-2">
@@ -43,12 +48,14 @@ type ChangeCase = { label: string; values: SwitchValues; changed: boolean };
               [direction]="before()"
               [sketchKey]="sketchKey() + ':vorher'"
               [fixedValues]="item.values"
+              [frameWidth]="item.width"
               label="vorher"
             />
             <et-direction-cell
               [direction]="after()"
               [sketchKey]="sketchKey() + ':nachher'"
               [fixedValues]="item.values"
+              [frameWidth]="item.width"
               [notes]="notes()"
               (note)="note.emit($event)"
               label="nachher"
@@ -81,6 +88,7 @@ export class ChangeCasesComponent {
   public after = input.required<DirectionSummary>();
   public sketchKey = input.required<string>();
   public notes = input<NoteSummary[]>([]);
+  public drawings = input<ChangeCaseDrawings | null | undefined>(null);
   public settle = output<string | null>();
   public note = output<DirectionNote>();
 
@@ -133,13 +141,14 @@ export class ChangeCasesComponent {
           this.resolvedFor.set(this.comparison());
         });
       }
-      if (!this.pair.hasValue()) return;
+      const drawings = this.drawings();
+      if (!this.pair.hasValue() || drawings === undefined) return;
 
       const pair = this.pair.value();
 
       untracked(() => {
         try {
-          this.cases.set(this.compare(probe, pair));
+          this.cases.set(this.compare({ probe, pair, drawings }));
           this.failure.set(null);
         } catch (error) {
           this.cases.set(null);
@@ -151,12 +160,20 @@ export class ChangeCasesComponent {
     });
   }
 
-  private compare(probe: HTMLElement, [before, after]: [LoadedDirection, LoadedDirection]): ChangeCase[] {
-    return switchCombinationsOf(after.switches ?? {}).map((values) => ({
-      label: switchLabelOf(values) || 'Grundfall',
-      values,
+  private compare({
+    probe,
+    pair: [before, after],
+    drawings,
+  }: {
+    probe: HTMLElement;
+    pair: [LoadedDirection, LoadedDirection];
+    drawings: ChangeCaseDrawings | null;
+  }): ChangeCase[] {
+    return changeCaseListOf(switchCombinationsOf(after.switches ?? {}), drawings).map((item) => ({
+      ...item,
       changed:
-        this.fingerprintOf({ probe, loaded: before, values }) !== this.fingerprintOf({ probe, loaded: after, values }),
+        this.fingerprintOf({ probe, loaded: before, values: item.values }) !==
+        this.fingerprintOf({ probe, loaded: after, values: item.values }),
     }));
   }
 

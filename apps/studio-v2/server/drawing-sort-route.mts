@@ -2,10 +2,16 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
 import { readDrawingSort, type SortedDrawing, sortedDrawingsOf } from './drawing-sort.mts';
-import { type BoardLoader, pageDrawingsOf } from './page-drawings.mts';
+import { type BoardLoader, pageDrawingsOf, type PageDrawingsSource } from './page-drawings.mts';
 import { designRootOf, readJson, type SketchJson, sketchDirOf } from './sketch-actions.mts';
 
-export type DrawingSortReply = { product: string; sketch: string; part: string | null; rows: SortedDrawing[] };
+export type DrawingSortReply = {
+  product: string;
+  sketch: string;
+  part: string | null;
+  source: PageDrawingsSource | null;
+  rows: SortedDrawing[];
+};
 
 const isFolderName = (name: string) => /^[\w.-]+$/u.test(name) && !/^\.\.?$/u.test(name);
 
@@ -28,6 +34,7 @@ export const drawingSortReplyOf = async (
     product,
     sketch,
     part,
+    source: listed?.source ?? null,
     rows: listed ? sortedDrawingsOf(listed.drawings, readDrawingSort(sketchDir)) : [],
   };
 };

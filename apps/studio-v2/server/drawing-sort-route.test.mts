@@ -29,6 +29,7 @@ test('an unsorted drawing has destination null; a sorted one has its destination
   const reply = await drawingSortReplyOf(designRoot, 'tomflix', sketch);
 
   assert.equal(reply.part, 'pages/catalog');
+  assert.equal(reply.source, 'legacy-board');
   assert.deepEqual(
     reply.rows.map(({ drawing, destination }) => [drawing.id, destination]),
     [
@@ -49,6 +50,7 @@ test('a sketch that changes no merged part has no rows', async (t) => {
     product: 'tomflix',
     sketch: 'pages-nowhere',
     part: null,
+    source: null,
     rows: [],
   });
 });

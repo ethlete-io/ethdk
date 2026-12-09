@@ -1,14 +1,18 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { onDirectionChange } from '../direction-changes';
+import { ChangeCaseDrawings } from './change-case-list.mjs';
 
 type SingleDestination = { kind: 'sub-part'; part: string } | { kind: 'switch'; switch: string; value: unknown };
 type DrawingDestination = SingleDestination | { kind: 'combination'; of: SingleDestination[] };
-type DrawingSortRow = {
-  drawing: { id: string; label: string; width: { name: string; width: number } | null };
-  destination: DrawingDestination | null;
+type DrawingSortRow = { drawing: ChangeCaseDrawings['drawings'][number]; destination: DrawingDestination | null };
+type DrawingSortReply = {
+  product: string;
+  sketch: string;
+  part: string | null;
+  source: string | null;
+  rows: DrawingSortRow[];
 };
-type DrawingSortReply = { product: string; sketch: string; part: string | null; rows: DrawingSortRow[] };
 
 /** Lists every old drawing of a page change with the sub-part or switch it was sorted to, or as not sorted yet. */
 @Component({
@@ -49,12 +53,22 @@ export class DrawingSortListComponent {
     () => `/api/drawing-sort?product=${encodeURIComponent(this.product())}&sketch=${encodeURIComponent(this.sketch())}`,
   );
 
-  protected rows = computed(() => {
+  private current = computed(() => {
     const reply = this.reply.hasValue() ? this.reply.value() : null;
 
-    return reply && reply.product === this.product() && reply.sketch === this.sketch()
-      ? reply.rows.map((row) => ({ ...row, text: destinationTextOf(row.destination) }))
-      : null;
+    return reply && reply.product === this.product() && reply.sketch === this.sketch() ? reply : null;
+  });
+
+  protected rows = computed(
+    () => this.current()?.rows.map((row) => ({ ...row, text: destinationTextOf(row.destination) })) ?? null,
+  );
+
+  /** The drawings of the change once the reply is in (none when it failed), undefined while it loads. */
+  public drawings = computed((): ChangeCaseDrawings | undefined => {
+    const reply = this.current();
+
+    if (reply) return { source: reply.source, drawings: reply.rows.map(({ drawing }) => drawing) };
+    return this.reply.error() ? { source: null, drawings: [] } : undefined;
   });
 
   constructor() {
