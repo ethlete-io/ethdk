@@ -1028,9 +1028,11 @@ test('a discarded sub-sketch reaches wait and open as one line to redraw the par
     "If the reason keeps the part's job, name that job in a few words (for example: search), run node " +
     `${script} lookup --product tomflix <job words> and propose the SDK control it finds; never a new part, a ` +
     'text link or plain text. If the reason drops the job, propose the parent without it. Before you draw, put ' +
-    `the proposal where Tom sees it in Studio: run node ${script} describe --product tomflix --sketch ${sketch} ` +
-    '--direction b --description "<the proposal>" --cost "<what building it takes>", both in the user\'s ' +
-    'language. Then redraw the parent as proposed.';
+    'the proposal where Tom sees it in Studio: run this one command on its own, never chained with another ' +
+    `command: node ${script} describe --product tomflix --sketch ${sketch} --direction b --description "<the ` +
+    'proposal, at most 200 characters>" --cost "<what building it takes, at most 100 characters>", both in the ' +
+    "user's language. Then redraw the parent as proposed: change only what the discard touches and keep the rest " +
+    'of the picked direction b as it is.';
   assert.ok(woken.stdout.split('\n').includes(line), woken.stdout);
 
   const once = run(project, 'wait', '--once', '--product', product);
@@ -1065,6 +1067,74 @@ test('a discard lets the agent name the job to look up, or drop it, for any part
     assert.match(line, /If the reason drops the job, propose the parent without it\./u);
     assert.doesNotMatch(line, /icon-button|before you create a new part/u);
   }
+});
+
+test('the discard line of the f9r run hands the one describe command, its limits and keeps the rest', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const write = writeFileMaking;
+  const parent = 'components-catalog-bar';
+  succeeds(project, 'create', '--product', product, '--layer', 'components', '--name', 'catalog-bar');
+  assert.deepEqual(pickDirection({ designRoot, product, sketch: parent, direction: 'a', write }), { ok: true });
+  succeeds(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'components',
+    '--name',
+    'search-capsule',
+    '--parent',
+    parent,
+  );
+  const reason = 'Ich will gar keine Kapsel, nur eine Lupe.';
+  assert.deepEqual(discardSketch({ designRoot, product, sketch: 'components-search-capsule', reason, write }), {
+    ok: true,
+  });
+
+  const once = run(project, 'wait', '--once', '--product', product);
+  assert.equal(once.status, 0, once.stderr);
+  const line =
+    once.stdout
+      .split('\n')
+      .find((text) => text.startsWith(`Discarded components/search-capsule of tomflix/${parent}`)) ?? '';
+  assert.ok(
+    line.includes(
+      'run this one command on its own, never chained with another command: ' +
+        `node ${script} describe --product tomflix --sketch ${parent} --direction a ` +
+        '--description "<the proposal, at most 200 characters>" ' +
+        '--cost "<what building it takes, at most 100 characters>"',
+    ),
+    line,
+  );
+  assert.ok(
+    line.endsWith(
+      'Then redraw the parent as proposed: change only what the discard touches and keep the rest of the picked ' +
+        'direction a as it is.',
+    ),
+    line,
+  );
+});
+
+test('the three-directions line of a sub-sketch names the sketch folder', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const write = writeFileMaking;
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
+  succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'play-button', '--parent', sketch);
+  assert.deepEqual(
+    chooseSubSketchMode({ designRoot, product, sketch: 'elements-play-button', mode: 'three-directions', write }),
+    { ok: true },
+  );
+  importChildrenInParent(designRoot, 'b', ['play-button']);
+  const folder = sketchDirOf(designRoot, product, 'elements-play-button');
+  const work = succeeds(project, 'open', '--product', product);
+  assert.ok(
+    work.includes(
+      'Sub-sketch tomflix/elements-play-button mode three-directions: draw a, b, c as clearly different ' +
+        `directions, each in its folder in ${folder}, `,
+    ),
+    work,
+  );
 });
 
 function seedSdkPart(t, { base = '@ethlete/components' } = {}) {

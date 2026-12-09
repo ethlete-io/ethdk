@@ -85,6 +85,9 @@ import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.m
 /** @typedef {{ designRoot: string; project?: string; product: string; sketch: string; blocks?: string }} ReadyOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; direction?: string; description?: string; cost?: string }} DescribeOptions */
 
+const DESCRIPTION_MAX = 200;
+const COST_MAX = 100;
+
 const SWITCHES_EXPORT_TEXT =
   "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
   '(keys are its real inputs; colour is never a switch, it comes from the theme).';
@@ -1150,12 +1153,13 @@ function addSketchWork(work, designRoot, name, sketch) {
             `${SWITCHES_EXPORT_TEXT} ` +
             'Studio shows one switch per key; ready refuses while a combination fails to render. ' +
             readyStepOf(dir, json, name, sketch)
-        : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions ` +
-            `in the parent's look (${board ? `a ${start}; the others start as` : 'each starts as'} a copy of a) ` +
+        : `Sub-sketch ${label} mode three-directions: draw ${keys.join(', ')} as clearly different directions, ` +
+            `each in its folder in ${dir}, in the parent's look (${board ? `a ${start}; the others start as` : 'each starts as'} a copy of a) ` +
             'and run describe for each; then flow 01 rounds as notes arrive.',
     );
   }
 
+  const picked = json.direction?.variant ?? '<key>';
   if (json.status !== 'ready')
     for (const { name: part, reason, at } of json.discarded ?? [])
       work.set(
@@ -1164,9 +1168,12 @@ function addSketchWork(work, designRoot, name, sketch) {
           `job in a few words (for example: search), run node ${scriptPath} lookup --product ${name} <job words> ` +
           'and propose the SDK control it finds; never a new part, a text link or plain text. If the reason drops ' +
           'the job, propose the parent without it. Before you draw, put the proposal where Tom sees it in Studio: ' +
-          `run node ${scriptPath} describe --product ${name} --sketch ${sketch} --direction ` +
-          `${json.direction?.variant ?? '<key>'} --description "<the proposal>" --cost "<what building it takes>", ` +
-          "both in the user's language. Then redraw the parent as proposed.",
+          'run this one command on its own, never chained with another command: ' +
+          `node ${scriptPath} describe --product ${name} --sketch ${sketch} --direction ${picked} ` +
+          `--description "<the proposal, at most ${DESCRIPTION_MAX} characters>" ` +
+          `--cost "<what building it takes, at most ${COST_MAX} characters>", both in the user's language. ` +
+          'Then redraw the parent as proposed: change only what the discard touches and keep the rest of the ' +
+          `picked direction ${picked} as it is.`,
       );
 
   if (json.direction && json.blocks?.length && !json.parent && !json.change) {
@@ -1425,8 +1432,8 @@ async function describeDirection({ designRoot, product, sketch, direction, descr
   const keys = directionKeysOf(dirname(file), json);
   if (!direction || !keys.includes(direction))
     throw new Error(`--direction needs a direction of ${label}: ${keys.join(', ')}.`);
-  const text = describedText('description', description, 200);
-  const effort = describedText('cost', cost, 100);
+  const text = describedText('description', description, DESCRIPTION_MAX);
+  const effort = describedText('cost', cost, COST_MAX);
 
   const info = json.variantInfo?.[direction] ?? { round: roundOf(json, direction) };
   writeJson(file, {
