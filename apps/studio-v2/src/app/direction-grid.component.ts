@@ -79,10 +79,12 @@ export const ALONE_COLUMN: GridColumn = { key: 'allein', label: 'allein', width:
             [everyInstance]="!!direction.piece"
             [frameWidth]="column.width"
             [frameHeight]="column.height ?? null"
-            [picked]="picked() === row.key"
+            [picked]="picked() === row.key || widthPicks()[column.key] === row.key"
+            [pickable]="widthPickable()"
             [notes]="notesOf(row.key, column.key)"
             [attr.data-width]="column.key"
             (note)="note.emit({ key: row.key, width: column.key, note: $event })"
+            (choose)="chooseWidth.emit({ key: row.key, width: column.key })"
             notable
             headless
           />
@@ -107,7 +109,11 @@ export class DirectionGridComponent {
   public notes = input<NoteSummary[]>([]);
   public picked = input<string | null>(null);
   public pickable = input(false);
+  /** The direction picked per width column; a cell is picked for its width alone. */
+  public widthPicks = input<Record<string, string>>({});
+  public widthPickable = input(false);
   public choose = output<string>();
+  public chooseWidth = output<{ key: string; width: string }>();
   public note = output<{ key: string; width: string | null; note: DirectionNote }>();
 
   protected readonly ALONE_KEY = ALONE_COLUMN.key;

@@ -1087,6 +1087,24 @@ function hostSwapTextOf(label, target, { entry, importPath }) {
 }
 
 /**
+ * @param {string} label
+ * @param {string} round
+ * @param {string} dir
+ * @param {SketchJson} json
+ * @param {Record<string, string> | undefined} widths
+ */
+function combineTextOf(label, round, dir, json, widths) {
+  const key = directionKeysOf(dir, json).find((candidate) => roundOf(json, candidate) === round);
+  if (!widths || !key) return '';
+  const picks = Object.entries(widths).map(([width, pick]) => `${width} from ${pick} (${join(dir, pick)})`);
+  return (
+    ` Combine ${label} ${round}: make direction ${key} from the user's picks per width, ${picks.join(', ')}; ` +
+    `${key} starts as a copy of ${json.variantInfo?.[key]?.from}. ` +
+    `Keep one page: draw ${key} for every width with container queries, and follow the notes.`
+  );
+}
+
+/**
  * @param {Map<string, string>} work
  * @param {string} designRoot
  * @param {string} name
@@ -1114,7 +1132,8 @@ function addSketchWork(work, designRoot, name, sketch) {
     const notes = request.comments.map((id) => `${id} ${JSON.stringify(texts.get(id) ?? '')}`);
     work.set(
       `round ${label} ${round} ${request.requestedAt}`,
-      `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}`,
+      `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}` +
+        combineTextOf(label, round, dir, json, request.widths),
     );
   }
 

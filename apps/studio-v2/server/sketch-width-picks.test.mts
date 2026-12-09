@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  designRootOf,
+  emptyDirectionSource,
+  pickDirection,
+  readJson,
+  type SketchJson,
+  sketchDirOf,
+  startRound,
+  writeFileMaking,
+} from './sketch-actions.mts';
+
+const fixture = fileURLToPath(new URL('../e2e/fixture-project/', import.meta.url));
+const product = 'tomflix';
+const sketch = 'pages-width-picks';
+const write = writeFileMaking;
+
+const pageSketch = (context: { after: (fn: () => void) => void }, presets?: Record<string, object>) => {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-width-picks-')));
+  context.after(() => rmSync(project, { recursive: true, force: true }));
+  cpSync(fixture, project, { recursive: true });
+  const designRoot = designRootOf(project);
+  const dir = sketchDirOf(designRoot, product, sketch);
+  const json: SketchJson = {
+    target: 'pages/width-picks',
+    status: 'in progress',
+    brief: 'Die Startseite',
+    rounds: [{ key: 'r1' }, { key: 'r2' }],
+    variantInfo: {
+      g: { round: 'r1' },
+      h: { round: 'r1' },
+      i: { round: 'r1' },
+      j: { round: 'r2', from: 'g' },
+      k: { round: 'r2', from: 'h' },
+      l: { round: 'r2', from: 'i' },
+    },
+    picks: { r1: 'g' },
+  };
+
+  if (presets) write(join(designRoot, 'config.json'), JSON.stringify({ products: { [product]: { presets } } }));
+  write(join(dir, 'sketch.json'), JSON.stringify(json));
+  for (const key of ['g', 'h', 'i', 'j', 'k', 'l'])
+    write(join(dir, key, 'direction.component.ts'), emptyDirectionSource(`et-variant-width-picks-${key}`));
+
+  return { designRoot, file: join(dir, 'sketch.json') };
+};
+
+const pick = (designRoot: string, direction: string, width?: string) =>
+  pickDirection({ designRoot, product, sketch, direction, ...(width ? { width } : {}), write });
+
+test('a pick per width plus a note starts one direction that combines the picks', (context) => {
+  const { designRoot, file } = pageSketch(context);
+
+  assert.deepEqual(pick(designRoot, 'j', 'desktop'), { ok: true });
+  assert.deepEqual(startRound({ designRoot, product, sketch, note: 'Plakat im Hochformat', write }), {
+    ok: false,
+    reason: 'Erst für jede Breite eine Richtung wählen.',
+  });
+  assert.deepEqual(pick(designRoot, 'h', 'phone'), { ok: true });
+  assert.equal(readJson<SketchJson>(file).direction, undefined);
+  assert.deepEqual(startRound({ designRoot, product, sketch, note: 'Plakat im Hochformat', write }), { ok: true });
+
+  const json = readJson<SketchJson>(file);
+  assert.deepEqual(json.rounds?.at(-1)?.key, 'r3');
+  assert.deepEqual(
+    Object.entries(json.variantInfo ?? {})
+      .filter(([, info]) => info.round === 'r3')
+      .map(([key, info]) => [key, info.from]),
+    [['a', 'j']],
+  );
+  assert.deepEqual(json.roundRequest?.widths, { phone: 'h', desktop: 'j' });
+  assert.equal(json.widthPicks, undefined);
+});
+
+test('a whole pick replaces the picks per width, and one width keeps the single pick', (context) => {
+  const { designRoot, file } = pageSketch(context);
+
+  assert.deepEqual(pick(designRoot, 'h', 'phone'), { ok: true });
+  assert.deepEqual(pick(designRoot, 'k'), { ok: true });
+  assert.equal(readJson<SketchJson>(file).widthPicks, undefined);
+  assert.equal(readJson<SketchJson>(file).direction?.variant, 'k');
+
+  const single = pageSketch(context, { desktop: { width: 1440, height: 900 } });
+  assert.deepEqual(
+    pickDirection({ designRoot: single.designRoot, product, sketch, direction: 'j', width: 'desktop', write }),
+    {
+      ok: false,
+      reason: 'Nur eine Seite in mehreren Breiten wird je Breite gewählt.',
+    },
+  );
+});

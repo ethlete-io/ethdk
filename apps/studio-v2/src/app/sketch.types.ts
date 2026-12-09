@@ -47,6 +47,8 @@ export type SketchSummary = {
   containers: { user: string; width: number | null }[];
   picked: string | null;
   picks: Record<string, string>;
+  /** The direction picked per product width of a page, keyed by width name. */
+  widthPicks: Record<string, string>;
   merges: string | null;
   scope: SketchScope | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;

@@ -95,6 +95,7 @@ export type SketchSummary = {
   containers: { user: string; width: number | null }[];
   picked: string | null;
   picks: Record<string, string>;
+  widthPicks: Record<string, string>;
   merges: string | null;
   scope: SketchScope | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
@@ -284,6 +285,7 @@ const sketchesOf = (
       containers: json.change?.containers ?? [],
       picked: json.direction?.variant ?? null,
       picks: roundPicksOf(json),
+      widthPicks: json.widthPicks ?? {},
       merges: mergedDirectionOf(sketchRoot, json) ?? null,
       scope: json.scope ?? null,
       parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
@@ -730,8 +732,15 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       );
     });
     action('/api/round', ({ product, sketch }) => startRound({ designRoot: rootOf(product), product, sketch, write }));
-    action('/api/pick', ({ product, sketch, direction }) =>
-      pickDirection({ designRoot: rootOf(product), product, sketch, direction: direction ?? '', write }),
+    action('/api/pick', ({ product, sketch, direction, width }) =>
+      pickDirection({
+        designRoot: rootOf(product),
+        product,
+        sketch,
+        direction: direction ?? '',
+        ...(width ? { width } : {}),
+        write,
+      }),
     );
     action('/api/sub-sketch-mode', ({ product, sketch, mode }) =>
       chooseSubSketchMode({ designRoot: rootOf(product), product, sketch, mode: mode ?? '', write }),

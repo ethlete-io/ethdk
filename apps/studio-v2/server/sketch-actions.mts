@@ -14,6 +14,7 @@ import { join, relative, resolve } from 'node:path';
 import { changeSkipsModeChoice, mergedPartUsersOf, partImportPathOf } from './merged-parts.mts';
 import { writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
+import { productWidthsOf } from './product-widths.mts';
 import type { SketchScope } from '../src/app/sketch.types.ts';
 
 export type SketchJson = {
@@ -29,8 +30,11 @@ export type SketchJson = {
   direction?: { variant: string; decidedAt: string };
   /** The direction picked in each round a later round followed; the last round's pick is `direction`. */
   picks?: Record<string, string>;
+  /** The direction picked per product width of a page, keyed by width name; a whole pick in `direction` clears it. */
+  widthPicks?: Record<string, string>;
   blocks?: string[];
-  roundRequest?: { requestedAt: string; comments: string[] };
+  /** `widths`: the picks per width the round's one direction combines. */
+  roundRequest?: { requestedAt: string; comments: string[]; widths?: Record<string, string> };
   parent?: { sketch: string; direction: string };
   mode?: SubSketchMode;
   change?: { part: string; notes: string[]; containers?: { user: string; width: number | null }[] };
@@ -462,6 +466,11 @@ export const startRound = (options: {
 
   if (options.from?.some((source) => !keys.includes(source))) return refuse('Diese Richtung gibt es nicht.');
 
+  const { widthPicks } = found.json;
+  const pickedWidths = widthPicks ? productWidthsOf(options.designRoot, options.product) : [];
+
+  if (pickedWidths.some(({ name }) => !widthPicks?.[name])) return refuse('Erst für jede Breite eine Richtung wählen.');
+
   if (options.note !== undefined) {
     const { designRoot, product, sketch, write } = options;
     const on = { round: lastRoundOf(found.json) };
@@ -470,21 +479,29 @@ export const startRound = (options: {
     if (!written.ok) return written;
   }
 
-  const { json, file } = found;
+  const { file } = found;
+  const json = { ...found.json, widthPicks: undefined };
   const notes = openNotesOf(options.designRoot, options.product, json);
 
   if (notes.length === 0) return refuse('Eine neue Runde braucht eine Notiz.');
 
+  const widths = Object.fromEntries(pickedWidths.map(({ name }) => [name, widthPicks?.[name] as string]));
+  const widest = pickedWidths.reduce<(typeof pickedWidths)[number] | undefined>(
+    (wide, entry) => (!wide || entry.width > wide.width ? entry : wide),
+    undefined,
+  );
   const pick = json.change && json.mode === 'work-out' ? json.direction?.variant : undefined;
-  const sources = options.from?.length
-    ? options.from
-    : pick
-      ? [pick]
-      : roundSourcesOf(
-          json,
-          keys,
-          notes.map(({ note }) => note),
-        );
+  const sources = widest
+    ? [widths[widest.name] as string]
+    : options.from?.length
+      ? options.from
+      : pick
+        ? [pick]
+        : roundSourcesOf(
+            json,
+            keys,
+            notes.map(({ note }) => note),
+          );
 
   if (sources.some((source) => !keys.includes(source))) return refuse('Diese Richtung gibt es nicht.');
 
@@ -494,9 +511,8 @@ export const startRound = (options: {
   const free = 'abcdefghijklmnopqrstuvwxyz'.split('').filter((key) => !keys.includes(key));
   const lastRoundSize = keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).length;
   const holdsRoundNote = notes.some(({ note }) => Boolean(note.sketch?.round));
-  const count = pick
-    ? sources.length
-    : Math.max(sources.length, lastRoundSize, holdsRoundNote ? minRoundDirections : 0);
+  const count =
+    pick || widest ? sources.length : Math.max(sources.length, lastRoundSize, holdsRoundNote ? minRoundDirections : 0);
 
   if (free.length < count) return refuse('Dieser Sketch hat keinen Platz für weitere Richtungen.');
 
@@ -544,7 +560,11 @@ export const startRound = (options: {
         ]),
       ),
     },
-    roundRequest: { requestedAt: new Date().toISOString(), comments: notes.map(({ id }) => id) },
+    roundRequest: {
+      requestedAt: new Date().toISOString(),
+      comments: notes.map(({ id }) => id),
+      ...(widest ? { widths } : {}),
+    },
   };
 
   options.write(file, jsonText(next));
@@ -555,12 +575,15 @@ export const startRound = (options: {
 /**
  * Records the direction the user picked; only a direction of the last round can be picked, and nothing merges yet. A
  * pick among the three directions of a change to a part other merged parts use starts the work-out of that direction.
+ * With `width`, a page in several widths records the direction for that width alone, from any round, in place of a
+ * whole pick; the next round combines the picks of every width into one direction.
  */
 export const pickDirection = (options: {
   designRoot: string;
   product: string;
   sketch: string;
   direction: string;
+  width?: string;
   write: OwnWrite;
 }): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
@@ -571,9 +594,29 @@ export const pickDirection = (options: {
   const keys = directionKeysOf(sketchDirOf(options.designRoot, options.product, options.sketch), json);
 
   if (!keys.includes(options.direction)) return refuse('Diese Richtung gibt es nicht.');
+
+  if (options.width !== undefined) {
+    const widths = json.target?.startsWith('pages/') ? productWidthsOf(options.designRoot, options.product) : [];
+
+    if (widths.length < 2) return refuse('Nur eine Seite in mehreren Breiten wird je Breite gewählt.');
+    if (!widths.some(({ name }) => name === options.width)) return refuse('Diese Breite gibt es nicht.');
+
+    options.write(
+      file,
+      jsonText({
+        ...json,
+        direction: undefined,
+        widthPicks: { ...json.widthPicks, [options.width]: options.direction },
+      }),
+    );
+
+    return { ok: true };
+  }
+
   if (roundOf(json, options.direction) !== lastRoundOf(json))
     return refuse('Nur eine Richtung der letzten Runde kann gewählt werden.');
 
+  const whole = { ...json, widthPicks: undefined };
   const direction = { variant: options.direction, decidedAt: new Date().toISOString() };
   const worksOut =
     json.change &&
@@ -582,7 +625,7 @@ export const pickDirection = (options: {
 
   options.write(
     file,
-    jsonText(worksOut ? { ...json, direction, mode: 'work-out', status: 'in progress' } : { ...json, direction }),
+    jsonText(worksOut ? { ...whole, direction, mode: 'work-out', status: 'in progress' } : { ...whole, direction }),
   );
 
   return { ok: true };

@@ -108,8 +108,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
             >
               <div class="flex items-center gap-space-3">
                 <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ sketch.target ?? sketch.id }}</h2>
+                @let widthPicks = widthPicksOf(sketch);
                 <button
-                  [disabled]="!sketch.notes.length"
+                  [disabled]="!sketch.notes.length || (widthPicks.length && !widthPicks.every((entry) => entry.key))"
                   (click)="startRound(sketch)"
                   et-button
                   type="button"
@@ -117,8 +118,16 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   variant="outline"
                   color="surface"
                 >
-                  Neue Runde
+                  {{ widthPicks.length ? 'Aus den Wahlen eine Richtung' : 'Neue Runde' }}
                 </button>
+                @if (widthPicks.length) {
+                  <p class="m-0 text-ui-sm text-et-surface-text-muted" data-width-picks>
+                    Wahl je Breite:
+                    @for (entry of widthPicks; track entry.width) {
+                      {{ entry.width }} {{ entry.key ?? '-' }}{{ $last ? '' : ',' }}
+                    }
+                  </p>
+                }
                 <button [disabled]="!mergeable(sketch)" (click)="merge(sketch)" et-button type="button" size="sm">
                   Mergen
                 </button>
@@ -283,12 +292,15 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       [sketchKey]="sketch.product + '/' + sketch.id"
                       [notes]="sketch.notes"
                       [picked]="sketch.picks[round.key] ?? null"
+                      [widthPicks]="sketch.widthPicks"
+                      [widthPickable]="!sketch.change"
                       [pickable]="
                         last &&
                         (!sketch.change || sketch.mode === 'three-directions') &&
                         !(skipped.length && round.key === sketch.rounds[0]?.key)
                       "
                       (choose)="pick(sketch, $event)"
+                      (chooseWidth)="pickWidth(sketch, $event)"
                       (note)="
                         writeNote(sketch, {
                           direction: $event.key,
@@ -825,6 +837,16 @@ export class AppComponent {
 
   protected pick(sketch: SketchSummary, direction: string) {
     this.act({ url: '/api/pick', sketch, body: { direction } });
+  }
+
+  protected pickWidth(sketch: SketchSummary, pick: { key: string; width: string }) {
+    this.act({ url: '/api/pick', sketch, body: { direction: pick.key, width: pick.width } });
+  }
+
+  protected widthPicksOf(sketch: SketchSummary) {
+    return Object.keys(sketch.widthPicks).length
+      ? sketch.widths.map(({ name }) => ({ width: name, key: sketch.widthPicks[name] ?? null }))
+      : [];
   }
 
   protected chooseMode(sketch: SketchSummary, mode: NonNullable<SketchSummary['mode']>) {
