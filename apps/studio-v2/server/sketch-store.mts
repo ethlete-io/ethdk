@@ -638,21 +638,25 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
    * No design file takes Vite's HMR path: a direction module has no importer, so Vite would reload the page for it.
    * The cell of a changed direction re-imports it on the event instead.
    */
-  resolveId(id, importer, options) {
-    if (id.startsWith('@design-sdk/')) {
-      const rebuild = rebuildPreviewOf(projectRoot, sdkRoot, importer);
-      if (rebuild && id === sdkImportPathOf(rebuild.target)) return rebuild.afterEntry;
-    }
-    const sketchPart = sketchPartOf(designRootOf(projectRoot), id, importer);
+  resolveId: {
+    // Must run before Vite's resolver: the product's editor tsconfig.json maps @design/* to one fixed direction.
+    order: 'pre',
+    handler(id, importer, options) {
+      if (id.startsWith('@design-sdk/')) {
+        const rebuild = rebuildPreviewOf(projectRoot, sdkRoot, importer);
+        if (rebuild && id === sdkImportPathOf(rebuild.target)) return rebuild.afterEntry;
+      }
+      const sketchPart = sketchPartOf(designRootOf(projectRoot), id, importer);
 
-    // The dependency scan cannot load an id with a query; a failed scan reloads every open cell mid-import.
-    if (sketchPart && (options as { scan?: boolean } | undefined)?.scan) return sketchPart.file;
-    if (sketchPart) return `${sketchPart.file}?studio-v=${Math.trunc(statSync(sketchPart.file).mtimeMs)}&lang.ts`;
+      // The dependency scan cannot load an id with a query; a failed scan reloads every open cell mid-import.
+      if (sketchPart && (options as { scan?: boolean } | undefined)?.scan) return sketchPart.file;
+      if (sketchPart) return `${sketchPart.file}?studio-v=${Math.trunc(statSync(sketchPart.file).mtimeMs)}&lang.ts`;
 
-    return (
-      mergedPartFileOf(designRootOf(projectRoot), id, importer) ??
-      (sdkRoot ? mergedSdkFileOf(join(designRootOf(sdkRoot), SDK_PRODUCT, SDK_MERGED_DIR), id) : null)
-    );
+      return (
+        mergedPartFileOf(designRootOf(projectRoot), id, importer) ??
+        (sdkRoot ? mergedSdkFileOf(join(designRootOf(sdkRoot), SDK_PRODUCT, SDK_MERGED_DIR), id) : null)
+      );
+    },
   },
   hotUpdate: {
     order: 'post',

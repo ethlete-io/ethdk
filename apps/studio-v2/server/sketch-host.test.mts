@@ -122,11 +122,9 @@ test("the dependency scan reads a parent's unmerged child as a plain file, witho
   );
   write(childEntry, emptyDirectionSource('et-variant-tomflix-components-search-capsule-a'));
 
-  const resolveId = sketchStore(project).resolveId as (
-    id: string,
-    importer: string,
-    options: { scan?: boolean },
-  ) => string | null;
+  const { handler: resolveId } = sketchStore(project).resolveId as {
+    handler: (id: string, importer: string, options: { scan?: boolean }) => string | null;
+  };
   const scanned = resolveId('@design/components/search-capsule', parentEntry, { scan: true });
   const served = resolveId('@design/components/search-capsule', parentEntry, {});
   rmSync(project, { recursive: true, force: true });
