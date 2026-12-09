@@ -315,10 +315,10 @@ export class DirectionCellComponent {
       const fixedValues: SwitchValues = { ...(interaction ? { interaction } : {}), ...fixed };
 
       if (loaded?.switchTypes && fixed) return fixedValues;
-      if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
-      if (loaded && fixed) return inputsOnly(loaded.type, fixedValues);
       if (loaded?.switchTypes && this.host()?.parent)
         return startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded, loaded.ownType));
+      if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
+      if (loaded && fixed) return inputsOnly(loaded.type, fixedValues);
 
       return loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {};
     },
