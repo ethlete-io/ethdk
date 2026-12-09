@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import type { Locator, Page } from 'playwright';
 import type { RebuildVerdictEntry } from '../src/app/part-cases.types.ts';
 import { type Pixels, pixelsOfPng, samePixels } from './picture-compare.mts';
-import { sketchDirOf, writeFileMaking } from './sketch-actions.mts';
+import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
 
 type RunningStudio = { url: string; pid: number };
@@ -94,11 +94,23 @@ export const cellPicturesOf = async (
     mkdirSync(folder, { recursive: true });
 
     for (const direction of directions) {
-      const frame = page
+      const cell = page
         .locator(`section[data-round] et-direction-cell[data-direction="${direction}"]:not([data-change-before])`)
-        .last()
-        .locator('[data-sk-frame]');
-      await frame.locator('[data-direction-root] > :not(style), [role="alert"], p').first().waitFor({ timeout: 60000 });
+        .last();
+      const frame = cell.locator('[data-sk-frame]');
+      const rendered = frame.locator('[data-direction-root] > :not(style), [role="alert"], p').first();
+      const folded = page.locator('section[data-round] details[data-unchosen]:not([open]) > summary').filter({
+        hasText: new RegExp(`^(?:[a-z], )*${direction}(?:, [a-z])* nicht gewählt$`, 'u'),
+      });
+      const entry = join(sketchDir, direction, DIRECTION_ENTRY);
+      const selector = directionSelectorOf(product, sketch, direction);
+      const blank = cell.filter({ has: page.locator(`[data-direction-root] > ${selector}:empty`) });
+      const unavailable =
+        existsSync(entry) && readFileSync(entry, 'utf8') === emptyDirectionSource(selector) ? folded.or(blank) : folded;
+
+      await rendered.or(unavailable).first().waitFor({ timeout: 60000 });
+      if (!(await rendered.isVisible())) throw new Error(`Direction ${direction} has no visible drawing`);
+
       await page.evaluate('document.fonts.ready');
       await page.waitForTimeout(300);
       const hidden = await frame.evaluate((element) => {
