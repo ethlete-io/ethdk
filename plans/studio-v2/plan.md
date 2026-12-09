@@ -41,6 +41,9 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 - The agent tool is a script path in the SDK checkout (`node /home/tom/dev/ethlete-sdk/apps/studio-v2/agent/sketch-agent.mjs`), written into the consumer's AGENTS.md; it works only on this machine (Tom, 08.12.).
 - Flow 09 step 6: after a merge, the discard reason goes into the part's description (prototype small text).
+- tomflix pages/start, desktop direction a and combined d: the hero title "Die letzte Fahrt" overlaps the rating chip and the meta line (agent output, f5dv, 09.12.).
+- The page agent's editor shows "Cannot find module" for the three `@design/*` imports; ready does not complain (f5dv, 09.12.; maybe the same cause as the missing `@design-system` path in sketch-typecheck.mts, f7c4).
+- Rebuild round grid: each direction's text and "Aufwand" repeat in every scope row; once per column would do (f7c4 shot, 09.12.).
 - Device simulation for a page (Tom 08.12., later): a real device frame and browser, for example iOS Safari on a
   foldable phone, outer and inner screen, portrait and landscape.
 - Suspect, not reproduced in 8 cases (s5h, 08.12.): on tomflix-flow the typography cells kept system fonts after an edit to a ready direction until a hard reload. Reopen when Tom sees it again.
