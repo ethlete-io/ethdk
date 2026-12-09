@@ -280,6 +280,17 @@ const playFlow = async (page) => {
   expect(keptPick, `after Neue Runde, round 1 of ${childTarget} still shows b gewählt`);
   if (shots) await page.screenshot({ path: `${shots}-new-round.png` });
 
+  const parentCell = page.locator('et-direction-cell[data-direction="a"]');
+  const parentCapsule = parentCell.locator('[data-direction-root] header.catalog-bar .search-capsule');
+  await page.reload();
+  await openSketch(page, parentTarget);
+  expect(
+    await waitFor(async () => (await parentCapsule.count()) === 1, 'the reloaded parent draws the capsule').catch(
+      () => false,
+    ),
+    `after a reload the parent's cell a draws ${childTarget}`,
+  );
+  await openSketch(page, childTarget);
   const dialog = page.locator('[data-discard-dialog]');
   expect(!(await dialog.isVisible()), 'the discard dialog stays closed until Tom asks for it');
   await page.locator('[data-discard]').click();
@@ -321,6 +332,16 @@ const playFlow = async (page) => {
   );
   await waitFor(async () => !(await treeLabels(page)).includes(childTarget), `the tree no longer lists ${childTarget}`);
   expect(true, `the tree no longer lists ${childTarget}`);
+  const discardedRender = () => Promise.all([parentCapsule.count(), parentCell.locator('[role="alert"]').count()]);
+  const dropped = await waitFor(
+    async () => (await discardedRender()).join() === '0,1',
+    `the parent's cell a drops ${childTarget}`,
+  ).catch(() => false);
+  expect(
+    dropped,
+    `right after the discard the parent's cell a no longer draws ${childTarget} and shows its missing import ` +
+      `(${await discardedRender()})`,
+  );
   if (shots) await page.screenshot({ path: `${shots}-parent.png` });
 
   const work = agent('wait', '--once', '--product', product);
@@ -331,7 +352,8 @@ const playFlow = async (page) => {
     work.status === 0 &&
       !!discardedLine &&
       discardedLine.includes(JSON.stringify(openNote)) &&
-      discardedLine.includes('If the reason drops the job, redraw the parent without it.') &&
+      discardedLine.includes('If the reason drops the job, propose the parent without it.') &&
+      discardedLine.includes(`describe --product ${product} --sketch ${parentSketch} --direction a `) &&
       discardedLine.includes(`lookup --product ${product} <job words>`),
     `wait --once prints the discarded line ${discardedLine ?? work.stdout}`,
   );

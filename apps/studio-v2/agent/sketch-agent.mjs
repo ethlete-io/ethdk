@@ -1139,10 +1139,12 @@ function addSketchWork(work, designRoot, name, sketch) {
       work.set(
         `discarded ${label} ${part} ${at}`,
         `Discarded ${part} of ${label}: ${JSON.stringify(reason)}. If the reason keeps the part's job, name that ` +
-          `job in a few words (for example: search), run node ${scriptPath} lookup --product ${name} <job words>, ` +
-          'and propose the SDK control it finds before you draw; never a new part, a text link or plain text. Then ' +
-          'redraw the parent with that control in its place. If the reason drops the job, redraw the parent ' +
-          'without it.',
+          `job in a few words (for example: search), run node ${scriptPath} lookup --product ${name} <job words> ` +
+          'and propose the SDK control it finds; never a new part, a text link or plain text. If the reason drops ' +
+          'the job, propose the parent without it. Before you draw, put the proposal where Tom sees it in Studio: ' +
+          `run node ${scriptPath} describe --product ${name} --sketch ${sketch} --direction ` +
+          `${json.direction?.variant ?? '<key>'} --description "<the proposal>" --cost "<what building it takes>", ` +
+          "both in the user's language. Then redraw the parent as proposed.",
       );
 
   if (json.direction && json.blocks?.length && !json.parent && !json.change) {

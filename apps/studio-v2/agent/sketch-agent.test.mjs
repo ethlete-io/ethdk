@@ -995,9 +995,11 @@ test('a discarded sub-sketch reaches wait and open as one line to redraw the par
   const line =
     'Discarded elements/search-capsule of tomflix/elements-kopfleiste: "Ich will gar keine Kapsel.". ' +
     "If the reason keeps the part's job, name that job in a few words (for example: search), run node " +
-    `${script} lookup --product tomflix <job words>, and propose the SDK control it finds before you draw; ` +
-    'never a new part, a text link or plain text. Then redraw the parent with that control in its place. If the ' +
-    'reason drops the job, redraw the parent without it.';
+    `${script} lookup --product tomflix <job words> and propose the SDK control it finds; never a new part, a ` +
+    'text link or plain text. If the reason drops the job, propose the parent without it. Before you draw, put ' +
+    `the proposal where Tom sees it in Studio: run node ${script} describe --product tomflix --sketch ${sketch} ` +
+    '--direction b --description "<the proposal>" --cost "<what building it takes>", both in the user\'s ' +
+    'language. Then redraw the parent as proposed.';
   assert.ok(woken.stdout.split('\n').includes(line), woken.stdout);
 
   const once = run(project, 'wait', '--once', '--product', product);
@@ -1026,9 +1028,10 @@ test('a discard lets the agent name the job to look up, or drop it, for any part
   for (const name of ['search-capsule', 'filter-chip']) {
     const line = once.stdout.split('\n').find((text) => text.startsWith(`Discarded elements/${name}`)) ?? '';
     const lookup = line.indexOf(`lookup --product ${product} <job words>`);
-    assert.ok(lookup > -1 && lookup < line.indexOf('before you draw'), line);
+    const describe = line.indexOf(`describe --product ${product} --sketch ${sketch} --direction b `);
+    assert.ok(lookup > -1 && lookup < describe && describe < line.indexOf('Then redraw the parent'), line);
     assert.match(line, /If the reason keeps the part's job, name that job in a few words/u);
-    assert.match(line, /If the reason drops the job, redraw the parent without it\./u);
+    assert.match(line, /If the reason drops the job, propose the parent without it\./u);
     assert.doesNotMatch(line, /icon-button|before you create a new part/u);
   }
 });
