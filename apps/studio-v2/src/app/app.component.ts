@@ -5,6 +5,7 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
 import { AxisGridComponent } from './axis-grid.component';
 import { AxisPick } from './axis-rows.mjs';
+import { CaseKeeperComponent } from './change/case-keeper.component';
 import { ChangeCasesComponent } from './change/change-cases.component';
 import { DrawingSortListComponent } from './change/drawing-sort-list.component';
 import { UserChangePair, UserChangePairsComponent } from './change/user-change-pairs.component';
@@ -276,6 +277,15 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
               }
             </header>
+            @if (caseKeeperOf(sketch); as kept) {
+              <et-case-keeper
+                [product]="sketch.product"
+                [sketch]="sketch.id"
+                [status]="kept.status"
+                [direction]="kept.direction"
+                [widths]="kept.widths"
+              />
+            }
             @if (sketch.change) {
               <et-drawing-sort-list
                 [product]="sketch.product"
@@ -550,6 +560,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
   encapsulation: ViewEncapsulation.None,
   imports: [
     BUTTON_IMPORTS,
+    CaseKeeperComponent,
     ChangeCasesComponent,
     DrawingSortListComponent,
     UserChangePairsComponent,
@@ -962,6 +973,14 @@ export class AppComponent {
       columns: [...widthColumnsOf(sketch.widths), ...(free ? [FREE_COLUMN] : [])],
       free: free?.key ?? null,
     };
+  }
+
+  protected caseKeeperOf(sketch: SketchSummary) {
+    if (sketch.status !== 'ready' && sketch.status !== 'checking') return null;
+
+    const direction = sketch.directions.find((item) => item.key === sketch.merges && item.entry);
+
+    return direction ? { status: sketch.status, direction, widths: sketch.widths.map(({ width }) => width) } : null;
   }
 
   protected pageReviewOf(sketch: SketchSummary) {

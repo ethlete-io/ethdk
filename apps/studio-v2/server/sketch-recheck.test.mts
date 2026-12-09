@@ -1,105 +1,100 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { deflateSync } from 'node:zlib';
 import { tomflixWithGenreChipUsers } from './__fixtures__/tomflix-genre-chip-users.mts';
 import { markUsersChecking } from './sketch-checking.mts';
-import { recheckSketch } from './sketch-recheck.mts';
+import { SKETCH_CASES, takeSketchCases } from './sketch-recheck.mts';
 
-const chunk = (type: string, body: Buffer) => {
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(body.length);
+const BASE = { 'b-narrow': 'chip teal', 'b-wide': 'chip teal' };
 
-  return Buffer.concat([length, Buffer.from(type, 'latin1'), body, Buffer.alloc(4)]);
-};
+const sketchDirOf = (designRoot: string, sketch: string) => join(designRoot, 'tomflix', 'sketches', sketch);
+const sketchJsonOf = (designRoot: string, sketch: string) =>
+  JSON.parse(readFileSync(join(sketchDirOf(designRoot, sketch), 'sketch.json'), 'utf8'));
 
-const pngOf = (red: number) => {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(1, 0);
-  header.writeUInt32BE(1, 4);
-  header[8] = 8;
-  header[9] = 6;
-
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.from([0, red, 0, 0, 255]))),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-};
-
-const CASES = ['b-narrow', 'b-wide'];
-const BEFORE = { 'b-narrow': pngOf(10), 'b-wide': pngOf(10) };
-
-const checkingWatchlist = (t: TestContext) => {
+const checkingWatchlist = (t: TestContext, base: Record<string, string> | null = BASE) => {
   const designRoot = tomflixWithGenreChipUsers(t);
 
+  if (base) assert.deepEqual(takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', base), { kind: 'saved' });
   markUsersChecking(designRoot, 'tomflix', 'components/genre-chip');
 
   return designRoot;
 };
 
-const sketchJsonOf = (designRoot: string, sketch: string) =>
-  JSON.parse(readFileSync(join(designRoot, 'tomflix', 'sketches', sketch, 'sketch.json'), 'utf8'));
+test('a ready sketch saves its case fingerprints as its base', (t) => {
+  const designRoot = tomflixWithGenreChipUsers(t);
 
-test('a checking sketch whose cases render pixel-equal goes back to ready by itself', async (t) => {
+  takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', BASE);
+
+  const saved = JSON.parse(readFileSync(join(sketchDirOf(designRoot, 'pages-watchlist'), SKETCH_CASES), 'utf8'));
+  assert.deepEqual(saved, BASE);
+});
+
+test('a ready sketch with a case that does not render saves no base', (t) => {
+  const designRoot = tomflixWithGenreChipUsers(t);
+
+  const reply = takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', { ...BASE, 'b-wide': null });
+
+  assert.equal(reply.kind, 'ignored');
+  assert.equal(existsSync(join(sketchDirOf(designRoot, 'pages-watchlist'), SKETCH_CASES)), false);
+});
+
+test('a checking sketch whose cases render equal goes back to ready by itself', (t) => {
   const designRoot = checkingWatchlist(t);
 
-  const recheck = await recheckSketch(designRoot, 'tomflix', 'pages-watchlist', {
-    cases: CASES,
-    render: () => pngOf(11),
-    before: BEFORE,
-  });
+  const reply = takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', BASE);
 
-  assert.deepEqual([recheck?.changed, recheck?.unresolved], [[], []]);
+  assert.equal(reply.kind, 'rechecked');
   assert.equal(sketchJsonOf(designRoot, 'pages-watchlist').status, 'ready');
 });
 
-test('a changed case keeps the sketch checking and names the changed case', async (t) => {
+test('a changed case keeps the sketch checking and names the changed case', (t) => {
   const designRoot = checkingWatchlist(t);
 
-  await recheckSketch(designRoot, 'tomflix', 'pages-watchlist', {
-    cases: CASES,
-    render: (caseId) => (caseId === 'b-wide' ? pngOf(200) : pngOf(10)),
-    before: BEFORE,
-  });
+  takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', { ...BASE, 'b-wide': 'chip amber' });
 
   const json = sketchJsonOf(designRoot, 'pages-watchlist');
-
   assert.equal(json.status, 'checking');
   assert.deepEqual([json.recheck.changed, json.recheck.unresolved], [['b-wide'], []]);
 });
 
-test('a failing render keeps the sketch checking and marks the case unresolved, never ready', async (t) => {
+test('a case that does not render keeps the sketch checking as unresolved, never ready', (t) => {
   const designRoot = checkingWatchlist(t);
 
-  await recheckSketch(designRoot, 'tomflix', 'pages-watchlist', {
-    cases: CASES,
-    render: (caseId) => {
-      if (caseId === 'b-narrow') throw new Error('render failed');
-
-      return pngOf(10);
-    },
-    before: BEFORE,
-  });
+  takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', { ...BASE, 'b-narrow': null });
 
   const json = sketchJsonOf(designRoot, 'pages-watchlist');
-
   assert.equal(json.status, 'checking');
   assert.deepEqual([json.recheck.changed, json.recheck.unresolved], [[], ['b-narrow']]);
 });
 
-test('a sketch that is not checking is left as it is', async (t) => {
+test('a checking sketch without a saved base stays checking with every case unresolved', (t) => {
+  const designRoot = checkingWatchlist(t, null);
+
+  takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', BASE);
+
+  const json = sketchJsonOf(designRoot, 'pages-watchlist');
+  assert.equal(json.status, 'checking');
+  assert.deepEqual(json.recheck.unresolved, ['b-narrow', 'b-wide']);
+});
+
+test('a sketch that is neither ready nor checking is left as it is', (t) => {
+  const designRoot = tomflixWithGenreChipUsers(t);
+  const before = sketchJsonOf(designRoot, 'components-genre-filter');
+
+  const reply = takeSketchCases(designRoot, 'tomflix', 'components-genre-filter', BASE);
+
+  assert.equal(reply.kind, 'ignored');
+  assert.deepEqual(sketchJsonOf(designRoot, 'components-genre-filter'), before);
+});
+
+test('the same recheck twice leaves sketch.json untouched, so a reload cannot loop', (t) => {
   const designRoot = checkingWatchlist(t);
+  const changed = { ...BASE, 'b-wide': 'chip amber' };
 
-  const recheck = await recheckSketch(designRoot, 'tomflix', 'pages-start', {
-    cases: CASES,
-    render: () => pngOf(200),
-    before: BEFORE,
-  });
+  takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', changed);
+  const first = readFileSync(join(sketchDirOf(designRoot, 'pages-watchlist'), 'sketch.json'), 'utf8');
+  takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', changed);
 
-  assert.equal(recheck, null);
-  assert.equal(sketchJsonOf(designRoot, 'pages-start').status, 'ready');
-  assert.equal(sketchJsonOf(designRoot, 'pages-start').recheck, undefined);
+  assert.equal(readFileSync(join(sketchDirOf(designRoot, 'pages-watchlist'), 'sketch.json'), 'utf8'), first);
 });

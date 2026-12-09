@@ -1,59 +1,78 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pixelsOfPng, samePixels } from './picture-compare.mts';
 import { readJson, sketchDirOf, type SketchJson } from './sketch-actions.mts';
 
 export type Recheck = { changed: string[]; unresolved: string[]; checkedAt: string };
 
-export type RecheckOptions = {
-  cases: string[];
-  render: (caseId: string) => Buffer | Promise<Buffer>;
-  before: Record<string, Buffer>;
-};
+/** The render fingerprint of each case of a sketch, keyed by case id; null when the case did not render. */
+export type CaseFingerprints = Record<string, string | null>;
+
+export const SKETCH_CASES = 'case-fingerprints.json';
 
 type RecheckedSketchJson = SketchJson & { recheck?: Recheck };
 
-const verdictOf = async (caseId: string, { render, before }: RecheckOptions) => {
-  const saved = before[caseId];
-  let after: Buffer;
+export type CasesReply =
+  { kind: 'saved' } | { kind: 'rechecked'; recheck: Recheck } | { kind: 'ignored'; reason: string };
 
-  try {
-    after = await render(caseId);
-  } catch {
-    return 'unresolved';
-  }
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, at) => id === b[at]);
 
-  return saved && samePixels(pixelsOfPng(saved), pixelsOfPng(after)) ? 'same' : 'changed';
+const jsonText = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
+
+const recheckOf = (saved: CaseFingerprints, now: CaseFingerprints): Recheck => {
+  const ids = [...new Set([...Object.keys(saved), ...Object.keys(now)])];
+
+  return {
+    changed: ids.filter((id) => typeof now[id] === 'string' && now[id] !== saved[id]),
+    unresolved: ids.filter((id) => typeof now[id] !== 'string'),
+    checkedAt: new Date().toISOString(),
+  };
 };
 
 /**
- * Re-renders the cases of a 'checking' sketch and compares each to its saved picture: all equal sets the sketch back
- * to 'ready', otherwise it stays 'checking'. Writes the changed and unresolved (render failed) case ids to
- * `recheck` in its sketch.json and returns them, or null when the sketch is not 'checking'.
+ * Takes the case fingerprints Studio rendered for a sketch. A ready sketch saves them as its base in case-fingerprints.json.
+ * A checking sketch compares them to that base: all equal sets it back to ready, a changed case or one that did not
+ * render (or has no saved base) keeps it checking. The result is written to `recheck` in its sketch.json.
  */
-export const recheckSketch = async (
+export const takeSketchCases = (
   designRoot: string,
   product: string,
   sketch: string,
-  options: RecheckOptions,
-): Promise<Recheck | null> => {
-  const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  fingerprints: CaseFingerprints,
+): CasesReply => {
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const file = join(sketchDir, 'sketch.json');
+  const casesFile = join(sketchDir, SKETCH_CASES);
 
-  if (readJson<SketchJson>(file).status !== 'checking') return null;
+  if (!existsSync(file)) return { kind: 'ignored', reason: 'Kein Sketch.' };
 
-  const verdicts = await Promise.all(options.cases.map((caseId) => verdictOf(caseId, options)));
-  const recheck: Recheck = {
-    changed: options.cases.filter((_, at) => verdicts[at] === 'changed'),
-    unresolved: options.cases.filter((_, at) => verdicts[at] === 'unresolved'),
-    checkedAt: new Date().toISOString(),
-  };
   const json = readJson<RecheckedSketchJson>(file);
 
-  if (json.status !== 'checking') return null;
+  if (json.status === 'ready') {
+    if (Object.values(fingerprints).some((fingerprint) => fingerprint === null))
+      return { kind: 'ignored', reason: 'Ein Fall rendert nicht.' };
 
+    const text = jsonText(fingerprints);
+    if (!existsSync(casesFile) || readFileSync(casesFile, 'utf8') !== text) writeFileSync(casesFile, text);
+
+    return { kind: 'saved' };
+  }
+
+  if (json.status !== 'checking') return { kind: 'ignored', reason: 'Der Sketch ist weder bereit noch in Prüfung.' };
+
+  const saved = existsSync(casesFile) ? readJson<CaseFingerprints>(casesFile) : null;
+  const recheck = saved
+    ? recheckOf(saved, fingerprints)
+    : { changed: [], unresolved: Object.keys(fingerprints), checkedAt: new Date().toISOString() };
   const settled = !recheck.changed.length && !recheck.unresolved.length;
+  const known =
+    !settled &&
+    json.recheck &&
+    sameIds(json.recheck.changed, recheck.changed) &&
+    sameIds(json.recheck.unresolved, recheck.unresolved);
 
-  writeFileSync(file, JSON.stringify({ ...json, status: settled ? 'ready' : 'checking', recheck }, null, 2) + '\n');
+  if (known) return { kind: 'rechecked', recheck: json.recheck as Recheck };
 
-  return recheck;
+  writeFileSync(file, jsonText({ ...json, status: settled ? 'ready' : 'checking', recheck }));
+
+  return { kind: 'rechecked', recheck };
 };

@@ -64,6 +64,7 @@ import { clippedOf, recordClipped, recordSwitchFailures, switchFailuresOf } from
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
+import { type CaseFingerprints, takeSketchCases } from './sketch-recheck.mts';
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
@@ -412,12 +413,19 @@ type ActionBody = {
   width?: string;
   elements?: string[];
   failures?: string[];
+  fingerprints?: unknown;
   mode?: string;
   part?: string;
   reason?: string;
   rows?: string;
   columns?: string;
 };
+
+const isFingerprints = (value: unknown): value is CaseFingerprints =>
+  !!value &&
+  typeof value === 'object' &&
+  !Array.isArray(value) &&
+  Object.values(value).every((fingerprint) => fingerprint === null || typeof fingerprint === 'string');
 
 const bodyOf = (req: IncomingMessage) =>
   new Promise<ActionBody>((resolve, reject) => {
@@ -808,6 +816,20 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
             Array.isArray(failures) ? failures.map(String) : [],
           );
           sendJson(res, 200, { ok: true });
+        },
+        () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
+      );
+    });
+
+    server.middlewares.use('/api/sketch-cases', (req, res, next) => {
+      if (req.method !== 'POST') return next();
+
+      bodyOf(req).then(
+        ({ product, sketch, fingerprints }) => {
+          if (!product || !sketch || !isFolderName(product) || !isFolderName(sketch) || !isFingerprints(fingerprints))
+            return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
+
+          sendJson(res, 200, { ok: true, ...takeSketchCases(rootOf(product), product, sketch, fingerprints) });
         },
         () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
       );

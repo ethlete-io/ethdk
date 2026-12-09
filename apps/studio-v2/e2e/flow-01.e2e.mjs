@@ -468,6 +468,15 @@ export default class ClippedComponent {}
   await cellD.locator('[data-picked]').waitFor();
   expect(readJson(join(dir, 'sketch.json')).direction?.variant === 'd', `${product}: sketch.json records direction d`);
   expect(!existsSync(join(design, product, target, 'direction.component.ts')), `${product}: the pick merges nothing`);
+  const casesFile = join(dir, 'case-fingerprints.json');
+  if (testCase.readyRefusal) {
+    expect(!existsSync(casesFile), `${product}: an in-progress sketch has no case fingerprints`);
+  } else {
+    await waitFor(
+      () => existsSync(casesFile),
+      `${product}: Studio saves the case fingerprints of the picked ready direction`,
+    );
+  }
 
   const consoleBefore = consoleLines.length;
   const missingBefore = missingFiles.length;

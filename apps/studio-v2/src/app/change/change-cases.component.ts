@@ -1,11 +1,8 @@
 import {
   Component,
   computed,
-  createComponent,
-  CSP_NONCE,
   effect,
   ElementRef,
-  EnvironmentInjector,
   inject,
   Injector,
   input,
@@ -16,15 +13,14 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { injectRenderer } from '@ethlete/core';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
-import { inputsOnly, switchCombinationsOf, SwitchValues } from '../direction-switches';
+import { switchCombinationsOf } from '../direction-switches';
 import { LoadedDirection, loadDirection, timeOf } from '../direction-themes';
 import { DirectionNote } from '../direction-cell.component';
 import { DirectionSummary, NoteSummary } from '../sketch.types';
 import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf } from './change-case-list.mjs';
-import { renderFingerprintOf } from './render-fingerprint';
+import { injectCaseFingerprint } from './case-fingerprint';
 
 type ChangeCase = ChangeCaseEntry & { changed: boolean };
 
@@ -97,9 +93,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
 })
 export class ChangeCasesComponent {
   private parentInjector = inject(Injector);
-  private environmentInjector = inject(EnvironmentInjector);
-  private renderer = injectRenderer();
-  private nonce = inject(CSP_NONCE, { optional: true });
+  private fingerprintOf = injectCaseFingerprint();
 
   public before = input.required<DirectionSummary>();
   public after = input.required<DirectionSummary>();
@@ -213,48 +207,5 @@ export class ChangeCasesComponent {
         this.fingerprintOf({ probe, loaded: before, values: item.values, width: item.width }) !==
         this.fingerprintOf({ probe, loaded: after, values: item.values, width: item.width }),
     }));
-  }
-
-  private fingerprintOf({
-    probe,
-    loaded,
-    values,
-    width,
-  }: {
-    probe: HTMLElement;
-    loaded: LoadedDirection;
-    values: SwitchValues;
-    width: number | null;
-  }) {
-    const scope = this.renderer.createElement('div');
-
-    if (width !== null) {
-      this.renderer.setStyle(scope, { width: `${width}px`, containerType: 'inline-size' });
-    }
-
-    if (loaded.themeStyles) {
-      const style = this.renderer.createElement('style');
-
-      if (this.nonce) this.renderer.setAttribute(style, 'nonce', this.nonce);
-      this.renderer.setTextContent(style, loaded.themeStyles);
-      this.renderer.appendChild(scope, style);
-    }
-    this.renderer.appendChild(probe, scope);
-
-    const ref = createComponent(loaded.type, {
-      environmentInjector: this.environmentInjector,
-      elementInjector: loaded.injector,
-    });
-
-    try {
-      for (const [key, value] of Object.entries(inputsOnly(loaded.type, values))) ref.setInput(key, value);
-      this.renderer.appendChild(scope, ref.location.nativeElement);
-      ref.changeDetectorRef.detectChanges();
-
-      return renderFingerprintOf(ref.location.nativeElement);
-    } finally {
-      ref.destroy();
-      this.renderer.removeChild(probe, scope);
-    }
   }
 }
