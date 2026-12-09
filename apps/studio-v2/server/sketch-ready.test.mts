@@ -13,6 +13,7 @@ import {
   writeFileMaking,
 } from './sketch-actions.mts';
 import { markReady } from './sketch-ready.mts';
+import { typeErrorsOf } from './sketch-typecheck.mts';
 
 const workspaceRoot = join(import.meta.dirname, '..', '..', '..');
 const noThemeVars = { defined: new Set<string>(), channels: new Set<string>() };
@@ -29,7 +30,7 @@ const sketchFixture = (context: TestContext) => {
     designRoot,
     product,
     sketch,
-    isRed: () => false,
+    compileErrorOf: () => null,
     layoutOf: () => [],
     switchFailuresOf: () => [],
     typeErrorsOf: () => new Map<string, string>(),
@@ -117,10 +118,41 @@ test('refuses a red direction', (context) => {
   const { options, file, writeDirection } = sketchFixture(context);
   writeDirection('a', '@Component({ styles: `.icon { fill: var(--x); }` })');
 
-  assert.deepEqual(markReady({ ...options, isRed: (direction) => direction === 'a' }), {
-    ok: false,
-    reason: 'Richtung a lässt sich nicht übersetzen.',
+  assert.deepEqual(
+    markReady({ ...options, compileErrorOf: (direction) => (direction === 'a' ? 'Unexpected token' : null) }),
+    {
+      ok: false,
+      reason:
+        'Richtung a lässt sich nicht übersetzen: tomflix/sketches/suchleiste/a/direction.component.ts: Unexpected token',
+    },
+  );
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
+test('names the compiler line of a red direction with a statement between @Component and the class', (context) => {
+  const { options, file, writeDirection } = sketchFixture(context);
+  writeDirection(
+    'a',
+    [
+      "import { Component } from '@angular/core';",
+      '',
+      "@Component({ selector: 'tf-legal-text', template: '<p>Impressum</p>' })",
+      "export const switches = { region: ['de', 'at'] };",
+      'export class DirectionComponent {}',
+      '',
+    ].join('\n'),
+  );
+
+  const result = markReady({
+    ...options,
+    compileErrorOf: (direction) => (direction === 'a' ? 'Decorators are not valid here.' : null),
+    typeErrorsOf,
   });
+
+  assert.equal(result.ok, false);
+  assert.match(result.ok ? '' : result.reason, /^Richtung a lässt sich nicht übersetzen: tomflix\/.*in Zeile 3: /);
+  assert.match(result.ok ? '' : result.reason, /Decorators are not valid here/);
+  assert.match(result.ok ? '' : result.reason, /setz export const switches über @Component/);
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 });
 
@@ -134,9 +166,9 @@ test('checks directions in the last round only', (context) => {
   assert.deepEqual(
     markReady({
       ...options,
-      isRed: (direction) => {
+      compileErrorOf: (direction) => {
         checked.push(direction);
-        return direction === 'a';
+        return direction === 'a' ? 'Unexpected token' : null;
       },
     }),
     { ok: true, hints: [] },

@@ -362,7 +362,7 @@ test('round 1 drafts its directions without the shared styles of an SDK board wi
     designRoot: sdkDesign,
     product: 'sdk',
     sketch: 'components-example',
-    isRed: () => false,
+    compileErrorOf: () => null,
     layoutOf: () => [],
     switchFailuresOf: () => [],
     typeErrorsOf: () => new Map<string, string>(),

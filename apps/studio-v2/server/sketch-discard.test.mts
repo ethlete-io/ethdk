@@ -168,7 +168,7 @@ test('a ready that runs while the user discards keeps the discard on the parent'
     designRoot,
     product,
     sketch: parent,
-    isRed: () => false,
+    compileErrorOf: () => null,
     layoutOf: () => [],
     switchFailuresOf: () => [],
     typeErrorsOf: () => {

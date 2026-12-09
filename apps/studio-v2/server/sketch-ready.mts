@@ -77,6 +77,37 @@ const blockHintsOf = (designRoot: string, product: string, json: SketchJson): Re
   });
 };
 
+const STATEMENT_START = /^\s*((?:export\s+)?(?:const|let|var|function|type|interface|enum)\s+[\w$]+)/;
+
+const misplacedStatementOf = (source: string, decoratorLine: number) => {
+  const after = source.split('\n').slice(decoratorLine);
+  const classLine = after.findIndex((line) => /^\s*(?:export\s+)?class\s/.test(line));
+
+  return after
+    .slice(0, classLine === -1 ? undefined : classLine)
+    .map((line) => STATEMENT_START.exec(line)?.[1])
+    .find(Boolean);
+};
+
+const compileReasonOf = (
+  where: string,
+  sourceFile: string,
+  compileError: string,
+  options: { typeErrorsOf: (files: string[]) => Map<string, string> },
+) => {
+  const typeError = options.typeErrorsOf([sourceFile]).get(sourceFile);
+
+  if (!typeError) return `${where}: ${compileError}`;
+
+  const decoratorLine = /^in Zeile (\d+): Decorators are not valid here/.exec(typeError)?.[1];
+  const statement = decoratorLine && misplacedStatementOf(readFileSync(sourceFile, 'utf8'), Number(decoratorLine));
+  const fix = statement
+    ? ` Zwischen @Component(...) und der Klasse steht eine andere Anweisung - setz ${statement} über @Component.`
+    : '';
+
+  return `${where} ${typeError}${fix}`;
+};
+
 /** A ready refusal, or the hints the ready pass found without blocking. */
 export type ReadyResult = { ok: true; hints: string[] } | { ok: false; reason: string };
 
@@ -84,7 +115,7 @@ export const markReady = (options: {
   designRoot: string;
   product: string;
   sketch: string;
-  isRed: (direction: string) => boolean;
+  compileErrorOf: (direction: string) => string | null;
   layoutOf: (direction: string) => LayoutEntry[];
   switchFailuresOf: (direction: string) => string[];
   typeErrorsOf: (files: string[]) => Map<string, string>;
@@ -116,8 +147,19 @@ export const markReady = (options: {
   for (const key of readyKeysOf(sketchDir, json)) {
     const sourceFile = join(sketchDir, key, 'direction.component.ts');
 
-    if (options.isRed(key) || !existsSync(sourceFile)) {
-      return { ok: false, reason: `Richtung ${key} lässt sich nicht übersetzen.` };
+    const where = relative(options.designRoot, sourceFile);
+
+    if (!existsSync(sourceFile)) {
+      return { ok: false, reason: `Richtung ${key} lässt sich nicht übersetzen: ${where} fehlt.` };
+    }
+
+    const compileError = options.compileErrorOf(key);
+
+    if (compileError !== null) {
+      return {
+        ok: false,
+        reason: `Richtung ${key} lässt sich nicht übersetzen: ${compileReasonOf(where, sourceFile, compileError, options)}`,
+      };
     }
 
     entries.set(key, sourceFile);

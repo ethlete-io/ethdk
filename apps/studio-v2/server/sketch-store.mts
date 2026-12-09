@@ -1001,7 +1001,8 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         designRoot: rootOf(product),
         product,
         sketch,
-        isRed: (direction) => progressOf(product).stateOf(product, sketch).isRed(direction),
+        compileErrorOf: (direction) =>
+          progressOf(product).stateOf(product, sketch).isRed(direction) ? 'Der Compiler meldet einen Fehler.' : null,
         layoutOf: (direction) => layoutOf(rootOf(product), product, sketch, direction),
         switchFailuresOf: (direction) => switchFailuresOf(rootOf(product), product, sketch, direction),
         typeErrorsOf,
