@@ -1127,12 +1127,14 @@ export class AppComponent {
   private act(action: { url: string; sketch: SketchSummary; body?: object; done?: () => void }) {
     const { url, sketch, body, done } = action;
 
+    const selectedAtStart = this.selectedKey();
+
     this.refusal.set(null);
     this.http
       .post<ActionReply>(url, { product: sketch.product, sketch: sketch.id, ...body })
       .pipe(
         tap(() => {
-          done?.();
+          if (this.selectedKey() === selectedAtStart) done?.();
           this.design.reload();
         }),
         catchError((error: HttpErrorResponse) => {
