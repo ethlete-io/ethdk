@@ -1,7 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Plugin } from 'vite';
-import { type LayoutTicksMode, layoutTicksOf, type LayoutTicksTarget } from './layout-ticks.mts';
-import { designRootOf } from './sketch-actions.mts';
+import { type LayoutTicks, type LayoutTicksMode, layoutTicksOf, type LayoutTicksTarget } from './layout-ticks.mts';
 
 export type LayoutTicksRequest = { product: string; target: LayoutTicksTarget; mode: LayoutTicksMode };
 
@@ -26,23 +24,26 @@ const sendJson = (res: ServerResponse, status: number, value: unknown) => {
   res.end(JSON.stringify(value));
 };
 
-/** Answers with the measured `LayoutTicks` of the requested direction, or null when Studio cannot render it. */
-export const layoutTicksHandler =
-  (designRoot: string) => (req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) => {
+/**
+ * Answers with the measured `LayoutTicks` of the requested direction, or null when Studio cannot render it. Requests for
+ * the same direction share one sweep: the sweep's own page renders the frei cell, which asks for the same ticks.
+ */
+export const layoutTicksHandler = (designRootOf: (product: string) => string) => {
+  const sweeps = new Map<string, Promise<LayoutTicks | null>>();
+
+  return (req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) => {
     if (req.method !== 'GET') return next();
 
     const request = layoutTicksRequestOf(req.url ?? '');
     if (!request) return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
 
-    layoutTicksOf(designRoot, request.product, request.target, request.mode).then(
-      (ticks) => sendJson(res, 200, ticks),
-      next,
-    );
+    const key = JSON.stringify(request);
+    const sweep =
+      sweeps.get(key) ??
+      layoutTicksOf(designRootOf(request.product), request.product, request.target, request.mode).finally(() =>
+        sweeps.delete(key),
+      );
+    sweeps.set(key, sweep);
+    sweep.then((ticks) => sendJson(res, 200, ticks), next);
   };
-
-export const layoutTicksRoute = (projectRoot: string): Plugin => ({
-  name: 'studio-v2-layout-ticks',
-  configureServer(server) {
-    server.middlewares.use('/api/layout-ticks', layoutTicksHandler(designRootOf(projectRoot)));
-  },
-});
+};

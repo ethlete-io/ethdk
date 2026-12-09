@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { freeWidthMarksOf, freeWidthOf } from '../src/app/free-width.mts';
+import { freeWidthMarksOf, freeWidthOf, layoutTicksUrlOf } from '../src/app/free-width.mts';
+import { layoutTicksRequestOf } from './layout-ticks-route.mts';
 
 test('a dragged width stays a whole pixel inside 320..1920', () => {
   assert.deepEqual(
@@ -15,4 +16,15 @@ test('each measured tick inside the sweep becomes one labelled mark, in order', 
     { value: 1024, label: '1024' },
     { value: 1920, label: '1920' },
   ]);
+});
+
+test('the ticks request of a frei cell names its product, sketch and direction', () => {
+  assert.deepEqual(
+    layoutTicksRequestOf(layoutTicksUrlOf('tomflix/pages-start', 'b').replace('/api/layout-ticks', '')),
+    {
+      product: 'tomflix',
+      target: { sketch: 'pages-start', direction: 'b' },
+      mode: 'page',
+    },
+  );
 });

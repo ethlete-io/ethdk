@@ -9,7 +9,13 @@ import { ChangeCasesComponent } from './change/change-cases.component';
 import { DrawingSortListComponent } from './change/drawing-sort-list.component';
 import { UserChangePairsComponent } from './change/user-change-pairs.component';
 import { DirectionCellComponent } from './direction-cell.component';
-import { ALONE_COLUMN, containerColumnsOf, DirectionGridComponent, widthColumnsOf } from './direction-grid.component';
+import {
+  ALONE_COLUMN,
+  containerColumnsOf,
+  DirectionGridComponent,
+  FREE_COLUMN,
+  widthColumnsOf,
+} from './direction-grid.component';
 import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { PartCaseNoteBody, PartCasesReply, PartCatalogueReply, PartTheme } from './part-cases.types';
@@ -337,6 +343,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       [picked]="sketch.picks[round.key] ?? null"
                       [widthPicks]="sketch.widthPicks"
                       [widthPickable]="!sketch.change"
+                      [freeDirection]="grid.free"
                       [pickable]="
                         last &&
                         (!sketch.change || sketch.mode === 'three-directions') &&
@@ -864,11 +871,18 @@ export class AppComponent {
           ...containerColumnsOf(users, sketch.containers),
           ...(sketch.mode === 'work-out' ? [ALONE_COLUMN] : []),
         ],
+        free: null,
       };
 
-    return sketch.widths.length > 1 && !this.changeBefore(sketch)
-      ? { directions, columns: widthColumnsOf(sketch.widths) }
-      : null;
+    if (sketch.widths.length < 2 || this.changeBefore(sketch)) return null;
+
+    const free = sketch.mode === 'work-out' ? directions.find((direction) => direction.key === sketch.picked) : null;
+
+    return {
+      directions,
+      columns: [...widthColumnsOf(sketch.widths), ...(free ? [FREE_COLUMN] : [])],
+      free: free?.key ?? null,
+    };
   }
 
   protected roundDirections(sketch: SketchSummary, round: string) {

@@ -62,6 +62,7 @@ import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
+import { layoutTicksHandler } from './layout-ticks-route.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
 
@@ -716,6 +717,8 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
       );
     });
+
+    server.middlewares.use('/api/layout-ticks', layoutTicksHandler(rootOf));
 
     action('/api/note', ({ product, sketch, text, round, direction, point, width }) => {
       const on: NoteOn | null = round

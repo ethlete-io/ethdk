@@ -1,11 +1,13 @@
 import { Component, computed, input, output, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { DirectionCellComponent, DirectionNote } from './direction-cell.component';
+import { FreeWidthCellComponent } from './free-width-cell.component';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { GridCellDirective, GridColumn, GridRowHeadDirective, RoundGridComponent } from './round-grid.component';
 import { DirectionSummary, NoteSummary, SketchSummary } from './sketch.types';
 
 export const ALONE_COLUMN: GridColumn = { key: 'allein', label: 'allein', width: null };
+export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null };
 
 /** The direction rows of a round across `columns`; a cell of a column with a host renders inside that part. */
 @Component({
@@ -63,6 +65,10 @@ export const ALONE_COLUMN: GridColumn = { key: 'allein', label: 'allein', width:
             label="allein"
             headless
           />
+        } @else if (column.key === FREE_KEY) {
+          @if (row.key === freeDirection()) {
+            <et-free-width-cell [direction]="bare(direction)" [sketchKey]="sketchKey()" />
+          }
         } @else if (column.host) {
           <et-direction-cell
             [direction]="inHost(direction, column.host)"
@@ -96,6 +102,7 @@ export const ALONE_COLUMN: GridColumn = { key: 'allein', label: 'allein', width:
   imports: [
     BUTTON_IMPORTS,
     DirectionCellComponent,
+    FreeWidthCellComponent,
     NoteBoxComponent,
     RoundGridComponent,
     GridRowHeadDirective,
@@ -112,11 +119,14 @@ export class DirectionGridComponent {
   /** The direction picked per width column; a cell is picked for its width alone. */
   public widthPicks = input<Record<string, string>>({});
   public widthPickable = input(false);
+  /** The direction the frei column renders at a width the user drags; the other rows leave it empty. */
+  public freeDirection = input<string | null>(null);
   public choose = output<string>();
   public chooseWidth = output<{ key: string; width: string }>();
   public note = output<{ key: string; width: string | null; note: DirectionNote }>();
 
   protected readonly ALONE_KEY = ALONE_COLUMN.key;
+  protected readonly FREE_KEY = FREE_COLUMN.key;
   protected rows = computed(() =>
     this.directions().map((direction) => ({ key: direction.key, label: `Richtung ${direction.key}` })),
   );
@@ -162,6 +172,6 @@ export const containerColumnsOf = (
     ...[...byWidth]
       .sort(([a], [b]) => a - b)
       .map(([width, parts]) => ({ key: `${width}px`, label: `${parts.join(', ')} ${width} px`, width })),
-    ...unknown.map((part) => ({ key: part, label: `${part} unknown`, width: null, host: part })),
+    ...unknown.map((part) => ({ key: part, label: `${part} unbekannt`, width: null, host: part })),
   ];
 };

@@ -138,7 +138,7 @@ const playGrid = async (page, base, project, designRoot) => {
   await expect(grid.locator('[data-grid-col]'), 'one header row, one column per container width').toHaveText([
     'components/film-rail 320 px',
     'components/film-hero 960 px',
-    'components/film-teaser unknown',
+    'components/film-teaser unbekannt',
   ]);
   await expect(grid.locator('[data-grid-row]'), 'one row per direction').toHaveCount(3);
   for (const key of ['a', 'b', 'c'])

@@ -12,3 +12,10 @@ export const freeWidthMarksOf = (ticks: readonly number[], from = FREE_WIDTH_FRO
     .filter((tick) => tick >= from && tick <= to)
     .sort((a, b) => a - b)
     .map((tick): FreeWidthMark => ({ value: tick, label: `${tick}` }));
+
+/** The `/api/layout-ticks` request for a direction of the sketch `sketchKey` (`product/sketch`). */
+export const layoutTicksUrlOf = (sketchKey: string, direction: string) => {
+  const [product = '', sketch = ''] = sketchKey.split('/');
+
+  return `/api/layout-ticks?${new URLSearchParams({ product, sketch, direction })}`;
+};

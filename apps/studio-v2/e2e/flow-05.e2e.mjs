@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,14 +10,35 @@ import { designRootOf, notesOf, sketchDirOf } from '../server/sketch-actions.mts
 
 const gridCase = 'a page round shows every direction in every product width, a note keeps its width';
 const oneWidthCase = 'a product with one width keeps the flat row';
+const freeCase = 'frei slider marks the measured tick and the frame follows it';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![gridCase, oneWidthCase].includes(values.case))
+if (values.case && ![gridCase, oneWidthCase, freeCase].includes(values.case))
   throw new Error(`Unknown Flow 05 case: ${values.case}`);
 
 const widths = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
 const note = 'Am Telefon die Suche nach oben.';
 
-const seedPage = (designRoot, product) => {
+const startPage = (product, key) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-pages-start-${key}',
+  template: '<main class="start"><h1>Start ${key}</h1></main>',
+  styles: '.start { display: block; height: 1200px; } @container (min-width: 800px) { .start { height: 1300px; } }',
+})
+export default class StartPage {}
+`;
+
+const flexAt800 = (product, key) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-pages-start-${key}',
+  template: '<main class="start"><h1>Start ${key}</h1><p>Filme</p></main>',
+  styles: '.start { display: block; } @container (min-width: 800px) { .start { display: flex; } }',
+})
+export default class StartPage {}
+`;
+
+const seedPage = (designRoot, product, workedOut) => {
   const sketch = 'pages-start';
   const dir = sketchDirOf(designRoot, product, sketch);
   mkdirSync(dir, { recursive: true });
@@ -28,28 +49,21 @@ const seedPage = (designRoot, product) => {
       status: 'in progress',
       rounds: [{ key: 'r1', title: 'Runde 1' }],
       variantInfo: { a: { round: 'r1' }, b: { round: 'r1' }, c: { round: 'r1' } },
+      ...(workedOut ? { mode: 'work-out', direction: { variant: 'b' } } : {}),
     }),
   );
   for (const key of ['a', 'b', 'c']) {
     mkdirSync(join(dir, key), { recursive: true });
     writeFileSync(
       join(dir, key, 'direction.component.ts'),
-      `import { Component } from '@angular/core';
-
-@Component({
-  selector: 'et-variant-${product}-pages-start-${key}',
-  template: '<main class="start"><h1>Start ${key}</h1></main>',
-  styles: '.start { display: block; height: 1200px; } @container (min-width: 800px) { .start { height: 1300px; } }',
-})
-export default class StartPage {}
-`,
+      (workedOut && key === 'b' ? flexAt800 : startPage)(product, key),
     );
   }
 };
 
-const seed = (project, product, presets) => {
+const seed = (project, product, presets, workedOut) => {
   const designRoot = designRootOf(project);
-  seedPage(designRoot, product);
+  seedPage(designRoot, product, workedOut);
   writeFileSync(
     join(designRoot, 'config.json'),
     JSON.stringify({ products: { [product]: { base: '@ethlete/components', presets } } }),
@@ -108,12 +122,56 @@ const playOneWidth = async (page, base) => {
   await expect(page.locator('[data-round="r1"] [data-screen-end]')).toHaveCount(0);
 };
 
+const playFree = async (page, base, designRoot) => {
+  const tickRequests = [];
+  page.on('request', (request) => request.url().includes('/api/layout-ticks') && tickRequests.push(request.url()));
+  await openPage(page, base);
+  const grid = page.locator('[data-round="r1"] [data-round-grid]');
+  await expect(grid.locator('[data-grid-col]'), 'both widths and the frei column').toHaveText([
+    'phone 390 x 844',
+    'desktop 1440 x 900',
+    'frei',
+  ]);
+  await expect(grid.locator('[data-free-width]'), 'only the worked direction b gets a frei cell').toHaveCount(1);
+  const cell = grid.locator('[data-grid-row="b"] [data-free-width]');
+  const mark = cell.locator('[data-et-slider-mark-value]');
+  await expect(mark, 'the slider marks the measured tick').toHaveAttribute('data-et-slider-mark-value', '800', {
+    timeout: 120000,
+  });
+  await expect(cell.locator('[data-free-width-measuring]')).toHaveCount(0);
+
+  await cell.locator('[data-free-width-slider]').scrollIntoViewIfNeeded();
+  const box = await mark.boundingBox();
+  assert.ok(box, 'the tick mark is on screen');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(cell.locator('[data-free-width-value]'), 'the slider sits on the tick').toHaveText('800 px');
+  const frame = cell.locator('[data-sk-frame]');
+  await expect
+    .poll(async () => Math.round((await frame.boundingBox())?.width ?? 0), { message: 'the frame follows the slider' })
+    .toBe(800);
+  await expect(frame.locator('main'), 'the frame shows the layout from the tick on').toHaveCSS('display', 'flex');
+  const sketchFile = join(sketchDirOf(designRoot, 'tomflix', 'pages-start'), 'sketch.json');
+  writeFileSync(sketchFile, readFileSync(sketchFile, 'utf8'));
+  await page.waitForTimeout(3000);
+  assert.equal(tickRequests.length, 1, 'a refreshed sketch measures its ticks only once');
+  await expect(cell.locator('[data-free-width-measuring]'), 'a refreshed sketch keeps its ticks').toHaveCount(0);
+  await expect(mark, 'the tick stays marked after a refresh').toHaveCount(1);
+  await page.keyboard.press('ArrowRight');
+  await expect(cell.locator('[data-free-width-value]')).not.toHaveText('800 px');
+  await page.keyboard.press('Home');
+  await expect(cell.locator('[data-free-width-value]'), 'below the tick').toHaveText('320 px');
+  await expect(frame.locator('main'), 'below the tick the frame shows the other layout').toHaveCSS('display', 'block');
+};
+
 const runs = [
   ...(!values.case || values.case === gridCase
     ? [{ name: gridCase, product: 'tomflix', presets: widths, play: playGrid }]
     : []),
   ...(!values.case || values.case === oneWidthCase
     ? [{ name: oneWidthCase, product: 'farn', presets: { desktop: widths.desktop }, play: playOneWidth }]
+    : []),
+  ...(!values.case || values.case === freeCase
+    ? [{ name: freeCase, product: 'tomflix', presets: widths, play: playFree, workedOut: true }]
     : []),
 ];
 
@@ -125,7 +183,7 @@ try {
     const project = mkdtempSync(join(tmpdir(), 'studio-v2-flow05-'));
     let server;
     try {
-      const designRoot = seed(project, run.product, run.presets);
+      const designRoot = seed(project, run.product, run.presets, run.workedOut);
       process.env['STUDIO_V2_PROJECT'] = project;
       server = await createServer({
         configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
