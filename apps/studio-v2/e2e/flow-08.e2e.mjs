@@ -137,10 +137,21 @@ const playMatrixWidths = async (base) => {
     await tab.goto(base);
     await tab.locator(`nav button[aria-label^="${page} · "]`).click();
     const matrix = tab.locator('[data-part-matrix]');
-    for (const [column, ids] of Object.entries(matrixCells)) {
+    const start = matrix.getByRole('row').filter({ has: tab.getByRole('rowheader', { name: 'start', exact: true }) });
+    const phone = start.getByRole('cell').nth(0).locator('[data-sk-frame]');
+    const desktop = start.getByRole('cell').nth(1).locator('[data-sk-frame]');
+    await phone.locator('[data-direction-root] main').waitFor();
+    await expect(desktop, 'the phone-only start case renders a desktop frame').toHaveCount(1);
+    await desktop.locator('[data-direction-root] main').waitFor();
+    assert.equal(Math.round((await desktop.boundingBox())?.width ?? 0), presets.desktop.width);
+    assert.equal(
+      await desktop.locator('[data-direction-root] main').textContent(),
+      await phone.locator('[data-direction-root] main').textContent(),
+    );
+    for (const [index, [column, ids]] of Object.entries(matrixCells).entries()) {
       const { width, height } = presets[column];
       for (const id of ids) {
-        const frame = matrix.locator(`[data-part-case="${id}"] [data-sk-frame]`);
+        const frame = matrix.locator(`td:nth-of-type(${index + 1}) [data-part-case="${id}"] [data-sk-frame]`);
         await frame.locator('[data-direction-root] main').waitFor();
         const box = await frame.boundingBox();
         assert.equal(Math.round(box?.width ?? 0), width, `${id}: the ${column} cell is ${width} px wide`);

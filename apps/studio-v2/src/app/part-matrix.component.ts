@@ -95,10 +95,12 @@ export class PartMatrixComponent {
   protected readonly THEME_KINDS = THEME_KINDS;
   protected cellKey = computed(() => `${this.matrix().product}:${this.matrix().part.replaceAll('/', ':')}`);
   protected columns = computed((): GridColumn[] => {
-    const widths = widthColumnsOf(this.matrix().widths ?? []);
+    const { cases, drawings, widths } = this.matrix();
+    const widthColumns = widthColumnsOf(widths ?? []);
+    if (!drawings && widthColumns.length) return widthColumns;
 
-    return [...new Set(this.matrix().cases.map(({ column }) => column))].map(
-      (key) => widths.find((column) => column.key === key) ?? { key, label: key, width: null },
+    return [...new Set(cases.map(({ column }) => column))].map(
+      (key) => widthColumns.find((column) => column.key === key) ?? { key, label: key, width: null },
     );
   });
   protected selection = computed(() => {
@@ -127,7 +129,8 @@ export class PartMatrixComponent {
     return [...rows].map(([label, row]) => ({
       label,
       cells: this.columns().map((column) => {
-        const cell = row.get(column.key);
+        const cell =
+          row.get(column.key) ?? (!drawings && column.width !== null ? row.values().next().value : undefined);
         if (!cell) return { column, preview: null };
 
         const theme = {
