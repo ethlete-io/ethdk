@@ -265,7 +265,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       [directions]="inUsers"
                       [sketchKey]="sketch.product + '/' + sketch.id"
                       [notes]="sketch.notes"
-                      [picked]="sketch.picked"
+                      [picked]="sketch.picks[round.key] ?? null"
                       [alone]="sketch.mode === 'work-out'"
                       [pickable]="
                         last &&
@@ -296,7 +296,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                               (!sketch.change || sketch.mode === 'three-directions') &&
                               !(skipped.length && round.key === sketch.rounds[0]?.key)
                             "
-                            [picked]="sketch.picked === direction.key"
+                            [picked]="sketch.picks[round.key] === direction.key"
                             [notes]="directionNotes(sketch, direction.key)"
                             (choose)="pick(sketch, direction.key)"
                             (note)="

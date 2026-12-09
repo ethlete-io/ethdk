@@ -20,6 +20,7 @@ import {
   pickDirection,
   readJson,
   roundOf,
+  roundPicksOf,
   settleBaseCaseChange,
   SDK_MERGED_DIR,
   SDK_PRODUCT,
@@ -85,6 +86,7 @@ export type SketchSummary = {
   rounds: { key: string; title: string | null }[];
   directions: DirectionSummary[];
   picked: string | null;
+  picks: Record<string, string>;
   merges: string | null;
   parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
@@ -271,6 +273,7 @@ const sketchesOf = (
         };
       }),
       picked: json.direction?.variant ?? null,
+      picks: roundPicksOf(json),
       merges: mergedDirectionOf(sketchRoot, json) ?? null,
       parent: json.parent ? parentOf(designRoot, product, json, json.parent) : null,
       mode: json.mode ?? null,

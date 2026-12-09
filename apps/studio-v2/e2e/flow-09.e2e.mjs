@@ -255,6 +255,17 @@ const playFlow = async (page) => {
   await parentCellRenders('b');
   if (shots) await page.locator('et-direction-cell[data-direction="a"]').screenshot({ path: `${shots}-picked.png` });
   await openSketch(page, childTarget);
+  await page.getByRole('button', { name: 'Neue Runde' }).click();
+  await page.locator('[data-round="r2"] et-direction-cell').first().waitFor();
+  const keptPick = await page
+    .locator('[data-round="r1"] et-direction-cell[data-direction="b"] [data-picked]')
+    .waitFor({ timeout: 5000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  expect(keptPick, `after Neue Runde, round 1 of ${childTarget} still shows b gewählt`);
+  if (shots) await page.screenshot({ path: `${shots}-new-round.png` });
 
   const dialog = page.locator('[data-discard-dialog]');
   expect(!(await dialog.isVisible()), 'the discard dialog stays closed until Tom asks for it');

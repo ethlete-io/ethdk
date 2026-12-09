@@ -334,6 +334,14 @@ const playPick = (kept) => async (page, base) => {
   assert.equal(next.direction?.variant, 'd', `${label}: the work-out round keeps the pick on its copy`);
   await expect(page.locator('[data-round="r1"] [data-user-row]'), `${label}: round 1 stays folded`).toHaveCount(1);
   await expect(page.locator('[data-round="r1"] [data-unchosen] summary')).toHaveText('a, c nicht gewählt');
+  await expect(
+    page.locator('[data-round="r1"] [data-user-row="b"] > div [data-picked]'),
+    `${label}: round 1 keeps b picked`,
+  ).toHaveText('gewählt');
+  await expect(
+    page.locator('[data-round="r2"] [data-user-row="d"] > div [data-picked]'),
+    `${label}: round 2 marks d picked`,
+  ).toHaveText('gewählt');
   const again = agent('wait', '--once', '--product', product);
   const againLine = again.split('\n').find((entry) => entry.startsWith(`Change ${product}/${sketch} mode work-out`));
   assert.ok(againLine?.includes(`work out only direction d in ${join(dir, 'd')}`), `${label}: ${again}`);

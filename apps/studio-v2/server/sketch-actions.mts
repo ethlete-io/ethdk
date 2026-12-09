@@ -25,6 +25,8 @@ export type SketchJson = {
     { round?: string; note?: string; from?: string; copyHash?: string; description?: string; cost?: string }
   >;
   direction?: { variant: string; decidedAt: string };
+  /** The direction picked in each round a later round followed; the last round's pick is `direction`. */
+  picks?: Record<string, string>;
   blocks?: string[];
   roundRequest?: { requestedAt: string; comments: string[] };
   parent?: { sketch: string; direction: string };
@@ -199,6 +201,13 @@ export const roundOf = (json: SketchJson, direction: string) =>
   json.variantInfo?.[direction]?.round ?? json.rounds?.[0]?.key ?? firstRoundKey;
 
 export const lastRoundOf = (json: SketchJson) => json.rounds?.at(-1)?.key ?? firstRoundKey;
+
+/** The direction picked in each round, keyed by round: the earlier rounds' picks and the current `direction`. */
+export const roundPicksOf = (json: SketchJson): Record<string, string> => {
+  const current = json.direction?.variant;
+
+  return { ...json.picks, ...(current ? { [roundOf(json, current)]: current } : {}) };
+};
 
 const filesOf = (dir: string): string[] =>
   readdirSync(dir)
@@ -507,9 +516,11 @@ export const startRound = (options: {
     }
   }
 
+  const picks = roundPicksOf(json);
   const next: SketchJson = {
     ...json,
     direction: pick && json.direction ? { ...json.direction, variant: added[0]?.key ?? pick } : undefined,
+    ...(Object.keys(picks).length ? { picks } : {}),
     status: 'in progress',
     rounds: [...rounds, round],
     variantInfo: {
