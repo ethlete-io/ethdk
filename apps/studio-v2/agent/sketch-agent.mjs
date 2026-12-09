@@ -980,8 +980,6 @@ function openWork(options) {
 }
 
 /**
- * @param {Map<string, string>} work
-/**
  * @param {string} label
  * @param {string} target
  * @param {{ entry: string; importPath: string }} host
@@ -996,6 +994,8 @@ function hostSwapTextOf(label, target, { entry, importPath }, selector) {
   );
 }
 
+/**
+ * @param {Map<string, string>} work
  * @param {string} designRoot
  * @param {string} name
  * @param {string} sketch
@@ -1007,8 +1007,6 @@ function addSketchWork(work, designRoot, name, sketch) {
 
   const json = /** @type {SketchJson} */ (readJson(file));
   const label = `${name}/${sketch}`;
-  const request = json.roundRequest;
-  if (request) {
   const host = parentHostOf(designRoot, name, json);
   if (host && !host.importsChild) {
     work.set(
@@ -1017,6 +1015,8 @@ function addSketchWork(work, designRoot, name, sketch) {
     );
     return;
   }
+  const request = json.roundRequest;
+  if (request) {
     const round = lastRoundOf(json);
     const directions = directionKeysOf(dir, json)
       .filter((key) => roundOf(json, key) === round)
