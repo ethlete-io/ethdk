@@ -88,6 +88,11 @@ test('resolves a host import to the sketch direction its child query names, else
   );
   assert.equal(hostedChildExportOf(designRoot, hostSource, host), null);
   assert.equal(
+    hostedChildExportOf(designRoot, hostSource, `${host}?part=elements%2Fsearch-capsule&lang.ts`)?.trim(),
+    "export * as ɵhostedChild from '@design/elements/search-capsule';",
+  );
+  assert.equal(hostedChildExportOf(designRoot, hostSource, `${host}?part=elements%2Fsite-footer&lang.ts`), null);
+  assert.equal(
     hostedChildExportOf(designRoot, hostSource, `${host}?${childQueryOf('components-catalog-bar', 'b')}`),
     null,
   );

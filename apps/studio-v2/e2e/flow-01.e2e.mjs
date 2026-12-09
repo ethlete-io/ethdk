@@ -720,7 +720,7 @@ export default class TeaserBoardComponent {}
     'pages/start': `import { Component } from '@angular/core';
 import { TeaserComponent } from '@design/components/teaser';
 
-@Component({ selector: 'et-merged-start', template: '<main><et-merged-teaser /></main>', imports: [TeaserComponent] })
+@Component({ selector: 'et-merged-start', template: '<main><h1 style="height: 600px">Start</h1><et-merged-teaser /></main>', imports: [TeaserComponent] })
 export default class StartComponent {}
 `,
   };
@@ -752,6 +752,24 @@ export default class StartComponent {}
   expect(
     frames.every(({ named, drawn }) => named > 0 && Math.round(drawn) === named),
     `a merged part shows its page user at each product width: ${JSON.stringify(frames)}`,
+  );
+  await users.locator('[data-own-part]').first().waitFor();
+  const crops = await users.evaluateAll((cells) =>
+    cells.map((cell) => {
+      const crop = cell.querySelector('[data-part-crop]')?.getBoundingClientRect();
+      const part = cell.querySelector('[data-own-part]')?.getBoundingClientRect();
+      const frame = cell.querySelector('[data-sk-frame]').getBoundingClientRect();
+
+      return {
+        shown: crop?.height ?? 0,
+        page: frame.height,
+        partInside: !!crop && !!part && part.top >= crop.top && part.bottom <= crop.bottom,
+      };
+    }),
+  );
+  expect(
+    crops.every(({ shown, page, partInside }) => partInside && shown > 0 && shown < page),
+    `a merged part's page user shows only the marked part's slot, not the whole page: ${JSON.stringify(crops)}`,
   );
 };
 

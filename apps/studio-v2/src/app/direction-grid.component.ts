@@ -79,6 +79,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
             [frameHeight]="column.height ?? null"
             [attr.data-width]="column.key"
             headless
+            crop
           />
         } @else {
           <et-direction-cell

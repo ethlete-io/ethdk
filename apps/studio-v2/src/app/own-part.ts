@@ -50,3 +50,13 @@ export const dimPathOf = (boxes: OwnPartBox[]) =>
     'M-1 -1H100000V100000H-1Z',
     ...boxes.map(({ x, y, width, height }) => `M${x} ${y}h${width}v${height}h${-width}Z`),
   ].join('');
+
+/** The band, from `top` and `height` px tall, that shows `boxes` with `margin` above and below; null without boxes. */
+export const cropBoxOf = (boxes: OwnPartBox[], margin: number) => {
+  if (!boxes.length) return null;
+
+  const top = Math.max(0, Math.min(...boxes.map(({ y }) => y)) - margin);
+  const bottom = Math.max(...boxes.map(({ y, height }) => y + height)) + margin;
+
+  return { top, height: bottom - top };
+};

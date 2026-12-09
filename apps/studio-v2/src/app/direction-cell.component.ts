@@ -46,13 +46,15 @@ import {
 import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
-import { dimPathOf, ownPartBoxesOf, OwnPartBox } from './own-part';
+import { cropBoxOf, dimPathOf, ownPartBoxesOf, OwnPartBox } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
 declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 
 export type DirectionNote = { text: string; point: NotePoint | null };
+
+const CROP_MARGIN = 24;
 
 const FAILED_IMPORT =
   /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/u;
@@ -153,86 +155,94 @@ const sameEntries = (a: string[], b: string[]) =>
       }
     </div>
     <div
-      #frame
-      [attr.data-sk-sdk]="usesProductSdk() ? 'product' : null"
-      [attr.data-sk-sketch]="sketchKey()"
-      [class.w-fit]="frameWidth() === null"
-      [style.container-type]="frameWidth() === null ? null : 'inline-size'"
-      [style.width.px]="frameWidth()"
-      [style.min-height.px]="frameHeight()"
-      class="relative contain-layout self-start bg-et-surface-background"
-      data-sk-frame
+      [class.overflow-clip]="cropBox()"
+      [style.height.px]="cropBox()?.height"
+      [attr.data-part-crop]="cropBox() ? '' : null"
+      class="self-start"
     >
-      @if (!renderable()) {
-        <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
-      } @else if (loadError(); as error) {
-        <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
-      } @else if (component.hasValue() || drawing()) {
-        @if (renderError(); as error) {
+      <div
+        #frame
+        [style.translate]="cropBox() ? '0 ' + -cropBox()!.top + 'px' : null"
+        [attr.data-sk-sdk]="usesProductSdk() ? 'product' : null"
+        [attr.data-sk-sketch]="sketchKey()"
+        [class.w-fit]="frameWidth() === null"
+        [style.container-type]="frameWidth() === null ? null : 'inline-size'"
+        [style.width.px]="frameWidth()"
+        [style.min-height.px]="frameHeight()"
+        class="relative contain-layout self-start bg-et-surface-background"
+        data-sk-frame
+      >
+        @if (!renderable()) {
+          <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
+        } @else if (loadError(); as error) {
           <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
+        } @else if (component.hasValue() || drawing()) {
+          @if (renderError(); as error) {
+            <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
+          }
+          <div #themeScope [attr.data-et-force]="fixedInteraction()" data-direction-root></div>
+        } @else if (component.isLoading()) {
+          <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" data-cell-loading>Lädt …</p>
         }
-        <div #themeScope [attr.data-et-force]="fixedInteraction()" data-direction-root></div>
-      } @else if (component.isLoading()) {
-        <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" data-cell-loading>Lädt …</p>
-      }
-      @for (point of points(); track $index) {
-        <span
-          [style.left.px]="point.x"
-          [style.top.px]="point.y"
-          class="pointer-events-none absolute size-space-2 -translate-1/2 rounded-full bg-et-tone-fill shadow-[0_0_0_2px_var(--et-surface-background)]"
-          data-note-point
-        ></span>
-      }
-      @if (outlined(); as kind) {
-        @for (item of layoutOf(kind); track $index) {
+        @for (point of points(); track $index) {
           <span
-            [style.left.px]="item.x"
-            [style.top.px]="item.y"
-            [style.width.px]="item.width"
-            [style.height.px]="item.height"
-            class="pointer-events-none absolute shadow-[0_0_0_1px_var(--et-tone-fill)]"
-            data-clipped-outline
+            [style.left.px]="point.x"
+            [style.top.px]="point.y"
+            class="pointer-events-none absolute size-space-2 -translate-1/2 rounded-full bg-et-tone-fill shadow-[0_0_0_2px_var(--et-surface-background)]"
+            data-note-point
           ></span>
         }
-      }
-      @if (ownPart().length) {
-        <svg class="pointer-events-none absolute inset-0 size-full" aria-hidden="true" data-own-part-dim>
-          <path [attr.d]="ownPartDim()" class="fill-et-surface-background opacity-70" fill-rule="evenodd" />
-        </svg>
-        @for (box of ownPart(); track $index) {
+        @if (outlined(); as kind) {
+          @for (item of layoutOf(kind); track $index) {
+            <span
+              [style.left.px]="item.x"
+              [style.top.px]="item.y"
+              [style.width.px]="item.width"
+              [style.height.px]="item.height"
+              class="pointer-events-none absolute shadow-[0_0_0_1px_var(--et-tone-fill)]"
+              data-clipped-outline
+            ></span>
+          }
+        }
+        @if (ownPart().length) {
+          <svg class="pointer-events-none absolute inset-0 size-full" aria-hidden="true" data-own-part-dim>
+            <path [attr.d]="ownPartDim()" class="fill-et-surface-background opacity-70" fill-rule="evenodd" />
+          </svg>
+          @for (box of ownPart(); track $index) {
+            <span
+              [style.left.px]="box.x"
+              [style.top.px]="box.y"
+              [style.width.px]="box.width"
+              [style.height.px]="box.height"
+              class="pointer-events-none absolute shadow-[0_0_0_2px_var(--et-tone-fill)]"
+              data-own-part
+            ></span>
+          }
+        }
+        @if (frameHeight() && !cropBox()) {
           <span
-            [style.left.px]="box.x"
-            [style.top.px]="box.y"
-            [style.width.px]="box.width"
-            [style.height.px]="box.height"
-            class="pointer-events-none absolute shadow-[0_0_0_2px_var(--et-tone-fill)]"
-            data-own-part
+            [style.top.px]="frameHeight()"
+            class="pointer-events-none absolute inset-x-0 border-t border-dashed border-et-tone-fill"
+            data-screen-end
           ></span>
         }
-      }
-      @if (frameHeight(); as height) {
         <span
-          [style.top.px]="height"
-          class="pointer-events-none absolute inset-x-0 border-t border-dashed border-et-tone-fill"
-          data-screen-end
+          class="pointer-events-none absolute inset-0 shadow-[0_0_0_0.1rem_var(--et-surface-border)]"
+          data-frame-border
         ></span>
-      }
-      <span
-        class="pointer-events-none absolute inset-0 shadow-[0_0_0_0.1rem_var(--et-surface-border)]"
-        data-frame-border
-      ></span>
-      @if (placing()) {
-        <button
-          (click)="place($event)"
-          class="absolute inset-0 size-full cursor-crosshair p-0"
-          aria-label="Stelle für die Notiz markieren"
-          data-note-place
-          et-button
-          type="button"
-          variant="transparent"
-          color="surface"
-        ></button>
-      }
+        @if (placing()) {
+          <button
+            (click)="place($event)"
+            class="absolute inset-0 size-full cursor-crosshair p-0"
+            aria-label="Stelle für die Notiz markieren"
+            data-note-place
+            et-button
+            type="button"
+            variant="transparent"
+            color="surface"
+          ></button>
+        }
+      </div>
     </div>
     @if (notable() && renderable()) {
       <et-note-box
@@ -286,6 +296,8 @@ export class DirectionCellComponent {
   /** The screen height of the width: the frame is at least this tall and a dashed line marks the screen end. */
   public frameHeight = input<number | null>(null);
   public headless = input(false, { transform: booleanAttribute });
+  /** Marks the direction inside its host and shows only its slot with a margin, not the whole host. */
+  public crop = input(false, { transform: booleanAttribute });
   public discarded = input<{ name: string }[]>([]);
 
   public choose = output();
@@ -315,6 +327,7 @@ export class DirectionCellComponent {
   );
   protected ownPart = signal<OwnPartBox[]>([]);
   protected ownPartDim = computed(() => dimPathOf(this.ownPart()));
+  protected cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart(), CROP_MARGIN) : null));
   protected switchFailures = signal<string[]>([]);
   private measuredLayout = signal(false);
   private reportedLayout: string | null = null;
@@ -464,7 +477,7 @@ export class DirectionCellComponent {
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
       const frame = this.frame()?.nativeElement;
-      const types = this.host()?.parent ? this.loaded()?.switchTypes : null;
+      const types = this.host()?.parent || this.crop() ? this.loaded()?.switchTypes : null;
 
       if (!scope || !frame || !types?.length) return untracked(() => this.ownPart.set([]));
 

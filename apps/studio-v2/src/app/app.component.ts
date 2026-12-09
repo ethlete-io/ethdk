@@ -562,6 +562,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       [frameWidth]="column.width"
                       [frameHeight]="column.height ?? null"
                       data-part-user
+                      crop
                     />
                   } @empty {
                     <et-direction-cell
@@ -569,6 +570,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       [sketchKey]="user.key"
                       [label]="user.label"
                       data-part-user
+                      crop
                     />
                   }
                 }
@@ -828,7 +830,10 @@ export class AppComponent {
             {
               key: partKeyOf(user),
               label: user.part,
-              direction: partDirectionOf(user),
+              direction: {
+                ...partDirectionOf(part),
+                host: { entry: user.entry, query: `part=${encodeURIComponent(part.part)}&lang.ts` },
+              },
               columns: widthColumnsOf(user.widths),
             },
           ]

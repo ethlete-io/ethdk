@@ -572,16 +572,24 @@ export const withSketchPartTags = (designRoot: string, code: string, importer: s
 const HOSTED_CHILD_EXPORT = 'ɵhostedChild';
 
 /**
- * The line that re-exports the child a `child` query on `importer` names, so a cell reads the child's own switches and
- * themes from the module the host renders; null when the host imports no such child.
+ * The line that re-exports the child a `child` query on `importer` names, or the part `<layer>/<part>` a `part` query
+ * names, so a cell reads the child's own switches and themes from the module the host renders; null when the host
+ * imports no such child.
  */
 export const hostedChildExportOf = (designRoot: string, code: string, importer: string) => {
-  const [sketch, direction] = (new URLSearchParams(importer.split('?')[1] ?? '').get('child') ?? '').split(':');
+  const query = new URLSearchParams(importer.split('?')[1] ?? '');
+  const [sketch, direction] = (query.get('child') ?? '').split(':');
+  const part = query.get('part');
+  const imports = [...code.matchAll(/\bfrom\s*['"](@design\/[\w.-]+\/[\w.-]+)['"]/gu)].map(([, id]) => id ?? '');
 
+  if (part)
+    return imports.includes(`@design/${part}`)
+      ? `\nexport * as ${HOSTED_CHILD_EXPORT} from '@design/${part}';\n`
+      : null;
   if (!sketch || !direction) return null;
 
-  for (const [, id] of code.matchAll(/\bfrom\s*['"](@design\/[\w.-]+\/[\w.-]+)['"]/gu)) {
-    const found = sketchPartOf(designRoot, id ?? '', importer);
+  for (const id of imports) {
+    const found = sketchPartOf(designRoot, id, importer);
 
     if (found?.sketch === sketch && found.direction === direction)
       return `\nexport * as ${HOSTED_CHILD_EXPORT} from '${id}';\n`;
