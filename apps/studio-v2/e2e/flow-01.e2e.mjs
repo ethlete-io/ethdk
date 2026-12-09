@@ -449,6 +449,26 @@ export default class ShortenedComponent {}
       `${product}: a cell with text shortened by an ellipsis shows a hint, not the clipped notice`,
     );
     if (shots) await cellE.screenshot({ path: `${shots}-layout-hint.png` });
+    writeFileSync(
+      join(dir, 'e', 'direction.component.ts'),
+      `import { Component } from '@angular/core';
+
+const failToLoad = (): void => {
+  throw new Error('Richtung e lädt nicht');
+};
+failToLoad();
+
+@Component({ selector: 'et-variant-unloadable-e', template: '<p>Nie gezeichnet</p>' })
+export default class UnloadableComponent {}
+`,
+    );
+    await cellE.getByRole('alert').filter({ hasText: 'Richtung e lädt nicht' }).waitFor();
+    const unloadableReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
+    expect(
+      unloadableReady.status === 1 &&
+        unloadableReady.stderr.includes('Richtung e: zeigt statt des Teils einen Fehler: Error: Richtung e lädt nicht'),
+      `${product}: ready refuses a direction whose cell shows an error instead of the part ${unloadableReady.stderr}`,
+    );
     writeFileSync(join(dir, 'e', 'direction.component.ts'), drawnDirection(product, 'e', 40));
     await cellE.getByText(`Runde 2 ${product} e`).waitFor();
     await clippedNotice(cellE).waitFor({ state: 'detached' });

@@ -583,16 +583,25 @@ export class DirectionCellComponent {
     });
 
     effect(() => {
-      const [product, sketch] = this.sketchKey().split('/');
       const loaded = this.component.hasValue() ? this.component.value() : null;
 
-      if (!sketch || !loaded) return;
+      if (!loaded) return;
+
+      untracked(() => this.switchFailures.set(loaded.switches ? this.switchFailuresOf(loaded, loaded.switches) : []));
+    });
+
+    effect(() => {
+      const [product, sketch] = this.sketchKey().split('/');
+      const error = this.loadError() ?? this.renderError();
+      const failures = [
+        ...(error ? [`zeigt statt des Teils einen Fehler: ${error}`] : []),
+        ...this.switchFailures().map((failure) => `Schalter ${failure}`),
+      ];
+
+      if (!sketch || (this.host() && !this.host()?.parent)) return;
 
       untracked(() => {
-        const failures = loaded.switches ? this.switchFailuresOf(loaded, loaded.switches) : [];
-
-        this.switchFailures.set(failures);
-        if ((this.host() && !this.host()?.parent) || (!failures.length && !this.reportedSwitchFailures)) return;
+        if (!failures.length && !this.reportedSwitchFailures) return;
 
         this.reportedSwitchFailures = failures.length > 0;
         void fetch('/api/switches', {

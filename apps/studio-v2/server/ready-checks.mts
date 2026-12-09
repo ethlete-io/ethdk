@@ -75,7 +75,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'switch-failure',
-    run: ({ key, switchFailures }) => switchFailures.map((failure) => `Richtung ${key}: Schalter ${failure}`),
+    run: ({ key, switchFailures }) => switchFailures.map((failure) => `Richtung ${key}: ${failure}`),
   },
   {
     id: 'unset-piece-input',

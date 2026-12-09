@@ -2158,7 +2158,8 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
     sketch,
     isRed,
     layoutOf: (/** @type {string} */ direction) => layoutOf(designRoot, product, sketch, direction, picturedAt),
-    switchFailuresOf: (/** @type {string} */ direction) => switchFailuresOf(designRoot, product, sketch, direction),
+    switchFailuresOf: (/** @type {string} */ direction) =>
+      switchFailuresOf(designRoot, product, sketch, direction, picturedAt),
     typeErrorsOf,
     templateErrorsOf,
     themeVars,
