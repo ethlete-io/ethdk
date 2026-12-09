@@ -58,12 +58,14 @@ const sameEntries = (a: string[], b: string[]) =>
   template: `
     <div class="flex flex-col gap-space-2">
       <div class="flex items-center gap-space-2">
-        <h3
-          class="m-0 self-start rounded-full px-space-2 py-0.5 font-ui-medium text-ui-xs text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
-          data-sk-head-name
-        >
-          <span class="block cap-trim">{{ label() ?? direction().key }}</span>
-        </h3>
+        @if (!headless()) {
+          <h3
+            class="m-0 self-start rounded-full px-space-2 py-0.5 font-ui-medium text-ui-xs text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+            data-sk-head-name
+          >
+            <span class="block cap-trim">{{ label() ?? direction().key }}</span>
+          </h3>
+        }
         @if (picked()) {
           <span class="text-ui-xs text-et-surface-text-muted" data-picked>gewählt</span>
         } @else if (pickable() && direction().entry) {
@@ -139,7 +141,11 @@ const sameEntries = (a: string[], b: string[]) =>
     <div
       #frame
       [attr.data-sk-sketch]="sketchKey()"
-      class="relative w-fit self-start bg-et-surface-background"
+      [class.w-fit]="frameWidth() === null"
+      [style.container-type]="frameWidth() === null ? null : 'inline-size'"
+      [style.width.px]="frameWidth()"
+      [style.min-height.px]="frameHeight()"
+      class="relative self-start bg-et-surface-background"
       data-sk-frame
     >
       @if (!renderable()) {
@@ -171,6 +177,13 @@ const sameEntries = (a: string[], b: string[]) =>
             data-clipped-outline
           ></span>
         }
+      }
+      @if (frameHeight(); as height) {
+        <span
+          [style.top.px]="height"
+          class="pointer-events-none absolute inset-x-0 border-t border-dashed border-et-tone-fill"
+          data-screen-end
+        ></span>
       }
       <span
         class="pointer-events-none absolute inset-0 shadow-[0_0_0_0.1rem_var(--et-surface-border)]"
@@ -236,6 +249,11 @@ export class DirectionCellComponent {
   public everyInstance = input(false, { transform: booleanAttribute });
   /** The export rendered instead of the default one; ignored when the direction renders inside a host. */
   public piece = input<string | null>(null);
+  /** Draws the direction in a container this wide, for its `@container` rules; null fits the frame to the drawing. */
+  public frameWidth = input<number | null>(null);
+  /** The screen height of the width: the frame is at least this tall and a dashed line marks the screen end. */
+  public frameHeight = input<number | null>(null);
+  public headless = input(false, { transform: booleanAttribute });
 
   public choose = output();
   public note = output<DirectionNote>();

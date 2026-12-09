@@ -22,6 +22,7 @@ export type NoteSummary = {
   round: string | null;
   direction: string | null;
   point: NotePoint | null;
+  width: string | null;
 };
 
 export type SketchSummary = {
@@ -31,6 +32,10 @@ export type SketchSummary = {
   status: string | null;
   rounds: { key: string; title: string | null }[];
   directions: DirectionSummary[];
+  /** The product widths a page sketch is drawn in; empty for every other sketch. */
+  widths: { name: string; width: number; height: number }[];
+  /** The width of the container each user of the changed part gives it, null when unmeasured. */
+  containers: { user: string; width: number | null }[];
   picked: string | null;
   picks: Record<string, string>;
   merges: string | null;

@@ -58,6 +58,7 @@ import { clippedOf, recordClipped, recordSwitchFailures, switchFailuresOf } from
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
+import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
 
@@ -80,6 +81,7 @@ export type NoteSummary = {
   round: string | null;
   direction: string | null;
   point: { x: number; y: number } | null;
+  width: string | null;
 };
 export type SketchSummary = {
   product: string;
@@ -88,6 +90,8 @@ export type SketchSummary = {
   status: string | null;
   rounds: { key: string; title: string | null }[];
   directions: DirectionSummary[];
+  widths: ProductWidth[];
+  containers: { user: string; width: number | null }[];
   picked: string | null;
   picks: Record<string, string>;
   merges: string | null;
@@ -136,6 +140,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
         round: null,
         direction: null,
         point: null,
+        width: null,
       }));
 
       return existsSync(entry)
@@ -194,6 +199,7 @@ const summaryOfNote = ({ id, note }: { id: string; note: NoteFile }): NoteSummar
   round: note.sketch?.round ?? null,
   direction: note.sketch?.round ? null : (note.sketch?.variant ?? null),
   point: note.point ?? null,
+  width: note.width ?? null,
 });
 
 const pieceOf = (users: { entry: string }[], part: string) =>
@@ -272,6 +278,8 @@ const sketchesOf = (
           themes,
         };
       }),
+      widths: json.target?.startsWith('pages/') ? productWidthsOf(designRoot, product) : [],
+      containers: json.change?.containers ?? [],
       picked: json.direction?.variant ?? null,
       picks: roundPicksOf(json),
       merges: mergedDirectionOf(sketchRoot, json) ?? null,
@@ -330,6 +338,7 @@ type ActionBody = {
   round?: string;
   direction?: string;
   point?: { x: number; y: number };
+  width?: string;
   elements?: string[];
   failures?: string[];
   mode?: string;
@@ -690,8 +699,12 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       );
     });
 
-    action('/api/note', ({ product, sketch, text, round, direction, point }) => {
-      const on: NoteOn | null = round ? { round } : direction ? { direction, ...(point ? { point } : {}) } : null;
+    action('/api/note', ({ product, sketch, text, round, direction, point, width }) => {
+      const on: NoteOn | null = round
+        ? { round }
+        : direction
+          ? { direction, ...(point ? { point } : {}), ...(width ? { width } : {}) }
+          : null;
 
       return on
         ? writeNote({ designRoot: rootOf(product), product, sketch, on, text: text ?? '', write })

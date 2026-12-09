@@ -32,7 +32,7 @@ export type SketchJson = {
   roundRequest?: { requestedAt: string; comments: string[] };
   parent?: { sketch: string; direction: string };
   mode?: SubSketchMode;
-  change?: { part: string; notes: string[] };
+  change?: { part: string; notes: string[]; containers?: { user: string; width: number | null }[] };
   sdkFor?: { project: string; product: string; part: string; sketch: string };
   waitsFor?: { product: string; sketch: string };
   sdkMerged?: { sketch: string; target: string; at: string };
@@ -48,6 +48,8 @@ export type NoteFile = {
   state: string;
   size: string;
   point?: { x: number; y: number };
+  /** The width column of the cell the note was written in: a product width name or a container width key. */
+  width?: string;
   sketch?: { target: string; variant: string; createdAt?: string; whole?: true; round?: string };
   text: string;
   createdAt: string;
@@ -55,7 +57,7 @@ export type NoteFile = {
   resolved?: { by: 'user'; resolvedAt: string };
 };
 
-export type NoteOn = { round: string } | { direction: string; point?: { x: number; y: number } };
+export type NoteOn = { round: string } | { direction: string; point?: { x: number; y: number }; width?: string };
 
 export type ActionResult = { ok: true } | { ok: false; reason: string };
 
@@ -318,6 +320,7 @@ export const writeNote = (options: {
     state: 'rest',
     size: 'fitted',
     ...('point' in on && on.point ? { point: on.point } : {}),
+    ...('width' in on && on.width ? { width: on.width } : {}),
     sketch: {
       target,
       variant,

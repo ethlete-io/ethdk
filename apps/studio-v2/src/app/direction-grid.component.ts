@@ -1,0 +1,161 @@
+import { Component, computed, input, output, ViewEncapsulation } from '@angular/core';
+import { BUTTON_IMPORTS } from '@ethlete/components';
+import { DirectionCellComponent, DirectionNote } from './direction-cell.component';
+import { NoteBoxComponent } from './notes/note-box.component';
+import { GridCellDirective, GridColumn, GridRowHeadDirective, RoundGridComponent } from './round-grid.component';
+import { DirectionSummary, NoteSummary, SketchSummary } from './sketch.types';
+
+export const ALONE_COLUMN: GridColumn = { key: 'allein', label: 'allein', width: null };
+
+/** The direction rows of a round across `columns`; a cell of a column with a host renders inside that part. */
+@Component({
+  selector: 'et-direction-grid',
+  template: `
+    <et-round-grid [rows]="rows()" [columns]="columns()">
+      <ng-template let-row etGridRowHead>
+        @let direction = directionOf(row.key);
+        <div class="flex flex-col gap-space-2 p-space-3">
+          <div class="flex items-center gap-space-2">
+            <h3
+              class="m-0 rounded-full px-space-2 py-0.5 font-ui-medium text-ui-xs text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+            >
+              <span class="block cap-trim">{{ row.label }}</span>
+            </h3>
+            @if (picked() === row.key) {
+              <span class="text-ui-xs text-et-surface-text-muted" data-picked>gewählt</span>
+            } @else if (pickable() && direction.entry) {
+              <button
+                (click)="choose.emit(row.key)"
+                et-button
+                type="button"
+                size="sm"
+                variant="outline"
+                color="surface"
+              >
+                Auswählen
+              </button>
+            }
+          </div>
+          @if (direction.description; as description) {
+            <p class="m-0 text-ui-xs text-et-surface-text-muted" data-direction-description>{{ description }}</p>
+          }
+          @if (direction.cost; as cost) {
+            <p class="m-0 text-ui-xs text-et-surface-text-muted" data-direction-cost>Aufwand: {{ cost }}</p>
+          }
+          @if (direction.entry) {
+            <et-note-box
+              [notes]="notesOf(row.key, null)"
+              (save)="note.emit({ key: row.key, width: null, note: { text: $event, point: null } })"
+              label="Notiz zur Richtung"
+            />
+          }
+        </div>
+      </ng-template>
+      <ng-template let-row let-column="column" etGridCell>
+        @let direction = directionOf(row.key);
+        @if (column.key === ALONE_KEY) {
+          <et-direction-cell
+            [direction]="bare(direction)"
+            [sketchKey]="sketchKey()"
+            [piece]="direction.piece ?? null"
+            data-part-alone
+            everyInstance
+            label="allein"
+            headless
+          />
+        } @else if (column.host) {
+          <et-direction-cell
+            [direction]="inHost(direction, column.host)"
+            [sketchKey]="sketchKey()"
+            [label]="column.host"
+            [picked]="picked() === row.key"
+            headless
+          />
+        } @else {
+          <et-direction-cell
+            [direction]="bare(direction)"
+            [sketchKey]="sketchKey()"
+            [piece]="direction.piece ?? null"
+            [everyInstance]="!!direction.piece"
+            [frameWidth]="column.width"
+            [frameHeight]="column.height ?? null"
+            [picked]="picked() === row.key"
+            [notes]="notesOf(row.key, column.key)"
+            [attr.data-width]="column.key"
+            (note)="note.emit({ key: row.key, width: column.key, note: $event })"
+            notable
+            headless
+          />
+        }
+      </ng-template>
+    </et-round-grid>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [
+    BUTTON_IMPORTS,
+    DirectionCellComponent,
+    NoteBoxComponent,
+    RoundGridComponent,
+    GridRowHeadDirective,
+    GridCellDirective,
+  ],
+})
+export class DirectionGridComponent {
+  public directions = input.required<DirectionSummary[]>();
+  public columns = input.required<GridColumn[]>();
+  public sketchKey = input.required<string>();
+  public notes = input<NoteSummary[]>([]);
+  public picked = input<string | null>(null);
+  public pickable = input(false);
+  public choose = output<string>();
+  public note = output<{ key: string; width: string | null; note: DirectionNote }>();
+
+  protected readonly ALONE_KEY = ALONE_COLUMN.key;
+  protected rows = computed(() =>
+    this.directions().map((direction) => ({ key: direction.key, label: `Richtung ${direction.key}` })),
+  );
+
+  protected directionOf(key: string) {
+    return this.directions().find((direction) => direction.key === key) as DirectionSummary;
+  }
+
+  protected notesOf(direction: string, width: string | null) {
+    return this.notes().filter((note) => note.direction === direction && (note.width ?? null) === width);
+  }
+
+  protected bare(direction: DirectionSummary): DirectionSummary {
+    return { ...direction, description: null, cost: null };
+  }
+
+  protected inHost(direction: DirectionSummary, part: string): DirectionSummary {
+    const host = direction.users?.find((user) => user.part === part)?.host ?? null;
+
+    return { ...direction, host, description: null, cost: null };
+  }
+}
+
+export const widthColumnsOf = (widths: SketchSummary['widths']): GridColumn[] =>
+  widths.map(({ name, width, height }) => ({ key: name, label: `${name} ${width} x ${height}`, width, height }));
+
+/** One column per container width, users of equal width sharing it; a user without a width gets its own column. */
+export const containerColumnsOf = (
+  users: NonNullable<DirectionSummary['users']>,
+  containers: SketchSummary['containers'],
+): GridColumn[] => {
+  const widthOf = new Map(containers.map(({ user, width }) => [user, width]));
+  const byWidth = new Map<number, string[]>();
+  const unknown: string[] = [];
+
+  for (const { part } of users) {
+    const width = widthOf.get(part) ?? null;
+    if (width === null) unknown.push(part);
+    else byWidth.set(width, [...(byWidth.get(width) ?? []), part]);
+  }
+
+  return [
+    ...[...byWidth]
+      .sort(([a], [b]) => a - b)
+      .map(([width, parts]) => ({ key: `${width}px`, label: `${parts.join(', ')} ${width} px`, width })),
+    ...unknown.map((part) => ({ key: part, label: `${part} unknown`, width: null, host: part })),
+  ];
+};

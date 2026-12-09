@@ -397,9 +397,9 @@ const pickPage = async (page, product) => {
       parentDirection(product, key).replaceAll('-parent-', '-page-'),
     );
   await openSketch(page, 'pages/start');
-  const cell = page.locator('et-direction-cell[data-direction="a"]');
-  await cell.getByRole('button', { name: 'Auswählen' }).click();
-  await cell.locator('[data-picked]').waitFor();
+  const row = page.locator('[data-grid-row="a"]');
+  await row.getByRole('button', { name: 'Auswählen' }).click();
+  await row.locator('[data-picked]').first().waitFor();
   const open = agent('open', '--product', product).stdout;
   expect(
     open.includes(`Tom picked direction a of ${product}/${sketch}. Name the loose blocks of direction a`) &&

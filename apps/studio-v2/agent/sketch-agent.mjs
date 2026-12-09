@@ -74,6 +74,7 @@ import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
+import { containerWidthsOf } from '../server/container-widths.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
@@ -95,6 +96,9 @@ const SWITCHES_EXPORT_TEXT =
 const PIECE_IMPORT_TEXT =
   'import its named piece by name and use the tag of that piece, never copy its markup; ' +
   'a board only presents a part and is never imported.';
+
+const CONTAINER_QUERY_TEXT =
+  'Studio draws each direction in a cell of that width: lay it out with @container queries, never @media.';
 
 const NEW_STATE_SWITCH_TEXT =
   'A state the change brings (pressed, rated, on) is an input of the part plus ' +
@@ -366,6 +370,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
   if (briefText) console.log(`Brief: ${JSON.stringify(briefText)}`);
   if (widths) console.log(`Widths: ${productWidthsLineOf(widths)}; draw every direction in each of them.`);
+  if (widths) console.log(CONTAINER_QUERY_TEXT);
   printNamedPieceRule(layer, !!look);
   printLayer(designRoot, product, layer, openSketches);
   if (!printMergedParts(designRoot, product, target)) console.log('No merged parts yet: draw from the request alone.');
@@ -708,7 +713,7 @@ async function sdkChange({ designRoot, project, product, part, component }) {
 }
 
 /** @param {EditOptions} options */
-function editPart({ designRoot, product, part }) {
+async function editPart({ designRoot, product, part }) {
   const mergedNames = mergedNamesOf(designRoot, product);
   const merged = mergedNames.map((entry) => entry.part);
   const isTheme = mergedNames.some((entry) => entry.part === part && entry.isTheme);
@@ -719,6 +724,7 @@ function editPart({ designRoot, product, part }) {
   const sketch = `${layer}-${name}`;
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   if (existsSync(sketchDir)) throw new Error(`Sketch ${product}/${sketch} already exists: finish it first.`);
+  const containers = await containerWidthsOf(designRoot, product, part);
 
   cpSync(join(designRoot, product, part), join(sketchDir, 'a'), { recursive: true });
   const entry = join(sketchDir, 'a', DIRECTION_ENTRY);
@@ -737,12 +743,16 @@ function editPart({ designRoot, product, part }) {
     createdAt: addressedAt,
     rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
     variantInfo: { a: { round: 'r1', note: '' } },
-    change: { part, notes: notes.map(({ id }) => id) },
+    change: { part, notes: notes.map(({ id }) => id), ...(containers.length ? { containers } : {}) },
   };
   writeJson(join(sketchDir, 'sketch.json'), json);
 
   console.log(`Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is a copy of it.`);
   for (const { note } of notes) console.log(`The user's note on ${part}: ${JSON.stringify(note.text)}`);
+  if (containers.length) {
+    const line = containers.map(({ user, width }) => `${user} ${width === null ? 'unknown' : `${width} px`}`);
+    console.log(`Container widths: ${line.join(', ')}; draw every direction in each of them. ${CONTAINER_QUERY_TEXT}`);
+  }
   const sdkHint = sdkChangeHintOf(designRoot, product, part);
   if (sdkHint) console.log(`${sdkHint}.`);
   if (!isTheme) printNamedPieceRule(layer);
@@ -1226,9 +1236,10 @@ function addSketchWork(work, designRoot, name, sketch) {
     )
       .map((key) => join(dir, key))
       .join(', ');
+    const width = note.width ? ` at ${note.width}` : '';
     work.set(
       `note ${label} ${id}`,
-      `Note ${label} ${round} ${id} direction ${direction} folder ${folders} ${JSON.stringify(note.text)}. ` +
+      `Note ${label} ${round} ${id} direction ${direction}${width} folder ${folders} ${JSON.stringify(note.text)}. ` +
         `${newControlTextOf(name, [note.text])} ${ownPartTextOf(name, sketch, id, Boolean(json.direction))}`,
     );
   }
@@ -1709,7 +1720,7 @@ async function main(argv) {
       await sdkChange(/** @type {SdkChangeOptions} */ (options));
       break;
     case 'edit':
-      editPart(/** @type {EditOptions} */ (options));
+      await editPart(/** @type {EditOptions} */ (options));
       break;
     case 'font': {
       const { family, weights, styles } = /** @type {{ family?: string; weights?: string; styles?: string }} */ (

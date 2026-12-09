@@ -45,6 +45,8 @@ const note = 'Die Wertung soll neben dem Filmtitel stehen. SDK-Kandidat: et-butt
 const sketch = 'components-rating-badge';
 const source = process.env['STUDIO_V2_FLOW04_SOURCE'];
 
+const userColumn = (user) => new RegExp(`^${user} (unknown|\\d+ px)$`, 'u');
+
 const runNode = (script, args, cwd = project) =>
   execFileSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], { cwd, encoding: 'utf8' });
 const agent = (...args) => runNode('../agent/sketch-agent.mjs', args);
@@ -262,15 +264,15 @@ const playUserGrid = (kept) => async (page, base) => {
   assert.notEqual(thrown, source, `${label}: c gets a throwing badge`);
   writeFileSync(broken, thrown);
 
-  const grid = page.locator('[data-user-round]');
-  const rows = grid.locator('[data-user-row]');
+  const grid = page.locator('[data-round-grid]');
+  const rows = grid.locator('[data-grid-row]');
   await expect(rows, `${label}: one row per direction`).toHaveCount(3);
   for (const [index, key] of ['a', 'b', 'c'].entries()) {
     const row = rows.nth(index);
-    await expect(row).toHaveAttribute('data-user-row', key);
+    await expect(row).toHaveAttribute('data-grid-row', key);
     await expect(row.getByRole('button', { name: 'Auswählen' }), `${label}: ${key} has one pick`).toHaveCount(1);
     const cells = row.locator('et-direction-cell');
-    await expect(cells.locator('[data-sk-head-name]'), `${label}: ${key} has one column per user`).toHaveText(kept);
+    await expect(grid.locator('[data-grid-col]'), `${label}: one column per user`).toHaveText(kept.map(userColumn));
     for (const cell of await cells.all()) {
       if (key === 'c') await expect(cell.getByRole('alert'), `${label}: c shows its error`).toContainText(error);
       else await expect(cell.getByRole('alert'), `${label}: ${key} renders`).toHaveCount(0);
@@ -301,8 +303,8 @@ const playPick = (kept) => async (page, base) => {
   await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
   agent('wait', '--once', '--product', product);
 
-  const grid = page.locator('[data-user-round]');
-  const rows = grid.locator('[data-user-row]');
+  const grid = page.locator('[data-round-grid]');
+  const rows = grid.locator('[data-grid-row]');
   await expect(rows).toHaveCount(3);
   await rows.nth(1).getByRole('button', { name: 'Auswählen' }).click();
   await expect.poll(() => readJson(sketchFile).direction?.variant, { message: `${label}: b is picked` }).toBe('b');
@@ -312,13 +314,12 @@ const playPick = (kept) => async (page, base) => {
   assert.deepEqual(keysNow(), ['a', 'b', 'c'], `${label}: the pick draws no new directions`);
 
   await expect(rows, `${label}: only the picked direction stays in the grid`).toHaveCount(1);
-  await expect(rows.first()).toHaveAttribute('data-user-row', 'b');
+  await expect(rows.first()).toHaveAttribute('data-grid-row', 'b');
   await expect(rows.first().locator('[data-picked]').first()).toHaveText('gewählt');
   await expect(grid.getByRole('button', { name: 'Auswählen' })).toHaveCount(0);
-  await expect(
-    rows.first().locator('et-direction-cell:not([data-part-alone]) [data-sk-head-name]'),
-    `${label}: b keeps one column per user`,
-  ).toHaveText(kept);
+  await expect(grid.locator('[data-grid-col]'), `${label}: b keeps one column per user`).toHaveText(
+    kept.map(userColumn),
+  );
   await expect(page.locator('[data-unchosen] summary')).toHaveText('a, c nicht gewählt');
 
   const work = agent('wait', '--once', '--product', product);
@@ -336,20 +337,18 @@ const playPick = (kept) => async (page, base) => {
   const next = readJson(sketchFile);
   assert.deepEqual(keysNow(), ['a', 'b', 'c', 'd'], `${label}: the next round draws only one direction`);
   assert.deepEqual([next.variantInfo.d.round, next.variantInfo.d.from], ['r2', 'b']);
-  const nextRows = page.locator('[data-round="r2"] [data-user-row]');
+  const nextRows = page.locator('[data-round="r2"] [data-grid-row]');
   await expect(nextRows, `${label}: the next round shows d only`).toHaveCount(1);
-  await expect(nextRows.first().locator('et-direction-cell:not([data-part-alone]) [data-sk-head-name]')).toHaveText(
-    kept,
-  );
+  await expect(page.locator('[data-round="r2"] [data-grid-col]')).toHaveText(kept.map(userColumn));
   assert.equal(next.direction?.variant, 'd', `${label}: the work-out round keeps the pick on its copy`);
-  await expect(page.locator('[data-round="r1"] [data-user-row]'), `${label}: round 1 stays folded`).toHaveCount(1);
+  await expect(page.locator('[data-round="r1"] [data-grid-row]'), `${label}: round 1 stays folded`).toHaveCount(1);
   await expect(page.locator('[data-round="r1"] [data-unchosen] summary')).toHaveText('a, c nicht gewählt');
   await expect(
-    page.locator('[data-round="r1"] [data-user-row="b"] > div [data-picked]'),
+    page.locator('[data-round="r1"] [data-grid-row="b"] > div [data-picked]'),
     `${label}: round 1 keeps b picked`,
   ).toHaveText('gewählt');
   await expect(
-    page.locator('[data-round="r2"] [data-user-row="d"] > div [data-picked]'),
+    page.locator('[data-round="r2"] [data-grid-row="d"] > div [data-picked]'),
     `${label}: round 2 marks d picked`,
   ).toHaveText('gewählt');
   const again = agent('wait', '--once', '--product', product);
@@ -377,7 +376,7 @@ const workOutSizedB = async (page, base, kept) => {
   await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
   await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
   agent('wait', '--once', '--product', product);
-  const rows = page.locator('[data-user-round] [data-user-row]');
+  const rows = page.locator('[data-round-grid] [data-grid-row]');
   await expect(rows).toHaveCount(3);
   await rows.nth(1).getByRole('button', { name: 'Auswählen' }).click();
   await expect.poll(() => readJson(sketchFile).mode).toBe('work-out');
@@ -389,10 +388,10 @@ const workOutSizedB = async (page, base, kept) => {
   writeFileSync(entry, workedOut);
 
   const cells = rows.first().locator('et-direction-cell');
-  await expect(cells.locator('[data-sk-head-name]'), `${label}: each user, then the part alone`).toHaveText([
-    ...kept,
-    'allein',
-  ]);
+  await expect(
+    page.locator('[data-round-grid] [data-grid-col]'),
+    `${label}: each user, then the part alone`,
+  ).toHaveText([...kept.map(userColumn), 'allein']);
   const sizesIn = (index) =>
     cells
       .nth(index)
@@ -463,7 +462,7 @@ const readySizedB = async (page, base) => {
   await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
   await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
   agent('wait', '--once', '--product', product);
-  const rows = page.locator('[data-user-round] [data-user-row]');
+  const rows = page.locator('[data-round-grid] [data-grid-row]');
   await expect(rows).toHaveCount(3);
   await rows.nth(1).getByRole('button', { name: 'Auswählen' }).click();
   await expect.poll(() => readJson(sketchFile).mode).toBe('work-out');

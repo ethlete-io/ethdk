@@ -5,8 +5,8 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
 import { ChangeCasesComponent } from './change/change-cases.component';
 import { UserChangePairsComponent } from './change/user-change-pairs.component';
-import { UserRoundGridComponent } from './change/user-round-grid.component';
 import { DirectionCellComponent } from './direction-cell.component';
+import { ALONE_COLUMN, containerColumnsOf, DirectionGridComponent, widthColumnsOf } from './direction-grid.component';
 import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { PartCaseNoteBody, PartCasesReply, PartCatalogueReply, PartTheme } from './part-cases.types';
@@ -87,7 +87,7 @@ const partDirectionOf = (part: PartSummary): DirectionSummary => ({
 
 type ActionReply = { ok: boolean; reason?: string };
 
-type NoteBody = { text: string; round?: string; direction?: string; point?: NotePoint | null };
+type NoteBody = { text: string; round?: string; direction?: string; point?: NotePoint | null; width?: string | null };
 
 type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] };
 
@@ -260,21 +260,28 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                     />
                   </div>
                   @let skipped = unchosenDirections(sketch, round.key);
-                  @let inUsers = userRoundDirections(sketch, round.key);
-                  @if (inUsers.length) {
-                    <et-user-round-grid
-                      [directions]="inUsers"
+                  @let grid = roundGridOf(sketch, round.key);
+                  @if (grid) {
+                    <et-direction-grid
+                      [directions]="grid.directions"
+                      [columns]="grid.columns"
                       [sketchKey]="sketch.product + '/' + sketch.id"
                       [notes]="sketch.notes"
                       [picked]="sketch.picks[round.key] ?? null"
-                      [alone]="sketch.mode === 'work-out'"
                       [pickable]="
                         last &&
-                        sketch.mode === 'three-directions' &&
+                        (!sketch.change || sketch.mode === 'three-directions') &&
                         !(skipped.length && round.key === sketch.rounds[0]?.key)
                       "
                       (choose)="pick(sketch, $event)"
-                      (note)="writeNote(sketch, { direction: $event.key, text: $event.note.text })"
+                      (note)="
+                        writeNote(sketch, {
+                          direction: $event.key,
+                          text: $event.note.text,
+                          point: $event.note.point,
+                          width: $event.width,
+                        })
+                      "
                     />
                   } @else {
                     <div class="flex items-start gap-space-2">
@@ -397,7 +404,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
     BUTTON_IMPORTS,
     ChangeCasesComponent,
     UserChangePairsComponent,
-    UserRoundGridComponent,
+    DirectionGridComponent,
     DirectionCellComponent,
     DiscardDialogComponent,
     NoteBoxComponent,
@@ -760,14 +767,25 @@ export class AppComponent {
     return [...sketch.addressedNotes, ...sketch.notes].filter((note) => note.round === round);
   }
 
-  protected userRoundDirections(sketch: SketchSummary, round: string) {
+  protected roundGridOf(sketch: SketchSummary, round: string) {
     const skipped = this.unchosenDirections(sketch, round);
+    const directions = sketch.directions.filter(
+      (direction) => direction.round === round && !skipped.includes(direction.key),
+    );
+    const users = sketch.change ? directions.find((direction) => direction.users?.length)?.users : undefined;
 
-    return sketch.change
-      ? sketch.directions.filter(
-          (direction) => direction.round === round && !skipped.includes(direction.key) && direction.users?.length,
-        )
-      : [];
+    if (users)
+      return {
+        directions: directions.filter((direction) => direction.users?.length),
+        columns: [
+          ...containerColumnsOf(users, sketch.containers),
+          ...(sketch.mode === 'work-out' ? [ALONE_COLUMN] : []),
+        ],
+      };
+
+    return sketch.widths.length > 1 && !this.changeBefore(sketch)
+      ? { directions, columns: widthColumnsOf(sketch.widths) }
+      : null;
   }
 
   protected directionNotes(sketch: SketchSummary, direction: string) {
@@ -775,9 +793,9 @@ export class AppComponent {
   }
 
   protected writeNote(sketch: SketchSummary, note: NoteBody) {
-    const { point, ...rest } = note;
+    const { point, width, ...rest } = note;
 
-    this.act({ url: '/api/note', sketch, body: point ? { ...rest, point } : rest });
+    this.act({ url: '/api/note', sketch, body: { ...rest, ...(point ? { point } : {}), ...(width ? { width } : {}) } });
   }
 
   protected startRound(sketch: SketchSummary) {

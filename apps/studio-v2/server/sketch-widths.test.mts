@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { designRootOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
+import { readDesign } from './sketch-store.mts';
+
+const fixture = fileURLToPath(new URL('../e2e/fixture-project/', import.meta.url));
+const product = 'tomflix';
+
+const projectWith = (context: { after: (fn: () => void) => void }, sketch: string, json: object) => {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-sketch-widths-')));
+  context.after(() => rmSync(project, { recursive: true, force: true }));
+  cpSync(fixture, project, { recursive: true });
+  const designRoot = designRootOf(project);
+  const dir = sketchDirOf(designRoot, product, sketch);
+  writeFileMaking(join(dir, 'sketch.json'), JSON.stringify(json));
+  writeFileMaking(join(dir, 'a', 'direction.component.ts'), emptyDirectionSource(`et-variant-${sketch}-a`));
+
+  return { project, designRoot };
+};
+
+const summaryOf = (project: string, sketch: string) =>
+  readDesign(project).sketches.find((entry) => entry.product === product && entry.id === sketch);
+
+test('a page sketch lists both widths of a product with two presets; a component sketch none', (context) => {
+  const { project, designRoot } = projectWith(context, 'pages-start', {
+    target: 'pages/start',
+    status: 'in progress',
+    rounds: [{ key: 'r1' }],
+    variantInfo: { a: { round: 'r1' } },
+  });
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({
+      products: {
+        [product]: { presets: { tablet: { width: 768, height: 1024 }, wide: { width: 1920, height: 1080 } } },
+      },
+    }),
+  );
+
+  assert.deepEqual(summaryOf(project, 'pages-start')?.widths, [
+    { name: 'tablet', width: 768, height: 1024 },
+    { name: 'wide', width: 1920, height: 1080 },
+  ]);
+  assert.deepEqual(summaryOf(project, 'elements-kopfleiste')?.widths, []);
+});
+
+test('a change sketch lists the container width of each user, unknown as null', (context) => {
+  const containers = [
+    { user: 'components/film-rail', width: 320 },
+    { user: 'components/film-teaser', width: null },
+  ];
+  const { project } = projectWith(context, 'components-film-card', {
+    target: 'components/film-card',
+    status: 'in progress',
+    rounds: [{ key: 'r1' }],
+    variantInfo: { a: { round: 'r1' } },
+    change: { part: 'components/film-card', notes: [], containers },
+  });
+
+  assert.deepEqual(summaryOf(project, 'components-film-card')?.containers, containers);
+});
