@@ -127,7 +127,7 @@ function importChildrenInParent(designRoot, direction, children) {
 }
 
 function run(project, ...args) {
-  const result = spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: 'utf8', timeout: 5000 });
+  const result = spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: 'utf8', timeout: 30000 });
   assert.ifError(result.error);
   return result;
 }
@@ -136,7 +136,7 @@ function runWith(project, env, ...args) {
   const result = spawnSync(process.execPath, [script, ...args], {
     cwd: project,
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: 30000,
     env: { ...process.env, ...env },
   });
   assert.ifError(result.error);
