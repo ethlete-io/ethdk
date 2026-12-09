@@ -17,12 +17,20 @@ const pickCase = 'picking one direction of a shared part works out only that dir
 const workOutCase = 'the worked-out direction shows each user then the part alone with its switches';
 const readyPairsCase = 'the ready view shows every user before and after the change';
 const alonePieceCase = 'allein renders the imported piece with the switches';
+const mergeCase = 'one merge refreshes every open user view';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
-  ![usersFirstCase, sharedChangeCase, userGridCase, pickCase, workOutCase, alonePieceCase, readyPairsCase].includes(
-    values.case,
-  )
+  ![
+    usersFirstCase,
+    sharedChangeCase,
+    userGridCase,
+    pickCase,
+    workOutCase,
+    alonePieceCase,
+    readyPairsCase,
+    mergeCase,
+  ].includes(values.case)
 )
   throw new Error(`Unknown Flow 04 case: ${values.case}`);
 
@@ -442,11 +450,9 @@ const playAlonePiece = (kept) => async (page, base) => {
     );
 };
 
-const playReadyPairs = (kept) => async (page, base) => {
-  const badge = badgeSelectorOf();
+const readySizedB = async (page, base) => {
   const dir = sketchDirOf(designRoot, product, sketch);
   const sketchFile = join(dir, 'sketch.json');
-  const label = `${kept.length} user(s)`;
 
   await openPart(page, base);
   await saveNote(page);
@@ -477,7 +483,13 @@ const playReadyPairs = (kept) => async (page, base) => {
   );
   agent('ready', '--product', product, '--sketch', sketch);
   await expect.poll(() => readJson(sketchFile).status).toBe('ready');
+};
 
+const playReadyPairs = (kept) => async (page, base) => {
+  const badge = badgeSelectorOf();
+  const label = `${kept.length} user(s)`;
+
+  await readySizedB(page, base);
   const pairs = page.locator('[data-change-ready] [data-user-pair]');
   await expect(pairs, `${label}: one pair per user, without a click`).toHaveCount(kept.length);
   const sizesIn = (cell) =>
@@ -507,6 +519,51 @@ const playReadyPairs = (kept) => async (page, base) => {
       .poll(() => sizesIn(after), { message: `${label}: ${user} after is the worked-out badge` })
       .toEqual(expect.arrayContaining(['md']));
   }
+};
+
+const playMergeRefresh = (kept) => async (page, base) => {
+  const badge = badgeSelectorOf();
+  const label = `${kept.length} user(s)`;
+  const sizesOf = (view, user) =>
+    view
+      .locator(`et-direction-cell [data-direction-root] ${user.endsWith('film-card') ? 'article' : 'section'} ${badge}`)
+      .evaluateAll((badges) => badges.map((element) => element.getAttribute('data-size')));
+  const views = [];
+  for (const opened of [...kept, part]) {
+    const view = await page
+      .context()
+      .browser()
+      .newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
+    await view.goto(base);
+    await view.locator(`nav button[aria-label^="${opened} · "]`).click();
+    for (const user of opened === part ? kept : [opened]) {
+      await expect
+        .poll(() => sizesOf(view, user), { message: `${label}: ${user} in ${opened} opens with the merged badge` })
+        .toEqual([null]);
+      views.push({ opened, user, view });
+    }
+    await view.evaluate(() => Object.assign(window, { ɵnotReloaded: true }));
+  }
+
+  await readySizedB(page, base);
+  const merge = page.getByRole('button', { name: 'Mergen' });
+  await expect(merge, `${label}: Mergen opens once the users are compared`).toBeEnabled({ timeout: 30000 });
+  await page.evaluate(() => Object.assign(window, { ɵnotReloaded: true }));
+  await merge.click();
+  await expect
+    .poll(() => existsSync(sketchDirOf(designRoot, product, sketch)), `${label}: no sketch stays open`)
+    .toBe(false);
+
+  for (const { opened, user, view } of [...views, ...kept.map((user) => ({ opened: part, user, view: page }))]) {
+    await expect
+      .poll(() => sizesOf(view, user), { message: `${label}: ${user} in the open ${opened} view shows the merge` })
+      .toEqual(['md']);
+    assert.equal(await view.evaluate(() => window.ɵnotReloaded), true, `${label}: ${opened} kept its page`);
+    await expect(view.locator('et-direction-cell').getByRole('alert'), `${label}: ${opened} renders`).toHaveCount(0);
+  }
+  if (process.env['STUDIO_V2_FLOW04_SHOT'])
+    await views[0].view.screenshot({ path: process.env['STUDIO_V2_FLOW04_SHOT'] });
+  for (const view of new Set(views.map((entry) => entry.view))) await view.close();
 };
 
 const runs = [
@@ -552,6 +609,12 @@ const runs = [
     ? [
         { name: `${readyPairsCase} (two)`, play: playReadyPairs(users) },
         { name: `${readyPairsCase} (one)`, play: playReadyPairs([users[0]]), prepare: () => keepOnlyUser(users[0]) },
+      ]
+    : []),
+  ...(!values.case || values.case === mergeCase
+    ? [
+        { name: `${mergeCase} (two)`, play: playMergeRefresh(users) },
+        { name: `${mergeCase} (one)`, play: playMergeRefresh([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
 ];
