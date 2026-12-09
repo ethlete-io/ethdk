@@ -116,3 +116,20 @@ test('a combined page round accepts mode work-out', (context) => {
   assert.equal(json.direction?.variant, 'a');
   assert.deepEqual(choose('work-out'), { ok: false, reason: 'Der Weg für diesen Sketch ist schon gewählt.' });
 });
+
+// B1314: Tom picked i in phone and desktop on the blog and nothing went on until he picked i as a whole.
+test('the same direction of the last round in every width counts as its whole pick', (context) => {
+  const { designRoot, file } = pageSketch(context);
+
+  assert.deepEqual(pick(designRoot, 'k', 'phone'), { ok: true });
+  assert.equal(readJson<SketchJson>(file).direction, undefined);
+  assert.deepEqual(pick(designRoot, 'k', 'desktop'), { ok: true });
+  assert.equal(readJson<SketchJson>(file).direction?.variant, 'k');
+  assert.equal(readJson<SketchJson>(file).widthPicks, undefined);
+
+  const older = pageSketch(context);
+  assert.deepEqual(pick(older.designRoot, 'h', 'phone'), { ok: true });
+  assert.deepEqual(pick(older.designRoot, 'h', 'desktop'), { ok: true });
+  assert.equal(readJson<SketchJson>(older.file).direction, undefined);
+  assert.deepEqual(readJson<SketchJson>(older.file).widthPicks, { phone: 'h', desktop: 'h' });
+});

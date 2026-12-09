@@ -642,7 +642,8 @@ export const startRound = (options: {
  * pick among the three directions of a scoped change, or of a change to a part other merged parts use, starts the
  * work-out of that direction.
  * With `width`, a page in several widths records the direction for that width alone, from any round, in place of a
- * whole pick; the next round combines the picks of every width into one direction.
+ * whole pick; the next round combines the picks of every width into one direction. The same direction of the last
+ * round picked in every width counts as a whole pick of it.
  */
 export const pickDirection = (options: {
   designRoot: string;
@@ -667,16 +668,16 @@ export const pickDirection = (options: {
     if (widths.length < 2) return refuse('Nur eine Seite in mehreren Breiten wird je Breite gewählt.');
     if (!widths.some(({ name }) => name === options.width)) return refuse('Diese Breite gibt es nicht.');
 
-    options.write(
-      file,
-      jsonText({
-        ...json,
-        direction: undefined,
-        widthPicks: { ...json.widthPicks, [options.width]: options.direction },
-      }),
-    );
+    const widthPicks = { ...json.widthPicks, [options.width]: options.direction };
+    const sameInEvery =
+      widths.every(({ name }) => widthPicks[name] === options.direction) &&
+      roundOf(json, options.direction) === lastRoundOf(json);
 
-    return { ok: true };
+    if (!sameInEvery) {
+      options.write(file, jsonText({ ...json, direction: undefined, widthPicks }));
+
+      return { ok: true };
+    }
   }
 
   if (roundOf(json, options.direction) !== lastRoundOf(json))
