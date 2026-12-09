@@ -143,8 +143,6 @@ import { rebaseAfterCommit, SketchRebases } from './system/sketch/after-merge';
 import { conflictVariantOf, journaledRebaseOf, keptByPortedOf } from './system/sketch/rebase-port';
 import { THEMING_TEXT } from './system/theming-text';
 import { createRunDraw, loadingOn, WarmDraw } from './warm-draw';
-import { sketchReviewOf, SketchReviewTools } from './sketch-review';
-import { reviewsSketch } from './system/sketch/fresh-review';
 import { newPartAlternativesProblemOf, variantsAlikeRefusalOf } from './system/sketch/several-variants';
 import {
   addVariant,
@@ -220,7 +218,6 @@ type Context = {
   invocation?: string;
   noSketchHint?: string;
   warm?: WarmDraw;
-  review?: SketchReviewTools;
   onRenderFindings?: (findings: CheckRenderFindings) => void;
 };
 
@@ -1546,22 +1543,6 @@ const checkedAndReady = async (
     );
 
   if (!existsSync(resolve(sketch.dir, SKETCH_FILE))) return goneFail(sketch);
-
-  const reviewRefusal = reviewsSketch(sketch)
-    ? await timedPhase('review', () =>
-        sketchReviewOf({
-          target: context.target,
-          config: context.config,
-          product,
-          sketch,
-          by: authorOf(context.args),
-          warm: context.warm,
-          ...context.review,
-        }),
-      )
-    : null;
-
-  if (reviewRefusal) return readyRefused({ product, sketch }, reviewRefusal);
 
   const readyActions = await timedPhase('actions', () =>
     variantDeclaredActions({ target: context.target, config: context.config, product, sketch, warm: context.warm }),
@@ -3144,10 +3125,9 @@ export const designSketch = (options: {
   argv: string[];
   invocation: string;
   warm?: WarmDraw;
-  review?: SketchReviewTools;
   onRenderFindings?: (findings: CheckRenderFindings) => void;
 }) => {
-  const { target, argv, invocation, warm, review, onRenderFindings } = options;
+  const { target, argv, invocation, warm, onRenderFindings } = options;
   const [command = '', ...rest] = argv;
   const run = (COMMANDS as Partial<Record<string, (context: Context) => number | Promise<number>>>)[command];
   const usageError = sketchUsageErrorOf(argv, invocation);
@@ -3163,5 +3143,5 @@ export const designSketch = (options: {
 
   if (typeof config === 'string') return fail(config);
 
-  return run({ target, config, args, invocation, warm, review, onRenderFindings });
+  return run({ target, config, args, invocation, warm, onRenderFindings });
 };

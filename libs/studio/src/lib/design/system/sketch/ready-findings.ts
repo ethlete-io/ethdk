@@ -1,6 +1,5 @@
 import { PictureOf } from '../../merge-compare';
-import { ResolvedProduct } from '../resolve-product';
-import { mergedTargetsOf } from './fresh-review';
+import { partKeyOf, ResolvedProduct } from '../resolve-product';
 import { Sketch } from './sketch';
 import { SketchPartLoader, unchangedStatesOf } from './unchanged-states';
 
@@ -9,6 +8,9 @@ export type ReadyFindingScope = { part: string; variants: readonly string[]; sta
 export type ReadyFinding = { line: string; scope?: ReadyFindingScope };
 
 export type ReadyFindingLines = { refusals: string[]; warnings: string[] };
+
+const mergedTargetsOf = ({ product, sketch }: { product: ResolvedProduct; sketch: Sketch }) =>
+  sketch.targets.filter((target) => product.parts.some((part) => partKeyOf(part) === target));
 
 type FindingComparison = {
   product: ResolvedProduct;

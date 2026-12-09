@@ -158,11 +158,10 @@ export const actionCheckCodeOf = () =>
     assets: assetRoot(),
   });
 
-/** @internal The modules whose own text decides the findings of `sketch check`: the rules, the render check, the G2 reviewer prompt and the sketch checks. */
+/** @internal The modules whose own text decides the findings of `sketch check`: the rules, the render check and the sketch checks. */
 export const sketchCheckRuleModulesOf = (root = __dirname) => [
   'system/check-rules',
   'system/render-check',
-  'system/sketch/reviewer-prompt',
   'system/sketch/check-sketches',
   ...readdirSync(join(root, 'system/rules'))
     .filter((file) => /^[^.]+\.(js|ts)$/.test(file))
