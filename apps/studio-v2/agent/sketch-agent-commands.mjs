@@ -269,6 +269,8 @@ files directly.
 5. When every direction of the last round is done, run ready. It refuses a direction
    without description and cost, one that does not compile, has a type error, hardcoded colours, an --et-* var the product's
    theme does not define or a copy of a merged part's markup: fix it and run ready again.
+   A type error that waits for the merge of another part's open change is no fix for you: leave
+   the sketch unready, tell the user to merge that change in Studio, and run ready after wait reports it.
    For a scoped rebuild, work out one render with its real inputs and switches. The user's merge replaces
    the old case matrix and the rebuild, and updates the placements that import the board in Studio.
 
