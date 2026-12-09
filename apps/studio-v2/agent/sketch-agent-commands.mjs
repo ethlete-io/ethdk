@@ -314,7 +314,8 @@ function createProduct(designRoot, product, configFile) {
   mkdirSync(join(designRoot, product), { recursive: true });
   if (existsSync(configFile)) {
     const config = JSON.parse(readFileSync(configFile, 'utf8'));
-    writeJson(configFile, { ...config, products: { ...config.products, [product]: {} } });
+    const base = Object.values(config.products ?? {}).find((entry) => entry?.base)?.base ?? '@ethlete/components';
+    writeJson(configFile, { ...config, products: { ...config.products, [product]: { base } } });
   }
   console.log(`Created product ${product}.`);
 }

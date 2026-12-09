@@ -439,7 +439,7 @@ test('create starts the first sketch of a product that config.json names but tha
 test('create makes an unknown product itself, other commands name create for it', (t) => {
   const { project, designRoot } = copyProject(t);
   const configFile = join(designRoot, 'config.json');
-  writeFileSync(configFile, JSON.stringify({ products: {} }));
+  writeFileSync(configFile, JSON.stringify({ products: { blog: { base: '@acme/ui' } } }));
 
   const wait = run(project, 'wait', '--once', '--product', 'atelier');
   assert.equal(wait.status, 1);
@@ -447,12 +447,16 @@ test('create makes an unknown product itself, other commands name create for it'
 
   const output = succeeds(project, 'create', '--product', 'atelier', '--layer', 'foundations', '--name', 'typography');
   assert.match(output, /Created product atelier/u);
-  assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')).products.atelier, {});
+  assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')).products.atelier, { base: '@acme/ui' });
   assert.ok(existsSync(join(sketchDirOf(designRoot, 'atelier', 'foundations-typography'), 'sketch.json')));
   assert.doesNotMatch(
     succeeds(project, 'create', '--product', 'atelier', '--layer', 'foundations', '--name', 'colors'),
     /Created product/u,
   );
+
+  writeFileSync(configFile, JSON.stringify({ products: {} }));
+  succeeds(project, 'create', '--product', 'shop', '--layer', 'foundations', '--name', 'typography');
+  assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')).products.shop, { base: '@ethlete/components' });
 });
 
 test('create refuses --sketch, --target, an unknown layer and a bad name', (t) => {
