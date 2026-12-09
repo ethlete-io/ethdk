@@ -87,3 +87,13 @@ test('open names the new round direction of a worked-out change, not a', (t) => 
   assert.doesNotMatch(open, /direction a in /u);
   assert.match(open, new RegExp(`direction b in \\S*${sketch}/b\\b`, 'u'));
 });
+
+test('a part note on a merged part with an open change is a note of that change', (t) => {
+  const { project, designRoot } = workedOutChange(t);
+
+  assert.deepEqual(writePartNote({ designRoot, product, part, text: 'noch runder', write }), { ok: true });
+
+  const open = succeeds(project, 'open', '--product', product);
+  assert.match(open, /noch runder/u);
+  assert.doesNotMatch(open, /edit --product tomflix --part foundations\/colors/u);
+});

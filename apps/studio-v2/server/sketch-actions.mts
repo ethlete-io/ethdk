@@ -409,7 +409,7 @@ export const writeNote = (options: {
   return { ok: true };
 };
 
-/** Writes a note on a merged part; the agent answers it with an edit sketch of the part. */
+/** Writes a note on a merged part; with an open change of the part, the note belongs to that change's sketch. */
 export const writePartNote = (options: {
   designRoot: string;
   product: string;
@@ -424,6 +424,10 @@ export const writePartNote = (options: {
   if (!(options.part in merged) || !existsSync(join(options.designRoot, options.product, options.part)))
     return refuse('Diesen gemergten Part gibt es nicht.');
   if (!text) return refuse('Die Notiz ist leer.');
+
+  const sketch = options.part.replace('/', '-');
+  const open = sketchJsonOf(options.designRoot, options.product, sketch)?.json;
+  if (open?.change) return writeNote({ ...options, sketch, on: { round: lastRoundOf(open) } });
 
   const now = new Date();
   const note: NoteFile = { part: options.part, state: 'rest', size: 'fitted', text, createdAt: now.toISOString() };
