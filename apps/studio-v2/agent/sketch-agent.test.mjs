@@ -793,10 +793,8 @@ test('a worked-out change merges the direction of its newest round', (t) => {
 
 test('a page is created with a brief; open and wait print it with the product widths', (t) => {
   const { project, designRoot } = copyProject(t);
-  const refused = run(project, 'create', '--product', product, '--layer', 'pages', '--name', 'start');
-  assert.notEqual(refused.status, 0);
-  assert.match(refused.stderr, /A page needs --brief/u);
-  assert.ok(!existsSync(sketchDirOf(designRoot, product, 'pages-start')));
+  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'bare');
+  assert.equal(readJson(join(sketchDirOf(designRoot, product, 'pages-bare'), 'sketch.json')).brief, undefined);
 
   const brief = 'Die Startseite: was läuft gerade, weiterschauen, neue Filme';
   const created = succeeds(

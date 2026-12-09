@@ -145,7 +145,7 @@ The project defaults to the current directory. A product is a folder under
 <project>/.ethlete/design; a wrong --product lists the existing ones.
 
   create --product <p> --layer <layer> --name <name> [--directions a,b,c] [--brief "<what it is for>"]
-         (--brief is required for a page: what the user wants the page for, in their words)
+         (for a page, pass --brief: what the user wants the page for, in their words)
   create --product <p> --layer <layer> --name <name> --parent <sketch>   (a sub-sketch for a missing part)
   lookup --product <p> <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch)
   open [--product <p>]
@@ -275,8 +275,6 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   const sketch = `${layer}-${name}`;
   const target = `${layer}/${name}`;
 
-  if (layer === 'pages' && parent === undefined && !brief?.trim())
-    throw new Error('A page needs --brief "<what the user wants the page for, in their words>".');
   const briefText = brief === undefined ? undefined : describedText('brief', brief, 400);
   const widths = layer === 'pages' ? productWidthsOf(designRoot, product) : undefined;
 
