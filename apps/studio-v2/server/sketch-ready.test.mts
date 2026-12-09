@@ -379,6 +379,28 @@ test('settleBaseCaseChange records work-out only for a base-case-only part that 
   assert.equal(readJson<SketchJson>(file).mode, 'work-out');
 });
 
+test('settleBaseCaseChange leaves a ready or picked change and a part with listed cases as they are', (context) => {
+  const { options, file, writeSketch } = sketchFixture(context);
+  const settle = () => settleBaseCaseChange({ ...options, write: writeFileSync });
+  mergePart(options.designRoot, '@Component({ template: `<p></p>` }) export class A {}');
+
+  writeSketch({ status: 'ready', change: changeOfPart });
+  settle();
+  assert.deepEqual([readJson<SketchJson>(file).status, readJson<SketchJson>(file).mode], ['ready', undefined]);
+
+  writeSketch({ status: 'in progress', change: changeOfPart, direction: { variant: 'a', decidedAt: 'now' } });
+  settle();
+  assert.equal(readJson<SketchJson>(file).mode, undefined);
+
+  writeFileSync(
+    join(options.designRoot, 'tomflix', 'components', 'rating-badge', 'cases.json'),
+    JSON.stringify([{ id: 'start-phone' }, { id: 'empty-phone' }]),
+  );
+  writeSketch({ status: 'in progress', change: changeOfPart });
+  settle();
+  assert.equal(readJson<SketchJson>(file).mode, undefined);
+});
+
 test('one merged user keeps a base-case change awaiting a mode', (context) => {
   const { options, file, writeSketch, writeDirection } = sketchFixture(context);
   const settle = () => settleBaseCaseChange({ ...options, write: writeFileSync });

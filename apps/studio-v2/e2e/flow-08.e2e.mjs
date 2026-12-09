@@ -176,6 +176,23 @@ const playMatrixWidths = async (base) => {
   }
 };
 
+const checkModeChoiceOpen = async (url) => {
+  const settled = Date.now() + 3000;
+  while (Date.now() < settled) {
+    assert.equal(readJson(sketchFile(pageSketch)).mode, undefined, 'the server leaves the page change mode to Tom');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1600, height: 1000 }, locale: 'de-DE' });
+    await tab.goto(url);
+    await tab.getByRole('button', { name: 'So ausarbeiten' }).waitFor();
+    assert.equal(await tab.locator('[data-working-out]').count(), 0, 'no work-out before Tom chose');
+  } finally {
+    await browser.close();
+  }
+};
+
 const checkDrawingSortList = async (url) => {
   const browser = await chromium.launch();
   try {
@@ -212,6 +229,7 @@ try {
     const work = agent('wait', '--once', '--product', product);
     assert.ok(work.includes(`Note on the merged part ${product}/${page}`), work);
     agent('edit', '--product', product, '--part', page);
+    await checkModeChoiceOpen(`http://127.0.0.1:${port}/#${product}/${pageSketch}`);
     const workOut = await asTom('/api/sub-sketch-mode', { sketch: pageSketch, mode: 'work-out' });
     assert.ok(workOut.ok, `Tom works the page change out: ${JSON.stringify(workOut)}`);
     const picked = await asTom('/api/pick', { sketch: pageSketch, direction: 'a' });

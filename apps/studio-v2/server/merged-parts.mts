@@ -107,11 +107,16 @@ const exportsOf = (source: string, defaultName: string): PartExport[] => {
 
 export const exportsThemes = (source: string) => THEMES_EXPORT.test(source);
 
-/** True when the merged part declares no `switches` export, so its base case is its only case. */
+/** True when the merged part declares no `switches` export and lists at most one case, so its base case is its only case. */
 export const hasOnlyBaseCase = (designRoot: string, product: string, part: string) => {
   const file = join(designRoot, product, part, PART_ENTRY);
+  const inventory = join(designRoot, product, part, 'cases.json');
 
-  return existsSync(file) && !SWITCHES_EXPORT.test(readFileSync(file, 'utf8'));
+  return (
+    existsSync(file) &&
+    !SWITCHES_EXPORT.test(readFileSync(file, 'utf8')) &&
+    (!existsSync(inventory) || (JSON.parse(readFileSync(inventory, 'utf8')) as unknown[]).length <= 1)
+  );
 };
 
 /** Lists every merged part of a product, its theme parts included, with the file of each. */

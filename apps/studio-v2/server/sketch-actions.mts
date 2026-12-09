@@ -924,7 +924,8 @@ export const settleBaseCaseChange = (options: {
 }) => {
   const json = sketchJsonOf(options.designRoot, options.product, options.sketch)?.json;
 
-  if (!json?.change || json.mode || json.waitsFor) return;
+  if (!json?.change || json.mode || json.waitsFor || json.status === 'ready' || json.direction || json.widthPicks)
+    return;
   if (!changeSkipsModeChoice(options.designRoot, options.product, json.change.part)) return;
 
   chooseSubSketchMode({ ...options, mode: 'work-out' });
