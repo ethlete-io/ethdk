@@ -29,17 +29,17 @@ type OldBase = { productDir: string; part: string; oldPart: string; users: Reado
 
 const keepOldBase = (before: string, { productDir, part, oldPart, users }: OldBase) => {
   const base = join(before, 'base');
+  const keep = (from: string, name: string) => {
+    if (existsSync(from) && !existsSync(join(base, name))) cpSync(from, join(base, name), { recursive: true });
+  };
 
-  cpSync(oldPart, join(base, part), { recursive: true });
-  for (const user of users)
-    if (existsSync(join(productDir, user))) cpSync(join(productDir, user), join(base, user), { recursive: true });
-
-  const parts = new Set([part, ...users]);
+  keep(oldPart, part);
+  for (const user of users) keep(join(productDir, user), user);
 
   for (const file of tsFilesOf(before)) {
     const source = readFileSync(file, 'utf8');
     const rewritten = source.replace(DESIGN_IMPORT, (whole, quote: string, name: string) => {
-      if (!parts.has(name)) return whole;
+      if (!existsSync(join(base, name))) return whole;
 
       const path = relative(dirname(file), join(base, name, 'direction.component'));
 
@@ -65,6 +65,8 @@ export const BASE_DIFF_FILE = 'base.diff';
 const MAX_INLINE_DIFF = 6000;
 
 export type MergedChange = { sketch: string; description?: string; notes: string[] };
+
+export type CheckedPart = { part: string; at: string; change?: MergedChange };
 
 export type PendingMerge = { change: MergedChange; partDir: string; before: string };
 
@@ -134,20 +136,26 @@ const partDiffOf = ({ partDir, before }: PendingMerge) => {
   }).stdout;
 };
 
+/** Every merged part a checking sketch is checked for, in merge order. */
+export const checkedPartsOf = ({ checkingFor }: SketchJson): CheckedPart[] =>
+  checkingFor ? [checkingFor, ...(checkingFor.also ?? [])] : [];
+
 /**
  * The lines of the adapt work item that name what the merge changed: the change's description and notes, and the
  * part's diff, inline when short, else the path of the diff file.
  */
 export const mergedChangeTextOf = (sketchDir: string, json: SketchJson) => {
-  const change = json.checkingFor?.change;
+  const changes = checkedPartsOf(json).flatMap(({ change }) => (change ? [change] : []));
   const diffFile = join(sketchDir, BASE_DIFF_FILE);
   const diff = existsSync(diffFile) ? readFileSync(diffFile, 'utf8') : '';
 
   return [
-    ...(change?.description ? [`The merged change: ${change.description}`] : []),
-    ...(change?.notes.length
-      ? [`The user asked for it: ${change.notes.map((text) => JSON.stringify(text)).join('; ')}`]
-      : []),
+    ...changes.flatMap((change) => [
+      ...(change.description ? [`The merged change: ${change.description}`] : []),
+      ...(change.notes.length
+        ? [`The user asked for it: ${change.notes.map((text) => JSON.stringify(text)).join('; ')}`]
+        : []),
+    ]),
     ...(diff.length > MAX_INLINE_DIFF
       ? [`The part's code diff, old to new, is in ${diffFile}: read it first.`]
       : diff
@@ -159,7 +167,8 @@ export const mergedChangeTextOf = (sketchDir: string, json: SketchJson) => {
 /**
  * Sets every ready open sketch of `product` that uses merged `mergedPart`, directly or through other merged parts,
  * to status 'checking', records the part in `checkingFor` and keeps a copy of its merging direction as the before of
- * the adaptation. Returns the ids of the sketches it changed.
+ * the adaptation. A sketch already checking adds the part to `checkingFor.also` and keeps its before on the oldest
+ * base. Returns the ids of the sketches it changed.
  */
 export const markUsersChecking = (
   designRoot: string,
@@ -183,10 +192,23 @@ export const markUsersChecking = (
     const file = join(sketchDir, 'sketch.json');
     const json = readJson<SketchJson>(file);
 
-    if (json.status !== 'ready') return [];
+    if (json.status !== 'ready' && json.status !== 'checking') return [];
 
-    keepBefore(sketchDir, mergedDirectionOf(sketchDir, json) ?? undefined, oldBase);
-    if (diff) write(join(sketchDir, BASE_DIFF_FILE), diff);
+    const checked: CheckedPart = {
+      part: mergedPart,
+      at: new Date().toISOString(),
+      ...(pending ? { change: pending.change } : {}),
+    };
+    const direction = mergedDirectionOf(sketchDir, json) ?? undefined;
+    const keptBefore = direction ? join(sketchDir, beforeFolderOf(direction)) : '';
+
+    if (json.status === 'checking' && keptBefore && existsSync(keptBefore)) {
+      if (oldBase) keepOldBase(keptBefore, oldBase);
+    } else keepBefore(sketchDir, direction, oldBase);
+
+    const diffFile = join(sketchDir, BASE_DIFF_FILE);
+    const earlierDiff = json.status === 'checking' && existsSync(diffFile) ? readFileSync(diffFile, 'utf8') : '';
+    if (diff) write(diffFile, earlierDiff + diff);
 
     write(
       file,
@@ -195,11 +217,10 @@ export const markUsersChecking = (
           ...json,
           recheck: undefined,
           status: 'checking',
-          checkingFor: {
-            part: mergedPart,
-            at: new Date().toISOString(),
-            ...(pending ? { change: pending.change } : {}),
-          },
+          checkingFor:
+            json.status === 'checking' && json.checkingFor
+              ? { ...json.checkingFor, also: [...(json.checkingFor.also ?? []), checked] }
+              : checked,
         },
         null,
         2,

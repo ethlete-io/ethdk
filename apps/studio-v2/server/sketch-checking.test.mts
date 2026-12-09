@@ -141,3 +141,60 @@ test('the before of a checking sketch renders on the old base: its imports reach
     /'@design\/components\/film-card'/u,
   );
 });
+
+test('a second merge of another part the checking sketch uses names both parts, both changes and both diffs', (t) => {
+  const designRoot = tomflixWithGenreChipUsers(t);
+  const product = join(designRoot, 'tomflix');
+  const sketchDir = join(product, 'sketches', 'pages-watchlist');
+  const mergeChange = (part: string, description: string, from: string, to: string) => {
+    const file = join(product, part, 'direction.component.ts');
+    const source = readFileSync(file, 'utf8');
+    const changeDir = join(product, 'sketches', `${part.replace('/', '-')}.change`);
+
+    mkdirSync(join(changeDir, 'a'), { recursive: true });
+    writeFileSync(join(changeDir, 'a', 'direction.component.ts'), source);
+    writeFileSync(
+      join(changeDir, 'sketch.json'),
+      JSON.stringify({
+        target: part,
+        direction: { variant: 'a', decidedAt: 'x' },
+        variantInfo: { a: { description } },
+      }),
+    );
+
+    const pending = beforeMergeOf(designRoot, 'tomflix', `${part.replace('/', '-')}.change`);
+    writeFileSync(file, source.replace(from, to));
+
+    return markUsersChecking(designRoot, 'tomflix', part, writeFileSync, pending);
+  };
+
+  assert.deepEqual(
+    mergeChange('components/genre-chip', 'Mehr Innenabstand im Chip', 'padding: 4px 6px;', 'padding: 6px 10px;'),
+    ['pages-watchlist'],
+  );
+  assert.deepEqual(mergeChange('components/film-card', 'Titel als h2', '<h3>Film</h3>', '<h2>Film</h2>'), [
+    'pages-watchlist',
+  ]);
+
+  const json = JSON.parse(sketchJsonOf(designRoot, 'pages-watchlist'));
+  const text = mergedChangeTextOf(sketchDir, json);
+
+  assert.equal(json.status, 'checking');
+  assert.deepEqual(
+    [json.checkingFor.part, ...json.checkingFor.also.map(({ part }: { part: string }) => part)],
+    ['components/genre-chip', 'components/film-card'],
+  );
+  assert.match(text, /Mehr Innenabstand im Chip/u);
+  assert.match(text, /Titel als h2/u);
+  assert.match(text, /\+\s+padding: 6px 10px;/u);
+  assert.match(text, /\+.*<h2>Film<\/h2>/u);
+
+  const before = readFileSync(join(sketchDir, 'b.before', 'direction.component.ts'), 'utf8');
+  const filmCardPath = /from '(\.[^']*film-card\/direction\.component)'/u.exec(before)?.[1];
+
+  assert.ok(filmCardPath);
+  assert.match(
+    readFileSync(join(sketchDir, 'b.before', `${filmCardPath}.ts`), 'utf8'),
+    /<h3>Film<\/h3>[\s\S]*from '\.[^']*genre-chip\/direction\.component'|from '\.[^']*genre-chip\/direction\.component'[\s\S]*<h3>Film<\/h3>/u,
+  );
+});

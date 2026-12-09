@@ -84,7 +84,7 @@ import {
   sdkUsageTagOf,
 } from './part-lookup.mjs';
 import { layoutOf, switchFailuresOf } from '../server/sketch-clipped.mts';
-import { mergedChangeTextOf } from '../server/sketch-checking.mts';
+import { checkedPartsOf, mergedChangeTextOf } from '../server/sketch-checking.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { templateErrorsOf, typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
@@ -1362,7 +1362,7 @@ function adaptTextOf(label, dir, json) {
     ...(recheck.changed.length ? [`changed cases ${recheck.changed.join(', ')}`] : []),
     ...(recheck.unresolved.length ? [`cases that no longer render ${recheck.unresolved.join(', ')}`] : []),
   ].join('; ');
-  const part = json.checkingFor?.part;
+  const part = [...new Set(checkedPartsOf(json).map((checked) => checked.part))].join(' and ');
   const change = mergedChangeTextOf(dir, json);
   return (
     `Base changed ${label}: ${part ? `the user merged a change of ${part}, which this sketch uses` : 'a merged part this sketch uses changed'}; ` +
