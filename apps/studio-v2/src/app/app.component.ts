@@ -397,7 +397,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   [directions]="[review]"
                   [columns]="reviewColumnsOf(sketch)"
                   [sketchKey]="sketch.product + '/' + sketch.id"
-                  [notes]="sketch.notes"
+                  [notes]="sketchNotes(sketch)"
                   [picked]="review.key"
                   [freeDirection]="review.key"
                   (note)="
@@ -459,7 +459,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       [directions]="grid.directions"
                       [columns]="grid.columns"
                       [sketchKey]="sketch.product + '/' + sketch.id"
-                      [notes]="sketch.notes"
+                      [notes]="sketchNotes(sketch)"
                       [picked]="sketch.picks[round.key] ?? null"
                       [widthPicks]="sketch.widthPicks"
                       [widthPickable]="!sketch.change"
@@ -1079,6 +1079,10 @@ export class AppComponent {
     this.openRoundNotes.update((open) => ({ ...open, [keyOf(sketch)]: text }));
   }
 
+  protected sketchNotes(sketch: SketchSummary) {
+    return [...sketch.addressedNotes, ...sketch.notes];
+  }
+
   protected roundNotes(sketch: SketchSummary, round: string) {
     return [...sketch.addressedNotes, ...sketch.notes].filter((note) => note.round === round);
   }
@@ -1155,7 +1159,7 @@ export class AppComponent {
   }
 
   protected directionNotes(sketch: SketchSummary, direction: string) {
-    return sketch.notes.filter((note) => note.direction === direction);
+    return this.sketchNotes(sketch).filter((note) => note.direction === direction);
   }
 
   protected writeNote(sketch: SketchSummary, note: NoteBody) {

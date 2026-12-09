@@ -95,3 +95,27 @@ test('after a new round, round 1 still lists its addressed note and the open not
     [['alle zu laut', 'r1']],
   );
 });
+
+test('a direction note the agent addressed without a round stays listed at its direction, marked addressed', (context) => {
+  const { designRoot } = pickedSketch(context);
+  const project = join(designRoot, '..', '..');
+  const createdAt = '2026-12-09T17:18:28.512Z';
+
+  write(
+    join(notesDirOf(designRoot, product), '20261209T171828Z-3b7d.json'),
+    JSON.stringify({
+      part: 'elements/round-picks',
+      sketch: { target: 'elements/round-picks', variant: 'a', whole: true },
+      text: 'in selected ist hover und active kaum zu sehen',
+      createdAt,
+      addressed: { by: 'agent', reason: 'note', addressedAt: '2026-12-09T17:18:47.851Z' },
+    }),
+  );
+
+  const summary = readDesign(project).sketches.find(({ id }) => id === sketch);
+  assert.deepEqual(summary?.notes, []);
+  assert.deepEqual(
+    summary?.addressedNotes.map(({ text, direction, addressed }) => [text, direction, addressed]),
+    [['in selected ist hover und active kaum zu sehen', 'a', { by: 'agent', reason: 'note' }]],
+  );
+});

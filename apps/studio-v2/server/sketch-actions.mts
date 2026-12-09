@@ -321,11 +321,9 @@ const isNoteOf = (note: NoteFile, json: SketchJson) =>
 export const openNotesOf = (designRoot: string, product: string, json: SketchJson) =>
   notesOf(designRoot, product).filter(({ note }) => !note.addressed && !note.resolved && isNoteOf(note, json));
 
-/** The round notes a new round or merge already addressed: the round keeps showing what was asked of it. */
-export const addressedRoundNotesOf = (designRoot: string, product: string, json: SketchJson) =>
-  notesOf(designRoot, product).filter(
-    ({ note }) => note.addressed && !note.resolved && note.sketch?.round && isNoteOf(note, json),
-  );
+/** The notes a round, merge or direct change already addressed: they stay visible until the user resolves them. */
+export const addressedNotesOf = (designRoot: string, product: string, json: SketchJson) =>
+  notesOf(designRoot, product).filter(({ note }) => note.addressed && !note.resolved && isNoteOf(note, json));
 
 /** The text of the newest note written on the sketch, also one a round or merge already addressed. */
 export const lastNoteOf = (designRoot: string, product: string, json: SketchJson) =>

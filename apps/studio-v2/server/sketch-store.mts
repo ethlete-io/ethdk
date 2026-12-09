@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { searchForWorkspaceRoot, type EnvironmentModuleNode, type Plugin, type ViteDevServer } from 'vite';
 import {
-  addressedRoundNotesOf,
+  addressedNotesOf,
   chooseSubSketchMode,
   wayOpenOf,
   designRootOf,
@@ -97,6 +97,7 @@ export type NoteSummary = {
   direction: string | null;
   point: { x: number; y: number } | null;
   width: string | null;
+  addressed: { by: 'user' | 'agent'; reason: string } | null;
 };
 export type SketchSummary = {
   product: string;
@@ -184,6 +185,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
       direction: null,
       point: null,
       width: null,
+      addressed: null,
     }));
 
     return existsSync(entry)
@@ -250,6 +252,7 @@ const summaryOfNote = ({ id, note }: { id: string; note: NoteFile }): NoteSummar
   direction: note.sketch?.round ? null : (note.sketch?.variant ?? null),
   point: note.point ?? null,
   width: note.width ?? null,
+  addressed: note.addressed ? { by: note.addressed.by, reason: note.addressed.reason } : null,
 });
 
 const pieceOf = (users: { entry: string }[], part: string) =>
@@ -403,7 +406,7 @@ const sketchesOf = (
       change: json.change ? changeOf(designRoot, product, json.change) : null,
       waitsFor: json.waitsFor ?? null,
       notes: notes.map(summaryOfNote),
-      addressedNotes: addressedRoundNotesOf(designRoot, product, json).map(summaryOfNote),
+      addressedNotes: addressedNotesOf(designRoot, product, json).map(summaryOfNote),
       lastNote: lastNoteOf(designRoot, product, json),
       discarded: (json.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
       progress: waitsForChoice(json)

@@ -35,6 +35,7 @@ export type NoteSummary = {
   direction: string | null;
   point: NotePoint | null;
   width: string | null;
+  addressed: { by: 'user' | 'agent'; reason: string } | null;
 };
 
 export type SketchSummary = {

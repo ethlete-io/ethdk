@@ -2,7 +2,7 @@ import { booleanAttribute, Component, input, model, output, ViewEncapsulation } 
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { NoteSummary } from '../sketch.types';
 
-/** The open notes of a round or direction, and a field to write one more. */
+/** The notes of a round or direction, addressed ones marked, and a field to write one more. */
 @Component({
   selector: 'et-note-box',
   template: `
@@ -12,6 +12,11 @@ import { NoteSummary } from '../sketch.types';
           <span class="text-et-surface-text-muted">{{ pointLabel() }}: </span>
         }
         {{ note.text }}
+        @if (note.addressed) {
+          <span class="text-et-surface-text-muted" data-note-addressed>
+            – erledigt{{ note.direction ? ', ' + note.direction + ' geändert' : '' }}
+          </span>
+        }
       </p>
     }
     @if (open()) {
