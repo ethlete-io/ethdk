@@ -437,3 +437,74 @@ test('a change sketch without notes needs no mode to be ready', (context) => {
 
   assert.equal(markReady(options).ok, true);
 });
+
+test('a direction judges only the token lines it changed against the merged part', (context) => {
+  const { options, file, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
+  const themeVars = themeVarsFromCss(':root { --et-surface-text: 0 0 0; }');
+  const badge = (key: string, extra = '') =>
+    "@Component({ selector: 'et-tomflix-rating-badge', styles: `\n" +
+    '    :host {\n      font-family: var(--et-font-family);\n' +
+    extra +
+    `    }\n  \`, }) export class RatingBadge {}\n@Component({ selector: 'et-variant-${key}' }) export default class Board {}`;
+  mergeThemePart();
+  const merged = join(options.designRoot, 'tomflix', 'components', 'rating-badge');
+  mkdirSync(merged, { recursive: true });
+  writeFileSync(join(merged, 'direction.component.ts'), badge('a'));
+  writeFileSync(
+    join(options.designRoot, 'tomflix', 'merged.json'),
+    JSON.stringify({ 'foundations/colors': { variant: 'a' }, 'components/rating-badge': { variant: 'a' } }),
+  );
+  writeSketch({ status: 'in progress', target: 'components/rating-badge' });
+  writeDirection('b', badge('b', '      gap: 0.4rem;\n'));
+
+  assert.deepEqual(markReady({ ...options, themeVars }), { ok: true });
+
+  writeSketch({ status: 'in progress', target: 'components/rating-badge' });
+  writeDirection('b', badge('b', '      letter-spacing: var(--et-font-family-tracking);\n'));
+
+  assert.deepEqual(markReady({ ...options, themeVars }), {
+    ok: false,
+    reason:
+      'Richtung b: --et-font-family-tracking in tomflix/sketches/suchleiste/b/direction.component.ts ist im ' +
+      'Theme des Produkts nicht definiert.',
+  });
+
+  writeDirection('b', badge('b', '      & .label { font-family: var(--et-font-family); }\n'));
+
+  assert.equal(markReady({ ...options, themeVars }).ok, false);
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
+test("a sub-sketch copy judges only the token lines it changed against its parent's direction", (context) => {
+  const { options, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
+  const themeVars = themeVarsFromCss(':root { --et-surface-color-solid: red; }');
+  const card = (selector: string, extra = '') =>
+    `@Component({ selector: '${selector}', styles: \`\n    :host {\n      color: var(--et-surface-text);\n` +
+    '      background: var(--et-surface-next-background);\n' +
+    extra +
+    '    }\n    .meta {\n      color: var(--et-surface-text-muted);\n    }\n  `, }) export class FilmCard {}';
+  const subSketch: SketchJson = {
+    status: 'in progress',
+    target: 'elements/film-card-meta',
+    parent: { sketch: 'components-filmkarte', direction: 'a' },
+  };
+  mergeThemePart();
+  const parent = sketchDirOf(options.designRoot, 'tomflix', 'components-filmkarte');
+  mkdirSync(join(parent, 'a'), { recursive: true });
+  writeFileSync(join(parent, 'sketch.json'), JSON.stringify({ status: 'in progress', target: 'components/film-card' }));
+  writeFileSync(join(parent, 'a', 'direction.component.ts'), card('tf-film-card'));
+  writeSketch(subSketch);
+  writeDirection('a', card('et-variant-tomflix-suchleiste-a', '      gap: 0.8rem;\n'));
+
+  assert.deepEqual(markReady({ ...options, themeVars }), { ok: true });
+
+  writeSketch(subSketch);
+  writeDirection('a', card('et-variant-tomflix-suchleiste-a', '      border-color: var(--et-surface-text-subtle);\n'));
+
+  assert.deepEqual(markReady({ ...options, themeVars }), {
+    ok: false,
+    reason:
+      'Richtung a: --et-surface-text-subtle in tomflix/sketches/suchleiste/a/direction.component.ts ist im ' +
+      'Theme des Produkts nicht definiert.',
+  });
+});

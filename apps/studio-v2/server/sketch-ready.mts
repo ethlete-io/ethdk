@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { coloursIn, withoutVarFallbacks } from './colour.mts';
 import { cssBlocksOf, declarationValueOf } from './css-source.mts';
-import { changeSkipsModeChoice, copiedExportsOf, importLineOf, mergedPartsOf } from './merged-parts.mts';
+import { changeSkipsModeChoice, copiedExportsOf, importLineOf, mergedNamesOf, mergedPartsOf } from './merged-parts.mts';
 import { declaredVarsOf, exportsThemes, productThemeEntriesOf, type ThemeVars } from './product-theme.mts';
 import {
   type ActionResult,
@@ -11,6 +11,7 @@ import {
   designRootOf,
   directionKeysOf,
   lastRoundOf,
+  mergedPartOfSketch,
   readJson,
   roundOf,
   sketchDirOf,
@@ -99,7 +100,19 @@ export const sharedStylesOf = (source: string): string[] => {
   ];
 };
 
-export const tokenProblemsOf = (source: string, theme: ThemeVars | null) => {
+const cssLinesOf = (source: string) => cssOf(source).flatMap((css) => css.split('\n').map((line) => line.trim()));
+
+const lineAt = (text: string, index: number) => {
+  const end = text.indexOf('\n', index);
+
+  return text.slice(text.lastIndexOf('\n', index) + 1, end === -1 ? undefined : end).trim();
+};
+
+export const tokenProblemsOf = (
+  source: string,
+  theme: ThemeVars | null,
+  unchangedLines: ReadonlySet<string> = new Set(),
+) => {
   const css = cssOf(source).join('\n');
   const own = declaredVarsOf(css);
   const undefinedVars = new Set<string>();
@@ -107,11 +120,24 @@ export const tokenProblemsOf = (source: string, theme: ThemeVars | null) => {
 
   for (const { 1: name = '', index } of css.matchAll(/var\(\s*(--et-[\w-]+)/gu)) {
     if (own.has(name)) continue;
-    if (!theme?.defined.has(name)) undefinedVars.add(name);
-    else if (theme.channels.has(name) && !/(?:rgba?|hsla?)\(\s*$/u.test(css.slice(0, index))) channelVars.add(name);
+    if (!theme?.defined.has(name)) {
+      if (!unchangedLines.has(lineAt(css, index))) undefinedVars.add(name);
+    } else if (theme.channels.has(name) && !/(?:rgba?|hsla?)\(\s*$/u.test(css.slice(0, index))) channelVars.add(name);
   }
 
   return { undefinedVars: [...undefinedVars], channelVars: [...channelVars] };
+};
+
+const baseSourcesOf = (designRoot: string, product: string, json: SketchJson) => {
+  const mergedFileOf = (part: string | undefined) =>
+    mergedNamesOf(designRoot, product).find((entry) => entry.part === part)?.file;
+  const parent = json.parent;
+
+  return [
+    mergedFileOf(json.target?.split('@')[0]),
+    parent && join(sketchDirOf(designRoot, product, parent.sketch), parent.direction, 'direction.component.ts'),
+    parent && mergedFileOf(mergedPartOfSketch(designRoot, product, parent.sketch)?.part),
+  ].flatMap((file) => (file && existsSync(file) ? [readFileSync(file, 'utf8')] : []));
 };
 
 export const readyKeysOf = (sketchDir: string, json: SketchJson) => {
@@ -172,6 +198,7 @@ export const markReady = (options: {
   const productHasTheme = productThemeEntriesOf(themeOwner.designRoot, themeOwner.product).length > 0;
   const ownPart = json.target?.split('@')[0];
   const parts = mergedPartsOf(options.designRoot, options.product).filter(({ part }) => part !== ownPart);
+  const unchangedLines = new Set(baseSourcesOf(options.designRoot, options.product, json).flatMap(cssLinesOf));
 
   for (const [key, sourceFile] of entries) {
     const typeError = typeErrors.get(sourceFile);
@@ -195,7 +222,11 @@ export const markReady = (options: {
             'importiere es statt der Kopie: ') + importLineOf(part, partExport),
       );
 
-    const tokens = tokenProblemsOf(source, productHasTheme || exportsThemes(source) ? options.themeVars : null);
+    const tokens = tokenProblemsOf(
+      source,
+      productHasTheme || exportsThemes(source) ? options.themeVars : null,
+      unchangedLines,
+    );
     const where = relative(options.designRoot, sourceFile);
 
     if (tokens.undefinedVars.length)
