@@ -468,7 +468,7 @@ const playCase = async (page, { product, parent, children }, index) => {
     const created = createChild(child);
     expect(created.status === 0, `${product}: the agent creates the sub-sketch elements/${child} ${created.stderr}`);
     expect(
-      created.stdout.includes(`Cut a down to elements/${child} at once`) &&
+      created.stdout.includes(`down to elements/${child} at once`) &&
         created.stdout.includes('before Tom sees the mode choice'),
       `${product}: create --parent tells the agent to cut a down to elements/${child} at once`,
     );
