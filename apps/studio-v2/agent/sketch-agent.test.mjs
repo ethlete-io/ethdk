@@ -1134,6 +1134,50 @@ test('the wait line of a part note names lookup for the SDK control the note nam
   assert.ok(out.includes(lookup) && out.indexOf(lookup) < out.indexOf(edit), out);
 });
 
+test('a change of a shared part invites no edit of its user parts, in wait and in edit', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const shared = 'components/rating-badge';
+  const users = ['components/film-card', 'components/hero-banner'];
+  const seed = (part, source) => {
+    mkdirSync(join(designRoot, product, part), { recursive: true });
+    writeFileSync(join(designRoot, product, part, DIRECTION_ENTRY), source);
+  };
+  seed(
+    shared,
+    [
+      "import { Component } from '@angular/core';",
+      "@Component({ selector: 'et-rating-badge', template: `<b>8.1</b>` })",
+      'export default class RatingBadgePart {}',
+      '',
+    ].join('\n'),
+  );
+  for (const user of users)
+    seed(
+      user,
+      [
+        "import { Component } from '@angular/core';",
+        "import RatingBadgePart from '@design/components/rating-badge';",
+        `@Component({ selector: 'et-${user.split('/')[1]}', imports: [RatingBadgePart], template: \`<et-rating-badge />\` })`,
+        `const ${user.split('/')[1].replace(/(^|-)(\w)/gu, (_, __, c) => c.toUpperCase())} = 1;`,
+        'export default class UserPart {}',
+        '',
+      ].join('\n'),
+    );
+  writeFileSync(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify(Object.fromEntries([shared, ...users].map((part) => [part, { variant: 'a' }]))),
+  );
+  writePartNote({ designRoot, product, part: shared, text: 'Mehr Kontrast', write: writeFileMaking });
+
+  const userEdit = (part) => `edit --product ${product} --part ${part}`;
+  const waited = succeeds(project, 'wait', '--product', product, '--once');
+  assert.ok(waited.includes(userEdit(shared)), waited);
+  for (const user of users) assert.ok(!waited.includes(userEdit(user)), waited);
+
+  const edited = succeeds(project, 'edit', '--product', product, '--part', shared);
+  for (const user of users) assert.ok(!edited.includes(userEdit(user)), edited);
+});
+
 test("the describe step names the user's language", (t) => {
   const { project } = copyProject(t);
   succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'hero');

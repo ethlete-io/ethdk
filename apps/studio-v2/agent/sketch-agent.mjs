@@ -749,13 +749,43 @@ function printMergedParts(designRoot, product, ownPart) {
   for (const { product: name, part } of parts)
     for (const partExport of part.exports.filter(({ isDefault }) => !isDefault))
       console.log(`  ${name}/${part.part} ${partExport.name}: ${importLineOf(part, partExport)}`);
-  const boardsOnly = parts.filter(({ part }) => part.exports.every(({ isDefault }) => isDefault));
+  const changingUsers = new Map(
+    [...new Set(parts.map(({ product: name }) => name))].map((name) => [
+      name,
+      changeUsersOf(designRoot, name, ownPart),
+    ]),
+  );
+  const boardsOnly = parts.filter(
+    ({ product: name, part }) =>
+      part.exports.every(({ isDefault }) => isDefault) && !changingUsers.get(name)?.has(part.part),
+  );
   for (const { product: name, part } of boardsOnly)
     console.log(
       `  ${name}/${part.part} has no named piece, nothing to import: run edit --product ${name} --part ${part.part} ` +
         'and apply the note "give it inputs for use on <page or parent>"; the user merges the edit; never a sub-sketch.',
     );
   return true;
+}
+
+/**
+ * The user parts of every shared part with an open change: they take the change through their import, so no edit of
+ * them is invited while it is open.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string | undefined} ownPart
+ */
+function changeUsersOf(designRoot, product, ownPart) {
+  const changing = new Set(ownPart ? [ownPart] : []);
+  for (const { part } of mergedNamesOf(designRoot, product))
+    if (openPartNotesOf(designRoot, product, part).length) changing.add(part);
+  for (const sketch of subdirectories(join(designRoot, product, 'sketches'))) {
+    const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+    const part = existsSync(file) ? /** @type {SketchJson} */ (readJson(file)).change?.part : undefined;
+    if (part) changing.add(part);
+  }
+  if (!changing.size) return new Set();
+  const usersByPart = mergedPartUsersOf(designRoot, product);
+  return new Set([...changing].flatMap((part) => usersByPart.get(part) ?? []));
 }
 
 /**
