@@ -12,6 +12,7 @@ const directionOf = (key: string, overrides: Partial<DirectionFacts> = {}): Dire
   css: [],
   typeError: undefined,
   templateErrors: [],
+  unusedImports: [],
   layout: [],
   switchFailures: [],
   switchKeys: [],
@@ -29,7 +30,7 @@ test('the runner lists each direction with its checks in order', () => {
       }),
       directionOf('b', { tokens: { undefinedVars: [], channelVars: ['--et-surface-background'] } }),
     ],
-    { mergedParts: [], productHasTheme: true, piece: null, subSketch: null },
+    { mergedParts: [], productHasSpacing: true, productHasTheme: true, piece: null, subSketch: null },
   );
 
   assert.deepEqual(
@@ -54,7 +55,7 @@ test('a cut element blocks while shortened or spilling text only hints', () => {
         ],
       }),
     ],
-    { mergedParts: [], productHasTheme: true, piece: null, subSketch: null },
+    { mergedParts: [], productHasSpacing: true, productHasTheme: true, piece: null, subSketch: null },
   );
 
   assert.deepEqual(findings, [
@@ -76,6 +77,7 @@ test('a required input of the rendered piece that no switch sets blocks ready, n
   const findingsOf = (switchKeys: string[], piece: string | null) =>
     runReadyChecks([directionOf('a', { source, switchKeys })], {
       mergedParts: [],
+      productHasSpacing: true,
       productHasTheme: true,
       piece,
       subSketch: null,
@@ -95,7 +97,13 @@ test('a required input of the rendered piece that no switch sets blocks ready, n
 
 test('a clean direction passes every check', () => {
   assert.deepEqual(
-    runReadyChecks([directionOf('a')], { mergedParts: [], productHasTheme: true, piece: null, subSketch: null }),
+    runReadyChecks([directionOf('a')], {
+      mergedParts: [],
+      productHasSpacing: true,
+      productHasTheme: true,
+      piece: null,
+      subSketch: null,
+    }),
     [],
   );
 });
@@ -104,7 +112,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 13);
+  assert.equal(ids.length, 17);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -114,7 +122,7 @@ test('an et-input bound to a date type names the lookup for a date field', () =>
         templateErrors: [`in Zeile 10: Type '"date"' is not assignable to type 'InputType'.`],
       }),
     ],
-    { mergedParts: [], productHasTheme: true, piece: null, subSketch: null },
+    { mergedParts: [], productHasSpacing: true, productHasTheme: true, piece: null, subSketch: null },
   );
 
   assert.match(finding?.message ?? '', /et-input nimmt nur Texttypen .* lookup date/u);
@@ -140,6 +148,7 @@ test('a repeated plain block that is no piece is a sub-sketch candidate hint', (
   const messagesOf = (subSketch: { sketch: string; isPage: boolean; known: ReadonlySet<string> } | null) =>
     runReadyChecks([directionOf('a', { source })], {
       mergedParts: [],
+      productHasSpacing: true,
       productHasTheme: true,
       piece: null,
       subSketch,
@@ -171,6 +180,7 @@ test('a repeated piece already drawn in a merged part names the create command w
       [directionOf('a', { source: componentOf('<span class="topic">CSS</span>', topic) })],
       {
         mergedParts: [{ part: 'components/post-card', file, importPath: '@design/components/post-card', exports: [] }],
+        productHasSpacing: true,
         productHasTheme: true,
         piece: null,
         subSketch: null,
@@ -181,4 +191,69 @@ test('a repeated piece already drawn in a merged part names the create command w
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const PASS = { mergedParts: [], productHasTheme: true, productHasSpacing: true, piece: null, subSketch: null };
+
+const hintsOf = (direction: DirectionFacts, pass = PASS) =>
+  runReadyChecks([direction], pass, READY_CHECKS).map(({ message }) => message);
+
+const COLORS = `@Component({
+  template: \`
+    <div class="card" etProvideSurface="card">
+      <span class="muted">Saitenlage, Halskrümmung, Oktave</span>
+      <span class="cta">Termin anfragen</span>
+    </div>
+  \`,
+})
+export default class DirectionComponent {}`;
+
+test('unused-sdk-import hints an unused import from @ethlete/components only', () => {
+  const source = "import { ButtonComponent } from '@ethlete/components';\nimport { Other } from './other';";
+
+  assert.deepEqual(hintsOf(directionOf('a', { source, unusedImports: ['ButtonComponent', 'Other'] })), [
+    'Richtung a: ButtonComponent ist importiert, aber die Vorlage nutzt es nicht - nimm den Import heraus.',
+  ]);
+  assert.deepEqual(hintsOf(directionOf('a', { source, unusedImports: [] })), []);
+});
+
+test('own-spacing-var hints a plain-length base used twice, only when the product has --et-spacing', () => {
+  const css = [
+    ':host { --s: 0.6rem; --hair: 1px solid red; }',
+    '.ornament { gap: calc(var(--s) * 3); padding: calc(var(--s) * 10) calc(var(--s) * 4); }',
+  ];
+  const message = 'Richtung a: --s ist eine eigene Abstands-Basis - nimm calc(var(--et-spacing) * n).';
+
+  assert.deepEqual(hintsOf(directionOf('a', { css })), [message]);
+  assert.deepEqual(hintsOf(directionOf('a', { css }), { ...PASS, productHasSpacing: false }), []);
+  assert.deepEqual(
+    hintsOf(directionOf('a', { css: [':host { --s: 0.6rem; }', '.a { gap: calc(var(--s) * 3); }'] })),
+    [],
+  );
+});
+
+test('drawn-button hints a cta span and leaves an et-button alone', () => {
+  assert.deepEqual(hintsOf(directionOf('a', { source: COLORS })), [
+    'Richtung a: .cta auf <span> ist ein nachgemalter Button - nimm <button et-button> oder <a et-button>.',
+  ]);
+  assert.deepEqual(
+    hintsOf(
+      directionOf('a', {
+        source: '@Component({ template: `<a et-button class="cta" href="#">Termin anfragen</a>` })\nclass A {}',
+      }),
+    ),
+    [],
+  );
+});
+
+test('bare-tag-hits-sdk hints an a { color } rule beside <a et-button>, not a:not([et-button])', () => {
+  const source = '@Component({ template: `<a et-button class="fine" href="#">WhatsApp</a>` })\nclass A {}';
+
+  assert.deepEqual(hintsOf(directionOf('a', { source, css: ['a { color: var(--et-theme-color-ink-solid); }'] })), [
+    'Richtung a: a { color } trifft auch <a et-button> - schreib a:not([et-button]).',
+  ]);
+  assert.deepEqual(
+    hintsOf(directionOf('a', { source, css: ['a:not([et-button]) { color: inherit; text-decoration: none; }'] })),
+    [],
+  );
 });

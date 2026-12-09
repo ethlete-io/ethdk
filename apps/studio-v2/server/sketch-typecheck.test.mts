@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { assetFileOf } from './project-assets.mts';
-import { templateErrorsOf, typeErrorsOf } from './sketch-typecheck.mts';
+import { templateErrorsOf, typeErrorsOf, unusedImportsOf } from './sketch-typecheck.mts';
 
 const productFixture = (context: import('node:test').TestContext, source: string) => {
   const root = mkdtempSync(join(tmpdir(), 'studio-v2-assets-'));
@@ -81,4 +81,31 @@ test('the same piece bound with its input type has no template error', (context)
   const { direction } = productFixture(context, chipStrip("[{ name: 'Drama', count: 42 }]"));
 
   assert.deepEqual([...templateErrorsOf([direction])], []);
+});
+
+const buttonImport = (template: string) => `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-app-button', template: \`<button>x</button>\` })
+export class ButtonComponent {}
+
+@Component({ selector: 'et-app-other', template: \`<i>x</i>\` })
+export class OtherComponent {}
+
+@Component({
+  template: \`${template}\`,
+  imports: [ButtonComponent, OtherComponent],
+})
+export default class DirectionComponent {}
+`;
+
+test('an import the template does not use is reported by name', (context) => {
+  const { direction } = productFixture(context, buttonImport('<et-app-other />'));
+
+  assert.deepEqual(unusedImportsOf([direction]).get(direction), ['ButtonComponent']);
+});
+
+test('an import the template uses is not reported', (context) => {
+  const { direction } = productFixture(context, buttonImport('<et-app-button /><et-app-other />'));
+
+  assert.deepEqual([...unusedImportsOf([direction])], []);
 });

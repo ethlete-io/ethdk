@@ -1,8 +1,14 @@
+import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
 import { copiedExportsOf, importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import { galleryBoardsOf } from './gallery-board.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
-import { hardCodedColoursInCss, sharedStylesInSource, type tokenProblemsInCss } from './source-css.mts';
+import {
+  hardCodedColoursInCss,
+  ownSpacingVarsOf,
+  sharedStylesInSource,
+  type tokenProblemsInCss,
+} from './source-css.mts';
 import { subSketchCandidatesOf } from './sub-sketch-candidates.mts';
 
 export type DirectionFacts = {
@@ -12,6 +18,7 @@ export type DirectionFacts = {
   css: string[];
   typeError: string | undefined;
   templateErrors: string[];
+  unusedImports: string[];
   layout: LayoutEntry[];
   switchFailures: string[];
   switchKeys: string[];
@@ -21,6 +28,7 @@ export type DirectionFacts = {
 export type PassFacts = {
   mergedParts: MergedPart[];
   productHasTheme: boolean;
+  productHasSpacing: boolean;
   piece: string | null;
   subSketch: { sketch: string; isPage: boolean; known: ReadonlySet<string> } | null;
 };
@@ -132,6 +140,44 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
           `für ein eigenes Teil (elements/${name}): zeichne es einmal und importiere es in beiden. ` +
           `Der Look ist schon gewählt, also eine Richtung: create --product <product> --layer elements --name ${name} ` +
           '--directions a (drei Richtungen nur, wenn der Nutzer Alternativen will).',
+        severity: 'hint' as const,
+      })),
+  },
+  {
+    id: 'unused-sdk-import',
+    run: ({ key, unusedImports, source }) =>
+      unusedImports
+        .filter((name) =>
+          new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*['"]@ethlete/components`, 'u').test(source),
+        )
+        .map((name) => ({
+          message: `Richtung ${key}: ${name} ist importiert, aber die Vorlage nutzt es nicht - nimm den Import heraus.`,
+          severity: 'hint' as const,
+        })),
+  },
+  {
+    id: 'own-spacing-var',
+    run: ({ key, css }, { productHasSpacing }) =>
+      productHasSpacing
+        ? ownSpacingVarsOf(css).map((name) => ({
+            message: `Richtung ${key}: ${name} ist eine eigene Abstands-Basis - nimm calc(var(--et-spacing) * n).`,
+            severity: 'hint' as const,
+          }))
+        : [],
+  },
+  {
+    id: 'drawn-button',
+    run: ({ key, source }) =>
+      drawnButtonsOf(source).map(({ name, tag }) => ({
+        message: `Richtung ${key}: .${name} auf <${tag}> ist ein nachgemalter Button - nimm <button et-button> oder <a et-button>.`,
+        severity: 'hint' as const,
+      })),
+  },
+  {
+    id: 'bare-tag-hits-sdk',
+    run: ({ key, source, css }) =>
+      bareTagsHittingSdkOf(source, css).map((tag) => ({
+        message: `Richtung ${key}: ${tag} { color } trifft auch <${tag} et-button> - schreib ${tag}:not([et-button]).`,
         severity: 'hint' as const,
       })),
   },

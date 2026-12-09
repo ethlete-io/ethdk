@@ -137,6 +137,7 @@ export const markReady = (options: {
   switchFailuresOf: (direction: string) => string[];
   typeErrorsOf: (files: string[]) => Map<string, string>;
   templateErrorsOf: (files: string[]) => Map<string, string[]>;
+  unusedImportsOf?: (files: string[]) => Map<string, string[]>;
   themeVars: ThemeVars;
   write: OwnWrite;
 }): ReadyResult => {
@@ -195,10 +196,12 @@ export const markReady = (options: {
 
   const typeErrors = options.typeErrorsOf([...entries.values()]);
   const templateErrors = options.templateErrorsOf([...entries.values()]);
+  const unusedImports = options.unusedImportsOf?.([...entries.values()]) ?? new Map<string, string[]>();
   const themeOwner = json.sdkFor
     ? { designRoot: designRootOf(json.sdkFor.project), product: json.sdkFor.product }
     : options;
   const productHasTheme = productThemeEntriesOf(themeOwner.designRoot, themeOwner.product).length > 0;
+  const productHasSpacing = '--et-spacing' in productScaleVarsOf(themeOwner.designRoot, themeOwner.product);
   const scaleVars = [...SDK_SCALE_VARS, ...Object.keys(productScaleVarsOf(themeOwner.designRoot, themeOwner.product))];
   const withScale = (theme: ThemeVars | null): ThemeVars => ({
     defined: new Set([...(theme?.defined ?? []), ...scaleVars]),
@@ -219,6 +222,7 @@ export const markReady = (options: {
       css,
       typeError: typeErrors.get(sourceFile),
       templateErrors: templateErrors.get(sourceFile) ?? [],
+      unusedImports: unusedImports.get(sourceFile) ?? [],
       layout: options.layoutOf(key),
       switchFailures: options.switchFailuresOf(key),
       switchKeys: switchKeysOf(source),
@@ -246,7 +250,7 @@ export const markReady = (options: {
         }
       : null;
   const findings = [
-    ...runReadyChecks(directions, { mergedParts: parts, productHasTheme, piece, subSketch }),
+    ...runReadyChecks(directions, { mergedParts: parts, productHasTheme, productHasSpacing, piece, subSketch }),
     ...blockHintsOf(options.designRoot, options.product, json),
   ];
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);

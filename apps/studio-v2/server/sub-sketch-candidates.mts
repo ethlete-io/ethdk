@@ -5,7 +5,7 @@ export type SubSketchCandidate = { name: string; count: number; inLoop: boolean 
 
 const NESTED_KEYS = ['children', 'branches', 'cases', 'empty', 'placeholder', 'loading', 'error'] as const;
 
-const nestedOf = (node: object): TmplAstNode[] =>
+export const nestedOf = (node: object): TmplAstNode[] =>
   NESTED_KEYS.flatMap((key) => {
     const value: unknown = (node as Record<string, unknown>)[key];
     const entries = Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : [];
@@ -19,7 +19,7 @@ const isPlainBlock = (node: TmplAstNode): node is TmplAstElement =>
   !node.name.startsWith(':') &&
   node.children.filter((child) => child instanceof TmplAstElement).length >= 2;
 
-const classOf = (element: TmplAstElement) =>
+export const classOf = (element: TmplAstElement) =>
   element.attributes
     .find(({ name }) => name === 'class')
     ?.value.trim()

@@ -127,3 +127,26 @@ export const tokenProblemsInCss = (
 
   return { undefinedVars: [...undefinedVars], channelVars: [...channelVars] };
 };
+
+const OWN_SPACING_PROPERTY = /^(?:padding|margin|gap|row-gap|column-gap|inset)(?:-[\w-]+)?$/u;
+const PLAIN_LENGTH = /^-?[\d.]+(?:rem|px|em)$/u;
+
+/** Custom properties the CSS declares itself as one plain length and uses in two or more spacing declarations. */
+export const ownSpacingVarsOf = (css: readonly string[]): string[] => {
+  const { declarations } = cssBlocksOf(css.join('\n'));
+  const lengths = declarations.flatMap((declaration) => {
+    const name = /^(--[\w-]+)\s*:/u.exec(declaration)?.[1];
+
+    return name && !name.startsWith('--et-') && PLAIN_LENGTH.test(declarationValueOf(declaration)?.trim() ?? '')
+      ? [name]
+      : [];
+  });
+  const uses = (name: string) =>
+    declarations.filter(
+      (declaration) =>
+        OWN_SPACING_PROPERTY.test(declaration.split(':')[0]?.trim() ?? '') &&
+        new RegExp(`var\\(\\s*${name}\\s*[,)]`, 'u').test(declaration),
+    ).length;
+
+  return [...new Set(lengths)].filter((name) => uses(name) >= 2);
+};

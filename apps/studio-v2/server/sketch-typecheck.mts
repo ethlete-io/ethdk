@@ -203,13 +203,16 @@ const templateRangesOf = (text: string) =>
     return end === -1 ? [] : [{ from, end }];
   });
 
+const UNUSED_STANDALONE_IMPORT = -998113;
+
 const productTemplateErrorsOf = (files: string[], productDir: string | null) => {
   const warm = warmProgramOf(productDir);
   const program = new NgtscProgram([...files, ASSET_TYPES], warm.options, warm.host, warm.program);
 
   warm.program = program;
 
-  return new Map(
+  const unusedImports = new Map<string, string[]>();
+  const errors = new Map(
     files.flatMap((file) => {
       const source = program.getTsProgram().getSourceFile(file);
       const ranges = source ? templateRangesOf(source.text) : [];
@@ -220,6 +223,19 @@ const productTemplateErrorsOf = (files: string[], productDir: string | null) => 
         source,
         OptimizeFor.SingleFile,
       );
+      const unused = diagnostics
+        .filter(({ code }) => code === UNUSED_STANDALONE_IMPORT)
+        .flatMap(
+          (diagnostic) =>
+            /^(\w+) is not used/u.exec(messageOf(diagnostic))?.slice(1) ??
+            (/^imports\s*:\s*\[([^\]]*)\]/u.exec(source.text.slice(diagnostic.start ?? 0))?.[1] ?? '')
+              .split(',')
+              .map((name) => name.trim())
+              .filter((name) => /^\w+$/u.test(name)),
+        );
+
+      if (unused.length) unusedImports.set(file, unused);
+
       const errors = diagnostics
         .filter(
           ({ start, category }) =>
@@ -235,6 +251,8 @@ const productTemplateErrorsOf = (files: string[], productDir: string | null) => 
       return errors.length ? [[file, errors] as const] : [];
     }),
   );
+
+  return { errors, unusedImports };
 };
 
 /**
@@ -244,7 +262,17 @@ const productTemplateErrorsOf = (files: string[], productDir: string | null) => 
  */
 export const templateErrorsOf = (files: string[]): Map<string, string[]> =>
   new Map(
-    [...groupedByProduct(files)].flatMap(([productDir, group]) => [...productTemplateErrorsOf(group, productDir)]),
+    [...groupedByProduct(files)].flatMap(([productDir, group]) => [
+      ...productTemplateErrorsOf(group, productDir).errors,
+    ]),
+  );
+
+/** The names Angular's unused-standalone-import check (NG8113) reports for each direction file that has any. */
+export const unusedImportsOf = (files: string[]): Map<string, string[]> =>
+  new Map(
+    [...groupedByProduct(files)].flatMap(([productDir, group]) => [
+      ...productTemplateErrorsOf(group, productDir).unusedImports,
+    ]),
   );
 
 /** Type-checks direction files with tsgo and returns the first type error of each file that has one. */
