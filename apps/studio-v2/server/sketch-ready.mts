@@ -114,6 +114,9 @@ const compileReasonOf = (
   return `${where} ${typeError}${fix}`;
 };
 
+const userStepOf = (json: SketchJson) =>
+  JSON.stringify([json.rounds?.length, json.roundRequest, json.mode, json.direction, json.status]);
+
 /** A ready refusal, or the hints the ready pass found without blocking. */
 export type ReadyResult = { ok: true; hints: string[] } | { ok: false; reason: string };
 
@@ -136,6 +139,17 @@ export const markReady = (options: {
 
   const json = readJson<SketchJson>(file);
   const entries = new Map<string, string>();
+
+  if (json.roundRequest) {
+    const round = lastRoundOf(json);
+
+    return {
+      ok: false,
+      reason:
+        `Runde ${round} ist noch offen: zeichne ihre Richtungen fertig, bestätige sie mit ` +
+        `addressed --product ${options.product} --sketch ${options.sketch} --round ${round}, dann ready.`,
+    };
+  }
 
   if (
     json.change?.notes.length &&
@@ -232,6 +246,16 @@ export const markReady = (options: {
   if (blocks.length) return { ok: false, reason: blocks.join('\n') };
 
   const current = readJson<SketchJson>(file);
+
+  if (userStepOf(current) !== userStepOf(json)) {
+    return {
+      ok: false,
+      reason:
+        'Während ready prüfte, hat der Nutzer eine Runde gestartet oder gewählt: lass wait laufen, ' +
+        'arbeite ab, was es ausgibt, dann ready.',
+    };
+  }
+
   const marked =
     current.status === 'checking' && current.recheck
       ? { ...current, recheck: { ...current.recheck, adaptedAt: new Date().toISOString() } }

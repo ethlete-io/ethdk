@@ -157,7 +157,7 @@ test('POST /api/discard discards the sub-sketch it names', async (context) => {
   assert.equal(parentJson(designRoot).discarded?.[0]?.reason, 'keine Kapsel');
 });
 
-test('a ready that runs while the user discards keeps the discard on the parent', (context) => {
+test('a ready that runs while the user discards keeps the discard and is not ready', (context) => {
   const { designRoot } = projectWithSubSketches(context, 'search-capsule');
   const dir = sketchDirOf(designRoot, product, parent);
   write(join(dir, 'sketch.json'), JSON.stringify({ target: 'elements/header', status: 'in progress' }));
@@ -180,7 +180,8 @@ test('a ready that runs while the user discards keeps the discard on the parent'
     write,
   });
 
-  assert.deepEqual(result, { ok: true, hints: [] });
+  assert.equal(result.ok, false);
+  assert.equal(parentJson(designRoot).status, 'in progress');
   assert.equal(parentJson(designRoot).discarded?.[0]?.reason, 'keine Kapsel');
 });
 
