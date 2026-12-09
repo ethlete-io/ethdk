@@ -1,5 +1,11 @@
 # @ethlete/contentful
 
+## 4.0.0-next.20
+
+### Patch Changes
+
+- Raise the `@ethlete/core` peer range to `^5.0.0-next.80`. The old `^5.0.0-beta.11` let a fresh install pair the package with a core from before the surface API it imports.
+
 ## 4.0.0-next.19
 
 ### Patch Changes
