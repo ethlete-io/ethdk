@@ -304,8 +304,36 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 }
               </section>
             }
+            @let review = pageReviewOf(sketch);
+            @if (review) {
+              <section class="mb-space-5 flex flex-col gap-space-2" data-page-review>
+                <h3 class="m-0 text-ui-sm text-et-surface-text-muted">
+                  Vor dem Merge: Richtung {{ review.key }} in jeder Breite
+                </h3>
+                <et-direction-grid
+                  [directions]="[review]"
+                  [columns]="reviewColumnsOf(sketch)"
+                  [sketchKey]="sketch.product + '/' + sketch.id"
+                  [notes]="sketch.notes"
+                  [picked]="review.key"
+                  (note)="
+                    writeNote(sketch, {
+                      direction: $event.key,
+                      text: $event.note.text,
+                      point: $event.note.point,
+                      width: $event.width,
+                    })
+                  "
+                />
+              </section>
+            }
             @for (round of sketch.rounds; track round.key; let last = $last) {
-              @if (!(last && before && after && sketch.status === 'ready' && sketch.mode !== 'three-directions')) {
+              @if (
+                !(
+                  last &&
+                  (review || (before && after && sketch.status === 'ready' && sketch.mode !== 'three-directions'))
+                )
+              ) {
                 <section [attr.data-round]="round.key" class="mb-space-5 flex flex-col gap-space-2">
                   <div
                     class="sticky left-[calc(var(--st-shell-inset-left,0px)+var(--space-5))] flex w-fit max-w-[100cqw] flex-col gap-space-2"
@@ -887,6 +915,17 @@ export class AppComponent {
       columns: [...widthColumnsOf(sketch.widths), ...(free ? [FREE_COLUMN] : [])],
       free: free?.key ?? null,
     };
+  }
+
+  protected pageReviewOf(sketch: SketchSummary) {
+    if (sketch.status !== 'ready' || sketch.mode !== 'work-out' || sketch.change || sketch.parent) return null;
+    if (sketch.widths.length < 2) return null;
+
+    return sketch.directions.find((direction) => direction.key === sketch.merges && direction.entry) ?? null;
+  }
+
+  protected reviewColumnsOf(sketch: SketchSummary) {
+    return widthColumnsOf(sketch.widths);
   }
 
   protected roundDirections(sketch: SketchSummary, round: string) {

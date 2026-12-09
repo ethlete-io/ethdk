@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,8 +11,9 @@ import { designRootOf, notesOf, sketchDirOf } from '../server/sketch-actions.mts
 const gridCase = 'a page round shows every direction in every product width, a note keeps its width';
 const oneWidthCase = 'a product with one width keeps the flat row';
 const freeCase = 'frei slider marks the measured tick and the frame follows it';
+const reviewCase = 'ready page shows every width in full with the line; merge leaves no sketch';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![gridCase, oneWidthCase, freeCase].includes(values.case))
+if (values.case && ![gridCase, oneWidthCase, freeCase, reviewCase].includes(values.case))
   throw new Error(`Unknown Flow 05 case: ${values.case}`);
 
 const widths = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
@@ -38,7 +39,7 @@ const flexAt800 = (product, key) => `import { Component } from '@angular/core';
 export default class StartPage {}
 `;
 
-const seedPage = (designRoot, product, workedOut) => {
+const seedPage = (designRoot, product, workedOut, ready) => {
   const sketch = 'pages-start';
   const dir = sketchDirOf(designRoot, product, sketch);
   mkdirSync(dir, { recursive: true });
@@ -46,10 +47,11 @@ const seedPage = (designRoot, product, workedOut) => {
     join(dir, 'sketch.json'),
     JSON.stringify({
       target: 'pages/start',
-      status: 'in progress',
+      status: ready ? 'ready' : 'in progress',
       rounds: [{ key: 'r1', title: 'Runde 1' }],
       variantInfo: { a: { round: 'r1' }, b: { round: 'r1' }, c: { round: 'r1' } },
       ...(workedOut ? { mode: 'work-out', direction: { variant: 'b' } } : {}),
+      ...(ready ? { widthPicks: { phone: 'b', desktop: 'b' } } : {}),
     }),
   );
   for (const key of ['a', 'b', 'c']) {
@@ -61,9 +63,9 @@ const seedPage = (designRoot, product, workedOut) => {
   }
 };
 
-const seed = (project, product, presets, workedOut) => {
+const seed = (project, product, presets, workedOut, ready) => {
   const designRoot = designRootOf(project);
-  seedPage(designRoot, product, workedOut);
+  seedPage(designRoot, product, workedOut, ready);
   writeFileSync(
     join(designRoot, 'config.json'),
     JSON.stringify({ products: { [product]: { base: '@ethlete/components', presets } } }),
@@ -163,6 +165,38 @@ const playFree = async (page, base, designRoot) => {
   await expect(frame.locator('main'), 'below the tick the frame shows the other layout').toHaveCSS('display', 'block');
 };
 
+const playReview = async (page, base, designRoot) => {
+  await page.goto(base);
+  await page.locator('nav button[aria-label="pages/start"]').click();
+  const review = page.locator('[data-page-review]');
+  await expect(review.locator('[data-grid-col]'), 'every product width, no frei').toHaveText([
+    'phone 390 x 844',
+    'desktop 1440 x 900',
+  ]);
+  await expect(review.locator('[data-grid-row]'), 'only the worked direction').toHaveCount(1);
+  await expect(page.locator('[data-round="r1"]'), 'the worked round shows as the review').toHaveCount(0);
+
+  for (const [name, { width, height }] of Object.entries(widths)) {
+    const frame = review.locator(`[data-grid-row="b"] et-direction-cell[data-width="${name}"] [data-sk-frame]`);
+    await frame.locator('main').waitFor();
+    const box = await frame.boundingBox();
+    assert.equal(Math.round(box?.width ?? 0), width, `${name}: the frame is ${width} px wide`);
+    const line = await frame.locator('[data-screen-end]').evaluate((element) => element.offsetTop);
+    assert.ok(Math.abs(line - height) <= 1, `${name}: the screen end sits at ${height}, got ${line}`);
+    const drawn = await frame.locator('main').evaluate((element) => element.getBoundingClientRect().height);
+    assert.ok((box?.height ?? 0) >= drawn, `${name}: the whole page shows, ${drawn} px in a ${box?.height} px frame`);
+  }
+
+  await page.getByRole('button', { name: 'Mergen' }).click();
+  await expect(page.locator('[data-page-review]'), 'the merge closes the review').toHaveCount(0);
+  await expect
+    .poll(() => existsSync(sketchDirOf(designRoot, 'tomflix', 'pages-start')), { message: 'no sketch folder stays' })
+    .toBe(false);
+  assert.deepEqual(readdirSync(join(designRoot, 'tomflix', 'sketches')), [], 'no sketch of any kind stays open');
+  const merged = JSON.parse(readFileSync(join(designRoot, 'tomflix', 'merged.json'), 'utf8'));
+  assert.equal(merged['pages/start']?.variant, 'b', 'the worked direction is the merged page');
+};
+
 const runs = [
   ...(!values.case || values.case === gridCase
     ? [{ name: gridCase, product: 'tomflix', presets: widths, play: playGrid }]
@@ -172,6 +206,9 @@ const runs = [
     : []),
   ...(!values.case || values.case === freeCase
     ? [{ name: freeCase, product: 'tomflix', presets: widths, play: playFree, workedOut: true }]
+    : []),
+  ...(!values.case || values.case === reviewCase
+    ? [{ name: reviewCase, product: 'tomflix', presets: widths, play: playReview, workedOut: true, ready: true }]
     : []),
 ];
 
@@ -183,7 +220,7 @@ try {
     const project = mkdtempSync(join(tmpdir(), 'studio-v2-flow05-'));
     let server;
     try {
-      const designRoot = seed(project, run.product, run.presets, run.workedOut);
+      const designRoot = seed(project, run.product, run.presets, run.workedOut, run.ready);
       process.env['STUDIO_V2_PROJECT'] = project;
       server = await createServer({
         configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
