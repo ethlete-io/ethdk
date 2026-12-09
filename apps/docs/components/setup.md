@@ -3,6 +3,13 @@
 The one-time wiring an application needs before `@ethlete/components` renders correctly. Work
 through it top to bottom when you start a new app; each item says what breaks without it.
 
+`date-fns` (v4) and `@date-fns/tz` are required peers: the main entry imports them, so a bundle without them fails.
+Yarn does not install peers on its own:
+
+```bash
+yarn add date-fns @date-fns/tz
+```
+
 ```ts
 import { provideColorThemesWithTailwind4, provideLocale, provideSurfaceThemesWithTailwind4 } from '@ethlete/core';
 import { provideDateLocale, provideOverlay, providePaginationLabels, provideTableLabels } from '@ethlete/components';

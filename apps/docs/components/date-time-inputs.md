@@ -84,7 +84,7 @@ scalar - see below) shares one design:
   `340px`, the roomier one wins and the panel shrinks into it.
 
 The wire defaults come from injectable tokens so an app can set them once, and
-`date-fns` (v4) is a peer dependency (`yarn add date-fns`):
+`date-fns` (v4) is a required peer ([App setup](/components/setup)):
 
 ```ts
 import { provideDateFormat, provideDateLocale, provideDateTimeFormat, provideTimeFormat } from '@ethlete/components';
