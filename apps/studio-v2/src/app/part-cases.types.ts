@@ -12,7 +12,7 @@ export type PartCase = {
   theme: PartTheme;
 };
 export type PartCaseNote = { id: string; theme: PartTheme; note: NoteSummary };
-export type PartCaseDrawing = { body: string; styles: string };
+export type PartCaseDrawing = { body: string; styles: string; entry: string };
 export type RebuildTarget = { inputs: SwitchValues; interaction: string; theme: PartTheme };
 export type RebuildVerdict = 'unchanged' | 'changed' | 'unknown';
 export type RebuildVerdictEntry = { verdict: RebuildVerdict; reason: string | null };

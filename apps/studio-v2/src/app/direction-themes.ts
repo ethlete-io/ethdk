@@ -1,9 +1,11 @@
 import { Injector, StaticProvider, Type } from '@angular/core';
 import { ColorTheme, SurfaceTheme } from '@ethlete/core';
+import { themeCss as workspaceThemeCss } from '@ethlete/core/design/theme-css';
 import { lastChangeOf } from './direction-changes';
 import { DirectionSwitches } from './direction-switches';
 import { PartTheme } from './part-cases.types';
-import { themeCss, ɵProvideColorThemes, ɵProvideSurfaceThemes } from './product-sdk';
+import { themeCss as productThemeCss, ɵProvideColorThemes, ɵProvideSurfaceThemes } from './product-sdk';
+import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { bindSwitchValues, componentTypesOf } from './hosted-switches';
 import { cellThemesOf, mergedThemesOf, ThemeExports, ThemeSet, themesOf } from './theme-exports.mjs';
 
@@ -24,9 +26,14 @@ export const directionThemeInjector = (themes: DirectionThemes, parent: Injector
   return Injector.create({ providers, parent });
 };
 
+declare const STUDIO_V2_SDK_SCOPE: SdkScope;
+
 /** A prelude-less `@scope`: the `<style>` holding it must be a child of the element the themes apply to. */
-export const directionThemeStyles = (themes: DirectionThemes) =>
-  `@scope {\n${themeCss({ surfaceThemes: themes.surfaceThemes ?? [], colorThemes: themes.colorThemes ?? [] }).replaceAll(':root', ':scope')}\n}`;
+export const directionThemeStyles = (themes: DirectionThemes, entry?: string | null) => {
+  const themeCss = entry && !resolvesProductSdk(entry, STUDIO_V2_SDK_SCOPE) ? workspaceThemeCss : productThemeCss;
+
+  return `@scope {\n${themeCss({ surfaceThemes: themes.surfaceThemes ?? [], colorThemes: themes.colorThemes ?? [] }).replaceAll(':root', ':scope')}\n}`;
+};
 
 const importThemeParts = (entries: string[]) =>
   Promise.all(entries.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>));
@@ -88,6 +95,7 @@ export const loadDirection = (
     return {
       type: (piece && componentTypesOf({ piece }).length ? piece : module.default) as Type<unknown>,
       themes,
+      themeStyles: themes ? directionThemeStyles(themes, params.entry) : null,
       switches: own.switches ?? null,
       switchTypes: switchTypes as Type<unknown>[] | null,
       ownType: own.default as Type<unknown>,

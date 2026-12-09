@@ -20,7 +20,7 @@ import { injectRenderer } from '@ethlete/core';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
 import { inputsOnly, switchCombinationsOf, switchLabelOf, SwitchValues } from '../direction-switches';
-import { directionThemeStyles, LoadedDirection, loadDirection, timeOf } from '../direction-themes';
+import { LoadedDirection, loadDirection, timeOf } from '../direction-themes';
 import { DirectionNote } from '../direction-cell.component';
 import { DirectionSummary, NoteSummary } from '../sketch.types';
 import { renderFingerprintOf } from './render-fingerprint';
@@ -171,11 +171,11 @@ export class ChangeCasesComponent {
   }) {
     const scope = this.renderer.createElement('div');
 
-    if (loaded.themes) {
+    if (loaded.themeStyles) {
       const style = this.renderer.createElement('style');
 
       if (this.nonce) this.renderer.setAttribute(style, 'nonce', this.nonce);
-      this.renderer.setTextContent(style, directionThemeStyles(loaded.themes));
+      this.renderer.setTextContent(style, loaded.themeStyles);
       this.renderer.appendChild(scope, style);
     }
     this.renderer.appendChild(probe, scope);

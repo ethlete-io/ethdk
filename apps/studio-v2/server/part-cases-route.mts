@@ -18,8 +18,9 @@ import {
 import { rebuildViewOf } from './part-rebuild.mts';
 import { productWidthsOf } from './product-widths.mts';
 
+type RenderedBoard = Omit<PartCaseDrawing, 'entry'>;
 type LegacyDrawingBoard = LegacyBoard & {
-  render: (inputs: Record<string, unknown>) => PartCaseDrawing | Promise<PartCaseDrawing>;
+  render: (inputs: Record<string, unknown>) => RenderedBoard | Promise<RenderedBoard>;
   frame?: (body: string, inputs: Record<string, unknown>) => string;
 };
 
@@ -80,7 +81,7 @@ export const partCasesRoute = (roots: PartRoots): Plugin => ({
                 const drawing = await board.render(inputs);
                 const body = board.frame?.(drawing.body, inputs) ?? drawing.body;
 
-                return [id, { body, styles: forceInteractions(drawing.styles) }];
+                return [id, { body, styles: forceInteractions(drawing.styles), entry: source.entry }];
               }),
             ),
           );

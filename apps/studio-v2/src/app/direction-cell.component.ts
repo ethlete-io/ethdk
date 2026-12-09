@@ -466,9 +466,9 @@ export class DirectionCellComponent {
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
       const drawing = this.drawing();
-      const themes = this.loaded()?.themes ?? (this.drawingThemes.hasValue() ? this.drawingThemes.value() : null);
+      const drawingThemes = this.drawingThemes.hasValue() ? this.drawingThemes.value() : null;
       const css = [
-        themes ? directionThemeStyles(themes) : '',
+        this.loaded()?.themeStyles ?? (drawingThemes ? directionThemeStyles(drawingThemes, drawing?.entry) : ''),
         drawing?.styles ? `@scope { ${drawing.styles} }` : '',
       ].join('\n');
 

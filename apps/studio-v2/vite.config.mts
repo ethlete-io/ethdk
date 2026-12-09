@@ -1,5 +1,6 @@
 import { angular } from '@oxc-angular/vite';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,7 @@ import { productFonts } from './server/product-fonts.mts';
 import { projectAssets } from './server/project-assets.mts';
 import { sdkRootOf } from './server/sketch-actions.mts';
 import { sketchPartHosts, sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
+import { resolvesProductSdk, type SdkScope } from './src/app/sdk-scope.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -31,12 +33,14 @@ const basePaths = (
   }
 ).compilerOptions.paths;
 const productSdkModule = `${root}src/app/product-sdk.ts`;
+const sdkScope: SdkScope = { workspaceRoot, projectRoot };
+const workspaceRequire = createRequire(`${workspaceRoot}package.json`);
 const importsProductSdk = (importer: string | undefined) => {
   const path = importer?.split('?')[0];
 
   if (!path) return false;
 
-  return path === productSdkModule || !path.startsWith(workspaceRoot) || path.startsWith(`${projectRoot}/`);
+  return path === productSdkModule || resolvesProductSdk(path, sdkScope);
 };
 /** The product's own `@ethlete/*` serves only its design files (and `product-sdk.ts`); the shell keeps this repo's. */
 const projectSdk = (): Plugin => ({
@@ -49,7 +53,8 @@ const projectSdk = (): Plugin => ({
     if (!importsProductSdk(importer)) {
       const target = basePaths[id]?.[0];
 
-      return target ? resolve(workspaceRoot, target) : null;
+      // A bare id would be served the product's prebundled copy of the same subpath.
+      return resolve(workspaceRoot, target ?? workspaceRequire.resolve(id));
     }
 
     return this.resolve(id, resolve(projectRoot, 'package.json'), { ...options, skipSelf: true });
@@ -120,6 +125,7 @@ const outsideProject = (path: string) => path.startsWith(workspaceRoot) && !path
 
 export default defineConfig({
   root,
+  define: { STUDIO_V2_SDK_SCOPE: JSON.stringify(sdkScope) },
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v2-${port}-${projectCacheKey}`,
   plugins: [
     projectSdk(),
