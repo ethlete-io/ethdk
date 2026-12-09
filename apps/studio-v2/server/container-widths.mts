@@ -28,6 +28,7 @@ type Box = {
 };
 
 const RENDER_TIMEOUT = 60000;
+const CHILD_TIMEOUT = 10000;
 const VIEWPORT = { width: 2400, height: 1600 };
 
 const runningStudioOf = (designRoot: string): RunningStudio | null => {
@@ -109,7 +110,15 @@ const measureIn = async (
           .first()
           .waitFor({ timeout: RENDER_TIMEOUT })
           .then(
-            () => true,
+            () =>
+              frame
+                .locator(`[data-direction-root] ${selector}`)
+                .first()
+                .waitFor({ timeout: CHILD_TIMEOUT })
+                .then(
+                  () => true,
+                  () => false,
+                ),
             () => false,
           ));
       if (!rendered) {

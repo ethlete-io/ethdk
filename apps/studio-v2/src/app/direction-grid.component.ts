@@ -154,19 +154,18 @@ export class DirectionGridComponent {
 export const widthColumnsOf = (widths: SketchSummary['widths']): GridColumn[] =>
   widths.map(({ name, width, height }) => ({ key: name, label: `${name} ${width} x ${height}`, width, height }));
 
-/** One column per container width, users of equal width sharing it; a user without a width gets its own column. */
+/** One column per container width, users of equal width sharing it; a user without a known width gets its own column. */
 export const containerColumnsOf = (
   users: NonNullable<DirectionSummary['users']>,
   containers: SketchSummary['containers'],
 ): GridColumn[] => {
-  const widthOf = new Map(containers.map(({ user, width }) => [user, width]));
   const byWidth = new Map<number, string[]>();
   const unknown: string[] = [];
 
   for (const { part } of users) {
-    const width = widthOf.get(part) ?? null;
-    if (width === null) unknown.push(part);
-    else byWidth.set(width, [...(byWidth.get(width) ?? []), part]);
+    const widths = containers.flatMap(({ user, width }) => (user === part && width !== null ? [width] : []));
+    if (!widths.length) unknown.push(part);
+    for (const width of new Set(widths)) byWidth.set(width, [...(byWidth.get(width) ?? []), part]);
   }
 
   return [

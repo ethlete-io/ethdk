@@ -31,6 +31,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - Studio reads the URL hash only at load, so a pasted link or back/forward in an open tab does not switch the view (found via flow-07 playAxes, 09.12.).
 - An edit sketch of a part without cases.json lists its synthetic "base" drawing as "nicht einsortiert"; builder suggests it sorts itself to "Grundfall" (f8r5-02).
+- The user before/after pairs of a change take only the first container width of a user, though a user now gives one width per own width (b1302, 09.12.).
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente"; suspect: the inner elements of `et-button` count as clipped.
 - `wait` lists the merged parts twice for a worked parent (c65e532416).
 - tomflix rating-badge large: "/10 · 12.481 Stimmen" is near-invisible on the accent fill (s6f2-5 shot).
