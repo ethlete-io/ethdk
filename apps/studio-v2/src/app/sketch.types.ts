@@ -58,6 +58,7 @@ export type SketchSummary = {
   widthPicks: Record<string, string>;
   /** The one direction of the last round once it combined the picks per width and is drawn. */
   combined: string | null;
+  roundOpen: boolean;
   merges: string | null;
   /** A checking sketch an agent adapted to its changed base: the changed case ids and the entry of the direction before. */
   adapted: { changed: string[]; before: string } | null;

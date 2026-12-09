@@ -80,7 +80,7 @@ test("a worked-out sub-sketch's first round merges a, never the folded b and c",
   assert.equal(mergedDirectionOf(dir, json), 'a');
 });
 
-test('a worked-out change round merges the one direction drawn after the round copy, not its unchanged copies', (t) => {
+test('a worked-out change round with several new directions goes back to a pick and merges nothing before it', (t) => {
   const designRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-merged-round-')));
   t.after(() => rmSync(designRoot, { recursive: true, force: true }));
   const sketchDir = sketchDirOf(designRoot, 'tomflix', 'elements-button');
@@ -106,7 +106,9 @@ test('a worked-out change round merges the one direction drawn after the round c
     Object.keys(json.variantInfo ?? {}).filter((key) => json.variantInfo?.[key]?.round === 'r2'),
     ['b', 'c', 'd'],
   );
-  assert.equal(mergedDirectionOf(sketchDir, json), 'b');
+  // Tom 09.12.: a round that brings several directions on a worked-out change lets the user pick again.
+  assert.equal(json.mode, 'three-directions');
+  assert.equal(mergedDirectionOf(sketchDir, json), undefined);
 });
 
 test("a work-out round judges a direction by its board's template, in any literal form", (t) => {

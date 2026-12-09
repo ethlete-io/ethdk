@@ -116,6 +116,7 @@ export type SketchSummary = {
   picks: Record<string, string>;
   widthPicks: Record<string, string>;
   combined: string | null;
+  roundOpen: boolean;
   merges: string | null;
   scope: SketchScope | null;
   rebuildUsers?: { part: string; before: DirectionSummary; after: DirectionSummary }[];
@@ -416,6 +417,7 @@ const sketchesOf = (
       picks: roundPicksOf(json),
       widthPicks: json.widthPicks ?? {},
       combined: json.roundRequest ? null : (lastCombinedDirectionOf(json) ?? null),
+      roundOpen: Boolean(json.roundRequest),
       merges,
       adapted: adaptedOf(sketchRoot, json, merges),
       scope: json.scope ?? null,

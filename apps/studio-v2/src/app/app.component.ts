@@ -164,7 +164,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 @let widthPicks = widthPicksOf(sketch);
                 <button
                   [disabled]="
-                    !sketch.notes.length || (widthPicks.length > 0 && !widthPicks.every((entry) => entry.key))
+                    sketch.roundOpen ||
+                    !sketch.notes.length ||
+                    (widthPicks.length > 0 && !widthPicks.every((entry) => entry.key))
                   "
                   (click)="startRound(sketch)"
                   et-button
@@ -220,7 +222,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                     So ausarbeiten
                   </button>
                   <button
-                    [disabled]="!sketch.notes.length"
+                    [disabled]="sketch.roundOpen || !sketch.notes.length"
                     (click)="startRound(sketch)"
                     et-button
                     type="button"

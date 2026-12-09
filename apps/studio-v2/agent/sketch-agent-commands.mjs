@@ -1428,10 +1428,12 @@ async function addSketchWork(work, designRoot, name, sketch) {
     const notes = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
     const asked = json.change.notes.map((id) => JSON.stringify(notes.get(id) ?? '')).join(', ');
     const picked = json.mode === 'work-out' ? json.direction?.variant : undefined;
+    const workKey = keys.find((key) => roundOf(json, key) === lastRoundOf(json)) ?? 'a';
+    const workFrom = json.variantInfo?.[workKey]?.from;
     const importsMerged = subParts?.merged.length && !subParts.creates.length ? subParts.merged : [];
     const pageAxes = json.mode === 'work-out' ? pageAxesTextOf(json) : '';
     work.set(
-      `mode ${label} ${json.mode}${picked ? ` ${picked}` : ''}${json.sdkMerged ? ` sdk ${json.sdkMerged.at}` : ''}` +
+      `mode ${label} ${json.mode}${picked ? ` ${picked}` : json.mode === 'work-out' && workKey !== 'a' ? ` ${workKey}` : ''}${json.sdkMerged ? ` sdk ${json.sdkMerged.at}` : ''}` +
         (importsMerged.length ? ` sub-parts ${importsMerged.join(' ')}` : '') +
         (pageAxes && json.axes ? ` axes ${json.axes.rows} ${json.axes.columns ?? ''}`.trimEnd() : ''),
       (json.mode === 'work-out' ? `${finishTextOf(name, sketch)} ` : '') +
@@ -1440,7 +1442,10 @@ async function addSketchWork(work, designRoot, name, sketch) {
             `in ${join(dir, picked)}${asked ? ` for the user's notes ${asked}` : ''}; draw no other direction. `
           : json.mode === 'work-out'
             ? `Change ${label} mode work-out: ${asked ? `apply the user's notes ${asked} to` : 'work out'} ` +
-              `direction a in ${join(dir, 'a')} (a starts as the merged ${json.change.part}). `
+              `direction ${workKey} in ${join(dir, workKey)} ` +
+              (workFrom
+                ? `(${workKey} starts as a copy of ${workFrom}). `
+                : `(${workKey} starts as the merged ${json.change.part}). `)
             : json.scope
               ? roundScopeTextOf(label, keys, asked, json.change.part, json.scope)
               : `Change ${label} mode three-directions: draw ${keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).join(', ')} as clearly different ` +

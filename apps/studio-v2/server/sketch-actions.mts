@@ -514,8 +514,8 @@ const minRoundDirections = 3;
  * Starts the next round from the sketch's open notes: records them as the round's `roundRequest`, adds the round, and
  * adds as many directions as the last round has (at least one per source, at least three when a round note is open), each a copy of a source direction
  * (see `roundSourcesOf`, or `from`), spread over the sources in turn. A `note` is first written as a note on the last
- * round. With `directions`, a worked-out sketch gets at least three directions and goes back to three-directions, so
- * Tom picks again.
+ * round. With `directions`, a worked-out sketch gets at least three directions; it goes back to three-directions,
+ * so Tom picks again, whenever a worked-out sketch without a pick gets more than one. Refused while a round is open.
  */
 export const startRound = (options: {
   designRoot: string;
@@ -529,6 +529,7 @@ export const startRound = (options: {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
 
   if (!found) return refuse('Diesen Sketch gibt es nicht.');
+  if (found.json.roundRequest) return refuse('Die offene Runde ist noch nicht fertig.');
 
   const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
   const keys = directionKeysOf(sketchDir, found.json);
@@ -617,7 +618,7 @@ export const startRound = (options: {
   }
 
   const picks = roundPicksOf(json);
-  const reopensDirections = options.directions && json.mode === 'work-out';
+  const reopensDirections = json.mode === 'work-out' && (options.directions || (!pick && added.length > 1));
   const next: SketchJson = {
     ...json,
     ...(reopensDirections ? { mode: 'three-directions' as const, wayOpen: undefined } : {}),
