@@ -631,8 +631,19 @@ export default class HomePage {
   );
   expect(
     readFileSync(join(child, 'a', 'direction.component.ts'), 'utf8') ===
-      home.replaceAll(`et-variant-${product}-pages-home-l`, `et-variant-${product}-elements-footer-a`),
-    'sub-sketch: direction a is the merged page with its own selector',
+      `${home
+        .replaceAll(`et-variant-${product}-pages-home-l`, `et-${product}-footer`)
+        .replace('export default class HomePage', 'export class Footer')
+        .trimEnd()}
+
+@Component({
+  selector: 'et-variant-${product}-elements-footer-a',
+  template: \`<et-${product}-footer />\`,
+  imports: [Footer],
+})
+export default class DirectionComponent {}
+`,
+    'sub-sketch: direction a is the merged page as the named piece Footer, shown by its board',
   );
 
   const underPart = async () => {
