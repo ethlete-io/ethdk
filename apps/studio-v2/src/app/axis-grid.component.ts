@@ -62,6 +62,7 @@ import { DirectionSummary, SketchScope } from './sketch.types';
                 [fixedValues]="cell.fixedValues"
                 [fixedTheme]="cell.fixedTheme"
                 [frameWidth]="cell.fixedWidth"
+                [attr.data-width]="cell.fixedWidthName"
                 [fixedInteraction]="interaction()"
                 class="[&_[data-direction-root]>:not(style)]:block [&_[data-direction-root]>:not(style)]:bg-[var(--et-surface-background-solid,var(--et-surface-background))] [&_[data-direction-root]>:not(style)]:p-space-3"
                 headless

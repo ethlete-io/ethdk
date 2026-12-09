@@ -30,6 +30,7 @@ export type AxisCell = {
   fixedValues: SwitchValues;
   fixedTheme: PartTheme | null;
   fixedWidth: number | null;
+  fixedWidthName: string | null;
 };
 
 export type AxisGrid = { rows: AxisGridRow[]; columns: AxisGridColumn[]; cells: AxisCell[]; problem: string | null };
@@ -170,6 +171,7 @@ export const axisGridOf = (choices: AxisChoice[], { rows, columns }: AxisPick): 
         fixedValues: { ...row.values, ...column.values },
         fixedTheme: row.theme ?? column.theme,
         fixedWidth: (column.frame ?? row.frame)?.width ?? null,
+        fixedWidthName: (column.frame ?? row.frame)?.name ?? null,
       })),
     ),
     problem: null,

@@ -41,6 +41,7 @@ test('an input as rows and the theme as columns yields one cell per pair with bo
       fixedValues: { variant: 'outline' },
       fixedTheme: { surface: null, color: 'error' },
       fixedWidth: null,
+      fixedWidthName: null,
     },
   );
 });
@@ -148,10 +149,15 @@ test('width is the default single axis: N widths -> N cells with fixedWidth, no 
   assert.equal(grid.rows.length, 1);
   assert.deepEqual(grid.rows[0]?.values, {});
   assert.deepEqual(
-    grid.cells.map(({ column, fixedWidth, fixedValues }) => [column.label, fixedWidth, fixedValues]),
+    grid.cells.map(({ column, fixedWidth, fixedWidthName, fixedValues }) => [
+      column.label,
+      fixedWidth,
+      fixedWidthName,
+      fixedValues,
+    ]),
     [
-      ['phone', 390, {}],
-      ['desktop', 1440, {}],
+      ['phone', 390, 'phone', {}],
+      ['desktop', 1440, 'desktop', {}],
     ],
   );
   assert.deepEqual(
