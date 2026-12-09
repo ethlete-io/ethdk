@@ -70,6 +70,94 @@ export const createElementDimensions = (el: HTMLElement | null, rect?: DOMRect):
   };
 };
 
+const unmeasuredDimensions = /* @__PURE__ */ new WeakSet<NullableElementDimensions>();
+
+const createLazyElementDimensions = (el: HTMLElement): NullableElementDimensions => {
+  let measured: NullableElementDimensions | null = null;
+  const measure = () => (measured ??= createElementDimensions(el));
+
+  const dimensions = {} as NullableElementDimensions;
+
+  for (const key of ['rect', 'client', 'scroll', 'offset'] as const) {
+    Object.defineProperty(dimensions, key, {
+      enumerable: true,
+      get: () => {
+        unmeasuredDimensions.delete(dimensions);
+        return measure()[key];
+      },
+    });
+  }
+
+  unmeasuredDimensions.add(dimensions);
+
+  return dimensions;
+};
+
+const dimensionsEqual = (a: NullableElementDimensions, b: NullableElementDimensions) =>
+  a === b || (!unmeasuredDimensions.has(a) && !unmeasuredDimensions.has(b) && equal(a, b));
+
+type DimensionsListener = { zone: NgZone; set: (dimensions: NullableElementDimensions) => void };
+
+type SharedResizeObserver = {
+  observer: ResizeObserver;
+  listeners: Map<Element, Set<DimensionsListener>>;
+};
+
+let sharedResizeObserver: SharedResizeObserver | null = null;
+
+const createSharedResizeObserver = (): SharedResizeObserver => {
+  const listeners = new Map<Element, Set<DimensionsListener>>();
+
+  // All sizes are read before any listener runs: a listener's change detection writes to the DOM, and a read after it forces a layout per element.
+  const observer = new ResizeObserver((entries) => {
+    const updates = new Map<NgZone, (() => void)[]>();
+
+    for (const entry of entries) {
+      const targetListeners = listeners.get(entry.target);
+      if (!targetListeners?.size) continue;
+
+      const dimensions = createElementDimensions(entry.target as HTMLElement);
+
+      for (const listener of targetListeners) {
+        const zoneUpdates = updates.get(listener.zone) ?? [];
+        zoneUpdates.push(() => listener.set(dimensions));
+        updates.set(listener.zone, zoneUpdates);
+      }
+    }
+
+    for (const [zone, zoneUpdates] of updates) {
+      zone.run(() => zoneUpdates.forEach((update) => update()));
+    }
+  });
+
+  return { observer, listeners };
+};
+
+const observeElementDimensions = (el: HTMLElement, listener: DimensionsListener) => {
+  const shared = (sharedResizeObserver ??= createSharedResizeObserver());
+  const targetListeners = shared.listeners.get(el) ?? new Set();
+
+  if (!targetListeners.size) {
+    shared.listeners.set(el, targetListeners);
+    shared.observer.observe(el);
+  }
+
+  targetListeners.add(listener);
+
+  return () => {
+    targetListeners.delete(listener);
+    if (targetListeners.size) return;
+
+    shared.listeners.delete(el);
+    shared.observer.unobserve(el);
+
+    if (shared.listeners.size || sharedResizeObserver !== shared) return;
+
+    shared.observer.disconnect();
+    sharedResizeObserver = null;
+  };
+};
+
 export type ElementDimensions = {
   rect: () => ElementRect;
   client: ElementSize;
@@ -88,58 +176,47 @@ export const signalElementDimensions = (el: SignalElementBindingType) => {
   const zone = inject(NgZone);
   const isRendered = signalIsRendered();
 
-  const initialValue = () => createElementDimensions(firstEl().currentElement);
-
   // A viewChild.required throws NG0951 until the view exists, so the element is first read in the effect.
   const elementDimensionsSignal = signal<NullableElementDimensions>(createElementDimensions(null));
+  const listener: DimensionsListener = { zone, set: (dimensions) => elementDimensionsSignal.set(dimensions) };
 
-  let observer: ResizeObserver | null = null;
+  let stopObserving: (() => void) | null = null;
 
   effect(() => {
     const els = firstEl();
     const rendered = isRendered();
 
     untracked(() => {
-      elementDimensionsSignal.set(initialValue());
+      const currentElement = els.currentElement;
 
-      if (!rendered || typeof ResizeObserver === 'undefined') {
+      stopObserving?.();
+      stopObserving = null;
+
+      elementDimensionsSignal.set(
+        currentElement ? createLazyElementDimensions(currentElement) : createElementDimensions(null),
+      );
+
+      if (!rendered || !currentElement || typeof ResizeObserver === 'undefined') {
         return;
       }
 
-      observer ??= new ResizeObserver((entries) => {
-        const entry = entries[0];
+      if (isDevMode() && currentElement.tagName.includes('-')) {
+        const computedDisplay = currentElement.ownerDocument.defaultView?.getComputedStyle(currentElement).display;
 
-        if (entry) {
-          const target = entry.target as HTMLElement;
-          const newDimensions = createElementDimensions(target);
-
-          zone.run(() => elementDimensionsSignal.set(newDimensions));
-        }
-      });
-      observer.disconnect();
-
-      if (els.currentElement) {
-        const computedDisplay = els.currentElement.ownerDocument.defaultView?.getComputedStyle(
-          els.currentElement,
-        ).display;
-        const currentElIsAngularComponent = els.currentElement?.tagName.toLowerCase().includes('-');
-
-        if (computedDisplay === 'inline' && isDevMode() && currentElIsAngularComponent) {
+        if (computedDisplay === 'inline') {
           console.error(
-            `Element <${els.currentElement?.tagName.toLowerCase()}> is an Angular component and has a display of 'inline'. Inline elements cannot be observed for dimensions. Please change it to 'block' or something else.`,
+            `Element <${currentElement.tagName.toLowerCase()}> is an Angular component and has a display of 'inline'. Inline elements cannot be observed for dimensions. Please change it to 'block' or something else.`,
           );
         }
-
-        observer.observe(els.currentElement);
       }
+
+      stopObserving = observeElementDimensions(currentElement, listener);
     });
   });
 
-  destroyRef.onDestroy(() => observer?.disconnect());
+  destroyRef.onDestroy(() => stopObserving?.());
 
-  return computed(() => elementDimensionsSignal(), {
-    equal: (a, b) => equal(a, b),
-  });
+  return computed(() => elementDimensionsSignal(), { equal: dimensionsEqual });
 };
 
 export const signalHostElementDimensions = () => signalElementDimensions(inject<ElementRef<HTMLElement>>(ElementRef));
