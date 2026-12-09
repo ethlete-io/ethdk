@@ -1432,17 +1432,18 @@ async function addSketchWork(work, designRoot, name, sketch) {
       `mode ${label} ${json.mode}${picked ? ` ${picked}` : ''}${json.sdkMerged ? ` sdk ${json.sdkMerged.at}` : ''}` +
         (importsMerged.length ? ` sub-parts ${importsMerged.join(' ')}` : '') +
         (pageAxes && json.axes ? ` axes ${json.axes.rows} ${json.axes.columns ?? ''}`.trimEnd() : ''),
-      (picked
-        ? `Change ${label} mode work-out: the user picked direction ${picked}: work out only direction ${picked} ` +
-          `in ${join(dir, picked)}${asked ? ` for the user's notes ${asked}` : ''}; draw no other direction. `
-        : json.mode === 'work-out'
-          ? `Change ${label} mode work-out: ${asked ? `apply the user's notes ${asked} to` : 'work out'} ` +
-            `direction a in ${join(dir, 'a')} (a starts as the merged ${json.change.part}). `
-          : json.scope
-            ? roundScopeTextOf(label, keys, asked, json.change.part, json.scope)
-            : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
-              `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
-              `(each starts as the merged ${json.change.part}) and run describe for each. `) +
+      (json.mode === 'work-out' ? `${finishTextOf(name, sketch)} ` : '') +
+        (picked
+          ? `Change ${label} mode work-out: the user picked direction ${picked}: work out only direction ${picked} ` +
+            `in ${join(dir, picked)}${asked ? ` for the user's notes ${asked}` : ''}; draw no other direction. `
+          : json.mode === 'work-out'
+            ? `Change ${label} mode work-out: ${asked ? `apply the user's notes ${asked} to` : 'work out'} ` +
+              `direction a in ${join(dir, 'a')} (a starts as the merged ${json.change.part}). `
+            : json.scope
+              ? roundScopeTextOf(label, keys, asked, json.change.part, json.scope)
+              : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
+                `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
+                `(each starts as the merged ${json.change.part}) and run describe for each. `) +
         (containerText ? `${containerText} ` : '') +
         `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} ` +
         `${json.mode === 'work-out' ? `${INTERACTION_STATES_TEXT} ` : ''}` +
@@ -1468,7 +1469,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
     const picked = json.direction?.variant ?? 'a';
     work.set(
       `mode ${label} combined work-out ${picked}`,
-      `Page ${label} mode work-out: work out only the combined direction ${picked} in ${join(dir, picked)}, ` +
+      `${finishTextOf(name, sketch)} Page ${label} mode work-out: work out only the combined direction ${picked} in ${join(dir, picked)}, ` +
         'one page for every width with container queries; draw no other direction. ' +
         `${INTERACTION_STATES_TEXT} ` +
         readyStepOf(dir, json, name, sketch),
@@ -1497,7 +1498,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
     else
       work.set(
         `mode ${label} parent work-out`,
-        `Parent ${label} mode work-out: every sub-sketch is ${json.discarded?.length ? 'merged or discarded' : 'merged'}. Work out the picked direction ${picked} ` +
+        `${finishTextOf(name, sketch)} Parent ${label} mode work-out: every sub-sketch is ${json.discarded?.length ? 'merged or discarded' : 'merged'}. Work out the picked direction ${picked} ` +
           `in ${join(dir, picked)}: replace each inline drawing of a merged part by an import of it, ` +
           'declare `export const switches` only for states the part itself has as inputs, never for a state ' +
           'of a part it imports (colour is never a switch); a part with no state of its own declares no ' +
@@ -1514,7 +1515,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
     work.set(
       `mode ${label} ${json.mode}`,
       json.mode === 'work-out'
-        ? `Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')} ` +
+        ? `${finishTextOf(name, sketch)} Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')} ` +
             `(${start}). Export the part as a named ` +
             'component class, the piece the parent imports; the default export is the board and shows the ' +
             'piece through its tag. Give the piece every state it can have as input()s, pass them through ' +
@@ -2242,6 +2243,31 @@ function readyStepOf(sketchDir, json, product, sketch) {
 }
 
 /**
+ * @param {string} product
+ * @param {string} sketch
+ */
+function finishTextOf(product, sketch) {
+  return `Finish with ready --product ${product} --sketch ${sketch} (Studio waits on it).`;
+}
+
+/**
+ * @param {Map<string, string>} work
+ * @param {string[]} [shown]
+ */
+function stillOpenLinesOf(work, shown = []) {
+  return [...work]
+    .filter(([, line]) => !shown.includes(line))
+    .flatMap(([key]) => {
+      const [, product, sketch] = /^mode ([^/\s]+)\/(\S+) (?:combined |parent )?work-out(?: |$)/u.exec(key) ?? [];
+      return product && sketch
+        ? [
+            `Still open, Studio waits: ${product}/${sketch}: run ready --product ${product} --sketch ${sketch} when done.`,
+          ]
+        : [];
+    });
+}
+
+/**
  * Stores the blocks of a page, the parts Tom's pick turns into sub-sketches. A pages sketch made by create names them
  * at its first ready; `none` records a page without blocks.
  * @param {string} sketchDir
@@ -2401,9 +2427,11 @@ async function main(argv) {
       break;
     }
     case 'open': {
+      const work = await openWork(options);
+      for (const line of stillOpenLinesOf(work)) console.log(line);
       for (const line of briefLinesOf(options)) console.log(line);
       for (const line of await sortLinesOf(options)) console.log(line);
-      const lines = [...(await openWork(options)).values(), ...unreportedMergeLinesOf(options)];
+      const lines = [...work.values(), ...unreportedMergeLinesOf(options)];
       for (const line of lines) console.log(line);
       if (lines.length) printMergedParts(options.designRoot, options.product);
       if (!lines.length) console.log('No open round requests or notes.');
@@ -2436,6 +2464,7 @@ async function main(argv) {
         process.exitCode = 2;
       }
       for (const line of missingLinesOf(options)) console.log(line);
+      for (const line of stillOpenLinesOf(await openWork(options), lines)) console.log(line);
       console.log('Next: re-arm wait in the background, then run open for pending work.');
       break;
     }
