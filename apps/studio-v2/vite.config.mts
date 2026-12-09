@@ -35,6 +35,7 @@ const basePaths = (
   }
 ).compilerOptions.paths;
 const productSdkModule = `${root}src/app/product-sdk.ts`;
+const productSdkScanModule = `${root}src/app/product-sdk-scan.ts`;
 const sdkScope: SdkScope = { workspaceRoot, projectRoot };
 const workspaceRequire = createRequire(`${workspaceRoot}package.json`);
 const importsProductSdk = (importer: string | undefined) => {
@@ -42,7 +43,7 @@ const importsProductSdk = (importer: string | undefined) => {
 
   if (!path) return false;
 
-  return path === productSdkModule || resolvesProductSdk(path, sdkScope);
+  return path === productSdkModule || path === productSdkScanModule || resolvesProductSdk(path, sdkScope);
 };
 /** The product's own `@ethlete/*` serves only its design files (and `product-sdk.ts`); the shell keeps this repo's. */
 const projectSdk = (): Plugin => ({
@@ -173,7 +174,11 @@ export default defineConfig({
         },
       ],
     },
-    entries: ['index.html', `${projectRoot}/.ethlete/design/*/sketches/*/*/direction.component.ts`],
+    entries: [
+      'index.html',
+      productSdkScanModule,
+      `${projectRoot}/.ethlete/design/*/sketches/*/*/direction.component.ts`,
+    ],
   },
   server: {
     port,
