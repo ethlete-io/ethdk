@@ -354,11 +354,15 @@ export class DirectionCellComponent {
   /** Marks the direction inside its host and shows only its slot with a margin, not the whole host. */
   public crop = input(false, { transform: booleanAttribute });
   public discarded = input<{ name: string }[]>([]);
+  /** Switch values a parent row sets for several cells at once; the cell then shows no switches of its own. */
+  public sharedValues = input<SwitchValues | null>(null);
 
   public choose = output();
   /** The width, in the frame's own px, of the widest instance of the part a cropped cell measured. */
   public slotWidth = output<number>();
   public note = output<DirectionNote>();
+  /** The cell's switches and current values, while `sharedValues` is set. */
+  public switchesShown = output<{ switches: DirectionSwitches; values: SwitchValues }>();
 
   private themeScope = viewChild<ElementRef<HTMLElement>>('themeScope');
   private frame = viewChild<ElementRef<HTMLElement>>('frame');
@@ -472,23 +476,23 @@ export class DirectionCellComponent {
     loaded: this.loaded(),
     fixed: this.fixedValues(),
     interaction: this.fixedInteraction(),
+    shared: this.sharedValues(),
   }));
   protected switchValues = linkedSignal({
     source: this.switchSource,
-    computation: ({ loaded, fixed, interaction }) => {
-      const fixedValues: SwitchValues = { ...(interaction ? { interaction } : {}), ...fixed };
+    computation: ({ loaded, fixed, interaction, shared }) => {
+      const own = this.ownSwitchValuesOf({ loaded, fixed, interaction });
+      const switches = loaded?.switches;
+      if (!shared || !switches || loaded.switchTypes) return own;
 
-      if (loaded?.switchTypes && fixed) return fixedValues;
-      if (loaded?.switchTypes && this.host()?.parent)
-        return startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded, loaded.ownType));
-      if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
-      if (loaded && fixed) return inputsOnly(loaded.type, fixedValues);
-
-      return loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {};
+      return {
+        ...own,
+        ...Object.fromEntries(Object.entries(shared).filter(([key, value]) => switches[key]?.includes(value))),
+      };
     },
   });
   protected switchEntries = computed(() =>
-    Object.entries(this.fixedValues() ? {} : (this.switches() ?? {})).map(([key, values]) => ({
+    Object.entries(this.fixedValues() || this.sharedValues() ? {} : (this.switches() ?? {})).map(([key, values]) => ({
       key,
       values: Array.isArray(values) ? values : [],
     })),
@@ -616,6 +620,13 @@ export class DirectionCellComponent {
     });
 
     effect(() => {
+      const switches = this.switches();
+      const values = this.switchValues();
+
+      if (switches && this.sharedValues()) untracked(() => this.switchesShown.emit({ switches, values }));
+    });
+
+    effect(() => {
       const loaded = this.component.hasValue() ? this.component.value() : null;
 
       if (!loaded) return;
@@ -707,6 +718,26 @@ export class DirectionCellComponent {
   protected stopPlacing() {
     this.placing.set(false);
     this.point.set(null);
+  }
+
+  private ownSwitchValuesOf({
+    loaded,
+    fixed,
+    interaction,
+  }: {
+    loaded: LoadedDirection | null;
+    fixed: SwitchValues | null;
+    interaction: string | null;
+  }) {
+    const fixedValues: SwitchValues = { ...(interaction ? { interaction } : {}), ...fixed };
+
+    if (loaded?.switchTypes && fixed) return fixedValues;
+    if (loaded?.switchTypes && this.host()?.parent)
+      return startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded, loaded.ownType));
+    if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
+    if (loaded && fixed) return inputsOnly(loaded.type, fixedValues);
+
+    return loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {};
   }
 
   private switchFailuresOf(loaded: LoadedDirection, switches: DirectionSwitches) {

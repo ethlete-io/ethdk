@@ -1283,7 +1283,17 @@ export class AppComponent {
       const after = sketch.directions.find((entry) => entry.key === direction && entry.entry);
       const merged = this.parts().find((entry) => entry.product === sketch.product && entry.part === part);
 
-      return after ? [{ part, before: merged ? partDirectionOf(merged) : null, after, ownPart: true }] : [];
+      return after
+        ? [
+            {
+              part,
+              widths: sketch.productWidths,
+              before: merged ? partDirectionOf(merged) : null,
+              after,
+              ownPart: true,
+            },
+          ]
+        : [];
     });
   }
 

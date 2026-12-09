@@ -466,9 +466,11 @@ export default class WatchActionFixture {}
 const playChangedParts = async (page, base) => {
   const local = join(designRootOf(project), product);
   const caps = '.caps { font-size: 1.2rem; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; }';
-  const board = (name, text) => `import { Component } from '@angular/core';
-@Component({ selector: 'et-${product}-${name}-board', template: \`<article><p class="caps">${text}</p></article>\`, styles: \`${caps}\` })
-export default class Board {}
+  const host = ':host { display: block; container-type: inline-size; }';
+  const board = (name, text) => `import { Component, input } from '@angular/core';
+@Component({ selector: 'et-${product}-${name}-board', template: \`<article><p class="caps">${text}</p>@if (wide()) { <p data-wide>wide</p> }</article>\`, styles: \`${caps} ${host}\` })
+export default class Board { wide = input(false); }
+export const switches = { wide: [false, true] };
 `;
   write(
     join(local, 'elements/label'),
@@ -496,11 +498,8 @@ export default class LabelBoard {}
   for (const { direction } of json.change.parts) {
     const file = join(sketchDir, direction, 'direction.component.ts');
     const source = readFileSync(file, 'utf8')
-      .replace(
-        "import { Component } from '@angular/core';",
-        "import { Component } from '@angular/core';\nimport { Label } from '@design/elements/label';",
-      )
-      .replace('styles: `' + caps + '`', 'imports: [Label]')
+      .replace("from '@angular/core';", "from '@angular/core';\nimport { Label } from '@design/elements/label';")
+      .replace('styles: `' + caps, 'imports: [Label], styles: `')
       .replace(/<p class="caps">([\w ]+)<\/p>/u, `<et-${product}-label>$1</et-${product}-label>`);
     writeFileSync(file, source);
   }
@@ -512,28 +511,49 @@ export default class LabelBoard {}
   await expect(page.getByRole('button', { name: 'Neue Runde' })).toHaveCount(0);
   const pairs = page.locator('[data-user-pair]');
   await expect(pairs).toHaveCount(2);
+  const topOf = async (locator) => (await locator.boundingBox()).y;
   for (const [part, text] of [
     ['components/card', 'Card kicker'],
     ['components/hero', 'Hero kicker'],
   ]) {
     const pair = page.locator(`[data-user-pair="${part}"]`);
     await expect(pair.getByRole('heading', { name: part })).toBeVisible();
-    const before = pair.locator('[data-pair-before]');
-    const after = pair.locator('[data-pair-after]');
-    await expect(before.locator('[data-direction-root] p.caps')).toHaveText(text);
-    await expect(after.locator(`[data-direction-root] et-${product}-label`)).toHaveText(text);
-    await expect(after).toContainText('nachher');
-    await expect(after).not.toContainText('Teil');
-    const [beforeBox, afterBox] = [await before.boundingBox(), await after.boundingBox()];
-    assert.ok(afterBox.x >= beforeBox.x + beforeBox.width, `${part}: after sits beside before`);
-    assert.ok(afterBox.y < beforeBox.y + beforeBox.height, `${part}: after shares the row of before`);
+    await expect(pair.locator('[data-switches]'), `${part}: one switch row for both sides`).toHaveCount(1);
+    expect(await pair.locator('[data-direction-description]').count()).toBeLessThanOrEqual(1);
+    for (const width of [390, 1440]) {
+      const before = pair.locator(`[data-pair-before][data-pair-width="${width}"]`);
+      const after = pair.locator(`[data-pair-after][data-pair-width="${width}"]`);
+      await expect(before.locator('[data-direction-root] p.caps')).toHaveText(text);
+      await expect(after.locator(`[data-direction-root] et-${product}-label`)).toHaveText(text);
+      await expect(after).toContainText('nachher');
+      await expect(after).not.toContainText('Teil');
+      for (const cell of [before, after]) {
+        const root = cell.locator('[data-direction-root] > :not(style)');
+        expect((await root.boundingBox()).width, `${part} ${width}: drawn at the product width`).toBe(width);
+        await expect(cell.locator('[data-direction-clipped]')).toHaveCount(0);
+        await expect(cell.locator('[data-clipped-outline]')).toHaveCount(0);
+      }
+      const [beforeBox, afterBox] = [await before.boundingBox(), await after.boundingBox()];
+      const viewport = page.viewportSize();
+      if (beforeBox.width + afterBox.width < viewport.width - beforeBox.x) {
+        assert.ok(afterBox.x >= beforeBox.x + beforeBox.width, `${part} ${width}: after sits beside before`);
+        assert.equal(
+          await topOf(after.locator('[data-sk-head-name]')),
+          await topOf(before.locator('[data-sk-head-name]')),
+          `${part} ${width}: vorher and nachher on one baseline`,
+        );
+        assert.equal(
+          await topOf(after.locator('[data-sk-frame]')),
+          await topOf(before.locator('[data-sk-frame]')),
+          `${part} ${width}: both drawings start on one line`,
+        );
+      } else assert.ok(afterBox.y >= beforeBox.y + beforeBox.height, `${part} ${width}: a pair without room stacks`);
+    }
   }
-  const first = await pairs.first().boundingBox();
-  const viewport = page.viewportSize();
-  assert.ok(
-    first.x + first.width <= viewport.width && first.y + first.height <= viewport.height,
-    'first pair fits the screen',
-  );
+  const card = page.locator('[data-user-pair="components/card"]');
+  await card.locator('[data-switch="wide"]').getByRole('button', { name: 'true' }).click();
+  await expect(card.locator('[data-pair-before] [data-wide]')).toHaveCount(2);
+  await expect(card.locator('[data-pair-after] [data-wide]')).toHaveCount(2);
   if (process.env['STUDIO_V2_FLOW07_SHOT']) await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SHOT'] });
   await page.getByRole('button', { name: 'Mergen' }).click();
   await expect.poll(() => existsSync(sketchDir)).toBe(false);
