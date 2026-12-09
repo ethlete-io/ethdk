@@ -109,7 +109,8 @@ const DESCRIBE_PICTURE_WAIT = 10000;
 
 const SWITCHES_EXPORT_TEXT =
   "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
-  '(keys are its real inputs; colour is never a switch, it comes from the theme).';
+  '(keys are its real inputs; colour is never a switch, it comes from the theme). ' +
+  'States are switches, never a gallery: the board draws the part once with each switch bound to its input.';
 
 const PIECE_IMPORT_TEXT =
   'import its named piece by name and use the tag of that piece, never copy its markup; ' +
@@ -129,7 +130,8 @@ const INTERACTION_STATES_TEXT =
   'Every click target (a, button, routerLink, (click)) gets :hover, :focus-visible and :active styles. ' +
   "To show them in Studio, give the part `interaction = input<'rest' | 'hover' | 'focus-visible' | 'active'>('rest')`, " +
   'bind `[attr.data-et-force]="interaction()"` on the click target and add ' +
-  "`interaction: ['rest', 'hover', 'focus-visible', 'active']` to its switches: Studio forces each state on it.";
+  "`interaction: ['rest', 'hover', 'focus-visible', 'active']` to its switches: Studio forces each state on it. " +
+  'The board draws the part once, never a row of every state.';
 
 const FOUNDATIONS_EVERY_PRODUCT_SETS = ['foundations/spacing', 'foundations/radius', 'foundations/logo'];
 

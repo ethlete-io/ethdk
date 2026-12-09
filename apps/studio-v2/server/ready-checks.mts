@@ -1,5 +1,6 @@
 import { copiedExportsOf, importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
+import { galleryBoardsOf } from './gallery-board.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
 import { hardCodedColoursInCss, sharedStylesInSource, type tokenProblemsInCss } from './source-css.mts';
 import { subSketchCandidatesOf } from './sub-sketch-candidates.mts';
@@ -110,6 +111,17 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
             severity: 'hint' as const,
           }))
         : [],
+  },
+  {
+    id: 'gallery-board',
+    run: ({ key, source, switchKeys }) =>
+      galleryBoardsOf(source, switchKeys).map(({ tag, count, inputs }) => ({
+        message:
+          `Richtung ${key}: das Brett zeichnet <${tag}> ${count}× mit festem ${inputs.join(', ')} - ein Fall zeigt ` +
+          `das Teil einmal: zeichne es einmal mit ${inputs.map((input) => `[${input}]="${input}()"`).join(' ')}, ` +
+          'Studio schaltet die Zustände.',
+        severity: 'hint' as const,
+      })),
   },
   {
     id: 'repeated-piece',

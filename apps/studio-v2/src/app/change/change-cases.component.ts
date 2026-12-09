@@ -36,19 +36,19 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
       <p class="m-0 text-ui-sm text-et-surface-text" data-change-count>
         Geändert: {{ changed().length }} {{ changed().length === 1 ? 'Fall' : 'Fälle' }}
       </p>
+      @if (changed().length && (after().description || after().cost)) {
+        <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted">
+          @if (after().description; as description) {
+            <p class="m-0" data-direction-description>{{ description }}</p>
+          }
+          @if (after().cost; as cost) {
+            <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
+          }
+        </div>
+      }
       @for (group of changed(); track group.key) {
         <div [attr.data-change-case]="group.key" class="flex flex-col gap-space-2">
           <p class="m-0 text-ui-xs text-et-surface-text-muted">{{ group.key }}</p>
-          @if (after().description || after().cost) {
-            <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted">
-              @if (after().description; as description) {
-                <p class="m-0" data-direction-description>{{ description }}</p>
-              }
-              @if (after().cost; as cost) {
-                <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
-              }
-            </div>
-          }
           @for (item of group.items; track item.key; let first = $first) {
             <div [attr.data-change-width]="item.width" class="flex flex-col gap-space-1">
               @if (item.width !== null) {

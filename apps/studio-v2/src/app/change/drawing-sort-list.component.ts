@@ -29,7 +29,7 @@ type DrawingSortReply = {
           data-drawing-merge-verdict
         >
           @if (total.unsorted.length) {
-            Ohne Ziel: {{ total.unsorted.join(' · ') }}
+            Ohne Ziel: {{ total.unsorted.length }} von {{ total.drawings }} Zeichnungen, unten markiert.
           } @else {
             Jede der {{ total.drawings }} alten Zeichnungen hat ihr Ziel: ein Schalterwert oder ein Zustand im
             Unterteil.
@@ -94,7 +94,7 @@ export class DrawingSortListComponent {
     return {
       drawings: rows.length,
       headline: `${today} · Neu 1 Zeichnung${switches ? `, ${switches} Schalter` : ''}`,
-      unsorted: rows.filter(({ destination }) => !destination).map(({ drawing }) => drawing.label),
+      unsorted: rows.filter(({ destination }) => !destination),
     };
   });
 
