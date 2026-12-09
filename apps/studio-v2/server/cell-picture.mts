@@ -202,7 +202,7 @@ export const cellPicturesOf = async (
       if (!(await rendered.isVisible())) throw new Error(`Direction ${direction} has no visible drawing`);
 
       await page.evaluate('document.fonts.ready');
-      await page.waitForTimeout(300);
+      await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       const crop = cell.locator('[data-part-crop]');
       const shown = (await crop.count()) ? crop.first() : frame;
       const hidden = await shown.evaluate((element) => {
