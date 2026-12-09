@@ -18,7 +18,7 @@ test('the summary of a change sketch carries its scope, a sketch without one nul
     note: 'N1',
     caseId: 'tonal-focus',
     theme: { surface: null, color: 'error' },
-    forms: [{ inputs: { variant: 'tonal' } }],
+    forms: [{ inputs: { variant: 'tonal' }, caseId: 'tonal-focus', theme: { surface: null, color: 'error' } }],
     touches: ['interaction:focus-visible', 'color:error'],
   };
   const dir = sketchDirOf(designRootOf(project), product, 'components-film-card');

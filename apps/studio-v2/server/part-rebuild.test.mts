@@ -240,7 +240,7 @@ test('wait points a cell note to the rebuild, then to its draft, then to the pub
   assert.match(wait().stdout, /Its rebuild is published as revision 1 /u);
 });
 
-test('the base forms of a rebuild are its distinct mapped inputs, in case order, whatever the key order', () => {
+test('a base form is a distinct pair of mapped inputs and theme, in case order, carrying its first case', () => {
   const target = (inputs: Record<string, unknown>, color: string | null = null) => ({
     inputs,
     interaction: 'rest',
@@ -259,6 +259,14 @@ test('the base forms of a rebuild are its distinct mapped inputs, in case order,
       rebuilt('tonal-focus', { variant: 'tonal', loading: false }),
       rebuilt('tonal-rest', { loading: false, variant: 'tonal' }),
     ]),
-    [{ inputs: { variant: 'filled', loading: false } }, { inputs: { variant: 'tonal', loading: false } }],
+    [
+      { inputs: { variant: 'filled', loading: false }, caseId: 'filled-rest', theme: { surface: null, color: null } },
+      {
+        inputs: { variant: 'filled', loading: false },
+        caseId: 'danger-rest',
+        theme: { surface: null, color: 'error' },
+      },
+      { inputs: { variant: 'tonal', loading: false }, caseId: 'tonal-focus', theme: { surface: null, color: null } },
+    ],
   );
 });

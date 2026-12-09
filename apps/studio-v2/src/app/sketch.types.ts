@@ -21,7 +21,7 @@ export type SketchScope = {
   note: string;
   caseId: string;
   theme: { surface: string | null; color: string | null };
-  forms: { inputs: Record<string, unknown> }[];
+  forms: { inputs: Record<string, unknown>; caseId: string; theme: { surface: string | null; color: string | null } }[];
   touches: string[];
 };
 

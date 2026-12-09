@@ -4,7 +4,7 @@ import { DirectionCellComponent } from './direction-cell.component';
 import { scopeRowsOf } from './scope-rows.mjs';
 import { DirectionSummary, SketchScope } from './sketch.types';
 
-/** Every base form of a scoped round as a row, its directions as columns, each cell at the scope's state and theme. */
+/** Every base form of a scoped round as a row, its directions as columns, each cell at the scope's state in its form's theme. */
 @Component({
   selector: 'et-scope-grid',
   template: `
@@ -38,8 +38,9 @@ import { DirectionSummary, SketchScope } from './sketch.types';
               [sketchKey]="sketchKey()"
               [fixedValues]="row.inputs"
               [fixedInteraction]="row.interaction"
-              [fixedTheme]="scope().theme"
+              [fixedTheme]="row.theme"
               [picked]="picked() === direction.key"
+              headless
             />
           }
         </div>

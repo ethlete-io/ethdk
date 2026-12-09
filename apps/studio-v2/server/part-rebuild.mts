@@ -43,7 +43,7 @@ export type PublishedRebuild = {
   after: string;
   cases: RebuildCase[];
 };
-export type BaseForm = { inputs: Record<string, unknown> };
+export type BaseForm = { inputs: Record<string, unknown>; caseId: string; theme: PartTheme };
 export type RebuildState =
   | { kind: 'none'; dir: string }
   | { kind: 'draft'; dir: string; map: string }
@@ -313,19 +313,22 @@ export const rebuildViewOf = (
 
 const ROUND_DIRECTIONS = ['a', 'b', 'c'];
 
-const formKeyOf = (inputs: Record<string, unknown>) =>
-  JSON.stringify(
+const formKeyOf = (inputs: Record<string, unknown>, theme: PartTheme) =>
+  JSON.stringify([
     Object.keys(inputs)
       .sort()
       .map((key) => [key, inputs[key]]),
-  );
+    theme.surface,
+    theme.color,
+  ]);
 
-/** The base forms round 1 draws: each distinct set of after-board inputs the rebuild maps an old case to. */
+/** The base forms round 1 draws: each distinct pair of after-board inputs and theme the rebuild maps an old case to. */
 export const baseFormsOf = (cases: RebuildCase[]): BaseForm[] => {
   const forms = new Map<string, BaseForm>();
-  for (const { after } of cases) {
-    const key = formKeyOf(after.inputs);
-    if (!forms.has(key)) forms.set(key, { inputs: after.inputs });
+  for (const { id, after } of cases) {
+    const theme = { surface: after.theme.surface, color: after.theme.color };
+    const key = formKeyOf(after.inputs, theme);
+    if (!forms.has(key)) forms.set(key, { inputs: after.inputs, caseId: id, theme });
   }
 
   return [...forms.values()];
@@ -358,7 +361,17 @@ export const rebuildRoundSketchOf = (
     variantInfo: Object.fromEntries(ROUND_DIRECTIONS.map((key) => [key, { round: 'r1', note: '' }])),
     mode: 'three-directions',
     change: { part: rebuild.part, notes: [rebuild.note] },
-    scope: { note: rebuild.note, caseId: noted.id, theme, forms: baseFormsOf(rebuild.cases), touches },
+    scope: {
+      note: rebuild.note,
+      caseId: noted.id,
+      theme,
+      forms: baseFormsOf(
+        rebuild.cases.map((rebuilt) =>
+          rebuilt.id === noted.id ? { ...rebuilt, after: { ...after, theme } } : rebuilt,
+        ),
+      ),
+      touches,
+    },
   };
 };
 

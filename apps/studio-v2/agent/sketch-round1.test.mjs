@@ -34,7 +34,11 @@ const rebuild = {
     },
   ],
 };
-const forms = [{ inputs: { variant: 'filled', loading: false } }, { inputs: { variant: 'tonal', loading: false } }];
+const forms = [
+  { inputs: { variant: 'filled', loading: false }, caseId: 'filled-rest', theme: rest },
+  { inputs: { variant: 'filled', loading: false }, caseId: 'danger-rest', theme: { surface: null, color: 'error' } },
+  { inputs: { variant: 'tonal', loading: false }, caseId: 'tonal-focus', theme: { surface: 'raised', color: null } },
+];
 const now = new Date('2026-12-09T11:00:00.000Z');
 
 test('round 1 on a published rebuild has three directions and the scope of the noted case', () => {

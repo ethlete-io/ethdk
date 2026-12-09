@@ -228,9 +228,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 </div>
               }
               @if (sketch.scope; as scope) {
-                <p class="m-0 text-ui-sm text-et-surface-text-muted" data-scope>
-                  Notiz {{ scope.note }} · Fall {{ scope.caseId }}
-                </p>
+                <p class="m-0 text-ui-sm text-et-surface-text-muted" data-scope>Fall {{ scope.caseId }}</p>
               }
               <et-progress-line [steps]="progressOf(sketch)" />
               @if (refusal()) {

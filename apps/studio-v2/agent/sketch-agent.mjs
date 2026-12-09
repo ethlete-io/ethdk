@@ -997,8 +997,14 @@ function startRound1({ designRoot, product, part, note }) {
     `Created round 1 ${product}/${sketch} on revision ${revision} of the rebuild of ${part}: ` +
       `directions a, b and c in ${sketchDir} start as its after board.`,
   );
-  console.log(`Base forms (${scope.forms.length}), each distinct set of inputs the rebuild maps an old case to:`);
-  for (const { inputs } of scope.forms) console.log(`- ${JSON.stringify(inputs)}`);
+  console.log(
+    `Base forms (${scope.forms.length}), each distinct set of inputs and theme the rebuild maps an old case to:`,
+  );
+  for (const { inputs, caseId, theme } of scope.forms)
+    console.log(
+      `- ${JSON.stringify(inputs)} in surface ${theme.surface ?? 'default'}, color ${theme.color ?? 'default'} ` +
+        `(case ${caseId})`,
+    );
   console.log(
     `Scope: case ${scope.caseId} in theme surface ${surface ?? 'default'}, color ${color ?? 'default'}; ` +
       `the note touches ${scope.touches.join(', ')}.`,
