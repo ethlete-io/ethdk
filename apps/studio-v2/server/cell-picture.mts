@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -156,15 +156,6 @@ export const cellPicturesOf = async (
   }
 
   const sketchDir = sketchDirOf(designRoot, product, sketch);
-  const newest = Math.max(
-    0,
-    ...directions
-      .map((key) => join(sketchDir, key, DIRECTION_ENTRY))
-      .map((file) => (existsSync(file) ? statSync(file).mtimeMs : 0)),
-  );
-  const settle = newest + 1000 - Date.now();
-  if (settle > 0) await new Promise((done) => setTimeout(done, settle));
-
   const { chromium } = await import('playwright');
   const browser = await chromium.launch();
   const pictures: CellPicture[] = [];
