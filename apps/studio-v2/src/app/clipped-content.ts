@@ -1,8 +1,17 @@
+import { CutEdge, cutEdgesOf } from './cut-edge.mjs';
 import { frameScaleOf } from './own-part';
 
 export type LayoutKind = 'cut' | 'ellipsis' | 'spill';
 
-export type LayoutFact = { kind: LayoutKind; label: string; x: number; y: number; width: number; height: number };
+export type LayoutFact = {
+  kind: LayoutKind;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  cutEdges: CutEdge[];
+};
 
 const TOLERANCE = 1;
 
@@ -43,14 +52,22 @@ const labelOf = (element: Element) => {
   return text ? `${element.localName} "${text.slice(0, 40)}"` : element.localName;
 };
 
-const kindOf = (element: Element, { root, scale }: { root: HTMLElement; scale: number }): LayoutKind | null => {
+const clipCuttingOf = (element: Element, { root, scale }: { root: HTMLElement; scale: number }) => {
   const box = layoutBoxOf(element, scale);
+  const rootBox = root.getBoundingClientRect();
 
-  if (isCut(box, root.getBoundingClientRect())) return 'cut';
+  if (isCut(box, rootBox)) return { box, clip: rootBox };
 
-  for (let parent = element.parentElement; parent && parent !== root; parent = parent.parentElement)
-    if (clipsOverflow(parent) && isCut(box, parent.getBoundingClientRect())) return 'cut';
+  for (let parent = element.parentElement; parent && parent !== root; parent = parent.parentElement) {
+    const parentBox = parent.getBoundingClientRect();
 
+    if (clipsOverflow(parent) && isCut(box, parentBox)) return { box, clip: parentBox };
+  }
+
+  return null;
+};
+
+const kindOf = (element: Element): LayoutKind | null => {
   if (!element.textContent?.trim()) return null;
 
   const style = getComputedStyle(element);
@@ -83,17 +100,24 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
 
     if (!box.width || !box.height) continue;
 
-    const kind = kindOf(element, { root, scale });
+    const cut = clipCuttingOf(element, { root, scale });
+    const kind = cut ? 'cut' : kindOf(element);
 
-    if (kind)
-      found.push({
-        kind,
-        label: labelOf(element),
-        x: (box.left - frameBox.left) / scale,
-        y: (box.top - frameBox.top) / scale,
-        width: box.width / scale,
-        height: box.height / scale,
-      });
+    if (!kind) continue;
+
+    const inFrame = (rect: DOMRect) => ({
+      x: (rect.left - frameBox.left) / scale,
+      y: (rect.top - frameBox.top) / scale,
+      width: rect.width / scale,
+      height: rect.height / scale,
+    });
+
+    found.push({
+      kind,
+      label: labelOf(element),
+      ...inFrame(box),
+      cutEdges: cut ? cutEdgesOf(inFrame(cut.box), inFrame(cut.clip)) : [],
+    });
   }
 
   return found;

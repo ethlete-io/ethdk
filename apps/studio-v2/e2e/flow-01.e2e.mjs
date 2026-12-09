@@ -424,6 +424,24 @@ export default class ClippedComponent {}
       `${product}: a cell whose drawing has a line past a clipping card says so`,
     );
     expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
+    await page.mouse.move(0, 0);
+    const cutMarks = await cellE.evaluate((cell) => {
+      const notice = cell.querySelector('[data-direction-clipped]');
+      const toneProbe = cell.ownerDocument.createElement('span');
+      toneProbe.style.color = 'var(--et-tone-fill)';
+      notice.append(toneProbe);
+      const tone = getComputedStyle(toneProbe).color;
+      toneProbe.remove();
+      return {
+        outlines: cell.querySelectorAll('[data-clipped-outline]').length,
+        edges: [...cell.querySelectorAll('[data-cut-edge]')].map((edge) => edge.getAttribute('data-cut-edge')),
+        toned: getComputedStyle(notice).color === tone,
+      };
+    });
+    expect(
+      cutMarks.outlines === 1 && cutMarks.edges.join() === 'bottom' && cutMarks.toned,
+      `${product}: a clipped element is outlined with a mark on its cut edge without hovering, and the notice is in the tone colour ${JSON.stringify(cutMarks)}`,
+    );
     if (shots) await cellE.screenshot({ path: `${shots}-clipped.png` });
     const clippedReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
     expect(

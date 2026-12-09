@@ -56,6 +56,7 @@ declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 export type DirectionNote = { text: string; point: NotePoint | null };
 
 const CROP_MARGIN = 24;
+const CUT_EDGE_WIDTH = 3;
 
 const scrollerOf = (element: HTMLElement) => {
   for (let parent = element.parentElement; parent; parent = parent.parentElement)
@@ -167,6 +168,7 @@ const sameEntries = (a: string[], b: string[]) =>
             <p
               [attr.data-direction-clipped]="group.kind === 'cut' ? '' : null"
               [attr.data-direction-layout-hint]="group.kind === 'cut' ? null : group.kind"
+              [class.text-et-tone-fill]="group.kind === 'cut'"
               (mouseenter)="outlined.set(group.kind)"
               (mouseleave)="outlined.set(null)"
               class="m-0 w-fit"
@@ -233,15 +235,23 @@ const sameEntries = (a: string[], b: string[]) =>
                 data-note-point
               ></span>
             }
-            @if (outlined(); as kind) {
-              @for (item of layoutOf(kind); track $index) {
+            @for (item of outlinedFacts(); track $index) {
+              <span
+                [style.left.px]="item.x"
+                [style.top.px]="item.y"
+                [style.width.px]="item.width"
+                [style.height.px]="item.height"
+                class="pointer-events-none absolute shadow-[0_0_0_1px_var(--et-tone-fill)]"
+                data-clipped-outline
+              ></span>
+              @for (edge of item.cutEdges; track edge.side) {
                 <span
-                  [style.left.px]="item.x"
-                  [style.top.px]="item.y"
-                  [style.width.px]="item.width"
-                  [style.height.px]="item.height"
-                  class="pointer-events-none absolute shadow-[0_0_0_1px_var(--et-tone-fill)]"
-                  data-clipped-outline
+                  [style.left.px]="edge.side === 'left' || edge.side === 'right' ? edge.x - CUT_EDGE_WIDTH / 2 : edge.x"
+                  [style.top.px]="edge.side === 'top' || edge.side === 'bottom' ? edge.y - CUT_EDGE_WIDTH / 2 : edge.y"
+                  [style.width.px]="edge.side === 'top' || edge.side === 'bottom' ? edge.length : CUT_EDGE_WIDTH"
+                  [style.height.px]="edge.side === 'top' || edge.side === 'bottom' ? CUT_EDGE_WIDTH : edge.length"
+                  [attr.data-cut-edge]="edge.side"
+                  class="pointer-events-none absolute bg-et-tone-fill shadow-[0_0_0_1px_var(--et-surface-background)]"
                 ></span>
               }
             }
@@ -365,7 +375,10 @@ export class DirectionCellComponent {
   protected renderError = signal<string | null>(null);
   protected layout = signal<LayoutFact[]>([]);
   protected outlined = signal<LayoutKind | null>(null);
-  protected layoutOf = (kind: LayoutKind) => this.layout().filter((fact) => fact.kind === kind);
+  private layoutOf = (kind: LayoutKind) => this.layout().filter((fact) => fact.kind === kind);
+  protected outlinedFacts = computed(() =>
+    this.layout().filter((fact) => fact.kind === 'cut' || fact.kind === this.outlined()),
+  );
   protected layoutGroups = computed(() =>
     LAYOUT_TITLES.map(([kind, title]) => ({ kind, title, count: this.layoutOf(kind).length })).filter(
       ({ count }) => count > 0,
@@ -374,6 +387,7 @@ export class DirectionCellComponent {
   protected ownPart = signal<OwnPartBox[]>([]);
   protected ownPartDim = computed(() => dimPathOf(this.ownPart()));
   protected readonly CROP_MARGIN = CROP_MARGIN;
+  protected readonly CUT_EDGE_WIDTH = CUT_EDGE_WIDTH;
   private stageWidth = signal<number | null>(null);
   private cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart()) : null));
   protected cropView = computed(() => {
