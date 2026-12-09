@@ -321,6 +321,8 @@ try {
     assert.ok(work.includes(`Note on the merged part ${product}/${page}`), work);
     agent('edit', '--product', product, '--part', page);
     assert.equal(readJson(sketchFile(pageSketch)).mode, 'work-out', 'edit works the page change out itself');
+    // A real page change drops the merged cases, otherwise every row stays own (Tom 09.12.).
+    rmSync(join(designRoot, product, 'sketches', pageSketch, 'a', 'cases.json'));
     await checkDrawingSortList(`http://127.0.0.1:${port}/#${product}/${pageSketch}`);
 
     agent(
@@ -384,6 +386,8 @@ try {
       agent('wait', '--once', '--product', product);
       agent('edit', '--product', product, '--part', page);
       assert.equal(readJson(sketchFile(pageSketch)).mode, 'work-out', 'edit works the page change out itself');
+      // A real page change drops the merged cases, otherwise every row stays own (Tom 09.12.).
+      rmSync(join(designRoot, product, 'sketches', pageSketch, 'a', 'cases.json'));
     }
     appendFileSync(
       join(designRoot, product, 'sketches', pageSketch, 'a', 'direction.component.ts'),

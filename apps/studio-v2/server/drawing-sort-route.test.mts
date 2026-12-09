@@ -163,3 +163,47 @@ test('a case whose id the merged direction lists in its cases.json is its own de
     ],
   );
 });
+
+const withReadyChangeWithoutNote = (designRoot: string, directions: Record<string, string>) => {
+  const partDir = join(designRoot, 'tomflix', 'pages', 'catalog');
+  writeFileSync(join(partDir, 'direction.component.ts'), 'export const switches = { a: [1, 2] } as const;\n');
+  const sketchDir = join(designRoot, 'tomflix', 'sketches', sketch);
+  for (const [key, switches] of Object.entries(directions)) {
+    mkdirSync(join(sketchDir, key), { recursive: true });
+    writeFileSync(join(sketchDir, key, 'direction.component.ts'), `export const switches = ${switches} as const;\n`);
+  }
+  writeFileSync(
+    join(sketchDir, 'sketch.json'),
+    JSON.stringify({ target: 'pages/catalog', status: 'ready', change: { part: 'pages/catalog', notes: [] } }),
+  );
+};
+
+test('a ready change without a note or pick sorts what its one drawn direction still explains as own', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  withReadyChangeWithoutNote(designRoot, { a: '{ a: [1, 2] }' });
+
+  const reply = await drawingSortReplyOf(designRoot, 'tomflix', sketch);
+
+  assert.deepEqual(
+    reply.rows.map(({ drawing, destination }) => [drawing.id, destination]),
+    [
+      ['a=1', { kind: 'own' }],
+      ['a=2', { kind: 'own' }],
+    ],
+  );
+});
+
+test('without a merged direction a drawing is own only when every drawn direction of the last round explains it', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  withReadyChangeWithoutNote(designRoot, { a: '{ a: [1, 2] }', b: '{ a: [1] }' });
+
+  const reply = await drawingSortReplyOf(designRoot, 'tomflix', sketch);
+
+  assert.deepEqual(
+    reply.rows.map(({ drawing, destination }) => [drawing.id, destination]),
+    [
+      ['a=1', { kind: 'own' }],
+      ['a=2', null],
+    ],
+  );
+});

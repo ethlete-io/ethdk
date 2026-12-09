@@ -461,7 +461,7 @@ export const withBoardSelector = (source: string, selector: string) => {
   );
 };
 
-const isDrawn = (sketchDir: string, key: string) => {
+export const isDrawn = (sketchDir: string, key: string) => {
   const entry = join(sketchDir, key, 'direction.component.ts');
 
   if (!existsSync(entry)) return false;

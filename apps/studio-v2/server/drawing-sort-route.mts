@@ -9,7 +9,17 @@ import {
   type PageDrawingsSource,
   switchesOfSource,
 } from './page-drawings.mts';
-import { designRootOf, mergedDirectionOf, readJson, type SketchJson, sketchDirOf } from './sketch-actions.mts';
+import {
+  designRootOf,
+  directionKeysOf,
+  isDrawn,
+  lastRoundOf,
+  mergedDirectionOf,
+  readJson,
+  roundOf,
+  type SketchJson,
+  sketchDirOf,
+} from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
 
 export type DrawingSortReply = {
@@ -22,15 +32,10 @@ export type DrawingSortReply = {
 
 const isFolderName = (name: string) => /^[\w.-]+$/u.test(name) && !/^\.\.?$/u.test(name);
 
-const ownTestOf = (
-  sketchDir: string,
-  json: SketchJson,
+const directionOwnTestOf = (
+  directionDir: string,
   source: PageDrawingsSource,
 ): ((drawing: PageDrawing) => boolean) | undefined => {
-  const direction = mergedDirectionOf(sketchDir, json);
-  const directionDir = direction ? join(sketchDir, direction) : null;
-  if (!directionDir) return undefined;
-
   if (source === 'cases') {
     const inventory = join(directionDir, 'cases.json');
     if (!existsSync(inventory)) return undefined;
@@ -49,10 +54,25 @@ const ownTestOf = (
     );
 };
 
+const ownTestOf = (
+  sketchDir: string,
+  json: SketchJson,
+  source: PageDrawingsSource,
+): ((drawing: PageDrawing) => boolean) | undefined => {
+  const merged = mergedDirectionOf(sketchDir, json);
+  const last = lastRoundOf(json);
+  const directions = merged
+    ? [merged]
+    : directionKeysOf(sketchDir, json).filter((key) => roundOf(json, key) === last && isDrawn(sketchDir, key));
+  const tests = directions.map((key) => directionOwnTestOf(join(sketchDir, key), source));
+  if (!tests.length || tests.some((isOwn) => !isOwn)) return undefined;
+  return (drawing) => tests.every((isOwn) => isOwn?.(drawing));
+};
+
 /**
  * Every drawing of the merged part that change sketch `sketch` changes, with its destination (null when unsorted,
- * `own` when the merged direction still explains it). No rows when the sketch is no change of a merged part with
- * drawings.
+ * `own` when the merged direction, or without one every drawn direction of the last round, still explains it). No
+ * rows when the sketch is no change of a merged part with drawings.
  */
 export const drawingSortReplyOf = async (
   designRoot: string,
