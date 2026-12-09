@@ -38,6 +38,32 @@ function chosenSource(picture: Locator): Promise<string> {
   });
 }
 
+test.describe('priority picture requests', () => {
+  test.skip(({ isMobile }) => isMobile, 'uses a 1x desktop display to choose the 640w candidate');
+  test.use({ deviceScaleFactor: 1, viewport: { width: 1280, height: 720 } });
+
+  for (const library of ['cdk', 'components']) {
+    test(`${library} requests only the selected source`, async ({ page }) => {
+      const imageRequests: string[] = [];
+
+      page.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+
+        if (request.resourceType() === 'image' && path.startsWith('/assets/picture/')) {
+          imageRequests.push(path);
+        }
+      });
+
+      const root = await openStory(page, `examples-priority-picture--${library}`);
+      const picture = root.locator(PICTURE);
+
+      await expect(picture.locator(IMG)).toHaveAttribute('fetchpriority', 'high');
+      expect(await chosenSource(picture)).toBe('/assets/picture/avif-1x.svg');
+      expect(imageRequests).toEqual(['/assets/picture/avif-1x.svg']);
+    });
+  }
+});
+
 test.describe('picture / format selection', () => {
   test('a source whose type the browser cannot decode is skipped for the first supported one', async ({ page }) => {
     const root = await openStory(page, FORMATS_STORY_ID);

@@ -131,6 +131,9 @@ Contentful Paint, and lazy-loading the element that defines the metric delays it
 Never set it on images below the fold: everything marked high priority competes with everything else marked
 high priority.
 
+When a `<source>` matches, the browser applies priority to its selected candidate. If no source matches, it loads the
+fallback image.
+
 ```html
 <et-picture [sources]="heroSources" priority defaultSrc="hero.jpg" alt="…" />
 ```

@@ -1,19 +1,18 @@
 <figure class="et-picture-figure">
   <picture class="et-picture-picture">
     @for (source of resolvedSources(); track source.srcset) {
+      <!-- WebKit can request a candidate as soon as srcset is set, so apply sizes and media first. -->
       <source
         [attr.type]="source.type"
-        [attr.srcset]="source.srcset"
         [attr.sizes]="source.sizes ?? sizes()"
         [attr.media]="source.media"
+        [attr.srcset]="source.srcset"
       />
     }
 
     @if (resolvedDefaultSource(); as source) {
       <img
         #img
-        [attr.srcset]="source.srcset"
-        [attr.src]="defaultSrcUrl()"
         [attr.sizes]="source.sizes ?? sizes()"
         [attr.alt]="alt()"
         [attr.width]="width()"
@@ -21,6 +20,8 @@
         [attr.loading]="priority() ? 'eager' : 'lazy'"
         [attr.fetchpriority]="priority() ? 'high' : 'auto'"
         [style.aspect-ratio]="aspectRatio()"
+        [attr.srcset]="source.srcset"
+        [attr.src]="defaultSrcUrl()"
         (load)="markLoaded(img)"
         (error)="markFailed()"
         class="et-picture-img"
