@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import DEFAULT_PRODUCT_PRESETS from '../../../libs/studio/src/lib/design/product-presets.json' with { type: 'json' };
 
 export type ProductWidth = { name: string; width: number; height: number };
 
-export const DEFAULT_PRODUCT_WIDTHS: readonly ProductWidth[] = [
-  { name: 'phone', width: 390, height: 844 },
-  { name: 'desktop', width: 1440, height: 900 },
-];
+export const DEFAULT_PRODUCT_WIDTHS: readonly ProductWidth[] = Object.entries(DEFAULT_PRODUCT_PRESETS).map(
+  ([name, { width, height }]) => ({ name, width, height }),
+);
 
 const isSize = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
 

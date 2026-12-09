@@ -16,6 +16,7 @@ import {
 import { LAYERS } from './system/layers';
 import { productDirOf } from './system/product';
 import { pruneDeletedAppFiles } from './system/prune-deleted-app-files';
+import DEFAULT_PRODUCT_PRESETS from './product-presets.json';
 
 export const PRODUCT_PATH = '/__design/product';
 
@@ -73,7 +74,10 @@ export const createProduct = (options: {
   }
 
   if (base) entry.base = base;
-  else entry.presets = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
+  else
+    entry.presets = Object.fromEntries(
+      Object.entries(DEFAULT_PRODUCT_PRESETS).map(([key, size]) => [key, { ...size }]),
+    );
 
   if (colors === 'light' || colors === 'dark') entry.schemes = [colors];
   if (accent) entry.accent = accent;
