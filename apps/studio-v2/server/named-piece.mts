@@ -10,8 +10,19 @@ const CLASS_ATTRIBUTE = /\sclass\s*=\s*"([^"]*)"/u;
 const BOUND_ATTRIBUTE = /\s[[(][^\s=]*\s*=\s*"([^"]*)"/gu;
 const INTERPOLATION = /\{\{([\s\S]*?)\}\}/gu;
 const UNSUPPORTED_SYNTAX = /@(?:for|if|switch|defer|let)\b|\s[*#][\w-]+|\$\{/u;
+const UNSUPPORTED_WITH_MEMBERS = /@defer\b|\s[*#][\w-]+|\$\{/u;
+const DECLARED_NAME = /@for\s*\(\s*([A-Za-z_$][\w$]*)|@let\s+([A-Za-z_$][\w$]*)|\blet\s+([A-Za-z_$][\w$]*)\s*=/gu;
+const IMPLICIT_NAME = /^\$(?:index|first|last|even|odd|count|event|implicit)$/u;
+const FIELD =
+  /^(?:(?:public|protected|private|readonly|static|override)\s+)*([A-Za-z_$][\w$]*)\s*[!?]?\s*(?::[^=]*)?=(?!=)/u;
+const LEADING_COMMENT = /^\s*(?:\/\*[\s\S]*?\*\/|\/\/[^\n]*)\s*/u;
+const THIS_MEMBER = /\bthis\.([A-Za-z_$][\w$]*)/gu;
+const BLOCK_HEADER = /@(?:for|if|else\s+if|switch|case)\s*\(/gu;
+const LET_VALUE = /@let\s+[A-Za-z_$][\w$]*\s*=\s*([^;]*)/gu;
+const BLOCK_KEYWORD = /^(?:of|track|let|as)$/u;
 const STRING_LITERAL = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/gu;
 const IDENTIFIER = /(?<![.\w$])[A-Za-z_$][\w$]*/gu;
+const TEMPLATE_KEYWORDS = new Set(['true', 'false', 'null', 'undefined', 'this', 'typeof']);
 const VOID_ELEMENTS = new Set(['area', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr']);
 const INHERITED_PROPERTY = /^(?:color|font(?:-[\w-]+)?|line-height|letter-spacing|text-transform)$/u;
 const CUSTOM_ELEMENT = /<[a-z]+-[\w-]*|\set-[\w-]+/u;
@@ -131,6 +142,126 @@ const expressionsOf = (html: string) => [
 const identifiersOf = (expression: string) =>
   [...expression.replace(STRING_LITERAL, "''").matchAll(IDENTIFIER)].map((match) => match[0]);
 
+const declaredNamesOf = (html: string) =>
+  new Set([...html.matchAll(DECLARED_NAME)].map((match) => match[1] ?? match[2] ?? match[3]));
+
+const blockExpressionsOf = (html: string) => [
+  ...[...html.matchAll(BLOCK_HEADER)].map((match) => {
+    const open = match.index + match[0].length - 1;
+    return html.slice(open + 1, closingIndexOf(html, open, '(', ')'));
+  }),
+  ...[...html.matchAll(LET_VALUE)].map((match) => match[1] ?? ''),
+];
+
+const freeNamesOf = (html: string) => {
+  const declared = declaredNamesOf(html);
+  const names = [...expressionsOf(html), ...blockExpressionsOf(html)].flatMap(identifiersOf);
+
+  return [
+    ...new Set(
+      names.filter(
+        (name) =>
+          !declared.has(name) && !TEMPLATE_KEYWORDS.has(name) && !BLOCK_KEYWORD.test(name) && !IMPLICIT_NAME.test(name),
+      ),
+    ),
+  ];
+};
+
+const hasBalancedBlocks = (html: string) => {
+  let depth = 0;
+
+  for (const char of html.replace(INTERPOLATION, '').replace(STRING_LITERAL, "''")) {
+    if (char === '{') depth++;
+    else if (char === '}' && --depth < 0) return false;
+  }
+
+  return depth === 0;
+};
+
+/** The top-level statements of a class body, split at semicolons outside brackets, strings and templates. */
+const statementsOf = (body: string) => {
+  const statements: string[] = [];
+  let depth = 0;
+  let start = 0;
+
+  for (let index = 0; index < body.length; index++) {
+    const char = body[index];
+
+    if (char === "'" || char === '"' || char === '`') {
+      for (index++; index < body.length && body[index] !== char; index++) if (body[index] === '\\') index++;
+    } else if (char === '(' || char === '[' || char === '{') depth++;
+    else if (char === ')' || char === ']' || char === '}') depth--;
+    else if (char === ';' && depth === 0) {
+      statements.push(body.slice(start, index));
+      start = index + 1;
+    }
+  }
+
+  return [...statements, body.slice(start)]
+    .map((statement) => {
+      let text = statement;
+      while (LEADING_COMMENT.test(text) && text.trim()) text = text.replace(LEADING_COMMENT, '');
+      return text.trim();
+    })
+    .filter(Boolean);
+};
+
+/** The fields of the board class by name, or null when its body holds anything but field declarations. */
+const boardFieldsOf = (source: string, boardEnd: number) => {
+  const open = source.indexOf('{', boardEnd);
+  const close = open < 0 ? -1 : closingIndexOf(source, open, '{', '}');
+  if (close < 0) return null;
+
+  const fields = new Map<string, string>();
+
+  for (const statement of statementsOf(source.slice(open + 1, close))) {
+    const name = FIELD.exec(statement)?.[1];
+    if (!name) return null;
+    fields.set(name, statement);
+  }
+
+  return fields;
+};
+
+/** The field declarations a piece needs for the names it binds, in board order, or null when one is no field. */
+const fieldsForNames = (fields: Map<string, string>, names: string[]) => {
+  const wanted = new Set<string>();
+  const pending = [...names];
+
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    if (wanted.has(name)) continue;
+    const statement = fields.get(name);
+    if (statement === undefined) return null;
+    wanted.add(name);
+    pending.push(...[...statement.matchAll(THIS_MEMBER)].map((match) => match[1] ?? ''));
+  }
+
+  return [...fields].filter(([name]) => wanted.has(name)).map(([, statement]) => statement);
+};
+
+/** The elements enclosing `position`, innermost first, up to the first one that holds a section or a board label. */
+const enclosingElementsOf = (html: string, position: number) => {
+  const enclosing: Element[] = [];
+
+  for (const match of html.matchAll(new RegExp(OPENING_TAG.source, 'giu'))) {
+    if (match.index >= position) break;
+    const element = elementAt(html, match as RegExpExecArray);
+    if (element && element.end > position) enclosing.unshift(element);
+  }
+
+  const isBoardFrame = (element: Element) =>
+    element.tag === 'section' ||
+    childElementsOf(html, element).some(({ attributes }) =>
+      (CLASS_ATTRIBUTE.exec(attributes)?.[1]?.split(/\s+/u) ?? []).includes('label'),
+    );
+  const frame = enclosing.findIndex(isBoardFrame);
+
+  return (frame < 0 ? enclosing : enclosing.slice(0, frame)).map(({ start, end }) => ({
+    start,
+    html: html.slice(start, end),
+  }));
+};
+
 const dedented = (html: string, column: number) =>
   html
     .split('\n')
@@ -177,9 +308,10 @@ const pieceStylesOf = (css: string) => {
 
 /**
  * Adds the named export of a board-only part's own component beside its default-exported board, drawn from the
- * first element of the board whose class names the part and that can be taken as it is. The board itself stays as it is. Returns null when the
- * part already has a named piece, or when its board holds no element the piece can be taken from as it is: one
- * that binds no name, so a board whose part element binds only its own `@for` variable gets none.
+ * first element of the board whose class names the part and that can be taken as it is: one that binds no name.
+ * Without one, it takes the first part element or enclosing element whose names are all its own `@for`/`@let`
+ * variables or fields of the board, and copies those fields into the piece. The board itself stays as it is.
+ * Returns null when the part already has a named piece or no element qualifies.
  */
 export const namedPieceSourceOf = (source: string, product: string, part: string) => {
   const name = part.split('/').at(-1) ?? part;
@@ -193,7 +325,23 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
 
   const isTakenAsItIs = ({ html }: { html: string }) =>
     !expressionsOf(html).some((expression) => identifiersOf(expression).length) && !UNSUPPORTED_SYNTAX.test(html);
-  const element = [...pieceElementsOf(template, name), ...mainElementOf(template)].find(isTakenAsItIs);
+  const partElements = pieceElementsOf(template, name);
+  const mainElements = mainElementOf(template);
+  const fields = boardFieldsOf(source, board.index + board[0].length);
+  const fieldsOf = ({ html }: { html: string }) =>
+    fields && !UNSUPPORTED_WITH_MEMBERS.test(html) && hasBalancedBlocks(html)
+      ? fieldsForNames(fields, freeNamesOf(html))
+      : null;
+  const asItIs = [...partElements, ...mainElements].find(isTakenAsItIs);
+  const withFields = asItIs
+    ? undefined
+    : [
+        ...partElements.flatMap((element) => [element, ...enclosingElementsOf(template, element.start)]),
+        ...mainElements,
+      ]
+        .map((element) => ({ element, fields: fieldsOf(element) }))
+        .find((candidate) => candidate.fields !== null);
+  const element = asItIs ?? withFields?.element;
 
   if (!element) return null;
 
@@ -208,15 +356,15 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
     ...(imports ? [`  imports: ${imports},`] : []),
     ...(styles === undefined ? [] : [`  styles: \`\n${pieceStylesOf(styles)}\n  \`,`]),
     '})',
-    `export class ${className} {}`,
+    ...(withFields?.fields?.length
+      ? [`export class ${className} {`, ...withFields.fields.map((field) => `  ${field};`), '}']
+      : [`export class ${className} {}`]),
     '',
     '',
   ].join('\n');
 
   return source.slice(0, board.index) + piece + source.slice(board.index);
 };
-
-const TEMPLATE_KEYWORDS = new Set(['true', 'false', 'null', 'undefined', 'this', 'typeof']);
 
 /**
  * Names the component state field that keeps a board-only part from getting a named piece: the first identifier of

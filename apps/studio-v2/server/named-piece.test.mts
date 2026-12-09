@@ -229,3 +229,23 @@ export default class CardBoard {
 
   assert.equal(namedPieceSourceOf(cardBoard, 'tomflix', 'components/film-card'), null);
 });
+
+test('takes the chip row of the merged tomflix genre-chip board with the members it binds', () => {
+  const genreChipBoard = readFileSync(
+    join(import.meta.dirname, '__fixtures__/tomflix-genre-chip/direction.component.ts.txt'),
+    'utf8',
+  );
+  const source = namedPieceSourceOf(genreChipBoard, 'tomflix', 'components/genre-chip') ?? '';
+  const piece = source.slice(0, source.indexOf('export class GenreChip'));
+
+  assert.match(piece, /selector: 'et-tomflix-genre-chip',/u);
+  assert.match(piece, /<div class="row" role="radiogroup" aria-label="Genre">\n {6}@for \(genre of genres; track/u);
+  assert.match(
+    source,
+    /export class GenreChip \{\n {2}protected readonly genres = \[\n {4}\{ name: 'Alle', count: 42 \},/u,
+  );
+  assert.match(source, /\n {2}protected readonly selected = signal\('Alle'\);\n\}\n\n@Component/u);
+  assert.doesNotMatch(piece, /padding: 24px/u);
+  assert.ok(source.endsWith(genreChipBoard.slice(genreChipBoard.indexOf('@Component('))), 'the board stays unchanged');
+  assert.equal(namedPieceSourceOf(source, 'tomflix', 'components/genre-chip'), null, 'a named piece exists');
+});
