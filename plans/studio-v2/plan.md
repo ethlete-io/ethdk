@@ -27,6 +27,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - F15 long merged names are cut in the tree.
 - After a merge the merged part's tree label reads "· geän…" while the other merged parts read "gemergt" (f10c-03, 09.12.).
+- The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - Studio reads the URL hash only at load, so a pasted link or back/forward in an open tab does not switch the view (found via flow-07 playAxes, 09.12.).
 - containerWidthsOf measures a user in the 529px preview cell in one frame, not at the user's case widths: a @media/@container switch above ~926px would be missed (09.12., rating-badge 237px). It also takes a content-sized wrapper (`.catalog-film-badge`, flex-shrink:0) as the container, so a bigger badge is drawn wrapped at 237px, which never happens in the real catalog (f8r5-05).
 - An edit sketch of a part without cases.json lists its synthetic "base" drawing as "nicht einsortiert"; builder suggests it sorts itself to "Grundfall" (f8r5-02).
