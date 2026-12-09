@@ -121,7 +121,7 @@ const NEW_STATE_SWITCH_TEXT =
   '`export const switches = { rated: [false, true] } as const` (keys are its real inputs); Studio shows one ' +
   'switch per key and the after cell starts at the input default. Never draw a toggle control inside the part for it.';
 
-const scriptPath = fileURLToPath(import.meta.url);
+const scriptPath = process.env['STUDIO_V2_AGENT'] ?? fileURLToPath(import.meta.url);
 
 /** @param {NonNullable<SketchJson['change']>['containers']} containers */
 function changeContainerTextOf(containers) {

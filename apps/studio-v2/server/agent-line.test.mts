@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { agentLineOf, writeAgentLine } from './agent-line.mts';
+import { spawnSync } from 'node:child_process';
+import { AGENT_LAUNCHER, agentLineOf, agentScriptOf, writeAgentLauncher, writeAgentLine } from './agent-line.mts';
 
 const projectOf = (context: TestContext) => {
   const root = mkdtempSync(join(tmpdir(), 'studio-v2-agent-line-'));
@@ -18,8 +19,8 @@ test('creates AGENTS.md with the line', (context) => {
   const { root, file } = projectOf(context);
 
   assert.equal(writeAgentLine(root, script), true);
-  assert.equal(readFileSync(file, 'utf8'), `${agentLineOf(script)}\n`);
-  assert.match(agentLineOf(script), new RegExp(`${script} --help`, 'u'));
+  assert.equal(readFileSync(file, 'utf8'), `${agentLineOf()}\n`);
+  assert.doesNotMatch(agentLineOf(), /checkout/u);
 });
 
 test('keeps existing content and adds the line once', (context) => {
@@ -29,7 +30,7 @@ test('keeps existing content and adds the line once', (context) => {
   writeAgentLine(root, script);
   assert.equal(writeAgentLine(root, script), false);
 
-  assert.equal(readFileSync(file, 'utf8'), `# Project\nRules here\n${agentLineOf(script)}\n`);
+  assert.equal(readFileSync(file, 'utf8'), `# Project\nRules here\n${agentLineOf()}\n`);
 });
 
 test('never writes into the checkout that holds the tool', (context) => {
@@ -45,15 +46,32 @@ test('replaces an older line of the tool instead of adding a second one', (conte
 
   assert.equal(writeAgentLine(root, script), true);
 
-  assert.equal(readFileSync(file, 'utf8'), `# Project\n${agentLineOf(script)}\n`);
+  assert.equal(readFileSync(file, 'utf8'), `# Project\n${agentLineOf()}\n`);
 });
 
 test('keeps one line when the file holds an older and a current copy of the tool line', (context) => {
   const { root, file } = projectOf(context);
   const older = 'Draw a UI part (sketch) in Studio: run `node /old/sketch-agent.mjs --help`.';
-  writeFileSync(file, `# Project\n${older}\nRules\n${older} Ignore files.\n${agentLineOf(script)}\n`);
+  writeFileSync(file, `# Project\n${older}\nRules\n${older} Ignore files.\n${agentLineOf()}\n`);
 
   assert.equal(writeAgentLine(root, script), true);
-  assert.equal(readFileSync(file, 'utf8'), `# Project\n${agentLineOf(script)}\nRules\n`);
+  assert.equal(readFileSync(file, 'utf8'), `# Project\n${agentLineOf()}\nRules\n`);
   assert.equal(writeAgentLine(root, script), false);
+});
+
+test('runs the tool through the launcher of a project that holds no path of the tool checkout', (context) => {
+  const { root } = projectOf(context);
+
+  assert.equal(writeAgentLauncher(root, agentScriptOf()), true);
+  assert.equal(writeAgentLauncher(root, agentScriptOf()), false);
+
+  const { status, stdout, stderr } = spawnSync(process.execPath, [AGENT_LAUNCHER, '--help'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, STUDIO_V2_AGENT: undefined },
+  });
+
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, new RegExp(`node ${join(root, AGENT_LAUNCHER)} wait --product <p>`, 'u'));
+  assert.doesNotMatch(stdout, new RegExp(agentScriptOf(), 'u'));
 });

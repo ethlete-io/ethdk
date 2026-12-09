@@ -47,7 +47,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - NG0912 warnings: harmless, intended. The SDK ones come from @ethlete/core loaded once in the shell and once in the product prebundle. After b16abe35e3 a tomflix-flow load shows 6: 5 SDK style components and 1 DirectionComponent of the foundations-colors edit (a); no render change seen (ng0912, 08.12.).
 - The round row starts at x=624 while the sticky header starts at x=344: the left inset seems counted twice (s5ab, 08.12.).
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
-- The agent tool is a script path in the SDK checkout (`node /home/tom/dev/ethlete-sdk/apps/studio-v2/agent/sketch-agent.mjs`), written into the consumer's AGENTS.md; it works only on this machine (Tom, 08.12.).
+- The consumer AGENTS.md runs `node node_modules/.ethlete-studio/sketch-agent.mjs`, a machine-local launcher Studio writes on start (B1297).
 - Flow 09 step 6: after a merge, the discard reason goes into the part's description (prototype small text).
 - tomflix pages/start, desktop direction a and combined d: the hero title "Die letzte Fahrt" overlaps the rating chip and the meta line (agent output, f5dv, 09.12.).
 - The page agent's editor shows "Cannot find module" for the three `@design/*` imports; ready does not complain (f5dv, 09.12.; maybe the same cause as the missing `@design-system` path in sketch-typecheck.mts, f7c4).

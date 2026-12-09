@@ -43,7 +43,7 @@ import {
   mergedDirectionOf,
 } from './sketch-actions.mts';
 import type { SketchScope } from '../src/app/sketch.types.ts';
-import { writeAgentLine } from './agent-line.mts';
+import { writeAgentLauncher, writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
@@ -671,6 +671,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     },
   },
   configureServer(server) {
+    writeAgentLauncher(projectRoot, undefined, sdkRoot ?? undefined);
     writeAgentLine(projectRoot);
     removeOldDesignTools(projectRoot);
     const designRoot = designRootOf(projectRoot);

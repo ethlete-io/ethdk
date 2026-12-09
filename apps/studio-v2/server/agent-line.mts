@@ -1,8 +1,10 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const agentScriptOf = () => resolve(dirname(fileURLToPath(import.meta.url)), '..', 'agent', 'sketch-agent.mjs');
+
+export const AGENT_LAUNCHER = 'node_modules/.ethlete-studio/sketch-agent.mjs';
 
 export const toolIsInside = (projectRoot: string, script: string) => {
   const fromProject = relative(projectRoot, script);
@@ -12,15 +14,40 @@ export const toolIsInside = (projectRoot: string, script: string) => {
 
 const LINE_START = 'Draw a UI part (sketch) in Studio: run `node ';
 
-export const agentLineOf = (script = agentScriptOf()) =>
-  `Draw a UI part (sketch) in Studio: run \`node ${script} --help\`. This is the only tool for sketches, and the merged parts it prints are the only design reference: never open *-exploration.md, other files under .ethlete/design, older design tools or skills, or folders outside this project. Write files only in the direction folders the tool prints (and its wait log): no helper scripts or scratch files anywhere else, not in /tmp either. In a run without a person watching (claude -p), check for work with \`wait --once\` instead of a background wait.`;
+export const agentLineOf = () =>
+  `Draw a UI part (sketch) in Studio: run \`node ${AGENT_LAUNCHER} --help\` from the project root. This is the only tool for sketches, and the merged parts it prints are the only design reference: never open *-exploration.md, other files under .ethlete/design, older design tools or skills, or folders outside this project. Write files only in the direction folders the tool prints (and its wait log): no helper scripts or scratch files anywhere else, not in /tmp either. In a run without a person watching (claude -p), check for work with \`wait --once\` instead of a background wait.`;
+
+export const launcherSourceOf = (script: string, sdkRoot: string | undefined) =>
+  [
+    "import { fileURLToPath } from 'node:url';",
+    '',
+    'process.env.STUDIO_V2_AGENT ??= fileURLToPath(import.meta.url);',
+    ...(sdkRoot ? [`process.env.STUDIO_V2_SDK ??= ${JSON.stringify(sdkRoot)};`] : []),
+    `await import(${JSON.stringify(pathToFileURL(script).href)});`,
+    '',
+  ].join('\n');
+
+/** Writes the machine-local launcher the AGENTS.md line runs; it points at this Studio's tool, so the line itself holds no path of this machine. */
+export const writeAgentLauncher = (projectRoot: string, script = agentScriptOf(), sdkRoot?: string) => {
+  if (toolIsInside(projectRoot, script)) return false;
+
+  const file = join(projectRoot, AGENT_LAUNCHER);
+  const source = launcherSourceOf(script, sdkRoot);
+
+  if (existsSync(file) && readFileSync(file, 'utf8') === source) return false;
+
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, source);
+
+  return true;
+};
 
 /** Adds the line that points an agent at the sketch tool to the project's AGENTS.md; a project keeps exactly one copy, older or repeated copies are replaced, and the checkout that holds the tool is never written. */
 export const writeAgentLine = (projectRoot: string, script = agentScriptOf()) => {
   if (toolIsInside(projectRoot, script)) return false;
 
   const file = join(projectRoot, 'AGENTS.md');
-  const line = agentLineOf(script);
+  const line = agentLineOf();
   const existing = existsSync(file) ? readFileSync(file, 'utf8') : '';
 
   const lines = existing.split('\n');
