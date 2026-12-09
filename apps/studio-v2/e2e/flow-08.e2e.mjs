@@ -268,6 +268,8 @@ const checkMergeReview = async (tab) => {
   );
   await expect(headline).toHaveText(/, [1-9]\d* Schalter\s*$/);
   await expect(tab.locator('[data-change-ready] [data-change-count]')).toHaveCount(1);
+  const widthLabels = await tab.locator('[data-change-ready] [data-change-width] > p').allInnerTexts();
+  expect(widthLabels.every((label) => /^\d+px$/u.test(label))).toBe(true);
 };
 
 const playFan = async (url) => {

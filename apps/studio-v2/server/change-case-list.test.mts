@@ -16,6 +16,10 @@ test('a page change with six drawings compares six cases with their inputs and w
     listed.drawings.map(({ id, inputs, width }) => [id, inputs, width?.width ?? null]),
   );
   assert.ok(cases.every(({ label }) => label !== 'Grundfall'));
+  assert.deepEqual(
+    cases.map(({ label }) => label),
+    cases.map(({ width }) => `${width}px`),
+  );
 });
 
 test('a part change without a case inventory compares each switch combination', () => {

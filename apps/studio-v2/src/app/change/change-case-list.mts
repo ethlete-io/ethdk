@@ -33,7 +33,7 @@ export const changeCaseListOf = (
     ? listed.drawings.map(({ id, label, inputs, width }) => ({
         key: id,
         group: label,
-        label,
+        label: width ? `${width.width}px` : label,
         values: inputs,
         width: width?.width ?? null,
       }))
