@@ -1,3 +1,5 @@
+import { frameScaleOf } from './own-part';
+
 export type LayoutKind = 'cut' | 'ellipsis' | 'spill';
 
 export type LayoutFact = { kind: LayoutKind; label: string; x: number; y: number; width: number; height: number };
@@ -53,6 +55,7 @@ const kindOf = (element: Element, root: HTMLElement): LayoutKind | null => {
  */
 export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact[] => {
   const frameBox = frame.getBoundingClientRect();
+  const scale = frameScaleOf(frame, frameBox);
   const found: LayoutFact[] = [];
 
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
@@ -72,10 +75,10 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
       found.push({
         kind,
         label: labelOf(element),
-        x: box.left - frameBox.left,
-        y: box.top - frameBox.top,
-        width: box.width,
-        height: box.height,
+        x: (box.left - frameBox.left) / scale,
+        y: (box.top - frameBox.top) / scale,
+        width: box.width / scale,
+        height: box.height / scale,
       });
   }
 

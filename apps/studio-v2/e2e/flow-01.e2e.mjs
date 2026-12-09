@@ -720,7 +720,7 @@ export default class TeaserBoardComponent {}
     'pages/start': `import { Component } from '@angular/core';
 import { TeaserComponent } from '@design/components/teaser';
 
-@Component({ selector: 'et-merged-start', template: '<main><h1 style="height: 600px">Start</h1><et-merged-teaser /></main>', imports: [TeaserComponent] })
+@Component({ selector: 'et-merged-start', template: '<main><h1 style="height: 600px">Start</h1><et-merged-teaser /><p data-after-part>Danach</p></main>', imports: [TeaserComponent] })
 export default class StartComponent {}
 `,
   };
@@ -739,6 +739,19 @@ export default class StartComponent {}
     }),
   );
 
+  await page.evaluate(() => {
+    window.uncroppedShown = [];
+    const probe = () => {
+      for (const cell of document.querySelectorAll('et-direction-cell[data-part-user]')) {
+        const frame = cell.querySelector('[data-sk-frame]');
+        const shown = frame?.checkVisibility({ visibilityProperty: true }) && frame.getBoundingClientRect().height > 0;
+        if (shown && !cell.querySelector('[data-part-crop]'))
+          window.uncroppedShown.push(cell.textContent?.trim().slice(0, 40));
+      }
+      requestAnimationFrame(probe);
+    };
+    requestAnimationFrame(probe);
+  });
   await page.locator('nav button[aria-label="components/teaser · gemergt"]').click();
   const users = page.locator('et-direction-cell[data-part-user]');
   await waitFor(async () => (await users.count()) >= 2, 'the page user renders once per product width');
@@ -760,16 +773,24 @@ export default class StartComponent {}
       const part = cell.querySelector('[data-own-part]')?.getBoundingClientRect();
       const frame = cell.querySelector('[data-sk-frame]').getBoundingClientRect();
 
+      const after = cell.querySelector('[data-after-part]')?.getBoundingClientRect();
+
       return {
         shown: crop?.height ?? 0,
         page: frame.height,
         partInside: !!crop && !!part && part.top >= crop.top && part.bottom <= crop.bottom,
+        afterHidden: !!crop && !!after && (after.top >= crop.bottom || after.bottom <= crop.top),
       };
     }),
   );
   expect(
-    crops.every(({ shown, page, partInside }) => partInside && shown > 0 && shown < page),
+    crops.every(({ shown, page, partInside, afterHidden }) => partInside && afterHidden && shown > 0 && shown < page),
     `a merged part's page user shows only the marked part's slot, not the whole page: ${JSON.stringify(crops)}`,
+  );
+  const uncropped = await page.evaluate(() => window.uncroppedShown);
+  expect(
+    uncropped.length === 0,
+    `a page user is never shown before its crop: ${JSON.stringify(uncropped.slice(0, 3))}`,
   );
 };
 

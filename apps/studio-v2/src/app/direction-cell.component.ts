@@ -46,7 +46,7 @@ import {
 import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
-import { cropBoxOf, dimPathOf, ownPartBoxesOf, OwnPartBox } from './own-part';
+import { cropBoxOf, dimPathOf, frameScaleOf, ownPartBoxesOf, OwnPartBox } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
@@ -55,6 +55,28 @@ declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 export type DirectionNote = { text: string; point: NotePoint | null };
 
 const CROP_MARGIN = 24;
+
+const scrollerOf = (element: HTMLElement) => {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement)
+    if (getComputedStyle(parent).overflowX !== 'visible') return parent;
+
+  return null;
+};
+
+/** The px from `cell`'s content start to the end of `scroller`'s content box, whatever is scrolled. */
+const widthLeftIn = (scroller: HTMLElement, cell: HTMLElement) => {
+  const scrollerStyle = getComputedStyle(scroller);
+  const cellStyle = getComputedStyle(cell);
+  const contentEnd = scroller.clientWidth - parseFloat(scrollerStyle.paddingRight);
+  const cellStart =
+    cell.getBoundingClientRect().left -
+    scroller.getBoundingClientRect().left -
+    scroller.clientLeft +
+    scroller.scrollLeft +
+    parseFloat(cellStyle.paddingLeft);
+
+  return contentEnd - cellStart - parseFloat(cellStyle.paddingRight);
+};
 
 const FAILED_IMPORT =
   /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/u;
@@ -155,93 +177,108 @@ const sameEntries = (a: string[], b: string[]) =>
       }
     </div>
     <div
-      [class.overflow-clip]="cropBox()"
-      [style.height.px]="cropBox()?.height"
-      [attr.data-part-crop]="cropBox() ? '' : null"
+      [class.overflow-clip]="cropPending()"
+      [style.visibility]="cropPending() ? 'hidden' : null"
+      [style.width.px]="cropView()?.outerWidth"
+      [style.height.px]="cropPending() ? 0 : cropView()?.outerHeight"
       class="self-start"
     >
       <div
-        #frame
-        [style.translate]="cropBox() ? '0 ' + -cropBox()!.top + 'px' : null"
-        [attr.data-sk-sdk]="usesProductSdk() ? 'product' : null"
-        [attr.data-sk-sketch]="sketchKey()"
-        [class.w-fit]="frameWidth() === null"
-        [style.container-type]="frameWidth() === null ? null : 'inline-size'"
-        [style.width.px]="frameWidth()"
-        [style.min-height.px]="frameHeight()"
-        class="relative contain-layout self-start bg-et-surface-background"
-        data-sk-frame
+        [style.padding.px]="cropView() ? CROP_MARGIN : null"
+        [style.scale]="cropView()?.scale"
+        [class.origin-top-left]="cropView()"
+        class="w-max"
       >
-        @if (!renderable()) {
-          <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
-        } @else if (loadError(); as error) {
-          <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
-        } @else if (component.hasValue() || drawing()) {
-          @if (renderError(); as error) {
-            <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
-          }
-          <div #themeScope [attr.data-et-force]="fixedInteraction()" data-direction-root></div>
-        } @else if (component.isLoading()) {
-          <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" data-cell-loading>Lädt …</p>
-        }
-        @for (point of points(); track $index) {
-          <span
-            [style.left.px]="point.x"
-            [style.top.px]="point.y"
-            class="pointer-events-none absolute size-space-2 -translate-1/2 rounded-full bg-et-tone-fill shadow-[0_0_0_2px_var(--et-surface-background)]"
-            data-note-point
-          ></span>
-        }
-        @if (outlined(); as kind) {
-          @for (item of layoutOf(kind); track $index) {
+        <div
+          [class.overflow-clip]="cropView()"
+          [style.width.px]="cropView()?.box?.width"
+          [style.height.px]="cropView()?.box?.height"
+          [attr.data-part-crop]="cropView() ? '' : null"
+        >
+          <div
+            #frame
+            [style.translate]="cropView() ? -cropView()!.box.left + 'px ' + -cropView()!.box.top + 'px' : null"
+            [attr.data-sk-sdk]="usesProductSdk() ? 'product' : null"
+            [attr.data-sk-sketch]="sketchKey()"
+            [class.w-fit]="frameWidth() === null"
+            [style.container-type]="frameWidth() === null ? null : 'inline-size'"
+            [style.width.px]="frameWidth()"
+            [style.min-height.px]="frameHeight()"
+            class="relative contain-layout self-start bg-et-surface-background"
+            data-sk-frame
+          >
+            @if (!renderable()) {
+              <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
+            } @else if (loadError(); as error) {
+              <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
+            } @else if (component.hasValue() || drawing()) {
+              @if (renderError(); as error) {
+                <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
+              }
+              <div #themeScope [attr.data-et-force]="fixedInteraction()" data-direction-root></div>
+            } @else if (component.isLoading()) {
+              <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" data-cell-loading>Lädt …</p>
+            }
+            @for (point of points(); track $index) {
+              <span
+                [style.left.px]="point.x"
+                [style.top.px]="point.y"
+                class="pointer-events-none absolute size-space-2 -translate-1/2 rounded-full bg-et-tone-fill shadow-[0_0_0_2px_var(--et-surface-background)]"
+                data-note-point
+              ></span>
+            }
+            @if (outlined(); as kind) {
+              @for (item of layoutOf(kind); track $index) {
+                <span
+                  [style.left.px]="item.x"
+                  [style.top.px]="item.y"
+                  [style.width.px]="item.width"
+                  [style.height.px]="item.height"
+                  class="pointer-events-none absolute shadow-[0_0_0_1px_var(--et-tone-fill)]"
+                  data-clipped-outline
+                ></span>
+              }
+            }
+            @if (ownPart().length) {
+              <svg class="pointer-events-none absolute inset-0 size-full" aria-hidden="true" data-own-part-dim>
+                <path [attr.d]="ownPartDim()" class="fill-et-surface-background opacity-70" fill-rule="evenodd" />
+              </svg>
+              @for (box of ownPart(); track $index) {
+                <span
+                  [style.left.px]="box.x"
+                  [style.top.px]="box.y"
+                  [style.width.px]="box.width"
+                  [style.height.px]="box.height"
+                  class="pointer-events-none absolute shadow-[0_0_0_2px_var(--et-tone-fill)]"
+                  data-own-part
+                ></span>
+              }
+            }
+            @if (frameHeight() && !crop()) {
+              <span
+                [style.top.px]="frameHeight()"
+                class="pointer-events-none absolute inset-x-0 border-t border-dashed border-et-tone-fill"
+                data-screen-end
+              ></span>
+            }
             <span
-              [style.left.px]="item.x"
-              [style.top.px]="item.y"
-              [style.width.px]="item.width"
-              [style.height.px]="item.height"
-              class="pointer-events-none absolute shadow-[0_0_0_1px_var(--et-tone-fill)]"
-              data-clipped-outline
+              class="pointer-events-none absolute inset-0 shadow-[0_0_0_0.1rem_var(--et-surface-border)]"
+              data-frame-border
             ></span>
-          }
-        }
-        @if (ownPart().length) {
-          <svg class="pointer-events-none absolute inset-0 size-full" aria-hidden="true" data-own-part-dim>
-            <path [attr.d]="ownPartDim()" class="fill-et-surface-background opacity-70" fill-rule="evenodd" />
-          </svg>
-          @for (box of ownPart(); track $index) {
-            <span
-              [style.left.px]="box.x"
-              [style.top.px]="box.y"
-              [style.width.px]="box.width"
-              [style.height.px]="box.height"
-              class="pointer-events-none absolute shadow-[0_0_0_2px_var(--et-tone-fill)]"
-              data-own-part
-            ></span>
-          }
-        }
-        @if (frameHeight() && !cropBox()) {
-          <span
-            [style.top.px]="frameHeight()"
-            class="pointer-events-none absolute inset-x-0 border-t border-dashed border-et-tone-fill"
-            data-screen-end
-          ></span>
-        }
-        <span
-          class="pointer-events-none absolute inset-0 shadow-[0_0_0_0.1rem_var(--et-surface-border)]"
-          data-frame-border
-        ></span>
-        @if (placing()) {
-          <button
-            (click)="place($event)"
-            class="absolute inset-0 size-full cursor-crosshair p-0"
-            aria-label="Stelle für die Notiz markieren"
-            data-note-place
-            et-button
-            type="button"
-            variant="transparent"
-            color="surface"
-          ></button>
-        }
+            @if (placing()) {
+              <button
+                (click)="place($event)"
+                class="absolute inset-0 size-full cursor-crosshair p-0"
+                aria-label="Stelle für die Notiz markieren"
+                data-note-place
+                et-button
+                type="button"
+                variant="transparent"
+                color="surface"
+              ></button>
+            }
+          </div>
+        </div>
       </div>
     </div>
     @if (notable() && renderable()) {
@@ -268,6 +305,7 @@ const sameEntries = (a: string[], b: string[]) =>
   },
 })
 export class DirectionCellComponent {
+  private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private parentInjector = inject(Injector);
   private environmentInjector = inject(EnvironmentInjector);
   private appRef = inject(ApplicationRef);
@@ -327,7 +365,20 @@ export class DirectionCellComponent {
   );
   protected ownPart = signal<OwnPartBox[]>([]);
   protected ownPartDim = computed(() => dimPathOf(this.ownPart()));
-  protected cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart(), CROP_MARGIN) : null));
+  protected readonly CROP_MARGIN = CROP_MARGIN;
+  private stageWidth = signal<number | null>(null);
+  private cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart()) : null));
+  protected cropPending = computed(() => this.crop() && !this.cropBox());
+  protected cropView = computed(() => {
+    const box = this.cropBox();
+    if (!box) return null;
+
+    const width = box.width + 2 * CROP_MARGIN;
+    const height = box.height + 2 * CROP_MARGIN;
+    const scale = Math.min(1, (this.stageWidth() ?? width) / width);
+
+    return { box, scale, outerWidth: width * scale, outerHeight: height * scale };
+  });
   protected switchFailures = signal<string[]>([]);
   private measuredLayout = signal(false);
   private reportedLayout: string | null = null;
@@ -441,6 +492,19 @@ export class DirectionCellComponent {
       for (const name of themeClasses) if (created) this.renderer.addClass(created.location.nativeElement, name);
 
       onCleanup(() => created?.destroy());
+    });
+
+    effect((onCleanup) => {
+      const host = this.elementRef.nativeElement;
+      const scroller = scrollerOf(host);
+      if (!this.crop() || !scroller || !host.parentElement) return;
+
+      const fit = () => this.stageWidth.set(widthLeftIn(scroller, host));
+      // eslint-disable-next-line ethlete/no-native-observers -- one observer per cropped cell, on its scroller and row only
+      const observer = new ResizeObserver(fit);
+      observer.observe(scroller);
+      observer.observe(host.parentElement);
+      onCleanup(() => observer.disconnect());
     });
 
     effect((onCleanup) => {
@@ -567,12 +631,14 @@ export class DirectionCellComponent {
   protected place(event: MouseEvent) {
     if (!this.placing()) return;
 
-    const frame = ((event.currentTarget as HTMLElement).parentElement as HTMLElement).getBoundingClientRect();
+    const element = (event.currentTarget as HTMLElement).parentElement as HTMLElement;
+    const frame = element.getBoundingClientRect();
+    const scale = frameScaleOf(element, frame);
     const keyboard = event.detail === 0;
 
     this.point.set({
-      x: Math.round(keyboard ? frame.width / 2 : event.clientX - frame.left),
-      y: Math.round(keyboard ? frame.height / 2 : event.clientY - frame.top),
+      x: Math.round((keyboard ? frame.width / 2 : event.clientX - frame.left) / scale),
+      y: Math.round((keyboard ? frame.height / 2 : event.clientY - frame.top) / scale),
     });
   }
 

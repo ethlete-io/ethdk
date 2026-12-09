@@ -13,6 +13,7 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
   if (!selector) return boxes;
 
   const frameBox = frame.getBoundingClientRect();
+  const scale = frameScaleOf(frame, frameBox);
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
   for (let node = walker.nextNode(); node;) {
@@ -26,7 +27,12 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
     const box = element.getBoundingClientRect();
 
     if (box.width && box.height)
-      boxes.push({ x: box.left - frameBox.left, y: box.top - frameBox.top, width: box.width, height: box.height });
+      boxes.push({
+        x: (box.left - frameBox.left) / scale,
+        y: (box.top - frameBox.top) / scale,
+        width: box.width / scale,
+        height: box.height / scale,
+      });
 
     node = nextOutsideOf(walker);
   }
@@ -51,12 +57,18 @@ export const dimPathOf = (boxes: OwnPartBox[]) =>
     ...boxes.map(({ x, y, width, height }) => `M${x} ${y}h${width}v${height}h${-width}Z`),
   ].join('');
 
-/** The band, from `top` and `height` px tall, that shows `boxes` with `margin` above and below; null without boxes. */
-export const cropBoxOf = (boxes: OwnPartBox[], margin: number) => {
+/** How much `frame` is drawn scaled; divide its client rects by it to get the frame's own px. */
+export const frameScaleOf = (frame: HTMLElement, box = frame.getBoundingClientRect()) =>
+  frame.offsetWidth && box.width ? box.width / frame.offsetWidth : 1;
+
+/** The smallest box that holds every one of `boxes`; null without boxes. */
+export const cropBoxOf = (boxes: OwnPartBox[]) => {
   if (!boxes.length) return null;
 
-  const top = Math.max(0, Math.min(...boxes.map(({ y }) => y)) - margin);
-  const bottom = Math.max(...boxes.map(({ y, height }) => y + height)) + margin;
+  const left = Math.max(0, Math.min(...boxes.map(({ x }) => x)));
+  const top = Math.max(0, Math.min(...boxes.map(({ y }) => y)));
+  const right = Math.max(...boxes.map(({ x, width }) => x + width));
+  const bottom = Math.max(...boxes.map(({ y, height }) => y + height));
 
-  return { top, height: bottom - top };
+  return { left, top, width: right - left, height: bottom - top };
 };
