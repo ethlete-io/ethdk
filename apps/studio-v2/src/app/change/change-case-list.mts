@@ -15,11 +15,13 @@ const valuesLabelOf = (values: ChangeCaseValues) =>
 
 /**
  * The cases a change compares before and after: each old drawing of a page drawn from a case inventory (`cases.json`
- * or a legacy board) with its inputs and width, else each combination of the changed direction's switches.
+ * or a legacy board) with its inputs and width, else each combination of the changed direction's switches, once per
+ * container width its users draw it in (`widths`), or once without a width when no user sets one.
  */
 export const changeCaseListOf = (
   combinations: readonly ChangeCaseValues[],
   listed: ChangeCaseDrawings | null,
+  widths: readonly number[] = [],
 ): ChangeCaseEntry[] =>
   listed && (listed.source === 'cases' || listed.source === 'legacy-board') && listed.drawings.length
     ? listed.drawings.map(({ id, label, inputs, width }) => ({
@@ -28,8 +30,15 @@ export const changeCaseListOf = (
         values: inputs,
         width: width?.width ?? null,
       }))
-    : combinations.map((values) => {
+    : combinations.flatMap((values): ChangeCaseEntry[] => {
         const label = valuesLabelOf(values) || 'Grundfall';
 
-        return { key: label, label, values, width: null };
+        return widths.length
+          ? [...new Set(widths)].map((width) => ({
+              key: `${label}@${width}`,
+              label: `${label} · ${width}px`,
+              values,
+              width,
+            }))
+          : [{ key: label, label, values, width: null }];
       });

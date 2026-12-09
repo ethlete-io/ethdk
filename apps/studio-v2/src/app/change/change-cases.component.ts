@@ -89,10 +89,15 @@ export class ChangeCasesComponent {
   public sketchKey = input.required<string>();
   public notes = input<NoteSummary[]>([]);
   public drawings = input<ChangeCaseDrawings | null | undefined>(null);
+  /** The container widths the part's users draw it in; each switch combination is compared once per width. */
+  public widths = input<readonly number[]>([]);
   public settle = output<string | null>();
   public note = output<DirectionNote>();
-
   private probe = viewChild.required<ElementRef<HTMLElement>>('probe');
+
+  private widthList = computed(() => this.widths(), {
+    equal: (a, b) => a.length === b.length && a.every((width, index) => width === b[index]),
+  });
   private changedAt = signal(Date.now());
 
   protected cases = signal<ChangeCase[] | null>(null);
@@ -142,13 +147,14 @@ export class ChangeCasesComponent {
         });
       }
       const drawings = this.drawings();
+      const widths = this.widthList();
       if (!this.pair.hasValue() || drawings === undefined) return;
 
       const pair = this.pair.value();
 
       untracked(() => {
         try {
-          this.cases.set(this.compare({ probe, pair, drawings }));
+          this.cases.set(this.compare({ probe, pair, drawings, widths }));
           this.failure.set(null);
         } catch (error) {
           this.cases.set(null);
@@ -164,16 +170,18 @@ export class ChangeCasesComponent {
     probe,
     pair: [before, after],
     drawings,
+    widths,
   }: {
     probe: HTMLElement;
     pair: [LoadedDirection, LoadedDirection];
     drawings: ChangeCaseDrawings | null;
+    widths: readonly number[];
   }): ChangeCase[] {
-    return changeCaseListOf(switchCombinationsOf(after.switches ?? {}), drawings).map((item) => ({
+    return changeCaseListOf(switchCombinationsOf(after.switches ?? {}), drawings, widths).map((item) => ({
       ...item,
       changed:
-        this.fingerprintOf({ probe, loaded: before, values: item.values }) !==
-        this.fingerprintOf({ probe, loaded: after, values: item.values }),
+        this.fingerprintOf({ probe, loaded: before, values: item.values, width: item.width }) !==
+        this.fingerprintOf({ probe, loaded: after, values: item.values, width: item.width }),
     }));
   }
 
@@ -181,12 +189,18 @@ export class ChangeCasesComponent {
     probe,
     loaded,
     values,
+    width,
   }: {
     probe: HTMLElement;
     loaded: LoadedDirection;
     values: SwitchValues;
+    width: number | null;
   }) {
     const scope = this.renderer.createElement('div');
+
+    if (width !== null) {
+      this.renderer.setStyle(scope, { width: `${width}px`, containerType: 'inline-size' });
+    }
 
     if (loaded.themeStyles) {
       const style = this.renderer.createElement('style');

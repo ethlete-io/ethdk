@@ -303,6 +303,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                     [sketchKey]="sketch.product + '/' + sketch.id"
                     [notes]="directionNotes(sketch, after.key)"
                     [drawings]="drawingSort()?.drawings()"
+                    [widths]="containerWidthsOf(sketch)"
                     (note)="writeNote(sketch, { direction: after.key, text: $event.text, point: $event.point })"
                     (settle)="comparedKey.set($event)"
                   />
@@ -1032,6 +1033,10 @@ export class AppComponent {
       body: { reason },
       done: () => parent && this.selectedKey.set(sketch.product + '/' + parent),
     });
+  }
+
+  protected containerWidthsOf(sketch: SketchSummary) {
+    return sketch.containers.flatMap(({ width }) => (width === null ? [] : [width]));
   }
 
   private userChangePairs(sketch: SketchSummary, after: DirectionSummary): UserChangePair[] {
