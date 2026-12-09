@@ -33,6 +33,7 @@ export type PartCasesReply = {
   notes: PartCaseNote[];
   drawings?: Record<string, PartCaseDrawing>;
   rebuild?: RebuildView | null;
+  widths?: { name: string; width: number; height: number }[];
 };
 export type PartCatalogueReply = { consumers: string[]; parts: PartSummary[] };
 export type PartCaseNoteBody = {

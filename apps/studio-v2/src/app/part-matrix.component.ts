@@ -1,7 +1,9 @@
 import { Component, computed, input, output, ViewEncapsulation } from '@angular/core';
 import { DirectionCellComponent, DirectionNote } from './direction-cell.component';
+import { widthColumnsOf } from './direction-grid.component';
 import { PartCasesReply, PartTheme, samePartTheme } from './part-cases.types';
 import { RebuildPairsComponent } from './rebuild-pairs.component';
+import { GridColumn } from './round-grid.component';
 import { DirectionSummary } from './sketch.types';
 
 const THEME_KINDS = [
@@ -39,8 +41,8 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
       <thead>
         <tr>
           <td></td>
-          @for (column of columns(); track column) {
-            <th class="text-left font-ui-medium text-ui-sm text-et-surface-text" scope="col">{{ column }}</th>
+          @for (column of columns(); track column.key) {
+            <th class="text-left font-ui-medium text-ui-sm text-et-surface-text" scope="col">{{ column.label }}</th>
           }
         </tr>
       </thead>
@@ -50,7 +52,7 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
             <th class="text-left align-top font-ui-medium text-ui-sm text-et-surface-text" scope="row">
               {{ row.label }}
             </th>
-            @for (cell of row.cells; track cell.column) {
+            @for (cell of row.cells; track cell.column.key) {
               <td class="align-top">
                 @if (cell.preview; as preview) {
                   @for (view of [preview]; track view.key) {
@@ -61,6 +63,8 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
                       [fixedValues]="view.inputs"
                       [fixedTheme]="view.theme"
                       [fixedInteraction]="view.interaction"
+                      [frameWidth]="cell.column.width"
+                      [frameHeight]="cell.column.height ?? null"
                       [sketchKey]="cellKey()"
                       [notes]="view.notes"
                       (note)="save.emit({ ...$event, caseId: view.caseId, theme: view.theme })"
@@ -90,7 +94,13 @@ export class PartMatrixComponent {
 
   protected readonly THEME_KINDS = THEME_KINDS;
   protected cellKey = computed(() => `${this.matrix().product}:${this.matrix().part.replaceAll('/', ':')}`);
-  protected columns = computed(() => [...new Set(this.matrix().cases.map(({ column }) => column))]);
+  protected columns = computed((): GridColumn[] => {
+    const widths = widthColumnsOf(this.matrix().widths ?? []);
+
+    return [...new Set(this.matrix().cases.map(({ column }) => column))].map(
+      (key) => widths.find((column) => column.key === key) ?? { key, label: key, width: null },
+    );
+  });
   protected selection = computed(() => {
     const selected = this.theme();
     const { themes } = this.matrix();
@@ -117,7 +127,7 @@ export class PartMatrixComponent {
     return [...rows].map(([label, row]) => ({
       label,
       cells: this.columns().map((column) => {
-        const cell = row.get(column);
+        const cell = row.get(column.key);
         if (!cell) return { column, preview: null };
 
         const theme = {

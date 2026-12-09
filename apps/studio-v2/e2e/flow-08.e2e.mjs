@@ -1,16 +1,25 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { designRootOf, readJson } from '../server/sketch-actions.mts';
 
 const leavesFirstCase = 'a sub-sketch under the open page change merges first, alone';
+const matrixWidthsCase = 'the merged page matrix draws each column in its product width';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && values.case !== leavesFirstCase) throw new Error(`Unknown Flow 08 case: ${values.case}`);
+if (values.case && ![leavesFirstCase, matrixWidthsCase].includes(values.case))
+  throw new Error(`Unknown Flow 08 case: ${values.case}`);
+const runs = (name) => !values.case || values.case === name;
+const presets = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
+const matrixCells = {
+  phone: ['start-phone', 'empty-phone', 'filter-open-phone'],
+  desktop: ['many-films-desktop', 'error-desktop', 'loading-desktop'],
+};
 
 const product = 'tomflix';
 const page = 'pages/catalog';
@@ -48,8 +57,19 @@ const seed = (project, designRoot) => {
   );
   const sdk = join(project, 'node_modules', '@ethlete', 'components');
   mkdirSync(join(sdk, 'fesm2022'), { recursive: true });
-  writeFileSync(join(sdk, 'package.json'), '{}');
-  writeFileSync(join(sdk, 'fesm2022', 'ethlete-components.mjs'), '');
+  writeFileSync(join(project, 'package.json'), JSON.stringify({ name: 'flow-08-project', private: true }));
+  writeFileSync(
+    join(sdk, 'package.json'),
+    JSON.stringify({
+      name: '@ethlete/components',
+      exports: { './package.json': './package.json', '.': './src/index.ts' },
+    }),
+  );
+  symlinkSync(fileURLToPath(new URL('../../../libs/components/src', import.meta.url)), join(sdk, 'src'));
+  writeFileSync(
+    join(sdk, 'fesm2022', 'ethlete-components.mjs'),
+    'i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", selector: "et-button, button[et-button]" });\n',
+  );
   execFileSync(process.execPath, [fileURLToPath(new URL('./flow-08-seed.mjs', import.meta.url)), project], {
     encoding: 'utf8',
   });
@@ -80,6 +100,33 @@ const asTom = async (route, body) => {
   return { status: response.status, ...(await response.json()) };
 };
 
+const playMatrixWidths = async (base) => {
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 2600, height: 1200 }, locale: 'de-DE' });
+    const errors = [];
+    tab.on('pageerror', (error) => errors.push(String(error)));
+    await tab.goto(base);
+    await tab.locator(`nav button[aria-label^="${page} · "]`).click();
+    const matrix = tab.locator('[data-part-matrix]');
+    for (const [column, ids] of Object.entries(matrixCells)) {
+      const { width, height } = presets[column];
+      for (const id of ids) {
+        const frame = matrix.locator(`[data-part-case="${id}"] [data-sk-frame]`);
+        await frame.locator('[data-direction-root] main').waitFor();
+        const box = await frame.boundingBox();
+        assert.equal(Math.round(box?.width ?? 0), width, `${id}: the ${column} cell is ${width} px wide`);
+        const line = await frame.locator('[data-screen-end]').evaluate((element) => element.offsetTop);
+        assert.ok(Math.abs(line - height) <= 1, `${id}: the screen end sits at ${height}, got ${line}`);
+      }
+    }
+    assert.deepEqual(errors, []);
+    console.log(`PASS ${matrixWidthsCase}`);
+  } finally {
+    await browser.close();
+  }
+};
+
 let server;
 try {
   seed(project, designRoot);
@@ -90,39 +137,42 @@ try {
   });
   await server.listen();
 
-  const noted = await asTom('/api/part-note', { part: page, text: 'Das muss lesbar werden' });
-  assert.ok(noted.ok, `Tom's note on ${page}: ${JSON.stringify(noted)}`);
-  const work = agent('wait', '--once', '--product', product);
-  assert.ok(work.includes(`Note on the merged part ${product}/${page}`), work);
-  agent('edit', '--product', product, '--part', page);
-  const workOut = await asTom('/api/sub-sketch-mode', { sketch: pageSketch, mode: 'work-out' });
-  assert.ok(workOut.ok, `Tom works the page change out: ${JSON.stringify(workOut)}`);
-  const picked = await asTom('/api/pick', { sketch: pageSketch, direction: 'a' });
-  assert.ok(picked.ok, `Tom picks direction a of the page change: ${JSON.stringify(picked)}`);
+  if (runs(matrixWidthsCase)) await playMatrixWidths(`http://127.0.0.1:${port}/`);
+  if (runs(leavesFirstCase)) {
+    const noted = await asTom('/api/part-note', { part: page, text: 'Das muss lesbar werden' });
+    assert.ok(noted.ok, `Tom's note on ${page}: ${JSON.stringify(noted)}`);
+    const work = agent('wait', '--once', '--product', product);
+    assert.ok(work.includes(`Note on the merged part ${product}/${page}`), work);
+    agent('edit', '--product', product, '--part', page);
+    const workOut = await asTom('/api/sub-sketch-mode', { sketch: pageSketch, mode: 'work-out' });
+    assert.ok(workOut.ok, `Tom works the page change out: ${JSON.stringify(workOut)}`);
+    const picked = await asTom('/api/pick', { sketch: pageSketch, direction: 'a' });
+    assert.ok(picked.ok, `Tom picks direction a of the page change: ${JSON.stringify(picked)}`);
 
-  agent('create', '--product', product, '--layer', 'components', '--name', 'filter-bar', '--parent', pageSketch);
-  assert.equal(readJson(sketchFile(leafSketch)).parent?.sketch, pageSketch);
+    agent('create', '--product', product, '--layer', 'components', '--name', 'filter-bar', '--parent', pageSketch);
+    assert.equal(readJson(sketchFile(leafSketch)).parent?.sketch, pageSketch);
 
-  const refused = await asTom('/api/merge', { sketch: pageSketch });
-  assert.ok(
-    !refused.ok && refused.status === 409 && refused.reason.includes(childRefusal) && refused.reason.includes(leaf),
-    `the page merge waits for the open ${leaf}: ${JSON.stringify(refused)}`,
-  );
-  assert.ok(existsSync(sketchFile(pageSketch)), 'the refused page change stays open');
+    const refused = await asTom('/api/merge', { sketch: pageSketch });
+    assert.ok(
+      !refused.ok && refused.status === 409 && refused.reason.includes(childRefusal) && refused.reason.includes(leaf),
+      `the page merge waits for the open ${leaf}: ${JSON.stringify(refused)}`,
+    );
+    assert.ok(existsSync(sketchFile(pageSketch)), 'the refused page change stays open');
 
-  const leafMode = await asTom('/api/sub-sketch-mode', { sketch: leafSketch, mode: 'work-out' });
-  assert.ok(leafMode.ok, `Tom works ${leaf} out: ${JSON.stringify(leafMode)}`);
-  const leafMerged = await asTom('/api/merge', { sketch: leafSketch });
-  assert.ok(leafMerged.ok, `${leaf} merges alone while the page change is open: ${JSON.stringify(leafMerged)}`);
-  assert.ok(readJson(join(designRoot, product, 'merged.json'))[leaf], `${leaf} is in merged.json`);
-  assert.ok(existsSync(sketchFile(pageSketch)), 'the page change is still open after the leaf merge');
+    const leafMode = await asTom('/api/sub-sketch-mode', { sketch: leafSketch, mode: 'work-out' });
+    assert.ok(leafMode.ok, `Tom works ${leaf} out: ${JSON.stringify(leafMode)}`);
+    const leafMerged = await asTom('/api/merge', { sketch: leafSketch });
+    assert.ok(leafMerged.ok, `${leaf} merges alone while the page change is open: ${JSON.stringify(leafMerged)}`);
+    assert.ok(readJson(join(designRoot, product, 'merged.json'))[leaf], `${leaf} is in merged.json`);
+    assert.ok(existsSync(sketchFile(pageSketch)), 'the page change is still open after the leaf merge');
 
-  const after = await asTom('/api/merge', { sketch: pageSketch });
-  assert.ok(
-    after.ok || !after.reason.includes(childRefusal),
-    `after the leaf merge the page no longer waits for a part: ${JSON.stringify(after)}`,
-  );
-  console.log(`PASS ${leavesFirstCase}`);
+    const after = await asTom('/api/merge', { sketch: pageSketch });
+    assert.ok(
+      after.ok || !after.reason.includes(childRefusal),
+      `after the leaf merge the page no longer waits for a part: ${JSON.stringify(after)}`,
+    );
+    console.log(`PASS ${leavesFirstCase}`);
+  }
 } finally {
   await server?.close();
   rmSync(project, { recursive: true, force: true });

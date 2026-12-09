@@ -16,6 +16,7 @@ import {
   writeCaseNote,
 } from './part-cases.mts';
 import { rebuildViewOf } from './part-rebuild.mts';
+import { productWidthsOf } from './product-widths.mts';
 
 type LegacyDrawingBoard = LegacyBoard & {
   render: (inputs: Record<string, unknown>) => PartCaseDrawing | Promise<PartCaseDrawing>;
@@ -101,6 +102,7 @@ export const partCasesRoute = (roots: PartRoots): Plugin => ({
           themeEntries,
           notes,
           rebuild,
+          widths: address.part.startsWith('pages/') ? productWidthsOf(source.designRoot, address.product) : [],
           ...(drawings ? { drawings } : {}),
         });
       })().catch(next);
