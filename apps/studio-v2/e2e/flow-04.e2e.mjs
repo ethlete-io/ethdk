@@ -16,10 +16,13 @@ const userGridCase = "a shared part's round shows each direction inside every us
 const pickCase = 'picking one direction of a shared part works out only that direction';
 const workOutCase = 'the worked-out direction shows each user then the part alone with its switches';
 const readyPairsCase = 'the ready view shows every user before and after the change';
+const alonePieceCase = 'allein renders the imported piece with the switches';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
-  ![usersFirstCase, sharedChangeCase, userGridCase, pickCase, workOutCase, readyPairsCase].includes(values.case)
+  ![usersFirstCase, sharedChangeCase, userGridCase, pickCase, workOutCase, alonePieceCase, readyPairsCase].includes(
+    values.case,
+  )
 )
   throw new Error(`Unknown Flow 04 case: ${values.case}`);
 
@@ -343,7 +346,7 @@ const sizeSwitchOf = (source) =>
       "  private ɵsized = ɵeffect(() => this.ɵhost.nativeElement.setAttribute('data-size', this.size()));",
   )}\nexport const switches = { size: ['md', 'sm'] } as const;\n`;
 
-const playWorkOut = (kept) => async (page, base) => {
+const workOutSizedB = async (page, base, kept) => {
   const badge = badgeSelectorOf();
   const dir = sketchDirOf(designRoot, product, sketch);
   const sketchFile = join(dir, 'sketch.json');
@@ -377,6 +380,13 @@ const playWorkOut = (kept) => async (page, base) => {
       .nth(index)
       .locator(`[data-direction-root] ${badge}`)
       .evaluateAll((badges) => badges.map((element) => element.getAttribute('data-size')));
+
+  return { badge, cells, label, sizesIn };
+};
+
+const playWorkOut = (kept) => async (page, base) => {
+  const { badge, cells, label, sizesIn } = await workOutSizedB(page, base, kept);
+
   for (const [index, name] of [...kept, 'allein'].entries()) {
     const cell = cells.nth(index);
     await expect(cell.getByRole('alert'), `${label}: ${name} renders`).toHaveCount(0);
@@ -404,6 +414,23 @@ const playWorkOut = (kept) => async (page, base) => {
     assert.ok(
       (await sizesIn(index)).every((size) => size === 'md'),
       `${label}: cell ${index} keeps md`,
+    );
+};
+
+const playAlonePiece = (kept) => async (page, base) => {
+  const { cells, label, sizesIn } = await workOutSizedB(page, base, kept);
+  const alone = kept.length;
+
+  await expect(cells.nth(alone).getByRole('alert'), `${label}: allein renders`).toHaveCount(0);
+  await expect
+    .poll(() => sizesIn(alone), { message: `${label}: allein renders the imported piece at md` })
+    .toEqual(['md']);
+  await cells.nth(alone).locator('[data-switch="size"]').getByRole('button', { name: 'sm' }).click();
+  await expect.poll(() => sizesIn(alone), { message: `${label}: the switch changes the piece alone` }).toEqual(['sm']);
+  for (const index of kept.keys())
+    assert.ok(
+      (await sizesIn(index)).every((size) => size === 'md'),
+      `${label}: ${kept[index]} keeps md`,
     );
 };
 
@@ -505,6 +532,12 @@ const runs = [
     ? [
         { name: `${workOutCase} (two)`, play: playWorkOut(users) },
         { name: `${workOutCase} (one)`, play: playWorkOut([users[0]]), prepare: () => keepOnlyUser(users[0]) },
+      ]
+    : []),
+  ...(!values.case || values.case === alonePieceCase
+    ? [
+        { name: `${alonePieceCase} (two)`, play: playAlonePiece(users) },
+        { name: `${alonePieceCase} (one)`, play: playAlonePiece([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
   ...(!values.case || values.case === readyPairsCase

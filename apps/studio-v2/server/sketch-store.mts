@@ -42,6 +42,7 @@ import {
   childQueryOf,
   hostedChildExportOf,
   mergedPartFileOf,
+  importedPieceOf,
   mergedPartUsersOf,
   mergedSdkFileOf,
   partImportPathOf,
@@ -65,6 +66,7 @@ export type DirectionSummary = {
   entry: string | null;
   host?: { entry: string; query: string };
   users?: { part: string; host: { entry: string; query: string } }[];
+  piece?: string | null;
   revision: number;
   themes: string[];
 };
@@ -192,6 +194,9 @@ const changeUsersOf = (
   });
 };
 
+const pieceOf = (users: { entry: string }[], part: string) =>
+  users.reduce<string | null>((found, user) => found ?? importedPieceOf(user.entry, part), null);
+
 const changeOf = (designRoot: string, product: string, change: NonNullable<SketchJson['change']>) => {
   const entry = join(designRoot, product, change.part, DIRECTION_ENTRY);
   const texts = new Map(notesOf(designRoot, product).map(({ id, note }) => [id, note.text]));
@@ -228,6 +233,7 @@ const sketchesOf = (
     const themes = themesOf(json);
     const hostEntry = hostEntryOf(designRoot, product, json);
     const users = changeUsersOf(designRoot, product, json, usersOf);
+    const piece = json.change && users.length ? pieceOf(users, json.change.part) : null;
     const done = json.status === 'ready' || (!json.mode && (state?.isSettled ?? false) && notes.length === 0);
 
     return {
@@ -257,6 +263,7 @@ const sketchesOf = (
                   part: user.part,
                   host: { entry: user.entry, query: childQueryOf(id, key) },
                 })),
+                piece,
               }
             : {}),
           revision: state?.revisionOf(key) ?? 0,

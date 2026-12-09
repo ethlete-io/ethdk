@@ -53,7 +53,8 @@ export const timeOf = (iso: string | null | undefined) => (iso ? Date.parse(iso)
  * Imports a direction (or merged part) entry with the product's theme parts, outside Vite's HMR graph. With a `host`,
  * the host entry is imported instead, its query making its import of the part render this direction; the switches and
  * themes are then the direction's own. With `everyInstance` or a host, `switchTypes` names the direction's components
- * whose every instance takes the switch values.
+ * whose every instance takes the switch values. Without a host, `piece` names the export rendered instead of the
+ * default one.
  */
 export const loadDirection = (
   params: {
@@ -62,6 +63,7 @@ export const loadDirection = (
     changedAt: number;
     productThemes: string[];
     everyInstance?: boolean;
+    piece?: string | null;
   },
   parentInjector: Injector,
 ) => {
@@ -81,8 +83,10 @@ export const loadDirection = (
 
     if (switchTypes) bindSwitchValues(switchTypes);
 
+    const piece = !host && params.piece ? module[params.piece as keyof typeof module] : null;
+
     return {
-      type: module.default,
+      type: (piece && componentTypesOf({ piece }).length ? piece : module.default) as Type<unknown>,
       themes,
       switches: own.switches ?? null,
       switchTypes: switchTypes as Type<unknown>[] | null,

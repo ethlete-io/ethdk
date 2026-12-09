@@ -8,6 +8,7 @@ export type DirectionSummary = {
   entry: string | null;
   host?: { entry: string; query: string } | null;
   users?: { part: string; host: { entry: string; query: string } }[];
+  piece?: string | null;
   revision: number;
   themes: string[];
   changedAt?: string | null;

@@ -232,6 +232,8 @@ export class DirectionCellComponent {
   public noteLabel = input('Notiz zur Richtung');
   /** Applies the switches to every instance of the direction's components in the cell, not only to its root. */
   public everyInstance = input(false, { transform: booleanAttribute });
+  /** The export rendered instead of the default one; ignored when the direction renders inside a host. */
+  public piece = input<string | null>(null);
 
   public choose = output();
   public note = output<DirectionNote>();
@@ -291,6 +293,7 @@ export class DirectionCellComponent {
             changedAt,
             productThemes: this.productThemes(),
             everyInstance: this.everyInstance(),
+            piece: this.piece(),
           }
         : undefined;
     },

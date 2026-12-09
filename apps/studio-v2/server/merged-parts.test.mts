@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   childQueryOf,
   hostedChildExportOf,
+  importedPieceOf,
   importLineOf,
   mergedNamesOf,
   mergedPartFileOf,
@@ -223,6 +224,23 @@ test('lists only direct merged users with value imports in the same product', (c
     'components/banner',
     'components/rail',
   ]);
+});
+
+test('names the piece a user imports from a part, type-only and default imports left out', (context) => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-v2-imported-piece-'));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  const part = 'components/rating-badge';
+  const pieceIn = (source: string) => {
+    const file = join(dir, 'direction.component.ts');
+    writeFileSync(file, source);
+    return importedPieceOf(file, part);
+  };
+
+  assert.equal(pieceIn(`import { type Score, RatingBadge as Badge } from '@design/${part}';`), 'RatingBadge');
+  assert.equal(pieceIn(`import Board, { RatingBadge } from '@design/${part}';`), 'RatingBadge');
+  assert.equal(pieceIn(`import Board from '@design/${part}';`), null);
+  assert.equal(pieceIn(`import type { RatingBadge } from '@design/${part}';`), null);
+  assert.equal(pieceIn(`import { RatingBadge } from '@design/components/other';`), null);
 });
 
 test('resolves an unpicked sketch without a to its first drawn direction, at runtime and in typecheck', (context) => {

@@ -62,6 +62,7 @@ import { DirectionSummary, NoteSummary } from '../sketch.types';
             <et-direction-cell
               [direction]="row.alone"
               [sketchKey]="sketchKey()"
+              [piece]="row.direction.piece ?? null"
               data-part-alone
               everyInstance
               label="allein"

@@ -176,6 +176,29 @@ export const mergedPartUsersOf = (designRoot: string, product: string): Map<stri
 export const changeSkipsModeChoice = (designRoot: string, product: string, part: string) =>
   hasOnlyBaseCase(designRoot, product, part) && !mergedPartUsersOf(designRoot, product).get(part)?.length;
 
+/** The first export `file` imports by name as a value from `@design/<part>`; null without such an import. */
+export const importedPieceOf = (file: string, part: string) => {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+
+  for (const statement of source.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== partImportPathOf(part) ||
+      statement.importClause?.isTypeOnly
+    )
+      continue;
+
+    const bindings = statement.importClause?.namedBindings;
+    const element =
+      bindings && ts.isNamedImports(bindings) ? bindings.elements.find((entry) => !entry.isTypeOnly) : undefined;
+
+    if (element) return (element.propertyName ?? element.name).text;
+  }
+
+  return null;
+};
+
 /** The lines that tell an agent how to use a part export: the import, the `imports` entry and the tag. */
 export const importLineOf = (part: MergedPart, { name, isDefault, selector }: PartExport) =>
   `import ${isDefault ? name : `{ ${name} }`} from '${part.importPath}'; imports: [${name}]` +
