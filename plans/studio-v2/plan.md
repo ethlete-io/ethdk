@@ -456,6 +456,21 @@ open and what Tom should see.
 
 Also open for Tom: case label shown once (cdd3bcb25b) has no live shot yet; it rides on this pass.
 
+Copy (09.12.): `/home/tom/dev/tomflix-review`, SDK copy `/home/tom/dev/tomflix-review-sdk`. Start Studio v2 from the SDK checkout with
+`STUDIO_V2_PROJECT=/home/tom/dev/tomflix-review STUDIO_V2_SDK=/home/tom/dev/tomflix-review-sdk npx vite --config apps/studio-v2/vite.config.mts --port 8320`,
+the agent with `cd /home/tom/dev/tomflix-review && claude`. Rebuild: `bash .claude/handoffs/agent-results/review-setup.sh`, then pick
+genre-strip a. Prompts per flow:
+
+- 02: „Zeichne eine Besetzungsleiste für die Filmseite: Schauspieler-Fotos mit Name und Rolle.“
+- 03: „Die Filmkarte braucht den Merkliste-Knopf.“ SDK touch: a note on rating-badge asking a change of its et-button.
+- 09: „Zeichne eine Trailer-Vorschau mit Play-Overlay.“ Then discard every direction of a sub-sketch.
+- 04: note on components/rating-badge „Nur die Note, ohne Stimmenzahl“ (users film-card, hero-banner, catalog).
+- 07: „Zeichne den Abspielen-Knopf in allen Varianten (primär, sekundär, Symbol) und Zuständen (normal, hover, gedrückt, deaktiviert, lädt).“
+- 05: „Zeichne die Filmdetailseite.“
+- 06: note on components/film-card „Bei schmaler Breite Poster links neben dem Titel“ (cases 960/320).
+- 08: note on pages/catalog „Die Liste als Raster“.
+- 10: note on components/genre-chip „mehr Innenabstand“, merge it; genre-strip drops to „prüft“, then „Gesehen, wieder bereit“, then merge.
+
 ## Look pass (after flow 01, not built now)
 
 - Merged-view chip; frame width; place of the note button; double separator "zeichnet a ··".
