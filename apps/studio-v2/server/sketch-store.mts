@@ -1036,10 +1036,10 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         switchFailuresOf: (direction) => switchFailuresOf(rootOf(product), product, sketch, direction),
         typeErrorsOf,
         templateErrorsOf,
+        unusedImportsOf,
         themeVars: await themeVars,
         write,
       }),
     );
   },
 });
-        unusedImportsOf,
