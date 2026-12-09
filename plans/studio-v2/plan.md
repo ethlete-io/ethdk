@@ -100,6 +100,8 @@ copy. The doc session deletes a step here when it is done and starts the next on
   draws without it at once; today the cell names the missing child until the agent redraws.
 - Look (Flow 06 f5c6r F2, 09.12.): each grid row has two "Notiz zur Richtung" buttons (whole direction and this
   width); the per-width one could read "Notiz zu <width>".
+- Flow 07 f7b4 D1 (09.12.): a rebuild of an SDK part maps the SDK colour `danger` to the product theme `error`;
+  offering the old part's own colour themes in the rebuild is a feature no flow names.
 - Flow 09 f9fb O5 (09.12., Suspect): `addressed --round 2` said "No open round request" while `wait --once` still
   listed round 2.
 - Flow 09 f9r2 O3 (09.12.): the harness refuses chained or `sed` agent commands; the agent's working directory drifts.
