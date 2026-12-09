@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tomflixWithCatalog } from './__fixtures__/tomflix-catalog.mts';
-import { pageDrawingsOf } from './page-drawings.mts';
+import { newCaseHomeOf, pageDrawingsOf } from './page-drawings.mts';
 
 const writePage = (designRoot: string, part: string, source: string, cases?: unknown) => {
   mkdirSync(join(designRoot, 'tomflix', part), { recursive: true });
@@ -92,4 +92,20 @@ test('a merged page without switches is one base drawing; an unmerged part is nu
     { id: 'base', label: 'base', inputs: {}, width: null },
   ]);
   assert.equal(await pageDrawingsOf(designRoot, 'tomflix', 'pages/nowhere'), null);
+});
+
+test('a new case goes to the page switch, else the sub-part that draws it, else nowhere', () => {
+  const switches = { films: ['start', 'empty'] };
+  const subParts = [{ part: 'elements/film-row', cases: ['hover', 'selected'] }];
+
+  assert.equal(newCaseHomeOf(switches, subParts, 'films'), 'page-switch');
+  assert.equal(newCaseHomeOf(switches, subParts, 'hover'), 'sub-part:elements/film-row');
+  assert.equal(newCaseHomeOf(switches, subParts, 'loading'), 'none');
+  assert.equal(newCaseHomeOf(null, [], 'films'), 'none');
+});
+
+test('a case both the page switch and a sub-part could carry stays with the page, which owns the state', () => {
+  const subParts = [{ part: 'elements/film-row', cases: ['films'] }];
+
+  assert.equal(newCaseHomeOf({ films: ['start'] }, subParts, 'films'), 'page-switch');
 });

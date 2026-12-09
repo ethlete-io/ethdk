@@ -67,6 +67,23 @@ export const switchesOfSource = (source: string): Record<string, unknown[]> | nu
   return null;
 };
 
+export type SubPartCases = { part: string; cases: string[] };
+export type NewCaseHome = 'page-switch' | `sub-part:${string}` | 'none';
+
+/**
+ * Where a new case `caseKey` of a page goes: `page-switch` when a page switch carries it, else `sub-part:<part>` of
+ * the first sub-part that draws it, else `none` (a new full drawing of the page is never an answer).
+ */
+export const newCaseHomeOf = (
+  switches: Record<string, unknown[]> | null,
+  subParts: SubPartCases[],
+  caseKey: string,
+): NewCaseHome => {
+  if (switches && Object.hasOwn(switches, caseKey)) return 'page-switch';
+  const owner = subParts.find(({ cases }) => cases.includes(caseKey));
+  return owner ? `sub-part:${owner.part}` : 'none';
+};
+
 const combinationsOf = (switches: Record<string, unknown[]>) =>
   Object.entries(switches).reduce<Record<string, unknown>[]>(
     (combinations, [key, values]) =>
