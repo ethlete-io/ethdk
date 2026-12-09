@@ -287,7 +287,10 @@ const playAxes = async (page, base) => {
     '--cost',
     'Gering',
   );
-  await page.goto(`${base}?consumer=${product}#sdk/${sketch}`);
+  await page.goto(`${base}?consumer=${product}#${encodeURIComponent(`sdk:${toggle}`)}`);
+  await page.locator('et-sketch-tree').waitFor();
+  await expect(page.locator('[data-scope-grid]')).toHaveCount(0);
+  await page.evaluate((hash) => (location.hash = hash), `sdk/${sketch}`);
   const scopeGrid = page.locator('[data-scope-grid]');
   await expect(scopeGrid.locator('[data-direction-description]')).toHaveText('Stärkerer Fokusrahmen');
   await expect(scopeGrid.locator('[data-direction-cost]')).toHaveText('Aufwand: Gering');

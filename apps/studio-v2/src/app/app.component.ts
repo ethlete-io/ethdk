@@ -913,6 +913,12 @@ export class AppComponent {
       this.location.replaceState(null, '', search + '#' + encodeURIComponent(key));
     });
 
+    const stopHashChanges = this.location.onHashChange(() => {
+      const key = decodeURIComponent(this.location.hash.slice(1));
+      if (key && key !== this.selectedKey()) this.select(key);
+    });
+    inject(DestroyRef).onDestroy(stopHashChanges);
+
     const events = new EventSource('/api/events');
 
     events.onmessage = () => {
