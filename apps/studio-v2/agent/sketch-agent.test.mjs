@@ -367,6 +367,15 @@ test('create of the first typography of a product also creates spacing and radiu
   assert.match(output, /creating foundations\/spacing too/u);
   for (const name of ['typography', 'spacing', 'radius'])
     assert.ok(existsSync(join(sketchDirOf(designRoot, product, `foundations-${name}`), 'sketch.json')), name);
+  for (const [name, folders] of [
+    ['typography', ['a', 'b', 'c']],
+    ['spacing', ['a']],
+    ['radius', ['a']],
+  ]) {
+    const dir = sketchDirOf(designRoot, product, `foundations-${name}`);
+    for (const folder of ['a', 'b', 'c'])
+      assert.equal(existsSync(join(dir, folder)), folders.includes(folder), `${name}/${folder}`);
+  }
 
   const again = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'elevation');
   assert.doesNotMatch(again, /creating/u);

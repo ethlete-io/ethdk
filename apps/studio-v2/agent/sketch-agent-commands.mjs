@@ -526,8 +526,8 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     ...openSketches.map(({ target: open }) => open),
   ]);
   for (const part of ['foundations/spacing', 'foundations/radius'].filter((part) => !settled.has(part))) {
-    console.log(`A new product sets spacing and radius with its typography: creating ${part} too.`);
-    await createSketch({ designRoot, project, product, layer, name: part.split('/')[1], directions });
+    console.log(`A new product sets spacing and radius with its typography: creating ${part} too, with one direction.`);
+    await createSketch({ designRoot, project, product, layer, name: part.split('/')[1], directions: 'a' });
   }
 }
 
