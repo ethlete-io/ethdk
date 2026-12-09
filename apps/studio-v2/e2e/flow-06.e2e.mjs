@@ -28,6 +28,15 @@ const expectedWidths = [
   { user: 'components/film-teaser', width: null },
 ];
 const pageUser = 'pages/film-page';
+const hiddenPage = 'pages/film-soon';
+const hiddenPageSource = `import { Component } from '@angular/core';
+import { FilmCard } from '@design/${part}';
+
+@Component({ selector: 'et-test-film-soon', imports: [FilmCard], template: '<main><h1>Bald</h1>@if (shown) {<et-test-film-card />}</main>' })
+export default class FilmSoon {
+  protected shown = false;
+}
+`;
 const expectedPageWidths = [
   { user: pageUser, width: 390 },
   { user: pageUser, width: 480 },
@@ -52,7 +61,7 @@ import { FilmCard } from '@design/${part}';
 export default class FilmPage {}
 `;
 
-const seed = (designRoot, project, { withPage = false } = {}) => {
+const seed = (designRoot, project, { withPage = false, withHiddenPage = false } = {}) => {
   const merged = {};
   const write = (name, source) => {
     const dir = join(designRoot, product, name);
@@ -85,6 +94,7 @@ export default class HostBoard {
 `,
     );
   if (withPage) write(pageUser, pageSource);
+  if (withHiddenPage) write(hiddenPage, hiddenPageSource);
 
   writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify(merged, null, 2));
   writeFileSync(
@@ -147,7 +157,11 @@ const playGrid = async (page, base, project, designRoot) => {
   );
   assert.match(edited, /Container widths: .*components\/film-rail 320 px/u, edited);
   const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
-  assert.deepEqual(byUser(readJson(sketchFile).change.containers), expectedWidths, 'edit stores the container widths');
+  assert.deepEqual(
+    byUser(readJson(sketchFile).change.containers),
+    byUser([...expectedWidths, { user: hiddenPage, width: null }]),
+    'edit stores the container widths',
+  );
 
   await page.locator('[data-open-change]').click();
   await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
@@ -158,7 +172,21 @@ const playGrid = async (page, base, project, designRoot) => {
     'components/film-rail 320 px',
     'components/film-hero 960 px',
     'components/film-teaser unbekannt',
+    `${hiddenPage} phone 390 x 844`,
+    `${hiddenPage} desktop 1440 x 900`,
   ]);
+  for (const width of [390, 1440]) {
+    const frame = grid.locator(
+      `[data-grid-row="a"] et-direction-cell[data-width$=" ${width === 390 ? 'phone' : 'desktop'}"] [data-sk-frame]`,
+    );
+    await frame.locator('h1').waitFor();
+    const box = await frame.boundingBox();
+    assert.equal(
+      Math.round(box?.width ?? 0),
+      width,
+      `a page user of unknown container width draws the page at ${width} px`,
+    );
+  }
   await expect(grid.locator('[data-grid-row]'), 'one row per direction').toHaveCount(3);
   for (const key of ['a', 'b', 'c'])
     for (const width of [320, 960]) {
@@ -187,7 +215,7 @@ try {
     let server;
     try {
       if (name === unsizedCase) seedUnsizedUsers(designRoot, project);
-      else seed(designRoot, project, { withPage: name === widthsCase });
+      else seed(designRoot, project, { withPage: name === widthsCase, withHiddenPage: name === gridCase });
       process.env['STUDIO_V2_PROJECT'] = project;
       server = await createServer({
         configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),

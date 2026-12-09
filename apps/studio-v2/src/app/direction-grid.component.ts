@@ -75,6 +75,9 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
             [sketchKey]="sketchKey()"
             [label]="column.host"
             [picked]="picked() === row.key"
+            [frameWidth]="column.width"
+            [frameHeight]="column.height ?? null"
+            [attr.data-width]="column.key"
             headless
           />
         } @else {
@@ -154,10 +157,19 @@ export class DirectionGridComponent {
 export const widthColumnsOf = (widths: SketchSummary['widths']): GridColumn[] =>
   widths.map(({ name, width, height }) => ({ key: name, label: `${name} ${width} x ${height}`, width, height }));
 
-/** One column per container width, users of equal width sharing it; a user without a known width gets its own column. */
+/**
+ * One column per container width, users of equal width sharing it; a user without a known width gets its own column,
+ * drawn at `pageWidthsOf(user)` when it is a page.
+ */
 export const containerColumnsOf = (
   users: NonNullable<DirectionSummary['users']>,
-  containers: SketchSummary['containers'],
+  {
+    containers,
+    pageWidthsOf,
+  }: {
+    containers: SketchSummary['containers'];
+    pageWidthsOf: (part: string) => SketchSummary['widths'];
+  },
 ): GridColumn[] => {
   const byWidth = new Map<number, string[]>();
   const unknown: string[] = [];
@@ -172,6 +184,17 @@ export const containerColumnsOf = (
     ...[...byWidth]
       .sort(([a], [b]) => a - b)
       .map(([width, parts]) => ({ key: `${width}px`, label: `${parts.join(', ')} ${width} px`, width })),
-    ...unknown.map((part) => ({ key: part, label: `${part} unbekannt`, width: null, host: part })),
+    ...unknown.flatMap((part) => {
+      const widths = pageWidthsOf(part);
+
+      return widths.length
+        ? widthColumnsOf(widths).map((column) => ({
+            ...column,
+            key: `${part} ${column.key}`,
+            label: `${part} ${column.label}`,
+            host: part,
+          }))
+        : [{ key: part, label: `${part} unbekannt`, width: null, host: part }];
+    }),
   ];
 };

@@ -1104,7 +1104,11 @@ export class AppComponent {
       return {
         directions: directions.filter((direction) => direction.users?.length),
         columns: [
-          ...containerColumnsOf(users, sketch.containers),
+          ...containerColumnsOf(users, {
+            containers: sketch.containers,
+            pageWidthsOf: (user) =>
+              this.parts().find((entry) => entry.product === sketch.product && entry.part === user)?.widths ?? [],
+          }),
           ...(sketch.mode === 'work-out' ? [ALONE_COLUMN] : []),
         ],
         free: null,
