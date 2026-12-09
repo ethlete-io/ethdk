@@ -943,10 +943,10 @@ test('a discarded sub-sketch reaches wait and open as one line to redraw the par
   assert.equal(woken.status, 0, woken.stderr);
   const line =
     'Discarded elements/search-capsule of tomflix/elements-kopfleiste: "Ich will gar keine Kapsel.". ' +
-    `Its job stays: before you draw anything in its place, run node ${script} lookup --product tomflix ` +
-    'icon-button button and propose the SDK control it prints that does that job, an icon button with an icon ' +
-    'when lookup offers one, never a new part, a text link or plain text. Then redraw the parent without it, ' +
-    'that control in its place.';
+    "If the reason keeps the part's job, name that job in a few words (for example: search), run node " +
+    `${script} lookup --product tomflix <job words>, and propose the SDK control it finds before you draw; ` +
+    'never a new part, a text link or plain text. Then redraw the parent with that control in its place. If the ' +
+    'reason drops the job, redraw the parent without it.';
   assert.ok(woken.stdout.split('\n').includes(line), woken.stdout);
 
   const once = run(project, 'wait', '--once', '--product', product);
@@ -960,34 +960,26 @@ test('a discarded sub-sketch reaches wait and open as one line to redraw the par
   assert.match(open, /Parent tomflix\/elements-kopfleiste mode work-out: every sub-sketch is merged or discarded\./u);
 });
 
-test("a discard sends the agent to lookup for an SDK control that does the part's job before it draws", (t) => {
+test('a discard lets the agent name the job to look up, or drop it, for any part', (t) => {
   const { project, designRoot } = copyProject(t);
   const write = writeFileMaking;
   assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
-  succeeds(
-    project,
-    'create',
-    '--product',
-    product,
-    '--layer',
-    'elements',
-    '--name',
-    'search-capsule',
-    '--parent',
-    sketch,
-  );
-  const reason = 'Ich will gar keine Kapsel.';
-  assert.deepEqual(discardSketch({ designRoot, product, sketch: 'elements-search-capsule', reason, write }), {
-    ok: true,
-  });
+  for (const name of ['search-capsule', 'filter-chip'])
+    succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', name, '--parent', sketch);
+  const discard = (name, reason) =>
+    assert.deepEqual(discardSketch({ designRoot, product, sketch: `elements-${name}`, reason, write }), { ok: true });
+  discard('search-capsule', 'Ich will gar keine Kapsel, nur eine Lupe.');
+  discard('filter-chip', 'brauche ich nicht');
 
   const once = run(project, 'wait', '--once', '--product', product);
-  const line = once.stdout.split('\n').find((text) => text.startsWith('Discarded elements/search-capsule')) ?? '';
-  const lookup = line.indexOf(`lookup --product ${product} icon-button button`);
-  assert.ok(lookup > -1 && lookup < line.indexOf('redraw'), line);
-  assert.match(line, /before you draw anything in its place/u);
-  assert.match(line, /propose the SDK control it prints that does that job/u);
-  assert.doesNotMatch(line, /before you create a new part/u);
+  for (const name of ['search-capsule', 'filter-chip']) {
+    const line = once.stdout.split('\n').find((text) => text.startsWith(`Discarded elements/${name}`)) ?? '';
+    const lookup = line.indexOf(`lookup --product ${product} <job words>`);
+    assert.ok(lookup > -1 && lookup < line.indexOf('before you draw'), line);
+    assert.match(line, /If the reason keeps the part's job, name that job in a few words/u);
+    assert.match(line, /If the reason drops the job, redraw the parent without it\./u);
+    assert.doesNotMatch(line, /icon-button|before you create a new part/u);
+  }
 });
 
 function seedSdkPart(t, { base = '@ethlete/components' } = {}) {
