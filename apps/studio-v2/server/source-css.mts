@@ -1,0 +1,115 @@
+import { coloursIn, withoutVarFallbacks } from './colour.mts';
+import { cssBlocksOf, declarationValueOf } from './css-source.mts';
+import { declaredVarsOf, type ThemeVars } from './product-theme.mts';
+
+const inlineCssOf = (template: string): string[] => {
+  const css: string[] = [];
+  const tags = /<!--[\s\S]*?-->|<style\b[^>]*>([\s\S]*?)<\/style\s*>|<[a-z][\w-]*(?:[^>"']|"[^"]*"|'[^']*')*>/giu;
+  const attributes = /\s+([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/gu;
+
+  for (const [tag, styleBlock] of template.matchAll(tags)) {
+    if (styleBlock !== undefined) css.push(styleBlock);
+    else if (!tag.startsWith('<!--')) {
+      for (const [, name, doubleQuoted, singleQuoted, unquoted] of tag.matchAll(attributes)) {
+        const value = doubleQuoted ?? singleQuoted ?? unquoted;
+
+        if (name?.toLowerCase() === 'style' && value !== undefined) css.push(value);
+      }
+    }
+  }
+
+  return css;
+};
+
+export const cssOf = (source: string): string[] => {
+  const tokens = [
+    ...source.matchAll(
+      /(\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)|`((?:\\[\s\S]|[^`\\])*)`|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[\w$]+|\S/gu,
+    ),
+  ].filter((token) => token[1] === undefined);
+  const css: string[] = [];
+
+  for (let index = 0; index < tokens.length; index++) {
+    const key = tokens[index]?.[0];
+
+    if ((key !== 'styles' && key !== 'template') || tokens[index + 1]?.[0] !== ':') continue;
+
+    const value = index + 2;
+    const literal = tokens[value]?.[2];
+
+    if (key === 'template' && literal !== undefined) css.push(...inlineCssOf(literal));
+    if (key === 'styles' && literal !== undefined) css.push(literal);
+    if (key === 'styles' && tokens[value]?.[0] === '[') {
+      for (let entry = value + 1; entry < tokens.length; entry += 2) {
+        const style = tokens[entry]?.[2];
+
+        if (style === undefined) break;
+        css.push(style);
+        if (tokens[entry + 1]?.[0] !== ',') break;
+      }
+    }
+  }
+
+  return css;
+};
+
+const wholeColoursIn = (value: string) => {
+  let from = 0;
+
+  return coloursIn(value).map((colour) => {
+    if (!colour.endsWith('(')) return colour;
+    const start = value.indexOf(colour, from);
+    const close = value.indexOf(')', start);
+    from = close === -1 ? start + colour.length : close;
+
+    return close === -1 ? colour : value.slice(start, close + 1);
+  });
+};
+
+export const hardCodedColoursInCss = (css: readonly string[]): string[] => [
+  ...new Set(
+    css.flatMap((block) =>
+      cssBlocksOf(block).declarations.flatMap((declaration) =>
+        wholeColoursIn(withoutVarFallbacks(declarationValueOf(declaration) ?? '')),
+      ),
+    ),
+  ),
+];
+
+export const sharedStylesInSource = (source: string, css: readonly string[]): string[] => {
+  const encapsulation = /\bencapsulation\s*:\s*([\w.]+)/u.exec(source)?.[1];
+
+  return [
+    ...(encapsulation && encapsulation !== 'ViewEncapsulation.Emulated' ? [`encapsulation ${encapsulation}`] : []),
+    ...(css.some((block) => block.includes('::ng-deep')) ? ['::ng-deep'] : []),
+  ];
+};
+
+export const cssLinesOf = (source: string) =>
+  cssOf(source).flatMap((css) => css.split('\n').map((line) => line.trim()));
+
+const lineAt = (text: string, index: number) => {
+  const end = text.indexOf('\n', index);
+
+  return text.slice(text.lastIndexOf('\n', index) + 1, end === -1 ? undefined : end).trim();
+};
+
+export const tokenProblemsInCss = (
+  cssBlocks: readonly string[],
+  theme: ThemeVars | null,
+  unchangedLines: ReadonlySet<string> = new Set(),
+) => {
+  const css = cssBlocks.join('\n');
+  const own = declaredVarsOf(css);
+  const undefinedVars = new Set<string>();
+  const channelVars = new Set<string>();
+
+  for (const { 1: name = '', index } of css.matchAll(/var\(\s*(--et-[\w-]+)/gu)) {
+    if (own.has(name)) continue;
+    if (!theme?.defined.has(name)) {
+      if (!unchangedLines.has(lineAt(css, index))) undefinedVars.add(name);
+    } else if (theme.channels.has(name) && !/(?:rgba?|hsla?)\(\s*$/u.test(css.slice(0, index))) channelVars.add(name);
+  }
+
+  return { undefinedVars: [...undefinedVars], channelVars: [...channelVars] };
+};

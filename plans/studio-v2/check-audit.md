@@ -152,6 +152,12 @@ tsgo typecheck. Nothing shares facts between v1 and v2.
 2. **A plugin** is `{ id, needs: Fact[], run(facts) => Finding[] }`; a finding names file, line or element, and the
    fix. The runner starts every plugin whose facts are ready, in parallel (worker threads for AST/CSS plugins; DOM
    plugins run on the posted snapshot, not in the browser).
+   Slice 1 (server/ready-checks.mts): plugins are `{ id, run(directionFacts, passFacts) }` with facts collected
+   once per pass; `needs` and worker threads wait until a plugin has an expensive fact (every check is under 5 ms).
+   Plugins: type error, clipped, switch failure, shared styles (still blocking until its construction lands), hard-coded
+   colour, copied markup, undefined token, colour channel. Of the 9 staying checks, two run outside the runner on
+   purpose: compile red is the gate before facts exist (no source, no facts), and the recheck after merge is a render
+   pass in sketch-recheck.mts, not a per-direction fact.
 3. **Hot parts native**: CSS block parsing and colour/token scanning (today regex in JS) and class-fact lookup as
    one Rust/Wasm module; tsgo is already native. Measured cost today is small (all static rules 45 ms warm), so
    this is only for the render-fact diff of large pages; first version stays JS, with a per-plugin time budget
