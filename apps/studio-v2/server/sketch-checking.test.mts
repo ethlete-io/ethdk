@@ -1,12 +1,87 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { createServer } from 'vite';
 import { tomflixWithGenreChipUsers } from './__fixtures__/tomflix-genre-chip-users.mts';
+import { designRootOf, readJson } from './sketch-actions.mts';
 import { beforeMergeOf, markAdaptationSeen, markUsersChecking, mergedChangeTextOf } from './sketch-checking.mts';
+import { sketchStore } from './sketch-store.mts';
 
 const sketchJsonOf = (designRoot: string, sketch: string) =>
   readFileSync(join(designRoot, 'tomflix', 'sketches', sketch, 'sketch.json'), 'utf8');
+
+test('POST /api/merge returns success with a hint when a user sketch breaks after the part is written', async (t) => {
+  const project = mkdtempSync(join(tmpdir(), 'studio-v2-checking-route-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const sdk = join(project, 'sdk');
+  const productDir = join(designRootOf(sdk), 'sdk');
+  const sketch = 'genre-chip';
+  const part = 'components/genre-chip';
+  const sketchDir = join(productDir, 'sketches', sketch);
+  const userDir = join(productDir, 'sketches', 'film-card');
+  const userJson = join(userDir, 'sketch.json');
+  const mergedFile = join(productDir, 'merged.json');
+  const writeSketch = (dir: string, target: string, source: string) => {
+    mkdirSync(join(dir, 'a'), { recursive: true });
+    writeFileSync(
+      join(dir, 'sketch.json'),
+      JSON.stringify({ target, status: 'ready', direction: { variant: 'a', decidedAt: '2026-12-08T11:00:00Z' } }),
+    );
+    writeFileSync(join(dir, 'a', 'direction.component.ts'), source);
+  };
+  writeSketch(sketchDir, part, 'export const genreChip = true;');
+  writeSketch(userDir, 'components/film-card', "import '@design/components/genre-chip';");
+
+  const server = await createServer({
+    root: project,
+    configFile: false,
+    logLevel: 'silent',
+    server: { middlewareMode: true, watch: null },
+    appType: 'custom',
+    plugins: [sketchStore(project, sdk)],
+  });
+  t.after(() => server.close());
+
+  const http = createHttpServer(server.middlewares);
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+  t.after(() => http.close());
+  const { port } = http.address() as AddressInfo;
+
+  const renameSync = fs.renameSync;
+  const renameWithBrokenUser: typeof renameSync = (from, to) => {
+    renameSync(from, to);
+    // Break the user sketch after the merge has read it during child validation.
+    if (to === mergedFile) writeFileSync(userJson, '{');
+  };
+  const rename = t.mock.method(fs, 'renameSync', renameWithBrokenUser);
+  syncBuiltinESMExports();
+  t.after(() => {
+    rename.mock.restore();
+    syncBuiltinESMExports();
+  });
+
+  const response = await fetch(`http://127.0.0.1:${port}/api/merge`, {
+    method: 'POST',
+    body: JSON.stringify({ product: 'sdk', sketch }),
+  });
+  const reply = (await response.json()) as { ok: boolean; hints?: string[] };
+
+  assert.equal(readJson<Record<string, { variant: string }>>(mergedFile)[part]?.variant, 'a');
+  assert.equal(
+    readFileSync(join(productDir, part, 'direction.component.ts'), 'utf8'),
+    'export const genreChip = true;',
+  );
+  assert.equal(existsSync(sketchDir), false);
+  assert.equal(readFileSync(userJson, 'utf8'), '{');
+  assert.equal(response.status, 200, JSON.stringify(reply));
+  assert.equal(reply.ok, true);
+  assert.match(reply.hints?.[0] ?? '', /Prüfen der nutzenden Skizzen fehlgeschlagen: SyntaxError/u);
+});
 
 test('merging genre-chip sets the ready sketch using it through film-card to checking', (t) => {
   const designRoot = tomflixWithGenreChipUsers(t);

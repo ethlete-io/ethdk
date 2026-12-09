@@ -995,8 +995,21 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         write,
       });
 
-      if (result.ok && part) markUsersChecking(designRoot, product, part, write, pending);
-      else if (pending) rmSync(join(pending.before, '..'), { recursive: true, force: true });
+      if (result.ok && part) {
+        try {
+          markUsersChecking(designRoot, product, part, write, pending);
+        } catch (error) {
+          const hints = [`Merge geschrieben. Prüfen der nutzenden Skizzen fehlgeschlagen: ${String(error)}`];
+
+          try {
+            if (pending) rmSync(join(pending.before, '..'), { recursive: true, force: true });
+          } catch (cleanupError) {
+            hints.push(`Temporäre Merge-Dateien konnten nicht entfernt werden: ${String(cleanupError)}`);
+          }
+
+          return { ok: true, hints };
+        }
+      } else if (pending) rmSync(join(pending.before, '..'), { recursive: true, force: true });
 
       return result;
     });
