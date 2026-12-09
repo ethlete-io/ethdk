@@ -111,14 +111,22 @@ const PIECE_IMPORT_TEXT =
   'a board only presents a part and is never imported.';
 
 const CONTAINER_QUERY_TEXT =
-  'Studio draws each direction in a cell of that width: lay it out with @container queries, never @media.';
+  'Studio draws each direction at each width: use @container queries in the part, never @media and never an input or switch for width differences.';
 
 const NEW_STATE_SWITCH_TEXT =
-  'A state the change brings (pressed, rated, on) is an input of the part plus ' +
+  'A non-width state the change brings (pressed, rated, on) is an input of the part plus ' +
   '`export const switches = { rated: [false, true] } as const` (keys are its real inputs); Studio shows one ' +
   'switch per key and the after cell starts at the input default. Never draw a toggle control inside the part for it.';
 
 const scriptPath = fileURLToPath(import.meta.url);
+
+/** @param {NonNullable<SketchJson['change']>['containers']} containers */
+function changeContainerTextOf(containers) {
+  if (!containers?.length) return '';
+
+  const widths = containers.map(({ user, width }) => `${user} ${width === null ? 'unknown' : `${width} px`}`);
+  return `Container widths: ${widths.join(', ')}, where ${CONTAINER_QUERY_TEXT}`;
+}
 
 /** @param {string[]} texts */
 const namedControlsOf = (texts) => [...new Set(texts.flatMap((text) => text.match(/\bet-[a-z][a-z0-9-]*/gu) ?? []))];
@@ -776,10 +784,8 @@ async function editPart({ designRoot, product, part }) {
 
   console.log(`Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is a copy of it.`);
   for (const { note } of notes) console.log(`The user's note on ${part}: ${JSON.stringify(note.text)}`);
-  if (containers.length) {
-    const line = containers.map(({ user, width }) => `${user} ${width === null ? 'unknown' : `${width} px`}`);
-    console.log(`Container widths: ${line.join(', ')}; draw every direction in each of them. ${CONTAINER_QUERY_TEXT}`);
-  }
+  const containerText = changeContainerTextOf(containers);
+  if (containerText) console.log(containerText);
   const sdkHint = sdkChangeHintOf(designRoot, product, part);
   if (sdkHint) console.log(`${sdkHint}.`);
   if (!isTheme) printNamedPieceRule(layer);
@@ -1181,6 +1187,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
 
   const json = /** @type {SketchJson} */ (readJson(file));
   const label = `${name}/${sketch}`;
+  const containerText = changeContainerTextOf(json.change?.containers);
   const host = parentHostOf(designRoot, name, json);
   if (host && !host.importsChild) {
     work.set(`host ${label} ${host.entry}`, hostSwapTextOf(label, json.target ?? '', host));
@@ -1197,6 +1204,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
     work.set(
       `round ${label} ${round} ${request.requestedAt}`,
       `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}` +
+        (containerText ? `. ${containerText}` : '') +
         combineTextOf(label, round, dir, json, request.widths) +
         combinedWorkOutTextOf(label, round, dir, json),
     );
@@ -1235,6 +1243,7 @@ async function addSketchWork(work, designRoot, name, sketch) {
             : `Change ${label} mode three-directions: draw ${keys.join(', ')} as clearly different ` +
               `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
               `(each starts as the merged ${json.change.part}) and run describe for each. `) +
+        (containerText ? `${containerText} ` : '') +
         `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} ` +
         `${newCaseHome ? `${newCaseHome} ` : ''}${pageAxes ? `${pageAxes} ` : ''}Studio ` +
         'shows the merged part before and the direction after side by side, and on ready lists only the ' +
@@ -1554,8 +1563,10 @@ function requestRound({ designRoot, product, sketch, from, note }) {
   const added = Object.entries(json.variantInfo ?? {}).filter(([, info]) => info.round === round);
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   const keep = json.parent ? keptPieceLineOf(sketchDir) : null;
+  const containerText = changeContainerTextOf(json.change?.containers);
   console.log(`Round ${round}: ${added.map(([key, info]) => `${key} from ${info.from}`).join(', ')}`);
   for (const [key] of added) console.log(`Direction ${key} folder ${join(sketchDir, key)}`);
+  if (containerText) console.log(containerText);
   console.log(
     `Next: fill the new directions; ${keep ? `${keep}; ` : ''}run for each: ${describeCommandOf(product, sketch)}; then run addressed --product ${product} --sketch ${sketch} --round ${round}.`,
   );
