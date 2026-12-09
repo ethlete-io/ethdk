@@ -52,7 +52,11 @@ export const beforeMergeOf = (designRoot: string, product: string, sketch: strin
   const direction = mergedDirectionOf(sketchDir, json);
   const noteIds = new Set(json.change?.notes ?? []);
   const notes = notesOf(designRoot, product)
-    .filter(({ id, note }) => noteIds.has(id) || note.sketch?.target === json.target)
+    .filter(
+      ({ id, note }) =>
+        noteIds.has(id) ||
+        (!!json.createdAt && note.sketch?.target === json.target && note.sketch.createdAt === json.createdAt),
+    )
     .map(({ note }) => note.text)
     .filter(Boolean);
   const partDir = join(designRoot, product, ...(product === SDK_PRODUCT && json.sdkFor ? [SDK_MERGED_DIR] : []), part);

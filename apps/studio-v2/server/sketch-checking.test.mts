@@ -71,9 +71,17 @@ test('the adapt text of a checking sketch names the merged change, its note and 
   writeFileSync(join(changeDir, 'a', 'direction.component.ts'), chip);
   writeFileSync(join(designRoot, 'tomflix', 'comments', 'n1.json'), JSON.stringify({ text: 'Chip braucht mehr Luft' }));
   writeFileSync(
+    join(designRoot, 'tomflix', 'comments', 'n0.json'),
+    JSON.stringify({
+      text: 'Notiz eines alten Chip-Sketches',
+      sketch: { target: 'components/genre-chip', createdAt: 'old' },
+    }),
+  );
+  writeFileSync(
     join(changeDir, 'sketch.json'),
     JSON.stringify({
       target: 'components/genre-chip',
+      createdAt: 'new',
       direction: { variant: 'a', decidedAt: 'x' },
       variantInfo: { a: { description: 'Mehr Innenabstand im Chip' } },
       change: { part: 'components/genre-chip', notes: ['n1'] },
@@ -89,6 +97,7 @@ test('the adapt text of a checking sketch names the merged change, its note and 
 
   assert.match(text, /Mehr Innenabstand im Chip/u);
   assert.match(text, /Chip braucht mehr Luft/u);
+  assert.doesNotMatch(text, /alten Chip-Sketches/u);
   assert.match(text, /-\s+padding: 4px 6px;/u);
   assert.match(text, /\+\s+padding: 6px 10px;/u);
 });
