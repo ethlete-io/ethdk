@@ -4,6 +4,7 @@ import { Component, computed, DestroyRef, effect, inject, signal, ViewEncapsulat
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
 import { ChangeCasesComponent } from './change/change-cases.component';
+import { UserChangePairsComponent } from './change/user-change-pairs.component';
 import { UserRoundGridComponent } from './change/user-round-grid.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { StudioLogoComponent } from './logo/studio-logo.component';
@@ -224,7 +225,15 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
             @let before = changeBefore(sketch);
             @let after = changeAfter(sketch);
             @if (before && after && sketch.status === 'ready') {
-              <section class="mb-space-5" data-change-ready>
+              <section class="mb-space-5 flex flex-col gap-space-5" data-change-ready>
+                @let pairs = userChangePairs(sketch, after);
+                @if (pairs.length) {
+                  <et-user-change-pairs
+                    [pairs]="pairs"
+                    [product]="sketch.product"
+                    [sketchKey]="sketch.product + '/' + sketch.id"
+                  />
+                }
                 <et-change-cases
                   [before]="before"
                   [after]="after"
@@ -386,6 +395,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
   imports: [
     BUTTON_IMPORTS,
     ChangeCasesComponent,
+    UserChangePairsComponent,
     UserRoundGridComponent,
     DirectionCellComponent,
     DiscardDialogComponent,
@@ -606,6 +616,18 @@ export class AppComponent {
       this.parts().find((entry) => entry.product === sketch.product && entry.part === sketch.change?.part);
 
     return part ? partDirectionOf(part) : null;
+  }
+
+  protected userChangePairs(sketch: SketchSummary, after: DirectionSummary) {
+    return (after.users ?? []).map(({ part, host }) => {
+      const user = this.parts().find((entry) => entry.product === sketch.product && entry.part === part);
+
+      return {
+        part,
+        before: user ? partDirectionOf(user) : null,
+        after: { ...after, host, description: null, cost: null },
+      };
+    });
   }
 
   protected changeAfter(sketch: SketchSummary) {

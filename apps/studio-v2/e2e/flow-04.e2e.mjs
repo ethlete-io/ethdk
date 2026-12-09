@@ -15,8 +15,12 @@ const sharedChangeCase = 'a shared base-case change offers three directions with
 const userGridCase = "a shared part's round shows each direction inside every user";
 const pickCase = 'picking one direction of a shared part works out only that direction';
 const workOutCase = 'the worked-out direction shows each user then the part alone with its switches';
+const readyPairsCase = 'the ready view shows every user before and after the change';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![usersFirstCase, sharedChangeCase, userGridCase, pickCase, workOutCase].includes(values.case))
+if (
+  values.case &&
+  ![usersFirstCase, sharedChangeCase, userGridCase, pickCase, workOutCase, readyPairsCase].includes(values.case)
+)
   throw new Error(`Unknown Flow 04 case: ${values.case}`);
 
 let project = '';
@@ -403,6 +407,73 @@ const playWorkOut = (kept) => async (page, base) => {
     );
 };
 
+const playReadyPairs = (kept) => async (page, base) => {
+  const badge = badgeSelectorOf();
+  const dir = sketchDirOf(designRoot, product, sketch);
+  const sketchFile = join(dir, 'sketch.json');
+  const label = `${kept.length} user(s)`;
+
+  await openPart(page, base);
+  await saveNote(page);
+  agent('edit', '--product', product, '--part', part);
+  await page.locator('[data-open-change]').click();
+  await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
+  await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
+  agent('wait', '--once', '--product', product);
+  const rows = page.locator('[data-user-round] [data-user-row]');
+  await expect(rows).toHaveCount(3);
+  await rows.nth(1).getByRole('button', { name: 'Auswählen' }).click();
+  await expect.poll(() => readJson(sketchFile).mode).toBe('work-out');
+  agent('wait', '--once', '--product', product);
+  const entry = join(dir, 'b', 'direction.component.ts');
+  writeFileSync(entry, sizeSwitchOf(readFileSync(entry, 'utf8')));
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    sketch,
+    '--direction',
+    'b',
+    '--description',
+    'Größe',
+    '--cost',
+    'klein',
+  );
+  agent('ready', '--product', product, '--sketch', sketch);
+  await expect.poll(() => readJson(sketchFile).status).toBe('ready');
+
+  const pairs = page.locator('[data-change-ready] [data-user-pair]');
+  await expect(pairs, `${label}: one pair per user, without a click`).toHaveCount(kept.length);
+  const sizesIn = (cell) =>
+    cell
+      .locator(`[data-direction-root] ${badge}`)
+      .evaluateAll((badges) => badges.map((element) => element.getAttribute('data-size')));
+  for (const [index, user] of kept.entries()) {
+    const pair = pairs.nth(index);
+    await expect(pair, `${label}: pair ${index} is ${user}`).toHaveAttribute('data-user-pair', user);
+    const before = pair.locator('[data-pair-before] et-direction-cell');
+    const after = pair.locator('[data-pair-after] et-direction-cell');
+    for (const cell of [before, after]) {
+      await expect(cell.getByRole('alert'), `${label}: ${user} renders`).toHaveCount(0);
+      await expect(
+        cell.locator(`[data-direction-root] ${user.endsWith('film-card') ? 'article' : 'section'} ${badge}`).first(),
+        `${label}: ${user} holds the badge`,
+      ).toBeVisible();
+    }
+    await expect
+      .poll(() => sizesIn(before), { message: `${label}: ${user} before is the merged badge` })
+      .toEqual(expect.arrayContaining([null]));
+    assert.ok(
+      (await sizesIn(before)).every((size) => size === null),
+      `${label}: ${user} before has no worked-out badge`,
+    );
+    await expect
+      .poll(() => sizesIn(after), { message: `${label}: ${user} after is the worked-out badge` })
+      .toEqual(expect.arrayContaining(['md']));
+  }
+};
+
 const runs = [
   ...(!values.case || values.case === usersFirstCase ? [{ name: usersFirstCase, play: playUsersFirst }] : []),
   ...(!values.case || values.case === sharedChangeCase
@@ -434,6 +505,12 @@ const runs = [
     ? [
         { name: `${workOutCase} (two)`, play: playWorkOut(users) },
         { name: `${workOutCase} (one)`, play: playWorkOut([users[0]]), prepare: () => keepOnlyUser(users[0]) },
+      ]
+    : []),
+  ...(!values.case || values.case === readyPairsCase
+    ? [
+        { name: `${readyPairsCase} (two)`, play: playReadyPairs(users) },
+        { name: `${readyPairsCase} (one)`, play: playReadyPairs([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
 ];
