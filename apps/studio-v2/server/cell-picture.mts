@@ -94,6 +94,14 @@ export const cellPicturesOf = async (
   const running = runningStudioOf(studioDesignRoot);
   if (!running) return { pictures: {}, missing: 'Studio v2 does not run for this project' };
 
+  const silent = await fetch(running.url, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(
+    () => null,
+    (error: unknown) => (error instanceof Error ? (error.cause instanceof Error ? error.cause : error).message : error),
+  );
+  if (silent) {
+    return { pictures: {}, missing: `Studio could not render the cell (${running.url} does not answer: ${silent})` };
+  }
+
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   const newest = Math.max(
     0,
