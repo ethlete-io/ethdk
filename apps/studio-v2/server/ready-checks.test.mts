@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { type DirectionFacts, READY_CHECKS, runReadyChecks } from './ready-checks.mts';
 
@@ -153,4 +156,29 @@ test('a repeated plain block that is no piece is a sub-sketch candidate hint', (
       'create --parent components-hero --layer <elements|components> --name stat, dann importiere sein Stück.',
   ]);
   assert.deepEqual(messagesOf(null), []);
+});
+
+test('a repeated piece already drawn in a merged part names the create command with one direction', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ready-checks-'));
+  const topic = ".topic { font: 400 1.3rem 'Ibm Plex Mono', monospace; color: var(--et-surface-color-subtle-solid); }";
+  const componentOf = (template: string, styles: string) =>
+    `@Component({ selector: 'et-x', template: \`${template}\`, styles: \`${styles}\` })\nexport class X {}\n`;
+
+  try {
+    const file = join(dir, 'components-post-card.ts');
+    writeFileSync(file, componentOf('<span class="topic">{{ t }}</span>', topic));
+    const [finding] = runReadyChecks(
+      [directionOf('a', { source: componentOf('<span class="topic">CSS</span>', topic) })],
+      {
+        mergedParts: [{ part: 'components/post-card', file, importPath: '@design/components/post-card', exports: [] }],
+        productHasTheme: true,
+        piece: null,
+        subSketch: null,
+      },
+    );
+
+    assert.match(finding?.message ?? '', /create --product <product> --layer elements --name topic --directions a/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

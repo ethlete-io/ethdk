@@ -129,7 +129,9 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
       repeatedPiecesOf(source, mergedParts).map(({ name, part }) => ({
         message:
           `Richtung ${key}: .${name} ist gestaltet wie in ${part} - dasselbe Stück in zwei Teilen ist ein Kandidat ` +
-          `für ein eigenes Teil (elements/${name}): zeichne es einmal und importiere es in beiden.`,
+          `für ein eigenes Teil (elements/${name}): zeichne es einmal und importiere es in beiden. ` +
+          `Der Look ist schon gewählt, also eine Richtung: create --product <product> --layer elements --name ${name} ` +
+          '--directions a (drei Richtungen nur, wenn der Nutzer Alternativen will).',
         severity: 'hint' as const,
       })),
   },
