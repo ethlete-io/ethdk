@@ -23,7 +23,7 @@ copy. The doc session deletes a step here when it is done and starts the next on
 
 ## After the flows
 
-Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1297–B1304 group it; function rows before look. New checks are allowed now (the Scope gate condition "every flow runs on tomflix" holds). Device simulation stays later; a "Suspect" stays until it is seen again.
+Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1297–B1303 group the function items; look items stay out of the queue (Tom 09.12.), unless one hides a state Tom must see. New checks are allowed now (the Scope gate condition "every flow runs on tomflix" holds). Device simulation stays later; a "Suspect" stays until it is seen again.
 
 - Foundations (Tom 09.12.): on create, a product sets typography (family = a web font, plus a size and weight scale), spacing and radius, the same way it sets colors. With the SDK as base, the product inherits colors and surfaces (SDK theming; the product registers its themes), elevation, icons and the focus ring; inherited values are defaults, never fixed, and the product may override any one of them (own theme, radius, icon). Motion (duration, easing) comes last. The logo is always product-owned. SDK side: B1293. Like Tailwind 4 (Tom 09.12.): spacing is one base `--et-spacing` that every value multiplies; radius is named steps.
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
