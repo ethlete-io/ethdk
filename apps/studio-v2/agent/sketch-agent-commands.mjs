@@ -2126,7 +2126,7 @@ async function printCellPictures(designRoot, product, sketch, directions, { ever
   const json = existsSync(sketchFile) ? /** @type {SketchJson} */ (readJson(sketchFile)) : undefined;
   const studioDesignRoot = json?.sdkFor ? designRootOf(json.sdkFor.project) : designRoot;
   const widths = everyWidth && json?.target?.startsWith('pages/') ? productWidthsOf(designRoot, product) : [];
-  const { pictures, missing } = await cellPicturesOf(
+  const { pictures, unshown, missing } = await cellPicturesOf(
     designRoot,
     product,
     sketch,
@@ -2143,6 +2143,10 @@ async function printCellPictures(designRoot, product, sketch, directions, { ever
     );
     if (width && overflow.length)
       console.log(`Overflow in cell ${cell}: ${overflow.join('; ')}, wider than the ${width.width}px frame.`);
+  }
+  for (const { direction, width, reason } of unshown) {
+    const cell = width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction;
+    console.log(`No picture of cell ${cell}: ${reason}. Check it in Studio, then run ready again.`);
   }
   if (missing) console.log(`No picture of the cell: ${missing}.`);
 

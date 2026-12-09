@@ -59,7 +59,8 @@ const runningStudioOf = (designRoot: string): RunningStudio | null => {
 };
 
 export type CellPicture = { direction: string; width: ProductWidth | null; file: string; overflow: string[] };
-type CellPictures = { pictures: CellPicture[]; missing: string | null };
+export type UnshownCell = { direction: string; width: ProductWidth | null; reason: string };
+type CellPictures = { pictures: CellPicture[]; unshown: UnshownCell[]; missing: string | null };
 
 /**
  * A ready sketch hides its last round, so the worked direction is found in the page review or as the "nachher" cell
@@ -145,20 +146,25 @@ export const cellPicturesOf = async (
   wait = 60000,
 ): Promise<CellPictures> => {
   const running = runningStudioOf(studioDesignRoot);
-  if (!running) return { pictures: [], missing: 'Studio v2 does not run for this project' };
+  if (!running) return { pictures: [], unshown: [], missing: 'Studio v2 does not run for this project' };
 
   const silent = await fetch(running.url, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(
     () => null,
     (error: unknown) => (error instanceof Error ? (error.cause instanceof Error ? error.cause : error).message : error),
   );
   if (silent) {
-    return { pictures: [], missing: `Studio could not render the cell (${running.url} does not answer: ${silent})` };
+    return {
+      pictures: [],
+      unshown: [],
+      missing: `Studio could not render the cell (${running.url} does not answer: ${silent})`,
+    };
   }
 
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   const { chromium } = await import('playwright');
   const browser = await chromium.launch();
   const pictures: CellPicture[] = [];
+  const unshown: UnshownCell[] = [];
   const cells = directions.flatMap((direction): { direction: string; width: ProductWidth | null }[] =>
     widths.length ? widths.map((width) => ({ direction, width })) : [{ direction, width: null }],
   );
@@ -173,7 +179,9 @@ export const cellPicturesOf = async (
       const deadline = Date.now() + wait;
       const cell = await directionCellOf(page, direction, width, wait);
       const frame = cell.locator('[data-sk-frame]');
-      const rendered = frame.locator('[data-direction-root] > :not(style), [role="alert"], p').first();
+      const rendered = frame
+        .locator('[data-direction-root] > :not(style), [role="alert"], p:not([data-cell-loading])')
+        .first();
       const folded = page.locator('section[data-round] details[data-unchosen]:not([open]) > summary').filter({
         hasText: new RegExp(`^(?:[a-z], )*${direction}(?:, [a-z])* nicht gewählt$`, 'u'),
       });
@@ -183,14 +191,24 @@ export const cellPicturesOf = async (
       const unavailable =
         existsSync(entry) && readFileSync(entry, 'utf8') === emptyDirectionSource(selector) ? folded.or(blank) : folded;
 
-      await rendered
+      const shows = await rendered
         .or(unavailable)
         .first()
         .waitFor({ timeout: Math.max(1, deadline - Date.now()) })
-        .catch(() => {
-          throw new Error(`the cell of direction ${direction} did not show within ${wait / 1000} s`);
-        });
-      if (!(await rendered.isVisible())) throw new Error(`Direction ${direction} has no visible drawing`);
+        .then(
+          () => true,
+          () => false,
+        );
+      if (!shows) {
+        const loading = await frame.locator('p[data-cell-loading]').count();
+        const reason = loading ? 'the cell did not finish loading' : 'the cell did not show';
+        unshown.push({ direction, width, reason: `${reason} within ${wait / 1000} s` });
+        continue;
+      }
+      if (!(await rendered.isVisible())) {
+        unshown.push({ direction, width, reason: 'the direction has no visible drawing' });
+        continue;
+      }
 
       await page.evaluate('document.fonts.ready');
       await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
@@ -217,13 +235,14 @@ export const cellPicturesOf = async (
   } catch (error) {
     return {
       pictures,
+      unshown,
       missing: `Studio could not render the cell (${error instanceof Error ? error.message.split('\n')[0] : error})`,
     };
   } finally {
     await browser.close();
   }
 
-  return { pictures, missing: null };
+  return { pictures, unshown, missing: null };
 };
 
 const FOCUS_ROOM = 4;
