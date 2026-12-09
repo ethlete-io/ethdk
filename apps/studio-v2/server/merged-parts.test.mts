@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   childQueryOf,
+  hostedChildExportOf,
   importLineOf,
   mergedNamesOf,
   mergedPartFileOf,
@@ -79,6 +80,15 @@ test('resolves a host import to the sketch direction its child query names, else
     /<header><et-variant-tomflix-elements-search-capsule-b \/><\/header>/u,
   );
   assert.equal(withSketchPartTags(designRoot, hostSource, hostOf('a')), null);
+  assert.equal(
+    hostedChildExportOf(designRoot, hostSource, hostOf('b'))?.trim(),
+    "export * as ɵhostedChild from '@design/elements/search-capsule';",
+  );
+  assert.equal(hostedChildExportOf(designRoot, hostSource, host), null);
+  assert.equal(
+    hostedChildExportOf(designRoot, hostSource, `${host}?${childQueryOf('components-catalog-bar', 'b')}`),
+    null,
+  );
 
   write(merged('elements/search-capsule'), capsule('a'));
   assert.equal(

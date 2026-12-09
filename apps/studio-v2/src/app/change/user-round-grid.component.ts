@@ -4,7 +4,10 @@ import { DirectionCellComponent, DirectionNote } from '../direction-cell.compone
 import { NoteBoxComponent } from '../notes/note-box.component';
 import { DirectionSummary, NoteSummary } from '../sketch.types';
 
-/** One row per direction of a round, one column per merged user, each cell the user with that direction inside it. */
+/**
+ * One row per direction of a round, one column per merged user, each cell the user with that direction inside it;
+ * with `alone`, a last column shows the part on its own.
+ */
 @Component({
   selector: 'et-user-round-grid',
   template: `
@@ -55,6 +58,15 @@ import { DirectionSummary, NoteSummary } from '../sketch.types';
               [picked]="picked() === row.key"
             />
           }
+          @if (alone()) {
+            <et-direction-cell
+              [direction]="row.alone"
+              [sketchKey]="sketchKey()"
+              data-part-alone
+              everyInstance
+              label="allein"
+            />
+          }
         </div>
       }
     </div>
@@ -68,6 +80,7 @@ export class UserRoundGridComponent {
   public notes = input<NoteSummary[]>([]);
   public picked = input<string | null>(null);
   public pickable = input(false);
+  public alone = input(false);
   public choose = output<string>();
   public note = output<{ key: string; note: DirectionNote }>();
 
@@ -76,6 +89,7 @@ export class UserRoundGridComponent {
       key: direction.key,
       direction,
       notes: this.notes().filter((note) => note.direction === direction.key),
+      alone: { ...direction, description: null, cost: null },
       cells: (direction.users ?? []).map(({ part, host }) => ({
         part,
         direction: { ...direction, host, description: null, cost: null },
@@ -84,6 +98,7 @@ export class UserRoundGridComponent {
   );
 
   protected columns = computed(
-    () => `max-content repeat(${Math.max(1, ...this.rows().map((row) => row.cells.length))}, max-content)`,
+    () =>
+      `max-content repeat(${Math.max(1, ...this.rows().map((row) => row.cells.length)) + (this.alone() ? 1 : 0)}, max-content)`,
   );
 }

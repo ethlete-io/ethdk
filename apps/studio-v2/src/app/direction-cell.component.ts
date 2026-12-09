@@ -15,7 +15,6 @@ import {
   output,
   resource,
   signal,
-  Type,
   untracked,
   viewChild,
   ViewEncapsulation,
@@ -34,7 +33,15 @@ import {
   switchProblemsOf,
   SwitchValues,
 } from './direction-switches';
-import { directionThemeStyles, loadDirection, loadPartThemes, partThemeClasses, timeOf } from './direction-themes';
+import {
+  directionThemeStyles,
+  loadDirection,
+  LoadedDirection,
+  loadPartThemes,
+  partThemeClasses,
+  timeOf,
+} from './direction-themes';
+import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
@@ -223,6 +230,8 @@ export class DirectionCellComponent {
   public fixedInteraction = input<string | null>(null);
   public drawing = input<PartCaseDrawing | null>(null);
   public noteLabel = input('Notiz zur Richtung');
+  /** Applies the switches to every instance of the direction's components in the cell, not only to its root. */
+  public everyInstance = input(false, { transform: booleanAttribute });
 
   public choose = output();
   public note = output<DirectionNote>();
@@ -275,7 +284,15 @@ export class DirectionCellComponent {
       const entry = this.entry();
       const changedAt = this.changedAt() || this.mergedAt() || (this.fixedValues() ? this.createdAt : 0);
 
-      return entry ? { entry, host: this.host(), changedAt, productThemes: this.productThemes() } : undefined;
+      return entry
+        ? {
+            entry,
+            host: this.host(),
+            changedAt,
+            productThemes: this.productThemes(),
+            everyInstance: this.everyInstance(),
+          }
+        : undefined;
     },
     loader: ({ params }) => loadDirection(params, this.parentInjector),
   });
@@ -290,7 +307,11 @@ export class DirectionCellComponent {
   protected switchValues = linkedSignal({
     source: this.switchSource,
     computation: ({ loaded, fixed, interaction }) => {
-      if (loaded && fixed) return inputsOnly(loaded.type, { ...(interaction ? { interaction } : {}), ...fixed });
+      const fixedValues: SwitchValues = { ...(interaction ? { interaction } : {}), ...fixed };
+
+      if (loaded?.switchTypes && fixed) return fixedValues;
+      if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
+      if (loaded && fixed) return inputsOnly(loaded.type, fixedValues);
 
       return loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {};
     },
@@ -367,7 +388,7 @@ export class DirectionCellComponent {
         const failures = loaded.switches ? this.switchFailuresOf(loaded, loaded.switches) : [];
 
         this.switchFailures.set(failures);
-        if (!failures.length && !this.reportedSwitchFailures) return;
+        if (this.host() || (!failures.length && !this.reportedSwitchFailures)) return;
 
         this.reportedSwitchFailures = failures.length > 0;
         void fetch('/api/switches', {
@@ -441,8 +462,8 @@ export class DirectionCellComponent {
     this.point.set(null);
   }
 
-  private switchFailuresOf(loaded: { type: Type<unknown>; injector: Injector }, switches: DirectionSwitches) {
-    const problems = switchProblemsOf(loaded.type, switches);
+  private switchFailuresOf(loaded: LoadedDirection, switches: DirectionSwitches) {
+    const problems = switchProblemsOf(loaded.switchTypes ?? [loaded.type], switches);
 
     if (problems.length) return problems;
 
@@ -463,7 +484,7 @@ export class DirectionCellComponent {
     });
   }
 
-  private inputDefaultsOf(loaded: { type: Type<unknown>; injector: Injector }) {
+  private inputDefaultsOf(loaded: LoadedDirection) {
     try {
       const ref = this.instantiate(loaded, {});
 
@@ -477,14 +498,16 @@ export class DirectionCellComponent {
     }
   }
 
-  private instantiate(loaded: { type: Type<unknown>; injector: Injector }, values: SwitchValues) {
+  private instantiate(loaded: Pick<LoadedDirection, 'type' | 'injector' | 'switchTypes'>, values: SwitchValues) {
     const ref = createComponent(loaded.type, {
       environmentInjector: this.environmentInjector,
-      elementInjector: loaded.injector,
+      elementInjector: loaded.switchTypes
+        ? Injector.create({ providers: switchValueProviders(values), parent: loaded.injector })
+        : loaded.injector,
     });
 
     try {
-      for (const [key, value] of Object.entries(values)) ref.setInput(key, value);
+      for (const [key, value] of Object.entries(loaded.switchTypes ? {} : values)) ref.setInput(key, value);
     } catch (error) {
       ref.destroy();
       throw error;
@@ -493,7 +516,7 @@ export class DirectionCellComponent {
     return ref;
   }
 
-  private create(scope: HTMLElement, loaded: { type: Type<unknown>; injector: Injector; values: SwitchValues }) {
+  private create(scope: HTMLElement, loaded: LoadedDirection & { values: SwitchValues }) {
     this.renderError.set(null);
 
     try {

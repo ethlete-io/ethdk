@@ -4,13 +4,15 @@ import { lastChangeOf } from './direction-changes';
 import { DirectionSwitches } from './direction-switches';
 import { PartTheme } from './part-cases.types';
 import { themeCss, ɵProvideColorThemes, ɵProvideSurfaceThemes } from './product-sdk';
-import { cellThemesOf, mergedThemesOf, ThemeExports, ThemeSet } from './theme-exports.mjs';
+import { bindSwitchValues, componentTypesOf } from './hosted-switches';
+import { cellThemesOf, mergedThemesOf, ThemeExports, ThemeSet, themesOf } from './theme-exports.mjs';
 
 export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme>;
 
 export type DirectionModule<T = unknown> = ThemeExports<ColorTheme, SurfaceTheme> & {
   default: T;
   switches?: DirectionSwitches;
+  ɵhostedChild?: DirectionModule;
 };
 
 export const directionThemeInjector = (themes: DirectionThemes, parent: Injector) => {
@@ -49,7 +51,9 @@ export const timeOf = (iso: string | null | undefined) => (iso ? Date.parse(iso)
 
 /**
  * Imports a direction (or merged part) entry with the product's theme parts, outside Vite's HMR graph. With a `host`,
- * the host entry is imported instead, its query making its import of the part render this direction.
+ * the host entry is imported instead, its query making its import of the part render this direction; the switches and
+ * themes are then the direction's own. With `everyInstance` or a host, `switchTypes` names the direction's components
+ * whose every instance takes the switch values.
  */
 export const loadDirection = (
   params: {
@@ -57,6 +61,7 @@ export const loadDirection = (
     host?: { entry: string; query: string } | null;
     changedAt: number;
     productThemes: string[];
+    everyInstance?: boolean;
   },
   parentInjector: Injector,
 ) => {
@@ -70,12 +75,17 @@ export const loadDirection = (
     >,
     importThemeParts(params.productThemes),
   ]).then(([module, themeParts]) => {
-    const themes = cellThemesOf(module, themeParts);
+    const own = (host && module.ɵhostedChild) || module;
+    const themes = cellThemesOf(themesOf(own) ? own : module, themeParts);
+    const switchTypes = host || params.everyInstance ? componentTypesOf(own) : null;
+
+    if (switchTypes) bindSwitchValues(switchTypes);
 
     return {
       type: module.default,
       themes,
-      switches: module.switches ?? null,
+      switches: own.switches ?? null,
+      switchTypes: switchTypes as Type<unknown>[] | null,
       injector: themes ? directionThemeInjector(themes, parentInjector) : parentInjector,
     };
   });

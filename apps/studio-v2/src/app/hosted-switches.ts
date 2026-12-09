@@ -1,0 +1,91 @@
+import { inject, InjectionToken, StaticProvider } from '@angular/core';
+import { SIGNAL } from '@angular/core/primitives/signals';
+import { SwitchValues } from './direction-switches';
+
+type InputNode = { applyValueToInputSignal: (node: InputNode, value: unknown) => void };
+
+type SetInputArgs = [instance: object, node: InputNode | null, value: unknown, publicName: string, privateName: string];
+
+type ComponentDef = {
+  inputs: Record<string, unknown>;
+  factory: ((type?: unknown) => object) | null;
+  setInput: ((...args: SetInputArgs) => void) | null;
+};
+
+type DefinedComponent = { ɵcmp?: ComponentDef; ɵfac?: (type?: unknown) => object };
+
+const SWITCH_VALUES = new InjectionToken<SwitchValues>('SWITCH_VALUES');
+const valuesOfInstance = new WeakMap<object, SwitchValues>();
+const bound = new WeakSet<ComponentDef>();
+
+const privateNameOf = (def: ComponentDef, publicName: string) => {
+  const input = def.inputs[publicName];
+
+  return Array.isArray(input) ? String(input[0]) : typeof input === 'string' ? input : publicName;
+};
+
+const writeInput = (...[instance, node, value, , privateName]: SetInputArgs) => {
+  if (node) node.applyValueToInputSignal(node, value);
+  else (instance as Record<string, unknown>)[privateName] = value;
+};
+
+const inputNodeOf = (instance: object, privateName: string) =>
+  ((instance as Record<string, Record<symbol, InputNode> | undefined>)[privateName]?.[SIGNAL] ??
+    null) as InputNode | null;
+
+const bind = (def: ComponentDef, factory: (type?: unknown) => object) => {
+  const setInput = def.setInput;
+
+  def.factory = (type) => {
+    const instance = factory(type);
+    const values = inject(SWITCH_VALUES, { optional: true });
+
+    if (!values) return instance;
+
+    valuesOfInstance.set(instance, values);
+    for (const [key, value] of Object.entries(values)) {
+      if (!(key in def.inputs)) continue;
+
+      const privateName = privateNameOf(def, key);
+
+      writeInput(instance, inputNodeOf(instance, privateName), value, key, privateName);
+    }
+
+    return instance;
+  };
+  def.setInput = function (this: ComponentDef, ...[instance, node, value, publicName, privateName]: SetInputArgs) {
+    const values = valuesOfInstance.get(instance);
+    const args: SetInputArgs = [
+      instance,
+      node,
+      values && publicName in values ? values[publicName] : value,
+      publicName,
+      privateName,
+    ];
+
+    if (setInput) setInput.apply(this, args);
+    else writeInput(...args);
+  };
+  bound.add(def);
+};
+
+/** The component classes a module exports, default included. */
+export const componentTypesOf = (module: Record<string, unknown>) =>
+  Object.values(module).filter((value) => typeof value === 'function' && 'ɵcmp' in value);
+
+/**
+ * Makes every instance of `types` created under `switchValueProviders(values)` take `values` for the inputs it has,
+ * over what its host binds; an input no value names keeps the host's binding.
+ */
+export const bindSwitchValues = (types: unknown[]) => {
+  for (const type of types as DefinedComponent[]) {
+    const def = type.ɵcmp;
+    const factory = def?.factory ?? type.ɵfac;
+
+    if (def && factory && !bound.has(def)) bind(def, factory);
+  }
+};
+
+export const switchValueProviders = (values: SwitchValues): StaticProvider[] => [
+  { provide: SWITCH_VALUES, useValue: values },
+];

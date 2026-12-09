@@ -56,6 +56,22 @@ const nestedOf = (sketches: SketchSummary[], parts: PartSummary[]): TreeEntry[] 
 
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
 
+/** The picked direction and each direction it was copied from, back to the first round. */
+const pickedLineOf = (sketch: SketchSummary) => {
+  const line: DirectionSummary[] = [];
+  let key = sketch.picked;
+
+  while (key && !line.some((direction) => direction.key === key)) {
+    const direction = sketch.directions.find((entry) => entry.key === key);
+
+    if (!direction) break;
+    line.push(direction);
+    key = direction.from ?? null;
+  }
+
+  return line;
+};
+
 const partDirectionOf = (part: PartSummary): DirectionSummary => ({
   key: part.variant ?? part.part,
   round: null,
@@ -241,6 +257,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       [sketchKey]="sketch.product + '/' + sketch.id"
                       [notes]="sketch.notes"
                       [picked]="sketch.picked"
+                      [alone]="sketch.mode === 'work-out'"
                       [pickable]="
                         last &&
                         sketch.mode === 'three-directions' &&
@@ -655,10 +672,11 @@ export class AppComponent {
 
   protected unchosenDirections(sketch: SketchSummary, round: string) {
     const picked = sketch.directions.find((direction) => direction.key === sketch.picked);
+    const keptIn = pickedLineOf(sketch).find((direction) => direction.round === round);
 
-    if (sketch.change && sketch.mode === 'work-out' && picked?.round === round)
+    if (sketch.change && sketch.mode === 'work-out' && keptIn)
       return sketch.directions
-        .filter((direction) => direction.round === round && direction.key !== picked.key)
+        .filter((direction) => direction.round === round && direction.key !== keptIn.key)
         .map((direction) => direction.key);
     if (!sketch.parent || sketch.mode !== 'work-out' || round !== sketch.rounds[0]?.key) return [];
 

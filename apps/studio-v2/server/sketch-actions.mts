@@ -509,7 +509,7 @@ export const startRound = (options: {
 
   const next: SketchJson = {
     ...json,
-    direction: undefined,
+    direction: pick && json.direction ? { ...json.direction, variant: added[0]?.key ?? pick } : undefined,
     status: 'in progress',
     rounds: [...rounds, round],
     variantInfo: {

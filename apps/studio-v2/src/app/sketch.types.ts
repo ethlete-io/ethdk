@@ -1,6 +1,7 @@
 export type DirectionSummary = {
   key: string;
   round: string | null;
+  from?: string | null;
   note: string | null;
   description: string | null;
   cost: string | null;

@@ -40,6 +40,7 @@ import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-
 import { productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
 import {
   childQueryOf,
+  hostedChildExportOf,
   mergedPartFileOf,
   mergedPartUsersOf,
   mergedSdkFileOf,
@@ -244,6 +245,7 @@ const sketchesOf = (
         return {
           key,
           round: roundOf(json, key),
+          from: json.variantInfo?.[key]?.from ?? null,
           note: json.variantInfo?.[key]?.note ?? null,
           description: json.variantInfo?.[key]?.description ?? null,
           cost: json.variantInfo?.[key]?.cost ?? null,
@@ -447,9 +449,12 @@ export const sketchPartHosts = (projectRoot: string): Plugin => ({
     filter: { id: /\.ts(?:\?.*)?$/u, code: '@design/' },
     handler(code, id) {
       const designRoot = designRootOf(projectRoot);
-      const changed = id.startsWith(`${designRoot}${sep}`) ? withSketchPartTags(designRoot, code, id) : null;
+      if (!id.startsWith(`${designRoot}${sep}`)) return null;
 
-      return changed === null ? null : { code: changed, map: null };
+      const tagged = withSketchPartTags(designRoot, code, id);
+      const child = hostedChildExportOf(designRoot, code, id);
+
+      return tagged === null && child === null ? null : { code: `${tagged ?? code}${child ?? ''}`, map: null };
     },
   },
 });

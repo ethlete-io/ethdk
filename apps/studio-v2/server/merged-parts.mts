@@ -316,6 +316,27 @@ export const withSketchPartTags = (designRoot: string, code: string, importer: s
   return changed === code ? null : changed;
 };
 
+const HOSTED_CHILD_EXPORT = 'ɵhostedChild';
+
+/**
+ * The line that re-exports the child a `child` query on `importer` names, so a cell reads the child's own switches and
+ * themes from the module the host renders; null when the host imports no such child.
+ */
+export const hostedChildExportOf = (designRoot: string, code: string, importer: string) => {
+  const [sketch, direction] = (new URLSearchParams(importer.split('?')[1] ?? '').get('child') ?? '').split(':');
+
+  if (!sketch || !direction) return null;
+
+  for (const [, id] of code.matchAll(/\bfrom\s*['"](@design\/[\w.-]+\/[\w.-]+)['"]/gu)) {
+    const found = sketchPartOf(designRoot, id ?? '', importer);
+
+    if (found?.sketch === sketch && found.direction === direction)
+      return `\nexport * as ${HOSTED_CHILD_EXPORT} from '${id}';\n`;
+  }
+
+  return null;
+};
+
 /** The import path a product direction uses for the merged SDK change `components/<name>`. */
 export const sdkImportPathOf = (target: string) => `@design-sdk/${target}`;
 

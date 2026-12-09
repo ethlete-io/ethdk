@@ -37,8 +37,11 @@ export const switchLabelOf = (values: SwitchValues) =>
     .map(([key, value]) => `${key}=${String(value)}`)
     .join(', ');
 
-export const switchProblemsOf = (type: Type<unknown>, switches: DirectionSwitches) => {
-  const inputs = new Set(reflectComponentType(type)?.inputs.map(({ templateName }) => templateName) ?? []);
+/** Problems of `switches` for components `types`: a key no type has as an input, a key without values. */
+export const switchProblemsOf = (types: Type<unknown>[], switches: DirectionSwitches) => {
+  const inputs = new Set(
+    types.flatMap((type) => reflectComponentType(type)?.inputs.map(({ templateName }) => templateName) ?? []),
+  );
 
   return Object.entries(switches).flatMap(([key, values]) => [
     ...(inputs.has(key) ? [] : [`${key} ist kein input() der Komponente`]),

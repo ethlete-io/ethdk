@@ -14,8 +14,9 @@ const usersFirstCase = 'merged rating-badge opens in its users before the note';
 const sharedChangeCase = 'a shared base-case change offers three directions with one or two users';
 const userGridCase = "a shared part's round shows each direction inside every user";
 const pickCase = 'picking one direction of a shared part works out only that direction';
+const workOutCase = 'the worked-out direction shows each user then the part alone with its switches';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![usersFirstCase, sharedChangeCase, userGridCase, pickCase].includes(values.case))
+if (values.case && ![usersFirstCase, sharedChangeCase, userGridCase, pickCase, workOutCase].includes(values.case))
   throw new Error(`Unknown Flow 04 case: ${values.case}`);
 
 let project = '';
@@ -298,7 +299,7 @@ const playPick = (kept) => async (page, base) => {
   await expect(rows.first().locator('[data-picked]').first()).toHaveText('gewählt');
   await expect(grid.getByRole('button', { name: 'Auswählen' })).toHaveCount(0);
   await expect(
-    rows.first().locator('et-direction-cell [data-sk-head-name]'),
+    rows.first().locator('et-direction-cell:not([data-part-alone]) [data-sk-head-name]'),
     `${label}: b keeps one column per user`,
   ).toHaveText(kept);
   await expect(page.locator('[data-unchosen] summary')).toHaveText('a, c nicht gewählt');
@@ -320,7 +321,86 @@ const playPick = (kept) => async (page, base) => {
   assert.deepEqual([next.variantInfo.d.round, next.variantInfo.d.from], ['r2', 'b']);
   const nextRows = page.locator('[data-round="r2"] [data-user-row]');
   await expect(nextRows, `${label}: the next round shows d only`).toHaveCount(1);
-  await expect(nextRows.first().locator('et-direction-cell [data-sk-head-name]')).toHaveText(kept);
+  await expect(nextRows.first().locator('et-direction-cell:not([data-part-alone]) [data-sk-head-name]')).toHaveText(
+    kept,
+  );
+  assert.equal(next.direction?.variant, 'd', `${label}: the work-out round keeps the pick on its copy`);
+  await expect(page.locator('[data-round="r1"] [data-user-row]'), `${label}: round 1 stays folded`).toHaveCount(1);
+  await expect(page.locator('[data-round="r1"] [data-unchosen] summary')).toHaveText('a, c nicht gewählt');
+  const again = agent('wait', '--once', '--product', product);
+  const againLine = again.split('\n').find((entry) => entry.startsWith(`Change ${product}/${sketch} mode work-out`));
+  assert.ok(againLine?.includes(`work out only direction d in ${join(dir, 'd')}`), `${label}: ${again}`);
+};
+
+const sizeSwitchOf = (source) =>
+  `import { ElementRef as ɵElementRef, effect as ɵeffect, inject as ɵinject, input as ɵinput } from '@angular/core';\n${source.replace(
+    /export class (\w+) \{/u,
+    "export class $1 {\n  public size = ɵinput('md');\n  private ɵhost = ɵinject(ɵElementRef);\n" +
+      "  private ɵsized = ɵeffect(() => this.ɵhost.nativeElement.setAttribute('data-size', this.size()));",
+  )}\nexport const switches = { size: ['md', 'sm'] } as const;\n`;
+
+const playWorkOut = (kept) => async (page, base) => {
+  const badge = badgeSelectorOf();
+  const dir = sketchDirOf(designRoot, product, sketch);
+  const sketchFile = join(dir, 'sketch.json');
+  const label = `${kept.length} user(s)`;
+
+  await openPart(page, base);
+  await saveNote(page);
+  agent('edit', '--product', product, '--part', part);
+  await page.locator('[data-open-change]').click();
+  await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
+  await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
+  agent('wait', '--once', '--product', product);
+  const rows = page.locator('[data-user-round] [data-user-row]');
+  await expect(rows).toHaveCount(3);
+  await rows.nth(1).getByRole('button', { name: 'Auswählen' }).click();
+  await expect.poll(() => readJson(sketchFile).mode).toBe('work-out');
+  agent('wait', '--once', '--product', product);
+
+  const entry = join(dir, 'b', 'direction.component.ts');
+  const workedOut = sizeSwitchOf(readFileSync(entry, 'utf8'));
+  assert.match(workedOut, /public size = /u, `${label}: b's part gets a size input`);
+  writeFileSync(entry, workedOut);
+
+  const cells = rows.first().locator('et-direction-cell');
+  await expect(cells.locator('[data-sk-head-name]'), `${label}: each user, then the part alone`).toHaveText([
+    ...kept,
+    'allein',
+  ]);
+  const sizesIn = (index) =>
+    cells
+      .nth(index)
+      .locator(`[data-direction-root] ${badge}`)
+      .evaluateAll((badges) => badges.map((element) => element.getAttribute('data-size')));
+  for (const [index, name] of [...kept, 'allein'].entries()) {
+    const cell = cells.nth(index);
+    await expect(cell.getByRole('alert'), `${label}: ${name} renders`).toHaveCount(0);
+    await expect(cell.locator('[data-switch="size"] button'), `${label}: ${name} has the size switch`).toHaveText([
+      'md',
+      'sm',
+    ]);
+    await expect(cell.locator('[data-switch-failures]'), `${label}: ${name} has no switch failure`).toHaveCount(0);
+    if (name !== 'allein')
+      await expect.poll(() => sizesIn(index), { message: `${label}: ${name} starts at md` }).toContain('md');
+  }
+  await expect(
+    cells.first().locator(`[data-direction-root] ${kept[0].endsWith('film-card') ? 'article' : 'section'} ${badge}`),
+  ).toBeVisible();
+
+  await cells.first().locator('[data-switch="size"]').getByRole('button', { name: 'sm' }).click();
+  await expect
+    .poll(() => sizesIn(0), { message: `${label}: the switch changes every badge in ${kept[0]}` })
+    .toEqual(expect.arrayContaining(['sm']));
+  assert.ok(
+    (await sizesIn(0)).every((size) => size === 'sm'),
+    `${label}: every badge in ${kept[0]} is sm`,
+  );
+  for (const index of [...kept.keys()].slice(1).concat(kept.length))
+    assert.ok(
+      (await sizesIn(index)).every((size) => size === 'md'),
+      `${label}: cell ${index} keeps md`,
+    );
 };
 
 const runs = [
@@ -348,6 +428,12 @@ const runs = [
     ? [
         { name: `${pickCase} (two)`, play: playPick(users) },
         { name: `${pickCase} (one)`, play: playPick([users[0]]), prepare: () => keepOnlyUser(users[0]) },
+      ]
+    : []),
+  ...(!values.case || values.case === workOutCase
+    ? [
+        { name: `${workOutCase} (two)`, play: playWorkOut(users) },
+        { name: `${workOutCase} (one)`, play: playWorkOut([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
 ];
