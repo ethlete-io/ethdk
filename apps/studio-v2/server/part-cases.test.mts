@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -128,6 +128,21 @@ test('hands an open SDK cell note to its consumer with case and theme', (t) => {
     [],
   );
   assert.equal(caseTextOf({ ...found.note, caseContext: undefined } as typeof found.note), '');
+});
+
+test('finds a cell note written through a symlinked project path from the real path, and back', (t) => {
+  const roots = fixture(t);
+  const link = roots.project + '-link';
+  symlinkSync(roots.project, link);
+  const stored = writeCaseNote({ ...roots, project: link }, { ...address, caseId: cell.id, theme, text: 'Focus ring' });
+  assert.ok(stored.ok);
+  const ids = (project: string) => sdkCaseNotesFor(roots.sdkDesign, project, () => true).map(({ id }) => id);
+  assert.deepEqual(ids(roots.project), [stored.id]);
+  assert.deepEqual(ids(link), [stored.id]);
+  assert.deepEqual(
+    partCaseNotesOf(roots.sdkDesign, address, roots.project).map(({ note }) => note.id),
+    [stored.id],
+  );
 });
 
 test('offers the theme names the consumer registers over its config list', async (t) => {

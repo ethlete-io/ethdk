@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import type { PartCase, PartCaseNoteBody, PartTheme, PartThemeChoices } from '../src/app/part-cases.types.ts';
 import { productThemeEntriesOf, productThemeImportsOf, themeExportsOf } from './product-theme.mts';
@@ -196,10 +196,15 @@ export const legacyCasesOf = ({ states, grid }: LegacyBoard): PartCase[] => {
   ];
 };
 
+const realProjectOf = (project: string) => (existsSync(project) ? realpathSync(project) : resolve(project));
+
+const isSameProject = (a: string, b: string) => realProjectOf(a) === realProjectOf(b);
+
 export const partCaseNotesOf = (designRoot: string, address: PartAddress, project: string) =>
   openPartNotesOf(designRoot, address.product, address.part).flatMap(({ id, note }) => {
     const context = caseContextOf(note);
-    if (context?.consumer.project !== resolve(project) || context.consumer.product !== address.consumer) return [];
+    if (!context || !isSameProject(context.consumer.project, project) || context.consumer.product !== address.consumer)
+      return [];
 
     return [
       {
@@ -271,7 +276,7 @@ export const sdkCaseNotesFor = (sdkDesign: string, project: string, consumer: (p
   notesOf(sdkDesign, SDK_PRODUCT).flatMap(({ id, note }) => {
     const context = caseContextOf(note);
     if (note.sketch || note.addressed || note.resolved || !context) return [];
-    if (context.consumer.project !== resolve(project) || !consumer(context.consumer.product)) return [];
+    if (!isSameProject(context.consumer.project, project) || !consumer(context.consumer.product)) return [];
 
     return [{ id, note, consumer: context.consumer.product }];
   });
