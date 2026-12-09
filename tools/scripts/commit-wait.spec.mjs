@@ -87,3 +87,32 @@ test('passes more than ten paths to git as separate arguments', () => {
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('commits only the staged files and adds no untracked file when no path is given', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'commit-wait-staged-'));
+  const env = gitEnv();
+  const git = (...args) => gitSpawn(args, { cwd: repo, env, encoding: 'utf8' });
+  const script = join(resolve(dirname(fileURLToPath(import.meta.url))), 'commit-wait.mjs');
+
+  try {
+    for (const args of [
+      ['init', '-q'],
+      ['config', 'user.name', 't'],
+      ['config', 'user.email', 't@t.t'],
+      ['config', 'commit.gpgsign', 'false'],
+    ]) {
+      assert.equal(git(...args).status, 0);
+    }
+    writeFileSync(join(repo, 'staged.txt'), 's\n');
+    writeFileSync(join(repo, 'stray.txt'), 'x\n');
+    assert.equal(git('add', 'staged.txt').status, 0);
+
+    const result = spawnSync('node', [script, '-qm', 'one'], { cwd: repo, env, encoding: 'utf8' });
+
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(git('show', '--name-only', '--format=', 'HEAD').stdout.trim().split('\n'), ['staged.txt']);
+    assert.match(git('status', '--porcelain').stdout, /^\?\? stray\.txt$/m);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

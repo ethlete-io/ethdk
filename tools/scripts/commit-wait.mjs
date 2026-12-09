@@ -37,6 +37,7 @@ const untrackedPaths = (root, paths) =>
     .filter(Boolean);
 
 const addUntracked = async (root, lock, paths) => {
+  if (!paths.length) return 0;
   const fresh = untrackedPaths(root, paths);
   if (!fresh.length) return 0;
   for (;;) {
