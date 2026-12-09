@@ -464,6 +464,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       [widthPicks]="sketch.widthPicks"
                       [widthPickable]="!sketch.change"
                       [freeDirection]="grid.free"
+                      [productWidths]="sketch.productWidths"
                       [pickable]="
                         last &&
                         (!sketch.change || sketch.mode === 'three-directions') &&

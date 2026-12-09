@@ -1,4 +1,4 @@
-import { Component, computed, input, output, ViewEncapsulation } from '@angular/core';
+import { Component, computed, input, output, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { DirectionCellComponent, DirectionNote } from './direction-cell.component';
 import { FreeWidthCellComponent } from './free-width-cell.component';
@@ -56,15 +56,21 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
       <ng-template let-row let-column="column" etGridCell>
         @let direction = directionOf(row.key);
         @if (column.key === ALONE_KEY) {
-          <et-direction-cell
-            [direction]="bare(direction)"
-            [sketchKey]="sketchKey()"
-            [piece]="direction.piece ?? null"
-            data-part-alone
-            everyInstance
-            label="allein"
-            headless
-          />
+          <div class="flex flex-col gap-space-4">
+            @for (width of aloneWidthsOf(row.key); track width) {
+              <et-direction-cell
+                [direction]="bare(direction)"
+                [sketchKey]="sketchKey()"
+                [piece]="direction.piece ?? null"
+                [frameWidth]="width"
+                [attr.data-width]="'allein ' + width + 'px'"
+                data-part-alone
+                everyInstance
+                label="allein"
+                headless
+              />
+            }
+          </div>
         } @else if (column.key === FREE_KEY) {
           @if (row.key === freeDirection()) {
             <et-free-width-cell [direction]="bare(direction)" [sketchKey]="sketchKey()" />
@@ -78,6 +84,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
             [frameWidth]="column.width"
             [frameHeight]="column.height ?? null"
             [attr.data-width]="column.key"
+            (slotWidth)="recordSlot({ row: row.key, column: column.key, width: $event })"
             headless
             crop
           />
@@ -126,6 +133,8 @@ export class DirectionGridComponent {
   public widthPickable = input(false);
   /** The direction the frei column renders at a width the user drags; the other rows leave it empty. */
   public freeDirection = input<string | null>(null);
+  /** The widths a part is drawn at alone when it has no page or container user to take its slot width from. */
+  public productWidths = input<number[]>([]);
   public choose = output<string>();
   public chooseWidth = output<{ key: string; width: string }>();
   public note = output<{ key: string; width: string | null; note: DirectionNote }>();
@@ -135,6 +144,23 @@ export class DirectionGridComponent {
   protected rows = computed(() =>
     this.directions().map((direction) => ({ key: direction.key, label: `Richtung ${direction.key}` })),
   );
+
+  private slots = signal<Record<string, Record<string, number>>>({});
+
+  protected aloneWidthsOf(row: string) {
+    const users = this.columns().filter(({ key }) => key !== ALONE_COLUMN.key && key !== FREE_COLUMN.key);
+    const measured = this.slots()[row] ?? {};
+    const widths = users.map((column) => (column.host ? measured[column.key] : column.width));
+
+    if (!users.length) return this.productWidths();
+    if (widths.some((width) => width === undefined || width === null)) return [];
+
+    return [...new Set(widths as number[])].sort((a, b) => a - b);
+  }
+
+  protected recordSlot({ row, column, width }: { row: string; column: string; width: number }) {
+    this.slots.update((slots) => ({ ...slots, [row]: { ...slots[row], [column]: width } }));
+  }
 
   protected directionOf(key: string) {
     return this.directions().find((direction) => direction.key === key) as DirectionSummary;

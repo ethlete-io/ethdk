@@ -339,6 +339,8 @@ export class DirectionCellComponent {
   public discarded = input<{ name: string }[]>([]);
 
   public choose = output();
+  /** The width, in the frame's own px, of the widest instance of the part a cropped cell measured. */
+  public slotWidth = output<number>();
   public note = output<DirectionNote>();
 
   private themeScope = viewChild<ElementRef<HTMLElement>>('themeScope');
@@ -492,6 +494,11 @@ export class DirectionCellComponent {
       for (const name of themeClasses) if (created) this.renderer.addClass(created.location.nativeElement, name);
 
       onCleanup(() => created?.destroy());
+    });
+
+    effect(() => {
+      const width = this.crop() ? Math.max(0, ...this.ownPart().map((box) => box.width)) : 0;
+      if (width) untracked(() => this.slotWidth.emit(Math.round(width)));
     });
 
     effect((onCleanup) => {

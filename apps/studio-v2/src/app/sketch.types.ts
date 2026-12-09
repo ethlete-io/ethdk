@@ -46,6 +46,8 @@ export type SketchSummary = {
   directions: DirectionSummary[];
   /** The product widths a page sketch is drawn in; empty for every other sketch. */
   widths: { name: string; width: number; height: number }[];
+  /** The product's widths, also for a sketch that is no page. */
+  productWidths: number[];
   /** The width of the container each user of the changed part gives it, null when unmeasured. */
   containers: { user: string; width: number | null }[];
   picked: string | null;

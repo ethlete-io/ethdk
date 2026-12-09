@@ -106,6 +106,7 @@ export type SketchSummary = {
   directions: DirectionSummary[];
   widths: ProductWidth[];
   containers: { user: string; width: number | null }[];
+  productWidths: number[];
   picked: string | null;
   picks: Record<string, string>;
   widthPicks: Record<string, string>;
@@ -384,6 +385,7 @@ const sketchesOf = (
       }),
       widths: showsAPage(designRoot, product, json) ? productWidthsOf(designRoot, product) : [],
       containers: json.change?.containers ?? [],
+      productWidths: productWidthsOf(designRoot, product).map(({ width }) => width),
       picked: json.direction?.variant ?? null,
       picks: roundPicksOf(json),
       widthPicks: json.widthPicks ?? {},
