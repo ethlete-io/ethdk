@@ -96,7 +96,7 @@ const sameEntries = (a: string[], b: string[]) =>
   selector: 'et-direction-cell',
   template: `
     <div class="flex flex-col gap-space-2">
-      <div class="flex items-center gap-space-2">
+      <div [class.min-h-7]="!headless()" class="flex items-center gap-space-2">
         @if (!headless()) {
           <h3
             class="m-0 self-start rounded-full px-space-2 py-0.5 font-ui-medium text-ui-xs text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
