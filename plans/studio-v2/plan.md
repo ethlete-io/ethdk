@@ -86,12 +86,23 @@ copy. The doc session deletes a step here when it is done and starts the next on
 - Look (Flow 04 C, 09.12.): the user grid repeats the user labels in every direction row; one column header would do.
 - Look (Flow 04 D, 09.12.): each user cell shows "gewählt" twice.
 - Suspect flake (Flow 04 D, 09.12.): flow-03 failed once with ENOENT on a `.tmp` file and passed on the rerun.
-- Look (Flow 09 F5, 09.12.): a cell whose import fails shows a generic "Failed to fetch dynamically imported module"
-  and does not name the missing `@design/...` part.
 - Flow 09 rerun F1 (09.12.): lookup said the capsule is missing and named "SDK component or create --parent", but the
   agent drew it inline; only Tom's parent note made it a sub-sketch. A stronger lookup line waits.
 - Refused gate (Flow 09 rerun F2, 09.12.): ready refuses while the picked direction's description is older than a
   discard. Waits for the scope gate; the text fix ships instead.
+- Refused gate (Flow 09 f9r2 F-B, 09.12.): ready refuses a child direction whose tag differs from the one the parent
+  uses. Waits for the scope gate; the text fix (round lines name the tag to keep) ships instead.
+- Flow 09 f9r2 F-A (09.12., Suspect): for "rechts eine Suchkapsel" the agent drew the capsule inline without lookup;
+  the sub-sketch also needs a parent pick first, which the plan's step list does not name.
+- Flow 09 f9r2 O2 (09.12.): right after a discard, lookup still offers "or create --parent"; a catalog hit gives no
+  import line, so the agent greps `node_modules`.
+- Flow 09 fo1 B (09.12.): a discard rewrites or stubs the parent's import of the discarded child, so the parent
+  draws without it at once; today the cell names the missing child until the agent redraws.
+- Look (Flow 06 f5c6r F2, 09.12.): each grid row has two "Notiz zur Richtung" buttons (whole direction and this
+  width); the per-width one could read "Notiz zu <width>".
+- Flow 09 f9fb O5 (09.12., Suspect): `addressed --round 2` said "No open round request" while `wait --once` still
+  listed round 2.
+- Flow 09 f9r2 O3 (09.12.): the harness refuses chained or `sed` agent commands; the agent's working directory drifts.
 
 ## Decided
 
