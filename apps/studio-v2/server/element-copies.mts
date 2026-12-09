@@ -32,7 +32,9 @@ const declarationsOf = (body: string) =>
 const usedClassesOf = (source: string) =>
   new Set(
     templatesOf(source).flatMap((template) => [
-      ...[...template.matchAll(/\sclass\s*=\s*"([^"]*)"/gu)].flatMap(([, value = '']) => value.split(/\s+/u)),
+      ...[...template.matchAll(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)')/gu)].flatMap(([, double, single]) =>
+        (double ?? single ?? '').split(/\s+/u),
+      ),
       ...[...template.matchAll(/\[class\.([\w-]+)\]/gu)].map(([, name = '']) => name),
     ]),
   );

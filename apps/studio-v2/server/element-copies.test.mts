@@ -60,3 +60,20 @@ test('a control restyle whose class no template of the part uses is unused', () 
     [{ part: 'components/gallery', selector: '[et-button].fine' }],
   );
 });
+
+test('a part with a single- or double-quoted template still shows its copies', () => {
+  const quoted = (template: string) =>
+    `@Component({ selector: 'et-x', template: ${template}, styles: \`${CAPS}\` })\nexport class X {}\n`;
+
+  assert.deepEqual(
+    elementCopiesOf([
+      { part: 'elements/label', source: LABEL },
+      { part: 'components/card', source: quoted(`'<p class="caps">Kicker</p>'`) },
+      { part: 'components/hero', source: quoted(`"<p class='caps'>Kicker</p>"`) },
+    ]),
+    [
+      { element: 'elements/label', part: 'components/card', selector: '.caps' },
+      { element: 'elements/label', part: 'components/hero', selector: '.caps' },
+    ],
+  );
+});

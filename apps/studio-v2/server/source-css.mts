@@ -24,9 +24,11 @@ const inlineCssOf = (template: string): string[] => {
 const sourceTokensOf = (source: string) =>
   [
     ...source.matchAll(
-      /(\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)|`((?:\\[\s\S]|[^`\\])*)`|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[\w$]+|\S/gu,
+      /(\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)|`((?:\\[\s\S]|[^`\\])*)`|"((?:\\[\s\S]|[^"\\])*)"|'((?:\\[\s\S]|[^'\\])*)'|[\w$]+|\S/gu,
     ),
-  ].filter((token) => token[1] === undefined);
+  ]
+    .filter((token) => token[1] === undefined)
+    .map((token) => [token[0], undefined, token[2] ?? token[3] ?? token[4]] as const);
 
 /** The inline `template` literals of a component source. */
 export const templatesOf = (source: string): string[] => {
