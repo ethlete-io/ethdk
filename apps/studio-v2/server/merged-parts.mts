@@ -47,7 +47,8 @@ export type MergedPart = {
 
 const EXPORTED_CLASS = /\bexport\s+(default\s+)?class\s+(\w+)/gu;
 const SELECTOR = /\bselector\s*:\s*['"`]([^'"`]+)['"`]/u;
-const INPUT_FIELD = /\breadonly\s+([A-Za-z_$][\w$]*)\s*=\s*(input|model)(\.required)?\s*(?:<([^>]*)>)?\(([^)]*)\)/gu;
+const INPUT_FIELD =
+  /(?:\breadonly\s+|^\s*(?:public\s+|protected\s+)?)([A-Za-z_$][\w$]*)\s*=\s*(input|model)(\.required)?\s*(?:<([^>]*)>)?\(([^)]*)\)/gmu;
 
 const classBodyAt = (source: string, from: number) => {
   const open = source.indexOf('{', from);
@@ -114,6 +115,17 @@ const exportsOf = (source: string, defaultName: string): PartExport[] => {
 };
 
 export const exportsThemes = (source: string) => THEMES_EXPORT.test(source);
+
+/** The signal inputs of the named piece class `piece` that `source` exports; empty when it exports none by that name. */
+export const pieceInputsOf = (source: string, piece: string) =>
+  exportsOf(source, '').find((entry) => !entry.isDefault && entry.name === piece)?.inputs ?? [];
+
+/** The first export a merged user of `part` imports by name from it: the piece the "allein" cell renders. */
+export const usedPieceOf = (designRoot: string, product: string, part: string) =>
+  (mergedPartUsersOf(designRoot, product).get(part) ?? [])
+    .map((user) => join(designRoot, product, user, PART_ENTRY))
+    .filter((entry) => existsSync(entry))
+    .reduce<string | null>((found, entry) => found ?? importedPieceOf(entry, part), null);
 
 /** True when the merged part declares no `switches` export and lists at most one case, so its base case is its only case. */
 export const hasOnlyBaseCase = (designRoot: string, product: string, part: string) => {

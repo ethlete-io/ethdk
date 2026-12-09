@@ -1,4 +1,4 @@
-import { copiedExportsOf, importLineOf, type MergedPart } from './merged-parts.mts';
+import { copiedExportsOf, importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import { hardCodedColoursInCss, sharedStylesInSource, type tokenProblemsInCss } from './source-css.mts';
 
@@ -11,12 +11,14 @@ export type DirectionFacts = {
   templateErrors: string[];
   layout: LayoutEntry[];
   switchFailures: string[];
+  switchKeys: string[];
   tokens: ReturnType<typeof tokenProblemsInCss>;
 };
 
 export type PassFacts = {
   mergedParts: MergedPart[];
   productHasTheme: boolean;
+  piece: string | null;
 };
 
 export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
@@ -67,6 +69,23 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   {
     id: 'switch-failure',
     run: ({ key, switchFailures }) => switchFailures.map((failure) => `Richtung ${key}: Schalter ${failure}`),
+  },
+  {
+    id: 'unset-piece-input',
+    run: ({ key, source, switchKeys }, { piece }) => {
+      const unset = piece
+        ? pieceInputsOf(source, piece)
+            .filter(({ isRequired, name }) => isRequired && !switchKeys.includes(name))
+            .map(({ name }) => name)
+        : [];
+
+      return unset.length
+        ? [
+            `Richtung ${key}: ${piece} braucht ${unset.join(', ')}, kein Schalter setzt es - allein zeigt die Zelle ` +
+              `einen Fehler. Gib ${unset.join(', ')} einen Standardwert oder einen Schalter.`,
+          ]
+        : [];
+    },
   },
   {
     id: 'shared-styles',

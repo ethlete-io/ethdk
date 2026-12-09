@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf } from './merged-parts.mts';
+import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf, usedPieceOf } from './merged-parts.mts';
+import { switchesOfSource } from './page-drawings.mts';
 import { exportsThemes, productThemeEntriesOf, type ThemeVars } from './product-theme.mts';
 import { type DirectionFacts, runReadyChecks } from './ready-checks.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
@@ -22,6 +23,14 @@ export const tokenProblemsOf = (
   theme: ThemeVars | null,
   unchangedLines: ReadonlySet<string> = new Set(),
 ) => tokenProblemsInCss(cssOf(source), theme, unchangedLines);
+
+const switchKeysOf = (source: string) => {
+  try {
+    return Object.keys(switchesOfSource(source) ?? {});
+  } catch {
+    return [];
+  }
+};
 
 const baseSourcesOf = (designRoot: string, product: string, json: SketchJson) => {
   const mergedFileOf = (part: string | undefined) =>
@@ -112,6 +121,7 @@ export const markReady = (options: {
       templateErrors: templateErrors.get(sourceFile) ?? [],
       layout: options.layoutOf(key),
       switchFailures: options.switchFailuresOf(key),
+      switchKeys: switchKeysOf(source),
       tokens: tokenProblemsInCss(
         css,
         productHasTheme || exportsThemes(source) ? options.themeVars : null,
@@ -119,7 +129,11 @@ export const markReady = (options: {
       ),
     };
   });
-  const findings = runReadyChecks(directions, { mergedParts: parts, productHasTheme });
+  const piece =
+    json.change && json.target === json.change.part
+      ? usedPieceOf(options.designRoot, options.product, json.change.part)
+      : null;
+  const findings = runReadyChecks(directions, { mergedParts: parts, productHasTheme, piece });
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 
   if (blocks.length) return { ok: false, reason: blocks.join('\n') };

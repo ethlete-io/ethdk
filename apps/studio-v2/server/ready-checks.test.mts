@@ -11,6 +11,7 @@ const directionOf = (key: string, overrides: Partial<DirectionFacts> = {}): Dire
   templateErrors: [],
   layout: [],
   switchFailures: [],
+  switchKeys: [],
   tokens: { undefinedVars: [], channelVars: [] },
   ...overrides,
 });
@@ -25,7 +26,7 @@ test('the runner lists each direction with its checks in order', () => {
       }),
       directionOf('b', { tokens: { undefinedVars: [], channelVars: ['--et-surface-background'] } }),
     ],
-    { mergedParts: [], productHasTheme: true },
+    { mergedParts: [], productHasTheme: true, piece: null },
   );
 
   assert.deepEqual(
@@ -50,7 +51,7 @@ test('a cut element blocks while shortened or spilling text only hints', () => {
         ],
       }),
     ],
-    { mergedParts: [], productHasTheme: true },
+    { mergedParts: [], productHasTheme: true, piece: null },
   );
 
   assert.deepEqual(findings, [
@@ -60,13 +61,37 @@ test('a cut element blocks while shortened or spilling text only hints', () => {
   ]);
 });
 
+test('a required input of the rendered piece that no switch sets blocks ready, naming the piece, input and fix', () => {
+  const source = [
+    "@Component({ selector: 'et-poster-card', template: '' })",
+    'export class PosterCard {',
+    '  readonly title = input.required<string>();',
+    '  public year = input.required<number>();',
+    "  readonly size = input<'s' | 'l'>('s');",
+    '}',
+  ].join('\n');
+  const findingsOf = (switchKeys: string[], piece: string | null) =>
+    runReadyChecks([directionOf('a', { source, switchKeys })], { mergedParts: [], productHasTheme: true, piece });
+
+  assert.deepEqual(findingsOf(['year'], 'PosterCard'), [
+    {
+      message:
+        'Richtung a: PosterCard braucht title, kein Schalter setzt es - allein zeigt die Zelle einen Fehler. ' +
+        'Gib title einen Standardwert oder einen Schalter.',
+      severity: 'block',
+    },
+  ]);
+  assert.deepEqual(findingsOf(['title', 'year'], 'PosterCard'), []);
+  assert.deepEqual(findingsOf([], null), []);
+});
+
 test('a clean direction passes every check', () => {
-  assert.deepEqual(runReadyChecks([directionOf('a')], { mergedParts: [], productHasTheme: true }), []);
+  assert.deepEqual(runReadyChecks([directionOf('a')], { mergedParts: [], productHasTheme: true, piece: null }), []);
 });
 
 test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 9);
+  assert.equal(ids.length, 10);
 });
