@@ -22,10 +22,13 @@ import { writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 import { productWidthsOf } from './product-widths.mts';
 import type { SketchScope } from '../src/app/sketch.types.ts';
+import type { Recheck } from './sketch-recheck.mts';
 
 export type SketchJson = {
   target?: string;
   status?: string;
+  recheck?: Recheck;
+  checkingFor?: { part: string; at: string };
   createdAt?: string;
   brief?: string;
   /** `widths`: the picks per width a combined round made its one direction from. */

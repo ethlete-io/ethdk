@@ -1204,6 +1204,32 @@ function combinedWorkOutTextOf(label, round, dir, json) {
 }
 
 /**
+ * The adaptation of a ready sketch whose base changed under it: Studio rendered its cases again and some differ.
+ * @param {string} label
+ * @param {string} dir
+ * @param {SketchJson} json
+ */
+function adaptTextOf(label, dir, json) {
+  const recheck = json.recheck;
+  if (json.status !== 'checking' || !recheck || recheck.adaptedAt) return '';
+  if (!recheck.changed.length && !recheck.unresolved.length) return '';
+  const key = mergedDirectionOf(dir, json);
+  if (!key) return '';
+  const cases = [
+    ...(recheck.changed.length ? [`changed cases ${recheck.changed.join(', ')}`] : []),
+    ...(recheck.unresolved.length ? [`cases that no longer render ${recheck.unresolved.join(', ')}`] : []),
+  ].join('; ');
+  const part = json.checkingFor?.part;
+  return (
+    `Base changed ${label}: ${part ? `the user merged a change of ${part}, which` : 'a merged part it'} uses; ` +
+    `Studio rendered it again: ${cases}. Adapt direction ${key} in ${join(dir, key)} so these cases keep the look the ` +
+    `user made ready, on the new base; change nothing else. ${join(dir, `${key}.before`)} keeps the direction as it was ` +
+    `(do not edit it): the user sees before and after per changed case. Then run ready --product ${label.split('/')[0]} ` +
+    `--sketch ${label.split('/').slice(1).join('/')}.`
+  );
+}
+
+/**
  * @param {Map<string, string>} work
  * @param {string} designRoot
  * @param {string} name
@@ -1222,6 +1248,8 @@ async function addSketchWork(work, designRoot, name, sketch) {
     work.set(`host ${label} ${host.entry}`, hostSwapTextOf(label, json.target ?? '', host));
     return;
   }
+  const adaptText = adaptTextOf(label, dir, json);
+  if (adaptText) work.set(`adapt ${label} ${json.recheck?.checkedAt}`, adaptText);
   const request = json.roundRequest;
   if (request) {
     const round = lastRoundOf(json);

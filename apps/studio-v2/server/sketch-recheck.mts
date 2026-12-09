@@ -2,14 +2,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, sketchDirOf, type SketchJson } from './sketch-actions.mts';
 
-export type Recheck = { changed: string[]; unresolved: string[]; checkedAt: string };
+export type Recheck = { changed: string[]; unresolved: string[]; checkedAt: string; adaptedAt?: string };
 
 /** The render fingerprint of each case of a sketch, keyed by case id; null when the case did not render. */
 export type CaseFingerprints = Record<string, string | null>;
 
 export const SKETCH_CASES = 'case-fingerprints.json';
-
-type RecheckedSketchJson = SketchJson & { recheck?: Recheck };
 
 export type CasesReply =
   { kind: 'saved' } | { kind: 'rechecked'; recheck: Recheck } | { kind: 'ignored'; reason: string };
@@ -31,7 +29,8 @@ const recheckOf = (saved: CaseFingerprints, now: CaseFingerprints): Recheck => {
 /**
  * Takes the case fingerprints Studio rendered for a sketch. A ready sketch saves them as its base in case-fingerprints.json.
  * A checking sketch compares them to that base: all equal sets it back to ready, a changed case or one that did not
- * render (or has no saved base) keeps it checking. The result is written to `recheck` in its sketch.json.
+ * render (or has no saved base) keeps it checking. The result is written to `recheck` in its sketch.json. An adapted
+ * sketch keeps its recheck until the user has seen the adaptation.
  */
 export const takeSketchCases = (
   designRoot: string,
@@ -45,7 +44,7 @@ export const takeSketchCases = (
 
   if (!existsSync(file)) return { kind: 'ignored', reason: 'Kein Sketch.' };
 
-  const json = readJson<RecheckedSketchJson>(file);
+  const json = readJson<SketchJson>(file);
 
   if (json.status === 'ready') {
     if (Object.values(fingerprints).some((fingerprint) => fingerprint === null))
@@ -58,6 +57,7 @@ export const takeSketchCases = (
   }
 
   if (json.status !== 'checking') return { kind: 'ignored', reason: 'Der Sketch ist weder bereit noch in Prüfung.' };
+  if (json.recheck?.adaptedAt) return { kind: 'rechecked', recheck: json.recheck };
 
   const saved = existsSync(casesFile) ? readJson<CaseFingerprints>(casesFile) : null;
   const recheck = saved

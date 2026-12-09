@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { tomflixWithGenreChipUsers } from './__fixtures__/tomflix-genre-chip-users.mts';
@@ -97,4 +97,16 @@ test('the same recheck twice leaves sketch.json untouched, so a reload cannot lo
   takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', changed);
 
   assert.equal(readFileSync(join(sketchDirOf(designRoot, 'pages-watchlist'), 'sketch.json'), 'utf8'), first);
+});
+
+test('an adapted sketch keeps its recheck until the user has seen the adaptation', (t) => {
+  const designRoot = checkingWatchlist(t);
+  takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', { ...BASE, 'b-wide': 'chip amber' });
+  const file = join(sketchDirOf(designRoot, 'pages-watchlist'), 'sketch.json');
+  const json = sketchJsonOf(designRoot, 'pages-watchlist');
+  writeFileSync(file, JSON.stringify({ ...json, recheck: { ...json.recheck, adaptedAt: '2026-12-09T12:00:00.000Z' } }));
+
+  takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', BASE);
+
+  assert.equal(sketchJsonOf(designRoot, 'pages-watchlist').status, 'checking');
 });

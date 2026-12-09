@@ -245,7 +245,13 @@ export const markReady = (options: {
 
   if (reasons.length) return { ok: false, reason: reasons.join('\n') };
 
-  options.write(file, JSON.stringify({ ...readJson<SketchJson>(file), status: 'ready' }, null, 2) + '\n');
+  const current = readJson<SketchJson>(file);
+  const marked =
+    current.status === 'checking' && current.recheck
+      ? { ...current, recheck: { ...current.recheck, adaptedAt: new Date().toISOString() } }
+      : { ...current, status: 'ready' };
+
+  options.write(file, JSON.stringify(marked, null, 2) + '\n');
 
   return { ok: true };
 };
