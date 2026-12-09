@@ -164,6 +164,44 @@ test('a case whose id the merged direction lists in its cases.json is its own de
   );
 });
 
+test('a direction that keeps the cases but adds a switch owns no case', async (t) => {
+  const designRoot = tomflixWithCatalog(t);
+  const partDir = join(designRoot, 'tomflix', 'pages', 'catalog');
+  const cases = JSON.stringify([
+    { id: 'one', row: 'r', column: 'rest', interaction: 'rest', theme: { surface: null, color: null }, inputs: {} },
+    { id: 'two', row: 'r', column: 'rest', interaction: 'rest', theme: { surface: null, color: null }, inputs: {} },
+  ]);
+  writeFileSync(join(partDir, 'direction.component.ts'), 'export default class CatalogPage {}\n');
+  writeFileSync(join(partDir, 'cases.json'), cases);
+  withChange(designRoot);
+  const sketchDir = join(designRoot, 'tomflix', 'sketches', sketch);
+  mkdirSync(join(sketchDir, 'a'), { recursive: true });
+  writeFileSync(
+    join(sketchDir, 'a', 'direction.component.ts'),
+    "export const switches = { state: ['rest', 'loading'] } as const;\n",
+  );
+  writeFileSync(join(sketchDir, 'a', 'cases.json'), cases);
+  writeFileSync(
+    join(sketchDir, 'sketch.json'),
+    JSON.stringify({
+      target: 'pages/catalog',
+      status: 'in progress',
+      change: { part: 'pages/catalog', notes: [] },
+      direction: { variant: 'a' },
+    }),
+  );
+
+  const reply = await drawingSortReplyOf(designRoot, 'tomflix', sketch);
+
+  assert.deepEqual(
+    reply.rows.map(({ drawing, destination }) => [drawing.id, destination]),
+    [
+      ['one', null],
+      ['two', null],
+    ],
+  );
+});
+
 const withReadyChangeWithoutNote = (designRoot: string, directions: Record<string, string>) => {
   const partDir = join(designRoot, 'tomflix', 'pages', 'catalog');
   writeFileSync(join(partDir, 'direction.component.ts'), 'export const switches = { a: [1, 2] } as const;\n');

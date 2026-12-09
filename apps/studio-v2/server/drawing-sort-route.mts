@@ -32,13 +32,19 @@ export type DrawingSortReply = {
 
 const isFolderName = (name: string) => /^[\w.-]+$/u.test(name) && !/^\.\.?$/u.test(name);
 
+const switchKeysOf = (entry: string) =>
+  existsSync(entry) ? Object.keys(switchesOfSource(readFileSync(entry, 'utf8')) ?? {}) : [];
+
 const directionOwnTestOf = (
   directionDir: string,
   source: PageDrawingsSource,
+  mergedSwitchKeys: string[],
 ): ((drawing: PageDrawing) => boolean) | undefined => {
   if (source === 'cases') {
     const inventory = join(directionDir, 'cases.json');
     if (!existsSync(inventory)) return undefined;
+    const addsSwitch = switchKeysOf(join(directionDir, DIRECTION_ENTRY)).some((key) => !mergedSwitchKeys.includes(key));
+    if (addsSwitch) return () => false;
     const ids = new Set(readJson<{ id?: string }[]>(inventory).map(({ id }) => id));
     return ({ id }) => ids.has(id);
   }
@@ -58,13 +64,15 @@ const ownTestOf = (
   sketchDir: string,
   json: SketchJson,
   source: PageDrawingsSource,
+  mergedEntry: string,
 ): ((drawing: PageDrawing) => boolean) | undefined => {
+  const mergedSwitchKeys = switchKeysOf(mergedEntry);
   const merged = mergedDirectionOf(sketchDir, json);
   const last = lastRoundOf(json);
   const directions = merged
     ? [merged]
     : directionKeysOf(sketchDir, json).filter((key) => roundOf(json, key) === last && isDrawn(sketchDir, key));
-  const tests = directions.map((key) => directionOwnTestOf(join(sketchDir, key), source));
+  const tests = directions.map((key) => directionOwnTestOf(join(sketchDir, key), source, mergedSwitchKeys));
   if (!tests.length || tests.some((isOwn) => !isOwn)) return undefined;
   return (drawing) => tests.every((isOwn) => isOwn?.(drawing));
 };
@@ -97,7 +105,7 @@ export const drawingSortReplyOf = async (
             listed.drawings,
             readDrawingSort(sketchDir),
             listed.source,
-            ownTestOf(sketchDir, json, listed.source),
+            ownTestOf(sketchDir, json, listed.source, join(designRoot, product, part ?? '', DIRECTION_ENTRY)),
           )
         : [],
   };

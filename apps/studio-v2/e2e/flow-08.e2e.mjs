@@ -386,8 +386,6 @@ try {
       agent('wait', '--once', '--product', product);
       agent('edit', '--product', product, '--part', page);
       assert.equal(readJson(sketchFile(pageSketch)).mode, 'work-out', 'edit works the page change out itself');
-      // A real page change drops the merged cases, otherwise every row stays own (Tom 09.12.).
-      rmSync(join(designRoot, product, 'sketches', pageSketch, 'a', 'cases.json'));
     }
     appendFileSync(
       join(designRoot, product, 'sketches', pageSketch, 'a', 'direction.component.ts'),
