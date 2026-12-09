@@ -55,7 +55,7 @@ blocks nothing; "out" = deleted with v1; "construction" = the v2 generator or ty
 | PART, PRESETS, SCHEMES, HARNESS, LOAD, BASE, IMPORT (85 ms cold) | v1 folder/config shape, missing asset files | 1 (v1 layout), 3 (v2 server writes the layout)  | out; IMPORT's missing-asset part: port (2: broken image) |
 | UPWARD-DEPENDENCY (10 ms)                                        | a layer importing a higher layer            | 3 (the v2 `@design/*` path map could refuse it) | construction: tsconfig paths per layer                   |
 | ORPHAN-PART, UNUSED-EXPORT, UNUSED (3 ms)                        | dead parts and exports                      | 2 (user sees nothing)                           | hint                                                     |
-| TOP-LEVEL-AWAIT (6 ms)                                           | WebKit hang on frame removal                | -                                               | port (2: app hangs)                                      |
+| TOP-LEVEL-AWAIT (6 ms)                                           | WebKit hang on frame removal                | 1, 2 (no v2 case, see Measured hits)            | hint                                                     |
 | FORMAT                                                           | unformatted sketch source                   | 2                                               | out (the server formats on write: construction)          |
 | TYPE-ERROR, NO-TYPE-CHECKER                                      | type errors                                 | -                                               | merged into v2 type error                                |
 
@@ -65,7 +65,7 @@ blocks nothing; "out" = deleted with v1; "construction" = the v2 generator or ty
 | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | HARD-CODED-COLOUR (46 ms), UNDEFINED-TOKEN (15 ms), ACCENT-PRIMARY                                                        | as v2                                                | 6 (duplicate of v2)                                                             | merged into v2 rows                                                                                                                           |
 | CANONICAL-CLASS (13 ms)                                                                                                   | non-canonical Tailwind class                         | 2                                                                               | hint (autofix on write)                                                                                                                       |
-| CLASS-UNDEFINED, UNDEFINED-CLASS, CLASS-GLUED-INTERPOLATION                                                               | class with no CSS                                    | -                                                                               | port as one rule on the Tailwind class facts (2: element unstyled)                                                                            |
+| CLASS-UNDEFINED, UNDEFINED-CLASS, CLASS-GLUED-INTERPOLATION                                                               | class with no CSS                                    | 5 for CLASS-UNDEFINED (18 of 18 false on sdk)                                   | CLASS-UNDEFINED + UNDEFINED-CLASS: fix, then port as one rule on the class facts (2: element unstyled); GLUED: out (no `${}` in v2 templates) |
 | UTILITY-CSS, TOKEN-SELECTOR, SDK-ATTRIBUTE-VALUE (109 ms cold), SDK-PRIVATE-VAR, THEME-CLASS, UNKNOWN-THEME, UNSTYLED-SDK | wrong styling channel, private SDK vars, theme names | 2 for UTILITY-CSS and THEME-CLASS (the CSS works; it is a style rule); others - | SDK-PRIVATE-VAR, UNKNOWN-THEME, UNSTYLED-SDK: port; UTILITY-CSS, THEME-CLASS: hint; TOKEN-SELECTOR, SDK-ATTRIBUTE-VALUE: out (v1 token sheet) |
 | CONTRAST-PAIR                                                                                                             | low text contrast in a drawing                       | -                                                                               | port (render fact)                                                                                                                            |
 
@@ -95,11 +95,47 @@ blocks nothing; "out" = deleted with v1; "construction" = the v2 generator or ty
 | COMMENT, NOTE, STALE-REPLACE (18 ms warm, the slowest warm rule), DIRECT-EDIT-PENDING, PART-REWRITE (38 ms), PART-REPEAT, PARTS-ONLY, PART-UNREVIEWED, SKETCH, SKETCH-BASE-STALE, EDIT-OLD-NOT-DRAWN, EDIT-OLD-NOT-FOUND, COMPARE, IMPLEMENTATION-UNCOMPARED | review records, stale sketches, direct edits | 2 (bookkeeping), 3 (v2 server owns these files)                      | out; COMPARE / IMPLEMENTATION-UNCOMPARED merged into v2 recheck                                                                                         |
 | IMPLEMENTS-MISSING, IMPLEMENTS-SHAPE, IMPLEMENTS-UNLINKED, VIEW-COVERAGE, UNCOVERED-REGION, APP-SPEC, FLOW, PRODUCT-LOGO, INLINE-UI, INLINE-UI-IN-PAGE, PAGE-ANCHORED-DIALOG, PROSE-IN-DRAWING, INLINE-SVG, SVG-ASSET, COMPONENT-COPY                        | app-to-design links, drawing hygiene         | 1 for the app links (needs a configured app); 5 for PROSE-IN-DRAWING | IMPLEMENTS-*, VIEW-COVERAGE: port later with the app link (B-row of its own); COMPONENT-COPY merged into v2 copy; INLINE-SVG, SVG-ASSET: hint; rest out |
 
-Verdicts on false-hit rates (point 5) are from reading the rule, not from measured hits: tomflix has 0 hits on
-every static rule except COMMENT (2).
+## Measured hits (point 5)
 
-Counts: v2 checks 11 (9 stay, 2 become construction). v1 ids 142: about 14 port (as 8 plugins), about 12 merge into
-v2 rows, about 10 become hints, the rest go with v1.
+Run 09.12. Static v1 rules: `design check --product <p> --rules` (0.4-1.4 s per product with startup), rule
+baselines included. v2 static checks: the `sketch-ready.mts` functions over every `direction.component.ts`
+(sketches and merged parts, no unchanged-line baseline), 7-22 ms per product. sdk, studio and studio-lab hold no v2
+direction, so the v2 rows are measured on tomflix: the review copy plus the 12 other tomflix run copies in ~/dev,
+54 unique direction files. Source-level port rules (TOP-LEVEL-AWAIT, `--_et-`, glued `${}` in `class="..."`) also ran
+over those 54 files, because the v1 rules only walk v1 parts and never read a v2 direction.
+
+| Rule                      | sdk | studio | studio-lab | tomflix (54 dirs)                                                   | False hits | Result                                                                                                                                                                                                                                           |
+| ------------------------- | --- | ------ | ---------- | ------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CLASS-UNDEFINED (port)    | 18  | 0      | 0          | 0 (not read)                                                        | 18 of 18   | fix first: it reads every string literal as a class (`'bottom-end'` placement, `'size-sm'` case keys, `'scale-down'`) and ignores the part's own CSS file (`accent-on-light-row`). Port only on class attributes and with the part CSS as a fact |
+| UNDEFINED-CLASS (port)    | 0   | 0      | 0          | 0 (not read)                                                        | -          | port with CLASS-UNDEFINED as one rule                                                                                                                                                                                                            |
+| CLASS-GLUED-INTERPOLATION | 0   | 0      | 0          | 0                                                                   | -          | v2 templates are Angular (no `${}` in `class`): out, not port                                                                                                                                                                                    |
+| SDK-PRIVATE-VAR (port)    | 0   | 0      | 0          | 0                                                                   | -          | port, unproven: 0 hits anywhere                                                                                                                                                                                                                  |
+| TOP-LEVEL-AWAIT (port)    | 0   | 0      | 0          | 0                                                                   | -          | hint: no v2 case (see below)                                                                                                                                                                                                                     |
+| IMPORT, missing asset     | 0   | 0      | 0          | 0 (not read)                                                        | -          | port, unproven                                                                                                                                                                                                                                   |
+| v2 copied merged markup   | -   | -      | -          | 3 (kopfleiste a/b/c copy the `foundations/logo` SVG)                | 0          | stays                                                                                                                                                                                                                                            |
+| v2 shared styles          | -   | -      | -          | 4 (`foundations/colors`, filmkarte a/b/c: `ViewEncapsulation.None`) | 0          | stays; all four were drawn before B1283 (0e518fb8e4)                                                                                                                                                                                             |
+| v2 undefined token        | -   | -      | -          | 5 (`--et-surface-text` x4, `--et-font-family` x1)                   | 0          | stays; `--et-surface-text` is the old name of `--et-surface-color` (core theme-css has no such var)                                                                                                                                              |
+| v2 colour channel var     | -   | -      | -          | 3 (`--et-surface-background`/`-border` as a plain colour)           | 0          | stays                                                                                                                                                                                                                                            |
+| v2 hard-coded colours     | -   | -      | -          | 0                                                                   | -          | stays, unproven on v2 data (hex in a TS array, not CSS, is correctly ignored)                                                                                                                                                                    |
+
+Render rules (FONT-FACE, CONTRAST-PAIR, ACCESSIBLE-NAME, UNKNOWN-THEME, UNSTYLED-SDK) were not run: they need the v1
+render pass (minutes per product) and their port target is the v2 DOM snapshot, not v1 frames. No rule baseline lists
+them. Gate for each: it blocks `ready` only after 0 false hits on tomflix and one v1 product, measured on the
+snapshot when the plugin is built; until then it is a hint.
+
+Finding from the run: 5 merged tomflix parts (film-card, watchlist-button, typography, rating-badge, colors) hold
+defects today's `ready` refuses. The recheck after a merge renders but does not re-run the static checks, so a part
+merged before a check existed keeps the defect. The base system should run every blocking plugin over merged parts
+once when a plugin is added, and list the hits as rows.
+
+TOP-LEVEL-AWAIT has no v2 case: the hang is WebKit removing an iframe while its module evaluates (5bec01b893, v1
+Studio on WebKitGTK). Studio v2 cells run in Electron (Chromium), import the direction module with a vite `import()`
+and use no iframe. A product app does not remove its own frame, and the Angular CLI already refuses top-level await
+with Zone.js at build time. So: hint, not port.
+
+Counts: v2 checks 11 (9 stay, 2 become construction). v1 ids 142: about 12 port (as 7 plugins; CLASS-UNDEFINED
+only after its fix, render ports start as hints until measured), about 12 merge into v2 rows, about 11 become hints,
+the rest go with v1.
 
 ## Proposal: one base system, rules as plugins
 
