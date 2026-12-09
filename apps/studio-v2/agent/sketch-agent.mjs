@@ -1204,7 +1204,8 @@ function addSketchWork(work, designRoot, name, sketch) {
     work.set(
       `mode ${label} change waits ${subParts.waits.join(' ')}`,
       `Change ${label} mode ${json.mode} waits for its open sub-sketches ${subParts.waits.join(', ')}: the user merges ` +
-        'each in Studio, alone, before the page is worked out. Draw nothing in the page until then.',
+        'each in Studio, alone, before the page is worked out. Until then change the page only where a sub-sketch line ' +
+        'asks for its import.',
     );
   } else if (json.change && json.mode && json.status !== 'ready') {
     const keys = directionKeysOf(dir, json);
