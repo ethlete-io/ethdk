@@ -1,4 +1,4 @@
-import { booleanAttribute, Component, input, model, output, signal, ViewEncapsulation } from '@angular/core';
+import { booleanAttribute, Component, input, model, output, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { NoteSummary } from '../sketch.types';
 
@@ -60,11 +60,11 @@ export class NoteBoxComponent {
 
   public open = model(false);
   public externalTrigger = input(false, { transform: booleanAttribute });
-  public save = output<string>();
+  public draft = model('');
 
+  public save = output<string>();
   public start = output();
   public dismiss = output();
-  protected draft = signal('');
 
   protected submit() {
     this.save.emit(this.draft().trim());

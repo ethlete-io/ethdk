@@ -124,7 +124,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 @if (sketch.parent?.ofOpenSketch) {
                   <et-discard-dialog
                     [name]="sketch.target?.split('@')?.[0] ?? sketch.id"
-                    [lastNote]="sketch.lastNote"
+                    [lastNote]="openRoundNotes()[sketch.product + '/' + sketch.id]?.trim() || sketch.lastNote"
                     (discard)="discard(sketch, $event)"
                   />
                 }
@@ -254,6 +254,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                     <et-note-box
                       [notes]="roundNotes(sketch, round.key)"
                       (save)="writeNote(sketch, { round: round.key, text: $event })"
+                      (draftChange)="openRoundNote(sketch, $event)"
                       class="max-w-120"
                       label="Notiz zur Runde"
                     />
@@ -424,6 +425,7 @@ export class AppComponent {
   protected refusal = signal<string | null>(null);
   protected comparedKey = signal<string | null>(null);
   protected skippedOpen = signal<ReadonlySet<string>>(new Set());
+  protected openRoundNotes = signal<Readonly<Record<string, string>>>({});
 
   private sketches = computed(() => (this.design.value()?.sketches ?? []).filter((sketch) => !isOldFormat(sketch)));
   private designParts = computed(() => this.design.value()?.parts ?? []);
@@ -737,6 +739,10 @@ export class AppComponent {
         (child) => child.product === sketch.product && child.parent?.sketch === sketch.id && child.parent.ofOpenSketch,
       )
       .map((child) => child.target?.split('@')[0] ?? child.id);
+  }
+
+  protected openRoundNote(sketch: SketchSummary, text: string) {
+    this.openRoundNotes.update((open) => ({ ...open, [keyOf(sketch)]: text }));
   }
 
   protected roundNotes(sketch: SketchSummary, round: string) {

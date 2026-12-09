@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 
-/** The "Verwerfen" button of a sub-sketch and the dialog that asks for the reason, prefilled with the newest note. */
+/** The "Verwerfen" button of a sub-sketch and the dialog that asks for the reason, prefilled with the open round note, else the newest note. */
 @Component({
   selector: 'et-discard-dialog',
   template: `

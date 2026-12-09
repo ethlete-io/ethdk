@@ -37,6 +37,7 @@ const parentTarget = 'components/catalog-bar';
 const child = 'elements-search-capsule';
 const childTarget = 'elements/search-capsule';
 const notes = ['alle zu laut', 'Ich will gar keine Kapsel, nur eine Lupe.'];
+const openNote = 'ich will gar keine Kapsel';
 
 const parentDirection = (key) => `import { Component } from '@angular/core';
 
@@ -277,12 +278,25 @@ const playFlow = async (page) => {
     `the reason is prefilled with Tom's newest note (${JSON.stringify(await reason.inputValue())})`,
   );
   if (shots) await page.screenshot({ path: `${shots}-dialog.png` });
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+
+  const roundTwo = page.locator('[data-round="r2"]');
+  await roundTwo.getByRole('button', { name: 'Notiz zur Runde' }).click();
+  await roundTwo.locator('[data-note-field]').fill(openNote);
+  await page.locator('[data-discard]').click();
+  await dialog.waitFor({ state: 'visible' });
+  expect(
+    (await reason.inputValue()) === openNote,
+    `the reason is prefilled with Tom's unsaved round note (${JSON.stringify(await reason.inputValue())})`,
+  );
+  if (shots) await page.screenshot({ path: `${shots}-dialog-open-note.png` });
 
   await dialog.locator('[data-discard-confirm]').click();
   await waitFor(() => !existsSync(sketchDir(child)), `the sub-sketch folder ${child} is removed`);
   const discarded = readJson(join(sketchDir(parentSketch), 'sketch.json')).discarded ?? [];
   expect(
-    discarded.length === 1 && discarded[0].name === childTarget && discarded[0].reason === notes[1],
+    discarded.length === 1 && discarded[0].name === childTarget && discarded[0].reason === openNote,
     `the parent's sketch.json records the discard with Tom's reason ${JSON.stringify(discarded)}`,
   );
 
@@ -290,7 +304,7 @@ const playFlow = async (page) => {
   const line = page.locator('[data-discarded]');
   await line.waitFor();
   expect(
-    (await line.innerText()).trim() === `${childTarget} verworfen: ${notes[1]}`,
+    (await line.innerText()).trim() === `${childTarget} verworfen: ${openNote}`,
     `the parent shows the reason line (${(await line.innerText()).trim()})`,
   );
   await waitFor(async () => !(await treeLabels(page)).includes(childTarget), `the tree no longer lists ${childTarget}`);
@@ -304,7 +318,7 @@ const playFlow = async (page) => {
   expect(
     work.status === 0 &&
       !!discardedLine &&
-      discardedLine.includes(JSON.stringify(notes[1])) &&
+      discardedLine.includes(JSON.stringify(openNote)) &&
       discardedLine.includes('Redraw the parent without it') &&
       discardedLine.includes(`lookup --product ${product} <name> before you create a new part.`),
     `wait --once prints the discarded line ${discardedLine ?? work.stdout}`,
