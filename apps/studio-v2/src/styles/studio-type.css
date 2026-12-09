@@ -20,6 +20,14 @@
   line-gap-override: 0%;
 }
 
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url('../fonts/inter-latin-wght-normal.woff2') format('woff2');
+}
+
 :root {
   font-size: 62.5%;
 }

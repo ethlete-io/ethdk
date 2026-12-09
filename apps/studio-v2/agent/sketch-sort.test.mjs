@@ -50,7 +50,10 @@ function catalogProject(t) {
   mkdirSync(pageDir, { recursive: true });
   writeFileSync(join(pageDir, DIRECTION_ENTRY), PAGE);
   writeFileSync(join(pageDir, 'cases.json'), JSON.stringify(casesOf()));
-  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+  writeFileSync(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify({ 'foundations/typography': {}, [part]: { variant: 'a' } }),
+  );
   return { project, sketchDir: sketchDirOf(designRoot, product, sketch) };
 }
 

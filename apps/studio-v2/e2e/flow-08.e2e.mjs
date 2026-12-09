@@ -77,7 +77,11 @@ const seed = (project, designRoot) => {
   }
   writeFileSync(
     join(designRoot, product, 'merged.json'),
-    JSON.stringify(Object.fromEntries(Object.keys(pieces).map((part) => [part, { variant: 'a', decidedBy: 'user' }]))),
+    JSON.stringify(
+      Object.fromEntries(
+        ['foundations/typography', ...Object.keys(pieces)].map((part) => [part, { variant: 'a', decidedBy: 'user' }]),
+      ),
+    ),
   );
   writeFileSync(
     join(designRoot, 'config.json'),

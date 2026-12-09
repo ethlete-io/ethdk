@@ -522,7 +522,7 @@ const checkTree = async (page) => {
           if (box.width > 0 && box.right <= clipRight - 10) text += node.textContent[index];
         }
       }
-      return text.trim();
+      return `${row.dataset.product}: ${text.trim()}`;
     }),
   );
   expect(new Set(visible).size === visible.length, `tree rows read distinct on screen: ${visible.join(' | ')}`);
@@ -643,7 +643,10 @@ const checkThemeColour = async (page) => {
   cpSync(entry, join(themePart, 'direction.component.ts'));
   writeFileSync(
     join(design, 'tomflix', 'merged.json'),
-    JSON.stringify({ 'foundations/palette': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() } }),
+    JSON.stringify({
+      'foundations/typography': { variant: 'a', decidedBy: 'user', at: '2026-12-07T08:00:00.000Z' },
+      'foundations/palette': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
   );
   await page.locator('nav button[aria-label="elements/header"]').click();
   await page.locator('h2', { hasText: 'elements/header' }).waitFor();
@@ -666,6 +669,7 @@ const checkThemeColour = async (page) => {
     };
   });
   expect(!fonts.cell.includes('Studio Sans'), `a product cell gets no Studio UI font: ${fonts.cell}`);
+  expect(fonts.cell.startsWith('Inter'), `a product cell without its own font starts in Inter: ${fonts.cell}`);
   expect(fonts.shell.includes('Studio Sans'), `the Studio shell keeps its UI font: ${fonts.shell}`);
 };
 
@@ -733,8 +737,8 @@ try {
 
   const labels = await page
     .locator('nav li button')
-    .evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')));
-  expect(new Set(labels).size === labels.length, `tree rows are distinct: ${labels.join(' | ')}`);
+    .evaluateAll((rows) => rows.map((row) => `${row.dataset.product}: ${row.getAttribute('aria-label')}`));
+  expect(new Set(labels).size === labels.length, `tree rows are distinct per product: ${labels.join(' | ')}`);
   await checkTree(page);
   if (shots) await page.locator('nav').screenshot({ path: `${shots}-tree.png` });
   await checkAgentCreate(page);

@@ -349,6 +349,12 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   }
 
   const openSketches = openSketchesOf(designRoot, product);
+  if (layer !== 'foundations' && !hasTypography(designRoot, product, openSketches))
+    throw new Error(
+      `${product} has no typography yet: every product sets it first. Run create --product ${product} ` +
+        `--layer foundations --name ${TYPOGRAPHY.split('/')[1]} (family as a web font via the font command, ` +
+        'plus a size and weight scale); its open sketch is enough to go on.',
+    );
   const sameTarget = openSketches.find((open) => open.target === target);
   if (sameTarget)
     throw new Error(
@@ -475,6 +481,20 @@ function noThemeHintOf(designRoot, product) {
         `${exportsLine}; Tom merges it, then tokens appear.`
     : `none available. No merged part exports themes: create ${colors} first and ${exportsLine}; ` +
         'Tom merges it, then tokens appear.';
+}
+
+const TYPOGRAPHY = 'foundations/typography';
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {{ target: string }[]} openSketches
+ */
+function hasTypography(designRoot, product, openSketches) {
+  return (
+    openSketches.some(({ target }) => target === TYPOGRAPHY) ||
+    mergedNamesOf(designRoot, product).some(({ part }) => part === TYPOGRAPHY)
+  );
 }
 
 /**
@@ -807,6 +827,13 @@ async function editPart({ designRoot, product, part }) {
 }
 
 /**
+ * @param {string} part
+ * @param {{ isDefault: boolean }[]} exports
+ */
+const isFoundationsBoard = (part, exports) =>
+  part.startsWith('foundations/') && exports.every(({ isDefault }) => isDefault);
+
+/**
  * @param {string} designRoot
  * @param {string | undefined} product
  * @param {string} [ownPart]
@@ -814,7 +841,7 @@ async function editPart({ designRoot, product, part }) {
 function printMergedParts(designRoot, product, ownPart) {
   const parts = (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
     piecedPartsOf(designRoot, name)
-      .filter(({ part }) => part !== ownPart)
+      .filter(({ part, exports }) => part !== ownPart && !isFoundationsBoard(part, exports))
       .map((part) => ({ product: name, part })),
   );
 

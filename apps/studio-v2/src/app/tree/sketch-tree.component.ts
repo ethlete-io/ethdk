@@ -22,7 +22,7 @@ export type SketchTreeGroup = { label: string; items: SketchTreeItem[] };
           et-tree-row-item
           aria-hidden="true"
         ></div>
-        <ul class="m-0 flex list-none flex-col gap-px p-0">
+        <ul [attr.aria-label]="group.label" class="m-0 flex list-none flex-col gap-px p-0" role="group">
           @for (item of group.items; track item.key) {
             <li class="flex flex-col">
               <button

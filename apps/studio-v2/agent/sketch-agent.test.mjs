@@ -318,6 +318,21 @@ test('create lists the layer and refuses a second open sketch for the same targe
   assert.doesNotMatch(created, /alte-suche/u);
 });
 
+// Tom 09.12.: a product sets its typography before any part that is not a foundation.
+test('create refuses a non-foundations part until the product has a merged or open typography', (t) => {
+  const { project, designRoot } = copyProject(t);
+  rmSync(join(designRoot, product, 'merged.json'));
+  const create = ['create', '--product', product, '--layer', 'components', '--name', 'rating-badge'];
+
+  const refused = run(project, ...create);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /tomflix has no typography yet/u);
+  assert.equal(existsSync(sketchDirOf(designRoot, product, 'components-rating-badge')), false);
+
+  succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'typography');
+  succeeds(project, ...create);
+});
+
 test('create derives the folder and target from layer and name', (t) => {
   const { project } = copyProject(t);
   succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'spacing');
@@ -374,7 +389,7 @@ test('open lists requests and direction or round notes on single lines and filte
 
   const output = succeeds(project, 'open');
   const lines = output.trimEnd().split('\n');
-  assert.equal(lines.length, 6);
+  assert.equal(lines.length, 6, output);
   assert.ok(
     lines.some((line) =>
       line.startsWith(
@@ -2048,7 +2063,10 @@ test('the parent work-out after a discard invites no edit of a board-only part i
   const part = 'components/genre-chip';
   mkdirSync(join(designRoot, product, part), { recursive: true });
   writeFileSync(join(designRoot, product, part, DIRECTION_ENTRY), BOUND_CHIPS_BOARD);
-  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'd' } }));
+  writeFileSync(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify({ 'foundations/typography': {}, [part]: { variant: 'd' } }),
+  );
   const write = writeFileMaking;
   assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
   succeeds(

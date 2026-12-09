@@ -2,10 +2,10 @@
   --et-font-family: var(--font-ui);
 }
 
-/* The product brings its own fonts: inherited, the shell's font would stand in for a font the product never set. */
+/* A product cell never inherits the shell's font: until the product sets its typography, it starts in Inter. */
 [data-direction-root] {
-  --et-font-family: initial;
-  font-family: initial;
+  --et-font-family: 'Inter', sans-serif;
+  font-family: var(--et-font-family);
 }
 
 /* The product renders in [data-sk-frame] with its own SDK sizes: the shell tokens stop there. */
