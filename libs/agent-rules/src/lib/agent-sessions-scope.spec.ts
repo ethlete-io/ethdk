@@ -711,6 +711,34 @@ describe('agent-sessions stop-own', () => {
     expect(isRunning(siblingB)).toBe(true);
   });
 
+  it.skipIf(!hasTmux)('leaves a process in a studio-v2 tmux session the caller did not start', () => {
+    const [claude] = standIn(checkout);
+    const name = `studio-v2-bite-${Math.random().toString(36).slice(2, 8)}`;
+    const file = join(checkout, 'studio.pid');
+    spawnSync('tmux', [
+      'new-session',
+      '-d',
+      '-s',
+      name,
+      '-c',
+      checkout,
+      '-e',
+      `CLAUDE_PID=${claude}`,
+      `sh -c 'sleep 300 & echo $! > ${file}; wait'`,
+    ]);
+    settle();
+    const studio = Number(readFileSync(file, 'utf8').trim());
+    started.push(studio);
+
+    const result = stopOwn(String(claude));
+    settle();
+
+    const survived = isRunning(studio);
+    spawnSync('tmux', ['kill-session', '-t', name]);
+    expect(result.stdout).not.toContain(`${studio} `);
+    expect(survived).toBe(true);
+  });
+
   it('lists without signalling on --dry-run', () => {
     const orphan = sleeper({ CLAUDE_PID: String(deadPid()) }, checkout);
     settle();

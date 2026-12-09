@@ -937,15 +937,36 @@ const ancestorsOf = (pid) => {
   return chain;
 };
 
+const foreignPanePids = (callerSession, callerAncestors) => {
+  const panes = (tmux('list-panes', '-a', '-F', '#{session_name} #{pane_pid}').stdout ?? '')
+    .split('\n')
+    .map((line) => line.split(' '))
+    .filter(([name, pid]) => name && /^\d+$/.test(pid ?? ''));
+  return panes
+    .filter(([name, pid]) => {
+      if (callerAncestors.has(Number(pid))) return false;
+      if (name.startsWith('studio-v2-')) return true;
+      const owner = procEnv(Number(pid))?.CLAUDE_PID;
+      if (!owner) return true;
+      if (owner === callerSession) return false;
+      const ownerStart = procStart(Number(owner));
+      return !(Number.isNaN(ownerStart) || ownerStart > procStart(Number(pid)));
+    })
+    .map(([, pid]) => Number(pid));
+};
+
 const stopSelection = () => {
   const callerSession = process.env.CLAUDE_PID;
   const callerAgent = process.env.ET_AGENT_ID ?? '';
-  const protectedPids = new Set([process.pid, ...ancestorsOf(process.pid)]);
+  const callerAncestors = ancestorsOf(process.pid);
+  const protectedPids = new Set([process.pid, ...callerAncestors]);
+  const foreignPanes = foreignPanePids(callerSession, callerAncestors);
   const uid = String(process.getuid());
   const pids = readdirSync('/proc')
     .filter((entry) => /^\d+$/.test(entry))
     .map(Number)
-    .filter((pid) => !protectedPids.has(pid));
+    .filter((pid) => !protectedPids.has(pid))
+    .filter((pid) => !foreignPanes.includes(pid) && !foreignPanes.some((pane) => ancestorsOf(pid).has(pane)));
   const describe = (pid, reason) => ({
     pid,
     reason,
