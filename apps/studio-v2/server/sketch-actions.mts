@@ -587,7 +587,11 @@ export const startRound = (options: {
       ? sources.length
       : Math.max(sources.length, lastRoundSize, holdsRoundNote ? minRoundDirections : 0);
 
-  if (free.length < count) return refuse('Dieser Sketch hat keinen Platz für weitere Richtungen.');
+  if (free.length < count)
+    return refuse(
+      'Dieser Sketch hat keine Buchstaben für weitere Richtungen: eine Richtung wählen und nach ready mergen; ' +
+        'eine Notiz am gemergten Teil startet einen neuen Sketch.',
+    );
 
   const added = Array.from({ length: count }, (_, index) => ({
     source: sources[index % sources.length] as string,

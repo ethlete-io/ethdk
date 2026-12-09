@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import {
   designRootOf,
   emptyDirectionSource,
+  notesDirOf,
+  notesOf,
   readJson,
   type SketchJson,
   sketchDirOf,
@@ -62,4 +64,27 @@ test('a direction note stays one to one', (context) => {
   const added = Object.keys(json.variantInfo ?? {}).filter((key) => json.variantInfo?.[key]?.round === 'r2');
 
   assert.deepEqual(added, ['b']);
+});
+
+test('a round past the last free letter names the way out', (context) => {
+  const { designRoot, dir } = singleDirectionSketch(context);
+  const results = Array.from({ length: 9 }, (_, index) => {
+    const result = startRound({ designRoot, product, sketch, note: `runde ${index + 2}`, write });
+    const json = readJson<SketchJson>(join(dir, 'sketch.json'));
+
+    write(join(dir, 'sketch.json'), JSON.stringify({ ...json, roundRequest: undefined }));
+    for (const { id, note } of notesOf(designRoot, product)) {
+      const addressed = { by: 'agent', reason: 'round', addressedAt: new Date().toISOString() };
+
+      write(join(notesDirOf(designRoot, product), `${id}.json`), JSON.stringify({ ...note, addressed }));
+    }
+
+    return result;
+  });
+
+  assert.deepEqual(results.slice(0, 8), Array(8).fill({ ok: true }));
+  assert.match(
+    results[8]?.ok === false ? results[8].reason : '',
+    /mergen; eine Notiz am gemergten Teil startet einen neuen Sketch/u,
+  );
 });
