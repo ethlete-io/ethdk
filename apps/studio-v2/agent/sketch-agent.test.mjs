@@ -1630,6 +1630,37 @@ test('a pick and a note for product sdk land under the SDK design root, not the 
   assert.ok(!existsSync(join(designRoot, 'sdk')));
 });
 
+test('a note written in the phone cell of direction b keeps its width, and wait lists it at phone', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  const { createServer } = await import('vite');
+  const { sketchStore } = await import('../server/sketch-store.mts');
+  const server = await createServer({
+    configFile: false,
+    logLevel: 'silent',
+    root: project,
+    plugins: [sketchStore(project)],
+    server: { port: 7437, host: '127.0.0.1' },
+  });
+  t.after(() => server.close());
+  await server.listen();
+  const body = { product, sketch, direction: 'b', width: 'phone', text: 'Kopf schmaler.' };
+  const posted = await fetch(new URL('api/note', server.resolvedUrls?.local[0]), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }).then((res) => res.json());
+  assert.deepEqual(posted, { ok: true });
+
+  const [written] = notesOf(designRoot, product);
+  assert.equal(written?.note.width, 'phone');
+  const listed = run(project, 'wait', '--once');
+  assert.ok(
+    listed.stdout.includes(
+      `Note tomflix/${sketch} r1 ${written?.id} direction b at phone folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'b')} "Kopf schmaler."`,
+    ),
+    listed.stdout,
+  );
+});
+
 test('an et- name in plain TypeScript text is no SDK use: only templates count', async (t) => {
   const { designRoot, part } = seedSdkPart(t);
   const { sdkComponentsOf } = await import('./part-lookup.mjs');
@@ -1907,15 +1938,23 @@ test('an after direction importing @design-sdk/components/<name> resolves in vit
   assert.deepEqual([...typeErrorsOf([after])], []);
 });
 
+const BOUND_CHIPS_BOARD = `import { Component, signal } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-tomflix-components-genre-chip-d',
+  template: \`@for (genre of ['Drama']; track genre) {<button class="chip" (click)="selected.set(genre)">{{ genre }}</button>}\`,
+})
+export default class DirectionComponent {
+  readonly selected = signal('');
+}
+`;
+
 test('a merged board that binds component state points to an edit of it, never a sub-sketch', (t) => {
   const { project, designRoot } = copyProject(t);
   const part = 'components/genre-chip';
   const partDir = join(designRoot, product, part);
   mkdirSync(partDir, { recursive: true });
-  cpSync(
-    fileURLToPath(new URL('../server/__fixtures__/tomflix-genre-chip/direction.component.ts.txt', import.meta.url)),
-    join(partDir, DIRECTION_ENTRY),
-  );
+  writeFileSync(join(partDir, DIRECTION_ENTRY), BOUND_CHIPS_BOARD);
   writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'd' } }));
 
   const lookup = run(project, 'lookup', '--product', product, 'genre-chip').stdout;
@@ -1980,10 +2019,7 @@ test('the parent work-out after a discard invites no edit of a board-only part i
   const { project, designRoot } = copyProject(t);
   const part = 'components/genre-chip';
   mkdirSync(join(designRoot, product, part), { recursive: true });
-  cpSync(
-    fileURLToPath(new URL('../server/__fixtures__/tomflix-genre-chip/direction.component.ts.txt', import.meta.url)),
-    join(designRoot, product, part, DIRECTION_ENTRY),
-  );
+  writeFileSync(join(designRoot, product, part, DIRECTION_ENTRY), BOUND_CHIPS_BOARD);
   writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'd' } }));
   const write = writeFileMaking;
   assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
