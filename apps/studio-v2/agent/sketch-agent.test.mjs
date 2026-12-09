@@ -1254,6 +1254,28 @@ export default class DirectionComponent {}
   assert.doesNotMatch(work, /cut it down/u);
 });
 
+test('a sub-sketch of a parent that sets encapsulation inline passes ready without edits', (t) => {
+  const { project, designRoot } = copyProject(t);
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write: writeFileMaking }), {
+    ok: true,
+  });
+  const parentEntry = join(sketchDirOf(designRoot, product, sketch), 'b', DIRECTION_ENTRY);
+  const parentSource = readFileSync(parentEntry, 'utf8');
+  const inline = parentSource.replace(/@Component\(\{/u, '@Component({ encapsulation: ViewEncapsulation.None,');
+  assert.notEqual(inline, parentSource);
+  writeFileSync(parentEntry, inline.replace(/import\s*\{/u, 'import { ViewEncapsulation,'));
+
+  succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'play-button', '--parent', sketch);
+  const child = join(sketchDirOf(designRoot, product, 'elements-play-button'), 'a', DIRECTION_ENTRY);
+  assert.doesNotMatch(readFileSync(child, 'utf8').replace(/^import[^;]*;/gmu, ''), /ncapsulation/u);
+  succeeds(
+    project,
+    ...['describe', '--product', product, '--sketch', 'elements-play-button', '--direction', 'a'],
+    ...['--description', 'Idee', '--cost', 'wenig'],
+  );
+  succeeds(project, 'ready', '--product', product, '--sketch', 'elements-play-button');
+});
+
 test('wait hands out the parent import swap first and the sub-sketch work once the parent imports it', (t) => {
   const { project, designRoot } = copyProject(t);
   const write = writeFileMaking;

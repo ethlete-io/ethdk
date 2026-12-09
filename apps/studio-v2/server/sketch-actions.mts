@@ -216,7 +216,9 @@ export const subSketchDirectionSource = (
 
   if (!look.selector) return emptyDirectionSource(selector, look.styles);
 
-  const encapsulation = /^[ \t]*encapsulation\s*:\s*ViewEncapsulation\.(\w+)\s*,?[ \t]*\r?\n/mu.exec(look.source);
+  const encapsulation =
+    /^[ \t]*encapsulation\s*:\s*ViewEncapsulation\.(\w+)\s*,?[ \t]*\r?\n/mu.exec(look.source) ??
+    /[ \t]*\bencapsulation\s*:\s*ViewEncapsulation\.(\w+)\s*,?/u.exec(look.source);
   const shared = !!encapsulation && encapsulation[1] !== 'Emulated';
   const source = encapsulation ? look.source.replace(encapsulation[0], '') : look.source;
   const ownSelector = new RegExp(`(?<![\\w-])${look.selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\w-])`, 'gu');
