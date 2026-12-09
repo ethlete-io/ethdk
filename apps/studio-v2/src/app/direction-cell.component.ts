@@ -148,7 +148,7 @@ const sameEntries = (a: string[], b: string[]) =>
       [style.container-type]="frameWidth() === null ? null : 'inline-size'"
       [style.width.px]="frameWidth()"
       [style.min-height.px]="frameHeight()"
-      class="relative self-start bg-et-surface-background"
+      class="relative contain-layout self-start bg-et-surface-background"
       data-sk-frame
     >
       @if (!renderable()) {
