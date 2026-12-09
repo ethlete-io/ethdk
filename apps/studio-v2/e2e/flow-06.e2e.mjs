@@ -1,19 +1,32 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
+import { chromium, expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { containerWidthsOf } from '../server/container-widths.mts';
-import { designRootOf, partHashOf } from '../server/sketch-actions.mts';
+import { designRootOf, notesOf, partHashOf, readJson, sketchDirOf } from '../server/sketch-actions.mts';
 
 const widthsCase = 'each user of a merged part gives the width of the container it lives in';
+const gridCase = 'an edited shared part draws each direction in every container width, a note keeps its width';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && values.case !== widthsCase) throw new Error(`Unknown Flow 06 case: ${values.case}`);
+if (values.case && ![widthsCase, gridCase].includes(values.case))
+  throw new Error(`Unknown Flow 06 case: ${values.case}`);
+const runs = (name) => !values.case || values.case === name;
 
 const product = 'tomflix';
 const part = 'components/film-card';
+const sketch = 'components-film-card';
+const note = 'In der Leiste nur Titel und Wertung.';
+const expectedWidths = [
+  { user: 'components/film-hero', width: 960 },
+  { user: 'components/film-rail', width: 320 },
+  { user: 'components/film-teaser', width: null },
+];
+const byUser = (widths) => [...widths].sort((a, b) => a.user.localeCompare(b.user));
 const hosts = {
   'components/film-hero': '<section><h1>Im Fokus</h1><div style="width: 960px"><et-test-film-card /></div></section>',
   'components/film-rail': '<section><h2>Neu</h2><div style="width: 320px"><et-test-film-card /></div></section>',
@@ -64,31 +77,88 @@ export default class HostBoard {
   writeFileSync(join(sdk, 'fesm2022', 'ethlete-components.mjs'), '');
 };
 
+const playGrid = async (page, base, project, designRoot) => {
+  await page.goto(base);
+  await page.locator(`nav button[aria-label^="${part} · "]`).click();
+  await page.locator('[data-merged]').waitFor();
+
+  const { stdout: edited } = await promisify(execFile)(
+    process.execPath,
+    [
+      fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url)),
+      'edit',
+      '--product',
+      product,
+      '--part',
+      part,
+    ],
+    { cwd: project, encoding: 'utf8' },
+  );
+  assert.match(edited, /Container widths: .*components\/film-rail 320 px/u, edited);
+  const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  assert.deepEqual(byUser(readJson(sketchFile).change.containers), expectedWidths, 'edit stores the container widths');
+
+  await page.locator('[data-open-change]').click();
+  await page.locator('[data-change]').getByRole('button', { name: 'Erst 3 Richtungen' }).click();
+  await expect.poll(() => readJson(sketchFile).mode).toBe('three-directions');
+
+  const grid = page.locator('[data-round-grid]');
+  await expect(grid.locator('[data-grid-col]'), 'one header row, one column per container width').toHaveText([
+    'components/film-rail 320 px',
+    'components/film-hero 960 px',
+    'components/film-teaser unknown',
+  ]);
+  await expect(grid.locator('[data-grid-row]'), 'one row per direction').toHaveCount(3);
+  for (const key of ['a', 'b', 'c'])
+    for (const width of [320, 960]) {
+      const frame = grid.locator(`[data-grid-row="${key}"] et-direction-cell[data-width="${width}px"] [data-sk-frame]`);
+      await frame.locator('article').waitFor();
+      const box = await frame.boundingBox();
+      assert.equal(Math.round(box?.width ?? 0), width, `${key} at ${width} px: the frame is ${width} px wide`);
+    }
+
+  const railB = grid.locator('[data-grid-row="b"] et-direction-cell[data-width="320px"]');
+  await railB.getByRole('button', { name: 'Notiz zur Richtung' }).click();
+  await railB.locator('[data-note-field]').fill(note);
+  await railB.getByRole('button', { name: 'Notiz speichern' }).click();
+  await expect(railB.locator('[data-note]'), 'the note shows in (b, 320 px)').toHaveText(note);
+  await expect(grid.locator('[data-note]'), 'the note shows in no other cell or row').toHaveCount(1);
+  assert.equal(notesOf(designRoot, product).find((entry) => entry.note.text === note)?.note.width, '320px');
+};
+
 process.env['STUDIO_V2_SDK'] = '';
 process.env['STUDIO_V2_WATCH'] = 'project';
-const project = mkdtempSync(join(tmpdir(), 'studio-v2-flow06-'));
-const designRoot = designRootOf(project);
-let server;
+const browser = runs(gridCase) ? await chromium.launch() : null;
 try {
-  seed(designRoot, project);
-  process.env['STUDIO_V2_PROJECT'] = project;
-  server = await createServer({
-    configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
-    server: { host: '127.0.0.1', port: 0 },
-  });
-  await server.listen();
+  for (const name of [widthsCase, gridCase].filter(runs)) {
+    const project = mkdtempSync(join(tmpdir(), 'studio-v2-flow06-'));
+    const designRoot = designRootOf(project);
+    let server;
+    try {
+      seed(designRoot, project);
+      process.env['STUDIO_V2_PROJECT'] = project;
+      server = await createServer({
+        configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
+        server: { host: '127.0.0.1', port: 0 },
+      });
+      await server.listen();
 
-  const widths = await containerWidthsOf(designRoot, product, part);
-  assert.deepEqual(
-    [...widths].sort((a, b) => a.user.localeCompare(b.user)),
-    [
-      { user: 'components/film-hero', width: 960 },
-      { user: 'components/film-rail', width: 320 },
-      { user: 'components/film-teaser', width: null },
-    ],
-  );
-  console.log(`PASS ${widthsCase}`);
+      if (name === widthsCase)
+        assert.deepEqual(byUser(await containerWidthsOf(designRoot, product, part)), expectedWidths);
+      else {
+        const page = await browser.newPage({ viewport: { width: 2400, height: 1200 }, locale: 'de-DE' });
+        const errors = [];
+        page.on('pageerror', (error) => errors.push(String(error)));
+        await playGrid(page, `http://127.0.0.1:${server.httpServer.address().port}/`, project, designRoot);
+        assert.deepEqual(errors, []);
+        await page.close();
+      }
+      console.log(`PASS ${name}`);
+    } finally {
+      await server?.close();
+      rmSync(project, { recursive: true, force: true });
+    }
+  }
 } finally {
-  await server?.close();
-  rmSync(project, { recursive: true, force: true });
+  await browser?.close();
 }
