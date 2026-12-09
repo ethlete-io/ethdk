@@ -183,3 +183,12 @@ test('drop-restyles removes the unused [et-button].fine rules and their states',
   assert.doesNotMatch(source, /\.fine/u);
   assert.match(source, /\.caps \{/u);
 });
+
+test('a part held by an open change stays out of the next change', (t) => {
+  const { run } = seedCopies(t);
+  assert.equal(run('use-element', '--product', 'app-a', '--element', 'elements/label').status, 0);
+
+  const dropped = run('drop-restyles', '--product', 'app-a');
+  assert.notEqual(dropped.status, 0);
+  assert.match(dropped.stderr, /Finish the open sketch of components\/hero first/u);
+});

@@ -939,10 +939,20 @@ async function sdkChange({ designRoot, project, product, part, component }) {
 function createPartsChange({ designRoot, product, sketch, parts, transform }) {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   if (existsSync(sketchDir)) throw new Error(`Sketch ${product}/${sketch} already exists: finish it first.`);
-  const open = parts.filter((part) => openSketchesOf(designRoot, product).some(({ target }) => target === part));
-  if (open.length) throw new Error(`Finish the open sketch of ${open.join(', ')} first.`);
+  const changedPartsOf = (/** @type {string} */ open) => {
+    const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, open), 'sketch.json')));
+    return json.change?.parts?.map((entry) => entry.part) ?? [];
+  };
+  const openTargets = new Set(
+    openSketchesOf(designRoot, product).flatMap((entry) => [entry.target, ...changedPartsOf(entry.sketch)]),
+  );
+  const open = parts.filter((part) => openTargets.has(part));
+  const free = parts.filter((part) => !openTargets.has(part));
+  if (!free.length) throw new Error(`Finish the open sketch of ${open.join(', ')} first.`);
+  if (open.length)
+    console.log(`Left out, each has an open sketch: ${open.join(', ')}. Finish it, then run this command again.`);
 
-  const changed = parts.map((part, index) => ({ part, direction: String.fromCharCode(97 + index) }));
+  const changed = free.map((part, index) => ({ part, direction: String.fromCharCode(97 + index) }));
   for (const { part, direction } of changed) {
     cpSync(join(designRoot, product, part), join(sketchDir, direction), { recursive: true });
     const entry = join(sketchDir, direction, DIRECTION_ENTRY);
