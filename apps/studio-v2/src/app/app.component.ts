@@ -111,7 +111,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ sketch.target ?? sketch.id }}</h2>
                 @let widthPicks = widthPicksOf(sketch);
                 <button
-                  [disabled]="!sketch.notes.length || (widthPicks.length && !widthPicks.every((entry) => entry.key))"
+                  [disabled]="!sketch.notes.length || (widthPicks.length > 0 && !widthPicks.every((entry) => entry.key))"
                   (click)="startRound(sketch)"
                   et-button
                   type="button"
