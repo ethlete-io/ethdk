@@ -27,14 +27,32 @@ const expectedWidths = [
   { user: 'components/film-rail', width: 320 },
   { user: 'components/film-teaser', width: null },
 ];
+const pageUser = 'pages/film-page';
+const expectedPageWidths = [
+  { user: pageUser, width: 390 },
+  { user: pageUser, width: 480 },
+];
 const byUser = (widths) => [...widths].sort((a, b) => a.user.localeCompare(b.user));
 const hosts = {
   'components/film-hero': '<section><h1>Im Fokus</h1><div style="width: 960px"><et-test-film-card /></div></section>',
-  'components/film-rail': '<section><h2>Neu</h2><div style="width: 320px"><et-test-film-card /></div></section>',
+  'components/film-rail':
+    '<section><h2>Neu</h2><div style="width: 320px"><div style="display: flex"><div style="flex-shrink: 0"><et-test-film-card /></div></div></div></section>',
   'components/film-teaser': '<section><p>Bald</p>@if (shown) {<et-test-film-card />}</section>',
 };
 
-const seed = (designRoot, project) => {
+const pageSource = `import { Component } from '@angular/core';
+import { FilmCard } from '@design/${part}';
+
+@Component({
+  selector: 'et-test-film-page',
+  imports: [FilmCard],
+  template: '<main><div class="slot"><et-test-film-card /></div></main>',
+  styles: '.slot { display: block } @media (min-width: 1000px) { .slot { width: 480px } }',
+})
+export default class FilmPage {}
+`;
+
+const seed = (designRoot, project, { withPage = false } = {}) => {
   const merged = {};
   const write = (name, source) => {
     const dir = join(designRoot, product, name);
@@ -66,6 +84,7 @@ export default class HostBoard {
 }
 `,
     );
+  if (withPage) write(pageUser, pageSource);
 
   writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify(merged, null, 2));
   writeFileSync(
@@ -168,7 +187,7 @@ try {
     let server;
     try {
       if (name === unsizedCase) seedUnsizedUsers(designRoot, project);
-      else seed(designRoot, project);
+      else seed(designRoot, project, { withPage: name === widthsCase });
       process.env['STUDIO_V2_PROJECT'] = project;
       server = await createServer({
         configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
@@ -177,7 +196,11 @@ try {
       await server.listen();
 
       if (name === widthsCase)
-        assert.deepEqual(byUser(await containerWidthsOf(designRoot, product, part)), expectedWidths);
+        assert.deepEqual(
+          byUser(await containerWidthsOf(designRoot, product, part)),
+          byUser([...expectedWidths, ...expectedPageWidths]),
+          'a page user is measured at each product width, a content-sized wrapper is no container',
+        );
       else if (name === unsizedCase)
         assert.deepEqual(byUser(await containerWidthsOf(designRoot, product, 'components/rating-badge')), [
           { user: 'components/film-card', width: null },

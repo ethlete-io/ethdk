@@ -30,7 +30,6 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - F15 long merged names are cut in the tree.
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - Studio reads the URL hash only at load, so a pasted link or back/forward in an open tab does not switch the view (found via flow-07 playAxes, 09.12.).
-- containerWidthsOf measures a user in the 529px preview cell in one frame, not at the user's case widths: a @media/@container switch above ~926px would be missed (09.12., rating-badge 237px). It also takes a content-sized wrapper (`.catalog-film-badge`, flex-shrink:0) as the container, so a bigger badge is drawn wrapped at 237px, which never happens in the real catalog (f8r5-05).
 - An edit sketch of a part without cases.json lists its synthetic "base" drawing as "nicht einsortiert"; builder suggests it sorts itself to "Grundfall" (f8r5-02).
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente"; suspect: the inner elements of `et-button` count as clipped.
 - `wait` lists the merged parts twice for a worked parent (c65e532416).
