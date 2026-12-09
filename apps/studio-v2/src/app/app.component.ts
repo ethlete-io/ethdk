@@ -12,6 +12,7 @@ import { NoteBoxComponent } from './notes/note-box.component';
 import { PartCaseNoteBody, PartCasesReply, PartCatalogueReply, PartTheme } from './part-cases.types';
 import { PartMatrixComponent } from './part-matrix.component';
 import { ProgressLineComponent } from './progress/progress-line.component';
+import { ScopeGridComponent } from './scope-grid.component';
 import { ShellMainComponent } from './shell/shell-main.component';
 import { DiscardDialogComponent } from './sketch/discard-dialog.component';
 import { DesignSummary, DirectionSummary, NotePoint, PartSummary, SketchSummary } from './sketch.types';
@@ -217,6 +218,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   }
                 </div>
               }
+              @if (sketch.scope; as scope) {
+                <p class="m-0 text-ui-sm text-et-surface-text-muted" data-scope>
+                  Notiz {{ scope.note }} · Fall {{ scope.caseId }}
+                </p>
+              }
               <et-progress-line [steps]="progressOf(sketch)" />
               @if (refusal()) {
                 <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
@@ -261,7 +267,16 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   </div>
                   @let skipped = unchosenDirections(sketch, round.key);
                   @let grid = roundGridOf(sketch, round.key);
-                  @if (grid) {
+                  @if (sketch.scope; as scope) {
+                    <et-scope-grid
+                      [scope]="scope"
+                      [directions]="roundDirections(sketch, round.key)"
+                      [sketchKey]="sketch.product + '/' + sketch.id"
+                      [picked]="sketch.picks[round.key] ?? null"
+                      [pickable]="last"
+                      (choose)="pick(sketch, $event)"
+                    />
+                  } @else if (grid) {
                     <et-direction-grid
                       [directions]="grid.directions"
                       [columns]="grid.columns"
@@ -411,6 +426,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
     NoteBoxComponent,
     PartMatrixComponent,
     ProgressLineComponent,
+    ScopeGridComponent,
     ShellMainComponent,
     SketchTreeComponent,
     StudioLogoComponent,
@@ -787,6 +803,10 @@ export class AppComponent {
     return sketch.widths.length > 1 && !this.changeBefore(sketch)
       ? { directions, columns: widthColumnsOf(sketch.widths) }
       : null;
+  }
+
+  protected roundDirections(sketch: SketchSummary, round: string) {
+    return sketch.directions.filter((direction) => direction.round === round);
   }
 
   protected directionNotes(sketch: SketchSummary, direction: string) {
