@@ -1005,6 +1005,11 @@ export default class BadgeComponent {
     frames.every(({ named, drawn }) => named > 0 && Math.round(drawn) === named),
     `a merged part shows its page user at a product width: ${JSON.stringify(frames)}`,
   );
+  const userHeads = await users.locator('[data-sk-head-name]').allTextContents();
+  expect(
+    userHeads.every((head) => !head.includes('pages/start')),
+    `an opened user crop does not repeat the pressed user button: ${JSON.stringify(userHeads)}`,
+  );
   await users.locator('[data-own-part]').first().waitFor();
   const crops = await users.evaluateAll((cells) =>
     cells.map((cell) => {
