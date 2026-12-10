@@ -806,6 +806,14 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     const writeEditorTsconfigs = () => {
       for (const dir of productDirs()) writeEditorTsconfig(dir);
     };
+    // A design file caught mid-write by another process does not parse; its next change event reads it again.
+    const skipMidWrite = (work: () => void) => {
+      try {
+        work();
+      } catch {
+        return;
+      }
+    };
 
     writeEditorTsconfigs();
 
@@ -813,7 +821,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       if (pending) clearTimeout(pending);
       pending = setTimeout(() => {
         pending = null;
-        writeEditorTsconfigs();
+        skipMidWrite(writeEditorTsconfigs);
         for (const res of listeners) res.write('data: changed\n\n');
       }, 50);
     };
@@ -836,9 +844,11 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     server.watcher.add([designRoot, ...(sdkDesignRoot ? [join(sdkDesignRoot, SDK_PRODUCT)] : [])]);
     reportLateWrites(server.watcher, isDesignFile);
 
+    const settle = (designRoot: string, product: string, sketch: string) =>
+      skipMidWrite(() => settleBaseCaseChange({ designRoot, product, sketch, write }));
+
     const settleChanges = (root: string, product: string) => {
-      for (const id of sketchIdsOf(root, product))
-        settleBaseCaseChange({ designRoot: root, product, sketch: id, write });
+      for (const id of sketchIdsOf(root, product)) settle(root, product, id);
     };
 
     for (const product of subdirectories(designRoot)) settleChanges(designRoot, product);
@@ -847,8 +857,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       const match = /([^\\/]+)[\\/]sketches[\\/]([^\\/]+)[\\/]sketch\.json$/u.exec(file);
       const root = isSdkFile(file) ? sdkDesignRoot : designRoot;
 
-      if (match?.[1] && match[2] && root)
-        settleBaseCaseChange({ designRoot: root, product: match[1], sketch: match[2], write });
+      if (match?.[1] && match[2] && root) settle(root, match[1], match[2]);
     };
 
     let queue = Promise.resolve();
