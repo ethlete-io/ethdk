@@ -128,7 +128,7 @@ test('an et-input bound to a date type names the lookup for a date field', () =>
   assert.match(finding?.message ?? '', /et-input nimmt nur Texttypen .* lookup date/u);
 });
 
-test('a repeated plain block that is no piece is a sub-sketch candidate hint', () => {
+test('one candidate hint groups directions and skips classes confined to a non-page piece', () => {
   const source = [
     '@Component({',
     "  selector: 'et-direction',",
@@ -145,8 +145,16 @@ test('a repeated plain block that is no piece is a sub-sketch candidate hint', (
     '})',
     'export default class Direction {}',
   ].join('\n');
-  const messagesOf = (subSketch: { sketch: string; isPage: boolean; known: ReadonlySet<string> } | null) =>
-    runReadyChecks([directionOf('a', { source })], {
+  const pieceOf = (name: string, template: string) =>
+    `@Component({ template: \`<div class="${name}">${template}</div>\` }) export class ${name} {}`;
+  const blockOf = (name: string) => `<div class="${name}"><b>1</b><span>a</span></div>`;
+  const pieces = [
+    pieceOf('First', blockOf('own') + blockOf('own') + blockOf('shared')),
+    pieceOf('Second', blockOf('shared')),
+    `@Component({ template: \`@for (x of xs; track x) { ${blockOf('loop')} }\` }) export class Third {}`,
+  ].join('\n');
+  const messagesOf = (subSketch: { isPage: boolean; known: ReadonlySet<string> } | null) =>
+    runReadyChecks([directionOf('a', { source: source + pieces }), directionOf('b', { source })], {
       mergedParts: [],
       productHasSpacing: true,
       productHasTheme: true,
@@ -154,15 +162,11 @@ test('a repeated plain block that is no piece is a sub-sketch candidate hint', (
       subSketch,
     }).map(({ message, severity }) => `${severity}: ${message}`);
 
-  assert.deepEqual(messagesOf({ sketch: 'pages-start', isPage: true, known: new Set(['stat']) }), [
-    'hint: Richtung a: .film-tile wiederholt sich (@for) und ist kein Stück - Kandidat für eine Unterskizze: ' +
-      'nimm <elements|components>/film-tile in ready --blocks auf.',
+  assert.deepEqual(messagesOf({ isPage: true, known: new Set(['stat']) }), [
+    'hint: Kandidaten für Unterskizzen: .film-tile (a, b), .own (a), .shared (a), .loop (a)',
   ]);
-  assert.deepEqual(messagesOf({ sketch: 'components-hero', isPage: false, known: new Set() }), [
-    'hint: Richtung a: .film-tile wiederholt sich (@for) und ist kein Stück - Kandidat für eine Unterskizze: ' +
-      'create --parent components-hero --layer <elements|components> --name film-tile, dann importiere sein Stück.',
-    'hint: Richtung a: .stat wiederholt sich (2×) und ist kein Stück - Kandidat für eine Unterskizze: ' +
-      'create --parent components-hero --layer <elements|components> --name stat, dann importiere sein Stück.',
+  assert.deepEqual(messagesOf({ isPage: false, known: new Set() }), [
+    'hint: Kandidaten für Unterskizzen: .film-tile (a, b), .stat (a, b), .shared (a)',
   ]);
   assert.deepEqual(messagesOf(null), []);
 });

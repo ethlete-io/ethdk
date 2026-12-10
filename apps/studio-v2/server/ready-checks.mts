@@ -30,15 +30,17 @@ export type PassFacts = {
   productHasTheme: boolean;
   productHasSpacing: boolean;
   piece: string | null;
-  subSketch: { sketch: string; isPage: boolean; known: ReadonlySet<string> } | null;
+  subSketch: { isPage: boolean; known: ReadonlySet<string> } | null;
 };
 
 export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
 
-export type ReadyCheck = {
-  id: string;
-  run: (direction: DirectionFacts, pass: PassFacts) => (string | ReadyFinding)[];
-};
+type CheckFindings = (string | ReadyFinding)[];
+
+export type ReadyCheck = { id: string } & (
+  | { run: (direction: DirectionFacts, pass: PassFacts) => CheckFindings }
+  | { runPass: (directions: readonly DirectionFacts[], pass: PassFacts) => CheckFindings }
+);
 
 const LAYOUT_HINTS = {
   ellipsis: 'mit … gekürzt',
@@ -47,6 +49,23 @@ const LAYOUT_HINTS = {
 
 const labelsOf = (layout: LayoutEntry[], kind: LayoutEntry['kind']) =>
   layout.filter((entry) => entry.kind === kind).map(({ label }) => label);
+
+const subSketchHintsOf = (directions: readonly DirectionFacts[], { subSketch }: PassFacts): ReadyFinding[] => {
+  if (!subSketch) return [];
+
+  const candidates = new Map<string, string[]>();
+  for (const { key, source } of directions) {
+    for (const name of subSketchCandidatesOf(source, subSketch)) {
+      const keys = candidates.get(name) ?? [];
+      keys.push(key);
+      candidates.set(name, keys);
+    }
+  }
+  if (!candidates.size) return [];
+
+  const classes = [...candidates].map(([name, keys]) => `.${name} (${keys.join(', ')})`);
+  return [{ message: `Kandidaten für Unterskizzen: ${classes.join(', ')}`, severity: 'hint' }];
+};
 
 export const READY_CHECKS: readonly ReadyCheck[] = [
   {
@@ -106,19 +125,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'sub-sketch-candidate',
-    run: ({ key, source }, { subSketch }) =>
-      subSketch
-        ? subSketchCandidatesOf(source, subSketch.known).map(({ name, count, inLoop }) => ({
-            message:
-              `Richtung ${key}: .${name} wiederholt sich (${inLoop ? '@for' : `${count}×`}) und ist kein Stück - ` +
-              'Kandidat für eine Unterskizze: ' +
-              (subSketch.isPage
-                ? `nimm <elements|components>/${name} in ready --blocks auf.`
-                : `create --parent ${subSketch.sketch} --layer <elements|components> --name ${name}, ` +
-                  'dann importiere sein Stück.'),
-            severity: 'hint' as const,
-          }))
-        : [],
+    runPass: subSketchHintsOf,
   },
   {
     id: 'gallery-board',
@@ -237,10 +244,7 @@ export const runReadyChecks = (
   pass: PassFacts,
   checks: readonly ReadyCheck[] = READY_CHECKS,
 ): ReadyFinding[] =>
-  directions.flatMap((direction) =>
-    checks.flatMap((check) =>
-      check
-        .run(direction, pass)
-        .map((finding) => (typeof finding === 'string' ? { message: finding, severity: 'block' as const } : finding)),
-    ),
-  );
+  [
+    ...directions.flatMap((direction) => checks.flatMap((check) => ('run' in check ? check.run(direction, pass) : []))),
+    ...checks.flatMap((check) => ('runPass' in check ? check.runPass(directions, pass) : [])),
+  ].map((finding) => (typeof finding === 'string' ? { message: finding, severity: 'block' } : finding));

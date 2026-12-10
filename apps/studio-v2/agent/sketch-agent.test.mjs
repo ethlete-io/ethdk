@@ -154,7 +154,9 @@ function runWith(project, env, ...args) {
 function succeeds(project, ...args) {
   const { status, stderr, stdout } = run(project, ...args);
   assert.equal(status, 0, stderr);
-  assert.match(stdout.trimEnd().split('\n').at(-1), /^Next: /u);
+  if (args[0] === 'open' || args[0] === 'wait') assert.match(stdout, /^Then: re-arm wait in the background$/mu);
+  else if (args[0] === 'ready') assert.match(stdout, /^Marked .+ ready\.\nNext: /u);
+  else assert.match(stdout.trimEnd().split('\n').at(-1), /^Next: /u);
   return stdout;
 }
 
@@ -186,11 +188,11 @@ function backgroundWait(t, project, env = {}) {
   const watching = new Promise((resolve) => {
     ready = resolve;
   });
-  child.stdout.on('data', (data) => {
-    stdout += data;
-    if (stdout.includes('Waiting for new round requests or notes.\n')) ready();
+  child.stdout.on('data', (data) => (stdout += data));
+  child.stderr.on('data', (data) => {
+    stderr += data;
+    if (stderr.includes('Waiting for new round requests or notes.\n')) ready();
   });
-  child.stderr.on('data', (data) => (stderr += data));
 
   const closed = new Promise((resolve, reject) => {
     child.once('error', reject);
@@ -215,10 +217,10 @@ test('Studio lists only sketches in the v2 layout', (t) => {
 
 test('--help names the describe character limit next to describe', (t) => {
   const { project } = copyProject(t);
-  const line = succeeds(project, '--help')
-    .split('\n')
-    .find((l) => l.trimStart().startsWith('describe --product'));
-  assert.match(line ?? '', /200/u);
+  const output = succeeds(project, '--help');
+  const line = output.split('\n').find((l) => l.trimStart().startsWith('describe --product'));
+  assert.match(line ?? '', /--description: at most 200 characters; --cost: at most 100 characters/u);
+  assert.match(output, /zsh variable \(\$S\) is not split into words/u);
 });
 
 test('--help describes the complete agent loop', (t) => {
@@ -543,7 +545,16 @@ test('open lists requests and direction or round notes on single lines and filte
     .trimEnd()
     .split('\n')
     .filter((line) => !line.includes('(a hint, nothing blocks on it)'));
-  assert.equal(lines.length, 6, output);
+  assert.deepEqual(
+    lines.slice(0, 4),
+    [
+      'Do now:',
+      `1. node ${script} round --product farn --sketch components-plant-card`,
+      `2. node ${script} addressed --product ${product} --sketch ${sketch} --round r2`,
+      'Then: re-arm wait in the background',
+    ],
+    output,
+  );
   assert.ok(
     lines.some((line) =>
       line.startsWith(
@@ -583,6 +594,11 @@ test('wait wakes for a note in a newly created comments directory', async (t) =>
 
   const { status, stdout, stderr } = await closed;
   assert.equal(status, 0, stderr || stdout);
+  assert.deepEqual(stdout.split('\n').slice(0, 3), [
+    'Do now:',
+    `1. node ${script} round --product ${product} --sketch ${sketch} --project ${project}`,
+    'Then: re-arm wait in the background',
+  ]);
   const expected = `Note tomflix/${sketch} r1 ${id} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Mehr Platz für die Suche"`;
   assert.ok(
     stdout.split('\n').some((line) => line.startsWith(expected)),
@@ -774,7 +790,7 @@ test('wait exits 2 on timeout when only preexisting work is open', (t) => {
   requestRound(designRoot);
   const { status, stdout, stderr } = run(project, 'wait', '--timeout', '0.1');
   assert.equal(status, 2, stderr);
-  assert.match(stdout, /Timed out waiting for new work.\n(.*a hint, nothing blocks on it.*\n)*Next: /u);
+  assert.match(stdout, /^Do now:\nThen: re-arm wait in the background\nTimed out waiting for new work\.\n/u);
   assert.doesNotMatch(stdout, /^(Round request|Note) /mu);
 });
 
@@ -808,7 +824,7 @@ test('addressed marks a note, then acknowledges the requested round and its note
   assert.deepEqual(stored, original);
   assert.deepEqual(addressed, { by: 'agent', reason: 'note', addressedAt: addressed.addressedAt });
   assert.ok(Number.isFinite(Date.parse(addressed.addressedAt)));
-  assert.match(succeeds(project, 'open'), /^No open round requests or notes./u);
+  assert.match(succeeds(project, 'open'), /^No open round requests or notes\.$/mu);
 
   const feedback = addNote(designRoot, { direction: 'b' }, 'Mehr Abstand');
   requestRound(designRoot);
@@ -1075,9 +1091,14 @@ test('a pick on a pages sketch hands out create --parent for each loose block th
   assert.deepEqual(pickDirection({ designRoot, product, sketch: home, direction: 'a', write: writeFileMaking }), {
     ok: true,
   });
-  const lines = succeeds(project, 'open', '--product', product)
-    .split('\n')
-    .filter((line) => line.includes('create --product tomflix --parent'));
+  const output = succeeds(project, 'open', '--product', product).split('\n');
+  assert.deepEqual(output.slice(0, 4), [
+    'Do now:',
+    `1. node ${script} create --product tomflix --parent pages-home --layer elements --name hero`,
+    `2. node ${script} create --product tomflix --parent pages-home --layer components --name poster-strip`,
+    'Then: re-arm wait in the background',
+  ]);
+  const lines = output.filter((line) => line.startsWith('The user picked direction'));
   assert.equal(lines.length, 2);
   assert.match(
     lines[0],
@@ -2417,7 +2438,11 @@ test('the parent work-out after a discard invites no edit of a board-only part i
     ok: true,
   });
 
-  const lines = succeeds(project, 'wait', '--once', '--product', product).split('\n');
+  const compact = succeeds(project, 'wait', '--once', '--product', product);
+  assert.match(compact, /^0 merged parts with pieces: run lookup <name> for the import line$/mu);
+  assert.doesNotMatch(compact, /a board only, no piece to import/u);
+
+  const lines = succeeds(project, 'wait', '--once', '--product', product, '--verbose').split('\n');
   assert.ok(
     lines.includes(
       `  ${part}: a board only, no piece to import; if the parent draws it, keep that drawing and open no edit of ` +

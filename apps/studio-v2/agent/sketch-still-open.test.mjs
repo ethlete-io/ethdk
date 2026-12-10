@@ -63,9 +63,12 @@ function waitInBackground(t, project) {
   let stdout = '';
   let armed;
   const watching = new Promise((resolve) => (armed = resolve));
-  waiting.stdout.on('data', (data) => {
-    stdout += data;
-    if (stdout.includes('Waiting for new round requests or notes.\n')) armed();
+  waiting.stdout.on('data', (data) => (stdout += data));
+  waiting.stderr.setEncoding('utf8');
+  let stderr = '';
+  waiting.stderr.on('data', (data) => {
+    stderr += data;
+    if (stderr.includes('Waiting for new round requests or notes.\n')) armed();
   });
   const closed = new Promise((resolve) => waiting.once('close', (status) => resolve({ status, stdout })));
   return { watching, closed };
@@ -79,7 +82,7 @@ test('a work-out the agent has not finished stays named with its ready command u
   const openLines = open.stdout.split('\n');
   const workOut = openLines.find((line) => line.includes(`${child} mode work-out`));
   assert.ok(workOut?.slice(0, 200).includes(readyCommand), workOut);
-  assert.equal(openLines[0], stillOpen, open.stdout);
+  assert.ok(openLines.includes(stillOpen), open.stdout);
 
   const { watching, closed } = waitInBackground(t, project);
   await watching;

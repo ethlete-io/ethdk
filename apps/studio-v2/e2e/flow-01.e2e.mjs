@@ -493,14 +493,28 @@ export default class UnloadableComponent {}
   }
 
   const readyAt = Date.now();
-  const ready = agent('ready', '--product', product, '--sketch', testCase.sketch);
-  expect(
-    testCase.added.every((key) => {
-      const picture = pictureOf(ready.stdout, key);
-      return picture !== null && existsSync(picture) && statSync(picture).mtimeMs >= readyAt;
-    }),
-    `${product}: ready returns a fresh picture of each round 2 cell ${ready.stdout}`,
+  const ready = agent(
+    'ready',
+    '--product',
+    product,
+    '--sketch',
+    testCase.sketch,
+    ...(testCase.readyRefusal ? [] : ['--verbose']),
   );
+  if (testCase.readyRefusal) {
+    expect(
+      ready.stderr.split('\n')[0] === testCase.readyRefusal && ready.stdout === '',
+      `${product}: ready starts with the refusal and prints no cell pictures ${ready.stdout}${ready.stderr}`,
+    );
+  } else {
+    expect(
+      testCase.added.every((key) => {
+        const picture = pictureOf(ready.stdout, key);
+        return picture !== null && existsSync(picture) && statSync(picture).mtimeMs >= readyAt;
+      }),
+      `${product}: verbose ready returns a fresh picture of each round 2 cell ${ready.stdout}`,
+    );
+  }
   const status = readJson(join(dir, 'sketch.json')).status;
   expect(
     testCase.readyRefusal

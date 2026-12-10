@@ -102,12 +102,13 @@ import { containerWidthsOf } from '../server/container-widths.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
-/** @typedef {{ designRoot: string; product?: string; project?: string }} WorkOptions */
+/** @typedef {{ designRoot: string; product?: string; project?: string; verbose?: boolean }} WorkOptions */
+/** @typedef {{ next?: string; detail: string }} WorkEntry */
 /** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string; brief?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; product: string; part?: string; way?: string }} EditOptions */
 /** @typedef {{ designRoot: string; project?: string; product: string; part?: string; component?: string }} SdkChangeOptions */
-/** @typedef {{ designRoot: string; project?: string; product: string; sketch: string; blocks?: string }} ReadyOptions */
+/** @typedef {{ designRoot: string; project?: string; product: string; sketch: string; blocks?: string; verbose?: boolean }} ReadyOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; drawing?: string; to?: string }} SortOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; direction?: string; description?: string; cost?: string }} DescribeOptions */
 
@@ -146,6 +147,9 @@ const FOUNDATIONS_EVERY_PRODUCT_SETS = ['foundations/spacing', 'foundations/radi
 const CLICK_TARGET = /<a[\s>]|<button[\s>]|routerLink|\(click\)=/u;
 
 const scriptPath = process.env['STUDIO_V2_AGENT'] ?? fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
+
+/** @param {string} value */
+const shellArgumentOf = (value) => (/^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`);
 
 /** @param {NonNullable<SketchJson['change']>['containers']} containers */
 function changeContainerTextOf(containers) {
@@ -200,13 +204,13 @@ The project defaults to the current directory. A product is a folder under
          (for a page, pass --brief: what the user wants the page for, in their words)
   create --product <p> --layer <layer> --name <name> --parent <sketch>   (a sub-sketch for a missing part)
   lookup --product <p> <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch)
-  open [--product <p>]
-  wait [--product <p>] [--timeout <seconds>] [--once]
+  open [--product <p>] [--verbose]
+  wait [--product <p>] [--timeout <seconds>] [--once] [--verbose]
   round --product <p> --sketch <id> [--from a,b] [--note "<text>"] [--directions]
         (--note: the round note when none is open; --directions: a worked-out sketch gets three directions to pick)
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
-  describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>   (--description: at most ${DESCRIPTION_MAX} characters)
-  ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none]   (a pages sketch: the blocks of the page, see create)
+  describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>   (--description: at most ${DESCRIPTION_MAX} characters; --cost: at most ${COST_MAX} characters)
+  ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none] [--verbose]   (a pages sketch: the blocks of the page, see create)
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
   edit --product <p> --part <layer>/<name> [--way fix|directions]   (fix: a clear note, applied to a; directions: draw a, b, c)
   sort --product <p> --sketch <id> --drawing <id> --to <destination>   (an old drawing of a page change; --to ${DESTINATION_USAGE})
@@ -216,6 +220,9 @@ The project defaults to the current directory. A product is a folder under
   share-style --product <p> [--selector '[et-button].x']   (one change that moves a control restyle of several parts into one element)
   rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
   rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
+
+Pass each argument quoted on the command line; a command kept in a zsh variable ($S) is not split into words, write it out or use an array.
+Use --verbose for merged import lines in open and wait, and for individual pictures and repeated hints in ready.
 
 A part of a sketch that does not exist yet becomes a sub-sketch only when lookup says it is missing:
 look up each part first, reuse a merged part or an @ethlete/components piece by import, and
@@ -234,7 +241,7 @@ files directly.
    Use the product's theme tokens listed by role in the create output.
    The shells have et-button and et-input available. Each direction has its own
    style scope: style the host with :host and use any class name.
-   A merged part is reused by import, never by copying its markup: create and wait
+   A merged part is reused by import, never by copying its markup: create and wait --verbose
    print each merged part with its line, e.g. import FoundationsLogoPart from
    '@design/foundations/logo'; imports: [FoundationsLogoPart]; <its selector />.
    The default export is the part's board; a named export is its reusable piece,
@@ -291,12 +298,12 @@ Next: run create with --layer and --name for the part the user requested.`;
 const commandOptions = {
   create: ['product', 'layer', 'name', 'directions', 'parent', 'brief'],
   lookup: ['product'],
-  open: ['product'],
-  wait: ['product', 'timeout', 'once'],
+  open: ['product', 'verbose'],
+  wait: ['product', 'timeout', 'once', 'verbose'],
   round: ['product', 'sketch', 'from', 'note', 'directions'],
   addressed: ['product', 'sketch', 'note', 'round'],
   describe: ['product', 'sketch', 'direction', 'description', 'cost'],
-  ready: ['product', 'sketch', 'blocks'],
+  ready: ['product', 'sketch', 'blocks', 'verbose'],
   edit: ['product', 'part', 'way'],
   sort: ['product', 'sketch', 'drawing', 'to'],
   font: ['product', 'family', 'weights', 'styles'],
@@ -470,7 +477,8 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   if (widths) console.log(CONTAINER_QUERY_TEXT);
   printNamedPieceRule(layer, !!look);
   printLayer(designRoot, product, layer, openSketches);
-  if (!printMergedParts(designRoot, product, target)) console.log('No merged parts yet: draw from the request alone.');
+  if (!printMergedParts(designRoot, product, { ownPart: target }))
+    console.log('No merged parts yet: draw from the request alone.');
   console.log(
     themeLines.length
       ? `Theme tokens:\n${themeLines.join('\n')}`
@@ -1172,7 +1180,7 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
   if (sdkHint) console.log(`${sdkHint}.`);
   printSpacingAndRadiusHint(part);
   if (!isTheme) printNamedPieceRule(layer);
-  printMergedParts(designRoot, product, part);
+  printMergedParts(designRoot, product, { ownPart: part });
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
   const sortStep = await sortStepOf(designRoot, product, sketch, json);
   if (sortStep) console.log(sortStep);
@@ -1214,18 +1222,23 @@ const isFoundationsBoard = (part, exports) =>
 /**
  * @param {string} designRoot
  * @param {string | undefined} product
- * @param {string} [ownPart]
+ * @param {{ ownPart?: string, verbose?: boolean }} [options]
  */
-function printMergedParts(designRoot, product, ownPart) {
+function printMergedParts(designRoot, product, { ownPart, verbose = true } = {}) {
   const parts = (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
     piecedPartsOf(designRoot, name)
       .filter(({ part, exports }) => part !== ownPart && !isFoundationsBoard(part, exports))
       .map((part) => ({ product: name, part })),
   );
 
+  const withPieces = parts.filter(({ part }) => part.exports.some(({ isDefault }) => !isDefault));
+  if (!verbose) {
+    console.log(`${withPieces.length} merged parts with pieces: run lookup <name> for the import line`);
+    return withPieces.length > 0;
+  }
   if (!parts.length) return false;
   console.log(`Merged parts to reuse, where each one appears: ${PIECE_IMPORT_TEXT}`);
-  for (const { product: name, part } of parts)
+  for (const { product: name, part } of withPieces)
     for (const partExport of part.exports.filter(({ isDefault }) => !isDefault))
       console.log(`  ${name}/${part.part} ${partExport.name}: ${importLineOf(part, partExport)}`);
   const changingUsers = new Map(
@@ -1332,19 +1345,30 @@ const sdkMergedTextOf = (designRoot, product, part, sdkMerged) => {
  */
 function rebuildStepOf(designRoot, owner, part, note) {
   const state = rebuildStateOf(designRoot, owner, note);
-  const command = `node ${scriptPath} rebuild --product ${owner} --part ${part} --note ${note}`;
-  if (state.kind === 'published')
-    return (
-      `Its rebuild is published as revision ${state.revision} (${state.file}). ` +
-      `Start round 1 on it: run node ${scriptPath} rebuild-round --product ${owner} --part ${part} --note ${note}.`
-    );
-  if (state.kind === 'draft')
-    return (
-      `Its rebuild draft is in ${state.dir}: finish the after board and map every old case in ${state.map}, ` +
-      `then run ${command} --publish ${state.map}.`
-    );
+  const command = `rebuild --product ${owner} --part ${part} --note ${note}`;
+  if (state.kind === 'published') {
+    const next = `rebuild-round --product ${owner} --part ${part} --note ${note}`;
+    return {
+      next,
+      detail:
+        `Its rebuild is published as revision ${state.revision} (${state.file}). ` +
+        `Start round 1 on it: run node ${scriptPath} ${next}.`,
+    };
+  }
+  if (state.kind === 'draft') {
+    const next = `${command} --publish ${shellArgumentOf(state.map)}`;
+    return {
+      next,
+      detail:
+        `Its rebuild draft is in ${state.dir}: finish the after board and map every old case in ${state.map}, ` +
+        `then run node ${scriptPath} ${command} --publish ${state.map}.`,
+    };
+  }
 
-  return `First rebuild the part after its real inputs, before round 1: run ${command}.`;
+  return {
+    next: command,
+    detail: `First rebuild the part after its real inputs, before round 1: run node ${scriptPath} ${command}.`,
+  };
 }
 
 /** @param {{ designRoot: string; product: string; part?: string; note?: string; publish?: string }} options */
@@ -1481,7 +1505,7 @@ function briefLinesOf({ designRoot, product }) {
 
 /**
  * @param {WorkOptions} options
- * @returns {Promise<Map<string, string>>}
+ * @returns {Promise<Map<string, WorkEntry>>}
  */
 async function openWork(options) {
   const { designRoot, product } = options;
@@ -1498,42 +1522,46 @@ async function openWork(options) {
 
       for (const { id, note } of notes) {
         if (caseContextOf(note)) {
-          work.set(
-            `part note ${name} ${id}`,
-            `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}. ` +
-              rebuildStepOf(designRoot, name, part, id),
-          );
+          const { next, detail } = rebuildStepOf(designRoot, name, part, id);
+          work.set(`part note ${name} ${id}`, {
+            next,
+            detail: `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}. ${detail}`,
+          });
           continue;
         }
         const candidates = [...new Set([...namedControlsOf([note.text]), ...usedControls])];
-        const lookup = [part, ...candidates].join(' ');
+        const next = `lookup --product ${name} ${[part, ...candidates].join(' ')}`;
         const sdkHint = sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)]);
-        work.set(
-          `part note ${name} ${id}`,
-          `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}: ` +
-            `first run node ${scriptPath} lookup --product ${name} ${lookup}. ` +
+        work.set(`part note ${name} ${id}`, {
+          next,
+          detail:
+            `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}: ` +
+            `first run node ${scriptPath} ${next}. ` +
             `Then run node ${scriptPath} edit --product ${name} --part ${part} --way fix when the note says ` +
             'clearly what to change, or --way directions when it leaves the way open.' +
             (sdkHint ? `\nAfter edit: ${sdkHint}` : ''),
-        );
+        });
       }
     }
 
     for (const sketch of subdirectories(join(designRoot, name, 'sketches')))
-      await addSketchWork(work, designRoot, name, sketch);
+      await addSketchWork(work, { designRoot, product: name, sketch, verbose: options.verbose });
   }
 
   const sdk = sdkSketchesFor(options);
-  for (const sketch of sdk?.sketches ?? []) await addSketchWork(work, sdk?.sdkDesign ?? '', SDK_PRODUCT, sketch);
+  if (sdk)
+    for (const sketch of sdk.sketches)
+      await addSketchWork(work, { designRoot: sdk.sdkDesign, product: SDK_PRODUCT, sketch, verbose: options.verbose });
   const consumes = (/** @type {string} */ name) => (product ? name === product : existsSync(join(designRoot, name)));
   for (const { id, note, consumer } of sdk
     ? sdkCaseNotesFor(sdk.sdkDesign, options.project ?? process.cwd(), consumes)
-    : [])
-    work.set(
-      `sdk part note ${id}`,
-      `Note from ${consumer} on the SDK part ${SDK_PRODUCT}/${note.part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}. ` +
-        rebuildStepOf(sdk?.sdkDesign ?? '', SDK_PRODUCT, note.part, id),
-    );
+    : []) {
+    const { next, detail } = rebuildStepOf(sdk?.sdkDesign ?? '', SDK_PRODUCT, note.part, id);
+    work.set(`sdk part note ${id}`, {
+      next,
+      detail: `Note from ${consumer} on the SDK part ${SDK_PRODUCT}/${note.part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}. ${detail}`,
+    });
+  }
 
   return work;
 }
@@ -1615,12 +1643,10 @@ function adaptTextOf(label, dir, json) {
 }
 
 /**
- * @param {Map<string, string>} work
- * @param {string} designRoot
- * @param {string} name
- * @param {string} sketch
+ * @param {Map<string, WorkEntry>} work
+ * @param {{ designRoot: string, product: string, sketch: string, verbose?: boolean }} options
  */
-async function addSketchWork(work, designRoot, name, sketch) {
+async function addSketchWork(work, { designRoot, product: name, sketch, verbose }) {
   const dir = sketchDirOf(designRoot, name, sketch);
   const file = join(dir, 'sketch.json');
   if (!existsSync(file) || !isLayoutV2Sketch(dir)) return;
@@ -1630,11 +1656,15 @@ async function addSketchWork(work, designRoot, name, sketch) {
   const containerText = changeContainerTextOf(json.change?.containers);
   const host = parentHostOf(designRoot, name, json);
   if (host && !host.importsChild) {
-    work.set(`host ${label} ${host.entry}`, hostSwapTextOf(label, json.target ?? '', host, pieceOfDirection(dir, 'a')));
+    work.set(`host ${label} ${host.entry}`, {
+      detail: hostSwapTextOf(label, json.target ?? '', host, pieceOfDirection(dir, 'a')),
+    });
     return;
   }
   const adaptText = adaptTextOf(label, dir, json);
-  if (adaptText) work.set(`adapt ${label} ${json.recheck?.checkedAt}`, adaptText);
+  const ready = readyCommandOf(name, sketch);
+  const describe = describeArgsOf(name, sketch, '"<key>"');
+  if (adaptText) work.set(`adapt ${label} ${json.recheck?.checkedAt}`, { next: ready, detail: adaptText });
   const request = json.roundRequest;
   if (request) {
     const round = lastRoundOf(json);
@@ -1643,26 +1673,27 @@ async function addSketchWork(work, designRoot, name, sketch) {
       .map((key) => (json.variantInfo?.[key]?.from ? `${key} from ${json.variantInfo[key].from}` : key));
     const texts = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
     const notes = request.comments.map((id) => `${id} ${JSON.stringify(texts.get(id) ?? '')}`);
-    work.set(
-      `round ${label} ${round} ${request.requestedAt}`,
-      `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}` +
+    work.set(`round ${label} ${round} ${request.requestedAt}`, {
+      next: `addressed --product ${name} --sketch ${sketch} --round ${round}`,
+      detail:
+        `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}` +
         (containerText ? `. ${containerText}` : '') +
         combineTextOf(label, round, dir, json, request.widths) +
         combinedWorkOutTextOf(label, round, dir, json),
-    );
+    });
   }
 
   const subParts =
     json.change && json.mode && json.status !== 'ready' ? subPartStepOf(designRoot, name, sketch, json) : null;
   const newCaseHome = await newCaseHomeTextOf(designRoot, name, sketch, json);
-  for (const [key, text] of subParts?.creates ?? []) work.set(key, text);
+  for (const [key, entry] of subParts?.creates ?? []) work.set(key, entry);
   if (subParts?.waits.length) {
-    work.set(
-      `mode ${label} change waits ${subParts.waits.join(' ')}`,
-      `Change ${label} mode ${json.mode} waits for its open sub-sketches ${subParts.waits.join(', ')}: the user merges ` +
+    work.set(`mode ${label} change waits ${subParts.waits.join(' ')}`, {
+      detail:
+        `Change ${label} mode ${json.mode} waits for its open sub-sketches ${subParts.waits.join(', ')}: the user merges ` +
         'each in Studio, alone, before the page is worked out. Until then change the page only where a sub-sketch line ' +
         'asks for its import.',
-    );
+    });
   } else if (json.change && json.mode && json.status !== 'ready') {
     const keys = directionKeysOf(dir, json);
     const notes = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
@@ -1676,81 +1707,91 @@ async function addSketchWork(work, designRoot, name, sketch) {
       `mode ${label} ${json.mode}${picked ? ` ${picked}` : json.mode === 'work-out' && workKey !== 'a' ? ` ${workKey}` : ''}${json.sdkMerged ? ` sdk ${json.sdkMerged.at}` : ''}` +
         (importsMerged.length ? ` sub-parts ${importsMerged.join(' ')}` : '') +
         (pageAxes && json.axes ? ` axes ${json.axes.rows} ${json.axes.columns ?? ''}`.trimEnd() : ''),
-      (json.mode === 'work-out' ? `${finishTextOf(name, sketch)} ` : '') +
-        (picked
-          ? `Change ${label} mode work-out: the user picked direction ${picked}: work out only direction ${picked} ` +
-            `in ${join(dir, picked)}${asked ? ` for the user's notes ${asked}` : ''}; draw no other direction. `
-          : json.mode === 'work-out'
-            ? `Change ${label} mode work-out: ${asked ? `apply the user's notes ${asked} to` : 'work out'} ` +
-              `direction ${workKey} in ${join(dir, workKey)} ` +
-              (workFrom
-                ? `(${workKey} starts as a copy of ${workFrom}). `
-                : `(${workKey} starts as the merged ${json.change.part}). `)
-            : json.scope
-              ? roundScopeTextOf(label, keys, asked, json.change.part, json.scope)
-              : `Change ${label} mode three-directions: draw ${keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).join(', ')} as clearly different ` +
-                `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
-                `(each starts as the merged ${json.change.part}) and run describe for each. `) +
-        (containerText ? `${containerText} ` : '') +
-        `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} ` +
-        `${json.mode === 'work-out' ? `${INTERACTION_STATES_TEXT} ` : ''}` +
-        `${newCaseHome ? `${newCaseHome} ` : ''}${pageAxes ? `${pageAxes} ` : ''}Studio ` +
-        'shows the merged part before and the direction after side by side, and on ready lists only the ' +
-        `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
-        (json.waitsFor
-          ? ` It waits for the SDK change ${json.waitsFor.product}/${json.waitsFor.sketch}: the user merges it first.`
-          : json.sdkMerged
-            ? ` ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}: draw the after state with it.`
-            : sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])
-              ? `\n${sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])}.`
-              : '') +
-        (importsMerged.length ? `\n${subPartImportsTextOf(designRoot, name, importsMerged)}` : ''),
+      {
+        next: json.waitsFor || request ? undefined : json.mode === 'work-out' ? ready : describe,
+        detail:
+          (json.mode === 'work-out' ? `${finishTextOf(name, sketch)} ` : '') +
+          (picked
+            ? `Change ${label} mode work-out: the user picked direction ${picked}: work out only direction ${picked} ` +
+              `in ${join(dir, picked)}${asked ? ` for the user's notes ${asked}` : ''}; draw no other direction. `
+            : json.mode === 'work-out'
+              ? `Change ${label} mode work-out: ${asked ? `apply the user's notes ${asked} to` : 'work out'} ` +
+                `direction ${workKey} in ${join(dir, workKey)} ` +
+                (workFrom
+                  ? `(${workKey} starts as a copy of ${workFrom}). `
+                  : `(${workKey} starts as the merged ${json.change.part}). `)
+              : json.scope
+                ? roundScopeTextOf(label, keys, asked, json.change.part, json.scope)
+                : `Change ${label} mode three-directions: draw ${keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).join(', ')} as clearly different ` +
+                  `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
+                  `(each starts as the merged ${json.change.part}) and run describe for each. `) +
+          (containerText ? `${containerText} ` : '') +
+          `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} ` +
+          `${json.mode === 'work-out' ? `${INTERACTION_STATES_TEXT} ` : ''}` +
+          `${newCaseHome ? `${newCaseHome} ` : ''}${pageAxes ? `${pageAxes} ` : ''}Studio ` +
+          'shows the merged part before and the direction after side by side, and on ready lists only the ' +
+          `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
+          (json.waitsFor
+            ? ` It waits for the SDK change ${json.waitsFor.product}/${json.waitsFor.sketch}: the user merges it first.`
+            : json.sdkMerged
+              ? ` ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}: draw the after state with it.`
+              : sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])
+                ? `\n${sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])}.`
+                : '') +
+          (importsMerged.length ? `\n${subPartImportsTextOf(designRoot, name, importsMerged)}` : ''),
+      },
     );
   } else if (json.change && json.sdkMerged && json.status !== 'ready') {
-    work.set(
-      `sdk merged ${label} ${json.sdkMerged.at}`,
-      `Change ${label}: ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}. The user now ` +
+    work.set(`sdk merged ${label} ${json.sdkMerged.at}`, {
+      detail:
+        `Change ${label}: ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}. The user now ` +
         'chooses in Studio how the change goes on; keep wait running, it hands out the choice.',
-    );
+    });
   } else if (json.mode === 'work-out' && combinesWidths(json) && json.status !== 'ready') {
     const picked = json.direction?.variant ?? 'a';
-    work.set(
-      `mode ${label} combined work-out ${picked}`,
-      `${finishTextOf(name, sketch)} Page ${label} mode work-out: work out only the combined direction ${picked} in ${join(dir, picked)}, ` +
+    work.set(`mode ${label} combined work-out ${picked}`, {
+      next: request ? undefined : ready,
+      detail:
+        `${finishTextOf(name, sketch)} Page ${label} mode work-out: work out only the combined direction ${picked} in ${join(dir, picked)}, ` +
         'one page for every width with container queries; draw no other direction. ' +
         `${INTERACTION_STATES_TEXT} ` +
         readyStepOf(dir, json, name, sketch),
-    );
+    });
   } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
     const openChildren = openChildrenOf(designRoot, name, sketch);
     const picked = json.direction?.variant ?? 'a';
     const ownPart = json.target?.split('@')[0];
-    const imports = piecedPartsOf(designRoot, name)
-      .filter(({ part }) => part !== ownPart)
-      .flatMap((part) => {
-        const pieces = part.exports.filter(({ isDefault }) => !isDefault);
-        return pieces.length
-          ? pieces.map((partExport) => `${part.part} ${partExport.name}: ${importLineOf(part, partExport)}`)
-          : [
-              `${part.part}: a board only, no piece to import; if the parent draws it, keep that drawing and ` +
-                'open no edit of it: only a user note asks for one; never a sub-sketch',
-            ];
-      });
+    const imports =
+      verbose && !openChildren.length
+        ? piecedPartsOf(designRoot, name)
+            .filter(({ part }) => part !== ownPart)
+            .flatMap((part) => {
+              const pieces = part.exports.filter(({ isDefault }) => !isDefault);
+              return pieces.length
+                ? pieces.map((partExport) => `${part.part} ${partExport.name}: ${importLineOf(part, partExport)}`)
+                : [
+                    `${part.part}: a board only, no piece to import; if the parent draws it, keep that drawing and ` +
+                      'open no edit of it: only a user note asks for one; never a sub-sketch',
+                  ];
+            })
+        : [];
     if (openChildren.length)
-      work.set(
-        `mode ${label} parent waits ${openChildren.join(' ')}`,
-        `Parent ${label} mode work-out waits for its open sub-sketches ${openChildren.join(', ')}: ` +
+      work.set(`mode ${label} parent waits ${openChildren.join(' ')}`, {
+        detail:
+          `Parent ${label} mode work-out waits for its open sub-sketches ${openChildren.join(', ')}: ` +
           'the user merges each in Studio before the parent is worked out.',
-      );
+      });
     else
-      work.set(
-        `mode ${label} parent work-out`,
-        `${finishTextOf(name, sketch)} Parent ${label} mode work-out: every sub-sketch is ${json.discarded?.length ? 'merged or discarded' : 'merged'}. Work out the picked direction ${picked} ` +
+      work.set(`mode ${label} parent work-out`, {
+        next: request ? undefined : ready,
+        detail:
+          `${finishTextOf(name, sketch)} Parent ${label} mode work-out: every sub-sketch is ${json.discarded?.length ? 'merged or discarded' : 'merged'}. Work out the picked direction ${picked} ` +
           `in ${join(dir, picked)}: replace each inline drawing of a merged part by an import of it, ` +
           'declare `export const switches` only for states the part itself has as inputs, never for a state ' +
           'of a part it imports (colour is never a switch); a part with no state of its own declares no ' +
-          `switches. ${INTERACTION_STATES_TEXT} ${readyStepOf(dir, json, name, sketch)} Merged parts:${imports.map((line) => `\n  ${line}`).join('') || ' none'}`,
-      );
+          `switches. ${INTERACTION_STATES_TEXT} ${readyStepOf(dir, json, name, sketch)}` +
+          (imports.length ? ` Merged parts:${imports.map((line) => `\n  ${line}`).join('')}` : ''),
+      });
   } else if (json.mode && json.status !== 'ready') {
     const keys = directionKeysOf(dir, json);
     const target = json.target?.split('@')[0];
@@ -1759,10 +1800,11 @@ async function addSketchWork(work, designRoot, name, sketch) {
       ? `it starts as the merged board of ${target}: keep its look`
       : 'it is already cut down to this part: keep it as is';
     const keep = keptPieceLineOf(dir);
-    work.set(
-      `mode ${label} ${json.mode}`,
-      json.mode === 'work-out'
-        ? `${finishTextOf(name, sketch)} Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')} ` +
+    work.set(`mode ${label} ${json.mode}`, {
+      next: request ? undefined : json.mode === 'work-out' ? ready : describe,
+      detail:
+        json.mode === 'work-out'
+          ? `${finishTextOf(name, sketch)} Sub-sketch ${label} mode work-out: work out direction a in ${join(dir, 'a')} ` +
             `(${start}). Export the part as a named ` +
             'component class, the piece the parent imports; the default export is the board and shows the ' +
             'piece through its tag. Give the piece every state it can have as input()s, pass them through ' +
@@ -1771,67 +1813,76 @@ async function addSketchWork(work, designRoot, name, sketch) {
             'Studio shows one switch per key; ready refuses while a combination fails to render. ' +
             `${INTERACTION_STATES_TEXT} ` +
             readyStepOf(dir, json, name, sketch)
-        : `Sub-sketch ${label} mode three-directions: draw ${keys.filter((key) => key !== 'a').join(', ')} as clearly ` +
+          : `Sub-sketch ${label} mode three-directions: draw ${keys.filter((key) => key !== 'a').join(', ')} as clearly ` +
             `different directions, each in its folder in ${dir}, in the parent's look (each starts as a copy of a; ` +
             `leave a as it is, the parent's version to compare against: ${start})` +
             `${keep ? `; ${keep};` : ''} ` +
             'and run describe for each; then flow 01 rounds as notes arrive.',
-    );
+    });
   }
 
   const picked = json.direction?.variant ?? '<key>';
   if (json.status !== 'ready')
-    for (const { name: part, reason, at } of json.discarded ?? [])
-      work.set(
-        `discarded ${label} ${part} ${at}`,
-        `Discarded ${part} of ${label}: ${JSON.stringify(reason)}. If the reason keeps the part's job, name that ` +
+    for (const { name: part, reason, at } of json.discarded ?? []) {
+      const next =
+        `describe --product ${name} --sketch ${sketch} --direction ${picked} ` +
+        `--description "<the proposal, at most ${DESCRIPTION_MAX} characters>" ` +
+        `--cost "<what building it takes, at most ${COST_MAX} characters>"`;
+      work.set(`discarded ${label} ${part} ${at}`, {
+        next,
+        detail:
+          `Discarded ${part} of ${label}: ${JSON.stringify(reason)}. If the reason keeps the part's job, name that ` +
           `job in a few words (for example: search), run node ${scriptPath} lookup --product ${name} <job words> ` +
           'and propose the SDK control it finds; never a new part, a text link or plain text. If the reason drops ' +
           'the job, propose the parent without it. Before you draw, put the proposal where the user sees it in Studio: ' +
           'run this one command on its own, never chained with another command: ' +
-          `node ${scriptPath} describe --product ${name} --sketch ${sketch} --direction ${picked} ` +
-          `--description "<the proposal, at most ${DESCRIPTION_MAX} characters>" ` +
-          `--cost "<what building it takes, at most ${COST_MAX} characters>", both in the user's language. ` +
+          `node ${scriptPath} ${next}, both in the user's language. ` +
           'Then redraw the parent as proposed: change only what the discard touches and keep the rest of the ' +
           `picked direction ${picked} as it is.`,
-      );
+      });
+    }
 
   const awaited = awaitedBlocksOf(designRoot, name, sketch, json);
   if (json.direction && awaited && 'blocks' in awaited)
     for (const block of awaited.blocks) {
       const [layer, blockName = ''] = block.split('/');
-      work.set(
-        `pick ${label} ${json.direction.decidedAt} ${block}`,
-        `The user picked direction ${json.direction.variant} of ${label}: the block ${block} has no merged part` +
+      const next = `create --product ${name} --parent ${sketch} --layer ${layer} --name ${blockName}`;
+      work.set(`pick ${label} ${json.direction.decidedAt} ${block}`, {
+        next,
+        detail:
+          `The user picked direction ${json.direction.variant} of ${label}: the block ${block} has no merged part` +
           `${buildsOnSdk(designRoot, name) ? ' and no SDK hit' : ''}. Run node ${scriptPath} create --product ${name} ` +
           `--parent ${sketch} --layer ${layer} --name ${blockName}: it draws the block from the markup of the picked ` +
           `direction ${json.direction.variant} (${join(dir, json.direction.variant)}).`,
-      );
+      });
     }
 
   if (json.direction && awaited && 'unnamed' in awaited) {
     const picked = json.direction.variant;
-    work.set(
-      `pick ${label} ${json.direction.decidedAt}`,
-      `The user picked direction ${picked} of ${label}. Name the loose blocks of direction ${picked} ` +
+    work.set(`pick ${label} ${json.direction.decidedAt}`, {
+      next: `create --product ${name} --parent ${sketch} --layer "<elements|components>" --name "<block>"`,
+      detail:
+        `The user picked direction ${picked} of ${label}. Name the loose blocks of direction ${picked} ` +
         `(${join(dir, picked)}) and run node ${scriptPath} create --product ${name} --parent ${sketch} ` +
         '--layer <elements|components> --name <block> for each; a block is an element or a component, never a page.',
-    );
+    });
   }
 
   const open = openNotesOf(designRoot, name, json);
   if (open.length && !request) {
     const hint = open.every(({ note }) => note.sketch?.round) ? ' --from <directions the note names>' : '';
-    const command = `node ${scriptPath} round --product ${name} --sketch ${sketch}${hint}`;
+    const roundCommand = `round --product ${name} --sketch ${sketch}`;
+    const next = hint ? `${roundCommand} --from "<directions the note names>"` : roundCommand;
+    const command = `node ${scriptPath} ${roundCommand}${hint}`;
     const moreDirections =
       json.mode === 'work-out' && open.some(({ note }) => note.sketch?.whole)
         ? `; when the note asks for more variants or options, run ${command} --directions instead: it draws ` +
           'three directions for the user to pick from, never several options in one direction'
         : '';
-    work.set(
-      `start ${label} ${open.map(({ id }) => id).join(' ')}`,
-      `Start round ${label}: ${command}${moreDirections}`,
-    );
+    work.set(`start ${label} ${open.map(({ id }) => id).join(' ')}`, {
+      next,
+      detail: `Start round ${label}: ${command}${moreDirections}`,
+    });
   }
 
   for (const { id, note } of open) {
@@ -1843,12 +1894,12 @@ async function addSketchWork(work, designRoot, name, sketch) {
       .map((key) => join(dir, key))
       .join(', ');
     const width = note.width ? ` at ${note.width}` : '';
-    work.set(
-      `note ${label} ${id}`,
-      `Note ${label} ${round} ${id} direction ${direction}${width} folder ${folders} ${JSON.stringify(note.text)}. ` +
+    work.set(`note ${label} ${id}`, {
+      detail:
+        `Note ${label} ${round} ${id} direction ${direction}${width} folder ${folders} ${JSON.stringify(note.text)}. ` +
         `${newControlTextOf(name, [note.text])} ${ownPartTextOf(name, sketch, id, Boolean(json.direction))}` +
         (newCaseHome ? ` ${newCaseHome}` : ''),
-    );
+    });
   }
 }
 
@@ -1862,8 +1913,12 @@ function mergesOf({ designRoot, product }) {
     (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
       mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt }) => [
         `merged ${name} ${part} ${mergedAt ?? ''}`,
-        `Merged ${name}/${part.replace('/', '-')}` +
-          (variant ? ` from direction ${variant}${round ? ` (${round})` : ''}` : ''),
+        {
+          next: `lookup --product ${name} ${part}`,
+          detail:
+            `Merged ${name}/${part.replace('/', '-')}` +
+            (variant ? ` from direction ${variant}${round ? ` (${round})` : ''}` : ''),
+        },
       ]),
     ),
   );
@@ -1876,7 +1931,7 @@ const allMergeIdsOf = (options) => new Set(mergesOf({ ...options, product: undef
  * The merge lines of the product no earlier `wait` or `open` printed, marked as told.
  * @param {WorkOptions} options
  */
-function unreportedMergeLinesOf(options) {
+function unreportedMergesOf(options) {
   const all = allMergeIdsOf(options);
   const reported = reportedMergesOf(options.designRoot, all);
   const fresh = [...mergesOf(options)].filter(([id]) => !reported.has(id));
@@ -1885,7 +1940,7 @@ function unreportedMergeLinesOf(options) {
     fresh.map(([id]) => id),
     all,
   );
-  return fresh.map(([, line]) => line);
+  return fresh;
 }
 
 /**
@@ -1948,7 +2003,7 @@ function watchTree(root, onChange, onError) {
 
 /**
  * @param {WorkOptions & { timeout?: string }} options
- * @returns {Promise<string[]>}
+ * @returns {Promise<Map<string, WorkEntry>>}
  */
 async function waitForWork(options) {
   const timeout = options.timeout === undefined ? undefined : Number(options.timeout) * 1000;
@@ -1969,21 +2024,21 @@ async function waitForWork(options) {
     const watchers = [
       options.designRoot,
       ...(sdkDesign && !sdkDesign.startsWith(options.designRoot) ? [sdkDesign] : []),
-    ].map((root) => watchTree(root, check, (error) => finish([], error)));
-    const timer = timeout === undefined ? undefined : setTimeout(() => finish([]), timeout);
-    console.log('Waiting for new round requests or notes.');
+    ].map((root) => watchTree(root, check, (error) => finish(undefined, error)));
+    const timer = timeout === undefined ? undefined : setTimeout(() => finish(), timeout);
+    console.error('Waiting for new round requests or notes.');
     check();
 
     /**
-     * @param {string[]} lines
+     * @param {Map<string, WorkEntry>} [work]
      * @param {unknown} [error]
      */
-    function finish(lines, error) {
+    function finish(work = new Map(), error) {
       done = true;
       clearTimeout(timer);
       for (const watcher of watchers) watcher.close();
       if (error) reject(error);
-      else resolveWait(lines);
+      else resolveWait(work);
     }
 
     function check() {
@@ -2003,10 +2058,10 @@ async function waitForWork(options) {
               fresh.map(([id]) => id),
               allMergeIdsOf(options),
             );
-            finish(fresh.map(([, line]) => line));
+            finish(new Map(fresh));
           },
           (error) => {
-            if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish([], error);
+            if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish(undefined, error);
           },
         )
         .finally(() => {
@@ -2194,7 +2249,7 @@ async function subPartSwitchesOf(designRoot, product, parent, target) {
  * @param {string} product
  * @param {string} sketch
  * @param {SketchJson} json
- * @returns {{ creates: [string, string][]; waits: string[]; merged: string[] } | null}
+ * @returns {{ creates: [string, WorkEntry][]; waits: string[]; merged: string[] } | null}
  */
 function subPartStepOf(designRoot, product, sketch, json) {
   const dir = sketchDirOf(designRoot, product, sketch);
@@ -2205,20 +2260,23 @@ function subPartStepOf(designRoot, product, sketch, json) {
   const openTargets = new Set(openSketchesOf(designRoot, product).map(({ target }) => target));
   const direction = mergedDirectionOf(dir, json);
   const label = `${product}/${sketch}`;
-  /** @type {[string, string][]} */
+  /** @type {[string, WorkEntry][]} */
   const creates = parts
     .filter((part) => !mergedParts.has(part) && !openTargets.has(part))
     .map((part) => {
       const [layer = '', name = ''] = part.split('/');
+      const next = `create --product ${product} --parent ${sketch} --layer ${layer} --name ${name}`;
       return [
         `sub-part ${label} ${part}${direction ? ` ${direction}` : ''}`,
-        direction
-          ? `Sub-part ${part} of ${label}: the sort sends drawings to it and it has no sketch. Run node ${scriptPath} ` +
-            `create --product ${product} --parent ${sketch} --layer ${layer} --name ${name}: it starts as a copy of ` +
-            `direction ${direction} (${join(dir, direction)}) with the switch values of its drawings. Sub-parts merge ` +
-            'first, each alone, leaves first; the page waits for them.'
-          : `Sub-part ${part} of ${label}: the sort sends drawings to it and it has no sketch. Create it with ` +
-            `create --parent ${sketch} once the page change has one direction: the user picks one first.`,
+        {
+          next: direction ? next : undefined,
+          detail: direction
+            ? `Sub-part ${part} of ${label}: the sort sends drawings to it and it has no sketch. Run node ${scriptPath} ` +
+              `${next}: it starts as a copy of direction ${direction} (${join(dir, direction)}) with the switch values ` +
+              'of its drawings. Sub-parts merge first, each alone, leaves first; the page waits for them.'
+            : `Sub-part ${part} of ${label}: the sort sends drawings to it and it has no sketch. Create it with ` +
+              `create --parent ${sketch} once the page change has one direction: the user picks one first.`,
+        },
       ];
     });
   return { creates, waits, merged: parts.filter((part) => mergedParts.has(part)) };
@@ -2365,7 +2423,8 @@ async function describeDirection({ designRoot, product, sketch, direction, descr
   });
 
   console.log(`Described ${label} ${direction}.`);
-  await printCellPictures(designRoot, product, sketch, [direction], { wait: DESCRIBE_PICTURE_WAIT });
+  const { lines } = await cellPictureLinesOf(designRoot, product, sketch, [direction], { wait: DESCRIBE_PICTURE_WAIT });
+  for (const { text } of lines) console.log(text);
   console.log('Next: describe the other directions of the round, or run wait or ready.');
 }
 
@@ -2376,7 +2435,7 @@ async function describeDirection({ designRoot, product, sketch, direction, descr
  * @param {string[]} directions
  * @param {{ everyWidth?: boolean, wait?: number }} [options]
  */
-async function printCellPictures(designRoot, product, sketch, directions, { everyWidth = false, wait } = {}) {
+async function cellPictureLinesOf(designRoot, product, sketch, directions, { everyWidth = false, wait } = {}) {
   const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
   const json = existsSync(sketchFile) ? /** @type {SketchJson} */ (readJson(sketchFile)) : undefined;
   const studioDesignRoot = json?.sdkFor ? designRootOf(json.sdkFor.project) : designRoot;
@@ -2391,21 +2450,23 @@ async function printCellPictures(designRoot, product, sketch, directions, { ever
     wait,
   );
 
+  const lines = [];
   for (const { direction, width, file, overflow } of pictures) {
     const cell = width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction;
-    console.log(
-      `Picture of cell ${cell} as Studio renders it now: ${file}. Open it and check it shows your description.`,
-    );
+    lines.push({
+      text: `Picture of cell ${cell} as Studio renders it now: ${file}. Open it and check it shows your description.`,
+      picture: true,
+    });
     if (width && overflow.length)
-      console.log(`Overflow in cell ${cell}: ${overflow.join('; ')}, wider than the ${width.width}px frame.`);
+      lines.push({ text: `Overflow in cell ${cell}: ${overflow.join('; ')}, wider than the ${width.width}px frame.` });
   }
   for (const { direction, width, reason } of unshown) {
     const cell = width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction;
-    console.log(`No picture of cell ${cell}: ${reason}. Check it in Studio, then run ready again.`);
+    lines.push({ text: `No picture of cell ${cell}: ${reason}. Check it in Studio, then run ready again.` });
   }
-  if (missing) console.log(`No picture of the cell: ${missing}.`);
+  if (missing) lines.push({ text: `No picture of the cell: ${missing}.` });
 
-  return pictures;
+  return { pictures, lines };
 }
 
 /**
@@ -2413,20 +2474,21 @@ async function printCellPictures(designRoot, product, sketch, directions, { ever
  * @param {string} sketch
  * @param {import('../server/cell-picture.mts').CellPicture[]} pictures
  */
-async function contactSheetLinesOf(product, sketch, pictures) {
+async function printContactSheets(product, sketch, pictures) {
   const first = pictures[0];
-  if (!first) return [];
+  if (!first) return false;
   const labelled = pictures.map(({ direction, width, file }) => ({
     label: width ? `${direction} ${width.name} ${width.width}` : direction,
     file,
   }));
   try {
     const sheets = await contactSheetsOf(labelled, join(dirname(first.file), `${product}-${sketch}`));
-    return sheets.map(
-      ({ file, labels }, index) => `Contact sheet ${index + 1} of ${sheets.length} (${labels.join(', ')}): ${file}`,
-    );
+    for (const [index, { file, labels }] of sheets.entries())
+      console.log(`Contact sheet ${index + 1} of ${sheets.length} (${labels.join(', ')}): ${file}`);
+    return sheets.length > 0;
   } catch (error) {
-    return [`No contact sheet: ${error instanceof Error ? error.message.split('\n')[0] : error}.`];
+    console.log(`No contact sheet: ${error instanceof Error ? error.message.split('\n')[0] : error}.`);
+    return false;
   }
 }
 
@@ -2475,11 +2537,16 @@ function undescribedKeysOf(sketchDir, json) {
  * @param {string} sketch
  */
 function describeCommandOf(product, sketch) {
-  return (
-    `describe --product ${product} --sketch ${sketch} --direction <key> ` +
-    '--description "<one sentence: the idea>" --cost "<what building it takes>", both in the user\'s language'
-  );
+  return `${describeArgsOf(product, sketch, '<key>')}, both in the user's language`;
 }
+
+/** @param {string} product @param {string} sketch @param {string} key */
+const describeArgsOf = (product, sketch, key) =>
+  `describe --product ${product} --sketch ${sketch} --direction ${key} ` +
+  '--description "<one sentence: the idea>" --cost "<what building it takes>"';
+
+/** @param {string} product @param {string} sketch */
+const readyCommandOf = (product, sketch) => `ready --product ${product} --sketch ${sketch}`;
 
 /**
  * @param {string} sketchDir
@@ -2489,7 +2556,7 @@ function describeCommandOf(product, sketch) {
  */
 function readyStepOf(sketchDir, json, product, sketch) {
   const missing = undescribedKeysOf(sketchDir, json);
-  const ready = `ready --product ${product} --sketch ${sketch}`;
+  const ready = readyCommandOf(product, sketch);
 
   return missing.length
     ? `Then run for ${missing.join(', ')}: ${describeCommandOf(product, sketch)}; then run ${ready}.`
@@ -2501,24 +2568,48 @@ function readyStepOf(sketchDir, json, product, sketch) {
  * @param {string} sketch
  */
 function finishTextOf(product, sketch) {
-  return `Finish with ready --product ${product} --sketch ${sketch} (Studio waits on it).`;
+  return `Finish with ${readyCommandOf(product, sketch)} (Studio waits on it).`;
 }
 
 /**
- * @param {Map<string, string>} work
- * @param {string[]} [shown]
+ * @param {Map<string, WorkEntry>} work
+ * @param {Map<string, WorkEntry>} [shown]
  */
-function stillOpenLinesOf(work, shown = []) {
+function stillOpenWorkOf(work, shown = new Map()) {
   return [...work]
-    .filter(([, line]) => !shown.includes(line))
-    .flatMap(([key]) => {
+    .filter(([key, { next }]) => next && !shown.has(key))
+    .flatMap(([key, { next }]) => {
       const [, product, sketch] = /^mode ([^/\s]+)\/(\S+) (?:combined |parent )?work-out(?: |$)/u.exec(key) ?? [];
       return product && sketch
-        ? [
-            `Still open, Studio waits: ${product}/${sketch}: run ready --product ${product} --sketch ${sketch} when done.`,
-          ]
+        ? [{ next, detail: `Still open, Studio waits: ${product}/${sketch}: run ${next} when done.` }]
         : [];
     });
+}
+
+/**
+ * @param {object} output
+ * @param {WorkOptions} output.options
+ * @param {WorkEntry[]} output.work
+ * @param {WorkEntry[]} [output.stillOpen]
+ * @param {boolean} [output.timedOut]
+ */
+async function printWork({ options, work, stillOpen = [], timedOut = false }) {
+  const commands = [...new Set([...work, ...stillOpen].flatMap(({ next }) => (next ? [next] : [])))];
+  const project = options.project && resolve(options.project);
+  const projectArg =
+    project && project !== projectRootAbove(process.cwd()) ? ` --project ${shellArgumentOf(project)}` : '';
+  console.log('Do now:');
+  for (const [index, command] of commands.entries())
+    console.log(`${index + 1}. node ${shellArgumentOf(scriptPath)} ${command}${projectArg}`);
+  console.log('Then: re-arm wait in the background');
+
+  for (const { detail } of stillOpen) console.log(detail);
+  for (const { detail } of work) console.log(detail);
+  if (!work.length) console.log(timedOut ? 'Timed out waiting for new work.' : 'No open round requests or notes.');
+  else printMergedParts(options.designRoot, options.product, { verbose: options.verbose ?? false });
+  for (const line of briefLinesOf(options)) console.log(line);
+  for (const line of await sortLinesOf(options)) console.log(line);
+  for (const line of missingLinesOf(options)) console.log(line);
 }
 
 /**
@@ -2545,7 +2636,7 @@ function recordBlocks(sketchDir, product, sketch, blocks) {
 }
 
 /** @param {ReadyOptions} options */
-async function markSketchReady({ designRoot, project, product, sketch, blocks }) {
+async function markSketchReady({ designRoot, project, product, sketch, blocks, verbose }) {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   requireDescriptions(sketchDir, product, sketch);
   recordBlocks(sketchDir, product, sketch, blocks);
@@ -2559,9 +2650,9 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
   const sketchFile = join(sketchDir, 'sketch.json');
   const json = /** @type {SketchJson | null} */ (existsSync(sketchFile) ? readJson(sketchFile) : null);
   const picturedAt = Date.now();
-  const pictures = json
-    ? await printCellPictures(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true })
-    : [];
+  const { pictures, lines } = json
+    ? await cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true })
+    : { pictures: [], lines: [] };
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(themeProject), workspaceRoot));
   const result = markReady({
@@ -2582,14 +2673,16 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks })
   if (!result.ok) throw new Error(result.reason);
 
   console.log(`Marked ${product}/${sketch} ready.`);
-  for (const hint of result.hints) console.log(`Hinweis: ${hint}`);
-  const sheets = await contactSheetLinesOf(product, sketch, pictures);
-  for (const line of sheets) console.log(line);
-  if (sheets.length)
+  console.log('Next: keep wait running in the background for notes on the ready sketch.');
+  const hasSheets = await printContactSheets(product, sketch, pictures);
+  if (hasSheets)
     console.log(
       'Open every contact sheet above and check each cell on it before you tell the user the sketch is ready.',
     );
-  console.log('Next: keep wait running in the background for notes on the ready sketch.');
+  for (const { text, picture } of lines) if (verbose || !hasSheets || !picture) console.log(text);
+  const knownHints = new Set(result.knownHints);
+  for (const hint of result.hints) if (verbose || !knownHints.has(hint)) console.log(`Hinweis: ${hint}`);
+  if (!verbose && knownHints.size) console.log(`${knownHints.size} bekannte Hinweise: ready --verbose`);
 }
 
 /** @param {string[]} argv */
@@ -2613,12 +2706,19 @@ async function main(argv) {
     options: Object.fromEntries(
       ['project', ...(commandOptions[command] ?? [])].map((name) => [
         name,
-        { type: name === 'once' || (command === 'round' && name === 'directions') ? 'boolean' : 'string' },
+        {
+          type:
+            name === 'once' || name === 'verbose' || (command === 'round' && name === 'directions')
+              ? 'boolean'
+              : 'string',
+        },
       ]),
     ),
   });
   const flags =
-    /** @type {{ project?: string; product?: string; sketch?: string; parent?: string; once?: boolean }} */ (values);
+    /** @type {{ project?: string; product?: string; sketch?: string; parent?: string; once?: boolean; verbose?: boolean }} */ (
+      values
+    );
   flags.project ??= projectRootAbove(process.cwd());
   if (flags.product && flags.sketch?.startsWith(`${flags.product}/`)) {
     flags.sketch = flags.sketch.slice(flags.product.length + 1);
@@ -2688,44 +2788,28 @@ async function main(argv) {
     }
     case 'open': {
       const work = await openWork(options);
-      for (const line of stillOpenLinesOf(work)) console.log(line);
-      for (const line of briefLinesOf(options)) console.log(line);
-      for (const line of await sortLinesOf(options)) console.log(line);
-      const lines = [...work.values(), ...unreportedMergeLinesOf(options)];
-      for (const line of lines) console.log(line);
-      if (lines.length) printMergedParts(options.designRoot, options.product);
-      if (!lines.length) console.log('No open round requests or notes.');
-      for (const line of missingLinesOf(options)) console.log(line);
-      console.log('Next: use the open notes or round requests above and keep wait running in the background.');
+      await printWork({
+        options,
+        work: [...work.values(), ...unreportedMergesOf(options).map(([, entry]) => entry)],
+        stillOpen: stillOpenWorkOf(work),
+      });
       break;
     }
     case 'wait': {
       if (flags.once) {
-        for (const line of briefLinesOf(options)) console.log(line);
-        for (const line of await sortLinesOf(options)) console.log(line);
-        const lines = [...(await openWork(options)).values(), ...unreportedMergeLinesOf(options)];
-        for (const line of lines) console.log(line);
-        if (lines.length) printMergedParts(options.designRoot, options.product);
-        if (!lines.length) {
-          console.log('No open round requests or notes.');
-          process.exitCode = 2;
-        }
-        for (const line of missingLinesOf(options)) console.log(line);
-        console.log('Next: run wait --once again later, or run wait in the background.');
+        const work = [...(await openWork(options)).values(), ...unreportedMergesOf(options).map(([, entry]) => entry)];
+        await printWork({ options, work });
+        if (!work.length) process.exitCode = 2;
         break;
       }
-      const lines = await waitForWork(options);
-      for (const line of briefLinesOf(options)) console.log(line);
-      for (const line of await sortLinesOf(options)) console.log(line);
-      for (const line of lines) console.log(line);
-      if (lines.length) printMergedParts(options.designRoot, options.product);
-      if (!lines.length) {
-        console.log('Timed out waiting for new work.');
-        process.exitCode = 2;
-      }
-      for (const line of missingLinesOf(options)) console.log(line);
-      for (const line of stillOpenLinesOf(await openWork(options), lines)) console.log(line);
-      console.log('Next: re-arm wait in the background, then run open for pending work.');
+      const work = await waitForWork(options);
+      await printWork({
+        options,
+        work: [...work.values()],
+        stillOpen: stillOpenWorkOf(await openWork(options), work),
+        timedOut: !work.size,
+      });
+      if (!work.size) process.exitCode = 2;
       break;
     }
     case 'round':

@@ -126,7 +126,7 @@ const userStepOf = (json: SketchJson) =>
   JSON.stringify([json.rounds?.length, json.roundRequest, json.mode, json.direction, json.status]);
 
 /** A ready refusal, or the hints the ready pass found without blocking. */
-export type ReadyResult = { ok: true; hints: string[] } | { ok: false; reason: string };
+export type ReadyResult = { ok: true; hints: string[]; knownHints?: string[] } | { ok: false; reason: string };
 
 export const markReady = (options: {
   designRoot: string;
@@ -244,7 +244,6 @@ export const markReady = (options: {
   const subSketch =
     layer === 'pages' || layer === 'components'
       ? {
-          sketch: options.sketch,
           isPage: layer === 'pages',
           known: new Set([ownName, ...blockNames, ...parts.map(({ part }) => part.split('/')[1] ?? part)]),
         }
@@ -275,7 +274,7 @@ export const markReady = (options: {
     return { ok: false, reason: [...blocks, ...waiting].join('\n') };
   }
 
-  const current = readJson<SketchJson>(file);
+  const current = readJson<SketchJson & { readyHints?: string[] }>(file);
 
   if (userStepOf(current) !== userStepOf(json)) {
     return {
@@ -291,7 +290,12 @@ export const markReady = (options: {
       ? { ...current, recheck: { ...current.recheck, adaptedAt: new Date().toISOString() } }
       : { ...current, status: 'ready', readyAt: new Date().toISOString() };
 
-  options.write(file, JSON.stringify(marked, null, 2) + '\n');
+  const hints = [...new Set(findings.map(({ message }) => message))];
+  const previous = new Set(current.readyHints);
+  const knownHints = hints.filter((hint) => previous.has(hint));
+  const readyHints = [...new Set([...previous, ...hints])];
+  const updated = readyHints.length ? { ...marked, readyHints } : marked;
+  options.write(file, JSON.stringify(updated, null, 2) + '\n');
 
-  return { ok: true, hints: findings.map(({ message }) => message) };
+  return { ok: true, hints, ...(knownHints.length ? { knownHints } : {}) };
 };

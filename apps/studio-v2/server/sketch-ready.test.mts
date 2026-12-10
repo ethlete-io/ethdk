@@ -116,6 +116,20 @@ test('writes ready with the action JSON formatting when the CSS uses tokens', (c
   assert.equal(readFileSync(file, 'utf8'), JSON.stringify({ ...json, status: 'ready', readyAt }, null, 2) + '\n');
 });
 
+test('remembers printed hint texts across successful ready passes', (context) => {
+  const { options, file, writeDirection } = sketchFixture(context);
+  const label = 'p "Long text"';
+  const hint = `Richtung a: mit … gekürzt: ${label}`;
+  writeDirection('a', '@Component({ template: `<p>Long text</p>` })');
+  const withHint = { ...options, layoutOf: () => [{ kind: 'ellipsis' as const, label }] };
+
+  assert.deepEqual(markReady(withHint), { ok: true, hints: [hint] });
+  assert.deepEqual(readJson<{ readyHints: string[] }>(file).readyHints, [hint]);
+  assert.deepEqual(markReady(options), { ok: true, hints: [] });
+  assert.deepEqual(markReady(withHint), { ok: true, hints: [hint], knownHints: [hint] });
+  assert.deepEqual(readJson<{ readyHints: string[] }>(file).readyHints, [hint]);
+});
+
 test('refuses a red direction', (context) => {
   const { options, file, writeDirection } = sketchFixture(context);
   writeDirection('a', '@Component({ styles: `.icon { fill: var(--x); }` })');
