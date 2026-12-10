@@ -60,7 +60,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
                 #slot
                 [attr.data-change-slot]="item.key"
                 [style.min-height.rem]="mounted().has(item.key) ? null : 16"
-                class="flex items-start gap-space-2"
+                class="flex max-w-[100cqw] flex-wrap items-start gap-space-2"
               >
                 @if (mounted().has(item.key)) {
                   <et-direction-cell
@@ -69,6 +69,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
                     [fixedValues]="item.values"
                     [frameWidth]="item.width"
                     label="vorher"
+                    fitToRow
                   />
                   <et-direction-cell
                     [direction]="cellAfter()"
@@ -79,6 +80,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
                     [notable]="first"
                     (note)="note.emit($event)"
                     label="nachher"
+                    fitToRow
                   />
                 }
               </div>

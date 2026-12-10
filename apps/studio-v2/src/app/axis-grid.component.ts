@@ -66,6 +66,7 @@ import { DirectionSummary, SketchScope } from './sketch.types';
                 [fixedInteraction]="interaction()"
                 class="[&_[data-direction-root]>:not(style)]:block [&_[data-direction-root]>:not(style)]:bg-[var(--et-surface-background-solid,var(--et-surface-background))] [&_[data-direction-root]>:not(style)]:p-space-3"
                 headless
+                fitToStage
               />
             }
           </ng-template>
