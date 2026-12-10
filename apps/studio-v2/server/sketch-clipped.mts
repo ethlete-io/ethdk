@@ -6,7 +6,7 @@ import { sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 
 type CellReport<T> = { elements: T[]; sourceMtime: number; recordedAt?: number };
 
-export type LayoutEntry = { kind: 'cut' | 'ellipsis' | 'spill'; label: string };
+export type LayoutEntry = { kind: 'cut' | 'ellipsis' | 'spill' | 'contrast'; label: string };
 
 const keyOf = (product: string, sketch: string, direction: string) => `${product}/${sketch}/${direction}`;
 
@@ -84,7 +84,7 @@ export const recordSwitchFailures = switchFailures.record;
 /** The switch combinations the live cell last failed to render, empty when the direction file changed since. */
 export const switchFailuresOf = switchFailures.of;
 
-const LAYOUT_KINDS = new Set<unknown>(['cut', 'ellipsis', 'spill']);
+const LAYOUT_KINDS = new Set<unknown>(['cut', 'ellipsis', 'spill', 'contrast']);
 
 /** The layout entries of a request body, dropping anything that is not `{ kind, label }`. */
 export const layoutEntriesOf = (value: unknown): LayoutEntry[] =>

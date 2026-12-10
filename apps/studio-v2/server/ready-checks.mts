@@ -110,6 +110,19 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     },
   },
   {
+    id: 'contrast',
+    run: ({ key, layout }) => {
+      const low = labelsOf(layout, 'contrast');
+
+      return low.length
+        ? [
+            `Richtung ${key}: Kontrast unter WCAG AA: ${low.join(', ')} - nimm eine Textfarbe aus den ` +
+              'Flächen-Tokens des Produkts (Text, gedämpft, dezent) statt eigener Farbe oder opacity.',
+          ]
+        : [];
+    },
+  },
+  {
     id: 'switch-failure',
     run: ({ key, switchFailures }) => switchFailures.map((failure) => `Richtung ${key}: ${failure}`),
   },

@@ -476,6 +476,33 @@ export default class ShortenedComponent {}
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
 
+@Component({
+  selector: 'et-variant-faint-e',
+  template: '<div class="card"><p class="pale">Hell</p><p class="faded">Blass</p><p class="ink">Gut</p></div>',
+  styles: ':host { display: block; font: 14px sans-serif; } .card { background: rgb(250, 246, 238); } .pale { color: rgb(200, 200, 200); } .faded { color: rgb(40, 40, 40); opacity: 0.3; } .ink { color: rgb(40, 40, 40); }',
+})
+export default class FaintComponent {}
+`,
+    );
+    const contrastHint = cellE.locator('[data-direction-layout-hint="contrast"]');
+    await contrastHint.waitFor();
+    const contrastText = await contrastHint.innerText();
+    expect(
+      contrastText ===
+        'Kontrast unter WCAG AA: 2 Elemente – p "Hell" 1.5:1 (braucht 4.5:1), p "Blass" 1.8:1 (braucht 4.5:1)',
+      `${product}: a cell names each text under WCAG AA against its background with the measured ratio, faded text included: ${contrastText}`,
+    );
+    if (shots) await cellE.screenshot({ path: `${shots}-contrast.png` });
+    const contrastReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
+    expect(
+      contrastReady.status === 1 &&
+        contrastReady.stderr.includes('Richtung e: Kontrast unter WCAG AA: p "Hell" 1.5:1 (braucht 4.5:1)'),
+      `${product}: ready refuses a direction with text under WCAG AA, with place and value ${contrastReady.stderr}`,
+    );
+    writeFileSync(
+      join(dir, 'e', 'direction.component.ts'),
+      `import { Component } from '@angular/core';
+
 const failToLoad = (): void => {
   throw new Error('Richtung e lädt nicht');
 };

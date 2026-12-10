@@ -100,6 +100,7 @@ const LAYOUT_TITLES: readonly (readonly [LayoutKind, string])[] = [
   ['cut', 'Abgeschnitten'],
   ['ellipsis', 'Mit … gekürzt'],
   ['spill', 'Text läuft über'],
+  ['contrast', 'Kontrast unter WCAG AA'],
 ];
 
 const sameEntries = (a: string[], b: string[]) =>
@@ -181,7 +182,7 @@ const sameEntries = (a: string[], b: string[]) =>
             <p
               [attr.data-direction-clipped]="group.kind === 'cut' ? '' : null"
               [attr.data-direction-layout-hint]="group.kind === 'cut' ? null : group.kind"
-              [class.text-et-tone-fill]="group.kind === 'cut'"
+              [class.text-et-tone-fill]="group.kind === 'cut' || group.kind === 'contrast'"
               (mouseenter)="outlined.set(group.kind)"
               (mouseleave)="outlined.set(null)"
               class="m-0 w-fit"
