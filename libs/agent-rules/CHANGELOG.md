@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.66
+
+### Patch Changes
+
+- `agent-sessions stop-own` leaves processes in tmux sessions the caller did not start (every `studio-v2-*` session, and panes without the caller's `CLAUDE_PID`).
+
 ## 0.1.0-next.65
 
 ### Patch Changes
