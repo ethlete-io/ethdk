@@ -233,7 +233,7 @@ test('--help describes the complete agent loop', (t) => {
     'create',
     'template and styles',
     'wait in the background',
-    'run open',
+    'also work that arrived between waits',
     'addressed --round',
     'run describe',
   ]) {
@@ -703,6 +703,7 @@ test('wait wakes for a note in a newly created comments directory', async (t) =>
 test('wait wakes for a new round request without repeating the preexisting note', async (t) => {
   const { project, designRoot } = copyProject(t);
   const id = addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
+  succeeds(project, 'open', '--product', product);
   const { watching, closed } = backgroundWait(t, project);
   await watching;
   requestRound(designRoot);
@@ -885,10 +886,34 @@ test('lookup of many names prints one line per name first, product hits before t
   assert.equal(lines.filter((line) => line === 'Review @ethlete/components:').length, 1);
 });
 
+test('wait reports a note written while no wait ran', (t) => {
+  const { project, designRoot } = copyProject(t);
+  succeeds(project, 'open');
+  const id = addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
+  const { status, stdout, stderr } = run(project, 'wait', '--timeout', '5', '--product', product);
+  assert.equal(status, 0, stderr || stdout);
+  assert.match(stdout, new RegExp(`^Note tomflix/${sketch} r1 ${id} `, 'mu'));
+  assert.equal(run(project, 'wait', '--timeout', '0.1', '--product', product).status, 2);
+});
+
+test("wait does not wake for the agent's own round", async (t) => {
+  const { project, designRoot } = copyProject(t);
+  addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
+  succeeds(project, 'open');
+  const { watching, closed } = backgroundWait(t, project);
+  await watching;
+  succeeds(project, 'round', '--product', product, '--sketch', sketch);
+
+  const { status, stdout, stderr } = await closed;
+  assert.equal(status, 2, stderr || stdout);
+  assert.doesNotMatch(stdout, /^(Round request|Note) /mu);
+});
+
 test('wait exits 2 on timeout when only preexisting work is open', (t) => {
   const { project, designRoot } = copyProject(t);
   addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
   requestRound(designRoot);
+  succeeds(project, 'open');
   const { status, stdout, stderr } = run(project, 'wait', '--timeout', '0.1');
   assert.equal(status, 2, stderr);
   assert.match(
@@ -901,6 +926,7 @@ test('wait exits 2 on timeout when only preexisting work is open', (t) => {
 test('wait and ready end with their own status when the reader of their output closed the pipe', async (t) => {
   const { project, designRoot } = copyProject(t);
   addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
+  succeeds(project, 'open');
   for (const args of [
     ['wait', '--timeout', '0.1', '--product', product],
     ['ready', '--product', product, '--sketch', sketch],

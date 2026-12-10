@@ -57,7 +57,12 @@ import {
   withoutRestyles,
 } from '../server/element-copies.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
-import { recordReportedMerges, reportedMergesOf } from '../server/reported-merges.mts';
+import {
+  recordReportedMerges,
+  recordReportedWork,
+  reportedMergesOf,
+  reportedWorkOf as toldWorkOf,
+} from '../server/reported-merges.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
 import {
   importLineOf,
@@ -105,7 +110,7 @@ import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.m
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {{ designRoot: string; product?: string; project?: string; verbose?: boolean }} WorkOptions */
-/** @typedef {{ next?: string; detail: string }} WorkEntry */
+/** @typedef {{ next?: string; detail: string; own?: boolean }} WorkEntry */
 /** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string; brief?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; product: string; part?: string; way?: string }} EditOptions */
@@ -150,6 +155,35 @@ const UNREADY = 'unready ';
 
 /** @param {Map<string, WorkEntry>} work */
 const reportedWorkOf = (work) => [...work].filter(([key]) => !key.startsWith(UNREADY)).map(([, entry]) => entry);
+
+const OWN_WORK_COMMANDS = new Set([
+  'create',
+  'round',
+  'addressed',
+  'edit',
+  'copy',
+  'describe',
+  'ready',
+  'sort',
+  'rebuild',
+  'rebuild-round',
+  'sdk-change',
+  'use-element',
+]);
+
+/**
+ * Marks the work keys `told` of the design root as told to the agent, so no later `wait` wakes for them.
+ * @param {WorkOptions} options
+ * @param {Iterable<string>} told
+ */
+async function recordToldWork(options, told) {
+  const current = new Set((await openWork({ ...options, product: undefined })).keys());
+  recordReportedWork(
+    options.designRoot,
+    [...told].filter((key) => !key.startsWith(UNREADY)),
+    current,
+  );
+}
 
 const CLICK_TARGET = /<a[\s>]|<button[\s>]|routerLink|\(click\)=/u;
 
@@ -283,8 +317,8 @@ files directly.
    In a plain shell, put the whole line in the background (a bare & covers only the last command):
      (node ${scriptPath} wait --product <p>; echo "exit $?") > wait.log 2>&1 &
    wait --once checks once without blocking (0 with open notes or round requests, 2 without) for headless runs.
-3. Re-arm wait in the background after it returns, then run open to catch work
-   that arrived between waits. Leave notes open until a round starts or a note is addressed.
+3. Re-arm wait in the background after it returns: it reports everything not told yet,
+   also work that arrived between waits, and nothing your own commands printed. Leave notes open until a round starts or a note is addressed.
    A note that asks for another iteration is answered with the round command that wait
    and open print under it; do not ask the user. The round derives from the directions
    carrying a direction note. For a round note, pass --from with the directions it names.
@@ -1700,6 +1734,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose 
     const notes = request.comments.map((id) => `${id} ${JSON.stringify(texts.get(id) ?? '')}`);
     const addressed = `addressed --product ${name} --sketch ${sketch} --round ${round}`;
     work.set(`round ${label} ${round} ${request.requestedAt}`, {
+      own: request.by === 'agent',
       next: addressed,
       detail:
         `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}. ` +
@@ -2069,7 +2104,6 @@ async function waitForWork(options) {
   const reported = reportedMergesOf(options.designRoot, allMergeIdsOf(options));
   const workAndMerges = async () =>
     new Map([...(await openWork(options)), ...[...mergesOf(options)].filter(([id]) => !reported.has(id))]);
-  const existing = await openWork(options);
   return new Promise((resolveWait, reject) => {
     let done = false;
     let checking = false;
@@ -2106,14 +2140,18 @@ async function waitForWork(options) {
       workAndMerges()
         .then(
           (work) => {
-            const fresh = [...work].filter(([id]) => !existing.has(id) && !id.startsWith(UNREADY));
-            if (!fresh.length) return;
+            const told = toldWorkOf(options.designRoot);
+            const fresh = [...work].filter(([id]) => !told.has(id) && !id.startsWith(UNREADY));
+            if (!fresh.some(([, entry]) => !entry.own)) return;
             recordReportedMerges(
               options.designRoot,
               fresh.map(([id]) => id),
               allMergeIdsOf(options),
             );
-            finish(new Map(fresh));
+            return recordToldWork(
+              options,
+              fresh.map(([id]) => id),
+            ).then(() => finish(new Map(fresh)));
           },
           (error) => {
             if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish(undefined, error);
@@ -2138,6 +2176,7 @@ function requestRound({ designRoot, product, sketch, from, note, directions }) {
     from: from?.split(',').filter(Boolean),
     note,
     directions,
+    by: 'agent',
     write: writeFileMaking,
   });
   if (!result.ok) throw new Error(result.reason);
@@ -2869,6 +2908,7 @@ async function main(argv) {
   }
   if (['round', 'addressed', 'ready', 'describe', 'sort'].includes(command)) requireName('sketch', flags.sketch);
 
+  const before = OWN_WORK_COMMANDS.has(command) ? new Set((await openWork(options)).keys()) : null;
   switch (command) {
     case 'create':
       await createSketch(/** @type {CreateOptions} */ (options));
@@ -2888,6 +2928,7 @@ async function main(argv) {
     }
     case 'open': {
       const work = await openWork(options);
+      await recordToldWork(options, work.keys());
       await printWork({
         options,
         work: [...reportedWorkOf(work), ...unreportedMergesOf(options).map(([, entry]) => entry)],
@@ -2898,6 +2939,7 @@ async function main(argv) {
     case 'wait': {
       if (flags.once) {
         const open = await openWork(options);
+        await recordToldWork(options, open.keys());
         const work = [...reportedWorkOf(open), ...unreportedMergesOf(options).map(([, entry]) => entry)];
         const stillOpen = stillOpenWorkOf(open).filter((entry) => !work.includes(entry));
         await printWork({ options, work, stillOpen, waiting: true });
@@ -2970,6 +3012,13 @@ async function main(argv) {
     case 'rebuild-round':
       startRound1(/** @type {Parameters<typeof startRound1>[0]} */ (options));
       break;
+  }
+  if (before) {
+    const after = await openWork(options);
+    await recordToldWork(
+      options,
+      [...after.keys()].filter((key) => !before.has(key) && !key.startsWith('note ')),
+    );
   }
 }
 

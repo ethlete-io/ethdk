@@ -8,6 +8,10 @@ type Reported = Record<string, string[]>;
 export const reportedMergesFileOf = (env: Record<string, string | undefined> = process.env) =>
   join(configDirOf(env), 'reported-merges.json');
 
+/** The file that keeps, per design root, the work lines `wait`, `open` and the agent's own commands already told. */
+export const reportedWorkFileOf = (env: Record<string, string | undefined> = process.env) =>
+  join(configDirOf(env), 'reported-work.json');
+
 const readReported = (file: string): Reported => {
   try {
     return JSON.parse(readFileSync(file, 'utf8')) as Reported;
@@ -32,7 +36,11 @@ export const reportedMergesOf = (designRoot: string, current: Iterable<string>, 
   return seeded;
 };
 
-/** Adds `told` to the merges of `designRoot` the agent knows; ids no longer in `current` and gone roots drop out. */
+/** The work keys of `designRoot` the agent was already told about; none for a design root seen for the first time. */
+export const reportedWorkOf = (designRoot: string, file = reportedWorkFileOf()) =>
+  new Set(readReported(file)[designRoot] ?? []);
+
+/** Adds `told` to the ids of `designRoot` the agent knows; ids no longer in `current` and gone roots drop out. */
 export const recordReportedMerges = (
   designRoot: string,
   told: Iterable<string>,
@@ -50,3 +58,11 @@ export const recordReportedMerges = (
   );
   renameSync(`${file}.${process.pid}.tmp`, file);
 };
+
+/** Adds `told` to the work keys of `designRoot` the agent knows; keys no longer in `current` drop out. */
+export const recordReportedWork = (
+  designRoot: string,
+  told: Iterable<string>,
+  current: ReadonlySet<string>,
+  file = reportedWorkFileOf(),
+) => recordReportedMerges(designRoot, told, current, file);

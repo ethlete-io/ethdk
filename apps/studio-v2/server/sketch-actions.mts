@@ -48,7 +48,7 @@ export type SketchJson = {
   widthPicks?: Record<string, string>;
   blocks?: string[];
   /** `widths`: the picks per width the round's one direction combines. */
-  roundRequest?: { requestedAt: string; comments: string[]; widths?: Record<string, string> };
+  roundRequest?: { requestedAt: string; comments: string[]; widths?: Record<string, string>; by?: 'agent' };
   parent?: { sketch: string; direction: string };
   mode?: SubSketchMode;
   /** Set when `edit` chose work-out itself: once a is ready, Tom may still keep it or ask for three directions. */
@@ -566,6 +566,7 @@ export const copyDirectionFiles = (options: { sketchDir: string; source: string;
  * (see `roundSourcesOf`, or `from`), spread over the sources in turn. A `note` is first written as a note on the last
  * round. With `directions`, a worked-out sketch gets at least three directions; it goes back to three-directions,
  * so Tom picks again, whenever a worked-out sketch without a pick gets more than one. Refused while a round is open.
+ * `by: 'agent'` marks a round the agent started itself, so `wait` does not wake for it.
  */
 export const startRound = (options: {
   designRoot: string;
@@ -574,6 +575,7 @@ export const startRound = (options: {
   from?: string[];
   note?: string;
   directions?: boolean;
+  by?: 'agent';
   write: OwnWrite;
 }): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
@@ -673,6 +675,7 @@ export const startRound = (options: {
       requestedAt: new Date().toISOString(),
       comments: notes.map(({ id }) => id),
       ...(widest ? { widths } : {}),
+      ...(options.by ? { by: options.by } : {}),
     },
   };
 
