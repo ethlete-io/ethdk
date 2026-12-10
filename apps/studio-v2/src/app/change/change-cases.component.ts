@@ -22,7 +22,7 @@ import { switchCombinationsOf } from '../direction-switches';
 import { LoadedDirection, loadDirection, timeOf } from '../direction-themes';
 import { DirectionNote } from '../direction-cell.component';
 import { DirectionSummary, NoteSummary } from '../sketch.types';
-import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf } from './change-case-list.mjs';
+import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf, onePerState } from './change-case-list.mjs';
 import { injectCompareCaseRenders } from './case-fingerprint';
 import { CaseInteraction } from './case-interaction';
 import { PreviewCaseInteractionDirective } from './preview-case-interaction.directive';
@@ -306,7 +306,7 @@ export class ChangeCasesComponent {
 
       return [
         { ...item, changed: changed || paletteChanged, interaction: null },
-        ...interactions.map((interaction) => ({
+        ...onePerState(interactions).map((interaction) => ({
           ...item,
           key: `${item.key}/${interaction.state}/${interaction.path.join('.')}`,
           group:

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeCaseListOf } from '../src/app/change/change-case-list.mts';
+import { changeCaseListOf, onePerState } from '../src/app/change/change-case-list.mts';
 import { tomflixWithCatalog } from './__fixtures__/tomflix-catalog.mts';
 import { pageDrawingsOf } from './page-drawings.mts';
 
@@ -49,6 +49,24 @@ test('a part change whose users draw it in containers compares one case per comb
     [
       ['Grundfall', '320px', 320],
       ['Grundfall', '960px', 960],
+    ],
+  );
+});
+
+// Tom 10.12.: a change shows one case per state on one target, not one per link (B1453).
+test('a change compares each interaction state once, on the first target that has it', () => {
+  const interactions = [
+    { state: 'focus-visible', path: [0, 1], label: 'a "Telefon"' },
+    { state: 'focus-visible', path: [0, 2], label: 'a "WhatsApp"' },
+    { state: 'active', path: [0, 1], label: 'a "Telefon"' },
+    { state: 'active', path: [1, 0], label: 'a "Start"' },
+  ];
+
+  assert.deepEqual(
+    onePerState(interactions).map(({ state, label }) => [state, label]),
+    [
+      ['focus-visible', 'a "Telefon"'],
+      ['active', 'a "Telefon"'],
     ],
   );
 });

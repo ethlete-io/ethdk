@@ -50,3 +50,8 @@ export const changeCaseListOf = (
             }))
           : [{ key: label, group: label, label, values, width: null }];
       });
+
+export const onePerState = <T extends { state: string }>(interactions: readonly T[]) =>
+  interactions.filter(
+    (interaction, index) => interactions.findIndex(({ state }) => state === interaction.state) === index,
+  );
