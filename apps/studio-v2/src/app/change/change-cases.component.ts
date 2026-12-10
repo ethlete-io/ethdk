@@ -81,6 +81,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
                     [cropTarget]="item.interaction?.path ?? null"
                     [frameWidth]="item.width"
                     [rowShare]="2"
+                    (naturalWidth)="keepBeforeWidth(item.key, $event)"
                     label="vorher"
                     fitToRow
                   />
@@ -91,7 +92,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
                     [fixedValues]="item.values"
                     [etPreviewCaseInteraction]="item.interaction"
                     [cropTarget]="item.interaction?.path ?? null"
-                    [frameWidth]="item.width"
+                    [frameWidth]="item.width ?? beforeWidths()[item.key] ?? null"
                     [notes]="notes()"
                     [notable]="first"
                     [rowShare]="2"
@@ -160,6 +161,7 @@ export class ChangeCasesComponent {
       .map((entry) => entry.target.getAttribute('data-change-slot')),
   );
   protected mounted = signal<ReadonlySet<string>>(new Set());
+  protected beforeWidths = signal<Readonly<Record<string, number>>>({});
 
   private widthList = computed(() => this.widths(), {
     equal: (a, b) => a.length === b.length && a.every((width, index) => width === b[index]),
@@ -277,6 +279,10 @@ export class ChangeCasesComponent {
         this.resolvedFor.set(this.comparison());
       });
     });
+  }
+
+  protected keepBeforeWidth(key: string, width: number) {
+    if (this.beforeWidths()[key] !== width) this.beforeWidths.update((widths) => ({ ...widths, [key]: width }));
   }
 
   private compare({

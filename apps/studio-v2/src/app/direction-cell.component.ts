@@ -433,6 +433,8 @@ export class DirectionCellComponent {
   public choose = output();
   /** The width, in the frame's own px, of the widest instance of the part a cropped cell measured. */
   public slotWidth = output<number>();
+  /** With `fitToRow` or `fitToStage` and no `frameWidth`: the unscaled width the drawing takes, on every change. */
+  public naturalWidth = output<number>();
   /** A cropped cell rendered its host but found no own part in it, e.g. behind an `@if` that is off. */
   public partHidden = output<void>();
   public note = output<DirectionNote>();
@@ -733,7 +735,10 @@ export class DirectionCellComponent {
             : 0;
         this.stageWidth.set(Math.max(0, (left - between * (share - 1)) / share));
         const frameSize = entries.find(({ target }) => target === frame)?.borderBoxSize[0];
-        if (frameSize) this.measuredFrameSize.set(frameSize);
+        if (!frameSize) return;
+
+        this.measuredFrameSize.set(frameSize);
+        if (untracked(this.frameWidth) === null) this.naturalWidth.emit(frameSize.inlineSize);
       });
       observer.observe(scroller);
       observer.observe(row);
