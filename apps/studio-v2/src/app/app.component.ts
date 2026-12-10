@@ -481,7 +481,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                       [notes]="sketchNotes(sketch)"
                       [picked]="sketch.picks[round.key] ?? null"
                       [widthPicks]="sketch.widthPicks"
-                      [widthPickable]="!sketch.change && !!sketch.target?.startsWith('pages/')"
+                      [widthPickable]="
+                        !sketch.change &&
+                        !(sketch.mode === 'work-out' && sketch.picked) &&
+                        !!sketch.target?.startsWith('pages/')
+                      "
                       [freeDirection]="grid.free"
                       [productWidths]="sketch.productWidths"
                       [pickable]="

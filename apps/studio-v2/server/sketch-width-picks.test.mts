@@ -96,6 +96,25 @@ test('a whole pick replaces the picks per width, and one width keeps the single 
   );
 });
 
+test('a worked-out page keeps its pick when a width of an old round is picked', (context) => {
+  const { designRoot, file } = pageSketch(context);
+  write(
+    file,
+    JSON.stringify({
+      ...readJson<SketchJson>(file),
+      direction: { variant: 'k', decidedAt: 'x' },
+      mode: 'work-out',
+      status: 'ready',
+    }),
+  );
+
+  assert.deepEqual(pick(designRoot, 'h', 'phone'), {
+    ok: false,
+    reason: 'Die Seite wird ausgearbeitet; ihre Wahl bleibt stehen.',
+  });
+  assert.equal(readJson<SketchJson>(file).direction?.variant, 'k');
+});
+
 test('a combined page round accepts mode work-out', (context) => {
   const { designRoot, file } = pageSketch(context);
   const choose = (mode: string) => chooseSubSketchMode({ designRoot, product, sketch, mode, write });

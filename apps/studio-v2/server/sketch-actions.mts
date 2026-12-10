@@ -693,6 +693,9 @@ export const pickDirection = (options: {
   if (!keys.includes(options.direction)) return refuse('Diese Richtung gibt es nicht.');
 
   if (options.width !== undefined) {
+    if (json.mode === 'work-out' && json.direction)
+      return refuse('Die Seite wird ausgearbeitet; ihre Wahl bleibt stehen.');
+
     const widths = json.target?.startsWith('pages/') ? productWidthsOf(options.designRoot, options.product) : [];
 
     if (widths.length < 2) return refuse('Nur eine Seite in mehreren Breiten wird je Breite gewählt.');
