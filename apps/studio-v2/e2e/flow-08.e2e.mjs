@@ -144,6 +144,8 @@ const playPageView = async (base) => {
     const frame = cell.locator('[data-sk-frame]');
     await frame.locator('[data-direction-root] main').waitFor();
     await expect(tab.locator('[data-part-matrix]'), 'a page shows no case matrix').toHaveCount(0);
+    await expect(cell.locator('[data-sk-head-name]'), 'the page cell repeats no case chip').toHaveCount(0);
+    await expect(cell.getByRole('button', { name: 'Notiz zur Seite' })).toBeVisible();
     await expect(tab.locator('main [data-direction-root]'), 'a page renders one live page').toHaveCount(1);
     assert.equal(Math.round((await frame.boundingBox())?.width ?? 0), presets.desktop.width, 'the widest width first');
     await expect(tab.locator('[data-page-state] option')).toHaveText(

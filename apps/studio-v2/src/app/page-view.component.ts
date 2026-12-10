@@ -97,6 +97,7 @@ export type PageCaseNote = DirectionNote & { caseId: string; theme: PartTheme };
           noteLabel="Notiz zur Seite"
           notable
           fitToRow
+          headless
           data-page-cell
         />
       }
