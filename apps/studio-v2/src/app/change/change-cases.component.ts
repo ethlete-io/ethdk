@@ -264,8 +264,8 @@ export class ChangeCasesComponent {
     const items = changeCaseListOf(switchCombinationsOf(after.switches ?? {}), drawings, widths);
     const prints = this.fingerprintsOf(
       items.flatMap(({ values, width }) => [
-        { probe, loaded: before, values, width },
-        { probe, loaded: after, values, width },
+        { probe, loaded: before, values, width, scale: this.before().scale },
+        { probe, loaded: after, values, width, scale: this.after().scale },
       ]),
     );
 

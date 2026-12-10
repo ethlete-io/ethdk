@@ -4,7 +4,13 @@ import { inputsOnly, SwitchValues } from '../direction-switches';
 import { LoadedDirection } from '../direction-themes';
 import { renderFingerprintOf } from './render-fingerprint';
 
-export type CaseRender = { probe: HTMLElement; loaded: LoadedDirection; values: SwitchValues; width: number | null };
+export type CaseRender = {
+  probe: HTMLElement;
+  loaded: LoadedDirection;
+  values: SwitchValues;
+  width: number | null;
+  scale?: Record<string, string>;
+};
 
 type MountedCase = { ref: ComponentRef<unknown>; probe: HTMLElement; scope: HTMLElement };
 
@@ -18,10 +24,11 @@ const injectCaseMount = () => {
     renderer.removeChild(probe, scope);
   };
 
-  const mount = ({ probe, loaded, values, width }: CaseRender): MountedCase => {
+  const mount = ({ probe, loaded, values, width, scale }: CaseRender): MountedCase => {
     const scope = renderer.createElement('div');
 
     if (width !== null) renderer.setStyle(scope, { width: `${width}px`, containerType: 'inline-size' });
+    for (const [name, value] of Object.entries(scale ?? {})) renderer.setCssProperty(scope, name, value);
 
     if (loaded.themeStyles) {
       const style = renderer.createElement('style');

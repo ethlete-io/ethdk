@@ -69,7 +69,8 @@ export class CaseKeeperComponent {
       const items = changeCaseListOf(switchCombinationsOf(loaded?.switches ?? {}), null, widths);
       if (!loaded) return Object.fromEntries(items.map(({ key }) => [key, null]));
 
-      const renders = items.map(({ values, width }) => ({ probe, loaded, values, width }));
+      const scale = this.direction().scale;
+      const renders = items.map(({ values, width }) => ({ probe, loaded, values, width, scale }));
       const prints = this.batchPrints(renders);
 
       return Object.fromEntries(

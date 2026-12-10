@@ -22,9 +22,20 @@ const LOOK = [
   'opacity',
 ];
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const drawnAttributesOf = (element: Element) =>
+  element.namespaceURI === SVG_NS || element.tagName === 'IMG'
+    ? [...element.attributes]
+        .filter(({ name }) => !name.startsWith('_ng') && name !== 'class' && name !== 'style')
+        .map(({ name, value }) => `${name}=${value}`)
+        .sort()
+        .join(' ')
+    : '';
+
 /**
- * Every rendered element under `root` with its own text and computed look, in tree order; the root's own tag is left
- * out so a renamed board selector does not count as a change.
+ * Every rendered element under `root` with its own text, computed look and, for SVG and images, the attributes that
+ * draw it, in tree order; the root's own tag is left out so a renamed board selector does not count as a change.
  */
 export const renderFingerprintOf = (root: Element) => {
   const lines: string[] = [];
@@ -39,7 +50,7 @@ export const renderFingerprintOf = (root: Element) => {
       .join(' ');
 
     lines.push(
-      `${depth}|${depth ? element.tagName : 'host'}|${text}|${LOOK.map((name) => style.getPropertyValue(name)).join(';')}`,
+      `${depth}|${depth ? element.tagName : 'host'}|${text}|${LOOK.map((name) => style.getPropertyValue(name)).join(';')}|${drawnAttributesOf(element)}`,
     );
     for (const child of element.children) walk(child, depth + 1);
   };
