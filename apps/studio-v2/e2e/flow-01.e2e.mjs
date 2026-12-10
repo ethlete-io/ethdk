@@ -258,10 +258,10 @@ const playCase = async (page, testCase, index) => {
 
   const addressed = agent('addressed', '--product', product, '--sketch', testCase.sketch, '--round', 'r2');
   expect(addressed.status === 0, `${product}: the agent script addresses round r2 ${addressed.stderr}`);
-  await currentStep(page).filter({ hasText: DONE }).waitFor();
+  await currentStep(page).filter({ hasText: 'baut Feedback ein' }).waitFor();
   expect(
-    (await page.locator('[data-progress]').innerText()).includes('baut Feedback ein'),
-    `${product}: after all notes are addressed the line ends on the done state`,
+    !(await page.locator('[data-progress]').innerText()).includes(DONE),
+    `${product}: after all notes are addressed the line is not done before ready`,
   );
 
   const entry = join(dir, 'd', 'direction.component.ts');
@@ -308,8 +308,11 @@ const playCase = async (page, testCase, index) => {
       `${JSON.stringify({ ...note, resolved: { by: 'user', resolvedAt: new Date().toISOString() } })}\n`,
     );
   }
-  await currentStep(page).filter({ hasText: DONE }).waitFor({ timeout: 5000 });
-  expect(true, `${product}: after the last note is closed by hand the line ends on the done state`);
+  await page.waitForTimeout(500);
+  expect(
+    !(await page.locator('[data-progress]').innerText()).includes(DONE),
+    `${product}: a note closed by hand does not make the line done before ready`,
+  );
   if (shots && index === 0)
     await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-progress-hand.png` });
 

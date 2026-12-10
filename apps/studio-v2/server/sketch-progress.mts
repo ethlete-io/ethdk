@@ -11,7 +11,6 @@ type SketchProgress = {
   rounds: number;
   red: Set<string>;
   revisions: Map<string, number>;
-  settled: boolean;
   directions: Set<string>;
   mode: SketchJson['mode'];
   isReady: boolean;
@@ -37,6 +36,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
   const ownWrites = new Map<string, string>();
   const addressed = new Set<string>();
   const targets = new Map<string, string | undefined>();
+  const parents = new Map<string, SketchJson['parent']>();
 
   const progressOf = (key: string) => {
     let progress = sketches.get(key);
@@ -47,7 +47,6 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         rounds: 0,
         red: new Set(),
         revisions: new Map(),
-        settled: false,
         directions: new Set(),
         mode: undefined,
         isReady: false,
@@ -65,13 +64,25 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
     const { earlier, current } = currentStepsOf([...kept, step]);
 
     progress.steps = [...earlier, ...(direction ? [...current].sort() : current)].slice(-MAX_STEPS);
-    progress.settled = false;
   };
 
   const bump = (progress: SketchProgress, direction: string) =>
     progress.revisions.set(direction, (progress.revisions.get(direction) ?? 0) + 1);
 
   const directionsIn = (json: SketchJson) => new Set(Object.keys(json.variantInfo ?? {}));
+
+  const hostsSubSketch = (product: string, id: string, direction: string) =>
+    [...parents].some(
+      ([key, parent]) => parent?.sketch === id && parent.direction === direction && key.startsWith(`${product}/`),
+    );
+
+  const forgetDrawingAfterReady = (product: string, host: NonNullable<SketchJson['parent']>) => {
+    const progress = sketches.get(`${product}/${host.sketch}`);
+
+    if (!progress?.drawsAfterReady) return;
+    progress.steps = progress.steps.filter((step) => step !== `zeichnet ${host.direction}`);
+    progress.drawsAfterReady = progress.steps.some((step) => step.startsWith('zeichnet '));
+  };
 
   const sketchOfTarget = (product: string, target: string | undefined) =>
     [...targets].find(([key, known]) => key.startsWith(`${product}/`) && known === target)?.[0];
@@ -107,6 +118,8 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       progress.isReady = json.status === 'ready';
       progress.readyAt = json.readyAt;
       targets.set(key, json.target);
+      parents.set(key, json.parent);
+      if (json.parent) forgetDrawingAfterReady(product, json.parent);
 
       if (!progress.isReady || !json.readyAt) return;
 
@@ -114,7 +127,11 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       const sketchDir = join(file, '..');
 
       for (const direction of [...progress.directions].sort())
-        if (existsSync(join(sketchDir, direction)) && changedSince(join(sketchDir, direction), since)) {
+        if (
+          !hostsSubSketch(product, id, direction) &&
+          existsSync(join(sketchDir, direction)) &&
+          changedSince(join(sketchDir, direction), since)
+        ) {
           push(progress, `zeichnet ${direction}`, direction);
           progress.drawsAfterReady = true;
         }
@@ -132,6 +149,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         if (product && area === 'sketches' && id && !inner) {
           sketches.delete(`${product}/${id}`);
           targets.delete(`${product}/${id}`);
+          parents.delete(`${product}/${id}`);
         }
 
         return;
@@ -142,23 +160,11 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       if (area === 'comments' && id.endsWith('.json') && !inner) {
         const note = readJson<NoteFile>(file);
 
-        const key = sketchOfTarget(product, note.sketch?.target);
-
-        if (note.resolved && key) {
-          progressOf(key).settled = true;
-
-          return;
-        }
-
-        if (note.addressed?.by !== 'agent' || addressed.has(file)) return;
+        if (note.resolved || note.addressed?.by !== 'agent' || addressed.has(file)) return;
         addressed.add(file);
 
-        if (key) {
-          const progress = progressOf(key);
-
-          push(progress, 'baut Feedback ein');
-          progress.settled = true;
-        }
+        const key = sketchOfTarget(product, note.sketch?.target);
+        if (key) push(progressOf(key), 'baut Feedback ein');
 
         return;
       }
@@ -176,6 +182,8 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         const known = progress.rounds > 0;
 
         targets.set(key, json.target);
+        parents.set(key, json.parent);
+        if (json.parent) forgetDrawingAfterReady(product, json.parent);
 
         if (known && json.parent && json.mode !== progress.mode) progress.steps = [];
         if (json.status === 'ready') {
@@ -199,7 +207,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
       if (!DIRECTION_KEY.test(inner) || rest.length === 0) return;
 
-      if (!isOwn(file)) {
+      if (!isOwn(file) && !(progress.isReady && hostsSubSketch(product, id, inner))) {
         push(progress, `zeichnet ${inner}`, inner);
         if (progress.isReady) progress.drawsAfterReady = true;
       }
@@ -221,7 +229,6 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
       return {
         steps: progress?.steps ?? [],
-        isSettled: progress?.settled ?? false,
         drawsAfterReady: progress?.drawsAfterReady ?? false,
         isRed: (direction: string) => progress?.red.has(direction) ?? false,
         revisionOf: (direction: string) => progress?.revisions.get(direction) ?? 0,

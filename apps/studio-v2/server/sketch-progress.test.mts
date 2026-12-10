@@ -227,3 +227,88 @@ test('a new sketch with the id of a removed one starts without its steps and red
     rmSync(designRoot, { recursive: true, force: true });
   }
 });
+
+test('an addressed note on a sketch that is not ready keeps the line off the done state', async () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const designRoot = join(projectRoot, '.ethlete', 'design');
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const noteFile = join(designRoot, 'saitenatelier', 'comments', 'n1.json');
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+
+  try {
+    mkdirSync(join(sketchDir, 'a'), { recursive: true });
+    mkdirSync(join(noteFile, '..'), { recursive: true });
+    writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class A {}');
+    writeFileSync(
+      sketchFile,
+      JSON.stringify({ status: 'in progress', target: 'foundations/colors', variantInfo: { a: {} } }),
+    );
+    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    writeFileSync(
+      noteFile,
+      JSON.stringify({
+        text: 'Wärmer',
+        createdAt: '2026-12-10T10:00:00.000Z',
+        sketch: { target: 'foundations/colors' },
+        addressed: { by: 'agent', at: '2026-12-10T10:01:00.000Z' },
+      }),
+    );
+    await progress.changed(noteFile);
+
+    assert.deepEqual(
+      readDesign(projectRoot, progress).sketches.find(({ id }) => id === 'foundations-colors')?.progress,
+      ['baut Feedback ein'],
+    );
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test('the import of a sub-sketch into the ready parent is no drawing, also after a restart', async () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const designRoot = join(projectRoot, '.ethlete', 'design');
+  const sketches = join(designRoot, 'saitenatelier', 'sketches');
+  const parentFile = join(sketches, 'pages-ueber-uns', 'sketch.json');
+  const childFile = join(sketches, 'components-gallery', 'sketch.json');
+  const readyAt = new Date(Date.now() - 60_000).toISOString();
+  const progressIn = (tracker: ReturnType<typeof sketchProgress>) =>
+    readDesign(projectRoot, tracker).sketches.find(({ id }) => id === 'pages-ueber-uns')?.progress;
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+
+  try {
+    for (const key of ['a', 'c']) mkdirSync(join(sketches, 'pages-ueber-uns', key), { recursive: true });
+    mkdirSync(join(sketches, 'components-gallery', 'a'), { recursive: true });
+    const older = new Date(Date.now() - 120_000);
+    const parentEntry = join(sketches, 'pages-ueber-uns', 'c', 'direction.component.ts');
+    writeFileSync(parentEntry, 'export default class C {}');
+    utimesSync(parentEntry, older, older);
+    writeFileSync(
+      parentFile,
+      JSON.stringify({ status: 'ready', readyAt, target: 'pages/ueber-uns', variantInfo: { a: {}, c: {} } }),
+    );
+    progress.know('saitenatelier', 'pages-ueber-uns', parentFile);
+    assert.deepEqual(progressIn(progress), [DONE_STEP]);
+
+    writeFileSync(
+      childFile,
+      JSON.stringify({
+        status: 'in progress',
+        parent: { sketch: 'pages-ueber-uns', direction: 'c' },
+        target: 'components/gallery',
+        variantInfo: { a: {} },
+      }),
+    );
+    await progress.changed(childFile);
+    writeFileSync(parentEntry, "import { Gallery } from '@design/components/gallery';\nexport default class C {}");
+    await progress.changed(parentEntry);
+    assert.deepEqual(progressIn(progress), [DONE_STEP]);
+
+    const restarted = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+    restarted.know('saitenatelier', 'pages-ueber-uns', parentFile);
+    restarted.know('saitenatelier', 'components-gallery', childFile);
+    assert.deepEqual(progressIn(restarted), [DONE_STEP]);
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+  }
+});
