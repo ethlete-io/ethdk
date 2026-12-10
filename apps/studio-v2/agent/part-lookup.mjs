@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import ts from 'typescript';
 import { agentCommandOf } from '../server/agent-line.mts';
 import { discardedPartsOf, importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { boundStateOf, writeNamedPiece } from '../server/named-piece.mts';
@@ -370,7 +371,55 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
 
 /** @typedef {{ name: string; constant: string | null }} SdkIcon */
 
-/** @typedef {{ kind: 'merged'; part: string; source: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[] } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[] } | { kind: 'discarded'; target: string; from: string; reason: string; catalog: SdkExport[]; icons: SdkIcon[] }} FoundPart */
+/** @typedef {{ kind: 'merged'; part: string; source: string; pieces: string[]; valueImports: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[] } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[] } | { kind: 'discarded'; target: string; from: string; reason: string; catalog: SdkExport[]; icons: SdkIcon[] }} FoundPart */
+
+/** @param {ts.BindingName} binding @returns {string[]} */
+const bindingNamesOf = (binding) =>
+  ts.isIdentifier(binding)
+    ? [binding.text]
+    : binding.elements.flatMap((element) => (ts.isBindingElement(element) ? bindingNamesOf(element.name) : []));
+
+/** @param {import('../server/merged-parts.mts').MergedPart} part */
+const foundationImportsOf = (part) => {
+  const source = ts.createSourceFile(part.file, readFileSync(part.file, 'utf8'), ts.ScriptTarget.Latest);
+  const pieceNames = new Set(part.exports.filter(({ isDefault }) => !isDefault).map(({ name }) => name));
+  const helpers = new Set();
+  const collections = new Set();
+  const values = new Set();
+
+  for (const statement of source.statements) {
+    if (ts.isExportDeclaration(statement) && !statement.isTypeOnly && statement.exportClause) {
+      const clause = statement.exportClause;
+      if (ts.isNamespaceExport(clause)) values.add(clause.name.text);
+      else for (const element of clause.elements) if (!element.isTypeOnly) values.add(element.name.getText(source));
+    }
+
+    const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
+    if (!modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)) continue;
+    if (modifiers.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)) continue;
+
+    if (ts.isVariableStatement(statement)) {
+      for (const { name, initializer } of statement.declarationList.declarations) {
+        const group =
+          initializer && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer))
+            ? helpers
+            : initializer && ts.isArrayLiteralExpression(initializer)
+              ? collections
+              : values;
+        for (const binding of bindingNamesOf(name)) group.add(binding);
+      }
+    } else if (ts.isFunctionDeclaration(statement) && statement.name) helpers.add(statement.name.text);
+    else if ((ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement)) && statement.name)
+      values.add(statement.name.text);
+  }
+
+  pieceNames.add('default');
+  const primary = new Set([...helpers, ...collections].filter((name) => !pieceNames.has(name)));
+  const additional = [...values].filter((name) => !primary.has(name) && !pieceNames.has(name));
+  return [[...primary], additional]
+    .filter((names) => names.length)
+    .map((names) => `import { ${names.join(', ')} } from '${part.importPath}'`);
+};
 
 /**
  * @param {string} designRoot
@@ -412,14 +461,16 @@ const findPart = (designRoot, product, name) => {
   if (theme) return { kind: 'theme', part: theme.part, source: sourceOf(theme.part) };
   const mergedOf = () => mergedPartsOf(designRoot, product).find(({ part }) => isWanted(part));
   const found = mergedOf();
-  const merged = found && writeNamedPiece(product, found) ? mergedOf() : found;
+  const isPage = found?.part.startsWith('pages/');
+  const valueImports = found?.part.startsWith('foundations/') ? foundationImportsOf(found) : [];
+  const merged = found && !valueImports.length && writeNamedPiece(product, found) ? mergedOf() : found;
   if (merged) {
     const pieces = merged.exports
       .filter(({ isDefault }) => !isDefault)
       .map((partExport) => importLineOf(merged, partExport));
     const source = sourceOf(merged.part);
-    return pieces.length
-      ? { kind: 'merged', part: merged.part, source, pieces }
+    return pieces.length || valueImports.length || isPage
+      ? { kind: 'merged', part: merged.part, source, pieces, valueImports }
       : {
           kind: 'board',
           part: merged.part,
@@ -486,8 +537,11 @@ const iconSlotLineOf = (looked, listed) => {
  * @param {string} name
  */
 export const lookupLinesOf = (found, name) => {
-  if (found.kind === 'merged')
-    return [`${name}: merged ${found.part}${found.source}: ${found.pieces.join(' or ')}; do not sub-sketch it`];
+  if (found.kind === 'merged') {
+    const summary = `${name}: merged ${found.part}${found.source}`;
+    const imports = [found.pieces.join(' or '), ...found.valueImports].filter(Boolean).join('; ');
+    return [`${summary}${imports ? `: ${imports}` : ''}; do not sub-sketch it`];
+  }
   if (found.kind === 'board') return [boardEditLineOf(found, name)];
   if (found.kind === 'theme')
     return [
@@ -520,6 +574,12 @@ export const lookupNextLineOf = (looked) => {
   const edited = looked.filter(([, found]) => found.kind === 'board');
   const subSketched = looked.filter(([, found]) => found.kind === 'missing');
   const discarded = looked.filter(([, found]) => found.kind === 'discarded');
+  const reusable = looked.filter(
+    ([, found]) =>
+      found.kind === 'theme' ||
+      found.kind === 'sdk' ||
+      (found.kind === 'merged' && (found.pieces.length || found.valueImports.length)),
+  );
   const catalog = looked.some(([, found]) => found.kind === 'missing' && found.catalog.length);
   const chooseSdk = catalog ? 'use an SDK component that fits, or ' : '';
   const editNames = edited.map(([name]) => name).join(', ');
@@ -537,8 +597,8 @@ export const lookupNextLineOf = (looked) => {
   ];
 
   return parts.length
-    ? `Next: ${parts.join('; ')}${edited.length + subSketched.length + discarded.length < looked.length ? '; import or use the others' : ''}.`
-    : 'Next: import or use each of them; no sub-sketch needed.';
+    ? `Next: ${parts.join('; ')}${reusable.length ? '; import or use the others' : ''}.`
+    : `Next: ${reusable.length === looked.length ? 'import or use each of them; ' : ''}no sub-sketch needed.`;
 };
 
 const LOOKUP_KIND_ORDER = ['merged', 'board', 'theme', 'sdk', 'missing', 'discarded'];
