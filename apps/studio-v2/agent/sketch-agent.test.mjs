@@ -1055,7 +1055,16 @@ test('round --note starts a round with no open note and keeps the text as the ro
   const round = (...extra) => run(project, 'round', '--product', product, '--sketch', sketch, '--from', 'b', ...extra);
   const refused = round();
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /Eine neue Runde braucht eine Notiz\./u);
+  assert.equal(refused.stderr, 'Eine neue Runde braucht eine Notiz.\nNext: pass --note "<what the user asked for>".\n');
+  const unknown = run(project, 'round', '--product', product, '--sketch', sketch, '--from', 'z');
+  assert.equal(unknown.status, 1);
+  assert.equal(
+    unknown.stderr,
+    `Diese Richtung gibt es nicht.\nDirections of tomflix/${sketch}: a, b, c. Next: pass --from with them.\n`,
+  );
+  const missing = run(project, 'ready', '--product', product, '--sketch', 'elements-nope');
+  assert.match(missing.stderr, /^No sketch tomflix\/elements-nope\. Sketches of tomflix: .*elements-kopfleiste/u);
+  assert.doesNotMatch(missing.stderr, /--help/u);
 
   const started = round('--note', 'Noch eine Runde auf b, ruhiger.');
   assert.equal(started.status, 0, started.stderr);

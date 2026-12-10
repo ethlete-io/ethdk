@@ -367,8 +367,10 @@ const isFolderName = (value) => /^[\w.-]+$/u.test(value) && value !== '.' && val
  * @param {string} option
  * @param {string | undefined} value
  */
+class UsageError extends Error {}
+
 function requireName(option, value) {
-  if (!value || !isFolderName(value)) throw new Error(`--${option} needs a folder name or ID.`);
+  if (!value || !isFolderName(value)) throw new UsageError(`--${option} needs a folder name or ID.`);
 }
 
 /**
@@ -2179,6 +2181,32 @@ async function waitForWork(options) {
   });
 }
 
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} sketch
+ */
+function requireSketch(designRoot, product, sketch) {
+  if (existsSync(join(sketchDirOf(designRoot, product, sketch), 'sketch.json'))) return;
+  const open = openSketchesOf(designRoot, product).map((entry) => entry.sketch);
+  throw new Error(`No sketch ${product}/${sketch}. Sketches of ${product}: ${open.join(', ') || 'none'}.`);
+}
+
+/** @param {{ designRoot: string; product: string; sketch: string; reason: string }} options */
+function roundRefusalNextOf({ designRoot, product, sketch, reason }) {
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const json = /** @type {SketchJson} */ (readJson(join(sketchDir, 'sketch.json')));
+  const round = lastRoundOf(json);
+  if (json.roundRequest)
+    return `Next: finish round ${round} first: fill its directions; run for each: ${describeCommandOf(product, sketch)}; then run addressed --product ${product} --sketch ${sketch} --round ${round}.`;
+  if (reason.includes('Richtung gibt es nicht'))
+    return `Directions of ${product}/${sketch}: ${directionKeysOf(sketchDir, json).join(', ')}. Next: pass --from with them.`;
+  if (reason.includes('Breite'))
+    return `Next: the user picks a direction for each width in Studio; run wait --product ${product} until then.`;
+  if (reason.includes('Notiz')) return 'Next: pass --note "<what the user asked for>".';
+  return '';
+}
+
 /** @param {{ designRoot: string; product: string; sketch: string; from?: string; note?: string; directions?: boolean }} options */
 function requestRound({ designRoot, product, sketch, from, note, directions }) {
   const result = startRound({
@@ -2191,7 +2219,12 @@ function requestRound({ designRoot, product, sketch, from, note, directions }) {
     by: 'agent',
     write: writeFileMaking,
   });
-  if (!result.ok) throw new Error(result.reason);
+  if (!result.ok)
+    throw new Error(
+      [result.reason, roundRefusalNextOf({ designRoot, product, sketch, reason: result.reason ?? '' })]
+        .filter(Boolean)
+        .join('\n'),
+    );
 
   const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')));
   const round = lastRoundOf(json);
@@ -2861,10 +2894,10 @@ async function main(argv) {
     console.log(help);
     return;
   }
-  if (!Object.hasOwn(commandOptions, command)) throw new Error(`Unknown command ${command}.`);
+  if (!Object.hasOwn(commandOptions, command)) throw new UsageError(`Unknown command ${command}.`);
 
   if (command === 'create' && args.some((arg) => /^--(sketch|target)(=|$)/u.test(arg))) {
-    throw new Error(
+    throw new UsageError(
       'create builds the sketch id itself: pass --layer <layer> and --name <name> instead of --sketch or --target.',
     );
   }
@@ -2933,7 +2966,10 @@ async function main(argv) {
       createProduct(options.designRoot, flags.product, configFile);
     }
   }
-  if (['round', 'addressed', 'ready', 'describe', 'sort'].includes(command)) requireName('sketch', flags.sketch);
+  if (['round', 'addressed', 'ready', 'describe', 'sort'].includes(command)) {
+    requireName('sketch', flags.sketch);
+    requireSketch(options.designRoot, flags.product ?? '', flags.sketch ?? '');
+  }
 
   const before = OWN_WORK_COMMANDS.has(command) ? new Set((await openWork(options)).keys()) : null;
   switch (command) {
@@ -2941,7 +2977,7 @@ async function main(argv) {
       await createSketch(/** @type {CreateOptions} */ (options));
       break;
     case 'lookup': {
-      if (!positionals.length) throw new Error('lookup needs at least one part name.');
+      if (!positionals.length) throw new UsageError('lookup needs at least one part name.');
       const { designRoot } = options;
       const product = options.product || onlyProductOf(designRoot);
       if (buildsOnSdk(designRoot, product) && !hasSdkComponents(designRoot))
@@ -3054,6 +3090,7 @@ try {
   await main(process.argv.slice(2));
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
-  console.error('Next: run with --help to check the command.');
+  const parseError = error instanceof TypeError && String(Reflect.get(error, 'code')).startsWith('ERR_PARSE_ARGS');
+  if (error instanceof UsageError || parseError) console.error('Next: run with --help to check the command.');
   process.exitCode = 1;
 }
