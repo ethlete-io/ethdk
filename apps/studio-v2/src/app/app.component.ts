@@ -499,7 +499,12 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                   @let skipped = unchosenDirections(sketch, round.key);
                   @let grid = roundGridOf(sketch, round.key);
                   @let fan = axisFanOf(sketch);
-                  @if (fan) {
+                  @if (sketch.parent?.drawnInline) {
+                    <p class="m-0 text-ui-sm text-et-surface-text-muted" data-parent-inline>
+                      {{ sketch.parent?.target }} zeichnet das Teil noch selbst; es erscheint dort, sobald es
+                      eingebunden ist.
+                    </p>
+                  } @else if (fan) {
                     @for (direction of keptDirections(sketch, round.key); track direction.key) {
                       <et-axis-grid
                         [direction]="direction"

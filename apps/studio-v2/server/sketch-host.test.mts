@@ -51,6 +51,43 @@ test('a child of a merged parent keeps the merged part as host when an edit sket
   }
 });
 
+test('a child its open parent still draws inline is marked drawn inline until the parent imports it', () => {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-inline-')));
+  const designRoot = designRootOf(project);
+  const parent = sketchDirOf(designRoot, product, 'pages-kontakt');
+  const child = sketchDirOf(designRoot, product, 'components-contact-channels');
+  const channelsImport = "import { ContactChannels } from '@design/components/contact-channels';\n";
+  const childOf = () => readDesign(project).sketches.find(({ id }) => id === 'components-contact-channels');
+
+  write(
+    join(parent, 'sketch.json'),
+    JSON.stringify({ target: 'pages/kontakt', createdAt: '2026-12-10T13:30:00.000Z' }),
+  );
+  write(join(parent, 'c', 'direction.component.ts'), emptyDirectionSource('et-variant-tomflix-pages-kontakt-c'));
+  write(
+    join(child, 'sketch.json'),
+    JSON.stringify({
+      target: 'components/contact-channels',
+      createdAt: '2026-12-10T13:37:34.000Z',
+      parent: { sketch: 'pages-kontakt', direction: 'c' },
+    }),
+  );
+  write(join(child, 'a', 'direction.component.ts'), emptyDirectionSource('et-variant-contact-channels-a'));
+
+  const inline = childOf();
+  write(
+    join(parent, 'c', 'direction.component.ts'),
+    channelsImport + emptyDirectionSource('et-variant-tomflix-pages-kontakt-c'),
+  );
+  const imported = childOf();
+  rmSync(project, { recursive: true, force: true });
+
+  assert.equal(inline?.parent?.drawnInline, true);
+  assert.equal(inline?.directions[0]?.host, undefined);
+  assert.equal(imported?.parent?.drawnInline, false);
+  assert.ok(imported?.directions[0]?.host);
+});
+
 test('each direction of a change to a shared part names every merged user as its host', () => {
   const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-users-')));
   const designRoot = designRootOf(project);

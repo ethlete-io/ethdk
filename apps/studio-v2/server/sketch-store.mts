@@ -131,7 +131,13 @@ export type SketchSummary = {
   rebuildUsers?: { part: string; before: DirectionSummary; after: DirectionSummary }[];
   adapted: { changed: string[]; before: string } | null;
   axes: NonNullable<SketchJson['axes']> | null;
-  parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
+  parent: {
+    sketch: string;
+    direction: string;
+    target: string | null;
+    ofOpenSketch: boolean;
+    drawnInline: boolean;
+  } | null;
   mode: SubSketchMode | null;
   wayOpen: boolean;
   change: {
@@ -264,6 +270,7 @@ const parentOf = (designRoot: string, product: string, child: SketchJson, link: 
     ...link,
     target: parent ? (parent.target ?? null) : (mergedPartOfSketch(designRoot, product, link.sketch)?.part ?? null),
     ofOpenSketch: !!parent && isChildOfOpenSketch(child, parent),
+    drawnInline: parentHostOf(designRoot, product, child)?.importsChild === false,
   };
 };
 
