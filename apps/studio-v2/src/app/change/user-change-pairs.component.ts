@@ -3,6 +3,7 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { DirectionSwitches, SwitchValues } from '../direction-switches';
 import { DirectionSummary } from '../sketch.types';
+import { shownUserPairsOf } from './user-change-fold.mts';
 
 export type UserChangePair = {
   part: string;
@@ -154,11 +155,7 @@ export class UserChangePairsComponent {
   private shown = signal<Record<string, { before?: ShownSwitches; after?: ShownSwitches }>>({});
   private picks = signal<Record<string, SwitchValues>>({});
 
-  protected shownPairs = computed(() => {
-    const unchanged = new Set(this.unchanged());
-
-    return this.pairs().filter((pair) => pair.ownPart || !unchanged.has(pair.part));
-  });
+  protected shownPairs = computed(() => shownUserPairsOf(this.pairs(), this.unchanged()));
 
   protected widthsOf(pair: UserChangePair) {
     return pair.widths?.length ? pair.widths : [null];

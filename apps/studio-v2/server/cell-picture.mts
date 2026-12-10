@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import type { Locator, Page } from 'playwright';
 import type { RebuildVerdictEntry } from '../src/app/part-cases.types.ts';
 import { type Pixels, pixelsOfPng, samePixels } from './picture-compare.mts';
+import { foldedUsersOf, type UserCrops } from './unchanged-users.mts';
 import type { ProductWidth } from './product-widths.mts';
 import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
@@ -467,7 +468,7 @@ export const unchangedUsersOf = async (
 
   const { chromium } = await import('playwright');
   const browser = await chromium.launch();
-  const unchanged: string[] = [];
+  const users: UserCrops[] = [];
 
   try {
     const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
@@ -480,18 +481,14 @@ export const unchangedUsersOf = async (
       const part = await pair.getAttribute('data-user-pair');
       const before = await pair.locator('[data-pair-before] et-direction-cell').all();
       const after = await pair.locator('[data-pair-after] et-direction-cell').all();
-      if (!part || !before.length || before.length !== after.length) continue;
+      if (!part || before.length !== after.length) continue;
 
-      let same = true;
+      const crops: UserCrops['crops'] = [];
       for (const [index, cell] of before.entries()) {
         const left = await cropPixelsOf(page, cell);
-        const right = left && (await cropPixelsOf(page, after[index] as Locator));
-        if (!left || !right || !samePixels(left, right)) {
-          same = false;
-          break;
-        }
+        crops.push({ before: left, after: left && (await cropPixelsOf(page, after[index] as Locator)) });
       }
-      if (same) unchanged.push(part);
+      users.push({ part, crops });
     }
   } catch {
     return null;
@@ -499,5 +496,5 @@ export const unchangedUsersOf = async (
     await browser.close();
   }
 
-  return unchanged;
+  return foldedUsersOf(users);
 };
