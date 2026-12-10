@@ -109,6 +109,7 @@ import { containerWidthsOf } from '../server/container-widths.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
+/** @typedef {import('../server/sketch-actions.mts').NoteFile} NoteFile */
 /** @typedef {{ designRoot: string; product?: string; project?: string; verbose?: boolean }} WorkOptions */
 /** @typedef {{ next?: string; detail: string; own?: boolean }} WorkEntry */
 /** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string; brief?: string }} CreateOptions */
@@ -233,6 +234,68 @@ const ownPartTextOf = (product, sketch, id, picked) =>
 const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 
 const layers = ['foundations', 'components', 'elements', 'pages'];
+
+/** @param {string} dir */
+const oldLayoutReasonOf = (dir) =>
+  existsSync(join(dir, 'shared'))
+    ? 'shared/ folder'
+    : existsSync(join(dir, 'sketch.json')) && 'baseline' in readJson(join(dir, 'sketch.json'))
+      ? 'baseline in sketch.json'
+      : null;
+
+/**
+ * The command that starts a new sketch of an old-layout sketch's part: it moves the old sketch out of `sketches/`.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} target
+ */
+const replaceOldLayoutCommandOf = (designRoot, product, target) => {
+  const part = target.split('@')[0] ?? target;
+  const [layer = '', name = ''] = part.split('/');
+
+  return mergedNamesOf(designRoot, product).some((entry) => entry.part === part)
+    ? `edit --product ${product} --part ${part} --way fix`
+    : `create --product ${product} --layer ${layer} --name ${name}`;
+};
+
+/**
+ * Moves an old-layout sketch, which Studio does not show, to `old-sketches/` so a new sketch of its part can start,
+ * and returns its open notes for the new sketch to carry.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} sketch
+ */
+function moveOldLayoutSketch(designRoot, product, sketch) {
+  const dir = sketchDirOf(designRoot, product, sketch);
+  if (!oldLayoutReasonOf(dir)) return [];
+
+  const notes = openNotesOf(designRoot, product, /** @type {SketchJson} */ (readJson(join(dir, 'sketch.json'))));
+  const home = join(designRoot, product, 'old-sketches', sketch);
+  const destination = existsSync(home) ? `${home}-${Date.now()}` : home;
+  mkdirSync(dirname(destination), { recursive: true });
+  renameSync(dir, destination);
+  console.log(`Moved the old-layout sketch ${product}/${sketch} to ${destination}.`);
+
+  return notes;
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} sketch
+ * @param {{ id: string, note: NoteFile }[]} notes
+ */
+function carryOldLayoutNotes(designRoot, product, sketch, notes) {
+  if (!notes.length) return;
+
+  const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')));
+  for (const { id, note } of notes)
+    writeJson(join(notesDirOf(designRoot, product), `${id}.json`), {
+      ...note,
+      sketch: { target: json.target, variant: 'a', createdAt: json.createdAt, whole: true, round: lastRoundOf(json) },
+    });
+  console.log(`Carried the open notes ${notes.map(({ id }) => id).join(', ')} into ${product}/${sketch}.`);
+}
 const piecedLayers = ['foundations', 'elements'];
 
 const help = `Usage: node sketch-agent.mjs <command> [--project <dir>]
@@ -468,7 +531,9 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         `--layer foundations --name ${TYPOGRAPHY.split('/')[1]} (family as a web font via the font command, ` +
         'plus a size and weight scale); its open sketch is enough to go on.',
     );
-  const sameTarget = openSketches.find((open) => open.target === target);
+  const isOld = (/** @type {{ sketch: string }} */ open) =>
+    Boolean(oldLayoutReasonOf(sketchDirOf(designRoot, product, open.sketch)));
+  const sameTarget = openSketches.find((open) => open.target === target && !isOld(open));
   if (sameTarget)
     throw new Error(
       `Sketch ${product}/${sameTarget.sketch} already exists and is open for ${target}: continue it, do not start a second one.`,
@@ -481,6 +546,9 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     product,
     themeCssModule: themeCssModuleOf(resolve(project ?? process.cwd()), workspaceRoot),
   });
+  const oldNotes = openSketches
+    .filter((open) => (open.target === target || open.sketch === sketch) && isOld(open))
+    .flatMap((open) => moveOldLayoutSketch(designRoot, product, open.sketch));
   mkdirSync(dirname(sketchDir), { recursive: true });
   try {
     mkdirSync(sketchDir);
@@ -519,6 +587,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   }
 
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
+  carryOldLayoutNotes(designRoot, product, sketch, oldNotes);
   if (briefText) console.log(`Brief: ${JSON.stringify(briefText)}`);
   if (widths) console.log(`Widths: ${productWidthsLineOf(widths)}; draw every direction in each of them.`);
   if (widths) console.log(CONTAINER_QUERY_TEXT);
@@ -1207,6 +1276,7 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
   const [layer = '', name = ''] = part.split('/');
   const sketch = `${layer}-${name}`;
   const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const oldNotes = moveOldLayoutSketch(designRoot, product, sketch);
   if (existsSync(sketchDir)) throw new Error(`Sketch ${product}/${sketch} already exists: finish it first.`);
   const containers = await containerWidthsOf(designRoot, product, part);
 
@@ -1214,6 +1284,8 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
   const entry = join(sketchDir, 'a', DIRECTION_ENTRY);
   const source = readFileSync(entry, 'utf8');
   writeText(entry, withBoardSelector(source, editSelectorOf(product, sketch, source)));
+  for (const { id, note } of oldNotes)
+    writeJson(join(notesDirOf(designRoot, product), `${id}.json`), { ...note, part, sketch: undefined });
   const notes = openPartNotesOf(designRoot, product, part);
   const addressedAt = new Date().toISOString();
   for (const { id, note } of notes)
@@ -1704,12 +1776,47 @@ function adaptTextOf(label, dir, json) {
 
 /**
  * @param {Map<string, WorkEntry>} work
+ * @param {{ designRoot: string, product: string, sketch: string, reason: string }} options
+ */
+function addOldLayoutWork(work, { designRoot, product, sketch, reason }) {
+  const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')));
+  if (json.status === 'ready' || !json.target) return;
+
+  const label = `${product}/${sketch}`;
+  const notes = openNotesOf(designRoot, product, json);
+  const request = json.roundRequest;
+  const next = replaceOldLayoutCommandOf(designRoot, product, json.target);
+  work.set(`old layout ${label} ${notes.map(({ id }) => id).join(' ')} ${request?.requestedAt ?? ''}`.trimEnd(), {
+    next,
+    detail:
+      `${oldLayoutTextOf(label, reason)}` +
+      (notes.length
+        ? ` Open notes ${notes.map(({ id, note }) => `${id} ${JSON.stringify(note.text)}`).join(', ')}.`
+        : '') +
+      (request ? ` Round request ${lastRoundOf(json)} with notes ${request.comments.join(', ')}.` : '') +
+      ` Next: run node ${scriptPath} ${next}: it moves the old sketch to old-sketches/ and starts a sketch of ` +
+      `${json.target} the user sees in Studio${notes.length ? ', carrying the open notes' : ''}.`,
+  });
+}
+
+/**
+ * @param {string} label
+ * @param {string} reason
+ */
+const oldLayoutTextOf = (label, reason) =>
+  `Sketch ${label} uses the old layout (${reason}): Studio does not show it and no round runs in it.`;
+
+/**
+ * @param {Map<string, WorkEntry>} work
  * @param {{ designRoot: string, product: string, sketch: string, verbose?: boolean }} options
  */
 async function addSketchWork(work, { designRoot, product: name, sketch, verbose }) {
   const dir = sketchDirOf(designRoot, name, sketch);
   const file = join(dir, 'sketch.json');
-  if (!existsSync(file) || !isLayoutV2Sketch(dir)) return;
+  if (!existsSync(file)) return;
+  const oldReason = oldLayoutReasonOf(dir);
+  if (oldReason) return addOldLayoutWork(work, { designRoot, product: name, sketch, reason: oldReason });
+  if (!isLayoutV2Sketch(dir)) return;
 
   const json = /** @type {SketchJson} */ (readJson(file));
   const label = `${name}/${sketch}`;
@@ -2209,6 +2316,16 @@ function roundRefusalNextOf({ designRoot, product, sketch, reason }) {
 
 /** @param {{ designRoot: string; product: string; sketch: string; from?: string; note?: string; directions?: boolean }} options */
 function requestRound({ designRoot, product, sketch, from, note, directions }) {
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const oldReason = oldLayoutReasonOf(sketchDir);
+  if (oldReason) {
+    const { target = '' } = /** @type {SketchJson} */ (readJson(join(sketchDir, 'sketch.json')));
+    throw new Error(
+      `${oldLayoutTextOf(`${product}/${sketch}`, oldReason)}\nNext: run node ${scriptPath} ` +
+        `${replaceOldLayoutCommandOf(designRoot, product, target)}: it moves the old sketch to old-sketches/ and ` +
+        `starts a sketch of ${target} the user sees in Studio, carrying the open notes.`,
+    );
+  }
   const result = startRound({
     designRoot,
     product,
@@ -2229,7 +2346,6 @@ function requestRound({ designRoot, product, sketch, from, note, directions }) {
   const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')));
   const round = lastRoundOf(json);
   const added = Object.entries(json.variantInfo ?? {}).filter(([, info]) => info.round === round);
-  const sketchDir = sketchDirOf(designRoot, product, sketch);
   const keep = json.parent ? keptPieceLineOf(sketchDir) : null;
   const containerText = changeContainerTextOf(json.change?.containers);
   console.log(`Round ${round}: ${added.map(([key, info]) => `${key} from ${info.from}`).join(', ')}`);
