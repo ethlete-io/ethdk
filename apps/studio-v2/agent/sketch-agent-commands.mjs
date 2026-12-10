@@ -1,5 +1,5 @@
 import { transformAngularFileSync } from '@oxc-angular/vite/api';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   cpSync,
   existsSync,
@@ -63,8 +63,10 @@ import { unusedFontFamiliesOf } from '../server/product-assets.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import {
   changedClickTargetPartsOf,
+  recordReportedLines,
   recordReportedMerges,
   recordReportedWork,
+  reportedLinesOf,
   reportedMergesOf,
   reportedWorkOf as toldWorkOf,
 } from '../server/reported-merges.mts';
@@ -3141,33 +3143,47 @@ async function printWork({ options, work, stillOpen = [], timedOut = false, wait
     );
   console.log('Then: re-arm wait in the background');
 
-  let printedInteractionStates = false;
+  const quiet = waiting && !options.verbose;
+  const toldLines = quiet ? reportedLinesOf(options.designRoot) : new Set();
+  const currentLines = new Set();
+  let skipped = 0;
+  const isNew = (/** @type {string} */ text) => {
+    const id = createHash('sha1').update(text).digest('hex').slice(0, 16);
+    const fresh = !currentLines.has(id) && !toldLines.has(id);
+    currentLines.add(id);
+    if (!fresh) skipped++;
+    return fresh;
+  };
+  const printOnce = (/** @type {string} */ text) => {
+    if (!quiet || isNew(text)) console.log(text);
+  };
   const printDetail = (/** @type {string} */ detail) => {
     if (!waiting) {
       console.log(detail);
       return;
     }
-    const interaction = detail === INTERACTION_STATES_TEXT ? detail : ` ${INTERACTION_STATES_TEXT}`;
-    const text = detail.replaceAll(interaction, (paragraph) => {
-      if (printedInteractionStates) return '';
-      printedInteractionStates = true;
-      return paragraph;
-    });
+    let text = detail;
+    for (const paragraph of [INTERACTION_STATES_TEXT, CONTAINER_QUERY_TEXT])
+      if (text.includes(paragraph) && !isNew(paragraph))
+        text = text.replaceAll(text === paragraph ? paragraph : ` ${paragraph}`, '').replaceAll(paragraph, '');
     if (text) console.log(text);
   };
-  for (const { detail } of stillOpen) printDetail(detail);
+  for (const { detail } of stillOpen) if (!quiet || isNew(detail)) printDetail(detail);
   for (const { detail } of work) if (detail) printDetail(detail);
   if (!work.length) console.log(timedOut ? 'Timed out waiting for new work.' : 'No open round requests or notes.');
   else printMergedParts(options.designRoot, options.product, { verbose: options.verbose ?? false });
-  for (const line of briefLinesOf(options)) console.log(line);
+  for (const line of briefLinesOf(options)) printOnce(line);
   for (const line of await sortLinesOf(options)) console.log(line);
   for (const line of missingLinesOf({ ...options, verbose: !waiting || (options.verbose ?? false), waiting }))
-    printDetail(line);
+    if (!quiet || isNew(line)) printDetail(line);
   if (waiting) {
     const { designRoot, product } = options;
     for (const name of product ? [product] : subdirectories(designRoot))
-      if (!productThemeEntriesOf(designRoot, name).length) console.log(`${name}: ${colourPlaceholderGuidance}`);
+      if (!productThemeEntriesOf(designRoot, name).length) printOnce(`${name}: ${colourPlaceholderGuidance}`);
   }
+  if (!quiet) return;
+  recordReportedLines(options.designRoot, currentLines);
+  if (skipped) console.log(`${skipped} hints as before (brief, rules, open work): wait --verbose prints them again.`);
 }
 
 /**

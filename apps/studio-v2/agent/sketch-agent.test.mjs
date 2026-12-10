@@ -2864,3 +2864,17 @@ test('create --parent finds the parent by part name, target or folder and hands 
       sketch,
     );
 });
+
+test('a second wait prints the brief and rules it already told only with --verbose', (t) => {
+  const { project } = copyProject(t);
+  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home', '--brief', 'Startseite');
+  const waitOnce = (...flags) => run(project, 'wait', '--once', '--product', product, ...flags).stdout;
+
+  const first = waitOnce();
+  const second = waitOnce();
+  assert.match(first, /Brief of tomflix\/pages-home/u);
+  assert.doesNotMatch(second, /Brief of tomflix\/pages-home/u);
+  assert.match(second, /hints as before .*: wait --verbose prints them again\./u);
+  assert.ok(second.length < first.length / 2, `${first}\n----\n${second}`);
+  assert.match(waitOnce('--verbose'), /Brief of tomflix\/pages-home/u);
+});

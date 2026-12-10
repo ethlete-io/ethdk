@@ -68,6 +68,17 @@ export const recordReportedWork = (
   file = reportedWorkFileOf(),
 ) => recordReportedMerges(designRoot, told, current, file);
 
+const reportedLinesFileOf = (env: Record<string, string | undefined> = process.env) =>
+  join(configDirOf(env), 'reported-lines.json');
+
+/** The hashes of the hint lines a quiet `wait` of `designRoot` already printed. */
+export const reportedLinesOf = (designRoot: string, file = reportedLinesFileOf()) =>
+  new Set(readReported<string[]>(file)[designRoot] ?? []);
+
+/** Replaces the printed hint lines of `designRoot` with `lines`: a line no longer current prints again once it returns. */
+export const recordReportedLines = (designRoot: string, lines: Iterable<string>, file = reportedLinesFileOf()) =>
+  writeReported(file, readReported<string[]>(file), designRoot, [...new Set(lines)].sort());
+
 export const changedClickTargetPartsOf = ({
   designRoot,
   product,
