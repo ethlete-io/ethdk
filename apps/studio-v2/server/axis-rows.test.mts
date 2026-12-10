@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { axisChoicesOf, axisGridOf, defaultAxesOf, THEME_AXIS, WIDTH_AXIS } from '../src/app/axis-rows.mts';
+import { axisChoicesOf, axisGridOf, defaultAxesOf, partAxesOf, THEME_AXIS, WIDTH_AXIS } from '../src/app/axis-rows.mts';
 
 const switches = { variant: ['filled', 'outline', 'ghost'], size: ['sm', 'md'] };
 const themes = { surfaceThemes: [{ name: 'dark' }], colorThemes: [{ name: 'error' }] };
@@ -175,4 +175,18 @@ test('width is the default single axis: N widths -> N cells with fixedWidth, no 
     axisChoicesOf(null, null, [], widths.slice(0, 1)).some(({ key }) => key === WIDTH_AXIS),
     false,
   );
+});
+
+test('a merged part starts with its first input as rows and the width as columns, else one fanned axis', () => {
+  const widths = [
+    { name: 'phone', width: 390, height: 844 },
+    { name: 'desktop', width: 1440, height: 900 },
+  ];
+
+  assert.deepEqual(partAxesOf(axisChoicesOf({ current: ['start', 'preise'] }, themes, [], widths)), {
+    rows: 'current',
+    columns: WIDTH_AXIS,
+  });
+  assert.deepEqual(partAxesOf(axisChoicesOf(null, null, [], widths)), { rows: WIDTH_AXIS });
+  assert.equal(partAxesOf(axisChoicesOf(null, null)), null);
 });

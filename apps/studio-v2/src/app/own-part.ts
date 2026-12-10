@@ -72,14 +72,14 @@ export const dimPathOf = (boxes: OwnPartBox[]) =>
 export const frameScaleOf = (frame: HTMLElement, box = frame.getBoundingClientRect()) =>
   frame.offsetWidth && box.width ? box.width / frame.offsetWidth : 1;
 
-/** The smallest box that holds every one of `boxes`; null without boxes. */
+/** The smallest whole-pixel box that holds every one of `boxes`, so a scaled frame never clips a sub-pixel edge; null without boxes. */
 export const cropBoxOf = (boxes: OwnPartBox[]) => {
   if (!boxes.length) return null;
 
-  const left = Math.max(0, Math.min(...boxes.map(({ x }) => x)));
-  const top = Math.max(0, Math.min(...boxes.map(({ y }) => y)));
-  const right = Math.max(...boxes.map(({ x, width }) => x + width));
-  const bottom = Math.max(...boxes.map(({ y, height }) => y + height));
+  const left = Math.max(0, Math.floor(Math.min(...boxes.map(({ x }) => x))));
+  const top = Math.max(0, Math.floor(Math.min(...boxes.map(({ y }) => y))));
+  const right = Math.ceil(Math.max(...boxes.map(({ x, width }) => x + width)));
+  const bottom = Math.ceil(Math.max(...boxes.map(({ y, height }) => y + height)));
 
   return { left, top, width: right - left, height: bottom - top };
 };

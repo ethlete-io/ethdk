@@ -642,6 +642,16 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 (save)="element.cases && writeCaseNote(element.cases, $event)"
               />
             }
+            @if (partGridDirection(); as direction) {
+              <et-axis-grid
+                [direction]="direction"
+                [sketchKey]="part.product + ':' + part.part"
+                [widths]="partGridWidths()"
+                class="mb-space-4"
+                data-part-grid
+                partView
+              />
+            }
             @if (partUserPreviews().length) {
               <div class="mb-space-4 flex flex-col gap-space-4">
                 @for (user of partUserPreviews(); track user.key) {
@@ -757,29 +767,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     }
                   }
                 </section>
-              }
-            }
-            @if (standalonePartDirection(); as direction) {
-              @let columns = standalonePartWidths();
-              @if (columns.length) {
-                <div class="flex flex-wrap items-start gap-space-4">
-                  @for (column of columns; track column.key) {
-                    <et-direction-cell
-                      [attr.data-width]="column.key"
-                      [direction]="direction"
-                      [sketchKey]="part.product + ':' + part.part"
-                      [label]="column.label"
-                      [frameWidth]="column.width"
-                      [frameHeight]="column.height ?? null"
-                    />
-                  }
-                </div>
-              } @else {
-                <et-direction-cell
-                  [direction]="direction"
-                  [sketchKey]="part.product + ':' + part.part"
-                  [label]="part.part"
-                />
               }
             }
           } @else if (emptyProduct(); as product) {
@@ -1035,20 +1022,20 @@ export class AppComponent {
     computation: () => null,
   });
 
-  protected standalonePartDirection = computed(() => {
+  protected partGridWidths = computed(() => {
+    const part = this.selectedPart();
+    if (!part || part.widths.length) return part?.widths ?? [];
+
+    return this.parts().find((row) => row.product === part.product && row.widths.length)?.widths ?? [];
+  });
+
+  protected partGridDirection = computed(() => {
     const part = this.selectedPart();
 
-    return part &&
-      !isPage(part) &&
-      !isElement(part) &&
-      this.casesKnown() &&
-      !this.matrix() &&
-      this.selectedPartUsers()?.length === 0
+    return part && !isPage(part) && !isElement(part) && this.casesKnown() && !this.matrix()
       ? partDirectionOf(part)
       : null;
   });
-
-  protected standalonePartWidths = computed(() => widthColumnsOf(this.selectedPart()?.widths ?? []));
 
   protected product = computed(
     () => (this.selectedSketch() ?? this.selectedPart())?.product ?? this.emptyProduct() ?? '',

@@ -571,7 +571,17 @@ export default class UnloadableComponent {}
   const missingBefore = missingFiles.length;
   await page.getByRole('button', { name: 'Mergen' }).click();
   await page.locator('[data-merged]').waitFor();
-  await page.getByText(`Runde 2 ${product} d`).waitFor();
+  await page.getByText(`Runde 2 ${product} d`).first().waitFor();
+  const roundTwo = async () => ({
+    gridCells: await page.locator('[data-part-grid] et-direction-cell').count(),
+    drawings: await page.getByText(`Runde 2 ${product} d`).count(),
+  });
+  await waitFor(async () => {
+    const { gridCells, drawings } = await roundTwo();
+    return gridCells >= 1 && drawings === gridCells;
+  }, `${product}: the merged part shows its drawing once in each grid cell`).catch(async () =>
+    console.log('round two', JSON.stringify(await roundTwo())),
+  );
 
   const merged = readJson(join(design, product, 'merged.json'))[target];
   const partFile = join(design, product, target, 'direction.component.ts');
@@ -807,7 +817,7 @@ export class TagComponent {}
 @Component({ selector: 'et-merged-tag-board', template: '<et-merged-tag />', imports: [TagComponent] })
 export default class TagBoardComponent {}
 `,
-    'components/teaser': `import { Component } from '@angular/core';
+    'components/teaser': `import { Component, input } from '@angular/core';
 import { TagComponent } from '@design/elements/tag';
 
 @Component({
@@ -818,7 +828,11 @@ import { TagComponent } from '@design/elements/tag';
 export class TeaserComponent {}
 
 @Component({ selector: 'et-merged-teaser-board', template: '<et-merged-teaser />', imports: [TeaserComponent] })
-export default class TeaserBoardComponent {}
+export default class TeaserBoardComponent {
+  readonly tone = input<'calm' | 'loud'>('calm');
+  readonly interaction = input<'rest' | 'hover'>('rest');
+}
+export const switches = { tone: ['calm', 'loud'], interaction: ['rest', 'hover'] } as const;
 `,
     'pages/start': `import { Component } from '@angular/core';
 import { TeaserComponent } from '@design/components/teaser';
@@ -857,6 +871,17 @@ export default class StartComponent {}
     requestAnimationFrame(probe);
   });
   await page.locator('nav button[aria-label="components/teaser · gemergt"]').click();
+  const own = page.locator('[data-part-grid] et-direction-cell[data-width]');
+  await waitFor(
+    async () => (await own.count()) >= 2,
+    'a merged component shows itself in a grid at each product width',
+  );
+  expect(
+    (await page.locator('[data-part-grid] [data-switch="interaction"]').count()) === 1 &&
+      (await page.locator('[data-part-grid] [data-grid-state] [data-switch]').count()) === 0 &&
+      (await own.locator('[data-switches]').count()) === 0,
+    'a merged component sets its interaction once above the grid, not in every cell',
+  );
   const users = page.locator('et-direction-cell[data-part-user]');
   await waitFor(async () => (await users.count()) >= 2, 'the page user renders once per product width');
   await users.locator('main').first().waitFor();
@@ -898,9 +923,9 @@ export default class StartComponent {}
   );
 
   await page.locator('nav button[aria-label="elements/tag · gemergt"]').click();
-  const own = page.locator('et-direction-cell[data-element-cell]');
-  await own.locator('[data-tag]').waitFor();
-  const ownWidth = await own.locator('[data-sk-frame]').evaluate((frame) => frame.offsetWidth);
+  const element = page.locator('et-direction-cell[data-element-cell]');
+  await element.locator('[data-tag]').waitFor();
+  const ownWidth = await element.locator('[data-sk-frame]').evaluate((frame) => frame.offsetWidth);
   await page.locator('[data-element-users]', { hasText: 'Kommt vor in 1 Teil:' }).waitFor();
   expect(
     ownWidth > 0 && ownWidth < 200 && (await users.count()) === 0,

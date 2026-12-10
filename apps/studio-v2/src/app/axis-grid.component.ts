@@ -1,8 +1,28 @@
-import { Component, computed, inject, Injector, input, model, resource, ViewEncapsulation } from '@angular/core';
-import { FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
+import {
+  booleanAttribute,
+  Component,
+  computed,
+  inject,
+  Injector,
+  input,
+  model,
+  resource,
+  signal,
+  ViewEncapsulation,
+} from '@angular/core';
+import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
 import { axisPickAfter, axisSelectsOf } from './axis-pick.mjs';
-import { axisChoicesOf, axisGridOf, AxisPick, AxisWidth, defaultAxesOf } from './axis-rows.mjs';
+import {
+  axisChoicesOf,
+  axisGridOf,
+  AxisPick,
+  AxisWidth,
+  defaultAxesOf,
+  partAxesOf,
+  STATE_INPUT,
+} from './axis-rows.mjs';
 import { DirectionCellComponent } from './direction-cell.component';
+import { SwitchValues } from './direction-switches';
 import { loadDirection } from './direction-themes';
 import { GridCellDirective, GridRowHeadDirective, RoundGridComponent } from './round-grid.component';
 import { scopeInteractionOf } from './scope-rows.mjs';
@@ -35,6 +55,8 @@ import { DirectionSummary, SketchScope } from './sketch.types';
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-problem>{{ error }}</p>
       } @else if (!loaded.hasValue()) {
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-loading>Lädt…</p>
+      } @else if (partView() && !pick()) {
+        <et-direction-cell [direction]="cellDirection()" [sketchKey]="sketchKey()" headless />
       } @else if (grid().problem; as problem) {
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-problem>{{ problem }}</p>
       } @else {
@@ -49,6 +71,31 @@ import { DirectionSummary, SketchScope } from './sketch.types';
             }
           </div>
         }
+        @if (stateValues(); as values) {
+          <div
+            [attr.aria-label]="STATE_INPUT"
+            [attr.data-switch]="STATE_INPUT"
+            class="flex flex-wrap items-center gap-space-1"
+            data-grid-state
+            role="group"
+          >
+            <span class="min-w-16 text-ui-xs text-et-surface-text-muted">{{ STATE_INPUT }}</span>
+            @for (value of values; track $index) {
+              <button
+                [pressed]="stateValue() === value"
+                (click)="pickedState.set(value)"
+                et-button
+                type="button"
+                size="sm"
+                variant="outline"
+                color="surface"
+                pressedColor="brand"
+              >
+                {{ value }}
+              </button>
+            }
+          </div>
+        }
         <et-round-grid [rows]="grid().rows" [columns]="grid().columns">
           <ng-template let-row etGridRowHead>
             <span class="p-space-3 font-ui-medium text-ui-xs text-et-surface-text" data-axis-row>{{ row.label }}</span>
@@ -59,7 +106,7 @@ import { DirectionSummary, SketchScope } from './sketch.types';
               <et-direction-cell
                 [direction]="cellDirection()"
                 [sketchKey]="sketchKey()"
-                [fixedValues]="cell.fixedValues"
+                [fixedValues]="valuesOf(cell.fixedValues)"
                 [fixedTheme]="cell.fixedTheme"
                 [frameWidth]="cell.fixedWidth"
                 [attr.data-width]="cell.fixedWidthName"
@@ -76,6 +123,7 @@ import { DirectionSummary, SketchScope } from './sketch.types';
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [
+    BUTTON_IMPORTS,
     FORM_FIELD_IMPORTS,
     SELECT_IMPORTS,
     RoundGridComponent,
@@ -94,9 +142,13 @@ export class AxisGridComponent {
   /** The product widths of a page work-out; two or more make the width an axis. */
   public widths = input<AxisWidth[]>([]);
 
+  /** A merged part: one state switch above the grid sets every cell, and the grid starts with its first input × width. */
+  public partView = input(false, { transform: booleanAttribute });
+
   /** The picked axes; null starts with the width alone, else the first input as rows and the theme as columns. */
   public axes = model<AxisPick | null>(null);
 
+  protected readonly STATE_INPUT = STATE_INPUT;
   protected cellDirection = computed(() => ({ ...this.direction(), description: null, cost: null }));
 
   private source = computed(
@@ -121,14 +173,32 @@ export class AxisGridComponent {
   protected choices = computed(() => {
     const loaded = this.loaded.hasValue() ? this.loaded.value() : null;
 
+    const switches = loaded?.switches ?? null;
+
     return axisChoicesOf(
-      loaded?.switches ?? null,
+      switches && this.partView()
+        ? Object.fromEntries(Object.entries(switches).filter(([key]) => key !== STATE_INPUT))
+        : switches,
       loaded?.themes ?? null,
       this.scope()?.forms.map(({ inputs }) => inputs),
       this.widths(),
     );
   });
-  protected pick = computed<AxisPick | null>(() => this.axes() ?? defaultAxesOf(this.choices()));
+  protected pick = computed<AxisPick | null>(
+    () => this.axes() ?? (this.partView() ? partAxesOf : defaultAxesOf)(this.choices()),
+  );
+  protected stateValues = computed(() => {
+    const values = this.partView() && this.loaded.hasValue() ? this.loaded.value()?.switches?.[STATE_INPUT] : null;
+
+    return values?.length ? values.map(String) : null;
+  });
+  protected pickedState = signal<string | null>(null);
+  protected stateValue = computed(() => {
+    const values = this.stateValues();
+    const picked = this.pickedState();
+
+    return values ? (picked && values.includes(picked) ? picked : values[0]) : null;
+  });
   protected selects = computed(() => axisSelectsOf(this.pick()));
   protected grid = computed(() => {
     const pick = this.pick();
@@ -140,6 +210,11 @@ export class AxisGridComponent {
   private cells = computed(
     () => new Map(this.grid().cells.map((cell) => [`${cell.row.key}|${cell.column.key}`, cell] as const)),
   );
+  protected valuesOf(fixed: SwitchValues | null) {
+    const state = this.stateValue();
+
+    return state ? { ...fixed, [STATE_INPUT]: state } : fixed;
+  }
 
   protected cellOf(rowKey: string, columnKey: string) {
     return this.cells().get(`${rowKey}|${columnKey}`) ?? null;

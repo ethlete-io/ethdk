@@ -140,6 +140,23 @@ export const defaultAxesOf = (choices: AxisChoice[]): AxisPick | null => {
   return rows && columns ? { rows: rows.key, columns: columns.key } : null;
 };
 
+/** The input a merged part's cells keep as a switch instead of fanning it out. */
+export const STATE_INPUT = 'interaction';
+
+/** The axes a merged part starts with: its first input as rows, the width (else the theme) as columns. */
+export const partAxesOf = (choices: AxisChoice[]): AxisPick | null => {
+  const inputs = choices.filter(({ key }) => key !== THEME_AXIS && key !== WIDTH_AXIS);
+  const columns =
+    choices.find(({ key }) => key === WIDTH_AXIS) ?? choices.find(({ key }) => key === THEME_AXIS) ?? inputs[1];
+  const rows = inputs[0];
+
+  if (rows && columns) return { rows: rows.key, columns: columns.key };
+
+  const single = rows ?? columns;
+
+  return single ? { rows: single.key } : null;
+};
+
 const refused = (problem: string): AxisGrid => ({ rows: [], columns: [], cells: [], problem });
 
 const singleRow: AxisGridRow = { key: '0', label: '', values: {}, theme: null };
