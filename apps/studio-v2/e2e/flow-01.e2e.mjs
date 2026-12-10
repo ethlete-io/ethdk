@@ -478,8 +478,8 @@ export default class ShortenedComponent {}
 
 @Component({
   selector: 'et-variant-faint-e',
-  template: '<div class="card"><p class="pale">Hell</p><p class="faded">Blass</p><p class="ink">Gut</p></div>',
-  styles: ':host { display: block; font: 14px sans-serif; } .card { background: rgb(250, 246, 238); } .pale { color: rgb(200, 200, 200); } .faded { color: rgb(40, 40, 40); opacity: 0.3; } .ink { color: rgb(40, 40, 40); }',
+  template: '<div class="card"><p class="pale">Hell</p><p class="faded">Blass</p><p class="ink">Gut</p><p class="soft">Leise</p></div>',
+  styles: ':host { display: block; font: 14px sans-serif; } .card { background: rgb(250, 246, 238); } .pale { color: rgb(200, 200, 200); } .faded { color: rgb(40, 40, 40); opacity: 0.3; } .ink { color: rgb(40, 40, 40); } .soft { color: rgb(20, 20, 20); opacity: 0.9; }',
 })
 export default class FaintComponent {}
 `,
@@ -492,11 +492,19 @@ export default class FaintComponent {}
         'Kontrast unter WCAG AA: 2 Elemente – p "Hell" 1.5:1 (braucht 4.5:1), p "Blass" 1.8:1 (braucht 4.5:1)',
       `${product}: a cell names each text under WCAG AA against its background with the measured ratio, faded text included: ${contrastText}`,
     );
+    const fadedHint = cellE.locator('[data-direction-layout-hint="faded"]');
+    await fadedHint.waitFor();
+    const fadedText = await fadedHint.innerText();
+    expect(
+      fadedText === 'Per opacity gedämpft: 2 Elemente – p "Blass" (opacity 0.3), p "Leise" (opacity 0.9)',
+      `${product}: a cell names text dimmed by opacity at rest, even when its contrast holds: ${fadedText}`,
+    );
     if (shots) await cellE.screenshot({ path: `${shots}-contrast.png` });
     const contrastReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
     expect(
       contrastReady.status === 1 &&
-        contrastReady.stderr.includes('Richtung e: Kontrast unter WCAG AA: p "Hell" 1.5:1 (braucht 4.5:1)'),
+        contrastReady.stderr.includes('Richtung e: Kontrast unter WCAG AA: p "Hell" 1.5:1 (braucht 4.5:1)') &&
+        contrastReady.stderr.includes('Richtung e: Text per opacity gedämpft: p "Blass" (opacity 0.3), p "Leise"'),
       `${product}: ready refuses a direction with text under WCAG AA, with place and value ${contrastReady.stderr}`,
     );
     writeFileSync(

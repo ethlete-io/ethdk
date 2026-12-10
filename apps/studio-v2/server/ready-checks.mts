@@ -123,6 +123,19 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     },
   },
   {
+    id: 'faded-text',
+    run: ({ key, layout }) => {
+      const faded = labelsOf(layout, 'faded');
+
+      return faded.length
+        ? [
+            `Richtung ${key}: Text per opacity gedämpft: ${faded.join(', ')} - nimm die gedämpfte oder dezente ` +
+              'Textfarbe des Produkts statt opacity.',
+          ]
+        : [];
+    },
+  },
+  {
     id: 'switch-failure',
     run: ({ key, switchFailures }) => switchFailures.map((failure) => `Richtung ${key}: ${failure}`),
   },

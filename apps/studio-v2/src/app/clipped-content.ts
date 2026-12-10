@@ -3,7 +3,7 @@ import { isCroppedByFrame } from './image-crop.mjs';
 import { frameScaleOf } from './own-part';
 import { contrastLabelOf, lowContrastOf, Rgba } from './text-contrast.mjs';
 
-export type LayoutKind = 'cut' | 'ellipsis' | 'spill' | 'contrast';
+export type LayoutKind = 'cut' | 'ellipsis' | 'spill' | 'contrast' | 'faded';
 
 export type LayoutFact = {
   kind: LayoutKind;
@@ -113,8 +113,24 @@ const isExempt = (element: Element, style: CSSStyleDeclaration) => {
   return false;
 };
 
-/** The text elements of a drawing whose text falls under WCAG AA against the background it really sits on. */
-const contrastFactsOf = (root: HTMLElement) => {
+const INTERACTING = ':hover, :active, :focus-visible';
+
+const isPassing = (element: Element, root: HTMLElement) => {
+  for (let up: Element | null = element; up; up = up.parentElement) {
+    if (up.hasAttribute('data-et-force')) return true;
+    if (up === root) continue;
+    if (!root.contains(up)) continue;
+    if (up.matches(INTERACTING) || up.getAnimations().some(({ playState }) => playState === 'running')) return true;
+  }
+
+  return false;
+};
+
+/**
+ * The text elements of a drawing that fall under WCAG AA against the background they really sit on (`contrast`),
+ * and those faded by an opacity at rest rather than a muted text colour (`faded`).
+ */
+const textFactsOf = (root: HTMLElement) => {
   const readColor = colorReader();
   const layers = new Map<Element, { background: Rgba | null; image: boolean; opacity: number }>();
   const layerOf = (element: Element) => {
@@ -132,7 +148,7 @@ const contrastFactsOf = (root: HTMLElement) => {
     return layer;
   };
 
-  const found: { element: Element; label: string }[] = [];
+  const found: { kind: 'contrast' | 'faded'; element: Element; label: string }[] = [];
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -147,6 +163,9 @@ const contrastFactsOf = (root: HTMLElement) => {
     let opacity = 1;
     for (let up: Element | null = element; up && up !== root.parentElement; up = up.parentElement)
       opacity *= layerOf(up).opacity;
+
+    if (opacity > 0 && opacity < 1 && !isPassing(element, root))
+      found.push({ kind: 'faded', element, label: `${labelOf(element)} (opacity ${Math.round(opacity * 100) / 100})` });
 
     const backgrounds: Rgba[] = [];
     let unknown = false;
@@ -168,7 +187,7 @@ const contrastFactsOf = (root: HTMLElement) => {
       weight: Number.parseFloat(style.fontWeight) || 400,
     });
 
-    if (low) found.push({ element, label: contrastLabelOf(labelOf(element), low) });
+    if (low) found.push({ kind: 'contrast', element, label: contrastLabelOf(labelOf(element), low) });
   }
 
   return found;
@@ -177,7 +196,7 @@ const contrastFactsOf = (root: HTMLElement) => {
 /**
  * The leaf elements of a drawing whose layout breaks: `cut` reaches past the direction root or past a clipping
  * ancestor, `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box, `contrast`
- * is text under WCAG AA against its background. An element
+ * is text under WCAG AA against its background, `faded` is text dimmed by an opacity at rest. An element
  * that rotates or scales itself counts with its layout box, so a rotated corner is not `cut`. Positions are relative to `frame`.
  */
 export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact[] => {
@@ -215,8 +234,8 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
     });
   }
 
-  for (const { element, label } of contrastFactsOf(root))
-    found.push({ kind: 'contrast', label, ...inFrame(element.getBoundingClientRect()), cutEdges: [] });
+  for (const { kind, element, label } of textFactsOf(root))
+    found.push({ kind, label, ...inFrame(element.getBoundingClientRect()), cutEdges: [] });
 
   return found;
 };
