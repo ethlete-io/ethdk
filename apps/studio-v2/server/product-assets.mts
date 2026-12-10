@@ -71,7 +71,7 @@ const sketchSourcesOf = (productDir: string): Source[] => {
       : undefined;
 
     return subdirsOf(join(sketches, sketch)).map((direction) => ({
-      user: `Skizze ${target ?? sketch} · ${direction}`,
+      user: `Skizze ${target ?? sketch}, Richtung ${direction}`,
       code: codeUnder(join(sketches, sketch, direction)),
     }));
   });

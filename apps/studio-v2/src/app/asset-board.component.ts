@@ -132,13 +132,18 @@ const uploadPathOf = (file: File) => (FONT_FILE.test(file.name) ? 'fonts/' + fil
             </span>
             <span class="shrink-0 text-ui-xs text-et-surface-text-muted tabular-nums">{{ SIZE_OF(asset.size) }}</span>
           </div>
-          <p class="m-0 text-ui-xs text-et-surface-text-muted" data-asset-users>
+          <div class="flex flex-col text-ui-xs text-et-surface-text-muted" data-asset-users>
             @if (asset.users.length) {
-              Kommt vor in: {{ asset.users.join(', ') }}
+              <span>Kommt vor in:</span>
+              <ul class="m-0 list-none p-0">
+                @for (user of asset.users; track user) {
+                  <li>{{ user }}</li>
+                }
+              </ul>
             } @else {
               Nirgends verwendet
             }
-          </p>
+          </div>
           <div>
             <button
               [disabled]="busy()"

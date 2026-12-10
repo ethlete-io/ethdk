@@ -53,7 +53,7 @@ test('lists every asset, sub folders included, with the parts and directions tha
       [
         { path: 'fonts/fraunces-600-italic.woff2', kind: 'font', users: ['foundations/typography'] },
         { path: 'icons/et-check.svg', kind: 'svg', users: ['foundations/icons'] },
-        { path: 'logo.webp', kind: 'image', users: ['components/hero', 'Skizze components/card · b'] },
+        { path: 'logo.webp', kind: 'image', users: ['components/hero', 'Skizze components/card, Richtung b'] },
         { path: 'mark.svg', kind: 'svg', users: ['components/hero'] },
         { path: 'notes.txt', kind: 'other', users: [] },
         { path: 'unused.png', kind: 'image', users: [] },
