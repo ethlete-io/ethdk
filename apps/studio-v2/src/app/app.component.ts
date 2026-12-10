@@ -288,16 +288,18 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 <div class="flex items-center gap-space-3" data-parent>
                   <p class="m-0 text-ui-sm text-et-surface-text-muted">Teil von {{ parent.target ?? parent.sketch }}</p>
                   @if (!sketch.mode) {
-                    <button
-                      (click)="chooseMode(sketch, 'work-out')"
-                      et-button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      color="surface"
-                    >
-                      So ausarbeiten
-                    </button>
+                    @if (sketch.status !== 'ready') {
+                      <button
+                        (click)="chooseMode(sketch, 'work-out')"
+                        et-button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        color="surface"
+                      >
+                        So ausarbeiten
+                      </button>
+                    }
                     <button
                       (click)="chooseMode(sketch, 'three-directions')"
                       et-button
