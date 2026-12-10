@@ -242,6 +242,15 @@
       "description": "Remove the activeUnderline input of et-tab-group and et-nav-tabs, which is removed: where a bar turned it off, a host CSS rule (--et-tab-bar-underline-size: 0px) replaces it.",
       "generator": "@ethlete/components:migrate-tab-bar-active-underline-input",
       "docs": "/components/tabs"
+    },
+    {
+      "name": "scrollable-start-fade",
+      "version": "1.0.0-next.130",
+      "kind": "auto",
+      "level": "required",
+      "description": "Replace reads of --et-scrollable-start-fade and --et-scrollable-start-fade-size, which are removed, with their fallback (0px without one) and remove their declarations.",
+      "generator": "@ethlete/components:migrate-scrollable-start-fade",
+      "docs": "/components/scrollable"
     }
   ]
 }

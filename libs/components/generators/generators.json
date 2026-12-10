@@ -66,6 +66,11 @@
       "schema": "./migrate-scrollable-end-space/schema.json",
       "description": "Remove the removed --et-scrollable-buttons-end-space declaration from stylesheets and templates"
     },
+    "migrate-scrollable-start-fade": {
+      "factory": "./migrate-scrollable-start-fade/migration",
+      "schema": "./migrate-scrollable-start-fade/schema.json",
+      "description": "Replace reads of the removed --et-scrollable-start-fade and --et-scrollable-start-fade-size custom properties"
+    },
     "migrate-tabs-active-underline": {
       "factory": "./migrate-tabs-active-underline/migration",
       "schema": "./migrate-tabs-active-underline/schema.json",

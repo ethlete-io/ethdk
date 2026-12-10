@@ -100,9 +100,6 @@ test.describe('bracket / section titles', () => {
       el.scrollLeft = 400;
     });
     await expect(page.locator('.et-scrollable--is-at-start')).toHaveCount(0);
-    expect(await container.evaluate((el) => getComputedStyle(el).getPropertyValue('--et-scrollable-start-fade'))).toBe(
-      '25px',
-    );
 
     await expect.poll(() => textLeft(container, title)).toBeLessThanOrEqual(1);
     await expect.poll(() => titleContrastAtStart(page, title.locator(':scope > *').first())).toBeGreaterThan(0.9);
