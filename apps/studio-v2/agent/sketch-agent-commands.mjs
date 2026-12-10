@@ -157,6 +157,10 @@ const FOUNDATIONS_EVERY_PRODUCT_SETS = ['foundations/spacing', 'foundations/radi
 
 const UNREADY = 'unready ';
 
+const LIGHT_BY_DEFAULT_TEXT =
+  'Keep the product light: draw a dark surface, a dark section or a dark mode only when the user asks for it ' +
+  'or the site the user names has one. Directions differ in hue, type and layout, never by turning a section dark.';
+
 /** @param {Map<string, WorkEntry>} work */
 const reportedWorkOf = (work) => [...work].filter(([key]) => !key.startsWith(UNREADY)).map(([, entry]) => entry);
 
@@ -635,6 +639,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       ? `Theme tokens:\n${themeLines.join('\n')}`
       : `Theme tokens: ${noThemeHintOf(designRoot, product)}`,
   );
+  console.log(LIGHT_BY_DEFAULT_TEXT);
   printSpacingAndRadiusHint(target);
   printWebFonts(designRoot, product);
   if (!look) {

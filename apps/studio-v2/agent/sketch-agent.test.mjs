@@ -603,6 +603,21 @@ test('create makes an unknown product itself, other commands name create for it'
   assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')).products.shop, { base: '@ethlete/components' });
 });
 
+// Tom 09.12. (B1345): every saitenatelier colour direction had dark sections he never asked for.
+test('create keeps the product light unless the user asks for dark', (t) => {
+  const { project } = copyProject(t);
+  for (const [layer, name] of [
+    ['foundations', 'elevation'],
+    ['pages', 'start'],
+  ]) {
+    const output = succeeds(project, 'create', '--product', product, '--layer', layer, '--name', name);
+    assert.match(
+      output,
+      /^Keep the product light: draw a dark surface, a dark section or a dark mode only when the user asks/mu,
+    );
+  }
+});
+
 test('create refuses --sketch, --target, an unknown layer and a bad name', (t) => {
   const { project } = copyProject(t);
   const base = ['create', '--product', product];
