@@ -102,6 +102,7 @@ import { layoutOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { checkedPartsOf, mergedChangeTextOf } from '../server/sketch-checking.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { startTypeErrorsOf, templateCheckOf, typeErrorsOf } from '../server/sketch-typecheck.mts';
+import { startTemplateCheckOf } from '../server/template-check-worker.mts';
 import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
 import { contactSheetsOf } from '../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
@@ -3023,12 +3024,22 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
   };
   const sketchFile = join(sketchDir, 'sketch.json');
   const json = /** @type {SketchJson | null} */ (existsSync(sketchFile) ? readJson(sketchFile) : null);
+  const checkedFiles = json
+    ? readyKeysOf(sketchDir, json)
+        .map((key) => join(sketchDir, key, DIRECTION_ENTRY))
+        .filter((entry) => existsSync(entry))
+    : [];
+  const isChecked = (/** @type {string[]} */ files) =>
+    files.length === checkedFiles.length && files.every((file, index) => file === checkedFiles[index]);
+  const startedTemplateCheck = checkedFiles.length ? startTemplateCheckOf(checkedFiles) : null;
+  const collectStartedTypeErrors = checkedFiles.length ? startTypeErrorsOf(checkedFiles) : null;
   const picturedAt = Date.now();
   const { pictures, lines } = json
     ? await cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true })
     : { pictures: [], lines: [] };
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(themeProject), workspaceRoot));
+  const templateCheck = await startedTemplateCheck;
   const result = markReady({
     designRoot,
     product,
@@ -3039,8 +3050,10 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
     switchFailuresOf: (/** @type {string} */ direction) =>
       switchFailuresOf(designRoot, product, sketch, direction, picturedAt),
     typeErrorsOf,
-    startTypeErrorsOf,
-    templateCheckOf,
+    startTypeErrorsOf: (/** @type {string[]} */ files) =>
+      collectStartedTypeErrors && isChecked(files) ? collectStartedTypeErrors : startTypeErrorsOf(files),
+    templateCheckOf: (/** @type {string[]} */ files) =>
+      templateCheck && isChecked(files) ? templateCheck : templateCheckOf(files),
     themeVars,
     write: writeText,
   });
