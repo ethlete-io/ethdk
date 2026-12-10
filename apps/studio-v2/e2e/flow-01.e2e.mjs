@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { isPortTaken } from '../electron/server-ready.mjs';
 
+const PRODUCT_COPY = /saite|werkstatt|gitarre|konzert/i;
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
 const fixture = fileURLToPath(new URL('./fixture-project', import.meta.url));
 const config = resolve(workspace, process.env['STUDIO_V2_CONFIG'] ?? 'apps/studio-v2/vite.config.mts');
@@ -846,10 +847,16 @@ const checkThemeColour = async (page) => {
     surfaces: await board.locator('[data-board-surface]').count(),
     cards: await examples.count(),
     banners: await examples.first().locator('et-banner').count(),
+    heading: await examples.first().locator('h4').innerText(),
+    text: await examples.first().innerText(),
   };
   expect(
     paletteExamples.surfaces > 0 && paletteExamples.cards === paletteExamples.surfaces && paletteExamples.banners === 3,
     `a merged colour foundation shows one SDK example card per product surface: ${JSON.stringify(paletteExamples)}`,
+  );
+  expect(
+    paletteExamples.heading === 'Neue Nachricht' && !PRODUCT_COPY.test(paletteExamples.text),
+    `the colour example copy is product-neutral, the same for every product: ${JSON.stringify(paletteExamples.text)}`,
   );
   const spacingBoard = async () => {
     await page.locator('nav button[data-product="tomflix"][aria-label="foundations/spacing · gemergt"]').click();
@@ -1009,10 +1016,16 @@ export default class BadgeComponent {
   const typographyExample = await typeExamples.evaluateAll((cards) => ({
     cards: cards.length,
     heading: getComputedStyle(cards[0].querySelector('article h4')).fontFamily,
+    title: cards[0].querySelector('article h4').textContent.trim(),
+    text: cards[0].querySelector('article').textContent,
   }));
   expect(
     typographyExample.cards === 3 && typographyExample.heading.startsWith('Georgia'),
     `a merged typography foundation shows an article per product surface in its heading font, under its drawing: ${JSON.stringify(typographyExample)}`,
+  );
+  expect(
+    typographyExample.title === 'Ein kurzer Artikel' && !PRODUCT_COPY.test(typographyExample.text),
+    `the typography example copy is product-neutral, the same for every product: ${JSON.stringify(typographyExample.text)}`,
   );
   await page.locator('nav button[aria-label="components/teaser · gemergt"]').click();
   await own.first().waitFor();

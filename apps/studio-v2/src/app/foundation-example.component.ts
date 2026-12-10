@@ -37,6 +37,34 @@ export const foundationExampleKindsOf = (part: PartSummary): FoundationExampleKi
   return kinds;
 };
 
+/** The text of every foundation example card. Product-neutral: every product shows the same copy. */
+export const FOUNDATION_EXAMPLE_COPY = {
+  colours: {
+    heading: 'Neue Nachricht',
+    text: 'Deine Anfrage ist eingegangen und wird bis morgen bearbeitet.',
+    muted: 'Zuletzt aktualisiert vor 5 Minuten',
+    primary: 'Öffnen',
+    secondary: 'Später',
+    banners: {
+      success: { heading: 'Gespeichert', description: 'Die Änderung ist übernommen.' },
+      warning: { heading: 'Fast voll', description: 'Nur noch wenig Platz frei.' },
+      error: { heading: 'Fehlgeschlagen', description: 'Die Änderung wurde nicht gespeichert.' },
+    },
+  },
+  type: {
+    heading: 'Ein kurzer Artikel',
+    text: 'Ein Absatz Fließtext zeigt, wie die Schrift über mehrere Zeilen läuft: Wortabstände, Zeilenhöhe und Grauwert. Erst im Zusammenhang wird sichtbar, ob sie sich angenehm liest.',
+    subheading: 'Ein Zwischentitel',
+    quote: '„Gute Schrift fällt nicht auf, sie wird gelesen.“',
+    source: 'Beispieltext, Ausgabe 1',
+  },
+  scale: {
+    items: ['Erster Eintrag', 'Zweiter Eintrag', 'Dritter Eintrag'],
+    label: 'Name',
+    action: 'Speichern',
+  },
+} as const;
+
 @Component({
   selector: 'et-foundation-example-card',
   template: `
@@ -45,15 +73,13 @@ export const foundationExampleKindsOf = (part: PartSummary): FoundationExampleKi
         <h4
           class="m-0 font-(family-name:--et-font-family-heading,var(--et-font-family)) text-[2rem] font-semibold text-et-surface-text"
         >
-          Neue Saiten eingetroffen
+          {{ COPY.colours.heading }}
         </h4>
-        <p class="m-0 text-ui-md text-et-surface-text">
-          Die Lieferung liegt bereit und kann ab morgen abgeholt werden.
-        </p>
-        <p class="m-0 text-ui-sm text-et-surface-text-muted">Zuletzt aktualisiert vor 5 Minuten</p>
+        <p class="m-0 text-ui-md text-et-surface-text">{{ COPY.colours.text }}</p>
+        <p class="m-0 text-ui-sm text-et-surface-text-muted">{{ COPY.colours.muted }}</p>
         <div class="flex gap-space-2">
-          <button et-button type="button">Abholen</button>
-          <button et-button variant="outline" type="button">Später</button>
+          <button et-button type="button">{{ COPY.colours.primary }}</button>
+          <button et-button variant="outline" type="button">{{ COPY.colours.secondary }}</button>
         </div>
         @for (banner of BANNERS; track banner.type) {
           <et-banner [type]="banner.type" [heading]="banner.heading" [description]="banner.description" />
@@ -64,26 +90,23 @@ export const foundationExampleKindsOf = (part: PartSummary): FoundationExampleKi
         <h4
           class="m-0 font-(family-name:--et-font-family-heading,var(--et-font-family)) text-[2.8rem] leading-tight font-semibold"
         >
-          Saiten richtig wechseln
+          {{ COPY.type.heading }}
         </h4>
-        <p class="m-0 text-[1.6rem] leading-normal">
-          Eine neue Saite klingt in den ersten Tagen hell und verliert dann etwas Glanz. Wer vor einem Konzert wechselt,
-          spielt sie am besten zwei Tage ein.
-        </p>
+        <p class="m-0 text-[1.6rem] leading-normal">{{ COPY.type.text }}</p>
         <h5
           class="m-0 font-(family-name:--et-font-family-heading,var(--et-font-family)) text-[2rem] leading-snug font-semibold"
         >
-          Der richtige Zeitpunkt
+          {{ COPY.type.subheading }}
         </h5>
         <blockquote class="m-0 border-l-2 border-et-surface-border pl-space-3 text-[1.8rem] leading-normal italic">
-          „Eine gute Saite hört man, bevor man sie sieht.“
+          {{ COPY.type.quote }}
         </blockquote>
-        <p class="m-0 text-[1.4rem] leading-normal text-et-surface-text-muted">Aus der Werkstatt, Ausgabe 12</p>
+        <p class="m-0 text-[1.4rem] leading-normal text-et-surface-text-muted">{{ COPY.type.source }}</p>
       </article>
     } @else {
       <div class="flex flex-col gap-[var(--et-spacing,0.5rem)]">
         <ul class="m-0 flex list-none flex-col gap-[var(--et-spacing,0.5rem)] p-0">
-          @for (item of ITEMS; track item) {
+          @for (item of COPY.scale.items; track item) {
             <li
               class="rounded-[var(--et-radius-md,0.25rem)] bg-et-surface-border p-[var(--et-spacing,0.5rem)] text-ui-md text-et-surface-text"
             >
@@ -92,10 +115,10 @@ export const foundationExampleKindsOf = (part: PartSummary): FoundationExampleKi
           }
         </ul>
         <et-form-field>
-          <et-label>Name</et-label>
+          <et-label>{{ COPY.scale.label }}</et-label>
           <et-input [formField]="exampleForm.name" />
         </et-form-field>
-        <button et-button type="button">Speichern</button>
+        <button et-button type="button">{{ COPY.scale.action }}</button>
       </div>
     }
   `,
@@ -105,13 +128,13 @@ export const foundationExampleKindsOf = (part: PartSummary): FoundationExampleKi
 export class FoundationExampleCardComponent {
   public kind = input.required<FoundationExampleKind>();
 
-  protected readonly BANNERS = [
-    { type: BANNER_TYPES.SUCCESS, heading: 'Gespeichert', description: 'Die Änderung ist übernommen.' },
-    { type: BANNER_TYPES.WARNING, heading: 'Fast voll', description: 'Nur noch zwei Termine frei.' },
-    { type: BANNER_TYPES.ERROR, heading: 'Fehlgeschlagen', description: 'Die Zahlung wurde abgelehnt.' },
-  ];
+  protected readonly COPY = FOUNDATION_EXAMPLE_COPY;
 
-  protected readonly ITEMS = ['Erster Eintrag', 'Zweiter Eintrag', 'Dritter Eintrag'];
+  protected readonly BANNERS = [
+    { type: BANNER_TYPES.SUCCESS, ...FOUNDATION_EXAMPLE_COPY.colours.banners.success },
+    { type: BANNER_TYPES.WARNING, ...FOUNDATION_EXAMPLE_COPY.colours.banners.warning },
+    { type: BANNER_TYPES.ERROR, ...FOUNDATION_EXAMPLE_COPY.colours.banners.error },
+  ];
 
   protected exampleForm = form(signal({ name: '' }));
 }
