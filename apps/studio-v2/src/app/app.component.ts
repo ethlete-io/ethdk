@@ -372,7 +372,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
               @if (sketch.scope; as scope) {
                 <p class="m-0 text-ui-sm text-et-surface-text-muted" data-scope>Fall {{ scope.caseId }}</p>
               }
-              <et-progress-line [steps]="progressOf(sketch)" />
+              <et-progress-line [steps]="progressOf(sketch, reasons.merge?.kind === 'drawing')" />
               @if (refusal()) {
                 <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>{{ refusal() }}</p>
               }
@@ -1343,11 +1343,13 @@ export class AppComponent {
       .map((direction) => direction.key);
   }
 
-  protected progressOf(sketch: SketchSummary) {
+  protected progressOf(sketch: SketchSummary, drawingShown: boolean) {
     const first = sketch.rounds[0]?.key;
     const folded = first ? this.unchosenDirections(sketch, first) : [];
 
-    return sketch.progress.filter((step) => !folded.some((key) => step.endsWith(` ${key}`)));
+    return sketch.progress.filter(
+      (step) => !(drawingShown && step.startsWith('zeichnet ')) && !folded.some((key) => step.endsWith(` ${key}`)),
+    );
   }
 
   protected toggleSkipped(key: string, open: boolean) {

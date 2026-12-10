@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -549,6 +559,14 @@ const playReadyPairs = (kept) => async (page, base) => {
       .poll(() => sizesIn(after), { message: `${label}: ${user} after is the worked-out badge` })
       .toEqual(expect.arrayContaining(['md']));
   }
+
+  const header = page.locator('header:has([data-sketch-title])');
+  await expect(header.getByRole('button', { name: 'Mergen' })).toBeEnabled();
+  const entry = join(sketchDirOf(designRoot, product, sketch), 'b', 'direction.component.ts');
+  appendFileSync(entry, '\n');
+  await expect(header.locator('#merge-reason')).toHaveText('zeichnet b');
+  await expect(header.getByRole('button', { name: 'Mergen' })).toBeDisabled();
+  await expect(header.getByText('zeichnet b', { exact: true })).toHaveCount(1);
 };
 
 const playMergeRefresh = (kept) => async (page, base) => {
