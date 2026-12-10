@@ -78,8 +78,10 @@ export const roundBlockOf = (state: HeaderState): BlockReason | null => {
 
 const toldByProgressLine: readonly BlockReason['kind'][] = ['not-ready', 'round-open'];
 
-/** The muted lines next to the header buttons: what the sketch waits for, then what each disabled button misses. */
-export const headerReasonsOf = (state: HeaderState): BlockReason[] => {
+export type HeaderReasons = { round: BlockReason | null; merge: BlockReason | null; info: BlockReason | null };
+
+/** The muted lines of the header: each disabled button's reason next to it, then what the sketch waits for. */
+export const headerReasonsOf = (state: HeaderState): HeaderReasons => {
   const info = state.awaits
     ? awaitsReason(state.awaits)
     : state.openChildren.length
@@ -89,12 +91,8 @@ export const headerReasonsOf = (state: HeaderState): BlockReason[] => {
         : state.workingOut
           ? workingOutReason
           : null;
-  const reasons = [info, mergeBlockOf(state), state.isChange ? null : roundBlockOf(state)];
+  const shown = (reason: BlockReason | null) =>
+    reason && !toldByProgressLine.includes(reason.kind) && reason.text !== info?.text ? reason : null;
 
-  return reasons.filter(
-    (reason, index): reason is BlockReason =>
-      !!reason &&
-      !toldByProgressLine.includes(reason.kind) &&
-      reasons.findIndex((other) => other?.text === reason.text) === index,
-  );
+  return { round: state.isChange ? null : shown(roundBlockOf(state)), merge: shown(mergeBlockOf(state)), info };
 };

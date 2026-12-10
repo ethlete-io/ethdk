@@ -17,12 +17,13 @@ const readyThreeDirections: HeaderState = {
   changePairsComplete: true,
 };
 
-test('a ready three-direction sketch without a pick names the pick next to the disabled Mergen', () => {
+test('a ready three-direction sketch without a pick names the pick at Mergen, not at Neue Runde', () => {
   assert.equal(mergeBlockOf(readyThreeDirections)?.kind, 'no-pick');
-  assert.deepEqual(
-    headerReasonsOf(readyThreeDirections).map((reason) => reason.text),
-    ['Erst eine Richtung wählen'],
-  );
+  assert.deepEqual(headerReasonsOf(readyThreeDirections), {
+    round: null,
+    merge: { kind: 'no-pick', text: 'Erst eine Richtung wählen' },
+    info: null,
+  });
 });
 
 test('a sketch without notes names the note next to the disabled Neue Runde', () => {
@@ -30,10 +31,11 @@ test('a sketch without notes names the note next to the disabled Neue Runde', ()
 
   assert.equal(mergeBlockOf(state), null);
   assert.equal(roundBlockOf(state)?.kind, 'no-note');
-  assert.deepEqual(
-    headerReasonsOf(state).map((reason) => reason.text),
-    ['Erst eine Notiz speichern'],
-  );
+  assert.deepEqual(headerReasonsOf(state), {
+    round: { kind: 'no-note', text: 'Erst eine Notiz speichern' },
+    merge: null,
+    info: null,
+  });
 });
 
 test('a page with a missing width pick names the width pick', () => {
@@ -47,16 +49,17 @@ test('enabled buttons leave the header without a reason line', () => {
 
   assert.equal(mergeBlockOf(state), null);
   assert.equal(roundBlockOf(state), null);
-  assert.deepEqual(headerReasonsOf(state), []);
+  assert.deepEqual(headerReasonsOf(state), { round: null, merge: null, info: null });
 });
 
 test('a reason the header already shows is not repeated for the button', () => {
   const state = { ...readyThreeDirections, openChildren: ['genre-chip'] };
 
-  assert.deepEqual(
-    headerReasonsOf(state).map((reason) => reason.kind),
-    ['open-children'],
-  );
+  assert.deepEqual(headerReasonsOf(state), {
+    round: null,
+    merge: null,
+    info: { kind: 'open-children', text: 'Erst die Teile mergen: genre-chip' },
+  });
 });
 
 test('a not-ready or running round is left to the progress line', () => {
@@ -64,15 +67,13 @@ test('a not-ready or running round is left to the progress line', () => {
 
   assert.equal(mergeBlockOf(state)?.kind, 'not-ready');
   assert.equal(roundBlockOf(state)?.kind, 'round-open');
-  assert.deepEqual(headerReasonsOf(state), []);
+  assert.deepEqual(headerReasonsOf(state), { round: null, merge: null, info: null });
 });
 
 test('a change waits for its before and after pictures', () => {
   const state = { ...readyThreeDirections, isChange: true, changePairsComplete: false };
 
   assert.equal(mergeBlockOf(state)?.kind, 'change-pictures');
-  assert.deepEqual(
-    headerReasonsOf(state).map((reason) => reason.kind),
-    ['change-pictures'],
-  );
+  assert.equal(headerReasonsOf(state).merge?.kind, 'change-pictures');
+  assert.equal(headerReasonsOf(state).round, null);
 });

@@ -168,9 +168,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   {{ sketch.change?.title ?? sketch.target ?? sketch.id }}
                 </h2>
                 @let widthPicks = widthPicksOf(sketch);
+                @let reasons = headerReasons(sketch);
                 @if (!sketch.change?.parts.length) {
                   <button
                     [disabled]="!!roundBlock(sketch)"
+                    [attr.aria-describedby]="reasons.round ? 'round-reason' : null"
                     (click)="startRound(sketch)"
                     et-button
                     type="button"
@@ -180,6 +182,15 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   >
                     {{ widthPicks.length ? 'Aus den Wahlen eine Richtung' : 'Neue Runde' }}
                   </button>
+                  @if (reasons.round; as reason) {
+                    <p
+                      [attr.data-reason]="reason.kind"
+                      id="round-reason"
+                      class="m-0 text-ui-sm text-et-surface-text-muted"
+                    >
+                      {{ reason.text }}
+                    </p>
+                  }
                 }
                 @if (widthPicks.length) {
                   <p class="m-0 text-ui-sm text-et-surface-text-muted" data-width-picks>
@@ -189,9 +200,25 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                     }
                   </p>
                 }
-                <button [disabled]="!!mergeBlock(sketch)" (click)="merge(sketch)" et-button type="button" size="sm">
+                <button
+                  [disabled]="!!mergeBlock(sketch)"
+                  [attr.aria-describedby]="reasons.merge ? 'merge-reason' : null"
+                  (click)="merge(sketch)"
+                  et-button
+                  type="button"
+                  size="sm"
+                >
                   Mergen
                 </button>
+                @if (reasons.merge; as reason) {
+                  <p
+                    [attr.data-reason]="reason.kind"
+                    id="merge-reason"
+                    class="m-0 text-ui-sm text-et-surface-text-muted"
+                  >
+                    {{ reason.text }}
+                  </p>
+                }
                 @if (sketch.parent?.ofOpenSketch) {
                   <et-discard-dialog
                     [name]="sketch.target?.split('@')?.[0] ?? sketch.id"
@@ -199,7 +226,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                     (discard)="discard(sketch, $event)"
                   />
                 }
-                @for (reason of headerReasons(sketch); track reason.kind) {
+                @if (reasons.info; as reason) {
                   <p [attr.data-reason]="reason.kind" class="m-0 text-ui-sm text-et-surface-text-muted">
                     {{ reason.text }}
                   </p>
