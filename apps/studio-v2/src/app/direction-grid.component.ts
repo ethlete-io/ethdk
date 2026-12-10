@@ -16,7 +16,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
     <et-round-grid [rows]="rows()" [columns]="headerColumns()">
       <ng-template let-row etGridRowHead>
         @let direction = directionOf(row.key);
-        <div class="flex flex-col gap-space-2 p-space-3">
+        <div class="flex w-72 flex-col gap-space-2 p-space-3">
           <div class="flex items-center gap-space-2">
             <h3
               class="m-0 rounded-full px-space-2 py-0.5 font-ui-medium text-ui-xs text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"

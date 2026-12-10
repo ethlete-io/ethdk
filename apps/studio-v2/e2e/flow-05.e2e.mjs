@@ -108,6 +108,23 @@ const playGrid = async (page, base, designRoot) => {
       assert.equal(drawn, width >= 800 ? 1300 : 1200, `${key} at ${name}: the @container rule sees the cell width`);
     }
 
+  const desktopA = grid.locator('[data-grid-row="a"] et-direction-cell[data-width="desktop"]');
+  const descriptionA = grid.locator('[data-grid-row="a"] [data-direction-description]');
+  const sketchFile = join(sketchDirOf(designRoot, 'tomflix', 'pages-start'), 'sketch.json');
+  const describeA = async (description) => {
+    const json = JSON.parse(readFileSync(sketchFile, 'utf8'));
+    json.variantInfo.a = { ...json.variantInfo.a, description, cost: 'Ein Nachmittag.' };
+    writeFileSync(sketchFile, JSON.stringify(json));
+    await expect(descriptionA).toHaveText(description);
+    return Math.round((await desktopA.boundingBox())?.width ?? 0);
+  };
+  const shortWidth = await describeA('Kurz.');
+  const longWidth = await describeA(
+    'Klassisch-warm: Text und Werkstattfoto nebeneinander, Vorteile-Leiste, vier Leistungskarten mit Foto und ' +
+      'ab-Preis, Pakete, Galerie-Raster, FAQ, Besuchsinfo.',
+  );
+  assert.equal(longWidth, shortWidth, 'a long direction description wraps and leaves the desktop cell its width');
+
   const phoneB = grid.locator('[data-grid-row="b"] et-direction-cell[data-width="phone"]');
   // Tom 09.12.: a width cell's pick names its width.
   await expect(phoneB.getByRole('button', { name: 'Für 390 wählen' }), 'the (b, phone) pick names 390').toHaveCount(1);
