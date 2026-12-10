@@ -706,6 +706,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 [matrix]="view.data"
                 [direction]="view.direction"
                 [theme]="matrixTheme()"
+                [productWidths]="partGridWidths()"
                 (themeChange)="matrixTheme.set($event)"
                 (save)="writeCaseNote(view.data, $event)"
               />

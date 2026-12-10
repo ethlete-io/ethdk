@@ -1,4 +1,6 @@
-import { Component, computed, input, output, ViewEncapsulation } from '@angular/core';
+import { Component, computed, input, output, signal, ViewEncapsulation } from '@angular/core';
+import { BUTTON_IMPORTS } from '@ethlete/components';
+import { interactionFoldOf, MATRIX_ROW_LIMIT } from './case-matrix.mjs';
 import { DirectionCellComponent, DirectionNote } from './direction-cell.component';
 import { widthColumnsOf } from './direction-grid.component';
 import { PartCasesReply, PartTheme, samePartTheme } from './part-cases.types';
@@ -37,6 +39,30 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
         }
       }
     </div>
+    @if (fold(); as interactions) {
+      <div
+        class="mb-space-3 flex flex-wrap items-center gap-space-1"
+        aria-label="interaction"
+        data-matrix-state
+        role="group"
+      >
+        <span class="min-w-16 text-ui-xs text-et-surface-text-muted">interaction</span>
+        @for (value of interactions; track value) {
+          <button
+            [pressed]="interaction() === value"
+            (click)="pickedInteraction.set(value)"
+            et-button
+            type="button"
+            size="sm"
+            variant="outline"
+            color="surface"
+            pressedColor="brand"
+          >
+            {{ value }}
+          </button>
+        }
+      </div>
+    }
     <table [attr.aria-label]="matrix().part" class="border-separate border-spacing-2" data-part-matrix>
       <thead>
         <tr>
@@ -47,7 +73,7 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
         </tr>
       </thead>
       <tbody>
-        @for (row of rows(); track row.label) {
+        @for (row of shownRows(); track row.label) {
           <tr>
             <th class="text-left align-top font-ui-medium text-ui-sm text-et-surface-text" scope="row">
               {{ row.label }}
@@ -66,6 +92,8 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
                       [fixedInteraction]="view.interaction"
                       [frameWidth]="cell.column.width"
                       [frameHeight]="cell.column.height ?? null"
+                      [fitToStage]="fold() !== null"
+                      [headless]="fold() !== null"
                       [sketchKey]="cellKey()"
                       [notes]="view.notes"
                       (note)="save.emit({ ...$event, caseId: view.caseId, theme: view.theme })"
@@ -80,25 +108,59 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
         }
       </tbody>
     </table>
+    @if (hiddenRows(); as hidden) {
+      <button
+        (click)="expanded.set(true)"
+        et-button
+        type="button"
+        size="sm"
+        variant="outline"
+        color="surface"
+        data-more-cases
+      >
+        Weitere Fälle ({{ hidden }})
+      </button>
+    }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [DirectionCellComponent, RebuildPairsComponent],
+  imports: [BUTTON_IMPORTS, DirectionCellComponent, RebuildPairsComponent],
   host: { class: 'mb-space-4 block' },
 })
 export class PartMatrixComponent {
   public matrix = input.required<PartCasesReply>();
   public direction = input.required<DirectionSummary>();
   public theme = input.required<Partial<PartTheme>>();
+  /** The product widths, the columns of a folded matrix whose part names none of its own. */
+  public productWidths = input<{ name: string; width: number; height: number }[]>([]);
 
   public save = output<CellNote>();
   public themeChange = output<Partial<PartTheme>>();
 
   protected readonly THEME_KINDS = THEME_KINDS;
+  protected pickedInteraction = signal<string | null>(null);
+  protected expanded = signal(false);
+  private widthColumns = computed(() => widthColumnsOf(this.matrix().widths ?? []));
+  protected fold = computed(() => {
+    const { cases, drawings } = this.matrix();
+
+    return !drawings && this.widthColumns().length ? null : interactionFoldOf(cases);
+  });
+  protected interaction = computed(() => {
+    const values = this.fold();
+    const picked = this.pickedInteraction();
+
+    return values ? (picked && values.includes(picked) ? picked : values[0]) : null;
+  });
   protected cellKey = computed(() => `${this.matrix().product}:${this.matrix().part.replaceAll('/', ':')}`);
   protected columns = computed((): GridColumn[] => {
-    const { cases, drawings, widths } = this.matrix();
-    const widthColumns = widthColumnsOf(widths ?? []);
+    const { cases, drawings } = this.matrix();
+    const widthColumns = this.widthColumns();
     if (!drawings && widthColumns.length) return widthColumns;
+    if (this.fold()) {
+      const product = widthColumnsOf(this.productWidths()).map((column) => ({ ...column, height: null }));
+
+      return product.length && !drawings ? product : [{ key: '', label: '', width: null }];
+    }
 
     return [...new Set(cases.map(({ column }) => column))].map(
       (key) => widthColumns.find((column) => column.key === key) ?? { key, label: key, width: null },
@@ -116,14 +178,16 @@ export class PartMatrixComponent {
       }),
     );
   });
-  protected rows = computed(() => {
+  public rows = computed(() => {
     const { cases, drawings, notes, themeEntries } = this.matrix();
     const direction = this.direction();
     const selection = this.selection();
+    const interaction = this.interaction();
     const rows = new Map<string, Map<string, (typeof cases)[number]>>();
     for (const cell of cases) {
       const row = rows.get(cell.row) ?? new Map();
-      row.set(cell.column, cell);
+      if (interaction === null || cell.interaction === interaction)
+        row.set(interaction === null ? cell.column : '', cell);
       rows.set(cell.row, row);
     }
 
@@ -157,6 +221,9 @@ export class PartMatrixComponent {
       }),
     }));
   });
+
+  protected shownRows = computed(() => (this.expanded() ? this.rows() : this.rows().slice(0, MATRIX_ROW_LIMIT)));
+  protected hiddenRows = computed(() => this.rows().length - this.shownRows().length);
 
   protected changeTheme(key: keyof PartTheme, value: string) {
     this.themeChange.emit({ ...this.theme(), [key]: value === 'case' ? undefined : value || null });

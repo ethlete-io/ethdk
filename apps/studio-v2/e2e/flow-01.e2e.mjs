@@ -840,7 +840,31 @@ import { TeaserComponent } from '@design/components/teaser';
 @Component({ selector: 'et-merged-start', template: '<main><h1 style="height: 600px">Start</h1><et-merged-teaser /><p data-after-part>Danach</p></main>', imports: [TeaserComponent] })
 export default class StartComponent {}
 `,
+    'components/badge': `import { Component, input } from '@angular/core';
+
+@Component({ selector: 'et-merged-badge', template: '<b data-badge>{{ label() }}</b>' })
+export default class BadgeComponent {
+  readonly label = input('');
+}
+`,
   };
+  const badgeRows = ['neu', 'live', 'bald', 'aus', 'top', 'gratis', 'demo', 'beta'];
+  mkdirSync(join(design, 'tomflix', 'components/badge'), { recursive: true });
+  writeFileSync(
+    join(design, 'tomflix', 'components/badge', 'cases.json'),
+    JSON.stringify(
+      badgeRows.flatMap((row) =>
+        ['rest', 'hover'].map((interaction) => ({
+          id: `${row}-${interaction}`,
+          row,
+          column: interaction === 'rest' ? 'Ruhe' : 'Hover',
+          inputs: { label: row },
+          interaction,
+          theme: { surface: null, color: null },
+        })),
+      ),
+    ),
+  );
   for (const [part, source] of Object.entries(sources)) {
     mkdirSync(join(design, 'tomflix', part), { recursive: true });
     writeFileSync(join(design, 'tomflix', part, 'direction.component.ts'), source);
@@ -854,6 +878,7 @@ export default class StartComponent {}
       'elements/tag': { variant: 'a', decidedBy: 'user', at },
       'components/teaser': { variant: 'a', decidedBy: 'user', at },
       'pages/start': { variant: 'a', decidedBy: 'user', at },
+      'components/badge': { variant: 'a', decidedBy: 'user', at },
     }),
   );
 
@@ -921,6 +946,32 @@ export default class StartComponent {}
     uncropped.length === 0,
     `a page user is never shown before its crop: ${JSON.stringify(uncropped.slice(0, 3))}`,
   );
+
+  await page.locator('nav button[aria-label="components/badge · gemergt"]').click();
+  const badgeCases = page.locator('[data-part-matrix] [data-part-case]');
+  const badgeIds = () => badgeCases.evaluateAll((cells) => [...new Set(cells.map((cell) => cell.dataset.partCase))]);
+  await waitFor(
+    async () =>
+      (await badgeIds()).join() ===
+      badgeRows
+        .slice(0, 6)
+        .map((row) => `${row}-rest`)
+        .join(),
+    'a case matrix shows its first 6 rows, each at the first interaction',
+  ).catch(async () => console.log('badge cases', JSON.stringify(await badgeIds())));
+  expect(
+    (await page.locator('[data-matrix-state]').count()) === 1 &&
+      (await page.locator('[data-part-matrix] thead th', { hasText: /Ruhe|Hover/u }).count()) === 0 &&
+      (await page.locator('[data-part-matrix] thead th').count()) >= 2 &&
+      (await page.locator('[data-part-matrix] [data-sk-head-name]').count()) === 0,
+    'a case matrix folds its interaction columns into one switch above it, its columns the product widths, its cells without a name chip',
+  );
+  await page.locator('[data-more-cases]', { hasText: 'Weitere Fälle (2)' }).click();
+  await page.locator('[data-matrix-state] button', { hasText: 'hover' }).click();
+  await waitFor(
+    async () => (await badgeIds()).join() === badgeRows.map((row) => `${row}-hover`).join(),
+    'the interaction switch sets every row, and "Weitere Fälle" shows the rest',
+  ).catch(async () => console.log('badge cases', JSON.stringify(await badgeIds())));
 
   await page.locator('nav button[aria-label="elements/tag · gemergt"]').click();
   const element = page.locator('et-direction-cell[data-element-cell]');
