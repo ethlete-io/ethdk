@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { clickTargetHintOf, stateTargetExportOf } from './click-targets.mts';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { clickTargetHintOf, stateTargetExportOf, stateTargets } from './click-targets.mts';
 
 const partOf = (template: string, body = '') =>
   `@Component({ selector: 'et-x', template: \`${template}\` })\nexport class X {${body}}\n`;
@@ -49,4 +52,68 @@ test('a part that wires its interaction switch itself keeps its own states', () 
     "export const switches = { interaction: ['rest', 'hover'] } as const;\n";
 
   assert.equal(stateTargetExportOf(wired), null);
+});
+
+const KONTAKT = partOf(`<et-site-header active="kontakt" />
+  <main>
+    <header class="intro wrap">
+      <a class="big-phone" href="tel:+491771727220">0177 1727220</a>
+    </header>
+    <et-saitenatelier-contact-channels />
+    <et-saitenatelier-visit-details />
+    <et-saitenatelier-map-consent />
+    <et-saitenatelier-review-cta />
+  </main>
+  <et-saitenatelier-site-footer />`);
+
+const transformPart = (t: TestContext, { path, source, target }: { path: string; source: string; target?: string }) => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-v2-state-targets-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const product = join(root, '.ethlete', 'design', 'saitenatelier');
+  const file = join(product, path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, source);
+  if (target) writeFileSync(join(dirname(file), '..', 'sketch.json'), JSON.stringify({ target }));
+
+  const { transform } = stateTargets();
+  assert.ok(typeof transform === 'function');
+
+  return Reflect.apply(transform, undefined, [source, `${file}?import`]);
+};
+
+test('merged pages/kontakt gets no automatic interaction switch for its own telephone link', (t) => {
+  assert.equal(transformPart(t, { path: 'pages/kontakt/direction.component.ts', source: KONTAKT }), null);
+});
+
+test('an open pages/kontakt sketch gets no automatic interaction switch for its own telephone link', (t) => {
+  assert.equal(
+    transformPart(t, {
+      path: 'sketches/kontakt-edit/a/direction.component.ts',
+      source: KONTAKT,
+      target: 'pages/kontakt',
+    }),
+    null,
+  );
+});
+
+test('a component with one telephone link keeps its automatic interaction switch', (t) => {
+  const source = partOf(`<a class="big-phone" href="tel:+491771727220">0177 1727220</a>`);
+
+  assert.deepEqual(transformPart(t, { path: 'components/phone/direction.component.ts', source }), {
+    code: `${source}\nexport const ɵetStateTarget = {"tag":"a","attributes":[["class","big-phone"],["href","tel:+491771727220"]]};\n`,
+    map: null,
+  });
+});
+
+test('an open element sketch with one telephone link keeps its automatic interaction switch', (t) => {
+  const source = partOf(`<a href="tel:+491771727220">0177 1727220</a>`);
+
+  assert.deepEqual(
+    transformPart(t, { path: 'sketches/phone/a/direction.component.ts', source, target: 'elements/phone' }),
+    {
+      code: `${source}\nexport const ɵetStateTarget = {"tag":"a","attributes":[["href","tel:+491771727220"]]};\n`,
+      map: null,
+    },
+  );
 });

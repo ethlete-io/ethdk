@@ -7,8 +7,9 @@ import {
   type TmplAstNode,
 } from '@angular/compiler';
 import { readFileSync } from 'node:fs';
-import { sep } from 'node:path';
+import { join, sep } from 'node:path';
 import type { Plugin } from 'vite';
+import { designRootOf, readJson, SDK_MERGED_DIR, type SketchJson, sketchDirOf } from './sketch-actions.mts';
 import { classOf, nestedOf } from './sub-sketch-candidates.mts';
 import { templatesOf } from './source-css.mts';
 
@@ -185,14 +186,37 @@ export const stateTargetExportOf = (source: string) => {
   return target ? `\nexport const ɵetStateTarget = ${JSON.stringify(target)};\n` : null;
 };
 
-/** Gives each design part with one click target of its own an `ɵetStateTarget` export for Studio to force. */
+const INTERACTION_LAYERS = new Set(['components', 'elements']);
+
+const sketchLayerOf = (designRoot: string, product: string, sketch: string) => {
+  try {
+    const { target } = readJson<SketchJson>(join(sketchDirOf(designRoot, product, sketch), 'sketch.json'));
+
+    return typeof target === 'string' ? target.split('/')[0] : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Adds an `ɵetStateTarget` export to a component or element with one click target of its own. */
 export const stateTargets = (): Plugin => ({
   name: 'studio-v2-state-targets',
   enforce: 'post',
   transform(code, id) {
     const file = id.split('?')[0] ?? '';
+    const designStart = file.lastIndexOf(DESIGN_DIR);
 
-    if (!file.includes(DESIGN_DIR) || !file.endsWith('.component.ts')) return null;
+    if (designStart < 0 || !file.endsWith('.component.ts')) return null;
+
+    const [product, area, part] = file.slice(designStart + DESIGN_DIR.length).split(sep);
+
+    if (!product || !area || !part) return null;
+
+    let layer = area;
+    if (area === 'sketches')
+      layer = sketchLayerOf(designRootOf(file.slice(0, designStart) || sep), product, part) ?? '';
+    if (area === SDK_MERGED_DIR) layer = part;
+    if (!INTERACTION_LAYERS.has(layer)) return null;
 
     let source: string;
     try {
