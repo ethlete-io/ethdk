@@ -70,6 +70,28 @@ const clipCuttingOf = (element: Element, { root, scale }: { root: HTMLElement; s
   return null;
 };
 
+const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
+
+const isCollapsedBy = (element: Element, root: HTMLElement) => {
+  for (let parent = element.parentElement; parent && parent !== root; parent = parent.parentElement) {
+    if (!clipsOverflow(parent)) continue;
+
+    const { width, height } = parent.getBoundingClientRect();
+    if (width < TOLERANCE || height < TOLERANCE) return true;
+  }
+
+  return false;
+};
+
+const isMarkedHidden = (element: Element) => {
+  for (let up: Element | null = element; up; up = up.parentElement) if (up.matches(HIDDEN)) return true;
+
+  return false;
+};
+
+const isHiddenOnPurpose = (element: Element, root: HTMLElement) =>
+  !element.checkVisibility({ visibilityProperty: true }) || isMarkedHidden(element) || isCollapsedBy(element, root);
+
 const kindOf = (element: Element): LayoutKind | null => {
   if (!element.textContent?.trim()) return null;
 
@@ -197,7 +219,9 @@ const textFactsOf = (root: HTMLElement) => {
  * The leaf elements of a drawing whose layout breaks: `cut` reaches past the direction root or past a clipping
  * ancestor, `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box, `contrast`
  * is text under WCAG AA against its background, `faded` is text dimmed by an opacity at rest. An element
- * that rotates or scales itself counts with its layout box, so a rotated corner is not `cut`. Positions are relative to `frame`.
+ * that rotates or scales itself counts with its layout box, so a rotated corner is not `cut`. Content hidden on purpose
+ * (invisible, `hidden`, `inert`, `aria-hidden`, or inside a clipping box collapsed to zero) counts as none of them.
+ * Positions are relative to `frame`.
  */
 export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact[] => {
   const frameBox = frame.getBoundingClientRect();
@@ -219,7 +243,7 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
 
     const box = element.getBoundingClientRect();
 
-    if (!box.width || !box.height) continue;
+    if (!box.width || !box.height || isHiddenOnPurpose(element, root)) continue;
 
     const cut = clipCuttingOf(element, { root, scale });
     const kind = cut ? 'cut' : kindOf(element);

@@ -414,11 +414,16 @@ const playCase = async (page, testCase, index) => {
     writeFileSync(
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
+import { AccordionComponent } from '@ethlete/components';
 
 @Component({
   selector: 'et-variant-clipped-e',
-  template: '<div class="card"><p>Oben</p><p class="late">Unten</p></div>',
-  styles: ':host { display: block; font: 14px sans-serif; } .card { height: 24px; overflow: hidden; }',
+  template: \`<div class="card"><p>Oben</p><p class="late">Unten</p></div>
+    <et-accordion label="Zugeklappt"><p>Antwort im geschlossenen Panel</p></et-accordion>
+    <div class="shut"><p>Höhe null</p></div>
+    <p hidden>Versteckt</p>\`,
+  imports: [AccordionComponent],
+  styles: ':host { display: block; font: 14px sans-serif; } .card { height: 24px; overflow: hidden; } .shut { height: 0; overflow: hidden; }',
 })
 export default class ClippedComponent {}
 `,
@@ -426,7 +431,7 @@ export default class ClippedComponent {}
     await clippedNotice(cellE).waitFor();
     expect(
       (await clippedNotice(cellE).innerText()) === 'Abgeschnitten: 1 Element – p "Unten" (unten)',
-      `${product}: a cell whose drawing has a line past a clipping card names it and where it is cut`,
+      `${product}: a cell names a line past a clipping card and where it is cut, not content hidden on purpose`,
     );
     expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
     await page.mouse.move(0, 0);
