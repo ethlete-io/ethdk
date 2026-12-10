@@ -308,10 +308,11 @@ const playCase = async (page, testCase, index) => {
       `${JSON.stringify({ ...note, resolved: { by: 'user', resolvedAt: new Date().toISOString() } })}\n`,
     );
   }
-  await page.waitForTimeout(500);
+  await currentStep(page).filter({ hasText: 'wartet auf ready' }).waitFor();
+  const handLine = await page.locator('[data-progress]').innerText();
   expect(
-    !(await page.locator('[data-progress]').innerText()).includes(DONE),
-    `${product}: a note closed by hand does not make the line done before ready`,
+    !handLine.includes(DONE),
+    `${product}: a note closed by hand does not make the line done before ready (${handLine})`,
   );
   if (shots && index === 0)
     await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-progress-hand.png` });

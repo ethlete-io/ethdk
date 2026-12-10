@@ -14,11 +14,14 @@ type SketchProgress = {
   directions: Set<string>;
   mode: SketchJson['mode'];
   isReady: boolean;
+  isChecking: boolean;
   readyAt: string | undefined;
   drawsAfterReady: boolean;
 };
 
 export const DONE_STEP = 'fertig, wartet auf dich';
+const WAITS_FOR_READY_STEP = 'wartet auf ready';
+const COMPARING_STEP = 'Studio vergleicht';
 
 const MAX_STEPS = 8;
 const DIRECTION_KEY = /^[a-z]$/u;
@@ -35,6 +38,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
   const sketches = new Map<string, SketchProgress>();
   const ownWrites = new Map<string, string>();
   const addressed = new Set<string>();
+  const closedByHand = new Set<string>();
   const targets = new Map<string, string | undefined>();
   const parents = new Map<string, SketchJson['parent']>();
 
@@ -50,6 +54,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         directions: new Set(),
         mode: undefined,
         isReady: false,
+        isChecking: false,
         readyAt: undefined,
         drawsAfterReady: false,
       };
@@ -60,7 +65,9 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
   };
 
   const push = (progress: SketchProgress, step: string, direction?: string) => {
-    const kept = progress.steps.filter((known) => known !== step && (!direction || !known.endsWith(` ${direction}`)));
+    const kept = progress.steps.filter(
+      (known) => known !== step && known !== WAITS_FOR_READY_STEP && (!direction || !known.endsWith(` ${direction}`)),
+    );
     const { earlier, current } = currentStepsOf([...kept, step]);
 
     progress.steps = [...earlier, ...(direction ? [...current].sort() : current)].slice(-MAX_STEPS);
@@ -116,8 +123,10 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       progress.directions = directionsIn(json);
       progress.mode = json.mode;
       progress.isReady = json.status === 'ready';
+      progress.isChecking = json.status === 'checking';
       progress.readyAt = json.readyAt;
       targets.set(key, json.target);
+      if (progress.isChecking) progress.steps = [COMPARING_STEP];
       parents.set(key, json.parent);
       if (json.parent) forgetDrawingAfterReady(product, json.parent);
 
@@ -160,6 +169,13 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       if (area === 'comments' && id.endsWith('.json') && !inner) {
         const note = readJson<NoteFile>(file);
 
+        if (note.resolved?.by === 'user' && !closedByHand.has(file)) {
+          closedByHand.add(file);
+          const key = sketchOfTarget(product, note.sketch?.target);
+          if (key && !progressOf(key).isReady) push(progressOf(key), WAITS_FOR_READY_STEP);
+
+          return;
+        }
         if (note.resolved || note.addressed?.by !== 'agent' || addressed.has(file)) return;
         addressed.add(file);
 
@@ -191,6 +207,11 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
             progress.steps = [];
             progress.drawsAfterReady = false;
           }
+        } else if (json.status === 'checking') {
+          if (!progress.isChecking) {
+            progress.steps = [COMPARING_STEP];
+            progress.drawsAfterReady = false;
+          }
         } else if (known && rounds > progress.rounds) push(progress, `startet Runde ${rounds}`);
         else if (known && own)
           for (const direction of directions)
@@ -200,6 +221,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         progress.directions = directions;
         progress.mode = json.mode;
         progress.isReady = json.status === 'ready';
+        progress.isChecking = json.status === 'checking';
         progress.readyAt = json.readyAt;
 
         return;

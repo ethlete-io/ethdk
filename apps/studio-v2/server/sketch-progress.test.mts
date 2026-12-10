@@ -312,3 +312,125 @@ test('the import of a sub-sketch into the ready parent is no drawing, also after
     rmSync(projectRoot, { recursive: true, force: true });
   }
 });
+
+test('a note closed by hand on a sketch that is not ready leaves the line on the next step, not the last action', async () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const designRoot = join(projectRoot, '.ethlete', 'design');
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const noteFile = join(designRoot, 'saitenatelier', 'comments', 'n1.json');
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+  const note = { text: 'Wärmer', createdAt: '2026-12-10T10:00:00.000Z', sketch: { target: 'foundations/colors' } };
+  const progressOf = () =>
+    readDesign(projectRoot, progress).sketches.find(({ id }) => id === 'foundations-colors')?.progress;
+
+  try {
+    mkdirSync(join(sketchDir, 'a'), { recursive: true });
+    mkdirSync(join(noteFile, '..'), { recursive: true });
+    writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class A {}');
+    writeFileSync(
+      sketchFile,
+      JSON.stringify({ status: 'in progress', target: 'foundations/colors', variantInfo: { a: {} } }),
+    );
+    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    await progress.changed(join(sketchDir, 'a', 'direction.component.ts'));
+    writeFileSync(noteFile, JSON.stringify(note));
+    await progress.changed(noteFile);
+    writeFileSync(
+      noteFile,
+      JSON.stringify({ ...note, resolved: { by: 'user', resolvedAt: '2026-12-10T10:02:00.000Z' } }),
+    );
+    await progress.changed(noteFile);
+    await progress.changed(noteFile);
+
+    assert.deepEqual(progressOf(), ['zeichnet a', 'wartet auf ready']);
+
+    await progress.changed(join(sketchDir, 'a', 'direction.component.ts'));
+    assert.deepEqual(progressOf(), ['zeichnet a']);
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test('a note closed by hand on a ready sketch keeps the line done', async () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const designRoot = join(projectRoot, '.ethlete', 'design');
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const noteFile = join(designRoot, 'saitenatelier', 'comments', 'n1.json');
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+
+  try {
+    mkdirSync(join(sketchDir, 'a'), { recursive: true });
+    mkdirSync(join(noteFile, '..'), { recursive: true });
+    writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class A {}');
+    writeFileSync(
+      sketchFile,
+      JSON.stringify({
+        status: 'ready',
+        readyAt: new Date(Date.now() + 60_000).toISOString(),
+        target: 'foundations/colors',
+        variantInfo: { a: {} },
+      }),
+    );
+    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    writeFileSync(
+      noteFile,
+      JSON.stringify({
+        text: 'Wärmer',
+        createdAt: '2026-12-10T10:00:00.000Z',
+        sketch: { target: 'foundations/colors' },
+        resolved: { by: 'user', resolvedAt: '2026-12-10T10:02:00.000Z' },
+      }),
+    );
+    await progress.changed(noteFile);
+
+    assert.deepEqual(
+      readDesign(projectRoot, progress).sketches.find(({ id }) => id === 'foundations-colors')?.progress,
+      [DONE_STEP],
+    );
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test('a ready sketch that a merge sets checking shows the comparison, not its old drawing, also after a restart', async () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const designRoot = join(projectRoot, '.ethlete', 'design');
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'pages-ueber-uns');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const ready = {
+    status: 'ready',
+    readyAt: new Date(Date.now() - 60_000).toISOString(),
+    target: 'pages/ueber-uns',
+    variantInfo: { c: {} },
+  };
+  const progressIn = (tracker: ReturnType<typeof sketchProgress>) =>
+    readDesign(projectRoot, tracker).sketches.find(({ id }) => id === 'pages-ueber-uns')?.progress;
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+
+  try {
+    mkdirSync(join(sketchDir, 'c'), { recursive: true });
+    writeFileSync(join(sketchDir, 'c', 'direction.component.ts'), 'export default class C {}');
+    writeFileSync(sketchFile, JSON.stringify(ready));
+    progress.know('saitenatelier', 'pages-ueber-uns', sketchFile);
+    assert.deepEqual(progressIn(progress), ['zeichnet c']);
+
+    writeFileSync(
+      sketchFile,
+      JSON.stringify({
+        ...ready,
+        status: 'checking',
+        checkingFor: { part: 'components/site-header', at: ready.readyAt },
+      }),
+    );
+    await progress.changed(sketchFile);
+    assert.deepEqual(progressIn(progress), ['Studio vergleicht']);
+
+    const restarted = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+    restarted.know('saitenatelier', 'pages-ueber-uns', sketchFile);
+    assert.deepEqual(progressIn(restarted), ['Studio vergleicht']);
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+  }
+});
