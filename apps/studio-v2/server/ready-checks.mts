@@ -1,4 +1,5 @@
 import { clickTargetHintOf } from './click-targets.mts';
+import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
 import { copiedExportsOf, importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
@@ -287,24 +288,48 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
       ),
   },
   {
+    id: 'colour-placeholder',
+    run: ({ key, css }, { productHasTheme }) => {
+      const styles = css.join('\n');
+
+      return productHasTheme
+        ? colourPlaceholdersOf(styles).map(
+            ({ token, role }) =>
+              `Richtung ${key}: ${token} ist ein Farbplatzhalter - nimm ein Produkt-Token für die Rolle ${role}.`,
+          )
+        : colourPlaceholdersOf(withoutColourPlaceholders(styles)).map(
+            ({ token, neutral }) =>
+              `Richtung ${key}: ${token} braucht die neutrale SDK-Farbe: var(${token}, var(${neutral})).`,
+          );
+    },
+  },
+  {
     id: 'undefined-token',
-    run: ({ key, where, tokens }, { productHasTheme }) =>
-      tokens.undefinedVars.length
+    run: ({ key, where, css, tokens }, { productHasTheme }) => {
+      const styles = css.join('\n');
+      const undefinedVars = tokens.undefinedVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
+
+      return undefinedVars.length
         ? [
-            `Richtung ${key}: ${tokens.undefinedVars.join(', ')} in ${where} ist im Theme des Produkts nicht definiert` +
+            `Richtung ${key}: ${undefinedVars.join(', ')} in ${where} ist im Theme des Produkts nicht definiert` +
               (productHasTheme
                 ? '.'
                 : ' - kein gemergter Teil exportiert Themes (colorThemes: ColorTheme[] und surfaceThemes: SurfaceTheme[] ' +
                   'aus @ethlete/core, oder export const themes).'),
           ]
-        : [],
+        : [];
+    },
   },
   {
     id: 'colour-channel',
-    run: ({ key, where, tokens }) =>
-      tokens.channelVars.length
-        ? [`Richtung ${key}: ${tokens.channelVars.join(', ')} in ${where} sind Farbkanäle - nur in rgb(var(...)).`]
-        : [],
+    run: ({ key, where, css, tokens }) => {
+      const styles = css.join('\n');
+      const channelVars = tokens.channelVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
+
+      return channelVars.length
+        ? [`Richtung ${key}: ${channelVars.join(', ')} in ${where} sind Farbkanäle - nur in rgb(var(...)).`]
+        : [];
+    },
   },
 ];
 

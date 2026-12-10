@@ -436,6 +436,71 @@ test('wait --once names missing foundations and merged click targets without sta
   );
 });
 
+test('create and wait name the SDK neutral placeholders before a theme is merged', (t) => {
+  const { project } = copyProject(t);
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'logo');
+  const waited = run(project, 'wait', '--once', '--product', product).stdout;
+
+  for (const output of [created, waited]) {
+    assert.match(output, /SDK neutral surface placeholders/u);
+    assert.match(output, /var\(--studio-placeholder-background, var\(--et-surface-background\)\)/u);
+    assert.match(output, /var\(--studio-placeholder-text, var\(--et-surface-text\)\)/u);
+  }
+});
+
+test('wait opens and notes an edit for a merged placeholder part when colours merge', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const productDir = join(designRoot, product);
+  const mergedFile = join(productDir, 'merged.json');
+  const merged = readJson(mergedFile);
+  const logo = 'foundations/logo';
+  const logoFile = join(productDir, logo, DIRECTION_ENTRY);
+  const badge = 'elements/badge';
+  const badgeFile = join(productDir, badge, DIRECTION_ENTRY);
+  const style = 'background: var(--studio-placeholder-background, var(--et-surface-background));';
+  writeFileMaking(
+    logoFile,
+    `
+    import { Component } from '@angular/core';
+    @Component({ selector: 'et-logo-board', template: '<p>Logo</p>', styles: ':host { ${style} }' })
+    export default class LogoBoard {}
+  `,
+  );
+  writeFileMaking(badgeFile, readFileSync(logoFile, 'utf8').replace('et-logo-board', 'et-badge-board'));
+  merged[logo] = { variant: 'a' };
+  merged[badge] = { variant: 'a' };
+  writeFileSync(mergedFile, JSON.stringify(merged));
+  succeeds(project, 'edit', '--product', product, '--part', badge);
+  const badgeEdit = join(productDir, 'sketches', 'elements-badge', 'a', DIRECTION_ENTRY);
+  const existingEdit = readFileSync(badgeEdit, 'utf8').replace('<p>Logo</p>', '<p>Draft</p>');
+  writeFileSync(badgeEdit, existingEdit);
+  const edit = join(productDir, 'sketches', 'foundations-logo');
+  run(project, 'wait', '--once', '--product', product);
+  assert.equal(existsSync(edit), false);
+
+  const theme = 'foundations/palette';
+  writeFileMaking(
+    join(productDir, theme, DIRECTION_ENTRY),
+    readFileSync(join(productDir, 'sketches', 'foundations-farben', 'a', DIRECTION_ENTRY), 'utf8'),
+  );
+  writeFileSync(mergedFile, JSON.stringify({ ...merged, [theme]: { variant: 'a' } }));
+
+  const waited = succeeds(project, 'wait', '--once', '--product', product);
+  assert.match(waited, /tomflix\/foundations\/logo.*--studio-placeholder-background.*Background/u);
+  assert.match(waited, /tomflix\/elements\/badge.*--studio-placeholder-background.*Background/u);
+  assert.equal(readJson(join(edit, 'sketch.json')).change.part, logo);
+  assert.ok(readFileSync(join(edit, 'a', DIRECTION_ENTRY), 'utf8').includes(style));
+  assert.equal(readFileSync(badgeEdit, 'utf8'), existingEdit);
+  const notedParts = () =>
+    notesOf(designRoot, product)
+      .filter(({ note }) => note.text.includes('--studio-placeholder'))
+      .map(({ note }) => note.part)
+      .sort();
+  assert.deepEqual(notedParts(), [badge, logo]);
+  run(project, 'wait', '--once', '--product', product);
+  assert.deepEqual(notedParts(), [badge, logo]);
+});
+
 test('wait after a theme merge checks the contrast of every merged part, and names contrast when Studio is off', (t) => {
   const { project, designRoot } = copyProject(t);
   run(project, 'wait', '--once', '--product', product);
@@ -2127,7 +2192,7 @@ test('sdk-change on <button et-button> seeds ButtonComponent, its label, and nam
   assert.ok(next?.includes('ways to change [et-button], in the look of') && !next.includes('note'), next);
 });
 
-test('a product without the SDK base gets no SDK line and no sdk-change', (t) => {
+test('a product without the SDK base gets no SDK component guidance and no sdk-change', (t) => {
   const { project, part } = seedSdkPart(t, { base: null });
   const sdkRoot = mkdtempSync(join(tmpdir(), 'studio-sdk-root-'));
   t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
@@ -2135,7 +2200,8 @@ test('a product without the SDK base gets no SDK line and no sdk-change', (t) =>
 
   const waited = run(project, 'wait', '--product', product, '--once').stdout;
   const edited = succeeds(project, 'edit', '--product', product, '--part', part);
-  for (const output of [waited, edited]) assert.ok(!/SDK|sdk-change/u.test(output), output);
+  for (const output of [waited, edited])
+    assert.doesNotMatch(output.replace(/^.*Use SDK neutral surface placeholders.*$/mu, ''), /SDK|sdk-change/u);
 
   const refused = runWith(
     project,

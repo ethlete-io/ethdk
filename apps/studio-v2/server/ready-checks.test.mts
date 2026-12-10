@@ -65,6 +65,26 @@ test('a cut element blocks while shortened or spilling text only hints', () => {
   ]);
 });
 
+test('a neutral placeholder is valid before colours merge and blocks ready after the merge', () => {
+  const direction = directionOf('a', {
+    css: [':host { color: var(--studio-placeholder-text, var(--et-surface-text)); }'],
+    tokens: { undefinedVars: ['--et-surface-text'], channelVars: [] },
+  });
+  const pass = { mergedParts: [], productHasSpacing: false, productHasTheme: false, piece: null, subSketch: null };
+  assert.deepEqual(runReadyChecks([direction], pass), []);
+  const [finding, ...other] = runReadyChecks([direction], { ...pass, productHasTheme: true });
+
+  assert.deepEqual(other, []);
+  assert.equal(finding?.severity, 'block');
+  assert.match(finding?.message ?? '', /--studio-placeholder-text.*Text/u);
+
+  const bare = directionOf('b', {
+    css: [...direction.css, 'span { color: var(--et-surface-text); }'],
+    tokens: direction.tokens,
+  });
+  assert.match(runReadyChecks([bare], pass)[0]?.message ?? '', /--et-surface-text.*nicht definiert/u);
+});
+
 test('the mod-list clipping refusal shows three labels unless ready is verbose', () => {
   const labels = ['img', 'span', 'span', 'a "Preise"', 'a "Modding"', 'a "Kontakt"', 'span "Modding"'];
   const directions = [directionOf('a', { layout: labels.map((label) => ({ kind: 'cut', label })) })];
@@ -132,7 +152,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 21);
+  assert.equal(ids.length, 22);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {

@@ -48,6 +48,8 @@ import {
   subSketchPieceSource,
   withBoardSelector,
   writeFileMaking,
+  writeNote,
+  writePartNote,
 } from '../server/sketch-actions.mts';
 import {
   elementCopiesOf,
@@ -63,13 +65,19 @@ import {
   reportedMergesOf,
   reportedWorkOf as toldWorkOf,
 } from '../server/reported-merges.mts';
-import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
+import {
+  productThemeEntriesOf,
+  productThemeTokenLines,
+  themeCssModuleOf,
+  themeVarsOf,
+} from '../server/product-theme.mts';
 import {
   importLineOf,
   mergedNamesOf,
   mergedPartUsersOf,
   mergedPartsOf,
   namedPieceIn,
+  openEditSketchOf,
   partImportPathOf,
   sdkImportLineOf,
 } from '../server/merged-parts.mts';
@@ -105,6 +113,8 @@ import { startTypeErrorsOf, templateCheckOf, typeErrorsOf } from '../server/sket
 import { startTemplateCheckOf } from '../server/template-check-worker.mts';
 import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
 import { mergedContrastOf } from '../server/merged-contrast.mts';
+import { colourPlaceholderGuidance, colourPlaceholdersOf } from '../server/colour-placeholders.mts';
+import { cssOf } from '../server/source-css.mts';
 import { contactSheetsOf } from '../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 import { clickTargetHintOf } from '../server/click-targets.mts';
@@ -739,9 +749,9 @@ function noThemeHintOf(designRoot, product) {
   const colors = 'foundations/colors';
 
   return merged.some(({ part }) => part === colors)
-    ? `none available. No merged part exports themes: run edit --product ${product} --part ${colors} and ` +
+    ? `${colourPlaceholderGuidance} No merged part exports themes: run edit --product ${product} --part ${colors} and ` +
         `${exportsLine}; the user merges it, then tokens appear.`
-    : `none available. No merged part exports themes: create ${colors} first and ${exportsLine}; ` +
+    : `${colourPlaceholderGuidance} No merged part exports themes: create ${colors} and ${exportsLine}; ` +
         'the user merges it, then tokens appear.';
 }
 
@@ -2247,6 +2257,53 @@ async function themeMergeContrastOf(designRoot, work) {
   return entries;
 }
 
+/** @param {WorkOptions} options @returns {Promise<WorkEntry[]>} */
+async function placeholderEditsOf({ designRoot, product }) {
+  const work = [];
+  for (const name of product ? [product] : subdirectories(designRoot)) {
+    const merged = mergedNamesOf(designRoot, name);
+    if (!merged.some(({ isTheme }) => isTheme)) continue;
+
+    for (const { part, file, isTheme } of merged) {
+      if (isTheme || !existsSync(file)) continue;
+      const placeholders = colourPlaceholdersOf(cssOf(readFileSync(file, 'utf8')).join('\n'));
+      if (!placeholders.length) continue;
+
+      const swaps = placeholders.map(({ token, role }) => `${token} → ${role}`).join(', ');
+      const text = `Replace the SDK neutral surface placeholders with the product's colour roles (${swaps}).`;
+      const sketch = openEditSketchOf(designRoot, name, part);
+      if (sketch) {
+        const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, name, sketch), 'sketch.json')));
+        const alreadyNoted = notesOf(designRoot, name).some(
+          ({ id, note }) =>
+            note.part === part &&
+            note.text === text &&
+            (json.change?.notes.includes(id) ||
+              (note.sketch && note.sketch.target === json.target && note.sketch.createdAt === json.createdAt)),
+        );
+        if (alreadyNoted) continue;
+        const result = writeNote({
+          designRoot,
+          product: name,
+          sketch,
+          text,
+          on: { round: lastRoundOf(json) },
+          write: writeFileMaking,
+        });
+        if (!result.ok) throw new Error(result.reason);
+      } else {
+        if (!openPartNotesOf(designRoot, name, part).some(({ note }) => note.text === text)) {
+          const result = writePartNote({ designRoot, product: name, part, text, write: writeFileMaking });
+          if (!result.ok) throw new Error(result.reason);
+        }
+        await editPart({ designRoot, product: name, part });
+      }
+      work.push({ detail: `Placeholders after the colour merge in ${name}/${part}: ${text}` });
+    }
+  }
+  return work;
+}
+
 /**
  * Prints the merged parts of a product whose text falls under WCAG AA in the running Studio.
  * @param {{ designRoot: string; product: string }} options
@@ -3073,6 +3130,11 @@ async function printWork({ options, work, stillOpen = [], timedOut = false, wait
   for (const line of briefLinesOf(options)) console.log(line);
   for (const line of await sortLinesOf(options)) console.log(line);
   for (const line of missingLinesOf({ ...options, verbose: !waiting || (options.verbose ?? false) })) printDetail(line);
+  if (waiting) {
+    const { designRoot, product } = options;
+    for (const name of product ? [product] : subdirectories(designRoot))
+      if (!productThemeEntriesOf(designRoot, name).length) console.log(`${name}: ${colourPlaceholderGuidance}`);
+  }
 }
 
 /**
@@ -3286,21 +3348,33 @@ async function main(argv) {
       break;
     }
     case 'wait': {
+      const placeholders = await placeholderEditsOf(options);
       if (flags.once) {
         const open = await openWork(options);
         await recordToldWork(options, open.keys());
         const fresh = [...reportedWorkOf(open), ...unreportedMergesOf(options).map(([, entry]) => entry)];
-        const work = [...fresh, ...(await themeMergeContrastOf(options.designRoot, fresh))];
+        const work = [...fresh, ...placeholders, ...(await themeMergeContrastOf(options.designRoot, fresh))];
         const stillOpen = stillOpenWorkOf(open).filter((entry) => !work.includes(entry));
         await printWork({ options, work, stillOpen, waiting: true });
         if (!work.length) process.exitCode = 2;
         break;
       }
+      if (placeholders.length) {
+        const fresh = unreportedMergesOf(options).map(([, entry]) => entry);
+        await printWork({
+          options,
+          work: [...fresh, ...placeholders, ...(await themeMergeContrastOf(options.designRoot, fresh))],
+          stillOpen: stillOpenWorkOf(await openWork(options)),
+          waiting: true,
+        });
+        break;
+      }
       const work = await waitForWork(options);
+      const newPlaceholders = work.size ? await placeholderEditsOf(options) : [];
       const contrast = await themeMergeContrastOf(options.designRoot, [...work.values()]);
       await printWork({
         options,
-        work: [...work.values(), ...contrast],
+        work: [...work.values(), ...newPlaceholders, ...contrast],
         stillOpen: stillOpenWorkOf(await openWork(options), work),
         timedOut: !work.size,
         waiting: true,
