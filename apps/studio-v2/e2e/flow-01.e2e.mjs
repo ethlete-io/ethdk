@@ -1124,6 +1124,13 @@ export default class BadgeComponent {
   expect((await users.count()) === 1, `a click on a listed user shows one crop of it: ${await users.count()}`);
 };
 
+const checkIconBoard = async (page) => {
+  await page.locator('nav button[data-product="tomflix"][aria-label="foundations/icons · geerbt"]').click();
+  const icons = page.locator('[data-icon-board] [data-icon]');
+  await icons.first().waitFor();
+  expect((await icons.count()) > 0, `a product's foundations/icons shows the icon board: ${await icons.count()} icons`);
+};
+
 const checkUnrenderableCell = async (page) => {
   const cell = page.locator('et-direction-cell[data-direction="d"]');
 
@@ -1192,6 +1199,7 @@ try {
   expect(new Set(labels).size === labels.length, `tree rows are distinct per product: ${labels.join(' | ')}`);
   await checkTree(page);
   if (shots) await page.locator('nav').screenshot({ path: `${shots}-tree.png` });
+  await checkIconBoard(page);
   await checkAgentCreate(page);
   await checkThemeColour(page);
   await checkPageUserWidths(page);

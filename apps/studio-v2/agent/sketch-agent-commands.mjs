@@ -410,6 +410,9 @@ files directly.
    When the user names an existing website, download its logo and photos into that
    assets folder yourself before drawing; ask the user only for what you cannot fetch.
    Ready refuses an unknown file.
+   Icons come from the SDK: foundations/icons shows the ones the product inherits. To replace
+   one, save assets/icons/<SDK icon name>.svg (e.g. assets/icons/et-check.svg); every cell
+   then draws it. Never draw an SDK icon inline.
    Then run describe for each direction: --description is one sentence on the idea of
    the direction, --cost says briefly what building it would take, both in the language
    of the user's notes. Studio shows both
