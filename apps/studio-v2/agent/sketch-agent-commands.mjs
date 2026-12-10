@@ -111,7 +111,7 @@ import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.m
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {import('../server/sketch-actions.mts').NoteFile} NoteFile */
 /** @typedef {{ designRoot: string; product?: string; project?: string; verbose?: boolean }} WorkOptions */
-/** @typedef {{ next?: string; detail: string; own?: boolean }} WorkEntry */
+/** @typedef {{ next?: string; steps?: (string | { text: string })[]; detail: string; own?: boolean }} WorkEntry */
 /** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string; brief?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; product: string; part?: string; way?: string }} EditOptions */
@@ -760,6 +760,9 @@ function openSketchesOf(designRoot, product) {
   });
 }
 
+/** @param {number} count @param {string} noun */
+const countOf = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
 /**
  * What each product still lacks: foundations every product sets, merged parts with a click target but no
  * :hover or :focus-visible, merged parts that copy a merged element's look, and unused control restyles.
@@ -787,7 +790,7 @@ function missingLinesOf({ designRoot, product, verbose = true }) {
       ...(foundations.length
         ? [
             `Still missing in ${name} (a hint, nothing blocks on it): ` +
-              `${verbose ? foundations.join(', ') : foundations.length}. Next: ` +
+              `${verbose ? foundations.join(', ') : countOf(foundations.length, 'foundation')}. Next: ` +
               (verbose ? foundations : foundations.slice(0, 1))
                 .map(
                   (part) =>
@@ -800,7 +803,7 @@ function missingLinesOf({ designRoot, product, verbose = true }) {
       ...(stateless.length
         ? [
             `Parts of ${name} with a click target but no :hover or :focus-visible (a hint, nothing blocks on it): ` +
-              `${verbose ? stateless.join(', ') : stateless.length}. ` +
+              `${verbose ? stateless.join(', ') : countOf(stateless.length, 'part')}. ` +
               `Next: node ${scriptPath} edit --product ${name} --part <part> for each.` +
               (verbose ? ` ${INTERACTION_STATES_TEXT}` : ''),
             ...(verbose ? [] : [INTERACTION_STATES_TEXT]),
@@ -1845,6 +1848,10 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose 
     const addressed = `addressed --product ${name} --sketch ${sketch} --round ${round}`;
     work.set(`round ${label} ${round} ${request.requestedAt}`, {
       own: request.by === 'agent',
+      steps: [
+        { text: `Fill the new directions: ${keys.map((key) => join(dir, key)).join(', ')}` },
+        ...keys.map((key) => describeArgsOf(name, sketch, key)),
+      ],
       next: addressed,
       detail:
         `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}. ` +
@@ -2069,33 +2076,31 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose 
     });
   }
 
-  const requestKeys = request
-    ? directionKeysOf(dir, json).filter((key) => roundOf(json, key) === lastRoundOf(json))
-    : [];
+  const roundKey = request && `round ${label} ${lastRoundOf(json)} ${request.requestedAt}`;
+  const carriedHints = new Set();
   for (const { id, note } of open) {
+    const hints =
+      `${newControlTextOf(name, [note.text])} ${ownPartTextOf(name, sketch, id, Boolean(json.direction))}` +
+      (newCaseHome ? ` ${newCaseHome}` : '');
+    if (request?.comments.includes(id)) {
+      carriedHints.add(hints);
+      work.set(`note ${label} ${id}`, { detail: '' });
+      continue;
+    }
     const noted = note.sketch?.round ? '-' : (note.sketch?.variant ?? '-');
-    const answers = request?.comments.includes(id)
-      ? requestKeys.filter((key) => noted === '-' || json.variantInfo?.[key]?.from === noted)
-      : [];
-    const direction = answers.length ? `${answers.join(', ')} (new${noted === '-' ? '' : `, from ${noted}`})` : noted;
-    const round = answers.length ? lastRoundOf(json) : (note.sketch?.round ?? roundOf(json, noted));
-    const folders = (
-      answers.length
-        ? answers
-        : noted === '-'
-          ? directionKeysOf(dir, json).filter((key) => roundOf(json, key) === round)
-          : [noted]
-    )
+    const round = note.sketch?.round ?? roundOf(json, noted);
+    const folders = (noted === '-' ? directionKeysOf(dir, json).filter((key) => roundOf(json, key) === round) : [noted])
       .map((key) => join(dir, key))
       .join(', ');
     const width = note.width ? ` at ${note.width}` : '';
     work.set(`note ${label} ${id}`, {
       detail:
-        `Note ${label} ${round} ${id} direction ${direction}${width} folder ${folders} ${JSON.stringify(note.text)}. ` +
-        `${newControlTextOf(name, [note.text])} ${ownPartTextOf(name, sketch, id, Boolean(json.direction))}` +
-        (newCaseHome ? ` ${newCaseHome}` : ''),
+        `Note ${label} ${round} ${id} direction ${noted}${width} folder ${folders} ${JSON.stringify(note.text)}. ` +
+        hints,
     });
   }
+  const roundEntry = roundKey && work.get(roundKey);
+  if (roundEntry && carriedHints.size) roundEntry.detail += `. ${[...carriedHints].join(' ')}`;
 
   const ownWork = [...work.keys()].some((key) => !known.has(key));
   if (json.status === 'in progress' && !json.mode && !request && !json.direction && !json.change && !ownWork) {
@@ -2905,13 +2910,18 @@ function stillOpenWorkOf(work, shown = new Map()) {
  * @param {boolean} [output.waiting]
  */
 async function printWork({ options, work, stillOpen = [], timedOut = false, waiting = false }) {
-  const commands = [...new Set([...work, ...stillOpen].flatMap(({ next }) => (next ? [next] : [])))];
+  const steps = [...work, ...stillOpen].flatMap(({ steps = [], next }) => (next ? [...steps, next] : steps));
+  const commands = [...new Map(steps.map((step) => [typeof step === 'string' ? step : step.text, step])).values()];
   const project = options.project && resolve(options.project);
   const projectArg =
     project && project !== projectRootAbove(process.cwd()) ? ` --project ${shellArgumentOf(project)}` : '';
   console.log('Do now:');
   for (const [index, command] of commands.entries())
-    console.log(`${index + 1}. node ${shellArgumentOf(scriptPath)} ${command}${projectArg}`);
+    console.log(
+      typeof command === 'string'
+        ? `${index + 1}. node ${shellArgumentOf(scriptPath)} ${command}${projectArg}`
+        : `${index + 1}. ${command.text}`,
+    );
   console.log('Then: re-arm wait in the background');
 
   let printedInteractionStates = false;
@@ -2929,7 +2939,7 @@ async function printWork({ options, work, stillOpen = [], timedOut = false, wait
     if (text) console.log(text);
   };
   for (const { detail } of stillOpen) printDetail(detail);
-  for (const { detail } of work) printDetail(detail);
+  for (const { detail } of work) if (detail) printDetail(detail);
   if (!work.length) console.log(timedOut ? 'Timed out waiting for new work.' : 'No open round requests or notes.');
   else printMergedParts(options.designRoot, options.product, { verbose: options.verbose ?? false });
   for (const line of briefLinesOf(options)) console.log(line);

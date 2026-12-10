@@ -421,9 +421,9 @@ test('wait --once names missing foundations and merged click targets without sta
   assert.equal(none.status, 2, none.stderr);
   assert.match(
     none.stdout,
-    /Still missing in tomflix \(a hint, nothing blocks on it\): 3\. Next: .*create --product tomflix --layer foundations --name spacing\.$/mu,
+    /Still missing in tomflix \(a hint, nothing blocks on it\): 3 foundations\. Next: .*create --product tomflix --layer foundations --name spacing\.$/mu,
   );
-  assert.match(none.stdout, /no :hover or :focus-visible \(a hint, nothing blocks on it\): 1\. Next: /u);
+  assert.match(none.stdout, /no :hover or :focus-visible \(a hint, nothing blocks on it\): 1 part\. Next: /u);
   assert.doesNotMatch(none.stdout, /components\/nav-link/u);
   assert.doesNotMatch(none.stdout, /stated-link/u);
   assert.match(succeeds(project, 'open', '--product', product), /Still missing in tomflix/u);
@@ -635,29 +635,16 @@ test('open lists requests and direction or round notes on single lines and filte
       .filter((line) => !line.includes('(a hint, nothing blocks on it)')),
   );
   assert.deepEqual(
-    lines.slice(0, 4),
+    lines.slice(0, 3),
     [
       'Do now:',
       `1. node ${script} round --product farn --sketch components-plant-card`,
-      `2. node ${script} addressed --product ${product} --sketch ${sketch} --round r2`,
-      'Then: re-arm wait in the background',
+      `2. Fill the new directions: ${['d', 'e', 'f'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')}`,
     ],
     output,
   );
-  assert.ok(
-    lines.some((line) =>
-      line.startsWith(
-        `Note tomflix/${sketch} r2 ${directionNote} direction d, e, f (new, from a) folder ${['d', 'e', 'f'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')} "Größere Suche\\nMehr Platz"`,
-      ),
-    ),
-  );
-  assert.ok(
-    lines.some((line) =>
-      line.startsWith(
-        `Note tomflix/${sketch} r2 ${roundNote} direction d, e, f (new) folder ${['d', 'e', 'f'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')} "Mehr Abstand"`,
-      ),
-    ),
-  );
+  assert.ok(lines.includes(`6. node ${script} addressed --product ${product} --sketch ${sketch} --round r2`), output);
+  assert.ok(!lines.some((line) => line.startsWith(`Note tomflix/`)), output);
   assert.ok(
     lines.some((line) =>
       line.startsWith(
@@ -721,14 +708,20 @@ test('wait wakes for a new round request without repeating the preexisting note'
   assert.ok(request.includes(`Folders ${['d', 'e', 'f'].map((key) => join(sketchDir, key)).join(', ')}`), request);
   assert.ok(request.includes(`addressed --product ${product} --sketch ${sketch} --round r2`), request);
   assert.doesNotMatch(stdout, /^Note /mu);
-  const opened = succeeds(project, 'open', '--product', product);
-  const noteLine = opened.split('\n').find((line) => line.startsWith(`Note tomflix/${sketch} `)) ?? '';
-  assert.ok(
-    noteLine.startsWith(
-      `Note tomflix/${sketch} r2 ${id} direction d, e, f (new, from a) folder ${['d', 'e', 'f'].map((key) => join(sketchDir, key)).join(', ')} "Mehr Platz"`,
-    ),
-    opened,
-  );
+  const describe = (key) =>
+    `node ${script} describe --product ${product} --sketch ${sketch} --direction ${key} ` +
+    `--description "<one sentence: the idea>" --cost "<what building it takes>" --project ${project}`;
+  const steps = stdout
+    .split('\n')
+    .filter((line) => new RegExp(`^\\d+\\. (?:Fill|.* --sketch ${sketch} )`, 'u').test(line));
+  assert.deepEqual(steps, [
+    `1. Fill the new directions: ${['d', 'e', 'f'].map((key) => join(sketchDir, key)).join(', ')}`,
+    `2. ${describe('d')}`,
+    `3. ${describe('e')}`,
+    `4. ${describe('f')}`,
+    `5. node ${script} addressed --product ${product} --sketch ${sketch} --round r2 --project ${project}`,
+  ]);
+  assert.doesNotMatch(succeeds(project, 'open', '--product', product), /^Note /mu);
 
   const merge = backgroundWait(t, project);
   await merge.watching;
