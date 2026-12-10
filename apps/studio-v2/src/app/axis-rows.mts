@@ -31,6 +31,8 @@ export type AxisCell = {
   fixedTheme: PartTheme | null;
   fixedWidth: number | null;
   fixedWidthName: string | null;
+  /** False when the width is the fallback for a fluid part: the row scrolls sideways instead of shrinking it. */
+  fitsStage: boolean;
 };
 
 export type AxisGrid = { rows: AxisGridRow[]; columns: AxisGridColumn[]; cells: AxisCell[]; problem: string | null };
@@ -163,9 +165,14 @@ const singleRow: AxisGridRow = { key: '0', label: '', values: {}, theme: null };
 
 /**
  * The grid of a row axis and a column axis: one cell per pair, its fixedValues, theme and width from both. Without
- * `columns`, the `rows` axis becomes the columns of a single row.
+ * `columns`, the `rows` axis becomes the columns of a single row. When neither axis is the width, every cell takes the
+ * narrowest of `widths`, so a fluid part keeps a real width.
  */
-export const axisGridOf = (choices: AxisChoice[], { rows, columns }: AxisPick): AxisGrid => {
+export const axisGridOf = (
+  choices: AxisChoice[],
+  { rows, columns }: AxisPick,
+  widths: readonly AxisWidth[] = [],
+): AxisGrid => {
   if (rows === columns) return refused('Zeilen und Spalten brauchen verschiedene Achsen.');
 
   const axisOf = (axis: string) => choices.find(({ key }) => key === axis);
@@ -177,6 +184,10 @@ export const axisGridOf = (choices: AxisChoice[], { rows, columns }: AxisPick): 
 
   const gridRows = rowAxis ? rowAxis.values.map((value, index) => ({ key: String(index), ...value })) : [singleRow];
   const gridColumns = columnAxis.values.map((value, index) => ({ key: String(index), width: null, ...value }));
+  const narrowest = widths.reduce<AxisWidth | null>(
+    (min, width) => (min && min.width <= width.width ? min : width),
+    null,
+  );
 
   return {
     rows: gridRows,
@@ -187,8 +198,9 @@ export const axisGridOf = (choices: AxisChoice[], { rows, columns }: AxisPick): 
         column,
         fixedValues: { ...row.values, ...column.values },
         fixedTheme: row.theme ?? column.theme,
-        fixedWidth: (column.frame ?? row.frame)?.width ?? null,
-        fixedWidthName: (column.frame ?? row.frame)?.name ?? null,
+        fixedWidth: (column.frame ?? row.frame ?? narrowest)?.width ?? null,
+        fixedWidthName: (column.frame ?? row.frame ?? narrowest)?.name ?? null,
+        fitsStage: !!(column.frame ?? row.frame) || !narrowest,
       })),
     ),
     problem: null,

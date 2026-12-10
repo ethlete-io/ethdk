@@ -42,6 +42,7 @@ test('an input as rows and the theme as columns yields one cell per pair with bo
       fixedTheme: { surface: null, color: 'error' },
       fixedWidth: null,
       fixedWidthName: null,
+      fitsStage: true,
     },
   );
 });
@@ -165,6 +166,15 @@ test('width is the default single axis: N widths -> N cells with fixedWidth, no 
     [
       [{ films: 'few' }, null],
       [{ films: 'many' }, null],
+    ],
+  );
+  assert.deepEqual(
+    axisGridOf(pageChoices, { rows: THEME_AXIS }, [...widths].reverse()).cells.map(
+      ({ fixedWidth, fixedWidthName, fitsStage }) => [fixedWidth, fixedWidthName, fitsStage],
+    ),
+    [
+      [390, 'phone', false],
+      [390, 'phone', false],
     ],
   );
   assert.deepEqual(

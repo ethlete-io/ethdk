@@ -118,9 +118,9 @@ import { DirectionSummary, SketchScope } from './sketch.types';
                 [frameWidth]="cell.fixedWidth"
                 [attr.data-width]="cell.fixedWidthName"
                 [fixedInteraction]="interaction()"
+                [fitToStage]="cell.fitsStage"
                 class="[&_[data-direction-root]>:not(style)]:block [&_[data-direction-root]>:not(style)]:bg-[var(--et-surface-background-solid,var(--et-surface-background))] [&_[data-direction-root]>:not(style)]:p-space-3"
                 headless
-                fitToStage
               />
             }
           </ng-template>
@@ -216,7 +216,7 @@ export class AxisGridComponent {
     const pick = this.pick();
 
     return pick
-      ? axisGridOf(this.choices(), pick)
+      ? axisGridOf(this.choices(), pick, this.widths())
       : { rows: [], columns: [], cells: [], problem: 'Der Teil hat zu wenige Achsen für ein Raster.' };
   });
   private cells = computed(
