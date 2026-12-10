@@ -8,8 +8,8 @@
   font-family: var(--et-font-family);
 }
 
-/* The product renders in [data-sk-frame] with its own SDK sizes: the shell tokens stop there. */
-@scope (:root) to ([data-sk-frame]) {
+/* The product renders in [data-sk-frame] or [data-product-scope] with its own SDK sizes: the shell tokens stop there. */
+@scope (:root) to ([data-sk-frame], [data-product-scope]) {
   .et-button {
     line-height: var(--text-md-line);
     --et-button-font-size: var(--text-md);

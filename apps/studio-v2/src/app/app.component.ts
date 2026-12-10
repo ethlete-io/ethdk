@@ -21,6 +21,7 @@ import { ChangeCasesComponent } from './change/change-cases.component';
 import { DrawingSortListComponent } from './change/drawing-sort-list.component';
 import { UserChangePair, UserChangePairsComponent } from './change/user-change-pairs.component';
 import { FoundationBoardComponent, hasFoundationBoard } from './foundation-board.component';
+import { FoundationExampleComponent } from './foundation-example.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { ElementCellsComponent } from './element-cells.component';
 import {
@@ -648,6 +649,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
             }
             @if (foundationBoardPart(); as board) {
               <et-foundation-board [part]="board" />
+              <et-foundation-example [part]="board" />
             }
             @if (partGridDirection(); as direction) {
               <et-axis-grid
@@ -787,6 +789,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
   encapsulation: ViewEncapsulation.None,
   imports: [
     FoundationBoardComponent,
+    FoundationExampleComponent,
     BUTTON_IMPORTS,
     CaseKeeperComponent,
     ChangeCasesComponent,

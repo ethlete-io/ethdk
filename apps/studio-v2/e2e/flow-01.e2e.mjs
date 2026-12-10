@@ -840,6 +840,17 @@ const checkThemeColour = async (page) => {
   await page.locator('nav button[data-product="tomflix"][aria-label="foundations/palette · gemergt"]').click();
   const board = page.locator('et-foundation-board');
   await board.locator('[data-board-surface] [data-board-ratio]').first().waitFor();
+  const examples = page.locator('[data-foundation-example]');
+  await examples.first().locator('et-banner').first().waitFor();
+  const paletteExamples = {
+    surfaces: await board.locator('[data-board-surface]').count(),
+    cards: await examples.count(),
+    banners: await examples.first().locator('et-banner').count(),
+  };
+  expect(
+    paletteExamples.surfaces > 0 && paletteExamples.cards === paletteExamples.surfaces && paletteExamples.banners === 3,
+    `a merged colour foundation shows one SDK example card per product surface: ${JSON.stringify(paletteExamples)}`,
+  );
   const spacingBoard = async () => {
     await page.locator('nav button[data-product="tomflix"][aria-label="foundations/spacing · gemergt"]').click();
     await board.locator('[data-board-spacing]').waitFor();
@@ -854,6 +865,15 @@ const checkThemeColour = async (page) => {
   expect(
     paletteBoard.ratios > 0 && paletteBoard.grid === 0 && paletteBoard.spacing.join() === '×1,6px',
     `a merged foundation shows a board computed from its tokens, not its drawing: ${JSON.stringify(paletteBoard)}`,
+  );
+  await examples.first().locator('et-input').waitFor();
+  const spacingExample = await examples.first().evaluate((card) => ({
+    items: card.querySelectorAll('li').length,
+    gap: getComputedStyle(card.querySelector('ul')).rowGap,
+  }));
+  expect(
+    spacingExample.items === 3 && spacingExample.gap === '6px',
+    `a merged spacing foundation shows an SDK example card on the merged --et-spacing: ${JSON.stringify(spacingExample)}`,
   );
   await page.locator('nav button[aria-label="elements/header"]').click();
   await header.waitFor();

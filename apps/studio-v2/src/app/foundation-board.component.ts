@@ -8,7 +8,8 @@ import { PartSummary } from './sketch.types';
 export const hasFoundationBoard = (part: PartSummary) =>
   part.part.startsWith('foundations/') && (!!ownThemeEntryOf(part) || !!Object.keys(part.ownScale ?? {}).length);
 
-const ownThemeEntryOf = (part: PartSummary) => part.themes.find((entry) => entry.split('?')[0] === part.entry) ?? null;
+export const ownThemeEntryOf = (part: PartSummary) =>
+  part.themes.find((entry) => entry.split('?')[0] === part.entry) ?? null;
 
 @Component({
   selector: 'et-foundation-board',
