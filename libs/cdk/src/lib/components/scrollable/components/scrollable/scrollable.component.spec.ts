@@ -49,6 +49,7 @@ describe('ScrollableComponent overscroll', () => {
         scrollWidth: { value: 800 },
         scrollHeight: { value: 800 },
       });
+      await new Promise((resolve) => requestAnimationFrame(resolve));
       await fixture.whenStable();
 
       const scrollTo = (offset: number) => {
