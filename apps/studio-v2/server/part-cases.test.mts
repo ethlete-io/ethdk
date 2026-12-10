@@ -69,6 +69,15 @@ test('reads an indexed SDK board using the selected consumer themes', (t) => {
   assert.equal(partCatalogueOf(roots).parts[0]?.entry, source.entry);
 });
 
+test('gives every catalogue part the fields of a design part, so the shell can read its widths', (t) => {
+  const [part] = partCatalogueOf(fixture(t)).parts;
+  assert.ok(part);
+  assert.deepEqual(
+    { widths: part.widths, discarded: part.discarded, parent: part.parent, scale: part.scale },
+    { widths: [], discarded: [], parent: null, scale: {} },
+  );
+});
+
 test('persists and filters an open cell note by consumer project and product', (t) => {
   const roots = fixture(t);
   const body = { ...address, caseId: cell.id, theme, text: ' Focus ring ', point: { x: 7, y: 13 } };

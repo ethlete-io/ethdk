@@ -15,7 +15,7 @@ import {
   SDK_PRODUCT,
   writeFileMaking,
 } from './sketch-actions.mts';
-import { DIRECTION_ENTRY } from './sketch-store.mts';
+import { DIRECTION_ENTRY, type PartSummary } from './sketch-store.mts';
 
 export type PartRoots = { project: string; sdk: string | null };
 export type PartAddress = Pick<PartCaseNoteBody, 'product' | 'part' | 'consumer'>;
@@ -75,7 +75,7 @@ export const partCatalogueOf = ({ project, sdk }: PartRoots) => {
   const designRoot = designRootOf(project);
   const products = productsOf(project);
   const consumers = Object.keys(products).filter((product) => products[product]?.base === SDK_BASE);
-  const parts = [];
+  const parts: PartSummary[] = [];
   for (const [product, root] of [
     ...Object.keys(products).map((name) => [name, designRoot] as const),
     ...(sdk && consumers.length ? [[SDK_PRODUCT, designRootOf(sdk)] as const] : []),
@@ -103,6 +103,10 @@ export const partCatalogueOf = ({ project, sdk }: PartRoots) => {
         variant: value?.variant ?? null,
         changedAt: value?.changedAt ?? null,
         notes: [],
+        scale: {},
+        discarded: [],
+        parent: null,
+        widths: [],
       });
     }
   }
