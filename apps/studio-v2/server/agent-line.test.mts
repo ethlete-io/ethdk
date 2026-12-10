@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
@@ -72,6 +72,25 @@ test('runs the tool through the launcher of a project that holds no path of the 
   });
 
   assert.equal(status, 0, stderr);
-  assert.match(stdout, new RegExp(`node ${join(realpathSync(root), AGENT_LAUNCHER)} wait --product <p>`, 'u'));
-  assert.doesNotMatch(stdout, new RegExp(agentScriptOf(), 'u'));
+  assert.ok(stdout.includes(`Usage: node ${AGENT_LAUNCHER} <command>`), stdout);
+  assert.ok(stdout.includes(`Example: node ${AGENT_LAUNCHER} create `), stdout);
+  assert.ok(stdout.includes(`node ${AGENT_LAUNCHER} wait --product <p>`), stdout);
+  assert.ok(!stdout.includes(agentScriptOf()), stdout);
+});
+
+test('suggests a runnable launcher path from a nested project directory', (context) => {
+  const { root } = projectOf(context);
+  writeAgentLauncher(root);
+  const cwd = join(root, 'nested');
+  mkdirSync(cwd);
+  const launcher = `../${AGENT_LAUNCHER}`;
+
+  const { status, stdout, stderr } = spawnSync(process.execPath, [launcher, '--help'], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, STUDIO_V2_AGENT: undefined },
+  });
+
+  assert.equal(status, 0, stderr);
+  assert.ok(stdout.includes(`node ${launcher} wait --product <p>`), stdout);
 });

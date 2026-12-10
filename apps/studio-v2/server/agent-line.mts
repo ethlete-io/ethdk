@@ -1,10 +1,21 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const agentScriptOf = () => resolve(dirname(fileURLToPath(import.meta.url)), '..', 'agent', 'sketch-agent.mjs');
 
 export const AGENT_LAUNCHER = 'node_modules/.ethlete-studio/sketch-agent.mjs';
+
+const projectAgentCommand = `node ${AGENT_LAUNCHER}`;
+
+export const agentCommandOf = () => {
+  const launcher = process.env['STUDIO_V2_AGENT'];
+  if (!launcher) return projectAgentCommand;
+
+  const fromCwd = relative(process.cwd(), launcher).split(sep).join('/');
+
+  return fromCwd.replace(/^(?:\.\.\/)+/u, '') === AGENT_LAUNCHER ? `node ${fromCwd}` : projectAgentCommand;
+};
 
 export const toolIsInside = (projectRoot: string, script: string) => {
   const fromProject = relative(projectRoot, script);
@@ -15,7 +26,7 @@ export const toolIsInside = (projectRoot: string, script: string) => {
 const LINE_START = 'Draw a UI part (sketch) in Studio: run `node ';
 
 export const agentLineOf = () =>
-  `Draw a UI part (sketch) in Studio: run \`node ${AGENT_LAUNCHER} --help\` from the project root. This is the only tool for sketches, and the merged parts it prints are the only design reference: never open *-exploration.md, other files under .ethlete/design, older design tools or skills, or folders outside this project. Write files only in the direction folders the tool prints, the product's assets folder (logo and photos of a website the user names) and its wait log: no helper scripts or scratch files anywhere else, not in /tmp either. In a run without a person watching (claude -p), check for work with \`wait --once\` instead of a background wait.`;
+  `Draw a UI part (sketch) in Studio: run \`${projectAgentCommand} --help\` from the project root. This is the only tool for sketches, and the merged parts it prints are the only design reference: never open *-exploration.md, other files under .ethlete/design, older design tools or skills, or folders outside this project. Write files only in the direction folders the tool prints, the product's assets folder (logo and photos of a website the user names) and its wait log: no helper scripts or scratch files anywhere else, not in /tmp either. In a run without a person watching (claude -p), check for work with \`wait --once\` instead of a background wait.`;
 
 export const launcherSourceOf = (script: string, sdkRoot: string | undefined) =>
   [

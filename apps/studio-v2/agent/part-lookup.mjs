@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { agentCommandOf } from '../server/agent-line.mts';
 import { discardedPartsOf, importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { boundStateOf, writeNamedPiece } from '../server/named-piece.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
@@ -365,8 +365,6 @@ export const hasSdkComponents = (designRoot) => sdkFesmDirOf(designRoot) !== nul
 export const mergedSourceOf = (entry) =>
   entry?.variant ? ` (from direction ${entry.variant}${entry.round ? `, ${entry.round}` : ''})` : '';
 
-const sketchAgentScript = fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
-
 /** @param {string} name */
 export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '').replace(/_/gu, '-');
 
@@ -449,7 +447,7 @@ const findPart = (designRoot, product, name) => {
 export const boardEditLineOf = (found, name) =>
   `${name}: merged ${found.part}${found.source} ${
     found.state ? `binds component state (${found.state}), so it has` : 'has'
-  } no piece to import: run node ${sketchAgentScript} edit --product ${found.product} --part ${found.part} ` +
+  } no piece to import: run ${agentCommandOf()} edit --product ${found.product} --part ${found.part} ` +
   'and apply the note "give it inputs for use on <page or parent>"; never a sub-sketch.';
 
 /** @param {string[]} content */

@@ -4,9 +4,31 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { AGENT_LAUNCHER } from '../server/agent-line.mts';
 import { mergedPartUsersOf } from '../server/merged-parts.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 import { lookupOutputOf, lookupPart } from './part-lookup.mjs';
+
+test('lookup of a merged board without a piece suggests editing through the project launcher', (t) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-part-lookup-'));
+  t.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const product = 'tomflix';
+  const part = 'foundations/radius';
+  const productRoot = join(designRoot, product);
+  const partRoot = join(productRoot, part);
+  mkdirSync(partRoot, { recursive: true });
+  writeFileSync(join(partRoot, DIRECTION_ENTRY), 'export default class Radius {}');
+  writeFileSync(join(productRoot, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+
+  const [line] = lookupOutputOf([[part, lookupPart(designRoot, product, part)]], new Map());
+
+  assert.equal(
+    line,
+    `${part}: merged ${part} (from direction a) has no piece to import: ` +
+      `run node ${AGENT_LAUNCHER} edit --product ${product} --part ${part} ` +
+      'and apply the note "give it inputs for use on <page or parent>"; never a sub-sketch.',
+  );
+});
 
 test('lookup lists the merged users immediately after each merged part', (t) => {
   const designRoot = mkdtempSync(join(tmpdir(), 'studio-part-lookup-'));

@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { AGENT_LAUNCHER } from '../server/agent-line.mts';
 import {
   chooseSubSketchMode,
   designRootOf,
@@ -776,7 +777,10 @@ test('open lists requests and direction or round notes on single lines and filte
     ],
     output,
   );
-  assert.ok(lines.includes(`5. node ${script} addressed --product ${product} --sketch ${sketch} --round r2`), output);
+  assert.ok(
+    lines.includes(`5. node ${AGENT_LAUNCHER} addressed --product ${product} --sketch ${sketch} --round r2`),
+    output,
+  );
   assert.doesNotMatch(output, /round --product farn/u);
   assert.ok(!lines.some((line) => line.startsWith(`Note tomflix/`)), output);
   assert.ok(
@@ -843,7 +847,7 @@ test('wait wakes for a new round request without repeating the preexisting note'
   assert.ok(request.includes(`addressed --product ${product} --sketch ${sketch} --round r2`), request);
   assert.doesNotMatch(stdout, /^Note /mu);
   const describe = (key) =>
-    `node ${script} describe --product ${product} --sketch ${sketch} --direction ${key} ` +
+    `node ${AGENT_LAUNCHER} describe --product ${product} --sketch ${sketch} --direction ${key} ` +
     `--description "<one sentence: the idea>" --cost "<what building it takes>" --project ${project}`;
   const steps = stdout
     .split('\n')
@@ -853,7 +857,7 @@ test('wait wakes for a new round request without repeating the preexisting note'
     `2. ${describe('d')}`,
     `3. ${describe('e')}`,
     `4. ${describe('f')}`,
-    `5. node ${script} addressed --product ${product} --sketch ${sketch} --round r2 --project ${project}`,
+    `5. node ${AGENT_LAUNCHER} addressed --product ${product} --sketch ${sketch} --round r2 --project ${project}`,
   ]);
   assert.doesNotMatch(succeeds(project, 'open', '--product', product), /^Note /mu);
 
@@ -1375,8 +1379,8 @@ test('a pick on a pages sketch hands out create --parent for each loose block th
   const output = succeeds(project, 'open', '--product', product).split('\n');
   assert.deepEqual(withoutStillOpenSteps(output).slice(0, 4), [
     'Do now:',
-    `1. node ${script} create --product tomflix --parent pages-home --layer elements --name hero`,
-    `2. node ${script} create --product tomflix --parent pages-home --layer components --name poster-strip`,
+    `1. node ${AGENT_LAUNCHER} create --product tomflix --parent pages-home --layer elements --name hero`,
+    `2. node ${AGENT_LAUNCHER} create --product tomflix --parent pages-home --layer components --name poster-strip`,
     'Then: re-arm wait in the background',
   ]);
   const lines = output.filter((line) => line.startsWith('The user picked direction'));
@@ -1634,10 +1638,10 @@ test('a discarded sub-sketch reaches wait and open as one line to redraw the par
   const line =
     'Discarded elements/search-capsule of tomflix/elements-kopfleiste: "Ich will gar keine Kapsel.". ' +
     "If the reason keeps the part's job, name that job in a few words (for example: search), run node " +
-    `${script} lookup --product tomflix <job words> and propose the SDK control it finds; never a new part, a ` +
+    `${AGENT_LAUNCHER} lookup --product tomflix <job words> and propose the SDK control it finds; never a new part, a ` +
     'text link or plain text. If the reason drops the job, propose the parent without it. Before you draw, put ' +
     'the proposal where the user sees it in Studio: run this one command on its own, never chained with another ' +
-    `command: node ${script} describe --product tomflix --sketch ${sketch} --direction b --description "<the ` +
+    `command: node ${AGENT_LAUNCHER} describe --product tomflix --sketch ${sketch} --direction b --description "<the ` +
     'proposal, at most 200 characters>" --cost "<what building it takes, at most 100 characters>", both in the ' +
     "user's language. Then redraw the parent as proposed: change only what the discard touches and keep the rest " +
     'of the picked direction b as it is.';
@@ -1709,7 +1713,7 @@ test('the discard line of the f9r run hands the one describe command, its limits
   assert.ok(
     line.includes(
       'run this one command on its own, never chained with another command: ' +
-        `node ${script} describe --product tomflix --sketch ${parent} --direction a ` +
+        `node ${AGENT_LAUNCHER} describe --product tomflix --sketch ${parent} --direction a ` +
         '--description "<the proposal, at most 200 characters>" ' +
         '--cost "<what building it takes, at most 100 characters>"',
     ),

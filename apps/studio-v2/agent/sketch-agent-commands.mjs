@@ -14,6 +14,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { agentCommandOf } from '../server/agent-line.mts';
 import {
   chooseSubSketchMode,
   combinesWidths,
@@ -240,7 +241,7 @@ async function writePlanned(options, sketch, writes) {
 
 const CLICK_TARGET = /<a[\s>]|<button[\s>]|routerLink|\(click\)=/u;
 
-const scriptPath = process.env['STUDIO_V2_AGENT'] ?? fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
+const agentCommand = agentCommandOf();
 
 /** @param {string} value */
 const shellArgumentOf = (value) => (/^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`);
@@ -264,7 +265,7 @@ const newControlTextOf = (product, noteTexts = []) => {
   const named = namedControlsOf(noteTexts);
 
   return (
-    `A control the notes add (a button, an input, a toggle) comes from lookup: run node ${scriptPath} ` +
+    `A control the notes add (a button, an input, a toggle) comes from lookup: run ${agentCommand} ` +
     `lookup --product ${product} ${named.length ? named.join(' ') : '<name>'} and use the line it prints, never a plain HTML control.`
   );
 };
@@ -276,8 +277,8 @@ const newControlTextOf = (product, noteTexts = []) => {
  */
 const ownPartTextOf = (product, sketch, id, picked) =>
   picked
-    ? 'A note that asks for a part of its own (a piece to reuse) is a sub-sketch, not a round: run node ' +
-      `${scriptPath} lookup --product ${product} <part name>; when it prints missing, run node ${scriptPath} create ` +
+    ? 'A note that asks for a part of its own (a piece to reuse) is a sub-sketch, not a round: run ' +
+      `${agentCommand} lookup --product ${product} <part name>; when it prints missing, run ${agentCommand} create ` +
       `--product ${product} --parent ${sketch} --layer <elements|components> --name <part name> before any round, ` +
       'because a round clears the pick create --parent starts from. If the note asks for nothing else, run ' +
       `addressed --product ${product} --sketch ${sketch} --note ${id} instead of the round.`
@@ -350,8 +351,8 @@ function carryOldLayoutNotes(designRoot, product, sketch, notes) {
 }
 const piecedLayers = ['foundations', 'elements'];
 
-const help = `Usage: node sketch-agent.mjs <command> [--project <dir>]
-Example: node sketch-agent.mjs create --product <p> --layer ${layers[0]} --name logo
+const help = `Usage: ${agentCommand} <command> [--project <dir>]
+Example: ${agentCommand} create --product <p> --layer ${layers[0]} --name logo
 Layers: ${layers.join(', ')}.
 The project defaults to the current directory. A product is a folder under
 <project>/.ethlete/design; a wrong --product lists the existing ones.
@@ -433,9 +434,9 @@ files directly.
    arrives (or --timeout runs out): in the foreground it stops you. It exits 0 for new work,
    or 2 on timeout. In Claude Code, run it as its own Bash call with run_in_background: true,
    with nothing chained before it:
-     node ${scriptPath} wait --product <p>
+     ${agentCommand} wait --product <p>
    In a plain shell, put the whole line in the background (a bare & covers only the last command):
-     (node ${scriptPath} wait --product <p>; echo "exit $?") > wait.log 2>&1 &
+     (${agentCommand} wait --product <p>; echo "exit $?") > wait.log 2>&1 &
    wait --once checks once without blocking (0 with open notes or round requests, 2 without) for headless runs.
 3. Re-arm wait in the background after it returns: it reports everything not told yet,
    also work that arrived between waits, and nothing your own commands printed. Leave notes open until a round starts or a note is addressed.
@@ -666,7 +667,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   printWebFonts(designRoot, product);
   if (!look) {
     console.log(
-      `Look up each part before you draw it: node ${scriptPath} lookup --product ${product} <part>...; ` +
+      `Look up each part before you draw it: ${agentCommand} lookup --product ${product} <part>...; ` +
         (buildsOnSdk(designRoot, product)
           ? "it searches the merged parts and the project's @ethlete/components: use a merged part; an SDK hit is an offer, use it if it fits."
           : 'it searches the merged parts: use what it finds, never draw your own.'),
@@ -809,7 +810,7 @@ function printWebFonts(designRoot, product) {
   const families = fontFamiliesOf(productDir);
   console.log(
     `Web fonts: ${families.length ? `${families.join(', ')} (use them by family name in font-family)` : 'none'}. ` +
-      `A new font: node ${scriptPath} font --product ${product} --family "<Family>" [--weights 400,700] [--styles normal,italic] ` +
+      `A new font: ${agentCommand} font --product ${product} --family "<Family>" [--weights 400,700] [--styles normal,italic] ` +
       'fetches an open-licence (OFL, Apache, MIT) Fontsource font into the product; never download one yourself. ' +
       `A bought or own font: put <Family>-<weight>-<style>.woff2 into ${join(productDir, 'assets', 'fonts')} ` +
       "or add it on Studio's assets board.",
@@ -881,8 +882,7 @@ function missingLinesOf({ designRoot, product, verbose = true }) {
               `${verbose ? foundations.join(', ') : countOf(foundations.length, 'foundation')}. Next: ` +
               (verbose ? foundations : foundations.slice(0, 1))
                 .map(
-                  (part) =>
-                    `node ${scriptPath} create --product ${name} --layer foundations --name ${part.split('/')[1]}`,
+                  (part) => `${agentCommand} create --product ${name} --layer foundations --name ${part.split('/')[1]}`,
                 )
                 .join('; ') +
               '.',
@@ -892,7 +892,7 @@ function missingLinesOf({ designRoot, product, verbose = true }) {
         ? [
             `Parts of ${name} with a click target but no :hover or :focus-visible (a hint, nothing blocks on it): ` +
               `${verbose ? stateless.join(', ') : countOf(stateless.length, 'part')}. ` +
-              `Next: node ${scriptPath} edit --product ${name} --part <part> for each.` +
+              `Next: ${agentCommand} edit --product ${name} --part <part> for each.` +
               (verbose ? ` ${INTERACTION_STATES_TEXT}` : ''),
             ...(verbose ? [] : [INTERACTION_STATES_TEXT]),
           ]
@@ -923,20 +923,20 @@ function copyLinesOf(designRoot, product, verbose) {
       ([element, copies]) =>
         `Merged parts of ${product} that still copy ${element} instead of using it (a hint, nothing blocks on it): ` +
         `${verbose ? copies.join(', ') : countOf(copies.length, 'part')}. ` +
-        `Next: node ${scriptPath} use-element --product ${product} --element ${element}.`,
+        `Next: ${agentCommand} use-element --product ${product} --element ${element}.`,
     ),
     ...(unused.length
       ? [
           `Unused control restyles in ${product}, no template of the part uses the class (a hint, nothing blocks on it): ` +
             `${verbose ? unused.map(({ part, selector }) => `${part} (${selector})`).join(', ') : countOf(unused.length, 'part')}. ` +
-            `Next: node ${scriptPath} drop-restyles --product ${product}.`,
+            `Next: ${agentCommand} drop-restyles --product ${product}.`,
         ]
       : []),
     ...shared.map(
       ({ selector, parts: users }) =>
         `${selector} styles the control the same way in ${verbose ? users.join(', ') : `${users.length} parts`}: ` +
         'one product-wide style in every part ' +
-        `(a hint, nothing blocks on it). Next: node ${scriptPath} share-style --product ${product} --selector '${selector}'.`,
+        `(a hint, nothing blocks on it). Next: ${agentCommand} share-style --product ${product} --selector '${selector}'.`,
     ),
   ];
 }
@@ -994,7 +994,7 @@ function sdkChangeHintOf(designRoot, product, part, quotedNotes = []) {
   return (
     `${quote}SDK components in ${product}/${part}: ${listed.join(', ')}. ` +
     `If this note asks to change ${used.map(({ selector }) => selector).join(' or ')} in the SDK, run sdk-change first; ` +
-    `otherwise work the change in the product. node ${scriptPath} sdk-change --product ${product} ` +
+    `otherwise work the change in the product. ${agentCommand} sdk-change --product ${product} ` +
     `--part ${part} --component ${names.length === 1 ? names[0] : `<one of ${names.join(', ')}>`}`
   );
 }
@@ -1106,9 +1106,7 @@ async function sdkChange({ designRoot, project, product, part, component }) {
   const changeFile = join(sketchDirOf(designRoot, product, changeSketch), 'sketch.json');
   const change = /** @type {SketchJson | null} */ (existsSync(changeFile) ? readJson(changeFile) : null);
   if (!change?.change || change.change.part !== part)
-    throw new Error(
-      `No open change of ${part}: run node ${scriptPath} edit --product ${product} --part ${part} first.`,
-    );
+    throw new Error(`No open change of ${part}: run ${agentCommand} edit --product ${product} --part ${part} first.`);
   if (change.waitsFor)
     throw new Error(
       `${product}/${changeSketch} already waits for ${change.waitsFor.product}/${change.waitsFor.sketch}.`,
@@ -1579,7 +1577,7 @@ function rebuildStepOf(designRoot, owner, part, note) {
       next,
       detail:
         `Its rebuild is published as revision ${state.revision} (${state.file}). ` +
-        `Start round 1 on it: run node ${scriptPath} ${next}.`,
+        `Start round 1 on it: run ${agentCommand} ${next}.`,
     };
   }
   if (state.kind === 'draft') {
@@ -1588,13 +1586,13 @@ function rebuildStepOf(designRoot, owner, part, note) {
       next,
       detail:
         `Its rebuild draft is in ${state.dir}: finish the after board and map every old case in ${state.map}, ` +
-        `then run node ${scriptPath} ${command} --publish ${state.map}.`,
+        `then run ${agentCommand} ${command} --publish ${state.map}.`,
     };
   }
 
   return {
     next: command,
-    detail: `First rebuild the part after its real inputs, before round 1: run node ${scriptPath} ${command}.`,
+    detail: `First rebuild the part after its real inputs, before round 1: run ${agentCommand} ${command}.`,
   };
 }
 
@@ -1603,7 +1601,7 @@ async function rebuildPart({ designRoot, product, part, note, publish }) {
   if (!part || !/^[\w.-]+\/[\w.-]+$/u.test(part)) throw new Error('--part needs <layer>/<name>.');
   requireName('note', note);
   const id = /** @type {string} */ (note);
-  const command = `node ${scriptPath} rebuild --product ${product} --part ${part} --note ${id}`;
+  const command = `${agentCommand} rebuild --product ${product} --part ${part} --note ${id}`;
 
   if (publish) {
     const result = publishRebuild(designRoot, product, part, id, resolve(publish));
@@ -1763,8 +1761,8 @@ async function openWork(options) {
           next,
           detail:
             `Note on the merged part ${name}/${part} ${id} ${JSON.stringify(note.text)}${caseTextOf(note)}: ` +
-            `first run node ${scriptPath} ${next}. ` +
-            `Then run node ${scriptPath} edit --product ${name} --part ${part} --way fix when the note says ` +
+            `first run ${agentCommand} ${next}. ` +
+            `Then run ${agentCommand} edit --product ${name} --part ${part} --way fix when the note says ` +
             'clearly what to change, or --way directions when it leaves the way open.' +
             (sdkHint ? `\nAfter edit: ${sdkHint}` : ''),
         });
@@ -1889,7 +1887,7 @@ function addOldLayoutWork(work, { designRoot, product, sketch, reason }) {
         ? ` Open notes ${notes.map(({ id, note }) => `${id} ${JSON.stringify(note.text)}`).join(', ')}.`
         : '') +
       (request ? ` Round request ${lastRoundOf(json)} with notes ${request.comments.join(', ')}.` : '') +
-      ` Next: run node ${scriptPath} ${next}: it moves the old sketch to old-sketches/ and starts a sketch of ` +
+      ` Next: run ${agentCommand} ${next}: it moves the old sketch to old-sketches/ and starts a sketch of ` +
       `${json.target} the user sees in Studio${notes.length ? ', carrying the open notes' : ''}.`,
   });
 }
@@ -1944,7 +1942,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
     const requested = notesOf(designRoot, name).filter(({ id }) => request.comments.includes(id));
     const moreDirections =
       json.mode === 'work-out' && keys.length < 3 && requested.some(({ note }) => note.sketch?.whole)
-        ? `. When a note asks for more variants or options, first run node ${scriptPath} round --product ${name} ` +
+        ? `. When a note asks for more variants or options, first run ${agentCommand} round --product ${name} ` +
           `--sketch ${sketch} --directions: it widens ${round} to three directions for the user to pick from, never ` +
           'several options in one direction'
         : '';
@@ -2116,11 +2114,11 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
         next,
         detail:
           `Discarded ${part} of ${label}: ${JSON.stringify(reason)}. If the reason keeps the part's job, name that ` +
-          `job in a few words (for example: search), run node ${scriptPath} lookup --product ${name} <job words> ` +
+          `job in a few words (for example: search), run ${agentCommand} lookup --product ${name} <job words> ` +
           'and propose the SDK control it finds; never a new part, a text link or plain text. If the reason drops ' +
           'the job, propose the parent without it. Before you draw, put the proposal where the user sees it in Studio: ' +
           'run this one command on its own, never chained with another command: ' +
-          `node ${scriptPath} ${next}, both in the user's language. ` +
+          `${agentCommand} ${next}, both in the user's language. ` +
           'Then redraw the parent as proposed: change only what the discard touches and keep the rest of the ' +
           `picked direction ${picked} as it is.`,
       });
@@ -2135,7 +2133,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
         next,
         detail:
           `The user picked direction ${json.direction.variant} of ${label}: the block ${block} has no merged part` +
-          `${buildsOnSdk(designRoot, name) ? ' and no SDK hit' : ''}. Run node ${scriptPath} create --product ${name} ` +
+          `${buildsOnSdk(designRoot, name) ? ' and no SDK hit' : ''}. Run ${agentCommand} create --product ${name} ` +
           `--parent ${sketch} --layer ${layer} --name ${blockName}: it draws the block from the markup of the picked ` +
           `direction ${json.direction.variant} (${join(dir, json.direction.variant)}).`,
       });
@@ -2147,7 +2145,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
       next: `create --product ${name} --parent ${sketch} --layer "<elements|components>" --name "<block>"`,
       detail:
         `The user picked direction ${picked} of ${label}. Name the loose blocks of direction ${picked} ` +
-        `(${join(dir, picked)}) and run node ${scriptPath} create --product ${name} --parent ${sketch} ` +
+        `(${join(dir, picked)}) and run ${agentCommand} create --product ${name} --parent ${sketch} ` +
         '--layer <elements|components> --name <block> for each; a block is an element or a component, never a page.',
     });
   }
@@ -2334,7 +2332,7 @@ async function printContrast({ designRoot, product }) {
     console.log(`Every merged part of ${product} meets WCAG AA contrast.`);
     return;
   }
-  for (const { next, detail } of entries) console.log(`${detail}\nNext: node ${shellArgumentOf(scriptPath)} ${next}`);
+  for (const { next, detail } of entries) console.log(`${detail}\nNext: ${agentCommand} ${next}`);
   process.exitCode = 1;
 }
 
@@ -2523,7 +2521,7 @@ function requestRound({ designRoot, product, sketch, from, note, directions }) {
   if (oldReason) {
     const { target = '' } = /** @type {SketchJson} */ (readJson(join(sketchDir, 'sketch.json')));
     throw new Error(
-      `${oldLayoutTextOf(`${product}/${sketch}`, oldReason)}\nNext: run node ${scriptPath} ` +
+      `${oldLayoutTextOf(`${product}/${sketch}`, oldReason)}\nNext: run ${agentCommand} ` +
         `${replaceOldLayoutCommandOf(designRoot, product, target)}: it moves the old sketch to old-sketches/ and ` +
         `starts a sketch of ${target} the user sees in Studio, carrying the open notes.`,
     );
@@ -2574,7 +2572,7 @@ async function sortStepOf(designRoot, product, sketch, json) {
   const unsorted = (listed?.drawings ?? []).filter(({ id }) => !sort[id]);
   if (!unsorted.length) return '';
   return (
-    `Sort the old drawings of ${product}/${sketch} (${part}): run node ${scriptPath} sort --product ${product} ` +
+    `Sort the old drawings of ${product}/${sketch} (${part}): run ${agentCommand} sort --product ${product} ` +
     `--sketch ${sketch} --drawing <id> --to <${DESTINATION_USAGE}> for each, the sub-part or page switch that now ` +
     `draws it. Unsorted: ${unsorted.map(({ id, label }) => (label === id ? id : `${id} (${label})`)).join(', ')}.`
   );
@@ -2669,7 +2667,7 @@ async function newCaseHomeTextOf(designRoot, product, sketch, json) {
     return [
       `${caseKey} is drawn by the sub-part ${subPart}: add the case there with ` +
         (merged.has(subPart)
-          ? `node ${scriptPath} edit --product ${product} --part ${subPart}`
+          ? `${agentCommand} edit --product ${product} --part ${subPart}`
           : `a note on its open sub-sketch`),
     ];
   });
@@ -2728,7 +2726,7 @@ function subPartStepOf(designRoot, product, sketch, json) {
         {
           next: direction ? next : undefined,
           detail: direction
-            ? `Sub-part ${part} of ${label}: the sort sends drawings to it and it has no sketch. Run node ${scriptPath} ` +
+            ? `Sub-part ${part} of ${label}: the sort sends drawings to it and it has no sketch. Run ${agentCommand} ` +
               `${next}: it starts as a copy of direction ${direction} (${join(dir, direction)}) with the switch values ` +
               'of its drawings. Sub-parts merge first, each alone, leaves first; the page waits for them.'
             : `Sub-part ${part} of ${label}: the sort sends drawings to it and it has no sketch. Create it with ` +
@@ -3124,7 +3122,7 @@ async function printWork({ options, work, stillOpen = [], timedOut = false, wait
   for (const [index, command] of commands.entries())
     console.log(
       typeof command === 'string'
-        ? `${index + 1}. node ${shellArgumentOf(scriptPath)} ${command}${projectArg}`
+        ? `${index + 1}. ${agentCommand} ${command}${projectArg}`
         : `${index + 1}. ${command.text}`,
     );
   console.log('Then: re-arm wait in the background');
