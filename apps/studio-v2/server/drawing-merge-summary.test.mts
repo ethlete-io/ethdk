@@ -32,3 +32,7 @@ test('several old drawings keep the count line and the plural verdict', () => {
 test('an unsorted drawing withholds the verdict', () => {
   assert.equal(drawingMergeSummaryOf([{ destination: subPart }, { destination: null }])?.verdict, null);
 });
+
+test('one old drawing that is the base case has nothing to sort, so the review does not name it again', () => {
+  assert.equal(drawingMergeSummaryOf([{ destination: { kind: 'base' } }]), null);
+});

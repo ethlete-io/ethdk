@@ -2,7 +2,12 @@ import { httpResource } from '@angular/common/http';
 import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { onDirectionChange } from '../direction-changes';
 import { ChangeCaseDrawings } from './change-case-list.mjs';
-import { DrawingDestination, drawingMergeSummaryOf, SingleDestination } from './drawing-merge-summary.mjs';
+import {
+  DrawingDestination,
+  drawingMergeSummaryOf,
+  hasNothingToSort,
+  SingleDestination,
+} from './drawing-merge-summary.mjs';
 type DrawingSortRow = { drawing: ChangeCaseDrawings['drawings'][number]; destination: DrawingDestination | null };
 type DrawingSortReply = {
   product: string;
@@ -68,7 +73,7 @@ export class DrawingSortListComponent {
 
   protected rows = computed(() => {
     const rows = this.current()?.rows;
-    if (!rows?.some(({ destination }) => destination?.kind !== 'own')) return rows ? [] : null;
+    if (!rows || hasNothingToSort(rows)) return rows ? [] : null;
 
     return rows
       .filter(({ destination }) => destination?.kind !== 'own')

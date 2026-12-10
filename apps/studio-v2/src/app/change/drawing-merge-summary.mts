@@ -2,9 +2,14 @@ export type SingleDestination = { kind: 'sub-part'; part: string } | { kind: 'sw
 export type DrawingDestination =
   SingleDestination | { kind: 'combination'; of: SingleDestination[] } | { kind: 'base' } | { kind: 'own' };
 
-/** What the merge review of a page change says above its drawing list; null when every drawing is its own value. */
+/** Whether the merge review has nothing to sort: every drawing is its own value, or the one drawing is the base case. */
+export const hasNothingToSort = (rows: readonly { destination: DrawingDestination | null }[]) =>
+  rows.every(({ destination }) => destination?.kind === 'own') ||
+  (rows.length === 1 && rows[0]?.destination?.kind === 'base');
+
+/** What the merge review of a page change says above its drawing list; null when it has nothing to sort. */
 export const drawingMergeSummaryOf = <Row extends { destination: DrawingDestination | null }>(rows: readonly Row[]) => {
-  if (!rows.some(({ destination }) => destination?.kind !== 'own')) return null;
+  if (hasNothingToSort(rows)) return null;
   const singles = rows.flatMap(({ destination }) =>
     !destination || destination.kind === 'base' || destination.kind === 'own'
       ? []

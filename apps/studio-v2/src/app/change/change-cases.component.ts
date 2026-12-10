@@ -90,9 +90,11 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
           }
         </div>
       }
-      <p class="m-0 text-ui-sm text-et-surface-text-muted" data-change-equal>
-        Gleich: {{ equal().length ? equal().join(' · ') : 'keine' }}
-      </p>
+      @if (groups().length > 1 || !changed().length) {
+        <p class="m-0 text-ui-sm text-et-surface-text-muted" data-change-equal>
+          Gleich: {{ equal().length ? equal().join(' · ') : 'keine' }}
+        </p>
+      }
     } @else if (failure(); as message) {
       <p class="m-0 text-ui-sm text-et-surface-text-muted" role="alert">{{ message }}</p>
     } @else {
@@ -151,7 +153,7 @@ export class ChangeCasesComponent {
   protected failure = signal<string | null>(null);
   protected cellBefore = computed(() => ({ ...this.before(), description: null, cost: null }));
   protected cellAfter = computed(() => ({ ...this.after(), description: null, cost: null }));
-  private groups = computed(() => {
+  protected groups = computed(() => {
     const groups = new Map<string, ChangeCase[]>();
 
     for (const item of this.cases() ?? []) groups.set(item.group, [...(groups.get(item.group) ?? []), item]);
