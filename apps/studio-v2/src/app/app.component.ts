@@ -121,6 +121,7 @@ const nestedOf = (sketches: SketchSummary[], parts: PartSummary[]): TreeEntry[] 
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
 const isPage = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('pages/');
 const isElement = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('elements/');
+const isFoundation = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('foundations/');
 
 /** The picked direction and each direction it was copied from, back to the first round. */
 const pickedLineOf = (sketch: SketchSummary) => {
@@ -651,6 +652,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 [direction]="direction"
                 [sketchKey]="part.product + ':' + part.part"
                 [widths]="partGridWidths()"
+                [frame]="partGridFrame()"
                 class="mb-space-4"
                 data-part-grid
                 partView
@@ -1028,11 +1030,28 @@ export class AppComponent {
     computation: () => null,
   });
 
-  protected partGridWidths = computed(() => {
+  private productWidths = computed(() => {
     const part = this.selectedPart();
     if (!part || part.widths.length) return part?.widths ?? [];
 
     return this.parts().find((row) => row.product === part.product && row.widths.length)?.widths ?? [];
+  });
+
+  protected partGridWidths = computed(() => {
+    const part = this.selectedPart();
+
+    return part && !isFoundation(part) ? this.productWidths() : [];
+  });
+
+  protected partGridFrame = computed(() => {
+    const part = this.selectedPart();
+
+    return part && isFoundation(part)
+      ? this.productWidths().reduce<PartSummary['widths'][number] | null>(
+          (widest, width) => (widest && widest.width >= width.width ? widest : width),
+          null,
+        )
+      : null;
   });
 
   protected partGridDirection = computed(() => {

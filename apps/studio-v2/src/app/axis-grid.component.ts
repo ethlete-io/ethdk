@@ -56,7 +56,14 @@ import { DirectionSummary, SketchScope } from './sketch.types';
       } @else if (!loaded.hasValue()) {
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-loading>Lädt…</p>
       } @else if (partView() && !pick()) {
-        <et-direction-cell [direction]="cellDirection()" [sketchKey]="sketchKey()" headless />
+        <et-direction-cell
+          [direction]="cellDirection()"
+          [sketchKey]="sketchKey()"
+          [frameWidth]="frame()?.width ?? null"
+          [attr.data-width]="frame()?.name ?? null"
+          headless
+          fitToStage
+        />
       } @else if (grid().problem; as problem) {
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-problem>{{ problem }}</p>
       } @else {
@@ -145,6 +152,9 @@ export class AxisGridComponent {
   /** A merged part: one state switch above the grid sets every cell, and the grid starts with its first input × width. */
   public partView = input(false, { transform: booleanAttribute });
 
+  /** A merged part shown as one cell in this width, with no axes to pick. */
+  public frame = input<AxisWidth | null>(null);
+
   /** The picked axes; null starts with the width alone, else the first input as rows and the theme as columns. */
   public axes = model<AxisPick | null>(null);
 
@@ -185,7 +195,7 @@ export class AxisGridComponent {
     );
   });
   protected pick = computed<AxisPick | null>(
-    () => this.axes() ?? (this.partView() ? partAxesOf : defaultAxesOf)(this.choices()),
+    () => this.axes() ?? (this.frame() ? null : (this.partView() ? partAxesOf : defaultAxesOf)(this.choices())),
   );
   protected stateValues = computed(() => {
     const values = this.partView() && this.loaded.hasValue() ? this.loaded.value()?.switches?.[STATE_INPUT] : null;
@@ -199,7 +209,7 @@ export class AxisGridComponent {
 
     return values ? (picked && values.includes(picked) ? picked : values[0]) : null;
   });
-  protected selects = computed(() => axisSelectsOf(this.pick()));
+  protected selects = computed(() => (this.frame() ? [] : axisSelectsOf(this.pick())));
   protected grid = computed(() => {
     const pick = this.pick();
 

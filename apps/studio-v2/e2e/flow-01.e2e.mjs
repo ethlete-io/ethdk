@@ -971,6 +971,21 @@ export default class BadgeComponent {
       (await own.locator('[data-switches]').count()) === 0,
     'a merged component sets its interaction once above the grid, not in every cell',
   );
+  await page.locator('nav button[data-product="tomflix"][aria-label="foundations/typography · gemergt"]').click();
+  await page.locator('h2', { hasText: 'foundations/typography' }).waitFor();
+  await page.locator('[data-part-grid] [data-width]').first().waitFor();
+  const typographyCells = {
+    widths: await page
+      .locator('[data-part-grid] [data-width]')
+      .evaluateAll((cells) => cells.map((cell) => cell.dataset.width)),
+    selects: await page.locator('[data-part-grid] [data-axis-select]').count(),
+  };
+  expect(
+    typographyCells.widths.length === 1 && typographyCells.selects === 0,
+    `a merged foundation drawing shows one cell in the widest product width, no axis to pick: ${JSON.stringify(typographyCells)}`,
+  );
+  await page.locator('nav button[aria-label="components/teaser · gemergt"]').click();
+  await own.first().waitFor();
   const users = page.locator('et-direction-cell[data-part-user]');
   await waitFor(async () => (await users.count()) >= 2, 'the page user renders once per product width');
   await users.locator('main').first().waitFor();
