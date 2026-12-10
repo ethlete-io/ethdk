@@ -2802,15 +2802,23 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
  * @param {string} sketch
  * @param {import('../server/cell-picture.mts').CellPicture[]} pictures
  */
-async function printContactSheets(product, sketch, pictures) {
+function startContactSheets(product, sketch, pictures) {
   const first = pictures[0];
-  if (!first) return false;
+  if (!first) return null;
   const labelled = pictures.map(({ direction, width, file }) => ({
     label: width ? `${direction} ${width.name} ${width.width}` : direction,
     file,
   }));
+  const sheets = contactSheetsOf(labelled, join(dirname(first.file), `${product}-${sketch}`));
+  sheets.catch(() => undefined);
+  return sheets;
+}
+
+/** @param {ReturnType<typeof startContactSheets>} started */
+async function printSheets(started) {
+  if (!started) return false;
   try {
-    const sheets = await contactSheetsOf(labelled, join(dirname(first.file), `${product}-${sketch}`));
+    const sheets = await started;
     for (const [index, { file, labels }] of sheets.entries())
       console.log(`Contact sheet ${index + 1} of ${sheets.length} (${labels.join(', ')}): ${file}`);
     return sheets.length > 0;
@@ -3038,6 +3046,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
     ? await cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true })
     : { pictures: [], lines: [] };
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
+  const sheets = startContactSheets(product, sketch, pictures);
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(themeProject), workspaceRoot));
   const templateCheck = await startedTemplateCheck;
   const result = markReady({
@@ -3062,7 +3071,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
 
   console.log(`Marked ${product}/${sketch} ready.`);
   console.log('Next: keep wait running in the background for notes on the ready sketch.');
-  const hasSheets = await printContactSheets(product, sketch, pictures);
+  const hasSheets = await printSheets(sheets);
   if (hasSheets)
     console.log(
       'Open every contact sheet above and check each cell on it before you tell the user the sketch is ready.',
