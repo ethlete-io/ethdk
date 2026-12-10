@@ -799,9 +799,22 @@ const checkThemeColour = async (page) => {
 
 const checkPageUserWidths = async (page) => {
   const sources = {
-    'components/teaser': `import { Component } from '@angular/core';
+    'elements/tag': `import { Component } from '@angular/core';
 
-@Component({ selector: 'et-merged-teaser', template: '<p>Ein Teaser mit einem Satz, der breit laufen darf.</p>' })
+@Component({ selector: 'et-merged-tag', template: '<span data-tag>Neu</span>', styles: ':host { display: inline-block; }' })
+export class TagComponent {}
+
+@Component({ selector: 'et-merged-tag-board', template: '<et-merged-tag />', imports: [TagComponent] })
+export default class TagBoardComponent {}
+`,
+    'components/teaser': `import { Component } from '@angular/core';
+import { TagComponent } from '@design/elements/tag';
+
+@Component({
+  selector: 'et-merged-teaser',
+  template: '<et-merged-tag /><p>Ein Teaser mit einem Satz, der breit laufen darf.</p>',
+  imports: [TagComponent],
+})
 export class TeaserComponent {}
 
 @Component({ selector: 'et-merged-teaser-board', template: '<et-merged-teaser />', imports: [TeaserComponent] })
@@ -824,6 +837,7 @@ export default class StartComponent {}
     mergedFile,
     JSON.stringify({
       ...readJson(mergedFile),
+      'elements/tag': { variant: 'a', decidedBy: 'user', at },
       'components/teaser': { variant: 'a', decidedBy: 'user', at },
       'pages/start': { variant: 'a', decidedBy: 'user', at },
     }),
@@ -882,6 +896,19 @@ export default class StartComponent {}
     uncropped.length === 0,
     `a page user is never shown before its crop: ${JSON.stringify(uncropped.slice(0, 3))}`,
   );
+
+  await page.locator('nav button[aria-label="elements/tag · gemergt"]').click();
+  const own = page.locator('et-direction-cell[data-element-cell]');
+  await own.locator('[data-tag]').waitFor();
+  const ownWidth = await own.locator('[data-sk-frame]').evaluate((frame) => frame.offsetWidth);
+  await page.locator('[data-element-users]', { hasText: 'Kommt vor in 1 Teil:' }).waitFor();
+  expect(
+    ownWidth > 0 && ownWidth < 200 && (await users.count()) === 0,
+    `a merged element shows itself at its own size, users only as a list: ${ownWidth}px, ${await users.count()} users`,
+  );
+  await page.locator('button[data-element-user]', { hasText: 'components/teaser' }).click();
+  await users.locator('[data-part-crop]').waitFor();
+  expect((await users.count()) === 1, `a click on a listed user shows one crop of it: ${await users.count()}`);
 };
 
 const checkUnrenderableCell = async (page) => {

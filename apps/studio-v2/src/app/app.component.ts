@@ -1,6 +1,16 @@
 import { PlatformLocation } from '@angular/common';
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
-import { Component, computed, DestroyRef, effect, inject, signal, viewChild, ViewEncapsulation } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  viewChild,
+  ViewEncapsulation,
+} from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
 import { createActionGate } from './action-gate.mjs';
@@ -11,6 +21,7 @@ import { ChangeCasesComponent } from './change/change-cases.component';
 import { DrawingSortListComponent } from './change/drawing-sort-list.component';
 import { UserChangePair, UserChangePairsComponent } from './change/user-change-pairs.component';
 import { DirectionCellComponent } from './direction-cell.component';
+import { ElementCellsComponent } from './element-cells.component';
 import {
   ALONE_COLUMN,
   containerColumnsOf,
@@ -108,6 +119,7 @@ const nestedOf = (sketches: SketchSummary[], parts: PartSummary[]): TreeEntry[] 
 
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
 const isPage = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('pages/');
+const isElement = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('elements/');
 
 /** The picked direction and each direction it was copied from, back to the first round. */
 const pickedLineOf = (sketch: SketchSummary) => {
@@ -622,6 +634,15 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 {{ entry.name }} verworfen: {{ entry.reason }}
               </p>
             }
+            @if (elementView(); as element) {
+              <et-element-cells
+                [cases]="element.cases"
+                [direction]="element.direction"
+                [label]="element.part.part"
+                [cellKey]="element.part.product + ':' + element.part.part"
+                (save)="element.cases && writeCaseNote(element.cases, $event)"
+              />
+            }
             @if (partUserPreviews().length) {
               <div class="mb-space-4 flex flex-col gap-space-4">
                 @for (user of partUserPreviews(); track user.key) {
@@ -699,6 +720,46 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 <et-note-box [notes]="notes" (save)="writePartNote(part, $event)" label="Notiz zum Part" />
               </div>
             }
+            @if (elementView(); as element) {
+              @if (element.users.length) {
+                <section class="mb-space-4 flex max-w-2xl flex-col gap-space-3" data-element-users>
+                  <p class="m-0 text-ui-sm text-et-surface-text-muted">
+                    Kommt vor in {{ element.users.length }} {{ element.users.length === 1 ? 'Teil' : 'Teilen' }}:
+                  </p>
+                  <div class="flex flex-wrap gap-space-2">
+                    @for (user of element.users; track user.key) {
+                      <button
+                        [attr.aria-pressed]="openedElementUser() === user.key"
+                        (click)="openedElementUser.set(openedElementUser() === user.key ? null : user.key)"
+                        et-button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        color="surface"
+                        data-element-user
+                      >
+                        {{ user.label }}
+                      </button>
+                    }
+                  </div>
+                  @for (user of element.users; track user.key) {
+                    @if (openedElementUser() === user.key) {
+                      @let column = user.columns[0];
+                      <et-direction-cell
+                        [attr.data-width]="column?.key ?? null"
+                        [direction]="user.direction"
+                        [sketchKey]="user.key"
+                        [label]="column ? user.label + ' ' + column.label : user.label"
+                        [frameWidth]="column?.width ?? null"
+                        [frameHeight]="column?.height ?? null"
+                        data-part-user
+                        crop
+                      />
+                    }
+                  }
+                </section>
+              }
+            }
             @if (standalonePartDirection(); as direction) {
               @let columns = standalonePartWidths();
               @if (columns.length) {
@@ -758,6 +819,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
     DirectionGridComponent,
     DirectionCellComponent,
     DiscardDialogComponent,
+    ElementCellsComponent,
     SdkCheckoutsComponent,
     NoteBoxComponent,
     PageViewComponent,
@@ -906,7 +968,9 @@ export class AppComponent {
     const part = this.selectedPart();
     const data = this.selectedPartCases();
 
-    return part && !isPage(part) && data?.cases.length ? { data, direction: partDirectionOf(part) } : null;
+    return part && !isPage(part) && !isElement(part) && data?.cases.length
+      ? { data, direction: partDirectionOf(part) }
+      : null;
   });
 
   private casesKnown = computed(() => this.selectedPartCases() !== undefined || this.partCases.status() === 'error');
@@ -950,37 +1014,37 @@ export class AppComponent {
   protected partUserPreviews = computed(() => {
     const part = this.selectedPart();
     const users = this.selectedPartUsers();
-    if (!part || !users?.length) return [];
+    if (!part || isElement(part) || !users?.length) return [];
 
-    const rows = new Map(
-      this.parts()
-        .filter((row) => row.product === part.product)
-        .map((row) => [row.part, row]),
-    );
+    return this.userPreviewsOf(part, users);
+  });
 
-    return users.flatMap((id) => {
-      const user = rows.get(id);
+  protected elementView = computed(() => {
+    const part = this.selectedPart();
+    if (!part || !isElement(part) || !this.casesKnown()) return null;
 
-      return user
-        ? [
-            {
-              key: partKeyOf(user),
-              label: user.part,
-              direction: {
-                ...partDirectionOf(part),
-                host: { entry: user.entry, query: `part=${encodeURIComponent(part.part)}&lang.ts` },
-              },
-              columns: widthColumnsOf(user.widths),
-            },
-          ]
-        : [];
-    });
+    return {
+      part,
+      direction: partDirectionOf(part),
+      cases: this.selectedPartCases() ?? null,
+      users: this.userPreviewsOf(part, this.selectedPartUsers() ?? []),
+    };
+  });
+
+  protected openedElementUser = linkedSignal<PartSummary | null, string | null>({
+    source: () => this.selectedPart(),
+    computation: () => null,
   });
 
   protected standalonePartDirection = computed(() => {
     const part = this.selectedPart();
 
-    return part && !isPage(part) && this.casesKnown() && !this.matrix() && this.selectedPartUsers()?.length === 0
+    return part &&
+      !isPage(part) &&
+      !isElement(part) &&
+      this.casesKnown() &&
+      !this.matrix() &&
+      this.selectedPartUsers()?.length === 0
       ? partDirectionOf(part)
       : null;
   });
@@ -1409,6 +1473,32 @@ export class AppComponent {
 
   protected changedPartOf(sketch: SketchSummary, key: string) {
     return sketch.change?.parts.find(({ direction }) => direction === key)?.part ?? null;
+  }
+
+  private userPreviewsOf(part: PartSummary, users: string[]) {
+    const rows = new Map(
+      this.parts()
+        .filter((row) => row.product === part.product)
+        .map((row) => [row.part, row]),
+    );
+
+    return users.flatMap((id) => {
+      const user = rows.get(id);
+
+      return user
+        ? [
+            {
+              key: partKeyOf(user),
+              label: user.part,
+              direction: {
+                ...partDirectionOf(part),
+                host: { entry: user.entry, query: `part=${encodeURIComponent(part.part)}&lang.ts` },
+              },
+              columns: widthColumnsOf(user.widths),
+            },
+          ]
+        : [];
+    });
   }
 
   private changedPartPairs(sketch: SketchSummary): UserChangePair[] {
