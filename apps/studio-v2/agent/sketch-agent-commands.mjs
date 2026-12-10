@@ -17,11 +17,13 @@ import { parseArgs } from 'node:util';
 import {
   chooseSubSketchMode,
   combinesWidths,
+  copyDirectionFiles,
   designRootOf,
   directionKeysOf,
   directionSelectorOf,
   editSelectorOf,
   emptyDirectionSource,
+  isDrawn,
   isLayoutV2Sketch,
   lastRoundOf,
   mergedDirectionOf,
@@ -201,7 +203,8 @@ The project defaults to the current directory. A product is a folder under
 <project>/.ethlete/design; a wrong --product lists the existing ones.
 
   create --product <p> --layer <layer> --name <name> [--directions a,b,c] [--brief "<what it is for>"]
-         (for a page, pass --brief: what the user wants the page for, in their words)
+         (for a page, pass --brief: what the user wants the page for, in their words; a page whose layout is
+         given, such as legal text, an imprint or a list, needs one direction: --directions a)
   create --product <p> --layer <layer> --name <name> --parent <sketch>   (a sub-sketch for a missing part)
   lookup --product <p> <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch)
   open [--product <p>] [--verbose]
@@ -209,6 +212,7 @@ The project defaults to the current directory. A product is a folder under
   round --product <p> --sketch <id> [--from a,b] [--note "<text>"] [--directions]
         (--note: the round note when none is open; --directions: a worked-out sketch gets three directions to pick)
   addressed --product <p> --sketch <id> (--note <id> | --round <r>)
+  copy --product <p> --sketch <id> --from a --to b,c   (draw a fully, copy it into the empty directions, then change only what differs)
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>   (--description: at most ${DESCRIPTION_MAX} characters; --cost: at most ${COST_MAX} characters)
   ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none] [--verbose]   (a pages sketch: the blocks of the page, see create)
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
@@ -304,6 +308,7 @@ const commandOptions = {
   round: ['product', 'sketch', 'from', 'note', 'directions'],
   addressed: ['product', 'sketch', 'note', 'round'],
   describe: ['product', 'sketch', 'direction', 'description', 'cost'],
+  copy: ['product', 'sketch', 'from', 'to'],
   ready: ['product', 'sketch', 'blocks', 'verbose'],
   edit: ['product', 'part', 'way'],
   sort: ['product', 'sketch', 'drawing', 'to'],
@@ -538,6 +543,12 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     console.log("Next: run wait in the background; it prints the user's choice as work.");
     return;
   }
+  if (layer === 'pages' && keys.length > 1)
+    console.log(
+      `Draw ${keys[0]} fully, then run copy --product ${product} --sketch ${sketch} --from ${keys[0]} ` +
+        `--to ${keys.slice(1).join(',')} and change only what differs. A page whose layout is given ` +
+        `(legal text, an imprint, a list) needs one direction: create … --directions ${keys[0]}.`,
+    );
   console.log(
     `Next: fill ${keys.join('/')} template and styles in ${sketchDir}, run describe for each direction, ` +
       'then run wait in the background.',
@@ -2410,6 +2421,38 @@ function markAddressed({ designRoot, product, sketch, note, round }) {
   );
 }
 
+/** @typedef {{ designRoot: string; product: string; sketch: string; from?: string; to?: string }} CopyOptions */
+
+/** @param {CopyOptions} options */
+function copyDirection({ designRoot, product, sketch, from, to }) {
+  const label = `${product}/${sketch}`;
+  const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const file = join(sketchDir, 'sketch.json');
+  if (!existsSync(file)) throw new Error(`Sketch ${label} does not exist.`);
+
+  const json = /** @type {SketchJson} */ (readJson(file));
+  const last = lastRoundOf(json);
+  const open = directionKeysOf(sketchDir, json).filter((key) => roundOf(json, key) === last);
+  if (!from || !open.includes(from))
+    throw new Error(`--from needs a direction of ${label} round ${last}: ${open.join(', ')}.`);
+  if (!isDrawn(sketchDir, from))
+    throw new Error(`Direction ${from} of ${label} is empty: draw it first, then copy it.`);
+
+  const targets = (to ?? '').split(',').filter(Boolean);
+  const unknown = targets.filter((key) => key === from || !open.includes(key));
+  if (!targets.length || unknown.length)
+    throw new Error(
+      `--to needs other directions of ${label} round ${last}: ${open.filter((key) => key !== from).join(', ')}.`,
+    );
+  const drawn = targets.filter((key) => isDrawn(sketchDir, key));
+  if (drawn.length)
+    throw new Error(`${drawn.join(', ')} of ${label} already drawn: copy only into empty directions, edit the rest.`);
+
+  for (const key of targets) copyDirectionFiles({ sketchDir, source: from, key, write: writeFileMaking });
+  console.log(`Copied ${from} to ${targets.join(', ')} in ${sketchDir}.`);
+  console.log(`Next: change only what differs in ${targets.join(', ')}, then run describe for each direction.`);
+}
+
 /** @param {DescribeOptions} options */
 async function describeDirection({ designRoot, product, sketch, direction, description, cost }) {
   const label = `${product}/${sketch}`;
@@ -2873,6 +2916,9 @@ async function main(argv) {
       console.log(`Web fonts: ${fontFamiliesOf(productDir).join(', ')} (use them by family name in font-family).`);
       break;
     }
+    case 'copy':
+      copyDirection(/** @type {CopyOptions} */ (options));
+      break;
     case 'describe':
       await describeDirection(/** @type {DescribeOptions} */ (options));
       break;

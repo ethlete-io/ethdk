@@ -525,6 +525,31 @@ export const roundSourcesOf = (json: SketchJson, keys: string[], notes: NoteFile
 
 const minRoundDirections = 3;
 
+/** Writes direction `source`'s files into direction `key` of the same sketch, with the board selector renamed to `key`. */
+export const copyDirectionFiles = (options: { sketchDir: string; source: string; key: string; write: OwnWrite }) => {
+  const { sketchDir, source, key } = options;
+  const ownSelector = new RegExp(`(?<=selector:\\s*['"\`])[\\w-]*-${source}(?=['"\`])`, 'u');
+
+  for (const from of filesOf(join(sketchDir, source))) {
+    const to = join(sketchDir, key, relative(join(sketchDir, source), from));
+
+    if (!from.endsWith('.ts')) {
+      options.write(to, readFileSync(from));
+      continue;
+    }
+
+    const text = readFileSync(from, 'utf8');
+    const selector = ownSelector.exec(text)?.[0];
+    const renamed = selector
+      ? text.replaceAll(
+          new RegExp(`(?<![\\w-])${selector}(?![\\w-])`, 'gu'),
+          `${selector.slice(0, -source.length)}${key}`,
+        )
+      : text;
+    options.write(to, renamed);
+  }
+};
+
 /**
  * Starts the next round from the sketch's open notes: records them as the round's `roundRequest`, adds the round, and
  * adds as many directions as the last round has (at least one per source, at least three when a round note is open), each a copy of a source direction
@@ -613,28 +638,7 @@ export const startRound = (options: {
     key: free[index] as string,
   }));
 
-  for (const { source, key } of added) {
-    const ownSelector = new RegExp(`(?<=selector:\\s*['"\`])[\\w-]*-${source}(?=['"\`])`, 'u');
-
-    for (const from of filesOf(join(sketchDir, source))) {
-      const to = join(sketchDir, key, relative(join(sketchDir, source), from));
-
-      if (!from.endsWith('.ts')) {
-        options.write(to, readFileSync(from));
-        continue;
-      }
-
-      const text = readFileSync(from, 'utf8');
-      const selector = ownSelector.exec(text)?.[0];
-      const renamed = selector
-        ? text.replaceAll(
-            new RegExp(`(?<![\\w-])${selector}(?![\\w-])`, 'gu'),
-            `${selector.slice(0, -source.length)}${key}`,
-          )
-        : text;
-      options.write(to, renamed);
-    }
-  }
+  for (const { source, key } of added) copyDirectionFiles({ sketchDir, source, key, write: options.write });
 
   const picks = roundPicksOf(json);
   const reopensDirections = json.mode === 'work-out' && (options.directions || (!pick && added.length > 1));

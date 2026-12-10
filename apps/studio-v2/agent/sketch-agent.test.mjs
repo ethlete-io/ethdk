@@ -427,6 +427,37 @@ test('create of the first page names what the product still lacks', (t) => {
   assert.doesNotMatch(second, /Still missing in tomflix/u);
 });
 
+test('create of a page names copy and the one-direction case', (t) => {
+  const { project } = copyProject(t);
+  const out = succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'start');
+  assert.match(out, /copy --product tomflix --sketch pages-start --from a --to b,c/u);
+  assert.match(out, /--directions a\./u);
+});
+
+test('copy writes a into empty directions with only the selector renamed and refuses a drawn target', (t) => {
+  const { project, designRoot } = copyProject(t);
+  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'start');
+  const dir = sketchDirOf(designRoot, product, 'pages-start');
+  const fileOf = (key) => join(dir, key, 'direction.component.ts');
+  const drawn = readFileSync(fileOf('a'), 'utf8').replace('template: ``', 'template: `<h1 class="look">Start</h1>`');
+  writeFileSync(fileOf('a'), drawn);
+
+  const emptyFrom = run(project, 'copy', '--product', product, '--sketch', 'pages-start', '--from', 'b', '--to', 'c');
+  assert.equal(emptyFrom.status, 1);
+  assert.match(emptyFrom.stderr, /Direction b of tomflix\/pages-start is empty/u);
+
+  succeeds(project, 'copy', '--product', product, '--sketch', 'pages-start', '--from', 'a', '--to', 'b,c');
+  for (const key of ['b', 'c'])
+    assert.equal(
+      readFileSync(fileOf(key), 'utf8'),
+      drawn.replace('et-variant-tomflix-pages-start-a', `et-variant-tomflix-pages-start-${key}`),
+    );
+
+  const again = run(project, 'copy', '--product', product, '--sketch', 'pages-start', '--from', 'a', '--to', 'c');
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /c of tomflix\/pages-start already drawn/u);
+});
+
 test('the mod-list work and the radius hint share one interaction paragraph in wait', (t) => {
   const { project, designRoot } = copyProject(t);
   const part = 'components/mod-list';
