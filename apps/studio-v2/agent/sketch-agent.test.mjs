@@ -349,6 +349,18 @@ test('create lists the layer and refuses a second open sketch for the same targe
   assert.doesNotMatch(created, /alte-suche/u);
 });
 
+test('create names the unused fonts and where an own font goes', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const fonts = join(designRoot, product, 'assets', 'fonts');
+  mkdirSync(fonts, { recursive: true });
+  for (const file of ['manrope-400-normal.woff2', 'instrument-sans-400-normal.woff2'])
+    writeFileSync(join(fonts, file), 'font');
+
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'fussleiste');
+  assert.match(created, /A bought or own font: put <Family>-<weight>-<style>\.woff2 into \S+\/assets\/fonts/u);
+  assert.match(created, /Unused fonts: Instrument Sans, Manrope \(no merged part or sketch uses them/u);
+});
+
 test('a new sketch names its ready step in create, open and wait --once', (t) => {
   const { project } = copyProject(t);
   const ready = /ready --product tomflix --sketch elements-fussleiste/u;

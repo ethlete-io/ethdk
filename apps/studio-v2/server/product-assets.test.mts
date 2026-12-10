@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { assetRequestOf } from './product-assets-route.mts';
-import { assetTargetOf, productAssetsOf } from './product-assets.mts';
+import { assetTargetOf, productAssetsOf, unusedFontFamiliesOf } from './product-assets.mts';
 
 const withDesignRoot = (run: (designRoot: string) => void) => {
   const designRoot = mkdtempSync(join(tmpdir(), 'product-assets-'));
@@ -62,6 +62,23 @@ test('lists every asset, sub folders included, with the parts and directions tha
     assert.deepEqual(assets[0]?.font, { family: 'Fraunces', weight: 600, style: 'italic' });
     assert.equal(assets[2]?.size, 4);
     assert.match(assets[2]?.url ?? '', /^\/@fs\/.+\/shop\/assets\/logo\.webp\?v=\d+$/u);
+  }));
+
+test('names the font families no part or direction uses', () =>
+  withDesignRoot((designRoot) => {
+    const shop = join(designRoot, 'shop');
+    write(join(shop, 'assets', 'fonts', 'fraunces-600-normal.woff2'), 'font');
+    write(join(shop, 'assets', 'fonts', 'manrope-400-normal.woff2'), 'font');
+    write(join(shop, 'assets', 'fonts', 'manrope-700-normal.woff2'), 'font');
+    write(join(shop, 'assets', 'fonts', 'instrument-sans-400-normal.woff2'), 'font');
+    write(join(shop, 'merged.json'), JSON.stringify({ 'foundations/typography': {} }));
+    write(
+      join(shop, 'foundations', 'typography', 'direction.component.ts'),
+      "const styles = `--et-font-family-heading: 'Fraunces', serif;`;",
+    );
+
+    assert.deepEqual(unusedFontFamiliesOf(designRoot, 'shop'), ['Instrument Sans', 'Manrope']);
+    assert.deepEqual(unusedFontFamiliesOf(designRoot, 'none'), []);
   }));
 
 test('a product without an assets folder has no assets', () =>

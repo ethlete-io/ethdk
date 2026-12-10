@@ -58,6 +58,7 @@ import {
   unusedRestylesOf,
   withoutRestyles,
 } from '../server/element-copies.mts';
+import { unusedFontFamiliesOf } from '../server/product-assets.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import {
   recordReportedMerges,
@@ -809,8 +810,27 @@ function printWebFonts(designRoot, product) {
   console.log(
     `Web fonts: ${families.length ? `${families.join(', ')} (use them by family name in font-family)` : 'none'}. ` +
       `A new font: node ${scriptPath} font --product ${product} --family "<Family>" [--weights 400,700] [--styles normal,italic] ` +
-      'fetches an open-licence (OFL, Apache, MIT) Fontsource font into the product; never download one yourself.',
+      'fetches an open-licence (OFL, Apache, MIT) Fontsource font into the product; never download one yourself. ' +
+      `A bought or own font: put <Family>-<weight>-<style>.woff2 into ${join(productDir, 'assets', 'fonts')} ` +
+      "or add it on Studio's assets board.",
   );
+  printUnusedFonts(designRoot, product);
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} [except]
+ */
+function printUnusedFonts(designRoot, product, except) {
+  const unused = unusedFontFamiliesOf(designRoot, product).filter(
+    (family) => family.toLowerCase() !== except?.toLowerCase(),
+  );
+  if (unused.length)
+    console.log(
+      `Unused fonts: ${unused.join(', ')} (no merged part or sketch uses them: ` +
+        `delete their files from ${join(designRoot, product, 'assets', 'fonts')}).`,
+    );
 }
 
 /**
@@ -3420,6 +3440,7 @@ async function main(argv) {
       });
       for (const file of written) console.log(`Wrote ${file}`);
       console.log(`Web fonts: ${fontFamiliesOf(productDir).join(', ')} (use them by family name in font-family).`);
+      printUnusedFonts(options.designRoot, flags.product ?? '', family);
       break;
     }
     case 'copy':

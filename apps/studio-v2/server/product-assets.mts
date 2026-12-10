@@ -116,6 +116,14 @@ export const productAssetsOf = (designRoot: string, product: string): ProductAss
   });
 };
 
+/** The font families in `assets/fonts` whose files no merged part or sketch direction uses, sorted. */
+export const unusedFontFamiliesOf = (designRoot: string, product: string) => {
+  const fonts = productAssetsOf(designRoot, product).filter(({ font }) => font !== null);
+  const used = new Set(fonts.filter(({ users }) => users.length).map(({ font }) => font?.family));
+
+  return [...new Set(fonts.map(({ font }) => font?.family ?? ''))].filter((family) => !used.has(family)).sort();
+};
+
 /** The absolute file an upload to `assets/<path>` writes; null when the path is empty, absolute or leaves the folder. */
 export const assetTargetOf = (assetsDir: string, path: string) => {
   if (!path || isAbsolute(path) || path.includes('\\') || path.includes('\0')) return null;
