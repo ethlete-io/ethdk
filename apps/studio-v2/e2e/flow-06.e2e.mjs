@@ -61,6 +61,15 @@ import { FilmCard } from '@design/${part}';
 export default class FilmPage {}
 `;
 
+const seedSdk = (project) => {
+  const sdk = join(project, 'node_modules', '@ethlete', 'components');
+  const entry = './fesm2022/ethlete-components.mjs';
+  writeFileSync(join(project, 'package.json'), '{}');
+  mkdirSync(join(sdk, 'fesm2022'), { recursive: true });
+  writeFileSync(join(sdk, 'package.json'), JSON.stringify({ exports: { '.': entry } }));
+  writeFileSync(join(sdk, entry), 'export const provideIconOverrides = () => [];');
+};
+
 const seed = (designRoot, project, { withPage = false, withHiddenPage = false } = {}) => {
   const contentsHost = withHiddenPage;
   const merged = {};
@@ -106,10 +115,7 @@ export default class HostBoard {
     join(designRoot, 'config.json'),
     JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }),
   );
-  const sdk = join(project, 'node_modules', '@ethlete', 'components');
-  mkdirSync(join(sdk, 'fesm2022'), { recursive: true });
-  writeFileSync(join(sdk, 'package.json'), '{}');
-  writeFileSync(join(sdk, 'fesm2022', 'ethlete-components.mjs'), '');
+  seedSdk(project);
 };
 
 const seedUnsizedUsers = (designRoot, project) => {
@@ -134,10 +140,7 @@ export default class RatingBoard {}
     join(designRoot, 'config.json'),
     JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }),
   );
-  const sdk = join(project, 'node_modules', '@ethlete', 'components');
-  mkdirSync(join(sdk, 'fesm2022'), { recursive: true });
-  writeFileSync(join(sdk, 'package.json'), '{}');
-  writeFileSync(join(sdk, 'fesm2022', 'ethlete-components.mjs'), '');
+  seedSdk(project);
   execFileSync(process.execPath, [fileURLToPath(new URL('./flow-04-seed.mjs', import.meta.url)), project], {
     cwd: project,
   });

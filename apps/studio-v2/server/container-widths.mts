@@ -102,23 +102,22 @@ const measureIn = async (
 
     for (const user of users) {
       const selector = selectors.get(user);
-      const frame = page.locator(`[data-sk-frame][data-sk-sketch="${product}:${user}"]`).first();
+      const frame = page.locator(`[data-part-user] [data-sk-frame][data-sk-sketch="${product}:${user}"]`).first();
       const rendered =
         selector &&
-        (await frame
-          .locator('[data-direction-root] > :not(style), [role="alert"], :scope > p')
-          .first()
-          .waitFor({ timeout: RENDER_TIMEOUT })
+        (await page
+          .getByRole('button', { name: user, exact: true })
+          .and(page.locator('button[data-part-user-open]'))
+          .click({ timeout: RENDER_TIMEOUT })
+          .then(() =>
+            frame
+              .locator('[data-direction-root] > :not(style), [role="alert"], :scope > p:not([data-cell-loading])')
+              .first()
+              .waitFor({ state: 'attached', timeout: RENDER_TIMEOUT }),
+          )
+          .then(() => frame.locator(`[data-direction-root] ${selector}`).first().waitFor({ timeout: CHILD_TIMEOUT }))
           .then(
-            () =>
-              frame
-                .locator(`[data-direction-root] ${selector}`)
-                .first()
-                .waitFor({ timeout: CHILD_TIMEOUT })
-                .then(
-                  () => true,
-                  () => false,
-                ),
+            () => true,
             () => false,
           ));
       if (!rendered) {
