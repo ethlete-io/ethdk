@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite';
-import { mergedPartUsersOf } from './merged-parts.mts';
+import { mergedPartUsersOf, partsInPageOrderOf } from './merged-parts.mts';
 import { designRootOf } from './sketch-actions.mts';
 
 const isIdentifier = (value: string) => /^[\w.-]+$/u.test(value) && value !== '.' && value !== '..';
@@ -23,7 +23,8 @@ export const mergedPartUsersRoute = (projectRoot: string): Plugin => ({
       }
 
       const users = mergedPartUsersOf(designRoot, product).get(part) ?? [];
-      res.end(JSON.stringify({ product, part, users }));
+      const uses = partsInPageOrderOf(designRoot, product, part);
+      res.end(JSON.stringify({ product, part, users, uses }));
     });
   },
 });

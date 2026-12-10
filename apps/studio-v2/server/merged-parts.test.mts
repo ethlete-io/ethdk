@@ -14,6 +14,7 @@ import {
   mergedPartUsersOf,
   mergedPartsOf,
   partParentsOf,
+  partsInPageOrderOf,
   sketchPartPathsOf,
   withSketchPartTags,
 } from './merged-parts.mts';
@@ -309,4 +310,35 @@ test('a derived parent that leads back to the part is dropped', () => {
   );
 
   assert.deepEqual(Object.fromEntries(parents), { 'elements/a': null, 'elements/b': 'elements/a' });
+});
+
+test('lists the parts a page imports in the order their tags first appear in it', (context) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-page-order-'));
+  context.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const files = {
+    'components/rating-badge':
+      "@Component({ selector: 'et-tomflix-rating-badge', template: '' })\nexport class RatingBadge {}\n" +
+      "@Component({ selector: 'et-board', template: '' })\nexport default class Board {}",
+    'components/genre-chip':
+      "@Component({ selector: 'et-tomflix-genre-chip', template: '' })\nexport class GenreChip {}",
+    'foundations/logo': "@Component({ selector: 'et-tomflix-logo', template: '' })\nexport class Logo {}",
+    'pages/catalog': [
+      "import { RatingBadge } from '@design/components/rating-badge';",
+      "import { GenreChip } from '@design/components/genre-chip';",
+      "import { Logo } from '@design/foundations/logo';",
+      "import type { Score } from '@design/components/score';",
+      "@Component({ selector: 'et-page', template: `<et-board-x /><et-tomflix-genre-chip /><et-tomflix-rating-badge />` })",
+      'export class Page {}',
+    ].join('\n'),
+  };
+  for (const [part, source] of Object.entries(files)) {
+    mkdirSync(join(designRoot, 'tomflix', part), { recursive: true });
+    writeFileSync(join(designRoot, 'tomflix', part, 'direction.component.ts'), source);
+  }
+
+  assert.deepEqual(partsInPageOrderOf(designRoot, 'tomflix', 'pages/catalog'), [
+    'components/genre-chip',
+    'components/rating-badge',
+    'foundations/logo',
+  ]);
 });

@@ -203,30 +203,61 @@ export const mergedPartUsersOf = (designRoot: string, product: string): Map<stri
   for (const { part, file } of parts) {
     if (!existsSync(file)) continue;
 
-    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
-    const importedParts = new Set<string>();
-
-    for (const statement of source.statements) {
-      if (
-        !ts.isImportDeclaration(statement) ||
-        !ts.isStringLiteral(statement.moduleSpecifier) ||
-        !hasValueImport(statement.importClause)
-      )
-        continue;
-
-      const match = PART_IMPORT.exec(statement.moduleSpecifier.text);
-
-      if (!match) continue;
-
-      const importedPart = `${match[1]}/${match[2]}`;
-
-      if (importedPart !== part) importedParts.add(importedPart);
-    }
-
-    for (const importedPart of importedParts) usersByPart.get(importedPart)?.push(part);
+    for (const importedPart of importedPartsOf(readFileSync(file, 'utf8'), part))
+      usersByPart.get(importedPart)?.push(part);
   }
 
   return usersByPart;
+};
+
+const importedPartsOf = (code: string, part: string) => {
+  const source = ts.createSourceFile('direction.component.ts', code, ts.ScriptTarget.Latest);
+  const importedParts = new Set<string>();
+
+  for (const statement of source.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      !hasValueImport(statement.importClause)
+    )
+      continue;
+
+    const match = PART_IMPORT.exec(statement.moduleSpecifier.text);
+    const importedPart = match ? `${match[1]}/${match[2]}` : part;
+
+    if (importedPart !== part) importedParts.add(importedPart);
+  }
+
+  return [...importedParts];
+};
+
+/**
+ * The merged parts `part` imports a value from, in the order their tags first appear in its source; a part whose tag
+ * never appears keeps its import order after the others.
+ */
+export const partsInPageOrderOf = (designRoot: string, product: string, part: string) => {
+  const file = join(designRoot, product, part, PART_ENTRY);
+  if (!existsSync(file)) return [];
+
+  const code = readFileSync(file, 'utf8');
+  const firstTagAt = (used: string) => {
+    const usedFile = join(designRoot, product, used, PART_ENTRY);
+    const selectors = existsSync(usedFile)
+      ? exportsOf(readFileSync(usedFile, 'utf8'), 'Board').flatMap(({ isDefault, selector }) =>
+          !isDefault && selector ? [selector] : [],
+        )
+      : [];
+    const found = selectors
+      .map((selector) => code.search(new RegExp(`<${escaped(selector)}(?![\\w-])`, 'u')))
+      .filter((index) => index >= 0);
+
+    return found.length ? Math.min(...found) : Infinity;
+  };
+
+  return importedPartsOf(code, part)
+    .map((used) => ({ used, at: firstTagAt(used) }))
+    .sort((first, second) => (first.at === second.at ? 0 : first.at < second.at ? -1 : 1))
+    .map(({ used }) => used);
 };
 
 /**

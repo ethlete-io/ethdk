@@ -22,6 +22,7 @@ import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteOutcome } from './notes/note-outcome';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { PartCaseNoteBody, PartCasesReply, PartCatalogueReply, PartTheme } from './part-cases.types';
+import { PageViewComponent } from './page-view.component';
 import { PartMatrixComponent } from './part-matrix.component';
 import { ProgressLineComponent } from './progress/progress-line.component';
 import { ScopeGridComponent } from './scope-grid.component';
@@ -106,6 +107,7 @@ const nestedOf = (sketches: SketchSummary[], parts: PartSummary[]): TreeEntry[] 
 };
 
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
+const isPage = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('pages/');
 
 /** The picked direction and each direction it was copied from, back to the first round. */
 const pickedLineOf = (sketch: SketchSummary) => {
@@ -146,7 +148,7 @@ type StudioSketch = SketchSummary & { rebuildUsers?: UserChangePair[] };
 
 type NoteBody = { text: string; round?: string; direction?: string; point?: NotePoint | null; width?: string | null };
 
-type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] };
+type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[]; uses?: string[] };
 
 @Component({
   selector: 'et-studio-v2-root',
@@ -629,6 +631,17 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 {{ actionHint() }}
               </p>
             }
+            @if (pageView(); as view) {
+              <et-page-view
+                [page]="view.part.part"
+                [direction]="view.direction"
+                [cases]="view.cases"
+                [productWidths]="view.part.widths"
+                [uses]="view.uses"
+                (save)="view.cases && writeCaseNote(view.cases, $event)"
+                (openPart)="select(view.part.product + ':' + $event)"
+              />
+            }
             @if (matrix(); as view) {
               <et-part-matrix
                 [matrix]="view.data"
@@ -718,6 +731,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
     DiscardDialogComponent,
     SdkCheckoutsComponent,
     NoteBoxComponent,
+    PageViewComponent,
     PartMatrixComponent,
     ProgressLineComponent,
     ScopeGridComponent,
@@ -863,14 +877,16 @@ export class AppComponent {
     const part = this.selectedPart();
     const data = this.selectedPartCases();
 
-    return part && data?.cases.length ? { data, direction: partDirectionOf(part) } : null;
+    return part && !isPage(part) && data?.cases.length ? { data, direction: partDirectionOf(part) } : null;
   });
+
+  private casesKnown = computed(() => this.selectedPartCases() !== undefined || this.partCases.status() === 'error');
 
   protected partNotes = computed(() => {
     const part = this.selectedPart();
     if (!part || !this.designParts().includes(part)) return null;
 
-    const cellNotes = new Set(this.matrix()?.data.notes.map(({ note }) => note.id));
+    const cellNotes = new Set(this.selectedPartCases()?.notes.map(({ note }) => note.id));
 
     return part.notes.filter(({ id }) => !cellNotes.has(id));
   });
@@ -884,6 +900,16 @@ export class AppComponent {
   });
 
   private partUsers = httpResource<PartUsersReply>(() => this.partUsersUrl());
+
+  protected pageView = computed(() => {
+    const part = this.selectedPart();
+    if (!part || !isPage(part) || !this.casesKnown()) return null;
+
+    const reply = this.partUsers.hasValue() ? this.partUsers.value() : null;
+    const uses = reply?.product === part.product && reply.part === part.part ? (reply.uses ?? []) : [];
+
+    return { part, direction: partDirectionOf(part), cases: this.selectedPartCases() ?? null, uses };
+  });
 
   private selectedPartUsers = computed(() => {
     const part = this.selectedPart();
@@ -925,9 +951,7 @@ export class AppComponent {
   protected standalonePartDirection = computed(() => {
     const part = this.selectedPart();
 
-    const casesKnown = this.selectedPartCases() !== undefined || this.partCases.status() === 'error';
-
-    return part && casesKnown && !this.matrix() && this.selectedPartUsers()?.length === 0
+    return part && !isPage(part) && this.casesKnown() && !this.matrix() && this.selectedPartUsers()?.length === 0
       ? partDirectionOf(part)
       : null;
   });

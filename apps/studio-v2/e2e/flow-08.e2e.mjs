@@ -11,14 +11,14 @@ import { pageDrawingsOf } from '../server/page-drawings.mts';
 import { designRootOf, readJson } from '../server/sketch-actions.mts';
 
 const leavesFirstCase = 'a sub-sketch under the open page change merges first, alone';
-const matrixWidthsCase = 'the merged page matrix draws each column in its product width';
+const pageViewCase = 'a merged page shows one live page at a picked width and state, and the parts it is made of';
 const fanCase = 'a page change work-out fans one axis, the product width by default';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![leavesFirstCase, matrixWidthsCase, fanCase].includes(values.case))
+if (values.case && ![leavesFirstCase, pageViewCase, fanCase].includes(values.case))
   throw new Error(`Unknown Flow 08 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 const presets = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
-const matrixCells = {
+const pageCases = {
   phone: ['start-phone', 'empty-phone', 'filter-open-phone'],
   desktop: ['many-films-desktop', 'error-desktop', 'loading-desktop'],
 };
@@ -132,7 +132,7 @@ const asTom = async (route, body) => {
   return { status: response.status, ...(await response.json()) };
 };
 
-const playMatrixWidths = async (base) => {
+const playPageView = async (base) => {
   const browser = await chromium.launch();
   try {
     const tab = await browser.newPage({ viewport: { width: 2600, height: 1200 }, locale: 'de-DE' });
@@ -140,60 +140,68 @@ const playMatrixWidths = async (base) => {
     tab.on('pageerror', (error) => errors.push(String(error)));
     await tab.goto(base);
     await tab.locator(`nav button[aria-label^="${page} · "]`).click();
-    const matrix = tab.locator('[data-part-matrix]');
-    const start = matrix.getByRole('row').filter({ has: tab.getByRole('rowheader', { name: 'start', exact: true }) });
-    const phone = start.getByRole('cell').nth(0).locator('[data-sk-frame]');
-    const desktop = start.getByRole('cell').nth(1).locator('[data-sk-frame]');
-    await phone.locator('[data-direction-root] main').waitFor();
-    await expect(desktop, 'the phone-only start case renders a desktop frame').toHaveCount(1);
-    await desktop.locator('[data-direction-root] main').waitFor();
-    assert.equal(Math.round((await desktop.boundingBox())?.width ?? 0), presets.desktop.width);
-    assert.equal(
-      (await start.getByRole('cell').nth(1).locator('[data-sk-head-name]').textContent())?.trim(),
-      'start',
-      'the desktop cell names the state, not the phone case it reuses',
+    const cell = tab.locator('[data-page-cell]');
+    const frame = cell.locator('[data-sk-frame]');
+    await frame.locator('[data-direction-root] main').waitFor();
+    await expect(tab.locator('[data-part-matrix]'), 'a page shows no case matrix').toHaveCount(0);
+    await expect(tab.locator('main [data-direction-root]'), 'a page renders one live page').toHaveCount(1);
+    assert.equal(Math.round((await frame.boundingBox())?.width ?? 0), presets.desktop.width, 'the widest width first');
+    await expect(tab.locator('[data-page-state] option')).toHaveText(
+      Object.values(pageCases)
+        .flat()
+        .map((id) => id.replace(/-(phone|desktop)$/u, '')),
     );
-    assert.equal(
-      await desktop.locator('[data-direction-root] main').textContent(),
-      await phone.locator('[data-direction-root] main').textContent(),
-    );
-    for (const [index, [column, ids]] of Object.entries(matrixCells).entries()) {
-      const { width, height } = presets[column];
-      for (const id of ids) {
-        const frame = matrix.locator(`td:nth-of-type(${index + 1}) [data-part-case="${id}"] [data-sk-frame]`);
-        await frame.locator('[data-direction-root] main').waitFor();
-        const box = await frame.boundingBox();
-        assert.equal(Math.round(box?.width ?? 0), width, `${id}: the ${column} cell is ${width} px wide`);
-        const line = await frame.locator('[data-screen-end]').evaluate((element) => element.offsetTop);
-        assert.ok(Math.abs(line - height) <= 1, `${id}: the screen end sits at ${height}, got ${line}`);
-        if (column !== 'phone' || id === 'empty-phone') continue;
-        const badgeLines = await frame.locator('[data-direction-root] .badge').evaluateAll((badges) =>
-          badges.map((badge) => {
-            const texts = document.createTreeWalker(badge, NodeFilter.SHOW_TEXT);
-            const rects = [];
-            while (texts.nextNode()) {
-              const range = document.createRange();
-              range.selectNodeContents(texts.currentNode);
-              rects.push(...[...range.getClientRects()].filter(({ height }) => height > 0));
-            }
-            rects.sort((a, b) => a.top - b.top);
-            let lines = 0;
-            let bottom = -Infinity;
-            for (const rect of rects) {
-              if (rect.top >= bottom - 1) lines += 1;
-              bottom = Math.max(bottom, rect.bottom);
-            }
-            return lines;
-          }),
-        );
-        assert.ok(
-          badgeLines.length > 0 && badgeLines.every((lines) => lines === 1),
-          `${id}: every rating badge stays on one line, got ${JSON.stringify(badgeLines)}`,
-        );
-      }
+    await expect(tab.locator('[data-page-use]')).toHaveText(['components/genre-chip', 'components/rating-badge']);
+
+    await tab.locator(`[data-page-width="${presets.phone.width}"]`).click();
+    await expect(cell).toHaveAttribute('data-width', String(presets.phone.width));
+    for (const id of pageCases.phone) {
+      await tab.locator('[data-page-state]').selectOption(id.replace(/-phone$/u, ''));
+      await expect(cell).toHaveAttribute('data-part-case', id);
+      await frame.locator('[data-direction-root] main').waitFor();
+      const box = await frame.boundingBox();
+      assert.equal(Math.round(box?.width ?? 0), presets.phone.width, `${id}: the phone page is 390 px wide`);
+      const line = await frame.locator('[data-screen-end]').evaluate((element) => element.offsetTop);
+      assert.ok(
+        Math.abs(line - presets.phone.height) <= 1,
+        `${id}: the screen end sits at ${presets.phone.height}, got ${line}`,
+      );
+      if (id === 'empty-phone') continue;
+      const badgeLines = await frame.locator('[data-direction-root] .badge').evaluateAll((badges) =>
+        badges.map((badge) => {
+          const texts = document.createTreeWalker(badge, NodeFilter.SHOW_TEXT);
+          const rects = [];
+          while (texts.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(texts.currentNode);
+            rects.push(...[...range.getClientRects()].filter(({ height }) => height > 0));
+          }
+          rects.sort((a, b) => a.top - b.top);
+          let lines = 0;
+          let bottom = -Infinity;
+          for (const rect of rects) {
+            if (rect.top >= bottom - 1) lines += 1;
+            bottom = Math.max(bottom, rect.bottom);
+          }
+          return lines;
+        }),
+      );
+      assert.ok(
+        badgeLines.length > 0 && badgeLines.every((lines) => lines === 1),
+        `${id}: every rating badge stays on one line, got ${JSON.stringify(badgeLines)}`,
+      );
     }
+
+    await tab.locator('[data-page-state]').selectOption('error');
+    await expect(frame.locator('[data-direction-root] main')).toContainText('Die Filme konnten nicht geladen werden.');
+    await tab.locator('[data-page-width="free"]').click();
+    await tab.locator('[data-free-width-value]').filter({ hasText: '1024 px' }).waitFor();
+    await expect(cell).toHaveAttribute('data-width', '1024');
+    await frame.locator('[data-direction-root] main').waitFor();
+    assert.equal(Math.round((await frame.boundingBox())?.width ?? 0), 1024, 'the free width starts at 1024 px');
+    await expect(tab.locator('main [data-direction-root]')).toHaveCount(1);
     assert.deepEqual(errors, []);
-    console.log(`PASS ${matrixWidthsCase}`);
+    console.log(`PASS ${pageViewCase}`);
   } finally {
     await browser.close();
   }
@@ -313,7 +321,7 @@ try {
   });
   await server.listen();
 
-  if (runs(matrixWidthsCase)) await playMatrixWidths(`http://127.0.0.1:${port}/`);
+  if (runs(pageViewCase)) await playPageView(`http://127.0.0.1:${port}/`);
   if (runs(leavesFirstCase)) {
     const noted = await asTom('/api/part-note', { part: page, text: 'Das muss lesbar werden' });
     assert.ok(noted.ok, `Tom's note on ${page}: ${JSON.stringify(noted)}`);
