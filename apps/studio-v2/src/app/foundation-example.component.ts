@@ -16,6 +16,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
+import { DomSanitizer } from '@angular/platform-browser';
 import { BANNER_TYPES, BannerComponent, ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import {
   injectColorThemes,
@@ -31,13 +32,14 @@ import { clampedRadiusLabel, spacingExampleStepsOf, spacingMeasureLabel } from '
 import { ownThemeEntryOf } from './foundation-board.component';
 import { PartSummary } from './sketch.types';
 
-export type FoundationExampleKind = 'colours' | 'scale' | 'type';
+export type FoundationExampleKind = 'colours' | 'scale' | 'type' | 'icons';
 
 export type FoundationDirectionExample = {
   kind: FoundationExampleKind;
   scale: Record<string, string>;
   ownScale: Record<string, string>;
   themes: DirectionThemes | null;
+  icons?: { name: string; data: string }[];
 };
 
 /** The example cards a merged foundations part gets, from the tokens it declares itself. */
@@ -304,6 +306,27 @@ export class FoundationScaleExampleComponent {
             />
           </section>
         }
+        @if (iconExample(); as icons) {
+          <section
+            [class]="scope.defaultSurface.className"
+            class="w-lg max-w-full bg-et-surface-background p-space-4 text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+            data-foundation-example
+            data-foundation-icons
+          >
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-space-3">
+              @for (icon of icons; track icon.name) {
+                <figure [attr.data-icon]="icon.name" class="m-0 flex min-w-0 flex-col items-center gap-space-1">
+                  <span [style.width.px]="24" [style.height.px]="24" [innerHTML]="icon.html" class="flex"></span>
+                  <figcaption
+                    class="max-w-full text-center font-code text-ui-xs wrap-break-word text-et-surface-text-muted"
+                  >
+                    {{ icon.name }}
+                  </figcaption>
+                </figure>
+              }
+            </div>
+          </section>
+        }
         @for (surface of scope.surfaces; track surface.name) {
           @for (kind of themedKinds(); track kind) {
             <section
@@ -330,6 +353,7 @@ export class FoundationExampleComponent {
   private renderer = injectRenderer();
   private nonce = inject(CSP_NONCE, { optional: true });
   private studioColors = injectColorThemes();
+  private sanitizer = inject(DomSanitizer);
   public part = input<PartSummary | null>(null);
   public direction = input<FoundationDirectionExample | null>(null);
 
@@ -349,7 +373,14 @@ export class FoundationExampleComponent {
   protected scaleExample = computed(() =>
     this.kinds().includes('scale') ? (this.direction()?.ownScale ?? this.part()?.ownScale ?? {}) : null,
   );
-  protected themedKinds = computed(() => this.kinds().filter((kind) => kind !== 'scale'));
+  protected themedKinds = computed(() => this.kinds().filter((kind) => kind !== 'scale' && kind !== 'icons'));
+  protected iconExample = computed(() => {
+    const icons = this.kinds().includes('icons') ? (this.direction()?.icons ?? []) : [];
+
+    return icons.length
+      ? icons.map((icon) => ({ name: icon.name, html: this.sanitizer.bypassSecurityTrustHtml(icon.data) }))
+      : null;
+  });
 
   private partThemes = resource({
     params: () => (this.kinds().length ? this.part()?.themes : undefined),

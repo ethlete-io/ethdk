@@ -12,7 +12,7 @@ import {
 } from './product-sdk';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { bindSwitchValues, componentTypesOf } from './hosted-switches';
-import { iconNamesOf } from './own-part';
+import { iconNamesOf, iconsOf } from './own-part';
 import { StateTarget, withStateSwitch } from './state-target';
 import { NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
 import { NEUTRAL_INK_THEME } from '../themes';
@@ -154,6 +154,7 @@ export const loadDirection = (
       switchTypes: switchTypes as Type<unknown>[] | null,
       ownType: own.default as Type<unknown>,
       ownIcons: host || params.everyInstance ? iconNamesOf(own) : [],
+      icons: iconsOf(own),
       injector: themes ? directionThemeInjector(themes, baseInjector) : baseInjector,
     };
   });

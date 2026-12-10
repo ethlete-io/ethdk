@@ -124,6 +124,7 @@ const FOUNDATION_EXAMPLE_KINDS: Readonly<Partial<Record<string, FoundationExampl
   'foundations/radius': 'scale',
   'foundations/colors': 'colours',
   'foundations/typography': 'type',
+  'foundations/icons': 'icons',
 };
 
 const FOUNDATION_OWN_VAR_PREFIX: Readonly<Partial<Record<string, string>>> = {
@@ -227,6 +228,7 @@ const FOUNDATION_EXAMPLE_VARS = [
     </div>
     <div
       #screen
+      [class.hidden]="examplesOnly()"
       [class.overflow-clip]="cropPending() || (fits() && (scaledView()?.scale ?? 1) < 1)"
       [style.visibility]="cropPending() ? 'hidden' : null"
       [style.width.px]="scaledView()?.outerWidth"
@@ -593,6 +595,7 @@ export class DirectionCellComponent {
 
     return part ? FOUNDATION_EXAMPLE_KINDS[part] : null;
   });
+  protected examplesOnly = computed(() => this.foundationExampleKind() === 'icons');
   private foundationBoard = signal<HTMLElement | null>(null);
   protected foundationExample = computed<FoundationDirectionExample | null>(() => {
     const kind = this.foundationExampleKind();
@@ -601,6 +604,8 @@ export class DirectionCellComponent {
     const board = this.foundationBoard();
     const loaded = this.loaded();
 
+    if (loaded && kind === 'icons')
+      return { kind, scale: {}, ownScale: {}, themes: loaded.themes, icons: loaded.icons };
     if (!board || !loaded) return null;
 
     this.scopeMutations();
@@ -614,7 +619,7 @@ export class DirectionCellComponent {
       Object.entries(scale).filter(([name]) => ownPrefix !== undefined && name.startsWith(ownPrefix)),
     );
 
-    return { kind, scale, ownScale, themes: loaded.themes };
+    return { kind, scale, ownScale, themes: loaded.themes, icons: loaded.icons };
   });
   private switches = computed(() => this.loaded()?.switches ?? null);
   private switchSource = computed(() => ({
@@ -668,7 +673,7 @@ export class DirectionCellComponent {
       const themeClasses = this.themeClasses();
       const exampleKind = this.foundationExampleKind();
 
-      if (!scope || !loaded) return;
+      if (!scope || !loaded || this.examplesOnly()) return;
 
       const created = untracked(() => this.create(scope, { ...loaded, values }));
       for (const name of themeClasses) if (created) this.renderer.addClass(created.location.nativeElement, name);

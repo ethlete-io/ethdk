@@ -9,17 +9,19 @@ export const ownPartSelectorOf = (types: Type<unknown>[], icons: string[]) =>
     .filter(Boolean)
     .join(',');
 
-export const iconNamesOf = (module: Record<string, unknown>) => [
-  ...new Set(
+export const iconsOf = (module: Record<string, unknown>) => [
+  ...new Map(
     Object.values(module)
       .flatMap((value) => (Array.isArray(value) ? value : [value]))
       .filter(
         (value): value is { name: string; data: string } =>
           !!value && typeof value === 'object' && typeof value.name === 'string' && typeof value.data === 'string',
       )
-      .map(({ name }) => name),
-  ),
+      .map((icon) => [icon.name, { name: icon.name, data: icon.data }] as const),
+  ).values(),
 ];
+
+export const iconNamesOf = (module: Record<string, unknown>) => iconsOf(module).map(({ name }) => name);
 
 /**
  * The boxes, relative to `frame`, of the outermost elements under `root` that match `selector`; an icon counts as
