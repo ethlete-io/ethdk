@@ -59,7 +59,8 @@ import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { cropBoxOf, OwnPartBox } from './crop-box.mjs';
 import { layoutHintOf } from './layout-hint.mjs';
-import { dimPathOf, frameScaleOf, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
+import { caseTargetOf, drawingChildrenOf } from './change/case-interaction';
+import { dimPathOf, elementBoxOf, frameScaleOf, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
@@ -237,8 +238,8 @@ const FOUNDATION_EXAMPLE_VARS = [
       class="self-start"
     >
       <div
-        [style.padding.px]="cropBox() ? CROP_MARGIN : null"
-        [style.background-color]="cropBox() ? ownPart()[0]?.backdrop : null"
+        [style.padding.px]="cropBox() && !cropTarget() ? CROP_MARGIN : null"
+        [style.background-color]="cropBox() ? cropSource()?.backdrop : null"
         [style.scale]="scaledView()?.scale"
         [class.origin-top-left]="scaledView()"
         class="w-max"
@@ -423,6 +424,8 @@ export class DirectionCellComponent {
   public headless = input(false, { transform: booleanAttribute });
   /** Marks the direction inside its host and shows only its slot with a margin, not the whole host. */
   public crop = input(false, { transform: booleanAttribute });
+  /** Shows only the drawing child at this path, unscaled when it fits, with a margin; wins over `crop`. */
+  public cropTarget = input<readonly number[] | null>(null);
   public discarded = input<{ name: string }[]>([]);
   /** Switch values a parent row sets for several cells at once; the cell then shows no switches of its own. */
   public sharedValues = input<SwitchValues | null>(null);
@@ -470,12 +473,33 @@ export class DirectionCellComponent {
   private measuredFrameSize = signal<ResizeObserverSize | null>(null);
   protected fits = computed(() => this.fitToRow() || this.fitToStage());
   protected readonly CROP_MARGIN = CROP_MARGIN;
-  protected cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart()) : null));
+  private targetBox = signal<OwnPartBox | null>(null);
+  protected cropSource = computed(() => {
+    const target = this.targetBox();
+    if (this.cropTarget())
+      return (
+        target && {
+          ...target,
+          x: target.x - CROP_MARGIN,
+          y: target.y - CROP_MARGIN,
+          width: target.width + 2 * CROP_MARGIN,
+          height: target.height + 2 * CROP_MARGIN,
+        }
+      );
+
+    return this.crop() ? (this.ownPart()[0] ?? null) : null;
+  });
+  protected cropBox = computed(() => {
+    const source = this.cropSource();
+
+    return source ? cropBoxOf([source]) : null;
+  });
   protected scaledView = computed(() => {
     const box = this.cropBox();
     const frame = this.measuredFrameSize();
-    const width = box ? box.width + 2 * CROP_MARGIN : frame?.inlineSize;
-    const height = box ? box.height + 2 * CROP_MARGIN : frame?.blockSize;
+    const padding = this.cropTarget() ? 0 : 2 * CROP_MARGIN;
+    const width = box ? box.width + padding : frame?.inlineSize;
+    const height = box ? box.height + padding : frame?.blockSize;
     if (!width || height === undefined) return null;
 
     const stage = this.stageWidth() ?? width;
@@ -557,7 +581,9 @@ export class DirectionCellComponent {
       : String(error);
   });
 
-  protected cropPending = computed(() => this.crop() && !this.cropBox() && !this.loadError() && !this.renderError());
+  protected cropPending = computed(
+    () => (this.crop() || !!this.cropTarget()) && !this.cropBox() && !this.loadError() && !this.renderError(),
+  );
 
   private loaded = computed(() => (this.component.hasValue() ? this.component.value() : null));
   private foundationExampleKind = computed(() => {
@@ -764,6 +790,24 @@ export class DirectionCellComponent {
       const request = requestAnimationFrame(() => {
         this.ownPart.set(ownPartBoxesOf({ root: scope, frame }, selector));
         this.ownPartMeasured.set(true);
+      });
+
+      onCleanup(() => cancelAnimationFrame(request));
+    });
+
+    effect((onCleanup) => {
+      const scope = this.themeScope()?.nativeElement;
+      const frame = this.frame()?.nativeElement;
+      const path = this.cropTarget();
+      if (!scope || !frame || !path) return untracked(() => this.targetBox.set(null));
+
+      this.scopeResizes();
+      this.scopeMutations();
+
+      const request = requestAnimationFrame(() => {
+        const root = drawingChildrenOf(scope)[0];
+        const target = root && caseTargetOf(root, path)?.target;
+        this.targetBox.set(target ? elementBoxOf({ root: scope, frame, element: target }) : null);
       });
 
       onCleanup(() => cancelAnimationFrame(request));

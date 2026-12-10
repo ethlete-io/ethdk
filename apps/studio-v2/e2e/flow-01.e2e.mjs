@@ -1242,6 +1242,25 @@ export default class SiteHeader {}
       JSON.stringify(styles) === JSON.stringify(expected.map((value) => ['Werkstatt', value])),
       `site-header: ${state} shows the measured vorher/nachher styles on Werkstatt (${JSON.stringify(styles)})`,
     );
+    const crops = await links.evaluateAll((elements) =>
+      elements.map((element) => {
+        const crop = element.closest('[data-part-crop]')?.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+
+        return (
+          !!crop &&
+          Math.abs(box.width - element.offsetWidth) < 0.5 &&
+          box.left >= crop.left &&
+          box.right <= crop.right &&
+          box.top >= crop.top &&
+          box.bottom <= crop.bottom
+        );
+      }),
+    );
+    expect(
+      crops.length === 2 && crops.every(Boolean),
+      `site-header: ${state} draws Werkstatt unscaled inside a crop (${crops.join()})`,
+    );
   }
   if (shots) await view.screenshot({ path: `${shots}-site-header.png` });
 };

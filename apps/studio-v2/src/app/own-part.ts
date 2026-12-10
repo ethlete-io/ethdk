@@ -30,8 +30,6 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
 
   if (!selector) return boxes;
 
-  const frameBox = frame.getBoundingClientRect();
-  const scale = frameScaleOf(frame, frameBox);
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
   for (let node = walker.nextNode(); node;) {
@@ -43,21 +41,40 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
     }
 
     const label = element.matches('[etIcon]') ? labelOf(element, root) : null;
-    const box = boxOf(label ?? element);
+    const box = elementBoxOf({ root, frame, element: label ?? element, backdropFrom: label?.parentElement ?? element });
 
-    if (box.width && box.height)
-      boxes.push({
-        x: (box.left - frameBox.left) / scale,
-        y: (box.top - frameBox.top) / scale,
-        width: box.width / scale,
-        height: box.height / scale,
-        backdrop: backdropOf(label?.parentElement ?? element, root),
-      });
+    if (box) boxes.push(box);
 
     node = nextOutsideOf(walker);
   }
 
   return boxes;
+};
+
+/** The box of `element` relative to `frame`, in the frame's own px; null when it draws nothing. */
+export const elementBoxOf = ({
+  root,
+  frame,
+  element,
+  backdropFrom = element,
+}: {
+  root: HTMLElement;
+  frame: HTMLElement;
+  element: Element;
+  backdropFrom?: Element;
+}): OwnPartBox | null => {
+  const frameBox = frame.getBoundingClientRect();
+  const scale = frameScaleOf(frame, frameBox);
+  const box = boxOf(element);
+  if (!box.width || !box.height) return null;
+
+  return {
+    x: (box.left - frameBox.left) / scale,
+    y: (box.top - frameBox.top) / scale,
+    width: box.width / scale,
+    height: box.height / scale,
+    backdrop: backdropOf(backdropFrom, root),
+  };
 };
 
 const labelOf = (icon: Element, root: HTMLElement) => {

@@ -185,7 +185,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
         <div class="w-max min-w-full">
           @if (selectedSketch(); as sketch) {
             <header
-              class="sticky -top-space-5 left-0 z-1 -mt-space-5 mb-space-4 flex w-[100cqw] flex-col gap-space-2 bg-et-surface-background pt-space-5 pb-space-2"
+              class="sticky -top-space-5 left-0 z-1 -mt-space-5 mb-space-4 flex w-[100cqw] flex-col gap-space-2 border-b border-et-surface-border bg-et-surface-background pt-space-5 pb-space-3"
             >
               <div class="flex items-center gap-space-3">
                 <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text" data-sketch-title>

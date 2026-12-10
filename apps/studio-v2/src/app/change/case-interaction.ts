@@ -96,6 +96,22 @@ export const caseTargetsOf = (root: Element, selectors: CaseSelectors) => {
   return targets;
 };
 
+/** The element at `path` of drawing children under `root`, and its ancestors; null when the path leads nowhere. */
+export const caseTargetOf = (root: Element, path: readonly number[]) => {
+  let target = root;
+  const ancestors: Element[] = [];
+
+  for (const index of path) {
+    const child = drawingChildrenOf(target)[index];
+    if (!child) return null;
+
+    ancestors.push(target);
+    target = child;
+  }
+
+  return { target, ancestors };
+};
+
 export const forceCaseInteraction = ({
   root,
   interaction,
@@ -105,17 +121,10 @@ export const forceCaseInteraction = ({
   interaction: CaseInteraction;
   renderer: Renderer2;
 }) => {
-  let target = root;
-  const ancestors: Element[] = [];
+  const found = caseTargetOf(root, interaction.path);
+  if (!found) return () => undefined;
 
-  for (const index of interaction.path) {
-    const child = drawingChildrenOf(target)[index];
-    if (!child) return () => undefined;
-
-    ancestors.push(target);
-    target = child;
-  }
-
+  const { target, ancestors } = found;
   const { state } = interaction;
   const elements = state === 'focus-visible' ? [target] : [...ancestors, target];
   const previous = elements.map((element) => element.getAttribute(FORCE_ATTRIBUTE));
