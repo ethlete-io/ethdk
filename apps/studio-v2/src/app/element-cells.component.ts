@@ -16,7 +16,7 @@ type CaseNote = DirectionNote & { caseId: string; theme: PartTheme };
       @for (cell of shown(); track cell.key) {
         <ng-container *ngTemplateOutlet="caseCell; context: { $implicit: cell }" />
       } @empty {
-        <et-direction-cell [direction]="direction()" [sketchKey]="cellKey()" [label]="label()" data-element-cell />
+        <et-direction-cell [direction]="direction()" [sketchKey]="cellKey()" data-element-cell headless />
       }
     </div>
     @if (more().length) {
@@ -54,7 +54,6 @@ type CaseNote = DirectionNote & { caseId: string; theme: PartTheme };
 export class ElementCellsComponent {
   public cases = input.required<PartCasesReply | null>();
   public direction = input.required<DirectionSummary>();
-  public label = input.required<string>();
   public cellKey = input.required<string>();
 
   public save = output<CaseNote>();

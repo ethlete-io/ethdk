@@ -638,7 +638,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
               <et-element-cells
                 [cases]="element.cases"
                 [direction]="element.direction"
-                [label]="element.part.part"
                 [cellKey]="element.part.product + ':' + element.part.part"
                 (save)="element.cases && writeCaseNote(element.cases, $event)"
               />
