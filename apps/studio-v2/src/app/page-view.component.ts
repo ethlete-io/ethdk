@@ -172,7 +172,7 @@ export class PageViewComponent {
     return {
       key: JSON.stringify([cell?.id ?? null, key]),
       caseId: cell?.id ?? null,
-      label: cell ? `${cell.row} · ${width}` : `${width}`,
+      label: cell?.row ?? 'Seite',
       width,
       height: fixed?.height ?? null,
       theme,

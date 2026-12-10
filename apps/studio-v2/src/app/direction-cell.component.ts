@@ -283,7 +283,13 @@ const sameEntries = (a: string[], b: string[]) =>
                 [style.top.px]="frameHeight()"
                 class="pointer-events-none absolute inset-x-0 border-t border-dashed border-et-tone-fill"
                 data-screen-end
-              ></span>
+              >
+                <span
+                  class="absolute end-space-1 top-space-1 rounded-control-sm bg-et-surface-background px-space-1 text-ui-xs text-et-surface-text-muted"
+                  data-screen-end-label
+                  >Bildschirmende {{ frameHeight() }} px</span
+                >
+              </span>
             }
             <span
               class="pointer-events-none absolute inset-0 shadow-[0_0_0_0.1rem_var(--et-surface-border)]"
