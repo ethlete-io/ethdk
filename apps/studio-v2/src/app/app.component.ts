@@ -946,26 +946,27 @@ export class AppComponent {
 
       return {
         label: product,
-        items: nestedOf(sketches, parts).map((entry) =>
-          'sketch' in entry
-            ? {
-                key: keyOf(entry.sketch),
-                label: treeLabelOf(entry.sketch, this.sketches()),
-                status: TREE_STATUS[entry.sketch.status ?? ''],
-                selected: entry.sketch === this.selectedSketch(),
-                depth: entry.depth,
-              }
-            : {
-                key: partKeyOf(entry.part),
-                label: entry.part.part,
-                tag: 'gemergt',
-                status: TREE_STATUS[changes.get(entry.part.part)?.status ?? ''],
-                selected:
-                  entry.part === this.selectedPart() ||
-                  (!!this.selectedSketch() && changes.get(entry.part.part) === this.selectedSketch()),
-                depth: entry.depth,
-              },
-        ),
+        items: nestedOf(sketches, parts).map((entry) => {
+          if ('sketch' in entry)
+            return {
+              key: keyOf(entry.sketch),
+              label: treeLabelOf(entry.sketch, this.sketches()),
+              status: TREE_STATUS[entry.sketch.status ?? ''],
+              selected: entry.sketch === this.selectedSketch(),
+              depth: entry.depth,
+            };
+
+          const change = changes.get(entry.part.part);
+
+          return {
+            key: change ? keyOf(change) : partKeyOf(entry.part),
+            label: entry.part.part,
+            tag: 'gemergt',
+            status: TREE_STATUS[change?.status ?? ''],
+            selected: entry.part === this.selectedPart() || (!!change && change === this.selectedSketch()),
+            depth: entry.depth,
+          };
+        }),
       };
     }),
   );

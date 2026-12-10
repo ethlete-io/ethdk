@@ -134,6 +134,17 @@ const waitFor = async (check, what, timeout = 20000) => {
 
 const DONE = 'fertig, wartet auf dich';
 
+const openChangeFromTree = (page, part) =>
+  waitFor(async () => {
+    await page.locator(`nav button[aria-label^="${part} "]`).first().click();
+    await page.waitForTimeout(200);
+    return page.evaluate(async (part) => {
+      const { sketches } = await (await fetch('/api/design')).json();
+      const key = decodeURIComponent(location.hash.slice(1));
+      return sketches.some((sketch) => sketch.change?.part === part && `${sketch.product}/${sketch.id}` === key);
+    }, part);
+  }, `the tree row of ${part} opens its change`);
+
 const settle = async (check, timeout = 5000) => {
   for (const started = Date.now(); Date.now() - started < timeout; await new Promise((r) => setTimeout(r, 100))) {
     if (await check()) return;
@@ -232,7 +243,7 @@ const playCase = async (page, { product, card, note, piece }, index) => {
     async () => (await box.locator('[data-note]').count()) === 0,
     `${product}: the note moves to the change`,
   );
-  await page.locator('[data-open-change]').click();
+  await openChangeFromTree(page, part);
   const change = page.locator('[data-change]');
   await change.waitFor();
   expect((await change.locator('[data-change-note]').innerText()) === note, `${product}: the change shows the note`);
@@ -529,8 +540,7 @@ const playThreeDirections = async (page) => {
   const edited = agent('edit', '--product', product, '--part', part, '--way', 'directions');
   expect(edited.status === 0, `three directions: edit opens ${part} ${edited.stderr.trim()}`);
 
-  await page.locator(`nav button[aria-label="${part} · gemergt"]`).click();
-  await page.locator('[data-open-change]').click();
+  await openChangeFromTree(page, part);
   const change = page.locator('[data-change]');
   await expectNoModeChoice(change, 'three directions');
   expect(readJson(join(dir, 'sketch.json')).mode === 'three-directions', 'three directions: the mode is recorded');
@@ -604,8 +614,7 @@ const playThreeDirections = async (page) => {
 
   const reEdited = agent('edit', '--product', product, '--part', part);
   expect(reEdited.status === 0, `second edit: edit opens ${part} again ${reEdited.stderr.trim()}`);
-  await page.locator(`nav button[aria-label^="${part} "]`).first().click();
-  await page.locator('[data-open-change]').click();
+  await openChangeFromTree(page, part);
   const reAfter = page.locator('et-direction-cell[data-direction="a"]:not([data-change-before])');
   await settle(async () => (await reAfter.locator('[data-direction-root] .sold-out').count()) === 1, 8000);
   expect(
@@ -623,8 +632,7 @@ const openChangeOf = async (page, part) => {
     rows.length === 1 && rows[0].label === `${part} · gemergt`,
     `a part with an open edit sketch has one tree row ${JSON.stringify(rows)}`,
   );
-  await page.locator(`nav button[aria-label="${part} · gemergt"]`).click();
-  await page.locator('[data-open-change]').click();
+  await openChangeFromTree(page, part);
 };
 
 const playGoneSketch = async (page) => {
@@ -641,8 +649,7 @@ const playSecondCompared = async (page, merge) => {
   seedPartNote(product, part, 'Die Karte soll den Merkliste-Knopf zeigen.');
   const edited = agent('edit', '--product', product, '--part', part);
   expect(edited.status === 0, `second sketch: edit opens ${part} ${edited.stderr.trim()}`);
-  await page.locator(`nav button[aria-label^="${part} "]`).first().click();
-  await page.locator('[data-open-change]').click();
+  await openChangeFromTree(page, part);
   await expectNoModeChoice(page.locator('[data-change]'), 'second sketch');
   const dir = sketchDir({ product, sketch });
   expect(readJson(join(dir, 'sketch.json')).mode === 'work-out', 'second sketch: work-out recorded');
@@ -938,8 +945,7 @@ const playSdkChange = async (page) => {
     'sdk: sdk-change writes three directions into the SDK root',
   );
 
-  await page.locator(`nav button[aria-label="${part} · gemergt"]`).click();
-  await page.locator('[data-open-change]').click();
+  await openChangeFromTree(page, part);
   const change = page.locator('[data-change]');
   const waits = change.locator('[data-waits-for]');
   await waitFor(async () => (await waits.count()) === 1, 'sdk: the change shows Erst SDK');
@@ -1009,8 +1015,7 @@ const playSdkChange = async (page) => {
   );
   if (shots) await page.screenshot({ path: `${shots}-sdk-merged.png` });
 
-  await page.locator(`nav button[aria-label^="${part} "]`).first().click();
-  await page.locator('[data-open-change]').click();
+  await openChangeFromTree(page, part);
   await waitFor(async () => (await change.locator('[data-waits-for]').count()) === 0, 'sdk: Erst SDK leaves');
   const worked = agent('wait', '--once', '--product', product);
   const line = worked.stdout.split('\n').find((entry) => entry.includes(`Change ${product}/${sketch} mode work-out`));

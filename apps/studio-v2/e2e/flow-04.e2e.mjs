@@ -207,8 +207,8 @@ const playSharedChange = (kept) => async (page, base, restart) => {
 
   writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }, null, 2));
   const restarted = await restart();
-  await openPart(page, restarted);
-  await page.locator('[data-open-change]').click();
+  await page.goto(restarted);
+  await page.locator(`nav button[aria-label^="${part} · "]`).click();
   await expect(choice(), `${label}: the choice shows once a is drawn`).toBeVisible();
   await expect(
     page.locator('[data-change-way]').getByRole('button', { name: 'So ausarbeiten' }),
