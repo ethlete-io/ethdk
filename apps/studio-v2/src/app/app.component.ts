@@ -20,6 +20,7 @@ import { CaseKeeperComponent } from './change/case-keeper.component';
 import { ChangeCasesComponent } from './change/change-cases.component';
 import { DrawingSortListComponent } from './change/drawing-sort-list.component';
 import { UserChangePair, UserChangePairsComponent } from './change/user-change-pairs.component';
+import { FoundationBoardComponent, hasFoundationBoard } from './foundation-board.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { ElementCellsComponent } from './element-cells.component';
 import {
@@ -642,6 +643,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 (save)="element.cases && writeCaseNote(element.cases, $event)"
               />
             }
+            @if (foundationBoardPart(); as board) {
+              <et-foundation-board [part]="board" />
+            }
             @if (partGridDirection(); as direction) {
               <et-axis-grid
                 [direction]="direction"
@@ -798,6 +802,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [
+    FoundationBoardComponent,
     BUTTON_IMPORTS,
     CaseKeeperComponent,
     ChangeCasesComponent,
@@ -1033,9 +1038,15 @@ export class AppComponent {
   protected partGridDirection = computed(() => {
     const part = this.selectedPart();
 
-    return part && !isPage(part) && !isElement(part) && this.casesKnown() && !this.matrix()
+    return part && !isPage(part) && !isElement(part) && !hasFoundationBoard(part) && this.casesKnown() && !this.matrix()
       ? partDirectionOf(part)
       : null;
+  });
+
+  protected foundationBoardPart = computed(() => {
+    const part = this.selectedPart();
+
+    return part && hasFoundationBoard(part) ? part : null;
   });
 
   protected product = computed(

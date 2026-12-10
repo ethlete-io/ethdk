@@ -100,6 +100,7 @@ export type PartSummary = {
   entry: string;
   themes: string[];
   scale?: Record<string, string>;
+  ownScale?: Record<string, string>;
   notes: NoteSummary[];
   changedAt: string | null;
   discarded: { name: string; reason: string }[];

@@ -69,13 +69,19 @@ export const SDK_SCALE_VARS = [
   ...['xs', 'sm', 'md', 'lg', 'xl', 'full'].map((step) => `--et-radius-${step}`),
 ];
 
+const scaleDeclarationsOf = (file: string) =>
+  [...declarationsOf(cssOf(readFileSync(file, 'utf8')).join('\n'))].filter(([name]) => SCALE_VAR.test(name));
+
+/** The `--et-spacing` and `--et-radius-*` values one part file declares. */
+export const scaleVarsOfPart = (file: string): Record<string, string> =>
+  existsSync(file) ? Object.fromEntries(scaleDeclarationsOf(file)) : {};
+
 /** The `--et-spacing` and `--et-radius-*` values the merged foundations parts declare; a later part wins. */
 export const productScaleVarsOf = (designRoot: string, product: string): Record<string, string> =>
   Object.fromEntries(
     mergedNamesOf(designRoot, product)
       .filter(({ part, file }) => part.startsWith('foundations/') && existsSync(file))
-      .flatMap(({ file }) => [...declarationsOf(cssOf(readFileSync(file, 'utf8')).join('\n'))])
-      .filter(([name]) => SCALE_VAR.test(name)),
+      .flatMap(({ file }) => scaleDeclarationsOf(file)),
   );
 
 export type ThemeVars = { defined: ReadonlySet<string>; channels: ReadonlySet<string> };

@@ -49,7 +49,13 @@ import type { NoteSummary, SketchScope } from '../src/app/sketch.types.ts';
 import { agentScriptOf, toolIsInside, writeAgentLauncher, writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, drawnDirectionsOf, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
-import { productScaleVarsOf, productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
+import {
+  productScaleVarsOf,
+  productThemeImportsOf,
+  scaleVarsOfPart,
+  themeCssModuleOf,
+  themeVarsOf,
+} from './product-theme.mts';
 import {
   childQueryOf,
   hostedChildExportOf,
@@ -148,6 +154,8 @@ export type PartSummary = {
   entry: string;
   themes: string[];
   scale: Record<string, string>;
+  /** The scale values a foundations part declares itself. */
+  ownScale?: Record<string, string>;
   notes: NoteSummary[];
   changedAt: string | null;
   discarded: { name: string; reason: string }[];
@@ -223,6 +231,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
               typeof value === 'string' ? [] : (value.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
             parent: parents.get(part) ?? null,
             widths: part.startsWith('pages/') ? productWidthsOf(designRoot, product) : [],
+            ...(part.startsWith('foundations/') ? { ownScale: scaleVarsOfPart(entry) } : {}),
           },
         ]
       : [];

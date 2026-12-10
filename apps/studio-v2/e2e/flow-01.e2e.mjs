@@ -794,6 +794,27 @@ const checkThemeColour = async (page) => {
   }
   expect(spacing === '0.6rem', `a sketch cell gets the merged --et-spacing: ${spacing}`);
 
+  await page.locator('nav button[data-product="tomflix"][aria-label="foundations/palette · gemergt"]').click();
+  const board = page.locator('et-foundation-board');
+  await board.locator('[data-board-surface] [data-board-ratio]').first().waitFor();
+  const spacingBoard = async () => {
+    await page.locator('nav button[data-product="tomflix"][aria-label="foundations/spacing · gemergt"]').click();
+    await board.locator('[data-board-spacing]').waitFor();
+
+    return board.locator('[data-board-spacing] span').allInnerTexts();
+  };
+  const paletteBoard = {
+    ratios: await board.locator('[data-board-ratio]').count(),
+    grid: await page.locator('[data-part-grid]').count(),
+    spacing: (await spacingBoard()).slice(0, 2),
+  };
+  expect(
+    paletteBoard.ratios > 0 && paletteBoard.grid === 0 && paletteBoard.spacing.join() === '×1,6px',
+    `a merged foundation shows a board computed from its tokens, not its drawing: ${JSON.stringify(paletteBoard)}`,
+  );
+  await page.locator('nav button[aria-label="elements/header"]').click();
+  await header.waitFor();
+
   const fonts = await page.evaluate(() => {
     const host = document.querySelector('et-direction-cell[data-direction="a"] et-variant-kopfleiste-a');
     const style = getComputedStyle(host);
