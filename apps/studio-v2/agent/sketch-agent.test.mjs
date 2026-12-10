@@ -1524,7 +1524,7 @@ test('a pick on a pages sketch without --blocks hands out one line to name the l
   assert.doesNotMatch(succeeds(project, 'open', '--product', product), /Name the loose blocks/u);
 });
 
-test('a sub-sketch of a merged page names the merged file to change and no ready on the gone sketch', (t) => {
+function copyProjectWithMergedKontakt(t) {
   const { project, designRoot } = copyProject(t);
   const page = 'pages/kontakt';
   writeFileMaking(
@@ -1534,7 +1534,11 @@ test('a sub-sketch of a merged page names the merged file to change and no ready
   const mergedFile = join(designRoot, product, 'merged.json');
   const merged = JSON.parse(readFileSync(mergedFile, 'utf8'));
   writeFileSync(mergedFile, JSON.stringify({ ...merged, [page]: { variant: 'c' } }));
+  return { project, page };
+}
 
+test('a sub-sketch of a merged page names the merged file to change and no ready on the gone sketch', (t) => {
+  const { project, page } = copyProjectWithMergedKontakt(t);
   const output = succeeds(
     project,
     'create',
@@ -1552,6 +1556,25 @@ test('a sub-sketch of a merged page names the merged file to change and no ready
   assert.match(output, /merged pages\/kontakt/u);
   assert.match(output, /no ready for pages-kontakt/u);
   assert.doesNotMatch(output, /ready --product tomflix --sketch pages-kontakt/u);
+});
+
+test('creating a sub-sketch does not list its merged parent as a board to edit for reuse', (t) => {
+  const { project } = copyProjectWithMergedKontakt(t);
+  const output = succeeds(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'elements',
+    '--name',
+    'kontakt-karte',
+    '--parent',
+    'pages-kontakt',
+  );
+
+  assert.match(output, /Sub-sketch of tomflix\/pages-kontakt \(pages\/kontakt\)/u);
+  assert.doesNotMatch(output, /tomflix\/pages\/kontakt has no named piece/u);
 });
 
 test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode once', (t) => {

@@ -656,7 +656,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   if (widths) console.log(CONTAINER_QUERY_TEXT);
   printNamedPieceRule(layer, !!look);
   printLayer(designRoot, product, layer, openSketches);
-  if (!printMergedParts(designRoot, product, { ownPart: target }))
+  if (!printMergedParts(designRoot, product, { ownPart: target, parentPart: look?.target }))
     console.log('No merged parts yet: draw from the request alone.');
   console.log(
     themeLines.length
@@ -1462,9 +1462,9 @@ const isFoundationsBoard = (part, exports) =>
 /**
  * @param {string} designRoot
  * @param {string | undefined} product
- * @param {{ ownPart?: string, verbose?: boolean }} [options]
+ * @param {{ ownPart?: string, parentPart?: string, verbose?: boolean }} [options]
  */
-function printMergedParts(designRoot, product, { ownPart, verbose = true } = {}) {
+function printMergedParts(designRoot, product, { ownPart, parentPart, verbose = true } = {}) {
   const parts = (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
     piecedPartsOf(designRoot, name)
       .filter(({ part, exports }) => part !== ownPart && !isFoundationsBoard(part, exports))
@@ -1489,7 +1489,9 @@ function printMergedParts(designRoot, product, { ownPart, verbose = true } = {})
   );
   const boardsOnly = parts.filter(
     ({ product: name, part }) =>
-      part.exports.every(({ isDefault }) => isDefault) && !changingUsers.get(name)?.has(part.part),
+      part.part !== parentPart &&
+      part.exports.every(({ isDefault }) => isDefault) &&
+      !changingUsers.get(name)?.has(part.part),
   );
   for (const { product: name, part } of boardsOnly)
     console.log(
