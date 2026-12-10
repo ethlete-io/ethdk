@@ -109,14 +109,14 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
             [frameWidth]="column.width"
             [frameHeight]="column.height ?? null"
             [picked]="picked() === row.key || widthPicks()[column.key] === row.key"
-            [pickable]="widthPickable()"
+            [pickable]="widthPickable() && !column.check"
             [pickLabel]="column.width === null ? 'Auswählen' : 'Für ' + column.width + ' wählen'"
             [notes]="notesOf(row.key, column.key)"
             [noteLabel]="column.width === null ? 'Notiz zur Richtung' : 'Notiz zur Zelle'"
             [attr.data-width]="column.key"
+            [notable]="!column.check"
             (note)="note.emit({ key: row.key, width: column.key, note: $event })"
             (choose)="chooseWidth.emit({ key: row.key, width: column.key })"
-            notable
             headless
             fitToStage
           />
@@ -221,6 +221,24 @@ export class DirectionGridComponent {
 
 export const widthColumnsOf = (widths: SketchSummary['widths']): GridColumn[] =>
   widths.map(({ name, width, height }) => ({ key: name, label: `${name} ${width} x ${height}`, width, height }));
+
+const NARROWEST_WIDTH = 320;
+
+export const narrowCheckColumnsOf = (widths: SketchSummary['widths']): GridColumn[] => {
+  const narrowest = [...widths].sort((a, b) => a.width - b.width)[0];
+
+  if (!narrowest || narrowest.width <= NARROWEST_WIDTH) return [];
+
+  return [
+    {
+      key: `w${NARROWEST_WIDTH}`,
+      label: `${NARROWEST_WIDTH} x ${narrowest.height} · schmalste Breite, nur Prüfung`,
+      width: NARROWEST_WIDTH,
+      height: narrowest.height,
+      check: true,
+    },
+  ];
+};
 
 /**
  * One column per container width, users of equal width sharing it; a user without a known width gets its own column,

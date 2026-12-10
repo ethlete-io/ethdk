@@ -32,6 +32,7 @@ import {
   containerColumnsOf,
   DirectionGridComponent,
   FREE_COLUMN,
+  narrowCheckColumnsOf,
   widthColumnsOf,
 } from './direction-grid.component';
 import { StudioLogoComponent } from './logo/studio-logo.component';
@@ -1431,7 +1432,11 @@ export class AppComponent {
 
     return {
       directions,
-      columns: [...widthColumnsOf(sketch.widths), ...(free ? [FREE_COLUMN] : [])],
+      columns: [
+        ...widthColumnsOf(sketch.widths),
+        ...narrowCheckColumnsOf(sketch.widths),
+        ...(free ? [FREE_COLUMN] : []),
+      ],
       free: free?.key ?? null,
     };
   }
@@ -1452,7 +1457,7 @@ export class AppComponent {
   }
 
   protected reviewColumnsOf(sketch: SketchSummary) {
-    return [...widthColumnsOf(sketch.widths), FREE_COLUMN];
+    return [...widthColumnsOf(sketch.widths), ...narrowCheckColumnsOf(sketch.widths), FREE_COLUMN];
   }
 
   protected roundDirections(sketch: SketchSummary, round: string) {

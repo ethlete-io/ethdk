@@ -22,6 +22,7 @@ export type GridColumn = {
   width: number | null;
   height?: number | null;
   host?: string | null;
+  check?: boolean;
 };
 
 export type GridCellContext = { $implicit: GridRow; column: GridColumn };
