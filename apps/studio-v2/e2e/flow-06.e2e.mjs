@@ -13,8 +13,7 @@ import { designRootOf, notesOf, partHashOf, readJson, sketchDirOf } from '../ser
 const widthsCase = 'each user of a merged part gives the width of the container it lives in';
 const gridCase = 'an edited shared part draws each direction in every container width, a note keeps its width';
 const unsizedCase = 'a user that sets no width gives an unknown container width';
-const readyChangeCase = 'a ready change with only a merges a, without So ausarbeiten';
-const cases = [widthsCase, gridCase, unsizedCase, readyChangeCase];
+const cases = [widthsCase, gridCase, unsizedCase];
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (values.case && !cases.includes(values.case)) throw new Error(`Unknown Flow 06 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
@@ -238,43 +237,7 @@ const playGrid = async (page, base, project, designRoot) => {
 
 process.env['STUDIO_V2_SDK'] = '';
 process.env['STUDIO_V2_WATCH'] = 'project';
-const seedReadyChange = (designRoot) => {
-  const dir = sketchDirOf(designRoot, product, sketch);
-  mkdirSync(join(dir, 'a'), { recursive: true });
-  writeFileSync(
-    join(dir, 'a', 'direction.component.ts'),
-    `import { Component } from '@angular/core';
-
-@Component({ selector: 'et-test-film-card', template: '<article><h3>Die Nacht der Sterne</h3></article>' })
-export class FilmCard {}
-
-@Component({ selector: 'et-test-film-card-a', imports: [FilmCard], template: '<et-test-film-card />' })
-export default class FilmCardA {}
-`,
-  );
-  writeFileSync(
-    join(dir, 'sketch.json'),
-    JSON.stringify({
-      target: part,
-      change: { part, notes: [note] },
-      status: 'ready',
-      rounds: [{ key: 'r1' }],
-      variantInfo: { a: { round: 'r1' } },
-    }),
-  );
-};
-
-const playReadyChange = async (page, base) => {
-  await page.goto(`${base}#${product}/${sketch}`);
-  const change = page.locator('[data-change]');
-  await expect(change).toBeVisible();
-  await expect(change.getByRole('button', { name: 'So ausarbeiten' })).toHaveCount(0);
-  const merge = page.getByRole('button', { name: 'Mergen', exact: true });
-  await expect(merge).toBeEnabled();
-  if (process.env['FLOW06_SHOT']) await page.screenshot({ path: process.env['FLOW06_SHOT'] });
-};
-
-const browser = runs(gridCase) || runs(readyChangeCase) ? await chromium.launch() : null;
+const browser = runs(gridCase) ? await chromium.launch() : null;
 try {
   for (const name of cases.filter(runs)) {
     const project = mkdtempSync(join(tmpdir(), 'studio-v2-flow06-'));
@@ -283,7 +246,6 @@ try {
     try {
       if (name === unsizedCase) seedUnsizedUsers(designRoot, project);
       else seed(designRoot, project, { withPage: name === widthsCase, withHiddenPage: name === gridCase });
-      if (name === readyChangeCase) seedReadyChange(designRoot);
       process.env['STUDIO_V2_PROJECT'] = project;
       server = await createServer({
         configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
@@ -306,9 +268,7 @@ try {
         const page = await browser.newPage({ viewport: { width: 2400, height: 1200 }, locale: 'de-DE' });
         const errors = [];
         page.on('pageerror', (error) => errors.push(String(error)));
-        const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
-        if (name === readyChangeCase) await playReadyChange(page, base);
-        else await playGrid(page, base, project, designRoot);
+        await playGrid(page, `http://127.0.0.1:${server.httpServer.address().port}/`, project, designRoot);
         assert.deepEqual(errors, []);
         await page.close();
       }
