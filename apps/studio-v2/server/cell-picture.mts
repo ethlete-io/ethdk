@@ -49,7 +49,7 @@ export const forgetStudioUrl = (designRoot: string) => {
   if (running?.pid === process.pid) rmSync(studioFileOf(designRoot), { force: true });
 };
 
-const runningStudioOf = (designRoot: string): RunningStudio | null => {
+export const runningStudioOf = (designRoot: string): RunningStudio | null => {
   try {
     const running = JSON.parse(readFileSync(studioFileOf(designRoot), 'utf8')) as RunningStudio;
     return isAlive(running.pid) ? running : null;

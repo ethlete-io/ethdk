@@ -104,6 +104,7 @@ import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { startTypeErrorsOf, templateCheckOf, typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { startTemplateCheckOf } from '../server/template-check-worker.mts';
 import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
+import { mergedContrastOf } from '../server/merged-contrast.mts';
 import { contactSheetsOf } from '../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 import { containerWidthsOf } from '../server/container-widths.mts';
@@ -112,7 +113,7 @@ import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.m
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {import('../server/sketch-actions.mts').NoteFile} NoteFile */
 /** @typedef {{ designRoot: string; product?: string; project?: string; verbose?: boolean }} WorkOptions */
-/** @typedef {{ next?: string; steps?: (string | { text: string })[]; detail: string; own?: boolean }} WorkEntry */
+/** @typedef {{ next?: string; steps?: (string | { text: string })[]; detail: string; own?: boolean; themeOf?: string }} WorkEntry */
 /** @typedef {{ sketch: string; json: SketchJson }} PlannedSketch */
 /** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string; brief?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
@@ -353,6 +354,7 @@ The project defaults to the current directory. A product is a folder under
   use-element --product <p> --element elements/<name>   (one change of every merged part that copies the element)
   drop-restyles --product <p>   (one change that removes every unused control restyle)
   share-style --product <p> [--selector '[et-button].x']   (one change that moves a control restyle of several parts into one element)
+  contrast --product <p>   (merged parts with text under WCAG AA in the running Studio; wait runs it after a theme merge)
   rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
   rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
 
@@ -449,6 +451,7 @@ const commandOptions = {
   'use-element': ['product', 'element'],
   'drop-restyles': ['product'],
   'share-style': ['product', 'selector'],
+  contrast: ['product'],
   rebuild: ['product', 'part', 'note', 'publish'],
   'rebuild-round': ['product', 'part', 'note'],
 };
@@ -2166,9 +2169,10 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
 function mergesOf({ designRoot, product }) {
   return new Map(
     (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
-      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt }) => [
+      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt, isTheme }) => [
         `merged ${name} ${part} ${mergedAt ?? ''}`,
         {
+          ...(isTheme ? { themeOf: name } : {}),
           next: `lookup --product ${name} ${part}`,
           detail:
             `Merged ${name}/${part.replace('/', '-')}` +
@@ -2181,6 +2185,57 @@ function mergesOf({ designRoot, product }) {
 
 /** @param {WorkOptions} options */
 const allMergeIdsOf = (options) => new Set(mergesOf({ ...options, product: undefined }).keys());
+
+/**
+ * One work entry per merged part of the product with text under WCAG AA in the running Studio.
+ * @param {string} designRoot
+ * @param {string} product
+ * @returns {Promise<WorkEntry[]>}
+ */
+async function contrastWorkOf(designRoot, product) {
+  const { parts, unshown, missing } = await mergedContrastOf(designRoot, product);
+  const failing = parts.map(({ part, hints }) => ({
+    next: `edit --product ${product} --part ${part}`,
+    detail: `Contrast after the colour change: ${product}/${part}: ${hints.join(' | ')}`,
+  }));
+  if (!missing && !unshown.length) return failing;
+
+  const unchecked = missing ?? `Studio did not show ${unshown.join(', ')} within 30 s`;
+  return [
+    ...failing,
+    {
+      next: `contrast --product ${product}`,
+      detail: `Contrast after the colour change of ${product} is unchecked: ${unchecked}. Check Studio runs and shows them, then run contrast.`,
+    },
+  ];
+}
+
+/**
+ * The contrast work of every product a fresh theme merge in `work` changed the colours of.
+ * @param {string} designRoot
+ * @param {WorkEntry[]} work
+ * @returns {Promise<WorkEntry[]>}
+ */
+async function themeMergeContrastOf(designRoot, work) {
+  const products = [...new Set(work.flatMap(({ themeOf }) => (themeOf ? [themeOf] : [])))];
+  const entries = [];
+  for (const product of products) entries.push(...(await contrastWorkOf(designRoot, product)));
+  return entries;
+}
+
+/**
+ * Prints the merged parts of a product whose text falls under WCAG AA in the running Studio.
+ * @param {{ designRoot: string; product: string }} options
+ */
+async function printContrast({ designRoot, product }) {
+  const entries = await contrastWorkOf(designRoot, product);
+  if (!entries.length) {
+    console.log(`Every merged part of ${product} meets WCAG AA contrast.`);
+    return;
+  }
+  for (const { next, detail } of entries) console.log(`${detail}\nNext: node ${shellArgumentOf(scriptPath)} ${next}`);
+  process.exitCode = 1;
+}
 
 /**
  * The merge lines of the product no earlier `wait` or `open` printed, marked as told.
@@ -3149,6 +3204,7 @@ async function main(argv) {
     command === 'sort' ||
     command === 'rebuild' ||
     command === 'rebuild-round' ||
+    command === 'contrast' ||
     flags.product !== undefined
   ) {
     requireName('product', flags.product);
@@ -3202,16 +3258,18 @@ async function main(argv) {
       if (flags.once) {
         const open = await openWork(options);
         await recordToldWork(options, open.keys());
-        const work = [...reportedWorkOf(open), ...unreportedMergesOf(options).map(([, entry]) => entry)];
+        const fresh = [...reportedWorkOf(open), ...unreportedMergesOf(options).map(([, entry]) => entry)];
+        const work = [...fresh, ...(await themeMergeContrastOf(options.designRoot, fresh))];
         const stillOpen = stillOpenWorkOf(open).filter((entry) => !work.includes(entry));
         await printWork({ options, work, stillOpen, waiting: true });
         if (!work.length) process.exitCode = 2;
         break;
       }
       const work = await waitForWork(options);
+      const contrast = await themeMergeContrastOf(options.designRoot, [...work.values()]);
       await printWork({
         options,
-        work: [...work.values()],
+        work: [...work.values(), ...contrast],
         stillOpen: stillOpenWorkOf(await openWork(options), work),
         timedOut: !work.size,
         waiting: true,
@@ -3219,6 +3277,9 @@ async function main(argv) {
       if (!work.size) process.exitCode = 2;
       break;
     }
+    case 'contrast':
+      await printContrast(/** @type {{ designRoot: string; product: string }} */ (options));
+      break;
     case 'round':
       requestRound(/** @type {Parameters<typeof requestRound>[0]} */ (options));
       break;
