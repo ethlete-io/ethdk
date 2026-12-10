@@ -78,7 +78,7 @@ const lstatOf = (path) => {
 const touchedSince = (path, cutoff) => {
   const stat = lstatOf(path);
   if (!stat) return false;
-  if (stat.mtimeMs >= cutoff) return true;
+  if (Math.max(stat.mtimeMs, stat.ctimeMs) >= cutoff) return true;
   if (!stat.isDirectory()) return false;
   let names;
   try {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +12,8 @@ const old = (path) => {
   const time = new Date(now - 7 * HOUR);
   utimesSync(path, time, time);
 };
+const later = now + 7 * HOUR;
+const freshAtLater = (path) => utimesSync(path, new Date(later), new Date(later));
 
 test('the /tmp names it sweeps are our test folders, and caches stay', () => {
   for (const name of [
@@ -49,7 +52,7 @@ test('a /tmp folder goes only when nothing in it changed for 6 h and no process 
     const dir = join(tmpRoot, name);
     mkdirSync(dir);
     writeFileSync(join(dir, 'f'), '');
-    if (!fresh) old(join(dir, 'f'));
+    if (fresh) freshAtLater(join(dir, 'f'));
     old(dir);
     return dir;
   };
@@ -59,7 +62,7 @@ test('a /tmp folder goes only when nothing in it changed for 6 h and no process 
   make('node-compile-cache');
   make('unknown-dddddd');
 
-  const targets = sweepTargets({ tmpRoot, now, openPaths: [join(used, 'f')] });
+  const targets = sweepTargets({ tmpRoot, now: later, openPaths: [join(used, 'f')] });
 
   assert.deepEqual(targets, [stale]);
 });
@@ -74,6 +77,7 @@ test('in the Claude temp dir stale entries go at any depth, while a live session
   writeFileSync(join(live, 'tasks', 'old.output'), '');
   writeFileSync(join(live, 'tasks', 'open.output'), '');
   writeFileSync(join(ended, 'tasks', 'a.output'), '');
+  freshAtLater(join(live, 'tasks', 'now.output'));
   for (const path of [
     join(live, 'tasks', 'old.output'),
     join(live, 'tasks', 'open.output'),
@@ -86,7 +90,7 @@ test('in the Claude temp dir stale entries go at any depth, while a live session
   const targets = sweepTargets({
     tmpRoot: tempDir('tmp-sweep-empty-'),
     claudeTmp,
-    now,
+    now: later,
     openPaths: [join(live, 'tasks', 'open.output')],
   });
 
@@ -112,10 +116,28 @@ test('a git checkout in the Claude temp dir goes whole or not at all', () => {
       old(path);
   }
   writeFileSync(join(live, 'edited.ts'), '');
+  freshAtLater(join(live, 'edited.ts'));
+
+  const targets = sweepTargets({ tmpRoot: tempDir('tmp-sweep-empty-'), claudeTmp, now: later, openPaths: [] });
+
+  assert.deepEqual(targets, [ended]);
+});
+
+test('a copy that keeps its source times is fresh, since copying sets ctime', () => {
+  const claudeTmp = tempDir('tmp-sweep-copy-');
+  const source = tempDir('tmp-sweep-source-');
+  mkdirSync(join(source, 'pages', 'home'), { recursive: true });
+  writeFileSync(join(source, 'pages', 'home', 'direction.component.ts'), '');
+  writeFileSync(join(source, 'merged.json'), '{}');
+  for (const path of [join(source, 'pages', 'home', 'direction.component.ts'), join(source, 'merged.json')]) old(path);
+  for (const path of [join(source, 'pages', 'home'), join(source, 'pages'), source]) old(path);
+  const scratchpad = join(claudeTmp, 'claude-1000', 'session', 'scratchpad');
+  mkdirSync(scratchpad, { recursive: true });
+  execFileSync('cp', ['-a', source, join(scratchpad, 'copy')]);
 
   const targets = sweepTargets({ tmpRoot: tempDir('tmp-sweep-empty-'), claudeTmp, now, openPaths: [] });
 
-  assert.deepEqual(targets, [ended]);
+  assert.deepEqual(targets, []);
 });
 
 test('the units run the sweep hourly with the given node', () => {
