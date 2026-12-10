@@ -1,7 +1,8 @@
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
-import { copiedExportsOf, importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
+import { importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
+import { copiedExportsOf, markupOriginOf } from './ready-markup.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import { galleryBoardsOf } from './gallery-board.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
@@ -278,14 +279,21 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'copied-merged-markup',
-    run: ({ key, source }, { mergedParts }) =>
-      copiedExportsOf(source, mergedParts).map(
-        ({ part, partExport }) =>
-          (partExport.isDefault
-            ? `Richtung ${key}: kopiert das Markup des gemergten Teils ${part.part} - importiere ihn statt der Kopie: `
-            : `Richtung ${key}: kopiert das Markup von ${partExport.name} aus dem gemergten Teil ${part.part} - ` +
-              'importiere es statt der Kopie: ') + importLineOf(part, partExport),
-      ),
+    runPass: (directions, { mergedParts }) => {
+      const first = directions[0];
+      if (!first || !mergedParts.length) return [];
+
+      const origin = markupOriginOf(first.where, mergedParts);
+      return directions.flatMap(({ key, source }) =>
+        copiedExportsOf({ source, parts: mergedParts, origin }).map(
+          ({ part, partExport }) =>
+            (partExport.isDefault
+              ? `Richtung ${key}: kopiert das Markup des gemergten Teils ${part.part} - importiere ihn statt der Kopie: `
+              : `Richtung ${key}: kopiert das Markup von ${partExport.name} aus dem gemergten Teil ${part.part} - ` +
+                'importiere es statt der Kopie: ') + importLineOf(part, partExport),
+        ),
+      );
+    },
   },
   {
     id: 'colour-placeholder',
