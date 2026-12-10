@@ -48,6 +48,7 @@ import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { cropBoxOf, OwnPartBox } from './crop-box.mjs';
+import { layoutHintOf } from './layout-hint.mjs';
 import { dimPathOf, frameScaleOf, ownPartBoxesOf } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
@@ -185,7 +186,7 @@ const sameEntries = (a: string[], b: string[]) =>
               (mouseleave)="outlined.set(null)"
               class="m-0 w-fit"
             >
-              {{ group.title }}: {{ group.count }} {{ group.count === 1 ? 'Element' : 'Elemente' }}
+              {{ group.hint }}
             </p>
           }
         </div>
@@ -233,7 +234,7 @@ const sameEntries = (a: string[], b: string[]) =>
               <div
                 #themeScope
                 [attr.data-et-force]="fixedInteraction()"
-                class="min-h-[inherit] bg-[var(--et-surface-background-solid,var(--et-surface-background))]"
+                class="min-h-[inherit] bg-[var(--et-surface-background-solid,var(--et-surface-background))] text-[color:var(--et-surface-color-solid,var(--et-surface-text))]"
                 data-direction-root
               ></div>
             } @else if (component.isLoading()) {
@@ -410,9 +411,9 @@ export class DirectionCellComponent {
     this.layout().filter((fact) => fact.kind === 'cut' || fact.kind === this.outlined()),
   );
   protected layoutGroups = computed(() =>
-    LAYOUT_TITLES.map(([kind, title]) => ({ kind, title, count: this.layoutOf(kind).length })).filter(
-      ({ count }) => count > 0,
-    ),
+    LAYOUT_TITLES.map(([kind, title]) => ({ kind, facts: this.layoutOf(kind), title }))
+      .filter(({ facts }) => facts.length > 0)
+      .map(({ kind, facts, title }) => ({ kind, hint: layoutHintOf(title, facts) })),
   );
   protected ownPart = signal<OwnPartBox[]>([]);
   private ownPartMeasured = signal(false);

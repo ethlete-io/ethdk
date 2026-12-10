@@ -424,8 +424,8 @@ export default class ClippedComponent {}
     );
     await clippedNotice(cellE).waitFor();
     expect(
-      (await clippedNotice(cellE).innerText()) === 'Abgeschnitten: 1 Element',
-      `${product}: a cell whose drawing has a line past a clipping card says so`,
+      (await clippedNotice(cellE).innerText()) === 'Abgeschnitten: 1 Element – p "Unten" (unten)',
+      `${product}: a cell whose drawing has a line past a clipping card names it and where it is cut`,
     );
     expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
     await page.mouse.move(0, 0);
@@ -467,7 +467,8 @@ export default class ShortenedComponent {}
     const hint = cellE.locator('[data-direction-layout-hint="ellipsis"]');
     await hint.waitFor();
     expect(
-      (await hint.innerText()) === 'Mit … gekürzt: 1 Element' && (await clippedNotice(cellE).count()) === 0,
+      (await hint.innerText()) === 'Mit … gekürzt: 1 Element – p "Ein sehr langer Titel, der nicht in die "' &&
+        (await clippedNotice(cellE).count()) === 0,
       `${product}: a cell with text shortened by an ellipsis shows a hint, not the clipped notice`,
     );
     if (shots) await cellE.screenshot({ path: `${shots}-layout-hint.png` });
@@ -785,6 +786,13 @@ const checkThemeColour = async (page) => {
     background = await header.evaluate((element) => getComputedStyle(element).backgroundColor);
   }
   expect(background === productSurface, `a sketch cell renders the merged product theme: ${background}`);
+  const textColour = await header.evaluate(
+    (element) => getComputedStyle(element.closest('[data-direction-root]')).color,
+  );
+  expect(
+    textColour === 'rgb(245, 247, 255)',
+    `text without its own colour takes the product's surface text, not Studio's: ${textColour}`,
+  );
 
   const cellRoot = page.locator('et-direction-cell[data-direction="a"] [data-direction-root]');
   let spacing = '';
