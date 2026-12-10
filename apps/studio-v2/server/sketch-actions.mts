@@ -560,12 +560,50 @@ export const copyDirectionFiles = (options: { sketchDir: string; source: string;
   }
 };
 
+const widenRequestedRound = (options: { sketchDir: string; file: string; json: SketchJson; write: OwnWrite }) => {
+  const { sketchDir, file, json } = options;
+  const keys = directionKeysOf(sketchDir, json);
+  const round = lastRoundOf(json);
+  const roundKeys = keys.filter((key) => roundOf(json, key) === round);
+  const untouched = roundKeys.every((key) => partHashOf(join(sketchDir, key)) === json.variantInfo?.[key]?.copyHash);
+
+  if (json.mode !== 'work-out' || !untouched || roundKeys.length >= minRoundDirections)
+    return refuse('Die offene Runde ist noch nicht fertig.');
+
+  const source = json.variantInfo?.[roundKeys[0] as string]?.from ?? (roundKeys[0] as string);
+  const free = 'abcdefghijklmnopqrstuvwxyz'.split('').filter((key) => !keys.includes(key));
+  const added = free.slice(0, minRoundDirections - roundKeys.length);
+
+  if (added.length < minRoundDirections - roundKeys.length)
+    return refuse('Dieser Sketch hat keine Buchstaben für weitere Richtungen.');
+
+  for (const key of added) copyDirectionFiles({ sketchDir, source, key, write: options.write });
+
+  const next: SketchJson = {
+    ...json,
+    mode: 'three-directions',
+    wayOpen: undefined,
+    direction: undefined,
+    variantInfo: {
+      ...json.variantInfo,
+      ...Object.fromEntries(
+        added.map((key) => [key, { round, from: source, copyHash: partHashOf(join(sketchDir, key)) }]),
+      ),
+    },
+  };
+
+  options.write(file, jsonText(next));
+
+  return { ok: true } satisfies ActionResult;
+};
+
 /**
  * Starts the next round from the sketch's open notes: records them as the round's `roundRequest`, adds the round, and
  * adds as many directions as the last round has (at least one per source, at least three when a round note is open), each a copy of a source direction
  * (see `roundSourcesOf`, or `from`), spread over the sources in turn. A `note` is first written as a note on the last
  * round. With `directions`, a worked-out sketch gets at least three directions; it goes back to three-directions,
- * so Tom picks again, whenever a worked-out sketch without a pick gets more than one. Refused while a round is open.
+ * so Tom picks again, whenever a worked-out sketch without a pick gets more than one. Refused while a round is open,
+ * except `directions` on the undrawn requested round of a worked-out sketch: it widens that round to three directions.
  * `by: 'agent'` marks a round the agent started itself, so `wait` does not wake for it.
  */
 export const startRound = (options: {
@@ -581,9 +619,14 @@ export const startRound = (options: {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
 
   if (!found) return refuse('Diesen Sketch gibt es nicht.');
-  if (found.json.roundRequest) return refuse('Die offene Runde ist noch nicht fertig.');
 
   const sketchDir = sketchDirOf(options.designRoot, options.product, options.sketch);
+
+  if (found.json.roundRequest)
+    return options.directions
+      ? widenRequestedRound({ sketchDir, file: found.file, json: found.json, write: options.write })
+      : refuse('Die offene Runde ist noch nicht fertig.');
+
   const keys = directionKeysOf(sketchDir, found.json);
 
   if (options.from?.some((source) => !keys.includes(source))) return refuse('Diese Richtung gibt es nicht.');

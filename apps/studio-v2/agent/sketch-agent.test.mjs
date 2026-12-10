@@ -635,15 +635,15 @@ test('open lists requests and direction or round notes on single lines and filte
       .filter((line) => !line.includes('(a hint, nothing blocks on it)')),
   );
   assert.deepEqual(
-    lines.slice(0, 3),
+    lines.slice(0, 2),
     [
       'Do now:',
-      `1. node ${script} round --product farn --sketch components-plant-card`,
-      `2. Fill the new directions: ${['d', 'e', 'f'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')}`,
+      `1. Fill the new directions: ${['d', 'e', 'f'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')}`,
     ],
     output,
   );
-  assert.ok(lines.includes(`6. node ${script} addressed --product ${product} --sketch ${sketch} --round r2`), output);
+  assert.ok(lines.includes(`5. node ${script} addressed --product ${product} --sketch ${sketch} --round r2`), output);
+  assert.doesNotMatch(output, /round --product farn/u);
   assert.ok(!lines.some((line) => line.startsWith(`Note tomflix/`)), output);
   assert.ok(
     lines.some((line) =>
@@ -662,7 +662,7 @@ test('open lists requests and direction or round notes on single lines and filte
   assert.doesNotMatch(succeeds(project, 'open', '--product', product), /farn/u);
 });
 
-test('wait wakes for a note in a newly created comments directory', async (t) => {
+test('wait wakes for a note in a new comments directory and starts no round before the click', async (t) => {
   const { project, designRoot } = copyProject(t);
   const { watching, closed } = backgroundWait(t, project);
   await watching;
@@ -670,11 +670,11 @@ test('wait wakes for a note in a newly created comments directory', async (t) =>
 
   const { status, stdout, stderr } = await closed;
   assert.equal(status, 0, stderr || stdout);
-  assert.deepEqual(withoutStillOpenSteps(stdout.split('\n')).slice(0, 3), [
-    'Do now:',
-    `1. node ${script} round --product ${product} --sketch ${sketch} --project ${project}`,
-    'Then: re-arm wait in the background',
-  ]);
+  assert.doesNotMatch(stdout, / round --product /u);
+  assert.match(
+    stdout,
+    new RegExp(`Notes on tomflix/${sketch} collected: the user starts the round with "Neue Runde"`, 'u'),
+  );
   const expected = `Note tomflix/${sketch} r1 ${id} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Mehr Platz für die Suche"`;
   assert.ok(
     stdout.split('\n').some((line) => line.startsWith(expected)),
@@ -1013,17 +1013,11 @@ test('a new round copies a direction with its selector renamed and its classes k
   assert.match(copy, /class="kopf-a lead-a"/u);
 });
 
-test('the agent starts the next round from the one noted direction and wait names the command', (t) => {
+test('a round the user asks for in chat derives from the one noted direction', (t) => {
   const { project, designRoot, sketchFile } = copyProject(t);
   addNote(designRoot, { direction: 'b' }, 'Auf b nochmal iterieren');
 
-  const named = succeeds(project, 'open', '--product', product)
-    .split('\n')
-    .find((line) => line.startsWith('Start round '));
-  assert.ok(named?.includes(`round --product ${product} --sketch ${sketch}`), named);
-
-  const command = named.slice(named.indexOf('node ') + 5).split(' ');
-  const { status, stderr, stdout } = run(project, ...command.slice(1));
+  const { status, stderr, stdout } = run(project, 'round', '--product', product, '--sketch', sketch);
   assert.equal(status, 0, stderr);
   assert.match(stdout, /Round r2: d from b, e from b, f from b\n/u);
   assert.deepEqual(
@@ -1041,7 +1035,6 @@ test('the agent starts the next round from the one noted direction and wait name
 test('a round note names no direction: --from picks the source, and a direction note narrows it', (t) => {
   const { project, designRoot, sketchFile } = copyProject(t);
   addNote(designRoot, { round: 'r1' }, 'lass auf b nochmal iterieren');
-  assert.match(succeeds(project, 'open', '--product', product), /Start round .* --from <directions the note names>/u);
   assert.equal(run(project, 'round', '--product', product, '--sketch', sketch, '--from', 'z').status, 1);
   succeeds(project, 'round', '--product', product, '--sketch', sketch, '--from', 'b');
   assert.deepEqual(

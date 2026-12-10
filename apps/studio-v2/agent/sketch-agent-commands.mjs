@@ -411,12 +411,13 @@ files directly.
    wait --once checks once without blocking (0 with open notes or round requests, 2 without) for headless runs.
 3. Re-arm wait in the background after it returns: it reports everything not told yet,
    also work that arrived between waits, and nothing your own commands printed. Leave notes open until a round starts or a note is addressed.
-   A note that asks for another iteration is answered with the round command that wait
-   and open print under it; do not ask the user. The round derives from the directions
-   carrying a direction note. For a round note, pass --from with the directions it names.
-   When a whole-sketch note on a worked-out sketch asks for more variants, wait and open print
-   round with --directions: it makes three directions to pick from, never options in one direction.
-   With no open note (the user asked for the round in chat), pass --note with their words.
+   A saved note starts no round: the user collects notes and starts the round with "Neue Runde"
+   in Studio, and wait reports the round request; until then start no round and change no direction.
+   When a requested round's whole-sketch note on a worked-out sketch asks for more variants, wait
+   prints round with --directions: it widens the round to three directions to pick from, never
+   options in one direction. Only when the user asks for a round in chat run round yourself, with
+   --note and their words; it derives from the directions carrying a direction note, and for a
+   round note pass --from with the directions it names.
 4. Fill template and styles in the requested round's direction folders, run describe
    for each new direction, then run addressed --round <r> to acknowledge the request and its notes. For feedback
    handled without a new round, edit the direction and use addressed --note <id>.
@@ -1884,6 +1885,13 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
     const texts = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
     const notes = request.comments.map((id) => `${id} ${JSON.stringify(texts.get(id) ?? '')}`);
     const addressed = `addressed --product ${name} --sketch ${sketch} --round ${round}`;
+    const requested = notesOf(designRoot, name).filter(({ id }) => request.comments.includes(id));
+    const moreDirections =
+      json.mode === 'work-out' && keys.length < 3 && requested.some(({ note }) => note.sketch?.whole)
+        ? `. When a note asks for more variants or options, first run node ${scriptPath} round --product ${name} ` +
+          `--sketch ${sketch} --directions: it widens ${round} to three directions for the user to pick from, never ` +
+          'several options in one direction'
+        : '';
     work.set(`round ${label} ${round} ${request.requestedAt}`, {
       own: request.by === 'agent',
       steps: [
@@ -1897,7 +1905,8 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
         `${describeCommandOf(name, sketch)}; then run ${addressed}` +
         (containerText ? `. ${containerText}` : '') +
         combineTextOf(label, round, dir, json, request.widths) +
-        combinedWorkOutTextOf(label, round, dir, json),
+        combinedWorkOutTextOf(label, round, dir, json) +
+        moreDirections,
     });
   }
 
@@ -2099,18 +2108,10 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
         'round refuses until every width has a pick. Tell the user, start no round.',
     });
   } else if (open.length && !request) {
-    const hint = open.every(({ note }) => note.sketch?.round) ? ' --from <directions the note names>' : '';
-    const roundCommand = `round --product ${name} --sketch ${sketch}`;
-    const next = hint ? `${roundCommand} --from "<directions the note names>"` : roundCommand;
-    const command = `node ${scriptPath} ${roundCommand}${hint}`;
-    const moreDirections =
-      json.mode === 'work-out' && open.some(({ note }) => note.sketch?.whole)
-        ? `; when the note asks for more variants or options, run ${command} --directions instead: it draws ` +
-          'three directions for the user to pick from, never several options in one direction'
-        : '';
     work.set(`start ${label} ${open.map(({ id }) => id).join(' ')}`, {
-      next,
-      detail: `Start round ${label}: ${command}${moreDirections}`,
+      detail:
+        `Notes on ${label} collected: the user starts the round with "Neue Runde" in Studio. Start no round and ` +
+        'change no direction until wait reports the round request.',
     });
   }
 

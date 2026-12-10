@@ -10,6 +10,7 @@ import {
   designRootOf,
   readJson,
   sketchDirOf,
+  startRound,
   writeFileMaking,
   writeNote,
   writePartNote,
@@ -86,13 +87,30 @@ test('edit --way directions draws three directions without an open part note', (
   assert.match(output, /Next: draw a, b, c /u);
 });
 
-test('a whole-sketch note on a worked-out change lists the round and the round with more directions', (t) => {
+test('a more-variants note alone on a worked-out change names no round until the user clicks Neue Runde', (t) => {
   const { project } = workedOutWithMoreVariantsNote(t);
 
   const open = succeeds(project, 'open', '--product', product);
 
-  assert.match(open, new RegExp(`round --product ${product} --sketch ${sketch}\\b(?! --directions)`, 'u'));
-  assert.match(open, new RegExp(`round --product ${product} --sketch ${sketch} --directions`, 'u'));
+  assert.doesNotMatch(open, / round --product /u);
+  assert.match(open, new RegExp(`Notes on ${product}/${sketch} collected`, 'u'));
+});
+
+test("the click's round request with a more-variants note names round --directions, which widens r2", (t) => {
+  const { project, designRoot, sketchFile } = workedOutWithMoreVariantsNote(t);
+  assert.deepEqual(startRound({ designRoot, product, sketch, write: writeFileMaking }), { ok: true });
+
+  assert.match(
+    succeeds(project, 'open', '--product', product),
+    new RegExp(`first run node \\S+ round --product ${product} --sketch ${sketch} --directions: it widens r2`, 'u'),
+  );
+  const output = succeeds(project, 'round', '--product', product, '--sketch', sketch, '--directions');
+
+  assert.match(output, /Round r2: b from a, c from a, d from a\n/u);
+  const json = readJson(sketchFile);
+  assert.equal(json.mode, 'three-directions');
+  assert.equal(json.direction, undefined);
+  assert.ok(json.roundRequest);
 });
 
 test('round --directions turns the noted direction into b, c, d for the user to pick from', (t) => {
