@@ -104,10 +104,7 @@ test('a checking sketch names the merged part it is compared against, not that t
   const summary = readDesign(projectRoot).sketches.find(({ id }) => id === 'pages-watchlist');
 
   assert.deepEqual(summary?.checkingFor, ['components/genre-chip']);
-  assert.equal(
-    checkingLineOf(summary.checkingFor),
-    'prüft: components/genre-chip wurde gemergt, Studio vergleicht, der Agent passt an',
-  );
+  assert.equal(checkingLineOf(summary.checkingFor), 'prüft: components/genre-chip wurde gemergt, der Agent passt an');
 });
 
 test('the merging direction of a sketch set to checking is kept as the before of its adaptation', (t) => {

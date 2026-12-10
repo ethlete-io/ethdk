@@ -421,6 +421,15 @@ const playCase = async (page, { product, card, note, piece }, index) => {
     `${product}: Mergen stays in view at the page end (scrolled ${scrolled}, y ${mergeBox?.y})`,
   );
   await page.setViewportSize({ width: 1400, height: 900 });
+  const user = `components-${card}-liste`;
+  if (index === 0) {
+    seedReadyUser({ product, sketch: user, part });
+    await page.waitForTimeout(1500);
+    await waitFor(
+      async () => !(await merge.isDisabled()),
+      `${product}: Mergen opens again after a user sketch appears`,
+    );
+  }
   await merge.click();
   await waitFor(() => !existsSync(dir) && !!readJson(mergedFile)[part]?.changedAt, `${product}: one click merges`);
   expect(
@@ -441,7 +450,57 @@ const playCase = async (page, { product, card, note, piece }, index) => {
   const left = readdirSync(join(design, product, 'sketches')).filter((name) => name === sketch);
   expect(left.length === 0, `${product}: no open sketch of the change remains`);
   await shot('tree-after-merge');
+  if (index === 0) await expectCheckingUser(page, { product, sketch: user, part });
   await appKept(page, `${product} change`);
+};
+
+const seedReadyUser = ({ product, sketch, part }) => {
+  const userDir = sketchDir({ product, sketch });
+  mkdirSync(join(userDir, 'a'), { recursive: true });
+  writeFileSync(
+    join(userDir, 'a', 'direction.component.ts'),
+    `import { Component } from '@angular/core';
+import Part from '@design/${part}';
+
+@Component({ selector: 'et-variant-${product}-${sketch}-a', imports: [Part], template: '<section>Liste</section>' })
+export default class Direction {}
+`,
+  );
+  writeFileSync(
+    join(userDir, 'sketch.json'),
+    JSON.stringify({
+      target: `components/${sketch.slice('components-'.length)}`,
+      status: 'ready',
+      rounds: [{ key: 'r1' }],
+      direction: { variant: 'a', decidedAt: '2026-12-08T11:00:00.000Z' },
+    }),
+  );
+};
+
+const expectCheckingUser = async (page, { product, sketch, part }) => {
+  await waitFor(
+    () => readJson(join(sketchDir({ product, sketch }), 'sketch.json')).status === 'checking',
+    `${product}: the merge turns the ready user ${sketch} checking`,
+  );
+  await page.evaluate((hash) => (location.hash = hash), `#${product}/${sketch}`);
+  const checking = page.locator('[data-reason="checking"]');
+  await waitFor(async () => (await checking.count()) === 1, `${product}: ${sketch} shows the checking line`);
+  await page.locator('[data-progress]').filter({ hasText: 'Studio vergleicht' }).waitFor();
+  const line = await checking.innerText();
+  const header = await page.locator('header:has([data-sketch-title])').first().innerText();
+  expect(
+    line === `prüft: ${part} wurde gemergt, der Agent passt an`,
+    `${product}: the checking line names the merged part and the next step (${line})`,
+  );
+  expect(
+    header.split('vergleicht').length === 2,
+    `${product}: "vergleicht" stands once in the checking header, in the progress line (${header})`,
+  );
+  if (shots)
+    await page
+      .locator('header:has([data-sketch-title])')
+      .first()
+      .screenshot({ path: `${shots}-checking-user.png` });
 };
 
 const playThreeDirections = async (page) => {
